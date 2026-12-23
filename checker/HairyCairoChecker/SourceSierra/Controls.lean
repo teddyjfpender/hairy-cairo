@@ -13,6 +13,8 @@ import HairyCairoSpec.Cairo.SourceExamples
 * `contradiction_refused`: a proposed cut point with a false fact applies to no call.
 * `down_validated`: the kernel runs the whole check on a recursive function.
 * `false_invariant_refused`: wrong assumed endings of that function do not close.
+* `metered_ends`: which endings the claim with a gas counter allows. `less` has no gas site, so a
+  program that always runs out of gas is wrong for it. A failure after the last site is no failure.
 * `stop_runs`: a run of a panicking program that records its appends, so a claim with
   `full := True` is not empty. It ends with the exact words of the panic in memory.
 
@@ -180,12 +182,36 @@ def assumed (ends : List (Int × Int)) : Bool :=
     let alts := ends.map fun (a, b) =>
       (⟨1, [], [], [[.num a]], ⟨.give (.val (.felt (.num b))), [.felt (.var 0)]⟩, []⟩ : Alt)
     let c : Point := ⟨1, [], 0, [0], [[.var 0]], some (.fn 0, [.felt (.var 0)]), alts⟩
-    (closeEach guess ⟨down 7, {}, P, [(0, .fn 0 false)], [(0, 0)]⟩ 200 [c] [c]).isOk
+    (closeEach guess ⟨down 7, {}, P, [(0, .fn 0 false)], [(0, 0)], false⟩ 200 [c] [c]).isOk
 
 /-- **A false invariant does not close.** The recursive call alone supports every ending, because it
 assumes what is claimed. The base case refutes a wrong result, and an empty list of endings. -/
 theorem false_invariant_refused : assumed [(7, 7)] = true ∧ assumed [(7, 8)] = false ∧
     assumed [(8, 8)] = false ∧ assumed [] = false := by decide +kernel
+
+/-! ## Running out of gas -/
+
+/-- The program of a file. -/
+def program (text : String) : Cairo.Program := (Cairo.read (bytes text)).toOption.getD []
+
+/-- **The endings with a gas counter.** `down(2)` passes three gas sites, so it can end with 7 or run
+out of gas. If the fourth withdrawal is the one to fail, it still ends with 7. `less(0, 1)` passes no
+gas site, so it cannot run out of gas. -/
+theorem metered_ends :
+    EndsMetered (program downText) ⟨0, [.felt 2], [], 0⟩ (.returned (.felt 7) []) ∧
+    EndsMetered (program downText) ⟨0, [.felt 2], [], 0⟩ .outOfGas ∧
+    ¬ Cairo.Behaves (program downText) (stopAt 3) ⟨0, [.felt 2], [], 0⟩ (some .outOfGas) ∧
+    ¬ EndsMetered (program lessText) ⟨0, [.felt 0, .felt 1], [], 0⟩ .outOfGas := by
+  have less : ∀ τ : Cairo.Tariff, τ.refuses ⟨0, [.felt 0, .felt 1], [], 0⟩ = false →
+      Cairo.Behaves (program lessText) τ ⟨0, [.felt 0, .felt 1], [], 0⟩
+        (some (.returned (.felt (0 - 1)) [])) := fun τ no => .done 20 _ no rfl
+  refine ⟨.inl ⟨.done 60 _ rfl (by decide +kernel), nofun⟩,
+    .inr ⟨rfl, 2, .done 60 _ rfl (by decide +kernel)⟩, fun h => ?_, fun h => ?_⟩
+  · have := h.unique (.done 60 (some (.returned (.felt 7) [])) rfl (by decide +kernel))
+    cases this
+  · rcases h with ⟨h, _⟩ | ⟨_, k, h⟩
+    · cases h.unique (less .free rfl)
+    · cases h.unique (less (stopAt k) rfl)
 
 /-! ## The claim is false for a wrong program -/
 

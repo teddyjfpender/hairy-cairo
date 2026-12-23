@@ -1,5 +1,5 @@
 import HairyCairoChecker.SourceSierra.Check
-import HairyCairoChecker.Gas.Solve
+import HairyCairoChecker.Target.Artifact
 
 /-!
 # The report of `hc-check source-sierra`
@@ -89,6 +89,20 @@ def accept (src : ByteArray) (sierra : Json) : Except String (Accepted src) := d
     | .error e =>
       let unread := (e.splitOn unreadable).length > 1
       .error (if unread then s!"{exact} (other policy: {e})" else s!"{e} (other policy: {exact})")
+
+/-- Checks a file against a Sierra program with a gas counter and the costs of that program. The
+digest is the one of the Sierra file. -/
+def acceptMetered (src : ByteArray) (sierra : Json) (costs : Gas.Costs) (digest : String) :
+    Except String Json := do
+  let p ← V1.Sierra.parse sierra
+  unless costs.sierraSha256 == digest do throw "the costs belong to another Sierra file"
+  let md ← (Target.gasOf p costs).mapError fun e => s!"{e}"
+  let (table, roles) ← suggested src sierra
+  let ⟨_⟩ ← checkMetered p md src table roles
+  return Json.mkObj [("result", .str "accepted"),
+    ("claim", .str "HairyCairoChecker.V1.SourceSierra.ValidatedMetered"),
+    ("policy", .str "sound-only"),
+    ("table", .arr (table.map fun (e, k) => Json.arr #[.num e, .num k]).toArray)]
 
 /-- The report. -/
 def Accepted.json {src : ByteArray} (a : Accepted src) : Json :=

@@ -121,3 +121,4 @@ import HairyCairoChecker.Target.Realize
 import HairyCairoChecker.Target.Replay
 import HairyCairoChecker.SourceSierra.Controls
 import HairyCairoChecker.SourceSierra.Whole
+import HairyCairoChecker.SourceSierra.WholeMetered

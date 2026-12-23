@@ -180,6 +180,8 @@ structure Context where
   roles : List (Nat × Role)
   /-- Entries of Sierra functions on a call cycle, with a name of the cycle. Untrusted. -/
   cycles : List (Nat × Nat) := []
+  /-- The Sierra program has a gas counter. A run may then end where the source has a gas site. -/
+  metered : Bool := false
 
 /-- Why an exploration stopped. -/
 inductive Stop where
@@ -360,6 +362,23 @@ def State.invoke (cx : Context) (s : State) (op : Impl) (args : List Nat) (brs :
         | none => .error (.refuse s.pc s!"library function {repr op} on these arguments")
     else .error (.refuse s.pc "a variable out of scope")
 
+/-- The library function is `withdraw_gas`. -/
+def withdraws : Impl → Bool
+  | .withdrawGas _ => true
+  | _ => false
+
+/-- The state after a `withdraw_gas`, at a gas site of the source. The site is passed on the path to
+`paid`, the target of the successful exit. On the other path the source has no gas left. Either would
+be right on each path, because the claim does not say when a withdrawal fails. This choice refuses a
+program that goes on without gas and stops with it. -/
+def State.paid (P : Cairo.Program) (paid : Option Nat) (s : State) : State :=
+  if s.src.atSite P then
+    if some s.pc = paid then match s.src.step P s.facts [] with
+      | .tick c => { s with src := c, moved := true, sites := 0 }
+      | _ => s
+    else { s with src := ⟨.out, [], []⟩, moved := true, sites := 0 }
+  else s
+
 /-- Results that are the lower limb of a product without an upper limb are written as the product.
 The caller then sees them in terms of its arguments. -/
 def State.results (s : State) (outs : List Cells) : List Cells :=
@@ -387,7 +406,14 @@ def explore (gs : Guess) (cx : Context) (T : List Point) : Nat → State → Exc
         | some outs => .ok [⟨s.ints, s.facts, s.heap, s.results outs, e, s.hints⟩]
         | none => .error (.refuse s.pc "a missing variable")
     | some (.invoke ..) => match sourceAt cx.p cx.md s.pc with
-      | some (op, args, brs) => go (s.invoke cx op args brs)
+      | some (op, args, brs) =>
+        if withdraws op && !s.src.atSite cx.P then match s.src.ending? with
+          | none => go (s.source cx)
+          | some _ => .error (.refuse s.pc "a withdrawal that the source does not make")
+        else if withdraws op then
+          go ((s.invoke cx op args brs).map fun ss => ss.map
+            (·.paid cx.P (((branchTargets s.pc brs)[0]?).map Prod.fst)))
+        else go (s.invoke cx op args brs)
       | none => match directCallAt cx.p cx.md s.pc with
         | none => .error (.refuse s.pc "a library function without a meaning")
         | some (f, args, xs) => match cx.roles.lookup f.entry with

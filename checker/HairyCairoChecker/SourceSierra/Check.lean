@@ -32,17 +32,17 @@ structure Limits where
 def checkShape (cx : Context) (mode : Semantic.Mode) (f : SFunc) (d : Cairo.Decl) (e : Nat)
     (lim : Limits) (T : Table cx) (s : Shape) :
     Except String { _T : Table cx // ShapeRight cx mode f d e s } :=
-  match placed : fill cx.p [.var s.ints] (f.params.map Prod.snd) (shapeArgs d s.vals) with
+  match placed : fill cx.p [.var s.ints] [.var (s.ints + 1)] (f.params.map Prod.snd) (shapeArgs d s.vals) with
   | none => .error "the parameters do not match the source arguments"
   | some args =>
-    if typed : ((Automatic.inputDomains cx.p f).any fun ts => argsOk s.facts ts args) = true then
+    if typed : ((Automatic.inputDomains cx.p f).any fun ts => argsOk (shapeFacts s) ts args) = true then
       match solve guess cx lim.steps lim.points T
-          { ints := s.ints + 1, facts := s.facts, pc := f.entry, names := f.params.map Prod.fst,
+          { ints := s.ints + 2, facts := shapeFacts s, pc := f.entry, names := f.params.map Prod.fst,
             params := args, fn := some (.fn e, s.vals), alts := [] } with
       | .error e => .error e
       | .ok r =>
         if ends : (r.alts.all fun a => (finish cx.P a.facts (resumeAt (outer d e s.vals) a.ending
-            (some (.fn e, s.vals)))).any fun x => endingOk cx.p mode f d a x) = true then
+            (some (.fn e, s.vals)))).any fun x => endingOk cx.p mode cx.metered f d a x) = true then
           .ok ⟨r.table, args, r.alts, ⟨placed, typed, r.right, ends⟩⟩
         else .error "an ending of the source differs from the Sierra result"
     else .error "the arguments do not have the declared Sierra types"
@@ -65,8 +65,12 @@ structure EntryRight (cx : Context) (mode : Semantic.Mode) (table : List (Nat ×
   linked : ∃ k, table.lookup e = some k ∧ cx.p.funcs[k]? = some f
   /-- Its return type can be read. -/
   readable : readable cx.p mode f = true
+  /-- Only a program with a gas counter has one in its signature. -/
+  plain : cx.metered = true ∨
+    ((f.rets ++ f.params.map Prod.snd).all fun t => !isGas cx.p t) = true
   /-- Every call is right. -/
-  calls : ∀ i : Cairo.Invocation, i.entry = e → Cairo.Ty.hasAll d.args i.args = true →
+  calls : ∀ i : Cairo.Invocation, i.entry = e → i.gas < 2 ^ 64 →
+    Cairo.Ty.hasAll d.args i.args = true →
     Cairo.Ty.hasAll d.refs i.refs = true → ∀ rc, CallRight cx mode f d i rc
 
 theorem hasAll_join {ts us : List Cairo.Ty} {vs ws : List Cairo.Val}
@@ -87,19 +91,21 @@ def checkEntry (cx : Context) (mode : Semantic.Mode) (table : List (Nat × Nat))
     | none => .error "the table names an unknown Sierra function"
     | some f =>
       if ok : readable cx.p mode f = true ∧
-          (f.rets.all fun t => !isGas cx.p t) = true ∧
+          (cx.metered = true ∨
+            ((f.rets ++ f.params.map Prod.snd).all fun t => !isGas cx.p t) = true) ∧
           Cairo.Ty.allFlat (d.args ++ d.refs) = true ∧
           (d.args.isEmpty || d.refs.isEmpty) = true then
         match checkShapes cx mode f d e lim T (shapesAll (d.args ++ d.refs) 0) with
         | .error e => .error e
-        | .ok r => .ok ⟨r.1, f, ⟨k, l, g⟩, ok.1, fun i h ta tr rc => by
+        | .ok r => .ok ⟨r.1, f, ⟨k, l, g⟩, ok.1, ok.2.1, fun i h low ta tr rc => by
             subst h
             obtain ⟨s, m, _, vals, scope, w, _, holds, same⟩ := shapesAll_cover (d.args ++ d.refs) 0
               (fun _ => 0) (i.args ++ i.refs) ok.2.2.1 (hasAll_join ta tr)
             obtain ⟨args, alts, c⟩ := r.2 s m
-            exact c.sound known ok.2.1 ta tr scope vals holds same rc⟩
+            exact c.sound known low ta tr scope vals holds same rc⟩
       else .error (if readable cx.p mode f = false then unreadable
-        else if !(f.rets.all fun t => !isGas cx.p t) then "an entry with a gas counter"
+        else if !(cx.metered ||
+          (f.rets ++ f.params.map Prod.snd).all fun t => !isGas cx.p t) then "an entry with a gas counter"
         else if !Cairo.Ty.allFlat (d.args ++ d.refs) then "an array argument"
         else "value and `ref` parameters together, whose written order the reader does not keep")
 
@@ -120,13 +126,24 @@ def checkEntries (cx : Context) (mode : Semantic.Mode) (table : List (Nat × Nat
       | .ok ⟨q⟩ => .ok ⟨fun x m h =>
           (List.mem_cons.mp m).elim (fun g => absurd (by rw [g] at h; exact h) entry) (q x · h)⟩
 
-/-- An entry with sample arguments. -/
-def sampleCall (P : Cairo.Program) : Option Cairo.Invocation :=
+/-- An entry with sample arguments, and without gas. -/
+def sampleCall (P : Cairo.Program) (mode : Cairo.Mode := .unmetered) : Option Cairo.Invocation :=
   P.zipIdx.findSome? fun x => match samples x.1.args, samples x.1.refs with
     | some args, some refs =>
       let i : Cairo.Invocation := { entry := x.2, args, refs }
-      if P.admits .unmetered i then some i else none
+      if P.admits mode i then some i else none
     | _, _ => none
+
+/-- The metered domain. -/
+theorem admits_metered {P : Cairo.Program} {i : Cairo.Invocation} (h : P.admits .metered i = true) :
+    ∃ d, P[i.entry]? = some d ∧ d.entry = true ∧ Cairo.Ty.hasAll d.args i.args = true ∧
+      Cairo.Ty.hasAll d.refs i.refs = true ∧ i.gas < 2 ^ 64 := by
+  unfold Cairo.Program.admits at h
+  split at h
+  · next d known =>
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+    exact ⟨d, known, h.1.1.1, h.1.1.2, h.1.2, h.2⟩
+  · cases h
 
 /-- The unmetered domain. -/
 theorem admits_iff {P : Cairo.Program} {i : Cairo.Invocation} :
@@ -137,12 +154,21 @@ theorem admits_iff {P : Cairo.Program} {i : Cairo.Invocation} :
   · next d h => simp only [h, Bool.and_eq_true, beq_iff_eq, Option.some.injEq]; simp [and_assoc]
   · next h => simp only [h, Bool.false_eq_true, reduceCtorEq, false_and, exists_false]
 
+/-- Without a gas counter it does not matter whether one would be left out. -/
+theorem filter_plain {p : V1.Sierra} {l : List (Nat × List Felt)} (h : ∀ x ∈ l, isGas p x.1 = false) :
+    l.filterMap (fun x => if Target.isRc p x.1 then none else some x.2) =
+      l.filterMap (fun x => if Target.isRc p x.1 || isGas p x.1 then none else some x.2) := by
+  induction l with
+  | nil => rfl
+  | cons a l ih =>
+    simp only [List.filterMap_cons, h a (.head _), Bool.or_false, ih fun x m => h x (.tail _ m)]
+
 /-- From the entries to the claim. -/
 theorem validated {p : V1.Sierra} {md : Meta} {src : ByteArray} {table : List (Nat × Nat)}
     {P : Cairo.Program} {roles : List (Nat × Role)} {cycles : List (Nat × Nat)} (r : Cairo.read src = .ok P)
     {i : Cairo.Invocation} (sampled : P.admits .unmetered i = true)
     (all : ∀ x ∈ P.zipIdx, x.1.entry = true →
-      ∃ f, EntryRight ⟨p, md, P, roles, cycles⟩ mode table x.1 x.2 f) :
+      ∃ f, EntryRight ⟨p, md, P, roles, cycles, false⟩ mode table x.1 x.2 f) :
     Validated p md mode src table := by
   refine ⟨⟨⟨⟨i, P, r, sampled⟩, 0, by decide⟩⟩, ?_⟩
   -- The Sierra call of each source call.
@@ -159,16 +185,23 @@ theorem validated {p : V1.Sierra} {md : Meta} {src : ByteArray} {table : List (N
         ∃ o, (source src).possible src j o ∧ Reads full p mode I.f H.heap vs o := by
     rintro ⟨⟨i, Q, q, adm⟩, rc, small⟩
     rw [r] at q; cases q
-    obtain ⟨d, known, entry, ta, tr, _⟩ := admits_iff.mp adm
-    obtain ⟨f, linked, read, calls⟩ := all (d, i.entry) (by
+    obtain ⟨d, known, entry, ta, tr, none⟩ := admits_iff.mp adm
+    obtain ⟨f, linked, read, plain, calls⟩ := all (d, i.entry) (by
       rw [List.mem_zipIdx_iff_getElem?]; exact known) entry
-    obtain ⟨args, placed, typed, runs⟩ := calls i rfl ta tr rc
+    obtain ⟨args, placed, typed, runs⟩ := calls i rfl (by rw [none]; decide) ta tr rc
+    have plain := plain.resolve_left nofun
+    simp only [List.all_append, Bool.and_eq_true] at plain
     have decl : declOf src i = d := by simp only [declOf, r, known, Option.getD_some]
     obtain ⟨k, look, found⟩ := linked
-    refine ⟨⟨f, List.mem_of_getElem? found, args, typed, rc, small, fill_rc placed⟩, rfl,
+    refine ⟨⟨f, List.mem_of_getElem? found, args, typed, rc, small,
+        fun k t h => (fill_implicit placed k t h).1⟩, rfl,
       ⟨k, look, found⟩, ?_, read, fun full H vs run => ?_⟩
-    · rw [decl]; exact fill_user placed
-    · obtain ⟨sizes, x, behaves, reads⟩ := runs full H vs run
+    · rw [decl]
+      refine (filter_plain fun x m => ?_).trans (fill_user placed)
+      have := List.all_eq_true.mp plain.2 x.1 (List.of_mem_zip m).1
+      simpa using this
+    · obtain ⟨sizes, x, g, behaves, none', reads⟩ := runs full H vs run
+      obtain rfl := none' plain.1
       refine ⟨sizes, _, ⟨⟨x, 0⟩, ⟨rfl, P, r, rfl, behaves⟩, rfl⟩, ?_⟩
       dsimp only
       rw [decl]; exact reads
@@ -188,10 +221,70 @@ def check (p : V1.Sierra) (md : Meta) (mode : Semantic.Mode) (src : ByteArray)
     | some i =>
       if sampled : P.admits .unmetered i = true then
         let starts := roles.filterMap fun x => (p.funcs[x.1]?).map fun f => (f.entry, x.2)
-        match checkEntries ⟨p, md, P, starts, cyclesOf p md⟩ mode table lim ⟨[], nofun⟩ P.zipIdx
+        match checkEntries ⟨p, md, P, starts, cyclesOf p md, false⟩ mode table lim ⟨[], nofun⟩
+            P.zipIdx
             (fun x m => by rwa [List.mem_zipIdx_iff_getElem?] at m) with
         | .error e => .error e
         | .ok ⟨all⟩ => .ok ⟨validated r sampled all⟩
+      else .error "no entry with a typed call"
+
+/-! ## With a gas counter -/
+
+/-- `validated` for a program with a gas counter. -/
+theorem validated_metered {p : V1.Sierra} {md : Meta} {src : ByteArray} {table : List (Nat × Nat)}
+    {P : Cairo.Program} {roles : List (Nat × Role)} {cycles : List (Nat × Nat)}
+    (r : Cairo.read src = .ok P) {i : Cairo.Invocation} (sampled : P.admits .metered i = true)
+    (empty : i.gas = 0) (all : ∀ x ∈ P.zipIdx, x.1.entry = true →
+      ∃ f, EntryRight ⟨p, md, P, roles, cycles, true⟩ .family table x.1 x.2 f) :
+    ValidatedMetered p md src table := by
+  refine ⟨⟨⟨⟨i, P, r, sampled⟩, 0, by decide⟩, empty⟩, ?_⟩
+  have one : ∀ j : MeteredCall src, ∃ I : Input p, I.rc = j.2.1 ∧
+      (∃ k, table.lookup j.1.1.entry = some k ∧ p.funcs[k]? = some I.f) ∧
+      (∀ (k t : Nat), (I.f.params.map Prod.snd)[k]? = some t → Target.isRc p t = false →
+        isGas p t = true → I.args[k]? = some [Felt.ofNat' j.1.1.gas]) ∧
+      ((I.f.params.map Prod.snd).zip I.args).filterMap
+        (fun x => if Target.isRc p x.1 || isGas p x.1 then none else some x.2) =
+          userArgs (declOf src j.1.1) j.1.1 ∧
+      ∀ (full : Prop) (H : Sierra.RunContext) (vs : List Sierra.Value),
+        Refine.Returns (recorded full p md) H I.f.entry
+          (Refine.Env.ofList (I.f.params.map Prod.fst) I.args) vs →
+        vs.map List.length = Target.widths p I.f ∧
+        ∃ o, (sourceMetered src).possible src j o ∧ Reads full p .family I.f H.heap vs o := by
+    rintro ⟨⟨i, Q, q, adm⟩, rc, small⟩
+    rw [r] at q; cases q
+    obtain ⟨d, known, entry, ta, tr, low⟩ := admits_metered adm
+    obtain ⟨f, linked, _, _, calls⟩ := all (d, i.entry) (by
+      rw [List.mem_zipIdx_iff_getElem?]; exact known) entry
+    obtain ⟨args, placed, typed, runs⟩ := calls i rfl low ta tr rc
+    have decl : declOf src i = d := by simp only [declOf, r, known, Option.getD_some]
+    obtain ⟨k, look, found⟩ := linked
+    refine ⟨⟨f, List.mem_of_getElem? found, args, typed, rc, small,
+      fun k t h => (fill_implicit placed k t h).1⟩, rfl, ⟨k, look, found⟩,
+      fun k t h => (fill_implicit placed k t h).2, ?_, fun full H vs run => ?_⟩
+    · rw [decl]; exact fill_user placed
+    · obtain ⟨sizes, x, g, ends, _, reads⟩ := runs full H vs run
+      refine ⟨sizes, _, ⟨rfl, P, r, x, g, ends, rfl⟩, ?_⟩
+      dsimp only
+      rw [decl]; exact reads
+  exact ⟨⟨fun j => (one j).choose, fun j => (one j).choose_spec.2.1,
+    fun j => (one j).choose_spec.1, fun j => (one j).choose_spec.2.2.1,
+    fun j => (one j).choose_spec.2.2.2.1⟩, fun full j => (one j).choose_spec.2.2.2.2 full⟩
+
+/-- `check` for a program with a gas counter. -/
+def checkMetered (p : V1.Sierra) (md : Meta) (src : ByteArray) (table : List (Nat × Nat))
+    (roles : List (Nat × Role)) (lim : Limits := {}) :
+    Except String (PLift (ValidatedMetered p md src table)) :=
+  match r : Cairo.read src with
+  | .error _ => .error "the source reader refuses the file"
+  | .ok P => match sampleCall P .metered with
+    | none => .error "no entry with a typed call"
+    | some i =>
+      if sampled : P.admits .metered i = true ∧ i.gas = 0 then
+        let starts := roles.filterMap fun x => (p.funcs[x.1]?).map fun f => (f.entry, x.2)
+        match checkEntries ⟨p, md, P, starts, cyclesOf p md, true⟩ .family table lim ⟨[], nofun⟩
+            P.zipIdx (fun x m => by rwa [List.mem_zipIdx_iff_getElem?] at m) with
+        | .error e => .error e
+        | .ok ⟨all⟩ => .ok ⟨validated_metered r sampled.1 sampled.2 all⟩
       else .error "no entry with a typed call"
 
 /-- **An accepted check proves the claim about the bytes.** -/

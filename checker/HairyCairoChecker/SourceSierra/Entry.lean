@@ -1,4 +1,4 @@
-import HairyCairoChecker.SourceSierra.Claim
+import HairyCairoChecker.SourceSierra.ClaimMetered
 import HairyCairoChecker.SourceSierra.Solve
 
 /-!
@@ -18,19 +18,20 @@ open HairyCairoChecker.V1.Target (isRc isGas gasLeft widths unwrap)
 
 /-! ## Placing the arguments -/
 
-/-- The Sierra arguments: the range-check base where the signature wants it, and the user's
-arguments in order. -/
-def fill {α : Type} (p : V1.Sierra) (rc : α) : List Nat → List α → Option (List α)
+/-- The Sierra arguments: the range-check base and the gas counter where the signature wants them,
+and the user's arguments in order. -/
+def fill {α : Type} (p : V1.Sierra) (rc gas : α) : List Nat → List α → Option (List α)
   | [], [] => some []
   | [], _ :: _ => none
-  | t :: ts, us => if isRc p t then (fill p rc ts us).map (rc :: ·) else match us with
-    | u :: us => (fill p rc ts us).map (u :: ·)
+  | t :: ts, us => if isRc p t then (fill p rc gas ts us).map (rc :: ·)
+    else if isGas p t then (fill p rc gas ts us).map (gas :: ·) else match us with
+    | u :: us => (fill p rc gas ts us).map (u :: ·)
     | [] => none
 
 variable {p : V1.Sierra}
 
-theorem fill_map {α β : Type} (g : α → β) {rc : α} : ∀ {ts : List Nat} {us as : List α},
-    fill p rc ts us = some as → fill p (g rc) ts (us.map g) = some (as.map g)
+theorem fill_map {α β : Type} (g : α → β) {rc gas : α} : ∀ {ts : List Nat} {us as : List α},
+    fill p rc gas ts us = some as → fill p (g rc) (g gas) ts (us.map g) = some (as.map g)
   | [], [], _, h => by cases h; rfl
   | [], _ :: _, _, h => by cases h
   | t :: ts, us, as, h => by
@@ -40,16 +41,22 @@ theorem fill_map {α β : Type} (g : α → β) {rc : α} : ∀ {ts : List Nat} 
       obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.mp h
       simp only [q, ite_true, fill_map g hx, Option.map_some, List.map_cons]
     · next q =>
-      cases us with
-      | nil => cases h
-      | cons u us =>
+      split at h
+      · next r =>
         obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.mp h
-        simp only [q, List.map_cons, fill_map g hx, Option.map_some]
-        rfl
+        simp only [q, r, Bool.false_eq_true, ite_false, ite_true, fill_map g hx, Option.map_some,
+          List.map_cons]
+      · next r =>
+        cases us with
+        | nil => cases h
+        | cons u us =>
+          obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.mp h
+          simp only [q, r, List.map_cons, fill_map g hx, Option.map_some]
+          rfl
 
-theorem fill_user {α : Type} {rc : α} : ∀ {ts : List Nat} {us as : List α},
-    fill p rc ts us = some as →
-      (ts.zip as).filterMap (fun x => if isRc p x.1 then none else some x.2) = us
+theorem fill_user {α : Type} {rc gas : α} : ∀ {ts : List Nat} {us as : List α},
+    fill p rc gas ts us = some as →
+      (ts.zip as).filterMap (fun x => if isRc p x.1 || isGas p x.1 then none else some x.2) = us
   | [], [], _, h => by cases h; rfl
   | [], _ :: _, _, h => by cases h
   | t :: ts, us, as, h => by
@@ -57,34 +64,49 @@ theorem fill_user {α : Type} {rc : α} : ∀ {ts : List Nat} {us as : List α},
     split at h
     · next q =>
       obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.mp h
-      simp only [List.zip_cons_cons, List.filterMap_cons, q, ite_true, fill_user hx]
+      simp only [List.zip_cons_cons, List.filterMap_cons, q, Bool.true_or, ite_true, fill_user hx]
     · next q =>
-      cases us with
-      | nil => cases h
-      | cons u us =>
+      split at h
+      · next r =>
         obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.mp h
-        simp only [List.zip_cons_cons, List.filterMap_cons, q, Bool.false_eq_true, ite_false,
-          fill_user hx]
+        simp only [List.zip_cons_cons, List.filterMap_cons, r, Bool.or_true, ite_true, fill_user hx]
+      · next r =>
+        cases us with
+        | nil => cases h
+        | cons u us =>
+          obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.mp h
+          simp only [List.zip_cons_cons, List.filterMap_cons, q, r, Bool.or_self,
+            Bool.false_eq_true, ite_false, fill_user hx]
 
-theorem fill_rc {α : Type} {rc : α} : ∀ {ts : List Nat} {us as : List α},
-    fill p rc ts us = some as →
-    ∀ (k t : Nat), ts[k]? = some t → isRc p t = true → as[k]? = some rc
-  | [], _, _, _, _, _, h, _ => by cases h
-  | t :: ts, us, as, h, k, u, e, q => by
+/-- The two values that the platform supplies are in their places. -/
+theorem fill_implicit {α : Type} {rc gas : α} : ∀ {ts : List Nat} {us as : List α},
+    fill p rc gas ts us = some as → ∀ (k t : Nat), ts[k]? = some t →
+      (isRc p t = true → as[k]? = some rc) ∧
+      (isRc p t = false → isGas p t = true → as[k]? = some gas)
+  | [], _, _, _, _, _, h => by cases h
+  | t :: ts, us, as, h, k, u, e => by
     unfold fill at h
     split at h
-    · obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.mp h
+    · next q =>
+      obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.mp h
       cases k with
-      | zero => rfl
-      | succ k => exact fill_rc hx k u e q
-    · next no =>
-      cases us with
-      | nil => cases h
-      | cons y us =>
+      | zero => cases e; exact ⟨fun _ => rfl, fun no => by rw [q] at no; cases no⟩
+      | succ k => exact fill_implicit hx k u e
+    · next q =>
+      split at h
+      · next r =>
         obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.mp h
         cases k with
-        | zero => cases e; exact absurd q no
-        | succ k => exact fill_rc hx k u e q
+        | zero => cases e; exact ⟨fun yes => absurd yes q, fun _ _ => rfl⟩
+        | succ k => exact fill_implicit hx k u e
+      · next r =>
+        cases us with
+        | nil => cases h
+        | cons y us =>
+          obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.mp h
+          cases k with
+          | zero => cases e; exact ⟨fun yes => absurd yes q, fun _ yes => absurd yes r⟩
+          | succ k => exact fill_implicit hx k u e
 
 /-! ## Sierra types of the arguments -/
 
@@ -92,6 +114,7 @@ theorem fill_rc {α : Type} {rc : α} : ∀ {ts : List Nat} {us as : List α},
 def cellOk (fs : List Fact) : Refine.TypedFlow.Cell → Term → Bool
   | .field, _ | .rc, _ => true
   | .word b, t => canonical fs t && atLeast fs (.sub (.num ((2 ^ b : Nat) - 1)) t)
+  | .gas, t => canonical fs t && atLeast fs (.sub (.num ((2 ^ 64 : Nat) - 1)) t)
   | .divisor b _, t => canonical fs t && atLeast fs (.sub (.num ((2 ^ b : Nat) - 1)) t) &&
       apart fs t
   | .signed b, t => decide (b ≤ 128) &&
@@ -108,6 +131,11 @@ theorem cellOk_sound {w : World} {fs : List Fact} (h : Holds w fs)
   cases c <;> simp only [cellOk, Bool.false_eq_true, Bool.and_eq_true, Bool.or_eq_true,
     decide_eq_true_eq] at ok <;> simp only [Refine.TypedFlow.Cell.ok]
   case word b =>
+    have a := (canonical_sound h ok.1).2
+    have b := atLeast_sound h ok.2
+    simp only [Term.eval] at b
+    omega
+  case gas =>
     have a := (canonical_sound h ok.1).2
     have b := atLeast_sound h ok.2
     simp only [Term.eval] at b
@@ -271,9 +299,9 @@ def finish (P : Cairo.Program) (fs : List Fact) (c : SCfg) : Option SEnd :=
     | _ => none
 
 /-- **One ending is right**: it has the declared sizes, and the Sierra cells show what the source
-shows. -/
-def endingOk (p : V1.Sierra) (mode : Semantic.Mode) (f : SFunc) (d : Cairo.Decl) (a : Alt)
-    (e : SEnd) : Bool :=
+shows. Only a program with a gas counter may run out of gas. -/
+def endingOk (p : V1.Sierra) (mode : Semantic.Mode) (metered : Bool) (f : SFunc) (d : Cairo.Decl)
+    (a : Alt) (e : SEnd) : Bool :=
   let sel := selectorTerm p mode f a.outs
   a.outs.map List.length == widths p f && match e.focus with
     | .give (.val v) => vanishes a.facts sel &&
@@ -281,6 +309,8 @@ def endingOk (p : V1.Sierra) (mode : Semantic.Mode) (f : SFunc) (d : Cairo.Decl)
           (SV.cellsAll d.refs e.env ++ SV.cells d.out v)
     | .stop w => decide (mode = .family) && vanishes a.facts (.sub sel (.num 1)) &&
         showsWords a.facts a.heap a.outs.flatten w
+    | .out => metered && decide (mode = .family) && vanishes a.facts (.sub sel (.num 1)) &&
+        showsWords a.facts a.heap a.outs.flatten [message "Out of gas"]
     | _ => false
 
 theorem gasLeft_none {f : SFunc} (h : (f.rets.all fun t => !isGas p t) = true)
@@ -295,14 +325,16 @@ def SEnd.shownAs (w : World) (e : SEnd) : Option Cairo.Ending :=
   match e.focus with
   | .give (.val v) => some (.returned (v.den w) (SV.dens w e.env))
   | .stop d => some (.panicked (words w d))
+  | .out => some .outOfGas
   | _ => none
 
 theorem endingOk_sound {full : Prop} {H : RunContext} {w : World} {mode : Semantic.Mode}
-    {f : SFunc} {d : Cairo.Decl} {a : Alt} {e : SEnd} (k : Known full H w a.facts a.heap)
-    (gas : (f.rets.all fun t => !isGas p t) = true) (ok : endingOk p mode f d a e = true) :
+    {metered : Bool} {f : SFunc} {d : Cairo.Decl} {a : Alt} {e : SEnd}
+    (k : Known full H w a.facts a.heap) (ok : endingOk p mode metered f d a e = true) :
     (a.outs.map (cellsDen w)).map List.length = widths p f ∧
-    ∃ x, SEnd.shownAs w e = some x ∧
-      Reads full p mode f H.heap (a.outs.map (cellsDen w)) (shown d ⟨x, 0⟩) := by
+    ∃ x g, SEnd.shownAs w e = some x ∧ (x = .outOfGas → metered = true) ∧
+      ((f.rets.all fun t => !isGas p t) = true → g = 0) ∧
+      Reads full p mode f H.heap (a.outs.map (cellsDen w)) (shown d ⟨x, g⟩) := by
   simp only [endingOk, Bool.and_eq_true, beq_iff_eq] at ok
   obtain ⟨sizes, ok⟩ := ok
   refine ⟨?_, ?_⟩
@@ -312,20 +344,30 @@ theorem endingOk_sound {full : Prop} {H : RunContext} {w : World} {mode : Semant
   · split at ok
     · next v at_ =>
       simp only [Bool.and_eq_true] at ok
-      refine ⟨.returned (v.den w) (SV.dens w e.env), by simp only [SEnd.shownAs, at_], ?_⟩
+      refine ⟨.returned (v.den w) (SV.dens w e.env), _, by simp only [SEnd.shownAs, at_], nofun,
+        fun gas => gasLeft_none gas (a.outs.map (cellsDen w)), ?_⟩
       have r := Reads.returned (full := full) (heap := H.heap)
         (((selectorTerm_den w mode f a.outs).trans (vanishes_sound k.1 ok.1)))
-      rw [returnedCells_den, gasLeft_none gas, sameCells_sound k.1 ok.2, cellsDen, SV.words_append,
+      rw [returnedCells_den, sameCells_sound k.1 ok.2, cellsDen, SV.words_append,
         SV.cellsAll_den, SV.cells_den] at r
       exact r
     · next v at_ =>
       simp only [Bool.and_eq_true, decide_eq_true_eq] at ok
-      refine ⟨.panicked (words w v), by simp only [SEnd.shownAs, at_],
+      refine ⟨.panicked (words w v), 0, by simp only [SEnd.shownAs, at_], nofun, fun _ => rfl,
         .panicked ok.1.1 ?_ fun fl => ?_⟩
       · rw [selectorTerm_den]
         exact (ofInt_eq_iff.mpr (vanishes_sound k.1 ok.1.2)).trans rfl
       · have := showsWords_sound k ok.2 fl
         rw [cellsDen, words, List.map_flatten] at this
+        exact this
+    · next at_ =>
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at ok
+      refine ⟨.outOfGas, 0, by simp only [SEnd.shownAs, at_], fun _ => ok.1.1.1, fun _ => rfl,
+        .panicked ok.1.1.2 ?_ fun fl => ?_⟩
+      · rw [selectorTerm_den]
+        exact (ofInt_eq_iff.mpr (vanishes_sound k.1 ok.1.2)).trans rfl
+      · have := showsWords_sound k ok.2 fl
+        rw [cellsDen, words, List.map_flatten, message_eval] at this
         exact this
     · cases ok
 
@@ -336,12 +378,12 @@ noncomputable def start (P : Cairo.Program) (i : Cairo.Invocation) : Run := fun 
   Cairo.den P cut (.call i.entry (i.args.map .lit) (Cairo.Place.slots 0 i.refs.length)) ⟨i.refs, 0⟩
 
 theorem behaves_of_run {P : Cairo.Program} {i : Cairo.Invocation} {r : Cairo.Res Cairo.Opd}
-    {e : Option Cairo.Ending} (run : start P i none = r) (ending : r.ending? = some e) :
-    Cairo.Behaves P .free i e := by
-  obtain ⟨N, hN⟩ := Cairo.den_limit P none
+    {e : Option Cairo.Ending} {τ : Cairo.Tariff} (runs : τ.refuses i = false)
+    (run : start P i (τ.cut i) = r) (ending : r.ending? = some e) : Cairo.Behaves P τ i e := by
+  obtain ⟨N, hN⟩ := Cairo.den_limit P (τ.cut i)
     (.call i.entry (i.args.map .lit) (Cairo.Place.slots 0 i.refs.length)) ⟨i.refs, 0⟩
-  exact .done N e rfl (by
-    rw [show Cairo.exec P (Cairo.Tariff.free.cut i) N i = r from (hN N (Nat.le_refl _)).trans run]
+  exact .done N e runs (by
+    rw [show Cairo.exec P (τ.cut i) N i = r from (hN N (Nat.le_refl _)).trans run]
     exact ending)
 
 theorem read_slots (l : List Cairo.Val) : ∀ (vs : List Cairo.Val),
@@ -377,15 +419,21 @@ theorem outer_start {P : Cairo.Program} {i : Cairo.Invocation} {d : Cairo.Decl} 
 
 /-! ## One shape -/
 
+/-- How a run may end, with or without a gas counter. -/
+def Ends (metered : Bool) (P : Cairo.Program) (i : Cairo.Invocation) (x : Cairo.Ending) : Prop :=
+  if metered then EndsMetered P i x else Cairo.Behaves P .free i (some x)
+
 /-- The claim for one call with a base for the range-check segment. -/
 def CallRight (cx : Context) (mode : Semantic.Mode) (f : SFunc) (d : Cairo.Decl)
     (i : Cairo.Invocation) (rc : Nat) : Prop :=
-  ∃ args, fill cx.p [Felt.ofNat' rc] (f.params.map Prod.snd) (userArgs d i) = some args ∧
+  ∃ args, fill cx.p [Felt.ofNat' rc] [Felt.ofNat' i.gas] (f.params.map Prod.snd)
+      (userArgs d i) = some args ∧
     Automatic.Admissible cx.p f args ∧ ∀ (full : Prop) (H : RunContext) (vs : List Sierra.Value),
       Refine.Returns (recorded full cx.p cx.md) H f.entry
         (Refine.Env.ofList (f.params.map Prod.fst) args) vs →
-      vs.map List.length = widths cx.p f ∧ ∃ x, Cairo.Behaves cx.P .free i (some x) ∧
-        Reads full cx.p mode f H.heap vs (shown d ⟨x, 0⟩)
+      vs.map List.length = widths cx.p f ∧ ∃ x g, Ends cx.metered cx.P i x ∧
+        ((f.rets.all fun t => !isGas cx.p t) = true → g = 0) ∧
+        Reads full cx.p mode f H.heap vs (shown d ⟨x, g⟩)
 
 /-- The cells of the user's arguments of a shape. -/
 def shapeArgs (d : Cairo.Decl) (vals : List SV) : List Cells :=
@@ -398,20 +446,26 @@ theorem shapeArgs_den {d : Cairo.Decl} {w : World} {vals : List SV} {i : Cairo.I
   rw [← same, SV.dens_eq, List.zip_map_right, List.map_map, List.map_map]
   exact List.map_congr_left fun x _ => SV.cells_den x.1 x.2
 
+/-- What holds at the start: the shape of the arguments, and the range of the gas counter. The base
+of the range-check segment is the variable after those of the shape, and the counter the next one. -/
+def shapeFacts (s : Shape) : List Fact :=
+  .nonneg (.var (s.ints + 1)) :: .nonneg (.sub (.num (2 ^ 64 - 1)) (.var (s.ints + 1))) :: s.facts
+
 /-- What a check of a shape decides. -/
 structure ShapeCheck (cx : Context) (mode : Semantic.Mode) (f : SFunc) (d : Cairo.Decl) (e : Nat)
     (s : Shape) (args : List Cells) (alts : List Alt) : Prop where
   /-- The arguments of the Sierra call. -/
-  placed : fill cx.p [.var s.ints] (f.params.map Prod.snd) (shapeArgs d s.vals) = some args
+  placed : fill cx.p [.var s.ints] [.var (s.ints + 1)] (f.params.map Prod.snd)
+    (shapeArgs d s.vals) = some args
   /-- They have the declared types. -/
-  typed : ((Automatic.inputDomains cx.p f).any fun ts => argsOk s.facts ts args) = true
+  typed : ((Automatic.inputDomains cx.p f).any fun ts => argsOk (shapeFacts s) ts args) = true
   /-- The endings are complete. -/
   right : Point.Right cx
-    { ints := s.ints + 1, facts := s.facts, pc := f.entry, names := f.params.map Prod.fst,
+    { ints := s.ints + 2, facts := shapeFacts s, pc := f.entry, names := f.params.map Prod.fst,
       params := args, fn := some (.fn e, s.vals), alts }
   /-- Each ending is right. -/
   endings : (alts.all fun a => (finish cx.P a.facts (resumeAt (outer d e s.vals) a.ending
-    (some (.fn e, s.vals)))).any fun x => endingOk cx.p mode f d a x) = true
+    (some (.fn e, s.vals)))).any fun x => endingOk cx.p mode cx.metered f d a x) = true
 
 theorem finish_sound {P : Cairo.Program} {w : World} {fs : List Fact} (h : Holds w fs) {c : SCfg}
     {e : SEnd} (ok : finish P fs c = some e) (v : Nat) (cut : Option Nat) :
@@ -435,9 +489,10 @@ theorem shownAs_ending {w : World} {e : SEnd} {x : Cairo.Ending} (h : SEnd.shown
   split at h <;> cases h
   · next q => simp only at q; subst q; rfl
   · next q => simp only at q; subst q; rfl
+  · next q => simp only at q; subst q; rfl
 
-theorem shownAs_gas {w : World} {e : SEnd} {x : Cairo.Ending} (h : SEnd.shownAs w e = some x) :
-    x ≠ .outOfGas := by
+theorem shownAs_ends {w : World} {e : SEnd} {x : Cairo.Ending} (h : SEnd.shownAs w e = some x) :
+    x ≠ .diverged := by
   unfold SEnd.shownAs at h
   split at h <;> cases h <;> exact nofun
 
@@ -453,21 +508,33 @@ theorem withins_drop {n : Nat} : ∀ {k : Nat} {vs : List SV}, SV.withins n vs =
 theorem ShapeCheck.sound {cx : Context} {mode : Semantic.Mode} {f : SFunc} {d : Cairo.Decl}
     {i : Cairo.Invocation} {s : Shape} {args : List Cells} {alts : List Alt} {w : World}
     (c : ShapeCheck cx mode f d i.entry s args alts) (known : cx.P[i.entry]? = some d)
-    (gas : (f.rets.all fun t => !isGas cx.p t) = true)
-    (ta : Cairo.Ty.hasAll d.args i.args = true) (tr : Cairo.Ty.hasAll d.refs i.refs = true)
+    (low : i.gas < 2 ^ 64) (ta : Cairo.Ty.hasAll d.args i.args = true)
+    (tr : Cairo.Ty.hasAll d.refs i.refs = true)
     (scope : (s.facts.all fun x => x.term.below s.ints) = true)
     (vals : SV.withins s.ints s.vals = true) (holds : Holds w s.facts)
     (same : SV.dens w s.vals = i.args ++ i.refs) (rc : Nat) : CallRight cx mode f d i rc := by
-  -- One more variable holds the base of the range-check segment.
-  let u := World.put w s.ints rc
-  have old := World.put_old w s.ints rc
-  have holds : Holds u s.facts := Holds.agree old scope holds
+  -- Two more variables hold the base of the range-check segment and the gas counter.
+  let u := World.put (World.put w s.ints rc) (s.ints + 1) i.gas
+  have old : ∀ j < s.ints, w j = u j := fun j lt =>
+    (World.put_old w s.ints rc j lt).trans (World.put_old _ (s.ints + 1) i.gas j (by omega))
+  have base : u s.ints = rc :=
+    (World.put_old (World.put w s.ints rc) (s.ints + 1) i.gas s.ints (by omega)).symm.trans
+      (World.put_new w s.ints rc)
+  have counter : u (s.ints + 1) = i.gas := World.put_new _ _ _
+  have holds : Holds u (shapeFacts s) := by
+    intro x m
+    simp only [shapeFacts, List.mem_cons] at m
+    rcases m with rfl | rfl | m
+    · simp only [Fact.holds, Term.eval, counter]; omega
+    · simp only [Fact.holds, Term.eval, counter]; omega
+    · exact Holds.agree old scope holds x m
   have same : SV.dens u s.vals = i.args ++ i.refs := (SV.dens_congr old vals).symm.trans same
-  have base : cellsDen u [.var s.ints] = [Felt.ofNat' rc] := by
-    simp only [cellsDen, words, List.map_cons, List.map_nil, Term.eval, u, World.put_new,
-      Felt.ofInt_natCast]
   have placed := fill_map (cellsDen u) c.placed
-  rw [base, shapeArgs_den same] at placed
+  rw [show cellsDen u [.var s.ints] = [Felt.ofNat' rc] by
+      simp only [cellsDen, words, List.map_cons, List.map_nil, Term.eval, base, Felt.ofInt_natCast],
+    show cellsDen u [.var (s.ints + 1)] = [Felt.ofNat' i.gas] by
+      simp only [cellsDen, words, List.map_cons, List.map_nil, Term.eval, counter,
+        Felt.ofInt_natCast], shapeArgs_den same] at placed
   refine ⟨_, placed, ?_, fun full H vs run => ?_⟩
   · obtain ⟨ts, dom, ok⟩ := Option.any_eq_true .. |>.mp c.typed
     exact ⟨ts, dom, argsOk_sound holds ok⟩
@@ -478,18 +545,27 @@ theorem ShapeCheck.sound {cx : Context} {mode : Semantic.Mode} {f : SFunc} {d : 
   have fin := List.all_eq_true.mp c.endings a am
   obtain ⟨e, he, ok⟩ := Option.any_eq_true .. |>.mp fin
   have ends := fun cut => finish_sound k.1 he v cut
-  obtain ⟨sizes, x, shown_, reads⟩ := endingOk_sound k gas ok
-  refine ⟨sizes, x, ?_, reads⟩
-  have keep' : ∀ j < s.ints, u j = u' j := fun j h => keep j (Nat.lt_succ_of_lt h)
+  obtain ⟨sizes, x, g, shown_, paid, gasless, reads⟩ := endingOk_sound k ok
+  refine ⟨sizes, x, g, ?_, gasless, reads⟩
+  have keep' : ∀ j < s.ints, u j = u' j := fun j h => keep j (Nat.lt_add_right 2 h)
   have whole := back_shows (P := cx.P) (src := outer d i.entry s.vals) (r := e.den u' v) rfl sh rfl
     (List.map_congr_left fun x m => ?_) (Shows.congr (fun cut => (ends cut).1)
       (ending_shows e u' v (ends none).2))
   · have last := shownAs_ending shown_ v
     unfold Shows at whole
     split at whole
-    · next q => rw [q] at last; cases last; exact absurd rfl (shownAs_gas shown_)
+    · next n q =>
+      rw [q] at last; cases last
+      simp only [Ends, paid rfl, ite_true]
+      exact .inr ⟨rfl, n, behaves_of_run (τ := stopAt n) rfl
+        ((outer_start known ta tr same (some n)).trans whole.2) rfl⟩
     · obtain ⟨_, _, _, all⟩ := whole
-      exact behaves_of_run ((outer_start known ta tr same none).trans (all none nofun)) last
+      have free : Cairo.Behaves cx.P .free i (some x) := behaves_of_run (τ := .free) rfl
+        ((outer_start known ta tr same none).trans (all none nofun)) last
+      unfold Ends
+      split
+      · exact .inl ⟨free, shownAs_ends shown_⟩
+      · exact free
   · cases List.mem_singleton.mp m
     exact SFrame.den_congr keep' (withins_drop vals)
 

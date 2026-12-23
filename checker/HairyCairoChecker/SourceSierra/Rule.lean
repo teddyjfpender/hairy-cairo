@@ -164,6 +164,61 @@ theorem joinRule_sound : joinRule.Sound structConstruct := by
   simp only [List.map_cons, List.map_nil, words, List.map_flatten]
   rfl
 
+/-! ## Gas
+
+The counter that comes out is a new variable. The source does not count gas, so nothing is known of
+it, and no claim speaks about its value. -/
+
+/-- `withdraw_gas`: both exits. -/
+def withdrawRule : Rule := fun _ n args => match args with
+  | [[p], [_]] =>
+    let outs : List Cells := [[.add p (.num 1)], [.var n]]
+    some [{ fresh := 1, outs }, { branch := 1, fresh := 1, outs }]
+  | _ => none
+
+/-- `redeposit_gas`. -/
+def redepositRule : Rule := fun _ n args => match args with
+  | [[_]] => some [{ fresh := 1, outs := [[.var n]] }]
+  | _ => none
+
+theorem withdrawRule_sound (k : Nat) : withdrawRule.Sound (withdrawGas k) := by
+  intro full H fs n args es w b outs r _ fits _ rel
+  unfold withdrawRule at r; split at r
+  case h_2 => cases r
+  next p _ _ =>
+  simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at fits
+  cases r
+  obtain ⟨rc, _, x, e, rfl, how⟩ := rel
+  obtain ⟨rfl, _⟩ : Felt.ofInt (p.eval w) = rc ∧ True := by
+    simp only [List.map_cons, words, List.map_nil, List.cons.injEq, and_true] at e
+    exact ⟨e.1, trivial⟩
+  have of : ∀ e : Exit, e.branch = b → e.facts = [] → e.stored = [] →
+      e.outs = [[.add p (.num 1)], [.var n]] →
+      e.Of full H n w b [[Felt.ofInt (p.eval w) + 1], [x]] := fun e br none none' same => by
+    refine ⟨br, World.extend w n [(x.val : Int)], World.extend_old w n _, by rw [none]; exact noFacts,
+      by rw [none']; nofun, ?_⟩
+    rw [same]
+    have new := World.extend_new w n 0 [(x.val : Int)]
+    simp only [Nat.add_zero, List.getD_cons_zero] at new
+    simp only [List.map_cons, List.map_nil, words, Term.eval, new, ofInt_val,
+      ← Term.eval_congr (World.extend_old w n [(x.val : Int)]) fits.1, ofInt_add]
+    rfl
+  rcases how with ⟨rfl, _⟩ | ⟨rfl, _⟩
+  · exact ⟨_, .head _, of _ rfl rfl rfl rfl⟩
+  · exact ⟨_, .tail _ (.head _), of _ rfl rfl rfl rfl⟩
+
+theorem redepositRule_sound (k : Nat) : redepositRule.Sound (redepositGas k) := by
+  intro full H fs n args es w b outs r _ _ _ rel
+  unfold redepositRule at r; split at r
+  case h_2 => cases r
+  cases r
+  obtain ⟨rfl, g, _, rfl⟩ := rel
+  refine ⟨_, .head _, rfl, World.extend w n [((g + Felt.ofNat' k).val : Int)],
+    World.extend_old w n _, noFacts, nofun, ?_⟩
+  have new := World.extend_new w n 0 [((g + Felt.ofNat' k).val : Int)]
+  simp only [Nat.add_zero, List.getD_cons_zero] at new
+  simp only [List.map_cons, List.map_nil, words, Term.eval, new, ofInt_val]
+
 theorem splitBy_map {α β : Type} (f : α → β) : ∀ (ns : List Nat) (v : List α),
     splitBy ns (v.map f) = (splitBy ns v).map (List.map f)
   | [], _ => rfl
@@ -1184,6 +1239,8 @@ def ruleFor : (op : Impl) → Option { r : Rule // ∀ H, r.Sound (op.sem H) }
   | .structDeconstruct sizes => some ⟨_, fun _ => splitRule_sound sizes⟩
   | .arrayNew => some ⟨_, fun _ => arrayRule_sound⟩
   | .unsafePanic => some ⟨stopRule, fun _ => stopRule_sound⟩
+  | .withdrawGas k => some ⟨withdrawRule, fun _ => withdrawRule_sound k⟩
+  | .redepositGas k => some ⟨redepositRule, fun _ => redepositRule_sound k⟩
   | _ => none
 
 /-! ## Controls -/

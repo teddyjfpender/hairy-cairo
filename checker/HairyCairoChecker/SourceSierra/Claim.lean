@@ -146,7 +146,7 @@ inductive Reads (full : Prop) (p : Sierra) (mode : Semantic.Mode) (f : SFunc) (h
   /-- A return. -/
   | returned : selector p mode f vs = 0 →
       Reads full p mode f heap vs ⟨.returned (results p mode f vs), gasLeft p f vs⟩
-  /-- A panic. Only the policy for panic results can read it, and such a result has no gas cell. -/
+  /-- A panic. Only the policy for panic results can read it. A gas cell next to it is not reported. -/
   | panicked {words : List Felt} : mode = .family → selector p mode f vs = 1 →
       (full → PanicWords heap vs.flatten words) →
       Reads full p mode f heap vs ⟨.panicked words, 0⟩

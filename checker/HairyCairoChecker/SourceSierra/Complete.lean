@@ -251,6 +251,56 @@ theorem invoke_covered {s : State} {op : Impl} {args : List Nat} {brs : List SBr
     · intro r h
       simpa only [SCfg.den_congr old scope.2] using h
 
+/-! ## Gas -/
+
+/-- What `State.paid` shows, the state before it shows. -/
+theorem paid_shows {P : Cairo.Program} {next : Option Nat} {s : State} (h : Holds w s.facts) (v : Nat) :
+    ∃ v', ∀ r, Shows v' (fun cut => ((s.paid P next).src.den w v').den P cut) r →
+      Shows v (fun cut => (s.src.den w v).den P cut) r := by
+  unfold State.paid
+  split
+  · next site =>
+    split
+    · split
+      · next c q =>
+        have step := fun cut => SCfg.step_sound (P := P) (cut := cut) h (hints := []) s.src v
+        simp only [q, Move.Of] at step
+        exact ⟨v + 1, fun r => Shows.visit step⟩
+      · exact ⟨v, fun _ => id⟩
+    · refine ⟨v, fun r sh => ?_⟩
+      have out : ∀ cut, ((⟨.out, [], []⟩ : SCfg).den w v).den P cut = .halt .outOfGas v :=
+        fun cut => out_den
+      have : r = .halt .outOfGas v := by
+        unfold Shows at sh
+        split at sh
+        · have := (out _).symm.trans sh.2; rw [← this]
+        · obtain ⟨_, _, _, c⟩ := sh
+          exact (c none nofun).symm.trans (out none)
+      rw [this]
+      exact Shows.fail (SCfg.atSite_fail site v)
+  · exact ⟨v, fun _ => id⟩
+
+theorem paid_same (P : Cairo.Program) (next : Option Nat) (s : State) :
+    (s.paid P next).ints = s.ints ∧ (s.paid P next).facts = s.facts ∧
+      (s.paid P next).heap = s.heap ∧ (s.paid P next).pc = s.pc ∧
+      (s.paid P next).store = s.store := by
+  unfold State.paid
+  split
+  · split
+    · split <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+    · exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  · exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+/-- The next states of a withdrawal. -/
+theorem paid_covered {s : State} {ss : List State} {next : Option Nat} (h : s.Covered cx full H N ss) :
+    s.Covered cx full H N (ss.map (·.paid cx.P next)) := by
+  intro w v kn V tr k le vs run
+  obtain ⟨s', m, w', v', old, more, kn', V', tr', run', back⟩ := h w v kn V tr k le vs run
+  obtain ⟨u, up⟩ := paid_shows (P := cx.P) (next := next) kn'.1 v'
+  obtain ⟨a, b, c, d, e⟩ := paid_same cx.P next s'
+  exact ⟨_, List.mem_map_of_mem m, w', u, old, by rw [a]; exact more, by rw [b, c]; exact kn', V',
+    by rw [e]; exact tr', by rw [d]; exact run', fun r sh => back r (up r sh)⟩
+
 /-! ## Calls -/
 
 theorem shows_sound {fs : List Fact} (h : Holds w fs) {f : Fact} (ok : shows fs f = true) :
@@ -532,7 +582,18 @@ theorem explore_sound {gs : Guess} {T : List Point}
               (results_den kn.1 _).symm, rfl⟩,
             Shows.congr (fun cut => (fin cut).1) (ending_shows x w v (fin none).2)⟩
     · split at e
-      · next src => exact go (fun _ => invoke_covered src) e
+      · next src =>
+        split at e
+        · split at e
+          · exact go (fun _ => source_covered) e
+          · cases e
+        · split at e
+          · next op args brs _ _ =>
+            refine go (fun ss h => ?_) e
+            cases q : s.invoke cx op args brs with
+            | error _ => rw [q] at h; cases h
+            | ok ts => rw [q] at h; cases h; exact paid_covered (invoke_covered src q)
+          · exact go (fun _ => invoke_covered src) e
       · next none =>
         split at e
         · cases e
