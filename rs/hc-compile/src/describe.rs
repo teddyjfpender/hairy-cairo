@@ -1,6 +1,7 @@
 //! Turns an operation's description into a [`Libfunc`] at concrete generic arguments: its
 //! signature, `ap` changes, prices and straight-line code over numbered variables.
 
+mod rules;
 mod syntax;
 
 use std::collections::BTreeMap;
@@ -16,6 +17,7 @@ use crate::registry::{
     BranchSig, CoreType, DeferredKind, Libfunc, OutVar, Range, RefInfo, Registry, RegistryError,
     SierraApChange, Signature, TypeEntry, match_ap_deltas, variant_selector,
 };
+pub use rules::goals;
 pub(crate) use syntax::SHIPPED;
 use syntax::{Binder, Body, Clause, Expr, GenericKind, Infix, Mode, Operation, Param, Pattern};
 pub use syntax::{Descriptions, TEXT, expand};

@@ -35,6 +35,8 @@ import HairyCairoChecker.Trust.HostTests
 import HairyCairoChecker.SierraCasm.OutcomeRun
 import HairyCairoChecker.SierraCasm.Semantic
 import HairyCairoChecker.SierraCasm.AutomaticSafe
+import HairyCairoChecker.SierraCasm.DescribedChoice
+import HairyCairoChecker.SierraCasm.DescribedRules
 import HairyCairoChecker.SierraCasm.TypedRuns
 import HairyCairoChecker.SierraCasm.CallControls
 import HairyCairoChecker.SierraCasm.CallReceipt

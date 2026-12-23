@@ -76,11 +76,11 @@ CERTS      := $(SCRATCH)/certs
 
 .PHONY: help setup check-corelib lean audit-axioms hs rs lint lint-rs lint-hs lint-structure test test-rs \
         test-hs front-passes test-lean test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-host test-publication assurance-coverage \
-        obligation-frontier corpus check-descriptions conform bench check ci readiness proof-gaps call-ready package libfuncs pin-corpus forge clean runners fuzz-o2 \
+        obligation-frontier corpus described-goals check-descriptions conform bench check ci readiness proof-gaps call-ready package libfuncs pin-corpus forge clean runners fuzz-o2 \
         legacy-2.19.6 setup-legacy rs-legacy forge-legacy
 
 help:
-	@echo "targets: setup lean audit-axioms hs rs lint test test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-host test-publication assurance-coverage contract-qualification obligation-frontier conform bench check ci readiness call-ready package libfuncs pin-corpus forge clean runners fuzz-o2 legacy-2.19.6 setup-legacy rs-legacy forge-legacy"
+	@echo "targets: setup lean audit-axioms hs rs lint test test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-host test-publication assurance-coverage contract-qualification obligation-frontier described-goals conform bench check ci readiness call-ready package libfuncs pin-corpus forge clean runners fuzz-o2 legacy-2.19.6 setup-legacy rs-legacy forge-legacy"
 
 ## setup: warm the caches for the offline gate. Resolve the 2.22.0 compiler under
 ## rs/rust-toolchain.toml, including the independent VM runners. setup-legacy also
@@ -168,6 +168,7 @@ test-lean: lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/check_source_contract.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/check_rc_plan.lean
 	cd checker && lake env lean --run ../tools/check_vm_operations.lean
+	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/check_described.lean
 	$(PYTHON) tools/run_checker_tests.py $(HC_CHECK)
 	$(PYTHON) $(FORGERIES)/review/forge.py --check $(HC_CHECK)
 
@@ -297,9 +298,16 @@ assurance-coverage: hs lean corpus
 	$(PYTHON) tools/check_class_binding.py --oracle $(HC_ORACLE) --checker $(HC_CHECK) \
 	  --report $(SCRATCH)/class-binding.json
 
+## described-goals: rewrite the Lean goals after a change of the shared operation descriptions.
+## test-lean lists which of them are proved.
+DESCRIBED_GOALS = checker/HairyCairoChecker/SierraCasm/DescribedGoals.lean
+described-goals: rs
+	$(HC_CONFORM) rules --lean $(DESCRIBED_GOALS)
+
 ## check-descriptions: the shared operation descriptions against upstream, and every mutation of
 ## them. DESCRIPTION_ARGS may add programs, e.g. --sierra input.sierra.json.
 check-descriptions: rs corpus
+	$(HC_CONFORM) rules --lean $(DESCRIBED_GOALS) --check
 	$(HC_CONFORM) descriptions --corpus $(CORPUS) --mutants \
 	  $(foreach f,$(wildcard conformance/descriptions/*.sierra conformance/sierra/*.sierra) \
 	    $(patsubst %,conformance/corpus/%/program.sierra.json,span_slice snapshots_bytes31 circuit_inverse),--sierra $(f)) \

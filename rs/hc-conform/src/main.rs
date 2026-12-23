@@ -9,6 +9,7 @@
 //!   implementation lacks a stage).
 //! - `descriptions`: compare the shared operation descriptions with upstream, operation by
 //!   operation, and require the comparison to reject mutated descriptions.
+//! - `rules`: write the described signatures as goals in Lean, or compare them with the file.
 //! - `forge`: write Sierra→CASM forgery recipes derived from the corpus.
 //! - `forgeries`: require the checker to reject every forgery: precursor `casm-encoding`
 //!   certificates and their mutants, and the replayed Sierra→CASM recipes (PENDING until
@@ -18,6 +19,7 @@ mod corpus;
 mod descriptions;
 mod differential;
 mod forgeries;
+mod rules;
 mod sierra_casm;
 
 use std::path::PathBuf;
@@ -84,6 +86,15 @@ enum Command {
         #[arg(long)]
         mutants: bool,
     },
+    /// Write the signatures of the shared operation descriptions as goals in Lean.
+    Rules {
+        /// The generated module.
+        #[arg(long)]
+        lean: PathBuf,
+        /// Compare instead of writing.
+        #[arg(long)]
+        check: bool,
+    },
     /// Write Sierra->CASM forgery recipes for every corpus case (replaces existing recipes).
     Forge {
         #[arg(long)]
@@ -138,6 +149,7 @@ fn main() -> Result<ExitCode> {
         Command::Descriptions { corpus, sierra, refused, mutants } => {
             descriptions::run(&corpus, &sierra, &refused, mutants)?
         }
+        Command::Rules { lean, check } => rules::run(&lean, check)?,
         Command::Forge { corpus, out, per_operator } => {
             sierra_casm::recipes::forge(&corpus, &out, per_operator)?;
             0

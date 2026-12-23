@@ -13,11 +13,15 @@ asks for one description per operation.
 
 `libfuncs/operations.sierra-ops` describes every operation once. The format is in
 `libfuncs/README.md`. Each backend reads the file with its own parser and its own evaluator, and
-lowers the result with its own CASM builder. There is no code generator and no generated source.
+lowers the result with its own CASM builder. No backend source is generated.
 
 Operations whose code is an algorithm over the reference expressions (stores, calls, enum
 dispatch, boxes, dictionary squashing, gas withdrawal) name that algorithm. Its code stays in
 each backend, written twice.
+
+`make described-goals` also writes the signatures as goals in Lean
+(`checker/HairyCairoChecker/SierraCasm/DescribedGoals.lean`). A goal is only a statement. The
+meaning of each operation stays hand-written in the spec, and the kernel checks each proof.
 
 ## Consequences
 
@@ -31,5 +35,7 @@ each backend, written twice.
   slack of buffers, the types' tags or the off-chain variants, and it reads the file with the
   Rust evaluator. The Haskell evaluator is compared through its CASM and certificates.
 - The two backends still check each other's parser, evaluator, algorithms and CASM builder.
-- The file is not trusted for soundness. The Lean checker does not read it.
+- The file is not trusted for soundness. The Lean checker does not read it, and
+  no accepted certificate depends on a generated goal.
+- A wrong parameter or result type can also show as a goal that has no proof.
 - A mistake in the file's syntax is found when a backend first uses it, and by the test suites.

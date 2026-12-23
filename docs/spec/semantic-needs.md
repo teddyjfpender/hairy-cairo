@@ -199,25 +199,29 @@ The assumptions exist only in the survey, and `sierra-casm-safe` never uses them
 
 | Blocker | Programs | Only blocker | Reason | Needs another track |
 |---|---|---|---|---|
-| memory contents | 23 | 10: array_ops, enum_payloads, erc20_supply_u256, generics_traits, insertion_sort, nested_arrays, nullable_box, option_result, snapshots_bytes31, span_slice | `unbox` and dictionary reads return cells without a type. The relation must say what a box, an array or a dictionary holds. | Yes: array, box and dictionary contents |
-| price table | 14 | 5: gas_with_builtins, hash_mix, merkle_claim, pedersen_hash, poseidon_hash | `withdraw_gas`, `redeposit_gas` and `get_unspent_gas` read builtin prices from the heap. The heap must hold the metered price table. | Yes: builtin and heap contract |
+| memory contents | 24 | 10: array_ops, enum_payloads, erc20_supply_u256, generics_traits, insertion_sort, nested_arrays, nullable_box, option_result, snapshots_bytes31, span_slice | `unbox` and dictionary reads return cells without a type. The relation must say what a box, an array or a dictionary holds. | Yes: array, box and dictionary contents |
+| price table | 13 | 5: gas_with_builtins, hash_mix, merkle_claim, pedersen_hash, poseidon_hash | `withdraw_gas`, `redeposit_gas` and `get_unspent_gas` read builtin prices from the heap. The heap must hold the metered price table. | Yes: builtin and heap contract |
 | builtin contract | 14 | 6: bitwise_ops, circuit_failure, circuit_inverse, circuit_modmul, circuit_shared, u8_math | `bitwise`, `uN_bitwise`, `u128_byte_reverse` and `get_circuit_output` have ranged outputs only if the builtin segment is correct. | Yes: builtin contract |
 | array length | 9 | 3: forward_snapshots, multicall_calldata, serde_roundtrip | `array_len` returns an address difference, and no relation bounds it by `u32`. | Yes: array layout and allocation bound |
 | squash refund | 7 | 1: dict_felt | `felt252_dict_squash` returns more gas than it receives. The refund must be bounded by the accesses that were paid for. | Yes: dictionary squash. `spec/HairyCairoSpec/Gas/Squash` has a bound, but composition does not use it |
 
-The five assumptions together finish 37 of the 53 programs. The other 16 also
-reach a libfunc without a rule:
+The five assumptions together finish 37 of the 53 programs. The other 16 stop
+at something else as well:
 
-| Missing rule | Programs | Needs another track |
+| Missing | Programs | Needs another track |
 |---|---|---|
-| System calls and storage addresses | 10: keccak_u256, sha256_words, sha512_block, sn_calls, sn_cheatcode, sn_events, sn_exec_info, sn_secp256k1, sn_secp256r1, sn_storage | Yes: a handler contract. The storage address libfuncs and the SHA state handles also need a declared shape here |
-| Boxed enums, `multi_pop` and guarantees | 3: blake_guarantees, boxed_enum_gas, boxes_spans | Yes for the boxed selector and for pointer order. `u128_to_u32_guarantees` needs a domain for guarantee values |
-| Elliptic curve points | 2: ec_ops, ec_points | In part: an on-curve domain is missing here, and `ec_state_try_finalize_nz` also needs heap cells |
+| A bound on the gas that a system call returns | 8: keccak_u256, sn_calls, sn_cheatcode, sn_events, sn_exec_info, sn_secp256k1, sn_secp256r1, sn_storage | Yes: a handler contract. The [call rule](../../spec/HairyCairoSpec/Refine/AutomaticSafeCalls.lean) types the call itself, but the relation lets the handler return any cell as the counter |
+| Boxed enums, `multi_pop`, gas reserves and deferred guarantees | 5: blake_guarantees, boxed_enum_gas, boxes_spans, sha256_words, sha512_block | Yes for the boxed selector, the amount in a reserve and pointer order. Guarantees that go into a box have a deferred meaning, which the rule does not cover |
+| Elliptic curve state | 2: ec_ops, ec_points | In part: an on-curve domain is missing here, and `ec_state_try_finalize_nz` also needs heap cells |
 | QM31 | 1: qm31_ops | No: only a packed QM31 domain and its rules are missing |
+
+The rules for system calls, storage bases, gas reserves and curve points changed what
+stops 13 of these 16 programs. They finished none.
 
 A path behind a missing rule is not visited, so the list for these 16 programs
 can be incomplete. *No rule* names the refusals that remain with all five
-assumptions.
+assumptions. *Returned gas* is a `redeposit_gas`, call or return that needs a bounded
+counter and gets the unbounded one of a system call.
 
 | Program | Blockers | No rule |
 |---|---|---|
@@ -227,7 +231,7 @@ assumptions.
 | bitwise_u256 | builtin contract, price table | none |
 | blake_blocks | memory contents, builtin contract | none |
 | blake_guarantees | memory contents, builtin contract | `u128_to_u32_guarantees` |
-| boxed_enum_gas | none | `enum_boxed_match`, `gas_reserve_create` |
+| boxed_enum_gas | price table | `enum_boxed_match`, `gas_reserve_utilize` |
 | boxes_spans | memory contents | `array_snapshot_multi_pop_back` |
 | byte_array | memory contents, array length | none |
 | circuit_failure | builtin contract | none |
@@ -237,8 +241,8 @@ assumptions.
 | dict_entries | array length, squash refund | none |
 | dict_entry | memory contents, squash refund | none |
 | dict_felt | squash refund | none |
-| ec_ops | none | `ec_point_try_new_nz` |
-| ec_points | none | `ec_point_from_x_nz` |
+| ec_ops | none | `ec_state_try_finalize_nz` |
+| ec_points | none | `ec_state_add` |
 | enum_payloads | memory contents | none |
 | erc20_allowance | memory contents, squash refund, price table | none |
 | erc20_event_serde | memory contents, array length | none |
@@ -249,7 +253,7 @@ assumptions.
 | generics_traits | memory contents | none |
 | hash_mix | price table | none |
 | insertion_sort | memory contents | none |
-| keccak_u256 | memory contents, array length, builtin contract, price table | `keccak_syscall` |
+| keccak_u256 | memory contents, array length, builtin contract, price table | returned gas |
 | merkle_claim | price table | none |
 | multicall_calldata | array length | none |
 | nested_arrays | memory contents | none |
@@ -259,16 +263,16 @@ assumptions.
 | poseidon_hash | price table | none |
 | qm31_ops | none | `qm31_const`, `unsupported parameter or return type` |
 | serde_roundtrip | array length | none |
-| sha256_words | array length, builtin contract | `undefined call operand`, `unsupported parameter or return type` |
-| sha512_block | memory contents, array length, builtin contract | `undefined call operand`, `unsupported parameter or return type` |
+| sha256_words | memory contents, array length, builtin contract | `array_snapshot_multi_pop_front` |
+| sha512_block | memory contents, array length, builtin contract | `array_snapshot_multi_pop_front` |
 | shifts_pow2 | builtin contract, price table | none |
-| sn_calls | price table | `call_contract_syscall`, `deploy_syscall`, `get_class_hash_at_syscall`, `library_call_syscall`, `meta_tx_v0_syscall`, `replace_class_syscall` |
-| sn_cheatcode | none | `get_execution_info_v3_syscall` |
-| sn_events | none | `emit_event_syscall`, `send_message_to_l1_syscall` |
-| sn_exec_info | none | `get_block_hash_syscall`, `get_execution_info_syscall`, `get_execution_info_v2_syscall`, `get_execution_info_v3_syscall` |
-| sn_secp256k1 | none | `secp256k1_new_syscall` |
-| sn_secp256r1 | none | `secp256r1_new_syscall` |
-| sn_storage | price table | `storage_base_address_const`, `storage_base_address_from_felt252`, `storage_write_syscall` |
+| sn_calls | none | returned gas |
+| sn_cheatcode | none | returned gas |
+| sn_events | none | returned gas |
+| sn_exec_info | none | returned gas |
+| sn_secp256k1 | none | returned gas, `enum_match_v2` |
+| sn_secp256r1 | none | returned gas, `enum_match_v2` |
+| sn_storage | none | returned gas, `storage_address_from_base_and_offset`, `storage_base_address_const` |
 | snapshots_bytes31 | memory contents | none |
 | span_slice | memory contents | none |
 | tx_nonce_hash | memory contents, squash refund, price table | none |

@@ -661,6 +661,9 @@ signature. [`Consistent.sound`](../../spec/HairyCairoSpec/Refine/AutomaticSafe.l
 turns a consistent table into `SafeTypedReturns`.
 [The rules](../../spec/HairyCairoSpec/Refine/AutomaticSafeRules.lean) cover
 arrays, boxes, nullables, snapshots, enums, panics, dictionaries and circuits.
+[More rules](../../spec/HairyCairoSpec/Refine/AutomaticSafeCalls.lean) cover system
+calls, storage bases, gas reserves, 32-bit guarantees and curve points. Results
+that only a handler or a builtin bounds stay raw cells.
 `drop` and `dup` recheck the type's flags only for types that the deterministic
 checker also knows. For other types they rely on the backend check.
 
@@ -668,6 +671,28 @@ checker also knows. For other types they rely on the backend check.
 from the two stronger levels, and it fails if a reviewed program is lost.
 [What the other programs need](semantic-needs.md#safe-typed-returns) lists the
 blockers.
+
+### Goals from the operation descriptions
+
+The [shared descriptions](../adr/0051-one-description-per-operation.md) state the
+parameter and result types of every operation. `make described-goals` turns 277 of
+the 288 signatures into [Lean goals](../../checker/HairyCairoChecker/SierraCasm/DescribedGoals.lean).
+A goal says that every relation of the registry for that operation accepts operands
+of the described types and returns results of the described types. The generator only
+writes statements. The kernel checks [the proofs](../../checker/HairyCairoChecker/SierraCasm/DescribedRules.lean),
+and `covered` shows that the goals speak about the implementations that
+`Sierra.implFor` selects.
+
+| Result | Operations |
+|---|---|
+| Proved as described | 203 |
+| Proved, but only the number of cells of each result | 48 |
+| Open | 26 |
+| No goal, because the signature depends on a range, a constant or another function | 11 |
+
+`tools/check_described.lean` prints the open goals with their reasons. It fails if a
+goal is neither proved nor listed as open. `make test-lean` runs it. A proved goal is
+not yet a rule of the safe checker: the checker uses only the rules listed above.
 
 ## Byte arithmetic with a bitwise segment
 

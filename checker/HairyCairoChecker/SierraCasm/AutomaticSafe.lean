@@ -1,5 +1,6 @@
 import HairyCairoChecker.SierraCasm.Semantic
 import HairyCairoSpec.Refine.AutomaticSafeRules
+import HairyCairoSpec.Refine.AutomaticSafeCalls
 
 /-! # Safe typed returns for complete certificates
 
@@ -30,12 +31,18 @@ def opaqueTypes : List String :=
   ["Array", "Box", "Nullable", "Uninitialized", "Felt252Dict", "Felt252DictEntry",
    "SquashedFelt252Dict", "CircuitModulus", "CircuitData", "CircuitInputAccumulator",
    "CircuitDescriptor", "CircuitPartialOutputs", "CircuitOutputs", "CircuitFailureGuarantee",
-   "U96Guarantee", "U96LimbsLtGuarantee"]
+   "U96Guarantee", "U96LimbsLtGuarantee", "BoundedIntGuarantee", "StorageBaseAddress",
+   "GasReserve", "EcPoint", "EcState", "Secp256k1Point", "Secp256r1Point",
+   "Sha256StateHandle", "Sha512StateHandle"]
 
 /-- One alternative for each variant, with the selector and padding of the code. -/
-private def alternatives (count size : Nat) : Nat → List Shape → Shape
+def alternatives (count size : Nat) : Nat → List Shape → Shape
   | _, [] => .none
   | k, s :: ss => .alt (tag count k) (size - s.size) s (alternatives count size (k + 1) ss)
+
+/-- An enum with these payloads. Every variant is padded to the largest one. -/
+def oneOf (ss : List Shape) : Shape :=
+  alternatives ss.length ((ss.map Shape.size).foldl max 0) 0 ss
 
 private def decode (p : Sierra) : Nat → Nat → Nat → Option Shape
   | 0, _, _ => none
@@ -57,8 +64,12 @@ private def decode (p : Sierra) : Nat → Nat → Nat → Option Shape
       | "Enum", _ => do
         let ids ← Automatic.members d "Enum"
         guard (ids.length ≤ budget)
-        let ss ← ids.mapM (decode p depth (budget / ids.length))
-        return alternatives ss.length ((ss.map Shape.size).foldl max 0) 0 ss
+        return oneOf (← ids.mapM (decode p depth (budget / ids.length)))
+      -- Only for a point: that it is not zero is not recorded.
+      | "NonZero", [a] => do
+        let inner ← typeArg a
+        guard ((p.types.lookup inner).any (·.generic == "EcPoint"))
+        return .cells (← p.typeSize inner)
       | _, _ => none
     guard (s.uniform && (s == .none || s.size == size))
     return s
@@ -204,6 +215,16 @@ def rules (p : Sierra) (d : Decl) : (op : Impl) → List Shape → List (SRule o
     match constantZero z o with | some ⟨h⟩ => [evalCircuit l z o h.1 h.2] | none => []
   | .circuitFailure, [_, _, _, z, o] =>
     match constantZero z o with | some ⟨h⟩ => [failCircuit z o h.1 h.2] | none => []
+  | .syscallFrame op, _ => [Safe.call op]
+  | .storageBase, _ => [storageBase]
+  | .gasReserveCreate, _ => [reserveGas]
+  | .wordWitness, _ => [splitWitness]
+  | .verifyU32, _ => [verifyLimb]
+  | .ecTryNew, _ => [tryPoint]
+  | .ecFromX, _ => [pointFromX]
+  | .ecInit, _ => [newState]
+  | .ecAddMul, _ => [addMul]
+  | .ecNeg, _ => [negatePoint]
   | .u96Verify, _ => [verify96]
   | .u96Single, _ => [single96]
   | .u96Peel n, _ => [peel96 n]
