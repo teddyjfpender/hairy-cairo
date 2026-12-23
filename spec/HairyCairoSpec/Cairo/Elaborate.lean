@@ -562,6 +562,32 @@ def numeric (m : String) : Option (String × (IntTy → Prim) × (IntTy → Opti
 abbrev absurd (e : Expr) : Expr := .mat [] e []
 
 mutual
+/-- No path through the expression gives a value: each one leaves by a jump, a panic or a `loop`
+without `break`. This follows the text and evaluates no condition. A loop with a `break` counts as
+one that ends. -/
+def ends : Expr → Bool
+  | .lit _ | .place _ | .loop .. => false
+  | .tuple es | .prim _ es | .call _ es _ => anyEnds es
+  | .struct fs => anyField fs
+  | .mat _ e arms => ends e || allEnd arms
+  | .letE _ a b | .seq _ a b => ends a || ends b
+  | .assign _ e => ends e
+  | .brk _ | .cont | .ret _ => true
+/-- One of them never gives a value. -/
+def anyEnds : List Expr → Bool
+  | [] => false
+  | e :: es => ends e || anyEnds es
+/-- One field never gets a value. -/
+def anyField : List (Nat × Expr) → Bool
+  | [] => false
+  | (_, e) :: fs => ends e || anyField fs
+/-- None of the arms gives a value. No arms are the end of an `absurd` expression. -/
+def allEnd : List Expr → Bool
+  | [] => true
+  | e :: es => ends e && allEnd es
+end
+
+mutual
 /-- The core of an expression, with its type. -/
 def expr (n : Nat) (c : Ctx) (e : Ex) : M (Expr × T) :=
   match n with
@@ -717,6 +743,8 @@ def infix' (n : Nat) (c : Ctx) (op : String) (a b : Ex) : M (Expr × T) :=
         same s .bool
         let (y, t) ← expr n { c with depth := c.depth + 1 } b
         same t .bool
+        -- The compiler of 2.22.0 stops with a panic of its own on these texts.
+        if ends y then unsupported s!"a right side of `{op}` that never gives a value"
         return (if op = "&&" then .ite x y (.lit (.bool false)) else .ite x (.lit (.bool true)) y,
           .bool)
       let (y, t) ← expr n c b

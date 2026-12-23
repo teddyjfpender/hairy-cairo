@@ -262,6 +262,10 @@ is strict here (line numbers are of `cairo-lang-semantic` 2.22.0, `expr/compute.
   with those of other `break`s (1892).
 - A block, `if`, `match` or `loop` without a semicolon whose value is dropped, as in `{ 5_u8 } x`,
   is legal and `unsupported`.
+- A right side of `&&` or `||` that gives no value on any path, as in `c != 0 && g({ return false; })`,
+  is `unsupported`. The type checker of 2.22.0 accepts it, and then the compiler stops with a Rust panic
+  in its borrow check, so there is no reference. `Elaborate.ends` decides this from the text. The left
+  side may leave the function.
 
 **Open types.** Upstream infers types with a solver that looks for impls, and at some places it
 looks at a type before the solver has found it. The reader does not copy the solver. It has rules
@@ -359,7 +363,10 @@ mutants had no mismatch. The random declarations of the table are from the run b
 rules for open types it passed with `--programs 60 --units 200 --flows 200 --opened 400 --mutants
 300 --seed 7`: 836 calls of random open types, 2635 of random programs and 477 of mutants had no
 mismatch. The 1200 open types of the table ran alone with the seed `b`, before a last change that
-only refuses more texts. The rules refuse no corpus program that was accepted before. Earlier mutant runs found legal programs that the reader called
+only refuses more texts. The rules refuse no corpus program that was accepted before. After the rule for
+the right side of `&&` and `||` the tables passed again on 23 December 2026, and a run with `--quick --units 100 --flows
+400 --opened 200 --mutants 200 --seed 9` had no mismatch: 1924 calls of random control flow, 297 of open
+types, 242 of random programs and 191 of mutants. Earlier mutant runs found legal programs that the reader called
 `invalid`, and those cases are now `unsupported`.
 
 The accepted corpus programs are `bitwise_ops`, `boolean_ops`, `conversions`, `div_rem`,
@@ -378,7 +385,10 @@ double quotes (7) and `u256` (6). `--verdicts` prints the reason for each file.
 - **Illegal programs.** Each breaks one rule. The reader must say `invalid`, and upstream must
   refuse it.
 - **Other refusals and legal texts.** 35 texts that both sides must refuse, for example with a
-  type named `core`, and 29 legal texts next to these rules, which must not be called `invalid`.
+  type named `core`, and 33 legal texts next to these rules, which must not be called `invalid`.
+- **Panics of the compiler.** 9 texts on which the compiler of 2.22.0 stops with a Rust panic. The reader must
+  call them `unsupported`. Everywhere, a text that is read and makes the compiler panic is a mismatch,
+  because nothing is left to compare with.
 - **Random declarations.** Structs, enums and functions with names that may collide with each
   other, with a derived `impl` or with the prelude, any split of `derive`, any `inline`, and random
   calls. The verdicts are compared like those of mutants, and the accepted files also run.

@@ -134,7 +134,9 @@ semantics. The check of [chapter 24](24-source-to-sierra.md) does.
 `source`, `Link`, `selector`, `PanicWords`, `Reads`, `Follows` and `readable` in
 [Claim.lean](../../checker/HairyCairoChecker/SourceSierra/Claim.lean), and `recorded` in
 [Recorded.lean](../../checker/HairyCairoChecker/SourceSierra/Recorded.lean). The claim also uses the
-source semantics above and the accepted Sierra meaning (`strictMeaning`).
+source semantics above and the accepted Sierra meaning (`strictMeaning`). For programs with a gas counter
+every definition in [ClaimMetered.lean](../../checker/HairyCairoChecker/SourceSierra/ClaimMetered.lean) is
+specification too, first of all `EndsMetered`. That claim does not say when a run is out of gas.
 
 Two things stay with the reader of a claim. The table says which Sierra function belongs to which
 source function, and the debug names that suggest it prove nothing. The exact words of a panic hold for

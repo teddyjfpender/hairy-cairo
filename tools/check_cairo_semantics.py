@@ -226,6 +226,15 @@ REFUSED = [
     " panic(array![__array_builder_macro_result__]) }",
     "fn f() { let __array_builder_macro_result__ = 1; panic(array![__array_builder_macro_result__]) }",
 ]
+# The compiler of 2.22.0 stops with a Rust panic on these texts, so nobody can say what they mean. The
+# right side of `&&` or `||` never gives a value. The reader has to call them unsupported.
+PANICS = ["fn g(b: bool) -> bool { b } fn h(a: u8, b: bool) -> bool { b } "
+          f"fn f(x: u8) -> bool {{ x != 0 {op} {right} }}" for op, right in (
+              ("&&", "g({ return false; })"), ("||", "g({ return false; })"), ("&&", "{ return false; }"),
+              ("&&", "g(loop { return true; })"), ("||", "g(panic(array!['a']))"),
+              ("&&", "h({ return true; }, true)"), ("&&", "(x == 1 || g({ return true; }))"),
+              ("||", "{ let y = g({ return true; }); y }"),
+              ("&&", "g(match Some(x) { Some(_) => { return true; }, None => { return false; } })"))]
 # Legal texts next to the rules above. The reader accepts them or calls them unsupported.
 LEGAL = [
     "#[inline(always)] fn g(x: u8) -> u8 { f(x) }"
@@ -249,7 +258,12 @@ LEGAL = [
         "let mut y = 0_u16; y += x.into(); y -= None.unwrap_or(1); x",
         "let n = 7; let (_a, _b) = DivRem::div_rem(n, 3_u8.try_into().unwrap()); x",
         "let _y = 5_u256; x", "let _y = 'a'_u256; x", "let _y = u256 { low: 1, high: 2 }; x",
-        "let u256 { low: _, high: _ } = u256 { low: 1, high: 2 }; x")),
+        "let u256 { low: _, high: _ } = u256 { low: 1, high: 2 }; x",
+        # A right side of `&&` that gives a value on some path.
+        "if x != 0 && ({ if x == 1 { return 5; } x < 9 }) { 1 } else { 2 }",
+        "if x != 0 && ({ while x != 1 { return 5; } true }) { 1 } else { 2 }",
+        "if x == 0 || (loop { if x == 1 { return 5; } break x < 9; }) { 1 } else { 2 }",
+        "if x == 0 || (match Some(x) { Some(_) => { return 5; }, None => true }) { 1 } else { 2 }")),
     # The call that closes the cycle is never reached.
     "fn k(a: u8, b: u8) -> u8 { a + b }"
     " #[inline(always)] fn f(x: u8) -> u8 { k({ return x; }, f(x)) }",
@@ -347,9 +361,10 @@ def unrunnable(sierra):
 
 
 def compiles(oracle, path):
-    """`ok`, `warned`, `refused` or `crashed`, and the first message. A warning means a legal
-    program. `crashed` is a mistake of the compiler: it finds no error in the text, but the Sierra
-    that it writes is ill-typed."""
+    """`ok`, `warned`, `refused`, `crashed` or `panicked`, and the first message. A warning means a
+    legal program. The last two are mistakes of the compiler. `crashed`: it finds no error in the
+    text, but the Sierra that it writes is ill-typed. `panicked`: it stops with a Rust panic, which
+    says nothing about the text."""
     done = subprocess.run([oracle, "compile", "--no-gas", "-o", f"{path.stem}.json", path.name],
                           cwd=path.parent, capture_output=True, text=True, timeout=300)
     if done.returncode == 0:
@@ -359,6 +374,9 @@ def compiles(oracle, path):
                       done.stderr, re.M)
     if crash and not any(kind == "error" for kind, _ in messages):
         return "crashed", crash[0]
+    panic = re.search(r"^thread '.*' (?:\(\d+\) )?panicked at .*\n.*", done.stderr, re.M)
+    if done.returncode == 101 and panic:
+        return "panicked", panic[0].replace("\n", " ")
     require(messages, f"{path.name}: the oracle failed without a diagnostic: {done.stderr[:300]}")
     if all(kind == "warning" for kind, _ in messages):
         return "warned", messages[0][1]
@@ -392,7 +410,8 @@ def read_files(paths, cap, fuel, keep=False):
 
 def judge(oracle, paths, cap, fuel, jobs, crashes=False):
     """Reads files and compares the verdicts and all settled calls with the oracle. With `crashes`
-    a file that is read and crashes the compiler is counted, and otherwise it is a mismatch."""
+    a file that is read and crashes the compiler is counted, and otherwise it is a mismatch. A file
+    that is read and makes the compiler panic is always a mismatch, because it has no reference."""
     verdicts, calls, unsettled = read_files(paths, cap, fuel)
 
     def one(path):
@@ -403,8 +422,9 @@ def judge(oracle, paths, cap, fuel, jobs, crashes=False):
             return kind, 0, 0, [f"{path.name}: the reader contradicts itself: {reason}"]
         upstream, message = compiles(oracle, path)
         if kind == "invalid":
+            # After a panic of the compiler there is no program, so the verdict is not contradicted.
             bad = []
-            if upstream != "refused":
+            if upstream not in ("refused", "panicked"):
                 bad = [f"{path.name}: invalid ({reason}), but compiles"]
             return kind, 0, 0, bad
         if upstream != "ok":
@@ -666,19 +686,26 @@ def check_corpus(oracle, tmp, jobs, show):
 
 
 def check_refusals(oracle, tmp, jobs):
-    """Texts that only have to be refused, and legal texts that nothing may call invalid."""
+    """Texts that only have to be refused, texts on which the compiler panics, and legal texts that
+    nothing may call invalid."""
     paths = write_all(tmp / "refused", REFUSED)
     verdicts, _, bad = judge(oracle, paths, 1, 100, jobs)
     for path, text in zip(paths, REFUSED):
         if verdicts[str(path)][0] == "accepted" or compiles(oracle, path)[0] != "refused":
             bad.append(f"{text!r}: {verdicts[str(path)]}, but both sides have to refuse it")
+    paths = write_all(tmp / "panics", PANICS)
+    verdicts, _, _ = read_files(paths, 1, 100)
+    for path, text in zip(paths, PANICS):
+        found = verdicts[str(path)][0], compiles(oracle, path)[0]
+        if found != ("unsupported", "panicked"):
+            bad.append(f"{text!r}: {found}, expected `unsupported` and a panic of the compiler")
     paths = write_all(tmp / "legal", LEGAL)
     _, line, found = judge(oracle, paths, 60, 2000, jobs)
     for path, text in zip(paths, LEGAL):
         if compiles(oracle, path)[0] == "refused":
             found.append(f"{text!r} is not legal")
-    print(f"other refusals: {len(REFUSED)} texts; legal programs: {line}",
-          flush=True)
+    print(f"other refusals: {len(REFUSED)} texts; panics of the compiler: {len(PANICS)} texts; "
+          f"legal programs: {line}", flush=True)
     return bad + found
 
 
@@ -756,6 +783,9 @@ def main():
         if args.flows >= 200 and not any("in the head of a `while`" in reason
                                          for _, reason in verdicts.values()):
             found.append("no random control flow jumps in the head of a loop")
+        if args.flows >= 200 and not any("that never gives a value" in reason
+                                         for _, reason in verdicts.values()):
+            found.append("no random control flow leaves on the right side of `&&` or `||`")
         print(f"random control flow: {line}", flush=True)
         bad += found
 

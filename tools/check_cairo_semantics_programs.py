@@ -439,6 +439,11 @@ class Flow:
             return f"({{ if x > 9 {{ {self.jump(0.4)} }} {self.value('bool', 0)} }})"
         if depth > 0 and self.rng.random() < 0.3:
             return f"({{ {self.body('bool', depth - 1)} }})"
+        if self.rng.random() < 0.15:
+            # Sometimes the right side never gives a value. Then the compiler panics.
+            right = self.rng.choice((f"({{ {self.body('bool', depth - 1)} }})", f"g({{ {self.jump()} }})",
+                                     f"g({{ {self.body('bool', depth - 1)} }})", "y > 7"))
+            return f"x != 1 {self.rng.choice(('&&', '||'))} {right}"
         return self.rng.choice(("x < y", "x != 3", "x > 200"))
 
     def body(self, t, depth):
@@ -483,7 +488,7 @@ class Flow:
         ))()
 
     def text(self):
-        return (f"fn f(mut x: u8, y: u8) -> u8 {{ "
+        return (f"fn g(b: bool) -> bool {{ b }}\nfn f(mut x: u8, y: u8) -> u8 {{ "
                 f"{self.statement(2)} {self.body('u8', 2)} }}\n")
 
 

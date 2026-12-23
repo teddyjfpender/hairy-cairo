@@ -15,6 +15,8 @@ import HairyCairoSpec.Cairo.SourceExamples
 * `false_invariant_refused`: wrong assumed endings of that function do not close.
 * `metered_ends`: which endings the claim with a gas counter allows. `less` has no gas site, so a
   program that always runs out of gas is wrong for it. A failure after the last site is no failure.
+* `exits_ordered`: exchanged exits of a withdrawal, and a program that always runs out of gas, put a
+  failure of Sierra next to a value of the source.
 * `stop_runs`: a run of a panicking program that records its appends, so a claim with
   `full := True` is not empty. It ends with the exact words of the panic in memory.
 
@@ -212,6 +214,48 @@ theorem metered_ends :
   · rcases h with ⟨h, _⟩ | ⟨_, k, h⟩
     · cases h.unique (less .free rfl)
     · cases h.unique (less (stopAt k) rfl)
+
+/-- `down(0)` with a withdrawal, without its panic types: the paid path gives 7 and the other one 8.
+`exits` are the targets of the two exits. -/
+def paying (exits : Nat × Nat) : V1.Sierra where
+  types := [(0, ⟨"felt252", []⟩), (1, ⟨"RangeCheck", []⟩), (2, ⟨"GasBuiltin", []⟩),
+    (3, ⟨"Const", [felt, json% {"Value": [1, [7]]}]⟩), (4, ⟨"Const", [felt, json% {"Value": [1, [8]]}]⟩)]
+  libfuncs := [(0, ⟨"withdraw_gas", []⟩), (1, ⟨"branch_align", []⟩),
+    (2, ⟨"const_as_immediate", [json% {"Type": {"id": 3}}]⟩),
+    (3, ⟨"const_as_immediate", [json% {"Type": {"id": 4}}]⟩)]
+  stmts := #[.invoke 0 [0, 1] [⟨some exits.1, [0, 1]⟩, ⟨some exits.2, [0, 1]⟩],
+    .invoke 1 [] [⟨none, []⟩], .invoke 2 [] [⟨none, [3]⟩], .ret [0, 1, 3],
+    .invoke 1 [] [⟨none, []⟩], .invoke 3 [] [⟨none, [3]⟩], .ret [0, 1, 3]]
+  funcs := [⟨0, 0, [(0, 1), (1, 2), (2, 0)], [1, 2, 0]⟩]
+  sizes := sizesOf [(0, ⟨"felt252", []⟩), (1, ⟨"RangeCheck", []⟩), (2, ⟨"GasBuiltin", []⟩),
+    (3, ⟨"Const", [felt, json% {"Value": [1, [7]]}]⟩), (4, ⟨"Const", [felt, json% {"Value": [1, [8]]}]⟩)]
+  declared := []
+
+/-- The endings that the exploration of `paying` lists for the function with this body: the last
+result of Sierra, and the value of the source. `none` is a source without gas. -/
+def paths (exits : Nat × Nat) (text : String := downText) : Option (List (Option Int × Option Int)) :=
+  let c : Point := ⟨2, [], 0, [0, 1, 2], [[.var 0], [.var 1], [.num 0]],
+    some (.fn 0, [.felt (.num 0)]), []⟩
+  match explore guess ⟨paying exits, { gas := [(0, 1070)] }, program text, [], [], true⟩ [] 100
+      c.start with
+  | .error _ => none
+  | .ok alts => some (alts.map fun a =>
+      (match a.outs.getLast? with
+        | some [.num n] => some n
+        | _ => none,
+      match a.ending.focus with
+        | .give (.val (.felt (.num n))) => some n
+        | _ => none))
+
+/-- **Which source ending belongs to which exit.** The paid exit goes with the value of the source, and
+the other exit with a source without gas. With exchanged exits, or with both exits at the failure, the
+failure 8 stands next to the source value 7, and the comparison of the results refuses it. A withdrawal
+where the source has no gas site is refused at once. -/
+theorem exits_ordered :
+    paths (1, 4) = some [(some 7, some 7), (some 8, none)] ∧
+    paths (4, 1) = some [(some 8, some 7), (some 7, none)] ∧
+    paths (4, 4) = some [(some 8, some 7), (some 8, some 7)] ∧
+    paths (1, 4) "fn seven(x: felt252) -> felt252 { 7 }" = none := by decide +kernel
 
 /-! ## The claim is false for a wrong program -/
 

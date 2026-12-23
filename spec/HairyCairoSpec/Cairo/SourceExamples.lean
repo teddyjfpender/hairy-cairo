@@ -386,6 +386,33 @@ example : refusal ("use core::num::traits::WrappingAdd;\n" ++
       f8 "let mut n = 1; n += x; n.wrapping_add(x)") =
     some (.unsupported "`wrapping_add` of a number without a suffix") := by decide +kernel
 
+/-! The right side of `&&` and `||` has to give a value on some path. The compiler of 2.22.0 crashes
+on the others, also if the jump is deep inside. -/
+
+/-- A test whose right side is this text. -/
+abbrev guarded (op right : String) : Option Refusal :=
+  refusal ("fn g(b: bool) -> bool { b }\n\
+    fn f(x: u8) -> bool { x != 0 " ++ op ++ " " ++ right ++ " }")
+
+example : ["g({ return false; })", "g(loop { return true; })", "g(panic(array![1]))",
+      "g(g({ if x == 1 { return true; } else { return false; } }))",
+      "{ let y = g({ return true; }); y }",
+      "(true == g({ return true; }))"].map (guarded "&&") =
+    List.replicate 6 (some (.unsupported "a right side of `&&` that never gives a value")) := by
+  decide +kernel
+/-- If the jump is the operand itself, its type is enough for the refusal. -/
+example : ["{ return false; }", "loop { return true; }", "panic(array![1])"].map (guarded "||") =
+    List.replicate 3 (some (.unsupported "a jump where a value is needed")) := by decide +kernel
+example : guarded "||" "g({ return false; })" =
+    some (.unsupported "a right side of `||` that never gives a value") := by decide +kernel
+example : ["{ if x == 1 { return true; } false }", "loop { break true; }",
+      "match Some(x) { Some(_) => { return true; }, None => false }",
+      "{ while x != 0 { return true; } true }"].map (guarded "&&") = List.replicate 4 none := by
+  decide +kernel
+/-- The left side may leave the function. -/
+example : refusal "fn f(x: u8) -> bool { g({ return false; }) && x != 0 } fn g(b: bool) -> bool { b }" =
+    none := by decide +kernel
+
 /-! A variant without its value is a value only if its payload is declared as `()`. -/
 
 example : broken "fn f() -> Result<(), u8> { Ok }" = true ∧

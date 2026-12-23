@@ -6,17 +6,19 @@ name, and needs no certificate from the compiler. The claim is `Validated` in
 [Claim.lean](../../checker/HairyCairoChecker/SourceSierra/Claim.lean), and `check_sound` proves it from
 an accepted check.
 
-**Status.** The checker covers code without loops: integers of every width with checked, wrapping and
+**Status.** The checker covers integers of every width with checked, wrapping and
 signed arithmetic, felts and conversions, booleans, tuples, structs, enums and options with `match` and
-`?`, calls, inlined helpers, and panics with their exact words. Bitwise operations are missing. An accepted check composes with the
-CASM passes of [chapter 21](21-target-progress.md), so the statement reaches from the source bytes to
+`?`, calls, inlined helpers, loops, recursion, gas withdrawals, and panics with their exact words. Bitwise
+operations are missing. An accepted check composes with the CASM passes of [chapter 21](21-target-progress.md), so the statement reaches from the source bytes to
 every accepted run of the machine. Read the following with it.
 
 - That a compiled program is accepted is **evaluated** by the compiled checker. The proof term is not
   checked by the kernel. The kernel itself runs the check only for the small files in
   [Controls.lean](../../checker/HairyCairoChecker/SourceSierra/Controls.lean).
 - Panic words are exact at the Sierra level only. The composed statement hides them.
-- Everything here is for programs without a gas counter.
+- A program with a gas counter gets a weaker claim (24.5). It is about soundness only: it does not say
+  that a run exists, or that a run out of gas had too little of it.
+- A claim about a loop speaks about the runs that end.
 - No receipt uses this chapter and no release count changes.
 
 ## 24.1 Modules
@@ -30,10 +32,11 @@ every accepted run of the machine. Read the following with it.
 | [`Recorded`](../../checker/HairyCairoChecker/SourceSierra/Recorded.lean) | The accepted Sierra meaning, where a run can also record its array appends |
 | [`Rule`](../../checker/HairyCairoChecker/SourceSierra/Rule.lean) | For each library function, the list of all its endings, proved against the registry |
 | [`Explore`](../../checker/HairyCairoChecker/SourceSierra/Explore.lean), [`Complete`](../../checker/HairyCairoChecker/SourceSierra/Complete.lean) | The exploration of both programs together, and the proof that it omits no Sierra run |
-| [`Solve`](../../checker/HairyCairoChecker/SourceSierra/Solve.lean) | The table of cut points for called functions. The proposals are untrusted |
-| [`Claim`](../../checker/HairyCairoChecker/SourceSierra/Claim.lean) | **The statement to review** |
+| [`Fit`](../../checker/HairyCairoChecker/SourceSierra/Fit.lean), [`Widen`](../../checker/HairyCairoChecker/SourceSierra/Widen.lean) | Cut points that prove each other by induction, and the untrusted search for invariants |
+| [`Solve`](../../checker/HairyCairoChecker/SourceSierra/Solve.lean) | The table of cut points for functions and loops. The proposals are untrusted |
+| [`Claim`](../../checker/HairyCairoChecker/SourceSierra/Claim.lean), [`ClaimMetered`](../../checker/HairyCairoChecker/SourceSierra/ClaimMetered.lean) | **The statements to review**, without and with a gas counter |
 | [`Entry`](../../checker/HairyCairoChecker/SourceSierra/Entry.lean), [`Check`](../../checker/HairyCairoChecker/SourceSierra/Check.lean), [`Report`](../../checker/HairyCairoChecker/SourceSierra/Report.lean) | Endings at an entry, the checker, `check_sound`, and the command |
-| [`EndToEnd`](../../checker/HairyCairoChecker/SourceSierra/EndToEnd.lean), [`Whole`](../../checker/HairyCairoChecker/SourceSierra/Whole.lean) | Composition with the CASM passes, and the command for it |
+| [`EndToEnd`](../../checker/HairyCairoChecker/SourceSierra/EndToEnd.lean), [`Whole`](../../checker/HairyCairoChecker/SourceSierra/Whole.lean), [`WholeMetered`](../../checker/HairyCairoChecker/SourceSierra/WholeMetered.lean) | Composition with the CASM passes, and the commands for it |
 | [`Controls`](../../checker/HairyCairoChecker/SourceSierra/Controls.lean) | Checks by the kernel, wrong programs, and a run that panics |
 
 ## 24.2 The claim
@@ -94,11 +97,25 @@ Three rules need a guess. All three are checked before use.
 | The integer that a felt stands for | An integer that a fact of the path names | `stands_sound` |
 | A lower limb without an upper limb | The product itself, so that later terms are powers of the inputs | `remainders_sound` |
 
+**Loops and recursion.** Both front ends compile a loop to a Sierra function that calls itself. So a cut
+point can also start at a loop of the source, and a call can use a cut point that is not proved yet. A group
+of such points closes if each one is explored with the whole group as its table, and each ending found is an
+instance of an ending that the group assumes (`closed_right`). The proof is an induction over the length of
+the finished Sierra run, so the check needs no measure, and it says nothing about runs that do not end. A
+false invariant does not close (`false_invariant_refused`).
+
+The search starts with the first call and widens the point with every further call and ending until nothing
+changes. Terms that are equal in both stay, and so do constant differences between two terms. Other terms
+become variables. A fact stays if both instances show it. If nothing is left to widen, the group must close.
+
+Specialised copies, loops that were unrolled once, and loops inside loops need no rule of their own: they are
+more cut points.
+
 Nothing that is guessed is trusted. `explore_sound` proves that the listed endings cover every finished
 run. A wrong proposal makes the check refuse.
 
 The plan for this work had the compiler or a tool propose a script of matching steps. The exploration
-makes that unnecessary for code without loops.
+makes that unnecessary, also for the loops of the corpus.
 
 ## 24.4 From the source to the machine
 
@@ -110,56 +127,105 @@ makes that unnecessary for code without loops.
 Both start from the source bytes and end at the platform of accepted runs, with the bound on the steps
 that [chapter 21](21-target-progress.md) computes. They keep all the conditions of that platform.
 
-## 24.5 Measurements
+## 24.5 With a gas counter
 
-`make test-source-sierra` compiles the 100 corpus programs without gas with both front ends and both
-backends, and compares the result with [source_sierra.json](../../tools/source_sierra.json). That file has
-for every program and route the strength or the first refusal with its place.
+By default the compiler puts a `withdraw_gas` into every loop and call cycle, and a run can end there with a panic. Chapter
+20 has *gas sites* in the same places and leaves the prices open. `ValidatedMetered` relates the two. For
+every call with a counter below `2^64`, every finished Sierra run shows one of these endings
+(`EndsMetered`):
 
-| | Upstream front end | Native front end |
+1. the ending of the source without a gas limit, or
+2. `outOfGas`, at a gas site that the source reaches.
+
+A function without a gas site can only have the first one, and so can a run that fails after the last site
+(`metered_ends`). If the source runs forever, only the second one is left. Read the claim with these limits.
+
+- **It does not say which of the two happens.** A program that always runs out of gas at a site satisfies the
+  claim. The checker itself is stricter. It passes a site only on the paid exit, and the source is out of gas
+  on the other one, so that program is refused (`exits_ordered`). That is a fact about the checker
+  and not part of the claim. That the amounts are right is a fact about Sierra (`Priced` in chapter 21).
+- The counter is the one at the entry of the function, not the budget of a transaction. A refusal before the
+  entry is outside.
+- The counter that comes back is not compared.
+- A user panic with the words `Out of gas` has the same cells as a run out of gas.
+- The sites are matched along each path, not one to one. In `mutual_recursion` the source has two sites on
+  the cycle and the compiler withdraws once. The source passes the other site without a step of Sierra.
+
+`WholeMetered.soundOnly` composes the claim with the CASM class for a gas counter. Its strength is
+`SoundOnly`: every accepted run of the machine shows an ending of the list. It holds at every placement, for
+calls whose counter has the **headroom** of the class, which is a premise of the statement and is printed for each
+entry. The theorem also gives a call with that headroom, so the premise can be met.
+
+## 24.6 Measurements
+
+`make test-source-sierra` compiles the 100 corpus programs with both front ends and both backends, without
+gas and, if the program then has a gas counter, also with gas. It compares the result with
+[source_sierra.json](../../tools/source_sierra.json). That file has for every program and route the strength or
+the first refusal with its place. `make source-report` prints the programs that are proved down to CASM with
+strength and premises, and ranks what blocks the others. The report is informational and no gate reads it.
+
+| Of 100 programs | Upstream front end | Native front end |
 | --- | --- | --- |
-| Corpus programs | 100 | 100 |
-| Accepted from source to Sierra | 15 | 15 |
-| Accepted from source to CASM, `exact` | 2 | 2 |
-| Accepted from source to CASM, up to panic data | 9 | 7 |
-| Accepted from source to Sierra only | 4 | 6 |
+| **From source to CASM, any strength** | **16** | **14** |
+| `exact` | 2 | 2 |
+| Up to panic data | 9 | 7 |
+| Sound only, with gas and headroom | 5 | 5 |
+| From source to Sierra, without gas | 20 | 20 |
+| From source to Sierra, with gas | 5 of 55 with a counter | 5 of 55 |
 | Refused by the source reader | 76 | 76 |
-| Refused by the compiler without gas | 1 | 1 |
-| Refused by this check | 8 | 8 |
+| Refused by the compiler without gas, and by the reader with gas | 1 | 1 |
+| Refused by this check | 3 | 3 |
 
-Both backends give the same row for each front end. No result is weaker than these two strengths: there
-is no claim that holds for returns only. The slowest check from source to Sierra took 9.6 s
-(`sint_ops`) on a loaded shared machine (Apple silicon, 2 jobs).
+Both backends give the same row for each front end. The columns are different claims, and the 5 sound-only
+programs are not proved in the sense of the first two rows. The slowest check from source to Sierra took
+4.3 s on a shared machine (Apple silicon, 2 jobs, 23 December 2026).
 
 | Programs | Source to CASM |
 | --- | --- |
 | `boolean_ops`, `conversions` | `Whole.exact` on all four routes |
 | `div_rem`, `match_enum`, `panic_path`, `small_checks`, `u32_math`, `u64_math`, `u128_math` | `Whole.upToPanicData` on all four routes |
 | `i128_math`, `struct_option` | `Whole.upToPanicData` with the upstream front end. For the native Sierra the class of chapter 21 refuses the range-check segment |
+| `loop_break`, `loop_sum`, `mutual_recursion`, `recursion_fib`, `u16_math` | `WholeMetered.soundOnly` on all four routes, compiled with gas. Without gas the source to Sierra part holds, but a call cycle has no price and so no CASM claim |
 | `tuple_struct`, `i8_math`, `i128_ops`, `sint_ops` | None. The class refuses the range-check segment. The source to Sierra part holds |
 
-| Refused by this check | Cause |
-| --- | --- |
-| `bitwise_ops`, `u8_math`, `shifts_pow2` | The Bitwise builtin. Its accepted relation records cells and gives no arithmetic, which is a premise about the AIR |
-| `loop_sum`, `loop_break`, `u16_math` | A loop, which is a recursive Sierra function |
-| `recursion_fib`, `mutual_recursion` | A gas counter at the entry |
+**What blocks the other 80 programs.** The reader stops at its first problem, so its reasons are a lower bound
+for the work. The last two columns come from a search in the text for 15 features and are estimates. The
+report has the full list.
+
+| Blocker | Programs | No other feature | CASM class exists |
+| --- | --- | --- | --- |
+| The source reader | 77 | | 17 |
+| – arrays and spans | 28 | 1 | 0 |
+| – `for` | 21 | 2 | 0 |
+| – `u256` or wider | 19 | 9 | 6 |
+| – hashes, curves and circuits | 19 | 3 | 0 |
+| – explicit type arguments | 18 | 0 | 5 |
+| The Bitwise builtin (`bitwise_ops`, `u8_math`, `shifts_pow2`). Its accepted relation records cells and gives no arithmetic, which is a premise about the AIR | 3 | | |
+
+So `u256` is the cheapest next step for the reader: 9 programs seem to need nothing else, and 6 of the
+programs that use it have a CASM class. Independent of the reader, the range-check segment in the class of chapter 21 costs 4
+programs on every route and 2 more on the native ones.
 
 An accepted check is a verdict of the compiled checker for one program. It is not one kernel theorem per
-program. The theorems are `check_sound`, `Whole.exact` and `Whole.upToPanicData`.
+program. The theorems are `check_sound`, `Whole.exact`, `Whole.upToPanicData` and `WholeMetered.soundOnly`.
 
 **Runs.** `main` of each accepted program runs in the reference VM, and the result is recorded, so no
 accepted claim is about a program without runs. `tools/check_cairo_semantics.py` compares the source
 semantics with the same VM.
 
-**Wrong programs.** Eighteen pairs of texts differ in one place. The Sierra of each text must be accepted
+**Wrong programs.** Thirty-one pairs of texts differ in one place. The Sierra of each text must be accepted
 for its own text and refused for the other one. They cover operands, constants, panic words, operations,
-dropped checks, match arms, payload and struct fields, option arms, negation, signed division, products
-and conversions. Three changes to the Sierra itself must be refused too.
+dropped checks, match arms, payload and struct fields, option arms, negation, signed division, products,
+conversions, and for loops and recursion the start value, step, bound, `break`, `continue`, early `return`, loops of
+type never, exchanged `ref`s, nesting, the base case and the recursive argument. The pairs with loops and
+recursion are tested with gas too. Three changes to the Sierra itself must be refused, and two changes of a
+gas withdrawal: both exits at the failure, and exchanged exits. The gas equations refuse those two first, so
+`exits_ordered` tests the comparison with the source alone.
 
 The tool also changes one place in the Sierra or in the text of each accepted program: operands, results,
 branch targets, the library function, a constant, an operator or a literal. The default run
-takes at most eight mutants of each sort per program and front end: 342 of 456 are refused. A run with
-`--mutants 0` takes all of them. On the twelve programs with short checks it refused 991 of 1440. It was
+takes at most eight mutants of each sort per program, front end and gas mode: 559 of 696 are refused. A run with
+`--mutants 0` takes all of them. On twelve programs without loops it refused 991 of 1440 on 22 December 2026. It was
 reviewed once: of the 449 accepted ones, 74 exchange the operands of a symmetric operation, and 213 change
 a statement that the check never reaches with the constants of `main` or the ranges of the path.
 
@@ -176,12 +242,13 @@ reference compiler refuses its Sierra. The recorded ones are of four kinds.
 `contradiction_refused` covers a cut point with contradictory facts. `swapped_wrong` proves that the
 claim is false for a wrong program, not only that the checker refuses it.
 
-## 24.6 Limits
+## 24.7 Limits
 
 | Limit | Effect |
 | --- | --- |
-| Loops and recursion | Refused. The table is built from the callee up |
-| Gas counters | An entry with one is refused, and the source meaning is the unmetered one |
+| Loops and recursion | The search for an invariant can fail, and then the program is refused. It keeps only equal terms, constant differences and facts that every instance shows |
+| Runs that do not end | Outside every claim of this chapter without gas. With gas, the claim allows them only to run out of it |
+| Gas | The claim is `SoundOnly` with headroom, and does not say when a run is out of gas (24.5) |
 | Array arguments | Refused |
 | Bitwise operations | Refused. The accepted Sierra meaning has no arithmetic for the builtin |
 | Enum arguments with payloads | The typing gate names one type, the `Shape` of the corpus. `Option` arguments are accepted |

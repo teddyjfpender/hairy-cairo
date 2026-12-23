@@ -396,11 +396,13 @@ def edits(program):
 
 
 def starved(program):
-    """Changes of all withdrawals, and a part of the reason for the refusal. If both exits go to the
-    failure, the gas equations have no solution. If the exits are exchanged, the source differs."""
+    """Changes of all withdrawals, and a part of the reason for the refusal. The gas equations refuse
+    both: with both exits at the failure the paths disagree, and with exchanged exits a cycle has no
+    withdrawal. `exits_ordered` in Controls.lean shows that the comparison with the source refuses them
+    too."""
     kinds = {d["id"]["id"]: d["long_id"]["generic_id"] for d in program["libfunc_declarations"]}
     for label, targets, why in (("always out of gas", (1, 1), "two gas variable values"),
-                                ("exchanged exits", (1, 0), "at Sierra entry")):
+                                ("exchanged exits", (1, 0), "unexpected cycle")):
         copy, count = json.loads(json.dumps(program)), 0
         for s in copy["statements"]:
             if "Invocation" in s and kinds[s["Invocation"]["libfunc_id"]["id"]] == "withdraw_gas":
