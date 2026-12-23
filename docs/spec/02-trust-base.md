@@ -255,7 +255,9 @@ Neither adds an assumption. The end-to-end claims for whole programs
 (section 21.12) are conditional on the same fields, because they are the
 rules of that platform. Two weaker claims have their own names.
 `UpToPanicData` does not compare the words of a panic, and `SoundOnly`
-does not say that an accepted run exists.
+does not say that an accepted run exists. `Passes.exactWords` compares
+the words, for the programs of section 21.13, with no further premise
+on the run.
 
 These claims are also indexed by the gas cost table. The table fixes the
 gas amounts of the source program, so the reader of a claim must supply

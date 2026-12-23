@@ -11,6 +11,7 @@ accepted run, between the two pointers that the panic result returns (`spoken`).
 | --- | --- |
 | `Passes.exactWords` | `EndToEnd` with exact outcomes, for programs that can panic |
 | `Passes.wordsSoundOnly` | Its soundness at every placement a verifier admits |
+| `Covered.wordsSoundOnly` | The same without advice for a prover, so without existence of a run |
 | `Covered.words` | Every accepted run shows exactly the words that `panicWord` computes |
 | `Contained.arrayWords` | A returned array of any length is read as the list its run built |
 
@@ -231,18 +232,36 @@ theorem Passes.exactWords (h : Passes p table A mode ns) (v : Voiced p A) (H : I
     ((endToEnd ((h.covered.whole h.planned).read fun i => told p mode i (wordOf p A.md i))
       (h.covered.contained.bounded h.paced) (settled_told h.covered) H).reread (h.covered.words v))
 
+/-- **An accepted run is a behaviour of the recorded source**, with the words it shows. This needs no
+prover, so it also holds for a program without advice. -/
+theorem Covered.recorded (h : Covered p table A mode) (v : Voiced p A)
+    (acc : Accepts (abi p) A i l e m n z) (entry : (abi p).entry A i e) (total : ∀ a, (m a).isSome) :
+    (sierraWith (meaning p) (Target.sayings p) (spoken p mode)).possible table i
+      (spoken p mode i m (result (abi p) i m z)) := by
+  obtain ⟨vs, ret, read⟩ := h.placed v.fixed acc entry total
+  exact ⟨_, vs, h.admitted.priced.sayings ▸ ret, by rw [read]⟩
+
+/-- **Soundness with panic words for every covered program**, at every placement that a verifier admits.
+Without a prover nothing shows that a recorded execution exists, so the source here is the Sierra outcome
+with the word that `wordOf` computes. `Covered.recorded` connects the run to the recorded source. -/
+theorem Covered.wordsSoundOnly (h : Covered p table A mode) (v : Voiced p A) {price : Input p → Nat}
+    (paced : Paced (abi p) A price) (H : Interface (Input p) Q R) :
+    SoundOnly H atMost EndToEnd.Outcome.Settled
+      (tariff (sierra (meaning p) (toldView p A.md mode)) fun i _ => price i)
+      (platformWith (abi p) (spoken p mode) anywhere) (fun _ => True) table A :=
+  have d := h.admitted.defined (toldView p A.md mode)
+  (sound_everywhere (π := prover p) d.legal (checkComplete_ok h.admitted.gate.complete.1)
+    (d.inhabited.elim fun i => ⟨i, trivial⟩)
+    (fun i _ => (d.total i).imp fun _ run => (sierra (meaning p) _).honest_possible run)
+    (fun i o _ => h.reflect _ _ i o) paced (fun i o _ => settled_told h i o) H).reread (h.words v)
+
 /-- **Every accepted run is sound with its panic words**, at every placement that a verifier admits. -/
 theorem Passes.wordsSoundOnly (h : Passes p table A mode ns) (v : Voiced p A) (H : Interface (Input p) Q R) :
     SoundOnly H atMost EndToEnd.Outcome.Settled
       (tariff (sierraWith (meaning p) (Target.sayings p) (spoken p mode)) fun i _ => price p A ns i)
       (platformWith (abi p) (spoken p mode) anywhere) (fun _ => True) table A :=
-  have d := h.covered.admitted.defined (toldView p A.md mode)
   .compose atMost_trans (closed_pass H (h.sayings v) (fun _ _ => Nat.le_refl _) _)
-    ((sound_everywhere (π := prover p) d.legal (checkComplete_ok h.covered.admitted.gate.complete.1)
-      (d.inhabited.elim fun i => ⟨i, trivial⟩)
-      (fun i _ => (d.total i).imp fun _ run => (sierra (meaning p) _).honest_possible run)
-      (fun i o _ => h.covered.reflect _ _ i o) (h.covered.contained.bounded h.paced)
-      (fun i o _ => settled_told h.covered i o) H).reread (h.covered.words v))
+    (h.covered.wordsSoundOnly v (h.covered.contained.bounded h.paced) H)
 
 /-- Decide `Voiced`. Acceptance carries the proof. -/
 def voice (p : V1.Sierra) (A : Artifact) : Except String (PLift (Voiced p A)) :=

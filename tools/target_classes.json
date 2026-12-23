@@ -1,4 +1,66 @@
 {
+ "controls": {
+  "corelib panic result as a value": {
+   "haskell": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   },
+   "rust": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   }
+  },
+  "nested panics": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "exact with panic words"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "exact with panic words"
+   }
+  },
+  "panic words made at run time": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "exact with panic words"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "exact with panic words"
+   }
+  },
+  "user enum named PanicResult": {
+   "haskell": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   },
+   "rust": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   }
+  },
+  "user enum of the form of a panic result": {
+   "haskell": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   },
+   "rust": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   }
+  }
+ },
  "corpus": {
   "account_multisig": {
    "haskell": {
@@ -610,7 +672,7 @@
      "planned": false
     },
     "planned": false,
-    "segment": "sound only: OBL-TARGET: no advice"
+    "segment": "sound only with panic words: OBL-TARGET: no advice"
    },
    "rust": {
     "class": "family",
@@ -619,7 +681,7 @@
      "planned": false
     },
     "planned": false,
-    "segment": "sound only: OBL-TARGET: no advice"
+    "segment": "sound only with panic words: OBL-TARGET: no advice"
    }
   },
   "keccak_u256": {
@@ -1302,7 +1364,7 @@
      "planned": false
     },
     "planned": false,
-    "segment": "sound only: OBL-TARGET: no advice"
+    "segment": "sound only with panic words: OBL-TARGET: no advice"
    },
    "rust": {
     "class": "family",
@@ -1311,7 +1373,7 @@
      "planned": false
     },
     "planned": false,
-    "segment": "sound only: OBL-TARGET: no advice"
+    "segment": "sound only with panic words: OBL-TARGET: no advice"
    }
   },
   "u256_muldiv": {
@@ -1322,7 +1384,7 @@
      "planned": false
     },
     "planned": false,
-    "segment": "sound only: OBL-TARGET: no advice"
+    "segment": "sound only with panic words: OBL-TARGET: no advice"
    },
    "rust": {
     "class": "family",
@@ -1331,7 +1393,7 @@
      "planned": false
     },
     "planned": false,
-    "segment": "sound only: OBL-TARGET: no advice"
+    "segment": "sound only with panic words: OBL-TARGET: no advice"
    }
   },
   "u32_math": {
@@ -2060,12 +2122,12 @@
    "haskell": {
     "class": "family",
     "planned": false,
-    "segment": "sound only: OBL-TARGET: no advice"
+    "segment": "sound only with panic words: OBL-TARGET: no advice"
    },
    "rust": {
     "class": "family",
     "planned": false,
-    "segment": "sound only: OBL-TARGET: no advice"
+    "segment": "sound only with panic words: OBL-TARGET: no advice"
    }
   },
   "u256 * u256": {
@@ -2120,12 +2182,12 @@
    "haskell": {
     "class": "family",
     "planned": false,
-    "segment": "sound only: OBL-TARGET: no advice"
+    "segment": "sound only with panic words: OBL-TARGET: no advice"
    },
    "rust": {
     "class": "family",
     "planned": false,
-    "segment": "sound only: OBL-TARGET: no advice"
+    "segment": "sound only with panic words: OBL-TARGET: no advice"
    }
   },
   "u256 < u256": {

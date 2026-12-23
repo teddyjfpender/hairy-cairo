@@ -19,11 +19,10 @@ proved for a smaller class, `planned` in
   interpreter runs `enroll` and `planned`. On each route 20 corpus programs pass. There is no kernel-checked
   instance for a compiled program. Evaluation in the kernel does not work today: the backend checker and the gas
   solver look declarations up in a `Std.HashMap`, whose index depends on the unknown word size of the platform.
-- The typing gate is narrow. 1 of the 20 programs is accepted only because the gate knows the identifier of
-  its user enum. 11 of the 20 are refused if an unused function without a range-check pointer is added. The
+- The typing gate is narrow. It types one form of user enum (section 21.6). 11 of the 20 are refused if an unused function without a range-check pointer is added. The
   metered class accepts only listed panic result types (section 21.6, “How general the class is”).
-- The view does not tell two panics apart. “Overflow”, “division by zero” and an exhausted gas counter inside
-  the program are one observation (section 21.2).
+- The view of `Whole` does not tell two panics apart (section 21.2). The claims of section 21.13 compare the
+  words, with another reader. They cover the `Covered` programs that can panic, not the metered ones.
 
 No receipt uses this chapter and no release count changes.
 
@@ -78,10 +77,11 @@ The observation is `Seen`, computed by `readout` from the returned cells:
 has. The reader is total, so an accepted run with a strange result is an observation and must be
 refuted. It is not dropped.
 
-**Panic contents are not observed.** `outcome` says that a panic occurred, with its range-check
+**`readout` does not observe panic contents.** `outcome` says that a panic occurred, with its range-check
 pointer and padding. The payload is in memory, and the present Sierra meaning of `array_append` says
-nothing about the cells it writes. So every claim here holds up to the panic message: a program that
-panics with the wrong message satisfies it. The test of section 21.8 compares the messages.
+nothing about the cells it writes. So a claim with this view holds up to the panic message: a program that
+panics with the wrong message satisfies it. Section 21.13 has a reader that sees memory, a source that
+records the cells, and claims with the exact words.
 
 A view can hide a difference, so a claim must name its view. `blind_accepts` proves `Preserves` for a
 broken program under a constant view.
@@ -546,7 +546,7 @@ kind in the tables below the exact claim, with the words of its panics.
 | --- | --- | --- |
 | `EndToEnd`, exact outcomes | `Passes.exact` | Both directions, for a program that never panics. Values, returned gas counter and steps. |
 | `UpToPanicData` | `Passes.upToPanicData` | The same statement over `Blurred` outcomes. **That a call panics is compared. The words of the panic are not.** A program with a wrong panic message satisfies it. |
-| `SoundOnly` | `Covered.soundOnly`, `Metered.soundOnly` | Every accepted run shows a source outcome. **It does not say that an accepted run exists** (`Controls.idle_sound`). |
+| `SoundOnly` | `Covered.soundOnly`, `Covered.wordsSoundOnly`, `Metered.soundOnly` | Every accepted run shows a source outcome. **It does not say that an accepted run exists** (`Controls.idle_sound`). |
 
 **From Lowered.** `Covered.blocks` proves `Preserves` from Lowered blocks to Sierra for every program in
 `Covered`. It uses the relocation witness of [chapter 22](22-simulation.md) and the typing gate of this
@@ -575,14 +575,16 @@ says nothing about costs.
   measurement. Code with a loop has none (`Controls.loop_unpaced`). `Metered.soundOnly` has only
   `2^48`, which follows from `short` and says nothing about the program.
 - **What the readers drop.** `exactly` and `blurred` drop the returned range-check pointer, and the selector
-  and padding of a panic result that did not panic. On the tested calls the cells left are the values that
+  and padding of a panic result that did not panic. Only a type with the name and the identifier of
+  `core::panics::PanicResult` counts as one (`wrapped_core`). A user enum of the same form is shown with all
+  its cells, as by the runner. On the tested calls the cells left are the values that
   the 2.22.0 runner prints. For programs that never panic `Passes.raw` proves the claim for all cells.
 - **Interface.** The claims hold against every host interface, because these programs call no host.
 - `Metered` programs observe the list of returned cells. Their panics have no reader yet.
 
 ### Which program gets which claim
 
-From Sierra to CASM, on 22 December 2026, with the 2.22.0 corpus. The two routes gave the same result for
+From Sierra to CASM, on 23 December 2026, with the 2.22.0 corpus. The two routes gave the same result for
 every program. The first column has 100 corpus programs and the second 86 programs of one line.
 [target_classes.json](../../tools/target_classes.json) records each.
 
@@ -591,7 +593,8 @@ every program. The first column has 100 corpus programs and the second 86 progra
 | `EndToEnd`, exact outcomes | 9 | 12 |
 | `EndToEnd`, exact outcomes with panic words (21.13) | 11 | 35 |
 | `UpToPanicData` only | 0 | 0 |
-| `SoundOnly`, no advice for the reference prover | 5 | 2 |
+| `SoundOnly` with panic words, no advice for the reference prover: `integer_sqrt`, `u256_math`, `u256_muldiv` | 3 | 2 |
+| `SoundOnly`, never panics, no advice for the reference prover: `bounded_guarantees`, `u512_divmod` | 2 | 0 |
 | `SoundOnly`, only with the gas headroom | 8 | 0 |
 | None | 67 | 37 |
 
@@ -644,13 +647,21 @@ every accepted run gives one (`Contained.returns_placed`).
 - **Existence.** The claim still says that a call that panics has an accepted run. That comes from the
   reference prover, as before. No premise is about an honest run.
 - **One word.** The typing gate accepts only panic payloads of one word.
+- **Without advice.** `Covered.wordsSoundOnly` gives soundness with panic words to a program for which the reference
+  prover has no advice. Then nothing shows that a recorded execution exists. So its source is the outcome
+  of `meaning` with the word that `wordOf` computes from the program, and not `sierraWith`. `Covered.recorded`
+  adds that what an accepted run shows is a behaviour of `sierraWith`.
 
 `Contained.arrayWords` is for returned arrays of any length, in any contained program for which `Answers` is
 known. The typing gate is one way to know it. If `ArrayContents` verifies the program and its claims say that the last result ends in
 an array of single cells, then the reader gives the list that the run built. A panic result ends in such an
 array. This theorem has three visible premises, those of `ArrayContents.run_sound`: `FieldMemory`, the claims
 about the arrays that the caller passed in, and fewer than `2^128` cells in arrays. It also takes the outcomes
-of the call as given, and it relates an accepted run to its own trace. It is not an `EndToEnd` claim.
+of the call as given, and it relates an accepted run to its own trace. It is not an `EndToEnd` claim, and it
+does not compute the words from the source. **No compiled program is known to use it for a panic of zero, two or
+more words**: the typing gate is the only source of `Answers` in the tools, and it refuses such programs. The bound
+`2^128` stays a premise also for the programs of `Passes`, whose step bound is far smaller: that each step puts a
+bounded number of cells into arrays is not proved.
 
 **On programs.** All 11 corpus programs and all 35 programs of one line that had `UpToPanicData` have
 `exactWords`, on both routes: `div_rem`, `i128_math`, `match_enum`, `panic_path`, `small_checks`,
@@ -658,5 +669,15 @@ of the call as given, and it relates an accepted run to its own trace. It is not
 of these programs panicked in the 2.22.0 runner. For each, `spoken` on the memory of the reference prover and the
 word computed by `wordOf` are the runner's words, and `arrayWords` applies to the returned array. For every
 append, the check refuses an environment whose pointers have an offset.
+
+**Controls.** `wrong_words_refused` is a run of two real instructions that refutes every source with another word, no
+word or two words, by soundness alone. `make test-target` changes compiled programs with panic words, with the
+Sierra program and the certificate kept, and requires a refusal of each change. On each
+route these are 329 changed large constants (the messages among them), 2598 exchanges of two of these, and
+1492 changes to words of the helpers that build the payload, which include the distance between the two pointers.
+In accepted memories of a panic it changes the word, and every cell that holds the end of the list. The
+memory is refused, or it shows the same words (456 refusals on the corpus). `CONTROLS` in [check_target.py](../../tools/check_target.py) are five
+more programs: two user enums of the form of a panic result, the corelib type returned as a value, panics with
+different messages in nested calls, and words made at run time.
 
 The version from Lowered blocks still ends in `UpToPanicData`: the block machine does not show its memory.

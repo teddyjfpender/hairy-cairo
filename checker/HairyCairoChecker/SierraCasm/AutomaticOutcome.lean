@@ -311,10 +311,10 @@ private def legacyLayout (p : Sierra) : Option Layout := do
   return ⟨results,tuple,marker,field,rc,helper.entry,ordinary,arguments,(nested.map (·.cleanup)).getD [],shared,
     false,[]⟩
 
--- A corelib panic result. Its declared name hashes to its identifier and
--- lies in core::panics, which no other crate can extend. The value
--- relations never read this name: it only labels the structural result.
-private def corePanicResult (d : Decl) : Bool := Option.isSome (do
+/-- A corelib panic result. Its declared name hashes to its identifier and
+lies in core::panics, which no other crate can extend. The value
+relations never read this name: it only labels the structural result. -/
+def corePanicResult (d : Decl) : Bool := Option.isSome (do
   let u ← ((← d.args.head?).getObjVal? "UserType").toOption
   let name ← (u.getObjValAs? String "debug_name").toOption
   guard (name.startsWith "core::panics::PanicResult::<" && Automatic.userId d == some (Keccak.userId name))
