@@ -448,3 +448,8 @@ python3 -I tools/package_preview.py verify "$ARCHIVE" --sha256 "$EXPECTED_SHA256
 This compiler is experimental. See the [checkpoint](docs/milestones/BREADTH-status.md)
 for current coverage, the [benchmark board](bench/board/BOARD.md) for off-chain
 measurements and the [roadmap](docs/spec/13-roadmap.md) for later stages.
+
+## Licence
+
+[MIT](LICENSE). A few definitions come from other projects under their own terms:
+see [THIRD_PARTY.md](THIRD_PARTY.md).

@@ -2,7 +2,7 @@ cabal-version: 3.0
 name:          hc-compile
 version:       0.0.0
 synopsis:      Reference Sierra to CASM compiler, byte-identical to upstream on its subset.
-license:       Apache-2.0
+license:       MIT
 build-type:    Simple
 
 common warnings

@@ -7,7 +7,7 @@ members = ["hc-oracle", "hc-bench", "hc-conform", "runner"]
 [workspace.package]
 version = "0.0.0"
 edition = "2024"
-license = "Apache-2.0"
+license = "MIT"
 repository = "local"
 publish = false
 rust-version = "1.90"
