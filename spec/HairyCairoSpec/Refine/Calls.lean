@@ -259,6 +259,117 @@ def Annot.Live (A : Annot) (mem : Memory) (enabled : Bool) (base F : Nat) (x : R
   programPc mem enabled base (A.pcOf A.n) (base + A.words.length) x.pc ∧
     ¬ (A.RetPc base x.pc ∧ x.fp = F)
 
+/-! ## Where the invocations of an execution come from -/
+
+/-- The run from `s₀` is after `m` steps in state `u`, at the start of the invocation at statement
+`i`, and its arguments are `vals` there. -/
+def Annot.Arrives (A : Annot) (mem : Memory) (enabled : Bool) (base : Nat) (s₀ : Registers)
+    (i m : Nat) (u : Registers) (vals : List Value) : Prop :=
+  RunS mem (A.Live mem enabled base s₀.fp) m s₀ u ∧ i < A.n ∧ u.pc = base + A.pcOf i ∧
+    ∃ E sem args brs ins, A.env i = some E ∧ A.stmt i = some (.invoke sem args brs) ∧
+      E.get args = some ins ∧ evalRefs mem u ins = some vals
+
+/-- The run from `s₀` arrives at statement `i` with `vals`, and later (after `k` more steps, in
+state `w`) at the target of branch `b`, where the outputs of the branch are `outs`. -/
+def Annot.Visit (A : Annot) (mem : Memory) (enabled : Bool) (base : Nat) (s₀ : Registers)
+    (i b : Nat) (vals outs : List Value) : Prop :=
+  ∃ m u k w c br sem args brs t xs, A.Arrives mem enabled base s₀ i m u vals ∧
+    RunS mem (A.Live mem enabled base s₀.fp) (m + k) s₀ w ∧ A.comp i = some c ∧
+    c.branches[b]? = some br ∧ A.stmt i = some (.invoke sem args brs) ∧ brs[b]? = some (t, xs) ∧
+    w.pc = base + A.pcOf t ∧ evalRefs mem w br.outs = some outs
+
+/-- A relation that also says where the run performs the invocation. Inputs the run does not
+bring count as well-typed, so an ill-typed invocation is one the run arrives at. -/
+def seenSem (arrives : List Value → Prop) (visit : Nat → List Value → List Value → Prop)
+    (sem : ExecSem) : ExecSem := fun ctx =>
+  { sem ctx with
+    pre := fun vals => (sem ctx).pre vals ∨ ¬arrives vals
+    rel := fun b vals outs => (sem ctx).rel b vals outs ∧ visit b vals outs }
+
+/-- A statement that also says where the run performs it. -/
+def PStmt.seen (arrives : List Value → Prop) (visit : Nat → List Value → List Value → Prop) : PStmt → PStmt
+  | .invoke sem args brs => .invoke (seenSem arrives visit sem) args brs
+  | st => st
+
+/-- The program of an annotation, in which every invocation says where the run from `s₀` performs it. -/
+def Annot.seen (A : Annot) (mem : Memory) (enabled : Bool) (base : Nat) (s₀ : Registers) (i : Nat) :
+    Option PStmt :=
+  (A.stmt i).map (PStmt.seen (fun vals => ∃ m u, A.Arrives mem enabled base s₀ i m u vals)
+    (A.Visit mem enabled base s₀ i))
+
+section Seen
+
+variable {A : Annot} {mem : Memory} {enabled : Bool} {base : Nat} {s₀ : Registers} {i : Nat}
+
+theorem Annot.seen_invoke {sem : ExecSem} {args : List Nat} {brs : List (Nat × List Nat)}
+    (h : A.seen mem enabled base s₀ i = some (.invoke sem args brs)) :
+    ∃ sem', A.stmt i = some (.invoke sem' args brs) ∧
+      sem = seenSem (fun vals => ∃ m u, A.Arrives mem enabled base s₀ i m u vals)
+        (A.Visit mem enabled base s₀ i) sem' := by
+  obtain ⟨st, hs, eq⟩ := Option.map_eq_some_iff.mp h
+  cases st <;> cases eq
+  exact ⟨_, hs, rfl⟩
+
+theorem Annot.seen_ret {args : List Nat} (h : A.seen mem enabled base s₀ i = some (.ret args)) :
+    A.stmt i = some (.ret args) := by
+  obtain ⟨st, hs, eq⟩ := Option.map_eq_some_iff.mp h
+  cases st <;> cases eq
+  exact hs
+
+theorem Annot.seen_call {entry : Nat} {ps args xs : List Nat}
+    (h : A.seen mem enabled base s₀ i = some (.call entry ps args xs)) :
+    A.stmt i = some (.call entry ps args xs) := by
+  obtain ⟨st, hs, eq⟩ := Option.map_eq_some_iff.mp h
+  cases st <;> cases eq
+  exact hs
+
+private theorem seen_pre {sem : ExecSem} {H : RunContext} {b : Nat} {vals outs : List Value}
+    (pre : (seenSem (fun vals => ∃ m u, A.Arrives mem enabled base s₀ i m u vals)
+      (A.Visit mem enabled base s₀ i) sem H).pre vals)
+    (visit : A.Visit mem enabled base s₀ i b vals outs) : (sem H).pre vals := by
+  obtain ⟨m, u, _, _, _, _, _, _, _, _, _, arrives, -⟩ := visit
+  exact pre.resolve_right fun no => no ⟨m, u, arrives⟩
+
+/-- An execution that says where its invocations come from is an execution of the program. -/
+theorem Returns.unseen {H : RunContext} {V : Env Value} {vs : List Value}
+    (h : Returns (A.seen mem enabled base s₀) H i V vs) : Returns A.stmt H i V vs := by
+  induction h with
+  | ret hp hv => exact .ret (Annot.seen_ret hp) hv
+  | invoke hp hv pre rel hb len _ ih =>
+    obtain ⟨_, hs, rfl⟩ := Annot.seen_invoke hp
+    exact .invoke hs hv (seen_pre pre rel.2) rel.1 hb len ih
+  | call hp hv _ len _ l r => exact .call (Annot.seen_call hp) hv l len r
+
+/-- The same for an ill-typed execution. -/
+theorem IllTyped.unseen {H : RunContext} {V : Env Value}
+    (h : IllTyped (A.seen mem enabled base s₀) H i V) : IllTyped A.stmt H i V := by
+  induction h with
+  | here hp hv pre =>
+    obtain ⟨_, hs, rfl⟩ := Annot.seen_invoke hp
+    exact .here hs hv fun ok => pre (.inl ok)
+  | invoke hp hv pre rel hb len _ ih =>
+    obtain ⟨_, hs, rfl⟩ := Annot.seen_invoke hp
+    exact .invoke hs hv (seen_pre pre rel.2) rel.1 hb len ih
+  | callIn hp hv _ ih => exact .callIn (Annot.seen_call hp) hv ih
+  | callRet hp hv ret len _ ih => exact .callRet (Annot.seen_call hp) hv ret.unseen len ih
+
+/-- **Where an ill-typed execution breaks.** The run arrives at an invocation whose arguments
+violate its typing precondition. -/
+theorem IllTyped.arrives {H : RunContext} {V : Env Value} (h : IllTyped (A.seen mem enabled base s₀) H i V) :
+    ∃ j m u vals sem args brs, A.Arrives mem enabled base s₀ j m u vals ∧
+      A.stmt j = some (.invoke sem args brs) ∧ ¬(sem H).pre vals := by
+  induction h with
+  | here hp hv pre =>
+    obtain ⟨_, hs, rfl⟩ := Annot.seen_invoke hp
+    have := not_or.mp pre
+    obtain ⟨m, u, arrives⟩ := Classical.not_not.mp this.2
+    exact ⟨_, m, u, _, _, _, _, arrives, hs, this.1⟩
+  | invoke _ _ _ _ _ _ _ ih => exact ih
+  | callIn _ _ _ ih => exact ih
+  | callRet _ _ _ _ _ ih => exact ih
+
+end Seen
+
 /-! ## The simulation -/
 
 section Sim
@@ -285,11 +396,12 @@ structure Annot.AtC (i : Nat) (u : Registers) (V : Env Value) (F : Nat) (f : Frm
   /-- On the run from the top entry. -/
   reached : ∃ m, RunS mem (A.Live mem enabled base s₀.fp) m s₀ u
 
-/-- What the theorem concludes for a run in frame `F` from statement `i` in environment `V`. -/
+/-- What the theorem concludes for a run in frame `F` from statement `i` in environment `V`. The
+execution says where the run from `s₀` performs each of its invocations. -/
 def Annot.ConclC (t : Registers) (F : Nat) (R : List Nat) (D : Option Nat) (i : Nat) (V : Env Value) : Prop :=
-  (∃ vs, Returns A.stmt ⟨mem, base + A.words.length⟩ i V vs ∧ vs.map List.length = R ∧
+  (∃ vs, Returns (A.seen mem enabled base s₀) ⟨mem, base + A.words.length⟩ i V vs ∧ vs.map List.length = R ∧
     (stackRef vs.flatten.length).eval mem t = some vs.flatten ∧ t.fp = F ∧ F ≤ t.ap ∧
-    ∀ d, D = some d → t.ap = F + d) ∨ IllTyped A.stmt ⟨mem, base + A.words.length⟩ i V
+    ∀ d, D = some d → t.ap = F + d) ∨ IllTyped (A.seen mem enabled base s₀) ⟨mem, base + A.words.length⟩ i V
 
 theorem Annot.simC {A : Annot} (hv : A.ValidC) {mem : Memory} {enabled : Bool} {base : Nat} {s₀ : Registers}
     (hbase : base + A.words.length < 2 ^ 64) (hload : Loaded mem base A.words)
@@ -301,7 +413,7 @@ theorem Annot.simC {A : Annot} (hv : A.ValidC) {mem : Memory} {enabled : Bool} {
       A.n - i = k →
       A.AtC mem enabled base s₀ i u V F f →
       RunS mem (fun x => A.Live mem enabled base s₀.fp x ∧ A.Live mem enabled base F x) N u t →
-      A.RetPc base t.pc → t.fp ≤ F → A.ConclC mem base t F f.ret f.apRet i V := by
+      A.RetPc base t.pc → t.fp ≤ F → A.ConclC mem enabled base s₀ t F f.ret f.apRet i V := by
   have codeBound : base + A.pcOf A.n < 2 ^ 64 := Nat.lt_of_le_of_lt (Nat.add_le_add_left hv.inWords _) hbase
   intro N
   induction N using Nat.strongRecOn with
@@ -323,7 +435,7 @@ theorem Annot.simC {A : Annot} (hv : A.ValidC) {mem : Memory} {enabled : Bool} {
     cases hrun with
     | done =>
       obtain ⟨vs, hvs, hev⟩ := hag.get hrs
-      refine Or.inl ⟨vs, .ret hst hvs, by rw [evalRefs_shape hev, hsz],
+      refine Or.inl ⟨vs, .ret (by rw [Annot.seen, hst]; rfl) hvs, by rw [evalRefs_shape hev, hsz],
         stackRef_flatten_eval hstack hev, hfp, hapLe, fun d hd => hoff d (hapr d hd)⟩
     | step hin _ _ =>
       exact absurd ⟨⟨i, hi, ⟨args, hst⟩, hpc⟩, hfp⟩ hin.2.2
@@ -333,8 +445,13 @@ theorem Annot.simC {A : Annot} (hv : A.ValidC) {mem : Memory} {enabled : Bool} {
     rw [hE] at hE'; cases hE'
     have hsize : A.size i = c.size := by simp [Annot.size, hst, hc]
     obtain ⟨vals, hvals, hevals⟩ := hag.get hins
+    have arrives : A.Arrives mem enabled base s₀ i m₀ u vals :=
+      ⟨hreach, hi, hpc, E, sem, args, brs, ins, hE, hst, hins, hevals⟩
+    have hseen : A.seen mem enabled base s₀ i = some (.invoke (seenSem
+        (fun vals => ∃ m u, A.Arrives mem enabled base s₀ i m u vals) (A.Visit mem enabled base s₀ i) sem)
+        args brs) := by rw [Annot.seen, hst]; rfl
     by_cases hpre : (sem ⟨mem, base + A.words.length⟩).pre vals
-    case neg => exact Or.inr (.here hst hvals hpre)
+    case neg => exact Or.inr (.here hseen hvals fun h => h.elim hpre fun no => no ⟨m₀, u, arrives⟩)
     have hend := hv.end_le hi
     rw [hsize] at hend
     obtain ⟨hexit, outside⟩ := Annot.Contiguous.exits hv.layout hi codeBound hpc hsize hlen
@@ -406,7 +523,7 @@ theorem Annot.simC {A : Annot} (hv : A.ValidC) {mem : Memory} {enabled : Bool} {
         · rw [h] at ha; cases ha
           rw [hwap e he, hoff a₀ ha₀]; omega
       reached := ⟨m₀ + m, hreach.append (hp.mono fun _ h => h.2.1)⟩ }
-    have hconcl : A.ConclC mem base t F f'.ret f'.apRet t' ((V.drop args).setAll xs outs) := by
+    have hconcl : A.ConclC mem enabled base s₀ t F f'.ret f'.apRet t' ((V.drop args).setAll xs outs) := by
       by_cases hm : m = 0
       · subst hm
         have hwu : w = u := by cases hp; rfl
@@ -415,9 +532,12 @@ theorem Annot.simC {A : Annot} (hv : A.ValidC) {mem : Memory} {enabled : Bool} {
         exact ihk (A.n - t') (by omega) t' w _ F f' t rfl hat' (by simpa using hrest) hfinal htfp
       · exact ihN (N - m) (by omega) _ t' w _ F f' t rfl hat' hrest hfinal htfp
     rw [hret', hapr'] at hconcl
+    have visit : A.Visit mem enabled base s₀ i b vals outs :=
+      ⟨m₀, u, m, w, c, br, sem, args, brs, t', xs, arrives, hreach.append (hp.mono fun _ h => h.2.1), hc, hb,
+        hst, hbrs, hwpc', houts⟩
     rcases hconcl with ⟨vs, hret, hrest'⟩ | hill
-    · exact Or.inl ⟨vs, .invoke hst hvals hpre hrel hbrs hlen' hret, hrest'⟩
-    · exact Or.inr (.invoke hst hvals hpre hrel hbrs hlen' hill)
+    · exact Or.inl ⟨vs, .invoke hseen hvals (.inl hpre) ⟨hrel, visit⟩ hbrs hlen' hret, hrest'⟩
+    · exact Or.inr (.invoke hseen hvals (.inl hpre) ⟨hrel, visit⟩ hbrs hlen' hill)
   · -- A call.
     rename_i entry ps args xs hst
     obtain ⟨E', rs, kk, ps', fe, outs, E₁, hE', hrs, hstk, hcv, hslice, hk, hentry, hi1, hps',
@@ -428,6 +548,7 @@ theorem Annot.simC {A : Annot} (hv : A.ValidC) {mem : Memory} {enabled : Bool} {
     rw [hsize] at hend
     have hap₀ := hap m₀ u hreach
     obtain ⟨vals, hvals, hevals⟩ := hag.get hrs
+    have hseen : A.seen mem enabled base s₀ i = some (.call entry ps args xs) := by rw [Annot.seen, hst]; rfl
     -- The run takes the `call` step.
     cases hrun with
     | done =>
@@ -481,7 +602,7 @@ theorem Annot.simC {A : Annot} (hv : A.ValidC) {mem : Memory} {enabled : Bool} {
             · exact Nat.le_of_eq (Classical.not_not.mp h).2
             · omega)
       rcases hcallee with ⟨rets, hretsC, hrsz, hrstk, hwfp, hwapLe, hwapD⟩ | hill
-      case inr => exact Or.inr (.callIn hst hvals hill)
+      case inr => exact Or.inr (.callIn hseen hvals hill)
       -- The callee returned in its own frame: the next step is its `ret`.
       have hwt : ¬ (w = t) := by
         rintro rfl; omega
@@ -542,10 +663,37 @@ theorem Annot.simC {A : Annot} (hv : A.ValidC) {mem : Memory} {enabled : Bool} {
           hfinal htfp
         rw [hret', hapr'] at hconcl
         rcases hconcl with ⟨vs, hret, hrest⟩ | hill
-        · exact Or.inl ⟨vs, .call hst hvals hretsC hlenR hret, hrest⟩
-        · exact Or.inr (.callRet hst hvals hretsC hlenR hill)
+        · exact Or.inl ⟨vs, .call hseen hvals hretsC hlenR hret, hrest⟩
+        · exact Or.inr (.callRet hseen hvals hretsC hlenR hill)
 
 end Sim
+
+/-- **Soundness of an annotated program with calls, with the origin of each invocation.** The
+statement of `Annot.soundC`, for an execution in which each invocation says at which two states of
+the run its arguments and its results are read. -/
+theorem Annot.soundSeen {A : Annot} (hv : A.ValidC) {mem : Memory} {enabled : Bool} {base : Nat} {s₀ t : Registers}
+    {N entry : Nat} {V₀ : Env Value} {f : Frm}
+    (hload : Loaded mem base A.words) (hbase : base + A.words.length < 2 ^ 64)
+    (htotal : ∀ a, (mem a).isSome)
+    (hentry : entry < A.n) (hpc₀ : s₀.pc = base + A.pcOf entry) (hap₀ : s₀.ap = s₀.fp)
+    (hagree : ∃ E, A.env entry = some E ∧ Agree mem s₀ E V₀)
+    (hfrm : A.frm entry = some f) (hoff : f.apOff = none ∨ f.apOff = some 0)
+    (hrun : RunS mem (A.Live mem enabled base s₀.fp) N s₀ t)
+    (hfinal : A.RetPc base t.pc) (htfp : t.fp = s₀.fp)
+    (hap : ∀ m u, RunS mem (A.Live mem enabled base s₀.fp) m s₀ u → u.ap < 2 ^ 64)
+    (hrc : ∀ m u i c, RunS mem (A.Live mem enabled base s₀.fp) m s₀ u → u.pc = base + A.pcOf i → i < A.n →
+      A.comp i = some c → RcHyp mem u c) :
+    (∃ vs, Returns (A.seen mem enabled base s₀) ⟨mem, base + A.words.length⟩ entry V₀ vs ∧
+      (stackRef vs.flatten.length).eval mem t = some vs.flatten ∧ t.fp = s₀.fp) ∨
+    IllTyped (A.seen mem enabled base s₀) ⟨mem, base + A.words.length⟩ entry V₀ := by
+  have h := Annot.simC hv hbase hload htotal hap hrc N _ entry s₀ V₀ s₀.fp f t rfl
+    { lt := hentry, pc := hpc₀, fp := rfl, apLe := by omega, agree := hagree, frm := hfrm
+      off := by intro a ha; rcases hoff with h | h <;> rw [h] at ha <;> cases ha; omega
+      reached := ⟨0, .done s₀⟩ }
+    (hrun.mono fun x h => ⟨h, h⟩) hfinal (Nat.le_of_eq htfp)
+  rcases h with ⟨vs, hret, -, hstk, hfp, -⟩ | hill
+  · exact Or.inl ⟨vs, hret, hstk, hfp⟩
+  · exact Or.inr hill
 
 /-- **Soundness of an annotated program with calls.** Every run of the code from a function's
 entry statement (with `ap = fp`, as a `call` leaves it), with the entry's references agreeing
@@ -568,13 +716,9 @@ theorem Annot.soundC {A : Annot} (hv : A.ValidC) {mem : Memory} {enabled : Bool}
     (∃ vs, Returns A.stmt ⟨mem, base + A.words.length⟩ entry V₀ vs ∧
       (stackRef vs.flatten.length).eval mem t = some vs.flatten ∧ t.fp = s₀.fp) ∨
     IllTyped A.stmt ⟨mem, base + A.words.length⟩ entry V₀ := by
-  have h := Annot.simC hv hbase hload htotal hap hrc N _ entry s₀ V₀ s₀.fp f t rfl
-    { lt := hentry, pc := hpc₀, fp := rfl, apLe := by omega, agree := hagree, frm := hfrm
-      off := by intro a ha; rcases hoff with h | h <;> rw [h] at ha <;> cases ha; omega
-      reached := ⟨0, .done s₀⟩ }
-    (hrun.mono fun x h => ⟨h, h⟩) hfinal (Nat.le_of_eq htfp)
-  rcases h with ⟨vs, hret, -, hstk, hfp, -⟩ | hill
-  · exact Or.inl ⟨vs, hret, hstk, hfp⟩
-  · exact Or.inr hill
+  rcases Annot.soundSeen hv hload hbase htotal hentry hpc₀ hap₀ hagree hfrm hoff hrun hfinal htfp hap hrc with
+    ⟨vs, ret, rest⟩ | bad
+  · exact .inl ⟨vs, ret.unseen, rest⟩
+  · exact .inr bad.unseen
 
 end HairyCairoSpec.Refine

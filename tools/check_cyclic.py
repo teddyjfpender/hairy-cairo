@@ -1,4 +1,5 @@
-"""Default-path cyclic convolution regression and Ekubo trace correlation."""
+"""Default-path cyclic convolution regression and Ekubo trace correlation on 2.22.0 (--legacy adds 2.19.6)."""
+import argparse
 import hashlib
 import json
 import os
@@ -17,7 +18,8 @@ HS = os.getenv("HC_HS", "hc-hs")
 POWER = os.getenv("HC_POWER", "hc-power")
 CHECK = os.getenv("HC_CHECK", "hc-check")
 RUNNER = os.getenv("O2_RUN", "o2-run")
-TARGETS = ("2.19.6", "2.22.0")
+# The release profile comes first. A proof for one name must be rejected for the other.
+TARGETS = ("2.22.0", "2.19.6")
 
 
 def call(*args, env=None, reject=False):
@@ -236,7 +238,9 @@ def evaluate(root, target, n, kind):
 
 
 if __name__ == "__main__":
-    for target in TARGETS:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--legacy", action="store_true", help="also run the legacy 2.19.6 profile (not a release check)")
+    for target in TARGETS if parser.parse_args().legacy else TARGETS[:1]:
         for n, kind in ((4, "cyclic"), (8, "cyclic"), (16, "interleaved"), (16, "linear"),
                         (16, "duplicate"), (16, "negacyclic"), (16, "correlation"), (32, "correlation")):
             with TemporaryDirectory() as root:

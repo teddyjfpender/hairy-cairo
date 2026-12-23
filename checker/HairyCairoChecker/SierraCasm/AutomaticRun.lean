@@ -100,7 +100,7 @@ private def cellsOk (image : Array Felt) (rcStart : Nat) (s : Registers) (c : Co
   match c.rcBase with
   | none => c.rcUses == 0
   | some (cell, k) =>
-    let n := k + c.rcUses
+    let n := k + c.rcUses.upper
     match cell.addr s, cell.read (memoryAt image) s with
     | some a, some p =>
       if 0 < a ∧ a < image.size ∧ 0 < p.val ∧ rcStart ≤ p.val ∧ p.val + n ≤ image.size then
@@ -108,8 +108,8 @@ private def cellsOk (image : Array Felt) (rcStart : Nat) (s : Registers) (c : Co
       else false
     | _, _ => false
 
--- A PC can label several statements, including zero-width fragments.
-private def rangesOk (A : Annot) (image : Array Felt) (rcStart : Nat) (s : Registers) : Bool :=
+/-- A PC can label several statements, including zero-width fragments. -/
+def rangesOk (A : Annot) (image : Array Felt) (rcStart : Nat) (s : Registers) : Bool :=
   s.ap ≤ rcStart && rcStart ≤ image.size && (List.range A.n).all fun i =>
     if s.pc = 1 + A.pcOf i then (A.comp i).all (cellsOk image rcStart s) else true
 
@@ -126,7 +126,8 @@ private theorem rangesOk_sound {A : Annot} {image : Array Felt} {rcStart : Nat} 
   | some a =>
     simp only [ha] at h
     split at h
-    · have hit := List.all_eq_true.mp h j (List.mem_range.mpr hj)
+    · have hit := List.all_eq_true.mp h j (List.mem_range.mpr
+        (Nat.lt_of_lt_of_le hj (Nat.add_le_add_left (c.rcUses.eval_le_upper _ _) k)))
       simpa [hv] using hit
     · contradiction
 

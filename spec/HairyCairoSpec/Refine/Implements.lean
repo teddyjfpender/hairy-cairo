@@ -90,6 +90,51 @@ theorem StepCount.eval_le_upper (steps : StepCount) (mem : Memory) (s : Register
     simp only [StepCount.eval, StepCount.upper]
     split <;> omega
 
+/-- How many range-check cells an invocation relies on. The count may depend on the path: an
+internal conditional tests one cell, and each arm checks its own number of cells. As with
+`StepCount`, the test is evaluated in the entry frame of the write-once memory, so the count is
+a fact about the run and not a choice of the prover's annotation. -/
+inductive RcUses where
+  /-- The same cells on every path. -/
+  | fixed (n : Nat)
+  /-- The cells relied on when the named cell is zero, and when it is not. -/
+  | test (cell : CellRef) (z nz : Nat)
+  deriving DecidableEq, Repr
+
+instance : Coe Nat RcUses := ⟨.fixed⟩
+instance (n : Nat) : OfNat RcUses n := ⟨.fixed n⟩
+
+/-- The cells relied on by the path this run's memory selects. -/
+def RcUses.eval (mem : Memory) (s : Registers) : RcUses → Nat
+  | .fixed n => n
+  | .test cell z nz => if cell.read mem s = some 0 then z else nz
+
+/-- The maximum over all paths. -/
+def RcUses.upper : RcUses → Nat
+  | .fixed n => n
+  | .test _ z nz => max z nz
+
+@[simp] theorem RcUses.eval_fixed (mem : Memory) (s : Registers) (n : Nat) :
+    RcUses.eval mem s (.fixed n) = n := rfl
+
+theorem RcUses.eval_le_upper (u : RcUses) (mem : Memory) (s : Registers) :
+    u.eval mem s ≤ u.upper := by
+  cases u with
+  | fixed => exact Nat.le_refl _
+  | test =>
+    simp only [RcUses.eval, RcUses.upper]
+    split <;> omega
+
+/-- The zero arm of a path-dependent count. -/
+theorem RcUses.eval_zero {mem : Memory} {s : Registers} {cell : CellRef} {z nz : Nat}
+    (h : cell.read mem s = some 0) : (RcUses.test cell z nz).eval mem s = z := by
+  simp [RcUses.eval, h]
+
+/-- The nonzero arm of a path-dependent count. -/
+theorem RcUses.eval_nonzero {mem : Memory} {s : Registers} {cell : CellRef} {z nz : Nat}
+    (h : cell.read mem s ≠ some 0) : (RcUses.test cell z nz).eval mem s = nz := by
+  simp [RcUses.eval, h]
+
 /-- One branch of an implementation. -/
 structure BranchImpl where
   /-- How control leaves. -/
@@ -108,10 +153,11 @@ structure Compiled where
   code : List Instr
   /-- One entry per Sierra branch, in order. -/
   branches : List BranchImpl
-  /-- Range-check cells consumed (the maximum over branches). -/
-  rcUses : Nat := 0
+  /-- Range-check cells the executed path relies on. -/
+  rcUses : RcUses := 0
   /-- The range-check pointer argument, as upstream's `buffer`: the cell holding the pointer and
-  the offset already added to it, so the code reads `[[cell] + offset + j]` for `j < rcUses`. -/
+  the offset already added to it, so a path reads `[[cell] + offset + j]` only
+  for `j` below its own count. -/
   rcBase : Option (CellRef × Nat) := none
   deriving DecidableEq, Repr
 
@@ -122,10 +168,20 @@ def Compiled.size (c : Compiled) : Nat := codeSize c.code
 def RcValid (mem : Memory) (p : Felt) (k : Nat) : Prop :=
   ∀ j, j < k → ∀ v, mem (p.val + j) = some v → v.val < 2 ^ 128
 
-/-- The range-check hypothesis of an implementation at entry state `s`: the cells it may read
-through its range-check pointer were range-checked by the builtin. -/
+/-- The range-check hypothesis of an implementation at entry state `s`: the cells the path from
+`s` relies on through its range-check pointer were range-checked by the builtin. The path is the
+one this memory selects. A cell only another path uses is not assumed checked, because the
+pointer this path hands on need not cover it. -/
 def RcHyp (mem : Memory) (s : Registers) (c : Compiled) : Prop :=
-  ∀ cell k, c.rcBase = some (cell, k) → ∀ p, cell.read mem s = some p → RcValid mem p (k + c.rcUses)
+  ∀ cell k, c.rcBase = some (cell, k) → ∀ p, cell.read mem s = some p → RcValid mem p (k + c.rcUses.eval mem s)
+
+/-- A window that covers every path covers the executed one. -/
+theorem RcHyp.of_upper {mem : Memory} {s : Registers} {c : Compiled}
+    (h : ∀ cell k, c.rcBase = some (cell, k) → ∀ p, cell.read mem s = some p →
+      RcValid mem p (k + c.rcUses.upper)) : RcHyp mem s c := by
+  intro cell k hb p hp j hj
+  have := c.rcUses.eval_le_upper mem s
+  exact h cell k hb p hp j (by omega)
 
 /-- The conclusion for one run: it left through branch `b`, as declared. -/
 def Compiled.Outcome (c : Compiled) (sem : LibfuncSem) (mem : Memory) (s t : Registers) (n : Nat)

@@ -84,7 +84,7 @@ def above (a : ThreeWay) (U : Int) : BranchImpl :=
     a.high.outs.map (RefExpr.shift ap)⟩
 
 /-- Require valid encodings and short internal jumps. -/
-def build (a : ThreeWay) (T U : Int) (rc : Option (CellRef × Nat)) (uses : Nat) :
+def build (a : ThreeWay) (T U : Int) (rc : Option (CellRef × Nat)) (uses : RcUses) :
     Option Compiled :=
   if (a.code T U).all Instr.valid && codeSize (a.code T U) < 2 ^ 32 then
     some ⟨a.code T U, [a.success, a.below T, a.above U], uses, rc⟩
@@ -96,17 +96,18 @@ theorem size (a : ThreeWay) (T U : Int) :
   simp only [code, size_append, codeSize_cons]
   rfl
 
-/-- Each arm must justify its branch and outputs from its own equations. -/
+/-- Each arm must justify its branch and outputs from its own equations, and from the range checks
+its own path relies on. -/
 def Sound (a : ThreeWay) (sem : LibfuncSem) (ins : List RefExpr)
-    (rc : Option (CellRef × Nat)) (uses : Nat) : Prop :=
-  ∀ mem s vs, Entry mem s sem ins vs rc uses → a.start.Holds mem s →
-    (a.ok.checks.Holds mem s → Result mem s sem 0 vs a.ok.outs) ∧
-    (a.low.checks.Holds mem s → Result mem s sem 1 vs a.low.outs) ∧
-    (a.high.checks.Holds mem s → Result mem s sem 2 vs a.high.outs)
+    (rc : Option (CellRef × Nat)) (uses : RcUses) : Prop :=
+  ∀ mem s vs, Entry mem s sem ins vs rc (uses.eval mem s) → a.start.Holds mem s →
+    (a.first.read mem s ≠ some 0 → a.ok.checks.Holds mem s → Result mem s sem 0 vs a.ok.outs) ∧
+    (a.first.read mem s = some 0 → a.low.checks.Holds mem s → Result mem s sem 1 vs a.low.outs) ∧
+    (a.first.read mem s = some 0 → a.high.checks.Holds mem s → Result mem s sem 2 vs a.high.outs)
 
 set_option maxHeartbeats 600000 in
 theorem sound {a : ThreeWay} {T U : Int} {sem : LibfuncSem} {ins : List RefExpr} {c : Compiled}
-    {rc : Option (CellRef × Nat)} {uses : Nat} (h : a.build T U rc uses = some c)
+    {rc : Option (CellRef × Nat)} {uses : RcUses} (h : a.build T U rc uses = some c)
     (proof : a.Sound sem ins rc uses) : c.Implements sem ins := by
   unfold build at h
   split at h
@@ -135,8 +136,9 @@ theorem sound {a : ThreeWay} {T U : Int} {sem : LibfuncSem} {ins : List RefExpr}
     (fun _ _ => ⟨by omega, by omega⟩) run exit
   obtain ⟨ok, low, high⟩ := proof mem s vs hs.entry (Checks.of_run (qs := a.start) rfl rfl hpre)
   have pc₁ := s.afterAsserts_pc a.pre
-  obtain ⟨u, m, rfl, ⟨x, _, hz, hn, ha, hf⟩, rest⟩ := rest₁.stepAt (ins := a.test)
+  obtain ⟨u, m, rfl, ⟨x, hx, hz, hn, ha, hf⟩, rest⟩ := rest₁.stepAt (ins := a.test)
     ⟨by omega, by omega⟩ exit vt (by rw [pc₁]; exact lt)
+  rw [CellRef.read_shift (s.afterAsserts_ap a.pre) (s.afterAsserts_fp a.pre)] at hx
   have ap : u.ap = s.ap + a.d := by
     rw [ha, Registers.afterAsserts_ap, Nat.add_assoc]
     rfl
@@ -151,7 +153,8 @@ theorem sound {a : ThreeWay} {T U : Int} {sem : LibfuncSem} {ins : List RefExpr}
     rw [← pc'] at lg
     obtain ⟨hg, n₂, rfl, rest₂⟩ := RunIn.asserts (code := a.good) (a.ok.checks.isAssert a.d) vg lg
       (fun _ _ => ⟨by omega, by omega⟩) rest exit
-    obtain ⟨ws, hws, rel⟩ := ok (Checks.of_run ap fp hg)
+    obtain ⟨ws, hws, rel⟩ := ok (fun e => z (Option.some.inj (hx.symm.trans e)))
+      (Checks.of_run ap fp hg)
     have pc₂ := u.afterAsserts_pc a.good
     obtain ⟨rfl, he⟩ := rest₂.stop (by unfold InRange; omega)
     subst t
@@ -175,7 +178,7 @@ theorem sound {a : ThreeWay} {T U : Int} {sem : LibfuncSem} {ins : List RefExpr}
     obtain ⟨hh, n₃, rfl, rest₃⟩ := RunIn.asserts (code := a.left)
       (a.low.checks.isAssert (a.d + 1)) vl ll
       (fun _ _ => ⟨by omega, by omega⟩) rest₂ exit
-    obtain ⟨ws, hws, rel⟩ := low (Checks.of_run ap₂ fp₂ hh)
+    obtain ⟨ws, hws, rel⟩ := low (hx.trans (congrArg some z)) (Checks.of_run ap₂ fp₂ hh)
     have pc₃ := v.afterAsserts_pc a.left
     obtain ⟨w, m₃, rfl, ⟨off, ho, hw, hA, hF⟩, rest₄⟩ := rest₃.stepAt (ins := go a.j T)
       ⟨by omega, by omega⟩ exit vj (by rw [pc₃]; exact lj)
@@ -204,7 +207,7 @@ theorem sound {a : ThreeWay} {T U : Int} {sem : LibfuncSem} {ins : List RefExpr}
     obtain ⟨hh, n₃, rfl, rest₃⟩ := RunIn.asserts (code := a.right)
       (a.high.checks.isAssert (a.d + 1)) vr lr
       (fun _ _ => ⟨by omega, by omega⟩) rest₂ exit
-    obtain ⟨ws, hws, rel⟩ := high (Checks.of_run ap₂ fp₂ hh)
+    obtain ⟨ws, hws, rel⟩ := high (hx.trans (congrArg some z)) (Checks.of_run ap₂ fp₂ hh)
     have pc₃ := v.afterAsserts_pc a.right
     obtain ⟨w, m₃, rfl, ⟨off, ho, hw, hA, hF⟩, rest₄⟩ := rest₃.stepAt (ins := go a.k U)
       ⟨by omega, by omega⟩ exit vk (by rw [pc₃]; exact lk)

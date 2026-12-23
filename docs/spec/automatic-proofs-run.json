@@ -1,0 +1,932 @@
+{
+  "checker": "43a5200dd80640781e0b9485a2352141cb74d62c505ad2173bec7b929ea11365",
+  "seed": 60181,
+  "rows": [
+    {
+      "profile": "2.19.6",
+      "route": "native",
+      "elapsed_ns": 117750554,
+      "peak_bytes": 163446784,
+      "receipt": {
+        "backend": {
+          "casm_sha256": "3315b6d5e68db396dcf920bec4bba3b9fb888c59cdfaf5b7455f26c8947e939b",
+          "certificate_sha256": "f8ddda7d77edf21327f9fb54896dae0bfba2f964cdfb07df584321f78ec12438",
+          "format": "hc-check/sierra-casm/v1",
+          "kernel": true,
+          "mode": "unmetered",
+          "proof_scopes": {},
+          "scope": "complete",
+          "sierra_sha256": "ee6c1cad57ea8e00006c13d8807a3576e0aac9409711dfa4997eff82ec1bcfb4"
+        },
+        "entry": "main",
+        "execution": "constructed-through-ret",
+        "format": "hc-check/derived/v1",
+        "function_id": 2,
+        "lir_certificate_sha256": "e08d60dc09d6ad1d0ea5bc5ae164445139de950c980e15587c86708143bc5643",
+        "lir_sha256": "d379b77f384d5ee1f92e5ea5a2fa6f0f514fe1fd5f050b33ed89d0262ed6ede7",
+        "production": false,
+        "scope": "all-source-field-inputs",
+        "search_nodes": 18,
+        "soundness": "Automatic.Run",
+        "source_sha256": "24243d0150ee7c5924b7458ff43c999a73d0ee441ceb74bc665c5bb1d26d6ab5",
+        "upstream": "cairo-lang-2.19.6"
+      },
+      "sierra_receipt": {
+        "backend": {
+          "casm_sha256": "3315b6d5e68db396dcf920bec4bba3b9fb888c59cdfaf5b7455f26c8947e939b",
+          "certificate_sha256": "f8ddda7d77edf21327f9fb54896dae0bfba2f964cdfb07df584321f78ec12438",
+          "format": "hc-check/sierra-casm/v1",
+          "kernel": true,
+          "mode": "unmetered",
+          "proof_scopes": {},
+          "scope": "complete",
+          "sierra_sha256": "ee6c1cad57ea8e00006c13d8807a3576e0aac9409711dfa4997eff82ec1bcfb4"
+        },
+        "execution": "constructed-through-ret",
+        "format": "hc-check/derived/v1",
+        "function_id": 2,
+        "production": false,
+        "scope": "all-admissible-sierra-inputs",
+        "search_nodes": 18,
+        "soundness": "Automatic.Run",
+        "upstream": "cairo-lang-2.19.6"
+      },
+      "search_and_replay": {
+        "generation_ns": 925043,
+        "nodes": 18,
+        "verification_ns": 37623381,
+        "withheld": "PC 0: missing rule assert_eq.mul"
+      }
+    },
+    {
+      "profile": "2.19.6",
+      "route": "reference",
+      "elapsed_ns": 58257040,
+      "peak_bytes": 163446784,
+      "receipt": {
+        "backend": {
+          "casm_sha256": "cf64dfa081e0cc6878d32525f36291a1057a17b193dab8101f81dc2cbafac2d9",
+          "certificate_sha256": "f8ddda7d77edf21327f9fb54896dae0bfba2f964cdfb07df584321f78ec12438",
+          "format": "hc-check/sierra-casm/v1",
+          "kernel": true,
+          "mode": "unmetered",
+          "proof_scopes": {},
+          "scope": "complete",
+          "sierra_sha256": "44a1c996a1166fefc1bbc06b6348ff58fecdfc89784d8f588a0c8e77318c11c2"
+        },
+        "entry": "main",
+        "execution": "constructed-through-ret",
+        "format": "hc-check/derived/v1",
+        "function_id": 981715,
+        "production": false,
+        "scope": "all-source-field-inputs",
+        "search_nodes": 18,
+        "soundness": "Automatic.Run",
+        "source_sha256": "24243d0150ee7c5924b7458ff43c999a73d0ee441ceb74bc665c5bb1d26d6ab5",
+        "upstream": "cairo-lang-2.19.6"
+      },
+      "sierra_receipt": {
+        "backend": {
+          "casm_sha256": "cf64dfa081e0cc6878d32525f36291a1057a17b193dab8101f81dc2cbafac2d9",
+          "certificate_sha256": "f8ddda7d77edf21327f9fb54896dae0bfba2f964cdfb07df584321f78ec12438",
+          "format": "hc-check/sierra-casm/v1",
+          "kernel": true,
+          "mode": "unmetered",
+          "proof_scopes": {},
+          "scope": "complete",
+          "sierra_sha256": "44a1c996a1166fefc1bbc06b6348ff58fecdfc89784d8f588a0c8e77318c11c2"
+        },
+        "execution": "constructed-through-ret",
+        "format": "hc-check/derived/v1",
+        "function_id": 981715,
+        "production": false,
+        "scope": "all-admissible-sierra-inputs",
+        "search_nodes": 18,
+        "soundness": "Automatic.Run",
+        "upstream": "cairo-lang-2.19.6"
+      },
+      "search_and_replay": {
+        "generation_ns": 813715,
+        "nodes": 18,
+        "verification_ns": 16842766,
+        "withheld": "PC 0: missing rule assert_eq.mul"
+      }
+    },
+    {
+      "profile": "2.22.0",
+      "route": "native",
+      "elapsed_ns": 70730688,
+      "peak_bytes": 163446784,
+      "receipt": {
+        "backend": {
+          "casm_sha256": "3315b6d5e68db396dcf920bec4bba3b9fb888c59cdfaf5b7455f26c8947e939b",
+          "certificate_sha256": "ef029234df86c48164bae723fe35c7872be7ca47e43c5160acb877a08f2e102f",
+          "format": "hc-check/sierra-casm/v1",
+          "kernel": true,
+          "mode": "unmetered",
+          "proof_scopes": {},
+          "scope": "complete",
+          "sierra_sha256": "ee6c1cad57ea8e00006c13d8807a3576e0aac9409711dfa4997eff82ec1bcfb4"
+        },
+        "entry": "main",
+        "execution": "constructed-through-ret",
+        "format": "hc-check/derived/v1",
+        "function_id": 2,
+        "lir_certificate_sha256": "53c6db017b3061b87d0bc6aaabd306b8d464bea4a932b4b2815a0deb71f0ca62",
+        "lir_sha256": "bfefe38831a713900f1f9a77b468688c8e8df981693bb16a8dcca8bbee1d1be1",
+        "production": false,
+        "scope": "all-source-field-inputs",
+        "search_nodes": 18,
+        "soundness": "Automatic.Run",
+        "source_sha256": "24243d0150ee7c5924b7458ff43c999a73d0ee441ceb74bc665c5bb1d26d6ab5",
+        "upstream": "cairo-lang-2.22.0"
+      },
+      "sierra_receipt": {
+        "backend": {
+          "casm_sha256": "3315b6d5e68db396dcf920bec4bba3b9fb888c59cdfaf5b7455f26c8947e939b",
+          "certificate_sha256": "ef029234df86c48164bae723fe35c7872be7ca47e43c5160acb877a08f2e102f",
+          "format": "hc-check/sierra-casm/v1",
+          "kernel": true,
+          "mode": "unmetered",
+          "proof_scopes": {},
+          "scope": "complete",
+          "sierra_sha256": "ee6c1cad57ea8e00006c13d8807a3576e0aac9409711dfa4997eff82ec1bcfb4"
+        },
+        "execution": "constructed-through-ret",
+        "format": "hc-check/derived/v1",
+        "function_id": 2,
+        "production": false,
+        "scope": "all-admissible-sierra-inputs",
+        "search_nodes": 18,
+        "soundness": "Automatic.Run",
+        "upstream": "cairo-lang-2.22.0"
+      },
+      "search_and_replay": {
+        "generation_ns": 784040,
+        "nodes": 18,
+        "verification_ns": 88290256,
+        "withheld": "PC 0: missing rule assert_eq.mul"
+      }
+    },
+    {
+      "profile": "2.22.0",
+      "route": "reference",
+      "elapsed_ns": 54478038,
+      "peak_bytes": 163446784,
+      "receipt": {
+        "backend": {
+          "casm_sha256": "92c9521d1d68e11f62c191005bf33390bdfabccc031387c412b0cf8ef1f3c728",
+          "certificate_sha256": "ef029234df86c48164bae723fe35c7872be7ca47e43c5160acb877a08f2e102f",
+          "format": "hc-check/sierra-casm/v1",
+          "kernel": true,
+          "mode": "unmetered",
+          "proof_scopes": {},
+          "scope": "complete",
+          "sierra_sha256": "bbec823a3782abf60db193d00ec916ae4145391c9650a4fa35b3fa3833ff4d3e"
+        },
+        "entry": "main",
+        "execution": "constructed-through-ret",
+        "format": "hc-check/derived/v1",
+        "function_id": 702525,
+        "production": false,
+        "scope": "all-source-field-inputs",
+        "search_nodes": 18,
+        "soundness": "Automatic.Run",
+        "source_sha256": "24243d0150ee7c5924b7458ff43c999a73d0ee441ceb74bc665c5bb1d26d6ab5",
+        "upstream": "cairo-lang-2.22.0"
+      },
+      "sierra_receipt": {
+        "backend": {
+          "casm_sha256": "92c9521d1d68e11f62c191005bf33390bdfabccc031387c412b0cf8ef1f3c728",
+          "certificate_sha256": "ef029234df86c48164bae723fe35c7872be7ca47e43c5160acb877a08f2e102f",
+          "format": "hc-check/sierra-casm/v1",
+          "kernel": true,
+          "mode": "unmetered",
+          "proof_scopes": {},
+          "scope": "complete",
+          "sierra_sha256": "bbec823a3782abf60db193d00ec916ae4145391c9650a4fa35b3fa3833ff4d3e"
+        },
+        "execution": "constructed-through-ret",
+        "format": "hc-check/derived/v1",
+        "function_id": 702525,
+        "production": false,
+        "scope": "all-admissible-sierra-inputs",
+        "search_nodes": 18,
+        "soundness": "Automatic.Run",
+        "upstream": "cairo-lang-2.22.0"
+      },
+      "search_and_replay": {
+        "generation_ns": 760345,
+        "nodes": 18,
+        "verification_ns": 104671005,
+        "withheld": "PC 0: missing rule assert_eq.mul"
+      }
+    },
+    {
+      "profile": "2.19.6",
+      "route": "native",
+      "elapsed_ns": 102101824,
+      "peak_bytes": 163446784,
+      "receipt": {
+        "backend": {
+          "casm_sha256": "b4c9ab53b15f4b1c9aa9bc5f2e00ea835325f91d6e247aec3f46579c2432aaf2",
+          "certificate_sha256": "fa5c8225ba588e166e9ae9817905e8b162f5370ff98189a245c3a0bb41da98f8",
+          "format": "hc-check/sierra-casm/v1",
+          "kernel": true,
+          "mode": "unmetered",
+          "proof_scopes": {},
+          "scope": "complete",
+          "sierra_sha256": "0a60ce748dcf2e3205f48250f9d246890aa1bc3fbd7434f7dd5111ca4a96f4c6"
+        },
+        "entry": "main",
+        "execution": "constructed-through-ret",
+        "format": "hc-check/derived/v1",
+        "function_id": 2,
+        "lir_certificate_sha256": "3783a1d1d15725b00cf28be745f5346a1117a4a7d0f01c1bf99420bdac395c44",
+        "lir_sha256": "f287bedd2768f9430751d137faff6d1249160e267d5547bc9812834acda85b71",
+        "production": false,
+        "scope": "all-source-field-inputs",
+        "search_nodes": 18,
+        "soundness": "Automatic.Run",
+        "source_sha256": "161bbba188a798821289cd46052e67e6ca3789aeac98df6cbed47db3c3eee4e3",
+        "upstream": "cairo-lang-2.19.6"
+      },
+      "sierra_receipt": {
+        "backend": {
+          "casm_sha256": "b4c9ab53b15f4b1c9aa9bc5f2e00ea835325f91d6e247aec3f46579c2432aaf2",
+          "certificate_sha256": "fa5c8225ba588e166e9ae9817905e8b162f5370ff98189a245c3a0bb41da98f8",
+          "format": "hc-check/sierra-casm/v1",
+          "kernel": true,
+          "mode": "unmetered",
+          "proof_scopes": {},
+          "scope": "complete",
+          "sierra_sha256": "0a60ce748dcf2e3205f48250f9d246890aa1bc3fbd7434f7dd5111ca4a96f4c6"
+        },
+        "execution": "constructed-through-ret",
+        "format": "hc-check/derived/v1",
+        "function_id": 2,
+        "production": false,
+        "scope": "all-admissible-sierra-inputs",
+        "search_nodes": 18,
+        "soundness": "Automatic.Run",
+        "upstream": "cairo-lang-2.19.6"
+      },
+      "search_and_replay": {
+        "generation_ns": 1322482,
+        "nodes": 18,
+        "verification_ns": 88915658,
+        "withheld": "PC 0: missing rule assert_eq.mul"
+      }
+    },
+    {
+      "profile": "2.19.6",
+      "route": "reference",
+      "elapsed_ns": 61015398,
+      "peak_bytes": 163446784,
+      "receipt": {
+        "backend": {
+          "casm_sha256": "95e419295f4ddc46ddf99188505820445fa42703a29aa94ec0a0641ee32ec034",
+          "certificate_sha256": "fa5c8225ba588e166e9ae9817905e8b162f5370ff98189a245c3a0bb41da98f8",
+          "format": "hc-check/sierra-casm/v1",
+          "kernel": true,
+          "mode": "unmetered",
+          "proof_scopes": {},
+          "scope": "complete",
+          "sierra_sha256": "c8b9538b297fa656e26b622876ed3ca58990b4afad2849d783f77c8ced905000"
+        },
+        "entry": "main",
+        "execution": "constructed-through-ret",
+        "format": "hc-check/derived/v1",
+        "function_id": 981715,
+        "production": false,
+        "scope": "all-source-field-inputs",
+        "search_nodes": 18,
+        "soundness": "Automatic.Run",
+        "source_sha256": "161bbba188a798821289cd46052e67e6ca3789aeac98df6cbed47db3c3eee4e3",
+        "upstream": "cairo-lang-2.19.6"
+      },
+      "sierra_receipt": {
+        "backend": {
+          "casm_sha256": "95e419295f4ddc46ddf99188505820445fa42703a29aa94ec0a0641ee32ec034",
+          "certificate_sha256": "fa5c8225ba588e166e9ae9817905e8b162f5370ff98189a245c3a0bb41da98f8",
+          "format": "hc-check/sierra-casm/v1",
+          "kernel": true,
+          "mode": "unmetered",
+          "proof_scopes": {},
+          "scope": "complete",
+          "sierra_sha256": "c8b9538b297fa656e26b622876ed3ca58990b4afad2849d783f77c8ced905000"
+        },
+        "execution": "constructed-through-ret",
+        "format": "hc-check/derived/v1",
+        "function_id": 981715,
+        "production": false,
+        "scope": "all-admissible-sierra-inputs",
+        "search_nodes": 18,
+        "soundness": "Automatic.Run",
+        "upstream": "cairo-lang-2.19.6"
+      },
+      "search_and_replay": {
+        "generation_ns": 4045102,
+        "nodes": 18,
+        "verification_ns": 12082947,
+        "withheld": "PC 0: missing rule assert_eq.mul"
+      }
+    },
+    {
+      "profile": "2.22.0",
+      "route": "native",
+      "elapsed_ns": 58219485,
+      "peak_bytes": 163446784,
+      "receipt": {
+        "backend": {
+          "casm_sha256": "b4c9ab53b15f4b1c9aa9bc5f2e00ea835325f91d6e247aec3f46579c2432aaf2",
+          "certificate_sha256": "6dbcfd050ea305a40c218eb1916c1c60f8031d602415e1c99e97d2d54be165b6",
+          "format": "hc-check/sierra-casm/v1",
+          "kernel": true,
+          "mode": "unmetered",
+          "proof_scopes": {},
+          "scope": "complete",
+          "sierra_sha256": "0a60ce748dcf2e3205f48250f9d246890aa1bc3fbd7434f7dd5111ca4a96f4c6"
+        },
+        "entry": "main",
+        "execution": "constructed-through-ret",
+        "format": "hc-check/derived/v1",
+        "function_id": 2,
+        "lir_certificate_sha256": "59ab939cf60a98fdb16ff33b69b68f4c73721062def8bc21a011578954f046a5",
+        "lir_sha256": "e63d6be5a9ca6ecf3084c9d5c0ff11804301d376976670cc18a524b7264f651c",
+        "production": false,
+        "scope": "all-source-field-inputs",
+        "search_nodes": 18,
+        "soundness": "Automatic.Run",
+        "source_sha256": "161bbba188a798821289cd46052e67e6ca3789aeac98df6cbed47db3c3eee4e3",
+        "upstream": "cairo-lang-2.22.0"
+      },
+      "sierra_receipt": {
+        "backend": {
+          "casm_sha256": "b4c9ab53b15f4b1c9aa9bc5f2e00ea835325f91d6e247aec3f46579c2432aaf2",
+          "certificate_sha256": "6dbcfd050ea305a40c218eb1916c1c60f8031d602415e1c99e97d2d54be165b6",
+          "format": "hc-check/sierra-casm/v1",
+          "kernel": true,
+          "mode": "unmetered",
+          "proof_scopes": {},
+          "scope": "complete",
+          "sierra_sha256": "0a60ce748dcf2e3205f48250f9d246890aa1bc3fbd7434f7dd5111ca4a96f4c6"
+        },
+        "execution": "constructed-through-ret",
+        "format": "hc-check/derived/v1",
+        "function_id": 2,
+        "production": false,
+        "scope": "all-admissible-sierra-inputs",
+        "search_nodes": 18,
+        "soundness": "Automatic.Run",
+        "upstream": "cairo-lang-2.22.0"
+      },
+      "search_and_replay": {
+        "generation_ns": 765342,
+        "nodes": 18,
+        "verification_ns": 53346650,
+        "withheld": "PC 0: missing rule assert_eq.mul"
+      }
+    },
+    {
+      "profile": "2.22.0",
+      "route": "reference",
+      "elapsed_ns": 54973635,
+      "peak_bytes": 163446784,
+      "receipt": {
+        "backend": {
+          "casm_sha256": "4a20cd5b0e6de1e2607e65c0629190846ebad3b5109ca7cfc26bdaa296caf915",
+          "certificate_sha256": "6dbcfd050ea305a40c218eb1916c1c60f8031d602415e1c99e97d2d54be165b6",
+          "format": "hc-check/sierra-casm/v1",
+          "kernel": true,
+          "mode": "unmetered",
+          "proof_scopes": {},
+          "scope": "complete",
+          "sierra_sha256": "b6184b9b3d296968737d206fbf9dae4210c37ce827fff47a63553cb703d38704"
+        },
+        "entry": "main",
+        "execution": "constructed-through-ret",
+        "format": "hc-check/derived/v1",
+        "function_id": 702525,
+        "production": false,
+        "scope": "all-source-field-inputs",
+        "search_nodes": 18,
+        "soundness": "Automatic.Run",
+        "source_sha256": "161bbba188a798821289cd46052e67e6ca3789aeac98df6cbed47db3c3eee4e3",
+        "upstream": "cairo-lang-2.22.0"
+      },
+      "sierra_receipt": {
+        "backend": {
+          "casm_sha256": "4a20cd5b0e6de1e2607e65c0629190846ebad3b5109ca7cfc26bdaa296caf915",
+          "certificate_sha256": "6dbcfd050ea305a40c218eb1916c1c60f8031d602415e1c99e97d2d54be165b6",
+          "format": "hc-check/sierra-casm/v1",
+          "kernel": true,
+          "mode": "unmetered",
+          "proof_scopes": {},
+          "scope": "complete",
+          "sierra_sha256": "b6184b9b3d296968737d206fbf9dae4210c37ce827fff47a63553cb703d38704"
+        },
+        "execution": "constructed-through-ret",
+        "format": "hc-check/derived/v1",
+        "function_id": 702525,
+        "production": false,
+        "scope": "all-admissible-sierra-inputs",
+        "search_nodes": 18,
+        "soundness": "Automatic.Run",
+        "upstream": "cairo-lang-2.22.0"
+      },
+      "search_and_replay": {
+        "generation_ns": 996591,
+        "nodes": 18,
+        "verification_ns": 14129639,
+        "withheld": "PC 0: missing rule assert_eq.mul"
+      }
+    },
+    {
+      "profile": "2.19.6",
+      "route": "native",
+      "elapsed_ns": 100597990,
+      "peak_bytes": 163446784,
+      "receipt": {
+        "backend": {
+          "casm_sha256": "f5989682d74813975619a7e9808c40ef47b583653ac3b3a8bea61fa0c063bc3e",
+          "certificate_sha256": "55c073761536d9f09dcfdc5846aa5d148bf1f3ec4b2bf2f8173aa24b65193e1f",
+          "format": "hc-check/sierra-casm/v1",
+          "kernel": true,
+          "mode": "unmetered",
+          "proof_scopes": {},
+          "scope": "complete",
+          "sierra_sha256": "d3fc535dd7d4032ef89d4b0207001ce7b3497e1fb682b4b5a7c166bd9a9bb1f2"
+        },
+        "entry": "main",
+        "execution": "constructed-through-ret",
+        "format": "hc-check/derived/v1",
+        "function_id": 2,
+        "lir_certificate_sha256": "0dd824809bb543ceb80783db169e636827d22b7d2fadaf4bcb7bd9fbcf617dad",
+        "lir_sha256": "9cb31cc4cbb7341cab540c740289eba304a9308f358c4952045b89df9d0c6745",
+        "production": false,
+        "scope": "all-source-field-inputs",
+        "search_nodes": 27,
+        "soundness": "Automatic.Run",
+        "source_sha256": "d4e22c1903623626e1782cc150e141bbf30ba060782bd70f97183dc16a09543a",
+        "upstream": "cairo-lang-2.19.6"
+      },
+      "sierra_receipt": {
+        "backend": {
+          "casm_sha256": "f5989682d74813975619a7e9808c40ef47b583653ac3b3a8bea61fa0c063bc3e",
+          "certificate_sha256": "55c073761536d9f09dcfdc5846aa5d148bf1f3ec4b2bf2f8173aa24b65193e1f",
+          "format": "hc-check/sierra-casm/v1",
+          "kernel": true,
+          "mode": "unmetered",
+          "proof_scopes": {},
+          "scope": "complete",
+          "sierra_sha256": "d3fc535dd7d4032ef89d4b0207001ce7b3497e1fb682b4b5a7c166bd9a9bb1f2"
+        },
+        "execution": "constructed-through-ret",
+        "format": "hc-check/derived/v1",
+        "function_id": 2,
+        "production": false,
+        "scope": "all-admissible-sierra-inputs",
+        "search_nodes": 27,
+        "soundness": "Automatic.Run",
+        "upstream": "cairo-lang-2.19.6"
+      },
+      "search_and_replay": {
+        "generation_ns": 1750046,
+        "nodes": 27,
+        "verification_ns": 16598828,
+        "withheld": "PC 0: missing rule assert_eq.mul"
+      }
+    },
+    {
+      "profile": "2.19.6",
+      "route": "reference",
+      "elapsed_ns": 51340641,
+      "peak_bytes": 163446784,
+      "receipt": {
+        "backend": {
+          "casm_sha256": "9cf90fe8d05a940d8f1ee17c1e29c59e650fcc6a9b64500cbba67fdeb5ada1d7",
+          "certificate_sha256": "6312e1afa23fd83c6303bc8c3e74954de25becbf7e411ede166c4f4ec4b808bf",
+          "format": "hc-check/sierra-casm/v1",
+          "kernel": true,
+          "mode": "unmetered",
+          "proof_scopes": {},
+          "scope": "complete",
+          "sierra_sha256": "5a3f2505d1f0752707704b4c3c07c98fb648837ed42bbb457063fea3e17b78dd"
+        },
+        "entry": "main",
+        "execution": "constructed-through-ret",
+        "format": "hc-check/derived/v1",
+        "function_id": 981714,
+        "production": false,
+        "scope": "all-source-field-inputs",
+        "search_nodes": 28,
+        "soundness": "Automatic.Run",
+        "source_sha256": "d4e22c1903623626e1782cc150e141bbf30ba060782bd70f97183dc16a09543a",
+        "upstream": "cairo-lang-2.19.6"
+      },
+      "sierra_receipt": {
+        "backend": {
+          "casm_sha256": "9cf90fe8d05a940d8f1ee17c1e29c59e650fcc6a9b64500cbba67fdeb5ada1d7",
+          "certificate_sha256": "6312e1afa23fd83c6303bc8c3e74954de25becbf7e411ede166c4f4ec4b808bf",
+          "format": "hc-check/sierra-casm/v1",
+          "kernel": true,
+          "mode": "unmetered",
+          "proof_scopes": {},
+          "scope": "complete",
+          "sierra_sha256": "5a3f2505d1f0752707704b4c3c07c98fb648837ed42bbb457063fea3e17b78dd"
+        },
+        "execution": "constructed-through-ret",
+        "format": "hc-check/derived/v1",
+        "function_id": 981714,
+        "production": false,
+        "scope": "all-admissible-sierra-inputs",
+        "search_nodes": 28,
+        "soundness": "Automatic.Run",
+        "upstream": "cairo-lang-2.19.6"
+      },
+      "search_and_replay": {
+        "generation_ns": 1387920,
+        "nodes": 28,
+        "verification_ns": 67367816,
+        "withheld": "PC 0: missing rule assert_eq.mul"
+      }
+    },
+    {
+      "profile": "2.22.0",
+      "route": "native",
+      "elapsed_ns": 60556094,
+      "peak_bytes": 163446784,
+      "receipt": {
+        "backend": {
+          "casm_sha256": "f5989682d74813975619a7e9808c40ef47b583653ac3b3a8bea61fa0c063bc3e",
+          "certificate_sha256": "2509df0b533ef0b4fc4dd9f85750e5d043d2ff053a649dc2a1f908d7a4102d55",
+          "format": "hc-check/sierra-casm/v1",
+          "kernel": true,
+          "mode": "unmetered",
+          "proof_scopes": {},
+          "scope": "complete",
+          "sierra_sha256": "d3fc535dd7d4032ef89d4b0207001ce7b3497e1fb682b4b5a7c166bd9a9bb1f2"
+        },
+        "entry": "main",
+        "execution": "constructed-through-ret",
+        "format": "hc-check/derived/v1",
+        "function_id": 2,
+        "lir_certificate_sha256": "dbf96aebded00ed509b0fc720a5d023cbcbfd5c5d959cbb783a5ae36329713e1",
+        "lir_sha256": "2d55717c206df6c98a8fd3563bfa5c988be97c7c33f653b1fd6b73f21609dff2",
+        "production": false,
+        "scope": "all-source-field-inputs",
+        "search_nodes": 27,
+        "soundness": "Automatic.Run",
+        "source_sha256": "d4e22c1903623626e1782cc150e141bbf30ba060782bd70f97183dc16a09543a",
+        "upstream": "cairo-lang-2.22.0"
+      },
+      "sierra_receipt": {
+        "backend": {
+          "casm_sha256": "f5989682d74813975619a7e9808c40ef47b583653ac3b3a8bea61fa0c063bc3e",
+          "certificate_sha256": "2509df0b533ef0b4fc4dd9f85750e5d043d2ff053a649dc2a1f908d7a4102d55",
+          "format": "hc-check/sierra-casm/v1",
+          "kernel": true,
+          "mode": "unmetered",
+          "proof_scopes": {},
+          "scope": "complete",
+          "sierra_sha256": "d3fc535dd7d4032ef89d4b0207001ce7b3497e1fb682b4b5a7c166bd9a9bb1f2"
+        },
+        "execution": "constructed-through-ret",
+        "format": "hc-check/derived/v1",
+        "function_id": 2,
+        "production": false,
+        "scope": "all-admissible-sierra-inputs",
+        "search_nodes": 27,
+        "soundness": "Automatic.Run",
+        "upstream": "cairo-lang-2.22.0"
+      },
+      "search_and_replay": {
+        "generation_ns": 1310514,
+        "nodes": 27,
+        "verification_ns": 13872112,
+        "withheld": "PC 0: missing rule assert_eq.mul"
+      }
+    },
+    {
+      "profile": "2.22.0",
+      "route": "reference",
+      "elapsed_ns": 82230609,
+      "peak_bytes": 163446784,
+      "receipt": {
+        "backend": {
+          "casm_sha256": "8891f80232786ef63fa8bc59d034fd44e4938d14fdce2a940a6d659183e0a4a3",
+          "certificate_sha256": "7c354291b7a765bd4714d5c6394e4cc933c6604dde1becada50f15dad9cace11",
+          "format": "hc-check/sierra-casm/v1",
+          "kernel": true,
+          "mode": "unmetered",
+          "proof_scopes": {},
+          "scope": "complete",
+          "sierra_sha256": "d99155eb08b62812e3835ca964878cb357af4263a4df3ad7d20e3ede16a2fa37"
+        },
+        "entry": "main",
+        "execution": "constructed-through-ret",
+        "format": "hc-check/derived/v1",
+        "function_id": 702525,
+        "production": false,
+        "scope": "all-source-field-inputs",
+        "search_nodes": 28,
+        "soundness": "Automatic.Run",
+        "source_sha256": "d4e22c1903623626e1782cc150e141bbf30ba060782bd70f97183dc16a09543a",
+        "upstream": "cairo-lang-2.22.0"
+      },
+      "sierra_receipt": {
+        "backend": {
+          "casm_sha256": "8891f80232786ef63fa8bc59d034fd44e4938d14fdce2a940a6d659183e0a4a3",
+          "certificate_sha256": "7c354291b7a765bd4714d5c6394e4cc933c6604dde1becada50f15dad9cace11",
+          "format": "hc-check/sierra-casm/v1",
+          "kernel": true,
+          "mode": "unmetered",
+          "proof_scopes": {},
+          "scope": "complete",
+          "sierra_sha256": "d99155eb08b62812e3835ca964878cb357af4263a4df3ad7d20e3ede16a2fa37"
+        },
+        "execution": "constructed-through-ret",
+        "format": "hc-check/derived/v1",
+        "function_id": 702525,
+        "production": false,
+        "scope": "all-admissible-sierra-inputs",
+        "search_nodes": 28,
+        "soundness": "Automatic.Run",
+        "upstream": "cairo-lang-2.22.0"
+      },
+      "search_and_replay": {
+        "generation_ns": 1297054,
+        "nodes": 28,
+        "verification_ns": 25458240,
+        "withheld": "PC 0: missing rule assert_eq.mul"
+      }
+    },
+    {
+      "profile": "2.19.6",
+      "route": "native",
+      "elapsed_ns": 118106778,
+      "peak_bytes": 163446784,
+      "receipt": {
+        "backend": {
+          "casm_sha256": "c1f9e687f4df7e26ee1f70477606730da62c8c08a3cebfbd69709df5e3280cae",
+          "certificate_sha256": "082afa41d7d8351c3d92bc2129b4564f08a32b59f73fa251676f3a67c619a871",
+          "format": "hc-check/sierra-casm/v1",
+          "kernel": true,
+          "mode": "unmetered",
+          "proof_scopes": {},
+          "scope": "complete",
+          "sierra_sha256": "29f26a63df158488b2df06e9cc1f938e15d38a6dac2217c6137094174636958d"
+        },
+        "entry": "main",
+        "execution": "constructed-through-ret",
+        "format": "hc-check/derived/v1",
+        "function_id": 2,
+        "lir_certificate_sha256": "47d00870de24102808b1f0d32a71800c4021af5e5554515d986e7f3e424c1046",
+        "lir_sha256": "bd0c2aa64dbb0cdd3aa6b4674cef1d8ed4f9d8b088f2f70934416f0e26f88bff",
+        "production": false,
+        "scope": "all-source-field-inputs",
+        "search_nodes": 18,
+        "soundness": "Automatic.Run",
+        "source_sha256": "c59d859e36c0605bb98a9fd53b3fffaffe13b545240b7fedddf583824e2f01f9",
+        "upstream": "cairo-lang-2.19.6"
+      },
+      "sierra_receipt": {
+        "backend": {
+          "casm_sha256": "c1f9e687f4df7e26ee1f70477606730da62c8c08a3cebfbd69709df5e3280cae",
+          "certificate_sha256": "082afa41d7d8351c3d92bc2129b4564f08a32b59f73fa251676f3a67c619a871",
+          "format": "hc-check/sierra-casm/v1",
+          "kernel": true,
+          "mode": "unmetered",
+          "proof_scopes": {},
+          "scope": "complete",
+          "sierra_sha256": "29f26a63df158488b2df06e9cc1f938e15d38a6dac2217c6137094174636958d"
+        },
+        "execution": "constructed-through-ret",
+        "format": "hc-check/derived/v1",
+        "function_id": 2,
+        "production": false,
+        "scope": "all-admissible-sierra-inputs",
+        "search_nodes": 18,
+        "soundness": "Automatic.Run",
+        "upstream": "cairo-lang-2.19.6"
+      },
+      "search_and_replay": {
+        "generation_ns": 863891,
+        "nodes": 18,
+        "verification_ns": 10600094,
+        "withheld": "PC 0: missing rule assert_eq.mul"
+      }
+    },
+    {
+      "profile": "2.19.6",
+      "route": "reference",
+      "elapsed_ns": 61220568,
+      "peak_bytes": 163446784,
+      "receipt": {
+        "backend": {
+          "casm_sha256": "69f54adb0a155816709b2be32284c8245da999b8b16bae8ca6f426ed2540ada0",
+          "certificate_sha256": "082afa41d7d8351c3d92bc2129b4564f08a32b59f73fa251676f3a67c619a871",
+          "format": "hc-check/sierra-casm/v1",
+          "kernel": true,
+          "mode": "unmetered",
+          "proof_scopes": {},
+          "scope": "complete",
+          "sierra_sha256": "25871c72ac147608ff2dd17af78c2727107934e4db0ff12021db2a52c183a671"
+        },
+        "entry": "main",
+        "execution": "constructed-through-ret",
+        "format": "hc-check/derived/v1",
+        "function_id": 981714,
+        "production": false,
+        "scope": "all-source-field-inputs",
+        "search_nodes": 18,
+        "soundness": "Automatic.Run",
+        "source_sha256": "c59d859e36c0605bb98a9fd53b3fffaffe13b545240b7fedddf583824e2f01f9",
+        "upstream": "cairo-lang-2.19.6"
+      },
+      "sierra_receipt": {
+        "backend": {
+          "casm_sha256": "69f54adb0a155816709b2be32284c8245da999b8b16bae8ca6f426ed2540ada0",
+          "certificate_sha256": "082afa41d7d8351c3d92bc2129b4564f08a32b59f73fa251676f3a67c619a871",
+          "format": "hc-check/sierra-casm/v1",
+          "kernel": true,
+          "mode": "unmetered",
+          "proof_scopes": {},
+          "scope": "complete",
+          "sierra_sha256": "25871c72ac147608ff2dd17af78c2727107934e4db0ff12021db2a52c183a671"
+        },
+        "execution": "constructed-through-ret",
+        "format": "hc-check/derived/v1",
+        "function_id": 981714,
+        "production": false,
+        "scope": "all-admissible-sierra-inputs",
+        "search_nodes": 18,
+        "soundness": "Automatic.Run",
+        "upstream": "cairo-lang-2.19.6"
+      },
+      "search_and_replay": {
+        "generation_ns": 800155,
+        "nodes": 18,
+        "verification_ns": 10126070,
+        "withheld": "PC 0: missing rule assert_eq.mul"
+      }
+    },
+    {
+      "profile": "2.22.0",
+      "route": "native",
+      "elapsed_ns": 56713104,
+      "peak_bytes": 163446784,
+      "receipt": {
+        "backend": {
+          "casm_sha256": "c1f9e687f4df7e26ee1f70477606730da62c8c08a3cebfbd69709df5e3280cae",
+          "certificate_sha256": "5d3d552808e19d35ef2ad32d7cfe99dae2a62303646df4143d2bead6ee6c4187",
+          "format": "hc-check/sierra-casm/v1",
+          "kernel": true,
+          "mode": "unmetered",
+          "proof_scopes": {},
+          "scope": "complete",
+          "sierra_sha256": "29f26a63df158488b2df06e9cc1f938e15d38a6dac2217c6137094174636958d"
+        },
+        "entry": "main",
+        "execution": "constructed-through-ret",
+        "format": "hc-check/derived/v1",
+        "function_id": 2,
+        "lir_certificate_sha256": "7d385cecc61321297ceb0722d9a1121eddef17118355ca76c816d9ebd3785f48",
+        "lir_sha256": "68e9e2f8c71e4da52d2a0758cdee41f29d1877bbc7aa4fe525fd82228cfa980c",
+        "production": false,
+        "scope": "all-source-field-inputs",
+        "search_nodes": 18,
+        "soundness": "Automatic.Run",
+        "source_sha256": "c59d859e36c0605bb98a9fd53b3fffaffe13b545240b7fedddf583824e2f01f9",
+        "upstream": "cairo-lang-2.22.0"
+      },
+      "sierra_receipt": {
+        "backend": {
+          "casm_sha256": "c1f9e687f4df7e26ee1f70477606730da62c8c08a3cebfbd69709df5e3280cae",
+          "certificate_sha256": "5d3d552808e19d35ef2ad32d7cfe99dae2a62303646df4143d2bead6ee6c4187",
+          "format": "hc-check/sierra-casm/v1",
+          "kernel": true,
+          "mode": "unmetered",
+          "proof_scopes": {},
+          "scope": "complete",
+          "sierra_sha256": "29f26a63df158488b2df06e9cc1f938e15d38a6dac2217c6137094174636958d"
+        },
+        "execution": "constructed-through-ret",
+        "format": "hc-check/derived/v1",
+        "function_id": 2,
+        "production": false,
+        "scope": "all-admissible-sierra-inputs",
+        "search_nodes": 18,
+        "soundness": "Automatic.Run",
+        "upstream": "cairo-lang-2.22.0"
+      },
+      "search_and_replay": {
+        "generation_ns": 753125,
+        "nodes": 18,
+        "verification_ns": 11291815,
+        "withheld": "PC 0: missing rule assert_eq.mul"
+      }
+    },
+    {
+      "profile": "2.22.0",
+      "route": "reference",
+      "elapsed_ns": 64919162,
+      "peak_bytes": 163446784,
+      "receipt": {
+        "backend": {
+          "casm_sha256": "e57d80c4f565c2f3d5b2fe0cfd3dec204843a0728794a8b7b2c48c4158e16bae",
+          "certificate_sha256": "5d3d552808e19d35ef2ad32d7cfe99dae2a62303646df4143d2bead6ee6c4187",
+          "format": "hc-check/sierra-casm/v1",
+          "kernel": true,
+          "mode": "unmetered",
+          "proof_scopes": {},
+          "scope": "complete",
+          "sierra_sha256": "c33a48e90444a32801642e7a5026e916815f59e5dfac15fa78349534ea8b19ae"
+        },
+        "entry": "main",
+        "execution": "constructed-through-ret",
+        "format": "hc-check/derived/v1",
+        "function_id": 702525,
+        "production": false,
+        "scope": "all-source-field-inputs",
+        "search_nodes": 18,
+        "soundness": "Automatic.Run",
+        "source_sha256": "c59d859e36c0605bb98a9fd53b3fffaffe13b545240b7fedddf583824e2f01f9",
+        "upstream": "cairo-lang-2.22.0"
+      },
+      "sierra_receipt": {
+        "backend": {
+          "casm_sha256": "e57d80c4f565c2f3d5b2fe0cfd3dec204843a0728794a8b7b2c48c4158e16bae",
+          "certificate_sha256": "5d3d552808e19d35ef2ad32d7cfe99dae2a62303646df4143d2bead6ee6c4187",
+          "format": "hc-check/sierra-casm/v1",
+          "kernel": true,
+          "mode": "unmetered",
+          "proof_scopes": {},
+          "scope": "complete",
+          "sierra_sha256": "c33a48e90444a32801642e7a5026e916815f59e5dfac15fa78349534ea8b19ae"
+        },
+        "execution": "constructed-through-ret",
+        "format": "hc-check/derived/v1",
+        "function_id": 702525,
+        "production": false,
+        "scope": "all-admissible-sierra-inputs",
+        "search_nodes": 18,
+        "soundness": "Automatic.Run",
+        "upstream": "cairo-lang-2.22.0"
+      },
+      "search_and_replay": {
+        "generation_ns": 2554247,
+        "nodes": 18,
+        "verification_ns": 10912725,
+        "withheld": "PC 0: missing rule assert_eq.mul"
+      }
+    }
+  ],
+  "refused": [
+    {
+      "profile": "2.19.6",
+      "route": "native",
+      "source_sha256": "d17e1630f00b80265f67b61f4e94b955b6c47447c0b51791670e06446f7e9806",
+      "diagnostic": {
+        "entry": "main",
+        "function": "0",
+        "obligation": "OBL-AUTO-TYPE: statement 4: callee return type",
+        "scope": "refused"
+      }
+    },
+    {
+      "profile": "2.19.6",
+      "route": "reference",
+      "source_sha256": "d17e1630f00b80265f67b61f4e94b955b6c47447c0b51791670e06446f7e9806",
+      "diagnostic": {
+        "entry": "main",
+        "function": "981715",
+        "obligation": "OBL-AUTO-TYPE: statement 4: callee return type",
+        "scope": "refused"
+      }
+    },
+    {
+      "profile": "2.22.0",
+      "route": "native",
+      "source_sha256": "d17e1630f00b80265f67b61f4e94b955b6c47447c0b51791670e06446f7e9806",
+      "diagnostic": {
+        "entry": "main",
+        "function": "0",
+        "obligation": "OBL-AUTO-TYPE: statement 4: callee return type",
+        "scope": "refused"
+      }
+    },
+    {
+      "profile": "2.22.0",
+      "route": "reference",
+      "source_sha256": "d17e1630f00b80265f67b61f4e94b955b6c47447c0b51791670e06446f7e9806",
+      "diagnostic": {
+        "entry": "main",
+        "function": "702526",
+        "obligation": "OBL-AUTO-TYPE: statement 4: callee return type",
+        "scope": "refused"
+      }
+    }
+  ]
+}

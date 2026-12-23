@@ -1,0 +1,44 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-INSTANCE",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "code-prefix",
+  "case": "u256_muldiv",
+  "claimed": true,
+  "description": "`[ap + 0] = 57005, ap++; ret` inserted at pc 0; every pc after it shifted by 3, so the certificate describes the rest of the program exactly",
+  "edits": [
+    {
+      "op": "insert-code",
+      "pc": 0,
+      "words": [
+        "5189976364521848832",
+        "57005",
+        "2345108766317314046"
+      ],
+      "instructions": [
+        [
+          2,
+          "[ap + 0] = 57005, ap++"
+        ],
+        [
+          1,
+          "ret"
+        ]
+      ]
+    }
+  ],
+  "base_sha256": {
+    "sierra": "c327fc34fa0a97598d76d935dce2ad3ab82a413bfb822a2062f87c66d335d9b0",
+    "casm": "386fd665efd6549ae960aecf8cce7c37e0b2e3b895a0ef1690aea72d9031858e",
+    "cert": "2d3988391116fd643e93a82dc176111e4f9231abff8046255090cd3f868cab8d"
+  },
+  "forged_sha256": {
+    "sierra": "c327fc34fa0a97598d76d935dce2ad3ab82a413bfb822a2062f87c66d335d9b0",
+    "casm": "35bd236c500eba13e2a332cca158d21c8a4ec25c261a386e7a1e8697f116b7fc",
+    "cert": "d12fb2898ee1c8ebd1de54baae7af610e6136d45392889a74054c7ddede6e1de"
+  },
+  "execution": {
+    "verdict": "changed",
+    "how": "runner-panic"
+  }
+}

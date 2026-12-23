@@ -5,24 +5,24 @@
   "operator": "swap-operands",
   "case": "small_checks",
   "claimed": true,
-  "description": "statement 22 (u16_overflowing_add): destination and first operand of pc 40 (`[ap + -1] = [ap + 0] + 65536, ap++`) swapped",
+  "description": "statement 22 (u16_overflowing_add): destination and first operand of pc 39 (`[ap + 0] = [fp + -6] + [fp + -5], ap++`) swapped",
   "edits": [
     {
       "op": "set-word",
-      "pc": 40,
-      "from": "5198420613823234047",
-      "to": "5198420613823168512"
+      "pc": 39,
+      "from": "5200109437913300992",
+      "to": "5199827962936983546"
     }
   ],
   "base_sha256": {
-    "sierra": "3ae9b38520434ca0de65ecdad564edf520351a83318534da25d4b0d0822a4b4c",
-    "casm": "23412dcaa19dac5c3af0211eaf10d6db2e927677d6f3c6bf4d7e0af333e2be97",
-    "cert": "942e8cad73f0bc6ab342c26d90c586a2562314f56a2fdbc1509e5816d9ad6970"
+    "sierra": "ad842a8b4083daf4b46f04338e37a78a1b21e5420b4d64fad73a47d6d5e28bce",
+    "casm": "a92380ad976bd51972c11a1a81cc6bb0c24983ca51d4d595f20b898556108295",
+    "cert": "929753f21152e044d97710eaa2e26d4cd65a4b72f2d1eb71e254c15d46bfa3f7"
   },
   "forged_sha256": {
-    "sierra": "3ae9b38520434ca0de65ecdad564edf520351a83318534da25d4b0d0822a4b4c",
-    "casm": "0cb0c2f876a95e7ccfc2e2723d2396756f10f2806fcfa01f35068a8a1bbacba6",
-    "cert": "942e8cad73f0bc6ab342c26d90c586a2562314f56a2fdbc1509e5816d9ad6970"
+    "sierra": "ad842a8b4083daf4b46f04338e37a78a1b21e5420b4d64fad73a47d6d5e28bce",
+    "casm": "ad79ca0e77cad1d72c45faf0ca760e0574c04312699da7485771d8010f6727ca",
+    "cert": "929753f21152e044d97710eaa2e26d4cd65a4b72f2d1eb71e254c15d46bfa3f7"
   },
   "execution": {
     "verdict": "same",

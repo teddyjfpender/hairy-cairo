@@ -1,4 +1,3 @@
-import HairyCairoSpec.Math.Enumeration
 import HairyCairoChecker.Math.CompositeSource
 
 /-! # Concrete, provenance-checked packet movement
@@ -14,13 +13,22 @@ open HairyCairoSpec HairyCairoSpec.Casm HairyCairoSpec.Sierra
 open HairyCairoSpec.Refine hiding Value
 open HairyCairoSpec.Math.Composite HairyCairoSpec.Math.Struct V1
 
-/-- Reuse the already published family versions for existing generic IDs. -/
+/-- Receipt-bound rules versions. None is shared with a declaration-only
+rule for the same generic ID: a packet row also needs the receipt, the
+physical placement and the producer slots. -/
 def version : Rule → String
-  | .store _ => Math.Store.version
-  | .move .. => Math.Structural.version
+  | .store _ => "hc-math/packet-store/v1"
+  | .move .. => "hc-math/packet-move/v1"
   | .snapshot .. => snapshotVersion
-  | .record .. => Math.Struct.version
-  | .inject _ => Math.Enumeration.version
+  | .record .. => "hc-math/packet-struct/v1"
+  | .inject _ => "hc-math/packet-enum/v1"
+
+/-- Every version a packet row can report. -/
+def versions := ["hc-math/packet-store/v1", "hc-math/packet-move/v1", snapshotVersion,
+  "hc-math/packet-struct/v1", "hc-math/packet-enum/v1"]
+
+theorem version_mem (r : Rule) : version r ∈ versions := by
+  cases r <;> simp [version, versions]
 
 /-- Check the mathematical prediction, including nominal inputs and every effect. -/
 def check (rules : String) (r : Rule) (xs : List (Packet Felt)) (e : Effect Felt) : Bool :=
@@ -222,6 +230,17 @@ theorem complete (ok : Supported u d ctx q) : Evidence u d ctx q := by
   refine ⟨check_iff.mpr ⟨rfl,fit,ms,shape,rfl,rfl⟩,tags.1,tags.2,?_⟩
   intro R fresh
   refine ⟨evaluator shape R fresh,?_⟩
+  rw [sem_eq,build_eq]
+  exact MathComposite.agree fit shape
+
+/-- The layout domain needs no width or copy guard beyond `Fits`. The
+packet law holds for every rule it resolves, including the zero-width
+payloads and duplicatable snapshots that the exact tree refuses, because
+every cell is opaque to every operation except a selector and its fill. -/
+theorem layout_law {p : V1.Sierra} {d : V1.Decl} {r : Rule} (_ : layoutRule p d = some r)
+    (fit : r.Fits) {ms : List (Packet Felt)} (shape : ms.map stamp = r.fields) (R : RunContext) :
+    MathComposite.Agreement ((impl r).sem R) ((impl r).build 0) ((r.arguments ms).map Prod.snd)
+      (MathComposite.effect r ms) := by
   rw [sem_eq,build_eq]
   exact MathComposite.agree fit shape
 

@@ -52,6 +52,14 @@ WIDE = BASE / "Refine/AutomaticWide.lean"
 OUTCOME = BASE / "Refine/AutomaticOutcome.lean"
 OUTCOME_MATCH = BASE / "Refine/AutomaticOutcomeMatch.lean"
 TRIM = BASE / "Refine/AutomaticTrim.lean"
+AUTOMATIC = BASE / "Refine/Automatic.lean"
+INTERVAL = BASE / "Refine/AutomaticInterval.lean"
+INVERSE_RULES = BASE / "Refine/AutomaticInverse.lean"
+BOOK = BASE / "Refine/AutomaticBook.lean"
+BOOK_CALLS = BASE / "Refine/AutomaticBookCalls.lean"
+BOOK_MOVES = BASE / "Refine/AutomaticBookMoves.lean"
+SAFE = BASE / "Refine/AutomaticSafe.lean"
+SAFE_RULES = BASE / "Refine/AutomaticSafeRules.lean"
 BYTE = BASE / "Refine/AutomaticByte.lean"
 SIGNED = BASE / "Refine/AutomaticSigned.lean"
 MIX_MATH = BASE / "Math/SignedMix.lean"
@@ -66,12 +74,72 @@ VARIANT = BASE / "Refine/AutomaticVariant.lean"
 AREA_MATH = MIX_MATH.with_name("Area.lean")
 AREA = MIX_BODY.with_name("Area.lean")
 AREA_CHECK = MIX_CHECK.with_name("Area.lean")
+ACCESS = BASE / "Casm/Access.lean"
+OWNERSHIP = BASE / "Refine/Ownership.lean"
+OWN_CHECK = MIX_CHECK.with_name("Ownership.lean")
+CELL_SPEC = BASE / "Refine/OwnershipCell.lean"
+MEMORY_CHECK = MIX_CHECK.with_name("OwnershipMemory.lean")
+ONCE_SPEC = BASE / "Refine/WriteOnce.lean"
+ARENA_CHECK = BASE / "Refine/ArenaCheck.lean"
+ARENA_LINK = BASE / "Refine/Squash/Arena.lean"
+ARENA_LOG = BASE / "Refine/ArenaLog.lean"
+ARENA_DEMO = MIX_CHECK.with_name("ArenaControls.lean")
+DICT_FLOW = BASE / "Refine/DictFlow.lean"
+DICT_RUN = BASE / "Refine/DictRun.lean"
+DICT_CHECK = MIX_CHECK.with_name("Dictionaries.lean")
+DICT_DEMO = MIX_CHECK.with_name("DictionaryControls.lean")
+DICT_TRACE = MIX_CHECK.with_name("DictionaryRun.lean")
+RECORDED = BASE / "Refine/Recorded.lean"
+RECORDED_CHECK = MIX_CHECK.with_name("Recorded.lean")
+ARRAY_FLOW = BASE / "Refine/ArrayFlow.lean"
+ARRAY_CHECK = MIX_CHECK.with_name("ArrayContents.lean")
+ARRAY_DEMO = MIX_CHECK.with_name("ArrayControls.lean")
+PROV_CHECK = MIX_CHECK.with_name("OwnershipProvenance.lean")
+ADVERSARY = MIX_CHECK.with_name("OwnershipAdversary.lean")
+TRACE_CHECK = MIX_CHECK.with_name("OwnershipTrace.lean")
+OWN_CODE = BASE / "Refine/OwnershipCode.lean"
+OWN_SITES = MIX_CHECK.with_name("OwnershipSites.lean")
+OWN_RUN = BASE / "Refine/OwnershipRun.lean"
+OWN_VERIFY = MIX_CHECK.with_name("OwnershipRun.lean")
+ALLOC_SPEC = BASE / "Trust/Allocator.lean"
+ALLOC_CHECK = MIX_CHECK.with_name("Allocator.lean")
+FRESH_SPEC = BASE / "Refine/OwnershipFresh.lean"
+FRESH_CHECK = MIX_CHECK.with_name("OwnershipFresh.lean")
+FLOW_CHECK = MIX_CHECK.with_name("OwnershipFlow.lean")
+WRITE_CHECK = MIX_CHECK.with_name("OwnershipWrite.lean")
+PROV_SPEC = BASE / "Trust/Provenance.lean"
+TOKEN_SPEC = BASE / "Refine/OwnershipToken.lean"
+SHAPE_SPEC = BASE / "Refine/OwnershipShape.lean"
+APPEND_SPEC = BASE / "Refine/OwnershipArray.lean"
+COMPOSED_SPEC = BASE / "Refine/OwnershipComposed.lean"
+COMPOSED_CHECK = MIX_CHECK.with_name("OwnershipComposed.lean")
+RIGHTS_SPEC = BASE / "Refine/OwnershipAbstract.lean"
+RIGHTS_CHECK = MIX_CHECK.with_name("OwnershipAppend.lean")
+RIGHTS_DEMO = MIX_CHECK.with_name("OwnershipAppendControls.lean")
+ENTRY_SPEC = BASE / "Trust/Entry.lean"
+REGION_SPEC = BASE / "Refine/OwnershipRegion.lean"
+FRAME_SPEC = BASE / "Refine/OwnershipFrame.lean"
+FRAME_SOUND = BASE / "Refine/OwnershipFrameSound.lean"
+CALLS_CHECK = MIX_CHECK.with_name("OwnershipCalls.lean")
+CALLS_SOUND = MIX_CHECK.with_name("OwnershipCallsSound.lean")
+CALLS_MEMORY = MIX_CHECK.with_name("OwnershipCallsMemory.lean")
+CALLS_DEMO = MIX_CHECK.with_name("OwnershipCallsControls.lean")
+ENTRY_CHECK = MIX_CHECK.with_name("OwnershipEntry.lean")
 CONV_SPEC = BASE / "Source/Conversions.lean"
 CONV_POLICY = TRANSLATION.with_name("Conversions.lean")
 CONV_LAW = TRANSLATION.with_name("ConversionLaw.lean")
 CONV_RUN = TRANSLATION.with_name("CompiledConversions.lean")
 RANGE_TRACE = TRANSLATION.with_name("RangeTrace.lean")
 RANGE_RUN = TRANSLATION.with_name("RangeRun.lean")
+RC_EXITS = BASE / "Refine/RcExits.lean"
+RC_FLOW = RC_EXITS.with_name("RcFlow.lean")
+RC_LOOP = RC_EXITS.with_name("RcLoop.lean")
+SPLIT_FELT = BASE / "Refine/Libfuncs/FromFelt.lean"
+NARROW_FELT = SPLIT_FELT.with_name("Interval.lean")
+FIELD_CAST = SPLIT_FELT.with_name("FieldCast.lean")
+SIGNED_OVERFLOW = SPLIT_FELT.with_name("Overflow.lean")
+CURVE_ROOT = SPLIT_FELT.with_name("CurveRoot.lean")
+INVERSE = SPLIT_FELT.with_name("ModInverse.lean")
 
 
 ROOM = MIX_MATH.with_name("Charged.lean")
@@ -97,13 +165,37 @@ ADDR_LAW = TRANSLATION.with_name("AddressLaw.lean")
 ADDR_CALLER = TRANSLATION.with_name("AddressCaller.lean")
 ADDR_RETURN = TRANSLATION.with_name("AddressReturn.lean")
 ADDR_CODE = TRANSLATION.with_name("CompiledAddresses.lean")
+DERIVED = TRANSLATION.with_name("Derived.lean")
+SIGNED_SPLIT = TRANSLATION.with_name("SignedSplit.lean")
+INT_PATHS = TRANSLATION.with_name("IntPaths.lean")
+INT_FRAMES = TRANSLATION.with_name("IntFrames.lean")
+INT_DERIVED = TRANSLATION.with_name("IntDerived.lean")
+INT_CORE = BASE / "Source/Core/Int.lean"
+INT_PROGRAM = BASE / "Source/Core/IntProgram.lean"
+CORE_PROGRAM = BASE / "Source/Core/Program.lean"
+CONTRACT = BASE / "Source/Contract.lean"
+E2E_VIEW = BASE / "EndToEnd/Observation.lean"
+E2E_CLAIM = BASE / "EndToEnd/Statement.lean"
+E2E_DIRECT = BASE / "EndToEnd/Direct.lean"
+AIR_STEP = BASE / "Air/Step.lean"
+AIR_CODE = BASE / "Air/Code.lean"
+E2E_FIELD = BASE / "EndToEnd/Field.lean"
+E2E_ADD = Path("checker/HairyCairoChecker/EndToEnd/Addition.lean")
+LEVELS = BASE / "Target/Levels.lean"
+PLATFORM = BASE / "Target/Platform.lean"
+WHOLE_E2E = BASE / "Target/EndToEnd.lean"
+LENGTH = Path("checker/HairyCairoChecker/Target/Length.lean")
+WHOLE_PASS = Path("checker/HairyCairoChecker/Target/Pass.lean")
 
 
 INDEPENDENT = {
+    CORE_PROGRAM: ["Source.FieldProgram", "Source.Contract", "Sierra.Libfunc"],
+    INT_CORE: ["Source.SignedCast", "Source.Contract", "Sierra.Libfunc"],
+    INT_PROGRAM: ["Source.Core.IntReader"],
     ADDR_SPEC: ["Math.Address", "Math.Field"],
     ROOM: [],
     CONV_SPEC: ["Math.Narrowing"],
-    BASE / "Source/Contract.lean": [],
+    CONTRACT: [],
     ADDITION: ["Felt", "Math.Unsigned", "Source.Contract"],
     FIELD: ["Math.Field"],
     PLAIN: ["Math.Field"],
@@ -137,6 +229,16 @@ private def probe := "{PROBE.replace(chr(10), ' ')}".toUTF8
 #guard (read (probe ++ " more".toUTF8)).toOption.isNone
 """
 APPEND = {
+    SPLIT_FELT: "",
+    NARROW_FELT: "",
+    FIELD_CAST: "",
+    SIGNED_OVERFLOW: "",
+    CURVE_ROOT: "",
+    INVERSE: "",
+    RC_EXITS: "",
+    RC_FLOW: "",
+    RC_LOOP: "",
+    ARENA_LINK: "",
     ADDR_SPEC: """
 open HairyCairoSpec.Source.Addresses
 #guard (Input.cast .address (raw (-1))).value == 1
@@ -147,6 +249,61 @@ open HairyCairoSpec.Source.Addresses
     ADDR_CALLER: "",
     ADDR_RETURN: "",
     ADDR_CODE: "",
+    DERIVED: "",
+    SIGNED_SPLIT: "",
+    INT_PATHS: """
+#guard [HairyCairoSpec.Source.Core.Int.Cmp.lt, .le, .eq, .ne].map (·.cost) == [1, 1, 0, 0]
+""",
+    INT_FRAMES: "",
+    INT_DERIVED: "",
+    INT_PROGRAM: "",
+    CORE_PROGRAM: "",
+    CONTRACT: "",
+    E2E_VIEW: """
+open HairyCairoSpec.EndToEnd
+#guard !decide (Ending.Settled .malformed)
+#guard !decide (Ending.Settled .diverged)
+theorem gas_kept : ¬ (hosted (I := Unit) (fun _ _ _ _ => True) 1).ok () [] ⟨0, 1, []⟩ ⟨2, .failed []⟩ :=
+  fun h => absurd h.1 (by decide)
+theorem short_reason :
+    ¬ (hosted (I := Unit) (fun _ _ _ _ => True) 1).ok () [] ⟨0, 1, []⟩ ⟨1, .failed [0, 0]⟩ :=
+  fun h => absurd h.2 (by decide)
+theorem no_garbled : ¬ (hosted (I := Unit) (fun _ _ _ _ => True) 1).ok () [] ⟨0, 1, []⟩ ⟨1, .garbled⟩ :=
+  fun h => h.2
+theorem exact_count : ¬ Allowance.exact.Holds 1 2 := (by decide : ¬ 1 = 2)
+theorem at_most : ¬ Allowance.atMost.Holds 2 1 := (by decide : ¬ 2 ≤ 1)
+""",
+    E2E_CLAIM: "",
+    # The range rule on three cells: pointer 10, returned pointer 11 and one unchecked value.
+    E2E_DIRECT: """
+open HairyCairoSpec HairyCairoSpec.Casm HairyCairoSpec.EndToEnd
+private def segment (first checked : Felt) : Memory := fun a =>
+  some (if a = 0 then first else if a = 1 then 11 else checked)
+theorem rule_checks : ¬ RangeRule (segment 10 (Felt.ofNat' (2 ^ 128))) (some (⟨.fp, 0⟩, 1))
+    ⟨0, 0, 0⟩ ⟨0, 2, 0⟩ := by
+  intro h
+  obtain ⟨P, hP, -, rest⟩ := h _ _ rfl
+  have same : (10 : Felt) = P := Option.some.inj (Eq.trans (by decide +kernel) hP)
+  subst same
+  obtain ⟨-, -, cells⟩ := rest 11 (by decide +kernel)
+  exact absurd (cells 10 (by decide) (by decide) (Felt.ofNat' (2 ^ 128)) rfl) (by decide +kernel)
+theorem rule_bounds : ¬ RangeRule (segment (Felt.ofNat' (2 ^ 64)) 0) (some (⟨.fp, 0⟩, 1))
+    ⟨0, 0, 0⟩ ⟨0, 2, 0⟩ := by
+  intro h
+  obtain ⟨P, hP, low, -⟩ := h _ _ rfl
+  have same : Felt.ofNat' (2 ^ 64) = P := Option.some.inj (Eq.trans (by decide +kernel) hP)
+  subst same
+  exact absurd low (by decide +kernel)
+""",
+    E2E_ADD: "",
+    LEVELS: "",
+    PLATFORM: "",
+    WHOLE_E2E: "",
+    LENGTH: "",
+    WHOLE_PASS: "",
+    AIR_STEP: "",
+    AIR_CODE: "",
+    E2E_FIELD: "",
     BLIND: "",
     LOCAL_FLOW: "",
     NET: "",
@@ -209,6 +366,14 @@ open HairyCairoSpec.Source.Addition
     OUTCOME: "",
     OUTCOME_MATCH: "",
     TRIM: "",
+    AUTOMATIC: "",
+    INTERVAL: "",
+    INVERSE_RULES: "",
+    BOOK: "",
+    BOOK_CALLS: "",
+    BOOK_MOVES: "",
+    SAFE: "",
+    SAFE_RULES: "",
     BYTE: "",
     SIGNED: "",
     MIX_BODY: "",
@@ -220,6 +385,54 @@ open HairyCairoSpec.Source.Addition
     VARIANT: "",
     AREA: "",
     AREA_CHECK: "",
+    ACCESS: "",
+    OWNERSHIP: "",
+    OWN_CHECK: "",
+    OWN_CODE: "",
+    OWN_SITES: "",
+    OWN_RUN: "",
+    OWN_VERIFY: "",
+    ALLOC_SPEC: "",
+    ALLOC_CHECK: "",
+    FRESH_SPEC: "",
+    FRESH_CHECK: "",
+    FLOW_CHECK: "",
+    WRITE_CHECK: "",
+    PROV_SPEC: "",
+    TOKEN_SPEC: "",
+    SHAPE_SPEC: "",
+    APPEND_SPEC: "",
+    COMPOSED_SPEC: "",
+    COMPOSED_CHECK: "",
+    RIGHTS_SPEC: "",
+    RIGHTS_CHECK: "",
+    RIGHTS_DEMO: "",
+    ENTRY_SPEC: "",
+    REGION_SPEC: "",
+    FRAME_SOUND: "",
+    CALLS_SOUND: "",
+    CALLS_MEMORY: "",
+    CALLS_DEMO: "",
+    ENTRY_CHECK: "",
+    CELL_SPEC: "",
+    MEMORY_CHECK: "",
+    ONCE_SPEC: "",
+    ARENA_CHECK: "",
+    ARENA_LOG: "",
+    ARENA_DEMO: "",
+    DICT_FLOW: "",
+    DICT_RUN: "",
+    DICT_CHECK: "",
+    DICT_DEMO: "",
+    DICT_TRACE: "",
+    RECORDED: "",
+    RECORDED_CHECK: "",
+    ARRAY_FLOW: "",
+    ARRAY_CHECK: "",
+    ARRAY_DEMO: "",
+    PROV_CHECK: "",
+    ADVERSARY: "",
+    TRACE_CHECK: "",
     GUARANTEES: """
 open HairyCairoSpec.Source.GuaranteeSource
 #guard (Call.zero 0).values == [-5]
@@ -265,6 +478,404 @@ open HairyCairoChecker.Source.Translation
 # A guard name identifies the independent executable obligation. Other rows
 # name the theorem that must fail when only this definition changes.
 MUTANTS = [
+    # The contract, and the end-to-end claim with its controls. Statement and Direct are compiled
+    # together with their control modules, so a control may be what refuses the change.
+    (CONTRACT, "Preserves.target", "  total : ∀ i, ∃ o, s.honest a i (some o)", "  total : ∀ i, ∃ o, s.possible a i o"),
+    (CONTRACT, "Preserves.honest_iff", "  safe : ∀ i, ¬ t.honest b i none", "  safe : Nonempty I → True"),
+    (CONTRACT, "Preserves.possible_iff", "  reflect : ∀ i o, t.possible b i o → s.possible a i o", "  reflect : ∀ i o, t.honest b i (some o) → s.possible a i o"),
+    (CONTRACT, "Preserves.map", "    | some v => ∃ o, s.honest a i (some o) ∧ f o = v\n    | none => s.honest a i none", "    | some v => ∃ o, s.honest a i (some o) ∧ f o = v\n    | none => False"),
+    (E2E_VIEW, "settled", "  | .diverged | .malformed => False", "  | .diverged | .malformed => True"),
+    (E2E_VIEW, "gas_kept", "r.gas ≤ q.gas ∧ match", "r.gas ≤ q.gas + 1 ∧ match"),
+    (E2E_VIEW, "short_reason", "| .failed reason => reason.length ≤ limit", "| .failed reason => reason.length ≤ limit + 1"),
+    (E2E_VIEW, "no_garbled", "    | .garbled => False\n  answer", "    | .garbled => True\n  answer"),
+    (E2E_VIEW, "exact_count", "| .exact, target, source => target = source", "| .exact, target, source => target ≤ source"),
+    (E2E_VIEW, "at_most", "| .atMost, target, source => target ≤ source", "| .atMost, target, source => target ≤ source + 1"),
+    (E2E_CLAIM, "partial_memory", "  total : ∀ a, (mem a).isSome\n", "  total : ∀ a, (mem a).isSome ∨ True\n"),
+    (E2E_CLAIM, "no_rules", "  rules : m.rules b i l mem n t\n", "  rules : m.rules b i l mem n t ∨ True\n"),
+    (E2E_CLAIM, "no_room", "Nonempty I ∧ ∀ i, ∃ l, m.fits b i l\n", "Nonempty I ∧ ∀ i, (∃ l, m.fits b i l) ∨ True\n"),
+    (E2E_DIRECT, "rule_checks", "= some Q → RcSegment mem P.val Q.val", "= some Q → P.val ≤ Q.val ∧ Q.val < 2 ^ 64 ∧\n      ∀ k : Nat, P.val ≤ k → k < Q.val → ∀ v : Felt, mem k = some v → True"),
+    (E2E_DIRECT, "rule_bounds", "= some P ∧ P.val < 2 ^ 64 ∧", "= some P ∧ P.val ≤ 2 ^ 64 ∧"),
+    (E2E_DIRECT, "Accepts.returns", "outside : l.halt < l.base ∨ l.base + words ≤ l.halt", "outside : l.halt < l.base ∨ l.base < l.halt"),
+    (E2E_DIRECT, "Calls.correct", "fun | .steps => n | .rangeChecks => e.used", "fun | .steps => n + 1 | .rangeChecks => e.used"),
+    (E2E_DIRECT, "dropped_entry", ":= b.entries[k]?.join", ":= b.entries[k]?.map (·.getD 0)"),
+    (AIR_STEP, "Word.dst_of", "Felt.ofInt ((o.toNat : Int) - 2 ^ 15)", "Felt.ofInt (o.toNat : Int)"),
+    (AIR_STEP, "Word.flags_of", "2 ^ 12 * i.opcodeCall.toNat +\n    2 ^ 13 * i.opcodeRet.toNat", "2 ^ 13 * i.opcodeCall.toNat +\n    2 ^ 12 * i.opcodeRet.toNat"),
+    (AIR_STEP, "Word.op0_of", "bif i.op0Reg then m (s.fp + offset i.offOp0)", "bif i.op0Reg then m (s.ap + offset i.offOp0)"),
+    (AIR_STEP, "Word.asserts_of", "i.op0 m s = s.pc + i.size ∧ i.dst m s = s.fp", "i.dst m s = s.fp"),
+    (AIR_STEP, "jnz_assert", "Agrees (i.res m s) (i.dst m s)", "i.res m s = some (i.dst m s)"),
+    (AIR_STEP, "two_jumps", "  | _, _, _ => none\n\n/-- `nextApAux`", "  | _, _, _ => some s.pc\n\n/-- `nextApAux`"),
+    (AIR_STEP, "call_ret", "  | _, _, _ => none\n\n/-- `nextFp`", "  | _, _, _ => some s.ap\n\n/-- `nextFp`"),
+    (AIR_STEP, "Word.nextFp_of", "| false, true, false => some (i.dst m s)", "| false, true, false => some s.fp"),
+    (AIR_STEP, "extension_iff", "i.opcode = .assertEq ∧ i.op1Addr ≠ .op0 ∧", "i.opcode = .assertEq ∧"),
+    (AIR_STEP, "blake_iff", "(m.at (s.base i.dstRegister) i.off0).val = t.toNat", "(m.at (s.base i.op0Register) i.off0).val = t.toNat"),
+    (AIR_STEP, "blake_iff", "Words m (m s.ap) (Casm.Blake.compress", "Words m (m s.fp) (Casm.Blake.compress"),
+    (AIR_STEP, "blake_iff", "(Casm.Blake.compress h b t last)", "(Casm.Blake.compress h b t true)"),
+    (AIR_STEP, "extension_iff", "| .blake2sFinalize => Blake m i s true", "| .blake2sFinalize => Blake m i s false"),
+    (AIR_STEP, "extended_of", "ap := s.ap + if i.apUpdate = .add1 then 1 else 0", "ap := s.ap + 1"),
+    (AIR_STEP, "extended_of", "pc := s.pc + Felt.ofNat' i.size", "pc := s.pc + 1"),
+    (AIR_STEP, "Step.to_casm", "(upd : Casm.extUpdates i) (holds", "(upd : i.pcUpdate = .regular) (holds"),
+    (AIR_STEP, "Step.to_casm", "(upd : Casm.extUpdates i) (holds", "(upd : i.apUpdate = .regular ∨ i.apUpdate = .add1) (holds"),
+    # The code check of Air/Code must imply each condition of a step, and the field-level claim must keep
+    # the public cells, the rules and the reader.
+    (AIR_CODE, "listed", "decide (Determined i) && c.reads i o &&", "c.reads i o &&"),
+    (AIR_CODE, "conditions", "    | .op0 => decide (0 ≤ i.off2.val) || c.deep.contains o", "    | .op0 => true"),
+    (AIR_CODE, "conditions", "decide (-(c.low : Int) ≤ off.val)", "decide (-(c.low : Int) - 1 ≤ off.val)"),
+    (AIR_CODE, "keep", "c.jumps ws i o && c.goes (o + i.size) &&\n      i.dstRegister", "c.jumps ws i o &&\n      i.dstRegister"),
+    (AIR_CODE, "keep", "decide (0 ≤ v ∧ v < 2 ^ 32)", "decide (v < 2 ^ 32)"),
+    (AIR_CODE, "keep", "      | .jump => false\n      | .jumpRel => i.res == .op1 && c.jumps ws i o\n      | .jnz => c.goes (o + i.size) && c.jumps ws i o\n\n/-- The check of one", "      | .jump => true\n      | .jumpRel => i.res == .op1 && c.jumps ws i o\n      | .jnz => c.goes (o + i.size) && c.jumps ws i o\n\n/-- The check of one"),
+    (E2E_FIELD, "FieldAccepts.casm", "mem (Felt.ofNat' c.1) = c.2\n  /-- The run", "mem (Felt.ofNat' (c.1 + 1)) = c.2\n  /-- The run"),
+    (E2E_FIELD, "FieldAccepts.casm", "  rules : m.rules b i l mem.lower n t.regs", "  rules : True"),
+    (E2E_FIELD, "Correct.field", "FieldAccepts m b i l mem n t →\n      m.read b i l mem.lower n t.regs = (tr, o, k)", "FieldAccepts m b i l mem n t →\n      m.read b i l mem.lower (n + 1) t.regs = (tr, o, k)"),
+    (E2E_ADD, "shown", "    | q :: _ => q.val - cursor", "    | q :: _ => q.val - cursor + 1"),
+    (E2E_ADD, "meets", "  | .steps => 9\n", "  | .steps => 8\n"),
+    (E2E_ADD, "fit", "  pointer _ := some (⟨.fp, -5⟩, 3)", "  pointer _ := some (⟨.fp, -5⟩, 2)"),
+    # The connections between the simulation library, Target and the end-to-end platforms.
+    (LEVELS, "sierra_level", "id (fun _ _ _ => []) fun _ vs r => r = vs.flatten", "id (fun _ _ _ => []) fun _ vs r => r = vs.reverse.flatten"),
+    (LEVELS, "trace_steps", "    t.clock = s.clock + 1\n", "    t.clock = s.clock\n"),
+    (LEVELS, "completes_iff", "  Tight σ.mem σ.reg (abi.base i) (abi.slot i) ∧ (result", "  True ∧ (result"),
+    (LEVELS, "casm_level", "    | .fixed _ m => ∀ a, (m a).isSome\n", "    | .fixed _ m => ∀ a, (m a).isSome ∨ True\n"),
+    (LEVELS, "fixed_possible", "(fun b i w => (∀ a, (w.mem a).isSome) ∧", "(fun b i w => (∀ a, (w.mem a).isSome ∨ True) ∧"),
+    (PLATFORM, "cells_iff", "[(l.fp - 2, Felt.ofNat' l.old),", "[(l.fp - 2, Felt.ofNat' l.fin),"),
+    (PLATFORM, "accepts_iff", "    s.layout.fp + n * maxGrowth < 2 ^ 64\n", "    s.layout.fp + n < 2 ^ 64\n"),
+    (PLATFORM, "accepts_iff", "  room : (abi.args i).length + 2 ≤ s.layout.fp\n", "  room : (abi.args i).length + 1 ≤ s.layout.fp\n"),
+    (PLATFORM, "legal_iff", "⟨l.base, l.fp, l.halt, l.saved⟩", "⟨l.base, l.fp, l.saved, l.halt⟩"),
+    (PLATFORM, "direct_iff", "  base i := i.2\n", "  base i := i.2 + 1\n"),
+    # Whole programs as passes of the end-to-end statement.
+    (WHOLE_E2E, "atMost_trans", ": Prop := target ≤ source", ": Prop := target ≤ source + 1"),
+    (WHOLE_E2E, "Finishes.shows", "    Tight σ.mem σ.reg (abi.base i) (abi.slot i) ∧ (result abi i σ.mem σ.reg).isSome\n", "    True ∧ (result abi i σ.mem σ.reg).isSome\n"),
+    (WHOLE_E2E, "shows_finishes", "h.choose.mem.fill else fun _ => none", "h.choose.mem.fill else fun _ => some 0"),
+    (WHOLE_E2E, "blur_iff", "  | .panicked _ => .panicked o.gas\n", "  | .panicked _ => .panicked 0\n"),
+    (LENGTH, "pace_step", ".all fun x => w x + w (o + i.size) + 1 ≤ w o", ".all fun x => w x + 1 ≤ w o"),
+    (LENGTH, "pace_step", "(target o v).all fun x => w x + 1 ≤ w o\n  | .call", "true\n  | .call"),
+    (LENGTH, "pace_pos", "  | .ret => decide (1 ≤ w o)\n", "  | .ret => true\n"),
+    (WHOLE_PASS, "settled_blurred", "  | .outcome _ => .panicked 0\n", "  | .outcome _ => .exactly ⟨.panicked [], 0⟩\n"),
+    (WHOLE_PASS, "blurred_exactly", "⟨.returned (returned p mode i.f vs), gasLeft p i.f vs⟩", "⟨.returned (returned p mode i.f vs), 0⟩"),
+    # Write-site freshness: the untouched tail of AppendProvenance, the
+    # artifact's into_box hint and code checks, and the decided demo contract
+    # must each be load-bearing.
+    (FRESH_SPEC, "_root_.HairyCairoSpec.Trust.AllocatorContract.append_fresh", "a.seg.has c && decide (e ≤ c)", "a.seg.has c && decide (e < c)"),
+    (FRESH_SPEC, "AppendProvenance.not_of_read", "∀ k, a.step ≤ k → k < k₀ →", "∀ k, a.step < k → k < k₀ →"),
+    (FRESH_CHECK, "box_fresh", "else sites.contains ⟨pcOfCert cert i, tmp 0, some nc⟩)", "else true)"),
+    (FRESH_CHECK, "loaded_slice", "(ws.drop o).take L.length == L", "(ws.drop o).take (L.length - 1) == L"),
+    # Control flow: the return-site rule, fallthrough closure, function
+    # entries, the modeled-statement rule and the demo table are load-bearing.
+    (FLOW_CHECK, "inv_step", "  | .ret => rets o", "  | .ret => true"),
+    (FLOW_CHECK, "inv_step", "| .assertEq .. | .qm31 .. | .blake .. | .addAp _ => t.start (o + ins.size)",
+     "| .assertEq .. | .qm31 .. | .blake .. | .addAp _ => true"),
+    (FLOW_CHECK, "flow_trace", "entries.all t.start", "true"),
+    (FLOW_CHECK, "modeledOk_at", "f.any fun g => g != .unmodeled", "true"),
+    (FLOW_CHECK, "demo_flow", "demoAppend.code ++ [retInstr]", "demoAppend.code"),
+    # Write freshness at every write site: the guard clauses, the blake2s
+    # refusal, the into_box artifact check and the jump control are load-bearing.
+    (WRITE_CHECK, "guard_entry", "entries.all (fun e => !prot g e) &&", "true &&"),
+    (WRITE_CHECK, "guard_func", "e.1 != e'.1 || e.2 == e'.2", "true"),
+    (WRITE_CHECK, "transfer_call", "| .call tg _ => !prot g (o + ins.size) && tgtOk g o tg",
+     "| .call tg _ => tgtOk g o tg"),
+    (WRITE_CHECK, "fall_back", "!prot g (o + ins.size) || g.contains (o + ins.size, o)", "true"),
+    (WRITE_CHECK, "write_fresh", "Fresh.boxOk p c cert md envs sites && newOk", "newOk"),
+    (WRITE_CHECK, "demo_guard_jump", "#[some (⟨.jump (.imm 2) true, false⟩, none)", "#[some (⟨.jump (.imm 3) true, false⟩, none)"),
+    (WRITE_CHECK, "demo_blake", "    | some (ins, _) => !isBlake ins", "    | some (ins, _) => true"),
+    (FRESH_CHECK, "demo_box_contractB", "[⟨0, tmp 0, some 2⟩]", "[⟨0, tmp 0, some 3⟩]"),
+    # Inner code, constant segments, makers, prior memory, blake2s and the
+    # composed theorem: every new clause must be load-bearing.
+    (FLOW_CHECK, "innerOk_edge", "    | some (ins, _) => innerEdge inner o ins", "    | some (_, _) => true"),
+    (FLOW_CHECK, "demo_inner_refused", "  entries.all (fun e => !inner e) && (List.range", "  true && (List.range"),
+    (FLOW_CHECK, "demo_inner_refused", "decide (0 ≤ v) && decide (v < 2 ^ 64) && stays", "true && decide (v < 2 ^ 64) && stays"),
+    (FLOW_CHECK, "depth_step", "def stays (inner : Nat → Bool) (o a : Nat) : Bool := !inner a || inner o",
+     "def stays (_ : Nat → Bool) (_ _ : Nat) : Bool := true"),
+    (OWN_VERIFY, "codeWords_length", "c.bytecode.toList.take (pcOfCert cert p.stmts.size)",
+     "c.bytecode.toList.take (pcOfCert cert p.stmts.size + 1)"),
+    (FRESH_CHECK, "box_empty", "ins.through.isNone && ins.valid", "true && ins.valid"),
+    (WRITE_CHECK, "write_fresh", "      sites.contains ⟨pcOfCert cert i, tmp 0, some 8⟩ && blakeCode",
+     "      true && blakeCode"),
+    (RIGHTS_CHECK, "append_fresh", "noBlake (table p c cert md envs) &&", "true &&"),
+    (ALLOC_SPEC, "layout_ordered", "segsFrom R.builtinBase (R.builtins ++ R.prior)", "segsFrom R.builtinBase R.builtins"),
+    (ALLOC_CHECK, "classify_maker", "else if makerHint s then some .maker else none", "else some .maker"),
+    (ALLOC_CHECK, "demo_prior", "⟨0, 2, 58, [], [42]⟩", "⟨0, 2, 58, [], [40]⟩"),
+    (ALLOC_CHECK, "demo_maker", "demoImage [] [0] demoAppendMemory", "demoImage [] [1] demoAppendMemory"),
+    (CELL_SPEC, "first_reader_unique", "(u₂ : Untouched m (only c) tr k₂) : k₁ = k₂", "(u₂ : Untouched m (only (c + 1)) tr k₂) : k₁ = k₂"),
+    (CELL_SPEC, "OwnedCell.not_of_read", "Reads m (tr k) c ∧ Untouched m (only c) tr k\n",
+     "Reads m (tr k) c ∧ Trace m k tr\n"),
+    (CELL_SPEC, "blake_owned", "m s.ap = some p ∧ ∃ j, j < 8", "m s.ap = some p ∧ ∃ j, j < 7"),
+    (MEMORY_CHECK, "memory_sound", "(ok : Append.appendOk p c cert md r.envs = true)", "(ok : contractOk p c cert md r.envs = true)"),
+    (OWN_VERIFY, "accessCells_complete", "if i.op1Addr = .op0 then", "if i.op1Addr = .fp then"),
+    (ONCE_SPEC, "append_stores", "Heap.read mem b v.length = some v := by", "Heap.read mem a v.length = some v := by"),
+    (ONCE_SPEC, "Chained.lt", "start (i + 1) = stop i + 1", "start (i + 1) ≠ start i"),
+    # The wrapper's arena check: the constant its loop asserts, the range
+    # check of a squash's index, linear use, forward pointers, and the table
+    # cell that refuses the dishonest dictionary run must be load-bearing.
+    (ARENA_CHECK, "loop", "⟨.assertEq (ap (-1)) (.binOp .add (ap (-2)) (.imm 1)), false⟩",
+     "⟨.assertEq (ap (-1)) (.binOp .add (ap (-2)) (.imm 2)), false⟩"),
+    (ARENA_LOG, "Log.closes", "Checked H rc.val (rc.val + 2) →", "Checked H rc.val (rc.val + 1) →"),
+    (ARENA_LOG, "Log.validated", "fin d = fin e → d = e", "fin d = fin e → d = d"),
+    (ARENA_LOG, "Log.validated", "∃ m, m < 2 ^ 64 ∧ ends[fin d].2", "∃ m, m < PRIME ∧ ends[fin d].2"),
+    (ARENA_DEMO, "dict_refused", "mem 543 = dictMemory 543)", "mem 544 = dictMemory 544)"),
+    # Whole-run dictionaries: linear use, the shapes a move hands on, the
+    # ledger's own dictionary, each clause of the arena condition, the live
+    # slots at a call and a return, and the operation of each libfunc.
+    (DICT_FLOW, "Move.sound", "| .other, _, _ => if ins.all tokenless then", "| .other, _, _ => if true then"),
+    (DICT_FLOW, "Move.sound", "if tokenless u ∧ v.1 = w then", "if v.1 = w then"),
+    (DICT_FLOW, "payload_tokens", "if p = pad then some a else none", "some a"),
+    (DICT_RUN, "lastWrite_append", "((log.reverse.find? fun a", "((log.find? fun a"),
+    (DICT_CHECK, "opOf_sound", "  | .storeLocal => .move .store", "  | .storeLocal => .move .keep"),
+    (DICT_CHECK, "opOf_sound", "  | .dictGet => .get", "  | .dictGet => .finalize"),
+    (DICT_DEMO, "twice_track", "[⟨7, 0, 5⟩, ⟨7, 5, 9⟩], .done 0⟩]", "[⟨7, 0, 5⟩, ⟨7, 0, 9⟩], .done 0⟩]"),
+    (DICT_DEMO, "refuse_open", "(1, .cell .arena), (1, .cell .entry)]", "(1, .cell .arena), (1, .cell .dict)]"),
+    # The dictionary theorem on a recorded run: the argument types, the helper
+    # return, the range-check cells, every bound of the arena condition, the
+    # order of the visits, and the place and end of the arena check.
+    (DICT_TRACE, "typedB_sound", "ctx.charge k counts < 2 ^ 128", "ctx.charge k counts < 2 ^ 129"),
+    (DICT_TRACE, "liveB_sound", "!(returnB A T base u.pc && u.fp == F)", "(!(returnB A T base u.pc && u.fp == F) || true)"),
+    # The wrapper's link names the start of every row, the last one too, and only nonempty rows.
+    (ARENA_LINK, "Pinned.registered", "∀ i, i < count.val → H (info.val + i*3 + 1)", "∀ i, i + 1 < count.val → H (info.val + i*3 + 1)"),
+    (ARENA_LINK, "indexed", "H rc.val = some index ∧ H (info.val + index.val*3) = some start ∧\n    Alone",
+     "H rc.val = some index ∧ H (info.val + index.val*3 + 3) = some start ∧\n    Alone"),
+    (DICT_TRACE, "rangeB_sound", "(List.range (k + c.rcUses.eval mem u))", "(List.range k)"),
+    (DICT_TRACE, "realB_sound", "out.val < 2 ^ 64 ∧ gas.val < 2 ^ 128) && checkedB", "out.val < 2 ^ 64 ∧ gas.val < PRIME) && checkedB"),
+    (DICT_TRACE, "realB_sound", "&& checkedB H rc.val rc'.val", "&& (checkedB H rc.val rc'.val || true)"),
+    (DICT_TRACE, "visitsB_sound", "decide (l < j) ||", "decide (l ≤ j) ||"),
+    (DICT_TRACE, "enforced", "== some q\n      | none => false)", "== some q || true\n      | none => false)"),
+    (DICT_TRACE, "enforced", "decide (¬InRange (x.late 0).pc 24 (x.late x.checkSteps).pc)",
+     "(decide (¬InRange (x.late 0).pc 24 (x.late x.checkSteps).pc) || true)"),
+    # Whole-run arrays: where the element is stored, which statements record it,
+    # the cells an append costs, the content of an element and of a payload, the
+    # claims at a return, and the operation of each libfunc.
+    (RECORDED, "append_stored", "vals = [[a, b], v] → Stored H b v", "vals = [[a, b], v] → Stored H a v"),
+    (RECORDED_CHECK, "append_at", 'fun d => d.generic == "array_append"', 'fun d => d.generic == "array_new"'),
+    (ARRAY_FLOW, "Op.effect", "| .append, e => (e.ins.getD 1 []).length", "| .append, _ => 0"),
+    (ARRAY_FLOW, "payload_valid", "if s = sel then if p = pad then a else .plain else b.payload", "if s = sel then a else b.payload"),
+    (ARRAY_FLOW, "Op.step", "[(2, .array n (c.meet d))]", "[(2, .array n c)]"),
+    (ARRAY_FLOW, "Plan.contents", "| some ss => slotsLe (F.ret i) ss", "| some ss => slotsLe (F.ret i) ss || true"),
+    (ARRAY_CHECK, "opOf_sound", "  | .storeLocal => .store", "  | .storeLocal => .keep"),
+    (ARRAY_CHECK, "opOf_sound", "if hint.append then .append else .other", "if hint.append then .append else .append"),
+    (ARRAY_DEMO, "demo_runs", "= 65 then 7 else 0", "= 65 then 8 else 0"),
+    (ARRAY_DEMO, "refuse_width", "[cells, (2, .plain)]", "[cells, (1, .plain)]"),
+    (PROV_CHECK, "of_closed", "!T o.op0 || seg.has o.op1)", "!T o.op0 || seg.has o.op1 || true)"),
+    (PROV_CHECK, "of_closed", "T o.dst == T o.op1)", "T o.dst == T o.op1 || true)"),
+    # Both contracts on a recorded VM run: the opcode extensions, the words a
+    # blake2s step reads, the time of an allocation, its place, and the
+    # segment of each pointer must each be load-bearing.
+    (TRACE_CHECK, "stepB_sound", "extensionB m i s o && decide (opcodeHolds i s o)", "extensionB m i s o && (decide (opcodeHolds i s o) || true)"),
+    (TRACE_CHECK, "packedB_sound", "| .mul => z == (a.mul b).pack", "| .mul => z == (a.mul b).pack || true"),
+    (TRACE_CHECK, "blakeB_sound", "wordsB m output (Blake.compress h b t last)",
+     "(wordsB m output (Blake.compress h b t last) || true)"),
+    (TRACE_CHECK, "hide_of_cells", "accessCells m s ++ wordCells m s", "accessCells m s"),
+    (TRACE_CHECK, "Witness.holds_sound", "a.seg.has c && decide (a.step ≤ k)",
+     "a.seg.has c && (decide (a.step ≤ k) || true)"),
+    (TRACE_CHECK, "contractB_sound", "decide (W.allocs.toList.Pairwise fun a b => Alloc.disjB a.seg b.seg = true)",
+     "decide (W.allocs.toList.Pairwise fun a b => Alloc.disjB a.seg b.seg = true) || true"),
+    (TRACE_CHECK, "contractB_sound", "(directCells m (tr k)).all Lay.direct",
+     "(directCells m (tr k)).all Lay.direct || true"),
+    (TRACE_CHECK, "provenanceB_sound", "a.seg.has o.op1)", "a.seg.has o.op1 || true)"),
+    (TRACE_CHECK, "demo_check", "own c := if c = 9 then 1 else 0", "own c := if c = 10 then 1 else 0"),
+    (ADVERSARY, "twice_reflect", "WriteOnce.Holds m 1 q (q + 1) [[x]] := by", "WriteOnce.Holds m 1 q (p + 1) [[x]] := by"),
+    (ADVERSARY, "dict_contracts", "⟨13, ⟨563, 566⟩⟩", "⟨13, ⟨562, 566⟩⟩"),
+    (MEMORY_CHECK, "demo_not_owned", "(traceOf demoAppendStates) 2 100 1 :=", "(traceOf demoAppendStates) 2 101 1 :="),
+    # Append tokens: the segment premise, the unread tail, exclusivity, the
+    # quiet rule, the snapshot rule, linearity of arrays, each clause of the
+    # program check, and the demo's segment must each be load-bearing.
+    (PROV_SPEC, "SegmentProvenance.not_of_escape",
+     "∀ h : i < allocs.length, allocs[i].seg.has c = true", "∀ _ : i < allocs.length, True"),
+    (TOKEN_SPEC, "Live.revoked", "t.stop ≤ c → ¬H.Touched k c", "t.stop < c → ¬H.Touched k c"),
+    (TOKEN_SPEC, "Owned.not_twice", "exclusive : (ts.map Token.id).Nodup",
+     "exclusive : (ts.map Token.id).length = ts.length"),
+    (TOKEN_SPEC, "Owned.quiet", "k₀ ≤ H.allocs[i].step ∧ H.allocs[i].seg.has c = true",
+     "0 ≤ H.allocs[i].step ∧ H.allocs[i].seg.has c = true"),
+    (SHAPE_SPEC, "Has.free", "  | array _ => true", "  | array _ => false"),
+    (SHAPE_SPEC, "Has.free", "  | .snap t, _, ws, ts => Has H k t false ws ts",
+     "  | .snap t, own, ws, ts => Has H k t own ws ts"),
+    (APPEND_SPEC, "stored", "  element : Les elem (refWords H (H.tr k) er)", "  element : Les elem elem"),
+    (COMPOSED_SPEC, "target_iff", "decide (c.env.map Prod.fst).Nodup", "true"),
+    (COMPOSED_SPEC, "uses_iff", "args.length == shapes.length && env.isPerm (args.zip shapes ++ unused env args)",
+     "args.length == shapes.length"),
+    (COMPOSED_SPEC, "Good.step", "usesB c.env args c.rets && (unused c.env args).isEmpty",
+     "usesB c.env args c.rets && true"),
+    (COMPOSED_SPEC, "check_fn", "P.at? f.entry == some ⟨f.rets, f.params⟩", "true"),
+    (COMPOSED_CHECK, "quietB_sound", "decide (c < H.floor) || (List.range j)", "true || (List.range j)"),
+    (COMPOSED_CHECK, "run_provenance", "21, [⟨0, ⟨100, 104⟩⟩]⟩", "21, [⟨0, ⟨100, 102⟩⟩]⟩"),
+    # Append rights read off the bytecode: the end test, its advance, the loss
+    # of rights at an unknown pointer, the offset bound, the hint kind, the ap
+    # bound, the join, and each clause of the invariant and store checks.
+    (RIGHTS_SPEC, "Rep.atEnd", "  decide (0 ≤ off) && t.contains", "  true && t.contains"),
+    (RIGHTS_SPEC, "Rep.advance", "t.map fun e => (e.1, e.2 + 1)", "t.map fun e => (e.1, e.2)"),
+    (RIGHTS_SPEC, "Holds.access", "(grow b off s).getD [] else []", "(grow b off s).getD s else []"),
+    (RIGHTS_SPEC, "Holds.access", "(grow b off s).getD [] else []", "(grow b off s).getD [] else s"),
+    (RIGHTS_SPEC, "Rep.learned", "decide (0 ≤ v) && decide (v ≤ e.2)", "decide (0 ≤ v) && true"),
+    (RIGHTS_SPEC, "Holds.mint", "a.pc == o && a.size == none", "a.pc == o && true"),
+    (RIGHTS_SPEC, "moves_sound", "if 0 ≤ v ∧ v < 2 ^ 64 then", "if 0 ≤ v ∧ v < 2 ^ 256 then"),
+    (RIGHTS_SPEC, "Reps.covers", "(t'.all (fun e => t.contains e) && covers ts ts')", "(true && covers ts ts')"),
+    (RIGHTS_CHECK, "rights_trace", "entries.all (fun e => (σ.at e).isEmpty) &&", "true &&"),
+    (RIGHTS_CHECK, "rightsOk_retSite", "    (σ.at (o + ins.size)).isEmpty && (target", "    true && (target"),
+    (RIGHTS_CHECK, "edge_holds", "(target o v).all fun x => (σ.at x).isEmpty", "true"),
+    (RIGHTS_CHECK, "append_fresh", "(fun e => e.1 == ins) && ins.isAssert &&", "(fun e => e.1 == ins) && true &&"),
+    # Rights across calls. The frame domain and the check are elaborated again
+    # with their proofs: one right for one parameter, the caller's share, the
+    # unclean callee, every edge of the plan and the entry contract are load-bearing.
+    (FRAME_SOUND, "take_count", "if follows u s t then some ss else", "if follows u s t then some (s :: ss) else"),
+    (FRAME_SOUND, "Frame.give_unclean", "let k := Frame.release (fun t => !clean ||", "let k := Frame.release (fun t => false ||"),
+    (FRAME_SOUND, "growAt_ok", "some (advance t :: ts)", "some (t :: ts)"),
+    (FRAME_SOUND, "Holds.read", "s.any fun e => e.1 == c && e.2.fits off", "s.any fun e => e.1 == c && e.2.fits (off - off)"),
+    (FRAME_SOUND, "Holds.resume", "Kind.code back)]", "Kind.code (back + 1))]"),
+    (FRAME_SOUND, "dead_ok", "a == b && decide (0 < v) &&", "a == b && true &&"),
+    (CALLS_SOUND, "at_arrive", "π.fn a == x && s.coversAny (π.at a)", "π.fn a == x && true"),
+    (CALLS_SOUND, "at_call", "  | none => false\n  | some k => c.posts", "  | none => true\n  | some k => c.posts"),
+    (CALLS_SOUND, "at_step", "      ((π.claim t y).clean || !(π.claim t x).clean) &&\n        (!t.start y ||",
+     "      true &&\n        (!t.start y ||"),
+    (CALLS_SOUND, "at_step", "  | .ret => (π.at o).all (returnOk (π.claim t x))", "  | .ret => true"),
+    (CALLS_SOUND, "at_step", "  (r.2 || !(π.claim t x).clean) &&", "  true &&"),
+    (CALLS_SOUND, "At.store", "r.contains (norm s.up b, .at off.toNat)", "r.any fun e => e.1 == norm s.up b"),
+    (CALLS_SOUND, "stores_fresh", "arrives π e e (shapeFrame (shapeOf p f))\n", "true\n"),
+    (CALLS_SOUND, "stores_fresh", "m tr N allocs (shapeOf p f) lent) :\n    StoresFresh",
+     "m tr N allocs ⟨[], []⟩ lent) :\n    StoresFresh"),
+    (CALLS_SOUND, "Stack.unclean", "∨ mine = [] ∧ (π.claim t x').clean = false) →", "∨ mine = [] ∧ (π.claim t x').clean = true) →"),
+    (CALLS_MEMORY, "calls_sound", "(ok : callsOk p c cert md r.envs = true)", "(ok : contractOk p c cert md r.envs = true)"),
+    (REGION_SPEC, "Owns.not_twice", "  exclusive : (ts.map Right.label).Nodup", "  exclusive : (ts.map fun t => (t.label, t.stop)).Nodup"),
+    (ENTRY_SPEC, "not_of_shared", "lent.Pairwise fun g g' => g.Disjoint g'", "lent.Pairwise fun _ _ => True"),
+    (ENTRY_SPEC, "not_of_alias", "Reaches m tr n s fun c => c < R.floor ∧ ∀ g ∈ lent, g.has c = false",
+     "Reaches m tr n s fun c => c < R.floor ∧ ∀ g ∈ lent, g.stop ≤ R.floor"),
+    (ENTRY_CHECK, "flow_color", "(T.color o.op1 == 0 || T.color o.dst == T.color o.op1)) &&", "true) &&"),
+    (ENTRY_CHECK, "steps_at", "(o.code.opcode != .call || T.color ((tr k).ap + 1) == 1)", "true"),
+    (ENTRY_CHECK, "entryB_sound", "    T.color (base + len + 1) == 1 &&", "    true &&"),
+    (ENTRY_CHECK, "entryB_sound", "decide (T.lent.toList.Pairwise fun a b => Alloc.disjB a b = true) &&", "true &&"),
+    (CALLS_DEMO, "demo_plan", "held ⟨.fp, -3⟩ 1 (some 1), held", "held ⟨.fp, -3⟩ 0 (some 1), held"),
+    (CALLS_DEMO, "push_plan", "held ⟨.fp, 1⟩ 0 (some 3), []", "held ⟨.fp, -4⟩ 1 (some 3), []"),
+    (CALLS_DEMO, "demo_entry", "c ∈ [15, 34, 39]", "c ∈ [15, 34]"),
+    (CALLS_DEMO, "refuse_kept", "[⟨[[(⟨.ap, -1⟩, .at 0)], [(⟨.fp, -4⟩, .at 1)]], [], [], none⟩]", "[⟨[[(⟨.ap, -1⟩, .at 0)]], [], [], none⟩]"),
+    (CALLS_DEMO, "refuse_shared_entry", "(i := 0) (j := 1)", "(i := 0) (j := 0)"),
+    (CALLS_DEMO, "refuse_two_wants", "(two : 2 ≤", "(two : 1 ≤"),
+    (RIGHTS_DEMO, "demo_rights", "top 2 1, top 3 1, []", "top 2 1, top 3 0, []"),
+    (RIGHTS_DEMO, "demo_second_store", "top 1 0, top 2 0, top 1 0, top 1 1", "top 1 0, top 2 0, [], []"),
+    # The allocator contract: the floor bound, freshness, disjointness, the
+    # derived floor, the exact hint rendering, the decided freshness and the
+    # degenerate-layout control must each be load-bearing.
+    (ALLOC_SPEC, "alloc_above",
+     "above : ∀ a ∈ allocs, R.floor ≤ a.seg.base ∧ a.seg.base ≤ a.seg.stop",
+     "above : ∀ a ∈ allocs, a.seg.base ≤ a.seg.stop"),
+    (ALLOC_SPEC, "no_early",
+     "fresh : ∀ a ∈ allocs, Untouched m a.seg.has tr a.step",
+     "fresh : ∀ a ∈ allocs, Trace m a.step tr"),
+    (ALLOC_SPEC, "apart",
+     "disjoint : allocs.Pairwise fun a b => a.seg.Disjoint b.seg",
+     "disjoint : allocs.Pairwise fun _ _ => True"),
+    (ALLOC_SPEC, "layout_floor", "  floor := R.floor", "  floor := R.execBase"),
+    (ALLOC_SPEC, "layout_loaded",
+     "List.range' R.execBase (fp - R.execBase)", "List.range' R.execBase (fp + 1 - R.execBase)"),
+    (ALLOC_CHECK, "classify_alloc",
+     "if renderAlloc d size == s then some (.alloc d size) else none", "some (.alloc d size)"),
+    (ALLOC_CHECK, "contractB_sound", "      untouchedB m a.seg.has tr a.step) &&", "      true) &&"),
+    (ALLOC_CHECK, "demo_degenerate", "⟨0, 2, 2^64 - 3, [], []⟩", "⟨0, 2, 62, [], []⟩"),
+    # Whole-execution segment ownership: freshness, exclusivity, non-wrapping,
+    # separation from the runner layout and the concrete witness must each be
+    # load-bearing.
+    (ACCESS, "Step.avoids", "| fetch : Accesses m s s.pc", "| fetch : Accesses m s (s.pc + 1)"),
+    (OWNERSHIP, "Reservation.Valid.not_of_early_access",
+     "Accesses m (tr r.steps[j]) (r.start + j) ∧ Untouched m (only (r.start + j)) tr r.steps[j]",
+     "Accesses m (tr r.steps[j]) (r.start + j) ∧ Trace m r.steps[j] tr"),
+    (OWNERSHIP, "Ledger.Valid.claim_unique",
+     "distinct : ∀ {i j c k i' j' c'}, L.Claims i j c k → L.Claims i' j' c' k → i = i' ∧ j = j'",
+     "distinct : ∀ {i j c k i' j' c'}, L.Claims i j c k → L.Claims i' j' c' k → i = i'"),
+    (OWNERSHIP, "Ledger.Valid.descriptor", "bound : r.start + r.values.length < 2^64",
+     "bound : r.start + r.values.length < 2^252"),
+    (OWNERSHIP, "Layout.Ordered.below", "program : Lay.program.stop ≤ Lay.floor",
+     "program : Lay.program.base ≤ Lay.floor"),
+    (OWNERSHIP, "SegHyp.direct_runner",
+     "direct : ∀ k, k < n → ∀ c, Direct m (tr k) c → Lay.direct c = true",
+     "direct : ∀ k, k < n → ∀ c, Direct m (tr k) c → True"),
+    (OWN_CHECK, "directCells_complete", "(addr (s.base i.dstRegister) i.off0.val).toList ++", "[] ++"),
+    (OWN_CHECK, "demo_check", "⟨101, [9], [2]⟩]", "⟨10, [5], [0]⟩]"),
+    (OWN_CHECK, "demo_check", "⟨101, [9], [2]⟩]", "⟨101, [9], [1]⟩]"),
+    (OWN_CHECK, "demo_check", "[0, 1, 2, 3, 4, 5, 7, 8, 9], 64⟩", "[0, 1, 2, 3, 4, 5, 7, 8, 9], 4⟩"),
+    (OWN_CHECK, "distinctB_sound", "r.steps[j]? != r'.steps[j']? || (i == i' && j == j')", "true"),
+    # Compiled code to ledger claims: the pointer operand, its address and the
+    # per-site write offsets must each be load-bearing.
+    (OWN_CODE, "Instr.op1Addr_ne", "  | .assertEq _ r => r.through", "  | .assertEq _ r => none"),
+    (OWN_CODE, "Instr.repr_through", "  | .doubleDeref c k => some (c, k)", "  | .doubleDeref c k => some (c, k + 1)"),
+    (OWN_CODE, "Ledger.Placed.stackOnly", "code.all fun i => i.through.isNone", "code.all fun _ => true"),
+    (OWN_SITES, "writeSite_claim", "    | [_] => some (tmp 0, 0)", "    | [_] => some (tmp 0, 1)"),
+    (OWN_SITES, "demo_append_check", "[⟨100, [7, 9], [0, 1]⟩]", "[⟨100, [7, 9], [1, 0]⟩]"),
+    (OWN_SITES, "classify_writes", "  | .arrayAppend => .extend", "  | .arrayAppend => .stack"),
+    (OWN_SITES, "classify_allocation", "  | .arrayNew | .intoBox _ => .alloc", "  | .arrayNew | .intoBox _ => .read"),
+    # The realized ledger of every run and the static site check: freshness,
+    # the floor, the bound, the frame split and the listed sites must each be
+    # load-bearing.
+    (OWN_RUN, "realizeAt_valid", "  k < n ∧ Lay.floor ≤ c ∧ Accesses m (tr k) c ∧ Untouched m (only c) tr k",
+     "  k < n ∧ Lay.floor ≤ c ∧ Accesses m (tr k) c"),
+    (OWN_RUN, "realize_claims", "  k < n ∧ Lay.floor ≤ c ∧ Accesses m (tr k) c ∧ Untouched m (only c) tr k",
+     "  k < n ∧ Lay.floor ≤ c + 1 ∧ Accesses m (tr k) c ∧ Untouched m (only c) tr k"),
+    (OWN_RUN, "realizeAt_valid", "  ∀ k, k < n → ∀ c, Accesses m (tr k) c → c + 1 < 2^64",
+     "  ∀ k, k < n → ∀ c, Accesses m (tr k) c → c < 2^64"),
+    (OWN_RUN, "Execution.suffix", "fun k hk c d => e.seg.direct (n₁ + k) (by omega) c d",
+     "fun k hk c d => e.seg.direct k (by omega) c d"),
+    (OWN_VERIFY, "verify_allowed", "  (List.range ws.length).all fun k => !deref ws k || allowed k",
+     "  (List.range ws.length).all fun k => !deref ws k || allowed (k + 1)"),
+    (OWN_VERIFY, "demo_unlisted", "  | .through f => f != .unmodeled", "  | .through _ => true"),
+    (OWN_VERIFY, "demo_sites", "      (if ins.through.isSome then [(o, .through f)] else []) ++",
+     "      (if ins.through.isSome then [(o + 1, .through f)] else []) ++"),
+    (OWN_VERIFY, "mem_writeStatements",
+     "filter fun i => ((footprintAt p c cert md i).map Footprint.writes) == some true",
+     "filter fun i => ((footprintAt p c cert md i).map (· == .alloc)) == some true"),
+    # The generic derived arm: its exact empty scope list, closed-kind
+    # precedence, ABI, source model, cell encoding and entry mapping.
+    (METERED, "Kind.scopes_exact", "  | .derived .felt _ => []\n", "  | .derived .felt _ => [(0,.range_check)]\n"),
+    (METERED, "select_derived", "| .ok (_ :: _) => .ok ⟨.derived .felt bytes, rfl⟩",
+     "| .ok _ => .ok ⟨.derived .felt bytes, rfl⟩"),
+    (METERED, "distinct", "| .derived .felt _ => fun i => Derived.cells i.args",
+     "| .derived .felt _ => fun _ => []"),
+    (METERED, "Kind.specification_iff", "| .derived .felt src => Core.result src",
+     "| .derived .felt src => fun _ => []"),
+    (METERED, "policy_source", "| .derived .felt src => Core.model src",
+     "| .derived .felt src => Core.model ByteArray.empty"),
+    # Signed split at every width; the integer core's scopes and precedence.
+    (SIGNED_SPLIT, "split_spec", "if bound * scale w ≤ v then", "if bound * scale w < v then"),
+    (SIGNED_SPLIT, "refused", "2^128 - rest w", "2^128 - rest w + 1"),
+    (METERED, "Kind.scopes_exact", "| .derived .int src => IntDerived.required src p",
+     "| .derived .int src => (0,.deferred) :: IntDerived.required src p"),
+    (METERED, "select_derived", "| .ok _ => .ok ⟨.derived .int bytes, rfl⟩",
+     "| _ => .ok ⟨.derived .int bytes, rfl⟩\n      | .ok _ => .ok ⟨.derived .int bytes, rfl⟩"),
+    # Every operation of the symbolic evaluator, on the source and on the machine side.
+    (INT_PATHS, "valuation_split", "  | 5 => (SignedSplit.witness .i32 x).1", "  | 5 => (SignedSplit.witness .i64 x).1"),
+    (INT_PATHS, "Key.valid", "(z.add (num (2^128 - w.half)))]", "(z.add (num (2^128 + w.half)))]"),
+    (INT_PATHS, "Key.valid", ".nonzero (.minus (quotient w i) (num SignedSplit.top))",
+     ".nonzero (.minus (quotient w i) (num 0))"),
+    (INT_PATHS, "Key.valid", ".small (diff y x (o == .gt))]", ".small (diff y x (o != .lt))]"),
+    (INT_PATHS, "diff_small", "(Term.minus x y).add (num (2^128)) else", "(Term.minus x y).add (num (2^127)) else"),
+    (INT_PATHS, "answer_option", "  | .cast _ _ => [.eq, .lt]", "  | .cast _ _ => [.eq]"),
+    (INT_PATHS, "answer_option", "  | _ => [.lt, .eq, .gt]", "  | _ => [.lt, .eq]"),
+    (INT_PATHS, "reuse_sound", "(stored known (.cmp w y x)).map Ordering.swap", "stored known (.cmp w y x)"),
+    (INT_PATHS, "holds_test", "  | .le, o => o != .gt", "  | .le, o => o == .lt"),
+    (INT_PATHS, "holds_test", "  | .le => decide (a ≤ b)", "  | .le => decide (a < b)"),
+    (INT_PATHS, "compare_sound", '(w.name ++ "_diff") op.cost 1', '(w.name ++ "_diff") 0 1'),
+    (INT_PATHS, "checked_sound", "(advance w r.1) (advance w .eq)", "(advance w .eq) (advance w .eq)"),
+    (INT_PATHS, "checked_sound", "  | .gt => .minus z (num (2 * w.half))", "  | .gt => .minus z (num w.half)"),
+    (INT_PATHS, "checked_sound", ".bool (r.1 != .eq)]", ".bool (r.1 == .eq)]"),
+    (INT_PATHS, "convert_sound", "(consumption w (r.1 = .eq)) 3", "(consumption w true) 3"),
+    (INT_PATHS, "sym_sound", "  | .i w => (converted w a, consumption w (fits w a))",
+     "  | .i w => (converted w a, consumption w true)"),
+    (INT_PATHS, "comparison-cost", "  | .lt | .le => 1\n", "  | .lt => 1\n  | .le => 0\n"),
+    (INT_PATHS, "sym_sound", "[(.int u (.times a b), s)]", "[(.int u (.plus a b), s)]"),
+    (INT_PATHS, "sym_sound", "[(.felt (a.add b), s)]", "[(.felt (a.add a), s)]"),
+    (INT_PATHS, "sym_sound", "    | .bool true => sym env t s", "    | .bool true => sym env f s"),
+    (INT_PATHS, "sym_sound", "    | .some v => sym (v :: env) t s", "    | .some v => sym (v :: env) f s"),
+    (INT_PATHS, "sym_sound", "sym (vs.reverse ++ env) body s", "sym (vs ++ env) body s"),
+    (INT_PATHS, "cell_eval", "if b then .lit 1 else .lit 0", "if b then .lit 0 else .lit 1"),
+    (INT_PATHS, "paths_sound", "sym env.reverse d.body {}", "sym env d.body {}"),
+    (INT_FRAMES, "entails", "if yes : b = true then", "if yes : b = false then"),
+    (INT_FRAMES, "recheck", "sameAll ptr [num (rc + path.state.used)]", "sameAll ptr [num rc]"),
+    (INT_FRAMES, "recheck", "sameAll out path.cells", "sameAll out out"),
+    (INT_DERIVED, "justified_exact", "if names.contains decl.generic then some (i, .range_check) else none",
+     "some (i, .range_check)"),
+    (INT_DERIVED, "justified_exact", "if names.contains decl.generic then some (i, .range_check) else none",
+     "if names.contains decl.generic && i != 0 then some (i, .range_check) else none"),
+    (INT_DERIVED, "chosen_some", "ps.find? fun q => q.state.facts.all (met e) && decide", "ps.find? fun q => true && decide"),
+    (INT_DERIVED, "classify_closed", "if d.params = [] then some", "if d.ranged then some"),
+    (INT_DERIVED, "typed_domains", "  | .int (.i w) => .signed w.bits", "  | .int (.i _) => .signed 8"),
+    (INT_PROGRAM, "defined", "admissible bytes := bytes = src ∧ Admitted src",
+     "admissible bytes := bytes = src ∧ Admitted src ∧ bytes ≠ src"),
+    (DERIVED, "values_cells", "xs.map fun x => [x]", "xs.map fun x => [x, x]"),
+    (DERIVED, "Bound.distinct", "p.funcs.getD i.entry missing", "p.funcs.getD 0 missing"),
+    (CORE_PROGRAM, "Input.lookup", "    | some f => f.2.body.eval (env i.args)", "    | some f => f.2.body.eval (env [])"),
+    (CORE_PROGRAM, "defined", "admissible bytes := bytes = src ∧ Admitted src",
+     "admissible bytes := bytes = src ∧ Admitted src ∧ bytes ≠ src"),
     (ADDR_SPEC, "resolves_iff", "(x.val < limit ∧ y = x.val)", "(x.val ≤ limit ∧ y = x.val)"),
     (ADDR_SPEC, "resolves_iff", "(limit ≤ x.val ∧ y = k.fallback)", "(limit < x.val ∧ y = k.fallback)"),
     (ADDR_SPEC, "resolves_iff", "(embed x.val).getD k.fallback", "(embed (x.val+1)).getD k.fallback"),
@@ -587,10 +1198,56 @@ MUTANTS = [
     (OBLIGATIONS, "ScopeUses.collect_at", "pair.1 == i", "pair.1 == i+1"),
     (OBLIGATIONS, "ProofScope.static_only", "| .enumMatchZero => some .external_empty_enum",
      "| .enumMatchZero => some .range_check"),
-    (OBL_KERNEL, "obligationsAt.range_iff", "fun comp => 0 < comp.rcUses", "fun comp => 1 < comp.rcUses"),
+    (OBL_KERNEL, "obligationsAt.range_iff", "fun comp => 0 < comp.rcUses.upper", "fun comp => 1 < comp.rcUses.upper"),
+    # Per-path range-check counts. Claiming fewer cells than a path relies on
+    # must break the refinement theorem of that libfunc.
+    (SPLIT_FELT, "uint128sFromFeltImpl_sound", "(.test (tmp 0) 3 1)", "(.test (tmp 0) 2 1)"),
+    (SPLIT_FELT, "uint128sFromFeltImpl_sound", "(.test (tmp 0) 3 1)", "(.test (tmp 0) 3 0)"),
+    (SPLIT_FELT, "uint128sFromFeltImpl_sound", "(.test (tmp 0) 3 1)", "(.test (tmp 0) 1 3)"),
+    (NARROW_FELT, "splitTwo_bound", "atPtr x rc (k+2),", "atPtr x rc (k+3),"),
+    (NARROW_FELT, "narrow_bound", "if len = 2 ^ 128 then 1 else 2", "if len = 2 ^ 128 then 1 else 1"),
+    (FIELD_CAST, "fieldDowncastImpl_sound", "(.test (tmp 0) 3 2)", "(.test (tmp 0) 3 1)"),
+    (SIGNED_OVERFLOW, "signedOverflowImpl_sound", "(.test (tmp 1) 1 (signedChecks h))",
+     "(.test (tmp 1) 0 (signedChecks h))"),
+    (SIGNED_OVERFLOW, "downcastBothImpl_sound", "(.test (tmp 0) 1 2)", "(.test (tmp 0) 1 1)"),
+    (CURVE_ROOT, "ecFromXImpl_sound", "(.test (tmp 6) 3 0)", "(.test (tmp 6) 2 0)"),
+    (INVERSE, "inverseImpl_sound", "(.test (tmp 0) 9 7)", "(.test (tmp 0) 8 7)"),
+    (INVERSE, "inverseImpl_sound", "(.test (tmp 0) 9 7)", "(.test (tmp 0) 9 6)"),
+    (RC_EXITS, "usesOn_sound", "else max z nz", "else min z nz"),
+    (RC_EXITS, "usesOn_sound", "if fs.contains (.test cell true) then z", "if fs.contains (.test cell true) then nz"),
+    (RC_EXITS, "stuck_sound", "Felt.ofInt n != 0", "Felt.ofInt n == 0"),
+    (RC_EXITS, "stepW_sound", ".test (toEntry d c) true :: fs", ".test (toEntry d c) false :: fs"),
+    (RC_FLOW, "rcCarOk_step", "decide (k + usesOn fs c.rcUses ≤ k')", "decide (k ≤ k')"),
+    # Helper calls: the target, the return word, the resumed ap and the exits.
+    (RC_EXITS, "callW_sound", "decide (a.stop ≤ o + v.toNat)", "decide (0 ≤ o + v.toNat)"),
+    (RC_EXITS, "callW_sound", "&& a.ret (o + v.toNat)", "&& a.ret (o + v.toNat + 1)"),
+    (RC_EXITS, "walk_sound", "walk T code fuel (o + ins.size) (d + 2) fs", "walk T code fuel (o + ins.size) (d + 3) fs"),
+    (RC_EXITS, "walk_sound", "T.all (fun a => decide (o < a.stop))", "T.all (fun a => decide (o ≤ a.stop))"),
+    (RC_FLOW, "rcArea_loaded", "|| (R.tail && a == A.words.length)", "|| a == A.words.length"),
+    (RC_FLOW, "rcArea_loaded", "(A.words.drop a).take retInstr.words.length == retInstr.words",
+     "((A.words.drop a).take retInstr.words.length).length == retInstr.words.length"),
+    (RC_FLOW, "rcArea_outside", "some ⟨A.pcOf A.n - A.pcOf i, fun k", "some ⟨0, fun k"),
+    # The data-dependent advance of a dictionary squash.
+    (RC_LOOP, "squash_pointer", "p.val + x.rc.2 + 2 ≤ r.val", "p.val + x.rc.2 + 3 ≤ r.val"),
+    (RC_LOOP, "squashOf_code", "if code = x.push.emit 0 ++ Squash.body ∧",
+     "if code.length = (x.push.emit 0 ++ Squash.body).length ∧"),
+    (RC_LOOP, "groups_space", "stop u) : u.space ≤ u.steps", "stop u) : u.steps ≤ u.space"),
+    (RC_LOOP, "trace_advance", "rc.val + 2 ≤ endRc.val ∧ endRc.val ≤ rc.val + u.space",
+     "rc.val + 3 ≤ endRc.val ∧ endRc.val ≤ rc.val + u.space"),
+    (RC_FLOW, "rcSquashOk_facts", "rcWindow c == 0 && R.car i == some x.rc",
+     "rcWindow c == rcWindow c && R.car i == some x.rc"),
+    (RC_FLOW, "rcSquashOk_facts", "rcWindow c == 0 && R.car i == some x.rc",
+     "rcWindow c == 0 && (R.car i).isSome"),
+    (RC_FLOW, "rcSquashOk_facts", "R.off t == none && R.car t == some squashOut",
+     "rcOffOk (R.off i) (R.off t) 0 && R.car t == some squashOut"),
     (OBL_KERNEL, "obligationsAt.static", "(ProofScope.classify op).toList", "([] : List ProofScope)"),
     (OBL_KERNEL, "check_linked", "unless decide (r.uses = obligationsFor p c cert md r.envs) do",
      "unless decide (r.uses.length = (obligationsFor p c cert md r.envs).length) do"),
+    # The segment verdict is evaluated late. Any other late verdict must break the link that
+    # check_rc uses.
+    (OBL_KERNEL, "check_linked", ".mk fun _ => rcSegmentB p c cert md r.envs r.rcTail", ".mk fun _ => true"),
+    (OBL_KERNEL, "check_linked", ".mk fun _ => rcSegmentB p c cert md r.envs r.rcTail",
+     ".mk fun _ => rcSegmentB p c cert md r.envs true"),
     (OBL_KERNEL, "check_return_shape", 'st.impl == "return" && st.branches.isEmpty', 'st.impl == "return"'),
     (CONSTANTS, "canonical", "Felt.ofNat' (PRIME - 11)", "Felt.ofNat' 11"),
     (CONSTANTS, "canonical", "Felt.ofNat' 0x89abcdef", "Felt.ofNat' 0x89abcdee"),
@@ -608,7 +1265,59 @@ MUTANTS = [
     (TRIM, "belowMaxTo16", "coerce belowMax16 (.word 16)", "coerce belowMax16 (.word 8)"),
     (OUTCOME_MATCH, "Flow.callOrdinary", "setAll xs values)", "setAll xs values.reverse)"),
     (OUTCOME_MATCH, "Flow.callOrdinary", "resume.run ((V.drop args)", "resume.run ((V.drop ps)"),
-    (OUTCOME, "Post.Admit.length", "| .ordinary _ | .result", "| .ordinary _ => 1\n  | .result"),
+    (OUTCOME, "Post.Admit.length", "| .ordinary ts => ts.length", "| .ordinary _ => 2"),
+    # General interval rules: each output range must contain every result.
+    (INTERVAL, "Cell.span_iff", "| .nonzeroCarry hi _ => some ⟨0, hi, true⟩", "| .nonzeroCarry hi _ => some ⟨0, hi, false⟩"),
+    (INTERVAL, "widen", "(fit : t.covers s.lo s.hi s.nonzero) : Rule", "(fit : t.covers s.lo (s.hi-1) s.nonzero) : Rule"),
+    (INTERVAL, "trimSpan", "then (0, []) else (1, vs)", "then (1, vs) else (0, [])"),
+    (INTERVAL, "SpanOp.bounds", "op.int s.hi t.lo, op.int s.hi t.hi]", "op.int s.hi t.lo]"),
+    (INTERVAL, "splitSpan", "(if asInt x < k then 0 else 1", "(if asInt x ≤ k then 0 else 1"),
+    (INTERVAL, "Span.narrows.keeps", "t.covers s.lo ((dst : Int) - 1)", "t.covers s.lo ((dst : Int) - 2)"),
+    (INTERVAL, "narrowField", "else (1, [[p + Felt.ofNat' 3]])", "else (1, [[p + Felt.ofNat' 2]])"),
+    (INTERVAL, "divisionRule", "r.covers 0 (t.hi - 1) false", "r.covers 0 (t.hi - 2) false"),
+    # Free tokens and inverses.
+    (INVERSE_RULES, "modInverse_some", "if 1 < n ∧ Nat.gcd a n = 1", "if 0 < n ∧ Nat.gcd a n = 1"),
+    (INVERSE_RULES, "invertPair", "[digit r 0, digit r 1] :: List.replicate 8", "[digit r 1, digit r 0] :: List.replicate 8"),
+    (INVERSE_RULES, "invertPair", "(1, [p + Felt.ofNat' 7]", "(1, [p + Felt.ofNat' 9]"),
+    # Uninitialized locals: unreadable, of the declared width and overwritten by the value.
+    (AUTOMATIC, "slot_blind", "| t => !t.cells.contains .hole", "| _ => true"),
+    (AUTOMATIC, "allocSlot", "eval _ := (0, [List.replicate n 0])", "eval _ := (0, [List.replicate (n+1) 0])"),
+    (AUTOMATIC, "fillSlot", "eval vs := (0, [vs[1]?.getD []])", "eval vs := (0, [vs[0]?.getD []])"),
+    (AUTOMATIC, "Rule.step", "eval := r.eval\n  valid vs hv", "eval vs := (0, (r.eval vs).2)\n  valid vs hv"),
+    # Recursion: a call must be smaller, and only withdrawn or prepaid gas is spare.
+    (BOOK_CALLS, "Funded.spend", "(c.level = s.level ∧ (c.credit < a ∨ c.rank < s.rank))",
+     "(c.level = s.level ∧ (c.credit ≤ a ∨ c.rank < s.rank))"),
+    (BOOK_CALLS, "Funded.spend", "(pays : c.credit ≤ a)", "(pays : c.credit ≤ a + 1)"),
+    (BOOK_CALLS, "Funded.spend", "some (a - c.credit) else none) := by", "some (a - c.credit + 1) else none) := by"),
+    (BOOK_CALLS, "Funded.spend", "(same : g = s.gauge) (pays", "(same : g = g) (pays"),
+    (BOOK_CALLS, "Funded.lower", "(level : c.level < s.level)", "(level : c.level ≤ s.level)"),
+    (BOOK_CALLS, "Funded.lower", "(credit : c.credit = 0)", "(credit : c.credit ≤ 1)"),
+    (BOOK_CALLS, "Moves.withdraw", ".spare b₀ (a+k) ::", ".spare b₀ (a+k+1) ::"),
+    (BOOK_CALLS, "Moves.withdraw", "else .spare b₁ a ::", "else .spare b₁ (a+k) ::"),
+    (BOOK_CALLS, "Body.redeposit", "(pays : k ≤ a)", "(pays : k ≤ a + 1)"),
+    (BOOK_CALLS, "Sig.enter", "| some x => [.spare x s.credit]", "| some x => [.spare x (s.credit + 1)]"),
+    (BOOK_CALLS, "Bodies.cons", "body.run F (Env.ofList s.params vs)", "body.run F (Env.ofList s.params vs.reverse)"),
+    (BOOK, "ends_errorCells", "(part v (v.length - 2), part v (v.length - 1))", "(part v (v.length - 1), part v (v.length - 1))"),
+    (BOOK, "Handles.append", "⟨id,none⟩ ⟨id,none⟩ e.cells.length", "⟨id,none⟩ ⟨id,none⟩ 0"),
+    (BOOK_MOVES, "Moves.lower", "b₁ : Nat} {d : Felt}\n    (h : .spare x a ∈ fs) (hd : .value c [d] ∈ fs) :",
+     "b₁ : Nat} {d : Felt}\n    (h : .spare x a ∈ fs) (hd : .value x [d] ∈ fs) :"),
+    (BOOK_MOVES, "Moves.raise", "(fit : limit ≤ top + 1)", "(fit : limit ≤ top + 2)"),
+    (BOOK_MOVES, "Moves.lowerInterval", "(enough : d.val ≤ lo)", "(enough : d.val ≤ lo + 1)"),
+    (BOOK_MOVES, "Moves.raiseInterval", "(enough : hi + d.val ≤ top)", "(enough : hi ≤ top)"),
+    (SAFE, "Shape.covers_valid", "decide (b ≤ a)", "decide (a ≤ b)"),
+    (SAFE, "Shape.free_valid", "| .field | .rc | .handle _ | .hole => true", "| .field | .rc | .handle _ | .hole | .bit => true"),
+    (SAFE, "passes_valid", "decide (c + d ≤ a)", "decide (c ≤ a)"),
+    (SAFE, "keeps_le", "| .gas a => decide (d ≤ a)", "| .gas a => decide (a ≤ d)"),
+    (SAFE, "lift_valid", "| .gas a => .gas (a + d)", "| .gas a => .gas (a + d + 1)"),
+    (SAFE_RULES, "withdraw", "[[.cells 1, .gas (a + k)], [.cells 1, .gas a]]", "[[.cells 1, .gas (a + k)], [.cells 1, .gas (a + k)]]"),
+    (SAFE_RULES, "popFront", "[[2, 1], if consume then [] else [2]]", "[if consume then [] else [2], [2, 1]]"),
+    (SAFE_RULES, "length", "arrayLength k) := counted _ [2] [[1]]", "arrayLength k) := counted _ [2] [[2]]"),
+    (SAFE_RULES, "unboxed", "counted _ [1] [[k]]", "counted _ [1] [[k + 1]]"),
+    (SAFE_RULES, "squash", "[[1, 1, 1, 2]]", "[[1, 1, 1, 1]]"),
+    (SAFE_RULES, "choose", "|| k == j", "|| true"),
+    (SAFE_RULES, "two_selects", "size [a, b] := by", "size [b, a] := by"),
+    (SAFE_RULES, "Shape.accepts_valid", "s == k && q == pad &&", "s == k &&"),
+    (SAFE_RULES, "indexes_small", "decide (hi < count)", "decide (hi ≤ count)"),
     (OUTCOME_MATCH, "FailurePath.dropSaved", "(fun _ => dropValue) [z]", "(fun _ => dropValue) [bad]"),
     (OUTCOME_MATCH, "ResultMatch.success", "[(i+1,[good]),(j,[bad])]", "[(i+1,[bad]),(j,[good])]"),
     (OUTCOME_MATCH, "ResultMatch.failure", "enumMatch2 (max w 2) w 2", "enumMatch2 (max w 2) w 1"),
@@ -852,9 +1561,9 @@ MUTANTS = [
     (ADDITION, "pointer", "[[129],", "[[128],"),
     (MACHINE, "overflow", "smallAddCode n r 0 a b 18", "smallAddCode n r 0 a b 17"),
     (MACHINE, "overflow", "u128AddCode r 0 a b 17", "u128AddCode r 0 a b 16"),
-    (MACHINE, "epilogue", "tail (-3) 0", "tail (-2) 0"),
-    (MACHINE, "epilogue", "tail (-2) 1", "tail (-2) 0"),
-    (MACHINE, "first", "if carry then [0, x + y, z]", "if carry then [1, x + y, z]"),
+    (MACHINE, "ordinary", "tail (-3) 0", "tail (-2) 0"),
+    (MACHINE, "overflow", "tail (-2) 1", "tail (-2) 0"),
+    (MACHINE, "overflow", "if carry then [0, x + y, z]", "if carry then [1, x + y, z]"),
     (MACHINE, "ordinary", ":= z + Felt.ofInt (2^128 - (n : Int))", ":= z + Felt.ofInt (2^128 + (n : Int))"),
     (MACHINE, "completeFrame", "Felt.ofNat' ((x.val + y.val) % n), if",
      "Felt.ofNat' ((x.val + y.val) % (n+1)), if"),
@@ -882,6 +1591,22 @@ MUTANTS = [
 ]
 
 PROOFS = {
+          "justified_exact", "split_spec", "refused", "valuation_split", "Key.valid", "diff_small", "answer_option",
+          "reuse_sound", "holds_test", "compare_sound", "checked_sound", "convert_sound", "sym_sound", "cell_eval",
+          "paths_sound", "entails", "recheck", "chosen_some", "classify_closed", "typed_domains",
+          "Pinned.registered", "indexed", "loop", "Log.closes", "Log.validated", "dict_refused",
+          "accessCells_complete", "append_stores", "Chained.lt", "provB_sound", "twice_reflect", "dict_contracts",
+          "sierra_level", "trace_steps", "completes_iff", "casm_level", "fixed_possible", "cells_iff",
+          "accepts_iff", "legal_iff", "direct_iff",
+          "atMost_trans", "Finishes.shows", "shows_finishes", "blur_iff", "pace_step", "pace_pos",
+          "settled_blurred", "blurred_exactly",
+          "Preserves.target", "Preserves.honest_iff", "Preserves.possible_iff", "Preserves.map",
+          "gas_kept", "short_reason", "no_garbled", "exact_count", "at_most", "partial_memory",
+          "no_rules", "no_room", "rule_checks", "rule_bounds", "Accepts.returns", "Calls.correct",
+          "dropped_entry", "shown", "meets", "fit",
+          "listed", "conditions", "keep", "FieldAccepts.casm", "Correct.field",
+          "Word.dst_of", "Word.flags_of", "Word.op0_of", "Word.asserts_of", "jnz_assert", "two_jumps",
+          "call_ret", "Word.nextFp_of", "extension_iff", "blake_iff", "extended_of", "Step.to_casm",
           "resolves_iff", "constants_iff", "address_positions", "Bound.witnesses",
           "cast", "invoke", "caller", "path",
           "ordered_iff", "advance", "create", "pop",
@@ -937,7 +1662,52 @@ PROOFS = {
           "threshold", "Within.decreases", "Within.credit", "close", "Flow.credit", "Flow.debit", "Flow.ret",
           "Flow.recur", "Flow.project", "callAt", "evaluate_sound", "of_funded", "Boundary.excluded",
           "Comparison.core_correct", "Expr.fold_correct", "Expr.simulation",
-          "Policy.sound", "Policy.strict_iff"}
+          "Policy.sound", "Policy.strict_iff",
+          "Step.avoids", "Reservation.Valid.not_of_early_access", "Ledger.Valid.claim_unique",
+          "Ledger.Valid.descriptor", "demo_check", "distinctB_sound",
+          "Layout.Ordered.below", "SegHyp.direct_runner", "directCells_complete",
+          "Instr.op1Addr_ne", "Instr.repr_through", "Ledger.Placed.stackOnly", "writeSite_claim",
+          "demo_append_check", "classify_writes", "classify_allocation",
+          "realize_claims", "realizeAt_valid", "Execution.suffix", "verify_allowed",
+          "demo_unlisted", "demo_sites", "mem_writeStatements",
+          "alloc_above", "no_early", "apart", "layout_floor", "layout_loaded", "classify_alloc",
+          "contractB_sound", "demo_degenerate",
+          "_root_.HairyCairoSpec.Trust.AllocatorContract.append_fresh", "AppendProvenance.not_of_read", "box_fresh", "loaded_slice",
+          "demo_box_contractB", "inv_step", "flow_trace", "modeledOk_at", "demo_flow",
+          "guard_entry", "guard_func", "transfer_call", "fall_back", "program_write_fresh",
+          "demo_guard_jump", "demo_blake",
+          "select_derived", "values_cells", "Bound.distinct", "Input.lookup", "defined",
+          "Cell.span_iff", "widen", "trimSpan", "SpanOp.bounds", "splitSpan", "Span.narrows.keeps",
+          "narrowField", "divisionRule", "modInverse_some", "invertPair", "slot_blind", "allocSlot",
+          "fillSlot", "Rule.step",
+          "Funded.spend", "Funded.lower", "Moves.withdraw", "Body.redeposit", "Sig.enter", "Bodies.cons",
+          "ends_errorCells", "Handles.append", "Moves.lower", "Moves.raise", "Moves.lowerInterval",
+          "Moves.raiseInterval", "Shape.covers_valid", "Shape.free_valid", "passes_valid", "keeps_le",
+          "lift_valid", "withdraw", "popFront", "length", "unboxed", "squash", "two_selects",
+          "Shape.accepts_valid", "indexes_small",
+          "valid",
+          "uint128sFromFeltImpl_sound", "splitTwo_bound", "narrow_bound",
+          "fieldDowncastImpl_sound", "signedOverflowImpl_sound", "downcastBothImpl_sound",
+          "ecFromXImpl_sound", "inverseImpl_sound", "usesOn_sound", "stuck_sound", "stepW_sound",
+          "rcCarOk_step", "squash_pointer", "squashOf_code", "groups_space", "trace_advance",
+          "rcSquashOk_facts",
+          "layout_ordered", "innerOk_edge", "demo_inner_refused", "depth_step", "codeWords_length", "box_empty", "write_fresh",
+          "append_fresh", "classify_maker", "demo_prior", "demo_maker", "first_reader_unique",
+          "OwnedCell.not_of_read", "blake_owned", "memory_sound", "demo_not_owned",
+          "SegmentProvenance.not_of_escape", "Live.revoked", "Owned.not_twice", "Owned.quiet", "Has.free",
+          "stored", "target_iff", "uses_iff", "Good.step", "check_fn", "quietB_sound", "run_provenance",
+          "Rep.atEnd", "Rep.advance", "Holds.access", "Rep.learned", "Holds.mint", "moves_sound", "Reps.covers",
+          "rights_trace", "rightsOk_retSite", "edge_holds", "program_append_fresh", "demo_rights", "demo_second_store",
+          "of_closed", "stepB_sound", "packedB_sound", "blakeB_sound", "hide_of_cells", "Witness.holds_sound",
+          "provenanceB_sound", "callW_sound", "walk_sound", "rcArea_loaded", "rcArea_outside",
+          "take_count", "growAt_ok", "Frame.give_unclean", "Holds.read", "Holds.resume", "dead_ok", "at_arrive", "at_call",
+          "at_step", "At.store", "stores_fresh", "Stack.unclean", "calls_sound", "Owns.not_twice", "not_of_shared",
+          "not_of_alias", "flow_color", "steps_at", "entryB_sound", "demo_plan", "push_plan", "demo_entry",
+          "refuse_kept", "refuse_shared_entry", "refuse_two_wants",
+          "Move.sound", "payload_tokens", "lastWrite_append", "opOf_sound", "twice_track", "refuse_open",
+          "typedB_sound", "liveB_sound", "rangeB_sound", "realB_sound", "visitsB_sound", "enforced",
+          "append_stored", "append_at", "Op.effect", "payload_valid", "Op.step", "Plan.contents",
+          "demo_runs", "refuse_width"}
 
 
 def trial(path, original, obligation, before, after):
@@ -959,6 +1729,12 @@ def trial(path, original, obligation, before, after):
         raise ValueError(f"wrong failure for {obligation} {failures[:5]}\n{run.stdout[:600]}")
 
 
+def include_check(source, proof, name):
+    """`include_bridge` for a definition module of the checker."""
+    marker = f"import HairyCairoChecker.SierraCasm.{name}\n"
+    return include_bridge(source, proof.replace(marker, f"import HairyCairoSpec.{name}\n"), name)
+
+
 def main():
     jobs = int(os.environ.get("HC_CHECK_JOBS", "1"))
     if jobs < 1:
@@ -972,7 +1748,18 @@ def main():
     sources[POINT] = include_bridge((ROOT / DISTANCE).read_text(), sources[POINT], "Math.Manhattan")
     sources[MIX_BODY] = include_bridge((ROOT / MIX_MATH).read_text(), sources[MIX_BODY], "Math.SignedMix")
     sources[SCALAR_CORE] = include_bridge((ROOT / PLAIN).read_text(), sources[SCALAR_CORE], "Source.PlainField")
+    for path, controls in ((E2E_CLAIM, "Controls"), (E2E_DIRECT, "DirectControls")):
+        sources[path] = include_bridge(sources[path], (ROOT / path.with_name(f"{controls}.lean")).read_text(),
+                                       f"EndToEnd.{path.stem}")
+    # The model of the AIR step is compiled together with its bridge to Casm.Step and its controls.
+    for name, below in (("Bridge", "Step"), ("Controls", "Bridge")):
+        sources[AIR_STEP] = include_bridge(sources[AIR_STEP],
+                                           (ROOT / AIR_STEP.with_name(f"{name}.lean")).read_text(),
+                                           f"Air.{below}")
     sources[MIX] = include_bridge((ROOT / FIELD).read_text(), sources[MIX], "Source.FieldMix")
+    sources[INT_PATHS] = include_bridge((ROOT / INT_CORE).read_text(), sources[INT_PATHS], "Source.Core.Int")
+    sources[FRAME_SOUND] = include_bridge((ROOT / FRAME_SPEC).read_text(), sources[FRAME_SOUND], "Refine.OwnershipFrame")
+    sources[CALLS_SOUND] = include_check((ROOT / CALLS_CHECK).read_text(), sources[CALLS_SOUND], "OwnershipCalls")
     for path, text in sources.items():
         baseline = compile_lean(path, text)
         if baseline.returncode:

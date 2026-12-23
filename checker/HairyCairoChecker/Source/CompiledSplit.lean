@@ -1,4 +1,4 @@
-import HairyCairoChecker.SierraCasm.AutomaticRun
+import HairyCairoChecker.Source.Construct
 
 /-! # A complete execution of the split into four bounded words
 
@@ -8,6 +8,8 @@ explicitly stored range-check cells before the top-level RET.
 -/
 
 namespace HairyCairoChecker.Source.CompiledSplit
+
+set_option maxRecDepth 2048
 
 open HairyCairoSpec HairyCairoSpec.Casm HairyCairoSpec.Refine
 open HairyCairoChecker HairyCairoChecker.V1
@@ -136,18 +138,8 @@ private theorem image_eq {c : V1.Casm} (x : Fin (2^128)) (h : c.bytecode.toList 
 
 private def entry : Registers := ⟨8, 68, 68⟩
 
-private def before (j : Nat) : Registers := ⟨19 + 4*j, 77 + j, 68⟩
-
 private abbrev live (s : Registers) : Prop :=
   8 ≤ s.pc ∧ s.pc < 37 ∧ s.fp = 68 ∧ s.ap ≤ 82
-
--- Each invocation supplies the three addresses and their values. The original
--- bytecode must fetch and decode to this instruction at the specified PC.
-local macro "vmStep " ins:term " at " dst:term ", " op0:term ", " op1:term
-    " with " values:term " proving " assertion:term : term =>
-  `(Step.mk (w := Felt.ofInt (encode (Instr.repr $ins).1)) (i := (Instr.repr $ins).1)
-      (o := $values) (dstA := $dst) (op0A := $op0) (op1A := $op1)
-      rfl rfl trivial (by rfl) (by rfl) rfl rfl (by rfl) rfl rfl $assertion rfl rfl rfl)
 
 private def mul (dst op : Int) : Instr :=
   ⟨.assertEq ⟨.ap, dst⟩ (.binOp .mul ⟨.ap, op⟩ (.imm (2^32))), true⟩
@@ -155,67 +147,51 @@ private def mul (dst op : Int) : Instr :=
 private def add (dst : CellRef) (lhs rhs : Int) : Instr :=
   ⟨.assertEq dst (.binOp .add ⟨.ap, lhs⟩ (.deref ⟨.ap, rhs⟩)), true⟩
 
--- Reserve three product cells. Each pair of assertions reconstructs one
--- dividend from a high part and a 32-bit remainder.
-private theorem unpack (z : Lanes) : RunS (mem z) live 7 entry (before 0) := by
-  refine .step (t := ⟨10,71,68⟩) (by decide) ?_ ?_
-  · exact vmStep reserveInstr 3 at 67, 67, 9 with ⟨82, 82, 3, some 3⟩ proving trivial
-  refine .step (t := ⟨12,72,68⟩) (by decide) ?_ ?_
-  · exact vmStep mul (-3) 0 at 68, 71, 11 with
-      ⟨z.r * radix, z.r, radix, some (z.r * radix)⟩ proving rfl
-  refine .step (t := ⟨13,73,68⟩) (by decide) ?_ ?_
-  · exact vmStep add ⟨.fp,-3⟩ (-4) 1 at 65, 68, 73 with
-      ⟨z.packed, z.r * radix, z.a, some z.packed⟩ proving rfl
-  refine .step (t := ⟨15,74,68⟩) (by decide) ?_ ?_
-  · exact vmStep mul (-4) (-1) at 69, 72, 14 with
-      ⟨z.q * radix, z.q, radix, some (z.q * radix)⟩ proving rfl
-  refine .step (t := ⟨16,75,68⟩) (by decide) ?_ ?_
-  · exact vmStep add ⟨.ap,-3⟩ (-5) 0 at 71, 69, 74 with
-      ⟨z.r, z.q * radix, z.b, some z.r⟩ proving rfl
-  refine .step (t := ⟨18,76,68⟩) (by decide) ?_ ?_
-  · exact vmStep mul (-5) 1 at 70, 76, 17 with
-      ⟨z.d * radix, z.d, radix, some (z.d * radix)⟩ proving rfl
-  refine .step (by decide) ?_ (.done _)
-  exact vmStep add ⟨.ap,-4⟩ (-6) (-1) at 72, 70, 75 with
-      ⟨z.q, z.d * radix, z.c, some z.q⟩ proving rfl
-
 private def rangeRead (dst off : Int) : Instr :=
   ⟨.assertEq ⟨.ap, dst⟩ (.doubleDeref ⟨.fp, -4⟩ off), false⟩
 
 private def addBias : Instr :=
   ⟨.assertEq ⟨.ap, 0⟩ (.binOp .add ⟨.ap, -4⟩ (.imm (2^128 - 2^32))), true⟩
 
--- The same three-instruction verifier is used for each successive lane.
--- Its raw word appears at offset 2*j in the RC segment, its biased word
--- at 2*j+1. The latter is written to a fresh AP cell as well.
-local macro "verifyLane " j:num " value " y:term : term =>
-  `(RunS.step (t := ⟨20+4*$j,77+$j,68⟩) (by decide)
-     (vmStep rangeRead (-4) (2*$j) at 73+$j, 64, 82+2*$j with ⟨$y,82,$y,some $y⟩ proving rfl)
-     (.step (t := ⟨22+4*$j,78+$j,68⟩) (by decide)
-       (vmStep addBias at 77+$j, 73+$j, 21+4*$j with
-         ⟨$y+bias, $y, bias, some ($y+bias)⟩ proving rfl)
-       (.step (t := before ($j+1)) (by decide)
-         (vmStep rangeRead (-1) (2*$j+1) at 77+$j, 64, 83+2*$j with
-           ⟨$y+bias,82,$y+bias,some ($y+bias)⟩ proving rfl) (.done _))))
+-- Index the split block at its actual offset. The preceding seven slots
+-- are not executed. Fetch and decode are checked against all original words.
+private def block : List Instr :=
+  List.replicate 7 retInstr ++
+  [reserveInstr 3,mul (-3) 0,add ⟨.fp,-3⟩ (-4) 1,mul (-4) (-1),add ⟨.ap,-3⟩ (-5) 0,
+   mul (-5) 1,add ⟨.ap,-4⟩ (-6) (-1)] ++
+  ([0,2,4,6] : List Int).flatMap (fun i => [rangeRead (-4) i,addBias,rangeRead (-1) (i+1)]) ++
+  [⟨.assertEq ⟨.ap,0⟩ (.binOp .add ⟨.fp,-4⟩ (.imm 8)),true⟩,retInstr]
+
+private def before (j : Nat) : Registers := ⟨19 + 4*j, 77 + j, 68⟩
+
+-- Keep reduction local to each pair of product and remainder constraints.
+private theorem unpack (z : Lanes) : RunS (mem z) live 7 entry (before 0) := by
+  refine RunS.append (n := 1) (m := 6) (t := ⟨10,71,68⟩) ?_ ?_
+  · derive_casm block using rfl
+  refine RunS.append (n := 2) (m := 4) (t := ⟨13,73,68⟩) ?_ ?_
+  · derive_casm block using rfl
+  refine RunS.append (n := 2) (m := 2) (t := ⟨16,75,68⟩) ?_ ?_
+  all_goals derive_casm block using rfl
 
 private theorem verify (z : Lanes) (j : Nat) (hj : j < 4) :
     RunS (mem z) live 3 (before j) (before (j+1)) := by
+  -- Name the shared biased value so unification need not normalize a
+  -- symbolic field sum through both independent address calculations.
+  let shifted := [z.a,z.b,z.c,z.d][j]?.getD 0 + bias
   rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 by omega) with rfl | rfl | rfl | rfl
-  · exact verifyLane 0 value z.a
-  · exact verifyLane 1 value z.b
-  · exact verifyLane 2 value z.c
-  · exact verifyLane 3 value z.d
+  all_goals
+    derive_assertions block
+    · rfl
+    · rfl
+    · exact (rfl : some shifted = some shifted)
 
 private theorem trace (z : Lanes) : RunS (mem z) live 20 entry final := by
-  have store : Step (mem z) (before 4) final :=
-    vmStep ⟨.assertEq ⟨.ap, 0⟩ (.binOp .add ⟨.fp, -4⟩ (.imm 8)), true⟩ at
-      81, 64, 36 with ⟨90, 82, 8, some 90⟩ proving rfl
+  have store : RunS (mem z) live 1 (before 4) final := by derive_casm block using rfl
   exact (unpack z).append ((verify z 0 (by decide)).append ((verify z 1 (by decide)).append
-    ((verify z 2 (by decide)).append ((verify z 3 (by decide)).append
-      (.step (by decide) store (.done _))))))
+    ((verify z 2 (by decide)).append ((verify z 3 (by decide)).append store))))
 
-private theorem ret (z : Lanes) : Step (mem z) final (Automatic.exit final) :=
-  vmStep retInstr at 66, 67, 67 with ⟨82, 82, 82, some 82⟩ proving trivial
+private theorem ret (z : Lanes) : Step (mem z) final (Automatic.exit final) := by
+  derive_ret block
 
 /-- Each limb is followed by the same limb shifted to the top of the
 128-bit interval. Both are observed at actual range-check addresses. -/
@@ -307,7 +283,8 @@ private theorem path {A : Annot} (ok : ready A) (x : Fin (2^128)) :
       rfl
     rw [read] at hp
     cases hp
-    exact ranges x j (by omega) v hv
+    rw [uses] at hj
+    exact ranges x j (Nat.lt_of_lt_of_le hj (show 2 * (i - 11) + 2 ≤ _ by omega)) v hv
 
 
 private structure Frame (A : Annot) (m : Memory) (s : Registers) (ws : List Int)

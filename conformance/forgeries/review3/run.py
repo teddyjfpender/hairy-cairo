@@ -40,7 +40,7 @@ REPO = HERE.parents[2]
 sys.path.insert(0, str(HERE.parent / "review2"))
 import review_pins as pins  # noqa: E402
 
-CORPUS = REPO / "conformance" / "corpus"
+CORPUS = REPO / "build" / "targets" / pins.UPSTREAM_VERSION / "corpus"
 
 
 def review2():
@@ -66,7 +66,7 @@ def hs_bin(target: str) -> str:
 def section_a(scratch: Path) -> int:
     r2 = review2()
     tools = r2.Tools()
-    pins.require_legacy(tools.hc_oracle, CORPUS)
+    pins.require_release(tools.hc_oracle, CORPUS)
     recipe = json.loads((REPO / "conformance/forgeries/review2/recipes/f-gas/loop_sum.withdraw-gas-undercharge.json")
                         .read_text())
     case = recipe["case"]

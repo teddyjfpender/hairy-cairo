@@ -14,6 +14,7 @@ environment, which the packages themselves may not do.
 -/
 import HairyCairoSpec
 import HairyCairoChecker
+import HairyCairoChecker.SierraCasm.Terminal
 import Main
 import Lean
 
@@ -107,5 +108,91 @@ run_cmd do
     throwError "axiom audit found no theorems; is the environment loaded?"
   unless bad.isEmpty do
     throwError "axiom audit failed:\n{String.intercalate "\n" bad.toList}"
+  -- The opt-in trusted contracts cite real constants: the theorem each
+  -- contract row rests on, the contract Prop and the kind constructor.
+  let policyText ← liftIO (IO.FS.readFile "../tools/trust-policy.json")
+  let some policy := (Json.parse policyText).toOption | throwError "unreadable trust policy"
+  let some contracts := (policy.getObjValAs? (Array Json) "contracts").toOption
+    | throwError "trust policy has no contracts"
+  for c in contracts do
+    for (field, wantTheorem) in [("theorem", true), ("contract", false), ("lean", false)] do
+      let some name := (c.getObjValAs? String field).toOption
+        | throwError "trust policy contract without {field}"
+      match env.find? name.toName with
+      | some (.thmInfo _) => pure ()
+      | some _ => if wantTheorem then throwError "trust policy {field} {name} is not a theorem"
+      | none => throwError "trust policy {field} {name} is not a constant"
+  logInfo m!"trust policy: {contracts.size} contract(s) cite existing constants"
+  -- A model premise cites its predicate, the reduction and the runtime
+  -- checker. The reduction's conclusion must be `Contracts`, which
+  -- quantifies over every `Kind`; tools/check_trusted_base.py checks that
+  -- `implies` lists exactly the Kind labels.
+  let models := (policy.getObjVal? "models").toOption.bind (·.getObj?.toOption)
+  let entries : List (String × Json) := (models.map (·.toList)).getD []
+  for (name, m) in entries do
+    for (field, wantTheorem) in [("theorem", true), ("checker", true), ("lean", false)] do
+      let some c := (m.getObjValAs? String field).toOption
+        | throwError "trust policy model {name} without {field}"
+      match env.find? c.toName with
+      | some (.thmInfo _) => pure ()
+      | some _ => if wantTheorem then throwError "trust policy model {field} {c} is not a theorem"
+      | none => throwError "trust policy model {field} {c} is not a constant"
+    let some thm := (m.getObjValAs? String "theorem").toOption | throwError "unreachable"
+    let some (.thmInfo info) := env.find? thm.toName | throwError "unreachable"
+    let head ← liftTermElabM <| Meta.forallTelescope info.type fun _ body =>
+      pure body.getAppFn.constName?
+    unless head == some `HairyCairoSpec.Trust.Contracts do
+      throwError "trust policy model {name}: {thm} does not conclude Contracts"
+    logInfo m!"trust policy: model {name} cites existing constants; {thm} concludes Contracts"
   logInfo m!"axiom audit: {count} theorem(s) and {defs} definition(s), axioms within {allowedAxioms}"
   logInfo m!"source inventory: {sources.size} modules loaded, including implementation proofs and CLI"
+
+/-! The whole-program gas composition (the `gas_metadata` discharge) is named
+explicitly so that its axioms appear in the log next to the totals. -/
+#print axioms HairyCairoChecker.Gas.Compose.Composed.discharges
+#print axioms HairyCairoChecker.Gas.Tariff.Tariffed.total
+#print axioms HairyCairoChecker.Gas.Tariff.Tariffed.within
+#print axioms HairyCairoChecker.Gas.Tariff.Tariffed.call
+#print axioms HairyCairoChecker.Gas.Tariff.Tariffed.cursors
+#print axioms HairyCairoChecker.Gas.Tariff.Tariffed.locals
+#print axioms HairyCairoChecker.Gas.Pointers.ptrMove_sound
+#print axioms HairyCairoSpec.Gas.Cursors.Sound.advance
+#print axioms HairyCairoSpec.Gas.Holes.Sound.balance
+#print axioms HairyCairoSpec.Gas.Sound.costed
+#print axioms HairyCairoSpec.Gas.Sound.reach
+#print axioms HairyCairoChecker.Gas.Tariff.Tariffed.records
+#print axioms HairyCairoChecker.Gas.Compose.Composed.sound
+#print axioms HairyCairoSpec.Gas.charge_eq
+#print axioms HairyCairoSpec.Gas.delta_priced_ok
+#print axioms HairyCairoSpec.Gas.delta_refund
+#print axioms HairyCairoSpec.Gas.delta_all_ok
+#print axioms HairyCairoSpec.Gas.pins_step
+#print axioms HairyCairoSpec.Gas.delta_syscall
+#print axioms HairyCairoSpec.Gas.syscallGasHost_empty
+#print axioms HairyCairoSpec.Gas.syscallGasHost_unreached
+#print axioms HairyCairoSpec.Gas.closed_prefix
+#print axioms HairyCairoSpec.Gas.closed_all
+#print axioms HairyCairoChecker.Gas.Compose.host_of_syscall
+#print axioms HairyCairoSpec.Gas.resFlow
+#print axioms HairyCairoSpec.Gas.delta_reserve_ok
+#print axioms HairyCairoSpec.Gas.delta_reserve_utilize
+#print axioms HairyCairoChecker.Gas.Compose.deltaC_of_impl
+#print axioms HairyCairoSpec.Gas.squash_refund_le
+#print axioms HairyCairoSpec.Gas.dictSquash_gas_le
+#print axioms HairyCairoSpec.Gas.squash_paid
+#print axioms HairyCairoSpec.Gas.squash_spends
+#print axioms HairyCairoSpec.Gas.squash_steps
+#print axioms HairyCairoSpec.Gas.new_credit
+#print axioms HairyCairoSpec.Gas.arenaHost_unreached
+#print axioms HairyCairoSpec.Gas.Arena.valid_example
+#print axioms HairyCairoChecker.Gas.Credits.branch_credit
+#print axioms HairyCairoChecker.Gas.Credits.call_credit
+#print axioms HairyCairoChecker.Gas.Credits.ret_credit
+#print axioms HairyCairoChecker.Gas.Credits.widths_reach
+#print axioms HairyCairoChecker.Gas.Compose.arena_of_dict
+#print axioms HairyCairoChecker.Gas.Compose.Composed.arena_of_access
+#print axioms HairyCairoSpec.Trust.arenaFresh_of_valid
+#print axioms HairyCairoSpec.Trust.rc_of_valid
+#print axioms HairyCairoSpec.Trust.syscallGasHost_of_gas
+#print axioms HairyCairoSpec.Trust.allocMinimal_of_contract
+#print axioms HairyCairoChecker.Gas.Tariff.Tariffed.squashed

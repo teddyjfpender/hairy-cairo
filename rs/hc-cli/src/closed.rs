@@ -43,6 +43,7 @@ fn native(store: &Store, src: &Path, target: CairoTarget) -> Result<(), Failure>
     let prefix = store.path("program");
     let key = prefix.to_str().context("invalid working directory name")?;
     let options = SourceOptions {
+        proof: crate::derive::Options::default(),
         text: None,
         casm: Some(store.path(CASM)),
         entry_costs: None,

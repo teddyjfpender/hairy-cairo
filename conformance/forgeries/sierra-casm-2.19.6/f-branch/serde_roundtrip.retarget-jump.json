@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-BRANCH",
+  "reject": "OBL-GLUE-BRANCH",
+  "operator": "retarget-jump",
+  "case": "serde_roundtrip",
+  "claimed": true,
+  "description": "statement 227 (u64_eq): the jump at pc 156 (`jmp rel 4 if [ap + -1] != 0`) now lands on pc 161 instead of 160",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 157,
+      "from": "4",
+      "to": "5"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "cbab07c50eee16d25cf8c6239fa0a1e82160693247af20bb0ebea77c3fcefd76",
+    "casm": "8eb0a90bf658bf6a87cf86441342049b21a2126adeddd2b8012b65d97d9d82d7",
+    "cert": "0e7215a170d4db23e870873ab0f1dcf727ec9833380c2bf58887bc98c54ce5df"
+  },
+  "forged_sha256": {
+    "sierra": "cbab07c50eee16d25cf8c6239fa0a1e82160693247af20bb0ebea77c3fcefd76",
+    "casm": "9385b68107ddc14bc9ddec2e150f1f6be88e66356d06833126d754b10205a1c6",
+    "cert": "0e7215a170d4db23e870873ab0f1dcf727ec9833380c2bf58887bc98c54ce5df"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-result"
+  }
+}

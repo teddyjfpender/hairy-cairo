@@ -135,10 +135,12 @@ structure Description where
   /-- Second caller literal. -/
   right : Int
 
-/-- The extra pointer is linear and is never an ordinary domain. -/
+/-- The extra pointer is linear. Its only ordinary domain is the opaque Bitwise
+handle, which no generic rule can copy, drop, construct or read through. -/
 def properties (p : Sierra) (bit n : Nat) : Bool :=
   if bit == n then Automatic.uniqueType p "Bitwise" typeArg [] == some bit &&
-    (p.declared.lookup n).all (· == [true,false,false,false]) && (Automatic.domain p n).isNone
+    (p.declared.lookup n).all (· == [true,false,false,false]) &&
+    Automatic.domain p n == some (scalar (.handle .bitwise))
   else Automatic.propertiesMatch p n
 
 private structure Valid (p : Sierra) (md : Meta) (d : Description) : Prop where

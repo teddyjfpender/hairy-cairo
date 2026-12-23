@@ -115,7 +115,14 @@ private def conversions : IO Unit := do
     check up none ((19, source) :: ts)
     check ⟨"upcast", [typeId 7,typeId 3]⟩ none ts
   check unwrap none [(3, bounded 0 0), (11, wrapper)]
-  check unwrap none [(3, ⟨"EcPoint", []⟩), (11, wrapper)]
+  -- A curve point is no cast. It has its own version and a nominal check.
+  let point : List (Nat × V1.Decl) := [(3, ⟨"EcPoint", []⟩), (11, wrapper)]
+  check unwrap (some "hc-math/unwrap/v1") point
+  check unwrap none (point.take 1)
+  check unwrap none (point ++ point)
+  check unwrap none [(3, ⟨"EcPoint", [typeId 3]⟩), (11, wrapper)]
+  check unwrap none [(3, ⟨"EcState", []⟩), (11, wrapper)]
+  check ⟨"unwrap_non_zero", [typeId 3, typeId 3]⟩ none point
   check up none [(3, bounded (-1) 255), (7, ⟨"u8", []⟩)]
   check up none [(3, bounded 0 256), (7, ⟨"u8", []⟩)]
   check up version [(3, bounded 0 255), (7, ⟨"u8", []⟩)]
@@ -144,7 +151,8 @@ private def scopeControls : IO Unit := do
   require (uses.uses.forStatement 7 == [.runtime_return, .gas_metadata, .range_check] &&
     uses.uses.forStatement 8 == [] && uses.uses.forStatement 9 == [.range_check]) "collapsed simultaneous premises"
   require (uses.scopes == [("runtime_return", 1), ("gas_metadata", 1), ("range_check", 2)]) "scope totals"
-  let approved := Source.Metered.Kind.guarantees.required
+  -- A closed file's list does not depend on the program.
+  let approved := Source.Metered.Kind.guarantees.required (program [] ⟨"felt252_add", []⟩) .reference
   let atSite := fun i => approved.forStatement i
   require (V1.ScopeUses.collect 15 atSite == approved) "lost producer or last consumer"
   for (j,k) in [(9,14), (11,13), (13,14)] do

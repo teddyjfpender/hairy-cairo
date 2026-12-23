@@ -5,27 +5,27 @@
   "operator": "retarget-jump",
   "case": "panic_message",
   "claimed": true,
-  "description": "statement 393 (jump): the jump at pc 507 (`jmp rel 60`) now lands on pc 569 instead of 567",
+  "description": "statement 765 (array_snapshot_pop_back): the jump at pc 1097 (`jmp rel 4 if [ap + -1] != 0`) now lands on pc 1103 instead of 1101",
   "edits": [
     {
       "op": "set-word",
-      "pc": 508,
-      "from": "60",
-      "to": "62"
+      "pc": 1098,
+      "from": "4",
+      "to": "6"
     }
   ],
   "base_sha256": {
-    "sierra": "882c0b641a51e7db98fdf59d22b17e4198c36e168d7de121d9685806e58e2fe0",
-    "casm": "86317d4c35a266904d02bcb6161078812006c69b8430b354ad181e886c9787c7",
-    "cert": "d436da0adb723ca45fb344367e8d0a5ed00b6ee715f78a826ae33618ccac52bc"
+    "sierra": "b3240d8f0ef498fd69aed906faddddc9079625f16e907b05533b51490cda31ab",
+    "casm": "14f5f8e0b41b5141bb2a696779594b4307efd4aace0db9063fc9d44c9fd3c154",
+    "cert": "ef8fe71f9167054bed46c95cf212e2359e3a41b759afa2bfefc8313083ed4ac2"
   },
   "forged_sha256": {
-    "sierra": "882c0b641a51e7db98fdf59d22b17e4198c36e168d7de121d9685806e58e2fe0",
-    "casm": "b189f8bb44e93858d6da694782490111f0049f5b456e5cae738efa5aa4a20ed5",
-    "cert": "d436da0adb723ca45fb344367e8d0a5ed00b6ee715f78a826ae33618ccac52bc"
+    "sierra": "b3240d8f0ef498fd69aed906faddddc9079625f16e907b05533b51490cda31ab",
+    "casm": "7653e04c70a472ceb6c425c975e429f0f8a226d5701e9afabbdac98058546c5a",
+    "cert": "ef8fe71f9167054bed46c95cf212e2359e3a41b759afa2bfefc8313083ed4ac2"
   },
   "execution": {
-    "verdict": "same",
-    "how": "identical-result"
+    "verdict": "changed",
+    "how": "vm-error"
   }
 }

@@ -1,0 +1,2282 @@
+{
+ "corpus": {
+  "account_multisig": {
+   "haskell": {
+    "class": "refused",
+    "control": "control flow",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "control flow",
+    "typed": false
+   }
+  },
+  "amm_swap": {
+   "haskell": {
+    "class": "family",
+    "planned": false,
+    "repriced": true,
+    "segment": "sound only: OBL-TARGET: no advice"
+   },
+   "rust": {
+    "class": "family",
+    "planned": false,
+    "repriced": true,
+    "segment": "sound only: OBL-TARGET: no advice"
+   }
+  },
+  "ap_revocation": {
+   "haskell": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   },
+   "rust": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   }
+  },
+  "array_ops": {
+   "haskell": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   }
+  },
+  "bitwise_ops": {
+   "haskell": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   }
+  },
+  "bitwise_u256": {
+   "haskell": {
+    "class": "refused",
+    "control": "code after the image",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "code after the image",
+    "typed": false
+   }
+  },
+  "blake_blocks": {
+   "haskell": {
+    "class": "refused",
+    "control": "code after the image",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "code after the image",
+    "typed": false
+   }
+  },
+  "blake_guarantees": {
+   "haskell": {
+    "class": "refused",
+    "control": "control flow",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "control flow",
+    "typed": false
+   }
+  },
+  "boolean_ops": {
+   "haskell": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   },
+   "rust": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   }
+  },
+  "bounded_guarantees": {
+   "haskell": {
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   },
+   "rust": {
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   }
+  },
+  "bounded_nonzero": {
+   "haskell": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   },
+   "rust": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   }
+  },
+  "boxed_enum_gas": {
+   "haskell": {
+    "class": "refused",
+    "control": "control flow",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "control flow",
+    "typed": false
+   }
+  },
+  "boxes_spans": {
+   "haskell": {
+    "class": "refused",
+    "control": "control flow",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "control flow",
+    "typed": false
+   }
+  },
+  "byte_array": {
+   "haskell": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   }
+  },
+  "bytes31_ops": {
+   "haskell": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   }
+  },
+  "circuit_failure": {
+   "haskell": {
+    "class": "refused",
+    "control": "control flow",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "control flow",
+    "typed": false
+   }
+  },
+  "circuit_inverse": {
+   "haskell": {
+    "class": "refused",
+    "control": "control flow",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "control flow",
+    "typed": false
+   }
+  },
+  "circuit_modmul": {
+   "haskell": {
+    "class": "refused",
+    "control": "control flow",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "control flow",
+    "typed": false
+   }
+  },
+  "circuit_shared": {
+   "haskell": {
+    "class": "refused",
+    "control": "control flow",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "control flow",
+    "typed": false
+   }
+  },
+  "closures": {
+   "haskell": {
+    "class": "family",
+    "metered": "metered-network",
+    "planned": false,
+    "repriced": true,
+    "segment": "sound only: OBL-TARGET: no advice"
+   },
+   "rust": {
+    "class": "family",
+    "metered": "metered-network",
+    "planned": false,
+    "repriced": true,
+    "segment": "sound only: OBL-TARGET: no advice"
+   }
+  },
+  "conversions": {
+   "haskell": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   },
+   "rust": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   }
+  },
+  "debug_branch": {
+   "haskell": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   }
+  },
+  "dict_entries": {
+   "haskell": {
+    "class": "refused",
+    "control": "control flow",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "control flow",
+    "typed": false
+   }
+  },
+  "dict_entry": {
+   "haskell": {
+    "class": "refused",
+    "control": "control flow",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "control flow",
+    "typed": false
+   }
+  },
+  "dict_felt": {
+   "haskell": {
+    "class": "refused",
+    "control": "control flow",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "control flow",
+    "typed": false
+   }
+  },
+  "div_rem": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "ec_ops": {
+   "haskell": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   }
+  },
+  "ec_points": {
+   "haskell": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   }
+  },
+  "enum_payloads": {
+   "haskell": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   }
+  },
+  "erc20_allowance": {
+   "haskell": {
+    "class": "refused",
+    "control": "control flow",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "control flow",
+    "typed": false
+   }
+  },
+  "erc20_event_serde": {
+   "haskell": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   }
+  },
+  "erc20_supply_u256": {
+   "haskell": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   }
+  },
+  "erc20_transfer": {
+   "haskell": {
+    "class": "refused",
+    "control": "control flow",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "control flow",
+    "typed": false
+   }
+  },
+  "felt_arith": {
+   "haskell": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   },
+   "rust": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   }
+  },
+  "felt_compare": {
+   "haskell": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   }
+  },
+  "felt_div": {
+   "haskell": {
+    "class": "family",
+    "metered": "metered-loop",
+    "planned": false,
+    "repriced": true,
+    "segment": "sound only: OBL-TARGET: no advice"
+   },
+   "rust": {
+    "class": "family",
+    "metered": "metered-loop",
+    "planned": false,
+    "repriced": true,
+    "segment": "sound only: OBL-TARGET: no advice"
+   }
+  },
+  "forward_snapshots": {
+   "haskell": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   }
+  },
+  "gas_balance": {
+   "haskell": {
+    "class": "deterministic",
+    "planned": true,
+    "repriced": true,
+    "segment": "exact"
+   },
+   "rust": {
+    "class": "deterministic",
+    "planned": true,
+    "repriced": true,
+    "segment": "exact"
+   }
+  },
+  "gas_with_builtins": {
+   "haskell": {
+    "class": "refused",
+    "control": "code after the image",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "code after the image",
+    "typed": false
+   }
+  },
+  "generics_traits": {
+   "haskell": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   }
+  },
+  "hash_mix": {
+   "haskell": {
+    "class": "refused",
+    "control": "code after the image",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "code after the image",
+    "typed": false
+   }
+  },
+  "i128_math": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "i128_ops": {
+   "haskell": {
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   },
+   "rust": {
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   }
+  },
+  "i8_math": {
+   "haskell": {
+    "class": "family",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   },
+   "rust": {
+    "class": "family",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   }
+  },
+  "insertion_sort": {
+   "haskell": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   }
+  },
+  "int_consts": {
+   "haskell": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   },
+   "rust": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   }
+  },
+  "integer_sqrt": {
+   "haskell": {
+    "class": "family",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   },
+   "rust": {
+    "class": "family",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   }
+  },
+  "keccak_u256": {
+   "haskell": {
+    "class": "refused",
+    "control": "code after the image",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "code after the image",
+    "typed": false
+   }
+  },
+  "legacy_constants": {
+   "haskell": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   },
+   "rust": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   }
+  },
+  "loop_break": {
+   "haskell": {
+    "class": "family",
+    "metered": "metered-network",
+    "planned": false,
+    "repriced": true,
+    "segment": "sound only: OBL-TARGET: no advice"
+   },
+   "rust": {
+    "class": "family",
+    "metered": "metered-network",
+    "planned": false,
+    "repriced": true,
+    "segment": "sound only: OBL-TARGET: no advice"
+   }
+  },
+  "loop_sum": {
+   "haskell": {
+    "class": "family",
+    "metered": "metered-network",
+    "planned": false,
+    "repriced": true,
+    "segment": "sound only: OBL-TARGET: no advice"
+   },
+   "rust": {
+    "class": "family",
+    "metered": "metered-network",
+    "planned": false,
+    "repriced": true,
+    "segment": "sound only: OBL-TARGET: no advice"
+   }
+  },
+  "match_enum": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "renamed": {
+     "class": "refused",
+     "planned": false
+    },
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "renamed": {
+     "class": "refused",
+     "planned": false
+    },
+    "segment": "up to panic data"
+   }
+  },
+  "merkle_claim": {
+   "haskell": {
+    "class": "refused",
+    "control": "code after the image",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "code after the image",
+    "typed": false
+   }
+  },
+  "multicall_calldata": {
+   "haskell": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   }
+  },
+  "mutual_recursion": {
+   "haskell": {
+    "class": "family",
+    "metered": "metered-network",
+    "planned": false,
+    "repriced": true,
+    "segment": "sound only: OBL-TARGET: no advice"
+   },
+   "rust": {
+    "class": "family",
+    "metered": "metered-network",
+    "planned": false,
+    "repriced": true,
+    "segment": "sound only: OBL-TARGET: no advice"
+   }
+  },
+  "nested_arrays": {
+   "haskell": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   }
+  },
+  "nullable_box": {
+   "haskell": {
+    "class": "refused",
+    "control": "control flow",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "control flow",
+    "typed": false
+   }
+  },
+  "option_result": {
+   "haskell": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   }
+  },
+  "panic_message": {
+   "haskell": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   }
+  },
+  "panic_path": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "pedersen_hash": {
+   "haskell": {
+    "class": "refused",
+    "control": "code after the image",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "code after the image",
+    "typed": false
+   }
+  },
+  "poseidon_hash": {
+   "haskell": {
+    "class": "refused",
+    "control": "code after the image",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "code after the image",
+    "typed": false
+   }
+  },
+  "qm31_ops": {
+   "haskell": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   }
+  },
+  "range_iterator": {
+   "haskell": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   }
+  },
+  "range_signed": {
+   "haskell": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   }
+  },
+  "recursion_fib": {
+   "haskell": {
+    "class": "family",
+    "metered": "metered-network",
+    "planned": false,
+    "repriced": true,
+    "segment": "sound only: OBL-TARGET: no advice"
+   },
+   "rust": {
+    "class": "family",
+    "metered": "metered-network",
+    "planned": false,
+    "repriced": true,
+    "segment": "sound only: OBL-TARGET: no advice"
+   }
+  },
+  "serde_roundtrip": {
+   "haskell": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   }
+  },
+  "sha256_words": {
+   "haskell": {
+    "class": "refused",
+    "control": "control flow",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "control flow",
+    "typed": false
+   }
+  },
+  "sha512_block": {
+   "haskell": {
+    "class": "refused",
+    "control": "control flow",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "control flow",
+    "typed": false
+   }
+  },
+  "shifts_pow2": {
+   "haskell": {
+    "class": "refused",
+    "control": "code after the image",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "code after the image",
+    "typed": false
+   }
+  },
+  "sint_ops": {
+   "haskell": {
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   },
+   "rust": {
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   }
+  },
+  "small_checks": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "sn_addresses": {
+   "haskell": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   },
+   "rust": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   }
+  },
+  "sn_calls": {
+   "haskell": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   }
+  },
+  "sn_cheatcode": {
+   "haskell": {
+    "class": "refused",
+    "control": "control flow",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "control flow",
+    "typed": false
+   }
+  },
+  "sn_events": {
+   "haskell": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   }
+  },
+  "sn_exec_info": {
+   "haskell": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   }
+  },
+  "sn_secp256k1": {
+   "haskell": {
+    "class": "refused",
+    "control": "code after the image",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "code after the image",
+    "typed": false
+   }
+  },
+  "sn_secp256r1": {
+   "haskell": {
+    "class": "refused",
+    "control": "code after the image",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "code after the image",
+    "typed": false
+   }
+  },
+  "sn_storage": {
+   "haskell": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   }
+  },
+  "snapshots_bytes31": {
+   "haskell": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   }
+  },
+  "span_slice": {
+   "haskell": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   }
+  },
+  "storage_roundtrip": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "struct_option": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "tuple_struct": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "tx_nonce_hash": {
+   "haskell": {
+    "class": "refused",
+    "control": "control flow",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "control flow",
+    "typed": false
+   }
+  },
+  "u128_math": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "u16_math": {
+   "haskell": {
+    "class": "family",
+    "metered": "metered-loop",
+    "planned": false,
+    "repriced": true,
+    "segment": "sound only: OBL-TARGET: no advice"
+   },
+   "rust": {
+    "class": "family",
+    "metered": "metered-loop",
+    "planned": false,
+    "repriced": true,
+    "segment": "sound only: OBL-TARGET: no advice"
+   }
+  },
+  "u256_checked_math": {
+   "haskell": {
+    "class": "refused",
+    "control": "code after the image",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "code after the image",
+    "typed": false
+   }
+  },
+  "u256_divmod": {
+   "haskell": {
+    "class": "family",
+    "metered": "metered-loop",
+    "planned": false,
+    "repriced": true,
+    "segment": "sound only: OBL-TARGET: no advice"
+   },
+   "rust": {
+    "class": "family",
+    "metered": "metered-loop",
+    "planned": false,
+    "repriced": true,
+    "segment": "sound only: OBL-TARGET: no advice"
+   }
+  },
+  "u256_inv_mod": {
+   "haskell": {
+    "class": "family",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   },
+   "rust": {
+    "class": "family",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   }
+  },
+  "u256_math": {
+   "haskell": {
+    "class": "family",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   },
+   "rust": {
+    "class": "family",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   }
+  },
+  "u256_muldiv": {
+   "haskell": {
+    "class": "family",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   },
+   "rust": {
+    "class": "family",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   }
+  },
+  "u32_math": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "u512_divmod": {
+   "haskell": {
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   },
+   "rust": {
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   }
+  },
+  "u64_math": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "u8_math": {
+   "haskell": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   }
+  },
+  "uint_narrow": {
+   "haskell": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   }
+  },
+  "unreachable_branch": {
+   "haskell": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   }
+  },
+  "wide_mul": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  }
+ },
+ "shapes": {
+  "felt252 -> Option<i128>": {
+   "haskell": {
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   },
+   "rust": {
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   }
+  },
+  "felt252 -> Option<i16>": {
+   "haskell": {
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   },
+   "rust": {
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   }
+  },
+  "felt252 -> Option<i32>": {
+   "haskell": {
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   },
+   "rust": {
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   }
+  },
+  "felt252 -> Option<i64>": {
+   "haskell": {
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   },
+   "rust": {
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   }
+  },
+  "felt252 -> Option<i8>": {
+   "haskell": {
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   },
+   "rust": {
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   }
+  },
+  "felt252 -> Option<u128>": {
+   "haskell": {
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   },
+   "rust": {
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   }
+  },
+  "felt252 -> Option<u16>": {
+   "haskell": {
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   },
+   "rust": {
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   }
+  },
+  "felt252 -> Option<u256>": {
+   "haskell": {
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   },
+   "rust": {
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   }
+  },
+  "felt252 -> Option<u32>": {
+   "haskell": {
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   },
+   "rust": {
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   }
+  },
+  "felt252 -> Option<u64>": {
+   "haskell": {
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   },
+   "rust": {
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   }
+  },
+  "felt252 -> Option<u8>": {
+   "haskell": {
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   },
+   "rust": {
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   }
+  },
+  "i128 * i128": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "i128 + 1": {
+   "haskell": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   }
+  },
+  "i128 + i128": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "i128 - i128": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "i128 < i128": {
+   "haskell": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   },
+   "rust": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   }
+  },
+  "i16 * i16": {
+   "haskell": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   }
+  },
+  "i16 + 1": {
+   "haskell": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   }
+  },
+  "i16 + i16": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "i16 - i16": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "i16 -> Option<i8>": {
+   "haskell": {
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   },
+   "rust": {
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   }
+  },
+  "i16 < i16": {
+   "haskell": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   },
+   "rust": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   }
+  },
+  "i32 * i32": {
+   "haskell": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   }
+  },
+  "i32 + 1": {
+   "haskell": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   }
+  },
+  "i32 + i32": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "i32 - i32": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "i32 < i32": {
+   "haskell": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   },
+   "rust": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   }
+  },
+  "i64 * i64": {
+   "haskell": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   }
+  },
+  "i64 + 1": {
+   "haskell": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   }
+  },
+  "i64 + i64": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "i64 - i64": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "i64 < i64": {
+   "haskell": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   },
+   "rust": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   }
+  },
+  "i8 * i8": {
+   "haskell": {
+    "class": "family",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   },
+   "rust": {
+    "class": "family",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   }
+  },
+  "i8 + 1": {
+   "haskell": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   }
+  },
+  "i8 + i8": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "i8 - i8": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "i8 < i8": {
+   "haskell": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   },
+   "rust": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   }
+  },
+  "u128 % u128": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "u128 * u128": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "u128 + 1": {
+   "haskell": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   }
+  },
+  "u128 + u128": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "u128 - u128": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "u128 / u128": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "u128 < u128": {
+   "haskell": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   },
+   "rust": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   }
+  },
+  "u16 % u16": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "u16 * u16": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "u16 + 1": {
+   "haskell": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   }
+  },
+  "u16 + u16": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "u16 - u16": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "u16 / u16": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "u16 < u16": {
+   "haskell": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   },
+   "rust": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   }
+  },
+  "u256 % u256": {
+   "haskell": {
+    "class": "family",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   },
+   "rust": {
+    "class": "family",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   }
+  },
+  "u256 * u256": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "u256 + 1": {
+   "haskell": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   }
+  },
+  "u256 + u256": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "u256 - u256": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "u256 / u256": {
+   "haskell": {
+    "class": "family",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   },
+   "rust": {
+    "class": "family",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
+   }
+  },
+  "u256 < u256": {
+   "haskell": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   },
+   "rust": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   }
+  },
+  "u32 % u32": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "u32 * u32": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "u32 + 1": {
+   "haskell": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   }
+  },
+  "u32 + u32": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "u32 + u32 -> ()": {
+   "haskell": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   }
+  },
+  "u32 + u32 -> (u32, u32)": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "u32 + u32 -> (u8, u64)": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "u32 + u32 -> Option<u32>": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "u32 + u32 -> bool": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "u32 + u32 -> felt252": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "u32 - u32": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "u32 -> Option<u8>": {
+   "haskell": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   },
+   "rust": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   }
+  },
+  "u32 / u32": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "u32 < u32": {
+   "haskell": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   },
+   "rust": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   }
+  },
+  "u64 % u64": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "u64 * u64": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "u64 + 1": {
+   "haskell": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   }
+  },
+  "u64 + u64": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "u64 - u64": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "u64 / u64": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "u64 < u64": {
+   "haskell": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   },
+   "rust": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   }
+  },
+  "u8 % u8": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "u8 * u8": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "u8 + 1": {
+   "haskell": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   },
+   "rust": {
+    "class": "refused",
+    "control": "contained",
+    "typed": false
+   }
+  },
+  "u8 + u8": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "u8 - u8": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "u8 / u8": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "up to panic data"
+   }
+  },
+  "u8 < u8": {
+   "haskell": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   },
+   "rust": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   }
+  }
+ }
+}

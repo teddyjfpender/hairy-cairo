@@ -1,4 +1,5 @@
 import HairyCairoChecker.Math.InspectDispatch
+import HairyCairoChecker.Math.ProducerSignature
 import HairyCairoChecker.Math.Cast
 import HairyCairoChecker.Math.BoundedArithmetic
 import HairyCairoChecker.Math.Downcast
@@ -110,11 +111,42 @@ private def numeric (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) : Option Role 
     | _ => none
   | _ => none
 
-/-- A closed producer inventory. Unknown operations and alternative generic
-arguments fail. The caller's receipt validates the selected actual branch. -/
-def role (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) : Option Role := do
+/-- Producers whose types come from the exact type tree or from a rule of
+their own, and every transport. -/
+private def resolved (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) : Option Role := do
   match ← key d with
   | ("function_call",[.fn fn]) => callee p d fn
+  | ("alloc_local",[.ty id]) | ("store_local",[.ty id]) =>
+    let value ← opaqueShape p id
+    let slot ← unique p.types "Uninitialized" [.ty id]
+    let local_ ← opaqueShape p slot
+    guard (local_.slot.2 == value.slot.2)
+    if d.generic == "store_local" then
+      guard (p.implFor d ctx == some .storeLocal)
+      return ⟨[slot,id],[[id]],false⟩
+    let some (.allocLocal _ n) := p.implFor d ctx | none
+    guard (n == value.slot.2)
+    return ⟨[],[[slot]],false⟩
+  | ("get_builtin_costs",[]) =>
+    let some (.getBuiltinCosts _) := p.implFor d ctx | none
+    return ⟨[],[[← NarrowSource.scalarId p "BuiltinCosts" true]],false⟩
+  | ("hades_permutation",[]) =>
+    guard (p.implFor d ctx == some (.builtin .poseidon))
+    let lane ← NarrowSource.scalarId p "felt252" true
+    let state ← NarrowSource.scalarId p "Poseidon" false
+    return ⟨[state,lane,lane,lane],[[state,lane,lane,lane]],false⟩
+  | ("felt252_dict_new",[.ty v]) | ("felt252_dict_entry_finalize",[.ty v]) =>
+    let dict ← unique p.types "Felt252Dict" [.ty v]
+    discard <| opaqueShape p dict
+    if d.generic == "felt252_dict_new" then
+      guard (p.implFor d ctx == some .dictNew)
+      let arena ← NarrowSource.scalarId p "SegmentArena" false
+      return ⟨[arena],[[arena,dict]],false⟩
+    guard (p.implFor d ctx == some .dictFinalize)
+    let entry ← unique p.types "Felt252DictEntry" [.ty v]
+    discard <| opaqueShape p entry
+    discard <| opaqueShape p v
+    return ⟨[entry,v],[[dict]],false⟩
   | ("enum_match",[.ty _]) | ("enum_snapshot_match",[.ty _]) | ("enum_match_v2",[.ty _]) =>
     let l ← Inspect.specialize p d
     guard (p.implFor d ctx == some (Inspect.impl ctx l))
@@ -160,5 +192,12 @@ def role (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) : Option Role := do
     guard (r.Fits && p.implFor d ctx == some (impl r))
     return transport r
   | _ => none
+
+/-- A closed producer inventory. Unknown operations and alternative generic
+arguments fail. The caller's receipt validates the selected actual branch.
+An operation without an entry above can only be a boundary: `transport` is
+never set from the table of declared types. -/
+def role (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) : Option Role :=
+  resolved p d ctx <|> (producerTypes p d ctx).map fun k => ⟨k.inputs,k.outputs,false⟩
 
 end HairyCairoChecker.Math.Composite

@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-INSTANCE",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "swap-operands",
+  "case": "amm_swap",
+  "claimed": true,
+  "description": "statement 259 (store_temp): destination and first operand of pc 399 (`[ap + -7] = [ap + 0] + 1, ap++`) swapped",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 399,
+      "from": "5198420613823234041",
+      "to": "5198420613822775296"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "adf7a01d47a53a85eb306229ce87a0e559a8a27a3a062bedcb306a0b2f2e75b0",
+    "casm": "dac5d1978c80b64c5ea32bf55793610adf311cf32e99967095c9346b3b78d040",
+    "cert": "30d08fefb8c37ab4ddac2f5bbe3e6683896c9e512fa508bd83754f15d53af877"
+  },
+  "forged_sha256": {
+    "sierra": "adf7a01d47a53a85eb306229ce87a0e559a8a27a3a062bedcb306a0b2f2e75b0",
+    "casm": "20e88c1ca2b4b4bcdb1ac5135315ded152c593428245cd99459cdce07ff5c37c",
+    "cert": "30d08fefb8c37ab4ddac2f5bbe3e6683896c9e512fa508bd83754f15d53af877"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-result"
+  }
+}

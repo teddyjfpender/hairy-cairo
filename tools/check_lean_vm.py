@@ -13,6 +13,24 @@ import check_control_flow  # noqa: E402
 import check_open_add  # noqa: E402
 from lean_execution import PRIME, RET, require, session  # noqa: E402
 
+LEGACY, CURRENT = check_closed.LEGACY, check_closed.CURRENT
+
+# External images, instructions including RET, and populated cells of each suite.
+# The control-flow fixture exists for 2.22.0 only.
+PLAIN = {
+    CURRENT: {"control-flow": (32, 656, 1504), "closed": (36, 1221, 3557),
+              "field": (10, 140, 423), "finite": (49, 289, 1002)},
+    LEGACY: {"closed": (48, 1369, 4025), "field": (10, 140, 423), "finite": (49, 289, 1002)},
+}
+
+
+def plain_coverage(vm, versions, *suites):
+    """The external VM ran exactly the pinned executions of `suites` on every profile."""
+    rows = [PLAIN[v][s] for v in versions for s in suites if s in PLAIN[v]]
+    expected = tuple(map(sum, zip(*rows)))
+    actual = vm.images, vm.steps, vm.cells
+    require(actual == expected, f"unexpected VM coverage after {suites[-1]}: {actual}, expected {expected}")
+
 
 def controls(vm):
     push = 5189976364521848832
@@ -67,16 +85,35 @@ def range_controls(vm, code):
     return len(cases)
 
 
+def addition_matrix(legacy):
+    """Every image and its legal and wrong runs, with the instructions including the caller.
+
+    The native compiler needs no oracle, so it always builds both profiles.
+    """
+    products = [("native", CURRENT), ("upstream", CURRENT), ("native", LEGACY)]
+    if legacy:
+        products.append(("upstream", LEGACY))
+    # Six caller instructions. The callee takes 8 on the ordinary arm and 9 on the carry arm.
+    ordinary, carry = 14, 15
+    runs = {"zero": ordinary, "last": ordinary, "carry": carry, "largest": carry,
+            "wrong-carry": carry, "wrong-ordinary": ordinary}
+    return {f"{producer}-{version}-u{bits}": runs
+            for producer, version in products for bits in check_open_add.WIDTHS}
+
+
 def check_range_add(vm, closed):
     """Give the external VM a single untrusted hint bit. It computes all other cells."""
     tools = check_closed.parse_tools(closed)
     args = argparse.Namespace(hs=tools.hs, checker=tools.checker, hc=tools.rust,
                               oracle=tools.current, legacy_oracle=tools.legacy)
     counts = {"ok": 0, "rejected-range-check": 0}
-    steps = invalid = 0
+    observed = {}
+    invalid = 0
 
     def compare(work, bits, tests, paths):
-        nonlocal steps, invalid
+        nonlocal invalid
+        require(work.name not in observed, f"duplicate image {work.name}")
+        observed[work.name] = {}
         code = list(map(int, json.loads((work / "program.casm.json").read_bytes())["bytecode"]))
         if work.name == "native-2.22.0-u8":
             invalid += range_controls(vm, code)
@@ -97,13 +134,20 @@ def check_range_add(vm, closed):
                     all(type(i) is int for i in result["pcs"]),
                     f"{work.name}/{name}: expected {expected}, got {result}")
             counts[status] += 1
-            steps += len(pcs) + 6
+            observed[work.name][name] = result["steps"]
 
     with tempfile.TemporaryDirectory(prefix="hc-vm-add-") as tmp:
         check_open_add.exercise(args, Path(tmp) / "cases", compare=compare)
-    require(counts == {"ok": 80, "rejected-range-check": 40} and steps == 1740 and invalid == 16,
-            f"unexpected external addition coverage {counts}, {steps} CPU steps, {invalid} errors")
-    print(f"cairo-vm-lean range checks passed {counts['ok']} runs and rejected "
+    expected = addition_matrix(tools.legacy)
+    require(observed == expected and invalid == 16,
+            f"unexpected external addition coverage {observed}, {invalid} errors")
+    # 2.22.0 has 10 images with 40 legal and 20 wrong runs. Native 2.19.6 adds half of that.
+    images = 20 if tools.legacy else 15
+    steps = sum(n for runs in observed.values() for n in runs.values())
+    require((len(observed), counts["ok"], counts["rejected-range-check"], steps) ==
+            (images, 4 * images, 2 * images, 87 * images),
+            f"unexpected external addition totals {counts}, {steps} CPU steps")
+    print(f"cairo-vm-lean range checks passed {counts['ok']} runs of {images} images and rejected "
           f"{counts['rejected-range-check']} wrong branches after {steps} total CPU steps. "
           f"Distinguished {invalid} malformed requests or VM errors.")
 
@@ -188,11 +232,18 @@ def finite_runs(vm, ocaml, base, work, case):
     return runs
 
 
+def profiles(tools):
+    """The 2.22.0 release profile, and legacy 2.19.6 only when its oracle is given."""
+    rows = [(CURRENT, coverage.CURRENT, tools.current)]
+    if tools.legacy:
+        rows.insert(0, (LEGACY, coverage.LEGACY, tools.legacy))
+    return rows
+
+
 def check_field(vm, shared, closed):
     tools = check_closed.parse_tools(closed)
     ocaml = Path(shared[1]) if shared else None
-    for version, base, oracle in (("2.19.6", coverage.LEGACY, tools.legacy),
-                                  ("2.22.0", coverage.CURRENT, tools.current)):
+    for version, base, oracle in profiles(tools):
         coverage.pinned(version, base)
         with tempfile.TemporaryDirectory(prefix="hc-field-vm-") as directory:
             runs = field_runs(vm, ocaml, base, Path(directory))
@@ -200,7 +251,7 @@ def check_field(vm, shared, closed):
                                       vm_runs=runs, native=(tools.hs, tools.rust))
             require(result["status"] == "typed" and result["source_proof"]["vm_refused"] == 873,
                     f"{version}: missing verified field runs")
-    print("Verified both field entries on 20 external runs and rejected 1,746 altered traces.")
+    print(f"Verified {len(profiles(tools))} field entries on 10 external runs each and rejected 873 altered traces each.")
 
 
 def check_finite(vm, shared, closed):
@@ -208,8 +259,7 @@ def check_finite(vm, shared, closed):
     tools = check_closed.parse_tools(closed)
     ocaml = Path(shared[1]) if shared else None
     expected = {"boolean_ops": (5, 474), "bounded_nonzero": (43, 1717), "legacy_constants": (1, 26)}
-    for version, base, oracle in (("2.19.6", coverage.LEGACY, tools.legacy),
-                                  ("2.22.0", coverage.CURRENT, tools.current)):
+    for version, base, oracle in profiles(tools):
         coverage.pinned(version, base)
         with tempfile.TemporaryDirectory(prefix="hc-finite-vm-") as directory:
             work = Path(directory)
@@ -222,7 +272,7 @@ def check_finite(vm, shared, closed):
                 require(result["status"] == "typed" and proof["vm_refused"] == rejected
                         and proof["native"]["vm_refused"] == rejected,
                         f"{version}/{case}: missing verified finite runs")
-    print("Verified all 98 finite executions across two releases and rejected 4,434 changes per producer.")
+    print(f"Verified 49 finite executions on each of {len(profiles(tools))} profiles and rejected 2,217 changes per producer each.")
 
 
 def main():
@@ -236,21 +286,21 @@ def main():
 
 
 def exercise(vm, shared, closed):
+    versions = [version for version, _, _ in profiles(check_closed.parse_tools(closed))]
     controls(vm)
     check_range_add(vm, closed)
     if shared:
         count = check_control_flow.main(compare=vm.compare, argv=shared)
     else:
         count = check_control_flow.main(argv=[], run_image=vm.run_image)
-    require(count == vm.images == 32 and vm.steps == 656 and vm.cells == 1504,
-            "missing cross-checked control-flow observations")
+    require(count == vm.images, "missing cross-checked control-flow observations")
+    plain_coverage(vm, versions, "control-flow")
     check_closed.main([*closed, *shared], lean_vm=vm)
-    require((vm.images, vm.steps, vm.cells) == (116, 3246, 9086),
-            f"review changed VM coverage: {vm.images} images, {vm.steps} steps, {vm.cells} cells")
+    plain_coverage(vm, versions, "control-flow", "closed")
     check_field(vm, shared, closed)
-    require((vm.images, vm.steps, vm.cells) == (136, 3526, 9932), "unexpected field VM coverage")
+    plain_coverage(vm, versions, "control-flow", "closed", "field")
     check_finite(vm, shared, closed)
-    require((vm.images, vm.steps, vm.cells) == (234, 4104, 11936), "unexpected finite VM coverage")
+    plain_coverage(vm, versions, "control-flow", "closed", "field", "finite")
     print(f"cairo-vm-lean passed {vm.images} runs, {vm.steps} instructions including RET, "
           f"{vm.cells} relocated cells, 7 VM refusals.")
 

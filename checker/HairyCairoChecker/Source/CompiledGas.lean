@@ -1,4 +1,4 @@
-import HairyCairoChecker.SierraCasm.AutomaticRun
+import HairyCairoChecker.Source.Construct
 import HairyCairoSpec.Source.GasBalance
 import HairyCairoSpec.Source.Contract
 
@@ -94,27 +94,11 @@ private def mem (g : Input) : Memory := fun i => some (if i < final.ap then cell
 
 private abbrev live (s : Registers) : Prop := 1 ≤ s.pc ∧ s.pc < 5 ∧ s.ap ≤ final.ap
 
--- Full machine witnesses with fetch, decoding, addressing, operands,
--- the assertion and all three register updates.
-local macro "vmStep " ins:term " at " dst:term ", " op0:term ", " op1:term
-    " with " values:term " proving " assertion:term : term =>
-  `(Step.mk (w := Felt.ofInt (encode (Instr.repr $ins).1)) (i := (Instr.repr $ins).1)
-      (o := $values) (dstA := $dst) (op0A := $op0) (op1A := $op1)
-      rfl rfl trivial (by rfl) (by rfl) rfl rfl (by rfl) rfl rfl $assertion rfl rfl rfl)
-
 private theorem trace (g : Input) : RunS (mem g) live 3 first final := by
-  let x := gas g
-  let z := Felt.ofNat' (g.val + reserve)
-  refine .step (t := ⟨2,10,9⟩) (by decide) ?_ ?_
-  · exact vmStep push at 9, 8, 6 with ⟨x,12,x,some x⟩ proving rfl
-  refine .step (t := ⟨3,11,9⟩) (by decide) ?_ ?_
-  · exact vmStep push at 10, 8, 6 with ⟨x,12,x,some x⟩ proving rfl
-  refine .step (by decide) ?_ (.done _)
-  exact vmStep add at 11, 6, 4 with ⟨z,x,300,some (x + Felt.ofNat' reserve)⟩
-    proving (congrArg some (unspent g).1)
+  derive_casm [push,push,add,retInstr] using exact congrArg some (unspent g).1
 
 private theorem ret (g : Input) : Step (mem g) final (V1.Automatic.exit final) := by
-  exact vmStep retInstr at 7, 8, 8 with ⟨12,12,12,some 12⟩ proving trivial
+  derive_ret [push,push,add,retInstr]
 
 /-- Only the fifth word is a return at program base one. No range
 check assumptions are available to the three storage instructions. -/

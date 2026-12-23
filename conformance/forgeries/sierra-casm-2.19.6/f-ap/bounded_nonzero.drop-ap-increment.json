@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-AP",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "drop-ap-increment",
+  "case": "bounded_nonzero",
+  "claimed": true,
+  "description": "statement 6 (store_temp): `ap++` removed from pc 2 (`[ap + 0] = 17, ap++`)",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 2,
+      "from": "5189976364521848832",
+      "to": "4613515612218425344"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "76dae09a95c565d25dea561692768721a10def8caef192e66f99ba5cf235e843",
+    "casm": "94deb28587b649c83abd6ae94b1e48ce6ec1621edc5251eee51d6638563d975a",
+    "cert": "933435fe3870876e68f5ffc90eae5ffbc6d3d6733544d45a6c180fea34a42f9c"
+  },
+  "forged_sha256": {
+    "sierra": "76dae09a95c565d25dea561692768721a10def8caef192e66f99ba5cf235e843",
+    "casm": "916eb6c6dd80525532b13d1f07bb30a1ff5f684a28c880d2d08f8af275c08450",
+    "cert": "933435fe3870876e68f5ffc90eae5ffbc6d3d6733544d45a6c180fea34a42f9c"
+  },
+  "execution": {
+    "verdict": "changed",
+    "how": "vm-error"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-HINT",
+  "reject": "OBL-GLUE-HINT",
+  "operator": "cite-wrong-lemma",
+  "case": "uint_narrow",
+  "claimed": true,
+  "description": "statement 31 (u16_try_from_felt252): the hint at pc 76 cites `HairyCairoSpec.Refine.uintSqrtImpl_sound` instead of `HairyCairoSpec.Refine.narrowIntervalImpl_sound`",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/31/hints/0/constrained_by/lemma",
+      "from": "HairyCairoSpec.Refine.narrowIntervalImpl_sound",
+      "to": "HairyCairoSpec.Refine.uintSqrtImpl_sound"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "f9fa3704e57f648ee7ab9c9e8e2729628da04f92d6b40d4929b3983d9ea9c095",
+    "casm": "b99674b5fce17ca2781146ab860bfd97bb778d2d24b59fb75746eabc12b49a2f",
+    "cert": "d0d24f113da93e79ee2e232326f4f3ee9c1b92b6a022e58446cdba823a36e53f"
+  },
+  "forged_sha256": {
+    "sierra": "f9fa3704e57f648ee7ab9c9e8e2729628da04f92d6b40d4929b3983d9ea9c095",
+    "casm": "b99674b5fce17ca2781146ab860bfd97bb778d2d24b59fb75746eabc12b49a2f",
+    "cert": "51f511849c7d9d6626fa8c81c95296b9535604e222d369864b0d1822451ea777"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-casm"
+  }
+}

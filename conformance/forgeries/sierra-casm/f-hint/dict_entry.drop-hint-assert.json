@@ -5,27 +5,27 @@
   "operator": "drop-hint-assert",
   "case": "dict_entry",
   "claimed": true,
-  "description": "statement 59 (u64_overflowing_add): the assertion at pc 88 (`[ap + -1] = [[ap + -11] + 1]`) is made a no-op; it is the range check that justifies the branch at pc 83 on output [ap+0] of the TestLessThan hint at pc 83",
+  "description": "statement 194 (felt252_dict_squash): the assertion at pc 300 (`[fp + 1] = [[fp + -5] + 0]`) is made a no-op; it pinned output [fp+1] of the InitSquashData hint at pc 298",
   "edits": [
     {
       "op": "set-word",
-      "pc": 88,
-      "from": "4611826762357506047",
-      "to": "140743930118143"
+      "pc": 300,
+      "from": "4612671182993063937",
+      "to": "985164565676033"
     }
   ],
   "base_sha256": {
-    "sierra": "bf911e679666b5f93684a5bf106eca3f037e98d70e9a600ec681b078f49d9c62",
-    "casm": "8f3f240172d8ff53d6605c3ea14f4869b256537988ec2ba09b8e101f1f8f7322",
-    "cert": "86a852c4c618984fe430fa4ae78afd9fcb53bfbddcb205a61ca8108175cdeefb"
+    "sierra": "bcb5cc6f63556e639175e66a451e85babf37edef655c445177b31ed63dbc239f",
+    "casm": "a3595ff6b1ce653bc64dffffff343e9c2b5f8812e53e83d2500af7710f4bfa90",
+    "cert": "d67e6f6cc3af975771e46292e60da4e1cb19fd43d6429b57c81fb9f42aefd4b4"
   },
   "forged_sha256": {
-    "sierra": "bf911e679666b5f93684a5bf106eca3f037e98d70e9a600ec681b078f49d9c62",
-    "casm": "101d70dc56211362877644d9bc05d193ef80cc3079a7ba79a6f9a00bb3558423",
-    "cert": "86a852c4c618984fe430fa4ae78afd9fcb53bfbddcb205a61ca8108175cdeefb"
+    "sierra": "bcb5cc6f63556e639175e66a451e85babf37edef655c445177b31ed63dbc239f",
+    "casm": "607d09787c87f66c0c99dffb622e0703e6f2482ac44119120bb1287171ce5aad",
+    "cert": "d67e6f6cc3af975771e46292e60da4e1cb19fd43d6429b57c81fb9f42aefd4b4"
   },
   "execution": {
-    "verdict": "same",
-    "how": "identical-result"
+    "verdict": "changed",
+    "how": "vm-error"
   }
 }

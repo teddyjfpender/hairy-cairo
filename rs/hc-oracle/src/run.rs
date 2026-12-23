@@ -1,14 +1,19 @@
 //! Running a Sierra entry point on the upstream VM and reporting resources.
 
 use anyhow::{Context, Result, anyhow, ensure};
+use cairo_lang_casm::instructions::Instruction;
+use cairo_lang_runnable_utils::builder::{EntryCodeConfig, RunnableBuilder, create_code_footer};
 use cairo_lang_runner::casm_run::run_function;
 use cairo_lang_runner::{
-    Arg, RunResultStarknet, RunResultValue, SierraCasmRunner, StarknetState, initialize_vm,
+    Arg, CairoHintProcessor, PreparedStarknetContext, RunResultStarknet, RunResultValue,
+    SierraCasmRunner, StarknetExecutionResources, StarknetState, build_hints_dict, initialize_vm,
 };
 use cairo_lang_sierra::program::{Function, Program};
 use cairo_lang_sierra_to_casm::metadata::MetadataComputationConfig;
 use cairo_lang_utils::ordered_hash_map::OrderedHashMap;
+use cairo_vm::vm::runners::cairo_runner::RunResources;
 use hc_core::ResourceReport;
+use num_bigint::BigInt;
 use serde::Serialize;
 
 /// Gas made available to the entry point. Large enough never to bind for corpus programs.
@@ -190,37 +195,74 @@ pub enum CasmRun {
     RunnerPanic,
 }
 
-/// Runs `casm` in place of the program upstream compiles from `program`, behind the same entry
-/// header and footer, with at most `max_steps` VM steps. The entry header calls the function at
-/// the pc upstream placed it, so code inserted before an entry is executed.
-pub fn run_casm(
+/// The runner's inputs for `casm` in place of the program upstream compiles from `program`: the
+/// hint processor, the prepared program behind the same entry header and footer, and the length
+/// of that header. The entry header calls the function at the pc upstream placed it, so code
+/// inserted before an entry is executed.
+pub(crate) fn prepare_casm<'a>(
+    runner: &'a SierraCasmRunner,
+    function: &Function,
     program: &Program,
-    entry_suffix: &str,
     casm: &CasmProgram,
     max_steps: usize,
-) -> Result<CasmRun> {
-    use cairo_lang_runnable_utils::builder::{RunnableBuilder, create_code_footer};
-    use cairo_lang_runner::build_hints_dict;
-    use num_bigint::BigInt;
-
-    let runner = SierraCasmRunner::new(
-        program.clone(),
-        Some(MetadataComputationConfig::default()),
-        OrderedHashMap::default(),
-        None,
-    )?;
+) -> Result<(CairoHintProcessor<'a>, PreparedStarknetContext, usize)> {
     let builder =
         RunnableBuilder::new(program.clone(), Some(MetadataComputationConfig::default()))?;
-    let genuine_len = builder.casm_program().assemble().bytecode.len();
-    let footer: Vec<BigInt> =
-        create_code_footer().iter().flat_map(|i| i.assemble().encode()).collect();
-    let function = runner.find_function(entry_suffix)?;
-    let (mut processor, prepared) = runner.prepare_starknet_context(
+    let (processor, prepared) = runner.prepare_starknet_context(
         function,
         vec![],
         Some(AVAILABLE_GAS),
         StarknetState::default(),
     )?;
+    let header = builder.create_wrapper_info(function, EntryCodeConfig::testing())?.header;
+    splice(&builder, &header, processor, prepared, casm, max_steps)
+}
+
+/// As [`prepare_casm`], behind upstream's executable wrapper and with an empty input. The wrapper
+/// passes its own gas counter. It is configured to emulate the system builtin, which some corpus
+/// programs need.
+pub(crate) fn prepare_executable<'a>(
+    runner: &'a SierraCasmRunner,
+    program: &Program,
+    entry_suffix: &str,
+    casm: &CasmProgram,
+    max_steps: usize,
+) -> Result<(CairoHintProcessor<'a>, PreparedStarknetContext, usize)> {
+    let builder =
+        RunnableBuilder::new(program.clone(), Some(MetadataComputationConfig::default()))?;
+    let function = builder.find_function(entry_suffix)?;
+    crate::wrapper::executable_signature(&builder, function)?;
+    let config = EntryCodeConfig::executable(true, None);
+    let header = builder.create_wrapper_info(function, config.clone())?.header;
+    let (assembled, builtins) = builder.assemble_function_program(function, config)?;
+    let (hints_dict, string_to_hint) = build_hints_dict(&assembled.hints);
+    let processor = CairoHintProcessor {
+        runner: Some(runner),
+        user_args: vec![vec![Arg::Array(vec![])]],
+        starknet_state: StarknetState::default(),
+        string_to_hint,
+        run_resources: RunResources::default(),
+        syscalls_used_resources: StarknetExecutionResources::default(),
+        no_temporary_segments: false,
+        markers: vec![],
+        panic_traceback: vec![],
+    };
+    let prepared = PreparedStarknetContext { hints_dict, bytecode: assembled.bytecode, builtins };
+    splice(&builder, &header, processor, prepared, casm, max_steps)
+}
+
+/// Puts `casm` where `prepared` has the program upstream compiled, between `header` and the footer.
+fn splice<'a>(
+    builder: &RunnableBuilder,
+    header: &[Instruction],
+    mut processor: CairoHintProcessor<'a>,
+    prepared: PreparedStarknetContext,
+    casm: &CasmProgram,
+    max_steps: usize,
+) -> Result<(CairoHintProcessor<'a>, PreparedStarknetContext, usize)> {
+    let genuine_len = builder.casm_program().assemble().bytecode.len();
+    let footer: Vec<BigInt> =
+        create_code_footer().iter().flat_map(|i| i.assemble().encode()).collect();
     let header_len = prepared
         .bytecode
         .len()
@@ -246,13 +288,8 @@ pub fn run_casm(
             .collect::<Result<Vec<_>>>()?;
         hints.push((header_len + pc, list));
     }
-    // The header's own hints (none in the testing entry code today) are kept.
-    let header_hints: Vec<_> = builder
-        .create_wrapper_info(
-            function,
-            cairo_lang_runnable_utils::builder::EntryCodeConfig::testing(),
-        )?
-        .header
+    // The header's own hints are kept.
+    let header_hints: Vec<_> = header
         .iter()
         .scan(0, |pc, i| {
             let at = *pc;
@@ -264,18 +301,33 @@ pub fn run_casm(
     hints.extend(header_hints);
     let (hints_dict, string_to_hint) = build_hints_dict(&hints);
     processor.string_to_hint = string_to_hint;
-    processor.run_resources = cairo_vm::vm::runners::cairo_runner::RunResources::new(max_steps);
+    processor.run_resources = RunResources::new(max_steps);
 
     let mut bytecode: Vec<BigInt> = prepared.bytecode[..header_len].to_vec();
     for word in &casm.bytecode {
         bytecode.push(word.parse().map_err(|_| anyhow!("bad word {word}"))?);
     }
     bytecode.extend(footer);
-    let prepared = cairo_lang_runner::PreparedStarknetContext {
-        hints_dict,
-        bytecode,
-        builtins: prepared.builtins,
-    };
+    let prepared = PreparedStarknetContext { hints_dict, bytecode, builtins: prepared.builtins };
+    Ok((processor, prepared, header_len))
+}
+
+/// Runs `casm` in place of the program upstream compiles from `program`, behind the same entry
+/// header and footer, with at most `max_steps` VM steps.
+pub fn run_casm(
+    program: &Program,
+    entry_suffix: &str,
+    casm: &CasmProgram,
+    max_steps: usize,
+) -> Result<CasmRun> {
+    let runner = SierraCasmRunner::new(
+        program.clone(),
+        Some(MetadataComputationConfig::default()),
+        OrderedHashMap::default(),
+        None,
+    )?;
+    let function = runner.find_function(entry_suffix)?;
+    let (mut processor, prepared, _) = prepare_casm(&runner, function, program, casm, max_steps)?;
     // A forged frame can make the runner's result reader panic; that is an outcome, not a crash,
     // so the panic message is silenced for the duration of the run.
     let hook = std::panic::take_hook();
@@ -437,7 +489,7 @@ impl DebugParser<'_> {
                             Ok(())
                         })?;
                         if name == "BigIntAsHex" {
-                            let n: num_bigint::BigInt = match fields.get("value") {
+                            let n: BigInt = match fields.get("value") {
                                 Some(Value::Number(n)) => n.to_string().parse()?,
                                 Some(Value::String(s)) => s.parse()?,
                                 _ => anyhow::bail!("BigIntAsHex without value"),

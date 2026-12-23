@@ -1,0 +1,2585 @@
+{
+  "version": 1,
+  "type_declarations": [
+    {
+      "id": {
+        "id": 733188,
+        "debug_name": "felt252"
+      },
+      "long_id": {
+        "generic_id": "felt252",
+        "generic_args": []
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": true,
+        "duplicatable": true,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 733195,
+        "debug_name": "Uninitialized<felt252>"
+      },
+      "long_id": {
+        "generic_id": "Uninitialized",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 733188,
+              "debug_name": "felt252"
+            }
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": false,
+        "droppable": true,
+        "duplicatable": false,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 733194,
+        "debug_name": "Const<felt252, 8>"
+      },
+      "long_id": {
+        "generic_id": "Const",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 733188,
+              "debug_name": "felt252"
+            }
+          },
+          {
+            "Value": [
+              1,
+              [
+                8
+              ]
+            ]
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": false,
+        "droppable": false,
+        "duplicatable": false,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 733193,
+        "debug_name": "Const<felt252, 5>"
+      },
+      "long_id": {
+        "generic_id": "Const",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 733188,
+              "debug_name": "felt252"
+            }
+          },
+          {
+            "Value": [
+              1,
+              [
+                5
+              ]
+            ]
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": false,
+        "droppable": false,
+        "duplicatable": false,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 733191,
+        "debug_name": "Felt252DictEntry<felt252>"
+      },
+      "long_id": {
+        "generic_id": "Felt252DictEntry",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 733188,
+              "debug_name": "felt252"
+            }
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": false,
+        "duplicatable": false,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 733192,
+        "debug_name": "Const<felt252, 7>"
+      },
+      "long_id": {
+        "generic_id": "Const",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 733188,
+              "debug_name": "felt252"
+            }
+          },
+          {
+            "Value": [
+              1,
+              [
+                7
+              ]
+            ]
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": false,
+        "droppable": false,
+        "duplicatable": false,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 733190,
+        "debug_name": "SquashedFelt252Dict<felt252>"
+      },
+      "long_id": {
+        "generic_id": "SquashedFelt252Dict",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 733188,
+              "debug_name": "felt252"
+            }
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": true,
+        "duplicatable": false,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 733187,
+        "debug_name": "GasBuiltin"
+      },
+      "long_id": {
+        "generic_id": "GasBuiltin",
+        "generic_args": []
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": false,
+        "duplicatable": false,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 733185,
+        "debug_name": "RangeCheck"
+      },
+      "long_id": {
+        "generic_id": "RangeCheck",
+        "generic_args": []
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": false,
+        "duplicatable": false,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 733186,
+        "debug_name": "SegmentArena"
+      },
+      "long_id": {
+        "generic_id": "SegmentArena",
+        "generic_args": []
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": false,
+        "duplicatable": false,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 733189,
+        "debug_name": "Felt252Dict<felt252>"
+      },
+      "long_id": {
+        "generic_id": "Felt252Dict",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 733188,
+              "debug_name": "felt252"
+            }
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": true,
+        "droppable": false,
+        "duplicatable": false,
+        "zero_sized": false
+      }
+    },
+    {
+      "id": {
+        "id": 733196,
+        "debug_name": "Uninitialized<Felt252Dict<felt252>>"
+      },
+      "long_id": {
+        "generic_id": "Uninitialized",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 733189,
+              "debug_name": "Felt252Dict<felt252>"
+            }
+          }
+        ]
+      },
+      "declared_type_info": {
+        "storable": false,
+        "droppable": true,
+        "duplicatable": false,
+        "zero_sized": false
+      }
+    }
+  ],
+  "libfunc_declarations": [
+    {
+      "id": {
+        "id": 733453,
+        "debug_name": "alloc_local<felt252>"
+      },
+      "long_id": {
+        "generic_id": "alloc_local",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 733188,
+              "debug_name": "felt252"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 733454,
+        "debug_name": "alloc_local<Felt252Dict<felt252>>"
+      },
+      "long_id": {
+        "generic_id": "alloc_local",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 733189,
+              "debug_name": "Felt252Dict<felt252>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 733455,
+        "debug_name": "finalize_locals"
+      },
+      "long_id": {
+        "generic_id": "finalize_locals",
+        "generic_args": []
+      }
+    },
+    {
+      "id": {
+        "id": 733445,
+        "debug_name": "disable_ap_tracking"
+      },
+      "long_id": {
+        "generic_id": "disable_ap_tracking",
+        "generic_args": []
+      }
+    },
+    {
+      "id": {
+        "id": 733452,
+        "debug_name": "felt252_dict_new<felt252>"
+      },
+      "long_id": {
+        "generic_id": "felt252_dict_new",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 733188,
+              "debug_name": "felt252"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 733446,
+        "debug_name": "store_temp<RangeCheck>"
+      },
+      "long_id": {
+        "generic_id": "store_temp",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 733185,
+              "debug_name": "RangeCheck"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 733447,
+        "debug_name": "store_temp<SegmentArena>"
+      },
+      "long_id": {
+        "generic_id": "store_temp",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 733186,
+              "debug_name": "SegmentArena"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 733448,
+        "debug_name": "store_temp<GasBuiltin>"
+      },
+      "long_id": {
+        "generic_id": "store_temp",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 733187,
+              "debug_name": "GasBuiltin"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 733462,
+        "debug_name": "store_temp<Felt252Dict<felt252>>"
+      },
+      "long_id": {
+        "generic_id": "store_temp",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 733189,
+              "debug_name": "Felt252Dict<felt252>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 733442,
+        "debug_name": "function_call<user@core::dict::Felt252DictImpl::<core::felt252, core::Felt252Felt252DictValue>::squash>"
+      },
+      "long_id": {
+        "generic_id": "function_call",
+        "generic_args": [
+          {
+            "UserFunc": {
+              "id": 708290,
+              "debug_name": "core::dict::Felt252DictImpl::<core::felt252, core::Felt252Felt252DictValue>::squash"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 733456,
+        "debug_name": "drop<SquashedFelt252Dict<felt252>>"
+      },
+      "long_id": {
+        "generic_id": "drop",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 733190,
+              "debug_name": "SquashedFelt252Dict<felt252>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 733463,
+        "debug_name": "store_local<Felt252Dict<felt252>>"
+      },
+      "long_id": {
+        "generic_id": "store_local",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 733189,
+              "debug_name": "Felt252Dict<felt252>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 733457,
+        "debug_name": "const_as_immediate<Const<felt252, 7>>"
+      },
+      "long_id": {
+        "generic_id": "const_as_immediate",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 733192,
+              "debug_name": "Const<felt252, 7>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 733458,
+        "debug_name": "dup<felt252>"
+      },
+      "long_id": {
+        "generic_id": "dup",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 733188,
+              "debug_name": "felt252"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 733464,
+        "debug_name": "store_temp<felt252>"
+      },
+      "long_id": {
+        "generic_id": "store_temp",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 733188,
+              "debug_name": "felt252"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 733451,
+        "debug_name": "felt252_dict_entry_get<felt252>"
+      },
+      "long_id": {
+        "generic_id": "felt252_dict_entry_get",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 733188,
+              "debug_name": "felt252"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 733459,
+        "debug_name": "drop<felt252>"
+      },
+      "long_id": {
+        "generic_id": "drop",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 733188,
+              "debug_name": "felt252"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 733460,
+        "debug_name": "const_as_immediate<Const<felt252, 5>>"
+      },
+      "long_id": {
+        "generic_id": "const_as_immediate",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 733193,
+              "debug_name": "Const<felt252, 5>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 733450,
+        "debug_name": "felt252_dict_entry_finalize<felt252>"
+      },
+      "long_id": {
+        "generic_id": "felt252_dict_entry_finalize",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 733188,
+              "debug_name": "felt252"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 733465,
+        "debug_name": "store_local<felt252>"
+      },
+      "long_id": {
+        "generic_id": "store_local",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 733188,
+              "debug_name": "felt252"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 733461,
+        "debug_name": "const_as_immediate<Const<felt252, 8>>"
+      },
+      "long_id": {
+        "generic_id": "const_as_immediate",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 733194,
+              "debug_name": "Const<felt252, 8>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 733441,
+        "debug_name": "felt252_add"
+      },
+      "long_id": {
+        "generic_id": "felt252_add",
+        "generic_args": []
+      }
+    },
+    {
+      "id": {
+        "id": 733443,
+        "debug_name": "felt252_dict_squash<felt252>"
+      },
+      "long_id": {
+        "generic_id": "felt252_dict_squash",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 733188,
+              "debug_name": "felt252"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 733449,
+        "debug_name": "store_temp<SquashedFelt252Dict<felt252>>"
+      },
+      "long_id": {
+        "generic_id": "store_temp",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 733190,
+              "debug_name": "SquashedFelt252Dict<felt252>"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "statements": [
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733453,
+          "debug_name": "alloc_local<felt252>"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 4,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733453,
+          "debug_name": "alloc_local<felt252>"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 6,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733454,
+          "debug_name": "alloc_local<Felt252Dict<felt252>>"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 8,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733455,
+          "debug_name": "finalize_locals"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733445,
+          "debug_name": "disable_ap_tracking"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733452,
+          "debug_name": "felt252_dict_new<felt252>"
+        },
+        "args": [
+          {
+            "id": 1,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 9,
+                "debug_name": null
+              },
+              {
+                "id": 10,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733446,
+          "debug_name": "store_temp<RangeCheck>"
+        },
+        "args": [
+          {
+            "id": 0,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 0,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733447,
+          "debug_name": "store_temp<SegmentArena>"
+        },
+        "args": [
+          {
+            "id": 9,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 9,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733448,
+          "debug_name": "store_temp<GasBuiltin>"
+        },
+        "args": [
+          {
+            "id": 2,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 2,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733462,
+          "debug_name": "store_temp<Felt252Dict<felt252>>"
+        },
+        "args": [
+          {
+            "id": 10,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 10,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733442,
+          "debug_name": "function_call<user@core::dict::Felt252DictImpl::<core::felt252, core::Felt252Felt252DictValue>::squash>"
+        },
+        "args": [
+          {
+            "id": 0,
+            "debug_name": null
+          },
+          {
+            "id": 9,
+            "debug_name": null
+          },
+          {
+            "id": 2,
+            "debug_name": null
+          },
+          {
+            "id": 10,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 11,
+                "debug_name": null
+              },
+              {
+                "id": 12,
+                "debug_name": null
+              },
+              {
+                "id": 13,
+                "debug_name": null
+              },
+              {
+                "id": 14,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733456,
+          "debug_name": "drop<SquashedFelt252Dict<felt252>>"
+        },
+        "args": [
+          {
+            "id": 14,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733452,
+          "debug_name": "felt252_dict_new<felt252>"
+        },
+        "args": [
+          {
+            "id": 12,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 15,
+                "debug_name": null
+              },
+              {
+                "id": 16,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733446,
+          "debug_name": "store_temp<RangeCheck>"
+        },
+        "args": [
+          {
+            "id": 11,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 11,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733447,
+          "debug_name": "store_temp<SegmentArena>"
+        },
+        "args": [
+          {
+            "id": 15,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 15,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733448,
+          "debug_name": "store_temp<GasBuiltin>"
+        },
+        "args": [
+          {
+            "id": 13,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 13,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733462,
+          "debug_name": "store_temp<Felt252Dict<felt252>>"
+        },
+        "args": [
+          {
+            "id": 16,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 16,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733442,
+          "debug_name": "function_call<user@core::dict::Felt252DictImpl::<core::felt252, core::Felt252Felt252DictValue>::squash>"
+        },
+        "args": [
+          {
+            "id": 11,
+            "debug_name": null
+          },
+          {
+            "id": 15,
+            "debug_name": null
+          },
+          {
+            "id": 13,
+            "debug_name": null
+          },
+          {
+            "id": 16,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 17,
+                "debug_name": null
+              },
+              {
+                "id": 18,
+                "debug_name": null
+              },
+              {
+                "id": 19,
+                "debug_name": null
+              },
+              {
+                "id": 20,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733456,
+          "debug_name": "drop<SquashedFelt252Dict<felt252>>"
+        },
+        "args": [
+          {
+            "id": 20,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733452,
+          "debug_name": "felt252_dict_new<felt252>"
+        },
+        "args": [
+          {
+            "id": 18,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 21,
+                "debug_name": null
+              },
+              {
+                "id": 7,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733452,
+          "debug_name": "felt252_dict_new<felt252>"
+        },
+        "args": [
+          {
+            "id": 21,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 22,
+                "debug_name": null
+              },
+              {
+                "id": 23,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733446,
+          "debug_name": "store_temp<RangeCheck>"
+        },
+        "args": [
+          {
+            "id": 17,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 17,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733447,
+          "debug_name": "store_temp<SegmentArena>"
+        },
+        "args": [
+          {
+            "id": 22,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 22,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733448,
+          "debug_name": "store_temp<GasBuiltin>"
+        },
+        "args": [
+          {
+            "id": 19,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 19,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733462,
+          "debug_name": "store_temp<Felt252Dict<felt252>>"
+        },
+        "args": [
+          {
+            "id": 23,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 23,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733463,
+          "debug_name": "store_local<Felt252Dict<felt252>>"
+        },
+        "args": [
+          {
+            "id": 8,
+            "debug_name": null
+          },
+          {
+            "id": 7,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 7,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733442,
+          "debug_name": "function_call<user@core::dict::Felt252DictImpl::<core::felt252, core::Felt252Felt252DictValue>::squash>"
+        },
+        "args": [
+          {
+            "id": 17,
+            "debug_name": null
+          },
+          {
+            "id": 22,
+            "debug_name": null
+          },
+          {
+            "id": 19,
+            "debug_name": null
+          },
+          {
+            "id": 23,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 24,
+                "debug_name": null
+              },
+              {
+                "id": 25,
+                "debug_name": null
+              },
+              {
+                "id": 26,
+                "debug_name": null
+              },
+              {
+                "id": 27,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733456,
+          "debug_name": "drop<SquashedFelt252Dict<felt252>>"
+        },
+        "args": [
+          {
+            "id": 27,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733457,
+          "debug_name": "const_as_immediate<Const<felt252, 7>>"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 28,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733458,
+          "debug_name": "dup<felt252>"
+        },
+        "args": [
+          {
+            "id": 28,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 28,
+                "debug_name": null
+              },
+              {
+                "id": 29,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733464,
+          "debug_name": "store_temp<felt252>"
+        },
+        "args": [
+          {
+            "id": 29,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 29,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733451,
+          "debug_name": "felt252_dict_entry_get<felt252>"
+        },
+        "args": [
+          {
+            "id": 7,
+            "debug_name": null
+          },
+          {
+            "id": 29,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 30,
+                "debug_name": null
+              },
+              {
+                "id": 31,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733459,
+          "debug_name": "drop<felt252>"
+        },
+        "args": [
+          {
+            "id": 31,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733460,
+          "debug_name": "const_as_immediate<Const<felt252, 5>>"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 32,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733464,
+          "debug_name": "store_temp<felt252>"
+        },
+        "args": [
+          {
+            "id": 32,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 32,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733450,
+          "debug_name": "felt252_dict_entry_finalize<felt252>"
+        },
+        "args": [
+          {
+            "id": 30,
+            "debug_name": null
+          },
+          {
+            "id": 32,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 33,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733464,
+          "debug_name": "store_temp<felt252>"
+        },
+        "args": [
+          {
+            "id": 28,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 28,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733451,
+          "debug_name": "felt252_dict_entry_get<felt252>"
+        },
+        "args": [
+          {
+            "id": 33,
+            "debug_name": null
+          },
+          {
+            "id": 28,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 34,
+                "debug_name": null
+              },
+              {
+                "id": 3,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733465,
+          "debug_name": "store_local<felt252>"
+        },
+        "args": [
+          {
+            "id": 4,
+            "debug_name": null
+          },
+          {
+            "id": 3,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 3,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733458,
+          "debug_name": "dup<felt252>"
+        },
+        "args": [
+          {
+            "id": 3,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 3,
+                "debug_name": null
+              },
+              {
+                "id": 35,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733450,
+          "debug_name": "felt252_dict_entry_finalize<felt252>"
+        },
+        "args": [
+          {
+            "id": 34,
+            "debug_name": null
+          },
+          {
+            "id": 35,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 36,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733461,
+          "debug_name": "const_as_immediate<Const<felt252, 8>>"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 37,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733464,
+          "debug_name": "store_temp<felt252>"
+        },
+        "args": [
+          {
+            "id": 37,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 37,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733451,
+          "debug_name": "felt252_dict_entry_get<felt252>"
+        },
+        "args": [
+          {
+            "id": 36,
+            "debug_name": null
+          },
+          {
+            "id": 37,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 38,
+                "debug_name": null
+              },
+              {
+                "id": 5,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733465,
+          "debug_name": "store_local<felt252>"
+        },
+        "args": [
+          {
+            "id": 6,
+            "debug_name": null
+          },
+          {
+            "id": 5,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 5,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733458,
+          "debug_name": "dup<felt252>"
+        },
+        "args": [
+          {
+            "id": 5,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 5,
+                "debug_name": null
+              },
+              {
+                "id": 39,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733450,
+          "debug_name": "felt252_dict_entry_finalize<felt252>"
+        },
+        "args": [
+          {
+            "id": 38,
+            "debug_name": null
+          },
+          {
+            "id": 39,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 40,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733446,
+          "debug_name": "store_temp<RangeCheck>"
+        },
+        "args": [
+          {
+            "id": 24,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 24,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733447,
+          "debug_name": "store_temp<SegmentArena>"
+        },
+        "args": [
+          {
+            "id": 25,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 25,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733448,
+          "debug_name": "store_temp<GasBuiltin>"
+        },
+        "args": [
+          {
+            "id": 26,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 26,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733462,
+          "debug_name": "store_temp<Felt252Dict<felt252>>"
+        },
+        "args": [
+          {
+            "id": 40,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 40,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733442,
+          "debug_name": "function_call<user@core::dict::Felt252DictImpl::<core::felt252, core::Felt252Felt252DictValue>::squash>"
+        },
+        "args": [
+          {
+            "id": 24,
+            "debug_name": null
+          },
+          {
+            "id": 25,
+            "debug_name": null
+          },
+          {
+            "id": 26,
+            "debug_name": null
+          },
+          {
+            "id": 40,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 41,
+                "debug_name": null
+              },
+              {
+                "id": 42,
+                "debug_name": null
+              },
+              {
+                "id": 43,
+                "debug_name": null
+              },
+              {
+                "id": 44,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733456,
+          "debug_name": "drop<SquashedFelt252Dict<felt252>>"
+        },
+        "args": [
+          {
+            "id": 44,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733441,
+          "debug_name": "felt252_add"
+        },
+        "args": [
+          {
+            "id": 3,
+            "debug_name": null
+          },
+          {
+            "id": 5,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 45,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733446,
+          "debug_name": "store_temp<RangeCheck>"
+        },
+        "args": [
+          {
+            "id": 41,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 41,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733447,
+          "debug_name": "store_temp<SegmentArena>"
+        },
+        "args": [
+          {
+            "id": 42,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 42,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733448,
+          "debug_name": "store_temp<GasBuiltin>"
+        },
+        "args": [
+          {
+            "id": 43,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 43,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733464,
+          "debug_name": "store_temp<felt252>"
+        },
+        "args": [
+          {
+            "id": 45,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 45,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Return": [
+        {
+          "id": 41,
+          "debug_name": null
+        },
+        {
+          "id": 42,
+          "debug_name": null
+        },
+        {
+          "id": 43,
+          "debug_name": null
+        },
+        {
+          "id": 45,
+          "debug_name": null
+        }
+      ]
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733445,
+          "debug_name": "disable_ap_tracking"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733443,
+          "debug_name": "felt252_dict_squash<felt252>"
+        },
+        "args": [
+          {
+            "id": 0,
+            "debug_name": null
+          },
+          {
+            "id": 2,
+            "debug_name": null
+          },
+          {
+            "id": 1,
+            "debug_name": null
+          },
+          {
+            "id": 3,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 4,
+                "debug_name": null
+              },
+              {
+                "id": 5,
+                "debug_name": null
+              },
+              {
+                "id": 6,
+                "debug_name": null
+              },
+              {
+                "id": 7,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733446,
+          "debug_name": "store_temp<RangeCheck>"
+        },
+        "args": [
+          {
+            "id": 4,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 4,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733447,
+          "debug_name": "store_temp<SegmentArena>"
+        },
+        "args": [
+          {
+            "id": 6,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 6,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733448,
+          "debug_name": "store_temp<GasBuiltin>"
+        },
+        "args": [
+          {
+            "id": 5,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 5,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 733449,
+          "debug_name": "store_temp<SquashedFelt252Dict<felt252>>"
+        },
+        "args": [
+          {
+            "id": 7,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 7,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Return": [
+        {
+          "id": 4,
+          "debug_name": null
+        },
+        {
+          "id": 6,
+          "debug_name": null
+        },
+        {
+          "id": 5,
+          "debug_name": null
+        },
+        {
+          "id": 7,
+          "debug_name": null
+        }
+      ]
+    }
+  ],
+  "funcs": [
+    {
+      "id": {
+        "id": 708293,
+        "debug_name": "program::program::main"
+      },
+      "signature": {
+        "param_types": [
+          {
+            "id": 733185,
+            "debug_name": "RangeCheck"
+          },
+          {
+            "id": 733186,
+            "debug_name": "SegmentArena"
+          },
+          {
+            "id": 733187,
+            "debug_name": "GasBuiltin"
+          }
+        ],
+        "ret_types": [
+          {
+            "id": 733185,
+            "debug_name": "RangeCheck"
+          },
+          {
+            "id": 733186,
+            "debug_name": "SegmentArena"
+          },
+          {
+            "id": 733187,
+            "debug_name": "GasBuiltin"
+          },
+          {
+            "id": 733188,
+            "debug_name": "felt252"
+          }
+        ]
+      },
+      "params": [
+        {
+          "id": {
+            "id": 0,
+            "debug_name": null
+          },
+          "ty": {
+            "id": 733185,
+            "debug_name": "RangeCheck"
+          }
+        },
+        {
+          "id": {
+            "id": 1,
+            "debug_name": null
+          },
+          "ty": {
+            "id": 733186,
+            "debug_name": "SegmentArena"
+          }
+        },
+        {
+          "id": {
+            "id": 2,
+            "debug_name": null
+          },
+          "ty": {
+            "id": 733187,
+            "debug_name": "GasBuiltin"
+          }
+        }
+      ],
+      "entry_point": 0
+    },
+    {
+      "id": {
+        "id": 708290,
+        "debug_name": "core::dict::Felt252DictImpl::<core::felt252, core::Felt252Felt252DictValue>::squash"
+      },
+      "signature": {
+        "param_types": [
+          {
+            "id": 733185,
+            "debug_name": "RangeCheck"
+          },
+          {
+            "id": 733186,
+            "debug_name": "SegmentArena"
+          },
+          {
+            "id": 733187,
+            "debug_name": "GasBuiltin"
+          },
+          {
+            "id": 733189,
+            "debug_name": "Felt252Dict<felt252>"
+          }
+        ],
+        "ret_types": [
+          {
+            "id": 733185,
+            "debug_name": "RangeCheck"
+          },
+          {
+            "id": 733186,
+            "debug_name": "SegmentArena"
+          },
+          {
+            "id": 733187,
+            "debug_name": "GasBuiltin"
+          },
+          {
+            "id": 733190,
+            "debug_name": "SquashedFelt252Dict<felt252>"
+          }
+        ]
+      },
+      "params": [
+        {
+          "id": {
+            "id": 0,
+            "debug_name": null
+          },
+          "ty": {
+            "id": 733185,
+            "debug_name": "RangeCheck"
+          }
+        },
+        {
+          "id": {
+            "id": 1,
+            "debug_name": null
+          },
+          "ty": {
+            "id": 733186,
+            "debug_name": "SegmentArena"
+          }
+        },
+        {
+          "id": {
+            "id": 2,
+            "debug_name": null
+          },
+          "ty": {
+            "id": 733187,
+            "debug_name": "GasBuiltin"
+          }
+        },
+        {
+          "id": {
+            "id": 3,
+            "debug_name": null
+          },
+          "ty": {
+            "id": 733189,
+            "debug_name": "Felt252Dict<felt252>"
+          }
+        }
+      ],
+      "entry_point": 59
+    }
+  ]
+}

@@ -4,8 +4,8 @@
   "reject": "OBL-GLUE-HINT",
   "operator": "drop-hint-assert",
   "case": "circuit_inverse",
-  "claimed": false,
-  "description": "statement 83 (circuit_failure_guarantee_verify): the assertion at pc 167 (`[ap + -2] = [[ap + 0] + 0], ap++`) is made a no-op; it pinned output [ap+0] of the AllocSegment hint at pc 167",
+  "claimed": true,
+  "description": "statement 66 (circuit_failure_guarantee_verify): the assertion at pc 167 (`[ap + -2] = [[ap + 0] + 0], ap++`) is made a no-op; it pinned output [ap+0] of the AllocSegment hint at pc 167",
   "edits": [
     {
       "op": "set-word",
@@ -15,14 +15,14 @@
     }
   ],
   "base_sha256": {
-    "sierra": "dc5962ea924a4d8f7cc553f57bb3dfd1e7fd2a4c5d195b9d2b2a87615d9fc04f",
-    "casm": "aaf31f5b6006f740f816f8701ff39f53e60a8e172a85620e1bdd739787ed8290",
-    "cert": "817e5fc59958520c9c4a010406f959da1d39a6175e6791b43995d384e15ab5ba"
+    "sierra": "57a20198e1eac7fd5fc2c704a9be7b38bff4d1c63fc93da941d036780cdf2b4d",
+    "casm": "d44144a187a1a8460c400c6cebc970f567b2e88bfe9b77082d3d74361c0c9cb8",
+    "cert": "97fd1eeabc369392385083cf60e15cf26873d7f1b084b03d3930e547b3937289"
   },
   "forged_sha256": {
-    "sierra": "dc5962ea924a4d8f7cc553f57bb3dfd1e7fd2a4c5d195b9d2b2a87615d9fc04f",
-    "casm": "467eba09b6aca1dce94908ba9b9f8209d8b1478e84fa7cc3bf22f3ce82807b92",
-    "cert": "817e5fc59958520c9c4a010406f959da1d39a6175e6791b43995d384e15ab5ba"
+    "sierra": "57a20198e1eac7fd5fc2c704a9be7b38bff4d1c63fc93da941d036780cdf2b4d",
+    "casm": "5bda08dbb679a2c3d44f3d0ab468936de07d430628ac9d96112296f400e1b982",
+    "cert": "97fd1eeabc369392385083cf60e15cf26873d7f1b084b03d3930e547b3937289"
   },
   "execution": {
     "verdict": "same",

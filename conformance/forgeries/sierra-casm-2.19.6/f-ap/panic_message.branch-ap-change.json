@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-AP",
+  "reject": "OBL-GLUE-AP",
+  "operator": "branch-ap-change",
+  "case": "panic_message",
+  "claimed": true,
+  "description": "statement 644 (u8_overflowing_sub) branch 0: certificate claims ap change 3 instead of 2",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/644/branches/0/ap_change",
+      "from": 2,
+      "to": 3
+    }
+  ],
+  "base_sha256": {
+    "sierra": "882c0b641a51e7db98fdf59d22b17e4198c36e168d7de121d9685806e58e2fe0",
+    "casm": "86317d4c35a266904d02bcb6161078812006c69b8430b354ad181e886c9787c7",
+    "cert": "d436da0adb723ca45fb344367e8d0a5ed00b6ee715f78a826ae33618ccac52bc"
+  },
+  "forged_sha256": {
+    "sierra": "882c0b641a51e7db98fdf59d22b17e4198c36e168d7de121d9685806e58e2fe0",
+    "casm": "86317d4c35a266904d02bcb6161078812006c69b8430b354ad181e886c9787c7",
+    "cert": "b61d1670d1a84928db7fab781d990f8d161ea5f199fb8f602c19978fd82ca98d"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-casm"
+  }
+}

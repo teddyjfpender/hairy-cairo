@@ -28,7 +28,8 @@ structure Kind where
 def inventory : List Kind :=
   let widths := [8,16,32,64,128]
   [⟨"felt252_const", none⟩, ⟨"bytes31_const", some (0,2^248)⟩,
-   ⟨"contract_address_const", some (0,2^251)⟩, ⟨"class_hash_const", some (0,2^251)⟩] ++
+   ⟨"contract_address_const", some (0,2^251)⟩, ⟨"class_hash_const", some (0,2^251)⟩,
+   ⟨"storage_base_address_const", some (0,2^251 - 256)⟩] ++
   widths.map (fun b => ⟨s!"u{b}_const", some (0,2^b)⟩) ++
   widths.map (fun b => ⟨s!"i{b}_const", some (-(2^(b-1)),2^(b-1))⟩)
 

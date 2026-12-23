@@ -1,0 +1,93 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-AP",
+  "reject": "OBL-GLUE-AP",
+  "operator": "paired-call-ap-change",
+  "case": "erc20_supply_u256",
+  "claimed": true,
+  "description": "statement 331 (function_call): ap change claimed one larger than the callee's, and the code after it compiled to match",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 437,
+      "from": "5193353991227932672",
+      "to": "5193353986932965376"
+    },
+    {
+      "op": "set-word",
+      "pc": 438,
+      "from": "5193353991227932672",
+      "to": "5193353986932965376"
+    },
+    {
+      "op": "set-cert",
+      "pointer": "/statements/331",
+      "from": {
+        "branches": [
+          {
+            "ap_change": 8,
+            "refs_out": [
+              [
+                {
+                  "deref": {
+                    "off": -2,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -1,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "function_call",
+        "pc": 435
+      },
+      "to": {
+        "branches": [
+          {
+            "ap_change": 9,
+            "refs_out": [
+              [
+                {
+                  "deref": {
+                    "off": -2,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -1,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "function_call",
+        "pc": 435
+      }
+    }
+  ],
+  "base_sha256": {
+    "sierra": "589ad5551f56bb3147a3a85f5cae53c70984de300644a5814c74068e4d35f8d5",
+    "casm": "bfac7de12e9d9bd240bdc511833f61d482e3a84469c694120821d8bc656a7dde",
+    "cert": "46f07cf32143be721227795fd096af27161838a46292f21ad85b5c163e58c4d1"
+  },
+  "forged_sha256": {
+    "sierra": "589ad5551f56bb3147a3a85f5cae53c70984de300644a5814c74068e4d35f8d5",
+    "casm": "1847382745167bd63c58e83cb57a2c425055c45b09533678afcd54aa703ecb55",
+    "cert": "5d35706610501dca61e4f53aa7264e6fa3c6dd1340e0b7e20e6a2f5f3853d3b5"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-result"
+  }
+}

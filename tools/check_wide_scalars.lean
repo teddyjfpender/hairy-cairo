@@ -51,7 +51,9 @@ private def casts (p : Sierra) (real : Bool) : IO Unit := do
         require (run d 0 == some [[0]] && run d x == some [[x]]) "widening endpoints"
         require ((run d (Felt.ofNat' (2^a))).isNone && (run {d with args := d.args.reverse} 1).isNone)
           "accepted overflow or reversed declaration"
-      else require (run d 0).isNone "equal or narrowing widths"
+      else if a == b then
+        require (run d x == some [[x]] && (run d (Felt.ofNat' (2^a))).isNone) "equal widths"
+      else require (run d 0).isNone "narrowing widths"
     if !real then
       let signed ← plain p s!"i{a}"
       let dst ← plain p "u128"

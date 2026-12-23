@@ -50,7 +50,8 @@ private theorem length_bound (xs : List Instr) : xs.length ≤ codeSize xs := by
 
 theorem Inputs.range (x : Inputs) : 4 ≤ x.width := length_bound (x.push.emit 0)
 
-private theorem put_value {mem : Memory} {s : Registers} {i k : Nat} {c : CellRef} {v : Felt}
+/-- A pushed pointer holds the value of its cell plus its offset. -/
+theorem put_value {mem : Memory} {s : Registers} {i k : Nat} {c : CellRef} {v : Felt}
     (h : (put i (c,k)).Holds mem s) (read : c.read mem s = some v) :
     get mem (s.ap+i) = v + Felt.ofInt k := by
   obtain ⟨u, hu, eq⟩ := h

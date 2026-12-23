@@ -93,7 +93,7 @@ theorem withdrawGasImpl_sound {k : Nat} {T : Int} {ins : List RefExpr} {c : Comp
   obtain ⟨_, _, hpre, hxlt⟩ := hs.typed
   simp only [List.cons.injEq, and_true, List.reverse_nil] at hpre
   obtain ⟨-, rfl⟩ := hpre
-  have hrcv := hs.rc rc off rfl p hp
+  have hrcv : RcValid mem p (off + 1) := hs.rc rc off rfl p hp
   -- The code.
   have hsz : ∀ brs r, Compiled.size ⟨withdrawGasCode k rc off g T, brs, 1, r⟩ = 10 := fun _ _ => rfl
   simp only [hsz] at hrun hout ⊢
@@ -153,7 +153,7 @@ theorem withdrawGasImpl_sound {k : Nat} {T : Int} {ins : List RefExpr} {c : Comp
     rw [addr_eq (by omega)] at hrw
     have e₂ : ((p.val : Int) + (off : Int)).toNat = p.val + off := by omega
     rw [e₂] at hrw
-    have hwlt : w.val < 2 ^ 128 := hrcv off (by dsimp only; omega) w (by simpa using hrw)
+    have hwlt : w.val < 2 ^ 128 := hrcv off (by omega) w (by simpa using hrw)
     rw [sz₂] at pc₃
     simp [incApBy] at ap₃
     -- Step 3: jmp rel (T - 5).
@@ -209,7 +209,7 @@ theorem withdrawGasImpl_sound {k : Nat} {T : Int} {ins : List RefExpr} {c : Comp
     rw [addr_eq (by omega)] at hrz
     have e₂ : ((p.val : Int) + (off : Int)).toNat = p.val + off := by omega
     rw [e₂] at hrz
-    have hdlt : d.val < 2 ^ 128 := hrcv off (by dsimp only; omega) _ (by simpa using hrz)
+    have hdlt : d.val < 2 ^ 128 := hrcv off (by omega) _ (by simpa using hrz)
     rw [show Instr.size ⟨.assertEq ⟨.ap, -1⟩ (.doubleDeref (rc.shift 2) off), false⟩ = 1 from rfl]
       at pc₃
     simp [incApBy] at ap₃

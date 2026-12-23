@@ -5,26 +5,26 @@
   "operator": "truncate-body",
   "case": "array_ops",
   "claimed": true,
-  "description": "statement 146 (u32_eq): last instruction of the body (pc 199, `jmp rel 68`) removed; jumps and certificate pcs shifted to match",
+  "description": "statement 142 (withdraw_gas): last instruction of the body (pc 194, `[ap + -1] = [[fp + -7] + 0]`) removed; jumps and certificate pcs shifted to match",
   "edits": [
     {
       "op": "remove-instruction",
-      "pc": 199,
-      "size": 2
+      "pc": 194,
+      "size": 1
     }
   ],
   "base_sha256": {
-    "sierra": "bdfb43240d4bb08516140dddc69ef8a8c9921bd6c7154467c5c31396e13c10ac",
-    "casm": "ad5bac97ac9c09df08a947864f65720f0208fa3f96a6ef7b46d20e816eb8710a",
-    "cert": "b43b1f10b0ca1335aff25135a0dfaa9ac46512fcece519d2d793b63484840b23"
+    "sierra": "969801c840ca8be40db4509e2b0b0cb1682d7e9baf2ef4d63014c865a3d85510",
+    "casm": "d749c21f5ef1483711d3f99a7215fb4869c6ac789b0bf0d7fb61c1e12d4a91f3",
+    "cert": "afa64b6d92f0b091d2139fc7bf02dac45a5da25c3cc04216188260c8a413ef60"
   },
   "forged_sha256": {
-    "sierra": "bdfb43240d4bb08516140dddc69ef8a8c9921bd6c7154467c5c31396e13c10ac",
-    "casm": "aecf983c3598936f103ca1184b4e9e907aa44fc584d5a5dd4e5927bf4ff3371e",
-    "cert": "f8009ca1fbab53780d8e4f543eadbd7a9dfa970cbe12024fd3a1335a9228f32a"
+    "sierra": "969801c840ca8be40db4509e2b0b0cb1682d7e9baf2ef4d63014c865a3d85510",
+    "casm": "531b8c44f2351112f0eb5921eacc745c0a24e023b03c02f3a84ba88627f5a6c5",
+    "cert": "6e550b44a42b99a0069225f868980e06ec3779a47a6b8ff1da814116e70c5555"
   },
   "execution": {
-    "verdict": "changed",
-    "how": "step-limit"
+    "verdict": "same",
+    "how": "identical-result"
   }
 }

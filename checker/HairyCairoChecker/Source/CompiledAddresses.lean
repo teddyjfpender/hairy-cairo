@@ -1,3 +1,4 @@
+import HairyCairoChecker.Source.Construct
 import HairyCairoChecker.Source.AddressFrames
 
 /-! # Symbolic executions for both open address conversions
@@ -12,7 +13,6 @@ namespace HairyCairoChecker.Source.CompiledAddresses
 
 open HairyCairoSpec HairyCairoSpec.Casm HairyCairoSpec.Refine HairyCairoSpec.Source
 open HairyCairoSpec.Source.Addresses HairyCairoSpec.Math.Address V1 AddressFrames
-open RangeRun (push)
 
 private def mem (x z : Felt) (a : Buffer) : Memory := fun i =>
   if i ≤ 105 then some (Felt.ofInt ((0 :: words)[i]?.getD 0))
@@ -38,90 +38,38 @@ private theorem same {c : V1.Casm} (code : c.bytecode.toList = words) (k : Kind)
 
 private def state (k : Kind) (pc ap : Nat) : Registers := ⟨1+entry k+pc,ap,110⟩
 
-private def instruction (i : Fin 15) : Instr :=
-  MathAddress.compiled.code[i.val]'i.isLt
-
-private def atWord (k : Kind) (i : Nat) := 1+entry k+i
-
 private abbrev live (k : Kind) (good : Bool) := (body k good).live 118
 
--- A concrete decoded instruction with every read value in the shared frame.
-local macro "vmAt " k:ident " here " ins:term " at " dst:term ", " op0:term ", " op1:term
-    " with " values:term " proving " assertion:term : tactic =>
-  `(tactic| (
-    refine Step.mk (w := Felt.ofInt (encode (Instr.repr $ins).1)) (i := (Instr.repr $ins).1)
-      (o := $values) (dstA := $dst) (op0A := $op0) (op1A := $op1)
-      ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ $assertion ?_ ?_ ?_
-    all_goals cases ($k) <;> first | rfl | trivial))
-
-set_option maxRecDepth 4096 in
+set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1200000 in
 private theorem success (k : Kind) (x : Felt) (a : Parts)
     (eq : a.hi*factor limit+a.lo = x) :
     RunS (mem x x (pack limit a 1 0)) (live k true) 10 (state k 0 110) (final k true) := by
-  let hi := a.hi
-  let lo := a.lo
-  let q := factor limit
-  let d := shift limit
-  refine .step (t := state k 14 111) (by cases k <;> decide) ?_ ?_
-  · vmAt k here instruction 0 at 114,109,atWord k 1 with ⟨1,118,14,none⟩ proving trivial
-  refine .step (t := state k 16 112) (by cases k <;> decide) ?_ ?_
-  · vmAt k here instruction 9 at 112,110,atWord k 15 with ⟨hi*q,hi,q,some (hi*q)⟩ proving rfl
-  refine .step (t := state k 17 113) (by cases k <;> decide) ?_ ?_
-  · vmAt k here instruction 10 at 107,112,111 with ⟨x,hi*q,lo,some (hi*q+lo)⟩ proving (congrArg some eq)
-  refine .step (t := state k 18 114) (by cases k <;> decide) ?_ ?_
-  · vmAt k here instruction 11 at 110,106,118 with ⟨hi,118,hi,some hi⟩ proving rfl
-  refine .step (t := state k 19 115) (by cases k <;> decide) ?_ ?_
-  · vmAt k here instruction 12 at 111,106,119 with ⟨lo,118,lo,some lo⟩ proving rfl
-  refine .step (t := state k 21 115) (by cases k <;> decide) ?_ ?_
-  · vmAt k here instruction 13 at 113,111,atWord k 20 with ⟨lo+d,lo,d,some (lo+d)⟩ proving rfl
-  refine .step (t := state k 22 115) (by cases k <;> decide) ?_ ?_
-  · vmAt k here instruction 14 at 113,106,120 with ⟨lo+d,118,lo+d,some (lo+d)⟩ proving rfl
-  refine .step (t := state k 24 116) (by cases k <;> decide) ?_ ?_
-  · vmAt k here pad at 109,109,atWord k 23 with ⟨118,118,1,some 1⟩ proving trivial
-  refine .step (t := state k 26 117) (by cases k <;> decide) ?_ ?_
-  · vmAt k here advance at 116,106,atWord k 25 with ⟨121,118,3,some 121⟩ proving rfl
-  refine .step (by cases k <;> decide) ?_ (.done _)
-  vmAt k here push (.deref ⟨.fp,-3⟩) at 117,109,107 with ⟨x,118,x,some x⟩ proving rfl
+  cases k <;> (
+    derive_assertions (helper .address ++ helper .hash)
+    · trivial
+    · rfl
+    · exact congrArg some eq
+    all_goals first | rfl | trivial)
 
-set_option maxRecDepth 4096 in
+set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1400000 in
 private theorem rejected (k : Kind) (x v : Felt) (a : Parts)
     (eq : a.hi*factor (PRIME-limit)+a.lo = v) (restore : v + Felt.ofInt limit = x) :
     RunS (mem x (Felt.ofNat' k.fallback) (pack (PRIME-limit) a 0 v))
       (live k false) 11 (state k 0 110) (final k false) := by
-  let hi := a.hi
-  let lo := a.lo
-  let q := factor (PRIME-limit)
-  let d := shift (PRIME-limit)
-  let n := Felt.ofInt limit
-  let z := Felt.ofNat' k.fallback
-  refine .step (t := state k 2 111) (by cases k <;> decide) ?_ ?_
-  · vmAt k here instruction 0 at 114,109,atWord k 1 with ⟨0,118,14,none⟩ proving trivial
-  refine .step (t := state k 4 112) (by cases k <;> decide) ?_ ?_
-  · vmAt k here instruction 1 at 107,115,atWord k 3 with ⟨x,v,n,some (v+n)⟩ proving (congrArg some restore)
-  refine .step (t := state k 6 113) (by cases k <;> decide) ?_ ?_
-  · vmAt k here instruction 2 at 112,110,atWord k 5 with ⟨hi*q,hi,q,some (hi*q)⟩ proving rfl
-  refine .step (t := state k 7 114) (by cases k <;> decide) ?_ ?_
-  · vmAt k here instruction 3 at 115,112,111 with ⟨v,hi*q,lo,some (hi*q+lo)⟩ proving (congrArg some eq)
-  refine .step (t := state k 8 115) (by cases k <;> decide) ?_ ?_
-  · vmAt k here instruction 4 at 110,106,118 with ⟨hi,118,hi,some hi⟩ proving rfl
-  refine .step (t := state k 9 116) (by cases k <;> decide) ?_ ?_
-  · vmAt k here instruction 5 at 111,106,119 with ⟨lo,118,lo,some lo⟩ proving rfl
-  refine .step (t := state k 11 116) (by cases k <;> decide) ?_ ?_
-  · vmAt k here instruction 6 at 113,111,atWord k 10 with ⟨lo+d,lo,d,some (lo+d)⟩ proving rfl
-  refine .step (t := state k 12 116) (by cases k <;> decide) ?_ ?_
-  · vmAt k here instruction 7 at 113,106,120 with ⟨lo+d,118,lo+d,some (lo+d)⟩ proving rfl
-  refine .step (t := state k 28 116) (by cases k <;> decide) ?_ ?_
-  · vmAt k here instruction 8 at 109,109,atWord k 13 with ⟨118,118,16,some 16⟩ proving trivial
-  refine .step (t := state k 30 117) (by cases k <;> decide) ?_ ?_
-  · vmAt k here advance at 116,106,atWord k 29 with ⟨121,118,3,some 121⟩ proving rfl
-  refine .step (by cases k <;> decide) ?_ (.done _)
-  vmAt k here push (.imm k.fallback) at 117,109,atWord k 31 with ⟨z,118,z,some z⟩ proving rfl
+  cases k <;> (
+    derive_assertions (helper .address ++ helper .hash)
+    · trivial
+    · exact congrArg some restore
+    · rfl
+    · exact congrArg some eq
+    all_goals first | rfl | trivial)
 
+set_option maxRecDepth 8192 in
 private theorem ret (k : Kind) (good : Bool) (x z : Felt) (a : Buffer) :
     Step (mem x z a) (final k good) (Automatic.exit (final k good)) := by
-  cases good <;> vmAt k here retInstr at 108,109,109 with ⟨118,118,118,some 118⟩ proving trivial
+  cases good <;> cases k <;> derive_ret (helper .address ++ helper .hash)
 
 private def accepted (x : Raw) : Bool := decide (x.val < limit)
 

@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-HINT",
+  "reject": "OBL-GLUE-HINT",
+  "operator": "drop-hint-assert",
+  "case": "u16_math",
+  "claimed": false,
+  "description": "statement 49 (u16_safe_divmod): the assertion at pc 66 (`[ap + -1] = [[fp + -6] + 6], ap++`) is made a no-op; it pinned output [ap+3] of the DivMod hint at pc 61",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 66,
+      "from": "5188850486089515007",
+      "to": "577164467662127103"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "a12ddf22edbb8ebcdc1fedef575e6e7b35f3e18584fbd87c137246780d042768",
+    "casm": "820c6571d558cb970bf28ddb0f758bad533aa1498c865c882d1f7c022283f1af",
+    "cert": "4dc0229fa0b929cbde7f7e9ee31f3c7ff7842d21e8e1ca4eb5f22d63a7d9785f"
+  },
+  "forged_sha256": {
+    "sierra": "a12ddf22edbb8ebcdc1fedef575e6e7b35f3e18584fbd87c137246780d042768",
+    "casm": "0580e0cd95afc760f8da4cb32cf93896b902e3f126ff3c24c1a7a56503d91423",
+    "cert": "4dc0229fa0b929cbde7f7e9ee31f3c7ff7842d21e8e1ca4eb5f22d63a7d9785f"
+  },
+  "execution": {
+    "verdict": "changed",
+    "how": "vm-error"
+  }
+}

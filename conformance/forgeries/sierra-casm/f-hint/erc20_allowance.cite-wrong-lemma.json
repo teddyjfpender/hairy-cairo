@@ -5,24 +5,24 @@
   "operator": "cite-wrong-lemma",
   "case": "erc20_allowance",
   "claimed": true,
-  "description": "statement 58 (u128_overflowing_sub): the hint at pc 60 cites `HairyCairoSpec.Refine.u128OverflowingAddImpl_sound` instead of `HairyCairoSpec.Refine.uintOverflowingSubImpl_sound`",
+  "description": "statement 252 (felt252_dict_entry_get): the hint at pc 274 cites `HairyCairoSpec.Refine.arrayNewImpl_sound` instead of `HairyCairoSpec.Refine.dictGetImpl_sound`",
   "edits": [
     {
       "op": "set-cert",
-      "pointer": "/statements/58/hints/0/constrained_by/lemma",
-      "from": "HairyCairoSpec.Refine.uintOverflowingSubImpl_sound",
-      "to": "HairyCairoSpec.Refine.u128OverflowingAddImpl_sound"
+      "pointer": "/statements/252/hints/0/constrained_by/lemma",
+      "from": "HairyCairoSpec.Refine.dictGetImpl_sound",
+      "to": "HairyCairoSpec.Refine.arrayNewImpl_sound"
     }
   ],
   "base_sha256": {
-    "sierra": "f1ac13c51b2a304c2946a47fca6aae1807012b7e292f27912f01e3b06b920b7b",
-    "casm": "25118a47f72f736c4f52dd1951e67bc3508e5267f43b15a43a98f6bd4fe9c2d3",
-    "cert": "304d1108009b47b319855678ba726b6d3abb5c7f7d6c306b845825f5a434fd2a"
+    "sierra": "a2c697a3989072e49cafa1f1d22c5e8bc58f99289e222fcf52c644e8282911b2",
+    "casm": "fac5ba26d23882a194833aca7eb8d7af189e2982626563d8c747c307541fc3e7",
+    "cert": "992dab54459f51d083c1c2c887c7d9da25c617f10cd2e713edfa069abacaab4c"
   },
   "forged_sha256": {
-    "sierra": "f1ac13c51b2a304c2946a47fca6aae1807012b7e292f27912f01e3b06b920b7b",
-    "casm": "25118a47f72f736c4f52dd1951e67bc3508e5267f43b15a43a98f6bd4fe9c2d3",
-    "cert": "58ea09acec5a8697098b77dc8ff545c1faae71c9df5f68495b2dc2759c25d409"
+    "sierra": "a2c697a3989072e49cafa1f1d22c5e8bc58f99289e222fcf52c644e8282911b2",
+    "casm": "fac5ba26d23882a194833aca7eb8d7af189e2982626563d8c747c307541fc3e7",
+    "cert": "9b77d97659e26e69281c2a8f97d32e750e7f0012e0a91db2908ad2c416153109"
   },
   "execution": {
     "verdict": "same",

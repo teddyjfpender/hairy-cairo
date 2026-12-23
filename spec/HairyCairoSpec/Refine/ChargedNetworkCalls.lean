@@ -125,7 +125,7 @@ def Flow.project {a b good bad : Nat}
       .cons (.cons trivial .nil) (.cons (.cons small .nil) .nil)
     have fit := ((state.fit.drop (r::g::args)).setAll [a,b] both).drop [x]
     cases o with
-    | payload => contradiction
+    | payload | panic => contradiction
     | success values =>
       obtain ⟨rc,cells,present,shape,raw⟩ := post.success
       cases rc with

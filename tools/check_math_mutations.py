@@ -57,6 +57,19 @@ REDEPOSIT = MATH.with_name("Redeposit.lean")
 REFUND_BRIDGE = BRIDGE.with_name("MathRedeposit.lean")
 REFUND_CHECK = CHECK.with_name("Redeposit.lean")
 GAS_FLOW = CHECK.with_name("GasFlow.lean")
+GAS_LEDGER = Path("spec/HairyCairoSpec/Gas/Ledger.lean")
+GAS_DELTAS = GAS_LEDGER.with_name("Deltas.lean")
+GAS_TOKENS = GAS_LEDGER.with_name("Tokens.lean")
+GAS_COMPOSE = Path("checker/HairyCairoChecker/Gas/Compose.lean")
+GAS_HOST = Path("spec/HairyCairoSpec/Gas/Host.lean")
+GAS_RESERVE = GAS_HOST.with_name("Reserve.lean")
+GAS_SQUASH = GAS_HOST.with_name("Squash.lean")
+GAS_ARENA = GAS_HOST.with_name("Arena.lean")
+GAS_CREDIT = GAS_HOST.with_name("Credit.lean")
+GAS_CREDITS = GAS_COMPOSE.with_name("Credits.lean")
+GAS_TARIFF = GAS_COMPOSE.with_name("Tariff.lean")
+GAS_POINTERS = GAS_COMPOSE.with_name("Pointers.lean")
+GAS_TRACE = GAS_LEDGER.with_name("Trace.lean")
 GAS_READ = MATH.with_name("GasRead.lean")
 READ_BRIDGE = BRIDGE.with_name("MathGasRead.lean")
 READ_CHECK = CHECK.with_name("GasRead.lean")
@@ -69,6 +82,57 @@ LOCAL_CHECK = CHECK.with_name("LocalStore.lean")
 TOKEN = CHECK.with_name("LocalToken.lean")
 LOCAL_SOURCE = CHECK.with_name("LocalSource.lean")
 LOCAL_REPORT = CHECK.with_name("Coverage.lean")
+DISPATCH = CHECK.with_name("Dispatch.lean")
+LAYOUT = CHECK.with_name("Layout.lean")
+DIRECT = CHECK.with_name("Direct.lean")
+NARROWED = CHECK.with_name("Narrowed.lean")
+TRIM = CHECK.with_name("Trim.lean")
+WITHDRAW = CHECK.with_name("Withdraw.lean")
+MUL_VERIFY = CHECK.with_name("MulVerify.lean")
+MUL_WITNESS = CHECK.with_name("MulWitness.lean")
+HEAP_DIRECT = CHECK.with_name("HeapDirect.lean")
+ARRAY_READ = CHECK.with_name("ArrayRead.lean")
+INVENTORY = Path("tools/check_math.lean")
+BOX = CHECK.with_name("Box.lean")
+RELATION = CHECK.with_name("Relation.lean")
+HEAP_RELATION = CHECK.with_name("HeapRelation.lean")
+ARRAY_SPAN = CHECK.with_name("ArraySpan.lean")
+INT_INTERVAL = CHECK.with_name("Interval.lean")
+DIVISION = CHECK.with_name("Division.lean")
+WORD_PAIR = CHECK.with_name("WordPair.lean")
+CURVE_POINT = CHECK.with_name("CurvePoint.lean")
+CELL_TOKEN = CHECK.with_name("Token.lean")
+STORAGE_KEY = CHECK.with_name("StorageKey.lean")
+RESERVE = CHECK.with_name("Reserve.lean")
+SNAPSHOT_MATCH = CHECK.with_name("SnapshotMatch.lean")
+BUILTIN_RECORD = CHECK.with_name("BuiltinRecord.lean")
+DICT_ACCESS = CHECK.with_name("DictAccess.lean")
+BOXED_MATCH = CHECK.with_name("BoxedMatch.lean")
+ACCUMULATOR = CHECK.with_name("Accumulator.lean")
+CIRCUIT_DATA = CHECK.with_name("CircuitData.lean")
+COEFFICIENTS = CHECK.with_name("Coefficients.lean")
+HOST_REQUEST = CHECK.with_name("HostRequest.lean")
+WIDE_DIVISION = CHECK.with_name("WideDivision.lean")
+BLAKE_ROUND = CHECK.with_name("BlakeRound.lean")
+BYTE_ORDER = CHECK.with_name("ByteOrder.lean")
+PRICED_GAS = CHECK.with_name("PricedGas.lean")
+PROGRAM_POINTER = CHECK.with_name("ProgramPointer.lean")
+SYSCALL_RECORD = CHECK.with_name("SyscallRecord.lean")
+CIRCUIT_RUN = CHECK.with_name("CircuitRun.lean")
+CURVE_ROOT = CHECK.with_name("CurveRoot.lean")
+MODULAR_INVERSE = CHECK.with_name("ModularInverse.lean")
+DICT_SQUASH = CHECK.with_name("DictSquash.lean")
+HOST_REPLY = CHECK.with_name("HostReply.lean")
+UNWRAP = CHECK.with_name("Unwrap.lean")
+ARRAY_BUILD = CHECK.with_name("ArrayBuild.lean")
+SITED = CHECK.with_name("Sited.lean")
+SITE_RULES = CHECK.with_name("SiteRules.lean")
+EXECUTABLE = CHECK.parents[1] / "SierraCasm/Executable.lean"
+CALL_SITE = BRIDGE.with_name("CallSite.lean")
+CALL_SITES = EXECUTABLE.with_name("CallSites.lean")
+CALL_RECEIPT = EXECUTABLE.with_name("CallReceipt.lean")
+CALL_COUNTED = EXECUTABLE.with_name("CallCounted.lean")
+TYPE_INFO = Path("spec/HairyCairoSpec/Sierra/TypeInfo.lean")
 FRAME = MATH.with_name("Frame.lean")
 FRAME_BRIDGE = BRIDGE.with_name("MathFrame.lean")
 FRAME_CHECK = CHECK.with_name("Frame.lean")
@@ -116,7 +180,22 @@ PACKET_SOURCE = CHECK.with_name("CompositeSource.lean")
 PACKET_CHECK = CHECK.with_name("Composite.lean")
 
 # Each row names the obligation whose proof must fail, and the single edit.
+PACKED_BRIDGE = BRIDGE.with_name("MathPacked.lean")
+REP_BRIDGE = BRIDGE.with_name("MathReinterpret.lean")
+
 MUTATIONS = [
+    (PACKED_BRIDGE, "unique", "z.add b = a", "z.add a = b"),
+    (PACKED_BRIDGE, "unique", "z.mul b = a", "z.mul b ≠ a"),
+    (PACKED_BRIDGE, "result", "op = .div → b ≠ base 0", "op = .div → a ≠ base 0"),
+    (PACKED_BRIDGE, "result", "Qm.Domain scalar a ∧ Qm.Domain scalar b", "Qm.Domain false a ∧ Qm.Domain scalar b"),
+    (PACKED_BRIDGE, "step", "[a.pack,b.pack,z.pack]", "[b.pack,a.pack,z.pack]"),
+    (PACKED_BRIDGE, "step", "⟨1,13,10⟩", "⟨1,12,10⟩"),
+    (PACKED_BRIDGE, "realized", "c.Setting sem unary mem plain xs", "c.Setting sem unary mem plain xs.reverse"),
+    (REP_BRIDGE, "typed", ".base, [x] => x.val < 2^251 - 256", ".base, [x] => x.val ≤ 2^251"),
+    (REP_BRIDGE, "typed", ".m31, [x] => x.val < 2^31 - 1\n", ".m31, [x] => x.val < 2^31\n"),
+    (REP_BRIDGE, "typed", ".nullableBox, [x] => x ≠ 0", ".nullableBox, [x] => x = 0"),
+    (REP_BRIDGE, "conditional", "steps [v] 0 [v] := by", "steps [v] 1 [v] := by"),
+    (REP_BRIDGE, "realized", "s s 0 [v] 0 [v]", "s s 0 [v] 0 [v.reverse]"),
     (PACKET, "signedSelector", "else 2 * (count - index) - 1", "else 2 * (count - index) - 2"),
     (PACKET, "signedSelector", "if count ≤ 2 then index", "if count < 2 then index"),
     (PACKET, "Variant.recover", "List.replicate v.padding (embed 0) ++ payload",
@@ -134,6 +213,26 @@ MUTATIONS = [
     (PACKET_SHAPE, "flags", "p.declared.lookup n == some [true,true,copy,width == 0]",
      "p.declared.lookup n == some [true,true,true,width == 0]"),
     (PACKET_SHAPE, "sem_eq", ".snapshot .. => .dup", ".snapshot .. => .drop"),
+    # Layout domain: each operation needs the root's own declared permission.
+    (PACKET_SHAPE, "layoutOp_store", '| "store_temp",[] => if store then some (.store s.slot) else none',
+     '| "store_temp",[] => some (.store s.slot)'),
+    (PACKET_SHAPE, "layoutOp_drop", '| "drop",[] => if drop then some (.move .drop s.slot) else none',
+     '| "drop",[] => some (.move .drop s.slot)'),
+    (PACKET_SHAPE, "layoutOp_dup", "if copy && s.copy then some (.move .dup s.slot)",
+     "if s.copy then some (.move .dup s.slot)"),
+    (PACKET_SHAPE, "opaqueShape_slot", "(opaqueTree p 64 4096 id).filter fun s => s.slot.1 == id",
+     "(opaqueTree p 64 4096 id).filter fun s => s.slot.2 == id"),
+    (PACKET_SHAPE, "layoutRule_permitted", "let (store,drop,copy,_) ← permissions p id",
+     "let (store,drop,copy,_) ← permissions p (id+1)"),
+    # Opaque-leaf permissions are recomputed from the declarations, never
+    # taken from the producer's declared flags alone.
+    (PACKET_SHAPE, "permissions_upstream", "if recompute p n == some ⟨store,drop,copy,empty⟩ then",
+     "if (recompute p n).isSome then"),
+    (PACKET_SHAPE, "infoTree_sound", "    HairyCairoSpec.Sierra.declInfo (declOf p) d cs\n",
+     "    HairyCairoSpec.Sierra.declInfo (declOf p) d cs <|> some ⟨true,true,true,false⟩\n"),
+    (PACKET_SHAPE, "layoutRule_upstream", "(declOf p) s.1 i ∧ i.storable = true) ∧",
+     "(declOf p) s.1 i ∧ i.duplicatable = true) ∧"),
+    (TYPE_INFO, "HasInfo.unique", "(step : declInfo decl d cs = some i)", "(step : (declInfo decl d cs).isSome)"),
     (PACKET_SHAPE, "build_eq", ".enumInit (selector v.count v.index) v.padding",
      ".enumInit (selector v.count v.index) (v.padding + 1)"),
     (PACKET_EDGES, "included", "List.range bs.length", "List.range 1"),
@@ -146,8 +245,12 @@ MUTATIONS = [
     (PACKET_SOURCE, "origin", "then entry u i a && prev.isEmpty", "then entry u i a"),
     (PACKET_CHECK, "actual", "(impl q.rule).build 0 q.inputs = some c",
      "(impl q.rule).build 0 q.outputs = some c"),
-    (LOCAL_REPORT, "packet_at", "compAt p c t m checked.val.envs i = some q.compiled",
-     "compAt p c t m checked.val.envs (i+1) = some q.compiled"),
+    (PACKET_CHECK, "layout_law", "(fit : r.Fits) {ms : List (Packet Felt)}",
+     "(fit : r.Fits ∨ True) {ms : List (Packet Felt)}"),
+    (LOCAL_REPORT, "packet_at", "compAt p c t m checked.val.envs i = some q.compiled := by",
+        "compAt p c t m checked.val.envs (i+1) = some q.compiled := by"),
+    (LOCAL_REPORT, "sited_at", "compAt p c t m checked.val.envs i = some q.compiled\n\n",
+        "compAt p c t m checked.val.envs (i+1) = some q.compiled\n\n"),
     (CURSOR_SIGNATURE, "call_positions", "f.rets.count ty == 1", "f.rets.count ty == 2"),
     (CURSOR_SIGNATURE, "call_positions", "ins.idxOf ty,f.rets.idxOf ty", "ins.idxOf ty,ins.idxOf ty"),
     (CURSOR_SIGNATURE, "call_positions", "ins.count ty == 1", "ins.count ty == 0"),
@@ -188,8 +291,8 @@ MUTATIONS = [
     (ADDRESS_BRIDGE, "projected", ".literal n => [.imm n]", ".literal n => [.imm (n+1)]"),
     (ADDRESS_CHECK, "checkedCast", "if x < limit then [rc,k.addr]", "if x < limit then [rc,k.field]"),
     (ADDRESS_CHECK, "checkedProjection", "id = k.addr ∧ out = k.field", "id = k.field ∧ out = k.addr"),
-    (LOCAL_REPORT, "address_at", 'if (Address.family d.generic).isSome then address',
-     'if d.generic = "storage_address_to_felt252" then address'),
+    (LOCAL_REPORT, "address_at", 'if (Address.family d.generic).isSome then\n    address',
+     'if d.generic = "storage_address_to_felt252" then\n    address'),
     (NARROWING, "forced", "else x - dst", "else x - dst + 1"),
     (NARROWING, "forced", "range : y < 2^128", "range : y ≤ 2^128"),
     (NARROWING, "forced", "b = 1 ∧ x = y + dst", "b = 0 ∧ x = y + dst"),
@@ -388,10 +491,10 @@ MUTATIONS = [
     (LOCAL_CHECK, "check_iff", "id = q.key.item.ty ∧ q.ty.Valid [x] ∧\n      old", "id = q.key.item.ty ∧ q.ty.Valid [0] ∧\n      old"),
     (LOCAL_CHECK, "check_iff", "a = result id x ∧ Placed", "a = result u x ∧ Placed"),
     (LOCAL_CHECK, "compiled", "Refine.Env.get e s.args) = some", "Refine.Env.get e s.args.reverse) = some"),
-    (LOCAL_REPORT, "local_store_at", 'if d.generic = "store_local" then localStore p d ctx receipt',
+    (LOCAL_REPORT, "local_store_at", 'if d.generic = "store_local" then\n    localStore p d ctx receipt',
         'if d.generic = "store_local" then store p d ctx'),
-    (LOCAL_REPORT, "local_store_at", 'if d.generic = "store_local" then localStore p d ctx receipt',
-        'if d.generic = "store_local" then localStore p d ctx (site := site) none'),
+    (LOCAL_REPORT, "local_store_at", 'if d.generic = "store_local" then\n    localStore p d ctx receipt',
+        'if d.generic = "store_local" then\n    localStore p d ctx (site := site) none'),
     (TOKEN, "from_entry", "=> args.count k.item.result", "=> 1 + args.count k.item.result"),
     (LOCAL_CHECK, "spent", "q.key.item.result ≠ q.source.var", "q.key.item.wrapper ≠ q.source.var"),
     (FRAME, "next", "size (xs.take i)", "size (xs.take (i+1))"),
@@ -827,6 +930,346 @@ MUTATIONS = [
     (PROOFS / "Overflow.lean", "signedOverflow_constructed", "[x, y, d, 0, 1, w]", "[x, y, d, 0, 0, w]"),
     (PROOFS / "Interval.lean", "signedWords_eq", "(tail.take 3).set 1 bias", "(tail.take 3).set 1 (bias + 1)"),
     (PROOFS / "Interval.lean", "narrowWords_eq", "(base.set 3 len)", "(base.set 3 (len + 1))"),
+    # Whole-program gas composition: every decided or assumed condition is load-bearing.
+    (GAS_LEDGER, "Sound.costed", "L.retPos (i + 1) = L.retPos i ∧ L.w e + L.fee i 0 + L.w (i + 1) ≤ L.w i",
+     "L.retPos (i + 1) = L.retPos i ∧ L.fee i 0 + L.w (i + 1) ≤ L.w i"),
+    (GAS_LEDGER, "Sound.step", "(x ∉ args ∧ x ∉ xs ∧ L.owner t = some x ∧ Fits L H R i sem args b t ∧",
+     "(x ∉ args ∧ L.owner t = some x ∧ Fits L H R i sem args b t ∧"),
+    (GAS_DELTAS, "delta_redeposit", "(fit : (k : Int) + wt + c ≤ wi)", "(fit : wt + c ≤ wi)"),
+    (GAS_DELTAS, "delta_withdraw_ok", "(fit : wt + c - k ≤ wi)", "(fit : wt + c - k ≤ wi + 1)"),
+    (GAS_COMPOSE, "delta_of_impl", "| 0, .withdraw true _ => amount == n", "| 0, .withdraw true _ => true"),
+    (GAS_COMPOSE, "delta_of_impl", "| .redeposit _ => amount == n", "| .redeposit _ => true"),
+    (GAS_COMPOSE, "sound_invoke", "t' = t ∧ isCall k = false ∧ depositAt p md i ≤ base k ∧",
+     "t' = t ∧ isCall k = false ∧"),
+    # An access's constant holds the credit it deposits.
+    (GAS_COMPOSE, "sound_invoke", "t' = t ∧ isCall k = false ∧ depositAt p md i ≤ base k ∧",
+     "t' = t ∧ isCall k = false ∧ 0 ≤ base k ∧"),
+    (GAS_COMPOSE, "sound_invoke", "else x ∉ xs ∧ ownerOf own t = some x ∧ zeroTransfer k = true",
+     "else ownerOf own t = some x ∧ zeroTransfer k = true"),
+    (GAS_COMPOSE, "discharges", "| some (.redepositGas k, _, _) => (k : Int) ≤ w j",
+     "| some (.redepositGas k, _, _) => (k : Int) ≤ w j + 1"),
+    (GAS_TARIFF, "Tariffed.within", "| some a => !isCall k && n == .fixed a && decide (realCost br.steps.upper a + 10 * h + x ≤ base k)",
+     "| some a => (isCall k || isCall k) && n == .fixed a && decide (realCost br.steps.upper a + 10 * h + x ≤ base k)"),
+    (GAS_TARIFF, "Tariffed.within", "| some a => !isCall k && n == .fixed a && decide (realCost br.steps.upper a + 10 * h + x ≤ base k)",
+     "| some a => !isCall k && n == .fixed a && decide (realCost br.steps.upper a + 10 * h + x ≤ base k + 1)"),
+    (GAS_TARIFF, "rcAdvance_value", "then some (v.toNat - k) else none",
+     "then some (v.toNat - k - 1) else none"),
+    # Runtime-priced gas: builtin tokens, the runtime table and pinned table variables.
+    (GAS_LEDGER, "pins_enter", "args[a]? = some x ∧ x ∈ L.pin i) ∧", "args[a]? = some x) ∧"),
+    (GAS_LEDGER, "pins_step", "(y ∈ L.pin i ∧ y ∉ args ∧ y ∉ xs) ∨", "(y ∈ L.pin i ∧ y ∉ args) ∨"),
+    (GAS_LEDGER, "argsPinned_of", "x ∈ L.pin i → vals[q]? = some [L.table]", "x ∈ L.pin i → vals[q]? = some [0]"),
+    (GAS_DELTAS, "delta_priced_ok", "(fit : wt + c - H.charge k counts ≤ wi) :\n    Delta (pricedWithdrawal",
+     "(fit : wt + c - H.charge k counts ≤ wi + 1) :\n    Delta (pricedWithdrawal"),
+    (GAS_DELTAS, "delta_refund", "(fit : (H.charge k counts : Int) + wt + c ≤ wi)", "(fit : wt + c ≤ wi)"),
+    (GAS_DELTAS, "delta_all_ok", "(vals : List Value) : Prop := vals[2]? = some [H.priceTable]",
+     "(vals : List Value) : Prop := vals[2]? = some [H.priceTable + 1]"),
+    (GAS_TOKENS, "total_eq", "((Price.read H table (Price.slots.getD j 0)).val : Int)",
+     "((Price.read H table (Price.slots.getD (j + 1) 0)).val : Int)"),
+    (GAS_COMPOSE, "delta_of_impl", "| .pricedRefund false _ _ cs, _, j => (cs.getD j 0 : Int)",
+     "| .pricedRefund false _ _ cs, _, j => -(cs.getD j 0 : Int)"),
+    (GAS_COMPOSE, "delta_of_impl", "| .pricedWithdrawal _ n cs => shaped cs && withdrawFits n amount b k",
+     "| .pricedWithdrawal _ n cs => withdrawFits n amount b k"),
+    (GAS_COMPOSE, "sound_invoke", "  | .withdrawGasAll _ _ =>\n    match args[2]? with",
+     "  | .withdrawGasAll _ _ =>\n    match args[1]? with"),
+    (GAS_COMPOSE, "sound_invoke", "  (∀ j, j < tokenCount → 0 ≤ tokMoveAt p md i b j) ∧ squashAt p md i = false",
+     "  (∀ j, j < tokenCount → -1 ≤ tokMoveAt p md i b j) ∧ squashAt p md i = false"),
+    (GAS_COMPOSE, "pinOut_of_src", "    (o = 0 ∨ o = 1) ∧ match args[0]? with", "    (o = 0 ∨ o = 2) ∧ match args[0]? with"),
+    (GAS_COMPOSE, "charge_le", "(cs.getD jj 0 : Int) ≤ twOf tw j jj", "(cs.getD jj 0 : Int) ≤ twOf tw j jj + 1"),
+    (GAS_TARIFF, "Tariffed.records", "tokFeeAt p md i b j == tokFee impl b j", "tokFeeAt p md i b j == tokFeeAt p md i b j"),
+    # Machine cost of a whole execution: pointer advances, call and return steps, local cells.
+    (GAS_TRACE, "Cursors.Sound.advance", "| none => C.owner t = none ∧ ∀ vals outs, C.adv i b vals outs = 0", "| none => C.owner t = none"),
+    (GAS_TRACE, "Cursors.Sound.advance", "C.retPos (i + 1) = C.retPos i ∧ C.adv i 0 [] [] = 0 ∧ Passes",
+     "C.retPos (i + 1) = C.retPos i ∧ C.adv i 0 = C.adv i 0 ∧ Passes"),
+    (GAS_TRACE, "Cursors.Sound.advance", "(x ∉ args ∧ x ∉ xs ∧ C.owner t = some x ∧ ∀ vals outs, C.adv i b vals outs = 0)",
+     "(x ∉ args ∧ x ∉ xs ∧ C.owner t = some x)"),
+    (GAS_TRACE, "Holes.Sound.balance", "h.held e = 0 ∧ (h.held (i + 1) : Int) ≤ h.held i + h.term i",
+     "(h.held (i + 1) : Int) ≤ h.held i + h.term i"),
+    (GAS_POINTERS, "rcCells_sound", "  | .verifyMul, _ => some 9", "  | .verifyMul, _ => some 8"),
+    (GAS_POINTERS, "rcCells_sound", "some (if b = 0 then 9 else 7)", "some (if b = 0 then 9 else 6)"),
+    (GAS_POINTERS, "ptrMove_sound", "if k = 3 then some (0, 0, .fixed 20) else none", "if k = 3 then some (0, 0, .fixed 15) else none"),
+    (GAS_POINTERS, "ptrMove_sound", "  | .storeLocal => some (1, 0, .fixed 0)", "  | .storeLocal => some (0, 0, .fixed 0)"),
+    (GAS_POINTERS, "moves_of", "| none => ownerOf t.own br.1 = none ∧ cellsAt p md t k i b = .fixed 0",
+     "| none => ownerOf t.own br.1 = none"),
+    (GAS_TARIFF, "Tariffed.row", "add = false ∧ realCost 2 0 ≤ c ∧", "add = false ∧ realCost 1 0 ≤ c ∧"),
+    (GAS_TARIFF, "Tariffed.within", "| some a => !isCall k && n == .fixed a && decide (realCost br.steps.upper a + 10 * h + x ≤ base k)",
+     "| some a => !isCall k && decide (realCost br.steps.upper a + 10 * h + x ≤ base k)"),
+    (GAS_TARIFF, "Tariffed.call", "pcOfCert cert (i + 1) = pcOfCert cert i + 2 ∧ pcOfCert cert e ≤ cs.bytecode.size",
+     "pcOfCert cert (i + 1) = pcOfCert cert i + 1 ∧ pcOfCert cert e ≤ cs.bytecode.size"),
+    (GAS_TARIFF, "local_le_hole", "  | some (.allocLocal _ n, _, _) => n\n", "  | some (.allocLocal _ n, _, _) => n + 1\n"),
+    (GAS_TARIFF, "Tariffed.locals", "h.held e = 0 ∧ (h.held (i + 1) : Int) ≤ h.held i + h.term i",
+     "(h.held (i + 1) : Int) ≤ h.held i + h.term i"),
+    (GAS_TARIFF, "Tariffed.total", "  F.held[f.entry]?.getD 0 = 0 ∧ ∀ k", "  0 = 0 ∧ ∀ k"),
+    # Syscalls as opaque calls under STARKNET-SYSCALL-GAS-HOST: the contract, its slots and the
+    # host-site flag that makes the theorem require it are each load-bearing.
+    (GAS_HOST, "delta_syscall", "op.OutputAt H.heap a r → r.gas.val ≤ gas.val",
+     "op.OutputAt H.heap a r → r.gas.val ≤ gas.val + 1"),
+    (GAS_HOST, "delta_syscall", "(host : ∀ vals, ok vals → HostBound op H vals) (fit : c + wt ≤ wi)",
+     "(host : ∀ vals, ok vals → HostBound op H vals) (fit : c + wt ≤ wi + 1)"),
+    # The contract is tied to the System pointer the invocation itself passes: bounding the record
+    # at any other address does not give the invocation's counter move.
+    (GAS_HOST, "delta_syscall", "    vals = [gas] :: [ptr] :: args → op.Address ptr a →",
+     "    vals = [gas] :: [ptr + 1] :: args → op.Address ptr a →"),
+    # The reached-state index of the ledger is closed only because prefixes compose.
+    (GAS_LEDGER, "closed_prefix", "  ∀ {i j : Nat} {V W : Env Value}, R i V → Prefix P H i V j W → R j W",
+     "  ∀ {i j : Nat} {V W : Env Value}, R i V → R j W"),
+    (GAS_COMPOSE, "delta_of_impl", "  | .syscallFrame _ => some (0, 0)", "  | .syscallFrame _ => some (0, 1)"),
+    (GAS_COMPOSE, "host_of_syscall", "(List.range own.size).filter fun i => inDom own i && syscallAt p md i",
+     "(List.range own.size).filter fun i => inDom own i && syscallAt p md (i + 1)"),
+    # Gas reserves as the ledger's second account: conservation from create to utilize, the
+    # reserve's bookkeeping across steps, calls and entries, and the decided reserve slots.
+    (GAS_LEDGER, "resKeep_le", "  L.res t = none ∨ ∃ r, L.res t = some r ∧ L.res i = some r ∧ r ∉ args ∧ r ∉ xs",
+     "  L.res t = none ∨ ∃ r, L.res t = some r ∧ L.res i = some r ∧ r ∉ xs"),
+    (GAS_LEDGER, "resFlow", "      (rin = none ∧ ∃ r, L.res t = some r ∧", "      (∃ r, L.res t = some r ∧"),
+    (GAS_LEDGER, "Sound.costed", "CallPins L i e ps args xs ∧ L.res e = none ∧", "CallPins L i e ps args xs ∧"),
+    (GAS_RESERVE, "delta_reserve_ok", "(fit : wt + c ≤ wi) :\n    DeltaR (fun _ => gasReserveCreate) H ok 0 1 1 none (some 2)",
+     "(fit : wt + c ≤ wi + 1) :\n    DeltaR (fun _ => gasReserveCreate) H ok 0 1 1 none (some 2)"),
+    (GAS_RESERVE, "delta_reserve_utilize", "H ok b 0 0 (some 1) none wi wt c", "H ok b 0 0 none none wi wt c"),
+    (GAS_COMPOSE, "deltaC_of_impl", "  | .gasReserveCreate, 0 => (none, some 2)", "  | .gasReserveCreate, 0 => (none, none)"),
+    (GAS_COMPOSE, "resIn_of", "    | some r => resOf res i = some r\n    | none => False",
+     "    | some _ => True\n    | none => False"),
+    (GAS_COMPOSE, "discharges", "EntryOwner p pin own rp f ∧ resOf res f.entry = none", "EntryOwner p pin own rp f"),
+    (GAS_SQUASH, "squash_refund_le", "      endGas.val ≤ gas.val + 4050 * (n - 1) := by",
+     "      endGas.val ≤ gas.val + 4050 * (n - 2) := by"),
+    # Receipt-free layout families: the universal theorem needs every admission conjunct.
+    (DISPATCH, "agree", "decide (Aligned l c base k (exitOf c k)) && InspectTrace.ready l c base k",
+     "InspectTrace.ready l c base k"),
+    (DISPATCH, "agree", "Declared p d ctx (lfOf p d) l ∧ standalone ctx l = true", "standalone ctx l = true"),
+    (DISPATCH, "agree", "Observation l k v c mem a t (steps l k) (exitOf c k)",
+     "Observation l k v c mem a t (steps l k + 1) (exitOf c k)"),
+    (LAYOUT, "complete", "d.generic ∈ F.names ∧ F.specialize p d ctx = some l ∧ F.Declared p d ctx l",
+     "d.generic ∈ F.names ∧ F.specialize p d ctx = some l"),
+    # Fixed-layout template: admission must include the real registry, and the
+    # meaning must hold at the actual references of every build.
+    (DIRECT, "agree", "D.Nominal p d l ∧ D.Legal l ∧ p.implFor d ctx = some (D.impl l)",
+     "D.Nominal p d l ∧ D.Legal l"),
+    (DIRECT, "agree", "(D.impl l).build T ins = some c → c.Implements (D.sem l) ins\n",
+     "(D.impl l).build T ins = some c → c.Implements (D.sem l) []\n"),
+    (DIRECT, "agree", "(D.exact = true → ∀ b' ys', (D.sem l).rel b' xs ys' → b' = b ∧ ys' = ys)",
+     "(∀ b' ys', (D.sem l).rel b' xs ys' → b' = b ∧ ys' = ys)"),
+    (NARROWED, "rule", "b = branch l.2 x.val", "b = branch l.1 x.val"),
+    (TRIM, "encode", "def Legal (l : Shape) : Prop := -(2^128) ≤ l.lo",
+     "def Legal (l : Shape) : Prop := -(2^129) ≤ l.lo"),
+    (TRIM, "rule", "if l.max then l.lo ≤ z ∧ z < l.hi - 1", "if l.max then l.lo ≤ z ∧ z < l.hi - 2"),
+    (TRIM, "witness_max", "(t := ⟨1001, 13, 10⟩)", "(t := ⟨1001, 12, 10⟩)"),
+    (WITHDRAW, "rule", "r.val = if k ≤ g.val then g.val - k else g.val",
+     "r.val = if k ≤ g.val then g.val - k + 1 else g.val"),
+    (WITHDRAW, "witness", "(61, 7), (100, 7)", "(61, 7), (100, 8)"),
+    (MUL_VERIFY, "rule", "ys = [[rc + Felt.ofNat' 9]] ∧", "ys = [[rc + Felt.ofNat' 8]] ∧"),
+    (MUL_VERIFY, "witness", "(207, 0), (208, 15)", "(207, 0), (208, 14)"),
+    (MUL_WITNESS, "rule", "∃ hi lo, ys = [[hi], [lo], [a, b, hi, lo]]", "∃ hi lo, ys = [[hi], [lo], [a, b, lo, hi]]"),
+    # Heap-reading template and the width-generic array and box families.
+    (HEAP_DIRECT, "agree", "D.Nominal p d l ∧ D.Legal l ∧ p.implFor d ctx = some (D.impl l)",
+     "D.Nominal p d l ∧ D.Legal l"),
+    (HEAP_DIRECT, "agree", "(D.impl l).build T ins = some c → c.ImplementsH (D.sem l) ins\n",
+     "(D.impl l).build T ins = some c → c.ImplementsH (D.sem l) []\n"),
+    (ARRAY_READ, "det", "  | .len n => 0 < n ∧ n < PRIME\n", "  | .len n => 0 < n ∧ 0 < PRIME\n"),
+    (ARRAY_READ, "witness_wide", "[(50, 10), (51, 16), (60, 6)]", "[(50, 10), (51, 15), (60, 6)]"),
+    (ARRAY_READ, "total", "i.val < 2 ^ 32 ∧ GetCase n a b i", "i.val < 2 ^ 32"),
+    (ARRAY_READ, "witness_len", "[(50, 10), (51, 13)]", "[(50, 10), (51, 14)]"),
+    (ARRAY_READ, "witness_pop", "(51, 14), (60, 4)]", "(51, 14), (60, 0)]"),
+    (ARRAY_READ, "witness_empty", "(t := ⟨1001, 61, 50⟩) (n := 3)", "(t := ⟨6, 61, 50⟩) (n := 2)"),
+    (ARRAY_READ, "witness_get", "(62, 1), (63, 3), (64, 1), (200, 1)]", "(62, 1), (63, 3), (64, 1), (200, 2)]"),
+    (ARRAY_READ, "witness_outside", "(61, 4), (62, 0), (63, 0)", "(61, 4), (62, 1), (63, 0)"),
+    (BOX, "law", "∃ v, ys = [v] ∧ H.read p n = some v", "∃ v, ys = [v] ∧ H.read p (n + 1) = some v"),
+    (BOX, "dom", "xs = [v] ∧ v.length = n ∧ H.read p n = some v ∧ (n = 0 → p = 1)",
+     "xs = [v] ∧ v.length = n + 1 ∧ H.read p n = some v ∧ (n = 0 → p = 1)"),
+    (BOX, "witness_unbox", "(rs := [[.deref ⟨.fp, 0⟩]])", "(rs := [[.deref ⟨.fp, 1⟩]])"),
+    (BOX, "witness_into", "(100, 7), (101, 9)])", "(100, 7), (101, 8)])"),
+    # The inventory must reject an execution borrowed from another operation.
+    (INVENTORY, "popFront", "\n  read \"array_pop_front\" 3 (.pop 2 false) (by decide +kernel) ⟨_, ArrayRead.witness_pop false⟩",
+     "\n  read \"array_pop_front\" 3 (.pop 2 false) (by decide +kernel) ⟨_, ArrayRead.witness_len⟩"),
+    (INVENTORY, "snapshotPopFront",
+     "\"array_snapshot_pop_front\" 3 (.pop 2 false) (by decide +kernel) ⟨_, ArrayRead.witness_pop false⟩",
+     "\"array_snapshot_pop_front\" 3 (.pop 2 false) (by decide +kernel) ⟨_, ArrayRead.witness_len⟩"),
+    (INVENTORY, "popConsume", "⟨_, ArrayRead.witness_empty true⟩", "⟨_, ArrayRead.witness_empty false⟩"),
+    (INVENTORY, "arrayGet",
+     "private def arrayGet := read \"array_get\" 3 (.get 2) (by decide +kernel) ⟨_, ArrayRead.witness_get⟩",
+     "private def arrayGet := read \"array_get\" 3 (.get 2) (by decide +kernel) ⟨_, ArrayRead.witness_len⟩"),
+    (INVENTORY, "intoBox", "    _, Box.witness_into⟩, fun", "    _, Box.witness_unbox⟩, fun"),
+    # Relational templates: a wrong relation, domain, evaluator or frame fails.
+    (RELATION, "Relation.named", "Nominal := fun p d l => (d.generic ∈ D.names l ∧ d.args.length = D.arity l)",
+     "Nominal := fun p d l => (d.generic ∈ D.inventory ∧ d.args.length = D.arity l)"),
+    (RELATION, "Relation.rule", "Dom := fun l xs => (D.sem l).pre xs ∧ ∃ b ys, (D.sem l).rel b xs ys",
+     "Dom := fun l xs => (D.sem l).pre xs"),
+    (RELATION, "checkedCells_sound", "List.range (k + c.rcUses.eval mem s)", "List.range (c.rcUses.eval mem s)"),
+    (RELATION, "checkedCells_sound", "decide (v.val < 2 ^ 128)", "decide (v.val < 2 ^ 129)"),
+    (HEAP_RELATION, "agree", "∧ D.Legal l ∧ p.implFor d ctx = some (D.impl l)", "∧ D.Legal l"),
+    (HEAP_RELATION, "agree", "c → c.ImplementsH (D.sem l) ins\n  /-- The relation has",
+     "c → c.ImplementsH (D.sem l) []\n  /-- The relation has"),
+    (HEAP_RELATION, "named", "(d.generic ∈ D.names l ∧ d.args.length = D.arity l) ∧ D.Legal l",
+     "(d.generic ∈ D.inventory ∧ d.args.length = D.arity l) ∧ D.Legal l"),
+    (HEAP_RELATION, "either_total", "f p.val <|> f (PRIME + p.val)", "f p.val"),
+    (HEAP_RELATION, "Near.split", "a = PRIME + p.val ∧ p.val + 1 + n ≤ 2 ^ 15",
+     "a = PRIME + p.val ∧ p.val + n ≤ 2 ^ 15"),
+    (ARRAY_SPAN, "sample", "| .group _ n => 0 < n ∧ n < 2 ^ 32", "| .group _ n => n < 2 ^ 32"),
+    (ARRAY_SPAN, "relation", "| .popBack n => arrayPopBack n", "| .popBack n => arrayPopBack (n + 1)"),
+    (ARRAY_SPAN, "witness_slice", "(64, 0), (65, 2), (200, 0)]", "(64, 0), (65, 2), (200, 1)]"),
+    (ARRAY_SPAN, "witness_back", "(51, 14), (60, 4)]", "(51, 14), (60, 0)]"),
+    (ARRAY_SPAN, "witness_tuple", "(51, 12), (60, 2), (61, 0)]", "(51, 12), (60, 2), (61, 1)]"),
+    (INT_INTERVAL, "sample", "| .index n => 0 < n", "| .index _ => True"),
+    (INT_INTERVAL, "relation", "| .constrain b => constrainInt b", "| .constrain b => constrainInt (b + 1)"),
+    (INT_INTERVAL, "witness_make", "(60, 2), (61, 1), (200, 2)]", "(60, 2), (61, 1), (200, 3)]"),
+    (DIVISION, "sample", "| .three n d => 0 < n ∧ 1 < d", "| .three n d => 0 < n ∧ 0 < d"),
+    (DIVISION, "relation", "| .three n d => rangedDivmod n d", "| .three n d => rangedDivmod d n"),
+    (DIVISION, "quotient", "q.val = x.val / y.val ∧ r.val = x.val % y.val := by",
+     "q.val = x.val / y.val ∧ r.val = x.val / y.val := by"),
+    (DIVISION, "witness_three", "(63, 3), (64, 2),\n      (200, 2)", "(63, 2), (64, 3),\n      (200, 3)"),
+    (WORD_PAIR, "relation", "| .isZero => doubleIsZero", "| .isZero => ecIsZero"),
+    (WORD_PAIR, "witness_root", "(82, 6), (83, 6)", "(82, 6), (83, 5)"),
+    (CURVE_POINT, "relation", "| .make => Curve.tryNew", "| .make => ecNeg"),
+    (CURVE_POINT, "witness_add", "(67, tx), (68, ty)]", "(67, tx), (68, dy)]"),
+    (CURVE_POINT, "witness_make", "[(50, gx), (51, gy), (60, gy * gy)", "[(50, gx), (51, dy), (60, gy * gy)"),
+    (CELL_TOKEN, "relation", "| .packed c => felt252Const c", "| .packed _ => felt252Const 0"),
+    (CELL_TOKEN, "witness_nonzero", "cells [(50, 9)]", "cells [(50, 0)]"),
+    (STORAGE_KEY, "relation", "| .bytes => intoInterval 0 (2 ^ 248) 3 3", "| .bytes => intoInterval 0 (2 ^ 251) 3 3"),
+    (STORAGE_KEY, "kept", "[x]] ys → x.val < 2 ^ 248)", "[x]] ys → x.val < 2 ^ 247)"),
+    (STORAGE_KEY, "witness_base", "(65, 1), (66, 7), (200, 7)", "(65, 1), (66, 7), (200, 8)"),
+    (RESERVE, "relation", "| .create => gasReserveCreate", "| .create => intRangeTryNew"),
+    (RESERVE, "witness_create", "(61, 12), (200, 12)]", "(61, 12), (200, 11)]"),
+    (SNAPSHOT_MATCH, "sample", "2 < sizes.length ∧ sizes.length < 2 ^ 30", "sizes.length < 2 ^ 30"),
+    (SNAPSHOT_MATCH, "relation", "| .two n l r => enumMatch2 n l r", "| .two n l r => enumMatch2 n r l"),
+    (SNAPSHOT_MATCH, "witness_two", "(50, 1), (51, 9)", "(50, 0), (51, 9)"),
+    (BUILTIN_RECORD, "bitwise_reading", "[Felt.ofNat' (x.val ||| y.val)]] :=", "[Felt.ofNat' (x.val &&& y.val)]] :="),
+    (BUILTIN_RECORD, "witness_bitwise", "(200, 12), (201, 10)", "(200, 10), (201, 12)"),
+    (DICT_ACCESS, "leave", "0 < a ∧ H (a - 1) = some value", "0 < a ∧ H a = some value"),
+    (DICT_ACCESS, "witness_new", "(203, 300), (204, 1), (300, 500)", "(203, 300), (204, 0), (300, 500)"),
+    (DICT_ACCESS, "witness_get", "(200, 7), (201, 9)", "(200, 8), (201, 9)"),
+    (DICT_ACCESS, "witness_finalize", "(202, 11)", "(203, 11)"),
+    (BOXED_MATCH, "exact", "∧ l.sizes.length < 2 ^ 30", "∧ l.sizes.length < 2 ^ 31"),
+    (BOXED_MATCH, "witness_two", "(60, 1), (100, 1)", "(60, 1), (100, 0)"),
+    (ACCUMULATOR, "witness_init", "(300, gx), (301, gy)]\n    to ⟨9", "(300, gx), (301, gx)]\n    to ⟨9"),
+    (ACCUMULATOR, "witness_add_mul", "(203, 6), (204, 7)", "(203, 7), (204, 6)"),
+    (CIRCUIT_DATA, "split_total", "((v.drop n).drop (n - 1))", "((v.drop n).drop n)"),
+    (CIRCUIT_DATA, "record", "Cells.Near 1 r a ∧ H a = some x", "Cells.Near 1 r a ∧ H (a + 1) = some x"),
+    (CIRCUIT_DATA, "strict_total", "(record H r (s.y - s.x)).map fun stored =>\n        ⟨.done",
+     "(none : Option (PLift (Circuit.Record96 H r (s.y - s.x)))).map fun stored =>\n        ⟨.done"),
+    (CIRCUIT_DATA, "all_reading", "Circuit.word xs < Circuit.word ys := by", "Circuit.word ys < Circuit.word xs := by"),
+    (CIRCUIT_DATA, "modulusStep", "if big : 1 < Circuit.word v then", "if big : 0 < Circuit.word v then"),
+    (CIRCUIT_DATA, "witness_all", "(61, 0), (60, 1), (200, 1)]", "(61, 0), (60, 1), (200, 0)]"),
+    (CIRCUIT_DATA, "witness_output", "(212, 1), (213, 2)", "(212, 2), (213, 1)"),
+    (COEFFICIENTS, "digits_pack", "n / 2 ^ 72 % 2 ^ 36 < modulus", "n / 2 ^ 71 % 2 ^ 36 < modulus"),
+    (COEFFICIENTS, "witness_unpack", "(202, 3), (203, 4)", "(202, 4), (203, 3)"),
+    (HOST_REQUEST, "answer", "some ⟨0, [], ⟨r, h⟩", "some ⟨1, [], ⟨r, h⟩"),
+    (WIDE_DIVISION, "wide_limbs", "(h : n < 2 ^ 256) : wideValue", "(h : n < 2 ^ 257) : wideValue"),
+    (WIDE_DIVISION, "product", "MulOK a b (high a b) (low a b)", "MulOK a b (low a b) (high a b)"),
+    (WIDE_DIVISION, "double_reading", "[r, s], [q, d, hi, lo]] ∧", "[r, s], [q, d, lo, hi]] ∧"),
+    (WIDE_DIVISION, "witness_double", "(160, 3), (161, 0), (162, 2)", "(160, 2), (161, 0), (162, 7)"),
+    (BLAKE_ROUND, "decode_total", "BitVec.ofNat 32 (v.getD i.val 0).val", "BitVec.ofNat 32 (v.getD (i.val + 1) 0).val"),
+    (BLAKE_ROUND, "witness", "box 500 (Blake2s.cells (compress start message 64 last))",
+     "box 500 (Blake2s.cells (compress start message 64 (!last)))"),
+    (BYTE_ORDER, "lanes_total", "[p.val, PRIME + p.val].flatMap", "[p.val].flatMap"),
+    (PRICED_GAS, "withdraw", "if enough : price l H table ≤ g.val", "if enough : price l H table ≤ g.val + 1"),
+    (PRICED_GAS, "witness", "(300, 7), (63, 1)", "(300, 8), (63, 1)"),
+    (PROGRAM_POINTER, "refines", "| .constant d k cs => ⟨d, .constant k cs⟩", "| .constant d k cs => ⟨d, .constant (k+1) cs⟩"),
+    (PROGRAM_POINTER, "refines", "| .costs d | .local_ d _ => ⟨d, .runtime⟩", "| .costs d | .local_ d _ => ⟨d+1, .runtime⟩"),
+    (PROGRAM_POINTER, "sample", "| .local_ _ n => 0 < n", "| .local_ _ n => 0 ≤ n"),
+    (PROGRAM_POINTER, "witness_costs", "(61, 3), (62, 7)]", "(61, 4), (62, 7)]"),
+    (SYSCALL_RECORD, "read", "op.widths (if f = 0 then 0 else 1)", "op.widths (if f = 0 then 1 else 0)"),
+    (SYSCALL_RECORD, "relation", "(b = 0 ↔ r.flag = 0)", "(b = 1 ↔ r.flag = 0)"),
+    (SYSCALL_RECORD, "witness", "(203 + n, 0)", "(203 + n, 1)"),
+    (CIRCUIT_RUN, "evalAt", "if same : actual = q.nm then", "if same : actual ≠ q.nm then"),
+    (CIRCUIT_RUN, "counts_total", "(H (PRIME + p.val + 6)).toList", "(H (PRIME + p.val + 5)).toList"),
+    (CIRCUIT_RUN, "law", "(b = 0 ↔ actual = q.nm)", "(b = 1 ↔ actual = q.nm)"),
+    (CIRCUIT_RUN, "tokenRun", "(68, 3), (69, 0)", "(68, 2), (69, 0)"),
+    (CURVE_ROOT, "least_canonical", "if y.val < (PRIME + 1) / 2 then y else 0 - y", "if y.val < (PRIME + 1) / 2 then 0 - y else y"),
+    (CURVE_ROOT, "answer", "some ⟨0, [[p + Felt.ofNat' 3]", "some ⟨0, [[p + Felt.ofNat' 2]"),
+    (CURVE_ROOT, "witness", "(50, 200), (51, gx), (60, gy * gy)", "(50, 200), (51, gx), (60, gy)"),
+    (MODULAR_INVERSE, "bezout", "(r.2 - r.1 * (b / (a + 1) : Nat), r.1)", "(r.2 + r.1 * (b / (a + 1) : Nat), r.1)"),
+    (MODULAR_INVERSE, "solve", "if ok : 1 < m ∧ Nat.gcd n m = 1 then", "if ok : 1 < m ∧ Nat.gcd n m = 2 then"),
+    (MODULAR_INVERSE, "reading", "(b = 1 ∧ ∀ r, r * wideValue x y % wideValue d e ≠ 1)", "(b = 1 ∧ ∀ r, r * wideValue x y % wideValue d e ≠ 0)"),
+    (MODULAR_INVERSE, "witness_failure", "(150, 300), (151, 2), (152, 0), (153, 4)", "(150, 300), (151, 2), (152, 0), (153, 5)"),
+    (DICT_SQUASH, "answer", "(w.val.2.2.space + 30 < 2 ^ 64)", "(w.val.2.2.space + 29 < 2 ^ 64)"),
+    (DICT_SQUASH, "core", "(if big = 0 then 17 else 15)", "(if big = 0 then 15 else 17)"),
+    (DICT_SQUASH, "witness_repeated", "(764, 1), (765, 2)", "(764, 0), (765, 2)"),
+    (HOST_REPLY, "answer", "last : H (slot + 1) with", "last : H (slot + 2) with"),
+    (HOST_REPLY, "witness", "(60, 300), (61, 301)]\n    to ⟨3, 62, 50⟩", "(60, 300), (61, 301)]\n    to ⟨3, 61, 50⟩"),
+    (INVENTORY, "unwrapRows", '(30, ⟨"EcPoint",[]⟩)', '(30, ⟨"EcState",[]⟩)'),
+    (UNWRAP, "witness", "to ⟨1, 60, 50⟩ steps 0", "to ⟨2, 60, 50⟩ steps 0"),
+    (INVENTORY, "modularInverseRows", "⟨_, ModularInverse.witness_success⟩]", "⟨_, CurveRoot.witness⟩]"),
+    (ARRAY_BUILD, "rule", "ys = [[s,e + Felt.ofNat' l.width]])", "ys = [[s,e + Felt.ofNat' (l.width+1)]])"),
+    (ARRAY_BUILD, "stored", "mem (A+i) = some x", "mem (A+i+1) = some x"),
+    (SITED, "placed", "compAt p s.image s.cert u.md u.report.envs s.index = some c ∧", "True ∧"),
+    (SITED, "complete", "Verified u (candidate u (required u q)) (required u q)", "Verified u (candidate u []) []"),
+    (SITE_RULES, "sample", ".sign hi => 0 < hi ∧", ".sign hi => 0 ≤ hi ∧"),
+    (SITE_RULES, "relation", "| .convert => intoInterval 0 (2 ^ 251) 3 3", "| .convert => intoInterval 0 (2 ^ 250) 3 3"),
+    (INVENTORY, "blakeRoundRows", "\"blake2s_finalize\" [] (true : Bool) (by decide +kernel)\n    ⟨_, BlakeRound.witness true⟩",
+     "\"blake2s_finalize\" [] (true : Bool) (by decide +kernel)\n    ⟨_, BlakeRound.witness false⟩"),
+    (EXECUTABLE, "table_total", "sel == Felt.ofInt (longSelector sizes.length k)", "sel == Felt.ofInt (longSelector sizes.length (k+1))"),
+    (INVENTORY, "curvePointRows", "⟨_, CurvePoint.witness_coordinates⟩", "⟨_, CurvePoint.witness_finite⟩"),
+    (INVENTORY, "builtinRecordRows", "\"pedersen\" [] (.pedersen : Builtin) (by decide +kernel)\n    ⟨_, BuiltinRecord.witness_pedersen⟩",
+     "\"pedersen\" [] (.pedersen : Builtin) (by decide +kernel)\n    ⟨_, BuiltinRecord.witness_bitwise⟩"),
+    (INVENTORY, "tokenRows", "⟨_, Token.witness_buy⟩", "⟨_, Token.witness_refund⟩"),
+    # A receipt-bound rule must not share a version with a receipt-free one.
+    (PACKET_CHECK, "version_mem", '| .store _ => "hc-math/packet-store/v1"', "| .store _ => Math.Store.version"),
+    (LOCAL_REPORT, "families_free", "receiptBound : List String :=\n  [", "receiptBound : List String :=\n  [Dispatch.version, "),
+    (LOCAL_REPORT, "independent_free", "receiptBound : List String :=\n  [",
+     "receiptBound : List String :=\n  [HairyCairoSpec.Math.Enumeration.version, "),
+    (LOCAL_REPORT, "classify_strength", "GasRead.version, StoreCursor.version,\n", "GasRead.version,\n"),
+    (LOCAL_REPORT, "classify_strength", "independent p d ctx <|> layout p d ctx <|> packet p d ctx receipt g\n",
+     "packet p d ctx receipt g <|> independent p d ctx <|> layout p d ctx\n"),
+    (LOCAL_REPORT, "receiptless", "(some rules))) : rules ∉ receiptBound", "(some rules))) : rules ∈ receiptBound"),
+    (LOCAL_REPORT, "classify_eq", "independentWith w p d ctx <|> layoutFrom w p d ctx families <|> packet",
+     "layoutFrom w p d ctx families <|> independentWith w p d ctx <|> packet"),
+    # Dictionary credit under SEGMENT-ARENA-VALIDATED: the validated table, the deposit, what a
+    # squash draws and pays, and every way an atom moves.
+    (GAS_ARENA, "Valid.ordered", "    s.val = e.val + 1", "    s.val = e.val"),
+    (GAS_ARENA, "Valid.floor_stop", "H (A.row i + 1) = some e ∧ s.val ≤ e.val", "H (A.row i + 1) = some e"),
+    (GAS_ARENA, "squash_cost", "def recordCredit : Nat := 5020", "def recordCredit : Nat := 5019"),
+    (GAS_ARENA, "squash_cost", "def squashFixed : Nat := 5910", "def squashFixed : Nat := 4439"),
+    (GAS_ARENA, "new_credit", "info = A.info ∧ count.val < A.size", "info = A.info ∧ count.val ≤ A.size"),
+    (GAS_ARENA, "squash_cost", "info = A.info ∧ idx.val < A.size", "info = A.info ∧ idx.val ≤ A.size"),
+    (GAS_CREDIT, "backed_le", "(O.filterMap fun a => (back a).join).Nodup ∧", "True ∧"),
+    (GAS_CREDIT, "back_enumInit", "    if s = Felt.ofInt sel then", "    if s ≠ Felt.ofInt sel then"),
+    (GAS_CREDITS, "branch_credit", "O = [] ∧ ((3, pointer) : Atom) ∈ I", "O = []"),
+    (GAS_CREDITS, "branch_credit", "  | some (.dictGet, _, _) => recordCredit", "  | some (.dictGet, _, _) => recordCredit - 1"),
+    (GAS_CREDITS, "ret_credit", "(c.retAt i).Nodup ∧ ∀ a", "True ∧ ∀ a"),
+    (GAS_CREDITS, "call_credit", "∀ a ∈ named xs (c.credAt (i + 1)), a ∈ c.retAt e", "∀ a ∈ named xs (c.credAt (i + 1)), a = a"),
+    (GAS_CREDITS, "outWidth_sound", "    else if consume = false ∧ o = 0 then some 2 else none",
+     "    else if o = 0 then some 2 else none"),
+    (GAS_COMPOSE, "arena_of_dict", "inDom own i && (newAt p md i || squashAt p md i || accessAt p md i)",
+     "inDom own i && (newAt p md i || accessAt p md i)"),
+    (GAS_COMPOSE, "arena_of_dict", "inDom own i && (newAt p md i || squashAt p md i || accessAt p md i)",
+     "inDom own i && (newAt p md i || squashAt p md i)"),
+    (GAS_POINTERS, "ptrMove_sound", "  | .dictNew => if k = 5 then some (0, 0, .fixed 3)",
+     "  | .dictNew => if k = 5 then some (0, 0, .fixed 2)"),
+    (GAS_TARIFF, "Tariffed.row", "isCall k = false ∧ (HairyCairoSpec.Gas.squashFixed : Int) ≤ base k ∧",
+     "isCall k = false ∧ (HairyCairoSpec.Gas.squashFixed : Int) ≤ base k + 1 ∧"),
+    (GAS_TARIFF, "Tariffed.row", "  depositAt p md i + arenaPrice * newsAt p md i", "  arenaPrice * newsAt p md i"),
+    (GAS_TARIFF, "Tariffed.row", "  depositAt p md i + arenaPrice * newsAt p md i", "  depositAt p md i"),
+    # A returned call. The callee, both frames, the results and the ill-typed alternative.
+    (CALL_SITE, "Annot.ValidC.callSite", "landed : a.pc = base + A.pcOf entry", "landed : a.pc = base + A.pcOf i"),
+    (CALL_SITE, "Annot.ValidC.callSite", "opened : a.fp = u.ap + 2", "opened : a.fp = u.ap + 3"),
+    (CALL_SITE, "Annot.ValidC.callSite", "some (Felt.ofNat' (u.pc + 2))", "some (Felt.ofNat' (u.pc + 1))"),
+    (CALL_SITE, "Annot.ValidC.callSite", "next : v.pc = base + A.pcOf (i + 1)", "next : v.pc = base + A.pcOf i"),
+    (CALL_SITE, "Annot.ValidC.callSite", "frame : v.fp = u.fp", "frame : v.fp = a.fp"),
+    (CALL_SITE, "Annot.ValidC.callSite", "own : w.fp = a.fp", "own : a.fp = a.fp"),
+    (CALL_SITE, "Annot.ValidC.callSite", "above : u.ap + 2 ≤ v.ap", "above : u.ap + 3 ≤ v.ap"),
+    (CALL_SITE, "Annot.ValidC.callSite", "exactAp : ∀ d, fe.apRet = some d → v.ap = u.ap + 2 + d",
+     "exactAp : ∀ d, fe.apRet = some d → v.ap = u.ap + d"),
+    (CALL_SITE, "Annot.ValidC.callSite", "shape : rets.map List.length = fe.ret ∧ rets.length = xs.length",
+     "shape : rets.map List.length = fe.ret ∧ rets.length = args.length"),
+    (CALL_SITE, "Annot.ValidC.callSite", "      IllTyped P ⟨mem, base + A.words.length⟩ entry (Env.ofList ps vals))\n\nvariable",
+     "      False)\n\nvariable"),
+    (CALL_SITES, "resolve", "xs.length = f.rets.length) ∧ ns = fe.ret then", "xs.length = f.rets.length) ∧ ns = ns then"),
+    (CALL_SITES, "resolve", "some ⟨(f, args, xs), ok, target,", "some ⟨(f, xs, args), ok, target,"),
+    (CALL_RECEIPT, "site?", "⟨⟨i, f, args, xs, h⟩, rfl⟩", "⟨⟨i + 1, f, args, xs, h⟩, rfl⟩"),
+    (CALL_RECEIPT, "policy", "some ⟨mode, by", "some ⟨.deterministic, by"),
+    (CALL_RECEIPT, "collect", "(site? ok i).isNone", "(site? ok i).isSome"),
+    (CALL_RECEIPT, "Receipt.typed", "(good : Automatic.Admissible p s.callee vals)", "(good : p.sizesOf [] = .ok [])"),
+    (CALL_RECEIPT, "Receipt.returned", "mem base s.index s.callee.entry\n", "mem base s.index s.index\n"),
+    # A counted call. The typing policy, the callee's domain, its returns and the caller's bindings.
+    (CALL_COUNTED, "sound", "  policy : Semantic.Accepted p c cert md r mode", "  policy : checkComplete p c cert md = .ok r"),
+    (CALL_COUNTED, "sound", "∀ vals, Automatic.Admissible p s.callee vals → ∃ o,", "∀ vals, vals = vals → ∃ o,"),
+    (CALL_COUNTED, "sound", "    rets.length = results.length\n", "    rets.length = vals.length\n"),
+    (CALL_COUNTED, "sound", "  returns : ∃ rets, Returns", "  returns : ∀ rets, Returns"),
+    (CALL_COUNTED, "rendered", "(AutomaticOutcome.post p f).map Post.arity", "(AutomaticOutcome.post p f).map fun _ => 1"),
+    (CALL_COUNTED, "code", "plain : sourceAt p md s.index = none", "plain : sourceAt p md (s.index + 1) = none"),
+    (CALL_COUNTED, "along", "(tree : AllPaths P H root initial) :", "(tree : ∃ rets, Returns P H root initial rets) :"),
+    (CALL_COUNTED, "reached", "(good : Automatic.Admissible p g start)", "(good : start = start)"),
+    (CALL_COUNTED, "machine", "(good : Automatic.Admissible p s.callee vals)", "(good : vals = vals)"),
+    (CALL_COUNTED, "count?", "(sourceAt p md s.index).isNone = true ∧", "true = true ∧"),
+    (CALL_COUNTED, "count?", "width p s.callee mode = some s.results.length then", "(width p s.callee mode).isSome = true then"),
+    (CALL_COUNTED, "counted_none", "(open_ : R.typing = none)", "(open_ : R.unresolved = [])"),
 ]
 
 DECL = re.compile(r"^(?:private )?(?:theorem|def|structure|inductive) (\S+)", re.M)

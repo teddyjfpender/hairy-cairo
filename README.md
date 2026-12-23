@@ -2,12 +2,55 @@
 
 A Cairo compiler with a native Haskell front end, two independent Sierra to
 CASM backends in Rust and Haskell, and a Lean certificate checker. The
-default profile targets Cairo 2.22.0. Use `--target-cairo 2.19.6` for
-the legacy profile. See the [contract results](bench/ecosystem/README.md)
+supported target is Cairo 2.22.0, the default profile and the only profile in the
+release gate (`make check`, `make production-preflight`). Cairo 2.19.6 is legacy:
+`--target-cairo 2.19.6` still works, but it is no longer part of the release gate
+and is pending removal. Its 2.19.6-only checks run only under the opt-in
+`make legacy-2.19.6`. See the [contract results](bench/ecosystem/README.md)
 and the [execution benchmarks](bench/board/README.md) for measured coverage.
+
+## What hairy-cairo is and is not
+
+hairy-cairo is a **certifying compiler with a verified validator**. The compilers
+are not proved correct. Each compilation emits certificates, and a validator
+proved sound in Lean checks them against the meaning of the input.
+
+- **Does:** for each program the validator accepts, give a kernel-checked proof
+  that the compiled artifact matches that meaning, within the stated scope and
+  the [trusted base](docs/spec/02-trust-base.md). Optimizers and both backends
+  stay untrusted.
+- **Does not:** prove the compiler correct for every input. A program outside
+  the supported fragment is refused, not certified. Opt-in contracts in the
+  trusted base are assumptions until they are proved. No receipt is
+  production-ready yet (`production: false`).
+
+## Honest runs and accepted runs
+
+A VM shows what an **honest** run does. A proof about compiled code must cover
+**every run a prover could get accepted**, which can include runs no VM would
+produce. So we use three models of the Cairo machine:
+
+| Model | What it describes | How we use it |
+| --- | --- | --- |
+| The published CPU relation of [Avigad et al.](https://arxiv.org/abs/2109.14534) | Which CPU steps the proof system allows, over field elements | The target for claims about compiled code |
+| `Casm.Step` | Our own machine model | Internal proofs. For checked code, steps of the published relation are proved to be steps of it. |
+| [cairo-vm-lean](https://github.com/starknet-innovation/cairo-vm-lean) | What an honest VM does | An independent cross-check. Its successful runs are proved to be runs of `Casm.Step`. |
+
+> **Example.** A cell holds the plain number `21`, and other data sits at
+> address 21. cairo-vm-lean refuses to read through that cell, because a number
+> is not an address. The proof system sees only field elements, where the number
+> 21 and the address 21 are the same, so the read is a valid step. A proof about
+> honest runs alone would miss it.
+
+Neither model is wrong: they answer different questions. The published relation
+does not cover builtins or the newer Blake2s and QM31 instructions. For those we
+rely on our own clauses and on named assumptions. No claim here covers a deployed
+verifier. See [the machine models](docs/spec/23-machine-models.md) for the exact
+theorems and limits.
 
 The historical [compatibility report](docs/milestones/BREADTH-status.md) tracks what runs,
 which results agree with Cairo 2.19.6, and which claims the checker can prove.
+The [release status](docs/spec/release-status.md) lists what the release gate still finds open.
 The [feature completeness plan](docs/spec/16-feature-completeness.md) lists
 the remaining work and acceptance tests for Haskell, Rust and Lean.
 The [source assurance specification](docs/spec/17-source-assurance.md) defines
@@ -107,6 +150,16 @@ For the [automatic typing fragment](docs/spec/automatic-typing.md), add
 for metered programs. This also requires `--require-complete`. The stronger
 check proves progress and eliminates the failed-precondition alternative
 for admitted Sierra inputs. Machine execution still has explicit premises.
+
+For an unmetered field function, add `--prove-entry NAME --proof-id ID`
+and `--proof-receipt FILE` to a typed `compile-cairo` build with `--casm FILE`.
+The [automatic proof workflow](docs/spec/automatic-proofs.md) constructs
+executions for every field input and checks the returned cell against
+the supplied source. It refuses when a rule or obligation is missing.
+
+Run `make test-products` to check both native products against the independent
+Lean semantics. The [whole-unit workflow](docs/spec/product-proofs.md) can also
+compare compiler revisions or require fewer VM steps for every input.
 
 To check a **closed source** and a concrete execution, supply a new directory
 and the original file. The second command works with the checker alone.
@@ -314,8 +367,10 @@ Differential tests compare the two implementations against each other and the up
 | `rs/`  | Rust     | Compiler driver, Sierra backend, separate reference oracle and benchmark tools |
 | `spec/`, `checker/` | Lean 4 | Semantics of CASM, Sierra and intermediate languages, plus the checker `hc-check` |
 
-The 2.22.0 and 2.19.6 reference oracles use pinned `cairo-lang` dependencies
-in separate Cargo workspaces.
+The 2.22.0 and legacy 2.19.6 reference oracles use pinned `cairo-lang` dependencies
+in separate Cargo workspaces. The release gate uses only the 2.22.0 oracle: `make setup`
+and `make rs` no longer resolve or build the legacy one. `make setup-legacy` and
+`make rs-legacy` (pulled in by `make legacy-2.19.6`) build it until 2.19.6 is removed.
 
 ## Where to read next
 

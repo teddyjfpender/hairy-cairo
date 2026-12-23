@@ -4,7 +4,7 @@
   "reject": "OBL-GLUE-HINT",
   "operator": "drop-hint-assert",
   "case": "tx_nonce_hash",
-  "claimed": false,
+  "claimed": true,
   "description": "statement 449 (felt252_dict_squash): the assertion at pc 611 (`[ap + 0] = [[ap + -1] + 0], ap++`) is made a no-op; it is the range check that justifies the branch at pc 609 on output [ap-4] of the ShouldSkipSquashLoop hint at pc 609",
   "edits": [
     {
@@ -15,14 +15,14 @@
     }
   ],
   "base_sha256": {
-    "sierra": "ea89d558602dbf23f23aedde8dd4fbf2aa6d9e3f31f4fd3c955c6a4755f547fe",
-    "casm": "43871f4645123b3a5ecf84ea3b4c3a7d1af70bc0d66cf30851abf2399357435f",
-    "cert": "397b1252cd4a3a614e7ae3d729148eaea491e7702828d9cc10eff165b027c93e"
+    "sierra": "cd3ebef1574105223f5a6a0f4a6ef1829ad4e88837c1825965089355ec1a7b75",
+    "casm": "6a01598d4f63ff57ba479151f15fe11215f2fdf1a9431b12d53d8f43d6e67438",
+    "cert": "3695d1d5141d98adb0f2ba195946f5ee1b2dd37f2648664772f887e079d6d144"
   },
   "forged_sha256": {
-    "sierra": "ea89d558602dbf23f23aedde8dd4fbf2aa6d9e3f31f4fd3c955c6a4755f547fe",
-    "casm": "705fa1cf278e8b0b0a2bfce03057abb138644ad61ec47c1d176304b890a48af8",
-    "cert": "397b1252cd4a3a614e7ae3d729148eaea491e7702828d9cc10eff165b027c93e"
+    "sierra": "cd3ebef1574105223f5a6a0f4a6ef1829ad4e88837c1825965089355ec1a7b75",
+    "casm": "8edfec4eb29b7137f99250c7681a0ef39d316a4352bcb1bd3f818c92675a0bf2",
+    "cert": "3695d1d5141d98adb0f2ba195946f5ee1b2dd37f2648664772f887e079d6d144"
   },
   "execution": {
     "verdict": "changed",

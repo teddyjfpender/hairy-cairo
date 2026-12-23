@@ -1,4 +1,4 @@
-import HairyCairoChecker.SierraCasm.AutomaticRun
+import HairyCairoChecker.Source.Construct
 import HairyCairoSpec.Source.Contract
 import HairyCairoSpec.Source.FieldMix
 import HairyCairoSpec.Refine.MathField
@@ -184,8 +184,6 @@ private def program : List Instr :=
 /-- Exact signed words including the negative relative call immediate. -/
 def words : List Int := wordsOf program
 
-private def op (i : Fin 14) : Instr := program[i.val]'i.isLt
-
 private def base : Case → Nat
   | .mix .. => 26
   | .caller => 24
@@ -226,73 +224,38 @@ private def mem (w : Case) : Memory := fun i =>
 private abbrev live (w : Case) (s : Registers) : Prop :=
   1 ≤ s.pc ∧ s.pc ≤ 21 ∧ s.ap ≤ w.final.ap ∧ ¬ ((s.pc = 14 ∨ s.pc = 21) ∧ s.fp = base w)
 
--- One ordinary VM instruction. Spell out the three addresses and values
--- at each step. Each use builds the full Step witness, including its fetch
--- and decode from this particular program image.
-local macro "vmStep " ins:term " at " dst:term ", " op0:term ", " op1:term
-    " with " values:term " proving " assertion:term : term =>
-  `(Step.mk (w := Felt.ofInt (encode (Instr.repr $ins).1)) (i := (Instr.repr $ins).1)
-      (o := $values) (dstA := $dst) (op0A := $op0) (op1A := $op1)
-      rfl rfl trivial (by rfl) (by rfl) rfl rfl (by rfl) rfl rfl $assertion (by first | rfl | decide) rfl rfl)
-
--- All nine body instructions are shared by an open frame and the
--- nested callee. Their FP-relative inputs and saved PCs are distinct.
+-- The body must also prove the return to its caller. Computing the
+-- instruction prefix alone does not constrain the saved return address.
+set_option maxRecDepth 6000 in
+set_option maxHeartbeats 1000000 in
 private theorem body (w : Case) :
     let k := inner w
-    RunS (mem w) (live w) 9 ⟨1, k, k⟩ ⟨14, k + 9, k⟩ := by
-  intro k
+    RunS (mem w) (live w) 9 ⟨1, k, k⟩ ⟨14, k + 9, k⟩ ∧
+    Step (mem w) ⟨14, k + 9, k⟩
+      (if w.offset = 0 then V1.Automatic.exit w.final else w.final) := by
   let a := w.pair.1
   let b := w.pair.2
-  let sum := a * b + a
-  let c := sum - b
-  let q := quotient a b
-  let saved : Felt := if w.offset = 0 then 35 else 21
-  refine .step (t := ⟨2, k + 1, k⟩) (by simp [live, k, Case.final]) ?_ ?_
-  · cases w <;> exact vmStep op 0 at k, k - 4, k - 3 with ⟨a * b, a, b, some (a * b)⟩ proving rfl
-  refine .step (t := ⟨3, k + 2, k⟩) (by simp [live, k, Case.final]) ?_ ?_
-  · cases w <;> exact vmStep op 1 at k + 1, k, k - 4 with ⟨sum, a * b, a, some sum⟩ proving rfl
-  refine .step (t := ⟨4, k + 3, k⟩) (by simp [live, k, Case.final]) ?_ ?_
-  · cases w <;>
-      exact vmStep op 2 at k + 1, k + 2, k - 3 with ⟨sum, c, b, some (c + b)⟩
-        proving (congrArg some (CairoPrime.sub_add sum b))
-  refine .step (t := ⟨6, k + 4, k⟩) (by simp [live, k, Case.final]) ?_ ?_
-  · cases w <;>
-      exact vmStep op 3 at k + 2, k + 3, 5 with ⟨c, q, 7, some (q * 7)⟩
-        proving (congrArg some (product a b))
-  refine .step (t := ⟨8, k + 5, k⟩) (by simp [live, k, Case.final]) ?_ ?_
-  · cases w <;>
-      exact vmStep op 4 at k + 4, k + 3, 7 with ⟨c, q, 7, some (q * 7)⟩
-        proving (congrArg some (product a b))
-  refine .step (t := ⟨9, k + 6, k⟩) (by simp [live, k, Case.final]) ?_ ?_
-  · cases w <;>
-      exact vmStep op 5 at k + 4, k + 5, k + 2 with ⟨c, 0, c, some (0 + c)⟩
-        proving (congrArg some (Fin.zero_add c))
-  refine .step (t := ⟨11, k + 7, k⟩) (by simp [live, k, Case.final]) ?_ ?_
-  · cases w <;> exact vmStep op 6 at k + 6, k - 1, 10 with ⟨0, saved, 0, some 0⟩ proving rfl
-  refine .step (t := ⟨13, k + 8, k⟩) (by simp [live, k, Case.final]) ?_ ?_
-  · cases w <;> exact vmStep op 7 at k + 7, k - 1, 12 with ⟨0, saved, 0, some 0⟩ proving rfl
-  refine .step (by simp [live, k, Case.final]) ?_ (.done _)
-  cases w <;> exact vmStep op 8 at k + 8, k + 5, k + 3 with ⟨q, 0, q, some (0 + q)⟩
-    proving (congrArg some (Fin.zero_add q))
+  have sub := congrArg some (CairoPrime.sub_add (a*b+a) b)
+  have mul := congrArg some (product a b)
+  have zero := congrArg some (Fin.zero_add (a*b+a-b))
+  have last := congrArg some (Fin.zero_add (quotient a b))
+  constructor
+  · cases w <;> derive_casm program using assumption
+  · cases w <;> derive_ret program
 
 private theorem trace (w : Case) : RunS (mem w) (live w) w.steps (start w) w.final := by
   cases w with
-  | mix a b => exact body (.mix a b)
+  | mix a b => exact (body (.mix a b)).1
   | caller =>
-    refine .step (t := ⟨17, 25, 24⟩) (by decide) ?_ ?_
-    · exact vmStep op 10 at 24, 23, 16 with ⟨1234567, 37, 1234567, some 1234567⟩ proving rfl
-    refine .step (t := ⟨19, 26, 24⟩) (by decide) ?_ ?_
-    · exact vmStep op 11 at 25, 23, 18 with ⟨89, 37, 89, some 89⟩ proving rfl
-    refine .step (t := ⟨1, 28, 28⟩) (by decide) ?_ ?_
-    · let rel := Felt.ofInt (-18)
-      exact vmStep op 12 at 26, 27, 20 with ⟨24, 21, rel, some rel⟩ proving ⟨rfl, rfl⟩
-    refine RunS.append (n := 9) (m := 1) (body .caller) (.step (by decide) ?_ (.done _))
-    exact vmStep op 9 at 26, 27, 27 with ⟨24, 21, 21, some 21⟩ proving trivial
+    refine RunS.append (n := 3) (m := 10) ?_
+      (RunS.append (n := 9) (m := 1) (body .caller).1
+        (.step (by decide) (body .caller).2 (.done _)))
+    derive_casm program using rfl
 
 private theorem ret (w : Case) : Step (mem w) w.final (V1.Automatic.exit w.final) := by
   cases w with
-  | mix a b => exact vmStep op 9 at 24, 25, 25 with ⟨35, 35, 35, some 35⟩ proving trivial
-  | caller => exact vmStep op 13 at 22, 23, 23 with ⟨37, 37, 37, some 37⟩ proving trivial
+  | mix a b => exact (body (.mix a b)).2
+  | caller => derive_ret program
 
 /-- All return PCs in the loaded code segment, and no builtins in this program. -/
 def ready (A : Annot) : Bool :=

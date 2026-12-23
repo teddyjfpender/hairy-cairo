@@ -47,11 +47,13 @@ def check (receipt : Math.LocalStore.Checked p c t md) (e : Nat × String) :
   | some (.invoked lf name (some rules)) =>
     let ⟨pin⟩ ← verify (name = e.2 ∧
       name ∈ ["contract_address_try_from_felt252","class_hash_try_from_felt252",
-        "contract_address_to_felt252","class_hash_to_felt252"]) "nominal address rule"
+        "contract_address_to_felt252","class_hash_to_felt252"] ∧
+      rules = HairyCairoSpec.Math.Address.version) "nominal address rule"
     have site : Site receipt e := by
       obtain ⟨args,brs,d,inv,decl,op,_⟩ := Math.Coverage.supported h
       subst name
-      obtain ⟨_,ck,same,ev⟩ := Math.Coverage.address_at inv decl pin.2 h
+      obtain ⟨_,ck,same,ev⟩ | ⟨other,_⟩ := Math.Coverage.address_at inv decl pin.2.1 h
+      case inr => exact absurd (pin.2.2.symm.trans other) (by decide)
       cases same
       exact ⟨lf,args,brs,d,inv,decl,pin.1,ev⟩
     return ⟨site⟩

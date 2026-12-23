@@ -5,24 +5,24 @@
   "operator": "perturb-refs-out",
   "case": "bounded_nonzero",
   "claimed": true,
-  "description": "statement 6 (store_temp) branch 0: result 0 cell 0 claimed at offset 0 instead of -1",
+  "description": "statement 3 (store_temp) branch 0: result 0 cell 0 claimed at offset 0 instead of -1",
   "edits": [
     {
       "op": "set-cert",
-      "pointer": "/statements/6/branches/0/refs_out/0/0/deref/off",
+      "pointer": "/statements/3/branches/0/refs_out/0/0/deref/off",
       "from": -1,
       "to": 0
     }
   ],
   "base_sha256": {
-    "sierra": "76dae09a95c565d25dea561692768721a10def8caef192e66f99ba5cf235e843",
-    "casm": "94deb28587b649c83abd6ae94b1e48ce6ec1621edc5251eee51d6638563d975a",
-    "cert": "933435fe3870876e68f5ffc90eae5ffbc6d3d6733544d45a6c180fea34a42f9c"
+    "sierra": "e573ea57cee7972029573f6e8b0176a23019a57d84ed115b4d56e45501420010",
+    "casm": "f126c2795a28b944f3d8ccb199818c239e71d1de49a6781d12d80c2d7656a34c",
+    "cert": "92f72e7e39a5c91f65aec7a57de2f95effbf6707f89fdbe2d43cc9a532d23305"
   },
   "forged_sha256": {
-    "sierra": "76dae09a95c565d25dea561692768721a10def8caef192e66f99ba5cf235e843",
-    "casm": "94deb28587b649c83abd6ae94b1e48ce6ec1621edc5251eee51d6638563d975a",
-    "cert": "dbd7a4a61447bebe049e1fdf437945fbd1dc774b46792ce960da1dc0f13cf489"
+    "sierra": "e573ea57cee7972029573f6e8b0176a23019a57d84ed115b4d56e45501420010",
+    "casm": "f126c2795a28b944f3d8ccb199818c239e71d1de49a6781d12d80c2d7656a34c",
+    "cert": "5ad4a5063d14608ee21e0b85f193cf2eafbf4645b43bf40cffd53e287c3eb5e0"
   },
   "execution": {
     "verdict": "same",

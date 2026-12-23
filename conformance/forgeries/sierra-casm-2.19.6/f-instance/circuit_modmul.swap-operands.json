@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-INSTANCE",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "swap-operands",
+  "case": "circuit_modmul",
+  "claimed": true,
+  "description": "statement 79 (store_temp): destination and first operand of pc 156 (`[ap + 0] = [fp + -11] + 28, ap++`) swapped",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 156,
+      "from": "5198983563775934464",
+      "to": "5198702088799944693"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "dd242c269749d879b16e8fe87afdb67d9f0e4b1d29be407bd88acb3eb182ba9a",
+    "casm": "44d4417d07db8cb69dd0a3341fee77ede3b91cee2d8167fc5830327eb185541e",
+    "cert": "9f90316e7c29fb3f057de2e959d0b7bc5fd856667d08c3b73e74e39717690d37"
+  },
+  "forged_sha256": {
+    "sierra": "dd242c269749d879b16e8fe87afdb67d9f0e4b1d29be407bd88acb3eb182ba9a",
+    "casm": "2cf66ffa18466b1387409c05401099e80e04181eb6a82e12e031f679b797328c",
+    "cert": "9f90316e7c29fb3f057de2e959d0b7bc5fd856667d08c3b73e74e39717690d37"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-result"
+  }
+}

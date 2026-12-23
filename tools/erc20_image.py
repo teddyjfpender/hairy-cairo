@@ -198,4 +198,64 @@ def build_batch(checked, result):
         return dict(words=p['words'], entries=[dict(name=name, selector=s, offset=o, builtins=b)
                     for name, (s, o, b) in p['entries'].items()])
     return dict(keys=checked['keys'], answers=[list(map(int, k.split(','))) + v for k, v in table.items()],
-                base=program(programs[0]), opt=program(programs[1]), pairs=pairs)
+                base=program(programs[0]), opt=program(programs[1]), pairs=pairs,
+                families=families(programs, hashes, checked, result))
+
+
+def families(programs, hashes, checked, result):
+    """Propose layouts with distinct limb markers. Lean replaces the markers
+    with independent variables and checks the whole execution again."""
+    import copy
+    from check_token_storage import scenario
+    lo, hi = 314159265358979, 271828182845904
+    rows = []
+    for inp, c, original in zip(scenario()['calls'], checked['calls'], result['calls'], strict=True):
+        name = inp['name']
+        if name == 'balance_of':
+            mode = 'read'
+        elif name == 'transfer' and inp['calldata'] == [22, 125, 0]:
+            mode = 'sweep'
+        elif name == 'transfer' and inp['calldata'] == [11, 835, 0]:
+            mode = 'self'
+        elif name == 'transfer' and inp['calldata'] == [22, 0, 1]:
+            mode = 'short'
+        else:
+            continue
+        row, call, spec = copy.deepcopy((original, inp, c))
+        limbs = [lo, 0 if mode == 'short' else hi]
+        first = 0 if mode == 'read' else 1
+        for j, limb in enumerate(limbs):
+            row['effects'][first+j][6] = spec['effects'][first+j][2] = limb
+            if mode == 'read':
+                row['values'][j] = spec['output'][j] = limb
+            elif mode != 'short':
+                call['calldata'][1+j] = spec['args'][1+j] = limb
+                row['effects'][3+j][4] = spec['effects'][3+j][2] = 0
+                row['effects'][7+j][4] = spec['effects'][7+j][2] = limb
+                row['effects'][9][3][j] = spec['effects'][9][4+j] = limb
+        sizes = row['builtins']
+        req = dict(c=spec, gas=number(row['gas_counter']), before=[number(e[1]) for e in row['effects']],
+                   ped=sizes['pedersen_builtin'], rc=sizes['range_check_builtin'], pose=0)
+        ref, opt = [Image(p, call, row, hashes).run() for p in programs]
+        rows.append(["base", dict(request=req, ref=ref, opt=opt)])
+        if mode in ('sweep', 'self'):
+            for high in [0, 141421356237309]:
+                remainder = [161803398874989, high]
+                recipient = remainder if mode == 'self' else [173205080756887, 223606797749978]
+                partial, proposal = copy.deepcopy((req, row))
+                for j, amount in enumerate(limbs):
+                    for index, col, value in [(1, 6, remainder[j]+amount), (3, 4, remainder[j]),
+                                              (5, 6, recipient[j]), (7, 4, recipient[j]+amount)]:
+                        proposal['effects'][index+j][col] = partial['c']['effects'][index+j][2] = value
+                if high:
+                    partial['rc'] -= 1
+                    proposal['builtins']['range_check_builtin'] -= 1
+                    partial['gas'] += 250
+                    proposal['gas_counter'] = partial['gas']
+                    for i, e in enumerate(proposal['effects'][3:], start=3):
+                        e[1] = partial['before'][i] = number(e[1])+250
+                        k = 4 if e[0] != 'StorageWrite' else 5
+                        e[k] = number(e[k])+250
+                ref, opt = [Image(p, call, proposal, hashes).run() for p in programs]
+                rows.append(["high" if high else "low", dict(request=partial, ref=ref, opt=opt)])
+    return rows

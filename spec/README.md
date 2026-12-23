@@ -19,10 +19,14 @@ other package in this repository). Every certificate claim is stated against the
 | `Core/Syntax` | typed Core skeleton |
 | `Cost/Model` | resources, cost tables, calibrated estimates |
 | `Source/{Contract,Equality,Closed,Reader,Policy}` | observational preservation, a resolved example, closed source interpretation, typed Core, folding and compatibility |
+| `Target/*` | [Sierra and CASM as instances of the source contract](../docs/spec/21-target-progress.md): accepted runs on any memory, the reference prover, its possible failures, the proofs that these are machines of `Simulation` and a platform of `EndToEnd`, whole programs as passes of that statement, and controls on real instructions |
+| `Simulation/*` | [transition systems, measured matching, pass evidence and checked witnesses](../docs/spec/22-simulation.md) that give `Preserves` for whole programs with loops, calls and recursion; CASM, Sierra and Lowered instances; a checked relocation pass; controls |
 | `Math/Unsigned`, `Math/Signed`, `Refine/MathUnsigned`, `Refine/MathSigned` | [integer laws and exact Sierra bridges](../docs/spec/mathematical-operations.md) |
 | `Refine/LocalWitness` | a disjoint frame, code and range-check layout for constructive CASM executions |
 | `Refine/Automatic*` | [automatic typing](../docs/spec/automatic-typing.md), total evaluation and uniqueness for admitted functions |
 | `Gas/Path` and `Host/*` | path budgets, nested calls, rollback, pool arithmetic and ordered effects |
+| `EndToEnd/*` | [the end-to-end statement](../docs/spec/19-end-to-end.md): open programs, outcomes and host contract, accepted runs of a platform, composition, a control-flow check for forward code, a platform for one call of a function, contracts linked behind one host, and controls |
+| `Air/*` | a [model of the AIR step](../docs/spec/19-end-to-end.md) over field elements, for review against its cited sources, its relation to `Casm.Step`, and the lift to whole runs of checked code |
 | `Refine/Reference` | upstream reference expressions (`CellExpr`, `RefExpr`), evaluation, `ap` shifts |
 | `Refine/Implements` | `Compiled` fragments; `Implements` (every memory, so every hint value) and `HintsConstrained`; range-check hypothesis |
 | `Refine/Libfuncs/*` | templates mirroring upstream and their `_sound` proofs: felt252 add/sub/mul/const/is_zero, store_temp/rename/dup/drop, jump, branch_align, u8–u128 overflowing add/sub and eq, two-variant enum_init/match; `Locals`: `build_identity` (upcast, `*_to_felt252`, ap-tracking, …), struct_construct/deconstruct, alloc_local, store_local, finalize_locals, redeposit_gas; `Gas`: withdraw_gas (constant cost) |
@@ -30,6 +34,7 @@ other package in this repository). Every certificate claim is stated against the
 | `Refine/Soundness` | whole-function refinement: annotated programs (`Annot`, `Annot.Valid`), the Sierra meaning (`Returns`, `IllTyped`), and `Annot.sound` |
 | `Refine/Glue` | `call`/`ret` frame lemmas for `function_call` and `return` |
 | `Refine/Calls` | whole-program refinement with calls and recursion: runs over register predicates (`RunS`), frames told apart by `fp` (`Annot.Live`), frame facts (`Frm`), `Annot.ValidC` and `Annot.soundC` |
+| `Refine/CallSite` | one executed call of a valid annotation, whatever led to it: if the callee returns, the caller holds results of the callee's Sierra body (`docs/spec/call-sites.md`) |
 | `Refine/Golden` | templates instantiated as in corpus programs equal upstream's words (`decide`) |
 
 Rules (enforced by `tools/lint_structure.py`): no `sorry`, `admit`, `axiom`, `native_decide`,
@@ -55,8 +60,29 @@ What is proved about gas (`Sierra/Libfuncs/Gas`, `Refine/Libfuncs/Gas`): `withdr
 branch 1 exactly when `g < k` and returns `g` unchanged (given `g < 2^128`, the counter's type
 invariant); `redeposit_gas` returns `g + k`. That is a cost *relation* between the counter
 values; `k` is the constant in the emitted code (or certificate), and that it equals upstream's
-gas metadata for the statement (OBL-LF-COST, OBL-GLUE-GAS) is **not** proved. Neither is any
-claim that the counter bounds execution steps.
+gas metadata for the statement (OBL-LF-COST, OBL-GLUE-GAS) is **not** proved here. Neither is any
+claim that the counter bounds execution steps. The checker's `Gas/Tariff` decides, for the
+whole-program gas receipt only, that every kernel fragment's per-branch steps, range checks and
+builtin records fit the solver's tariff, and `Gas/Trace` sums them over the branches of a returning
+execution: a builtin pointer returns advanced by exactly the cells counted (`Cursors.Sound.advance`)
+and stored local cells never exceed the reserved ones (`Holes.Sound.balance`). See
+`docs/spec/mathematical-operations.md`. The runtime-priced forms
+(`Sierra/Libfuncs/Runner`, `Prices`) charge `k + Σ count · price` with prices read from the
+runner's `BuiltinCosts` table; `Gas/Tokens` states that sum and `Gas/Deltas` how each form moves
+the counter. `Gas/Host` names the opt-in Starknet OS host contract STARKNET-SYSCALL-GAS-HOST
+(`SyscallGasHost`: at every syscall invocation reached from the entry, the record read at the
+System pointer it passes has response gas at most its request gas) and derives a
+syscall's counter move from it (`delta_syscall`). It is a hypothesis of the whole-program
+theorem for programs with syscalls, never an axiom. `Gas/Reserve` proves that
+`gas_reserve_create` and `gas_reserve_utilize` conserve the counter plus the live reserve, the
+ledger's second account (`Gas/Ledger`, `resVal`, `resFlow`). `Gas/Squash` bounds
+`felt252_dict_squash`'s refund by the dictionary's entry count (`squash_refund_le`, by induction
+over the squash loop). `Gas/Arena` names the second opt-in contract, SEGMENT-ARENA-VALIDATED
+(`ArenaHost`: the segment arena's table is validated and every reached dictionary allocation and
+squash uses a row of it; a program that only accesses a dictionary parameter names it too), values a dictionary pointer at `5020` per record since its segment's
+start, and proves that this credit pays for a squash's steps, range checks and refund
+(`squash_paid`). `Gas/Credit` proves how the credit moves through structs, enums, locals and
+dictionary libfuncs; it is the ledger's third account (`Layout.cred`).
 
 `Annot.soundC` (in `Refine/Calls`) extends this to `function_call`: a run from a function's entry
 (with `ap = fp`) that ends when a `return` executes in the entry's own frame is matched by a

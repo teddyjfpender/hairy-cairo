@@ -10,22 +10,40 @@ from hashlib import sha256
 import json
 import subprocess
 
+from construct_entries import construct
 from outcome_image import ALLOC, P
-from semantic_coverage import encoded, require
+from semantic_coverage import EXACTNESS, STRUCTURAL, encoded, require
 from typed_image import Deterministic
 
 
 # Each digest binds every case name, complete installed receipt, assignment
 # bytes, counts and independent trial digest. Reference-only CI uses the same pin.
+# The 2.19.6 values are stale: they were measured before the 2.22.0 release branches
+# met, and the release gate does not read them.
 PINS = {
-    "2.19.6": {"reference": "b11645d2f1ccd8322162d8e6bb0d85005793dd60a31b23753fd56cb85c3bff3c",
-               "native": "290d29b71a0623c5ca4ed297fa53e9675587ce4184298eceda02a35dc3f50e83"},
-    "2.22.0": {"reference": "4666077038df49de2f180bf94b51b398b9d41112a85af7dfd49d820e9d1c5d2b",
-               "native": "e6668fbe3224f934b9f08c7810523a7f6c959c8a7dedf1abf7007c34c1fd9628"},
+    "2.19.6": {"reference": "c42f391f1cc637d9426e343ad5a86d0ffabbf5342538637a5ef21045e6375c7f",
+               "native": "04acdbab0b38756673d4917c3b2c1e534c7df01a309d157ff38356c66e2e32e2"},
+    "2.22.0": {"reference": "a22606c3f5f84218ccb21b8332a98b8bac3e43078f74e306c34b32e985070c2d",
+               "native": "d1dfa766503962eaa22cf548f7f8aaedc56a485890f27466c58b0fbd82a0c9a1"},
+}
+
+
+# Bind the separate, trial-free construction to every artifact and function.
+CONSTRUCTED = {
+    "2.19.6": {
+        "reference": "f9e46b641af0d94fb7d2703739c849684b7716fa4eefc2b46e349c3df859234c",
+        "native": "95fc92f48525513413fe485b138b2797eac6bae401434796f52762d61db428d0"
+    },
+    "2.22.0": {
+        "reference": "0db3e002e0465be3491a0a92b5015e37793269ff0454716f687483516dca85d2",
+        "native": "04335fc265d88e049d3924fa1581c0e37eb821807645ef6f1f87721409ee81d0"
+    }
 }
 
 
 def samples(row, route):
+    if row["case"] in STRUCTURAL:
+        return None, row["constructed_runs"][route]
     if row["semantics"][route]["returns"] == "unique-raw":
         return "typed-runs.json", row["typed_executions"][route]
     if route == "native":
@@ -41,7 +59,13 @@ def trial_digest(trace):
 def expected(bindings, digest, trace):
     require(trace["entries"] == bindings["functions"] and trace["runs"] >= trace["entries"] > 0
             and trace["steps"] >= trace["runs"], "missing function or return")
-    return dict(format="hc-check/entry-runs/v1", bindings=bindings,
+    count = trace.get("allocations", 0)
+    require(type(count) is int and 0 <= count <= trace["runs"] and
+            ((bindings["returns"] == "exact-family" and "allocations" in trace) or
+             (bindings["returns"] == "unique-raw" and count == 0)), "invalid payload count")
+    return dict(format="hc-check/entry-runs/v2", bindings=bindings,
+                ownership="HairyCairoChecker.V1.EntryRuns.Batch.owned",
+                linear="HairyCairoChecker.V1.Semantic.Accepted.linear", isolated_payloads=count,
                 executions_sha256=digest, calls=trace["runs"], entries=bindings["functions"],
                 steps_including_ret=trace["steps"], scope="at-least-one-input-per-entry",
                 production=False, theorem="HairyCairoChecker.V1.EntryRuns.Batch.sound",
@@ -86,11 +110,16 @@ def review(version, rows, paired, source_cases):
             receipt = row.get("entry_runs", {}).get(route)
             require(isinstance(receipt, dict), f"{tag}: missing execution")
             _, trace = samples(row, route)
+            if case in STRUCTURAL:
+                require(trace["runs"] == trace["entries"] and trace["sha256"] == receipt["executions_sha256"],
+                        f"{tag}: not one constructed run per entry")
             check = expected(bindings, receipt["executions_sha256"], trace)
             require(encoded(receipt) == encoded(check), f"{tag}: invalid execution receipt")
             ledgers[route].append((case, receipt, trial_digest(trace)))
             counts[route].update(sampled_programs=1, sampled_entries=receipt["entries"],
                                  calls=receipt["calls"], steps_including_ret=receipt["steps_including_ret"])
+        require(set(row.get("constructed_runs", {})) == (needed if case in STRUCTURAL else set()),
+                f"{version}/{case}: unexpected constructed runs")
         require(set(row.get("entry_runs", {})) == needed and ("entry_runs" in row) == bool(needed),
                 f"{version}/{case}: unexpected execution receipt")
     for route, ledger in ledgers.items():
@@ -135,6 +164,12 @@ def corruptions(batch):
     calls = batch["calls"]
     first, *rest = calls
     yield dict(batch, bindings=dict(batch["bindings"], machine_existence=True))
+    # The installed checker must refuse a batch that restates its exactness.
+    label, source = batch["bindings"]["exactness"], batch["bindings"]["exactness_theorem"]
+    other = next(x for x in EXACTNESS.values() if x[0] != label)
+    for claim in ((other[0], source), other):
+        yield dict(batch, bindings=dict(batch["bindings"], exactness=claim[0], exactness_theorem=claim[1]))
+    yield dict(batch, bindings={k: v for k, v in batch["bindings"].items() if k != "exactness"})
     yield dict(batch, calls=[w for w in calls if w["index"] != first["index"]])
     yield dict(batch, calls=[first, *calls])
     for key in ("index", "fid", "sierra", "entry", "steps", "pc", "ap", "fp", "pointer"):
@@ -187,9 +222,28 @@ def certify(checker, base, scratch, row, route):
     receipt = json.loads(proc.stdout)
     require(encoded(receipt) == encoded(expected(bindings, sha256(data).hexdigest(), trace)),
             f"{case}/{route}: detached installed execution")
+    # Do this independently with no submitted outputs, frame or step count.
+    # Both modes bind to the same target. Only the input file digest may differ.
+    seeds = [{k: call[k] for k in ("index", "args", "cells")} for call in calls]
+    proposal = dict(format="hc-execution-seeds/v1", bindings=bindings, calls=seeds)
+    seed_path = work / "entry-seeds.json"
+    seed_bytes = encoded(proposal)
+    seed_path.write_bytes(seed_bytes)
+    generated = subprocess.run([*args, "--runs", seed_path, *flags], capture_output=True, text=True, timeout=120)
+    require(generated.returncode == 0, f"{case}/{route}: generation refused {generated.stderr[:400]}")
+    require(encoded(json.loads(generated.stdout)) ==
+            encoded(dict(receipt, executions_sha256=sha256(seed_bytes).hexdigest())),
+            f"{case}/{route}: construction changed the execution scope")
     if case in ("ap_revocation", "panic_path"):
         bad = work / "bad-entry-runs.json"
-        for i, forgery in enumerate(corruptions(batch)):
+        first, *rest = seeds
+        mutations = [dict(proposal, calls=[dict(first, **{key: calls[0][key]}), *rest])
+                     for key in ("steps", "results", "pc", "pointer", "word")]
+        mutations.extend([dict(proposal, calls=[first, *seeds]),
+                          dict(proposal, calls=[w for w in seeds if w["index"] != first["index"]]),
+                          dict(proposal, calls=[dict(first, args=[[P]]), *rest]),
+                          dict(proposal, calls=[dict(first, cells=[]), *rest])])
+        for i, forgery in enumerate([*corruptions(batch), *mutations]):
             bad.write_bytes(encoded(forgery))
             rejected = subprocess.run([*args, "--runs", bad, *flags], capture_output=True, timeout=60)
             require(rejected.returncode == 1 and b": rejected: OBL-ENTRY-RUN: " in rejected.stderr
@@ -197,8 +251,50 @@ def certify(checker, base, scratch, row, route):
     return receipt
 
 
+def automatic(checker, base, scratch, row, route):
+    """Require fresh construction from artifacts alone, even for paired sources."""
+    case = row["case"]
+    work = scratch / case
+    program = base / case
+    lir = ()
+    if route == "native":
+        program = work = work / "native"
+        lir = (work / "lir.json", work / "lir-cert.json")
+    proposal, receipt = construct(checker, program / "program.sierra.json", program / "program.casm.json",
+                                  work / "cert.json", work / "meta.json", work / "costs.json", lir)
+    inputs = proposal["calls"]
+    bindings = row["semantics"][route]
+    require([call["index"] for call in inputs] == list(range(bindings["functions"])),
+            f"{case}/{route}: constructor omitted an entry")
+    trace = dict(entries=len(inputs), runs=len(inputs), steps=receipt["steps_including_ret"],
+                 allocations=sum(any(i == ALLOC for i, _ in call["cells"]) for call in inputs))
+    digest = sha256(encoded(proposal)).hexdigest()
+    require(encoded(receipt) == encoded(expected(bindings, digest, trace)),
+            f"{case}/{route}: detached generated receipt")
+    if case in STRUCTURAL:
+        row.setdefault("constructed_runs", {})[route] = dict(trace, sha256=digest)
+        row.setdefault("entry_runs", {})[route] = receipt
+    return receipt
+
+
+def verify_automatic(checker, version, base, scratch, rows, paired, jobs):
+    routes = ("reference", "native") if paired else ("reference",)
+    for route in routes:
+        supported = [row for row in rows if "refusal" not in row["semantics"][route]]
+        with ThreadPoolExecutor(max_workers=jobs) as pool:
+            proofs = list(pool.map(lambda row: automatic(checker, base, scratch, row, route), supported))
+        ledger = [(r["case"], proof) for r, proof in zip(supported, proofs, strict=True)]
+        actual = pin(version, route, ledger)
+        require(actual == CONSTRUCTED[version][route],
+                f"{version}/{route}: generated entry proofs changed ({actual})")
+        print(f"{version}/{route}: constructed {sum(r['entries'] for r in proofs)} entries, "
+              f"{sum(r['isolated_payloads'] for r in proofs)} payloads, "
+              f"{sum(r['steps_including_ret'] for r in proofs)} steps from artifacts alone.", flush=True)
+
+
 def verify(checker, version, base, scratch, rows, paired, source_cases, jobs):
-    work = [(row, route) for row in rows if row["case"] not in source_cases
+    verify_automatic(checker, version, base, scratch, rows, paired, jobs)
+    work = [(row, route) for row in rows if row["case"] not in source_cases and row["case"] not in STRUCTURAL
             for route, live in row["semantics"].items() if "refusal" not in live]
     with ThreadPoolExecutor(max_workers=jobs) as pool:
         for (row, route), receipt in zip(work, pool.map(lambda x: certify(checker, base, scratch, *x), work),

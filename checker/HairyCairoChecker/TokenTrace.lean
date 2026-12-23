@@ -50,7 +50,8 @@ structure Call where
 
 private abbrev Trace := List (List Nat)
 
-private def pair (op p n : Nat) : Trace :=
+/-- A low and high limb request in storage order. -/
+def pair (op p n : Nat) : Trace :=
   [[op,p,n % 2^128],[op,p+1,n / 2^128]]
 
 /-- Encode short Starknet identifiers in big-endian order. -/
@@ -78,15 +79,19 @@ private def grantTrace (k : Keys) (t n : Nat) : Trace :=
   pair 1 (layout.base t (.allowance 11 33)) n ++ [[2,k.approval,11,33] ++ limbs n]
 
 -- The exact read after the debit matters when both addresses are the same.
-private def moveTrace (k : Keys) (s : State) (t a b n : Nat) : Trace :=
+/-- Derive tentative storage requests and an event from current balances. -/
+def moveTrace (k : Keys) (s : State) (t a b n : Nat) : Trace :=
   let x := layout.base t (.balance a)
   let y := layout.base t (.balance b)
   let debit := Cells.read layout s t (.balance a)
-  let credit := if a == b then debit - n else Cells.read layout s t (.balance b)
+  let debited := write layout s t (.balance a) (debit - n)
+  let credit := Cells.read layout debited t (.balance b)
   let reads := pair 0 x debit
-  if b == 0 then [] else if debit < n then reads else
-  reads ++ pair 1 x (debit - n) ++ pair 0 y credit ++ pair 1 y (credit + n) ++
-    [[2,k.transfer,a,b] ++ limbs n]
+  if a = 0 ∨ b = 0 then [] else if debit < n then reads else
+  reads ++ (pair 1 x (debit - n) ++ (pair 0 y credit ++
+    if credit + n < 2^256 then
+      pair 1 y (credit + n) ++ [[2,k.transfer,a,b] ++ limbs n]
+    else []))
 
 private def panicWord (a : Action) : Fault → String
   | .denied => "ERC20: insufficient allowance"
@@ -320,5 +325,135 @@ theorem Journal.readAt {k : Keys} {j r : Journal} {t p v : Nat}
     obtain ⟨_,one,rest⟩ := h
     rw [List.foldl_cons, ← (issue_values one t p).1]
     exact ih rest
+
+/-- Both cells of the live balance slot are available to the independent
+journal, with the low limb in canonical form. -/
+structure BalanceReady (k : Keys) (s : State) (t a : Nat) : Prop where
+  /-- Exact slot in the contract footprint. -/
+  listed : layout.listed t (.balance a)
+  /-- The low cell is an admitted syscall key. -/
+  low : layout.base t (.balance a) ∈ locations k t
+  /-- The high cell is an admitted syscall key. -/
+  high : layout.base t (.balance a)+1 ∈ locations k t
+  /-- Physical limb bounds, independent of the projected value. -/
+  canonical : s.mem t (layout.base t (.balance a)) < 2^128
+
+/-- Journal initialized with the physical cells and prior event log. -/
+abbrev stream (s : State) (log : List (Nat × List Nat)) : Journal := ⟨s.mem,log⟩
+
+private theorem reads {k : Keys} {s : State} {t a : Nat} (ready : BalanceReady k s t a)
+    (log : List (Nat × List Nat)) (rest : Trace) :
+    (stream s log).run k t
+      (pair 0 (layout.base t (.balance a)) (Cells.read layout s t (.balance a)) ++ rest) =
+    (stream s log).run k t rest := by
+  let p := layout.base t (.balance a)
+  let n := Cells.read layout s t (.balance a)
+  have lo : n % 2^128 = s.mem t p := by
+    simp [n,p,Cells.read,ready.listed,Nat.mod_eq_of_lt ready.canonical]
+  have hi : n / 2^128 = s.mem t (p+1) := by
+    simp only [n,Cells.read,ready.listed,ite_true]
+    have := ready.canonical
+    unfold p
+    omega
+  change Journal.run _ _ _ ([0,p,n % 2^128] :: [0,p+1,n / 2^128] :: rest) = _
+  rw [lo,hi]
+  simp [Journal.run,Journal.issue,stream,p,ready.low,ready.high]
+
+private theorem writes {k : Keys} {s : State} {t a : Nat} (ready : BalanceReady k s t a)
+    (log : List (Nat × List Nat)) (n : Nat) (rest : Trace) :
+    (stream s log).run k t (pair 1 (layout.base t (.balance a)) n ++ rest) =
+    (stream (write layout s t (.balance a) n) log).run k t rest := by
+  simp [pair,Journal.run,Journal.issue,stream,ready.low,ready.high,write,put]
+
+private theorem afterWrite {k : Keys} {s : State} {t a b : Nat}
+    (aOk : BalanceReady k s t a) (bOk : BalanceReady k s t b) (n : Nat) :
+    BalanceReady k (write layout s t (.balance a) n) t b := by
+  refine ⟨bOk.listed,bOk.low,bOk.high,?_⟩
+  by_cases eq : b = a
+  · subst b
+    simp [write,put,Nat.mod_lt _ (show 0 < 2^128 by decide)]
+  have far := separate _ _ _ aOk.listed bOk.listed (by simp [Ne.symm eq])
+  rw [Cells.frame _ _ _ _ _ _ _ (.inr (by constructor <;> omega))]
+  exact bOk.canonical
+
+/-- All balances and either token instance. The generated getter reads
+exactly two cells, returns their ABI limbs and leaves the full journal intact. -/
+theorem balanceOf {k : Keys} {s : State} {t a : Nat} (ready : BalanceReady k s t a)
+    (log : List (Nat × List Nat)) :
+    let n := (view layout s).balance t a
+    (stream s log).run k t (pair 0 (layout.base t (.balance a)) n) = some (stream s log) ∧
+    limbs n = [s.mem t (layout.base t (.balance a)),s.mem t (layout.base t (.balance a)+1)] := by
+  constructor
+  · simpa [Journal.run,view] using reads ready log []
+  · simp only [view,Cells.read,ready.listed,ite_true,limbs,List.cons.injEq]
+    refine ⟨?_,?_,trivial⟩
+    all_goals have := ready.canonical
+    all_goals omega
+
+/-- Construct a direct call with the status from cell semantics. An empty
+payload for an unmodelled fault confers no ABI or panic-message claim. -/
+def transferCall (k : Keys) (s : State) (t a b : Nat) (n : Amount) : Call :=
+  let act := Action.transfer t a b n
+  let r := Cells.run layout s (lower act)
+  let output := match r with
+    | .ok _ => [1]
+    | .error f => if (panicWord act f).isEmpty then [] else [short (panicWord act f)]
+  ⟨"transfer",b :: limbs n.val,t,a,r.isOk,output,[3] :: moveTrace k s t a b n.val⟩
+
+/-- Construct and validate the ordered read/write/event stream for a direct
+transfer, including self-aliasing, a failed debit and rollback after a failed
+credit. The source relation is simultaneous replacement of balances. -/
+theorem transfer {k : Keys} {s : State} {t a b : Nat} (n : Amount)
+    (aOk : BalanceReady k s t a) (bOk : BalanceReady k s t b)
+    (valid : (view layout s).Valid) (log : List (Nat × List Nat)) :
+    let act := Action.transfer t a b n
+    let r := Cells.run layout s (lower act)
+    let j := stream s log
+    project layout r = step (view layout s) act ∧
+      j.commit k (transferCall k s t a b n) =
+        some (match r with
+        | .error _ => j
+        | .ok out => stream out (log ++ [(t,[k.transfer,a,b] ++ limbs n.val)])) := by
+  constructor
+  · apply call_correct separate _ _ valid
+    intro i hi
+    change i ∈ [Instr.check a b,.debit t a n.val,.credit t b n.val,.log t a b n.val] at hi
+    simp at hi
+    rcases hi with rfl|rfl|rfl|rfl
+    · trivial
+    · exact aOk.listed
+    · exact bOk.listed
+    · trivial
+  · let x := Cells.read layout s t (.balance a)
+    let debited := write layout s t (.balance a) (x-n.val)
+    let y := Cells.read layout debited t (.balance b)
+    let out := write layout debited t (.balance b) (y+n.val)
+    have actual : Cells.run layout s (lower (.transfer t a b n)) =
+        if a = 0 ∨ b = 0 then .error .zero else if x < n.val then .error .funds
+        else if y+n.val < 2^256 then .ok {out with events := s.events ++ [.transfer t a b n.val]}
+        else .error .overflow := by
+      change Cells.run layout s [.check a b,.debit t a n.val,.credit t b n.val,.log t a b n.val] = _
+      simp only [Cells.run]
+      rfl
+    simp only [Journal.commit,transferCall,actual]
+    rw [Journal.run,Journal.issue,Option.bind_some,moveTrace]
+    by_cases zero : a = 0 ∨ b = 0
+    · rw [ite_eq_left zero,ite_eq_left zero]; rfl
+    rw [ite_eq_right zero,ite_eq_right zero]
+    by_cases funds : x < n.val
+    · rw [ite_eq_left funds]
+      unfold x at funds
+      rw [ite_eq_left funds]
+      have h := reads aOk log []
+      rw [List.append_nil] at h
+      rw [h]; rfl
+    rw [ite_eq_right funds]
+    have funds' : ¬ Cells.read layout s t (.balance a) < n.val := funds
+    rw [ite_eq_right funds',reads aOk,writes aOk,reads (afterWrite aOk bOk _)]
+    by_cases fits : y+n.val < 2^256
+    · erw [ite_eq_left fits,ite_eq_left fits,writes (afterWrite aOk bOk _)]
+      rfl
+    · erw [ite_eq_right fits,ite_eq_right fits]
+      rfl
 
 end HairyCairoChecker.TokenTrace

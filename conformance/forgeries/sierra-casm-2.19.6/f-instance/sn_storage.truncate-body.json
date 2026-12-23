@@ -1,0 +1,30 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-INSTANCE",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "truncate-body",
+  "case": "sn_storage",
+  "claimed": true,
+  "description": "statement 146 (store_temp): last instruction of the body (pc 259, `[ap + 0] = [[fp + -4] + 8], ap++`) removed; jumps and certificate pcs shifted to match",
+  "edits": [
+    {
+      "op": "remove-instruction",
+      "pc": 259,
+      "size": 1
+    }
+  ],
+  "base_sha256": {
+    "sierra": "4a8862600fa608115726f7ce67055fb9fb23598839325f0f0a551d9f4396b022",
+    "casm": "0dda28c48fe40b20f3a4e50d52454341834e0410243fc0941c08371b377f995e",
+    "cert": "07d92b226c74f12f60032014894e3a9a28ae13bf62d4f21d8e36da2447a71181"
+  },
+  "forged_sha256": {
+    "sierra": "4a8862600fa608115726f7ce67055fb9fb23598839325f0f0a551d9f4396b022",
+    "casm": "6db38fdef5d6499986798296f83db4c91a0fa01fa4e4ef6fa6ea829a16e49a43",
+    "cert": "e6249434eb2a79a72b522868654b2d29bbf337084dde058f1c987eac8adccba7"
+  },
+  "execution": {
+    "verdict": "changed",
+    "how": "vm-error"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-AP",
+  "reject": "OBL-GLUE-AP",
+  "operator": "call-ap-change",
+  "case": "u256_inv_mod",
+  "claimed": true,
+  "description": "statement 94 (function_call) branch 0: certificate claims ap change 419 instead of 418",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/94/branches/0/ap_change",
+      "from": 418,
+      "to": 419
+    }
+  ],
+  "base_sha256": {
+    "sierra": "1158864b1f780d53ff6ea8fa387b8607472e7a89932f54180abf9ab8d6cbdc98",
+    "casm": "01edab8fef236b739f18399c76b39a49cc2f87899d6a16fa0cddb0ef94410c8d",
+    "cert": "2de64ce29a3967638163a3d0d6e30e79ab594edf396c3610b9d41a1895d7eae8"
+  },
+  "forged_sha256": {
+    "sierra": "1158864b1f780d53ff6ea8fa387b8607472e7a89932f54180abf9ab8d6cbdc98",
+    "casm": "01edab8fef236b739f18399c76b39a49cc2f87899d6a16fa0cddb0ef94410c8d",
+    "cert": "8ebea3efd693d1e42f791fc08a46d61a64c263e58abcfca823aa8b92789abe2c"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-casm"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-BRANCH",
+  "reject": "OBL-GLUE-BRANCH",
+  "operator": "shrink-pc-range",
+  "case": "dict_entry",
+  "claimed": true,
+  "description": "statement 191 (store_temp): certificate starts statement 192 at 239 instead of 240, inside `[ap + 0] = [ap + -6], ap++`",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/192/pc",
+      "from": 240,
+      "to": 239
+    }
+  ],
+  "base_sha256": {
+    "sierra": "bf911e679666b5f93684a5bf106eca3f037e98d70e9a600ec681b078f49d9c62",
+    "casm": "8f3f240172d8ff53d6605c3ea14f4869b256537988ec2ba09b8e101f1f8f7322",
+    "cert": "86a852c4c618984fe430fa4ae78afd9fcb53bfbddcb205a61ca8108175cdeefb"
+  },
+  "forged_sha256": {
+    "sierra": "bf911e679666b5f93684a5bf106eca3f037e98d70e9a600ec681b078f49d9c62",
+    "casm": "8f3f240172d8ff53d6605c3ea14f4869b256537988ec2ba09b8e101f1f8f7322",
+    "cert": "3bd1c392beda09027ef27df4366421dc7daec3b48c984c6cd7383ee9f8de01fc"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-casm"
+  }
+}

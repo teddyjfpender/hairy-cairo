@@ -1,3 +1,4 @@
+import HairyCairoSpec.Refine.MathArrayTrace
 import HairyCairoChecker.Math.Coverage
 import HairyCairoChecker.SierraCasm.AutomaticRun
 import Lean
@@ -92,7 +93,17 @@ private def profile (folder : String) : IO Unit := do
         | _ => n) 0
       let spec := resolve p d
       let rule := (HairyCairoChecker.Math.Coverage.classify p d ctx).map Subtype.val
-      require "coverage drift" (rule == spec.map (fun _ => version))
+      -- The exact felt252 rule keeps its rows. Every other element is covered by
+      -- the width-generic family alone, under that family's own version.
+      require "coverage drift" (rule == some (if spec.isSome then version else HairyCairoChecker.Math.ArrayBuild.version))
+      require "family drift" ((HairyCairoChecker.Math.Coverage.classifyWith {rules := ["arrayBuild"]} p d ctx).map
+        Subtype.val == spec.map (fun _ => version))
+      if spec.isNone then
+        let some id := (d.args.mapM V1.typeArg).bind List.head? | throw (failure "element type")
+        let wide := {p with sizes := p.sizes.map fun (n,s) => (n,if n == id then {s with size := 0} else s)}
+        let lie := {p with declared := p.declared.map fun (n,f) => (n,if n == id then f.map (!·) else f)}
+        for q in [wide,lie,{p with sizes := []},{p with types := p.types ++ p.types}] do
+          require "forged element accepted" (HairyCairoChecker.Math.Layout.resolve HairyCairoChecker.Math.ArrayBuild.family q d ctx).isNone
       let field := (d.args.mapM V1.typeArg).any fun args => args.any fun n => V1.plainType p n "felt252"
       require "wrong domain" (spec.isSome == field)
       let add := fun (t,u,v,w) => (t+1,u+count,v+(if field then 1 else 0),w+(if field then count else 0))
@@ -153,10 +164,21 @@ private def ownership : IO Unit := do
   require "end wrap" (!owned 1 empty noneTaken (PRIME-1) 1 [] &&
     owned 1 empty noneTaken (PRIME-2) 1 [])
 
+  let ok := MathArray.Trace.permit 3 empty noneTaken 16 3
+  require "composed reservation exhausted" (ok [] && ok [0,1,2] && !ok [0,1,2,3])
+  require "composed reservation budget" (!MathArray.Trace.permit 2 empty noneTaken 16 3 [0])
+  require "aliased tail of reservation" (!MathArray.Trace.permit 3 empty (· == 18) 16 3 [0])
+  require "assigned tail of reservation"
+    (!MathArray.Trace.permit 3 (write empty 18 0) noneTaken 16 3 [0])
+  require "one-past-end wrap"
+    (!MathArray.Trace.permit 1 empty noneTaken (Felt.ofNat' (PRIME-1)) 1 [0])
+
 run_cmd do
   for decl in [``certified,``permissions,``evaluator,``check_casm,``allocation,``all_exits,
       ``MathArray.model,``allocation_iff,``MathArray.append_iff,``realized,``owned_iff,``fresh_iff,
-      ``new_owned,``append_owned,``one_owned,``Exact.owned,``Appended.contents,``reserve] do
+      ``new_owned,``append_owned,``one_owned,``Exact.owned,``Appended.contents,``reserve,
+      ``MathArray.Trace.establish,``MathArray.Trace.one,``MathArray.Trace.Settled.contents,
+      ``MathArray.Trace.Settled.no_reuse] do
     for ax in ← Lean.collectAxioms decl do
       unless [``propext,``Classical.choice,``Quot.sound].contains ax do
         throwError "{decl} depends on {ax}"

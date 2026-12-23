@@ -186,4 +186,69 @@ theorem check_sound_typed {lir sierra witness : Json} {lh sh : String} {v : Tran
     mem base s₀ t N hload hbase htotal hpc hap hparams enabled hrun hfinal hfp hlimit hrc
   exact result.resolve_right (fun bad => τ.safe initial bad.2)
 
+/-- `check_sound` with the range-check premise discharged by `V1.check_rc`: the downstream
+kernel's range-check segment check passed (`Report.rcSegment`), and the AIR range-check builtin
+contract `V1.RcAir` and, for a program that calls it, the runner's return word `V1.RcTail` (two
+trusted assumptions) hold for the run. -/
+theorem check_sound_segment {lir sierra witness : Json} {lh sh : String} {v : Translation}
+    (ok : check lir sierra witness lh sh = .ok v) (c : V1.Casm) (cert : Cert)
+    (md : Meta) (r : V1.Report) (accepted : checkComplete v.target c cert md = .ok r)
+    (hseg : r.rcSegment = true)
+    (f : SFunc) (e : Nat) (hfe : (f, some e) ∈ v.target.funcs.zip cert.entries)
+    (args : List Refine.Value) (hsizes : v.target.sizesOf (f.params.map (·.2)) = .ok (args.map List.length))
+    (mem : Memory) (base : Nat) (s₀ t : Registers) (N : Nat)
+    (hload : Loaded mem base c.bytecode.toList) (hbase : base + c.bytecode.size + 2 ^ 32 < 2 ^ 64)
+    (htotal : ∀ a, (mem a).isSome) (hpc : s₀.pc = base + e) (hap : s₀.ap = s₀.fp)
+    (hparams : RefExpr.eval mem s₀ (paramCells args.flatten.length) = some args.flatten)
+    (enabled : Bool)
+    (hrun : RunS mem ((annotOf v.target c cert md r.envs).Live mem enabled base s₀.fp) N s₀ t)
+    (hfinal : (annotOf v.target c cert md r.envs).RetPc base t.pc) (hfp : t.fp = s₀.fp)
+    (hlimit : ∀ m u, RunS mem ((annotOf v.target c cert md r.envs).Live mem enabled base s₀.fp) m s₀ u →
+      u.ap < 2 ^ 64)
+    (hN : N < 2 ^ 64) (hair : V1.RcAir v.target f mem s₀ t)
+    (htail : V1.RcTail r c mem base) :
+    let l := v.source.layout
+    let g := l.scope f.entry
+    let h : RunContext := ⟨mem, base + c.bytecode.toList.length⟩
+    let ps := f.params.map (·.1)
+    let store := Core.Lir.parameters (Core.Lir.names g ps) args
+    (∃ vs, Core.Lir.Returns (v.code md) h g (l.point f.entry) store vs ∧
+      (stackRef vs.flatten.length).eval mem t = some vs.flatten ∧ t.fp = s₀.fp) ∨
+    (Core.Lir.IllTyped (v.code md) h g (l.point f.entry) store ∧
+      Refine.IllTyped (strictMeaning v.target md) h f.entry (Env.ofList ps args)) := by
+  obtain ⟨verified,whole⟩ := checkComplete_ok accepted
+  exact check_sound ok c cert md r accepted f e hfe args hsizes mem base s₀ t N hload (by omega)
+    htotal hpc hap hparams enabled hrun hfinal hfp hlimit
+    (V1.check_rc verified whole hseg hfe hload hbase htotal hpc hap hrun hfinal hfp hlimit hN hair htail)
+
+/-- `check_sound_typed` with the range-check premise discharged by `V1.check_rc`. -/
+theorem check_sound_typed_segment {lir sierra witness : Json} {lh sh : String} {v : Translation}
+    (ok : check lir sierra witness lh sh = .ok v) (c : V1.Casm) (cert : Cert)
+    (md : Meta) (r : V1.Report) (accepted : checkComplete v.target c cert md = .ok r)
+    (hseg : r.rcSegment = true)
+    (f : SFunc) (e : Nat) (hfe : (f, some e) ∈ v.target.funcs.zip cert.entries)
+    (args : List Refine.Value) (hsizes : v.target.sizesOf (f.params.map (·.2)) = .ok (args.map List.length))
+    (mem : Memory) (base : Nat) (s₀ t : Registers) (N : Nat)
+    (hload : Loaded mem base c.bytecode.toList) (hbase : base + c.bytecode.size + 2 ^ 32 < 2 ^ 64)
+    (htotal : ∀ a, (mem a).isSome) (hpc : s₀.pc = base + e) (hap : s₀.ap = s₀.fp)
+    (hparams : RefExpr.eval mem s₀ (paramCells args.flatten.length) = some args.flatten)
+    (enabled : Bool)
+    (hrun : RunS mem ((annotOf v.target c cert md r.envs).Live mem enabled base s₀.fp) N s₀ t)
+    (hfinal : (annotOf v.target c cert md r.envs).RetPc base t.pc) (hfp : t.fp = s₀.fp)
+    (hlimit : ∀ m u, RunS mem ((annotOf v.target c cert md r.envs).Live mem enabled base s₀.fp) m s₀ u →
+      u.ap < 2 ^ 64)
+    (hN : N < 2 ^ 64) (hair : V1.RcAir v.target f mem s₀ t)
+    (htail : V1.RcTail r c mem base)
+    (τ : Typing (strictMeaning v.target md) ⟨mem, base + c.bytecode.toList.length⟩)
+    (initial : τ.holds f.entry (Env.ofList (f.params.map (·.1)) args)) :
+    let l := v.source.layout
+    let g := l.scope f.entry
+    ∃ vs, Core.Lir.Returns (v.code md) ⟨mem, base + c.bytecode.toList.length⟩ g (l.point f.entry)
+      (Core.Lir.parameters (Core.Lir.names g (f.params.map (·.1))) args) vs ∧
+      (stackRef vs.flatten.length).eval mem t = some vs.flatten ∧ t.fp = s₀.fp := by
+  obtain ⟨verified,whole⟩ := checkComplete_ok accepted
+  exact check_sound_typed ok c cert md r accepted f e hfe args hsizes mem base s₀ t N hload (by omega)
+    htotal hpc hap hparams enabled hrun hfinal hfp hlimit
+    (V1.check_rc verified whole hseg hfe hload hbase htotal hpc hap hrun hfinal hfp hlimit hN hair htail) τ initial
+
 end HairyCairoChecker.LirSierra

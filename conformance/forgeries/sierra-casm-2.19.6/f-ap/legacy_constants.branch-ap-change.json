@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-AP",
+  "reject": "OBL-GLUE-AP",
+  "operator": "branch-ap-change",
+  "case": "legacy_constants",
+  "claimed": true,
+  "description": "statement 3 (store_temp) branch 0: certificate claims ap change 3 instead of 2",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/3/branches/0/ap_change",
+      "from": 2,
+      "to": 3
+    }
+  ],
+  "base_sha256": {
+    "sierra": "64545b74612194ff7ad15268ece15114018b03bc7d806f2d58a3fc5c8575e060",
+    "casm": "ef03dc0a44fd323cd463c17d79b6130cb1a2b0f16ff9ab598c33d2cf9c2b428b",
+    "cert": "4d506df36baaf28e426f7b04b3fa5b07bb52639d935adac3e84f917da2d10f8a"
+  },
+  "forged_sha256": {
+    "sierra": "64545b74612194ff7ad15268ece15114018b03bc7d806f2d58a3fc5c8575e060",
+    "casm": "ef03dc0a44fd323cd463c17d79b6130cb1a2b0f16ff9ab598c33d2cf9c2b428b",
+    "cert": "14e28f54ea671b7d3e974a7208f3cef8ba6df0f09a0c07a7c773aad21743b538"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-casm"
+  }
+}

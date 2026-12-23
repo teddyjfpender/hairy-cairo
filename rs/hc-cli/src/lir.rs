@@ -39,6 +39,10 @@ pub(crate) struct Capture<'a> {
 }
 
 impl Options {
+    pub(crate) fn outputs(&self) -> Option<(&Path, &Path)> {
+        self.lir.as_deref().zip(self.lir_cert.as_deref())
+    }
+
     pub(crate) fn project(key: &str, require_lir: bool) -> Self {
         Self {
             lir: Some(format!("{key}.lir.json").into()),

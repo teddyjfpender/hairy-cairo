@@ -178,6 +178,8 @@ private def unaryWords (root : String) : IO Unit := do
 -- Count the declarations actually refused by the executable domain decoder.
 -- The predicate for a gas-only gap requires an ordinary one-cell GasBuiltin.
 -- The program is never modified and no signature assumption is introduced.
+-- `types` lists every refused declaration ID in order, parameters first, so a
+-- reader can tell a refused parameter from a refused result of the same kind.
 private def signatures (path : String) : IO Unit := do
   let .ok p := Lean.Json.parse (← IO.FS.readFile path) >>= Sierra.parse
     | throw (IO.userError s!"could not parse {path}")
@@ -191,7 +193,8 @@ private def signatures (path : String) : IO Unit := do
       let gasOnly := bad.all fun n => plainType p n "GasBuiltin" && p.typeSize n == some 1
       let names := bad.map fun n => ((p.types.lookup n).map (·.generic)).getD "<missing>"
       failures := failures.push (Lean.Json.mkObj [("entry", Lean.toJson f.entry),
-        ("gas_only", Lean.toJson gasOnly), ("domains", Lean.toJson names.eraseDups)])
+        ("gas_only", Lean.toJson gasOnly), ("domains", Lean.toJson names.eraseDups),
+        ("types", Lean.toJson bad)])
   IO.println (Lean.Json.mkObj [("path", .str path), ("functions", Lean.toJson p.funcs.length),
     ("refusals", .arr failures)]).compress
 
@@ -216,12 +219,81 @@ private def pathBudget (root : String) : IO Unit := do
       let .error e := Automatic.evaluateClosed p {} f | throw (IO.userError "accepted 4097 return leaves")
       unless e.endsWith "branch or call budget exhausted" do throw (IO.userError e)
 
+-- A callee is analysed at its declared domains, so a call back into an entry
+-- that is still being inlined repeats an identical subproblem. Both direct and
+-- mutual recursion get the distinct refusal; a repeated non-recursive callee
+-- (the path-budget fixture) is unaffected.
+private def recursion (root : String) : IO Unit := do
+  let text ← IO.FS.readFile s!"{root}/literal.sierra.json"
+  let .ok base := Lean.Json.parse text >>= Sierra.parse | throw (IO.userError "bad recursion fixture")
+  let call := fun (target : Nat) =>
+    (Lean.Json.mkObj [("UserFunc", Lean.Json.mkObj [("id", Lean.toJson target)])])
+  let make := fun (targets : List Nat) =>
+    let ids := List.range targets.length
+    let funcs := ids.map fun i => (⟨i, 2 * i, [], []⟩ : SFunc)
+    let libfuncs := (ids.zip targets).map fun (i, t) => (i, (⟨"function_call", [call t]⟩ : Decl))
+    let stmts := ids.foldl (fun acc i =>
+      (acc.push (SStmt.invoke i [] [⟨none, []⟩])).push (.ret [])) #[]
+    { base with libfuncs, stmts, funcs }
+  for (targets, f) in [([0], 0), ([1, 0], 0), ([1, 0], 1)] do
+    let p := make targets
+    let some g := p.funcs.find? (·.id == f) | throw (IO.userError "missing recursion entry")
+    let .error e := Automatic.evaluateClosed p {} g | throw (IO.userError "accepted a recursive call")
+    unless e.endsWith "recursive call: needs gas measure" do throw (IO.userError e)
+
+-- A function that calls itself is typed only through the gas fixpoint: each
+-- recursive call must follow a successful withdraw_gas whose amount, less any
+-- redeposit, leaves positive slack. The program is built directly, so no
+-- compiled panic path (which allocates) is involved.
+private def gasRecursion : IO Unit := do
+  let types : List (Nat × Decl) := [(0, ⟨"RangeCheck", []⟩), (1, ⟨"GasBuiltin", []⟩)]
+  let ty := fun (n : Nat) => Lean.Json.mkObj [("Type", Lean.Json.mkObj [("id", Lean.toJson n)])]
+  let user := Lean.Json.mkObj [("UserFunc", Lean.Json.mkObj [("id", Lean.toJson (0 : Nat))])]
+  let libfuncs : List (Nat × Decl) := [(0, ⟨"withdraw_gas", []⟩), (1, ⟨"function_call", [user]⟩),
+    (2, ⟨"redeposit_gas", []⟩), (3, ⟨"store_temp", [ty 1]⟩)]
+  let f : SFunc := ⟨0, 0, [(0, 0), (1, 1)], [0, 1]⟩
+  let sizes := typeSizes (types.map fun (id, d) => ⟨id, d.generic, []⟩)
+  let make := fun (stmts : Array SStmt) =>
+    ({ types := types, libfuncs := libfuncs, stmts := stmts, funcs := [f], sizes := sizes } : Sierra)
+  let withdraw := fun (fail : Nat) =>
+    SStmt.invoke 0 [0, 1] [⟨none, [2, 3]⟩, ⟨some fail, [4, 5]⟩]
+  let plain := make #[withdraw 3, .invoke 1 [2, 3] [⟨none, [6, 7]⟩], .ret [6, 7], .ret [4, 5]]
+  let refunded := make #[withdraw 5, .invoke 2 [3] [⟨none, [8]⟩], .invoke 3 [8] [⟨none, [9]⟩],
+    .invoke 1 [2, 9] [⟨none, [6, 7]⟩], .ret [6, 7], .ret [4, 5]]
+  let expect := fun (p : Sierra) (md : Meta) (g : Nat) (rc out : Nat) => do
+    let .ok vs := Automatic.evaluate p md f [[10], [Felt.ofNat' g]]
+      | throw (IO.userError s!"refused metered recursion at gas {g}")
+    unless vs.map (·.map Fin.val) == [[rc], [out]] do
+      throw (IO.userError s!"wrong recursive result at gas {g}: {vs.map (·.map Fin.val)}")
+  let refuse := fun (p : Sierra) (md : Meta) (reason : String) => do
+    let .error e := Automatic.evaluate p md f [[10], [3]]
+      | throw (IO.userError s!"accepted unmeasured recursion ({reason})")
+    unless e.endsWith reason do throw (IO.userError e)
+  -- k = 1: g successful withdrawals, then one failure; each moves the pointer.
+  for g in [0, 1, 7] do expect plain {gas := [(0, 1)]} g (11 + g) 0
+  expect plain {gas := [(0, 3)]} 7 13 1
+  -- Each round withdraws 5 and refunds 4, so the counter falls by one.
+  expect refunded {gas := [(0, 5), (1, 4)]} 9 16 4
+  -- The largest admitted counter, with an amount that keeps the unfolding short.
+  expect plain {gas := [(0, 2^62)]} (2^64 - 1) 14 (2^62 - 1)
+  -- No slack: a free withdrawal, or a refund of the whole amount, is refused.
+  refuse plain {gas := [(0, 0)]} "recursive call: needs gas measure"
+  refuse refunded {gas := [(0, 5), (1, 5)]} "recursive call: needs gas measure"
+  -- A refund larger than the slack would leave the gas domain.
+  refuse refunded {gas := [(0, 5), (1, 6)]} "no typing rule for redeposit_gas or its arguments"
+  -- The gas domain is still enforced on entry.
+  let .error e := Automatic.evaluate plain {gas := [(0, 1)]} f [[10], [Felt.ofNat' (2^64)]]
+    | throw (IO.userError "accepted a non-u64 gas counter")
+  unless e.endsWith "arguments outside semantic domain" do throw (IO.userError e)
+
 def main : List String → IO Unit
   | "--signatures" :: paths => paths.forM signatures
   | [root] => do
     lirLiterals
     gasReads root
     pathBudget root
+    recursion root
+    gasRecursion
     unaryWords root
     let run := fun name => expectAt root name none
     run "linear_gas" [[7,9,4]] (some [[4,7,9]])

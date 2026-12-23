@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-HINT",
+  "reject": "OBL-GLUE-HINT",
+  "operator": "cite-wrong-lemma",
+  "case": "qm31_ops",
+  "claimed": true,
+  "description": "statement 28 (qm31_unpack): the hint at pc 55 cites `HairyCairoSpec.Refine.arrayNewImpl_sound` instead of `HairyCairoSpec.Refine.qmUnpackImpl_sound`",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/28/hints/0/constrained_by/lemma",
+      "from": "HairyCairoSpec.Refine.qmUnpackImpl_sound",
+      "to": "HairyCairoSpec.Refine.arrayNewImpl_sound"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "f45c2d966b48882c5c92b72e2274fafc30f51ab6562c4bda654c30b98306621a",
+    "casm": "229d0d4a3c01ff2827c402186058e0099f107b479ef72fdb7ddfa4b887596ae9",
+    "cert": "4d89a50200ffe8fe5cc5d7fbb3cc11bbd59eb17cf6801b60621431c35a409210"
+  },
+  "forged_sha256": {
+    "sierra": "f45c2d966b48882c5c92b72e2274fafc30f51ab6562c4bda654c30b98306621a",
+    "casm": "229d0d4a3c01ff2827c402186058e0099f107b479ef72fdb7ddfa4b887596ae9",
+    "cert": "99af6ee60b7910945211f5d7c7407ecd8543546211a6281b51d5e36fa2c54f44"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-casm"
+  }
+}

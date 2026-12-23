@@ -108,11 +108,13 @@ private def frames : IO Unit := do
     require "exit and result" (regs.pc == n && regs.ap == start.ap + n && regs.fp == start.fp &&
       evalRefs mem regs rs == some [xs])
 
-private def profile (folder : String) (expectedDecls expectedSites successes : Nat) : IO Unit := do
+private def profile (folder : String) (expectedDecls expectedSites expectedCovered successes cursorSites : Nat) : IO Unit := do
   let mut programs := 0
   let mut decls := 0
   let mut covered := 0
   let mut resultDecls := 0
+  let mut cursorDecls := 0
+  let mut cursorCalls := 0
   let mut resultCalls := 0
   let mut calls := 0
   let mut ok := 0
@@ -143,9 +145,16 @@ private def profile (folder : String) (expectedDecls expectedSites successes : N
             version p d [(r.id,xs)] (MathStore.answer r.id xs))
         continue
       require "result entered ordinary store" special.isNone
-      require "wrong concrete rule version" (rule == some version)
-      covered := covered + 1
-      ok := ok + sites
+      -- Typed cursor pointers resolve as opaque handles, but the classifier must
+      -- keep them on the receipt-bound cursor rule and never award this one.
+      if HairyCairoChecker.Math.StoreCursor.applies p d then
+        require "cursor store without its receipt" rule.isNone
+        cursorDecls := cursorDecls + 1
+        cursorCalls := cursorCalls + sites
+      else
+        require "wrong concrete rule version" (rule == some version)
+        covered := covered + 1
+        ok := ok + sites
       unless widths.contains k.ty.cells.length do widths := k.ty.cells.length :: widths
       let xs ← match k.ty with
         | .variant _ bits => do
@@ -162,7 +171,9 @@ private def profile (folder : String) (expectedDecls expectedSites successes : N
       require s!"{path} accepted a different input type at {id}"
         (!(check version p d [(k.id+1,xs)] (MathStore.answer k.id xs)))
   require "corpus count" (programs == 100 && decls == expectedDecls && calls == expectedSites)
-  require s!"resolution count {covered} declarations, {ok} sites" (covered == 535 && ok == successes)
+  require s!"resolution count {covered} declarations, {ok} sites" (covered == expectedCovered && ok == successes)
+  require s!"cursor pointer count {cursorDecls} declarations, {cursorCalls} sites"
+    (cursorDecls == 52 && cursorCalls == cursorSites)
   require "physical result count" (resultDecls == 21 && resultCalls == 146)
   IO.println s!"{version} single-field result in {folder}: {resultDecls} declarations, {resultCalls} invocations"
   IO.println s!"{version} ordinary in {folder}: {programs} programs, {covered}/{decls} declarations, {ok}/{calls} invocations, widths {widths}"
@@ -172,6 +183,6 @@ def main (args : List String) : IO Unit := do
   unless args.isEmpty || args == ["--require-latest"] do throw (failure "invalid arguments")
   controls
   frames
-  profile "../conformance/corpus" 1017 7931 5539
+  profile "../conformance/corpus" 1017 7931 557 5587 693
   let latest := "../build/targets/2.22.0/corpus"
-  if args == ["--require-latest"] || (← System.FilePath.pathExists latest) then profile latest 1011 7870 5536
+  if args == ["--require-latest"] || (← System.FilePath.pathExists latest) then profile latest 1011 7870 556 5583 671

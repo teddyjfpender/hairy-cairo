@@ -58,7 +58,7 @@ def safe (delta : Nat) (b : BranchImpl) : Bool :=
 
 /-- The whole libfunc, indexed by the displacement to the helper. -/
 def prepend (delta : Nat) (rc : Option (CellRef × Nat)) (tail : Compiled) : Compiled :=
-  ⟨callInstr delta :: tail.code, tail.branches.map branch, tail.rcUses, rc⟩
+  ⟨callInstr delta :: tail.code, tail.branches.map branch, tail.rcUses.upper, rc⟩
 
 /-- Check code size, reference shift and jumps before wrapping a tail. -/
 def build (delta : Nat) (rc : Option (CellRef × Nat)) (tail : Compiled) : Option Compiled :=
@@ -165,7 +165,9 @@ theorem contextual {kind : RetTarget} {delta : Nat} {rc : Option (CellRef × Nat
       obtain ⟨⟨cell₀, off⟩, input, eq⟩ := Option.map_eq_some_iff.mp eq
       cases eq
       rw [CellRef.read_shift shifted vFp] at hp
-      exact hs.rc cell₀ k input p hp
+      have full := hs.rc cell₀ k input p hp
+      have fits := tail.rcUses.eval_le_upper mem v
+      exact fun j hj => full j (Nat.lt_of_lt_of_le hj (Nat.add_le_add_left fits k))
     total := hs.total }
   obtain ⟨m, w, hm, prefixRun, suffix, stopped⟩ := remaining.split (InRange v.pc tail.size)
   have outside : ¬ InRange v.pc tail.size w.pc := by

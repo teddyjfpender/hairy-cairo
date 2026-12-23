@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-BRANCH",
+  "reject": "OBL-GLUE-BRANCH",
+  "operator": "shrink-pc-range",
+  "case": "dict_felt",
+  "claimed": true,
+  "description": "statement 140 (u128_overflowing_sub): certificate starts statement 141 at 238 instead of 239, inside `[ap + -1] = [[ap + -45] + 15]`",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/141/pc",
+      "from": 239,
+      "to": 238
+    }
+  ],
+  "base_sha256": {
+    "sierra": "24c98a9d86ad65324a312cda8e5c35765ad19715a9b56f89cd6bc294e2a4cde1",
+    "casm": "3468defe5a094fba1ff3c53bc385fc8012a2a40501765cf140548b7ec5752130",
+    "cert": "f434394c6d323617dab29f8ecda4d293e1c16d607347ed4a2b2005ff54abb65b"
+  },
+  "forged_sha256": {
+    "sierra": "24c98a9d86ad65324a312cda8e5c35765ad19715a9b56f89cd6bc294e2a4cde1",
+    "casm": "3468defe5a094fba1ff3c53bc385fc8012a2a40501765cf140548b7ec5752130",
+    "cert": "1cffce484ad21c4f2221117b1c1fa8c51d088cf511dd24064e9216160118c1cb"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-casm"
+  }
+}

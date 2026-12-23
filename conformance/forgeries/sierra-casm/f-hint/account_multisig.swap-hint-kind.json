@@ -5,25 +5,25 @@
   "operator": "swap-hint-kind",
   "case": "account_multisig",
   "claimed": true,
-  "description": "statement 68 (u32_overflowing_sub): the hint at pc 81 becomes a system call",
+  "description": "statement 635 (array_new): the hint at pc 626 becomes a system call",
   "edits": [
     {
       "op": "set-hint",
-      "pc": 81,
+      "pc": 626,
       "index": 0,
-      "from": "Core(Core(TestLessThan { lhs: Deref(CellRef { register: AP, offset: 0 }), rhs: Immediate(BigIntAsHex { value: 4294967296 }), dst: CellRef { register: AP, offset: -1 } }))",
+      "from": "Core(Core(AllocSegment { dst: CellRef { register: AP, offset: 0 } }))",
       "to": "Starknet(SystemCall { system: Deref(CellRef { register: FP, offset: -3 }) })"
     }
   ],
   "base_sha256": {
-    "sierra": "c7784d44bc7a9de8fb7ff4c7c77ad88644f2753cfc86acf0bf9b749a22d75a70",
-    "casm": "488f807a3cdab15c00b525d0fbe7c44579f18c252171794059d3d7a923cf33f3",
-    "cert": "336499fc66a8e68d69d88262a8d2ee81b2535ccc6149ea9787e4e101cb0bf7f7"
+    "sierra": "676ac4699d8e4fd773af44bbfb233961458911fbdfd76989c365b66eaf61f0ff",
+    "casm": "5f83475e2eb6c67e87c2a276859dd6222c4bc59c17e1222b040f526aed420cb5",
+    "cert": "29839954b12f964645be02f3ab9a77445df7b73655f110ccece8b281c90d2f42"
   },
   "forged_sha256": {
-    "sierra": "c7784d44bc7a9de8fb7ff4c7c77ad88644f2753cfc86acf0bf9b749a22d75a70",
-    "casm": "4706390a326e106aef006e7d760e52b2274c714eaecb1061225796e9cdcc93fb",
-    "cert": "336499fc66a8e68d69d88262a8d2ee81b2535ccc6149ea9787e4e101cb0bf7f7"
+    "sierra": "676ac4699d8e4fd773af44bbfb233961458911fbdfd76989c365b66eaf61f0ff",
+    "casm": "2dcd540a88d3aa53a47babc295f286991deaeef059a08c2e8ad0cdcc046bb065",
+    "cert": "29839954b12f964645be02f3ab9a77445df7b73655f110ccece8b281c90d2f42"
   },
   "execution": {
     "verdict": "changed",

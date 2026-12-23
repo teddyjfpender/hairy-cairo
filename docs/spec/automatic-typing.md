@@ -1,5 +1,12 @@
 # Automatic semantic typing and execution
 
+> **Supported target.** Cairo 2.22.0 is the only supported target and the only profile in the
+> release gate (`make check`, `make production-preflight`). Cairo 2.19.6 is legacy: it is no longer
+> part of the release gate and is pending removal. Its 2.19.6-only checks run only under the opt-in
+> `make legacy-2.19.6`. 2.19.6 rows below are legacy measurements.
+
+[Generated proofs](automatic-proofs.md) build on the checks here to construct executions for whole input domains.
+
 Four checks address different parts of the [source assurance contract](17-source-assurance.md).
 Each operates on the parsed Sierra program, CASM and certificate. The CLI labels
 each receipt `production: false`.
@@ -265,13 +272,56 @@ guarantee.
   over the branches, including the offset from the base. Thus even a
   success arm using one cell may require three explicit cells in the
   witness. This is conservative and can refuse a shorter concrete trace.
+- Opaque pointers share one parameterized cell domain,
+  `Cell.handle k` ([domain file](../../spec/HairyCairoSpec/Refine/AutomaticDomain.lean)).
+  The kinds are the Bitwise, Pedersen, Poseidon, EcOp, AddMod, MulMod and
+  RangeCheck96 builtin pointers, the system pointer, the segment arena,
+  the builtin cost table, and `Box<T>` and `Nullable<T>` by address only.
+  Every cell inhabits a handle domain, so no bound is claimed for one. A
+  handle has no literal encoding. Builtin and system pointers are linear.
+  The cost table pointer may be copied and dropped. A box inherits the
+  drop and copy flags of its payload, so the payload must itself decode.
+  The generic copy and drop rules read these flags, and declared type
+  properties must agree with them. Otherwise only movement accepts a
+  handle: rename, temporary storage, struct packing and calls. Any
+  operation that reads through the pointer still needs its own proved
+  rule. The Bitwise pointer of the byte proof must have exactly the
+  opaque Bitwise domain.
+- `Snapshot<T>` has the cells and domain of `T`, and the declared
+  properties of a snapshot are always copyable and droppable. A snapshot
+  of an undecoded type, such as an array, remains refused.
 - Traversal allows at most 1,024 levels of nesting and 4,096 return leaves
   per function analysis. Each arm, callee and continuation spends from the
   same allowance. Only the unused portion reaches the next subtree.
   Type expansion bounds nesting by 64 and divides a budget
-  of 4,096 among struct members. Exhaustion is a refusal. Loops, recursive
-  calls, unproved libfuncs, general heap or dictionary operations, arbitrary
-  enums and other deferred verification protocols remain outside this check.
+  of 4,096 among struct members. Exhaustion is a refusal. A callee is
+  always analysed at its declared domains.
+- A function may call itself when its gas argument measures the recursion
+  ([gas fixpoint](../../spec/HairyCairoSpec/Refine/AutomaticRecursion.lean)).
+  The body is checked once, against the hypothesis that the function is
+  already correct for every typed input whose gas is strictly below a ghost
+  bound `n`. A meter tracks the variable holding the counter and a slack `s`
+  with `gas + s ≤ n`. The success branch of `withdraw_gas k` adds `k` to the
+  slack. `redeposit_gas k` needs `k ≤ s` and subtracts it, so the refunded
+  counter also stays in the 64-bit gas domain. `store_temp` and `rename`
+  move the meter. A recursive call needs `s ≥ 1`. Any other consumer of
+  the counter, including a call to another function, forgets the meter.
+  `Measured.fix` ties the knot by strong induction on the entry gas, so
+  each step is only the actual `withdraw_gas` and `redeposit_gas`
+  relations and the proved rules. This traversal types `withdraw_gas` on
+  every path (both branches return the range pointer and a typed counter).
+  The return-family policy handles recursion differently, with a
+  [book of all functions](#loops-and-recursive-functions). In this
+  traversal any other
+  re-entry into a function still being inlined (mutual recursion, a
+  recursive call without slack, or a function with no gas parameter) is
+  refused at once with `recursive call: needs gas measure` and never
+  reaches the depth or leaf limit. A compiled Cairo loop or recursive
+  function cannot be `typed` here: its `withdraw_gas` failure branch
+  panics, and the panic payload allocates, which no deterministic rule
+  admits. Unproved libfuncs, general heap or dictionary operations,
+  arbitrary enums and other deferred verification protocols remain outside
+  this check.
 
 The claims are semantic for the supported Sierra relations. They do not
 establish every static source-language rule, every ownership or allocation
@@ -279,6 +329,48 @@ invariant, source legality, gas or resource sufficiency, or agreement between
 the VM model and an external prover. A successful check of all declared
 function entries does not imply that unreachable declarations are useful or
 that the whole upstream language is supported.
+
+### Interval rules
+
+[AutomaticInterval.lean](../../spec/HairyCairoSpec/Refine/AutomaticInterval.lean)
+has one theorem per operation for all bounded integers. A one-cell type
+denotes a range of integers, `Cell.span`, and possibly excludes zero. A rule
+applies when the exact range of its result is inside the declared output type.
+That inclusion is decided, so no rule names a program or a constant.
+
+| Rule | Operations |
+|---|---|
+| `trimSpan` | `bounded_int_trim_min`, `bounded_int_trim_max` |
+| `combineSpans` | `bounded_int_add`, `bounded_int_sub`, `bounded_int_mul` |
+| `splitSpan` | `bounded_int_constrain` |
+| `divideSpans`, `divideWideSpans`, `divideConstantSpan` | `bounded_int_div_rem` |
+| `widen` | `upcast` |
+| `narrowSpan`, `narrowPositive`, `narrowField` | `downcast` |
+
+The registry looks up the output type by its computed bounds and requires a
+unique declaration with matching properties. An `upcast` from a range without a
+positive member is still refused.
+
+### Free values that nothing can read
+
+`alloc_local` returns a slot with arbitrary contents, and
+`u256_guarantee_inv_mod_n` returns multiplication tokens whose factors its
+relation leaves open. Neither relation is deterministic. A slot has the cell
+`hole` and a token has the type `product`. Both are *unreadable*: no rule may
+take one as an ordinary operand, and none can be a parameter or a return value.
+Only `store_local` and `drop` accept a slot, and only
+`u128_mul_guarantee_verify` accepts a token.
+
+Every typed continuation carries a proof (`blind`) that its return does not
+depend on unreadable values. A `Step` proves that all permitted results take the
+same branch and agree on readable data. `Total.choose` combines the two: every
+choice reaches the same return. The deterministic label is therefore still
+exact, because `Total.unique` holds for every choice.
+
+[The step controls](../../tools/check_step_rules.lean) compare each rule with
+integer results at its endpoints and refuse damaged declarations, reads of an
+uninitialized slot and forged identities. Source mutations change each range,
+branch and width.
 
 ## Exact return families for panic paths
 
@@ -328,6 +420,34 @@ choose the address of a terminal allocation.
   exact continuation. Its ordinary return cannot introduce a selector or
   a free pointer. The wide cases check the nominal two- and four-limb
   types, the Boolean, the option and the tuple member order.
+* **Type-driven layout.** When no named policy describes a program, the
+  declarations determine the layout. Every `PanicResult<(T,)>` whose success
+  tuple decodes is a result. A function without a panic result is an ordinary
+  helper if all its return types decode, in any number and with any implicit
+  arguments. Parameters come from `Automatic.inputDomains`. A saved value
+  dropped on a failure path takes its type from the drop declaration, which
+  `dropAt` still checks. A named policy takes precedence, so its programs keep
+  their contract. The theorems are the same as for the named policies, and the
+  receipt says `exact-up-to-allocation`. The proofs never read a nominal
+  identifier. Nominal integrity is checked instead: every `UserType` id must
+  equal the [Starknet Keccak](../../checker/HairyCairoChecker/SierraCasm/Keccak.lean)
+  of its declared debug name, no declaration may have an identical alias,
+  and a panic result's name must start with `core::panics::PanicResult::<`,
+  a path assumed to be closed to user crates
+  ([naming assumption](02-trust-base.md#the-exactness-receipt-field)).
+  The type argument in that name is not compared with the declared type, which
+  alone gives the values their meaning. Sierra without debug names has no such
+  layout. The whole-program claims of [chapter 21](21-target-progress.md) accept
+  through the same `check` (`Target/Typing`). The
+  [layout controls](../../tools/check_outcome_layout.lean) check the hash
+  against fixed vectors. On the metered `u256_inv_mod` artifact they check
+  acceptance, and that a changed identifier, a changed name or a missing name
+  removes it.
+* In these layouts a panic result's ABI is `[RangeCheck?, PanicResult]`, and a
+  payload must come from one shared helper. A program with a call cycle or with
+  several allocation sites uses a
+  [book of all functions](#loops-and-recursive-functions) instead, which has
+  neither limit. [What each program needs](semantic-needs.md) lists the rest.
 
 ```sh
 hc-check sierra-casm-outcomes program.sierra.json program.casm.json cert.json \
@@ -338,6 +458,69 @@ hc-check sierra-casm-outcomes program.sierra.json program.casm.json cert.json \
 one such return. It provides no fresh allocation, no-wrap, array-content,
 panic-reason or machine-existence guarantee. The separate
 `hc-check/sierra-casm-outcomes/v1` receipt records these limits.
+
+### Loops and recursive functions
+
+A Cairo loop compiles to a recursive function. Its proof must show that the
+recursion ends. The [book](../../spec/HairyCairoSpec/Refine/AutomaticBook.lean)
+lists every function of the program with its types, its postcondition and a
+measure. [The checker](../../checker/HairyCairoChecker/SierraCasm/AutomaticBook.lean)
+checks each body once. It may assume that a callee is correct only after it
+proves that the call is smaller. `Bodies.correct` then gives, by strong
+induction, the outcome of every function on every admissible input, in every
+context. There is no unrolling bound and no assumed iteration count.
+
+A call is smaller if the first of these that differs is lower:
+
+1. The level: the position of the callee in the call graph.
+2. The size of one argument plus the function's credit.
+3. The rank: an order for calls in a cycle that spend nothing.
+
+| Measured argument | What lowers it |
+|---|---|
+| The gas counter | The success branch of `withdraw_gas k` earns `k`. `redeposit_gas k` and a callee's credit are paid from that amount. |
+| An unsigned argument that falls | `uN_overflowing_sub` or `bounded_int_sub` of a known positive constant, on a branch without wrap. |
+| An unsigned argument that rises | `uN_overflowing_add` or `bounded_int_add` of a known positive constant, below the top of its type. |
+
+A **credit** is gas that every caller prepays. The compiler charges a function's
+own cost at the call site, so a body can refund more than it withdrew. The
+checker proves for each call that the caller holds the credit, and for each
+refund that it is covered. The levels, credits, ranks and measured arguments are
+inferred without proof. A wrong choice can only cause a refusal, because
+`Funded.spend` and `Funded.lower` recheck each call.
+
+A panic value stays outside the typed values. `Held` records its type, its
+padding and its size in cells, never its address. `Body.blind` proves that the
+outcome does not depend on the address, so `Claim` still describes the complete
+family of returns. A call that can panic has two separately checked
+continuations.
+
+What the result says, and what it does not say:
+
+* The level is `exact-up-to-allocation`, never `deterministic`.
+* A returned gas counter has the bound `< 2^128`, not `< 2^64`. Refunds can lift
+  a counter that enters near `2^64` over that limit. The 128-bit range is the one
+  that `withdraw_gas` requires, and the checker proves that no refund leaves it.
+* For the gas measure the withdrawn amounts come from the metadata, as in every
+  other semantic claim. If each amount is zero, no loop has a measure.
+* A recursion without gas and without a constant step is refused with
+  `recursive call: needs gas measure`. So is a program whose `withdraw_gas`
+  charges builtins through the cost table on the heap.
+
+The policy applies when the call graph has a cycle or the program has more than
+one `array_new`. The terminal layouts accept neither a call cycle nor a second
+allocation that a function reaches. Every other program keeps its layout and its
+postcondition.
+
+[The recursion controls](../../tools/check_automatic_book.lean) contain:
+
+* `spin_has_no_book`, a proof that a function that only calls itself is in no
+  book, for any claimed measure.
+* Three programs without gas that are accepted, and four that never decrease
+  their argument and are refused.
+* The books of five corpus programs with one forged field each: a credit, level,
+  rank, measured argument, refund position or result type, a missing callee, and
+  withdrawals of zero. Each forgery is refused.
 
 ### Universal checks for the terminal payload helper
 
@@ -387,8 +570,8 @@ of each file and execution existence for every input remain separate.
   returns zero and consumes no range cells. The [checker](../../checker/HairyCairoChecker/SierraCasm/Area.lean)
   reconstructs the 41 statements in the open function. `Source.installed`
   relates every checked first-entry row to this independent law and the
-  stack after RET. Both release images pass fourteen calls. Dispatch uses
-  204 steps on 2.19.6 and 226 on 2.22.0 across those calls. This law
+  stack after RET. The 2.22.0 image passes fourteen calls. Dispatch uses
+  226 steps across those calls. This law
   covers the selected Sierra body. The original Cairo file and all-input
   caller execution still need separate proofs.
 
@@ -404,10 +587,9 @@ is at or above final AP, has a nonwrapping successor and names the expected
 word in the supplied finite image. `Realized.total` supplies a complete
 VM run and a typed Sierra return with this same assignment.
 
-The reference suite requires 186 executions through RET per profile. These
+The reference suite requires 186 executions through RET. These
 reach all 89 functions and check 120 allocated results, including direct
-calls into the allocation helpers. The suite executes 8,453 CPU steps on
-2.19.6 and 8,475 on 2.22.0. It checks
+calls into the allocation helpers. The suite executes 8,475 CPU steps. It checks
 the pinned caller values and specific error strings, and rejects a changed
 word, pointer or step count. The individual assignment digests, counts,
 release and theorem identity are mandatory in the coverage report.
@@ -416,6 +598,78 @@ existence on selected inputs only. Address uniqueness, freshness relative
 to arbitrary heaps and general panic-message semantics remain open.
 `sierra-casm-typed` still requires raw uniqueness, and `sierra-casm-run`
 still requires that deterministic proof.
+
+## Relational typing without determinism
+
+`Rule.valid` and `Total` require every step to be forced by its relation.
+An allocation or a system call has many outcomes, so a program that can
+reach a panic payload or an `array_new` can never get status `typed`.
+[AutomaticRelational.lean](../../spec/HairyCairoSpec/Refine/AutomaticRelational.lean)
+states the weaker contract that a relational mode must meet:
+
+- `RTyping` is a per-statement invariant with one return predicate for each
+  function entry. No field mentions `Deterministic`.
+- `RTyping.returns` proves that every return meets its summary, through any
+  choice of every relation. It is proved by induction on `Returns`. A call
+  is discharged against the callee's summary alone, so recursion needs no
+  measure and calls need no inlining.
+- `RTyping.typing` turns the invariant into an ordinary `Typing`
+  certificate, and `RTyping.sound` gives `SafeTypedReturns`.
+- `RRule` is a relational libfunc rule: its precondition holds, and every
+  outcome on every branch is typed. `Rule.relational` lifts each
+  deterministic rule. `RRule.pre` and `RRule.next` are the step lemmas
+  under static environments.
+- `SafeTypedReturns.of_total` shows that the deterministic contract
+  implies the relational one.
+
+The checker constructs this contract for whole programs, as the next section
+describes. It discharges no rows in the release gate. The opt-in gate policies
+are listed in [the trust base](02-trust-base.md#opt-in-weaker-typing-contracts).
+
+### Safe typed returns
+
+```sh
+hc-check sierra-casm-safe program.sierra.json program.casm.json cert.json \
+  [--lir program.lir.json lir-cert.json] --meta meta.json --costs costs.json --json
+```
+
+This is the weakest of three semantic levels. Its receipt has format
+`hc-check/safe-typing/v1` and `exactness=safe-typed-returns`. For every declared
+function, every admissible input and every heap, it proves two facts:
+
+- No reached invocation is ill-typed.
+- Every return has the declared shapes.
+
+It does not prove that a return exists, or that it is unique. A program that
+never returns has this level. The receipt states `return_exists: false` and
+`return_unique: false`.
+
+A *shape* describes one value. A scalar has its range. A struct is a pair of
+shapes, and an enum is a choice of variants with padding. An array, box,
+nullable, dictionary or circuit record has only a cell count, because its
+relation does not say what the memory holds. The receipt states this as
+`opaque_types: "cell-count-only"`. A value read back through `unbox` has raw
+cells, so it cannot be used where a range is required.
+
+A gas counter has a *slack*: the amount by which it stays below the bound of
+its activation. A withdrawal adds slack and a refund uses it. A call must leave
+the slack that its callee expects. This bounds every counter below `2^128`
+without a termination measure, for initial counters up to `2^127`.
+
+An untrusted search proposes one row of shapes for each statement.
+[The checker](../../checker/HairyCairoChecker/SierraCasm/AutomaticSafe.lean)
+then checks each row against its successors, and each function against its
+signature. [`Consistent.sound`](../../spec/HairyCairoSpec/Refine/AutomaticSafe.lean)
+turns a consistent table into `SafeTypedReturns`.
+[The rules](../../spec/HairyCairoSpec/Refine/AutomaticSafeRules.lean) cover
+arrays, boxes, nullables, snapshots, enums, panics, dictionaries and circuits.
+`drop` and `dup` recheck the type's flags only for types that the deterministic
+checker also knows. For other types they rely on the backend check.
+
+`tools/safe_coverage.py` checks the receipts on both routes. It keeps them apart
+from the two stronger levels, and it fails if a reviewed program is lost.
+[What the other programs need](semantic-needs.md#safe-typed-returns) lists the
+blockers.
 
 ## Byte arithmetic with a bitwise segment
 
@@ -539,9 +793,9 @@ python3 -I tools/check_open_add.py "$hc_hs" checker/.lake/build/bin/hc-check rs/
 ```
 
 [Open addition](../../tools/check_open_add.py) compiles all five unsigned
-widths with both producers under both profiles. The [Lean controls](../../tools/check_open_add.lean)
+widths with both producers for 2.22.0, and with the native compiler for 2.19.6. The [Lean controls](../../tools/check_open_add.lean)
 compare independent mathematical answers with typed evaluation and stack
-values. Across 20 images, 80 valid runs pass and 60 incomplete or incorrect
+values. Across 15 images, 60 valid runs pass and 45 incomplete or incorrect
 witnesses fail. Both wrong branches still execute every CPU step through
 RET and change the value and carry. Omitting a zero range cell can even
 give the correct answer. All three fail range validation. Another 21
@@ -552,8 +806,8 @@ signed witnesses still passes raw steps and fails with the range
 obligations restored.
 
 The [exhaustive gate](../../tools/check_u8_exhaustive.lean) runs
-`Automatic.checkRun` for every ordered byte pair on each of the four
-compiled `u8` artifacts, giving 262,144 replays. It requires one function,
+`Automatic.checkRun` for every ordered byte pair on each of the three
+compiled `u8` artifacts, giving 196,608 replays. It requires one function,
 the exact entry operation and semantic domains, and parses the actual Sierra,
 CASM and certificate. `exhaustive_sound` lifts the finite check to all
 admissible byte operands at the chosen range-check base of 128.
@@ -635,6 +889,9 @@ The complete kernel separately reconstructs all trailing constants and
 circuit tables. An omitted instruction or an unexplained trailing word
 fails verification. The `hc-check/semantic/v1` receipt explicitly leaves
 machine existence, source preservation and production approval open.
+Its `exactness` field is `deterministic` or `exact-up-to-allocation`, and
+`exactness_theorem` names the theorem behind that value
+([definition](02-trust-base.md#the-exactness-receipt-field)).
 
 The outcome checker shares completed proofs at control-flow joins.
 A cached interpreter is indexed by the actual strict semantics. Reuse
@@ -645,6 +902,94 @@ depth must fit. An unfinished proof can never satisfy a recursive lookup.
 This permits all 511 statements of the inlined native `i128_math` to be
 checked within the existing limits. Each reference image has a separate
 multiplication function and 230 statements.
+
+### Terminal branches and totality
+
+The [terminal interpreter](../../checker/HairyCairoChecker/SierraCasm/Terminal.lean)
+is a separate checked analysis for deterministic Sierra with
+`unsafe_panic`. Run `make lean` to build both the installed checker and
+this module. `Terminal.check` requires the complete backend certificate,
+consistent type properties and a plan for every function. Its visitor
+uses the same `Automatic.applyRule` proofs for ordinary instructions.
+It constructs both sides of a branch and checks the callee and the
+suspended caller independently.
+
+| Interpreter result | Proof obtained |
+| --- | --- |
+| `.ok (some vs)` | All execution contexts return exactly these typed values. An empty return has `vs = []`. |
+| `.ok none` | A finite path must reach the zero-branch panic instruction. The input is well typed. No context admits a return. |
+| `.error reason` | No proof. Unsupported inputs, unknown rules and exhausted search belong here. |
+
+`Analysis.sound` covers every admissible input. `Analysis.machine`
+uses the backend invariant to show any qualifying returning CASM run
+has exactly the computed stack contents and a linear Sierra execution.
+`evaluate_panic` excludes both a returning machine execution under these
+hypotheses and a total semantic certificate for the program. It does
+not prove that a particular runtime correctly implements panic effects.
+
+The [paired metered controls](../../tools/check_narrowing.lean) apply
+the analysis to [unreachable_branch](../../conformance/corpus/unreachable_branch/program.cairo).
+The closed caller passes 13 and returns 13. The helper
+is also a declared entry. Its input zero forces a panic, which rules out
+the current requirement of a returning result at every admissible input.
+Tests also exercise malformed arguments, a missing panic and an invented
+continuation. This analysis has its own proof type and earns no credit
+toward the total-return count or the source proof requirement.
+
+### Ownership at every reachable statement
+
+[Linear.verify](../../checker/HairyCairoChecker/SierraCasm/Linear.lean)
+uses the backend’s live environments and the actual strict Sierra meaning.
+It compares **multisets** of names. Operands and suspended bindings must
+partition the incoming frame. Each successor must carry the same remainder
+and its exact branch results. Calls also check the callee entry, the
+continuation and the extra consumed coupon when present. All names in a
+live frame must be distinct. Even names with zero memory cells count.
+
+`check_linear` makes this check mandatory for complete certificates.
+`Linear.Prefix.ready` constructs the operand vector and proves disjoint use
+after any finite prefix from a declared entry with the correct argument
+count. This includes recursive calls and prefixes with no later return.
+`Linear.at_entry` lifts a terminating derivation to one that consumes every
+frame. These theorems concern binding ownership. Two different names may
+still contain equal pointers.
+
+[Semantic.Accepted.ready](../../checker/HairyCairoChecker/SierraCasm/Semantic.lean)
+adds the actual libfunc precondition at each reachable invocation on
+admissible inputs. `Accepted.linear` proves both directions between linear
+executions and the checked return family for every execution context.
+Neither result assumes termination of the compiled machine.
+
+### Construct a proof batch directly from metered artifacts
+
+Run the following from the project root. Append `--lir lir.json lir-cert.json`
+for the native route to bind the exact LIR and placement proof as well.
+
+```sh
+python3 -I tools/construct_entries.py checker/.lake/build/bin/hc-check \
+  program.sierra.json program.casm.json cert.json meta.json costs.json
+```
+
+The command prints JSON containing `seeds` and the installed checker's
+`receipt`. The digest in the receipt covers the seeds serialized with
+sorted keys and compact separators, without a trailing newline. The
+[constructor](../../tools/construct_entries.py) uses the ordered entry
+table and the types of the actual arguments. It chooses an inhabitant,
+executes the supported hint and CPU operations to propose memory, then
+invokes Lean. There is no case-name table, expected result, known step
+count or prewritten trial. An unsupported type or hint, inconsistent
+assignment or failed Lean check stops the batch.
+
+The coverage gate separately pins the generated receipts for every
+program with a successful semantic proof, including the twelve paired source
+programs. The 415 automatically chosen calls below overlap the other
+evidence and should be counted separately. This additional test makes
+no claim of exhaustive input coverage.
+
+| Configuration | Programs | Entries | Isolated payloads | Steps through RET |
+| --- | ---: | ---: | ---: | ---: |
+| 2.22.0 reference | 39 | 208 | 114 | 55,621 |
+| 2.22.0 native | 39 | 207 | 119 | 54,954 |
 
 ### Execution through RET at every proved entry
 
@@ -660,7 +1005,17 @@ same result cells before and after it. The grouped result belongs to the
 exact Sierra family in every context. For placed code `Covered.placed`
 also gives an LIR execution returning that result.
 
-The batch has format `hc-executions/v1`. Its `bindings` field is the
+The smaller input format `hc-execution-seeds/v1` takes `bindings` and
+`calls`. Each call supplies exactly `index`, grouped `args` and sorted
+sparse `cells`. Memory includes the program, stack and proposed hint
+assignments. Lean recomputes the semantic outcome, resolves the entry
+and finds the first certified RET of the initial frame. It derives the
+word, pointer, registers, instruction count and rendered result. The
+search bound is 4,096 steps before RET. Failure to construct any row
+rejects the entire batch.
+
+The full observation format `hc-executions/v1` additionally requires
+exact equality with the reconstructed claim. Its `bindings` field is the
 full `hc-check/semantic/v1` receipt without `--runs`. Each row of `calls`
 binds the ordered index, function id, Sierra statement, certified word
 offset, grouped parameters and results, sparse zero-default memory,
@@ -671,21 +1026,33 @@ explicit cell even when its value is zero. Repeating an input with a
 different memory assignment cannot increase the count. An omitted
 entry, changed result group or misplaced return fails the whole batch.
 
-The [coverage gate](../../tools/entry_coverage.py) replays both producers
-separately and pins each `hc-check/entry-runs/v1` receipt, including
-the exact batch digest. Preflight recomputes this ledger. The ten
+[Batch.owned](../../checker/HairyCairoChecker/SierraCasm/EntryRuns.lean)
+ties the entry proof to this reconstruction and to a second
+[CPU replay](../../checker/HairyCairoChecker/SierraCasm/Payload.lean)
+with cell 5120 absent. For a payload, the checker identifies an adjacent
+allocation and append in Sierra and matches their exact CASM locations,
+frames and operands. The prefix, allocation and suffix through RET execute
+even without the cell. The append settles a fresh one-word array in that
+same execution. The checker separately bounds the largest range-check
+consumption at each visited PC below the payload region. The proof concerns
+the CPU and the supplied assignments. It does not verify an external hint
+implementation or establish freshness in an arbitrary caller heap.
+
+The [coverage gate](../../tools/entry_coverage.py) checks both input
+formats against both producers and pins each full `hc-check/entry-runs/v2` receipt, including
+the exact batch digest. Preflight recomputes this ledger. The twelve
 source proofs supply `EntryRuns.Covered` via `Complete.executions`
 directly from their source executions. Their rows stay separate from
-the finite samples. Counts below separate both releases.
+the finite samples.
 
 | Route | All-source-input entries | Additional sampled entries | Sampled calls | Sampled steps including RET |
 | --- | ---: | ---: | ---: | ---: |
-| 2.19.6 reference | 23 | 101 | 209 | 11,245 |
-| 2.19.6 native | 23 | 103 | 214 | 12,237 |
-| 2.22.0 reference | 23 | 101 | 209 | 11,267 |
-| 2.22.0 native | 23 | 103 | 214 | 12,259 |
+| 2.22.0 reference | 32 | 176 | 274 | 58,632 |
+| 2.22.0 native | 32 | 175 | 276 | 59,062 |
 
-The 19 sampled programs on each route have all-input **Sierra** proofs.
+The two routes total 351 sampled entry positions, 550 calls and 117,694 machine
+steps including RET. Of those calls, 361 exercise the isolated append.
+The 27 sampled programs have, on each route, all-input **Sierra** proofs.
 Their sampled machine runs establish existence on those inputs. They
 leave general machine progress, source preservation, and fresh allocation
 in an arbitrary surrounding heap open. The new receipt has
@@ -693,18 +1060,21 @@ in an arbitrary surrounding heap open. The new receipt has
 
 ### Coverage by route
 
-`make assurance-coverage` checks all 100 pinned files on both routes
-under each release. The table gives all-functions semantic typing. The
+`make assurance-coverage` checks all 100 pinned files on both routes.
+The table gives all-functions semantic typing. The
 last two columns include only programs with one of these proofs.
 
 | Release and route | Unique raw | Exact family | No proof | Functions | Statements |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 2.19.6 reference | 13 | 16 | 71 | 124 of 650 | 3,356 of 26,612 |
-| 2.19.6 native | 12 | 17 | 71 | 126 of 649 | 3,833 of 27,050 |
-| 2.22.0 reference | 13 | 16 | 71 | 124 of 650 | 3,356 of 26,441 |
-| 2.22.0 native | 12 | 17 | 71 | 126 of 649 | 3,833 of 26,907 |
+| 2.22.0 reference | 13 | 26 | 61 | 208 of 650 | 6,006 of 26,441 |
+| 2.22.0 native | 12 | 27 | 61 | 207 of 649 | 6,443 of 26,907 |
 
-The same 29 files qualify on all four configurations. Native
+The same 39 files qualify on both routes. Of the 26 reference families,
+`u256_inv_mod` is accepted through the type-driven layout and nine through the
+[book of all functions](#loops-and-recursive-functions). The runs of these ten are
+constructed, one for each entry, because they have no hand-written profile. If a
+run does not fit the layout, the constructor retries it with less gas, so some
+runs follow the out-of-gas path. Native
 `u512_divmod` inlines the product, tests both divisor limbs and has
 a panic helper. It needs the exact-family policy. The [native controls](../../tools/check_native_wide_division.lean)
 check that branch, nonzero propagation, all nine verifier links and
@@ -716,7 +1086,7 @@ The [coverage verifier](../../tools/semantic_coverage.py) recomputes
 the denominators and validates each positive receipt or explicit semantic
 refusal. The metered report uses `hc-automatic-coverage/v2`. Exact native
 LIR, placement certificate, Sierra, backend and statement obligations
-are pinned separately for both releases. Preflight additionally reconciles
+are pinned. Preflight additionally reconciles
 all 100 native 2.22.0 programs with the independently produced compatibility
 artifacts. To add a case, check each route and entry, update the affected
 policy only with corresponding proof evidence, and rerun the negative
@@ -800,15 +1170,15 @@ correct for every residue, including across recursive calls. A program
 can initialize the cell or discard it. Reading its previous contents
 as an ordinary value is outside this policy.
 
-On each release these eight additional programs cover 62 functions,
+These eight programs cover 62 functions,
 1,700 reference statements and 1,686 native statements. The
 [installed checks](../../tools/funded_coverage.py) verify all 100
 decisions on both routes, reconstruct each limit against the true
 declaration order and pin all artifact bindings. The [execution
 driver](../../tools/check_charged.lean) checks 66 admissible calls,
 11,427 CPU steps through RET and 43 allocations over the first three
-programs per release and route. Six additional boundary executions
-per configuration remain excluded. Every assignment and exclusion
+programs per route. Six additional boundary executions
+per route remain excluded. Every assignment and exclusion
 is bound to the [separate run ledger](../../tools/charged_runs.py).
 The [recursive executions](../../tools/charged_network.py) add 82 calls,
 1,852 instructions and 55 allocations at the 42 entries of the other
@@ -816,28 +1186,29 @@ five programs. The native `closures` uses 239 statements and a different
 argument order. Its reference uses 253 statements. Each has its own
 binding. The gate checks execution at every declared function, including
 out-of-gas paths, without requiring every `main` example to succeed.
-The release gate continues to count the 29 unrestricted programs
-separately. It cannot discharge any source or unrestricted obligation
+Eight of these programs now also have an unrestricted
+[book proof](#loops-and-recursive-functions). The funded check accepts such
+a program only with its own complete `sierra-casm-semantic` receipt for the same
+artifact, and every other program only with a refusal. It cannot discharge any source or unrestricted obligation
 with a funded receipt.
 
 ## Pinned corpus coverage
 
-The reference measurement uses the 100 pinned Sierra and CASM pairs for each
-Cairo version. It generates registry certificates, gas metadata and local
-costs with the corresponding release oracle. The native route separately
+The reference measurement uses the 100 pinned Sierra and CASM pairs for
+Cairo 2.22.0. It generates registry certificates, gas metadata and local
+costs with the release oracle. The native route separately
 compiles each pinned Cairo file through placed LIR to Sierra and CASM. Every positive classification comes from the real
 `hc-check` binary. The measurement checks the corpus manifests and the
 complete receipt hashes.
 
 | Cairo profile | Typed | Conditional only | Partial | Unsupported backend | Functions in typed programs |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 2.19.6 | 13 | 87 | 0 | 0 | 35 of 650 |
 | 2.22.0 | 13 | 87 | 0 | 0 | 35 of 650 |
 
-Both profiles admit `ap_revocation`, `boolean_ops`, `bounded_guarantees`, `bounded_nonzero`,
+The typed programs are `ap_revocation`, `boolean_ops`, `bounded_guarantees`, `bounded_nonzero`,
 `conversions`, `felt_arith`, `gas_balance`, `i128_ops`, `int_consts`, `legacy_constants`, `sint_ops`,
-`sn_addresses` and `u512_divmod`. Together they cover 1,219 statements per
-profile. The regression gate pins both manifests, all 100 complete
+`sn_addresses` and `u512_divmod`. Together they cover 1,219 statements.
+The regression gate pins the manifest, all 100 complete
 backend checks, these thirteen specific all-functions proofs, and the program,
 function and statement counts. A gain elsewhere cannot cancel a lost proof.
 The [negative controls](../../tools/test_automatic_coverage.py) exercise
@@ -853,7 +1224,7 @@ Within the 87 conditional rows, the separate outcome check covers
 `u32_math`, `u64_math`, `u128_math`, `integer_sqrt`, `div_rem`,
 `panic_path`, `wide_mul`, `tuple_struct`, `small_checks`, `u256_math`,
 `u256_muldiv`, `i8_math`, `struct_option`, `i128_math`, `storage_roundtrip`
-and `match_enum`. That is 89 functions and 2,137 statements per release.
+and `match_enum`. That is 89 functions and 2,137 statements.
 All sixteen programs retain conditional
 status in the deterministic table.
 The [driver](../../tools/check_automatic_outcome.lean) checks 42 terminal
@@ -902,7 +1273,7 @@ including maximal limbs and a divisor with only its high limb set. The
 closed entry must also reproduce the pinned result. Changes to the
 declarations, domains, multiplication tokens and their consumers must fail.
 The execution batches also check the physical range cells of four
-reference calls and nine native calls per profile. A source preservation
+reference calls and nine native calls. A source preservation
 proof and execution for all legal inputs remain open.
 
 The [scalar controls](../../tools/check_wide_scalars.lean) check all 25
@@ -924,7 +1295,7 @@ This argument is independent of the choice of hint outputs.
 
 The [guarantee controls](../../tools/check_guarantees.lean) check all eleven
 inputs to `zero_test`, concrete split images, the physical range cells
-and the closed caller's Sierra return on each profile.
+and the closed caller's Sierra return.
 A separate image decomposes `2^32` with low limb
 `2^32` and three zero limbs. All 21 CPU steps through RET succeed.
 The adjusted low limb equals `2^128`, so the physical range check fails
@@ -932,13 +1303,13 @@ and the witness must be refused. Other changes exercise aliasing, skipped
 or reordered verifiers, forged type properties and field-equivalent literals.
 
 For `bounded_nonzero` the [interval controls](../../tools/check_bounded.lean)
-also replay all 42 legal open inputs and the closed caller through RET
-for each release. They check singleton and maximal positive intervals and
+also replay all 42 legal open inputs and the closed caller through RET.
+They check singleton and maximal positive intervals and
 require 21 refusals, including unreduced out-of-range literals, duplicate
 declarations and mismatched wrappers and conversions.
 
 The [success controls](../../tools/check_success.lean) exercise payloads of
-zero, one, two, three and five cells. Both releases replay five open
+zero, one, two, three and five cells. They replay five open
 `felt_arith` inputs and the closed caller. They reject altered selectors,
 padding, declaration flags, layouts and unsupported input domains.
 
@@ -953,30 +1324,34 @@ The measurement elaborates the test modules in a fresh directory and
 checks the five backend digests against the typed receipt. It also checks
 the original source and observation digests against the pinned files.
 That check covers both entries on the full domain. Its ten replay samples
-and 202 negative controls per release exercise the executable checker.
+and 202 negative controls exercise the executable checker.
 With `--hs` and `--rust` it repeats these controls on a fresh native
 translation and checks the placed LIR and proof of agreement with the
 reference image. The `make assurance-coverage` target requires both
-producers and both releases.
+producers.
 
-In each profile, 49 of the 87 typed refusals stopped first at a parameter
-or result type and 19 more at a callee return. The remaining 19 stopped
+Of the 87 typed refusals, 18 stopped first at a parameter
+or result type and 24 more at a callee return. The remaining 45 stopped
 first at a missing rule or unsupported arguments. A separate pass over
-**all** function declarations using the actual domain decoder found 481
-unsupported signatures on 2.19.6 and 480 on 2.22.0, across 85 programs in
-each. Only `debug_branch` and `unreachable_branch` have fully supported
-signatures and still fail typing. They require `trace` and `unsafe_panic`,
-respectively. The 64-bit `GasBuiltin` domain removes the three former
+**all** function declarations using the actual domain decoder found 396
+unsupported signatures across 79 programs. Eight programs have fully supported
+signatures and still fail typing. Each stops at an operation without a typing rule:
+`bitwise_ops` (`bitwise`), `blake_blocks` (`local_into_box`), `debug_branch` (`trace`),
+`gas_with_builtins` (`get_unspent_gas`), `sn_events` (`array_new`), `sn_storage`
+(`storage_base_address_from_felt252`), `uint_narrow` (`u16_bitwise`) and
+`unreachable_branch` (`unsafe_panic`). The 64-bit `GasBuiltin` domain removes the three former
 gas-only signature gaps. `boxed_enum_gas` still has a boxed parameter
 at entry 0. The diagnostic keeps every parameter and all gas obligations intact.
 
 To reproduce the [measurement](../../tools/check_automatic_coverage.py)
-with the built release oracles and checker, run the first command for the
-committed profile or the second after `make corpus` has materialized 2.22.0.
+with the built release oracles and checker, run `make corpus` to materialize
+2.22.0, then the first command for the release report. The second adds the
+legacy 2.19.6 profile; its report is not a release report and
+`make production-preflight` refuses it.
 
 ```sh
-python3 -I tools/check_automatic_coverage.py --report build/automatic/legacy.json
-python3 -I tools/check_automatic_coverage.py --current --report build/automatic/metered-coverage.json
+python3 -I tools/check_automatic_coverage.py --report build/automatic/metered-coverage.json
+python3 -I tools/check_automatic_coverage.py --legacy --report build/automatic/legacy.json
 make assurance-coverage
 ```
 

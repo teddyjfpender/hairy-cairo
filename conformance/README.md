@@ -2,6 +2,12 @@
 
 Everything hairy-cairo emits is compared against something it does not control.
 
+> **Supported target.** Cairo 2.22.0 is the only supported target and the only profile in the
+> release gate (`make check`, `make production-preflight`). Cairo 2.19.6 is legacy: it is no longer
+> part of the release gate and is pending removal. Its 2.19.6-only checks run only under the opt-in
+> `make legacy-2.19.6`. The committed `corpus/` below is the legacy 2.19.6 corpus; the release corpus is
+> `build/targets/2.22.0/corpus`, pinned by `profiles/2.22.0`.
+
 * `corpus/` — 100 Cairo programs, one directory each (`<name>/program.cairo`), with the
   pinned output of the upstream oracle (cairo-lang 2.19.6, see `corpus/PROVENANCE.json`):
   `program.sierra.json` (upstream versioned JSON), `program.sierra` (upstream text),
@@ -13,6 +19,15 @@ Everything hairy-cairo emits is compared against something it does not control.
   generic IDs that the pinned oracle reports.
 * `forgeries/` — inputs the checker must reject; see `forgeries/README.md`.
 * [Memory probes](probes/memory/README.md) preserve exploratory inputs outside the pinned corpus.
+* `dishonest-memory/` holds the sources of the executions with a dishonest allocator in the
+  [trust base](../docs/spec/02-trust-base.md). `tools/check_dishonest_memory.py` compiles them again.
+* `arena-check/` holds two executables whose upstream wrapper `tools/check_arena_validation.py`
+  compares with the arena check of the trust base.
+* `vm-contracts.json` pins, for each 2.22.0 corpus program and route, the result of checking both
+  memory contracts on its run on the Cairo VM (`tools/check_vm_contracts.py`).
+* `dictionary-runs.json` pins, for each 2.22.0 corpus program with a dictionary and each route, the
+  recorded run behind upstream's executable wrapper that meets every premise of the dictionary
+  theorem (`tools/check_dictionary_runs.py`).
 
 ## Native front-end regression checks
 
@@ -117,14 +132,15 @@ Review its diff against `conformance/registry-floor.json` before adopting it.
 
 ### Public corelib coverage
 
-`corelib-api.json` pins declarations parsed by `hc-syntax` on the two
-verified corelib trees, including configuration differences between gas
-modes. It also freezes the concrete examples linked to those declarations.
+`corelib-api.json` pins declarations parsed by `hc-syntax` on the verified
+Cairo 2.22.0 corelib tree, including configuration differences between gas
+modes. The legacy 2.19.6 tree has its own pin, `corelib-api-2.19.6.json`,
+checked only by `make legacy-2.19.6` (`--legacy --legacy-check`). It also freezes the concrete examples linked to those declarations.
 A declaration without an example is untested. A positive example covers
 the recorded call and inputs only. The conformance run repeats these
 calls through both driver CLIs with the builtin and indexed corelibs and
-writes the version delta and execution evidence to
-`build/conform/corelib-api.json`. To review an upgrade, replace `--check`
+writes the execution evidence to `build/conform/corelib-api.json` (the
+legacy run adds the version delta). To review an upgrade, replace `--check`
 in that Makefile recipe with `--freeze` and a fresh path, then inspect both
 the declaration changes and the executable examples before changing the pin.
 

@@ -4,7 +4,7 @@
   "reject": "OBL-GLUE-HINT",
   "operator": "swap-hint-kind",
   "case": "u16_math",
-  "claimed": false,
+  "claimed": true,
   "description": "statement 49 (u16_safe_divmod): the hint at pc 61 becomes a system call",
   "edits": [
     {
@@ -16,14 +16,14 @@
     }
   ],
   "base_sha256": {
-    "sierra": "a12ddf22edbb8ebcdc1fedef575e6e7b35f3e18584fbd87c137246780d042768",
-    "casm": "820c6571d558cb970bf28ddb0f758bad533aa1498c865c882d1f7c022283f1af",
-    "cert": "4dc0229fa0b929cbde7f7e9ee31f3c7ff7842d21e8e1ca4eb5f22d63a7d9785f"
+    "sierra": "9e97bf833c8782a62a80deb2eb3b38a934b90dcecb545e3a6f3324eda245a2e8",
+    "casm": "9034b2d3d099a48835c6eb99ac62cf67c2b992cbed037e23390fd43cdd842af9",
+    "cert": "704bf66d6f0ee147a38ff0311c0cd2ddc481b8ff51de059b52d820b14ce8e652"
   },
   "forged_sha256": {
-    "sierra": "a12ddf22edbb8ebcdc1fedef575e6e7b35f3e18584fbd87c137246780d042768",
-    "casm": "28b97c931822314dba6e0d0bf6146b6acaa6163b1eb4d20b2d4d625071c72a25",
-    "cert": "4dc0229fa0b929cbde7f7e9ee31f3c7ff7842d21e8e1ca4eb5f22d63a7d9785f"
+    "sierra": "9e97bf833c8782a62a80deb2eb3b38a934b90dcecb545e3a6f3324eda245a2e8",
+    "casm": "ab7a7b9af9618260343dafa91f3da22e765142fa322f25f031bf7c4970878cb2",
+    "cert": "704bf66d6f0ee147a38ff0311c0cd2ddc481b8ff51de059b52d820b14ce8e652"
   },
   "execution": {
     "verdict": "changed",

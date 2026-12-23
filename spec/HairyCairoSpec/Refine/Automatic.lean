@@ -5,7 +5,7 @@ import HairyCairoSpec.Sierra.Libfuncs.Signed
 
 /-! # Constructive semantic typing
 
-A finite derivation with deterministic steps provides the invariant needed by
+A finite derivation whose every choice reaches the same return provides the invariant needed by
 `Typing`, including every invocation result and every callee return. The executable
 combinators below build these derivations for arbitrary well-typed inputs.
 -/
@@ -14,7 +14,10 @@ namespace HairyCairoSpec.Refine.TypedFlow
 
 open HairyCairoSpec.Sierra
 
-/-- A terminating computation whose choices are forced by the actual Sierra relations. -/
+/-- A terminating computation with a single return. A step is either forced by the
+actual Sierra relation, or free in values that cannot influence the return, such as
+the contents of an uninitialized local. The second kind needs a derivation of the
+same return for every permitted choice. -/
 inductive Total (P : Nat → Option PStmt) (H : RunContext) : Nat → Env Value → List Value → Prop where
   /-- A defined return. -/
   | ret {i : Nat} {V : Env Value} {args : List Nat} {vs : List Value} :
@@ -26,6 +29,15 @@ inductive Total (P : Nat → Option PStmt) (H : RunContext) : Nat → Env Value 
       P i = some (.invoke sem args brs) → V.get args = some vals → (sem H).pre vals →
       (sem H).Deterministic → (sem H).rel b vals outs → brs[b]? = some (t, xs) →
       outs.length = xs.length → Total P H t ((V.drop args).setAll xs outs) vs → Total P H i V vs
+  /-- One invocation all of whose permitted results lead to the same return. -/
+  | choose {i : Nat} {V : Env Value} {sem : ExecSem} {args : List Nat}
+      {brs : List (Nat × List Nat)} {vals : List Value} {vs : List Value} :
+      P i = some (.invoke sem args brs) → V.get args = some vals → (sem H).pre vals →
+      (∃ b outs, (sem H).rel b vals outs) →
+      (∀ b outs, (sem H).rel b vals outs →
+        ∃ t xs, brs[b]? = some (t, xs) ∧ outs.length = xs.length) →
+      (∀ b outs t xs, (sem H).rel b vals outs → brs[b]? = some (t, xs) →
+        Total P H t ((V.drop args).setAll xs outs) vs) → Total P H i V vs
   /-- A deterministic callee and its caller's continuation. -/
   | call {i : Nat} {V : Env Value} {entry : Nat} {ps args xs : List Nat} {vals rets : List Value}
       {vs : List Value} :
@@ -39,6 +51,10 @@ theorem Total.returns (h : Total P H i V vs) : Returns P H i V vs := by
   induction h with
   | ret hp hv => exact .ret hp hv
   | invoke hp hv pre _ rel br len _ ih => exact .invoke hp hv pre rel br len ih
+  | choose hp hv pre some shape _ ih =>
+    obtain ⟨_, _, rel⟩ := some
+    obtain ⟨_, _, br, len⟩ := shape _ _ rel
+    exact .invoke hp hv pre rel br len (ih _ _ _ _ rel br)
   | call hp hv _ len _ callee resume => exact .call hp hv callee len resume
 
 -- Invert a total computation at the actual statement. Both uniqueness and
@@ -63,6 +79,11 @@ private theorem Total.observe {s : PStmt} (h : Total P H i V vs) (hp : P i = som
     obtain ⟨rfl, rfl⟩ := det _ _ _ _ _ pre rel result
     cases Option.some.inj (br.symm.trans target)
     exact tail
+  | choose hp' hv pre _ _ tails =>
+    cases Option.some.inj (hp.symm.trans hp')
+    intro _ get
+    cases Option.some.inj (get.symm.trans hv)
+    exact ⟨pre, fun rel br => tails _ _ _ _ rel br⟩
   | call hp' hv callee _ resume =>
     cases Option.some.inj (hp.symm.trans hp')
     intro _ get
@@ -108,6 +129,37 @@ inductive AddressKind where
 abbrev Nonpositive (lo hi : Int) (wrapped : Bool) :=
   -(PRIME : Int) < lo ∧ lo ≤ hi ∧ hi ≤ 0 ∧ (wrapped = true → lo < 0)
 
+/-- Opaque single-cell pointers: builtin segment pointers, the system pointer and
+heap boxes. Their contents are never tracked, so every cell value is admitted and
+the only rules that accept them move the cell unchanged. -/
+inductive HandleKind where
+  /-- Bitwise builtin pointer. -/
+  | bitwise
+  /-- Starknet system pointer. -/
+  | system
+  /-- Segment arena pointer. -/
+  | segmentArena
+  /-- Poseidon builtin pointer. -/
+  | poseidon
+  /-- Pedersen builtin pointer. -/
+  | pedersen
+  /-- Pointer to the runtime builtin cost table. -/
+  | builtinCosts
+  /-- AddMod builtin pointer. -/
+  | addMod
+  /-- MulMod builtin pointer. -/
+  | mulMod
+  /-- 96-bit range-check builtin pointer. -/
+  | rangeCheck96
+  /-- EC operation builtin pointer. -/
+  | ecOp
+  /-- A boxed value, by address only. The flags record whether the boxed type
+  may be dropped and duplicated, which the box inherits. -/
+  | box (drop dup : Bool)
+  /-- A nullable box, by address only, with the inherited flags. -/
+  | nullable (drop dup : Bool)
+  deriving DecidableEq, Repr
+
 /-- Single-cell domains used by the automatic fragment. -/
 inductive Cell where
   /-- Arbitrary field element. -/
@@ -140,6 +192,10 @@ inductive Cell where
   | zero
   /-- Discriminant for two nullary alternatives. -/
   | bit
+  /-- An opaque pointer of the given kind. Every cell is admitted. -/
+  | handle (k : HandleKind)
+  /-- One cell of an uninitialized local. Its value is unknown, and no rule may read it. -/
+  | hole
   deriving DecidableEq, Repr
 
 /-- Endpoint domains for the checked Sierra IntRange declarations. -/
@@ -189,6 +245,13 @@ def Ty.flat : Ty → Bool
   | .mk .. => true
   | _ => false
 
+/-- Data that a computation may depend on. The contents of an uninitialized local
+and the factors recorded in a multiplication token are chosen freely by some
+relations, so no value may be computed from them. -/
+def Ty.readable : Ty → Bool
+  | .product _ => false
+  | t => !t.cells.contains .hole
+
 /-- A single primitive cell. -/
 def scalar (c : Cell) : Ty := .mk none [c]
 
@@ -201,7 +264,7 @@ def nonpositiveInt (x : Felt) : Int :=
 
 /-- Logical bounds are checked on field representatives. -/
 def Cell.ok : Cell → Felt → Prop
-  | .field, _ | .rc, _ => True
+  | .field, _ | .rc, _ | .handle _, _ | .hole, _ => True
   | .gas, x => x.val < 2 ^ 64
   | .nonzero, x => x ≠ 0
   | .word bits, x => x.val < 2 ^ bits
@@ -362,7 +425,7 @@ theorem Typed.inhabited (ts : List Ty) : ∃ vs, Typed ts vs := by
   have cell : ∀ c : Cell, ∃ x, c.ok x := by
     intro c
     cases c with
-    | field | rc => exact ⟨0, trivial⟩
+    | field | rc | handle _ | hole => exact ⟨0, trivial⟩
     | gas => exact ⟨0, Nat.two_pow_pos 64⟩
     | carry _ _ => exact ⟨0, Nat.zero_le _⟩
     | nonpositive lo hi wrapped valid =>
@@ -473,6 +536,94 @@ theorem Fits.get (h : Fits T V) : ∀ {xs : List Nat} {us : List Ty}, T.get xs =
     simp only [Env.get] at hvs
     simp [Env.get, List.mapM_cons, hv, hvs]
 
+/-- Two argument or result lists that agree wherever their types are readable. -/
+def Same (ts : List Ty) (vs ws : List Value) : Prop :=
+  ∀ (i : Nat) (t : Ty), ts[i]? = some t → t.readable → vs[i]? = ws[i]?
+
+theorem Same.refl : Same ts vs vs := fun _ _ _ _ => rfl
+
+theorem Same.eq {ws : List Value} (h : Same ts vs ws) (read : ts.all Ty.readable)
+    (hv : Typed ts vs) (hw : Typed ts ws) : vs = ws := by
+  apply List.ext_getElem?
+  intro i
+  cases ht : ts[i]? with
+  | some t => exact h i t ht (List.all_eq_true.mp read t (List.mem_of_getElem? ht))
+  | none =>
+    have := List.getElem?_eq_none_iff.mp ht
+    rw [List.getElem?_eq_none (by rw [hv.length]; exact this),
+      List.getElem?_eq_none (by rw [hw.length]; exact this)]
+
+/-- The same values at every readable binding. Slots and tokens may differ. -/
+def Alike (T : Env Ty) (V W : Env Value) : Prop :=
+  ∀ x t, T.find? x = some t → t.readable → V.find? x = W.find? x
+
+theorem Alike.drop {W : Env Value} (same : Alike T V W) (xs : List Nat) :
+    Alike (T.drop xs) (V.drop xs) (W.drop xs) := by
+  intro y u hy read
+  rw [Env.find?_drop] at hy ⊢
+  rw [Env.find?_drop]
+  split
+  · rfl
+  · rename_i h
+    simp only [h] at hy
+    exact same _ _ hy read
+
+/-- Rebinding a name to values that differ only where the new type is unreadable. -/
+theorem Alike.set {W : Env Value} {v w : Value} (same : Alike T V W) (x : Nat) (t : Ty)
+    (eq : t.readable → v = w) : Alike (T.set x t) (V.set x v) (W.set x w) := by
+  intro y u hy read
+  simp only [Env.find?_set] at hy ⊢
+  split
+  · rename_i h
+    simp only [h, ite_true] at hy
+    cases hy
+    rw [eq read]
+  · rename_i h
+    simp only [h, ite_false] at hy
+    exact same _ _ hy read
+
+theorem Alike.setAll {W : Env Value} {ws : List Value} (same : Alike T V W) (xs : List Nat)
+    (hv : vs.length = ts.length) (hw : ws.length = ts.length) (eq : Same ts vs ws) :
+    Alike (T.setAll xs ts) (V.setAll xs vs) (W.setAll xs ws) := by
+  induction xs generalizing T V W ts vs ws with
+  | nil => exact same
+  | cons x xs ih =>
+    cases ts <;> cases vs <;> cases ws <;> simp at hv hw
+    · exact same
+    · refine ih (same.set _ _ fun r => Option.some.inj (eq 0 _ rfl r)) hv hw ?_
+      exact fun i t h r => eq (i+1) t h r
+
+theorem Alike.get {W : Env Value} (same : Alike T V W) : ∀ {xs : List Nat} {us : List Ty},
+    T.get xs = some us → us.all Ty.readable → V.get xs = W.get xs
+  | [], _, _, _ => rfl
+  | x :: xs, _, ht, ok => by
+    simp only [Env.get, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff,
+      Option.pure_def, Option.some.injEq] at ht
+    obtain ⟨t, ht, _, hts, rfl⟩ := ht
+    simp only [List.all_cons, Bool.and_eq_true] at ok
+    have rest := Alike.get same (xs := xs) hts ok.2
+    simp only [Env.get] at rest
+    simp only [Env.get, List.mapM_cons, same _ _ ht ok.1, rest]
+
+theorem Alike.values {W : Env Value} (same : Alike T V W) : ∀ {xs : List Nat} {us : List Ty}
+    {vs ws : List Value}, T.get xs = some us → V.get xs = some vs → W.get xs = some ws →
+    Same us vs ws
+  | [], _, _, _, ht, hv, hw => by cases ht; cases hv; cases hw; exact .refl
+  | x :: xs, _, _, _, ht, hv, hw => by
+    simp only [Env.get, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff,
+      Option.pure_def, Option.some.injEq] at ht hv hw
+    obtain ⟨t, ht, _, hts, rfl⟩ := ht
+    obtain ⟨v, hv, _, hvs, rfl⟩ := hv
+    obtain ⟨w, hw, _, hws, rfl⟩ := hw
+    rintro (_ | i) u hu read
+    · cases hu
+      have eq := same x t ht read
+      rw [hv, hw] at eq
+      exact eq
+    · exact Alike.values same (xs := xs) hts hvs hws i u hu read
+
+theorem Alike.refl : Alike T V V := fun _ _ _ _ => rfl
+
 /-- A computational introduction rule for an actual libfunc semantics. -/
 structure Rule (sem : ExecSem) where
   /-- Admissible types. -/
@@ -486,12 +637,43 @@ structure Rule (sem : ExecSem) where
     Typed ts (eval vs).2 ∧ ∀ H, (sem H).pre vs ∧ (sem H).Deterministic ∧
     (sem H).rel (eval vs).1 vs (eval vs).2
 
+/-- A rule whose relation may choose freely, but only in unreadable results.
+`eval` picks one choice. Every other permitted result takes the same branch and
+agrees with it on all data. No result may depend on an unreadable operand. -/
+structure Step (sem : ExecSem) where
+  /-- Admissible types. -/
+  inputs : List Ty
+  /-- Types produced on each branch, in order. -/
+  outputs : List (List Ty)
+  /-- One permitted branch and its values. -/
+  eval : List Value → Nat × List Value
+  /-- The choice is permitted and typed, and represents every alternative. -/
+  valid : ∀ vs, Typed inputs vs → ∃ ts, outputs[(eval vs).1]? = some ts ∧
+    Typed ts (eval vs).2 ∧ ∀ H, (sem H).pre vs ∧ (sem H).rel (eval vs).1 vs (eval vs).2 ∧
+      ∀ b ys, (sem H).rel b vs ys → b = (eval vs).1 ∧ Typed ts ys ∧ Same ts (eval vs).2 ys
+  /-- Unreadable operands have no influence. -/
+  blind : ∀ vs ws, Typed inputs vs → Typed inputs ws → Same inputs vs ws → eval vs = eval ws
+
+/-- A deterministic rule on readable operands has nothing to choose. -/
+def Rule.step {sem : ExecSem} (r : Rule sem) (read : r.inputs.all Ty.readable) : Step sem where
+  inputs := r.inputs
+  outputs := r.outputs
+  eval := r.eval
+  valid vs hv := by
+    obtain ⟨ts, br, typed, h⟩ := r.valid vs hv
+    refine ⟨ts, br, typed, fun H => ⟨(h H).1, (h H).2.2, fun b ys rel => ?_⟩⟩
+    obtain ⟨rfl, rfl⟩ := (h H).2.1 _ _ _ _ _ (h H).1 (h H).2.2 rel
+    exact ⟨rfl, typed, .refl⟩
+  blind _ _ hv hw same := by rw [same.eq read hv hw]
+
 /-- An executable proof that an entire continuation is total. -/
 structure Runner (P : Nat → Option PStmt) (i : Nat) (T : Env Ty) (post : List Ty) where
   /-- Computed return values. -/
   run : Env Value → List Value
   /-- Correct for all admissible inputs and all execution contexts. -/
   valid : ∀ V, Fits T V → Typed post (run V) ∧ ∀ H, Total P H i V (run V)
+  /-- The contents of slots and tokens cannot influence the return. -/
+  blind : ∀ {V W}, Fits T V → Fits T W → Alike T V W → run V = run W
 
 /-- Continuations for all branches. `T` is the environment after consuming the arguments. -/
 structure Routes (P : Nat → Option PStmt) (T : Env Ty) (post : List Ty)
@@ -502,6 +684,9 @@ structure Routes (P : Nat → Option PStmt) (T : Env Ty) (post : List Ty)
   valid : ∀ {b ts V ys}, sigs[b]? = some ts → Fits T V → Typed ts ys →
     Typed post (run b V ys) ∧ ∃ t xs, brs[b]? = some (t, xs) ∧ ys.length = xs.length ∧
     ∀ H, Total P H t (V.setAll xs ys) (run b V ys)
+  /-- No branch depends on the contents of a slot or token. -/
+  blind : ∀ {b ts V W ys zs}, sigs[b]? = some ts → Fits T V → Fits T W → Typed ts ys →
+    Typed ts zs → Alike T V W → Same ts ys zs → run b V ys = run b W zs
 
 variable {post : List Ty} {brs : List (Nat × List Nat)} {sigs : List (List Ty)} {xs : List Nat}
 
@@ -509,6 +694,7 @@ variable {post : List Ty} {brs : List (Nat × List Nat)} {sigs : List (List Ty)}
 def Routes.nil : Routes P T post [] [] where
   run _ _ _ := []
   valid := by intro b _ _ _ h; cases b <;> cases h
+  blind := by intros; rfl
 
 /-- Check the head and tail against exactly the branches supplied by Sierra. -/
 def Routes.cons {t : Nat} (len : ts.length = xs.length)
@@ -523,19 +709,26 @@ def Routes.cons {t : Nat} (len : ts.length = xs.length)
       obtain ⟨ht, hr⟩ := head.valid _ (hv.setAll xs hy)
       exact ⟨ht, _, _, rfl, hy.length.trans len, hr⟩
     · exact tail.valid hb hv hy
+  blind := by
+    rintro (_ | b) _ V W ys zs hb hv hw hy hz same eq
+    · cases hb
+      exact head.blind (hv.setAll xs hy) (hw.setAll xs hz) (same.setAll xs hy.length hz.length eq)
+    · exact tail.blind hb hv hw hy hz same eq
 
 /-- Return the values the static environment promises are present. -/
-def Runner.ret (hp : P i = some (.ret args)) (ht : T.get args = some post) :
-    Runner P i T post where
+def Runner.ret (hp : P i = some (.ret args)) (ht : T.get args = some post)
+    (read : post.all Ty.readable) : Runner P i T post where
   run V := (V.get args).getD []
   valid := by
     intro V hv
     obtain ⟨vs, he, hs⟩ := hv.get ht
     rw [he]
     exact ⟨hs, fun _ => .ret hp he⟩
+  blind _ _ same := by rw [same.get ht read]
 
-/-- Interpret one instruction and use the continuation for its selected branch. -/
-def Runner.invoke {sem : ExecSem} (hp : P i = some (.invoke sem args brs)) (r : Rule sem)
+/-- Interpret one step and use the continuation for its selected branch. The
+continuation gives the same return for every other permitted choice. -/
+def Runner.take {sem : ExecSem} (hp : P i = some (.invoke sem args brs)) (r : Step sem)
     (ht : T.get args = some r.inputs)
     (tail : Routes P (T.drop args) post brs r.outputs) : Runner P i T post where
   run V :=
@@ -546,13 +739,40 @@ def Runner.invoke {sem : ExecSem} (hp : P i = some (.invoke sem args brs)) (r : 
     obtain ⟨vs, he, hs⟩ := hv.get ht
     rw [he]
     obtain ⟨ts, hb, hy, h⟩ := r.valid vs hs
-    obtain ⟨ho, _, _, hbr, hlen, hn⟩ := tail.valid hb (hv.drop args) hy
-    exact ⟨ho, fun H => .invoke hp he (h H).1 (h H).2.1 (h H).2.2 hbr hlen (hn H)⟩
+    have live := hv.drop args
+    refine ⟨(tail.valid hb live hy).1, fun H => .choose hp he (h H).1 ⟨_, _, (h H).2.1⟩ ?_ ?_⟩
+    · intro b ys rel
+      obtain ⟨rfl, typed, _⟩ := (h H).2.2 b ys rel
+      obtain ⟨_, t, xs, br, len, _⟩ := tail.valid hb live typed
+      exact ⟨t, xs, br, len⟩
+    · intro b ys t xs rel br
+      obtain ⟨rfl, typed, same⟩ := (h H).2.2 b ys rel
+      obtain ⟨_, _, _, br', _, runs⟩ := tail.valid hb live typed
+      cases Option.some.inj (br.symm.trans br')
+      have eq := tail.blind hb live live hy typed Alike.refl same
+      simp only [Option.getD_some]
+      rw [eq]
+      exact runs H
+  blind := by
+    intro V W hv hw same
+    obtain ⟨vs, he, hs⟩ := hv.get ht
+    obtain ⟨ws, hf, hr⟩ := hw.get ht
+    obtain ⟨_, hb, hy, _⟩ := r.valid vs hs
+    rw [he, hf]
+    simp only [Option.getD_some]
+    rw [← r.blind vs ws hs hr (same.values ht he hf)]
+    exact tail.blind hb (hv.drop args) (hw.drop args) hy hy (same.drop args) .refl
+
+/-- Interpret one instruction and use the continuation for its selected branch. -/
+def Runner.invoke {sem : ExecSem} (hp : P i = some (.invoke sem args brs)) (r : Rule sem)
+    (ht : T.get args = some r.inputs) (read : r.inputs.all Ty.readable)
+    (tail : Routes P (T.drop args) post brs r.outputs) : Runner P i T post :=
+  .take hp (r.step read) ht tail
 
 /-- Check the callee and the continuation using a common return signature. -/
 def Runner.call {entry : Nat} {ps : List Nat} {rets : List Ty}
     (hp : P i = some (.call entry ps args xs)) (ht : T.get args = some ts)
-    (len : rets.length = xs.length) (callee : Runner P entry (Env.ofList ps ts) rets)
+    (read : ts.all Ty.readable) (len : rets.length = xs.length) (callee : Runner P entry (Env.ofList ps ts) rets)
     (resume : Runner P (i + 1) ((T.drop args).setAll xs rets) post) : Runner P i T post where
   run V := resume.run ((V.drop args).setAll xs (callee.run (Env.ofList ps ((V.get args).getD []))))
   valid := by
@@ -562,5 +782,85 @@ def Runner.call {entry : Nat} {ps : List Nat} {rets : List Ty}
     obtain ⟨hr, hc⟩ := callee.valid _ (hs.env ps)
     obtain ⟨ho, hn⟩ := resume.valid _ ((hv.drop args).setAll xs hr)
     exact ⟨ho, fun H => .call hp he (hc H) (hr.length.trans len) (hn H)⟩
+  blind := by
+    intro V W hv hw same
+    obtain ⟨vs, he, hs⟩ := hv.get ht
+    have hr := (callee.valid _ (hs.env ps)).1
+    rw [← same.get ht read, he]
+    exact resume.blind ((hv.drop args).setAll xs hr) ((hw.drop args).setAll xs hr)
+      ((same.drop args).setAll xs hr.length hr.length .refl)
+
+/-! ## Uninitialized locals
+
+`alloc_local` may return any cells of the declared width, so it is not
+deterministic. The slot type is unreadable, hence every continuation is proved to
+give one return for all choices. Only `store_local` and `drop` accept a slot. -/
+
+/-- The slot of an uninitialized declaration `id` of `n` cells. -/
+def slot (id n : Nat) : Ty := .mk (some id) (List.replicate n .hole)
+
+theorem slot_iff {id n : Nat} {v : Value} : (slot id n).Valid v ↔ v.length = n := by
+  constructor
+  · intro h
+    exact (Aligned.length h).trans (List.length_replicate ..)
+  · rintro rfl
+    change Aligned Cell.ok _ v
+    induction v with
+    | nil => exact .nil
+    | cons _ _ ih => exact .cons trivial ih
+
+theorem slot_blind {id n : Nat} (pos : 0 < n) : (slot id n).readable = false := by
+  cases n with
+  | zero => contradiction
+  | succ n => simp [Ty.readable, slot, Ty.cells, List.replicate_succ]
+
+/-- Nothing can be learned from a list of unreadable results. -/
+theorem Same.hidden {ws : List Value} (h : ∀ t ∈ ts, t.readable = false) : Same ts vs ws :=
+  fun _ t ht r => absurd ((h t (List.mem_of_getElem? ht)).symm.trans r) (by decide)
+
+/-- Reserve a slot. The evaluator picks zeros. -/
+def allocSlot (id n : Nat) (pos : 0 < n) : Step (fun _ => allocLocal n) where
+  inputs := []
+  outputs := [[slot id n]]
+  eval _ := (0, [List.replicate n 0])
+  valid := by
+    intro _ h
+    cases h
+    refine ⟨_, rfl, .cons (slot_iff.mpr (by simp)) .nil, fun _ =>
+      ⟨rfl, ⟨rfl, rfl, _, rfl, by simp⟩, ?_⟩⟩
+    rintro b ys ⟨rfl, _, v, rfl, len⟩
+    exact ⟨rfl, .cons (slot_iff.mpr len) .nil, .hidden (by simp [slot_blind pos])⟩
+  blind _ _ _ _ _ := rfl
+
+/-- Give up one value without looking at it. -/
+def giveUp (t : Ty) : Step (fun _ => dropValue) where
+  inputs := [t]
+  outputs := [[]]
+  eval _ := (0, [])
+  valid := by
+    intro _ h
+    cases h with | @cons _ _ v _ _ rest =>
+    cases rest
+    refine ⟨_, rfl, .nil, fun _ => ⟨⟨v, rfl⟩, ⟨rfl, ⟨v, rfl⟩, rfl⟩, ?_⟩⟩
+    rintro b ys ⟨rfl, _, rfl⟩
+    exact ⟨rfl, .nil, .refl⟩
+  blind _ _ _ _ _ := rfl
+
+/-- Fill a slot with an ordinary value of the same width. The slot is consumed. -/
+def fillSlot (id : Nat) (t : Ty) (read : t.readable) : Step (fun _ => storeLocal) where
+  inputs := [slot id t.cells.length, t]
+  outputs := [[t]]
+  eval vs := (0, [vs[1]?.getD []])
+  valid := by
+    intro _ h
+    cases h with | @cons _ _ u _ hu rest =>
+    cases rest with | @cons _ _ a _ ha rest =>
+    cases rest
+    have len : u.length = a.length := (slot_iff.mp hu).trans (Aligned.length ha.good).symm
+    refine ⟨_, rfl, .cons ha .nil, fun _ => ⟨⟨u, a, rfl, len⟩, ⟨rfl, u, a, rfl, rfl⟩, ?_⟩⟩
+    rintro b ys ⟨rfl, _, _, eq, rfl⟩
+    cases eq
+    exact ⟨rfl, .cons ha .nil, .refl⟩
+  blind vs ws _ _ same := by rw [same 1 t rfl read]
 
 end HairyCairoSpec.Refine.TypedFlow

@@ -193,6 +193,148 @@ private def receiptJson (sierraDigest : String) (casm cert : ByteArray)
     ("casm_sha256", Json.str (Sha256.hexDigest casm)),
     ("certificate_sha256", Json.str (Sha256.hexDigest cert))] ++ gas)
 
+/-- The range-check segment verdict of a complete acceptance (`Report.rcSegment`, decided by the
+kernel's `rcSegmentB`). When `discharged`, `HairyCairoChecker.V1.check_rc` derives every
+per-site `range_check` premise in `obligations` from the trusted AIR range-check builtin contract
+`HairyCairoChecker.V1.RcAir`, so `open_obligations` (`Report.openUses`, `check_range_open`)
+omits them. Otherwise `open_obligations` equals `obligations`. `runtime_return` names the second
+trusted assumption, `HairyCairoChecker.V1.RcTail` under its own policy: when `required`
+(`Report.rcTail`), the verdict also rests on the `ret` that the runner writes right after the
+bytecode. -/
+private def rangeSegmentJson (r : V1.Report) : Json :=
+  Json.mkObj [("discharged", .bool r.rcSegment),
+    ("theorem", .str "HairyCairoChecker.V1.check_rc"),
+    ("receipt_theorem", .str "HairyCairoChecker.V1.check_range_open"),
+    ("assumption", .str "HairyCairoChecker.V1.RcAir"),
+    ("runtime_return", Json.mkObj [("required", .bool r.rcTail),
+      ("assumption", .str "HairyCairoChecker.V1.RcTail"),
+      ("policy", .str V1.Host.HostId.program_tail.label)]),
+    ("open_obligations", .arr (r.openUses.map fun (i,o) => Json.arr #[.num i,.str o.label]).toArray)]
+
+/-- What the two memory contracts are: premises about runs of the honest Cairo VM. An
+execution that the step relation accepts can break both (`HairyCairoChecker.V1.Adversary`),
+so a statement listed as `fresh` under them is discharged for honest runs only. -/
+private def contractStatus : String := "assumed for honest Cairo VM runs, not enforced by a proof"
+
+/-- What the arena condition is: a premise about the caller. The program's own code does not
+contain the check, so an accepted run of it alone can break the condition
+(`HairyCairoChecker.V1.Adversary.dict_read`). -/
+private def arenaStatus : String := "assumed of the caller, not enforced by this program"
+
+/-- Everything `HairyCairoSpec.Trust.ArenaCondition` assumes, each line under the name of
+its clause. The wrapper's check is one of the clauses, so the name `SEGMENT-ARENA-VALIDATED`
+alone would say too little: no run of the check implies `opened`, `field` or `real`.
+`tools/check_trust_policy.lean` requires a line for each clause and no other. -/
+private def arenaAssumes : List String :=
+  [ "field: memory is indexed by field elements",
+    "opened: the first arena record has a table below 2^64 and two zero counters",
+    "accepted: the wrapper's arena check ran to its exit on the returned arena pointer",
+    "real: every arena, dictionary and range-check pointer used and dictionary start is below 2^64",
+    "real: the gas counter of each squash and the range-check cells it consumes are below 2^128" ]
+
+/-- What the entry contract is about: the caller's arguments, and the pointers of an honest run. -/
+private def entryStatus : String := "assumed of the caller and of honest Cairo VM runs, not enforced by this program"
+
+/-- Every clause of `HairyCairoSpec.Trust.EntryContract`, each line under its name.
+`tools/check_trust_policy.lean` requires a line for each clause and no other. -/
+private def entryAssumes : List String :=
+  [ "count: each array argument the entry function owns has one segment",
+    "prior: the caller made these segments before the first step, outside program, stack and code",
+    "apart: no two array arguments share a cell",
+    "ends: each array ends inside its segment, a whole number of elements after its start",
+    "held: every other pointer argument is in the entry frame",
+    "arrays: a read through a pointer into an array argument stays in its segment",
+    "opened: a read through a pointer into a segment the run allocated stays in that segment",
+    "others: a read through any other pointer stays in memory made before the run and off the array arguments" ]
+
+/-- What a run that starts in `f` asks of its caller: the frame cells of each
+array it owns, as offsets of the start and end pointers from `fp` with the words
+per element, and the offsets of its other pointers. -/
+private def entryJson (p : V1.Sierra) (f : V1.SFunc) : Json :=
+  let shape := V1.Calls.shapeOf p f
+  let int (i : Int) : Json := Json.num i
+  .arr #[Json.num (f.id : Nat),
+    .arr (shape.arrays.map fun a => Json.arr #[int a.start.offset, int a.stop.offset, Json.num (a.width : Nat)]).toArray,
+    .arr (shape.pointers.map fun c => int c.offset).toArray]
+
+/-- The ownership receipt of an accepted program. `verified` is `Own.verifyProgram`;
+`program_sound` then gives every live run a placed ledger of first heap accesses.
+Without a trusted premise write freshness stays open (`open`). The separate
+`contract` field records what the opt-in allocator contract `alloc.segments`
+(`HairyCairoSpec.Trust.AllocatorContract`) discharges: when `verified` is true, which is
+`Write.contractOk`, `Memory.writes_sound` proves that every allocation of every run is
+fresh, non-wrapping and disjoint from the others, and proves the write
+obligation of each statement in `fresh` (every `into_box`, `array_new` and
+`blake2s`). The contract is stated for the allocation hints at `sites` and the
+hints at `makers` (dictionaries, system calls and cheatcodes), both derived
+from the artifact. `array_append` stays open there.
+The `append` field records what the second opt-in contract `alloc.provenance`
+(`HairyCairoSpec.Trust.SegmentProvenance`) adds to `alloc.segments`: when
+`verified` is true, which is `Append.appendOk`, `Memory.memory_sound` proves, under both
+contracts and in the same run, that every store of every `array_append` in
+`fresh` is also to a fresh, non-wrapping, exclusively owned cell.
+Both fields carry `contractStatus`.
+The `arena` field records what the opt-in condition `arena.validated`
+(`HairyCairoSpec.Trust.ArenaCondition`) discharges: when `verified` is true, which is
+`Dictionaries.verify`, `Dictionaries.run_sound` proves for every halting run from the
+functions in `entries` that each invocation in `sites` is explained by one ledger of
+the run's dictionaries. The theorem's other outcome is an execution with an ill-typed
+libfunc input (`alternative`). The condition is about the caller (`arenaStatus`), and `assumes` lists all of it.
+The `calls` field records what the opt-in condition `alloc.entry`
+(`HairyCairoSpec.Trust.EntryContract`) adds to the two memory contracts: when `verified` is
+true, which is `Memory.callsOk`, `Memory.calls_sound` proves the append clause also for
+arrays that functions pass to each other, for every call site and any recursion.
+`entries` lists what a run that starts in each function asks of its caller. -/
+private def ownershipJson (p : V1.Sierra) (c : V1.Casm) (t : V1.Cert) (md : V1.Meta) (r : V1.Report) : Json :=
+  let nats (xs : List Nat) : Json := .arr (xs.map fun i => Json.num (i : Nat)).toArray
+  let sites := V1.Alloc.allocSites c
+  Json.mkObj [("format", .str "hc-check/ownership/v8"),
+    ("theorem", .str "HairyCairoChecker.V1.Own.program_sound"),
+    ("verified", .bool (V1.Own.verifyProgram p c t md r.envs)),
+    ("premises", .arr #[.str "segment layout", .str "bounded addresses"]),
+    ("open", .arr #[.str "write freshness"]),
+    ("writes", nats (V1.Own.writeStatements p c t md)),
+    ("contract", Json.mkObj [("id", .str V1.Write.AllocatorId.segments.label),
+      ("premise", .str "HairyCairoSpec.Trust.AllocatorContract"),
+      ("status", .str contractStatus),
+      ("theorem", .str "HairyCairoChecker.V1.Memory.writes_sound"),
+      ("discharges", .arr #[.str "write freshness"]),
+      ("open", .arr #[.str "array_append provenance"]),
+      ("verified", .bool (V1.Write.contractOk p c t md r.envs)),
+      ("sites", if let some s := sites then nats (s.map (·.pc)) else .null),
+      ("makers", if sites.isSome then nats (V1.Alloc.makerSites c) else .null),
+      ("fresh", nats (V1.Write.freshStatements p c t md))]),
+    ("append", Json.mkObj [("id", .str V1.Write.AllocatorId.provenance.label),
+      ("premise", .str "HairyCairoSpec.Trust.SegmentProvenance"),
+      ("status", .str contractStatus),
+      ("requires", .arr #[.str V1.Write.AllocatorId.segments.label]),
+      ("theorem", .str "HairyCairoChecker.V1.Memory.memory_sound"),
+      ("discharges", .arr #[.str "array_append provenance"]),
+      ("verified", .bool (V1.Append.appendOk p c t md r.envs)),
+      ("fresh", nats (V1.Append.appendStatements p c t md))]),
+    ("calls", Json.mkObj [("id", .str V1.Memory.EntryContractId.entry.label),
+      ("premise", .str "HairyCairoSpec.Trust.EntryContract"),
+      ("status", .str entryStatus),
+      ("assumes", .arr (entryAssumes.map Json.str).toArray),
+      ("requires", .arr #[.str V1.Write.AllocatorId.segments.label,
+        .str V1.Write.AllocatorId.provenance.label]),
+      ("theorem", .str "HairyCairoChecker.V1.Memory.calls_sound"),
+      ("discharges", .arr #[.str "array_append provenance"]),
+      ("verified", .bool (V1.Memory.callsOk p c t md r.envs)),
+      ("entries", .arr (p.funcs.map (entryJson p)).toArray),
+      ("fresh", nats (V1.Append.appendStatements p c t md))]),
+    ("arena", Json.mkObj [("id", .str V1.Dictionaries.ArenaContractId.validated.label),
+      ("name", .str "SEGMENT-ARENA-VALIDATED"),
+      ("premise", .str "HairyCairoSpec.Trust.ArenaCondition"),
+      ("status", .str arenaStatus),
+      ("assumes", .arr (arenaAssumes.map Json.str).toArray),
+      ("theorem", .str "HairyCairoChecker.V1.Dictionaries.run_sound"),
+      ("discharges", .arr #[.str "dictionary identity"]),
+      ("alternative", .str "ill-typed execution"),
+      ("verified", .bool (V1.Dictionaries.verify p c t md r.envs)),
+      ("entries", nats ((V1.Dictionaries.entries p).map (·.id))),
+      ("sites", nats (V1.Dictionaries.sites p md))])]
+
 private def readWord (s : String) : Except String HairyCairoSpec.Felt := do
   let some n := s.toNat? | throw "OBL-AUTO-RUN: invalid memory word"
   if h : n < HairyCairoSpec.PRIME then
@@ -243,8 +385,108 @@ private def executionLayout (j : Json) (c : V1.Casm) (signedImmediates := false)
   -- segment after codeSize. The execution-only callers require pure text.
   unless pc == codeSize && codeSize ≤ c.bytecode.size do throw "incomplete instruction list"
 
+-- A consumer supplies the source name and numerical target id independently.
+-- Debug names, path names and artifact digests never select a proof.
+private def readProduct (version fid sierra casm cert : String)
+    (lowered : Option (String × String)) :
+    IO (Except String (Source.Infer.Product × List (String × Json))) := do
+  let (sb,sj) ← captureJson sierra
+  let (cb,cj) ← captureJson casm
+  let (tb,tj) ← captureJson cert
+  let lir ← lowered.mapM fun (l,w) => do pure (← captureJson l, ← captureJson w)
+  let sh := Sha256.hexDigest sb
+  return do
+    let v := Source.Translation.target (← profile version)
+    let some id := fid.toNat? | throw "expected numeric Sierra function id"
+    checkVersion sj
+    V1.certFields cj "CASM" ["bytecode","instructions"] ["producer"]
+    let c ← V1.Casm.parse cj
+    let t ← V1.Cert.parse tj
+    unless t.upstream == v && c.upstream.all (· == v) do throw "profile mismatch"
+    executionLayout cj c true t.codeSize
+    let (p,extra) ← match lir with
+      | none => pure (← V1.Sierra.parse sj, [])
+      | some ((lb,lj),(wb,wj)) => do
+        let lh := Sha256.hexDigest lb
+        let tr ← LirSierra.check lj sj wj lh sh
+        unless tr.source.upstream == v && !tr.source.metered do throw "LIR profile or gas mismatch"
+        pure (tr.target,[("lir_sha256",Json.str lh),("lir_certificate_sha256",Json.str (Sha256.hexDigest wb))])
+    let [f] := p.funcs.filter (·.id == id) | throw "expected one function with requested id"
+    let md : V1.Meta := { gas := ← Gas.amountRows p (fun _ => pure 0) }
+    let ⟨r,h⟩ ← V1.Automatic.attach (V1.Automatic.check p c t md)
+    unless t.complete && r.kernel && r.uncertified.isEmpty do throw "incomplete backend"
+    return (⟨p,c,t,md,r,f,h⟩,extra ++ [
+      ("upstream",.str v.marker),("function_id",.num id),
+      ("execution",.str "constructed-through-ret"),("soundness",.str "Automatic.Run"),
+      ("backend",receiptJson sh cb tb none none r false false)])
+
+private def checkDerived (version fid sierra casm cert : String) (source : Option (String × String))
+    (lowered : Option (String × String)) : IO UInt32 := do
+  let src ← source.mapM fun (path,name) => do pure (← IO.FS.readBinFile path,name)
+  let product ← readProduct version fid sierra casm cert lowered
+  let result : Except String Json := do
+    let (a,extra) ← product
+    let f := a.f
+    let h := a.accepted
+    let scope : Except String (Nat × List (String × Json)) := do
+      match src with
+      | none =>
+        let proof ← Source.Infer.sierra h f
+        return (proof.val,[("scope",.str "all-admissible-sierra-inputs")])
+      | some (bytes,name) =>
+        let proof ← Source.Infer.derive h f bytes name
+        return (proof.val,[("scope",.str "all-source-field-inputs"),("entry",.str name),
+          ("source_sha256",.str (Sha256.hexDigest bytes))])
+    let (nodes,fields) ← scope.mapError fun e => s!"statement {f.entry}: {e}"
+    return Json.mkObj (fields ++ extra ++ [
+      ("format",.str "hc-check/derived/v1"),("search_nodes",.num nodes),("production",.bool false)])
+  match result with
+  | .ok j => IO.println j.compress; return 0
+  | .error e =>
+    IO.eprintln (Json.mkObj [("scope",.str "refused"),("function",.str fid),
+      ("entry",.str (source.map Prod.snd |>.getD fid)),("obligation",.str e)]).compress
+    return 1
+
+private def compareSourceProducts (whole : Bool) (version path entry policy lhs left rhs right : String) :
+    IO UInt32 := do
+  let bytes ← IO.FS.readBinFile path
+  let load := fun id (dir : String) => readProduct version id (dir ++ "/sierra.json")
+    (dir ++ "/casm.json") (dir ++ "/cert.json") (some (dir ++ "/lir.json",dir ++ "/lir-cert.json"))
+  let baseline ← load lhs left
+  let candidate ← load rhs right
+  let describe := fun (fields : List (String × Json)) (res : Source.Infer.Cover × Nat) =>
+    let (lo,hi) := res.1.bounds
+    Json.mkObj (fields ++ [("search_nodes",.num res.2),("min_steps",.num lo),("max_steps",.num hi)])
+  let result : Except String Json := do
+    let mode : Source.Infer.Policy ← match policy with
+      | "equivalent" => pure .equivalent
+      | "non-increasing" => pure .nonIncreasing
+      | "strict" => pure .strict
+      | _ => throw "unknown step policy"
+    let (a,x) ← baseline.mapError ("baseline: " ++ ·)
+    let (b,y) ← candidate.mapError ("candidate: " ++ ·)
+    let common := [("format",Json.str "hc-check/products/v1"),
+      ("source_sha256",.str (Sha256.hexDigest bytes)),("policy",.str policy),
+      ("metric",.str "constructed-vm-steps-including-ret"),("production",.bool false)]
+    if whole then
+      let ⟨rows,_⟩ ← Source.Infer.compareAll a b bytes mode
+      let table := rows.map fun (name,i,l,r) => Json.mkObj [
+        ("entry",.str name),("function_id",.num i),
+        ("baseline",describe [] l),("candidate",describe [] r)]
+      let backend := fun (fields : List (String × Json)) =>
+        Json.mkObj (fields.filter (·.1 != "function_id"))
+      return Json.mkObj (common ++ [("scope",.str "all-declarations-all-field-inputs"),
+        ("entries",.arr table.toArray),("baseline",backend x),("candidate",backend y)])
+    let ⟨(l,r),_⟩ ← Source.Infer.compareProducts a b bytes entry mode
+    return Json.mkObj (common ++ [("scope",.str "all-source-field-inputs"),("entry",.str entry),
+      ("baseline",describe x l),("candidate",describe y r)])
+  match result with
+  | .ok j => IO.println j.compress; return 0
+  | .error e =>
+    IO.eprintln (Json.mkObj [("scope",.str "refused"),("entry",.str entry),("obligation",.str e)]).compress
+    return 1
+
 -- The unmetered and metered proof families use the same input reader.
--- This adapter binds the parsed inputs and reported digests to single reads.
 private def checkExactSource (version source sierra casm cert : String)
     (pricing lowered : Option (String × String)) : IO UInt32 := do
   let bytes ← IO.FS.readBinFile source
@@ -299,12 +541,13 @@ private def checkExactSource (version source sierra casm cert : String)
     let metered := fun (p : V1.Sierra) (proof : Source.Metered.Receipt v bytes p c t sj m.2 k.2 sh) => do
       let b := proof.checked
       let ⟨calls,_⟩ ← (Source.Invocations.certify b).mapError fun e => s!"OBL-SRC-INVOCATION: {e}"
-      return render p (Source.Metered.report b.kind b.binding) [
+      return render p (Source.Metered.report b.kind b.binding) ([
         ("format", .str "hc-check/source-metered/v2"), ("program", .str b.kind.name),
         ("direct_calls", .arr (calls.map fun (i,j) => Json.arr #[.num i, .num j]).toArray),
         ("every_invocation", .bool true),
-        ("metering", .str (if b.kind = .gas then "fixed-gas-reads" else "empty-gas-ledger")),
-        ("theorem", .str "HairyCairoChecker.Source.Invocations.sound")]
+        ("metering", .str b.kind.metering),
+        ("theorem", .str "HairyCairoChecker.Source.Invocations.sound")] ++
+        (b.kind.model?.map fun m => ("source_model", Json.str m)).toList)
     match lir with
     | none =>
       let ⟨p, parsed⟩ ← V1.Automatic.attach (V1.Sierra.parse sj)
@@ -394,8 +637,12 @@ inductive Analysis where
   | semantic
   /-- Exact return families on an explicit counter domain. -/
   | funded
+  /-- Safety and typed returns, without existence or uniqueness. -/
+  | safe
   /-- Diagnose specialization coverage for the standalone proofs. -/
   | operations
+  /-- Measure the executable range-check plan. Discharges nothing. -/
+  | rcPlan
   deriving BEq
 
 /-- Checks a v1 certificate against its two programs and, if given, upstream's metadata. -/
@@ -462,7 +709,7 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
       let actions ← Gas.amountRows p (fun _ => pure 0)
       unless md.usages.all (fun (i, _) => (actions.lookup i).isSome) do
         throw "OBL-META-BIND: builtin counts at a non-gas statement"
-    if analysis == .semantic || analysis == .funded then
+    if analysis == .semantic || analysis == .funded || analysis == .safe then
       let original : PLift (p = parsed) ← if stock : (compact || arithmetic) = true then
         throw "OBL-SEMANTIC-PROFILE: expected stock code"
       else pure ⟨ite_eq_right stock⟩
@@ -494,6 +741,22 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
             ("budget", .str "HairyCairoChecker.V1.Funded.Checked.funded"),
             ("casm", .str "conditional-on-Automatic.Run"), ("machine_existence", .bool false),
             ("source_preservation", .bool false), ("production", .bool false)])).compress
+        if analysis == .safe then
+          if trials.isSome then throw "OBL-AUTO-SAFE: unexpected trial batch"
+          let r ← V1.AutomaticSafe.check p c t md
+          unless t.complete && r.kernel && r.uncertified.isEmpty do
+            throw "OBL-COMPLETE: safe typing receipt requires complete kernel acceptance"
+          return (Json.mkObj (fields ++ [
+            ("format", .str "hc-check/safe-typing/v1"), ("upstream", .str t.upstream.marker),
+            ("backend", receiptJson sdigest cbytes tbytes metaFile costFile r false false),
+            ("scope", .str "all-functions"), ("functions", .num p.funcs.length),
+            ("statements", .num p.stmts.size), ("exactness", .str V1.AutomaticSafe.label),
+            ("return_exists", .bool false), ("return_unique", .bool false),
+            ("opaque_types", .str "cell-count-only"),
+            ("theorem", .str (toString ``V1.AutomaticSafe.sound)),
+            ("casm_theorem", .str (toString ``V1.AutomaticSafe.machine)),
+            ("casm", .str "conditional-on-Automatic.Run"), ("machine_existence", .bool false),
+            ("source_preservation", .bool false), ("production", .bool false)])).compress
         let program := p
         let ⟨(mode,r),accepted⟩ ← V1.Semantic.check program c t md
         unless t.complete && r.kernel && r.uncertified.isEmpty do
@@ -501,7 +764,9 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
         let result := match mode with
           | .deterministic => "unique-raw"
           | .family => "exact-family"
-        let semantic := Json.mkObj (fields ++ [
+        -- The exactness label comes from the proof, not from the mode string.
+        let contract : V1.Semantic.Contract program md := accepted.contract
+        let semantic := Json.mkObj (fields ++ contract.fields ++ [
           ("format", .str "hc-check/semantic/v1"), ("upstream", .str t.upstream.marker),
           ("backend", receiptJson sdigest cbytes tbytes metaFile costFile r false false),
           ("scope", .str "all-functions"), ("functions", .num program.funcs.length),
@@ -516,11 +781,14 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
         let placementTheorem := if placement.isSome then
           Json.str "HairyCairoChecker.V1.EntryRuns.Covered.placed" else Json.null
         return (Json.mkObj [
-          ("format",.str "hc-check/entry-runs/v1"), ("bindings",semantic),
+          ("format",.str "hc-check/entry-runs/v2"), ("bindings",semantic),
           ("executions_sha256",.str (Sha256.hexDigest wb)), ("calls",.num rows.length),
           ("entries",.num program.funcs.length), ("steps_including_ret",.num steps),
           ("scope",.str "at-least-one-input-per-entry"), ("production",.bool false),
           ("theorem",.str "HairyCairoChecker.V1.EntryRuns.Batch.sound"),
+          ("ownership",.str "HairyCairoChecker.V1.EntryRuns.Batch.owned"),
+          ("linear",.str "HairyCairoChecker.V1.Semantic.Accepted.linear"),
+          ("isolated_payloads",.num (rows.filter (·.word.isSome)).length),
           ("placement",placementTheorem)]).compress
       match placement with
       | none =>
@@ -536,6 +804,7 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
             [("route",.str "lir-sierra"), ("lir_sha256", .str lh),
              ("lir_certificate_sha256",.str (Sha256.hexDigest wb)),
              ("composition",.str (if analysis == .funded then "HairyCairoChecker.V1.Funded.Checked.placed"
+                else if analysis == .safe then toString ``V1.AutomaticSafe.placed
                 else "HairyCairoChecker.V1.Semantic.Accepted.placed"))]
         throw "OBL-SEMANTIC-PROFILE: expected matching metered LIR and native CASM"
     let (r, verified) ← if analysis == .operations then do
@@ -555,12 +824,102 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
       let backend := receiptJson sdigest cbytes tbytes metaFile costFile r compact arithmetic
       if analysis == .operations then
         let rows := Math.Coverage.rows p c t md verified package.2
-        return (Json.mkObj [("format", .str "hc-check/operation-coverage/v2"),
+        -- Additive: each row is evaluated by V1.Discharge.discharges, sound by
+        -- V1.Discharge.discharges_sound on this checkComplete acceptance.
+        let found := V1.Discharge.discharges p md r
+        let cited := [V1.Discharge.DischargeId.deferred_paired, .diagnostic].filter fun d =>
+          found.any (·.2.2 == d)
+        let air := V1.Provenance.contractRows (V1.Provenance.build p md).T p md r
+        let host := V1.Host.hostRows p c t md r ++ V1.Host.returnedRows p md r
+        -- One row per (statement, scope), in `r.uses` order: AIR rows are sound by
+        -- V1.Provenance.contract_discharged, host rows by V1.Host.host_discharged
+        -- (V1.Host.program_tail_discharged for the runner footer), returned-block
+        -- rows by V1.Host.returned_discharged on this checkComplete acceptance.
+        let contracts : List (Nat × V1.ProofScope × List (String × String)) :=
+          r.uses.filterMap fun (i, o) =>
+            match air.find? (fun x => x.1 == i && x.2.1 == o) with
+            | some (_, _, ks) => some (i, o, ks.map fun K => (K.contractId, V1.Provenance.contractTheorem))
+            | none => (host.find? (fun x => x.1 == i && x.2.1 == o)).map fun (_, _, d) =>
+                (i, o, [(d.label, d.theoremName)])
+        let usedIds := (HairyCairoSpec.Trust.Kind.all.map fun K => (K.contractId, V1.Provenance.contractTheorem)) ++
+          (V1.Host.HostId.all.map fun d => (d.label, d.theoremName))
+        let usedIds := usedIds.filter fun (ident, _) => contracts.any fun x => x.2.2.any (·.1 == ident)
+        let digests := match metaFile, costFile with
+          | some (m, _), some (k, _) => [("meta_sha256", Json.str (Sha256.hexDigest m)),
+              ("costs_sha256", Json.str (Sha256.hexDigest k))]
+          | _, _ => []
+        let gasComposition : Json := match package.2 with
+          | none => Json.mkObj [("status", .str "open"), ("reason", .str "OBL-GAS-COMPOSE: no pricing receipt")]
+          | some paid => match Gas.Compose.check p md r paid with
+            | .error reason => Json.mkObj [("status", .str "open"), ("reason", .str reason)]
+            | .ok composed => match Gas.Tariff.check p c t md r composed with
+              | .error reason => Json.mkObj [("status", .str "open"),
+                  ("reason", .str s!"OBL-GAS-COMPOSE: {reason}")]
+              | .ok _ => Json.mkObj ([("status", .str (if composed.host || composed.arena then Gas.Compose.conditionalStatus else "discharged")),
+                ("theorem", .str Gas.Compose.theoremName), ("sierra_sha256", .str sdigest)] ++ digests ++
+                [("sites", .arr (composed.discharged.map fun (i : Nat) =>
+                    Json.arr #[.num (i : Lean.JsonNumber), .str "gas_metadata"]).toArray),
+                ("entries", .arr (composed.entryWallets.map fun ((e : Nat), (v : Int), (tw : List Int)) =>
+                    Json.arr #[.num (e : Lean.JsonNumber), .num (v : Lean.JsonNumber),
+                      .arr (tw.map fun (x : Int) => Json.num (x : Lean.JsonNumber)).toArray]).toArray),
+                ("precondition", .str Gas.Compose.precondition),
+                ("price_cap", .num (HairyCairoSpec.Sierra.Price.cap : Lean.JsonNumber)),
+                ("lf_cost", .str "ok"), ("lf_cost_theorem", .str Gas.Tariff.theoremName),
+                ("lf_cost_scope", .str Gas.Tariff.scope)] ++
+                (if composed.host then
+                  [("host_assumption", .str HairyCairoSpec.Gas.syscallGasHostName),
+                   ("host_predicate", .str Gas.Compose.hostPredicate),
+                   ("host_contract", .str Gas.Compose.hostContract),
+                   ("host_sites", .arr (composed.hostAt.map fun (i : Nat) =>
+                      Json.num (i : Lean.JsonNumber)).toArray)]
+                 else []) ++
+                (if composed.arena then
+                  [("arena_assumption", .str HairyCairoSpec.Gas.arenaName),
+                   ("arena_predicate", .str Gas.Compose.arenaPredicate),
+                   ("arena_contract", .str Gas.Compose.arenaContract),
+                   ("arena_sites", .arr (composed.arenaAt.map fun (i : Nat) =>
+                      Json.num (i : Lean.JsonNumber)).toArray)]
+                 else []) ++
+                (if composed.reserveAt.isEmpty then [] else
+                  [("reserve_sites", .arr (composed.reserveAt.map fun (i : Nat) =>
+                      Json.num (i : Lean.JsonNumber)).toArray)]))
+        -- Two separate fields. No row of a direct call changes. Only the second one can make the
+        -- release gate count a call, and never the source proof of its program.
+        let some checked := verified | throw "OBL-COMPLETE: missing complete replay"
+        -- The second field lists the calls that are also proved to return (V1.CallCounted).
+        let direct := V1.CallReceipt.collect (V1.checkComplete_ok checked.property)
+        let calls := direct.json
+        let counted := V1.CallCounted.json direct
+        return (Json.mkObj [("format", .str "hc-check/operation-coverage/v5"),
           ("upstream", .str t.upstream.marker), ("backend", backend), ("production", .bool false),
           ("scope", .str "standalone-specializations"), ("statements", .num p.stmts.size),
           ("every_invocation", .bool (rows.all Math.Coverage.Row.covered)),
           ("obligations", .arr (r.uses.map fun (i,o) => Json.arr #[.num i,.str o.label]).toArray),
-          ("rows", .arr (rows.map Math.Coverage.Row.json).toArray)]).compress
+          ("range_segment", rangeSegmentJson r),
+          ("ownership", ownershipJson p c t md r),
+          ("discharges", .arr (found.map fun (i,o,d) =>
+            Json.arr #[.num i,.str o.label,.str d.label]).toArray),
+          ("discharge_theorems", Json.mkObj (cited.map fun d => (d.label, Json.str d.theoremName))),
+          -- Additive and separate from `discharges`: rows conditional on the
+          -- opt-in AIR and host contracts (V1.Provenance.contractRows,
+          -- V1.Host.hostRows). The gate counts them only under an explicit
+          -- --assume policy.
+          ("contract_discharges", .arr (contracts.map fun (i,o,ks) =>
+            Json.arr #[.num i, .str o.label, .arr (ks.map fun k => Json.str k.1).toArray]).toArray),
+          ("contract_theorems", Json.mkObj (usedIds.map fun (ident, thm) => (ident, Json.str thm))),
+          ("assumed_contracts", Json.mkObj (usedIds.map fun (ident, _) =>
+            (ident, Json.num (contracts.filter fun x => x.2.2.any (·.1 == ident)).length))),
+          ("assurance", .str (if contracts.isEmpty then "in-model" else "conditional-on-contracts")),
+          ("rows", .arr (rows.map Math.Coverage.Row.json).toArray),
+          ("gas_composition", gasComposition), ("returned_calls", calls),
+          ("counted_calls", counted)]).compress
+      if analysis == .rcPlan then
+        let generic := fun i => match p.stmts[i]? with
+          | some (.invoke lf _ _) => ((p.libfuncs.lookup lf).map (·.generic)).getD "?"
+          | some (.ret _) => "return"
+          | none => "?"
+        return (V1.RcPlan.report p (V1.annotOfF p c t md r.envs (V1.frmsOf p c t md r.envs)) r.rcTail generic
+          r.rcSegment).compress
       if analysis == .byteBitwise then
         return (Json.mkObj [("format", .str "hc-check/sierra-casm-byte-bitwise/v1"),
           ("upstream", .str t.upstream.marker), ("backend", backend), ("production", .bool false),
@@ -634,18 +993,89 @@ private def checkRewrite (old new cert : String) (check : Json → Json → Json
   | .ok summary => IO.println s!"{cert}: {summary}"; return 0
   | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
 
+-- Contract qualification of one execution (issue #44). The memory image and
+-- the declared builtin segments are bound by sha256; the verdict is the
+-- proved `segmentValidB` (`HairyCairoChecker.V1.Qualify.segmentValidB_sound`).
+-- The receipt field `contract_qualification` covers this execution only and
+-- discharges no release row by itself.
+private def qualifyRun (casm execution segments : String) : IO UInt32 := do
+  let (cb, _) ← captureJson casm
+  let (wb, wj) ← captureJson execution
+  let (gb, gj) ← captureJson segments
+  let result : Except String Json := do
+    let format ← wj.getObjValAs? String "format"
+    unless (format == "hc-execution/closed/v1" || format == "hc-execution/open/v1") &&
+        (← wj.getObjValAs? String "casm_sha256") == Sha256.hexDigest cb do
+      throw "OBL-QUALIFY: wrong witness format or CASM binding"
+    let raw ← wj.getObjValAs? (Array String) "memory"
+    unless raw.size ≤ 65536 do throw "OBL-QUALIFY: image limit"
+    let image ← raw.mapM readWord
+    V1.certFields gj "segments file" ["format", "execution_sha256", "segments"]
+    unless (← gj.getObjValAs? String "format") == "hc-builtin-segments/v1" &&
+        (← gj.getObjValAs? String "execution_sha256") == Sha256.hexDigest wb do
+      throw "OBL-QUALIFY: wrong segments format or execution binding"
+    let segs ← gj.getObjVal? "segments"
+    V1.certFields segs "segments" [] (HairyCairoSpec.Trust.Kind.all.map (·.typeName))
+    let mut table : List (HairyCairoSpec.Trust.Kind × Nat × Nat) := []
+    for K in HairyCairoSpec.Trust.Kind.all do
+      match segs.getObjVal? K.typeName with
+      | .ok seg =>
+        V1.certFields seg "segment" ["base", "rows"]
+        table := table ++ [(K, ← seg.getObjValAs? Nat "base", ← seg.getObjValAs? Nat "rows")]
+      | .error _ => table := table ++ [(K, 0, 0)]
+    let b := fun K => ((table.find? (·.1 == K)).map (·.2.1)).getD 0
+    let n := fun K => ((table.find? (·.1 == K)).map (·.2.2)).getD 0
+    let ok := V1.Qualify.segmentValidB image b n
+    let kinds := HairyCairoSpec.Trust.Kind.all.filter (n · != 0) |>.map fun K =>
+      (K.typeName, Json.mkObj [("base", Json.num (b K)), ("rows", Json.num (n K)),
+        ("contract", Json.str K.contractId), ("valid", Json.bool (V1.Qualify.kindOk image b n K))])
+    return Json.mkObj [("format", .str "hc-check/contract-qualification/v1"),
+      ("casm_sha256", .str (Sha256.hexDigest cb)), ("execution_sha256", .str (Sha256.hexDigest wb)),
+      ("segments_sha256", .str (Sha256.hexDigest gb)),
+      ("contract_qualification", Json.mkObj [
+        ("model", .str V1.Qualify.modelId), ("status", .str (if ok then "pass" else "fail")),
+        ("scope", .str "this-execution"), ("discharges", Json.arr #[]),
+        ("checker", .str "HairyCairoChecker.V1.Qualify.segmentValidB_sound"),
+        ("reduction", .str "HairyCairoSpec.Trust.contracts_of_valid"),
+        ("composition", .str "HairyCairoChecker.V1.Qualify.lifted_of_model"),
+        ("implies", Json.arr (V1.Qualify.modelImplies.map Json.str).toArray),
+        ("hash_identity", .str "not-claimed"), ("segments", Json.mkObj kinds)])]
+  match result with
+  | .error reason => IO.eprintln s!"rejected: {reason}"; return 1
+  | .ok j => IO.println j.compress; return (if (j.getObjValD "contract_qualification").getObjValD "status" == .str "pass" then 0 else 1)
+
 /-- Entry point. -/
 def main (args : List String) : IO UInt32 := do
   try
     match args with
+    | ["suggest-field",src] =>
+      match Source.Factor.suggest (← IO.FS.readBinFile src) with
+      | .ok proposal => IO.println proposal; return 0
+      | .error e => IO.eprintln e; return 1
+    | ["entry-compare",v,src,name,policy,a,x,b,y,"--no-gas","--json"] =>
+      compareSourceProducts false v src name policy a x b y
+    | ["unit-compare",v,src,policy,x,y,"--no-gas","--json"] =>
+      compareSourceProducts true v src "*" policy "0" x "0" y
+    | ["source-prove",v,src,name,id,s,c,t,"--no-gas","--json"] =>
+      checkDerived v id s c t (some (src,name)) none
+    | ["source-prove",v,src,name,id,s,c,t,"--lir",l,w,"--no-gas","--json"] =>
+      checkDerived v id s c t (some (src,name)) (some (l,w))
+    | ["sierra-casm-prove",v,id,s,c,t,"--no-gas","--json"] =>
+      checkDerived v id s c t none none
     | [] =>
       IO.eprintln "usage: hc-check [--meta <m>] <certificate.json>... \
+        | hc-check suggest-field <source> \
+        | hc-check unit-compare <target> <source> <policy> <dir> <dir> --no-gas --json \
+        | hc-check entry-compare <target> <source> <entry> <policy> <id> <dir> <id> <dir> --no-gas --json \
+        | hc-check source-prove <target> <source> <entry> <id> <sierra> <casm> <cert> [--lir <l> <w>] --no-gas --json \
+        | hc-check sierra-casm-prove <target> <id> <sierra> <casm> <cert> --no-gas --json \
         | hc-check source-eval <target> <source> \
         | hc-check source-compare <target> <policy> <source> <candidate-run> <reference-run> [--allow=snapshot-constant-2.19.6] \
         | hc-check source-check <target> <source> <sierra> <casm> <cert> <execution> [--lir <lir> <lir-cert>] --no-gas --json \
         | hc-check source-check-open <target> <source> <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --no-gas --json \
         | hc-check source-check-metered <target> <source> <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --meta <m> --costs <k> --json \
         | hc-check sierra-casm-run <sierra> <casm> <cert> <execution> --no-gas --json \
+        | hc-check qualify <casm> <execution> <segments> --json \
         | hc-check lir-sierra <lir> <sierra> <cert> [--json] \
         | hc-check sierra-casm-arithmetic <sierra> <casm> <cert> --meta <m> --costs <c> --json \
         | hc-check sierra-casm-products <sierra> <casm> <cert> --meta <m> --costs <c> --json \
@@ -657,6 +1087,7 @@ def main (args : List String) : IO UInt32 := do
         | hc-check sierra-hash <source> <candidate> <cert> \
         | hc-check sierra-traces <source> <candidate> <cert> \
         | hc-check sierra-casm-funded <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --meta <m> --costs <c> --json \
+        | hc-check sierra-casm-safe <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --meta <m> --costs <c> --json \
         | hc-check sierra-casm-semantic <sierra> <casm> <cert> [--lir <lir> <lir-cert>] [--runs <batch>] --meta <m> --costs <c> --json \
         | hc-check sierra-casm-typed <sierra> <casm> <cert> [--meta <m> --costs <c> | --no-gas] --json \
         | hc-check sierra-casm-outcomes <sierra> <casm> <cert> [--meta <m> --costs <c> | --no-gas] --json \
@@ -691,6 +1122,7 @@ def main (args : List String) : IO UInt32 := do
     | ["source-check", v, file, s, c, t, w, "--lir", l, k, "--no-gas", "--json"] =>
       checkExecution s c t w (some (v,file)) (some (l,k))
     | ["sierra-casm-run", s, c, t, w, "--no-gas", "--json"] => checkExecution s c t w none none
+    | ["qualify", c, w, g, "--json"] => qualifyRun c w g
     | "source-compare" :: v :: mode :: file :: a :: b :: opts =>
       sourceProbe v file (some (mode, opts, ← readJson a, ← readJson b))
     | "source-eval" :: _ | "source-compare" :: _ | "source-check" :: _ | "source-check-metered" :: _
@@ -745,6 +1177,7 @@ def main (args : List String) : IO UInt32 := do
       | .ok summary => IO.println s!"{cert}: {summary}"; return 0
       | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
     | "sierra-casm-funded" :: s :: c :: t :: rest
+    | "sierra-casm-safe" :: s :: c :: t :: rest
     | "sierra-casm-semantic" :: s :: c :: t :: rest =>
       let (placed,options) := match rest with
         | "--lir" :: l :: k :: tail => (some (l,k), tail)
@@ -754,7 +1187,10 @@ def main (args : List String) : IO UInt32 := do
         | _ => (none,options)
       let ["--meta",m,"--costs",k,"--json"] := flags
         | throw (IO.userError "expected [--lir lir cert] [--runs batch] --meta meta --costs costs --json")
-      let policy := if args.head? == some "sierra-casm-funded" then Analysis.funded else Analysis.semantic
+      let policy := match args.head? with
+        | some "sierra-casm-funded" => Analysis.funded
+        | some "sierra-casm-safe" => Analysis.safe
+        | _ => Analysis.semantic
       match ← checkV1 s c t (some m) (some k) false true true false false policy placed runs with
       | .ok result => IO.println result; return 0
       | .error reason => IO.eprintln s!"{t}: rejected: {reason}"; return 1
@@ -763,6 +1199,7 @@ def main (args : List String) : IO UInt32 := do
     | "sierra-casm-outcomes" :: s :: c :: t :: rest
     | "sierra-casm-byte-bitwise" :: s :: c :: t :: rest
     | "sierra-casm-math-report" :: s :: c :: t :: rest
+    | "sierra-casm-rc-plan" :: s :: c :: t :: rest
     | "sierra-casm-arithmetic" :: s :: c :: t :: rest
     | "sierra-casm-products" :: s :: c :: t :: rest =>
       let receipt := rest.getLast? == some "--json"
@@ -781,6 +1218,7 @@ def main (args : List String) : IO UInt32 := do
         | some "sierra-casm-outcomes" => .outcomes
         | some "sierra-casm-byte-bitwise" => .byteBitwise
         | some "sierra-casm-math-report" => .operations
+        | some "sierra-casm-rc-plan" => .rcPlan
         | _ => .backend
       match ← checkV1 s c t meta? costs? (rest == ["--no-gas"])
           (analysis != .backend || compact || arithmetic || args.head? == some "sierra-casm-complete")

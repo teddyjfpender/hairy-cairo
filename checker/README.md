@@ -19,11 +19,18 @@ exit 0 = all accepted, 1 = some rejected, 2 = usage / I/O error
 | Module | Contents |
 |--------|----------|
 | `HairyCairoChecker/LirSierra` | Typed Lowered replay, AP tracking, stack placement, backward simulation and composition with complete Sierra verification |
+| `HairyCairoChecker/Matching` | The same Lowered programs through the [simulation library](../docs/spec/22-simulation.md#229-lowered-blocks-against-sierra). Used by no receipt |
 | `HairyCairoChecker/Registry` | the certified implementations: `Impl.build` (runs the proved builders), `Impl.sem`, `Impl.build_sound` (every built fragment implements its Sierra relation), the lemma each hint must cite |
 | `HairyCairoChecker/SierraCasm/` | `hc-cert/sierra-casm/v1`: `Json` readers; `Sierra` (program, upstream type sizes, libfunc-to-registry table); `Casm` (words, hint text); `Cert`; `Glue` (layout, entries, references, calls and their ap changes, instances, branches, hints; `docs/spec/04-certificates.md` §4.2) |
 | `HairyCairoChecker/SierraCasm/Kernel` | the entry table check, the soundness kernel (Bool re-checks of `Annot.Valid` over the glue's environments), `check`, and `kernelC` (calls), and the theorems `check_sound : CheckSound` and `check_sound_callFree` |
 | `HairyCairoChecker/Certificate`, `Check` | the M0 `casm-encoding` envelope (§4.7), kept for the M0 producers |
 | `SierraCasm/Automatic*.lean` | [Automatic typing and progress](../docs/spec/automatic-typing.md), all-witness conditional refinement and checked machine replay |
+| `Target/{Artifact,Typing,Readout,Sierra}` | [Whole-program claim for one artifact](../docs/spec/21-target-progress.md): inputs, the typing gate, the view of returned cells, and the Sierra side derived from the gate |
+| `Target/{Contain,Reflect,Metered}` | [Soundness for every accepted memory](../docs/spec/21-target-progress.md), and the checks that decide the two classes of programs |
+| `Target/{Advise,Realize}` | [The reference prover for compiled code](../docs/spec/21-target-progress.md), and the check from which `Whole` follows |
+| `Target/Joined` | [Connections](../docs/spec/21-target-progress.md) of the whole-program claim with the simulation library, the passes from Lowered and the end-to-end receipt for addition |
+| `Target/{Length,Pass}` | [End-to-end claims](../docs/spec/21-target-progress.md) for whole programs, from Sierra or Lowered blocks, with a bound on the steps computed from the code |
+| `Target/{Replay,ContainControls}` | Decide whether a finite memory is an accepted run, and counterexamples for each control-flow check |
 | `Source/Translation.lean` | [Closed comparison artifacts](../docs/spec/18-independent-assurance.md) from original bytes through a VM return and cross-compiler equivalence |
 | `Main` | the executable |
 

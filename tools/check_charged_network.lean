@@ -164,7 +164,9 @@ private def execute (version name : String) (base work : System.FilePath)
   let table ← IO.ofExcept (Gas.Costs.parse k t.upstream)
   let rates ← IO.ofExcept (Charged.price p md table sh)
   let ⟨_,accepted⟩ ← IO.ofExcept (Automatic.attach (Charged.Network.check p c t md rates))
-  require (!(Automatic.check p c t md).isOk && !(AutomaticOutcome.check p c t md).isOk) "unguarded"
+  -- The book proves the unguarded outcomes separately. No check makes them deterministic.
+  require (!(Automatic.check p c t md).isOk) "unguarded determinism"
+  require (AutomaticOutcome.check p c t md).isOk "missing unguarded outcome proof"
 
   let some l := Charged.Network.layout rates | throw (IO.userError "missing layout")
   let funds := p.funcs.map (Charged.reserve rates)

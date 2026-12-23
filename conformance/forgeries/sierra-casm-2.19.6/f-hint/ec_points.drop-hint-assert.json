@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-HINT",
+  "reject": "OBL-GLUE-HINT",
+  "operator": "drop-hint-assert",
+  "case": "ec_points",
+  "claimed": false,
+  "description": "statement 5 (ec_state_init): the assertion at pc 26 (`[ap + 4] = [[ap + 5] + 1], ap++`) is made a no-op; it pinned output [ap+5] of the RandomEcPoint hint at pc 25",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 26,
+      "from": "5188287514661978116",
+      "to": "576601496234590212"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "8fe8534cef6070e1d9c43c05f9b2d21ee83c3b7ec82f5ca4b29b11ee08da42cb",
+    "casm": "c750d1c59d59257eb842c26e9e71ba2e537a1c3695440c7f4b06bfc5b9009089",
+    "cert": "3b97fbb0bca8145f81897171422870781378d5cc9661f0e70f6df899fae8e35c"
+  },
+  "forged_sha256": {
+    "sierra": "8fe8534cef6070e1d9c43c05f9b2d21ee83c3b7ec82f5ca4b29b11ee08da42cb",
+    "casm": "fe72a8bbbc8bcf31e5fe35ff2b5a6791d4aec0132ee82ef48bf4469e60a2ab51",
+    "cert": "3b97fbb0bca8145f81897171422870781378d5cc9661f0e70f6df899fae8e35c"
+  },
+  "execution": {
+    "verdict": "changed",
+    "how": "vm-error"
+  }
+}
