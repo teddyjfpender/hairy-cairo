@@ -365,6 +365,18 @@ def one (s c t k r : String) (tests : Option String) : Except String Json := do
       unless signaturesOk p mode do throw "signatures"
       let run ← Json.parse r
       compare p md mode (← entry p (← Json.parse s) run) run
+  -- The gates with a premise on the counter. They also run on programs of the stronger classes.
+  let metered : Except String (Except String Json) := do
+    let rates ← Funded.fixed paid
+    let ⟨(k, r), _⟩ ← enrollMetered p c t md rates
+    let A : Artifact := ⟨c, t, md, r⟩
+    let name := match k with | .netRefund => "metered-loop" | .entryReserve => "metered-network"
+    return (·.setObjVal! "segment" (.str "sound only, with headroom")) <$> finish name A view fun f args =>
+      if Admits (headroom (A := A) rates k f) (counter args) then
+        match k with
+        | .netRefund => (Charged.evaluate rates f args).toOption.map (·.render)
+        | .entryReserve => (Charged.Network.evaluate rates f args).toOption.map (·.render)
+      else none
   match enroll p c t table with
   | .ok ⟨(mode, A), _, covered⟩ =>
     let claim ← segment p A mode table covered
@@ -372,20 +384,12 @@ def one (s c t k r : String) (tests : Option String) : Except String Json := do
     let row ← finish (if mode = Semantic.Mode.deterministic then "deterministic" else "family") A view
       fun f args => (call p md mode f args).toOption.map fun o x => o.render x
     let row := claim.foldl (fun r x => r.setObjVal! x.1 x.2) row
+    let row ← match metered with
+      | .ok result => pure <| row.setObjVal! "metered" (← (← result).getObjVal? "class")
+      | .error _ => pure row
     return ((row.setObjVal! "calls" (.num (← rehearse p mode A tests.calls))).setObjVal!
       "repriced" (.bool (← repriced p casm cert table md))).setObjVal! "redeclared" (.num forged)
   | .error typing =>
-    let metered : Except String (Except String Json) := do
-      let rates ← Funded.fixed paid
-      let ⟨(k, r), _⟩ ← enrollMetered p c t md rates
-      let A : Artifact := ⟨c, t, md, r⟩
-      let name := match k with | .netRefund => "metered-loop" | .entryReserve => "metered-network"
-      return (·.setObjVal! "segment" (.str "sound only, with headroom")) <$> finish name A view fun f args =>
-        if Admits (headroom (A := A) rates k f) (counter args) then
-          match k with
-          | .netRefund => (Charged.evaluate rates f args).toOption.map (·.render)
-          | .entryReserve => (Charged.Network.evaluate rates f args).toOption.map (·.render)
-        else none
     match metered with
     | .ok result => result
     | .error _ =>
