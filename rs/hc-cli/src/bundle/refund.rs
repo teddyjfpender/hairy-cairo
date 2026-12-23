@@ -30,6 +30,8 @@ use serde_json::{Value, json};
 use super::improve::{Keep, Search};
 use super::inline::{Costs, Index, Product, extent};
 
+/// The most rows to visit in one round of trials for a function.
+const EFFORT: usize = 4_000_000;
 /// Gas for one step.
 const STEP: f64 = 100.0;
 /// A candidate for a large contract takes about ten seconds to build and check.
@@ -582,6 +584,10 @@ impl<'a> Program<'a> {
             let rows: BTreeSet<_> = self.burned.range(range.clone()).map(|x| *x.0).collect();
             if self.holds_gas(f) {
                 for row in rows {
+                    // The new stores can only take away from this. A walk is slow in a long function.
+                    if self.share[row] * self.burned[&row] < STEP {
+                        continue;
+                    }
                     let plan = Plan { refunds: [row].into(), ..Plan::default() };
                     if let Ok(walk) = self.walk(f, &plan) {
                         let (worth, pays) = (self.worth(&walk, &plan), self.pays(f, &walk, &plan));
@@ -593,19 +599,22 @@ impl<'a> Program<'a> {
             let Some(chain) = self.closure(f, entries) else { continue };
             let mut plan = Plan { threaded: [f].into(), refunds: rows, ..Plan::default() };
             let Ok(mut best) = self.walk(f, &plan).map(|e| self.worth(&e, &plan)) else { continue };
-            // Drop branches whose refund does not pay for the stores where it rejoins.
+            // Drop branches whose refund does not pay for the stores where it rejoins. Each trial
+            // walks the function, so a very long one gets fewer trials.
+            let some = (plan.refunds.len() * range.len()).div_ceil(EFFORT).max(1);
             loop {
                 let before = best;
-                for row in plan.refunds.clone() {
-                    plan.refunds.remove(&row);
+                let rows: Vec<_> = plan.refunds.iter().copied().collect();
+                for group in rows.chunks(some) {
+                    for row in group {
+                        plan.refunds.remove(row);
+                    }
                     match self.walk(f, &plan).map(|e| self.worth(&e, &plan)) {
                         Ok(w) if w >= best => best = w,
-                        _ => {
-                            plan.refunds.insert(row);
-                        }
+                        _ => plan.refunds.extend(group),
                     }
                 }
-                if best <= before {
+                if best <= before || some > 1 {
                     break;
                 }
             }
