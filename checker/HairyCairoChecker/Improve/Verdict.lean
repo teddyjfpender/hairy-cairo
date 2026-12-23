@@ -27,15 +27,24 @@ structure Summary where
 def improves (x : Pair) : Except String Summary := do
   let g ← plan x
   if !g.refusals.isEmpty then
-    let worst := g.refusals.foldl (fun a r => if a.short < r.short then r else a) g.refusals[0]!
-    throw s!"OBL-IMPROVE: can cost more at {g.refusals.size} places, by up to {worst.short} gas \
+    let gas (r : Refusal) := r.short.headD 0
+    let worst := g.refusals.foldl (fun a r => if gas a < gas r then r else a) g.refusals[0]!
+    let amount := if 0 < gas worst then s!"{gas worst} gas" else "uses of a builtin"
+    throw s!"OBL-IMPROVE: can cost more at {g.refusals.size} places, by up to {amount} \
       at {worst.site}"
   if accepts x.decl x.old.listing x.new.listing x.old.tariff x.new.tariff Laws.library g.swaps
       g.nodes fuel g.entries then
     return ⟨g.nodes.size, g.swaps.size, g.nodes.foldl (fun n s => match s.tag with
       | .swap .. => n + 1
       | _ => n) 0⟩
-  else throw "OBL-IMPROVE: the checker rejects the graph"
+  else
+    let bad := g.nodes.find? fun n =>
+      !Node.ok x.decl x.old.listing x.new.listing x.old.tariff x.new.tariff Laws.library g.swaps
+        g.nodes n
+    let site := match bad with
+      | some n => s!" at {x.site n.src n.tgt}"
+      | none => ""
+    throw s!"OBL-IMPROVE: the checker rejects the graph{site}"
 
 /-- **An accepted program never costs more.** For each meaning `o` of the operations that the
 verifier does not interpret, each price `π` of the builtins and each set `D` of inputs: every run

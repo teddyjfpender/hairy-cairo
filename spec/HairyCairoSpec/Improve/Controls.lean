@@ -41,19 +41,19 @@ private def tariff (withdraw refund : Nat) : Tariff where
   tokens _ := []
 
 /-- A node without open calls and facts, where the variables `xs` hold the values of `xs'`. -/
-private def node (src tgt : Nat) (xs xs' : List Nat) (tag : Tag) (here : Int) (rank' : Nat := 0) : Node :=
-  ⟨src, tgt, params xs, params xs', [], [], [], [], tag, here, 0, 0, rank'⟩
+private def node (src tgt : Nat) (xs xs' : List Nat) (tag : Tag) (here : Lead) (rank' : Nat := 0) : Node :=
+  ⟨src, tgt, params xs, params xs', [], [], [], [], tag, here, [], 0, rank'⟩
 
 /-- Node 1 is ahead by `gain`, which the refund gives back. -/
-private def graph (gain : Int) : Array Node := #[
-  node 0 0 [0, 1] [0, 1] (.op [1, 4]) 0,
+private def graph (gain : Lead) : Array Node := #[
+  node 0 0 [0, 1] [0, 1] (.op [1, 4]) [],
   node 1 1 [2, 3] [2, 3] (.op [2]) gain,
   node 2 2 [4, 5] [4, 5] (.op [3]) gain,
-  node 3 3 [6, 5] [6, 5] .ret 0,
-  node 4 4 [2, 3] [2, 3] .ret 0]
+  node 3 3 [6, 5] [6, 5] .ret [],
+  node 4 4 [2, 3] [2, 3] .ret []]
 
 private def verdict (new : Listing) (k r k' r' : Nat) (gain : Int) : Bool :=
-  accepts decl (program 2 false) new (tariff k r) (tariff k' r') Laws.library #[] (graph gain) 8 [0]
+  accepts decl (program 2 false) new (tariff k r) (tariff k' r') Laws.library #[] (graph [gain]) 8 [0]
 
 /-- A withdrawal that takes 30 less, and a refund that returns 30 less. -/
 theorem cheaper : verdict (program 2 false) 100 40 70 10 30 = true := by decide +kernel
@@ -63,6 +63,20 @@ theorem charge_raised : verdict (program 2 false) 100 40 101 41 (-1) = false := 
 theorem refund_lowered : verdict (program 2 false) 100 40 70 9 30 = false := by decide +kernel
 /-- The graph claims one more than the program saves. -/
 theorem reserve_raised : verdict (program 2 false) 100 40 70 10 31 = false := by decide +kernel
+/-- The withdrawal pays for one use of a builtin fewer, and the refund returns `back` fewer. The
+graph claims `lead` uses in between. -/
+private def fewer (back : Nat) (lead : Int) : Bool :=
+  accepts decl (program 2 false) (program 2 false)
+    { tariff 100 40 with tokens := fun i => if i = 1 then [] else [2] }
+    { tariff 100 40 with tokens := fun i => if i = 0 then [1] else if i = 2 then [2 - back] else [] }
+    Laws.library #[] (graph [0, lead]) 8 [0]
+
+/-- The missing refund is the use that nobody paid for. -/
+theorem use_saved : fewer 1 1 = true := by decide +kernel
+/-- The refund returns two uses fewer. -/
+theorem use_lost : fewer 2 1 = false := by decide +kernel
+/-- The graph hides that. -/
+theorem use_claimed : fewer 2 2 = false := by decide +kernel
 /-- Another system call. -/
 theorem other_request : verdict (program 3 false) 100 40 70 10 30 = false := by decide +kernel
 /-- The results change places. -/
@@ -85,12 +99,12 @@ private def refunding : Listing where
 private def refunded (withdraw : Nat) (earlier gain : Int) : Bool :=
   accepts decl (program 2 false) refunding (tariff 100 40)
     ⟨fun i => if i = 3 then 10 else (tariff withdraw 40).amount i, fun _ => []⟩ Laws.library #[]
-    #[node 0 0 [0, 1] [0, 1] (.op [1, 5]) 0,
-      node 1 1 [2, 3] [2, 3] (.op [2]) earlier,
-      node 2 2 [4, 5] [4, 5] (.op [3]) earlier,
-      node 3 3 [6, 5] [6, 5] (.regain 4) earlier 1,
-      node 3 4 [6, 5] [7, 5] .ret gain,
-      node 4 5 [2, 3] [2, 3] .ret 0] 8 [0]
+    #[node 0 0 [0, 1] [0, 1] (.op [1, 5]) [],
+      node 1 1 [2, 3] [2, 3] (.op [2]) [earlier],
+      node 2 2 [4, 5] [4, 5] (.op [3]) [earlier],
+      node 3 3 [6, 5] [6, 5] (.regain 4) [earlier] 1,
+      node 3 4 [6, 5] [7, 5] .ret [gain],
+      node 4 5 [2, 3] [2, 3] .ret []] 8 [0]
 
 /-- The extra refund counts in full. -/
 theorem refund_added : refunded 100 0 10 = true := by decide +kernel

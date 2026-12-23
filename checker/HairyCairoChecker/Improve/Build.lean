@@ -149,10 +149,11 @@ private def arrive (key : Key) (know : Know) : M Nat := do
 
 variable (x : Pair)
 
-private def Pair.site (x : Pair) (key : Key) : String :=
+/-- Where a node is, for a report. -/
+def Pair.site (x : Pair) (src tgt : Nat) : String :=
   let owner := x.old.sierra.funcs.foldl (init := none) fun best f =>
-    if f.entry ≤ key.src && (best.all fun (g : V1.SFunc) => g.entry ≤ f.entry) then some f else best
-  s!"function {(owner.map (·.id)).getD 0}, old row {key.src}, new row {key.tgt}"
+    if f.entry ≤ src && (best.all fun (g : V1.SFunc) => g.entry ≤ f.entry) then some f else best
+  s!"function {(owner.map (·.id)).getD 0}, old row {src}, new row {tgt}"
 
 private def treeOf (new : Bool) (entry : Nat) (ps : List Nat) : M (Option Dec) := do
   if let some t := (← get).trees[(new, entry)]? then return t
@@ -199,7 +200,7 @@ private def inside (l : Listing) (held : Opened) : List Nat := held.filterMap fu
   | _ => none
 
 /-- The longest line that is tried. -/
-private def reach : Nat := 48
+private def reach : Nat := 96
 
 /-- What is known after two lines. Each value is a class. -/
 private def landing (n : Node) (env env' : Vars) : Know := Id.run do
@@ -245,27 +246,46 @@ private def landing (n : Node) (env env' : Vars) : Know := Id.run do
           names := names.push (c, .lit v)
   return Know.trim ⟨sides[0]!, sides[1]!, facts.toList, names.toList⟩
 
+/-- The longest line of the old program that is tried. -/
+private def span : Nat := 32
+
 /-- Lines of both programs from node `n` with the same outcome: their lengths, the places where
-they end and what is known there. -/
+they end and what is known there. A line of the old program ends after a division or at once, and
+the longest one is taken, so that the new program may merge two divisions. -/
 private def lines (n : Node) : Option (Nat × Nat × Nat × Nat × Know) := do
+  let caps := n.facts.caps
+  let divides (pc : Nat) : Bool := match x.old.listing.rows[pc]? with
+    | some (.op lib ..) => match x.decl lib with
+      | some (.known op) => [.wideDiv, .divRem, .bits].contains op
+      | _ => false
+    | _ => false
   let start : Line := ⟨n.src, n.old.vars n.names, []⟩
-  let l ← Line.run (known x.decl) x.old.listing n.facts.caps 1 start
-  let made := l.env.filterMap fun v => match v.2 with
-    | .param _ | .word (.lit _) => none
-    | s => if start.env.any (·.2 == s) then none else some s
-  if made.isEmpty then none
-  let mut l' : Line := ⟨n.tgt, n.new.vars n.names, []⟩
-  for k in [1:reach] do
-    l' ← l'.step (known x.decl) x.new.listing n.facts.caps
-    if made.all (fun s => l'.env.any (·.2 == s)) && sameNeeds l.needs l'.needs then
-      return (1, k, l.pc, l'.pc, landing n l.env l'.env)
-  none
+  let ends : List (Nat × Line) := Id.run do
+    let mut out := []
+    let mut l := start
+    for k in [1:span] do
+      let some next := l.step (known x.decl) x.old.listing caps | break
+      if k == 1 || divides l.pc then out := (k, next) :: out
+      l := next
+      if !divides n.src then break
+    return out
+  ends.findSome? fun (k, l) => do
+    let made := l.env.filterMap fun v => match v.2 with
+      | .param _ | .word (.lit _) => none
+      | s => if start.env.any (·.2 == s) then none else some s
+    if made.isEmpty then none
+    let mut l' : Line := ⟨n.tgt, n.new.vars n.names, []⟩
+    for k' in [1:reach] do
+      l' ← l'.step (known x.decl) x.new.listing caps
+      if made.all (fun s => l'.env.any (·.2 == s)) && sameNeeds l.needs l'.needs then
+        return (k, k', l.pc, l'.pc, landing n l.env l'.env)
+    none
 
 private def step (partner : Std.HashMap Nat Nat) (i : Nat) : M Unit := do
   let some s := (← get).spots[i]? | throw "unreachable"
   modify fun w => { w with spots := w.spots.set! i { s with visits := s.visits + 1 } }
   let ⟨root, src, tgt, held, held'⟩ := s.key
-  let n : Node := { s.know with src, tgt, held, held', tag := .ret, here := 0, exit := 0, rank := 0, rank' := 0 }
+  let n : Node := { s.know with src, tgt, held, held', tag := .ret, here := [], exit := [], rank := 0, rank' := 0 }
   let settle (tag : Tag) : M Unit :=
     modify fun w => { w with spots := w.spots.modify i fun s => { s with tag := tag } }
   let row := x.old.listing.rows[src]?
@@ -318,13 +338,13 @@ private def step (partner : Std.HashMap Nat Nat) (i : Nat) : M Unit := do
           settle (.swap item (← resume args args' xs xs'))
           return
         else if !(partner.any fun _ e => e == entry') then
-          throw s!"OBL-IMPROVE: no law allows the call at {x.site s.key}"
+          throw s!"OBL-IMPROVE: no law allows the call at {x.site s.key.src s.key.tgt}"
   | some (.ret args), some (.ret args') =>
     if held.isEmpty && held'.isEmpty then
       if (both args args').isSome then
         settle .ret
         return
-      throw s!"OBL-IMPROVE: different results at {x.site s.key}"
+      throw s!"OBL-IMPROVE: different results at {x.site s.key.src s.key.tgt}"
   | _, _ => pure ()
   -- Values that only one side moves. Open a call only when the other side is not at one.
   let opens : Option Row → Bool | some (.call ..) => true | _ => false
@@ -348,9 +368,7 @@ private def step (partner : Std.HashMap Nat Nat) (i : Nat) : M Unit := do
     if ahead > (inside x.new.listing held').count entry' then if ← moveNew then return
   if ← moveOld then return
   if ← moveNew then return
-  throw s!"OBL-IMPROVE: the programs differ at {x.site s.key}"
-
-private def far : Int := 10 ^ 15
+  throw s!"OBL-IMPROVE: the programs differ at {x.site s.key.src s.key.tgt}"
 
 /-- The longest chains of moves of one side. -/
 private def ranks (spots : Array Spot) (next : Tag → Option Nat) : Except String (Array Nat) := do
@@ -372,33 +390,49 @@ private def ranks (spots : Array Spot) (next : Tag → Option Nat) : Except Stri
       done := done.set! k true
   return rank
 
+/-- The entries that both have. `none` stands for a place that no path reaches. -/
+private def least : Option Lead → Option Lead → Option Lead
+  | none, a | a, none => a
+  | some a, some b => some (Lead.zip min a b)
+
+/-- `a` is below `b` in some entry. -/
+private def lowers (a : Lead) : Option Lead → Bool
+  | some b => !b.le a
+  | none => true
+
+private def plus : Option Lead → Option Lead → Option Lead
+  | some a, some b => some (a.add b)
+  | _, _ => none
+
+/-- Where no path leads, any amount will do. -/
+private def never : Lead := [10 ^ 15]
+
 /-- The gain of a gas statement on each branch, as `Decl.pays` counts it. -/
-private def gain (s : Spot) (b : Nat) : Int :=
+private def gain (s : Spot) (b : Nat) : Lead :=
   match x.old.listing.rows[s.key.src]?, x.new.listing.rows[s.key.tgt]? with
   | some (.op lib site _ _), some (.op _ site' _ _) =>
-    let k : Int := x.old.tariff.amount site
-    let k' : Int := x.new.tariff.amount site'
+    let k := x.old.tariff.cost site
+    let k' := x.new.tariff.cost site'
     match x.decl lib with
-    | some (.known .withdraw) => if b == 0 then k - k' else 0
-    | some (.known .refund) => k' - k
-    | _ => 0
-  | _, _ => 0
+    | some (.known .withdraw) => if b == 0 then k.sub k' else []
+    | some (.known .refund) => k'.sub k
+    | _ => []
+  | _, _ => []
 
 /-- What a node needs before it moves. -/
-private def need (s : Spot) : Option Int :=
+private def need (s : Spot) : Option Lead :=
   match x.old.listing.rows[s.key.src]?, x.new.listing.rows[s.key.tgt]?, s.tag with
   | some (.op lib site _ _), some (.op _ site' _ _), .op _ =>
     match x.decl lib with
-    | some (.known .withdraw) =>
-      some ((x.new.tariff.amount site' : Int) - x.old.tariff.amount site)
-    | some (.syscall _) => some 0
+    | some (.known .withdraw) => some ((x.new.tariff.cost site').sub (x.old.tariff.cost site))
+    | some (.syscall _) => some []
     | _ => none
   | _, _, _ => none
 
 /-- A refused place and the calls that were replaced on the way to it. -/
 structure Refusal where
-  /-- Missing gas. -/
-  short : Int
+  /-- Missing gas, and missing uses of builtins. -/
+  short : Lead
   /-- Where. -/
   site : String
   /-- The function of the old program. -/
@@ -439,12 +473,12 @@ def plan : Except String Plan := do
   let rank ← ranks spots fun | .left n => some n | _ => none
   let rank' ← ranks spots fun | .right n | .regain n => some n | _ => none
   -- The least gain from the entry of each activation, with calls summarized by their least gain.
-  let mut dist : Array Int := Array.replicate spots.size far
-  let mut gains : Array Int := Array.replicate w.roots.size far
+  let mut dist : Array (Option Lead) := Array.replicate spots.size none
+  let mut gains : Array (Option Lead) := Array.replicate w.roots.size none
   let mut callers : Array (Array Nat) := Array.replicate w.roots.size #[]
   let mut queue := w.roots
   let mut visits := Array.replicate spots.size 0
-  for r in w.roots do dist := dist.set! r 0
+  for r in w.roots do dist := dist.set! r (some [])
   for i in [0:spots.size] do
     if let .call enter _ := spots[i]!.tag then
       callers := callers.modify spots[enter]!.key.root (·.push i)
@@ -452,38 +486,39 @@ def plan : Except String Plan := do
     let some i := queue.back? | break
     queue := queue.pop
     let s := spots[i]!
-    let d := dist[i]!
+    let some d := dist[i]! | continue
     visits := visits.modify i (· + 1)
     if visits[i]! > 5000 then
-      throw s!"OBL-IMPROVE: a loop can cost more at {x.site s.key}"
-    let edges : List (Nat × Int) := match s.tag with
-      | .op next => next.zipIdx.map fun (n, b) => (n, d + gain x s b)
+      throw s!"OBL-IMPROVE: a loop can cost more at {x.site s.key.src s.key.tgt}"
+    let edges : List (Nat × Lead) := match s.tag with
+      | .op next => next.zipIdx.map fun (n, b) => (n, d.add (gain x s b))
       | .call enter resume =>
-        let g := gains[spots[enter]!.key.root]!
-        if g ≥ far / 2 then [] else [(resume, d + g)]
+        match gains[spots[enter]!.key.root]! with
+        | some g => [(resume, d.add g)]
+        | none => []
       | .swap _ resume => [(resume, d)]
       | .left n | .right n | .line _ _ n => [(n, d)]
-      | .regain n => [(n, d + match x.new.listing.rows[s.key.tgt]? with
-        | some (.op _ site _ _) => (x.new.tariff.amount site : Int)
-        | _ => 0)]
+      | .regain n => [(n, d.add <| match x.new.listing.rows[s.key.tgt]? with
+        | some (.op _ site _ _) => x.new.tariff.cost site
+        | _ => [])]
       | .ret => []
-    if s.tag == .ret && d < gains[s.key.root]! then
-      gains := gains.set! s.key.root d
-      queue := queue ++ callers[s.key.root]!.filter fun c => dist[c]! < far / 2
+    if s.tag == .ret && lowers d gains[s.key.root]! then
+      gains := gains.set! s.key.root (least d gains[s.key.root]!)
+      queue := queue ++ callers[s.key.root]!.filter fun c => dist[c]!.isSome
     for (n, v) in edges do
-      if v < dist[n]! then
-        dist := dist.set! n v
+      if lowers v dist[n]! then
+        dist := dist.set! n (least v dist[n]!)
         queue := queue.push n
   -- The least amount at the entry of each activation.
-  let mut base : Array Int := Array.replicate w.roots.size far
+  let mut base : Array (Option Lead) := Array.replicate w.roots.size none
   let mut inside : Array (Array (Nat × Nat)) := Array.replicate w.roots.size #[]
   for i in [0:spots.size] do
     if let .call enter _ := spots[i]!.tag then
-      if dist[i]! < far / 2 then
+      if dist[i]!.isSome then
         inside := inside.modify spots[i]!.key.root (·.push (i, spots[enter]!.key.root))
   let mut todo := #[]
   for e in ends do
-    base := base.set! spots[e]!.key.root 0
+    base := base.set! spots[e]!.key.root (some [])
     todo := todo.push spots[e]!.key.root
   let mut rounds := 0
   repeat
@@ -492,9 +527,9 @@ def plan : Except String Plan := do
     rounds := rounds + 1
     if rounds > 200 * w.roots.size + 1000 then throw "OBL-IMPROVE: recursive calls can cost more"
     for (i, c) in inside[r]! do
-      let v := base[r]! + dist[i]!
-      if v < base[c]! then
-        base := base.set! c v
+      let v := plus base[r]! dist[i]!
+      if v.any (lowers · base[c]!) then
+        base := base.set! c (least v base[c]!)
         todo := todo.push c
   let mut refusals := #[]
   let mut nodes := #[]
@@ -502,20 +537,20 @@ def plan : Except String Plan := do
   for i in [0:spots.size] do
     let s := spots[i]!
     let r := s.key.root
-    let live := dist[i]! < far / 2 && base[r]! < far / 2
-    let here := if live then base[r]! + dist[i]! else far
-    let exit := min far (base[r]! + gains[r]!)
+    let here := plus base[r]! dist[i]!
+    let exit := plus base[r]! gains[r]!
     let owner := (old.funcs.foldl (init := (0, 0)) fun best f =>
       if f.entry ≤ s.key.src && best.1 ≤ f.entry then (f.entry, f.id) else best).2
     let bound := match s.tag with
-      | .ret => if entryRoots.contains r then some 0 else none
+      | .ret => if entryRoots.contains r then some [] else none
       | _ => need x s
-    if live then
-      if let some n := bound then
-        if here < n then refusals := refusals.push ⟨n - here, x.site s.key, owner⟩
+    if let (some here, some n) := (here, bound) then
+      unless Lead.le n here do
+        refusals := refusals.push ⟨Lead.sub n here, x.site s.key.src s.key.tgt, owner⟩
     nodes := nodes.push {
       src := s.key.src, tgt := s.key.tgt, old := s.know.old, new := s.know.new, held := s.key.held
-      held' := s.key.held', facts := s.know.facts, names := s.know.names, tag := s.tag, here, exit
+      held' := s.key.held', facts := s.know.facts, names := s.know.names, tag := s.tag
+      here := here.getD never, exit := exit.getD never
       rank := rank[i]!, rank' := rank'[i]! }
   return { nodes, swaps := w.swaps, entries := ends, refusals }
 

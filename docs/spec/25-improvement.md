@@ -61,7 +61,9 @@ records:
 - ranges for the limbs of a value, and names: this value is a constant, a struct of those values, or
   the result of this operation on them;
 - calls that only one program has opened, which is how an inlined body meets its call;
-- the least amount by which the new wallet is ahead, and the same at the return of the function;
+- the least amount by which the new wallet is ahead, and the same at the return of the function. It
+  has one entry for gas and one for each builtin with its own price, compared entry by entry
+  (`Improve/Lead.lean`), so the result does not depend on those prices;
 - the next move: the same operation, the same call, a replaced call, a return, a step of one
   program alone, a line, or a refund that only the new program makes.
 
@@ -93,8 +95,19 @@ and reported on standard error. Its savings on other paths do not count.
 
 `--verify` takes the sites from the certificate, rebuilds the program and asks the checker once.
 
-The checker covers `--specialize-products`, `--inline`, `--inline-branches`, `--refund-branches` and
-the removal of jumps. The option conflicts with the other rewrites, which have no rule here yet.
+The checker covers all rewrites except `--tail-loops`, which conflicts with the option.
+
+### Division by a constant
+
+`u256_safe_divmod` proves a product with a divisor that may have any value.
+`--constant-divisions` replaces it where the divisor is a constant below `2^122`, or such a constant
+times `2^128`. Two short divisions of bounded integers do the same, one is enough for a multiple of
+`2^128` or a dividend of one limb, and none for `2^128` itself. If a mask and a shift divide the
+same value, both take their half from one division. The rule is the line above. The pass has no
+structural certificate, so it needs `--never-dearer`.
+
+The new program declares types of bounded integers. `hc-oracle class-repack` accepts new types and
+declarations that only compute values with `--compute`.
 
 ## 25.5 Unused gas of a branch
 

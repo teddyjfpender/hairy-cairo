@@ -44,6 +44,43 @@ fn moves_gas(program: &Program, d: &LibfuncDeclaration) -> bool {
     }
 }
 
+/// A declaration that only makes, moves or computes values. It cannot call, observe gas or reach
+/// the host.
+fn computes(d: &LibfuncDeclaration) -> bool {
+    matches!(
+        d.long_id.generic_id.0.as_str(),
+        "bounded_int_add"
+            | "bounded_int_div_rem"
+            | "bounded_int_mul"
+            | "const_as_immediate"
+            | "drop"
+            | "dup"
+            | "enum_init"
+            | "felt252_add"
+            | "felt252_mul"
+            | "rename"
+            | "store_temp"
+            | "struct_construct"
+            | "struct_deconstruct"
+            | "u128_guarantee_mul"
+            | "u128_is_zero"
+            | "u128_mul_guarantee_verify"
+            | "u128_to_felt252"
+            | "u128s_from_felt252"
+            | "upcast"
+    )
+}
+
+/// What a class may gain beyond helpers with old signatures.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Additions {
+    /// A function that no selector addresses may take and return the gas counter as its last
+    /// parameter and result.
+    pub pass_gas: bool,
+    /// New types, and new declarations that only compute values.
+    pub compute: bool,
+}
+
 /// `after` is `before` with the gas counter as one more parameter and result, both last.
 fn takes_gas(program: &Program, before: &Function, after: &Function) -> bool {
     let grows = |old: &[ConcreteTypeId], new: &[ConcreteTypeId]| {
@@ -61,23 +98,31 @@ fn takes_gas(program: &Program, before: &Function, after: &Function) -> bool {
 /// Package edited Sierra statements with the source class's ABI and entry table.
 /// This checks format and lowerability. The caller must separately establish
 /// execution equivalence and account for any change in gas costs.
-/// `pass_gas` lets a function that no selector addresses take and return the gas counter as its
-/// last parameter and result. Everything else about the original functions stays fixed.
-pub fn repack_class(source: &[u8], program: &Program, pass_gas: bool) -> Result<Vec<u8>> {
+/// Apart from `allowed`, everything about the original functions stays fixed.
+pub fn repack_class(source: &[u8], program: &Program, allowed: Additions) -> Result<Vec<u8>> {
+    let Additions { pass_gas, compute } = allowed;
     let original: ContractClass = serde_json::from_slice(source)?;
     let old = original.extract_sierra_program(false)?;
     ensure!(
-        old.program.type_declarations == program.type_declarations
+        (old.program.type_declarations == program.type_declarations
+            || (compute && program.type_declarations.starts_with(&old.program.type_declarations)))
             && program.libfunc_declarations.starts_with(&old.program.libfunc_declarations)
             && program.funcs.len() >= old.program.funcs.len(),
         "changed or removed original Sierra declarations"
     );
     let extra = &program.funcs[old.program.funcs.len()..];
-    let declarations = &program.libfunc_declarations[old.program.libfunc_declarations.len()..];
-    let (declarations, moves) =
-        declarations.split_at_checked(extra.len()).context("missing helper declarations")?;
+    let first = old.program.libfunc_declarations.len();
+    let added = &program.libfunc_declarations[first..];
+    for (i, d) in added.iter().enumerate() {
+        ensure!(d.id.id == u64::try_from(first + i)?, "invalid new declaration {i}");
+    }
+    let (declarations, others): (Vec<_>, Vec<_>) =
+        added.iter().partition(|d| d.long_id.generic_id.0 == "function_call");
     ensure!(
-        moves.is_empty() || (pass_gas && moves.iter().all(|d| moves_gas(&old.program, d))),
+        declarations.len() == extra.len()
+            && others
+                .iter()
+                .all(|d| { (pass_gas && moves_gas(&old.program, d)) || (compute && computes(d)) }),
         "expected one new direct call declaration per helper"
     );
     // Existing selectors address only original function indices. Fresh functions
@@ -92,8 +137,6 @@ pub fn repack_class(source: &[u8], program: &Program, pass_gas: bool) -> Result<
     for (i, (op, helper)) in declarations.iter().zip(extra).enumerate() {
         ensure!(
             helper.id.id == u64::try_from(old.program.funcs.len() + i)?
-                && op.id.id == u64::try_from(old.program.libfunc_declarations.len() + i)?
-                && op.long_id.generic_id.0.as_str() == "function_call"
                 && op.long_id.generic_args == [GenericArg::UserFunc(helper.id.clone())],
             "invalid internal helper declaration {i}"
         );

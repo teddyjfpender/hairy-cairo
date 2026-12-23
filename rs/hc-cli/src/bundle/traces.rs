@@ -10,7 +10,8 @@ use serde_json::{Value, json};
 
 use super::improve::{self, Judge, Keep, Search};
 use super::{
-    branches, check, hash_cse, inline, narrow, products, refund, share, store::Store, tail,
+    branches, check, divisions, hash_cse, inline, narrow, products, refund, share, store::Store,
+    tail,
 };
 
 type Transform = fn(&Value, &inline::Costs, &Keep) -> Result<inline::Product>;
@@ -54,7 +55,7 @@ pub(crate) struct Options {
     /// Refuse each site that can cost more gas on some path. The program has to pass a checker
     /// with a Lean soundness theorem about the values of Sierra. Not available for the rewrites
     /// that it does not cover yet.
-    #[arg(long, requires = "entry_costs", conflicts_with_all = ["reuse_addresses", "share_stores", "tail_loops"])]
+    #[arg(long, requires = "entry_costs", conflicts_with = "tail_loops")]
     never_dearer: bool,
     /// Pass the gas counter through helpers that lack it and give back what a cheaper branch did
     /// not use. Has no structural certificate, so it needs the improvement checker.
@@ -64,6 +65,10 @@ pub(crate) struct Options {
     /// certificate, so it needs the improvement checker.
     #[arg(long, requires = "never_dearer")]
     field_products: bool,
+    /// Divide by constants of one limb with short divisions. Has no structural certificate, so it
+    /// needs the improvement checker.
+    #[arg(long, requires = "never_dearer")]
+    constant_divisions: bool,
     /// Reject an unchanged candidate.
     #[arg(long)]
     require_rewrite: bool,
@@ -199,6 +204,7 @@ fn summary(
             || options.tail_loops
             || options.specialize_products
             || options.field_products
+            || options.constant_divisions
             || words[1] <= words[0],
         "unexpected bytecode growth"
     );
@@ -219,6 +225,9 @@ fn summary(
     }
     if options.field_products {
         report["field_products"] = json!(true);
+    }
+    if options.constant_divisions {
+        report["constant_divisions"] = json!(true);
     }
     if options.never_dearer {
         report["never_dearer"] = json!("value-level Sierra");
@@ -261,11 +270,12 @@ pub(crate) fn run(options: &Options) -> Result<()> {
     let mut before = String::from("base.sierra.json");
     let mut prices = entries;
     let mut edits = BTreeMap::new();
-    let stages: [(bool, &str, Transform); 8] = [
+    let stages: [(bool, &str, Transform); 9] = [
         (options.field_products, "products", products::apply),
         (options.specialize_products, "narrow", narrow::apply),
-        (options.reuse_addresses, "hash", |v, c, _| hash_cse::apply(v, c)),
-        (options.share_stores, "share", |v, c, _| share::apply(v, c)),
+        (options.constant_divisions, "divisions", divisions::apply),
+        (options.reuse_addresses, "hash", hash_cse::apply),
+        (options.share_stores, "share", share::apply),
         (options.tail_loops, "tail", |v, c, _| tail::apply(v, c)),
         (options.inline, "inline", inline::apply),
         (options.inline_branches, "branches", branches::apply),
@@ -294,7 +304,7 @@ pub(crate) fn run(options: &Options) -> Result<()> {
         store.json(&after, &doc)?;
         store.json(&proof, &cert)?;
         // The comparison of the final program with the original is the only check of these.
-        if !matches!(stage, "products" | "refund") {
+        if !matches!(stage, "products" | "divisions" | "refund") {
             check(
                 &store,
                 &format!("sierra-{stage}"),

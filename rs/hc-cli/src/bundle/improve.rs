@@ -31,14 +31,15 @@ pub(super) struct Search {
     pub(super) limit: usize,
 }
 
-/// The sites of a certificate.
+/// The sites of a certificate, each by the row that a rewrite changes.
 pub(super) fn calls(cert: &Value) -> Result<Vec<usize>> {
     cert["sites"]
         .as_array()
         .context("missing sites")?
         .iter()
         .map(|site| {
-            usize::try_from(site["call"].as_u64().context("missing call")?).map_err(Into::into)
+            let row = ["call", "second", "first"].iter().find_map(|key| site[key].as_u64());
+            usize::try_from(row.context("missing call")?).map_err(Into::into)
         })
         .collect()
 }

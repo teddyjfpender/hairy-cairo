@@ -36,6 +36,8 @@ pub(super) struct Operands {
     pub(super) limbs: [[Bound; 2]; 2],
     /// They are the same value.
     pub(super) same: bool,
+    /// The `dup` that made the first one. Operands with the same origin are equal.
+    pub(super) origin: Option<usize>,
 }
 
 /// The integers that a limb can be.
@@ -137,6 +139,8 @@ struct Analysis<'a> {
     wide: TypeId,
     /// Follow all ranges, and not only those that the checker of `narrow` knows.
     ranges: bool,
+    /// Collect divisions of a `u256` in place of products.
+    divisions: bool,
 }
 
 impl<'a> Analysis<'a> {
@@ -168,10 +172,13 @@ impl<'a> Analysis<'a> {
                     39_726_244,
                 ])
         })?;
-        Some(Self { registry, rc, limb, wide: wide.id, ranges })
+        Some(Self { registry, rc, limb, wide: wide.id, ranges, divisions: false })
     }
 
     fn candidate(&self, lf: &Libfunc) -> bool {
+        if self.divisions {
+            return matches!(lf.kind, Kind::U256Divmod);
+        }
         matches!(lf.kind, Kind::FunctionCall(_)) && lf.sig.params == [self.rc, self.wide, self.wide]
     }
 
@@ -348,7 +355,11 @@ impl<'a> Analysis<'a> {
             {
                 sites.insert(
                     pc,
-                    Operands { limbs: [[x.low, x.high], [y.low, y.high]], same: x.same(*y) },
+                    Operands {
+                        limbs: [[x.low, x.high], [y.low, y.high]],
+                        same: x.same(*y),
+                        origin: x.witness,
+                    },
                 );
             }
             for (edge, (b, sig)) in inv.branches.iter().zip(&lf.sig.branches).enumerate() {
@@ -381,6 +392,15 @@ pub(crate) fn analyze(doc: &Value) -> Result<BTreeMap<usize, (bool, bool, bool)>
 
 /// The operands of each call that can be a product, by statement index.
 pub(super) fn operands(doc: &Value, ranges: bool) -> Result<Sites> {
+    collect(doc, ranges, false)
+}
+
+/// The operand and the divisor of each division of a `u256`, by statement index.
+pub(super) fn divisions(doc: &Value) -> Result<Sites> {
+    collect(doc, true, true)
+}
+
+fn collect(doc: &Value, ranges: bool, divisions: bool) -> Result<Sites> {
     let p = hc_sierra::parse_json(&serde_json::to_vec(doc)?)?;
     let registry = Registry::new(&p).map_err(|e| anyhow!("{e}"))?;
     ensure!(
@@ -396,7 +416,8 @@ pub(super) fn operands(doc: &Value, ranges: bool) -> Result<Sites> {
         "expected sorted, nonempty Sierra functions"
     );
     let mut sites = Sites::new();
-    let Some(analysis) = Analysis::new(&p, &registry, ranges) else { return Ok(sites) };
+    let Some(mut analysis) = Analysis::new(&p, &registry, ranges) else { return Ok(sites) };
+    analysis.divisions = divisions;
     for (i, f) in p.functions.iter().enumerate() {
         ensure!(
             f.params.iter().map(|(_, ty)| ty).eq(&f.param_types)

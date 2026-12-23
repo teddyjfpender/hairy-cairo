@@ -4,6 +4,7 @@
 //! used when verifying a bundle.
 
 mod branches;
+mod divisions;
 mod emit;
 mod hash_cse;
 mod improve;

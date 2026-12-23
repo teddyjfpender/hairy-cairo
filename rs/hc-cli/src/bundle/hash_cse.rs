@@ -14,6 +14,7 @@ use hc_sierra::{
 };
 use serde_json::{Value, json};
 
+use super::improve::Keep;
 use super::inline::{Costs, Index, Product, fallthrough, valid};
 
 struct Types {
@@ -427,7 +428,7 @@ fn rewrite(
 
 /// Reject explicit gas observations. Decline the whole candidate if the
 /// cached value cannot survive a call, AP change, or branch reconciliation.
-pub(crate) fn apply(input: &Value, entries: &Costs) -> Result<Product> {
+pub(super) fn apply(input: &Value, entries: &Costs, keep: &Keep) -> Result<Product> {
     ensure!(input.get("debug_info").is_none(), "statement debug info requires relocation");
     let p = hc_sierra::parse_json(&serde_json::to_vec(input)?)?;
     let index = Index::new(&p)?;
@@ -435,7 +436,8 @@ pub(crate) fn apply(input: &Value, entries: &Costs) -> Result<Product> {
         && let Some(ops) = Operations::find(input, &p, &types)
     {
         let matcher = Matcher::new(&p, index, types)?;
-        let sites = matcher.select();
+        let mut sites = matcher.select();
+        sites.retain(|site| keep.allows(site.second));
         if !sites.is_empty() {
             let candidate = rewrite(input, &p, entries, &ops, &sites)?;
             if valid(&candidate).is_ok() {

@@ -39,8 +39,9 @@ class Extension:
         n = max(row["id"]["id"] for row in rows) + 1
         row = {"id": identifier(n), "long_id": {"generic_id": generic, "generic_args": list(args)}}
         if table == "type_declarations":
-            row["declared_type_info"] = {"storable": False, "droppable": False,
-                                         "duplicatable": False, "zero_sized": False}
+            plain = generic == "NonZero"
+            row["declared_type_info"] = {"storable": plain or generic == "Bitwise", "droppable": plain,
+                                         "duplicatable": plain, "zero_sized": False}
         rows.append(row)
         return n
 
@@ -67,15 +68,14 @@ class Extension:
         return self.declare("type_declarations", "Const", ty(self.types["u128"]),
                             {"Value": [int(n > 0), digits]})
 
-    def ret(self, *values):
-        """The range-check pointer comes first if there are two results."""
-        for value, name in zip(values, ["RangeCheck", "u128"][-len(values):]):
+    def ret(self, *values, builtin="RangeCheck"):
+        """The builtin pointer comes first if there are two results."""
+        for value, name in zip(values, [builtin, "u128"][-len(values):]):
             self.emit("store_temp", [value], [value], param=[ty(self.types[name])])
         self.doc["statements"].append({"Return": list(map(identifier, values))})
 
-    def function(self, name, params, body, cases):
-        """Explicit parameters are u128. Parameter 0 is the range check when asked for."""
-        rc = "RangeCheck"
+    def function(self, name, params, body, cases, rc="RangeCheck"):
+        """Explicit parameters are u128. Parameter 0 is the builtin when asked for."""
         kinds = [self.types[rc]] * params[0] + [self.types["u128"]] * params[1]
         result = [self.types[rc]] * params[0] + [self.types["u128"]]
         n = max(f["id"]["id"] for f in self.doc["funcs"]) + 1
@@ -142,6 +142,26 @@ def probes(doc):
             p.ret(13, 15 if high else 14)
         return body
 
+    def short(rest):
+        def body(p):
+            other = p.emit("u128_is_zero", [2], [], [3])
+            p.emit("drop", [1], [], param=[ty(word)])
+            p.tag(9, 4)
+            p.ret(0, 4)
+            p.land(other)
+            p.emit("u128_safe_divmod", [0, 1, 3], [5, 6, 7])
+            p.emit("drop", [6 if rest else 7], [], param=[ty(word)])
+            p.ret(5, 7 if rest else 6)
+        return body
+
+    def bits(k):
+        def body(p):
+            p.emit("bitwise", [0, 1, 2], [3, 4, 5, 6])
+            for n in {4, 5, 6} - {4 + k}:
+                p.emit("drop", [n], [], param=[ty(word)])
+            p.ret(3, 4 + k, builtin="Bitwise")
+        return body
+
     def field(high):
         """The sum of a square and a product, reduced modulo the prime and split."""
         def body(p):
@@ -174,7 +194,11 @@ def probes(doc):
     for high in (False, True):
         p.function(f"field_{high}", (1, 2), field(high), pairs)
     p.function("zero", (0, 1), zero, [(a,) for a in WORDS])
+    p.types["Bitwise"] = p.declare("type_declarations", "Bitwise")
+    for k, name in enumerate(["and", "xor", "or"]):
+        p.function(name, (1, 2), bits(k), [*pairs, (0b1100, 0b1010)], "Bitwise")
     for high in (False, True):
+        p.function(f"short_{high}", (1, 2), short(high), [*pairs, (17, 5)])
         p.function(f"mul_{high}", (1, 2), product(high), pairs)
         for pair in (10, 11):
             p.function(f"div_{pair}_{high}", (1, 4), divide(pair, high), quads + [(1, 2, 0, 0)])
@@ -182,10 +206,15 @@ def probes(doc):
 
 
 def priced(doc):
-    """Call the two product wrappers from entries that return their unused gas."""
+    """The two product wrappers with their entries."""
     p = Extension(products(doc))
-    prices = {"0": 60000}
-    for fn in p.doc["funcs"][-2:]:
+    return p.doc, {"0": 60000, **enter(p, p.doc["funcs"][-2:])}
+
+
+def enter(p, funcs):
+    """Call each function from an entry that returns its unused gas."""
+    prices = {}
+    for fn in funcs:
         rc, *words = [t["id"] for t in fn["signature"]["param_types"]]
         out = fn["signature"]["ret_types"][1]["id"]
         kinds = [rc, p.types["GasBuiltin"], *words]
@@ -205,7 +234,7 @@ def priced(doc):
                           "ret_types": list(map(identifier, [rc, kinds[1], out]))},
             "params": [{"id": identifier(i), "ty": identifier(t)} for i, t in enumerate(kinds)]})
         prices[str(start)] = 60000
-    return p.doc, prices
+    return prices
 
 
 def compare(args, work, doc):
@@ -425,6 +454,108 @@ def field_products(args, work, doc):
     return len(calls)
 
 
+def divided(doc, divisors):
+    """For each divisor, functions that return one limb of the quotient or the rest of a `u256`, and
+    one that divides the word twice, for a mask and a shift."""
+    p = Extension(doc)
+    wide = [ty(p.types["core::integer::u256"])]
+    some = [ty(p.types["NonZero<core::integer::u256>"])]
+
+    def divide(n, rc, word, start, rest):
+        """The pointer and the kept word. Uses variables from `start` on."""
+        limbs = [ty(p.literal(x)) for x in (n % 2**128, n >> 128)]
+        word_ = p.declare("type_declarations", "Const", *wide, *limbs)
+        constant = p.declare("type_declarations", "Const", *some, ty(word_))
+        d, before, *pair, claim, after = range(start, start + 6)
+        p.emit("const_as_immediate", [], [d], param=[ty(constant)])
+        p.emit("store_temp", [d], [d], param=some)
+        p.emit("u256_safe_divmod", [rc, word, d], [before, *pair, claim])
+        p.emit("drop", [pair[not rest]], [], param=wide)
+        p.emit("u128_mul_guarantee_verify", [before, claim], [after])
+        return after, pair[rest]
+
+    def body(n, rest, high, twice):
+        def emit(_):
+            p.emit("struct_construct", [1, 2], [3], param=wide)
+            p.emit("store_temp", [3], [3], param=wide)
+            rc = 0
+            if twice:
+                p.emit("dup", [3], [3, 4], param=wide)
+                rc, other = divide(n, 0, 4, 20, not rest)
+                p.emit("drop", [other], [], param=wide)
+            rc, word = divide(n, rc, 3, 10, rest)
+            p.emit("struct_deconstruct", [word], [40, 41], param=wide)
+            p.emit("drop", [40 if high else 41], [], param=[ty(p.types["u128"])])
+            p.ret(rc, 41 if high else 40)
+        return emit
+
+    for n in divisors:
+        for rest, high, twice in [(r, h, False) for r in (0, 1) for h in (0, 1)] + [(1, 0, True)]:
+            cases = [(a, b, divmod(a + (b << 128), n)[rest] >> 128 * high & MAX)
+                     for a in WORDS for b in WORDS]
+            p.function(f"divide{len(p.cases)}", (1, 2), body(n, rest, high, twice), cases)
+    return p
+
+
+def divisions(args, work, doc):
+    """Divide by constants limb by limb, and refuse programs that divide in another way."""
+    divisors = [2, 3, 2**62, 2**122 - 1, 2**128, 10 << 128]
+    p = divided(doc, divisors)
+    old, entries, out = work / "divide.json", work / "divide.entries.json", work / "divide"
+    prices = enter(p, [p.doc["funcs"][i] for _, i, _ in p.cases])
+    save(old, p.doc)
+    save(entries, prices)
+    cmd = [args.hc, "optimize-sierra", old, "-o", out, "--reprice-gas", "--never-dearer",
+           "--constant-divisions", "--entry-costs", entries]
+    run(cmd)
+    run([*cmd, "--verify"])
+    sites = read(out / "divisions.cert.json")["sites"]
+    require(len(sites) == 6 * len(divisors), f"selected {len(sites)} divisions")
+    path, out_entries = out / "program.sierra.json", out / "program.entries.json"
+    good = read(path)
+    names = {d["id"]["id"]: d["long_id"]["generic_id"] for d in good["libfunc_declarations"]}
+    uses = [names.get(r.get("Invocation", {}).get("libfunc_id", {}).get("id")) for r in good["statements"]]
+    # One division for a multiple of 2^128 and none for 2^128 itself. A mask and a shift share theirs.
+    require(uses.count("bounded_int_div_rem") == 5 * (2 * 4 + 1), "divided too often")
+    table, forged = charges(args, old, entries), work / "divide-forged.json"
+
+    def agree(path, name, index, cases):
+        for a, b, expected in cases:
+            words = [str(a), str(b)]
+            ours = json.loads(run([args.checker, "sierra-values", path, str(index), *words]).stdout)
+            theirs = json.loads(run([args.oracle, "run", path, "--no-gas", "--entry", f"probe::{name}",
+                                     "--arg", words[0], "--arg", words[1]]).stdout)["values"]
+            require(ours == list(map(int, theirs)) == [expected], f"{name}{words}: {ours}, {theirs}")
+        return len(cases)
+
+    count = refused = 0
+    for name, index, cases in p.cases:
+        count += agree(path, name, index, cases[index % 3::3])
+        start = good["funcs"][index]["entry_point"]
+        for row in range(start, start + next(i for i, use in enumerate(uses[start:]) if use is None)):
+            use = deepcopy(good["statements"][row]["Invocation"])
+            if uses[row] == "struct_deconstruct":
+                use["branches"][0]["results"].reverse()
+            elif uses[row] == "struct_construct":
+                use["args"].reverse()
+            else:
+                continue
+            doc = deepcopy(good)
+            doc["statements"][row]["Invocation"] = use
+            save(forged, doc)
+            out = subprocess.run([args.checker, "sierra-improves", old, forged, table,
+                                  charges(args, forged, out_entries)], capture_output=True, text=True)
+            require(out.returncode in (0, 1), out.stderr)
+            if out.returncode:
+                require("OBL-IMPROVE" in out.stderr, out.stderr)
+                refused += 1
+            else:
+                # The exchanged limb is not used, or both are equal.
+                count += agree(forged, name, index, cases[::3])
+    require(refused > 3 * len(p.cases) / 2, f"refused only {refused} exchanged limbs")
+    return count, refused
+
+
 def selections(args, work):
     """Keep a branch site that never costs more, and refuse the others with their reason."""
     count = 0
@@ -446,8 +577,7 @@ def selections(args, work):
             run([args.hc, "optimize-sierra", source, "-o", loose, "--require-rewrite", *flags])
             run([*cmd, "-o", loose, "--verify"], 1, "OBL-IMPROVE")
             count += refused
-        for flag in ("--reuse-addresses", "--share-stores", "--tail-loops"):
-            run([*cmd, "-o", work / "conflict", flag], 2, "cannot be used with")
+        run([*cmd, "-o", work / "conflict", "--tail-loops"], 2, "cannot be used with")
     return count
 
 
@@ -514,6 +644,8 @@ def main():
         doc = read(pinned(args.corpus, "amm_swap"))
         same = compare(args, work, doc)
         refused = forgeries(args, work, doc) + field_products(args, work, doc)
+        runs, forged = divisions(args, work, doc)
+        same, refused = same + runs, refused + forged
         dearer = selections(args, work) + refunds(args, work)
     print(f"Improvement checker: {same} runs agree with Cairo 2.22.0, "
           f"{refused} changed programs and {dearer} dearer call sites refused.")

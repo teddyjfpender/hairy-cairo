@@ -214,16 +214,20 @@ struct Repack {
     /// Accept internal functions that also take and return the gas counter, both last.
     #[arg(long)]
     pass_gas: bool,
+    /// Accept new types, and new declarations that only compute values.
+    #[arg(long)]
+    compute: bool,
 }
 
-fn repack(Repack { source, sierra: input, output, pass_gas }: &Repack) -> Result<()> {
+fn repack(Repack { source, sierra: input, output, pass_gas, compute }: &Repack) -> Result<()> {
     use std::io::Write;
 
     ensure!(output != source && output != input, "output must be distinct from both inputs");
     ensure!(!output.try_exists()?, "output already exists: {}", output.display());
     let original =
         std::fs::read(source).with_context(|| format!("reading {}", source.display()))?;
-    let bytes = hc_oracle::backend::repack_class(&original, &sierra::read_json(input)?, *pass_gas)?;
+    let allowed = hc_oracle::backend::Additions { pass_gas: *pass_gas, compute: *compute };
+    let bytes = hc_oracle::backend::repack_class(&original, &sierra::read_json(input)?, allowed)?;
     // Exclusive creation also rejects dangling symlinks and concurrent writers.
     std::fs::File::create_new(output)
         .with_context(|| format!("creating {}", output.display()))?

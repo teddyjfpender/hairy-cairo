@@ -1,3 +1,4 @@
+import HairyCairoSpec.Improve.Lead
 import HairyCairoSpec.Improve.Line
 import HairyCairoSpec.Improve.Names
 import HairyCairoSpec.Improve.Reserve
@@ -7,7 +8,8 @@ import HairyCairoSpec.Improve.Reserve
 
 An untrusted producer supplies a graph. Each node pairs a statement of the old program with one of
 the new program and gives the class of the value of each variable on both sides, what is known
-about the classes, the calls that only one side has opened, and the gas reserve. `accepts` checks every node locally, and
+about the classes, the calls that only one side has opened, and how much gas the new
+program is ahead. `accepts` checks every node locally, and
 `accepted` proves once that an accepted graph is an improvement of the whole program, for all
 inputs, budgets, builtin prices, hosts and provers.
 -/
@@ -70,9 +72,9 @@ structure Node where
   /-- What happens next. -/
   tag : Tag
   /-- The new wallet is ahead by at least this here. -/
-  here : Int
+  here : Lead
   /-- And by at least this at the return. -/
-  exit : Int
+  exit : Lead
   /-- Bounds the moves of the old program alone. -/
   rank : Nat
   /-- Bounds the moves of the new program alone. -/
@@ -90,6 +92,21 @@ structure Tariff where
 /-- The price at a statement when the builtins cost `π`. -/
 def Tariff.price (t : Tariff) (π : Nat → Nat) (site : Nat) : Nat :=
   t.amount site + ((t.tokens site).zipIdx.map fun x => x.1 * π x.2).sum
+
+/-- The price before the prices of the builtins are known. -/
+def Tariff.cost (t : Tariff) (site : Nat) : Lead :=
+  (t.amount site : Int) :: (t.tokens site).map fun (n : Nat) => (n : Int)
+
+private theorem Lead.rest_tokens (π : Nat → Nat) : ∀ (i : Nat) (us : List Nat),
+    Lead.rest π i (us.map fun (n : Nat) => (n : Int)) = ((us.zipIdx i).map fun x => x.1 * π x.2).sum
+  | _, [] => rfl
+  | i, u :: us => by
+    simp only [List.map_cons, Lead.rest, List.zipIdx_cons, List.sum_cons, rest_tokens π (i + 1) us]
+    push_cast; rfl
+
+theorem Tariff.cost_worth (t : Tariff) (π : Nat → Nat) (site : Nat) :
+    (t.cost site).worth π = t.price π site := by
+  simp only [cost, price, Lead.worth, Lead.rest_tokens]; push_cast; rfl
 
 /-- A proved equality between two functions without gas, host and loops. It holds where the ranges
 `pre` hold for the arguments and the arguments in `same` are equal. A law without a proof cannot
@@ -279,19 +296,12 @@ def Decl.ready (args : List Nat) (brs : List (Nat × List Nat)) : Decl → Bool
   | .syscall widths => brs.map (·.2.length) = widths
   | _ => true
 
-/-- The builtins with their own price that a statement pays for. A withdrawal must not pay for more
-and a refund must not give back less. -/
-def Decl.uses (us us' : List Nat) : Decl → Bool
-  | .known .withdraw => us'.length ≤ us.length ∧ (us'.zip us).all fun x => x.1 ≤ x.2
-  | .known .refund => us.length ≤ us'.length ∧ (us.zip us').all fun x => x.1 ≤ x.2
-  | _ => true
-
-/-- `Act.Pays`. -/
-def Decl.pays (k k' : Nat) (r : Int) (b : Nat) (r' : Int) : Decl → Bool
-  | .known .withdraw => (k' : Int) ≤ k + r ∧ r' ≤ if b = 0 then r + k - k' else r
-  | .known .refund => r' ≤ r + k' - k
-  | .syscall _ => 0 ≤ r ∧ r' ≤ r
-  | _ => r' ≤ r
+/-- `Act.Pays` for prices `k` and `k'`, whatever the builtins cost. -/
+def Decl.pays (k k' r : Lead) (b : Nat) (r' : Lead) : Decl → Bool
+  | .known .withdraw => k'.le (k.add r) ∧ r'.le (if b = 0 then (r.add k).sub k' else r)
+  | .known .refund => r'.le ((r.add k').sub k)
+  | .syscall _ => Lead.le [] r ∧ r'.le r
+  | _ => r'.le r
 
 section Check
 
@@ -327,7 +337,7 @@ def Node.branch (n : Node) (d : Decl) (s s' : Nat) (lib : Nat) (args args' cs : 
   | some m =>
     let l := d.learn cs n.facts n.fresh b br.2.length
     m.src = br.1 ∧ m.tgt = br'.1 ∧ br.2.length = br'.2.length ∧ br.2.Nodup ∧ br'.2.Nodup ∧
-      n.exit ≤ m.exit ∧ d.pays (t.amount s) (t'.amount s') n.here b m.here ∧
+      n.exit.le m.exit ∧ d.pays (t.cost s) (t'.cost s') n.here b m.here ∧
       m.fits (n.old.bind args br.2 l.1) (n.new.bind args' br'.2 l.1) n.held n.held' (l.2 ++ n.facts)
         (d.names lib cs n.names n.fresh br.2.length ++ n.names)
   | none => false
@@ -335,7 +345,7 @@ def Node.branch (n : Node) (d : Decl) (s s' : Nat) (lib : Nat) (args args' cs : 
 /-- The node after a call. -/
 def Node.resumes (n m : Node) (args args' xs xs' : List Nat) : Bool :=
   m.src = n.src + 1 ∧ m.tgt = n.tgt + 1 ∧ xs.length = xs'.length ∧ xs.Nodup ∧ xs'.Nodup ∧
-    n.exit ≤ m.exit ∧
+    n.exit.le m.exit ∧
     let rs := (List.range xs.length).map (n.fresh + ·)
     m.fits (n.old.bind args xs rs) (n.new.bind args' xs' rs) n.held n.held' n.facts n.names
 
@@ -396,7 +406,7 @@ def Node.ok (n : Node) : Bool :=
     | some (.op lib s args brs), some (.op lib' s' args' brs') =>
       match decl lib, n.old.reads args with
       | some d, some cs => (lib = lib' ∨ (d matches .known _ ∧ decl lib' = some d)) ∧
-          n.new.reads args' = some cs ∧ d.uses (t.tokens s) (t'.tokens s') ∧
+          n.new.reads args' = some cs ∧
           brs.length = brs'.length ∧ next.length = brs.length ∧ d.ready args brs ∧ d.ready args' brs' ∧
           (brs.zip (brs'.zip next)).zipIdx.all fun x =>
             n.branch t t' nodes d s s' lib args args' cs x.2 x.1.1 x.1.2.1 x.1.2.2
@@ -406,47 +416,47 @@ def Node.ok (n : Node) : Bool :=
     | some (.call entry ps args xs), some (.call entry' ps' args' xs'), some a, some m =>
       (n.old.reads args).isSome ∧ n.new.reads args' = n.old.reads args ∧ args.length = ps.length ∧
         a.enters entry entry' ps ps' ∧ n.resumes m args args' xs xs' ∧
-        a.here ≤ n.here ∧ m.here ≤ n.here - a.here + a.exit
+        a.here.le n.here ∧ m.here.le ((n.here.sub a.here).add a.exit)
     | _, _, _, _ => false
   | .swap item resume => match p.rows[n.src]?, q.rows[n.tgt]?, swaps[item]?, nodes[resume]? with
     | some (.call entry ps args xs), some (.call entry' ps' args' xs'), some s, some m =>
       match laws[s.law]?, n.old.reads args with
       | some l, some cs => n.new.reads args' = some cs ∧ s.entry = entry ∧ s.params = ps ∧ s.entry' = entry' ∧ s.params' = ps' ∧
           args.length = ps.length ∧ args.length = ps'.length ∧ l.results = xs.length ∧
-          l.applies cs n.facts ∧ n.resumes m args args' xs xs' ∧ m.here ≤ n.here
+          l.applies cs n.facts ∧ n.resumes m args args' xs xs' ∧ m.here.le n.here
       | _, _ => false
     | _, _, _, _ => false
   | .ret => match p.rows[n.src]?, q.rows[n.tgt]? with
     | some (.ret args), some (.ret args') => (n.old.reads args).isSome ∧
-        n.new.reads args' = n.old.reads args ∧ n.held = [] ∧ n.held' = [] ∧ n.exit ≤ n.here
+        n.new.reads args' = n.old.reads args ∧ n.held = [] ∧ n.held' = [] ∧ n.exit.le n.here
     | _, _ => false
   | .left next => match alone decl p n.src n.held n.old n.names n.facts n.fresh, nodes[next]? with
-    | some a, some m => m.src = a.to ∧ m.tgt = n.tgt ∧ m.rank < n.rank ∧ m.here ≤ n.here ∧
-        n.exit ≤ m.exit ∧ m.fits a.places n.new a.held n.held' (a.facts ++ n.facts)
+    | some a, some m => m.src = a.to ∧ m.tgt = n.tgt ∧ m.rank < n.rank ∧ m.here.le n.here ∧
+        n.exit.le m.exit ∧ m.fits a.places n.new a.held n.held' (a.facts ++ n.facts)
           (a.names ++ n.names)
     | _, _ => false
   | .right next => match alone decl q n.tgt n.held' n.new n.names n.facts n.fresh, nodes[next]? with
-    | some a, some m => m.src = n.src ∧ m.tgt = a.to ∧ m.rank' < n.rank' ∧ m.here ≤ n.here ∧
-        n.exit ≤ m.exit ∧ m.fits n.old a.places n.held a.held (a.facts ++ n.facts)
+    | some a, some m => m.src = n.src ∧ m.tgt = a.to ∧ m.rank' < n.rank' ∧ m.here.le n.here ∧
+        n.exit.le m.exit ∧ m.fits n.old a.places n.held a.held (a.facts ++ n.facts)
           (a.names ++ n.names)
     | _, _ => false
   | .regain next => match regains decl q n.tgt n.held' n.new, nodes[next]? with
     | some (s, a), some m => m.src = n.src ∧ m.tgt = a.to ∧ m.rank' < n.rank' ∧
-        m.here ≤ n.here + t'.amount s ∧ n.exit ≤ m.exit ∧
+        m.here.le (n.here.add (t'.cost s)) ∧ n.exit.le m.exit ∧
         m.fits n.old a.places n.held a.held n.facts n.names
     | _, _ => false
   | .line k k' next =>
     match Line.run (known decl) p n.facts.caps k ⟨n.src, n.old.vars n.names, []⟩,
         Line.run (known decl) q n.facts.caps k' ⟨n.tgt, n.new.vars n.names, []⟩, nodes[next]? with
     | some l, some l', some m => n.src ≠ l.pc ∧ n.tgt ≠ l'.pc ∧ m.src = l.pc ∧ m.tgt = l'.pc ∧
-        sameNeeds l.needs l'.needs ∧ m.here ≤ n.here ∧ n.exit ≤ m.exit ∧ n.lands m l.env l'.env
+        sameNeeds l.needs l'.needs ∧ m.here.le n.here ∧ n.exit.le m.exit ∧ n.lands m l.env l'.env
     | _, _, _ => false
 
 /-- The entry points, by position. -/
 def entriesOk (entries : List Nat) : Bool :=
   p.funcs.size = q.funcs.size ∧ (List.range p.funcs.size).all fun j =>
     match p.funcs[j]?, q.funcs[j]?, entries[j]?.bind (nodes[·]?) with
-    | some f, some f', some n => n.enters f.1 f'.1 f.2 f'.2 ∧ n.here ≤ 0 ∧ 0 ≤ n.exit
+    | some f, some f', some n => n.enters f.1 f'.1 f.2 f'.2 ∧ n.here.le [] ∧ Lead.le [] n.exit
     | _, _, _ => false
 
 /-- **The checker.** `fuel` bounds the explored paths of replaced functions. -/
