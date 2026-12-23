@@ -6,8 +6,12 @@ import HairyCairoChecker.SourceSierra.Report
 
 `Metered` (chapter 21) says that every accepted CASM run is a run of the Sierra program, when the
 counter has headroom. `ValidatedMetered` says that every Sierra run shows the source. Together:
-every accepted run shows an ending of the source text, or an out-of-gas panic at a gas site of the
-source (`WholeMetered.soundOnly`). The claim is `SoundOnly`: it does not say that a run exists.
+every accepted run returns what the source returns, or it panics (`WholeMetered.soundOnly`).
+
+**The claim hides the words of a panic, so it cannot tell a user panic from a run out of gas.** It
+allows a panic with any words for each call where the source panics or reaches a gas site, also if the
+source returns a value there (`panic_allowed`, `Controls.any_panic`). The words are exact only in
+`ValidatedMetered`, which is about Sierra. The claim is `SoundOnly`: it does not say that a run exists.
 The headroom is a premise of the statement. See docs/spec/24-source-to-sierra.md.
 -/
 
@@ -85,7 +89,32 @@ theorem metered_settled {j : MeteredCall src} {o : EndToEnd.Outcome}
     | diverged => exact absurd rfl no
   · trivial
 
-/-- **From source bytes to every accepted CASM run, with a gas counter.** -/
+/-- **When the composed claim allows a panic**: the source panics without a gas limit, or it reaches a
+gas site. The words `w` and the counter `g` do not matter. So for a call that reaches a gas site the
+claim allows a wrong panic, although the source may return a value. -/
+theorem panic_allowed {j : MeteredCall src} {P : Cairo.Program} (r : Cairo.read src = .ok P)
+    (w : List Felt) (g : Nat) :
+    ((sourceMetered src).map blur).possible src j (blur ⟨.panicked w, g⟩) ↔
+      (∃ v, Cairo.Behaves P .free j.1.1 (some (.panicked v))) ∨
+        ∃ k, Cairo.Behaves P (stopAt k) j.1.1 (some .outOfGas) := by
+  constructor
+  · rintro ⟨_, ⟨_, Q, q, x, n, ends, rfl⟩, same⟩
+    rw [r] at q; cases q
+    rcases ends with ⟨free, no⟩ | ⟨_, k, out⟩
+    · have := free.free
+      cases x with
+      | panicked v => exact .inl ⟨v, free⟩
+      | returned => cases same
+      | outOfGas => exact absurd rfl this.2
+      | refused => exact absurd rfl this.1
+      | diverged => exact absurd rfl no
+    · exact .inr ⟨k, out⟩
+  · rintro (⟨v, free⟩ | ⟨k, out⟩)
+    · exact ⟨_, ⟨rfl, P, r, _, g, .inl ⟨free, nofun⟩, rfl⟩, rfl⟩
+    · exact ⟨_, ⟨rfl, P, r, _, g, .inr ⟨rfl, k, out⟩, rfl⟩, rfl⟩
+
+/-- **From source bytes to every accepted CASM run, with a gas counter.** Read it with
+`panic_allowed`. -/
 theorem ValidatedMetered.soundOnly {A : Target.Artifact} {rates : Charged.Pricing p A.md}
     {k : Funded.Policy} {table : List (Nat × Nat)} {i : Cairo.Invocation} (h : Metered p A rates k)
     (v : ValidatedMetered p A.md src table) (some_ : SomeRoom rates k src table i)
@@ -139,7 +168,8 @@ structure WholeMetered (src : ByteArray) (p : V1.Sierra) (casm : V1.Casm) where
   /-- It has its headroom. -/
   room : SomeRoom rates k src table one
 
-/-- **What an accepted metered file means**, for calls with headroom. -/
+/-- **What an accepted metered file means**, for calls with headroom. The words of a panic are not in
+it (`panic_allowed`). -/
 theorem WholeMetered.soundOnly (w : WholeMetered src p casm) (H : Interface (MeteredCall src) Q R) :
     ∃ L : MeteredLink p src w.table, SoundOnly H atMost Blurred.Settled
       (tariff ((sourceMetered src).map blur) fun _ _ => 2 ^ 48)

@@ -368,14 +368,15 @@ def divides (fs : List Fact) (a b : Term) (x : Term × Term) : Bool :=
   ((atLeast fs a && atLeast fs x.2) || (atLeast fs (.neg a) && atLeast fs (.neg x.2))) &&
     (less b || less (.neg b)) && equals fs a (.add (.mul x.1 b) x.2)
 
-/-- Looks for quotient and remainder among the hints with every sign, and divides constants. -/
+/-- Looks for quotient and remainder among the hints with every sign, and divides constants. The hints
+come first: if Sierra also divides the constants, its results are variables and not these numbers. -/
 def findDivision (fs : List Fact) (hints : List Division) (a b : Term) : Option (Term × Term) :=
   let known : List (Term × Term) := match constant? a, constant? b with
     | some x, some y => [(.num (x.tdiv y), .num (x.tmod y))]
     | _, _ => []
   let signs := fun (d : Division) => ([(d.quot, d.rem), (.neg d.quot, .neg d.rem),
     (.neg d.quot, d.rem), (d.quot, .neg d.rem)] : List (Term × Term))
-  (known ++ hints.flatMap signs).find? (divides fs a b)
+  (hints.flatMap signs ++ known).find? (divides fs a b)
 
 /-- `quotient` for all signs. -/
 theorem signed_quotient {a b q r : Int} (e : a = q * b + r)
@@ -767,6 +768,13 @@ example : (SV.apply byte [⟨.num 2, .var 2, y, .neg x⟩] (.div i8)
     (SV.apply [] [] (.div i8) [.int i8 (.num (-128)), .int i8 (.num (-1))] matches
       .panic _) = true ∧
     (SV.apply byte [] (.neg i8) [.int i8 x] matches .ask _) = true := by decide +kernel
+
+/-- `9 / 4` is the variable that Sierra computed if it divides too, and the number 2 if it does not. -/
+example : (findDivision [.nonneg y, .nonneg (.sub (.num 3) y),
+        .nonneg (.sub (.num 9) (.add (.mul (.var 2) (.num 4)) y)),
+        .nonneg (.sub (.add (.mul (.var 2) (.num 4)) y) (.num 9))] [⟨.num 4, .var 2, y, .num 9⟩]
+      (.num 9) (.num 4) matches some (.var 2, _)) = true ∧
+    (findDivision [] [] (.num 9) (.num 4) matches some (.num 2, .num 1)) = true := by decide +kernel
 
 /-- A felt gives an integer only with a fact that names it. A fact about another range is refused.
 -/

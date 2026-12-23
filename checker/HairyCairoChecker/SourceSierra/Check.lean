@@ -29,6 +29,10 @@ structure Limits where
   /-- Rounds of the search for the cut points of one shape. -/
   points : Nat := 400
 
+/-- The refusal at a result. A wrong compilation gives it, and also a right one that the search cannot
+follow, so it does not claim a difference. -/
+def unproved : String := "not proved that the Sierra result is the one of the source"
+
 /-- Checks one shape. -/
 def checkShape (cx : Context) (mode : Semantic.Mode) (f : SFunc) (d : Cairo.Decl) (e : Nat)
     (lim : Limits) (T : Table cx) (s : Shape) :
@@ -45,7 +49,7 @@ def checkShape (cx : Context) (mode : Semantic.Mode) (f : SFunc) (d : Cairo.Decl
         if ends : (r.alts.all fun a => (finish cx.P a.facts (resumeAt (outer d e s.vals) a.ending
             (some (.fn e, s.vals)))).any fun x => endingOk cx.p mode cx.metered f d a x) = true then
           .ok ⟨r.table, args, r.alts, ⟨placed, typed, r.right, ends⟩⟩
-        else .error "an ending of the source differs from the Sierra result"
+        else .error unproved
     else .error "the arguments do not have the declared Sierra types"
 
 /-- Checks several shapes. -/

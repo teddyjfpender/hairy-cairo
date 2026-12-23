@@ -9,8 +9,9 @@ words of a panic) or a refusal with its reason. If the source has a loop or recu
 Sierra speaks only about runs that end, and the result says so (`ENDING`).
 
 If the default compilation, with gas, gives a program with a gas counter, the same runs again on that
-program. Its only result is `sound-only`: every finished run ends as the source does without a gas
-limit, or out of gas at a gas site of the source. It is under `metered`.
+program. Its only result is `sound-only`: every finished Sierra run ends as the source does without a gas
+limit, or out of gas at a gas site of the source. The claim about CASM hides the words of a panic, so there
+the second case is a panic with any words. It is under `metered`.
 
 Wrong programs must be refused:
 
@@ -21,6 +22,8 @@ Wrong programs must be refused:
 * `REFUSED` are texts whose own Sierra must be refused, because a rule of the check excludes them.
 * `endless` is a Sierra program that never returns. It must be refused for a source without loops and
   recursion. For a source with a loop it is accepted, and the result must say what the claim covers.
+* `stale` is a Sierra program that returns an old range-check pointer. The claim about Sierra does not compare
+  that pointer, so the check accepts it. The pinned compiler refuses to compile it.
 * `ORDERS` are texts whose result depends on the order of evaluation. The Sierra of the pinned compiler must be
   accepted, and `main` must give the recorded values. The native front end compiles three of them to other
   values, and the check must refuse those.
@@ -102,6 +105,7 @@ CONTROLS = {
     "another option arm": (CHOICE, CHOICE.replace("None => y", "None => 0")),
     "dropped negation": (NEGATE, NEGATE.replace("-x", "x")),
     "remainder for quotient": (SIGNS, SIGNS.replace("x / y", "x % y")),
+    "constant division": ("fn f() -> u8 {\n    9 / 4\n}\n", "fn f() -> u8 {\n    9 / 3\n}\n"),
     "swapped signed division": (SIGNS, SIGNS.replace("x / y", "y / x")),
     "other product": (WIDE, WIDE.replace("x * y + x", "x * x + y")),
     "other target type": (NARROW, NARROW.replace("i16", "i8")),
@@ -538,6 +542,43 @@ def endless(job):
     return 1
 
 
+def stale(job):
+    """`x - y` with a copy of the range-check pointer at its start, which every exit returns."""
+    _, route, options = job
+    with tempfile.TemporaryDirectory(dir=options.scratch) as directory:
+        source, program = Path(directory) / "program.cairo", Path(directory) / "program.json"
+        source.write_text(SUB)
+        sierra(route, source, program, options)
+        p = json.loads(program.read_bytes())
+        f, old = p["funcs"][0], {"id": 10**6, "debug_name": None}
+        require(f["entry_point"] == 0 and "RangeCheck" in f["signature"]["param_types"][0]["debug_name"],
+                f"stale {route}: no range check first")
+        end = min([g["entry_point"] for g in p["funcs"][1:]], default=len(p["statements"]))
+        returns = [s["Return"] for s in p["statements"][:end] if "Return" in s]
+        for row in returns:
+            row[0] = old
+        for s in p["statements"]:
+            for b in s.get("Invocation", {}).get("branches", ()):
+                if b["target"] != "Fallthrough":
+                    b["target"]["Statement"] += 1
+        for g in p["funcs"][1:]:
+            g["entry_point"] += 1
+        dup, rc = {"id": 10**6, "debug_name": "dup<RangeCheck>"}, f["params"][0]["id"]
+        p["libfunc_declarations"].append({"id": dup, "long_id": {
+            "generic_id": "dup", "generic_args": [{"Type": f["signature"]["param_types"][0]}]}})
+        p["statements"].insert(0, {"Invocation": {"libfunc_id": dup, "args": [rc], "branches": [
+            {"target": "Fallthrough", "results": [rc, old]}]}})
+        require(returns, f"stale {route}: no return")
+        program.write_text(json.dumps(p))
+        answer = verdict(options, "source-sierra", source, program)
+        # The limit of the claim, not a wish.
+        require(short(answer) == "panic-results", f"stale {route}: {answer}")
+        done = subprocess.run([str(options.oracle), "casm", str(program), "-o", str(program.with_suffix(".casm"))],
+                              text=True, capture_output=True, timeout=600)
+        require(done.returncode != 0 and "dup<RangeCheck>" in done.stderr, f"stale {route}: {done.stderr[-400:]}")
+    return 0
+
+
 def order(job):
     """One text whose result depends on the order of evaluation."""
     name, route, options = job
@@ -553,7 +594,7 @@ def order(job):
         if wrong is None:
             require(short(answer) == "exact", f"order: {name} {route}: {answer}")
         else:
-            require("an ending of the source differs" in answer.get("reason", ""), f"order: {name} {route}: {answer}")
+            require("not proved that the Sierra result" in answer.get("reason", ""), f"order: {name} {route}: {answer}")
     return int(wrong is not None)
 
 
@@ -605,6 +646,7 @@ def main():
                   if n.startswith(("loop", "recursion")) for r in ROUTES]
         tests += [pool.submit(starve, ("starved", r, options)) for r in ROUTES]
         tests += [pool.submit(endless, ("endless", r, options)) for r in ROUTES]
+        tests += [pool.submit(stale, ("stale", r, options)) for r in ROUTES]
         tests += [pool.submit(order, (n, r, options)) for n in ORDERS for r in ROUTES]
         tests += [pool.submit(refusal, (n, r, options)) for n in REFUSED for r in ROUTES]
         for future in rows:

@@ -19,7 +19,9 @@ every accepted run of the machine. Read the following with it.
   [Controls.lean](../../checker/HairyCairoChecker/SourceSierra/Controls.lean).
 - Panic words are exact at the Sierra level only. The composed statement hides them.
 - A program with a gas counter gets a weaker claim (24.5). It is about soundness only: it does not say
-  that a run exists, or that a run out of gas had too little of it.
+  that a run exists, or that a run out of gas had too little of it. **Down to CASM it also cannot tell a user
+  panic from a run out of gas.** Wherever the source reaches a gas site it allows a panic with any words, also if
+  the source returns a value (`any_panic`).
 - **Without a gas counter, a claim about a source with a loop or recursion speaks only about the runs that
   end.** A Sierra program that never returns satisfies it (`forever_validated`). The report says so for each
   program: `every run stops` or `only runs that end`. The claims down to CASM do not have this gap, because
@@ -93,6 +95,14 @@ proves that the claim is false for `x - y` and a function that only calls itself
   returns. `main` of each accepted program was run once (24.6). [Chapter 21](21-target-progress.md) proves
   progress for the composed claims, except `SoundOnly`.
 
+**The range-check pointer that comes back is not compared**, and neither is the gas counter (24.5). `Follows`
+leaves both out of the results. So the check accepts a Sierra program that computes the right value and returns
+an old pointer. The tool tests this limit: a copy of the pointer made with `dup<RangeCheck>` and returned by
+`x - y` is accepted. That is not valid Sierra, and the pinned compiler refuses it, but typing is not part
+of this claim. For the claims down to CASM without gas, [chapter 21](21-target-progress.md) also requires a check of the
+segment of the pointer (`rcSegment`). The programs that 24.6 lists without a CASM claim fail that check, so for
+them nothing is claimed about the pointer. The claim with gas does not compare it either.
+
 An entry with both values and `ref` parameters is refused. The reader keeps the two lists apart and not
 their order in the file, so a claim about such an entry could exchange two arguments.
 
@@ -144,6 +154,11 @@ more cut points.
 Nothing that is guessed is trusted. `explore_sound` proves that the listed endings cover every finished
 run. A wrong proposal makes the check refuse.
 
+**A refusal proves nothing about the program.** The reason `not proved that the Sierra result is the one of the
+source` is the one that a wrong compilation gets. A right compilation gets it too if the search loses a fact. Known
+cases, on both front ends with gas, are a loop with `panic(array!['boom'])` in its body, and a loop that
+negates a `bool` and counts in a `ref` parameter.
+
 The plan for this work had the compiler or a tool propose a script of matching steps. The exploration
 makes that unnecessary, also for the loops of the corpus.
 
@@ -153,8 +168,9 @@ makes that unnecessary, also for the loops of the corpus.
 | --- | --- | --- |
 | `Whole.exact` | Programs whose Sierra types have no panic | `EndToEnd` of [chapter 19](19-end-to-end.md) with equal outcomes |
 | `Whole.upToPanicData` | Every program that `acceptWhole` accepts | `UpToPanicData`: a panic is a panic, without its words |
+| `WholeMetered.soundOnly` | Programs with a gas counter (24.5) | `SoundOnly`, and a panic can also stand for a run out of gas |
 
-Both start from the source bytes and end at the platform of accepted runs, with the bound on the steps
+The first two start from the source bytes and end at the platform of accepted runs, with the bound on the steps
 that [chapter 21](21-target-progress.md) computes. They keep all the conditions of that platform.
 
 ## 24.5 With a gas counter
@@ -177,12 +193,28 @@ A function without a gas site can only have the first one, and so can a run that
 - The counter is the one at the entry of the function, not the budget of a transaction. A refusal before the
   entry is outside.
 - The counter that comes back is not compared.
-- A user panic with the words `Out of gas` has the same cells as a run out of gas.
+- At the Sierra level, a user panic with the words `Out of gas` has the same cells as a run out of gas. Down to
+  CASM every user panic looks like one (below).
 - The sites are matched along each path, not one to one. In `mutual_recursion` the source has two sites on
   the cycle and the compiler withdraws once. The source passes the other site without a step of Sierra.
 
 `WholeMetered.soundOnly` composes the claim with the CASM class for a gas counter. Its strength is
-`SoundOnly`: every accepted run of the machine shows an ending of the list. It holds at every placement, for
+`SoundOnly`, and **it says less than the list above**. `meteredView` reports a panic without its words, because
+the words are not proved for compiled code (24.2). A panic by the user and a run out of gas are then the same
+outcome. For every accepted run of the machine this is left:
+
+| The run | What the claim says |
+| --- | --- |
+| Returns | The source returns the same cells |
+| Panics | The source panics, with words that can differ, **or** it reaches a gas site. Then it may also return a value or run forever |
+
+`panic_allowed` proves the second row, in both directions and for all words. For example `down(2)` returns 7 in the
+source, and the claim allows a program that panics there with any message, such as a wrong `u8_add Overflow`
+(`any_panic`). For a call that reaches no gas site and does not panic it allows no panic (`no_panic`). The
+source-to-Sierra part, `ValidatedMetered`, does tell them apart for runs that record their appends. To have this down to
+CASM, somebody has to prove that compiled code records them.
+
+The claim holds at every placement, for
 calls whose counter has the **headroom** of the class, which is a premise of the statement and is printed for each
 entry. The theorem also gives a call with that headroom, so the premise can be met.
 
@@ -206,10 +238,11 @@ strength and with premises, and ranks what blocks the others. The report is info
 | Refused by this check | 3 | 3 |
 
 Both backends give the same row for each front end. The rows are different claims, so they have no total. The 5
-sound-only programs are not proved in the sense of the first two rows: the claim allows a program that always
-runs out of gas at a gas site of the source. Of the 20 programs without gas, 15 have a source without loops and
+sound-only programs are not proved in the sense of the first two rows: where the source reaches a gas site, the claim
+allows a program that always panics, with any words. They also reach CASM only through closed lists (24.7), so
+the 5 say little about loops and recursion in general. Of the 20 programs without gas, 15 have a source without loops and
 recursion, and for these every Sierra run stops. The other claims are recorded as `only runs that end`. The slowest check from source to Sierra took
-4.9 s on a shared machine (Apple silicon, 2 jobs, 23 December 2026).
+5.2 s on a shared machine (Apple silicon, 2 jobs, 23 December 2026).
 
 | Programs | Source to CASM |
 | --- | --- |
@@ -247,9 +280,9 @@ semantics with the same VM.
 **A program that never returns** is refused for a source without a loop, on both front ends, and accepted with
 `only runs that end` for a source with one.
 
-**Wrong programs.** Thirty-one pairs of texts differ in one place. The Sierra of each text must be accepted
+**Wrong programs.** Thirty-two pairs of texts differ in one place. The Sierra of each text must be accepted
 for its own text and refused for the other one. They cover operands, constants, panic words, operations,
-dropped checks, match arms, payload and struct fields, option arms, negation, signed division, products,
+dropped checks, a division of constants, match arms, payload and struct fields, option arms, negation, signed division, products,
 conversions, and for loops and recursion the start value, step, bound, `break`, `continue`, early `return`, loops of
 type never, exchanged `ref`s, nesting, the base case and the recursive argument. The pairs with loops and
 recursion are tested with gas too. Three changes to the Sierra itself must be refused, and two changes of a
@@ -290,10 +323,12 @@ claim is false for a wrong program, not only that the checker refuses it.
 | Runs that do not end | Excluded if the source has no loop and no recursion (`Stops`). Otherwise outside every source-to-Sierra claim, with and without gas. The check then accepts a program that never returns |
 | A bound for all runs | A Sierra program with a cycle is refused for a source without loops and recursion, also if the cycle is a correct loop of a library helper |
 | Gas | The claim is `SoundOnly` with headroom, and does not say when a run is out of gas (24.5) |
+| The class with a gas counter | Chapter 21 accepts a panic result type only from a closed list of hashes: for a single loop `felt252`, `u16` and `u256`, with the exact panic words of the corpus programs (`ChargedLayout.shapeAt`), and for a call graph `u32`, `u64`, `bool`, `felt252` and four tuples (`ChargedNetworkLayout.known`). Measured on small programs with the Rust backend: `loop_sum` still passes with `u32`, another operation, an assertion or an argument. It is refused with `felt252`, or if the loop only counts in `u64`. Five other loops, with `u8`, `felt252` or `bool` results, are refused too. The source-to-Sierra part accepts five of these seven |
 | Array arguments | Refused |
 | Bitwise operations | Refused. The accepted Sierra meaning has no arithmetic for the builtin |
 | Enum arguments | Accepted: `Option`, and an enum with three variants that hold an unsigned word up to 128 bits, a pair of that word, and nothing, under any name. Its form is read from the declaration (`variantAt`), and it is the form of the enum in `match_enum`. Every other enum is refused as an argument, for example one without payloads, and `Result<u8, u8>`. So `match_enum` says little about enums in general |
 | Values and `ref` parameters together | Refused, because the reader does not keep their order |
+| Division | The quotient must be one that Sierra computed on the path, up to signs, or a quotient of two constants |
 | Panic results | Read only for the result types of the typing gate. `Result<u8, u8>` and other enums with payloads are not among them, and the reason of the refusal says so. A function that can panic and takes arguments must take a range check first |
 | The source fragment | Most corpus programs are refused by the reader. The reason is recorded for each |
 

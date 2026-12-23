@@ -27,9 +27,11 @@ STRENGTHS = {
               f"compiled without gas; {PLATFORM}"),
     "panic-results": ("Whole.upToPanicData", "the same, but the words of a panic are not compared",
                       f"compiled without gas; {PLATFORM}"),
-    "sound-only": ("WholeMetered.soundOnly", "every accepted run ends as the source does, or out of gas at a "
-                   "gas site of the source. It does not say that a run exists, or that the gas was too low",
-                   f"compiled with gas; the counter at the entry has the printed headroom; {PLATFORM}"),
+    "sound-only": ("WholeMetered.soundOnly", "every accepted run returns what the source returns, or it panics. A "
+                   "panic with **any words** is allowed if the source panics or reaches a gas site, also where the "
+                   "source returns a value. It does not say that a run exists, or that the gas was too low",
+                   f"compiled with gas; the counter at the entry has the printed headroom; {PLATFORM}. "
+                   "The CASM class has closed lists of panic result types, and for a single loop of panic words"),
 }
 ROUTES = [(front, back) for front in ("upstream", "native") for back in ("rust", "haskell")]
 # Source features outside the reader, found by a search in the text without comments.
@@ -116,8 +118,10 @@ def markdown(report):
             "| --- |" + " --- |" * len(ROUTES)]
     out += [f"| {s} | " + " | ".join(str(c[s]) for c in counts) + " |" for s in STRENGTHS]
     out += ["", "The rows are different claims and have no total. Only the first compares every outcome. The second hides the "
-            "words of a panic. The third is about soundness only: it allows a program that always runs out of gas at "
-            "a gas site of the source, and it does not say that a run exists.", "",
+            "words of a panic. The third hides them too, so it cannot tell a user panic from a run out of gas: for "
+            "a source that always reaches a gas site it allows a program that always panics, with any message. It is "
+            "about soundness only and does not say that a run exists. Its programs pass a CASM class with closed "
+            "lists, and many ordinary loops do not (chapter 24, 24.7).", "",
             "## Source to Sierra only, on some route", "", "| Program | Routes and cause |", "| --- | --- |"]
     out += [f"| `{n}` | " + "; ".join(f"{r}: {why}" for r, why in row.items()) + " |"
             for n, row in report["not_on_every_route"].items()]

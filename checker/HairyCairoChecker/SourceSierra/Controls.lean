@@ -1,4 +1,4 @@
-import HairyCairoChecker.SourceSierra.Check
+import HairyCairoChecker.SourceSierra.WholeMetered
 import HairyCairoSpec.Cairo.SourceExamples
 
 /-!
@@ -17,6 +17,8 @@ import HairyCairoSpec.Cairo.SourceExamples
   no recursion. `forever_validated` is the limit: for a source with recursion the claim allows it.
 * `metered_ends`: which endings the claim with a gas counter allows. `less` has no gas site, so a
   program that always runs out of gas is wrong for it. A failure after the last site is no failure.
+* `any_panic` is the limit of the composed claim with a gas counter: for a call that reaches a gas site
+  it allows a panic with any words. `no_panic`: for a call that reaches none it allows none.
 * `exits_ordered`: exchanged exits of a withdrawal, and a program that always runs out of gas, put a
   failure of Sierra next to a value of the source.
 * `stop_runs`: a run of a panicking program that records its appends, so a claim with
@@ -216,6 +218,36 @@ theorem metered_ends :
   · rcases h with ⟨h, _⟩ | ⟨_, k, h⟩
     · cases h.unique (less .free rfl)
     · cases h.unique (less (stopAt k) rfl)
+
+private theorem reads {text : String} {P : Cairo.Program} (r : Cairo.read (bytes text) = .ok P) :
+    P = program text := by
+  simp only [program, r, Except.toOption, Option.getD_some]
+
+/-- **The limit of the composed claim.** `down(2)` returns 7, and the source side of
+`WholeMetered.soundOnly` allows a panic with any words for it, because it reaches a gas site. -/
+theorem any_panic {j : MeteredCall (bytes downText)} (two : j.1.1 = ⟨0, [.felt 2], [], 0⟩)
+    (words : List Felt) : ((sourceMetered (bytes downText)).map Target.blur).possible (bytes downText) j
+      (Target.blur ⟨.panicked words, 0⟩) := by
+  obtain ⟨P, r, _⟩ := j.1.2
+  refine (panic_allowed r words 0).mpr (.inr ?_)
+  rw [two, reads r]
+  exact ⟨2, .done 60 _ rfl (by decide +kernel)⟩
+
+/-- `less(0, 1)` reaches no gas site and does not panic, so every panic is wrong for it. -/
+theorem no_panic {j : MeteredCall (bytes lessText)}
+    (one : j.1.1 = ⟨0, [.felt 0, .felt 1], [], 0⟩) (words : List Felt) :
+    ¬ ((sourceMetered (bytes lessText)).map Target.blur).possible (bytes lessText) j
+      (Target.blur ⟨.panicked words, 0⟩) := by
+  obtain ⟨P, r, _⟩ := j.1.2
+  intro h
+  have ends : ∀ τ : Cairo.Tariff, τ.refuses ⟨0, [.felt 0, .felt 1], [], 0⟩ = false →
+      Cairo.Behaves (program lessText) τ ⟨0, [.felt 0, .felt 1], [], 0⟩
+        (some (.returned (.felt (0 - 1)) [])) := fun τ no => .done 20 _ no rfl
+  have h := (panic_allowed r words 0).mp h
+  rw [one, reads r] at h
+  rcases h with ⟨_, h⟩ | ⟨k, h⟩
+  · cases h.unique (ends .free rfl)
+  · cases h.unique (ends (stopAt k) rfl)
 
 /-- `down(0)` with a withdrawal, without its panic types: the paid path gives 7 and the other one 8.
 `exits` are the targets of the two exits. -/

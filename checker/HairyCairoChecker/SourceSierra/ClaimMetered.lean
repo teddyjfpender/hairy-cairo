@@ -13,7 +13,8 @@ source has a gas site (`EndsMetered`). Five limits of this claim:
 * The counter of a call is the one at the entry of the function, not the budget of a transaction. A
   refusal before the entry is outside.
 * The counter that comes back is shown and not compared.
-* A panic of the user with the words "Out of gas" looks the same in the cells of a run.
+* A panic of the user with the words "Out of gas" looks the same in the cells of a run. Through
+  `meteredView`, which the claim about CASM uses, **every** panic looks the same (`panic_allowed`).
 * It speaks about runs that finish. Only for a source without loops and recursion it also says that
   every run stops (`Stops`).
 
@@ -92,7 +93,8 @@ structure ValidatedMetered (p : Sierra) (md : Meta) (src : ByteArray) (table : L
 
 /-! ## Reading the cells of a CASM run -/
 
-/-- The outcome in the returned cells. A panic is reported without its data. -/
+/-- The outcome in the returned cells. A panic is reported without its data, so a user panic and a run
+out of gas are one outcome here. -/
 def meteredView (p : Sierra) : View (Input p) Blurred := fun i c =>
   match c with
   | none => .exactly ⟨.malformed, 0⟩
