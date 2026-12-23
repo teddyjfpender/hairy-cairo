@@ -30,8 +30,9 @@ for the return. A join of paths with different counters costs one store on each 
 A helper gets the counter only if another rewrite saved enough on its dearest path, so the pass
 does little alone. The new program is longer.
 
-After the search the pass removes sites with an estimated saving below 1,000 gas for each new
-statement, unless the checker refuses the program without them. The estimate gives a branch that ends
-in a panic 2% of the runs. Dropping all refunds of such branches would save more code, but a failed
+After the search the pass removes sites with an estimated saving below 100 gas for each new statement
+(`--refund-yield`), or below fifty times that if they only help calls that panic. It keeps those that
+the checker needs to accept the program. The estimate gives a branch that ends in a panic 2% of the
+runs. Dropping all refunds of such branches would save more code, but a failed
 call also pays for gas, and it must not pay for the new stores. The search is limited to 32 candidates, so it can miss
 sites. Classes with such functions need `hc-oracle class-repack --pass-gas`, which is off by default.

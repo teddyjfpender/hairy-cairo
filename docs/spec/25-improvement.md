@@ -136,8 +136,8 @@ accepted only if that path became cheaper elsewhere. The estimates that rank the
 of the claim. The search tries at most 32 sets of sites, first those that seem to pay for themselves.
 
 Most branches that end in a panic save too little to pay for longer code. After the search, a site
-whose estimated saving is below 1,000 gas for each new statement goes again, unless the checker
-refuses the program without it: the comparison also covers failed calls, and there such a refund can
+whose estimated saving is below 100 gas for each new statement (`--refund-yield`), or 5,000 if it only
+helps failing calls, goes again, unless the checker refuses the program without it: the comparison also covers failed calls, and there such a refund can
 pay for the store of the counter.
 
 This pass has no structural certificate. It is available only with `--never-dearer`, where the

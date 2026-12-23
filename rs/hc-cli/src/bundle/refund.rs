@@ -40,6 +40,8 @@ const GROUP: usize = 4;
 const PANIC: f64 = 0.02;
 /// Ages above this are all alike.
 const OLD: u8 = 9;
+/// A site that only helps failing calls has to save this many times as much for its code.
+const FAILING: f64 = 50.0;
 /// The age of a value without cells, which is always in place.
 const EMPTY: u8 = u8::MAX;
 
@@ -620,11 +622,13 @@ impl<'a> Program<'a> {
     }
 }
 
-/// Whether a site saves less than `least` gas for each new row, by the estimate. It is only worth
-/// its code if others need it.
-fn spare(site: &Site, least: u32) -> bool {
+/// Whether a site saves less than `least` gas for each new row, by the estimate, or `FAILING` times
+/// that if it only helps calls that panic. It is only worth its code if others need it.
+fn spare(x: &Program<'_>, site: &Site, least: u32) -> bool {
+    let fails = site.plan.refunds.iter().all(|&row| x.panics[row]);
+    let least = f64::from(least) * if fails { FAILING } else { 1.0 };
     let growth = f64::from(u32::try_from(site.growth.max(1)).unwrap_or(u32::MAX));
-    site.worth < f64::from(least) * growth
+    site.worth < least * growth
 }
 
 fn id(n: u64) -> Value {
@@ -784,7 +788,7 @@ pub(super) fn propose(input: &Value, entries: &Costs, least: u32) -> Result<Sear
         return Ok(Search::new(Vec::new(), 0));
     };
     let sites = x.candidates(entries);
-    let extra = sites.iter().filter(|s| spare(s, least)).map(|s| s.row).collect();
+    let extra = sites.iter().filter(|s| spare(&x, s, least)).map(|s| s.row).collect();
     let (free, rest): (Vec<_>, Vec<_>) = sites.into_iter().partition(|s| s.pays);
     let rows = |sites: &[Site]| sites.iter().map(|s| s.row).collect();
     let groups = std::iter::once(rows(&free)).chain(rest.chunks(GROUP).map(rows)).collect();

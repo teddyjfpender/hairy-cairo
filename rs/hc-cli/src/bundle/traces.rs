@@ -62,8 +62,8 @@ pub(crate) struct Options {
     #[arg(long, requires = "never_dearer")]
     refund_branches: bool,
     /// Leave out a refund site that saves less gas than this for each new statement, by an estimate,
-    /// unless the others need it.
-    #[arg(long, default_value_t = 1000, requires = "refund_branches")]
+    /// unless the others need it. If it only helps calls that panic, it has to save fifty times that.
+    #[arg(long, default_value_t = 100, requires = "refund_branches")]
     refund_yield: u32,
     /// Compute wide products in the field where range facts allow it. Has no structural
     /// certificate, so it needs the improvement checker.
