@@ -1,8 +1,10 @@
 # 24 From Cairo source to Sierra
 
-One checker takes the bytes of a Cairo file and a Sierra program. If it accepts, every run of that
-Sierra shows what the source text means. It works on the output of any front end, knows no program by
-name, and needs no certificate from the compiler. The claim is `Validated` in
+One checker takes the bytes of a Cairo file and a Sierra program. If it accepts, every **finished** run of
+that Sierra shows what the source text means. If the source has no loop and no recursion, every run also
+stops. The checker works on the output of any front end and needs no certificate from the compiler. It knows
+no program and no user type by name. It does have a closed list of the *forms* of types that an entry can
+take and return (24.7). The claim is `Validated` in
 [Claim.lean](../../checker/HairyCairoChecker/SourceSierra/Claim.lean), and `check_sound` proves it from
 an accepted check.
 
@@ -18,7 +20,10 @@ every accepted run of the machine. Read the following with it.
 - Panic words are exact at the Sierra level only. The composed statement hides them.
 - A program with a gas counter gets a weaker claim (24.5). It is about soundness only: it does not say
   that a run exists, or that a run out of gas had too little of it.
-- A claim about a loop speaks about the runs that end.
+- **Without a gas counter, a claim about a source with a loop or recursion speaks only about the runs that
+  end.** A Sierra program that never returns satisfies it (`forever_validated`). The report says so for each
+  program: `every run stops` or `only runs that end`. The claims down to CASM do not have this gap, because
+  they bound the steps.
 - No receipt uses this chapter and no release count changes.
 
 ## 24.1 Modules
@@ -26,6 +31,7 @@ every accepted run of the machine. Read the following with it.
 | Module | Contents |
 | --- | --- |
 | [`SourceSierra/CutPoint`](../../spec/HairyCairoSpec/SourceSierra/CutPoint.lean) | Induction on the length of finished Sierra runs, for a table of claims |
+| [`Length`](../../spec/HairyCairoSpec/SourceSierra/Length.lean), [`Stops`](../../checker/HairyCairoChecker/SourceSierra/Stops.lean) | The beginning of any run, also one that never returns, and a checked bound on its length |
 | [`Term`](../../spec/HairyCairoSpec/SourceSierra/Term.lean), [`Search`](../../spec/HairyCairoSpec/SourceSierra/Search.lean), [`Operation`](../../spec/HairyCairoSpec/SourceSierra/Operation.lean) | Integer terms, facts about them, and the proved arithmetic check. The search for a proof is untrusted |
 | [`Machine`](../../spec/HairyCairoSpec/SourceSierra/Machine.lean) | The source evaluator as a machine with small steps |
 | [`Symbolic`](../../spec/HairyCairoSpec/SourceSierra/Symbolic.lean), [`Execute`](../../spec/HairyCairoSpec/SourceSierra/Execute.lean), [`Shape`](../../spec/HairyCairoSpec/SourceSierra/Shape.lean) | Source values with unknown numbers, the source steps on them, and all shapes of the arguments |
@@ -41,10 +47,12 @@ every accepted run of the machine. Read the following with it.
 
 ## 24.2 The claim
 
-`Validated p md mode src table` has two parts.
+`Validated p md mode src table` has three parts.
 
 - `inhabited`: the file has an entry that can be called.
 - `follows`: there is a `Link`, and `Follows` holds for it.
+- Also in `follows`: if the source has no loop and no recursion (`Straight`), every Sierra run of every call
+  stops (`Stops`).
 
 `Link` gives the Sierra call of each source call. `table` lists positions of functions in both files,
 and the arguments must be exactly the cells of the source arguments. `Link.only` proves that the table
@@ -60,8 +68,30 @@ sizes, and the source has an outcome that they show (`Reads`).
 | Selector 1 | A panic with the words that the result points at |
 
 The meaning of the source is the one of [chapter 20](20-cairo-source-semantics.md): it reads the bytes.
-Its evaluation order is part of the claim. `(x, {x = 7; x})` gives the old value first, as in the
-reference compiler.
+Its evaluation order is part of the claim, and it is not always from left to right (20.3). A tuple reads a
+variable only after all its members have run. An operator reads its left operand at once. The Sierra of the
+pinned compiler is accepted for these four functions, and `main` gives the same values. The native front end
+compiles three of them to other values. **That is an open bug of the native front end**, and the check refuses
+its Sierra. `g(ref y)` adds 1 to `y`, returns it and is inlined.
+
+| With `x = 1` | Source semantics and pinned compiler | Native front end |
+| --- | --- | --- |
+| `(x, { x = 7; x })` | `(7, 7)` | `(1, 7)`, refused |
+| `x - { x = 7; x }` | `-6` | `-6`, accepted |
+| `(x, (x, { x = 3; x }))` | `(3, (3, 3))` | `(1, (1, 3))`, refused |
+| `(g(ref x), x, g(ref x))` | `(2, 3, 3)` | `(2, 2, 3)`, refused |
+
+**Runs that never return.** `Follows` speaks about finished runs, so alone it holds for a program that never
+returns. `Stops` closes this gap for a `Straight` source. It bounds the number of statements in the beginning of
+any run (`Runs`), in every context. The check finds a number for each statement that falls along every branch
+and pays for each call (`stops_sound`). It refuses a Sierra program with a reachable cycle. `forever_wrong`
+proves that the claim is false for `x - y` and a function that only calls itself. Two limits stay.
+
+- For a source with a loop or recursion the check has no such bound, and the claim allows a program that never
+  returns, even if the source always ends.
+- A run can also stop at a statement whose relation permits no result. The claim does not say that a run
+  returns. `main` of each accepted program was run once (24.6). [Chapter 21](21-target-progress.md) proves
+  progress for the composed claims, except `SoundOnly`.
 
 An entry with both values and `ref` parameters is refused. The reader keeps the two lists apart and not
 their order in the file, so a claim about such an entry could exchange two arguments.
@@ -161,24 +191,25 @@ entry. The theorem also gives a call with that headroom, so the premise can be m
 `make test-source-sierra` compiles the 100 corpus programs with both front ends and both backends, without
 gas and, if the program then has a gas counter, also with gas. It compares the result with
 [source_sierra.json](../../tools/source_sierra.json). That file has for every program and route the strength or
-the first refusal with its place. `make source-report` prints the programs that are proved down to CASM with
-strength and premises, and ranks what blocks the others. The report is informational and no gate reads it.
+the first refusal with its place. `make source-report` prints the programs with a claim down to CASM, by
+strength and with premises, and ranks what blocks the others. The report is informational and no gate reads it.
 
 | Of 100 programs | Upstream front end | Native front end |
 | --- | --- | --- |
-| **From source to CASM, any strength** | **16** | **14** |
-| `exact` | 2 | 2 |
-| Up to panic data | 9 | 7 |
-| Sound only, with gas and headroom | 5 | 5 |
+| Source to CASM, `exact` | 2 | 2 |
+| Source to CASM, up to panic data | 9 | 7 |
+| Source to CASM, sound only, with gas and headroom | 5 | 5 |
 | From source to Sierra, without gas | 20 | 20 |
 | From source to Sierra, with gas | 5 of 55 with a counter | 5 of 55 |
 | Refused by the source reader | 76 | 76 |
 | Refused by the compiler without gas, and by the reader with gas | 1 | 1 |
 | Refused by this check | 3 | 3 |
 
-Both backends give the same row for each front end. The columns are different claims, and the 5 sound-only
-programs are not proved in the sense of the first two rows. The slowest check from source to Sierra took
-4.3 s on a shared machine (Apple silicon, 2 jobs, 23 December 2026).
+Both backends give the same row for each front end. The rows are different claims, so they have no total. The 5
+sound-only programs are not proved in the sense of the first two rows: the claim allows a program that always
+runs out of gas at a gas site of the source. Of the 20 programs without gas, 15 have a source without loops and
+recursion, and for these every Sierra run stops. The other claims are recorded as `only runs that end`. The slowest check from source to Sierra took
+4.9 s on a shared machine (Apple silicon, 2 jobs, 23 December 2026).
 
 | Programs | Source to CASM |
 | --- | --- |
@@ -213,6 +244,9 @@ program. The theorems are `check_sound`, `Whole.exact`, `Whole.upToPanicData` an
 accepted claim is about a program without runs. `tools/check_cairo_semantics.py` compares the source
 semantics with the same VM.
 
+**A program that never returns** is refused for a source without a loop, on both front ends, and accepted with
+`only runs that end` for a source with one.
+
 **Wrong programs.** Thirty-one pairs of texts differ in one place. The Sierra of each text must be accepted
 for its own text and refused for the other one. They cover operands, constants, panic words, operations,
 dropped checks, match arms, payload and struct fields, option arms, negation, signed division, products,
@@ -224,8 +258,9 @@ gas withdrawal: both exits at the failure, and exchanged exits. The gas equation
 
 The tool also changes one place in the Sierra or in the text of each accepted program: operands, results,
 branch targets, the library function, a constant, an operator or a literal. The default run
-takes at most eight mutants of each sort per program, front end and gas mode: 559 of 696 are refused. A run with
-`--mutants 0` takes all of them. On twelve programs without loops it refused 991 of 1440 on 22 December 2026. It was
+takes at most eight mutants of each sort per program, front end and gas mode: 562 of 696 are refused. A run with
+`--mutants 0` takes all of them. On twelve programs without loops it refused 991 of 1440 on 22 December 2026, before cycles in the
+Sierra program were refused. It was
 reviewed once: of the 449 accepted ones, 74 exchange the operands of a symmetric operation, and 213 change
 a statement that the check never reaches with the constants of `main` or the ranges of the path.
 
@@ -252,13 +287,14 @@ claim is false for a wrong program, not only that the checker refuses it.
 | Limit | Effect |
 | --- | --- |
 | Loops and recursion | The search for an invariant can fail, and then the program is refused. It keeps only equal terms, constant differences and facts that every instance shows |
-| Runs that do not end | Outside every claim of this chapter without gas. With gas, the claim allows them only to run out of it |
+| Runs that do not end | Excluded if the source has no loop and no recursion (`Stops`). Otherwise outside every source-to-Sierra claim, with and without gas. The check then accepts a program that never returns |
+| A bound for all runs | A Sierra program with a cycle is refused for a source without loops and recursion, also if the cycle is a correct loop of a library helper |
 | Gas | The claim is `SoundOnly` with headroom, and does not say when a run is out of gas (24.5) |
 | Array arguments | Refused |
 | Bitwise operations | Refused. The accepted Sierra meaning has no arithmetic for the builtin |
-| Enum arguments with payloads | The typing gate names one type, the `Shape` of the corpus. `Option` arguments are accepted |
+| Enum arguments | Accepted: `Option`, and an enum with three variants that hold an unsigned word up to 128 bits, a pair of that word, and nothing, under any name. Its form is read from the declaration (`variantAt`), and it is the form of the enum in `match_enum`. Every other enum is refused as an argument, for example one without payloads, and `Result<u8, u8>`. So `match_enum` says little about enums in general |
 | Values and `ref` parameters together | Refused, because the reader does not keep their order |
-| Panic results | Read only for the result types of the typing gate. A function that can panic and takes arguments must take a range check first |
+| Panic results | Read only for the result types of the typing gate. `Result<u8, u8>` and other enums with payloads are not among them, and the reason of the refusal says so. A function that can panic and takes arguments must take a range check first |
 | The source fragment | Most corpus programs are refused by the reader. The reason is recorded for each |
 
 The kernel cannot run the check for panic results: the type is found by a Keccak hash whose loops do not

@@ -296,7 +296,7 @@ names, on types and on unrelated code. Both routes gave the same result.
 
 | Variant | In a class, of 33 | `planned`, of 20 |
 | --- | --- | --- |
-| Another crate name | 32 | 19 |
+| Another crate name | 33 | 20 |
 | One more function that nobody calls, `fn added(x: u64, y: u64) -> bool` | 25 | 20 |
 | One more function that nobody calls, `fn added(x: felt252) -> felt252` | 11 | 9 |
 
@@ -318,10 +318,10 @@ same operations on each of the 11 integer types, and one possible panic in front
 
 These are the limits that the measurements show.
 
-- **One user type has a literal identifier.** `AutomaticRegistry.shapeTag` is the type id of `Shape` in
-  `match_enum`, and an id is a hash of the full name. This closed kind is older than this chapter. User enums in
-  general are not typed. **Counted without `match_enum`, `planned` holds for 19 programs and 32 are in a
-  class.** Other literal ids are those of core types: tuples, `bool`, `u256` and similar.
+- **Only one form of user enum is typed**: three variants that hold an unsigned word, a pair of that word, and
+  nothing. `AutomaticRegistry.variantAt` reads it from the declaration, for all five widths and under any name.
+  A second declaration of the enum is refused. The literal ids that are left in the typing gate are those of
+  core types: tuples, `bool`, `u256` and similar.
 - **Every function must have a supported signature.** In a program that can panic, a function without a panic
   result must take and return a range-check pointer. `felt252 -> felt252` does not, so adding it removes all
   14 `family` programs and all 8 metered ones. The programs that stay are the 11 with unique results.

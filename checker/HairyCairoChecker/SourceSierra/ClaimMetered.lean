@@ -14,7 +14,8 @@ source has a gas site (`EndsMetered`). Five limits of this claim:
   refusal before the entry is outside.
 * The counter that comes back is shown and not compared.
 * A panic of the user with the words "Out of gas" looks the same in the cells of a run.
-* It speaks about runs that finish.
+* It speaks about runs that finish. Only for a source without loops and recursion it also says that
+  every run stops (`Stops`).
 
 These definitions are trusted. They are the same for every program.
 See docs/spec/24-source-to-sierra.md.
@@ -84,8 +85,10 @@ structure ValidatedMetered (p : Sierra) (md : Meta) (src : ByteArray) (table : L
     Prop where
   /-- The source has an entry that can be called with an empty counter. -/
   inhabited : ∃ j : MeteredCall src, j.1.1.gas = 0
-  /-- Every source call has its Sierra call, and every Sierra run of it shows the source. -/
-  follows : ∃ L : MeteredLink p src table, ∀ full, FollowsMetered full p md src L
+  /-- Every source call has its Sierra call, and every Sierra run of it shows the source. Every run
+  stops if the source has no loop and no recursion. -/
+  follows : ∃ L : MeteredLink p src table, (∀ full, FollowsMetered full p md src L) ∧
+    (Straight src → ∀ j, Stops p md (L.place j))
 
 /-! ## Reading the cells of a CASM run -/
 

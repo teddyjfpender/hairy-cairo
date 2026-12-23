@@ -5,7 +5,8 @@ For each corpus program this compiles the Cairo file without gas with both front
 accepts, both backends (`hc` and `hc-hs`) compile the Sierra to CASM, `hc-check source-casm` decides the
 claim from the source bytes to each CASM, and `main` runs once, so that the claim speaks about a run.
 That makes four routes. A result is `exact` (equal outcomes), `panic-results` (equal outcomes up to the
-words of a panic) or a refusal with its reason.
+words of a panic) or a refusal with its reason. If the source has a loop or recursion, the claim about
+Sierra speaks only about runs that end, and the result says so (`ENDING`).
 
 If the default compilation, with gas, gives a program with a gas counter, the same runs again on that
 program. Its only result is `sound-only`: every finished run ends as the source does without a gas
@@ -18,6 +19,11 @@ Wrong programs must be refused:
 * `starved` changes the withdrawals of a program with a gas counter, so that it always runs out of gas, or
   goes on without gas. One of the pairs always ends with the words of a run out of gas. The pairs for loops and recursion are also compiled with gas.
 * `REFUSED` are texts whose own Sierra must be refused, because a rule of the check excludes them.
+* `endless` is a Sierra program that never returns. It must be refused for a source without loops and
+  recursion. For a source with a loop it is accepted, and the result must say what the claim covers.
+* `ORDERS` are texts whose result depends on the order of evaluation. The Sierra of the pinned compiler must be
+  accepted, and `main` must give the recorded values. The native front end compiles three of them to other
+  values, and the check must refuse those.
 * `sierra_mutants` and `source_mutants` change one place in an accepted corpus program or its text. An
   accepted mutant must be in `survivors` of tools/source_sierra.json, which lists them for review.
 
@@ -49,10 +55,11 @@ CALLS = ("fn a(x: felt252) -> felt252 {\n    x + 1\n}\nfn b(x: felt252) -> felt2
          "fn f(x: felt252) -> felt252 {\n    a(x) * 3 + b(x)\n}\n")
 CHECKED = "use core::num::traits::WrappingAdd;\nfn f(x: u32, y: u32) -> u32 {\n    x + y\n}\n"
 SIGNED = "fn f(x: i64, y: i64) -> i64 {\n    x - y\n}\n"
-# The typing gate has one enum with payloads as an argument type, the `Shape` of the corpus.
-MATCH = ("#[derive(Drop, Copy)]\nenum Shape {\n    Square: u32,\n    Rect: (u32, u32),\n    Empty,\n}\n"
-         "fn f(s: Shape) -> u32 {\n    match s {\n        Shape::Square(x) => x,\n"
-         "        Shape::Rect((x, y)) => x / 2 + y / 4,\n        Shape::Empty => 7,\n    }\n}\n")
+# The typing gate reads one form of enum with three variants as an argument: a word, a pair of it, and unit.
+# The name and the width differ from the corpus program.
+MATCH = ("#[derive(Drop, Copy)]\nenum Form {\n    Square: u16,\n    Rect: (u16, u16),\n    Empty,\n}\n"
+         "fn f(s: Form) -> u16 {\n    match s {\n        Form::Square(x) => x,\n"
+         "        Form::Rect((x, y)) => x / 2 + y / 4,\n        Form::Empty => 7,\n    }\n}\n")
 FIELDS = ("#[derive(Copy, Drop)]\nstruct S {\n    a: felt252,\n    b: felt252,\n}\n"
           "fn f(s: S) -> S {\n    S { a: s.b, b: s.a + 1 }\n}\n")
 CHOICE = "fn f(x: Option<u8>, y: u8) -> u8 {\n    match x {\n        Some(v) => v - y,\n        None => y,\n    }\n}\n"
@@ -121,6 +128,35 @@ NO_PRICE = "a call cycle without gas has no price for the CASM pass"
 REFUSED = {
     "value and `ref` parameters": ("fn f(x: felt252, ref y: felt252) {\n    y = y - x;\n}\n", "written order"),
     "bitwise operation": ("fn f(x: u8, y: u8) -> u8 {\n    x & y\n}\n", "parameters"),
+    "enum argument without payloads": ("#[derive(Drop, Copy)]\nenum C {\n    A,\n    B,\n    D,\n}\nfn f(c: C) -> u8 {\n"
+                                       "    match c {\n        C::A => 1,\n        C::B => 2,\n        C::D => 3,\n    }\n}\n",
+                                       "declared Sierra types"),
+    "`Result` argument": ("fn f(x: Result<u8, u8>) -> u8 {\n    match x {\n        Ok(v) => v,\n        Err(e) => e,\n    }\n}\n",
+                          "declared Sierra types"),
+    "panic result with a `Result`": ("fn f(x: u8, y: u8) -> Result<u8, u8> {\n    Ok(x - y)\n}\n",
+                                     "a panic result with a value of a type"),
+}
+ENDING = ", only runs that end"
+# A program that never returns, a source without a loop, and one with a loop.
+SPIN = "fn spin(x: felt252) -> felt252 {\n    spin(x)\n}\nfn f(x: felt252) -> felt252 {\n    spin(x)\n}\n"
+SAME = "fn f(x: felt252) -> felt252 {\n    x\n}\n"
+COUNT = "fn f(x: felt252) -> felt252 {\n    let mut i = x;\n    while i != 5 {\n        i += 1;\n    }\n    i\n}\n"
+PAIR, TRIPLE = "(felt252, felt252)", "(felt252, felt252, felt252)"
+PRIME = 2**251 + 17 * 2**192 + 1
+
+
+def probe(out, body, before=""):
+    return (f"{before}fn f(a: felt252) -> {out} {{\n    let mut x = a;\n    {body}\n}}\n"
+            f"fn main() -> {out} {{\n    f(1)\n}}\n")
+
+
+# The text, the values of `main`, and the values that the native front end gives if they are wrong.
+ORDERS = {
+    "tuple": (probe(PAIR, "(x, { x = 7; x })"), (7, 7), (1, 7)),
+    "operator": (probe("felt252", "x - { x = 7; x }"), (1 - 7,), None),
+    "nested tuple": (probe(f"(felt252, {PAIR})", "(x, (x, { x = 3; x }))"), (3, 3, 3), (1, 1, 3)),
+    "inlined calls": (probe(TRIPLE, "(g(ref x), x, g(ref x))", "#[inline(always)]\nfn g(ref y: felt252) -> felt252 {\n"
+                            "    y += 1;\n    y\n}\n"), (2, 3, 3), (2, 2, 3)),
 }
 
 
@@ -179,7 +215,9 @@ def against(options, source, program, gas=False, original=None):
 
 def short(answer):
     if answer["result"] == "accepted":
-        return answer["policy"]
+        # Every claim about CASM bounds the steps, so only a claim about Sierra has this key.
+        require(answer.get("runs") in (None, "every run stops", "only runs that end"), f"unclear answer: {answer}")
+        return answer["policy"] + (ENDING if answer.get("runs") == "only runs that end" else "")
     return "refused: " + answer["reason"].split(" (other policy")[0].replace("\n", " ")[:160]
 
 
@@ -478,6 +516,47 @@ def refusal(job):
     return 1
 
 
+def endless(job):
+    """A Sierra program that calls itself without end. Its names make the function on the cycle a helper of the
+    corelib, which the source does not have."""
+    _, route, options = job
+    with tempfile.TemporaryDirectory(dir=options.scratch) as directory:
+        folder = Path(directory)
+        source, program, renamed = (folder / x for x in ("program.cairo", "program.json", "renamed.json"))
+        source.write_text(SPIN)
+        sierra(route, source, program, options)
+        names = re.findall(r'"debug_name": ?"([\w:]+::spin)"', program.read_text())
+        require(names, f"endless {route}: no function `spin`")
+        renamed.write_text(program.read_text().replace(f'"{names[0]}"', '"core::spin"'))
+        source.write_text(SAME)
+        answer = verdict(options, "source-sierra", source, renamed)
+        require(answer["result"] == "refused" and "has a cycle" in answer["reason"], f"endless {route}: {answer}")
+        # The limit of the claim, not a wish: nothing refuses it here, so the result must say so.
+        source.write_text(COUNT)
+        answer = verdict(options, "source-sierra", source, renamed)
+        require(short(answer) == "exact" + ENDING, f"endless {route}: {answer}")
+    return 1
+
+
+def order(job):
+    """One text whose result depends on the order of evaluation."""
+    name, route, options = job
+    text, values, wrong = ORDERS[name]
+    wrong = wrong if route == "native" else None
+    with tempfile.TemporaryDirectory(dir=options.scratch) as directory:
+        source, program = Path(directory) / "program.cairo", Path(directory) / "program.json"
+        source.write_text(text)
+        sierra(route, source, program, options)
+        run_, answer = witness(program, options), verdict(options, "source-sierra", source, program)
+        expected = [str(v % PRIME) for v in wrong or values]
+        require(run_ == {"status": "success", "values": expected}, f"order: {name} {route}: {run_}")
+        if wrong is None:
+            require(short(answer) == "exact", f"order: {name} {route}: {answer}")
+        else:
+            require("an ending of the source differs" in answer.get("reason", ""), f"order: {name} {route}: {answer}")
+    return int(wrong is not None)
+
+
 def cause(text):
     """The part of the check that a reason comes from."""
     if not text.startswith("refused"):
@@ -525,6 +604,8 @@ def main():
         tests += [pool.submit(control, (n, r, options, True)) for n in CONTROLS
                   if n.startswith(("loop", "recursion")) for r in ROUTES]
         tests += [pool.submit(starve, ("starved", r, options)) for r in ROUTES]
+        tests += [pool.submit(endless, ("endless", r, options)) for r in ROUTES]
+        tests += [pool.submit(order, (n, r, options)) for n in ORDERS for r in ROUTES]
         tests += [pool.submit(refusal, (n, r, options)) for n in REFUSED for r in ROUTES]
         for future in rows:
             try:

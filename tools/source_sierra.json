@@ -377,8 +377,7 @@
    "sierra": "exact",
    "survivors": {
     "statement 19 u128_overflowing_add: operands": "same run",
-    "statement 57 function_call<user@core::panic_with_const_felt252::<39878429859757942499084499860145094553463>>: now const_as_immediate<Const<felt252, 39878429859757942499084499860145094553463>>": "invalid Sierra",
-    "statement 75 array_new<felt252>: now function_call<user@core::panic_with_const_felt252::<39878429859757942499084499860145094553463>>": "invalid Sierra"
+    "statement 57 function_call<user@core::panic_with_const_felt252::<39878429859757942499084499860145094553463>>: now const_as_immediate<Const<felt252, 39878429859757942499084499860145094553463>>": "invalid Sierra"
    }
   }
  },
@@ -761,7 +760,7 @@
       "1723"
      ]
     },
-    "sierra": "sound-only",
+    "sierra": "sound-only, only runs that end",
     "survivors": {
      "line 20 column 16: 50 now 51": "same run",
      "statement 290 function_call<user@core::panic_with_const_felt252::<155785504323917466144735657540098748279>>: now function_call<user@core::panic_with_const_felt252::<375233589013918064796019>>": "same run"
@@ -773,7 +772,7 @@
      "1723"
     ]
    },
-   "sierra": "panic-results",
+   "sierra": "panic-results, only runs that end",
    "survivors": {
     "line 20 column 16: 50 now 51": "same run",
     "statement 226 return: operands": "invalid Sierra"
@@ -795,7 +794,7 @@
       "1723"
      ]
     },
-    "sierra": "sound-only",
+    "sierra": "sound-only, only runs that end",
     "survivors": {
      "line 20 column 16: 50 now 51": "same run"
     }
@@ -806,7 +805,7 @@
      "1723"
     ]
    },
-   "sierra": "panic-results",
+   "sierra": "panic-results, only runs that end",
    "survivors": {
     "line 20 column 16: 50 now 51": "same run"
    }
@@ -829,7 +828,7 @@
       "2646700"
      ]
     },
-    "sierra": "sound-only",
+    "sierra": "sound-only, only runs that end",
     "survivors": {}
    },
    "run": {
@@ -838,7 +837,7 @@
      "2646700"
     ]
    },
-   "sierra": "panic-results",
+   "sierra": "panic-results, only runs that end",
    "survivors": {
     "statement 38 function_call<user@core::panic_with_const_felt252::<155801121779312277930962096923588980599>>: now const_as_immediate<Const<BoundedInt<1, 1>, 1>>": "invalid Sierra",
     "statement 54 function_call<user@core::panic_with_const_felt252::<155801121783046687566683549401418067831>>: now const_as_immediate<Const<u64, 0>>": "invalid Sierra"
@@ -860,7 +859,7 @@
       "2646700"
      ]
     },
-    "sierra": "sound-only",
+    "sierra": "sound-only, only runs that end",
     "survivors": {
      "statement 119 u64_overflowing_add: operands": "same run"
     }
@@ -871,7 +870,7 @@
      "2646700"
     ]
    },
-   "sierra": "panic-results",
+   "sierra": "panic-results, only runs that end",
    "survivors": {
     "statement 38 function_call<user@core::panic_with_const_felt252::<155801121779312277930962096923588980599>>: now const_as_immediate<Const<felt252, 155801121779312277930962096923588980599>>": "invalid Sierra",
     "statement 60 const_as_immediate<Const<u64, 0>>: now const_as_immediate<Const<BoundedInt<1, 1>, 1>>": "invalid Sierra"
@@ -964,7 +963,7 @@
       "210"
      ]
     },
-    "sierra": "sound-only",
+    "sierra": "sound-only, only runs that end",
     "survivors": {}
    },
    "run": {
@@ -973,7 +972,7 @@
      "210"
     ]
    },
-   "sierra": "panic-results",
+   "sierra": "panic-results, only runs that end",
    "survivors": {
     "statement 159 return: operands": "invalid Sierra",
     "statement 41 function_call<user@core::panic_with_const_felt252::<155785504329508738615720351733824384887>>: now const_as_immediate<Const<BoundedInt<1, 1>, 1>>": "invalid Sierra"
@@ -995,7 +994,7 @@
       "210"
      ]
     },
-    "sierra": "sound-only",
+    "sierra": "sound-only, only runs that end",
     "survivors": {}
    },
    "run": {
@@ -1004,7 +1003,7 @@
      "210"
     ]
    },
-   "sierra": "panic-results",
+   "sierra": "panic-results, only runs that end",
    "survivors": {
     "statement 109 u32_eq: operands": "invalid Sierra",
     "statement 41 function_call<user@core::panic_with_const_felt252::<155785504329508738615720351733824384887>>: now const_as_immediate<Const<felt252, 155785504329508738615720351733824384887>>": "invalid Sierra",
@@ -1197,7 +1196,7 @@
       "610"
      ]
     },
-    "sierra": "sound-only",
+    "sierra": "sound-only, only runs that end",
     "survivors": {
      "statement 58 felt252_add: operands": "same run"
     }
@@ -1208,7 +1207,7 @@
      "610"
     ]
    },
-   "sierra": "exact",
+   "sierra": "exact, only runs that end",
    "survivors": {
     "statement 0 alloc_local<felt252>: now const_as_immediate<Const<felt252, 0>>": "invalid Sierra",
     "statement 41 alloc_local<felt252>: now const_as_immediate<Const<felt252, 0>>": "invalid Sierra",
@@ -1231,7 +1230,7 @@
       "610"
      ]
     },
-    "sierra": "sound-only",
+    "sierra": "sound-only, only runs that end",
     "survivors": {}
    },
    "run": {
@@ -1240,7 +1239,7 @@
      "610"
     ]
    },
-   "sierra": "exact",
+   "sierra": "exact, only runs that end",
    "survivors": {
     "statement 0 alloc_local<felt252>: now const_as_immediate<Const<felt252, 0>>": "invalid Sierra"
    }
@@ -1673,8 +1672,7 @@
    "sierra": "panic-results",
    "survivors": {
     "statement 1 u128_overflowing_add: operands": "same run",
-    "statement 17 u128_overflowing_add: operands": "same run",
-    "statement 91 array_new<felt252>: now function_call<user@core::panic_with_const_felt252::<39878429859757942499084499860145094553463>>": "invalid Sierra"
+    "statement 17 u128_overflowing_add: operands": "same run"
    }
   }
  },
@@ -1695,7 +1693,7 @@
       "111"
      ]
     },
-    "sierra": "sound-only",
+    "sierra": "sound-only, only runs that end",
     "survivors": {}
    },
    "run": {
@@ -1704,7 +1702,7 @@
      "111"
     ]
    },
-   "sierra": "panic-results",
+   "sierra": "panic-results, only runs that end",
    "survivors": {}
   },
   "upstream": {
@@ -1723,7 +1721,7 @@
       "111"
      ]
     },
-    "sierra": "sound-only",
+    "sierra": "sound-only, only runs that end",
     "survivors": {}
    },
    "run": {
@@ -1732,7 +1730,7 @@
      "111"
     ]
    },
-   "sierra": "panic-results",
+   "sierra": "panic-results, only runs that end",
    "survivors": {}
   }
  },
@@ -1823,7 +1821,6 @@
     "statement 16 u32_overflowing_add: operands": "same run",
     "statement 29 return: operands": "invalid Sierra",
     "statement 53 function_call<user@core::panic_with_felt252>: now enum_init<core::panics::PanicResult::<(core::integer::u32,)>, 0>": "invalid Sierra",
-    "statement 63 array_new<felt252>: now function_call<user@core::panic_with_const_felt252::<155785504329508738615720351733824384887>>": "invalid Sierra",
     "type Const<felt252, 155785504327651875780457110017927835511>: value": "same run"
    }
   }

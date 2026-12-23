@@ -65,6 +65,12 @@ structure Accepted (src : ByteArray) where
   /-- The claim. -/
   valid : Validated p md mode src table
 
+/-- Which runs the claim covers. Without loops and recursion in the source it says that every Sierra
+run stops (`Stops`). Otherwise it speaks only about those that end. -/
+def coverage (src : ByteArray) : Json :=
+  .str (if (Cairo.read src).toOption.any (·.halts .unmetered) then "every run stops"
+    else "only runs that end")
+
 /-- The table and the roles that the names suggest. -/
 def suggested (src : ByteArray) (sierra : Json) :
     Except String (List (Nat × Nat) × List (Nat × Role)) := do
@@ -87,6 +93,7 @@ def accept (src : ByteArray) (sierra : Json) : Except String (Accepted src) := d
   | .error exact => match run .family with
     | .ok a => .ok a
     | .error e =>
+      -- The exact policy has no panics, so its own reason would mislead for an unknown panic result.
       let unread := (e.splitOn unreadable).length > 1
       .error (if unread then s!"{exact} (other policy: {e})" else s!"{e} (other policy: {exact})")
 
@@ -101,7 +108,7 @@ def acceptMetered (src : ByteArray) (sierra : Json) (costs : Gas.Costs) (digest 
   let ⟨_⟩ ← checkMetered p md src table roles
   return Json.mkObj [("result", .str "accepted"),
     ("claim", .str "HairyCairoChecker.V1.SourceSierra.ValidatedMetered"),
-    ("policy", .str "sound-only"),
+    ("policy", .str "sound-only"), ("runs", coverage src),
     ("table", .arr (table.map fun (e, k) => Json.arr #[.num e, .num k]).toArray)]
 
 /-- The report. -/
@@ -109,6 +116,7 @@ def Accepted.json {src : ByteArray} (a : Accepted src) : Json :=
   Json.mkObj [("result", .str "accepted"),
     ("claim", .str "HairyCairoChecker.V1.SourceSierra.Validated"),
     ("policy", .str (match a.mode with | .deterministic => "exact" | .family => "panic-results")),
+    ("runs", coverage src),
     ("table", .arr (a.table.map fun (e, k) => Json.arr #[.num e, .num k]).toArray)]
 
 end HairyCairoChecker.V1.SourceSierra

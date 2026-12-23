@@ -710,10 +710,6 @@
      "planned": false
     },
     "planned": true,
-    "renamed": {
-     "class": "refused",
-     "planned": false
-    },
     "segment": "up to panic data"
    },
    "rust": {
@@ -723,10 +719,6 @@
      "planned": false
     },
     "planned": true,
-    "renamed": {
-     "class": "refused",
-     "planned": false
-    },
     "segment": "up to panic data"
    }
   },

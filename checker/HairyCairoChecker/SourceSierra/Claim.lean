@@ -2,6 +2,7 @@ import HairyCairoChecker.SourceSierra.Recorded
 import HairyCairoChecker.Target.Pass
 import HairyCairoSpec.Cairo.Cells
 import HairyCairoSpec.Cairo.Reader
+import HairyCairoSpec.SourceSierra.Length
 
 /-!
 # What an accepted check says
@@ -10,6 +11,10 @@ import HairyCairoSpec.Cairo.Reader
 entry shows the ending that the source text has for the same arguments. It starts from the bytes of
 the file and speaks about every context, so about every address and hint that a prover may choose.
 `Link` fixes which Sierra call belongs to a source call, and `Reads` how results are compared.
+
+**`Follows` speaks about finished runs.** Alone it holds for a Sierra program that never returns. If
+the source has no loop and no recursion, `Validated` adds `Stops`, which excludes such a program. For
+a source with a loop or recursion nothing in `Validated` does (`Controls.forever_validated`).
 
 These definitions are trusted. They are the same for every program.
 See docs/spec/24-source-to-sierra.md.
@@ -102,15 +107,19 @@ theorem Link.only {p : Sierra} {src : ByteArray} {table : List (Nat × Nat)} (L 
 
 /-! ## How results are compared -/
 
-/-- The size of the value in a panic result of the corelib, or `none` for another type. The name must
-hash to the identifier of the type, and no other crate can declare a name in `core::panics`. -/
-def panicResult (p : Sierra) (t : Nat) : Option Nat := do
+/-- The type is a panic result of the corelib. The name must hash to the identifier of the type, and
+no other crate can declare a name in `core::panics`. -/
+def panics (p : Sierra) (t : Nat) : Bool := (do
   let d ← p.types.lookup t
   let u ← ((← d.args.head?).getObjVal? "UserType").toOption
   let name ← (u.getObjValAs? String "debug_name").toOption
   guard (name.startsWith "core::panics::PanicResult::<" &&
-    Automatic.userId d == some (Keccak.userId name))
-  (Automatic.successLayout p t).map (·.1.cells.length)
+    Automatic.userId d == some (Keccak.userId name))).isSome
+
+/-- The size of the value in a panic result of the corelib, or `none` for another type, or if the
+typing gate does not know the type of the value. -/
+def panicResult (p : Sierra) (t : Nat) : Option Nat :=
+  if panics p t then (Automatic.successLayout p t).map (·.1.cells.length) else none
 
 /-- The size of the value in the result `t` when `t` is a panic result, and `none` otherwise. The
 CASM pass reads the results of its class. Loops and functions without a range check are outside that
@@ -166,7 +175,8 @@ def Follows (full : Prop) (p : Sierra) (md : Meta) (mode : Semantic.Mode) (src :
 def implicitsFirst (p : Sierra) (ts : List Nat) : Bool :=
   (ts.dropWhile fun t => isRc p t || isGas p t).all fun t => !(isRc p t || isGas p t)
 
-/-- The return type of an entry can be read: an ordinary result, or one panic result at the end. -/
+/-- The return type of an entry can be read: an ordinary result, or one panic result at the end. A
+panic result with a value of an unknown type cannot. -/
 def readable (p : Sierra) (mode : Semantic.Mode) (f : SFunc) : Bool :=
   match mode with
   | .deterministic => true
@@ -175,7 +185,19 @@ def readable (p : Sierra) (mode : Semantic.Mode) (f : SFunc) : Bool :=
     | some (.result id _ _) => f.rets.getLast? == some id
     | some _ => false
     | none => implicitsFirst p (f.params.map Prod.snd) && implicitsFirst p f.rets &&
-        f.rets.dropLast.all fun t => (panicResult p t).isNone
+        (f.rets.dropLast.all fun t => (panicResult p t).isNone) &&
+        f.rets.all fun t => !panics p t || (panicResult p t).isSome
+
+/-- The source has no loop and no recursion, so each of its runs ends (`Cairo.Behaves.ends`). -/
+def Straight (src : ByteArray) : Prop :=
+  ∃ P, Cairo.read src = .ok P ∧ P.halts .unmetered = true
+
+/-- **Every Sierra run of the call stops**: one number bounds the length of all of them, in every
+context. `Runs` counts the statements from the start, also in a run that never returns. A run may
+still stop at a statement that permits no result. -/
+def Stops (p : Sierra) (md : Meta) (i : Input p) : Prop :=
+  ∃ N, ∀ full H n, SourceSierra.Runs (recorded full p md) H n i.f.entry
+    (Refine.Env.ofList (i.f.params.map Prod.fst) i.args) → n ≤ N
 
 /-- **What an accepted check gives.** -/
 structure Validated (p : Sierra) (md : Meta) (mode : Semantic.Mode) (src : ByteArray)
@@ -184,6 +206,8 @@ structure Validated (p : Sierra) (md : Meta) (mode : Semantic.Mode) (src : ByteA
   inhabited : Nonempty (Call src)
   /-- Every source call has its Sierra call, and every Sierra run of it shows the source. -/
   follows : ∃ L : Link p src table, (∀ full, Follows full p md mode src L) ∧
-    ∀ j, readable p mode (L.place j).f = true
+    (∀ j, readable p mode (L.place j).f = true) ∧
+    -- Without this a program that never returns would satisfy `Follows`.
+    (Straight src → ∀ j, Stops p md (L.place j))
 
 end HairyCairoChecker.V1.SourceSierra

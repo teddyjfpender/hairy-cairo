@@ -1,4 +1,4 @@
-"""List the corpus programs that are proved from Cairo source to CASM, and rank what blocks the others.
+"""List the corpus programs with a claim from Cairo source to CASM, by strength, and rank what blocks the others.
 
 Reads the recorded results of `make test-source-sierra` (tools/source_sierra.json) and the classes of the
 CASM passes (tools/target_classes.json). It runs no check and changes no gate or count. Every row gives
@@ -72,7 +72,7 @@ def collect(results, classes):
     proved, partial, first, open_ = {}, {}, {}, []
     for name, row in sorted(results.items()):
         found = claims(row)
-        sierra = [part["sierra"] for r in row.values() for part in (r, r.get("metered", r))]
+        sierra = [part["sierra"].removesuffix(", only runs that end") for r in row.values() for part in (r, r.get("metered", r))]
         if any(found.values()):
             proved[name] = found
         if not all(found.values()) and any(s in STRENGTHS for s in sierra):
@@ -103,7 +103,7 @@ def ranking(report):
 
 
 def markdown(report):
-    out = ["# Programs proved from Cairo source to CASM", "",
+    out = ["# Claims from Cairo source to CASM, by strength", "",
            "Informational. No gate, receipt or release count reads this. Each row is a verdict of the "
            "compiled checker, and the checker is proved sound.", "", "| Program | " +
            " | ".join(f"{f}, {b}" for f, b in ROUTES) + " |", "| --- |" + " --- |" * len(ROUTES)]
@@ -115,7 +115,9 @@ def markdown(report):
     out += ["", f"| Of {report['programs']} programs | " + " | ".join(f"{f}, {b}" for f, b in ROUTES) + " |",
             "| --- |" + " --- |" * len(ROUTES)]
     out += [f"| {s} | " + " | ".join(str(c[s]) for c in counts) + " |" for s in STRENGTHS]
-    out += [f"| Total | {' | '.join(str(sum(c[s] for s in STRENGTHS)) for c in counts)} |", "",
+    out += ["", "The rows are different claims and have no total. Only the first compares every outcome. The second hides the "
+            "words of a panic. The third is about soundness only: it allows a program that always runs out of gas at "
+            "a gas site of the source, and it does not say that a run exists.", "",
             "## Source to Sierra only, on some route", "", "| Program | Routes and cause |", "| --- | --- |"]
     out += [f"| `{n}` | " + "; ".join(f"{r}: {why}" for r, why in row.items()) + " |"
             for n, row in report["not_on_every_route"].items()]

@@ -448,7 +448,7 @@ test-source-sierra: corpus lean hs rs
 	$(PYTHON) tools/check_source_sierra.py --checker $(abspath $(HC_CHECK)) --oracle $(abspath $(HC_ORACLE)) \
 	  --rust $(abspath $(HC)) --hs "$(HC_HS)" $(SOURCE_SIERRA_ARGS)
 
-## source-report: the corpus programs proved from Cairo source to CASM, with strength and premises, and
+## source-report: the corpus programs with a claim from Cairo source to CASM, by strength, and
 ## what blocks the others. Reads the recorded results of test-source-sierra. Informational: no gate or
 ## count uses it. Add SOURCE_REPORT_ARGS=--json for the data.
 source-report: corpus

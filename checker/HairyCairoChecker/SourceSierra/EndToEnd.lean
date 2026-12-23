@@ -301,7 +301,7 @@ theorem Validated.endToEnd (h : Passes p costs A .deterministic ns)
     ∃ L : Link p src table, EndToEnd H atMost EndToEnd.Outcome.Settled
       (tariff (source src) fun j _ => price p A ns (L.place j))
       (platform (calls p L) (fun j => exactView p (L.place j)) (calls p L).honestly) src A := by
-  obtain ⟨L, follows, plain⟩ := v.follows
+  obtain ⟨L, follows, plain, _⟩ := v.follows
   refine ⟨L, source_exact h L.place (source_defined v.inhabited) source_unique (fun j => ?_) H⟩
   obtain ⟨o, run⟩ := (h.covered.admitted.defined (exactView p)).total (L.place j)
   obtain ⟨G, vs, run, _⟩ := (sierra _ _).honest_possible run
@@ -324,7 +324,7 @@ theorem Validated.upToPanicData (h : Passes p costs A mode ns)
       (tariff ((source src).map blur) fun j _ => price p A ns (L.place j))
       (platform (calls p L) (fun j => blurredView p mode (L.place j)) (calls p L).honestly) src A
         := by
-  obtain ⟨L, follows, plain⟩ := v.follows
+  obtain ⟨L, follows, plain, _⟩ := v.follows
   have d := source_defined v.inhabited
   refine ⟨L, source_blurred h L.place ⟨v.inhabited, d.legal, fun j => ?_, d.safe⟩ ?_ (fun j =>
     ?_) H⟩

@@ -1,4 +1,5 @@
 import HairyCairoChecker.SourceSierra.Entry
+import HairyCairoChecker.SourceSierra.Stops
 
 /-!
 # The source-to-Sierra check
@@ -80,6 +81,13 @@ theorem hasAll_join {ts us : List Cairo.Ty} {vs ws : List Cairo.Val}
 /-- The refusal of a result type that the policy cannot read. -/
 def unreadable : String := "a result type that cannot be read"
 
+/-- The refusal of a panic result whose value has an unknown type. -/
+def undecoded : String := "a panic result with a value of a type that the typing gate does not read"
+
+/-- The result types without a reader. -/
+def unreadableBy (p : V1.Sierra) (f : SFunc) : String :=
+  if f.rets.any fun t => panics p t && (panicResult p t).isNone then undecoded else unreadable
+
 /-- Checks one entry. The reader keeps the values before the `ref` parameters and not the order in
 the file, so an entry with both is refused. -/
 def checkEntry (cx : Context) (mode : Semantic.Mode) (table : List (Nat × Nat)) (lim : Limits)
@@ -103,7 +111,7 @@ def checkEntry (cx : Context) (mode : Semantic.Mode) (table : List (Nat × Nat))
               (fun _ => 0) (i.args ++ i.refs) ok.2.2.1 (hasAll_join ta tr)
             obtain ⟨args, alts, c⟩ := r.2 s m
             exact c.sound known low ta tr scope vals holds same rc⟩
-      else .error (if readable cx.p mode f = false then unreadable
+      else .error (if readable cx.p mode f = false then unreadableBy cx.p f
         else if !(cx.metered ||
           (f.rets ++ f.params.map Prod.snd).all fun t => !isGas cx.p t) then "an entry with a gas counter"
         else if !Cairo.Ty.allFlat (d.args ++ d.refs) then "an array argument"
@@ -163,12 +171,32 @@ theorem filter_plain {p : V1.Sierra} {l : List (Nat × List Felt)} (h : ∀ x �
   | cons a l ih =>
     simp only [List.filterMap_cons, h a (.head _), Bool.or_false, ih fun x m => h x (.tail _ m)]
 
+/-- What was checked for this program holds for the source in the claim. -/
+theorem stops_straight {p : V1.Sierra} {md : Meta} {src : ByteArray} {table : List (Nat × Nat)}
+    {P : Cairo.Program} {i : Input p} {e : Nat} (r : Cairo.read src = .ok P)
+    (short : P.halts .unmetered = true → ∃ w, stops p md table w = true) (straight : Straight src)
+    (linked : ∃ k, table.lookup e = some k ∧ p.funcs[k]? = some i.f) : Stops p md i := by
+  obtain ⟨Q, q, halts⟩ := straight
+  rw [r] at q; cases q
+  obtain ⟨w, ok⟩ := short halts
+  obtain ⟨k, look, found⟩ := linked
+  exact stops_sound ok look found
+
+/-- Decides the bound. It is not needed for a source with a loop or recursion. -/
+def checkStops (p : V1.Sierra) (md : Meta) (table : List (Nat × Nat)) (P : Cairo.Program) :
+    Except String (PLift (P.halts .unmetered = true → ∃ w, stops p md table w = true)) :=
+  if halts : P.halts .unmetered = true then
+    let w := costs p md
+    if ok : stops p md table w = true then .ok ⟨fun _ => ⟨w, ok⟩⟩ else .error endless
+  else .ok ⟨fun yes => absurd yes halts⟩
+
 /-- From the entries to the claim. -/
 theorem validated {p : V1.Sierra} {md : Meta} {src : ByteArray} {table : List (Nat × Nat)}
     {P : Cairo.Program} {roles : List (Nat × Role)} {cycles : List (Nat × Nat)} (r : Cairo.read src = .ok P)
     {i : Cairo.Invocation} (sampled : P.admits .unmetered i = true)
     (all : ∀ x ∈ P.zipIdx, x.1.entry = true →
-      ∃ f, EntryRight ⟨p, md, P, roles, cycles, false⟩ mode table x.1 x.2 f) :
+      ∃ f, EntryRight ⟨p, md, P, roles, cycles, false⟩ mode table x.1 x.2 f)
+    (short : P.halts .unmetered = true → ∃ w, stops p md table w = true) :
     Validated p md mode src table := by
   refine ⟨⟨⟨⟨i, P, r, sampled⟩, 0, by decide⟩⟩, ?_⟩
   -- The Sierra call of each source call.
@@ -207,7 +235,8 @@ theorem validated {p : V1.Sierra} {md : Meta} {src : ByteArray} {table : List (N
       rw [decl]; exact reads
   exact ⟨⟨fun j => (one j).choose, fun j => (one j).choose_spec.2.1,
     fun j => (one j).choose_spec.1, fun j => (one j).choose_spec.2.2.1⟩,
-    fun full j => (one j).choose_spec.2.2.2.2 full, fun j => (one j).choose_spec.2.2.2.1⟩
+    fun full j => (one j).choose_spec.2.2.2.2 full, fun j => (one j).choose_spec.2.2.2.1,
+    fun straight j => stops_straight r short straight (one j).choose_spec.2.1⟩
 
 /-- **The validator.** `table` is part of the claim. `roles` says for Sierra functions, by position,
 what they stand for in the source, and is not trusted. -/
@@ -225,7 +254,7 @@ def check (p : V1.Sierra) (md : Meta) (mode : Semantic.Mode) (src : ByteArray)
             P.zipIdx
             (fun x m => by rwa [List.mem_zipIdx_iff_getElem?] at m) with
         | .error e => .error e
-        | .ok ⟨all⟩ => .ok ⟨validated r sampled all⟩
+        | .ok ⟨all⟩ => (checkStops p md table P).map fun ⟨short⟩ => ⟨validated r sampled all short⟩
       else .error "no entry with a typed call"
 
 /-! ## With a gas counter -/
@@ -235,7 +264,8 @@ theorem validated_metered {p : V1.Sierra} {md : Meta} {src : ByteArray} {table :
     {P : Cairo.Program} {roles : List (Nat × Role)} {cycles : List (Nat × Nat)}
     (r : Cairo.read src = .ok P) {i : Cairo.Invocation} (sampled : P.admits .metered i = true)
     (empty : i.gas = 0) (all : ∀ x ∈ P.zipIdx, x.1.entry = true →
-      ∃ f, EntryRight ⟨p, md, P, roles, cycles, true⟩ .family table x.1 x.2 f) :
+      ∃ f, EntryRight ⟨p, md, P, roles, cycles, true⟩ .family table x.1 x.2 f)
+    (short : P.halts .unmetered = true → ∃ w, stops p md table w = true) :
     ValidatedMetered p md src table := by
   refine ⟨⟨⟨⟨i, P, r, sampled⟩, 0, by decide⟩, empty⟩, ?_⟩
   have one : ∀ j : MeteredCall src, ∃ I : Input p, I.rc = j.2.1 ∧
@@ -268,7 +298,8 @@ theorem validated_metered {p : V1.Sierra} {md : Meta} {src : ByteArray} {table :
       rw [decl]; exact reads
   exact ⟨⟨fun j => (one j).choose, fun j => (one j).choose_spec.2.1,
     fun j => (one j).choose_spec.1, fun j => (one j).choose_spec.2.2.1,
-    fun j => (one j).choose_spec.2.2.2.1⟩, fun full j => (one j).choose_spec.2.2.2.2 full⟩
+    fun j => (one j).choose_spec.2.2.2.1⟩, fun full j => (one j).choose_spec.2.2.2.2 full,
+    fun straight j => stops_straight r short straight (one j).choose_spec.2.1⟩
 
 /-- `check` for a program with a gas counter. -/
 def checkMetered (p : V1.Sierra) (md : Meta) (src : ByteArray) (table : List (Nat × Nat))
@@ -284,7 +315,8 @@ def checkMetered (p : V1.Sierra) (md : Meta) (src : ByteArray) (table : List (Na
         match checkEntries ⟨p, md, P, starts, cyclesOf p md, true⟩ .family table lim ⟨[], nofun⟩
             P.zipIdx (fun x m => by rwa [List.mem_zipIdx_iff_getElem?] at m) with
         | .error e => .error e
-        | .ok ⟨all⟩ => .ok ⟨validated_metered r sampled.1 sampled.2 all⟩
+        | .ok ⟨all⟩ => (checkStops p md table P).map fun ⟨short⟩ =>
+            ⟨validated_metered r sampled.1 sampled.2 all short⟩
       else .error "no entry with a typed call"
 
 /-- **An accepted check proves the claim about the bytes.** -/

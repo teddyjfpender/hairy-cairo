@@ -105,9 +105,10 @@ spec/HairyCairoSpec/Simulation Casm Controls ControlsCasm ControlsProgram Contro
 spec/HairyCairoSpec/Simulation Relocate RelocateSound Resolver Sierra Transfer Transition Validate Witness
 spec/HairyCairoSpec/Source Addition Addresses Closed Contract Conversions Equality FieldMix FiniteSource GasBalance GuaranteeSource PlainField Policy Reader SignedPrograms
 spec/HairyCairoSpec/Source/Core Program
-# SourceSierra runs the source semantics on symbolic values. All definitions are proof tools: the
-# claim of docs/spec/24-source-to-sierra.md does not mention them.
-spec/HairyCairoSpec/SourceSierra CutPoint Execute Machine Operation Search Shape Symbolic Term
+# SourceSierra runs the source semantics on symbolic values. To review: `Runs` in Length and `ReturnsIn`
+# in CutPoint, which say what the beginning of a run is. The claim of docs/spec/24-source-to-sierra.md
+# mentions no other definition. The rest are proof tools.
+spec/HairyCairoSpec/SourceSierra CutPoint Execute Length Machine Operation Search Shape Symbolic Term
 spec/HairyCairoSpec/Trust Allocator Contracts Host Runtime
 # Target/Semantics states whole-program Sierra and CASM as instances of Source.Semantics
 # (docs/spec/21-target-progress.md). Accepts uses the rule of air.range_check for the top-level
@@ -175,11 +176,11 @@ checker/HairyCairoChecker/SierraCasm Casm Cert Closed Discharge Executable Glue 
 checker/HairyCairoChecker/EndToEnd Addition AdditionControls AdditionRun Receipt
 checker/HairyCairoChecker/Trust ContractTests Host HostTests Lift Provenance
 # SourceSierra checks Sierra against the bytes of a Cairo file. To review: every definition in Claim
-# (Call, declOf, userArgs, shown, source, Link, panicResult, valueSize, results, selector, PanicWords,
-# Reads, Follows, implicitsFirst, readable and Validated), every definition in ClaimMetered, and
+# (Call, declOf, userArgs, shown, source, Link, panics, panicResult, valueSize, results, selector,
+# PanicWords, Reads, Follows, implicitsFirst, readable, Straight, Stops and Validated), every definition in ClaimMetered, and
 # recorded in Recorded. The other modules are the checker and its proof. The table of functions is
 # part of the claim, and debug names only propose it. Nothing here is assumed.
-checker/HairyCairoChecker/SourceSierra Check Claim ClaimMetered Complete Controls EndToEnd Entry Explore Fit Recorded Report Rule Solve Whole WholeMetered Widen
+checker/HairyCairoChecker/SourceSierra Check Claim ClaimMetered Complete Controls EndToEnd Entry Explore Fit Recorded Report Rule Solve Stops Whole WholeMetered Widen
 checker/HairyCairoChecker/Target Advise Artifact Contain ContainControls Joined Length Metered Pass Readout Realize Reflect Replay Sierra Typing
 checker/HairyCairoChecker/Source AddTranslation AddressCaller AddressChecks AddressFrames AddressLaw AddressPlan AddressReturn Addresses CallerLaw CompiledAdd CompiledAddresses CompiledConversions CompiledField CompiledGas CompiledPayload CompiledScalar CompiledSplit Composite Constants Construct ConversionFrames ConversionLaw ConversionPlan Conversions Derived DirectCall Equality FieldTranslation FiniteLayouts FiniteTranslation GasBalance GuaranteeFrames Guarantees InvocationPlan Invocations Leaf Metered ProgramProof RangeRun RangeTrace ScalarPrograms SignedConv SignedPrograms SplitLaw Translation Validator
 

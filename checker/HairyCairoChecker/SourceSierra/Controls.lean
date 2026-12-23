@@ -13,6 +13,8 @@ import HairyCairoSpec.Cairo.SourceExamples
 * `contradiction_refused`: a proposed cut point with a false fact applies to no call.
 * `down_validated`: the kernel runs the whole check on a recursive function.
 * `false_invariant_refused`: wrong assumed endings of that function do not close.
+* `forever_wrong`: the claim is false for a program that never returns, if the source has no loop and
+  no recursion. `forever_validated` is the limit: for a source with recursion the claim allows it.
 * `metered_ends`: which endings the claim with a gas counter allows. `less` has no gas site, so a
   program that always runs out of gas is wrong for it. A failure after the last site is no failure.
 * `exits_ordered`: exchanged exits of a withdrawal, and a program that always runs out of gas, put a
@@ -312,6 +314,63 @@ theorem swapped_wrong :
   have : (⟨.returned [0 - 1], 0⟩ : EndToEnd.Outcome) = ⟨.returned [1 - 0], 0⟩ := p.symm.trans q
   revert this
   decide +kernel
+
+/-! ## A program that never returns -/
+
+/-- A function that calls itself with its own arguments, and does nothing else. -/
+def forever (params : List Nat) : V1.Sierra where
+  types := types
+  libfuncs := [(0, ⟨"dup", [felt]⟩), (1, ⟨"function_call", [json% {"UserFunc": {"id": 0}}]⟩)]
+  stmts := #[.invoke 1 params [⟨none, [2]⟩], .ret [2]]
+  funcs := [⟨0, 0, params.map (·, 0), [0]⟩]
+  sizes := sizesOf types
+  declared := [(0, [true, true, true, false])]
+
+/-- The check refuses it for `x - y`. -/
+theorem forever_refused : (check (forever [0, 1]) {} .deterministic (bytes lessText) [(0, 0)]
+    [(0, .fn 0 false)]).isOk = false ∧
+    (check (forever [0, 1]) {} .deterministic (bytes lessText) [(0, 0)] []).isOk = false := by
+  decide +kernel
+
+private theorem forever_long (H : Sierra.RunContext) : ∀ n, Runs (recorded False (forever [0, 1]) {}) H n
+    0 (Refine.Env.ofList [0, 1] [[0], [1]])
+  | 0 => .start
+  | n + 1 => .inside (recorded_call rfl rfl) rfl (forever_long H n)
+
+/-- **The claim itself is false for it**, although no finished run contradicts the source. Only the
+bound on the length of the runs excludes it. -/
+theorem forever_wrong :
+    ¬ Validated (forever [0, 1]) {} .deterministic (bytes lessText) [(0, 0)] := by
+  intro v
+  obtain ⟨L, _, _, bound⟩ := v.follows
+  obtain ⟨k, at_, f⟩ := L.entry call
+  cases (show some 0 = some k from at_)
+  have f : (L.place call).f = ⟨0, 0, [(0, 0), (1, 0)], [0]⟩ := (Option.some.inj f).symm
+  have same := (L.args call).trans call_args
+  rw [f] at same
+  have placed : (L.place call).args = [[0], [1]] := by
+    obtain ⟨ins, dom, typed⟩ := (L.place call).typed
+    rw [f] at dom
+    have long := typed.length.trans (Refine.mapM_length dom)
+    match e : (L.place call).args, long with
+    | [a, b], _ => rw [e] at same; exact same
+  have straight : Straight (bytes lessText) := by
+    have ok : (Cairo.read (bytes lessText)).toOption.any (·.halts .unmetered) = true := by
+      decide +kernel
+    cases r : Cairo.read (bytes lessText) with
+    | error e => rw [r] at ok; cases ok
+    | ok P => rw [r] at ok; exact ⟨P, r, ok⟩
+  obtain ⟨N, most⟩ := bound straight call
+  rw [f, placed] at most
+  have := most False ⟨fun _ => none, 0⟩ (N + 1) (forever_long _ _)
+  omega
+
+/-- **The limit of the claim.** The source of `down` is recursive, and the claim holds for a program
+that never returns, although `down(0)` is 7. Without a gas counter it speaks only about the runs that
+end, and here there are none. -/
+theorem forever_validated :
+    Validated (forever [0]) {} .deterministic (bytes downText) [(0, 0)] :=
+  check_sound (roles := []) (lim := {}) (by decide +kernel)
 
 /-! ## A run that panics -/
 

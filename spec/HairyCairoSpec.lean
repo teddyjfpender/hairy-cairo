@@ -143,6 +143,7 @@ import HairyCairoSpec.Gas.Path
 import HairyCairoSpec.Refine.AutomaticRelational
 import HairyCairoSpec.SourceSierra.CutPoint
 import HairyCairoSpec.SourceSierra.Execute
+import HairyCairoSpec.SourceSierra.Length
 import HairyCairoSpec.SourceSierra.Machine
 import HairyCairoSpec.SourceSierra.Operation
 import HairyCairoSpec.SourceSierra.Search

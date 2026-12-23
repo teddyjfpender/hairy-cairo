@@ -131,12 +131,14 @@ semantics. The check of [chapter 24](24-source-to-sierra.md) does.
 [Chapter 24](24-source-to-sierra.md) relates the bytes of a Cairo file to a Sierra program. Its claim
 `Validated` adds no axiom, trusted assumption or opt-in policy. These definitions are trusted
 **specification**, because an error in them changes the claim: `Call`, `declOf`, `userArgs`, `shown`,
-`source`, `Link`, `selector`, `PanicWords`, `Reads`, `Follows` and `readable` in
+`source`, `Link`, `selector`, `PanicWords`, `Reads`, `Follows`, `readable`, `Straight` and `Stops` in
 [Claim.lean](../../checker/HairyCairoChecker/SourceSierra/Claim.lean), and `recorded` in
-[Recorded.lean](../../checker/HairyCairoChecker/SourceSierra/Recorded.lean). The claim also uses the
+[Recorded.lean](../../checker/HairyCairoChecker/SourceSierra/Recorded.lean). `Stops` uses `Runs` in
+[Length.lean](../../spec/HairyCairoSpec/SourceSierra/Length.lean). The claim also uses the
 source semantics above and the accepted Sierra meaning (`strictMeaning`). For programs with a gas counter
 every definition in [ClaimMetered.lean](../../checker/HairyCairoChecker/SourceSierra/ClaimMetered.lean) is
-specification too, first of all `EndsMetered`. That claim does not say when a run is out of gas.
+specification too, first of all `EndsMetered`. That claim does not say when a run is out of gas. If the
+source has a loop or recursion, neither claim says that a Sierra run ends.
 
 Two things stay with the reader of a claim. The table says which Sierra function belongs to which
 source function, and the debug names that suggest it prove nothing. The exact words of a panic hold for

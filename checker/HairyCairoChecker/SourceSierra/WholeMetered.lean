@@ -94,7 +94,7 @@ theorem ValidatedMetered.soundOnly {A : Target.Artifact} {rates : Charged.Pricin
       (tariff ((sourceMetered src).map blur) fun _ _ => 2 ^ 48)
       (platform (meteredCalls p L) (fun j => meteredView p (L.place j)) anywhere)
       (Roomy rates k L) src A := by
-  obtain ⟨_, L, follows⟩ := v
+  obtain ⟨_, L, follows, _⟩ := v
   have shows : ∀ j o, (sierra (Target.meaning p) (meteredView p)).possible rates.table (L.place j) o →
       ((sourceMetered src).map blur).possible src j o := by
     rintro j _ ⟨G, vs, run, rfl⟩
