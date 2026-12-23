@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """The weakest semantic level is measured, and it can never pass for a stronger one."""
 from copy import deepcopy
+from pathlib import Path
+import sys
 import unittest
 from unittest import mock
 
-import check_automatic_coverage as auto
-import check_release_coverage as release
-import safe_coverage as safe
-import semantic_coverage as semantic
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check_automatic_coverage as auto  # noqa: E402
+import check_release_coverage as release  # noqa: E402
+import safe_coverage as safe  # noqa: E402
+import semantic_coverage as semantic  # noqa: E402
 
 
 class SafeTyping(unittest.TestCase):
