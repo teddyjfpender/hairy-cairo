@@ -1,0 +1,316 @@
+//! The words of the report. Each claim says what its theorem says, and what it leaves out.
+
+use serde_json::{Value, json};
+
+/// A result that a user can ask for by name with `--require`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, clap::ValueEnum)]
+pub(crate) enum Claim {
+    /// The compiler's own intermediate form matches the Sierra.
+    LoweredToSierra,
+    /// The CASM follows the Sierra. A certified program always has this claim.
+    SierraToCasm,
+    /// Every function has exactly one result for each admissible input.
+    Typed,
+    /// The same, except that addresses of new memory can differ.
+    TypedFamily,
+    /// Values keep their declared types.
+    SafeTyping,
+    /// The Sierra follows the Cairo source.
+    SourceToSierra,
+    /// The CASM follows the Cairo source, at any strength.
+    SourceToCasm,
+    /// The CASM follows the Cairo source, with exact results.
+    SourceToCasmExact,
+    /// Every entry point of a contract class is accepted.
+    ContractClass,
+}
+
+impl Claim {
+    pub(super) const fn name(self) -> &'static str {
+        match self {
+            Self::LoweredToSierra => "lowered-to-sierra",
+            Self::SierraToCasm => "sierra-to-casm",
+            Self::Typed => "typed",
+            Self::TypedFamily => "typed-family",
+            Self::SafeTyping => "safe-typing",
+            Self::SourceToSierra => "source-to-sierra",
+            Self::SourceToCasm => "source-to-casm",
+            Self::SourceToCasmExact => "source-to-casm-exact",
+            Self::ContractClass => "contract-class",
+        }
+    }
+
+    /// Whether the claim is about the text that the user wrote.
+    pub(super) const fn covers_source(self) -> bool {
+        matches!(self, Self::SourceToSierra | Self::SourceToCasm | Self::SourceToCasmExact)
+    }
+}
+
+/// What one accepted check gives. `proved` and `limits` belong to its theorem.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Grant {
+    /// The claims, strongest first. The others are weaker forms of the first one.
+    pub(super) claims: &'static [Claim],
+    pub(super) strength: &'static str,
+    pub(super) proved: &'static str,
+    pub(super) limits: &'static str,
+}
+
+pub(super) const LOWERED: Grant = Grant {
+    claims: &[Claim::LoweredToSierra],
+    strength: "exact",
+    proved: "The Sierra matches the lowered form, which is the last form of the program inside the \
+             compiler before Sierra.",
+    limits: "It does not say that the lowered form matches the Cairo source.",
+};
+
+pub(super) const COMPLETE: Grant = Grant {
+    claims: &[Claim::SierraToCasm],
+    strength: "conditional",
+    proved: "Take any function and any run of its CASM that returns and meets the assumptions \
+             below. The cells it returns are a result that the Sierra function allows, or the \
+             Sierra run reaches an operation with a value of the wrong type.",
+    limits: "It does not say that a run exists or ends. Only the typed claims exclude the case \
+             with a value of the wrong type.",
+};
+
+pub(super) const TYPED: Grant = Grant {
+    claims: &[Claim::Typed, Claim::TypedFamily],
+    strength: "deterministic",
+    proved: "For every admissible input, each Sierra function has exactly one result, and no value \
+             has the wrong type. A CASM run that returns and meets the assumptions gives that \
+             result.",
+    limits: "It does not say that a CASM run exists.",
+};
+
+pub(super) const FAMILY: Grant = Grant {
+    claims: &[Claim::TypedFamily],
+    strength: "exact-up-to-allocation",
+    proved: "For every admissible input, the possible results of each Sierra function are known \
+             exactly. They differ only in the addresses of new memory. A CASM run that returns \
+             and meets the assumptions gives one of them.",
+    limits: "It does not say that a CASM run exists. The addresses are not fixed, and this \
+             includes the address of panic data.",
+};
+
+pub(super) const OUTCOMES: Grant = Grant {
+    limits: "It does not say that a CASM run exists. The contents of panic data are not modelled.",
+    ..FAMILY
+};
+
+pub(super) const SAFE: Grant = Grant {
+    claims: &[Claim::SafeTyping],
+    strength: "safe-typed-returns",
+    proved: "For every admissible input, no Sierra operation gets a value of the wrong type, and \
+             every result has the declared type.",
+    limits: "It does not say that a result exists or that there is only one. Some types are \
+             checked only for their size.",
+};
+
+pub(super) const SOURCE_METERED: Grant = Grant {
+    claims: &[Claim::SourceToCasmExact, Claim::SourceToCasm],
+    strength: "exact",
+    proved: "For every input, each function of the source file has one result, and a CASM run that \
+             returns and meets the assumptions gives that result.",
+    limits: "The meaning of the source is the model of Cairo in this checker. The model was not \
+             compared with the official compiler. The claim does not say that a CASM run exists.",
+};
+
+pub(super) const SOURCE_CLOSED: Grant = Grant {
+    claims: &[Claim::SourceToCasmExact, Claim::SourceToCasm],
+    strength: "exact, one run",
+    proved: "The program has no input. Its complete CASM run was replayed, and it returns the \
+             result that the source has.",
+    limits: "The meaning of the source is the model of Cairo in this checker. The model was not \
+             compared with the official compiler.",
+};
+
+pub(super) const SOURCE_FIELD: Grant = Grant {
+    claims: &[Claim::SourceToCasmExact, Claim::SourceToCasm],
+    strength: "exact",
+    proved: "For every input, a CASM run of each function exists, it returns, and it gives the \
+             result of the source. Any other run that returns and meets the assumptions gives the \
+             same result.",
+    limits: "The meaning of the source is the model of Cairo in this checker.",
+};
+
+pub(super) const SIERRA_EXACT: Grant = Grant {
+    claims: &[Claim::SourceToSierra],
+    strength: "exact",
+    proved: "The listed Sierra functions give the same results as the functions of the source.",
+    limits: "The meaning of the source is the model of Cairo in this checker. It does not say \
+             that a run ends. This claim ends at Sierra.",
+};
+
+pub(super) const SIERRA_PANIC: Grant = Grant {
+    strength: "panic-results",
+    proved: "The listed Sierra functions give the same results as the functions of the source. If \
+             one panics, the other one panics.",
+    limits: "The meaning of the source is the model of Cairo in this checker. The panic data is \
+             not compared. It does not say that a run ends. This claim ends at Sierra.",
+    ..SIERRA_EXACT
+};
+
+pub(super) const SIERRA_SOUND: Grant = Grant {
+    strength: "sound-only",
+    proved: "If a listed Sierra function returns without a panic, its result is the result of the \
+             source function.",
+    limits: "A panic can stand for any panic of the source, or for a run that has no gas left. \
+             The claim does not say that a run ends. The meaning of the source is the model of \
+             Cairo in this checker. This claim ends at Sierra.",
+    ..SIERRA_EXACT
+};
+
+pub(super) const CASM_EXACT: Grant = Grant {
+    claims: &[Claim::SourceToCasmExact, Claim::SourceToCasm],
+    strength: "exact",
+    proved: "The CASM of the listed functions gives the same results as the functions of the \
+             source.",
+    limits: "It holds for runs that meet the assumptions below and the premises of its theorem. \
+             The meaning of the source is the model of Cairo in this checker.",
+};
+
+pub(super) const CASM_PANIC: Grant = Grant {
+    claims: &[Claim::SourceToCasm],
+    strength: "panic-results",
+    proved: "The CASM of the listed functions gives the same results as the functions of the \
+             source. If one panics, the other one panics.",
+    limits: "It holds for runs that meet the assumptions below and the premises of its theorem. \
+             The meaning of the source is the model of Cairo in this checker. The panic data is \
+             not compared.",
+};
+
+pub(super) const CASM_SOUND: Grant = Grant {
+    claims: &[Claim::SourceToCasm],
+    strength: "sound-only",
+    proved: "If the CASM of a listed function returns without a panic, its result is the result of \
+             the source function.",
+    limits: "It holds for runs that meet the assumptions below and the premises of its theorem. \
+             A panic can stand for any panic of the source, or for a run that has no gas left. \
+             The gas counter must have the headroom that the checker lists. The meaning of the \
+             source is the model of Cairo in this checker.",
+};
+
+pub(super) const CLASS: Grant = Grant {
+    claims: &[Claim::ContractClass],
+    strength: "conditional",
+    proved: "The checker accepts every entry point of the class, alone and together, against its \
+             model of a Starknet call.",
+    limits: "The claim starts at Sierra, so it does not cover the Cairo source. The replies of the \
+             network are an assumption. The answer of this check names no digest. This command \
+             compares only its entry points and its number of statements with the class.",
+};
+
+/// An assumption with its name in the trust base, a count of the places that use it, and its text.
+pub(super) struct Assumption {
+    name: String,
+    count: Option<u64>,
+    text: String,
+}
+
+impl Assumption {
+    pub(super) fn json(&self) -> Value {
+        json!({"name": self.name, "count": self.count, "text": self.text,
+               "external": self.name.starts_with("external_")})
+    }
+
+    fn fixed(name: &str, text: &str) -> Self {
+        Self { name: name.to_owned(), count: None, text: text.to_owned() }
+    }
+
+    pub(super) fn premise(name: &str) -> Self {
+        Self::fixed(name, "Named by the check for contract classes.")
+    }
+}
+
+fn scope(name: &str) -> &'static str {
+    match name {
+        "allocation" => "New memory never overlaps memory that is in use.",
+        "comparison_token" => "The result of a comparison is used as that operation requires.",
+        "deferred" => "A later part of the program or its caller finishes a check.",
+        "external_air" => {
+            "Builtins such as Pedersen, Poseidon and bitwise compute correct results."
+        }
+        "external_arena" => "The table that lists all dictionaries is valid.",
+        "external_boxed_guarantee" => {
+            "The code that receives a returned block of words checks their range."
+        }
+        "external_cheatcode" => "The test host gives valid answers to cheatcodes.",
+        "external_circuit" => "The builtins for modular arithmetic compute correct results.",
+        "external_debug" => "Debug output is valid. It is not checked.",
+        "external_dictionary" => "The list of accesses to each dictionary is consistent.",
+        "external_empty_enum" => "Nobody passes a value of a type that has no values.",
+        "external_random" => "The runner chooses the start point of elliptic curve sums correctly.",
+        "external_rc96" => "The range check for 96-bit numbers is valid.",
+        "external_squash" => "The runner supplies valid data when a dictionary is closed.",
+        "external_system" => {
+            "Starknet gives valid replies to system calls. Their effects are not checked."
+        }
+        "gas_metadata" => "The gas charges agree with the declared gas model.",
+        "range_check" => "Every cell of the range check builtin holds a number below 2^128.",
+        "runtime_return" => "The runner continues correctly after the function returns.",
+        "runtime_table" => "The runner supplies the correct table of builtin prices.",
+        _ => "This version of hc has no text for this assumption. Read the trust base document.",
+    }
+}
+
+/// The premises of every accepted lowering, then the ones that the checker counted.
+pub(super) fn assumptions(scopes: &Value, metered: bool) -> Vec<Assumption> {
+    let mut rows = vec![
+        Assumption::fixed(
+            "run",
+            "The Cairo VM runs exactly this CASM. The function starts at its entry with its \
+             arguments in place, and it returns. Addresses and the length of the run stay below \
+             the limits in the theorem.",
+        ),
+        Assumption::fixed(
+            "checker",
+            "The program hc-check does what its Lean source says. Its rules are proved in Lean. \
+             Its binary, the Lean compiler and your computer are not.",
+        ),
+    ];
+    if metered {
+        rows.push(Assumption::fixed(
+            "costs",
+            "The gas costs from hc-oracle are correct. It contains the official Cairo compiler.",
+        ));
+    }
+    rows.extend(scopes.as_object().into_iter().flatten().map(|(name, count)| Assumption {
+        name: name.clone(),
+        count: count.as_u64(),
+        text: scope(name).to_owned(),
+    }));
+    rows
+}
+
+/// Say in plain words what a known refusal means. The checker's own text is always shown too.
+pub(super) fn explain(reason: &str) -> Option<&'static str> {
+    const TEXTS: &[(&str, &str)] = &[
+        (
+            "OBL-SRC-SCOPE",
+            "The checker reads the Cairo source of only a few kinds of programs. This is not one of \
+             them. It is not a fault in your program.",
+        ),
+        (
+            "OBL-SRC-FRAGMENT",
+            "This check accepts only a small part of Cairo. It is not a fault in your program.",
+        ),
+        ("no typing rule", "The checker has no rule for this operation yet."),
+        (
+            "unsupported parameter or return type",
+            "The checker has no rule for a type in the signature.",
+        ),
+        ("unsupported result layout", "The checker has no rule for this result type."),
+        ("incorrect inputs for", "The checker could not follow the types of these values."),
+        ("incomplete instruction list", "This check does not read all instructions in this CASM."),
+        ("unsupported charged program", "The gas proof does not support this program yet."),
+        ("no known bound", "The checker found no limit for the gas counter at this point."),
+        (
+            "OBL-SIERRA-FORMAT",
+            "This check cannot read this form of Sierra. A contract class has no names for its \
+             functions and types, and some checks need them.",
+        ),
+        ("OBL-COMPLETE", "The compiler has no proof rule for these operations."),
+    ];
+    TEXTS.iter().find(|(key, _)| reason.contains(key)).map(|&(_, text)| text)
+}

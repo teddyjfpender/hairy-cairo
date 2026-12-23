@@ -27,6 +27,19 @@ Installation has been tested only on macOS with Apple silicon. See
 [Install hairy-cairo](docs/install.md) for the versions, the options, the time and
 disk space to expect, and help with errors.
 
+## Check a program
+
+```sh
+hc certify program.cairo
+```
+
+This compiles the program, runs every check of this build, and prints what is
+proved, what the proof assumes and what it does not cover. It also takes a Scarb
+project or a contract class. Exit code 0 means certified, 1 not certified and 2 an
+error. A certified program is not audited. For most programs the proof starts at
+Sierra and does not cover the Cairo source. [Check a program](docs/certify.md)
+describes the claims, the options for CI and the JSON report.
+
 ## What hairy-cairo is and is not
 
 hairy-cairo is a **certifying compiler with a verified validator**. The compilers

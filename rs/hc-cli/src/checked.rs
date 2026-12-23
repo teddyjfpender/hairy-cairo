@@ -242,7 +242,8 @@ impl Policy {
 }
 
 impl Evidence<'_> {
-    fn compare_backend(
+    /// Compile the same Sierra with hc-hs and require the same CASM, certificate and gas amounts.
+    pub(crate) fn compare_backend(
         &self,
         work: &Scratch,
         source: &Path,
@@ -273,7 +274,8 @@ impl Evidence<'_> {
         if self.ir.is_some() {
             hs.arg("--o2-ir").arg(&ir);
         }
-        let output = hs.output().context("cannot run independent hc-hs backend (set HC_HS)")?;
+        let output = crate::process::output(&mut hs)
+            .context("cannot run independent hc-hs backend (set HC_HS)")?;
         ensure!(
             output.status.success(),
             "hc-hs failed to reproduce the lowering ({}): {}",

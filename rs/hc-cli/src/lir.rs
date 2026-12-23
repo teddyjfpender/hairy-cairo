@@ -82,7 +82,21 @@ impl Options {
     }
 }
 
-impl Capture<'_> {
+impl<'a> Capture<'a> {
+    /// Ask for the two documents without a receipt.
+    pub(crate) fn new(output: &'a Path, witness: &'a Path) -> Result<Self> {
+        Ok(Self { work: Scratch::new(&std::env::temp_dir())?, output, witness, receipt: None })
+    }
+
+    /// The bytes that hc-hs wrote. Nothing has checked them.
+    pub(crate) fn read(&self) -> Result<(Vec<u8>, Vec<u8>)> {
+        let lir =
+            fs::read(self.work.path("lir.json")).context("hc-hs omitted native Lowered blocks")?;
+        let cert = fs::read(self.work.path("witness.json"))
+            .context("hc-hs omitted the Lowered witness")?;
+        Ok((lir, cert))
+    }
+
     pub(crate) fn request(&self, process: &mut Command) {
         process
             .arg("--lir")
@@ -100,8 +114,7 @@ impl Capture<'_> {
     ) -> Result<Vec<Artifact>> {
         let path = self.work.path("lir.json");
         let cert = self.work.path("witness.json");
-        let lir = fs::read(&path).context("hc-hs omitted native Lowered blocks")?;
-        let witness = fs::read(&cert).context("hc-hs omitted the Lowered witness")?;
+        let (lir, witness) = self.read()?;
         let evidence = Evidence { lir: &lir, sierra: bytes, witness: &witness, target, metered };
         let shape = evidence.validate(program)?;
         let mut files = Vec::new();
@@ -131,23 +144,23 @@ impl Capture<'_> {
     }
 }
 
-struct Evidence<'a> {
-    lir: &'a [u8],
-    sierra: &'a [u8],
-    witness: &'a [u8],
-    target: CairoTarget,
-    metered: bool,
+pub(crate) struct Evidence<'a> {
+    pub(crate) lir: &'a [u8],
+    pub(crate) sierra: &'a [u8],
+    pub(crate) witness: &'a [u8],
+    pub(crate) target: CairoTarget,
+    pub(crate) metered: bool,
 }
 
 #[derive(Clone, Copy)]
-struct Shape {
+pub(crate) struct Shape {
     functions: usize,
     blocks: usize,
     statements: usize,
 }
 
 impl Evidence<'_> {
-    fn validate(&self, program: &hc_sierra::SierraProgram) -> Result<Shape> {
+    pub(crate) fn validate(&self, program: &hc_sierra::SierraProgram) -> Result<Shape> {
         let lir: Value =
             serde_json::from_slice(self.lir).context("invalid native Lowered input")?;
         let cert: Value =
@@ -182,7 +195,7 @@ impl Evidence<'_> {
         Ok(Shape { functions, blocks, statements: program.statements.len() })
     }
 
-    fn verify(&self, receipt: &[u8], shape: Shape) -> Result<()> {
+    pub(crate) fn verify(&self, receipt: &[u8], shape: Shape) -> Result<()> {
         let expected = json!({
             "format": "hc-check/lir-sierra/v1",
             "fragment": "linear-blocks-v1",

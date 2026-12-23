@@ -23,6 +23,8 @@ Lean checker and runs it. Only then does it report success.
 The `export` line lasts until you close the terminal. To keep it, add it to the
 startup file of your shell, with the full path in place of `$PWD`.
 
+Next, [check a program](certify.md) with `hc certify`.
+
 ## Platforms
 
 | Platform | State |
@@ -57,7 +59,7 @@ library is compared with a pinned SHA-256 digest.
 
 | Program | What it does |
 | --- | --- |
-| `hc` | The command you use. It compiles, optimizes and verifies. |
+| `hc` | The command you use. It compiles, [certifies](certify.md), optimizes and verifies. |
 | `hc-check` | The checker written in Lean. It decides whether a certificate is accepted. |
 | `hc-hs` | The Haskell compiler. `hc` starts it to read Cairo source and to compile a second time. |
 | `hc-opt`, `hc-o2`, `hc-power`, `hc-unroll`, `hc-fold`, `hc-product`, `hc-superopt` | The optimizers. `hc` starts them. |
@@ -92,7 +94,7 @@ longer. A repeated `make install` after a small change took 25 seconds.
 
 ## Build a Scarb project
 
-`hc build` reads a project through Scarb, the Cairo package manager. It accepts only
+`hc build` and `hc certify` read a project through Scarb, the Cairo package manager. They accept only
 Scarb 2.22.0. If your `scarb` has another version, you can keep it. Download the
 right one to the hairy-cairo cache and name it for `hc` only:
 
@@ -111,7 +113,7 @@ The other commands do not use Scarb.
 | `corelib verification failed` | A cached file is damaged. Move `~/.cache/hairy-cairo` aside and try again. |
 | `this step failed with exit code ...` | The real error is above this line. The message names the command and directory, so you can run it alone. |
 | `cannot run hc-hs ...`, `cannot run hc-check ...` | The programs were separated. Use the directory that `make install` printed. |
-| `expected Scarb and Cairo 2.22.0 ...` | `hc build` found another Scarb. See [Build a Scarb project](#build-a-scarb-project). |
+| `expected Scarb and Cairo 2.22.0 ...` | `hc build` or `hc certify` found another Scarb. See [Build a Scarb project](#build-a-scarb-project). |
 | `HC_... are set in your shell` | These variables replace the installed programs. Remove them with `unset`. |
 
 ## Remove it
