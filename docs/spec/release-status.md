@@ -6,6 +6,10 @@ complete `make check` passed on that commit** (exit code 0), and so did
 `make contract-qualification`. Later commits that change the checker, the compiler
 or the corpus make this page stale.
 
+An earlier version of this page, from commit `34ba5681`, said that `make check`
+had also passed at `876cd738`. No log or exit code of that run was kept, so it
+does not count as a pass. The run named above is the first recorded one.
+
 `make check` does not include the release gate. The gate itself, run by
 `make production-preflight`, still fails in every view below. The release
 criterion is the default view, which assumes nothing.
@@ -61,7 +65,8 @@ What each view means:
 - **Default.** No contract and no weaker typing policy.
 - **`alloc.segments`, `alloc.provenance`.** These are trusted premises. Lines
   closed under them are closed for honest VM runs only. No proof makes the
-  prover follow them.
+  prover follow them. The contract report skips `alloc.provenance` on all 157
+  applicable routes, so it has no runtime evidence.
 - **Qualified only.** `air.bitwise`, `air.ec_op`, `air.mul_mod`,
   `air.pedersen`, `air.poseidon` and `air.range_check96`. They were checked on
   the tested runs and are not proved for all runs. `air.add_mod` does not
@@ -152,9 +157,11 @@ here. None rose because a proof was lost.
 ## What fell
 
 - **`missing bridge`, 109 to 4.** Only `function_call`, `coupon_call`,
-  `dummy_function_call` and `unsafe_panic` have no standalone rule. The open
-  invocations of the reference route fell from 2,155 before this merge to 1,046,
-  of which 993 are `function_call`.
+  `dummy_function_call` and `unsafe_panic` have no standalone rule. The
+  invocations without a standalone rule on the reference route fell from 2,155
+  before this merge to 1,046, of which 993 are `function_call`. They include the
+  calls that are now counted or belong to a paired source proof, so this is not
+  the number of open calls above.
 - **`whole-program semantic typing`, 142 to 122.** Loops, recursion and wider
   result types.
 - **`uncovered invocations`, 178 to 122.** 54 of these lines closed because their
