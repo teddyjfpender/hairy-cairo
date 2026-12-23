@@ -238,7 +238,9 @@ inductive Decl where
   /-- A function of its operands, such as a hash. The first `cursors` operands are builtin cursors
   that come back first. -/
   | function (cursors : Nat)
-  /-- Any other operation. -/
+  /-- `felt252_dict_squash`, which also returns gas that earlier accesses paid for. -/
+  | squash
+  /-- Any other operation. It neither reads nor changes the gas counter. -/
   | other
 deriving DecidableEq, Repr
 
@@ -253,6 +255,9 @@ structure Others where
   sound : ∀ {lib vs b outs}, run lib vs = some (b, outs) → accept lib vs b outs
   /-- The results of a declaration that is a function, after its cursors. -/
   apply : Nat → List Val → Option (List Val)
+  /-- What a squash of these operands returns. The log of accesses is part of the dictionary, so
+  the operands fix the number of repeated accesses. -/
+  earned : Nat → List Val → Nat
   /-- What a system call sends. -/
   request : Nat → List Val → Option (Felt × List (List Felt))
   /-- How it reads the reply. -/
@@ -274,6 +279,7 @@ def model (o : Others) (decl : Nat → Option Decl) : Model Val := fun lib =>
   | some (.syscall _) => some (.ask (o.request lib) (o.reply lib))
   | some (.function n) =>
     some (.pure (fun vs b outs => o.call lib n vs = some (b, outs)) (o.call lib n) id)
+  | some .squash => some (.earn (o.accept lib) (o.run lib) o.sound (o.earned lib))
   | some .other => some (.pure (o.accept lib) (o.run lib) o.sound)
   | none => none
 

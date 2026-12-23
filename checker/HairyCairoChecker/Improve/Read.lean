@@ -8,7 +8,9 @@ import HairyCairoChecker.Matching.Blocks
 Names of libfuncs and types get their meaning here, so this file is part of what a reader of the
 theorem has to trust. A declaration without a meaning in `HairyCairoSpec.Improve.Op` stays an
 uninterpreted operation: the theorem holds for each meaning, as long as both programs share it.
-Operations that can observe the remaining gas in another way are refused. -/
+That is sound only for an operation that leaves the gas counter alone. Each libfunc of 2.22.0 that
+takes the counter is therefore modelled or refused, and `tools/check_improvement.py` compares both
+lists with the signatures of the pinned compiler. -/
 
 namespace HairyCairoChecker.Improve
 
@@ -73,9 +75,11 @@ def functions : List (String × Nat) := [("pedersen", 1), ("hades_permutation", 
   ("class_hash_const", 0),
   ("felt252_sub", 0), ("bool_to_felt252", 0)]
 
-/-- Declarations that read the wallet, or a reserve that depends on it. -/
-def observers : List String := ["get_unspent_gas", "coupon_buy", "coupon_refund", "coupon_call",
-  "dummy_function_call", "cheatcode"]
+/-- Declarations that read the wallet or move gas out of it, and calls that the reader cannot
+follow. -/
+def observers : List String := ["get_unspent_gas", "get_available_gas", "gas_reserve_create",
+  "gas_reserve_utilize", "coupon_buy", "coupon_refund", "coupon_call", "dummy_function_call",
+  "cheatcode"]
 
 /-- The meaning of a libfunc. `widths` are the numbers of results of its branches. -/
 def meaning (p : Sierra) (d : V1.Decl) (widths : List Nat) : Option HairyCairoSpec.Improve.Decl :=
@@ -142,6 +146,7 @@ def meaning (p : Sierra) (d : V1.Decl) (widths : List Nat) : Option HairyCairoSp
   | "u128s_from_felt252" => known .feltSplit
   | "withdraw_gas" | "withdraw_gas_all" => known .withdraw
   | "redeposit_gas" => known .refund
+  | "felt252_dict_squash" => some .squash
   | _ => other
 
 /-- A program with its prices. -/

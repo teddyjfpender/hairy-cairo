@@ -54,7 +54,7 @@ structure Reserve where
 /-- What an operation asks of the reserve `r` before and `r'` after branch `b`, at the old price
 `k` and the new price `k'`. -/
 def Act.Pays (k k' : Nat) (r : Int) (b : Nat) (r' : Int) : Act V → Prop
-  | .pure .. => r' ≤ r
+  | .pure .. | .earn .. => r' ≤ r
   | .withdraw => (k' : Int) ≤ k + r ∧ r' ≤ if b = 0 then r + k - k' else r
   | .refund => r' ≤ r + k' - k
   | .ask .. => 0 ≤ r ∧ r' ≤ r
@@ -166,6 +166,9 @@ theorem carries_back (good : Lossless σ host) :
     | pure g =>
       exact .inl ⟨[], w, .pure g, ⟨s, h, by simp only [Act.Pays] at pay; omega, held', ahead⟩,
         fun _ _ => id⟩
+    | earn g =>
+      simp only [Act.Pays] at pay
+      exact .inl ⟨[], _, .earn g, ⟨s, h, by simp only; omega, held', ahead⟩, fun _ _ => id⟩
     | paid g =>
       simp only [Bool.false_eq_true, false_or, Act.Pays, ite_true] at g pay
       by_cases c : k site ≤ w.gas
@@ -224,6 +227,9 @@ theorem carries_on (good : Lossless σ host) :
     | pure g =>
       exact .inl ⟨[], w', .pure g, ⟨s, h, by simp only [Act.Pays] at pay; omega, held', ahead⟩,
         fun _ _ => id⟩
+    | earn g =>
+      simp only [Act.Pays] at pay
+      exact .inl ⟨[], _, .earn g, ⟨s, h, by simp only; omega, held', ahead⟩, fun _ _ => id⟩
     | paid g =>
       simp only [Bool.false_eq_true, false_or, Act.Pays, ite_true] at g pay
       refine .inl ⟨[], _, .paid (.inr (by omega)), ⟨s, h, ?_, held', ahead⟩, fun _ _ => id⟩
@@ -269,6 +275,7 @@ theorem Does.other {act : Act V} {site site' : Nat} {pd pf : Nat → Nat} {vs ou
       Echo w1.history w1'.history ∧ ∀ x y : Seen, Same x y → Same (e' ++ x.1, x.2) (e ++ y.1, y.2) := by
   cases does with
   | pure g => exact ⟨[], w', .pure g, rel, fun _ _ => id⟩
+  | earn g => exact ⟨[], _, .earn g, rel, fun _ _ => id⟩
   | paid _ => exact ⟨[], _, .paid (.inl rfl), rel, fun _ _ => id⟩
   | short _ => exact ⟨[.short], w', .short (.inl rfl), rel, fun _ _ => .short⟩
   | refund => exact ⟨[], _, .refund, rel, fun _ _ => id⟩
@@ -545,6 +552,7 @@ theorem steps_open {hon : Bool} {host : EndToEnd.Env Request Reply} {price : Nat
       refine .op a b c ?_ e f
       cases d with
       | pure h => exact .pure h
+      | earn h => exact .earn h
       | paid h => exact .paid (.inl rfl)
       | short h => exact .short (.inl rfl)
       | refund => exact .refund
@@ -575,6 +583,7 @@ theorem defined_of_steady {price : Nat → Nat} (inhabited : Nonempty {i // D i}
     have ready := whole _ _ _ _ _ _ row hact
     cases does with
     | pure h => exact stuck.2 _ _ (.op row hact get (.pure h) br hlen)
+    | earn h => exact stuck.2 _ _ (.op row hact get (.earn h) br hlen)
     | refund => exact stuck.2 _ _ (.op row hact get .refund br hlen)
     | paid _ | short _ =>
       by_cases c : price site ≤ t.wallet.gas

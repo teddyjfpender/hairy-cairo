@@ -423,7 +423,7 @@ theorem Decl.ready_sound (shaped : o.Shaped decl) {d : Decl} {lib : Nat} (hd : d
     rw [← h, List.getElem?_map, Option.map_eq_some_iff] at w
     obtain ⟨⟨t, xs⟩, br, len⟩ := w
     exact ⟨b, outs, t, xs, r, br, len.symm⟩
-  | function _ | other =>
+  | function _ | squash | other =>
     simp only [model, hd, Option.some.injEq] at hact
     subst hact; trivial
 
@@ -456,7 +456,7 @@ theorem Decl.pays_sound {d : Decl} {lib : Nat} (hd : decl lib = some d) {act : A
     subst hact
     simp only [pays, decide_eq_true_eq] at h
     exact ⟨zero ▸ Lead.le_sound π h.1, Lead.le_sound π h.2⟩
-  | function _ | other =>
+  | function _ | squash | other =>
     simp only [model, hd, Option.some.injEq] at hact
     subst hact; exact Lead.le_sound π (by simpa only [pays] using h)
 

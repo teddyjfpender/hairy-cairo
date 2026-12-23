@@ -388,7 +388,10 @@ default, and no release obligation counts the verdict.
 
 The verdict also trusts `Improve/Values.lean`, `Improve/Operations.lean` and `Improve/Read.lean`
 for the meaning of Sierra, and the local costs of `hc-oracle gas-costs`. It says nothing about
-CASM.
+CASM. An operation without a meaning is assumed to leave the gas counter alone, so `Read.lean` has
+to model or refuse each libfunc that takes the counter. A test compares it with the signatures of
+the pinned compiler. The gas that `felt252_dict_squash` returns is assumed to depend on its
+operands alone.
 
 `Read.functions` lists libfuncs whose results depend on their operands alone: the Pedersen and
 Poseidon builtins, constants, and the storage address functions. The checker does not know what they

@@ -23,6 +23,7 @@ private def none_ : Others where
   run _ _ := none
   sound := nofun
   apply _ _ := none
+  earned _ _ := 0
   request _ _ := none
   reply _ _ _ := none
 

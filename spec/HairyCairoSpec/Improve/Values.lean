@@ -28,6 +28,9 @@ inductive Act (V : Type) where
   accepted. `honest` is the result of the reference prover. -/
   | pure (accept : List V → Nat → List V → Prop) (honest : List V → Option (Nat × List V))
       (sound : ∀ {vs b outs}, honest vs = some (b, outs) → accept vs b outs)
+  /-- The same for an operation that also returns gas, by an amount that its operands fix. -/
+  | earn (accept : List V → Nat → List V → Prop) (honest : List V → Option (Nat × List V))
+      (sound : ∀ {vs b outs}, honest vs = some (b, outs) → accept vs b outs) (gain : List V → Nat)
   /-- Pay the price of the site and take branch 0, or take branch 1 unpaid. -/
   | withdraw
   /-- Get back the price of the site. -/
@@ -91,6 +94,11 @@ inductive Does (m : Mode) (host : EndToEnd.Env Request Reply) (price : Nat → N
   | pure {accept honest sound w vs b outs} :
       (if m.honest then honest vs = some (b, outs) else accept vs b outs) →
       Does m host price site (.pure accept honest sound) w vs [] b outs w
+  /-- No host, and gas only comes back. -/
+  | earn {accept honest sound gain w vs b outs} :
+      (if m.honest then honest vs = some (b, outs) else accept vs b outs) →
+      Does m host price site (.earn accept honest sound gain) w vs [] b outs
+        { w with gas := w.gas + gain vs }
   /-- Enough gas. The two tokens come back. -/
   | paid {w vs} : m.free = true ∨ price site ≤ w.gas →
       Does m host price site .withdraw w vs [] 0 (vs.take 2) { w with gas := w.gas - price site }
@@ -200,6 +208,7 @@ def level (price : Nat → Nat) : Level Listing {i // D i} where
         Does ⟨w, true⟩ host price site act ws vs e b outs ws' := by
       cases h with
       | pure h => exact .pure h
+      | earn h => exact .earn h
       | paid h => exact .paid (.inl rfl)
       | short h => exact .short (.inl rfl)
       | refund => exact .refund
@@ -264,6 +273,8 @@ theorem level_closed (price : Nat → Nat) : (level M decode D price).Closed := 
 def Act.eval (host : EndToEnd.Env Request Reply) (price : Nat → Nat) (site : Nat) (w : Wallet)
     (vs : List V) : Act V → Option (List Mark × Nat × List V × Wallet)
   | .pure _ honest _ => (honest vs).map fun r => ([], r.1, r.2, w)
+  | .earn _ honest _ gain =>
+    (honest vs).map fun r => ([], r.1, r.2, { w with gas := w.gas + gain vs })
   | .withdraw => some <| if price site ≤ w.gas
       then ([], 0, vs.take 2, { w with gas := w.gas - price site }) else ([.short], 1, vs.take 2, w)
   | .refund => some ([], 0, vs, { w with gas := w.gas + price site })
@@ -283,6 +294,9 @@ theorem Act.eval_iff {host : EndToEnd.Env Request Reply} {price : Nat → Nat} {
     | pure accept honest sound =>
       obtain ⟨⟨b, outs⟩, r, eq⟩ := Option.map_eq_some_iff.mp h
       cases eq; exact .pure (by simpa using r)
+    | earn accept honest sound gain =>
+      obtain ⟨⟨b, outs⟩, r, eq⟩ := Option.map_eq_some_iff.mp h
+      cases eq; exact .earn (by simpa using r)
     | withdraw =>
       simp only [eval, Option.some.injEq] at h
       split at h <;> cases h
@@ -296,7 +310,7 @@ theorem Act.eval_iff {host : EndToEnd.Env Request Reply} {price : Nat → Nat} {
       exact .ask (q := ⟨sel, w.gas, xs⟩) a (.inl ⟨rfl, rfl⟩) r
   · intro h
     cases h with
-    | pure h => simp only [ite_true] at h; simp [eval, h]
+    | pure h | earn h => simp only [ite_true] at h; simp [eval, h]
     | paid h => simp only [Bool.false_eq_true, false_or] at h; simp [eval, h]
     | short h =>
       simp only [Bool.false_eq_true, false_or] at h

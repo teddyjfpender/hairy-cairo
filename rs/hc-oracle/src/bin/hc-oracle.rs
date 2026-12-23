@@ -163,7 +163,11 @@ enum Command {
     /// Print the upstream specialized signatures, widths and branch layouts.
     Signatures { sierra: PathBuf },
     /// Print every generic libfunc id upstream supports, as a JSON array.
-    Libfuncs,
+    Libfuncs {
+        /// Only those whose signature has the gas counter.
+        #[arg(long)]
+        gas: bool,
+    },
     /// Print the pinned upstream version.
     Version,
 }
@@ -384,8 +388,8 @@ fn main() -> Result<()> {
             let rows = hc_oracle::simulation::signatures(&sierra::read_json(&input)?)?;
             println!("{}", serde_json::to_string(&rows)?);
         }
-        Command::Libfuncs => {
-            println!("{}", serde_json::to_string_pretty(&libfuncs::supported_ids())?);
+        Command::Libfuncs { gas } => {
+            println!("{}", serde_json::to_string_pretty(&libfuncs::ids(gas)?)?);
         }
         Command::Version => println!("cairo-lang {}", hc_oracle::UPSTREAM_VERSION),
     }

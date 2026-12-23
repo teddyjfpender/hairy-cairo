@@ -113,4 +113,26 @@ theorem refund_overstated : refunded 100 0 11 = false := by decide +kernel
 /-- The refund cannot pay for a dearer request before it. -/
 theorem refund_too_late : refunded 105 (-5) 5 = false := by decide +kernel
 
+/-! ## A squash returns gas -/
+
+/-- Operations that succeed without results. A squash returns 4,050 gas. -/
+private def others : Others where
+  accept _ _ b outs := b = 0 ∧ outs = []
+  run _ _ := some (0, [])
+  sound h := by cases h; exact ⟨rfl, rfl⟩
+  apply _ _ := none
+  earned _ _ := 4050
+  request _ _ := none
+  reply _ _ _ := none
+
+/-- The gas after the operation `d` at a wallet of 10. -/
+private def left (d : Decl) : Option Nat :=
+  (model others (fun _ => some d) 0).bind fun act =>
+    (act.eval (fun _ _ => ⟨0, .garbled⟩) (fun _ => 0) 0 ⟨10, []⟩ []).map (·.2.2.2.gas)
+
+/-- The refund of a squash reaches the wallet. -/
+theorem squash_returns : left .squash = some 4060 := by decide +kernel
+/-- Any other operation leaves the wallet alone. -/
+theorem other_keeps : left .other = some 10 := by decide +kernel
+
 end HairyCairoSpec.Improve.Controls

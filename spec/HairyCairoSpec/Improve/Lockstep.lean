@@ -111,6 +111,12 @@ theorem Step.any {free h : Bool} {host : EndToEnd.Env Request Reply} {price : Na
       cases h
       · exact sound g
       · exact g
+    | @earn accept honest sound _ _ _ _ _ g =>
+      simp only [ite_true] at g
+      refine .earn ?_
+      cases h
+      · exact sound g
+      · exact g
     | paid g => exact .paid g
     | short g => exact .short g
     | refund => exact .refund

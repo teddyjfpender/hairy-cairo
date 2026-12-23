@@ -45,7 +45,20 @@ the same and returns the extra gas, unless it had run out. A callee can violate 
 own gas. The premise is an argument of the theorem. It is needed because a request hands over all
 the gas that is left.
 
-A program that can read its remaining gas in any other way is refused.
+A program that can read its remaining gas in any other way is refused. In 2.22.0 these are
+`get_unspent_gas`, `get_available_gas`, `gas_reserve_create`, `gas_reserve_utilize` and the coupon
+operations. A reserve is refused because its creation branches on the gas that is left: with more gas
+a program can take the other branch and give another answer.
+
+`felt252_dict_squash` gets 4,050 gas back for each repeated access. The model adds an unknown
+amount to the wallet there (`Decl.squash`) that depends on the operands alone, since the dictionary
+contains the log of its accesses. Both programs squash equal dictionaries, so they get the same
+amount.
+
+`hc-oracle libfuncs --gas` finds each libfunc of the pinned compiler that has the gas counter in its
+signature. `tools/check_improvement.py` requires that the reader refuses all of them, except system
+calls and the four that it models: `withdraw_gas`, `withdraw_gas_all`, `redeposit_gas` and
+`felt252_dict_squash`.
 
 The claim covers the functions in the price file and what they call. A rewrite in a function that
 no entry point reaches is not checked.
