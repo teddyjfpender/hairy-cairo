@@ -119,8 +119,7 @@ out sites that do not pay for their code. Each row is an exploratory run of the 
 | `--specialize-products --refund-branches` | 127,473,527 | 28.25% | 409,127 |
 | All but `--reuse-addresses` | 115,299,527 | 35.11% | 399,865 |
 
-`--share-stores` finds little to do. Most removed stores belong to divisions and hashes that go.
-There is no pass yet that changes the layout of locals.
+`--share-stores` finds little to do. There is no pass yet that changes the layout of locals.
 `--reuse-hashes` covers what `--reuse-addresses` finds and more.
 
 | Class | Original | All passes | Saved | CASM words |
@@ -151,7 +150,36 @@ There is no pass yet that changes the layout of locals.
   largest class here has 73,657 words, and the largest Sierra class file has 1,691,608 bytes as
   compact JSON.
 
-HELDOUT
+### Contracts that no setting was chosen on
+
+[`heldout.py`](heldout.py) takes every 37th of 743 compiled classes and the ten other Ekubo classes.
+There are no recorded calls for them, so each public function gets five sets of synthetic arguments.
+A call that needs another contract is dropped. Many calls fail early, so these totals say little about
+real use. What they test is that no call becomes dearer and that results and effects stay the same.
+
+| Classes | Rewrite | Successful calls | Gas | Failing calls | Gas | CASM words |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Ekubo, 10 | all | 237 | 9,115,187 to 8,362,097 | 342 | 57,875,044 to 32,456,762 | +0.9% |
+| | both products | | to 8,673,747 | | to 48,163,364 | +0.8% |
+| | `--constant-divisions` | | same | | same | -0.9% |
+| | `--reuse-hashes` | | same | | to 57,628,944 | -0.2% |
+| | `--share-stores` | | same | | same | 0.0% |
+| | `--refund-branches` | | same | | to 33,185,866 | +0.6% |
+| Others, 21 | all | 753 | 74,695,021 to 74,631,251 | 254 | 122,642,075 to 89,379,411 | +1.0% |
+| | both products | | same | | same | 0.0% |
+| | `--constant-divisions` | | same | | same | -0.1% |
+| | `--reuse-hashes` | | to 74,631,251 | | to 122,507,865 | -0.1% |
+| | `--share-stores` | | same | | same | -0.1% |
+| | `--refund-branches` | | same | | to 89,513,621 | +1.3% |
+
+- No call costs more in any row, and all results and effects agree.
+- Successful calls save 8.3% in the Ekubo classes and 0.1% in the others. The large savings above come
+  from contracts with much wide arithmetic, not from contracts in general.
+- Seven of the 21 other classes use an older Sierra version. The checker accepted their programs, but
+  `class-repack` refuses to build them with this compiler, so they did not run.
+- One class has a function of 31,521 statements. A replay takes 1.5 to 5 minutes, even
+  for an unchanged program, and the search took about 20 minutes. All others replay in under 6
+  seconds.
 
 ## Low budgets
 
