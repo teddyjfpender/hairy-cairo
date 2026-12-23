@@ -325,9 +325,12 @@ private def signature (p : Sierra) (l : Layout) (f : SFunc) : Option Post := do
     if f.rets == [l.rc,output] then
       guard (ins == l.rc :: params)
       return .ordinary [scalar .rc, data]
-  -- A function without a panic result returns ordinary data of any arity.
+  -- A function without a panic result returns ordinary data of any arity. The
+  -- declared sizes must be those of the data.
   if l.generic then
-    if let some ts := f.rets.mapM (Automatic.domain p) then return .ordinary ts
+    if let some ts := f.rets.mapM (Automatic.domain p) then
+      guard ((p.sizesOf f.rets).toOption == some (ts.map (·.cells.length)))
+      return .ordinary ts
   let id ← f.rets.getLast?
   let data ← l.results.lookup id
   if let some expected := l.arguments.lookup id then guard (ins == expected)
@@ -689,13 +692,17 @@ private def analyseIn (p : Sierra) (md : Meta) (l : Layout) (f : SFunc) :
       else reject f.entry "parameter layout mismatch"
     | _, _ => reject f.entry "unsupported signature"
 
--- A named nested policy takes precedence, so its programs keep their contract. It
--- must give every function a signature, so an unrelated helper does not refuse a
--- program that the type-driven layout reads. Otherwise the declarations themselves
--- determine the result types. The value relations are the same in both cases: a
--- source name only selects a layout.
+private def signs (p : Sierra) (l : Layout) : Bool :=
+  p.funcs.all fun f => (signature p l f).isSome
+
+-- A layout that gives every function a signature comes first, a named nested policy
+-- before the declarations, so named programs keep their contract. An unrelated helper
+-- thus does not refuse a program that the type-driven layout reads. If neither signs
+-- every function, the named policy decides, so a forged declaration cannot escape it.
+-- The value relations are the same in all cases: a source name only selects a layout.
 private def layout (p : Sierra) : Option Layout :=
-  (legacyLayout p).filter (fun l => p.funcs.all fun f => (signature p l f).isSome) <|> genericLayout p
+  (legacyLayout p).filter (signs p) <|> (genericLayout p).filter (signs p) <|>
+    legacyLayout p <|> genericLayout p
 
 /-- The observable postcondition for a declared signature, never an input domain.
 A program with a call cycle or several allocation sites uses the book of
