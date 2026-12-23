@@ -18,7 +18,7 @@ type Const<felt252, 3> = Const<felt252, 3> [storable: false, drop: false, dup: f
 type u32 = u32 [storable: true, drop: true, dup: true, zero_sized: false];
 type Snapshot<Array<felt252>> = Snapshot<Array<felt252>> [storable: true, drop: true, dup: true, zero_sized: false];
 
-libfunc enum_snapshot_match<program::program::E> = enum_snapshot_match<program::program::E>;
+libfunc enum_match_v2<Snapshot<program::program::E>> = enum_match_v2<Snapshot<program::program::E>>;
 libfunc branch_align = branch_align;
 libfunc array_len<felt252> = array_len<felt252>;
 libfunc u32_to_felt252 = u32_to_felt252;
@@ -37,7 +37,7 @@ libfunc bytes31_const<448378203247> = bytes31_const<448378203247>;
 libfunc store_temp<bytes31> = store_temp<bytes31>;
 libfunc unbox<core::option::Option::<core::felt252>> = unbox<core::option::Option::<core::felt252>>;
 libfunc store_temp<core::option::Option::<core::felt252>> = store_temp<core::option::Option::<core::felt252>>;
-libfunc enum_match<core::option::Option::<core::felt252>> = enum_match<core::option::Option::<core::felt252>>;
+libfunc enum_match_v2<core::option::Option::<core::felt252>> = enum_match_v2<core::option::Option::<core::felt252>>;
 libfunc const_as_immediate<Const<felt252, 1>> = const_as_immediate<Const<felt252, 1>>;
 libfunc const_as_immediate<Const<u128, 2>> = const_as_immediate<Const<u128, 2>>;
 libfunc dup<felt252> = dup<felt252>;
@@ -64,7 +64,7 @@ libfunc function_call<user@program::program::boxmatch> = function_call<user@prog
 libfunc felt252_add = felt252_add;
 
 F0:
-enum_snapshot_match<program::program::E>([0]) { fallthrough([1]) F0_B0([2]) F0_B1([3]) };
+enum_match_v2<Snapshot<program::program::E>>([0]) { fallthrough([1]) F0_B0([2]) F0_B1([3]) };
 branch_align() -> ();
 array_len<felt252>([1]) -> ([4]);
 u32_to_felt252([4]) -> ([5]);
@@ -105,7 +105,7 @@ return([0]);
 F4:
 unbox<core::option::Option::<core::felt252>>([0]) -> ([1]);
 store_temp<core::option::Option::<core::felt252>>([1]) -> ([1]);
-enum_match<core::option::Option::<core::felt252>>([1]) { fallthrough([2]) F4_B0([3]) };
+enum_match_v2<core::option::Option::<core::felt252>>([1]) { fallthrough([2]) F4_B0([3]) };
 branch_align() -> ();
 store_temp<felt252>([2]) -> ([2]);
 return([2]);

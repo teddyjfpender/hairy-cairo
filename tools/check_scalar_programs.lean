@@ -73,7 +73,9 @@ private def controls {I : Type} {L : Report → Type}
       count := count+1
   return ⟨samples.length,count,none⟩
 
-private def alternate (v : Upstream) := if v == .cairo219 then Upstream.cairo222 else Upstream.cairo219
+/-- The same file without the attribute that the release requires on external declarations. -/
+private def unattributed (raw : ByteArray) : ByteArray :=
+  ((String.fromUTF8! raw).replace "#[allow(extern_outside_corelib)]\n" "").toUTF8
 
 private def pairSamples : List Keep.Input :=
   let top := Felt.ofNat' (PRIME-1)
@@ -93,7 +95,7 @@ private def keep (b : Bound v bytes p c t md (Keep.policy v p c t md))
     if h : code.upstream = c.upstream then
       (Keep.validate v raw p code cert md (sameLabel b.profile.2 h)).map fun _ => ()
     else .error "release"
-  controls b (Keep.all_inputs b) .main pairSamples obs again (Keep.text (alternate v))
+  controls b (Keep.all_inputs b) .main pairSamples obs again (unattributed (Keep.text v))
     [Keep.abi p {f with params := f.params.tail} g, Keep.abi p f {g with params := f.params},
      Keep.abi p {f with rets := []} g, Keep.abi p f {g with rets := []},
      Keep.abi {p with declared := []} f g, Keep.abi {p with types := p.types ++ p.types} f g]
@@ -108,7 +110,7 @@ private def integers (b : Bound v bytes p c t md (Integers.policy v p c t md))
     if h : code.upstream = c.upstream then
       (Integers.validate v raw p code cert md (sameLabel b.profile.2 h)).map fun _ => ()
     else .error "release"
-  controls b (Integers.all_inputs b) .main exprSamples obs again (Integers.text (alternate v))
+  controls b (Integers.all_inputs b) .main exprSamples obs again (unattributed (Integers.text v))
     [Integers.abi p {u with rets := g.rets} s f g, Integers.abi p u {s with rets := []} f g,
      Integers.abi p u s {f with params := []} g, Integers.abi p u s f {g with rets := u.rets},
      Integers.abi p u s f {g with rets := u.rets ++ s.rets ++ f.rets},

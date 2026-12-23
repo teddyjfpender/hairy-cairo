@@ -452,7 +452,7 @@
       "text": "jmp rel -13"
     }
   ],
-  "producer": "cairo-lang 2.19.6 (o2-run casm, no gas)",
+  "producer": "cairo-lang 2.22.0 (o2-run casm, no gas)",
   "statements": [
     0,
     0,

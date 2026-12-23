@@ -163,7 +163,7 @@ struct SourceOptions {
 
 #[derive(Debug, clap::Args)]
 struct Backend {
-    /// Cairo lowering and metadata profile (2.22.0 or 2.19.6).
+    /// Cairo lowering and metadata profile (2.22.0).
     #[arg(long, value_name = "VERSION")]
     target_cairo: Option<CairoTarget>,
     /// Compile unmetered Sierra (also disables automatic withdrawals in Cairo).
@@ -223,43 +223,8 @@ fn tool(var: &str, command: &str) -> PathBuf {
     )
 }
 
-fn oracle(target: CairoTarget) -> PathBuf {
-    // Respect an explicit oracle path even when it is invalid. The version
-    // check below prevents silently mixing two toolchains.
-    if let Some(path) = std::env::var_os("HC_ORACLE") {
-        return path.into();
-    }
-    if target == CairoTarget::V2_19_6 {
-        let name = "hc-oracle-219";
-        if let Ok(exe) = std::env::current_exe() {
-            let sibling = exe.with_file_name(name);
-            if sibling.is_file() {
-                return sibling;
-            }
-            if let Some(root) = exe.ancestors().nth(3) {
-                let local = root.join("oracle-219/target/release").join(name);
-                if local.is_file() {
-                    return local;
-                }
-            }
-        }
-        if target != CairoTarget::DEFAULT {
-            return name.into();
-        }
-    }
+fn oracle() -> PathBuf {
     tool("HC_ORACLE", "hc-oracle")
-}
-
-fn program_target(
-    program: &hc_sierra::SierraProgram,
-    requested: Option<CairoTarget>,
-) -> Result<CairoTarget, Failure> {
-    let extensions = program.libfuncs.iter().any(|d| d.long.generic == "enum_match_v2");
-    let target = requested.unwrap_or_else(|| CairoTarget::infer(extensions));
-    if extensions && target == CairoTarget::V2_19_6 {
-        return Err(Failure::Unsupported("enum_match_v2 requires --target-cairo 2.22.0".into()));
-    }
-    Ok(target)
 }
 
 /// Invoke only the requested front end. Neither the oracle nor hc-hs is linked into hc.
@@ -290,7 +255,7 @@ fn frontend_with_metadata(
             compare::require_match(&native.bytes, &upstream.bytes).with_context(|| {
                 format!("OBL-FRONTEND: native and Cairo {target} Sierra comparison failed")
             })?;
-            for path in [tool("HC_HS", "hc-hs"), oracle(target)] {
+            for path in [tool("HC_HS", "hc-hs"), oracle()] {
                 if path.is_file() {
                     native.sources.push(path);
                 }
@@ -298,7 +263,7 @@ fn frontend_with_metadata(
             return Ok(native);
         }
     };
-    let exe = if matches!(mode, Frontend::Upstream) { oracle(target) } else { tool(var, command) };
+    let exe = if matches!(mode, Frontend::Upstream) { oracle() } else { tool(var, command) };
     if matches!(mode, Frontend::Upstream) {
         let version = Process::new(&exe)
             .arg("version")
@@ -381,13 +346,12 @@ fn compile_cairo(
     sources.extend(source_options.entry_costs.iter().cloned());
     options.policy.protect(&mut sources);
     if matches!(frontend, Frontend::Upstream) && options.policy.require_complete {
-        let oracle = oracle(target);
+        let oracle = oracle();
         if oracle.is_file() {
             sources.push(oracle);
         }
     }
     let program = hc_sierra::parse_json(&bytes).map_err(|e| anyhow!("{e}"))?;
-    program_target(&program, Some(target))?;
     let mut files = match casm {
         Some(dst) => compile(
             &bytes,
@@ -437,7 +401,7 @@ fn compile(
     entry_costs: Option<&Path>,
 ) -> Result<Vec<output::Artifact>, Failure> {
     let strict = options.policy.require_complete;
-    let target = program_target(program, options.target_cairo)?;
+    let target = options.target_cairo.unwrap_or(CairoTarget::DEFAULT);
     let claims =
         options.claims.unwrap_or(if strict { ClaimsArg::Registry } else { default_claims });
     if matches!(claims, ClaimsArg::Baseline)
@@ -613,7 +577,7 @@ fn run(command: Command) -> Result<(), Failure> {
         }
         Command::Version => {
             println!(
-                "hc 0.0.0 (experimental Sierra->CASM compiler, Sierra v1, upstream cairo-lang {}, targets 2.22.0 and 2.19.6)",
+                "hc 0.0.0 (experimental Sierra->CASM compiler, Sierra v1, upstream cairo-lang {}, target 2.22.0)",
                 CairoTarget::DEFAULT
             );
         }

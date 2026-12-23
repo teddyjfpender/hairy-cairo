@@ -1,7 +1,7 @@
 import HairyCairoChecker.Math.Cast
 
 /-! Test independently computed raw ranges, canonical residues, nominal
-IDs and exact effects on both release inputs. No expected CASM is read. -/
+IDs and exact effects on the release inputs. No expected CASM is read. -/
 
 open HairyCairoSpec HairyCairoSpec.Refine HairyCairoSpec.Math.Cast
 open HairyCairoChecker HairyCairoChecker.Math.Cast
@@ -246,11 +246,8 @@ private def profile (folder : String) : IO Unit := do
   IO.println (s!"{version} {folder} {decls} declarations, {calls} invocations, " ++
     s!"{typed} automatic declarations, {typedCalls} automatic invocations, {excludedCalls} excluded point calls.")
 
-/-- Check the two pinned Sierra profiles with independent numeric controls. -/
-def main (args : List String) : IO Unit := do
-  unless args.isEmpty || args == ["--require-latest"] do throw (fail "arguments")
+/-- Check the pinned corpus with independent numeric controls. -/
+def main : IO Unit := do
   boundaries
   malformed
   profile "../conformance/corpus"
-  let latest := "../build/targets/2.22.0/corpus"
-  if args == ["--require-latest"] || (← System.FilePath.pathExists latest) then profile latest

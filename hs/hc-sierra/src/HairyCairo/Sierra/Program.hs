@@ -1,5 +1,5 @@
 -- | A Sierra program, as upstream's versioned JSON describes it
--- (@cairo-lang-sierra-2.19.6/src/program.rs@, cited, not copied). Identifiers compare by number
+-- (@cairo-lang-sierra-2.22.0/src/program.rs@, cited, not copied). Identifiers compare by number
 -- only; debug names are kept separately, for messages.
 module HairyCairo.Sierra.Program
   ( TypeId (..)

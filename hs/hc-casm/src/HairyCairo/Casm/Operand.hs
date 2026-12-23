@@ -1,5 +1,5 @@
 -- | Operands of assembly-level CASM instructions. Mirrors upstream
--- @cairo-lang-casm-2.19.6/src/operand.rs@ (cited, not copied).
+-- @cairo-lang-casm-2.22.0/src/operand.rs@ (cited, not copied).
 module HairyCairo.Casm.Operand
   ( CellRef (..)
   , DerefOrImm (..)

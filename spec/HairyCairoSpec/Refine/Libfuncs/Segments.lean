@@ -6,7 +6,7 @@ import HairyCairoSpec.Sierra.Libfuncs.Segments
 /-! # Memory-backed records
 
 Upstream bitwise.rs, pedersen.rs, poseidon.rs and boxing.rs
-in cairo-lang-sierra-to-casm 2.19.6 use the same pattern of consecutive
+in cairo-lang-sierra-to-casm 2.22.0 use the same pattern of consecutive
 assertions. Each equation pins a cell to an input value. For a builtin
 the result cells follow the inputs. For a box the output is the address
 at which the input cells have been established.

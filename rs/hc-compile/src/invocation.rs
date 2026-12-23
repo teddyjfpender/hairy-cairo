@@ -1,7 +1,7 @@
 //! What compiling one invocation produces, and the two ways a libfunc body produces it: directly
 //! ([`build`]) or through the CASM builder ([`build_from_casm`]).
 //!
-//! Behaviour follows `cairo-lang-sierra-to-casm-2.19.6/src/invocations/mod.rs`
+//! Behaviour follows `cairo-lang-sierra-to-casm-2.22.0/src/invocations/mod.rs`
 //! (`BranchChanges::new`, `build`, `build_from_casm_builder`) and the reference types of
 //! `references.rs` and `environment/` (cited, not copied).
 

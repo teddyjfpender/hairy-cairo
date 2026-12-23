@@ -2,7 +2,7 @@ import HairyCairoSpec.Sierra.Libfunc
 
 /-! # `bounded_int_trim_min`, `bounded_int_trim_max`
 
-Upstream: `cairo-lang-sierra-2.19.6/src/extensions/modules/bounded_int.rs`
+Upstream: `cairo-lang-sierra-2.22.0/src/extensions/modules/bounded_int.rs`
 (`BoundedIntTrimConcreteLibfunc`): for a value of a type with range `[lo, hi)`, `trim_min` tests
 it against `lo` and `trim_max` against `hi - 1` (the *trimmed value* `t`). Branch 0: the value is
 `t` (no output); branch 1: it is not, and it is returned (typed with `t` removed from its range).

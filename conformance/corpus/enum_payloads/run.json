@@ -5,11 +5,11 @@
     "985"
   ],
   "resources": {
-    "steps": 229,
+    "steps": 241,
     "memory_holes": 16,
     "builtins": {
       "range_check_builtin": 10
     },
-    "bytecode_len": 453
+    "bytecode_len": 479
   }
 }

@@ -4,7 +4,7 @@ import HairyCairoSpec.Sierra.Libfuncs.Array
 
 /-! # Reading arrays: `array_pop_front`, `array_snapshot_pop_front`, `array_len`
 
-Upstream: `cairo-lang-sierra-to-casm-2.19.6/src/invocations/array.rs`.
+Upstream: `cairo-lang-sierra-to-casm-2.22.0/src/invocations/array.rs`.
 
 `build_pop_front` (both forms), with the array `[start], [end]` as cells and `T` of `n` cells:
 

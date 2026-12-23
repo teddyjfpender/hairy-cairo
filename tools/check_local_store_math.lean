@@ -18,7 +18,7 @@ private def unary (name : String) (n : Nat) : V1.Decl := ⟨name, [arg n]⟩
 private def out (results : List Nat) : List V1.SBranch := [⟨none, results⟩]
 
 -- A second push moves the first stack reference. This exercises the
--- reference shift in a successful complete function on each profile.
+-- reference shift in a successful complete function.
 private def fixture : V1.Sierra :=
   { types := [(1, ⟨"felt252", []⟩), (2, unary "Uninitialized" 1), (3,⟨"u32", []⟩)],
     sizes := [(1, ⟨1, true⟩), (2, ⟨1, false⟩), (3, ⟨1, true⟩)],
@@ -238,8 +238,8 @@ private def boxes : List (String × Nat × Nat × Nat × Nat × Nat) :=
 
 -- Pin positions and actual AP depths, including the one ordinary AP input
 -- where another branch can enter the source suffix and coverage must fail.
-private def expected (target : V1.Upstream) : List (String × Nat × Nat) :=
-  [("sha512_block", if target == .cairo219 then 61 else 65, 6), ("dict_entry",51,6),
+private def expected : List (String × Nat × Nat) :=
+  [("sha512_block", 65, 6), ("dict_entry",51,6),
    ("erc20_allowance",311,7), ("erc20_transfer",179,8), ("serde_roundtrip",108,2),
    ("range_signed",52,5), ("generics_traits",28,7), ("tx_nonce_hash",72,7),
    ("tx_nonce_hash",73,6), ("tx_nonce_hash",74,5), ("multicall_calldata",475,10),
@@ -286,7 +286,7 @@ private def replay (file dir : System.FilePath) (name : String) (p : V1.Sierra)
         else pure "multi"
       else if (Store.resolve p ⟨"store_temp",d.args⟩).isNone then pure "opaque"
       else if let [.deref ⟨.ap, off⟩] := value then do
-        require ((expected target).contains (name, i, (-off).toNat)) s!"AP reference changed in {tag}"
+        require (expected.contains (name, i, (-off).toNat)) s!"AP reference changed in {tag}"
         let selected := resolve p d ctx h
         if name == "option_result" then
           require (selected.isNone) "unresolved incoming branch"
@@ -320,7 +320,7 @@ private def profile (root release : String) (target : V1.Upstream)
       let [⟨none,[_]⟩] := bs | throw (IO.userError "wrong result")
       let some ty := Frame.argument d | throw (IO.userError "wrong type")
       require (v != x && (Frame.storage p ty).isSome) "allocation declaration"
-      if (expected target).any (fun a => a.1 == entry.fileName && a.2.1 == i) then
+      if expected.any (fun a => a.1 == entry.fileName && a.2.1 == i) then
         sites := sites+1
         require ((Store.resolve p ⟨"store_temp",d.args⟩).isSome &&
           (p.sizes.lookup ty).any (·.size == 1)) "lost ordinary payload"
@@ -337,16 +337,11 @@ private def profile (root release : String) (target : V1.Upstream)
 /-- Pass --certificates DIR for DIR/release/program/{cert,costs}.json. -/
 def main (args : List String) : IO Unit := do
   let certs ← match args with
-    | [] | ["--require-latest"] => pure none
+    | [] => pure none
     | ["--certificates", dir] => pure (some (System.FilePath.mk dir))
-    | _ => throw (IO.userError "expected --require-latest or --certificates directory")
+    | _ => throw (IO.userError "expected --certificates directory")
   require (version == "hc-math/local-store/v1") "version"
   machine
-  boxSynthetic .cairo219
   boxSynthetic .cairo222
-  synthetic .cairo219
   synthetic .cairo222
-  profile "../conformance/corpus" "2.19.6" .cairo219 certs
-  let latest := "../build/targets/2.22.0/corpus"
-  if !args.isEmpty || (← System.FilePath.pathExists latest) then
-    profile latest "2.22.0" .cairo222 certs
+  profile "../conformance/corpus" "2.22.0" .cairo222 certs

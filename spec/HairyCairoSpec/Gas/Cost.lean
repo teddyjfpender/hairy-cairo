@@ -1,8 +1,8 @@
 /-! # Upstream's gas cost model (postcost, `CostTokenType::Const`)
 
 The normative definitions the checked gas solver (`HairyCairoChecker/Gas/Solve.lean`) computes
-with. They transcribe `cairo-lang-sierra-gas` 2.19.6 (`objects.rs`, `compute_costs.rs`,
-`core_libfunc_cost_base.rs`) and `cairo-lang-sierra` 2.19.6
+with. They transcribe `cairo-lang-sierra-gas` 2.22.0 (`objects.rs`, `compute_costs.rs`,
+`core_libfunc_cost_base.rs`) and `cairo-lang-sierra` 2.22.0
 (`extensions/modules/gas.rs`, `BuiltinCostsType::cost_computation_steps`):
 
 * a constant cost is `100 · steps + 10 · holes + 70 · range checks + 56 · 96-bit range checks`

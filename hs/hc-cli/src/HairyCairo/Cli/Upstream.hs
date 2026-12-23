@@ -6,23 +6,20 @@ import Control.Exception (IOException, displayException, try)
 import qualified Data.ByteString as BS
 import qualified Data.Text as Text
 import qualified Data.Text.Encoding as Text
-import HairyCairo.Sierra.Target (CairoTarget (..), targetVersion)
+import HairyCairo.Sierra.Target (CairoTarget, targetVersion)
 import System.Directory (doesFileExist, findExecutable, makeAbsolute)
 import System.Environment (lookupEnv)
 import System.Exit (ExitCode (..))
 import System.Process (readProcessWithExitCode)
 
-findOracle :: CairoTarget -> IO FilePath
-findOracle target = lookupEnv "HC_ORACLE" >>= \case
+findOracle :: IO FilePath
+findOracle = lookupEnv "HC_ORACLE" >>= \case
   Just exe -> pure exe
-  Nothing -> discover names
+  Nothing -> findExecutable "hc-oracle" >>= \case
+    Just exe -> pure exe
+    Nothing -> doesFileExist local >>= \found -> pure (if found then local else "hc-oracle")
   where
-    names = [("hc-oracle-219", "rs/oracle-219/target/release/hc-oracle-219") | target == Cairo219]
-            <> [("hc-oracle", "rs/target/release/hc-oracle")]
-    discover [] = pure "hc-oracle"
-    discover ((name, local) : rest) = findExecutable name >>= \case
-      Just exe -> pure exe
-      Nothing -> doesFileExist local >>= \found -> if found then pure local else discover rest
+    local = "rs/target/release/hc-oracle"
 
 -- | Compile one file or a cairo_project.toml directory. An explicit source
 -- argument following -- is data even if the path begins with a hyphen.
@@ -34,7 +31,7 @@ compileUpstream target path gas = do
     Right r -> r
   where
     invoke = do
-      exe <- findOracle target
+      exe <- findOracle
       let expected = "cairo-lang " <> targetVersion target
       source <- makeAbsolute path
       (status, version, err) <- readProcessWithExitCode exe ["version"] ""

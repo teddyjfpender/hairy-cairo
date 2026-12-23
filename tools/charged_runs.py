@@ -26,8 +26,6 @@ SCOPES = {
 }
 # Bind the complete run receipt, each trial image and all installed backend digests.
 PINS = {
-    "2.19.6": {"reference": "5d12c1a7fe6b0f28564801f6481da3efabb3eefe7c769109f0c4d5b35ad49517",
-               "native": "9a9de33978661f6f0ac1345b99bb40068cc1df2a27da808b28e22da070f268ac"},
     "2.22.0": {"reference": "ab244a177c65cdc4f9c2a63a6ddfef0c084280308db0a24304042c63526e1b76",
                "native": "ad3fde45cfa34d72e3d7c21c93c48571d972aa16f368e04965f1314b37c2010f"},
 }
@@ -143,7 +141,7 @@ def review(version, rows, paired):
 
 def verify(version, base, scratch, rows, paired):
     """Run after building metered artifacts and before deleting their scratch files."""
-    require(version in ("2.19.6", "2.22.0") and type(paired) is bool and
+    require(version == "2.22.0" and type(paired) is bool and
             FLOOR.keys() == charged_image.PROGRAMS.keys() == SCOPES.keys(),
             "unreviewed charged proof selection")
     base, scratch = Path(base).resolve(), Path(scratch).resolve()

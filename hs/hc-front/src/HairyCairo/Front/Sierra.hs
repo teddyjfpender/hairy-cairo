@@ -22,7 +22,6 @@ import HairyCairo.Front.Types
 import HairyCairo.Sierra.Assembly (userTypeId)
 import HairyCairo.Sierra.Program qualified as S
 import HairyCairo.Sierra.Registry qualified as R
-import HairyCairo.Sierra.Target (CairoTarget (..), defaultCairoTarget)
 
 data Tables = Tables
   { decls :: Map QualName TypeDecl
@@ -33,7 +32,6 @@ data Tables = Tables
   , libs :: [S.LibfuncDecl]
   , functions :: Map QualName S.FunctionId
   , names :: S.Names
-  , profile :: CairoTarget
   }
 
 type Gen = StateT Tables (Either FrontError)
@@ -50,11 +48,11 @@ publishedName (QualName ("core":"native":f:rest))
       nameText (QualName ("core":"keccak":f:rest))
 publishedName q = nameText q
 
-initialTables :: CairoTarget -> LProgram -> Tables
-initialTables target (LProgram ds fns) =
+initialTables :: LProgram -> Tables
+initialTables (LProgram ds fns) =
   let ids = Map.fromList [(lfnName f, S.FunctionId i) | (f, i) <- zip fns [0 ..]]
       ns = S.Names mempty mempty (Map.fromList [(i, T.unpack (publishedName q)) | (q, i) <- Map.toList ids]) mempty mempty
-  in Tables ds mempty mempty [] mempty [] ids ns target
+  in Tables ds mempty mempty [] mempty [] ids ns
 
 -- | Resolve the reference shape of every output before inserting stack
 -- stores. Registry construction requires declarations and signatures
@@ -78,7 +76,7 @@ signatureInfo annotations program@(LProgram _ fns) = do
         ids <- traverse internOp (Map.fromSet id used)
         traverse_ internType annotations
         pure (signatures,ids)
-  ((fs,ids),ts) <- runStateT collect (initialTables defaultCairoTarget program)
+  ((fs,ids),ts) <- runStateT collect (initialTables program)
   let proto = S.Program (reverse (types ts)) (reverse (libs ts)) Seq.empty fs (names ts)
   registry <- either (lowError unknownSpan . decimal) pure (R.buildRegistry proto)
   let lookupSig i = case R.lookupLibfunc registry i of
@@ -98,12 +96,12 @@ data Emission = Emission
   , functionLayouts :: [FunctionLayout]
   }
 
-generate :: CairoTarget -> LProgram -> Either FrontError S.Program
-generate target = fmap fst . generateRecorded target
+generate :: LProgram -> Either FrontError S.Program
+generate = fmap fst . generateRecorded
 
-generateRecorded :: CairoTarget -> LProgram -> Either FrontError (S.Program, Emission)
-generateRecorded target raw@(LProgram _ fns) = do
-  ((fs, statements, layouts), ts) <- runStateT (foldM emit ([], Seq.empty, []) fns) (initialTables target raw)
+generateRecorded :: LProgram -> Either FrontError (S.Program, Emission)
+generateRecorded raw@(LProgram _ fns) = do
+  ((fs, statements, layouts), ts) <- runStateT (foldM emit ([], Seq.empty, []) fns) (initialTables raw)
   let program = S.Program (reverse (types ts)) (reverse (libs ts)) statements (reverse fs) (names ts)
   (ordered, indices) <- orderTypes program
   check ordered
@@ -149,7 +147,6 @@ internType = build Set.empty
         when (Set.member ty seen || Set.size seen > 256)
           (outside unknownSpan ("recursive type layout " <> tyName ty))
         ds <- gets decls
-        release <- gets profile
         let child = build (Set.insert ty seen)
             arg (GType t) = S.ArgType <$> child t
             arg (GConst (ConstInt n)) = pure (S.ArgValue n)
@@ -176,9 +173,6 @@ internType = build Set.empty
             ns <- gets names
             let (user, label) = case ty of
                   TyTuple [] -> ("Tuple", "Unit")
-                  -- Legacy Sierra retained the Cairo tuple spelling for
-                  -- the non-storable output types of circuit descriptors.
-                  TyTuple _ | release == Cairo219 && circuitType ty -> ("Tuple", T.unpack (tyName ty))
                   TyTuple _ -> ("Tuple", renderLong ns (S.LongId "Tuple" args))
                   _ -> (T.unpack (tyName ty), T.unpack (tyName ty))
                 u = userTypeId user
@@ -312,7 +306,7 @@ check p = do
   unused <- foldM step (Map.fromList (map entry (S.progFunctions p))) (zip [0 ..] (foldr (:) [] (S.progStatements p)))
   unless (Map.null unused) (lowError unknownSpan "branch outside the program")
 
--- | The order of declarations in cairo-lang-sierra-generator 2.19.6 is
+-- | The order of declarations in cairo-lang-sierra-generator 2.22.0 is
 -- derived from the specialised signatures in order of use, then function
 -- signatures. Types whose size depends on their arguments require those
 -- arguments first. A fixed-size wrapper may precede its element type.

@@ -22,15 +22,13 @@ private def refused (out : Except String Unit) (reason : String) : IO Unit := do
 private def artifacts (b : Bound v bytes p c cert md) (again : Recheck) : IO Nat := do
   let _ ← IO.ofExcept (again bytes c cert)
   let mut count := 0
-  for raw in [bytes.push 0, bytes.extract 0 (bytes.size - 1), bytes.set! 0 32, text (v == .cairo219)] do
+  for raw in [bytes.push 0, bytes.extract 0 (bytes.size - 1), bytes.set! 0 32,
+      (String.fromUTF8! bytes |>.replace "#[allow(extern_outside_corelib)]\n" "").toUTF8] do
     refused (again raw c cert) "source bytes"
     count := count + 1
-  let other := if v == .cairo219 then Upstream.cairo222 else Upstream.cairo219
   let switched := if c.upstream.isSome then none else some v
-  for (code, receipt) in [({c with upstream := switched}, cert), ({c with upstream := some other}, cert),
-      (c, {cert with upstream := other})] do
-    refused (again bytes code receipt) "artifact profile"
-    count := count + 1
+  refused (again bytes {c with upstream := switched} cert) "artifact profile"
+  count := count + 1
   for wrong in [[some 7, some 0, some 37], [some 0, some 37, some 7], [some 0, some 7],
       [some 0, none, some 37], [some 0, some 7, some 37, some 63]] do
     refused (again bytes c {cert with entries := wrong}) "entry points"

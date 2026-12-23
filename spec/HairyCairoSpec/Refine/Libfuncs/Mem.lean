@@ -3,7 +3,7 @@ import HairyCairoSpec.Sierra.Libfuncs.Mem
 
 /-! # `rename`, `dup`, `drop`, `store_temp`
 
-Upstream: `cairo-lang-sierra-to-casm-2.19.6/src/invocations/misc.rs` (`build_identity`,
+Upstream: `cairo-lang-sierra-to-casm-2.22.0/src/invocations/misc.rs` (`build_identity`,
 `build_dup`, `build_drop`) and `mem.rs` (`build_store_temp`, `get_store_instructions`).
 The first three only change references. `store_temp<T>` writes each cell of its argument to
 `[ap]` with `ap++`, shifting the remaining cells by the `ap` change so far; a deferred

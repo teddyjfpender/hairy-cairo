@@ -1,5 +1,5 @@
 //! Canonical Sierra assembly. The format is specified by cairo-lang-sierra
-//! 2.19.6, src/fmt.rs. Block numbers depend on address order, even for loops.
+//! 2.22.0, src/fmt.rs. Block numbers depend on address order, even for loops.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;

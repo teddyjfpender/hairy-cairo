@@ -308,9 +308,8 @@ FLOOR = {
     "i128_math": (8, 511, 18, 2145, 12),
     "u512_divmod": (4, 133, 9, 1582, 4),
 }
-# The three-way enum dispatch differs across releases. Bind every assignment per release.
-TRIALS_SHA = "fad511620efd0c772bfcfc49531299d58638a2756eb405161e37f2f11d17982b"
-TRIALS_SHA_V2 = "e01bc1274bcb957b77f028d154d67dcb6e228c480fc86e10b9a78dd8ee36d88e"
+# Bind every assignment.
+TRIALS_SHA = "e01bc1274bcb957b77f028d154d67dcb6e228c480fc86e10b9a78dd8ee36d88e"
 
 
 def _expected(version, name, base, work, row):
@@ -363,7 +362,7 @@ def _attach(version, base, scratch, rows, reports):
                 f"{version}/{name}: changed native execution evidence")
     trials = [(r["case"], r["sha256"]["trials"]) for r in reports]
     pin = sha256(semantic.encoded(trials)).hexdigest()
-    require(pin == {"2.19.6": TRIALS_SHA, "2.22.0": TRIALS_SHA_V2}[version],
+    require(pin == TRIALS_SHA,
             f"{version}: unreviewed native outcome trials {pin}")
     for report in reports:
         by_case[report["case"]]["native_outcome_execution"] = report
@@ -373,7 +372,7 @@ def _attach(version, base, scratch, rows, reports):
 
 def verify(version, base, scratch, rows):
     """Check the native samples in a paired metered coverage run."""
-    require(version in ("2.19.6", "2.22.0") and FLOOR.keys() == SIGNATURES.keys(),
+    require(version == "2.22.0" and FLOOR.keys() == SIGNATURES.keys(),
             "unreviewed native outcome profile")
     base, scratch = Path(base).resolve(), Path(scratch).resolve()
     for name in FLOOR:

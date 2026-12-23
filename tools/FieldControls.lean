@@ -51,13 +51,10 @@ private def changes (b : Bound version bytes p c cert md) (recheck : Recheck) : 
     refused := refused + 1
   require (!abi p mix {caller with rets := [ok]} && !abi p {mix with params := []} caller)
     "changed entry signature"
-  let other := if version == .cairo219 then Upstream.cairo222 else Upstream.cairo219
   let switched := if c.upstream.isSome then none else some version
-  for (program, receipt) in [({c with upstream := switched}, cert), ({c with upstream := some other}, cert),
-      (c, {cert with upstream := other})] do
-    let .error "artifact profile" := recheck bytes program receipt
-      | throw (IO.userError "profile control failed")
-    refused := refused + 1
+  let .error "artifact profile" := recheck bytes {c with upstream := switched} cert
+    | throw (IO.userError "profile control failed")
+  refused := refused + 1
   for bad in [bytes.push 0, bytes.extract 0 (bytes.size - 1), bytes.set! 0 32] do
     let .error "source bytes" := recheck bad c cert
       | throw (IO.userError "accepted changed source")
@@ -101,7 +98,7 @@ def check (b : Bound version bytes p c cert md) (observation : Lean.Json) (reche
     for (data, k) in [(img, w.steps - 1), (img, w.steps + 1), (img.extract 0 (img.size - 1), w.steps)] do
       require (!(run data k).isOk) "accepted wrong count or truncated frame"
       refused := refused + 1
-  require (checked == 10 && refused == 202) s!"coverage changed to {checked}/{refused}"
+  require (checked == 10 && refused == 200) s!"coverage changed to {checked}/{refused}"
   return (checked, refused)
 
 end FieldControls

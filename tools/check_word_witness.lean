@@ -1,7 +1,7 @@
 import HairyCairoChecker.Math.Coverage
 import Lean
 
-/-! Forced raw output family and verifier scope on both pinned corpora. -/
+/-! Forced raw output family and verifier scope on the pinned corpus. -/
 
 open HairyCairoSpec HairyCairoSpec.Refine HairyCairoSpec.Refine.MathUnsigned
 open HairyCairoSpec.Math.WordWitness HairyCairoChecker HairyCairoChecker.Math.WordWitness
@@ -106,9 +106,6 @@ run_cmd do
       unless [``propext,``Classical.choice,``Quot.sound].contains ax do
         throwError "{decl} depends on {ax}"
 
-/-- Use both pinned profiles whenever generated, or require them explicitly. -/
-def main (args : List String) : IO Unit := do
-  unless args.isEmpty || args == ["--require-latest"] do throw (failure "invalid options")
+/-- Check the pinned corpus. -/
+def main : IO Unit := do
   profile "../conformance/corpus"
-  let latest := "../build/targets/2.22.0/corpus"
-  if !args.isEmpty || (← System.FilePath.pathExists latest) then profile latest

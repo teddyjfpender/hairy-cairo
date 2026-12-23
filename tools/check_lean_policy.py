@@ -19,7 +19,7 @@ import tempfile
 import tomllib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _common import LEGACY_VERSION, REPO, UPSTREAM_VERSION, sha256_file  # noqa: E402
+from _common import REPO, UPSTREAM_VERSION, sha256_file  # noqa: E402
 from check_proof_scopes import empty_match, invoked_ids  # noqa: E402
 from check_sierra_sim import casm, execute, pinned, read, require  # noqa: E402
 from check_strict import environment  # noqa: E402
@@ -265,7 +265,7 @@ def main():
     parser.add_argument("--keep-going", action="store_true")
     options = parser.parse_args()
     version = execute(options.oracle, "version").strip().removeprefix("cairo-lang ")
-    require(version in (UPSTREAM_VERSION, LEGACY_VERSION), f"unexpected oracle {version}")
+    require(version == UPSTREAM_VERSION, f"unexpected oracle {version}")
     declared = declared_scopes(OBLIGATIONS.read_text(encoding="utf-8"))
     tests = set(PINNED) | {BOXED} | set(examples())
     require(tests == declared | {"local"}, f"review missing or stale scopes {tests ^ (declared | {'local'})}")

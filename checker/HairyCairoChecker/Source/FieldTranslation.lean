@@ -8,7 +8,7 @@ namespace HairyCairoChecker.Source.FieldTranslation
 open HairyCairoSpec HairyCairoSpec.Refine HairyCairoChecker HairyCairoChecker.V1
 open CompiledField HairyCairoChecker.Source.ProgramProof HairyCairoSpec.Source
 
-/-- Canonical limbs of the nominal result identifier, identical in both profiles. -/
+/-- Canonical limbs of the nominal result identifier. -/
 def resultId := [3781419609,1294779531,2850182087,4225787322,3600103873,2077540448,3810641450,1056827]
 private def panicId := [2208749170,1797821712,129214108,2539384922,764199911,1378060934,2080739472,23743629]
 
@@ -112,7 +112,7 @@ theorem Bound.preserves (b : Bound version bytes p c cert md) :
     Preserves model (machine p c cert md b.proof.r) bytes b.proof.layout :=
   b.evidence.preserves
 
-/-- Two validated artifacts of the same source agree across the two supported profiles. -/
+/-- Two validated artifacts of the same source agree. -/
 theorem Bound.compatible {other : Upstream} {q : V1.Sierra} {d : V1.Casm} {t : Cert} {m : Meta}
     (left : Bound version bytes p c cert md) (right : Bound other bytes q d t m) :
     Preserves (machine p c cert md left.proof.r) (machine q d t m right.proof.r)

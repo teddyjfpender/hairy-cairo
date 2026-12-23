@@ -25,8 +25,8 @@ type GasBuiltin = GasBuiltin [storable: true, drop: false, dup: false, zero_size
 libfunc disable_ap_tracking = disable_ap_tracking;
 libfunc store_temp<RangeCheck> = store_temp<RangeCheck>;
 libfunc store_temp<GasBuiltin> = store_temp<GasBuiltin>;
-libfunc function_call<user@program::program::main[69-134]{0, 0, }> = function_call<user@program::program::main[69-134]{0, 0, }>;
-libfunc enum_match<core::panics::PanicResult::<(core::integer::u64, core::integer::u64, ())>> = enum_match<core::panics::PanicResult::<(core::integer::u64, core::integer::u64, ())>>;
+libfunc function_call<user@program::program::main::{loop#0}{0, 0, }> = function_call<user@program::program::main::{loop#0}{0, 0, }>;
+libfunc enum_match_v2<core::panics::PanicResult::<(core::integer::u64, core::integer::u64, ())>> = enum_match_v2<core::panics::PanicResult::<(core::integer::u64, core::integer::u64, ())>>;
 libfunc branch_align = branch_align;
 libfunc redeposit_gas = redeposit_gas;
 libfunc struct_deconstruct<Tuple<u64, u64, Unit>> = struct_deconstruct<Tuple<u64, u64, Unit>>;
@@ -39,7 +39,7 @@ libfunc enum_init<core::panics::PanicResult::<(core::integer::u64,)>, 1> = enum_
 libfunc withdraw_gas = withdraw_gas;
 libfunc const_as_immediate<Const<u64, 1>> = const_as_immediate<Const<u64, 1>>;
 libfunc store_temp<u64> = store_temp<u64>;
-libfunc function_call<user@program::program::main[69-134]{0, NotSpecialized, }> = function_call<user@program::program::main[69-134]{0, NotSpecialized, }>;
+libfunc function_call<user@program::program::main::{loop#0}{0, NotSpecialized, }> = function_call<user@program::program::main::{loop#0}{0, NotSpecialized, }>;
 libfunc function_call<user@core::panic_with_const_felt252::<375233589013918064796019>> = function_call<user@core::panic_with_const_felt252::<375233589013918064796019>>;
 libfunc enum_init<core::panics::PanicResult::<(core::integer::u64, core::integer::u64, ())>, 1> = enum_init<core::panics::PanicResult::<(core::integer::u64, core::integer::u64, ())>, 1>;
 libfunc store_temp<core::panics::PanicResult::<(core::integer::u64, core::integer::u64, ())>> = store_temp<core::panics::PanicResult::<(core::integer::u64, core::integer::u64, ())>>;
@@ -54,7 +54,7 @@ libfunc function_call<user@core::panic_with_const_felt252::<15580112177931227793
 libfunc const_as_immediate<Const<BoundedInt<1, 1>, 1>> = const_as_immediate<Const<BoundedInt<1, 1>, 1>>;
 libfunc bounded_int_add<BoundedInt<0, 18446744073709551614>, BoundedInt<1, 1>> = bounded_int_add<BoundedInt<0, 18446744073709551614>, BoundedInt<1, 1>>;
 libfunc upcast<BoundedInt<1, 18446744073709551615>, u64> = upcast<BoundedInt<1, 18446744073709551615>, u64>;
-libfunc function_call<user@program::program::main[69-134]> = function_call<user@program::program::main[69-134]>;
+libfunc function_call<user@program::program::main::{loop#0}> = function_call<user@program::program::main::{loop#0}>;
 libfunc function_call<user@core::panic_with_const_felt252::<155801121783046687566683549401418067831>> = function_call<user@core::panic_with_const_felt252::<155801121783046687566683549401418067831>>;
 libfunc const_as_immediate<Const<u64, 0>> = const_as_immediate<Const<u64, 0>>;
 libfunc struct_construct<Unit> = struct_construct<Unit>;
@@ -77,8 +77,8 @@ F0:
 disable_ap_tracking() -> ();
 store_temp<RangeCheck>([0]) -> ([0]);
 store_temp<GasBuiltin>([1]) -> ([1]);
-function_call<user@program::program::main[69-134]{0, 0, }>([0], [1]) -> ([2], [3], [4]);
-enum_match<core::panics::PanicResult::<(core::integer::u64, core::integer::u64, ())>>([4]) { fallthrough([5]) F0_B0([6]) };
+function_call<user@program::program::main::{loop#0}{0, 0, }>([0], [1]) -> ([2], [3], [4]);
+enum_match_v2<core::panics::PanicResult::<(core::integer::u64, core::integer::u64, ())>>([4]) { fallthrough([5]) F0_B0([6]) };
 branch_align() -> ();
 redeposit_gas([3]) -> ([7]);
 struct_deconstruct<Tuple<u64, u64, Unit>>([5]) -> ([8], [9], [10]);
@@ -106,7 +106,7 @@ const_as_immediate<Const<u64, 1>>() -> ([7]);
 store_temp<RangeCheck>([2]) -> ([2]);
 store_temp<GasBuiltin>([6]) -> ([6]);
 store_temp<u64>([7]) -> ([7]);
-function_call<user@program::program::main[69-134]{0, NotSpecialized, }>([2], [6], [7]) -> ([8], [9], [10]);
+function_call<user@program::program::main::{loop#0}{0, NotSpecialized, }>([2], [6], [7]) -> ([8], [9], [10]);
 return([8], [9], [10]);
 F1_B0:
 branch_align() -> ();
@@ -149,7 +149,7 @@ store_temp<RangeCheck>([12]) -> ([12]);
 store_temp<GasBuiltin>([18]) -> ([18]);
 store_temp<u64>([13]) -> ([13]);
 store_temp<u64>([21]) -> ([21]);
-function_call<user@program::program::main[69-134]>([12], [18], [13], [21]) -> ([22], [23], [24]);
+function_call<user@program::program::main::{loop#0}>([12], [18], [13], [21]) -> ([22], [23], [24]);
 return([22], [23], [24]);
 F2_B1:
 branch_align() -> ();
@@ -223,7 +223,7 @@ store_temp<RangeCheck>([16]) -> ([16]);
 store_temp<GasBuiltin>([24]) -> ([24]);
 store_temp<u64>([17]) -> ([17]);
 store_temp<u64>([27]) -> ([27]);
-function_call<user@program::program::main[69-134]>([16], [24], [17], [27]) -> ([28], [29], [30]);
+function_call<user@program::program::main::{loop#0}>([16], [24], [17], [27]) -> ([28], [29], [30]);
 return([28], [29], [30]);
 F5_B1:
 branch_align() -> ();
@@ -283,10 +283,10 @@ store_temp<Tuple<core::panics::Panic, Array<felt252>>>([4]) -> ([4]);
 return([4]);
 
 program::program::main@F0([0]: RangeCheck, [1]: GasBuiltin) -> (RangeCheck, GasBuiltin, core::panics::PanicResult::<(core::integer::u64,)>);
-program::program::main[69-134]{0, 0, }@F1([0]: RangeCheck, [1]: GasBuiltin) -> (RangeCheck, GasBuiltin, core::panics::PanicResult::<(core::integer::u64, core::integer::u64, ())>);
-program::program::main[69-134]{0, NotSpecialized, }@F2([0]: RangeCheck, [1]: GasBuiltin, [2]: u64) -> (RangeCheck, GasBuiltin, core::panics::PanicResult::<(core::integer::u64, core::integer::u64, ())>);
+program::program::main::{loop#0}{0, 0, }@F1([0]: RangeCheck, [1]: GasBuiltin) -> (RangeCheck, GasBuiltin, core::panics::PanicResult::<(core::integer::u64, core::integer::u64, ())>);
+program::program::main::{loop#0}{0, NotSpecialized, }@F2([0]: RangeCheck, [1]: GasBuiltin, [2]: u64) -> (RangeCheck, GasBuiltin, core::panics::PanicResult::<(core::integer::u64, core::integer::u64, ())>);
 core::panic_with_const_felt252::<375233589013918064796019>@F3() -> (Tuple<core::panics::Panic, Array<felt252>>);
 core::panic_with_const_felt252::<155801121779312277930962096923588980599>@F4() -> (Tuple<core::panics::Panic, Array<felt252>>);
-program::program::main[69-134]@F5([0]: RangeCheck, [1]: GasBuiltin, [2]: u64, [3]: u64) -> (RangeCheck, GasBuiltin, core::panics::PanicResult::<(core::integer::u64, core::integer::u64, ())>);
+program::program::main::{loop#0}@F5([0]: RangeCheck, [1]: GasBuiltin, [2]: u64, [3]: u64) -> (RangeCheck, GasBuiltin, core::panics::PanicResult::<(core::integer::u64, core::integer::u64, ())>);
 core::panic_with_const_felt252::<155801121783046687566683549401418067831>@F6() -> (Tuple<core::panics::Panic, Array<felt252>>);
 core::panic_with_felt252@F7([0]: felt252) -> (Tuple<core::panics::Panic, Array<felt252>>);

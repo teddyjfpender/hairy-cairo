@@ -1,5 +1,5 @@
 //! Golden tests against the pinned upstream corpus (`conformance/corpus/`, produced by cairo-lang
-//! 2.19.6). All corpus programs must match the oracle (every field but the producer).
+//! 2.22.0). All corpus programs must match the oracle (every field but the producer).
 
 use std::path::PathBuf;
 

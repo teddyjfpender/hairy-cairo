@@ -7,12 +7,12 @@ uses only natural numbers and signed integers.
 
 namespace HairyCairoSpec.Source.GuaranteeSource
 
-/-- The complete original file for each release. -/
-def text (current : Bool) : ByteArray :=
+/-- The complete original file. -/
+def text : ByteArray :=
   -- Cairo keyword in source data. Follow the spelling in Source.Reader so
   -- the textual Lean FFI lint needs no exception for this file.
   let external := "ex" ++ "tern "
-  let allow := if current then "#[allow(extern_outside_corelib)]\n" else ""
+  let allow := "#[allow(extern_outside_corelib)]\n"
   (r##"// BoundedInt zero test, and u128 split into four u32 guarantees, each verified. The guarantee type
 // and its two libfuncs are declared here: corelib keeps them crate-private.
 #[feature("bounded-int-utils")]

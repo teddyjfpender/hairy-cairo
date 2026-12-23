@@ -5,8 +5,8 @@ import HairyCairoSpec.Casm.Run
 Between statements, the compiler does not keep Sierra variables in fixed cells: it keeps a
 *reference expression* per variable, a list of cell expressions (one per cell of the variable's
 type) that evaluate to the variable's value in the current VM state. This mirrors upstream
-`cairo-lang-casm-2.19.6/src/cell_expression.rs` (`CellExpression`) and
-`cairo-lang-sierra-to-casm-2.19.6/src/references.rs` (`ReferenceExpression`).
+`cairo-lang-casm-2.22.0/src/cell_expression.rs` (`CellExpression`) and
+`cairo-lang-sierra-to-casm-2.22.0/src/references.rs` (`ReferenceExpression`).
 
 The meaning of a reference is `RefExpr.eval mem s`: the values its cells hold in memory `mem`
 at registers `s`. Because memory is write-once (`Casm/Memory.lean`), a reference keeps its value

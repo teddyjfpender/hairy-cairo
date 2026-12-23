@@ -2,7 +2,7 @@ import HairyCairoSpec.Sierra.Libfunc
 
 /-! # Unsigned integer libfuncs
 
-Upstream: `cairo-lang-sierra-2.19.6/src/extensions/modules/int/{unsigned.rs, unsigned128.rs}`.
+Upstream: `cairo-lang-sierra-2.22.0/src/extensions/modules/int/{unsigned.rs, unsigned128.rs}`.
 A `uN` value is one cell `x` with `x.val < 2^N` (`Sierra/Types.lean`); `limit = 2^N`.
 `RangeCheck` is one cell, a pointer into the range-check segment.
 
@@ -10,7 +10,7 @@ A `uN` value is one cell `x` with `x.val < 2^N` (`Sierra/Types.lean`); `limit = 
   branch 0 iff `a + b < limit`.
 * `uN_overflowing_sub`: `(rc, a, b) -> {fallthrough: (rc', a - b), target: (rc', a - b + limit)}`,
   branch 0 iff `a ≥ b`. This is also how `<` on `uN` is compiled (there is no `u128_lt` generic
-  libfunc in 2.19.6; corelib's `lt` calls `overflowing_sub`).
+  libfunc in 2.22.0; corelib's `lt` calls `overflowing_sub`).
 * `uN_eq`: `(a, b) -> {fallthrough: (), target: ()}`, branch 0 iff `a ≠ b`.
 
 Each consumes exactly one range-check cell: `rc' = rc + 1`.

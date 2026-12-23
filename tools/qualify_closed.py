@@ -164,7 +164,7 @@ def verifier_identity():
 
 
 def trusted_files(vm, env):
-    files = [HC, CHECK, ORACLE, ROOT / "rs/oracle-219/target/release/hc-oracle-219", Path(env["HC_HS"]), vm]
+    files = [HC, CHECK, ORACLE, Path(env["HC_HS"]), vm]
     files.extend(PROBES / (name + ".cairo") for name in WORKLOADS)
     return {f"{i}-{p.name}": file_hash(p) for i, p in enumerate(files)}
 

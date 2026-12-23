@@ -1,5 +1,5 @@
 -- | Instruction words (spec: @spec/HairyCairoSpec/Casm/Encoding.lean@). Must agree bit for bit
--- with upstream @cairo-lang-casm-2.19.6/src/encoder.rs@.
+-- with upstream @cairo-lang-casm-2.22.0/src/encoder.rs@.
 module HairyCairo.Casm.Encoding
   ( DecodeError (..)
   , encode

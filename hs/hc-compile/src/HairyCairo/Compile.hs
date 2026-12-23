@@ -1,6 +1,6 @@
 -- | The reference Sierra to CASM compiler for the M1 libfunc subset.
 --
--- The output is byte-identical to upstream @cairo-lang-sierra-to-casm@ 2.19.6 on every program
+-- The output is byte-identical to upstream @cairo-lang-sierra-to-casm@ 2.22.0 on every program
 -- the subset accepts: the statement loop, reference annotations, branch propagation and
 -- relocation reproduce @compiler.rs@, @annotations.rs@ and @relocations.rs@ (cited, not copied).
 -- A program outside the subset is rejected before any code is produced, naming the first

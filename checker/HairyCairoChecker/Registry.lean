@@ -681,7 +681,7 @@ theorem Impl.build_hintsConstrained {i : Impl} {T : Int} {ins : List RefExpr} {c
 
 /-! ## Hints
 
-Upstream's hints, rendered as `cairo-lang-casm-2.19.6` `Hint`'s `Debug` form, which is what the
+Upstream's hints, rendered as `cairo-lang-casm-2.22.0` `Hint`'s `Debug` form, which is what the
 CASM artifact's `hints` field holds (`rs/hc-oracle`). -/
 
 /-- `CellRef { register: AP, offset: -1 }`. -/

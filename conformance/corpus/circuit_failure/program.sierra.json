@@ -3,7 +3,7 @@
   "type_declarations": [
     {
       "id": {
-        "id": 1057797,
+        "id": 735109,
         "debug_name": "BoundedInt<0, 79228162514264337593543950335>"
       },
       "long_id": {
@@ -36,7 +36,7 @@
     },
     {
       "id": {
-        "id": 1057806,
+        "id": 735139,
         "debug_name": "core::panics::Panic"
       },
       "long_id": {
@@ -68,7 +68,7 @@
     },
     {
       "id": {
-        "id": 1057807,
+        "id": 735141,
         "debug_name": "Array<felt252>"
       },
       "long_id": {
@@ -76,7 +76,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057804,
+              "id": 735140,
               "debug_name": "felt252"
             }
           }
@@ -91,7 +91,7 @@
     },
     {
       "id": {
-        "id": 1057810,
+        "id": 735147,
         "debug_name": "Const<felt252, 29721761890975875353235833581453094220424382983267374>"
       },
       "long_id": {
@@ -99,7 +99,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057804,
+              "id": 735140,
               "debug_name": "felt252"
             }
           },
@@ -127,7 +127,7 @@
     },
     {
       "id": {
-        "id": 1057843,
+        "id": 735148,
         "debug_name": "Const<felt252, 138583295661092166701491297054433349032460315956105119041111996301516236132>"
       },
       "long_id": {
@@ -135,7 +135,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057804,
+              "id": 735140,
               "debug_name": "felt252"
             }
           },
@@ -165,7 +165,7 @@
     },
     {
       "id": {
-        "id": 1057844,
+        "id": 735149,
         "debug_name": "Const<felt252, 26913677086973030051406221357623718750637972950955665348321109348>"
       },
       "long_id": {
@@ -173,7 +173,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057804,
+              "id": 735140,
               "debug_name": "felt252"
             }
           },
@@ -202,7 +202,7 @@
     },
     {
       "id": {
-        "id": 1057804,
+        "id": 735140,
         "debug_name": "felt252"
       },
       "long_id": {
@@ -218,7 +218,7 @@
     },
     {
       "id": {
-        "id": 1057845,
+        "id": 735152,
         "debug_name": "Tuple<BoundedInt<0, 79228162514264337593543950335>>"
       },
       "long_id": {
@@ -241,7 +241,7 @@
           },
           {
             "Type": {
-              "id": 1057797,
+              "id": 735109,
               "debug_name": "BoundedInt<0, 79228162514264337593543950335>"
             }
           }
@@ -256,7 +256,7 @@
     },
     {
       "id": {
-        "id": 1057808,
+        "id": 735142,
         "debug_name": "Tuple<core::panics::Panic, Array<felt252>>"
       },
       "long_id": {
@@ -279,13 +279,13 @@
           },
           {
             "Type": {
-              "id": 1057806,
+              "id": 735139,
               "debug_name": "core::panics::Panic"
             }
           },
           {
             "Type": {
-              "id": 1057807,
+              "id": 735141,
               "debug_name": "Array<felt252>"
             }
           }
@@ -300,7 +300,7 @@
     },
     {
       "id": {
-        "id": 1057846,
+        "id": 735153,
         "debug_name": "core::panics::PanicResult::<(core::internal::bounded_int::BoundedInt::<0, 79228162514264337593543950335>,)>"
       },
       "long_id": {
@@ -323,13 +323,13 @@
           },
           {
             "Type": {
-              "id": 1057845,
+              "id": 735152,
               "debug_name": "Tuple<BoundedInt<0, 79228162514264337593543950335>>"
             }
           },
           {
             "Type": {
-              "id": 1057808,
+              "id": 735142,
               "debug_name": "Tuple<core::panics::Panic, Array<felt252>>"
             }
           }
@@ -344,7 +344,7 @@
     },
     {
       "id": {
-        "id": 1057848,
+        "id": 735155,
         "debug_name": "Const<BoundedInt<0, 79228162514264337593543950335>, 5678>"
       },
       "long_id": {
@@ -352,7 +352,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057797,
+              "id": 735109,
               "debug_name": "BoundedInt<0, 79228162514264337593543950335>"
             }
           },
@@ -375,7 +375,7 @@
     },
     {
       "id": {
-        "id": 1057847,
+        "id": 735154,
         "debug_name": "Const<BoundedInt<0, 79228162514264337593543950335>, 1234>"
       },
       "long_id": {
@@ -383,7 +383,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057797,
+              "id": 735109,
               "debug_name": "BoundedInt<0, 79228162514264337593543950335>"
             }
           },
@@ -406,7 +406,7 @@
     },
     {
       "id": {
-        "id": 1057811,
+        "id": 735114,
         "debug_name": "core::circuit::u384"
       },
       "long_id": {
@@ -429,25 +429,25 @@
           },
           {
             "Type": {
-              "id": 1057797,
+              "id": 735109,
               "debug_name": "BoundedInt<0, 79228162514264337593543950335>"
             }
           },
           {
             "Type": {
-              "id": 1057797,
+              "id": 735109,
               "debug_name": "BoundedInt<0, 79228162514264337593543950335>"
             }
           },
           {
             "Type": {
-              "id": 1057797,
+              "id": 735109,
               "debug_name": "BoundedInt<0, 79228162514264337593543950335>"
             }
           },
           {
             "Type": {
-              "id": 1057797,
+              "id": 735109,
               "debug_name": "BoundedInt<0, 79228162514264337593543950335>"
             }
           }
@@ -462,7 +462,7 @@
     },
     {
       "id": {
-        "id": 1057839,
+        "id": 735143,
         "debug_name": "Tuple<core::circuit::u384>"
       },
       "long_id": {
@@ -485,7 +485,7 @@
           },
           {
             "Type": {
-              "id": 1057811,
+              "id": 735114,
               "debug_name": "core::circuit::u384"
             }
           }
@@ -500,82 +500,7 @@
     },
     {
       "id": {
-        "id": 1057814,
-        "debug_name": "U96LimbsLtGuarantee<1>"
-      },
-      "long_id": {
-        "generic_id": "U96LimbsLtGuarantee",
-        "generic_args": [
-          {
-            "Value": [
-              1,
-              [
-                1
-              ]
-            ]
-          }
-        ]
-      },
-      "declared_type_info": {
-        "storable": true,
-        "droppable": false,
-        "duplicatable": false,
-        "zero_sized": false
-      }
-    },
-    {
-      "id": {
-        "id": 1057815,
-        "debug_name": "U96LimbsLtGuarantee<2>"
-      },
-      "long_id": {
-        "generic_id": "U96LimbsLtGuarantee",
-        "generic_args": [
-          {
-            "Value": [
-              1,
-              [
-                2
-              ]
-            ]
-          }
-        ]
-      },
-      "declared_type_info": {
-        "storable": true,
-        "droppable": false,
-        "duplicatable": false,
-        "zero_sized": false
-      }
-    },
-    {
-      "id": {
-        "id": 1057816,
-        "debug_name": "U96LimbsLtGuarantee<3>"
-      },
-      "long_id": {
-        "generic_id": "U96LimbsLtGuarantee",
-        "generic_args": [
-          {
-            "Value": [
-              1,
-              [
-                3
-              ]
-            ]
-          }
-        ]
-      },
-      "declared_type_info": {
-        "storable": true,
-        "droppable": false,
-        "duplicatable": false,
-        "zero_sized": false
-      }
-    },
-    {
-      "id": {
-        "id": 17939559471578078564,
+        "id": 735119,
         "debug_name": "core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>"
       },
       "long_id": {
@@ -583,7 +508,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 10641904066543518729,
+              "id": 735125,
               "debug_name": "core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>"
             }
           }
@@ -598,7 +523,7 @@
     },
     {
       "id": {
-        "id": 1057817,
+        "id": 735118,
         "debug_name": "U96LimbsLtGuarantee<4>"
       },
       "long_id": {
@@ -623,7 +548,7 @@
     },
     {
       "id": {
-        "id": 10641904066543518729,
+        "id": 735125,
         "debug_name": "core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>"
       },
       "long_id": {
@@ -631,13 +556,13 @@
         "generic_args": [
           {
             "Type": {
-              "id": 5322804893289872538,
+              "id": 735126,
               "debug_name": "core::circuit::CircuitInput::<0>"
             }
           },
           {
             "Type": {
-              "id": 5323651517243405783,
+              "id": 735127,
               "debug_name": "core::circuit::CircuitInput::<1>"
             }
           }
@@ -652,7 +577,7 @@
     },
     {
       "id": {
-        "id": 1057822,
+        "id": 735123,
         "debug_name": "CircuitFailureGuarantee"
       },
       "long_id": {
@@ -668,7 +593,7 @@
     },
     {
       "id": {
-        "id": 5323651517243405783,
+        "id": 735127,
         "debug_name": "core::circuit::CircuitInput::<1>"
       },
       "long_id": {
@@ -693,7 +618,7 @@
     },
     {
       "id": {
-        "id": 5322804893289872538,
+        "id": 735126,
         "debug_name": "core::circuit::CircuitInput::<0>"
       },
       "long_id": {
@@ -716,16 +641,16 @@
     },
     {
       "id": {
-        "id": 1057821,
-        "debug_name": "CircuitPartialOutputs<Circuit<(core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>,)>>"
+        "id": 735122,
+        "debug_name": "CircuitPartialOutputs<Circuit<Tuple<core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>>>>"
       },
       "long_id": {
         "generic_id": "CircuitPartialOutputs",
         "generic_args": [
           {
             "Type": {
-              "id": 1057820,
-              "debug_name": "Circuit<(core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>,)>"
+              "id": 735121,
+              "debug_name": "Circuit<Tuple<core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>>>"
             }
           }
         ]
@@ -739,16 +664,16 @@
     },
     {
       "id": {
-        "id": 1057842,
-        "debug_name": "CircuitOutputs<Circuit<(core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>,)>>"
+        "id": 735146,
+        "debug_name": "CircuitOutputs<Circuit<Tuple<core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>>>>"
       },
       "long_id": {
         "generic_id": "CircuitOutputs",
         "generic_args": [
           {
             "Type": {
-              "id": 1057820,
-              "debug_name": "Circuit<(core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>,)>"
+              "id": 735121,
+              "debug_name": "Circuit<Tuple<core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>>>"
             }
           }
         ]
@@ -762,7 +687,7 @@
     },
     {
       "id": {
-        "id": 1057835,
+        "id": 735135,
         "debug_name": "Const<BoundedInt<1, 1>, 1>"
       },
       "long_id": {
@@ -770,7 +695,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057833,
+              "id": 735133,
               "debug_name": "BoundedInt<1, 1>"
             }
           },
@@ -793,7 +718,7 @@
     },
     {
       "id": {
-        "id": 1057833,
+        "id": 735133,
         "debug_name": "BoundedInt<1, 1>"
       },
       "long_id": {
@@ -826,7 +751,7 @@
     },
     {
       "id": {
-        "id": 1057834,
+        "id": 735134,
         "debug_name": "Const<BoundedInt<0, 0>, 0>"
       },
       "long_id": {
@@ -834,7 +759,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057832,
+              "id": 735132,
               "debug_name": "BoundedInt<0, 0>"
             }
           },
@@ -855,7 +780,7 @@
     },
     {
       "id": {
-        "id": 1057832,
+        "id": 735132,
         "debug_name": "BoundedInt<0, 0>"
       },
       "long_id": {
@@ -884,16 +809,16 @@
     },
     {
       "id": {
-        "id": 1057841,
-        "debug_name": "CircuitDescriptor<Circuit<(core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>,)>>"
+        "id": 735145,
+        "debug_name": "CircuitDescriptor<Circuit<Tuple<core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>>>>"
       },
       "long_id": {
         "generic_id": "CircuitDescriptor",
         "generic_args": [
           {
             "Type": {
-              "id": 1057820,
-              "debug_name": "Circuit<(core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>,)>"
+              "id": 735121,
+              "debug_name": "Circuit<Tuple<core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>>>"
             }
           }
         ]
@@ -907,7 +832,7 @@
     },
     {
       "id": {
-        "id": 1057831,
+        "id": 735131,
         "debug_name": "MulMod"
       },
       "long_id": {
@@ -923,7 +848,7 @@
     },
     {
       "id": {
-        "id": 1057836,
+        "id": 735136,
         "debug_name": "AddMod"
       },
       "long_id": {
@@ -939,7 +864,7 @@
     },
     {
       "id": {
-        "id": 1057840,
+        "id": 735144,
         "debug_name": "core::panics::PanicResult::<(core::circuit::u384,)>"
       },
       "long_id": {
@@ -962,13 +887,13 @@
           },
           {
             "Type": {
-              "id": 1057839,
+              "id": 735143,
               "debug_name": "Tuple<core::circuit::u384>"
             }
           },
           {
             "Type": {
-              "id": 1057808,
+              "id": 735142,
               "debug_name": "Tuple<core::panics::Panic, Array<felt252>>"
             }
           }
@@ -983,16 +908,16 @@
     },
     {
       "id": {
-        "id": 1057838,
-        "debug_name": "CircuitData<Circuit<(core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>,)>>"
+        "id": 735138,
+        "debug_name": "CircuitData<Circuit<Tuple<core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>>>>"
       },
       "long_id": {
         "generic_id": "CircuitData",
         "generic_args": [
           {
             "Type": {
-              "id": 1057820,
-              "debug_name": "Circuit<(core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>,)>"
+              "id": 735121,
+              "debug_name": "Circuit<Tuple<core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>>>"
             }
           }
         ]
@@ -1006,7 +931,7 @@
     },
     {
       "id": {
-        "id": 1057812,
+        "id": 735115,
         "debug_name": "U96Guarantee"
       },
       "long_id": {
@@ -1022,7 +947,7 @@
     },
     {
       "id": {
-        "id": 1057813,
+        "id": 735116,
         "debug_name": "Tuple<U96Guarantee, U96Guarantee, U96Guarantee, U96Guarantee>"
       },
       "long_id": {
@@ -1045,25 +970,25 @@
           },
           {
             "Type": {
-              "id": 1057812,
+              "id": 735115,
               "debug_name": "U96Guarantee"
             }
           },
           {
             "Type": {
-              "id": 1057812,
+              "id": 735115,
               "debug_name": "U96Guarantee"
             }
           },
           {
             "Type": {
-              "id": 1057812,
+              "id": 735115,
               "debug_name": "U96Guarantee"
             }
           },
           {
             "Type": {
-              "id": 1057812,
+              "id": 735115,
               "debug_name": "U96Guarantee"
             }
           }
@@ -1078,16 +1003,16 @@
     },
     {
       "id": {
-        "id": 1057820,
-        "debug_name": "Circuit<(core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>,)>"
+        "id": 735121,
+        "debug_name": "Circuit<Tuple<core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>>>"
       },
       "long_id": {
         "generic_id": "Circuit",
         "generic_args": [
           {
             "Type": {
-              "id": 4942515785747278325,
-              "debug_name": "(core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>,)"
+              "id": 735120,
+              "debug_name": "Tuple<core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>>"
             }
           }
         ]
@@ -1101,16 +1026,16 @@
     },
     {
       "id": {
-        "id": 1057837,
-        "debug_name": "CircuitInputAccumulator<Circuit<(core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>,)>>"
+        "id": 735137,
+        "debug_name": "CircuitInputAccumulator<Circuit<Tuple<core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>>>>"
       },
       "long_id": {
         "generic_id": "CircuitInputAccumulator",
         "generic_args": [
           {
             "Type": {
-              "id": 1057820,
-              "debug_name": "Circuit<(core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>,)>"
+              "id": 735121,
+              "debug_name": "Circuit<Tuple<core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>>>"
             }
           }
         ]
@@ -1124,8 +1049,8 @@
     },
     {
       "id": {
-        "id": 4942515785747278325,
-        "debug_name": "(core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>,)"
+        "id": 735120,
+        "debug_name": "Tuple<core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>>"
       },
       "long_id": {
         "generic_id": "Struct",
@@ -1147,7 +1072,7 @@
           },
           {
             "Type": {
-              "id": 17939559471578078564,
+              "id": 735119,
               "debug_name": "core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>"
             }
           }
@@ -1162,7 +1087,7 @@
     },
     {
       "id": {
-        "id": 1057818,
+        "id": 735117,
         "debug_name": "RangeCheck96"
       },
       "long_id": {
@@ -1178,7 +1103,7 @@
     },
     {
       "id": {
-        "id": 1057799,
+        "id": 735111,
         "debug_name": "CircuitModulus"
       },
       "long_id": {
@@ -1194,7 +1119,7 @@
     },
     {
       "id": {
-        "id": 1057798,
+        "id": 735110,
         "debug_name": "Tuple<BoundedInt<0, 79228162514264337593543950335>, BoundedInt<0, 79228162514264337593543950335>, BoundedInt<0, 79228162514264337593543950335>, BoundedInt<0, 79228162514264337593543950335>>"
       },
       "long_id": {
@@ -1217,25 +1142,25 @@
           },
           {
             "Type": {
-              "id": 1057797,
+              "id": 735109,
               "debug_name": "BoundedInt<0, 79228162514264337593543950335>"
             }
           },
           {
             "Type": {
-              "id": 1057797,
+              "id": 735109,
               "debug_name": "BoundedInt<0, 79228162514264337593543950335>"
             }
           },
           {
             "Type": {
-              "id": 1057797,
+              "id": 735109,
               "debug_name": "BoundedInt<0, 79228162514264337593543950335>"
             }
           },
           {
             "Type": {
-              "id": 1057797,
+              "id": 735109,
               "debug_name": "BoundedInt<0, 79228162514264337593543950335>"
             }
           }
@@ -1250,7 +1175,7 @@
     },
     {
       "id": {
-        "id": 1057803,
+        "id": 735151,
         "debug_name": "Const<BoundedInt<0, 79228162514264337593543950335>, 16>"
       },
       "long_id": {
@@ -1258,7 +1183,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057797,
+              "id": 735109,
               "debug_name": "BoundedInt<0, 79228162514264337593543950335>"
             }
           },
@@ -1281,7 +1206,7 @@
     },
     {
       "id": {
-        "id": 1057802,
+        "id": 735150,
         "debug_name": "Const<BoundedInt<0, 79228162514264337593543950335>, 0>"
       },
       "long_id": {
@@ -1289,7 +1214,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057797,
+              "id": 735109,
               "debug_name": "BoundedInt<0, 79228162514264337593543950335>"
             }
           },
@@ -1312,7 +1237,7 @@
   "libfunc_declarations": [
     {
       "id": {
-        "id": 1059853,
+        "id": 735415,
         "debug_name": "const_as_immediate<Const<BoundedInt<0, 79228162514264337593543950335>, 0>>"
       },
       "long_id": {
@@ -1320,7 +1245,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057802,
+              "id": 735150,
               "debug_name": "Const<BoundedInt<0, 79228162514264337593543950335>, 0>"
             }
           }
@@ -1329,7 +1254,7 @@
     },
     {
       "id": {
-        "id": 1059854,
+        "id": 735416,
         "debug_name": "const_as_immediate<Const<BoundedInt<0, 79228162514264337593543950335>, 16>>"
       },
       "long_id": {
@@ -1337,7 +1262,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057803,
+              "id": 735151,
               "debug_name": "Const<BoundedInt<0, 79228162514264337593543950335>, 16>"
             }
           }
@@ -1346,7 +1271,7 @@
     },
     {
       "id": {
-        "id": 1059855,
+        "id": 735417,
         "debug_name": "dup<BoundedInt<0, 79228162514264337593543950335>>"
       },
       "long_id": {
@@ -1354,7 +1279,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057797,
+              "id": 735109,
               "debug_name": "BoundedInt<0, 79228162514264337593543950335>"
             }
           }
@@ -1363,7 +1288,7 @@
     },
     {
       "id": {
-        "id": 1059852,
+        "id": 735414,
         "debug_name": "struct_construct<Tuple<BoundedInt<0, 79228162514264337593543950335>, BoundedInt<0, 79228162514264337593543950335>, BoundedInt<0, 79228162514264337593543950335>, BoundedInt<0, 79228162514264337593543950335>>>"
       },
       "long_id": {
@@ -1371,7 +1296,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057798,
+              "id": 735110,
               "debug_name": "Tuple<BoundedInt<0, 79228162514264337593543950335>, BoundedInt<0, 79228162514264337593543950335>, BoundedInt<0, 79228162514264337593543950335>, BoundedInt<0, 79228162514264337593543950335>>"
             }
           }
@@ -1380,7 +1305,7 @@
     },
     {
       "id": {
-        "id": 1059856,
+        "id": 735427,
         "debug_name": "store_temp<Tuple<BoundedInt<0, 79228162514264337593543950335>, BoundedInt<0, 79228162514264337593543950335>, BoundedInt<0, 79228162514264337593543950335>, BoundedInt<0, 79228162514264337593543950335>>>"
       },
       "long_id": {
@@ -1388,7 +1313,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057798,
+              "id": 735110,
               "debug_name": "Tuple<BoundedInt<0, 79228162514264337593543950335>, BoundedInt<0, 79228162514264337593543950335>, BoundedInt<0, 79228162514264337593543950335>, BoundedInt<0, 79228162514264337593543950335>>"
             }
           }
@@ -1397,7 +1322,7 @@
     },
     {
       "id": {
-        "id": 1059849,
+        "id": 735369,
         "debug_name": "try_into_circuit_modulus"
       },
       "long_id": {
@@ -1407,7 +1332,7 @@
     },
     {
       "id": {
-        "id": 1059850,
+        "id": 735370,
         "debug_name": "branch_align"
       },
       "long_id": {
@@ -1417,16 +1342,16 @@
     },
     {
       "id": {
-        "id": 1059913,
-        "debug_name": "init_circuit_data<Circuit<(core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>,)>>"
+        "id": 735413,
+        "debug_name": "init_circuit_data<Circuit<Tuple<core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>>>>"
       },
       "long_id": {
         "generic_id": "init_circuit_data",
         "generic_args": [
           {
             "Type": {
-              "id": 1057820,
-              "debug_name": "Circuit<(core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>,)>"
+              "id": 735121,
+              "debug_name": "Circuit<Tuple<core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>>>"
             }
           }
         ]
@@ -1434,7 +1359,7 @@
     },
     {
       "id": {
-        "id": 1059914,
+        "id": 735418,
         "debug_name": "dup<core::circuit::u384>"
       },
       "long_id": {
@@ -1442,7 +1367,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057811,
+              "id": 735114,
               "debug_name": "core::circuit::u384"
             }
           }
@@ -1451,7 +1376,7 @@
     },
     {
       "id": {
-        "id": 1059878,
+        "id": 735374,
         "debug_name": "struct_deconstruct<core::circuit::u384>"
       },
       "long_id": {
@@ -1459,7 +1384,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057811,
+              "id": 735114,
               "debug_name": "core::circuit::u384"
             }
           }
@@ -1468,7 +1393,7 @@
     },
     {
       "id": {
-        "id": 1059877,
+        "id": 735373,
         "debug_name": "into_u96_guarantee<BoundedInt<0, 79228162514264337593543950335>>"
       },
       "long_id": {
@@ -1476,7 +1401,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057797,
+              "id": 735109,
               "debug_name": "BoundedInt<0, 79228162514264337593543950335>"
             }
           }
@@ -1485,7 +1410,7 @@
     },
     {
       "id": {
-        "id": 1059876,
+        "id": 735372,
         "debug_name": "struct_construct<Tuple<U96Guarantee, U96Guarantee, U96Guarantee, U96Guarantee>>"
       },
       "long_id": {
@@ -1493,7 +1418,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057813,
+              "id": 735116,
               "debug_name": "Tuple<U96Guarantee, U96Guarantee, U96Guarantee, U96Guarantee>"
             }
           }
@@ -1502,16 +1427,16 @@
     },
     {
       "id": {
-        "id": 1059923,
-        "debug_name": "store_temp<CircuitInputAccumulator<Circuit<(core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>,)>>>"
+        "id": 735428,
+        "debug_name": "store_temp<CircuitInputAccumulator<Circuit<Tuple<core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>>>>>"
       },
       "long_id": {
         "generic_id": "store_temp",
         "generic_args": [
           {
             "Type": {
-              "id": 1057837,
-              "debug_name": "CircuitInputAccumulator<Circuit<(core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>,)>>"
+              "id": 735137,
+              "debug_name": "CircuitInputAccumulator<Circuit<Tuple<core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>>>>"
             }
           }
         ]
@@ -1519,7 +1444,7 @@
     },
     {
       "id": {
-        "id": 1059879,
+        "id": 735375,
         "debug_name": "store_temp<Tuple<U96Guarantee, U96Guarantee, U96Guarantee, U96Guarantee>>"
       },
       "long_id": {
@@ -1527,7 +1452,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057813,
+              "id": 735116,
               "debug_name": "Tuple<U96Guarantee, U96Guarantee, U96Guarantee, U96Guarantee>"
             }
           }
@@ -1536,16 +1461,16 @@
     },
     {
       "id": {
-        "id": 1059910,
-        "debug_name": "add_circuit_input<Circuit<(core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>,)>>"
+        "id": 735410,
+        "debug_name": "add_circuit_input<Circuit<Tuple<core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>>>>"
       },
       "long_id": {
         "generic_id": "add_circuit_input",
         "generic_args": [
           {
             "Type": {
-              "id": 1057820,
-              "debug_name": "Circuit<(core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>,)>"
+              "id": 735121,
+              "debug_name": "Circuit<Tuple<core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>>>"
             }
           }
         ]
@@ -1553,16 +1478,16 @@
     },
     {
       "id": {
-        "id": 1059915,
-        "debug_name": "drop<CircuitData<Circuit<(core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>,)>>>"
+        "id": 735419,
+        "debug_name": "drop<CircuitData<Circuit<Tuple<core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>>>>>"
       },
       "long_id": {
         "generic_id": "drop",
         "generic_args": [
           {
             "Type": {
-              "id": 1057838,
-              "debug_name": "CircuitData<Circuit<(core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>,)>>"
+              "id": 735138,
+              "debug_name": "CircuitData<Circuit<Tuple<core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>>>>"
             }
           }
         ]
@@ -1570,7 +1495,7 @@
     },
     {
       "id": {
-        "id": 1059916,
+        "id": 735420,
         "debug_name": "drop<core::circuit::u384>"
       },
       "long_id": {
@@ -1578,7 +1503,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057811,
+              "id": 735114,
               "debug_name": "core::circuit::u384"
             }
           }
@@ -1587,7 +1512,7 @@
     },
     {
       "id": {
-        "id": 1059917,
+        "id": 735421,
         "debug_name": "drop<CircuitModulus>"
       },
       "long_id": {
@@ -1595,7 +1520,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057799,
+              "id": 735111,
               "debug_name": "CircuitModulus"
             }
           }
@@ -1604,7 +1529,7 @@
     },
     {
       "id": {
-        "id": 1059911,
+        "id": 735411,
         "debug_name": "function_call<user@core::panic_with_const_felt252::<26913677086973030051406221357623718750637972950955665348321109348>>"
       },
       "long_id": {
@@ -1612,7 +1537,7 @@
         "generic_args": [
           {
             "UserFunc": {
-              "id": 980713,
+              "id": 708307,
               "debug_name": "core::panic_with_const_felt252::<26913677086973030051406221357623718750637972950955665348321109348>"
             }
           }
@@ -1621,7 +1546,7 @@
     },
     {
       "id": {
-        "id": 1059902,
+        "id": 735393,
         "debug_name": "enum_init<core::panics::PanicResult::<(core::circuit::u384,)>, 1>"
       },
       "long_id": {
@@ -1629,7 +1554,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057840,
+              "id": 735144,
               "debug_name": "core::panics::PanicResult::<(core::circuit::u384,)>"
             }
           },
@@ -1646,7 +1571,7 @@
     },
     {
       "id": {
-        "id": 1059924,
+        "id": 735429,
         "debug_name": "store_temp<AddMod>"
       },
       "long_id": {
@@ -1654,7 +1579,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057836,
+              "id": 735136,
               "debug_name": "AddMod"
             }
           }
@@ -1663,7 +1588,7 @@
     },
     {
       "id": {
-        "id": 1059900,
+        "id": 735391,
         "debug_name": "store_temp<MulMod>"
       },
       "long_id": {
@@ -1671,7 +1596,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057831,
+              "id": 735131,
               "debug_name": "MulMod"
             }
           }
@@ -1680,7 +1605,7 @@
     },
     {
       "id": {
-        "id": 1059886,
+        "id": 735378,
         "debug_name": "store_temp<RangeCheck96>"
       },
       "long_id": {
@@ -1688,7 +1613,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057818,
+              "id": 735117,
               "debug_name": "RangeCheck96"
             }
           }
@@ -1697,7 +1622,7 @@
     },
     {
       "id": {
-        "id": 1059925,
+        "id": 735430,
         "debug_name": "store_temp<core::panics::PanicResult::<(core::circuit::u384,)>>"
       },
       "long_id": {
@@ -1705,7 +1630,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057840,
+              "id": 735144,
               "debug_name": "core::panics::PanicResult::<(core::circuit::u384,)>"
             }
           }
@@ -1714,16 +1639,16 @@
     },
     {
       "id": {
-        "id": 1059909,
-        "debug_name": "get_circuit_descriptor<Circuit<(core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>,)>>"
+        "id": 735409,
+        "debug_name": "get_circuit_descriptor<Circuit<Tuple<core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>>>>"
       },
       "long_id": {
         "generic_id": "get_circuit_descriptor",
         "generic_args": [
           {
             "Type": {
-              "id": 1057820,
-              "debug_name": "Circuit<(core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>,)>"
+              "id": 735121,
+              "debug_name": "Circuit<Tuple<core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>>>"
             }
           }
         ]
@@ -1731,7 +1656,7 @@
     },
     {
       "id": {
-        "id": 1059896,
+        "id": 735387,
         "debug_name": "const_as_immediate<Const<BoundedInt<0, 0>, 0>>"
       },
       "long_id": {
@@ -1739,7 +1664,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057834,
+              "id": 735134,
               "debug_name": "Const<BoundedInt<0, 0>, 0>"
             }
           }
@@ -1748,7 +1673,7 @@
     },
     {
       "id": {
-        "id": 1059897,
+        "id": 735388,
         "debug_name": "const_as_immediate<Const<BoundedInt<1, 1>, 1>>"
       },
       "long_id": {
@@ -1756,7 +1681,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057835,
+              "id": 735135,
               "debug_name": "Const<BoundedInt<1, 1>, 1>"
             }
           }
@@ -1765,7 +1690,7 @@
     },
     {
       "id": {
-        "id": 1059918,
+        "id": 735422,
         "debug_name": "dup<BoundedInt<0, 0>>"
       },
       "long_id": {
@@ -1773,7 +1698,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057832,
+              "id": 735132,
               "debug_name": "BoundedInt<0, 0>"
             }
           }
@@ -1782,7 +1707,7 @@
     },
     {
       "id": {
-        "id": 1059919,
+        "id": 735423,
         "debug_name": "dup<BoundedInt<1, 1>>"
       },
       "long_id": {
@@ -1790,7 +1715,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057833,
+              "id": 735133,
               "debug_name": "BoundedInt<1, 1>"
             }
           }
@@ -1799,7 +1724,7 @@
     },
     {
       "id": {
-        "id": 1059898,
+        "id": 735389,
         "debug_name": "store_temp<BoundedInt<0, 0>>"
       },
       "long_id": {
@@ -1807,7 +1732,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057832,
+              "id": 735132,
               "debug_name": "BoundedInt<0, 0>"
             }
           }
@@ -1816,7 +1741,7 @@
     },
     {
       "id": {
-        "id": 1059899,
+        "id": 735390,
         "debug_name": "store_temp<BoundedInt<1, 1>>"
       },
       "long_id": {
@@ -1824,7 +1749,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057833,
+              "id": 735133,
               "debug_name": "BoundedInt<1, 1>"
             }
           }
@@ -1833,16 +1758,16 @@
     },
     {
       "id": {
-        "id": 1059908,
-        "debug_name": "eval_circuit<Circuit<(core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>,)>>"
+        "id": 735408,
+        "debug_name": "eval_circuit<Circuit<Tuple<core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>>>>"
       },
       "long_id": {
         "generic_id": "eval_circuit",
         "generic_args": [
           {
             "Type": {
-              "id": 1057820,
-              "debug_name": "Circuit<(core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>,)>"
+              "id": 735121,
+              "debug_name": "Circuit<Tuple<core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>>>"
             }
           }
         ]
@@ -1850,7 +1775,7 @@
     },
     {
       "id": {
-        "id": 1059920,
+        "id": 735424,
         "debug_name": "drop<BoundedInt<1, 1>>"
       },
       "long_id": {
@@ -1858,7 +1783,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057833,
+              "id": 735133,
               "debug_name": "BoundedInt<1, 1>"
             }
           }
@@ -1867,7 +1792,7 @@
     },
     {
       "id": {
-        "id": 1059921,
+        "id": 735425,
         "debug_name": "drop<BoundedInt<0, 0>>"
       },
       "long_id": {
@@ -1875,7 +1800,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057832,
+              "id": 735132,
               "debug_name": "BoundedInt<0, 0>"
             }
           }
@@ -1884,21 +1809,21 @@
     },
     {
       "id": {
-        "id": 1059907,
-        "debug_name": "get_circuit_output<Circuit<(core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>,)>, core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>>"
+        "id": 735407,
+        "debug_name": "get_circuit_output<Circuit<Tuple<core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>>>, core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>>"
       },
       "long_id": {
         "generic_id": "get_circuit_output",
         "generic_args": [
           {
             "Type": {
-              "id": 1057820,
-              "debug_name": "Circuit<(core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>,)>"
+              "id": 735121,
+              "debug_name": "Circuit<Tuple<core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>>>"
             }
           },
           {
             "Type": {
-              "id": 17939559471578078564,
+              "id": 735119,
               "debug_name": "core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>"
             }
           }
@@ -1907,11 +1832,11 @@
     },
     {
       "id": {
-        "id": 1059884,
-        "debug_name": "u96_limbs_less_than_guarantee_verify<4>"
+        "id": 735376,
+        "debug_name": "u96_limbs_less_than_guarantee_verify_v2<4>"
       },
       "long_id": {
-        "generic_id": "u96_limbs_less_than_guarantee_verify",
+        "generic_id": "u96_limbs_less_than_guarantee_verify_v2",
         "generic_args": [
           {
             "Value": [
@@ -1926,64 +1851,16 @@
     },
     {
       "id": {
-        "id": 1059883,
-        "debug_name": "u96_limbs_less_than_guarantee_verify<3>"
+        "id": 735406,
+        "debug_name": "struct_construct<Tuple<core::circuit::u384>>"
       },
       "long_id": {
-        "generic_id": "u96_limbs_less_than_guarantee_verify",
-        "generic_args": [
-          {
-            "Value": [
-              1,
-              [
-                3
-              ]
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "id": {
-        "id": 1059882,
-        "debug_name": "u96_limbs_less_than_guarantee_verify<2>"
-      },
-      "long_id": {
-        "generic_id": "u96_limbs_less_than_guarantee_verify",
-        "generic_args": [
-          {
-            "Value": [
-              1,
-              [
-                2
-              ]
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "id": {
-        "id": 1059880,
-        "debug_name": "u96_single_limb_less_than_guarantee_verify"
-      },
-      "long_id": {
-        "generic_id": "u96_single_limb_less_than_guarantee_verify",
-        "generic_args": []
-      }
-    },
-    {
-      "id": {
-        "id": 1059881,
-        "debug_name": "store_temp<U96Guarantee>"
-      },
-      "long_id": {
-        "generic_id": "store_temp",
+        "generic_id": "struct_construct",
         "generic_args": [
           {
             "Type": {
-              "id": 1057812,
-              "debug_name": "U96Guarantee"
+              "id": 735143,
+              "debug_name": "Tuple<core::circuit::u384>"
             }
           }
         ]
@@ -1991,43 +1868,39 @@
     },
     {
       "id": {
-        "id": 1059926,
-        "debug_name": "store_temp<core::circuit::u384>"
+        "id": 735405,
+        "debug_name": "enum_init<core::panics::PanicResult::<(core::circuit::u384,)>, 0>"
       },
       "long_id": {
-        "generic_id": "store_temp",
+        "generic_id": "enum_init",
         "generic_args": [
           {
             "Type": {
-              "id": 1057811,
-              "debug_name": "core::circuit::u384"
+              "id": 735144,
+              "debug_name": "core::panics::PanicResult::<(core::circuit::u384,)>"
             }
+          },
+          {
+            "Value": [
+              0,
+              []
+            ]
           }
         ]
       }
     },
     {
       "id": {
-        "id": 1059887,
-        "debug_name": "jump"
-      },
-      "long_id": {
-        "generic_id": "jump",
-        "generic_args": []
-      }
-    },
-    {
-      "id": {
-        "id": 1059901,
-        "debug_name": "drop<CircuitPartialOutputs<Circuit<(core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>,)>>>"
+        "id": 735392,
+        "debug_name": "drop<CircuitPartialOutputs<Circuit<Tuple<core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>>>>>"
       },
       "long_id": {
         "generic_id": "drop",
         "generic_args": [
           {
             "Type": {
-              "id": 1057821,
-              "debug_name": "CircuitPartialOutputs<Circuit<(core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>,)>>"
+              "id": 735122,
+              "debug_name": "CircuitPartialOutputs<Circuit<Tuple<core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>>>>"
             }
           }
         ]
@@ -2035,7 +1908,7 @@
     },
     {
       "id": {
-        "id": 1059895,
+        "id": 735386,
         "debug_name": "circuit_failure_guarantee_verify"
       },
       "long_id": {
@@ -2045,66 +1918,16 @@
     },
     {
       "id": {
-        "id": 1059885,
-        "debug_name": "u96_guarantee_verify"
-      },
-      "long_id": {
-        "generic_id": "u96_guarantee_verify",
-        "generic_args": []
-      }
-    },
-    {
-      "id": {
-        "id": 1059906,
-        "debug_name": "struct_construct<Tuple<core::circuit::u384>>"
-      },
-      "long_id": {
-        "generic_id": "struct_construct",
-        "generic_args": [
-          {
-            "Type": {
-              "id": 1057839,
-              "debug_name": "Tuple<core::circuit::u384>"
-            }
-          }
-        ]
-      }
-    },
-    {
-      "id": {
-        "id": 1059905,
-        "debug_name": "enum_init<core::panics::PanicResult::<(core::circuit::u384,)>, 0>"
-      },
-      "long_id": {
-        "generic_id": "enum_init",
-        "generic_args": [
-          {
-            "Type": {
-              "id": 1057840,
-              "debug_name": "core::panics::PanicResult::<(core::circuit::u384,)>"
-            }
-          },
-          {
-            "Value": [
-              0,
-              []
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "id": {
-        "id": 1059922,
-        "debug_name": "drop<CircuitInputAccumulator<Circuit<(core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>,)>>>"
+        "id": 735426,
+        "debug_name": "drop<CircuitInputAccumulator<Circuit<Tuple<core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>>>>>"
       },
       "long_id": {
         "generic_id": "drop",
         "generic_args": [
           {
             "Type": {
-              "id": 1057837,
-              "debug_name": "CircuitInputAccumulator<Circuit<(core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>,)>>"
+              "id": 735137,
+              "debug_name": "CircuitInputAccumulator<Circuit<Tuple<core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>>>>"
             }
           }
         ]
@@ -2112,7 +1935,7 @@
     },
     {
       "id": {
-        "id": 1059903,
+        "id": 735403,
         "debug_name": "function_call<user@core::panic_with_const_felt252::<138583295661092166701491297054433349032460315956105119041111996301516236132>>"
       },
       "long_id": {
@@ -2120,7 +1943,7 @@
         "generic_args": [
           {
             "UserFunc": {
-              "id": 980716,
+              "id": 708310,
               "debug_name": "core::panic_with_const_felt252::<138583295661092166701491297054433349032460315956105119041111996301516236132>"
             }
           }
@@ -2129,7 +1952,7 @@
     },
     {
       "id": {
-        "id": 1059873,
+        "id": 735394,
         "debug_name": "function_call<user@core::panic_with_const_felt252::<29721761890975875353235833581453094220424382983267374>>"
       },
       "long_id": {
@@ -2137,7 +1960,7 @@
         "generic_args": [
           {
             "UserFunc": {
-              "id": 980709,
+              "id": 708304,
               "debug_name": "core::panic_with_const_felt252::<29721761890975875353235833581453094220424382983267374>"
             }
           }
@@ -2146,7 +1969,7 @@
     },
     {
       "id": {
-        "id": 1059934,
+        "id": 735438,
         "debug_name": "const_as_immediate<Const<BoundedInt<0, 79228162514264337593543950335>, 1234>>"
       },
       "long_id": {
@@ -2154,7 +1977,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057847,
+              "id": 735154,
               "debug_name": "Const<BoundedInt<0, 79228162514264337593543950335>, 1234>"
             }
           }
@@ -2163,7 +1986,7 @@
     },
     {
       "id": {
-        "id": 1059935,
+        "id": 735439,
         "debug_name": "const_as_immediate<Const<BoundedInt<0, 79228162514264337593543950335>, 5678>>"
       },
       "long_id": {
@@ -2171,7 +1994,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057848,
+              "id": 735155,
               "debug_name": "Const<BoundedInt<0, 79228162514264337593543950335>, 5678>"
             }
           }
@@ -2180,7 +2003,7 @@
     },
     {
       "id": {
-        "id": 1059933,
+        "id": 735437,
         "debug_name": "struct_construct<core::circuit::u384>"
       },
       "long_id": {
@@ -2188,7 +2011,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057811,
+              "id": 735114,
               "debug_name": "core::circuit::u384"
             }
           }
@@ -2197,7 +2020,24 @@
     },
     {
       "id": {
-        "id": 1059932,
+        "id": 735441,
+        "debug_name": "store_temp<core::circuit::u384>"
+      },
+      "long_id": {
+        "generic_id": "store_temp",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 735114,
+              "debug_name": "core::circuit::u384"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 735436,
         "debug_name": "function_call<user@program::program::eval>"
       },
       "long_id": {
@@ -2205,7 +2045,7 @@
         "generic_args": [
           {
             "UserFunc": {
-              "id": 980672,
+              "id": 708268,
               "debug_name": "program::program::eval"
             }
           }
@@ -2214,15 +2054,15 @@
     },
     {
       "id": {
-        "id": 1059931,
-        "debug_name": "enum_match<core::panics::PanicResult::<(core::circuit::u384,)>>"
+        "id": 735435,
+        "debug_name": "enum_match_v2<core::panics::PanicResult::<(core::circuit::u384,)>>"
       },
       "long_id": {
-        "generic_id": "enum_match",
+        "generic_id": "enum_match_v2",
         "generic_args": [
           {
             "Type": {
-              "id": 1057840,
+              "id": 735144,
               "debug_name": "core::panics::PanicResult::<(core::circuit::u384,)>"
             }
           }
@@ -2231,7 +2071,7 @@
     },
     {
       "id": {
-        "id": 1059930,
+        "id": 735434,
         "debug_name": "struct_deconstruct<Tuple<core::circuit::u384>>"
       },
       "long_id": {
@@ -2239,7 +2079,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057839,
+              "id": 735143,
               "debug_name": "Tuple<core::circuit::u384>"
             }
           }
@@ -2248,7 +2088,7 @@
     },
     {
       "id": {
-        "id": 1059936,
+        "id": 735440,
         "debug_name": "drop<BoundedInt<0, 79228162514264337593543950335>>"
       },
       "long_id": {
@@ -2256,7 +2096,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057797,
+              "id": 735109,
               "debug_name": "BoundedInt<0, 79228162514264337593543950335>"
             }
           }
@@ -2265,7 +2105,7 @@
     },
     {
       "id": {
-        "id": 1059929,
+        "id": 735433,
         "debug_name": "struct_construct<Tuple<BoundedInt<0, 79228162514264337593543950335>>>"
       },
       "long_id": {
@@ -2273,7 +2113,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057845,
+              "id": 735152,
               "debug_name": "Tuple<BoundedInt<0, 79228162514264337593543950335>>"
             }
           }
@@ -2282,7 +2122,7 @@
     },
     {
       "id": {
-        "id": 1059928,
+        "id": 735432,
         "debug_name": "enum_init<core::panics::PanicResult::<(core::internal::bounded_int::BoundedInt::<0, 79228162514264337593543950335>,)>, 0>"
       },
       "long_id": {
@@ -2290,7 +2130,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057846,
+              "id": 735153,
               "debug_name": "core::panics::PanicResult::<(core::internal::bounded_int::BoundedInt::<0, 79228162514264337593543950335>,)>"
             }
           },
@@ -2305,7 +2145,7 @@
     },
     {
       "id": {
-        "id": 1059937,
+        "id": 735442,
         "debug_name": "store_temp<core::panics::PanicResult::<(core::internal::bounded_int::BoundedInt::<0, 79228162514264337593543950335>,)>>"
       },
       "long_id": {
@@ -2313,7 +2153,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057846,
+              "id": 735153,
               "debug_name": "core::panics::PanicResult::<(core::internal::bounded_int::BoundedInt::<0, 79228162514264337593543950335>,)>"
             }
           }
@@ -2322,7 +2162,7 @@
     },
     {
       "id": {
-        "id": 1059927,
+        "id": 735431,
         "debug_name": "enum_init<core::panics::PanicResult::<(core::internal::bounded_int::BoundedInt::<0, 79228162514264337593543950335>,)>, 1>"
       },
       "long_id": {
@@ -2330,7 +2170,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057846,
+              "id": 735153,
               "debug_name": "core::panics::PanicResult::<(core::internal::bounded_int::BoundedInt::<0, 79228162514264337593543950335>,)>"
             }
           },
@@ -2347,7 +2187,7 @@
     },
     {
       "id": {
-        "id": 1059912,
+        "id": 735412,
         "debug_name": "const_as_immediate<Const<felt252, 26913677086973030051406221357623718750637972950955665348321109348>>"
       },
       "long_id": {
@@ -2355,7 +2195,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057844,
+              "id": 735149,
               "debug_name": "Const<felt252, 26913677086973030051406221357623718750637972950955665348321109348>"
             }
           }
@@ -2364,7 +2204,7 @@
     },
     {
       "id": {
-        "id": 1059871,
+        "id": 735402,
         "debug_name": "store_temp<felt252>"
       },
       "long_id": {
@@ -2372,7 +2212,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057804,
+              "id": 735140,
               "debug_name": "felt252"
             }
           }
@@ -2381,7 +2221,7 @@
     },
     {
       "id": {
-        "id": 1059858,
+        "id": 735395,
         "debug_name": "function_call<user@core::panic_with_felt252>"
       },
       "long_id": {
@@ -2389,7 +2229,7 @@
         "generic_args": [
           {
             "UserFunc": {
-              "id": 939036,
+              "id": 614556,
               "debug_name": "core::panic_with_felt252"
             }
           }
@@ -2398,7 +2238,7 @@
     },
     {
       "id": {
-        "id": 1059904,
+        "id": 735404,
         "debug_name": "const_as_immediate<Const<felt252, 138583295661092166701491297054433349032460315956105119041111996301516236132>>"
       },
       "long_id": {
@@ -2406,7 +2246,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057843,
+              "id": 735148,
               "debug_name": "Const<felt252, 138583295661092166701491297054433349032460315956105119041111996301516236132>"
             }
           }
@@ -2415,7 +2255,7 @@
     },
     {
       "id": {
-        "id": 1059874,
+        "id": 735401,
         "debug_name": "const_as_immediate<Const<felt252, 29721761890975875353235833581453094220424382983267374>>"
       },
       "long_id": {
@@ -2423,7 +2263,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057810,
+              "id": 735147,
               "debug_name": "Const<felt252, 29721761890975875353235833581453094220424382983267374>"
             }
           }
@@ -2432,7 +2272,7 @@
     },
     {
       "id": {
-        "id": 1059862,
+        "id": 735399,
         "debug_name": "array_new<felt252>"
       },
       "long_id": {
@@ -2440,7 +2280,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057804,
+              "id": 735140,
               "debug_name": "felt252"
             }
           }
@@ -2449,7 +2289,7 @@
     },
     {
       "id": {
-        "id": 1059861,
+        "id": 735398,
         "debug_name": "array_append<felt252>"
       },
       "long_id": {
@@ -2457,7 +2297,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057804,
+              "id": 735140,
               "debug_name": "felt252"
             }
           }
@@ -2466,7 +2306,7 @@
     },
     {
       "id": {
-        "id": 1059860,
+        "id": 735397,
         "debug_name": "struct_construct<core::panics::Panic>"
       },
       "long_id": {
@@ -2474,7 +2314,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057806,
+              "id": 735139,
               "debug_name": "core::panics::Panic"
             }
           }
@@ -2483,7 +2323,7 @@
     },
     {
       "id": {
-        "id": 1059859,
+        "id": 735396,
         "debug_name": "struct_construct<Tuple<core::panics::Panic, Array<felt252>>>"
       },
       "long_id": {
@@ -2491,7 +2331,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057808,
+              "id": 735142,
               "debug_name": "Tuple<core::panics::Panic, Array<felt252>>"
             }
           }
@@ -2500,7 +2340,7 @@
     },
     {
       "id": {
-        "id": 1059864,
+        "id": 735400,
         "debug_name": "store_temp<Tuple<core::panics::Panic, Array<felt252>>>"
       },
       "long_id": {
@@ -2508,7 +2348,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057808,
+              "id": 735142,
               "debug_name": "Tuple<core::panics::Panic, Array<felt252>>"
             }
           }
@@ -2520,7 +2360,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059853,
+          "id": 735415,
           "debug_name": "const_as_immediate<Const<BoundedInt<0, 79228162514264337593543950335>, 0>>"
         },
         "args": [],
@@ -2540,7 +2380,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059854,
+          "id": 735416,
           "debug_name": "const_as_immediate<Const<BoundedInt<0, 79228162514264337593543950335>, 16>>"
         },
         "args": [],
@@ -2560,7 +2400,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059855,
+          "id": 735417,
           "debug_name": "dup<BoundedInt<0, 79228162514264337593543950335>>"
         },
         "args": [
@@ -2589,7 +2429,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059855,
+          "id": 735417,
           "debug_name": "dup<BoundedInt<0, 79228162514264337593543950335>>"
         },
         "args": [
@@ -2618,7 +2458,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059852,
+          "id": 735414,
           "debug_name": "struct_construct<Tuple<BoundedInt<0, 79228162514264337593543950335>, BoundedInt<0, 79228162514264337593543950335>, BoundedInt<0, 79228162514264337593543950335>, BoundedInt<0, 79228162514264337593543950335>>>"
         },
         "args": [
@@ -2655,7 +2495,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059856,
+          "id": 735427,
           "debug_name": "store_temp<Tuple<BoundedInt<0, 79228162514264337593543950335>, BoundedInt<0, 79228162514264337593543950335>, BoundedInt<0, 79228162514264337593543950335>, BoundedInt<0, 79228162514264337593543950335>>>"
         },
         "args": [
@@ -2680,7 +2520,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059849,
+          "id": 735369,
           "debug_name": "try_into_circuit_modulus"
         },
         "args": [
@@ -2701,7 +2541,7 @@
           },
           {
             "target": {
-              "Statement": 147
+              "Statement": 88
             },
             "results": []
           }
@@ -2711,7 +2551,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059850,
+          "id": 735370,
           "debug_name": "branch_align"
         },
         "args": [],
@@ -2726,8 +2566,8 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059913,
-          "debug_name": "init_circuit_data<Circuit<(core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>,)>>"
+          "id": 735413,
+          "debug_name": "init_circuit_data<Circuit<Tuple<core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>>>>"
         },
         "args": [
           {
@@ -2755,7 +2595,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059914,
+          "id": 735418,
           "debug_name": "dup<core::circuit::u384>"
         },
         "args": [
@@ -2784,7 +2624,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059878,
+          "id": 735374,
           "debug_name": "struct_deconstruct<core::circuit::u384>"
         },
         "args": [
@@ -2821,7 +2661,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059877,
+          "id": 735373,
           "debug_name": "into_u96_guarantee<BoundedInt<0, 79228162514264337593543950335>>"
         },
         "args": [
@@ -2846,7 +2686,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059877,
+          "id": 735373,
           "debug_name": "into_u96_guarantee<BoundedInt<0, 79228162514264337593543950335>>"
         },
         "args": [
@@ -2871,7 +2711,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059877,
+          "id": 735373,
           "debug_name": "into_u96_guarantee<BoundedInt<0, 79228162514264337593543950335>>"
         },
         "args": [
@@ -2896,7 +2736,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059877,
+          "id": 735373,
           "debug_name": "into_u96_guarantee<BoundedInt<0, 79228162514264337593543950335>>"
         },
         "args": [
@@ -2921,7 +2761,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059876,
+          "id": 735372,
           "debug_name": "struct_construct<Tuple<U96Guarantee, U96Guarantee, U96Guarantee, U96Guarantee>>"
         },
         "args": [
@@ -2958,8 +2798,8 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059923,
-          "debug_name": "store_temp<CircuitInputAccumulator<Circuit<(core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>,)>>>"
+          "id": 735428,
+          "debug_name": "store_temp<CircuitInputAccumulator<Circuit<Tuple<core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>>>>>"
         },
         "args": [
           {
@@ -2983,7 +2823,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059879,
+          "id": 735375,
           "debug_name": "store_temp<Tuple<U96Guarantee, U96Guarantee, U96Guarantee, U96Guarantee>>"
         },
         "args": [
@@ -3008,8 +2848,8 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059910,
-          "debug_name": "add_circuit_input<Circuit<(core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>,)>>"
+          "id": 735410,
+          "debug_name": "add_circuit_input<Circuit<Tuple<core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>>>>"
         },
         "args": [
           {
@@ -3048,7 +2888,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059850,
+          "id": 735370,
           "debug_name": "branch_align"
         },
         "args": [],
@@ -3063,8 +2903,8 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059915,
-          "debug_name": "drop<CircuitData<Circuit<(core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>,)>>>"
+          "id": 735419,
+          "debug_name": "drop<CircuitData<Circuit<Tuple<core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>>>>>"
         },
         "args": [
           {
@@ -3083,7 +2923,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059916,
+          "id": 735420,
           "debug_name": "drop<core::circuit::u384>"
         },
         "args": [
@@ -3103,7 +2943,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059917,
+          "id": 735421,
           "debug_name": "drop<CircuitModulus>"
         },
         "args": [
@@ -3123,7 +2963,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059916,
+          "id": 735420,
           "debug_name": "drop<core::circuit::u384>"
         },
         "args": [
@@ -3143,7 +2983,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059911,
+          "id": 735411,
           "debug_name": "function_call<user@core::panic_with_const_felt252::<26913677086973030051406221357623718750637972950955665348321109348>>"
         },
         "args": [],
@@ -3163,7 +3003,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059902,
+          "id": 735393,
           "debug_name": "enum_init<core::panics::PanicResult::<(core::circuit::u384,)>, 1>"
         },
         "args": [
@@ -3188,7 +3028,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059924,
+          "id": 735429,
           "debug_name": "store_temp<AddMod>"
         },
         "args": [
@@ -3213,7 +3053,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059900,
+          "id": 735391,
           "debug_name": "store_temp<MulMod>"
         },
         "args": [
@@ -3238,7 +3078,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059886,
+          "id": 735378,
           "debug_name": "store_temp<RangeCheck96>"
         },
         "args": [
@@ -3263,7 +3103,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059925,
+          "id": 735430,
           "debug_name": "store_temp<core::panics::PanicResult::<(core::circuit::u384,)>>"
         },
         "args": [
@@ -3308,7 +3148,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059850,
+          "id": 735370,
           "debug_name": "branch_align"
         },
         "args": [],
@@ -3323,7 +3163,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059878,
+          "id": 735374,
           "debug_name": "struct_deconstruct<core::circuit::u384>"
         },
         "args": [
@@ -3360,7 +3200,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059877,
+          "id": 735373,
           "debug_name": "into_u96_guarantee<BoundedInt<0, 79228162514264337593543950335>>"
         },
         "args": [
@@ -3385,7 +3225,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059877,
+          "id": 735373,
           "debug_name": "into_u96_guarantee<BoundedInt<0, 79228162514264337593543950335>>"
         },
         "args": [
@@ -3410,7 +3250,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059877,
+          "id": 735373,
           "debug_name": "into_u96_guarantee<BoundedInt<0, 79228162514264337593543950335>>"
         },
         "args": [
@@ -3435,7 +3275,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059877,
+          "id": 735373,
           "debug_name": "into_u96_guarantee<BoundedInt<0, 79228162514264337593543950335>>"
         },
         "args": [
@@ -3460,7 +3300,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059876,
+          "id": 735372,
           "debug_name": "struct_construct<Tuple<U96Guarantee, U96Guarantee, U96Guarantee, U96Guarantee>>"
         },
         "args": [
@@ -3497,7 +3337,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059879,
+          "id": 735375,
           "debug_name": "store_temp<Tuple<U96Guarantee, U96Guarantee, U96Guarantee, U96Guarantee>>"
         },
         "args": [
@@ -3522,8 +3362,8 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059910,
-          "debug_name": "add_circuit_input<Circuit<(core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>,)>>"
+          "id": 735410,
+          "debug_name": "add_circuit_input<Circuit<Tuple<core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>>>>"
         },
         "args": [
           {
@@ -3547,7 +3387,7 @@
           },
           {
             "target": {
-              "Statement": 136
+              "Statement": 77
             },
             "results": [
               {
@@ -3562,7 +3402,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059850,
+          "id": 735370,
           "debug_name": "branch_align"
         },
         "args": [],
@@ -3577,8 +3417,8 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059909,
-          "debug_name": "get_circuit_descriptor<Circuit<(core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>,)>>"
+          "id": 735409,
+          "debug_name": "get_circuit_descriptor<Circuit<Tuple<core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>>>>"
         },
         "args": [],
         "branches": [
@@ -3597,7 +3437,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059896,
+          "id": 735387,
           "debug_name": "const_as_immediate<Const<BoundedInt<0, 0>, 0>>"
         },
         "args": [],
@@ -3617,7 +3457,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059897,
+          "id": 735388,
           "debug_name": "const_as_immediate<Const<BoundedInt<1, 1>, 1>>"
         },
         "args": [],
@@ -3637,7 +3477,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059918,
+          "id": 735422,
           "debug_name": "dup<BoundedInt<0, 0>>"
         },
         "args": [
@@ -3666,7 +3506,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059919,
+          "id": 735423,
           "debug_name": "dup<BoundedInt<1, 1>>"
         },
         "args": [
@@ -3695,7 +3535,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059898,
+          "id": 735389,
           "debug_name": "store_temp<BoundedInt<0, 0>>"
         },
         "args": [
@@ -3720,7 +3560,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059899,
+          "id": 735390,
           "debug_name": "store_temp<BoundedInt<1, 1>>"
         },
         "args": [
@@ -3745,8 +3585,8 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059908,
-          "debug_name": "eval_circuit<Circuit<(core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>,)>>"
+          "id": 735408,
+          "debug_name": "eval_circuit<Circuit<Tuple<core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>>>>"
         },
         "args": [
           {
@@ -3798,7 +3638,7 @@
           },
           {
             "target": {
-              "Statement": 88
+              "Statement": 62
             },
             "results": [
               {
@@ -3825,7 +3665,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059850,
+          "id": 735370,
           "debug_name": "branch_align"
         },
         "args": [],
@@ -3840,7 +3680,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059916,
+          "id": 735420,
           "debug_name": "drop<core::circuit::u384>"
         },
         "args": [
@@ -3860,7 +3700,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059920,
+          "id": 735424,
           "debug_name": "drop<BoundedInt<1, 1>>"
         },
         "args": [
@@ -3880,7 +3720,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059921,
+          "id": 735425,
           "debug_name": "drop<BoundedInt<0, 0>>"
         },
         "args": [
@@ -3900,8 +3740,8 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059907,
-          "debug_name": "get_circuit_output<Circuit<(core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>,)>, core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>>"
+          "id": 735407,
+          "debug_name": "get_circuit_output<Circuit<Tuple<core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>>>, core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>>"
         },
         "args": [
           {
@@ -3929,10 +3769,14 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059884,
-          "debug_name": "u96_limbs_less_than_guarantee_verify<4>"
+          "id": 735376,
+          "debug_name": "u96_limbs_less_than_guarantee_verify_v2<4>"
         },
         "args": [
+          {
+            "id": 11,
+            "debug_name": null
+          },
           {
             "id": 51,
             "debug_name": null
@@ -3947,11 +3791,25 @@
                 "debug_name": null
               }
             ]
-          },
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 735406,
+          "debug_name": "struct_construct<Tuple<core::circuit::u384>>"
+        },
+        "args": [
           {
-            "target": {
-              "Statement": 81
-            },
+            "id": 50,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
             "results": [
               {
                 "id": 53,
@@ -3965,696 +3823,8 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059850,
-          "debug_name": "branch_align"
-        },
-        "args": [],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059883,
-          "debug_name": "u96_limbs_less_than_guarantee_verify<3>"
-        },
-        "args": [
-          {
-            "id": 52,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 54,
-                "debug_name": null
-              }
-            ]
-          },
-          {
-            "target": {
-              "Statement": 74
-            },
-            "results": [
-              {
-                "id": 55,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059850,
-          "debug_name": "branch_align"
-        },
-        "args": [],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059882,
-          "debug_name": "u96_limbs_less_than_guarantee_verify<2>"
-        },
-        "args": [
-          {
-            "id": 54,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 56,
-                "debug_name": null
-              }
-            ]
-          },
-          {
-            "target": {
-              "Statement": 67
-            },
-            "results": [
-              {
-                "id": 57,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059850,
-          "debug_name": "branch_align"
-        },
-        "args": [],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059880,
-          "debug_name": "u96_single_limb_less_than_guarantee_verify"
-        },
-        "args": [
-          {
-            "id": 56,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 58,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059924,
-          "debug_name": "store_temp<AddMod>"
-        },
-        "args": [
-          {
-            "id": 43,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 59,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059900,
-          "debug_name": "store_temp<MulMod>"
-        },
-        "args": [
-          {
-            "id": 44,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 60,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059886,
-          "debug_name": "store_temp<RangeCheck96>"
-        },
-        "args": [
-          {
-            "id": 11,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 61,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059881,
-          "debug_name": "store_temp<U96Guarantee>"
-        },
-        "args": [
-          {
-            "id": 58,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 62,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059926,
-          "debug_name": "store_temp<core::circuit::u384>"
-        },
-        "args": [
-          {
-            "id": 50,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 63,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059887,
-          "debug_name": "jump"
-        },
-        "args": [],
-        "branches": [
-          {
-            "target": {
-              "Statement": 128
-            },
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059850,
-          "debug_name": "branch_align"
-        },
-        "args": [],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059924,
-          "debug_name": "store_temp<AddMod>"
-        },
-        "args": [
-          {
-            "id": 43,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 59,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059900,
-          "debug_name": "store_temp<MulMod>"
-        },
-        "args": [
-          {
-            "id": 44,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 60,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059886,
-          "debug_name": "store_temp<RangeCheck96>"
-        },
-        "args": [
-          {
-            "id": 11,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 61,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059881,
-          "debug_name": "store_temp<U96Guarantee>"
-        },
-        "args": [
-          {
-            "id": 57,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 62,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059926,
-          "debug_name": "store_temp<core::circuit::u384>"
-        },
-        "args": [
-          {
-            "id": 50,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 63,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059887,
-          "debug_name": "jump"
-        },
-        "args": [],
-        "branches": [
-          {
-            "target": {
-              "Statement": 128
-            },
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059850,
-          "debug_name": "branch_align"
-        },
-        "args": [],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059924,
-          "debug_name": "store_temp<AddMod>"
-        },
-        "args": [
-          {
-            "id": 43,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 59,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059900,
-          "debug_name": "store_temp<MulMod>"
-        },
-        "args": [
-          {
-            "id": 44,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 60,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059886,
-          "debug_name": "store_temp<RangeCheck96>"
-        },
-        "args": [
-          {
-            "id": 11,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 61,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059881,
-          "debug_name": "store_temp<U96Guarantee>"
-        },
-        "args": [
-          {
-            "id": 55,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 62,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059926,
-          "debug_name": "store_temp<core::circuit::u384>"
-        },
-        "args": [
-          {
-            "id": 50,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 63,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059887,
-          "debug_name": "jump"
-        },
-        "args": [],
-        "branches": [
-          {
-            "target": {
-              "Statement": 128
-            },
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059850,
-          "debug_name": "branch_align"
-        },
-        "args": [],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059924,
-          "debug_name": "store_temp<AddMod>"
-        },
-        "args": [
-          {
-            "id": 43,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 59,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059900,
-          "debug_name": "store_temp<MulMod>"
-        },
-        "args": [
-          {
-            "id": 44,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 60,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059886,
-          "debug_name": "store_temp<RangeCheck96>"
-        },
-        "args": [
-          {
-            "id": 11,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 61,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059881,
-          "debug_name": "store_temp<U96Guarantee>"
+          "id": 735405,
+          "debug_name": "enum_init<core::panics::PanicResult::<(core::circuit::u384,)>, 0>"
         },
         "args": [
           {
@@ -4667,7 +3837,7 @@
             "target": "Fallthrough",
             "results": [
               {
-                "id": 62,
+                "id": 54,
                 "debug_name": null
               }
             ]
@@ -4678,12 +3848,12 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059926,
-          "debug_name": "store_temp<core::circuit::u384>"
+          "id": 735429,
+          "debug_name": "store_temp<AddMod>"
         },
         "args": [
           {
-            "id": 50,
+            "id": 43,
             "debug_name": null
           }
         ],
@@ -4692,7 +3862,7 @@
             "target": "Fallthrough",
             "results": [
               {
-                "id": 63,
+                "id": 43,
                 "debug_name": null
               }
             ]
@@ -4703,16 +3873,24 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059887,
-          "debug_name": "jump"
+          "id": 735391,
+          "debug_name": "store_temp<MulMod>"
         },
-        "args": [],
+        "args": [
+          {
+            "id": 44,
+            "debug_name": null
+          }
+        ],
         "branches": [
           {
-            "target": {
-              "Statement": 128
-            },
-            "results": []
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 44,
+                "debug_name": null
+              }
+            ]
           }
         ]
       }
@@ -4720,7 +3898,77 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059850,
+          "id": 735378,
+          "debug_name": "store_temp<RangeCheck96>"
+        },
+        "args": [
+          {
+            "id": 52,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 52,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 735430,
+          "debug_name": "store_temp<core::panics::PanicResult::<(core::circuit::u384,)>>"
+        },
+        "args": [
+          {
+            "id": 54,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 54,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Return": [
+        {
+          "id": 43,
+          "debug_name": null
+        },
+        {
+          "id": 44,
+          "debug_name": null
+        },
+        {
+          "id": 52,
+          "debug_name": null
+        },
+        {
+          "id": 54,
+          "debug_name": null
+        }
+      ]
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 735370,
           "debug_name": "branch_align"
         },
         "args": [],
@@ -4735,8 +3983,8 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059901,
-          "debug_name": "drop<CircuitPartialOutputs<Circuit<(core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>,)>>>"
+          "id": 735392,
+          "debug_name": "drop<CircuitPartialOutputs<Circuit<Tuple<core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>>>>>"
         },
         "args": [
           {
@@ -4755,7 +4003,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059886,
+          "id": 735378,
           "debug_name": "store_temp<RangeCheck96>"
         },
         "args": [
@@ -4780,7 +4028,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059900,
+          "id": 735391,
           "debug_name": "store_temp<MulMod>"
         },
         "args": [
@@ -4805,7 +4053,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059898,
+          "id": 735389,
           "debug_name": "store_temp<BoundedInt<0, 0>>"
         },
         "args": [
@@ -4830,7 +4078,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059899,
+          "id": 735390,
           "debug_name": "store_temp<BoundedInt<1, 1>>"
         },
         "args": [
@@ -4855,7 +4103,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059895,
+          "id": 735386,
           "debug_name": "circuit_failure_guarantee_verify"
         },
         "args": [
@@ -4885,15 +4133,15 @@
             "target": "Fallthrough",
             "results": [
               {
-                "id": 64,
+                "id": 55,
                 "debug_name": null
               },
               {
-                "id": 65,
+                "id": 56,
                 "debug_name": null
               },
               {
-                "id": 66,
+                "id": 57,
                 "debug_name": null
               }
             ]
@@ -4904,790 +4152,16 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059884,
-          "debug_name": "u96_limbs_less_than_guarantee_verify<4>"
+          "id": 735376,
+          "debug_name": "u96_limbs_less_than_guarantee_verify_v2<4>"
         },
         "args": [
           {
-            "id": 66,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 67,
-                "debug_name": null
-              }
-            ]
-          },
-          {
-            "target": {
-              "Statement": 122
-            },
-            "results": [
-              {
-                "id": 68,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059850,
-          "debug_name": "branch_align"
-        },
-        "args": [],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059883,
-          "debug_name": "u96_limbs_less_than_guarantee_verify<3>"
-        },
-        "args": [
-          {
-            "id": 67,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 69,
-                "debug_name": null
-              }
-            ]
-          },
-          {
-            "target": {
-              "Statement": 115
-            },
-            "results": [
-              {
-                "id": 70,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059850,
-          "debug_name": "branch_align"
-        },
-        "args": [],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059882,
-          "debug_name": "u96_limbs_less_than_guarantee_verify<2>"
-        },
-        "args": [
-          {
-            "id": 69,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 71,
-                "debug_name": null
-              }
-            ]
-          },
-          {
-            "target": {
-              "Statement": 108
-            },
-            "results": [
-              {
-                "id": 72,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059850,
-          "debug_name": "branch_align"
-        },
-        "args": [],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059880,
-          "debug_name": "u96_single_limb_less_than_guarantee_verify"
-        },
-        "args": [
-          {
-            "id": 71,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 73,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059924,
-          "debug_name": "store_temp<AddMod>"
-        },
-        "args": [
-          {
-            "id": 46,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 59,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059900,
-          "debug_name": "store_temp<MulMod>"
-        },
-        "args": [
-          {
-            "id": 65,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 60,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059886,
-          "debug_name": "store_temp<RangeCheck96>"
-        },
-        "args": [
-          {
-            "id": 64,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 61,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059881,
-          "debug_name": "store_temp<U96Guarantee>"
-        },
-        "args": [
-          {
-            "id": 73,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 62,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059926,
-          "debug_name": "store_temp<core::circuit::u384>"
-        },
-        "args": [
-          {
-            "id": 3,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 63,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059887,
-          "debug_name": "jump"
-        },
-        "args": [],
-        "branches": [
-          {
-            "target": {
-              "Statement": 128
-            },
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059850,
-          "debug_name": "branch_align"
-        },
-        "args": [],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059924,
-          "debug_name": "store_temp<AddMod>"
-        },
-        "args": [
-          {
-            "id": 46,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 59,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059900,
-          "debug_name": "store_temp<MulMod>"
-        },
-        "args": [
-          {
-            "id": 65,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 60,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059886,
-          "debug_name": "store_temp<RangeCheck96>"
-        },
-        "args": [
-          {
-            "id": 64,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 61,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059881,
-          "debug_name": "store_temp<U96Guarantee>"
-        },
-        "args": [
-          {
-            "id": 72,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 62,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059926,
-          "debug_name": "store_temp<core::circuit::u384>"
-        },
-        "args": [
-          {
-            "id": 3,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 63,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059887,
-          "debug_name": "jump"
-        },
-        "args": [],
-        "branches": [
-          {
-            "target": {
-              "Statement": 128
-            },
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059850,
-          "debug_name": "branch_align"
-        },
-        "args": [],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059924,
-          "debug_name": "store_temp<AddMod>"
-        },
-        "args": [
-          {
-            "id": 46,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 59,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059900,
-          "debug_name": "store_temp<MulMod>"
-        },
-        "args": [
-          {
-            "id": 65,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 60,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059886,
-          "debug_name": "store_temp<RangeCheck96>"
-        },
-        "args": [
-          {
-            "id": 64,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 61,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059881,
-          "debug_name": "store_temp<U96Guarantee>"
-        },
-        "args": [
-          {
-            "id": 70,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 62,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059926,
-          "debug_name": "store_temp<core::circuit::u384>"
-        },
-        "args": [
-          {
-            "id": 3,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 63,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059887,
-          "debug_name": "jump"
-        },
-        "args": [],
-        "branches": [
-          {
-            "target": {
-              "Statement": 128
-            },
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059850,
-          "debug_name": "branch_align"
-        },
-        "args": [],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059924,
-          "debug_name": "store_temp<AddMod>"
-        },
-        "args": [
-          {
-            "id": 46,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 59,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059900,
-          "debug_name": "store_temp<MulMod>"
-        },
-        "args": [
-          {
-            "id": 65,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 60,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059886,
-          "debug_name": "store_temp<RangeCheck96>"
-        },
-        "args": [
-          {
-            "id": 64,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 61,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059881,
-          "debug_name": "store_temp<U96Guarantee>"
-        },
-        "args": [
-          {
-            "id": 68,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 62,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059926,
-          "debug_name": "store_temp<core::circuit::u384>"
-        },
-        "args": [
-          {
-            "id": 3,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 63,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059885,
-          "debug_name": "u96_guarantee_verify"
-        },
-        "args": [
-          {
-            "id": 61,
+            "id": 55,
             "debug_name": null
           },
           {
-            "id": 62,
+            "id": 57,
             "debug_name": null
           }
         ],
@@ -5696,7 +4170,7 @@
             "target": "Fallthrough",
             "results": [
               {
-                "id": 74,
+                "id": 58,
                 "debug_name": null
               }
             ]
@@ -5707,12 +4181,12 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059906,
+          "id": 735406,
           "debug_name": "struct_construct<Tuple<core::circuit::u384>>"
         },
         "args": [
           {
-            "id": 63,
+            "id": 3,
             "debug_name": null
           }
         ],
@@ -5721,7 +4195,7 @@
             "target": "Fallthrough",
             "results": [
               {
-                "id": 75,
+                "id": 59,
                 "debug_name": null
               }
             ]
@@ -5732,33 +4206,8 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059905,
+          "id": 735405,
           "debug_name": "enum_init<core::panics::PanicResult::<(core::circuit::u384,)>, 0>"
-        },
-        "args": [
-          {
-            "id": 75,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 76,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059924,
-          "debug_name": "store_temp<AddMod>"
         },
         "args": [
           {
@@ -5771,7 +4220,7 @@
             "target": "Fallthrough",
             "results": [
               {
-                "id": 59,
+                "id": 60,
                 "debug_name": null
               }
             ]
@@ -5782,8 +4231,83 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059900,
+          "id": 735429,
+          "debug_name": "store_temp<AddMod>"
+        },
+        "args": [
+          {
+            "id": 46,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 46,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 735391,
           "debug_name": "store_temp<MulMod>"
+        },
+        "args": [
+          {
+            "id": 56,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 56,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 735378,
+          "debug_name": "store_temp<RangeCheck96>"
+        },
+        "args": [
+          {
+            "id": 58,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 58,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 735430,
+          "debug_name": "store_temp<core::panics::PanicResult::<(core::circuit::u384,)>>"
         },
         "args": [
           {
@@ -5805,71 +4329,21 @@
       }
     },
     {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059886,
-          "debug_name": "store_temp<RangeCheck96>"
-        },
-        "args": [
-          {
-            "id": 74,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 74,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1059925,
-          "debug_name": "store_temp<core::panics::PanicResult::<(core::circuit::u384,)>>"
-        },
-        "args": [
-          {
-            "id": 76,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 76,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
       "Return": [
         {
-          "id": 59,
+          "id": 46,
+          "debug_name": null
+        },
+        {
+          "id": 56,
+          "debug_name": null
+        },
+        {
+          "id": 58,
           "debug_name": null
         },
         {
           "id": 60,
-          "debug_name": null
-        },
-        {
-          "id": 74,
-          "debug_name": null
-        },
-        {
-          "id": 76,
           "debug_name": null
         }
       ]
@@ -5877,7 +4351,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059850,
+          "id": 735370,
           "debug_name": "branch_align"
         },
         "args": [],
@@ -5892,8 +4366,8 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059922,
-          "debug_name": "drop<CircuitInputAccumulator<Circuit<(core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>,)>>>"
+          "id": 735426,
+          "debug_name": "drop<CircuitInputAccumulator<Circuit<Tuple<core::circuit::InverseGate::<core::circuit::MulModGate::<core::circuit::CircuitInput::<0>, core::circuit::CircuitInput::<1>>>>>>>"
         },
         "args": [
           {
@@ -5912,7 +4386,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059916,
+          "id": 735420,
           "debug_name": "drop<core::circuit::u384>"
         },
         "args": [
@@ -5932,7 +4406,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059917,
+          "id": 735421,
           "debug_name": "drop<CircuitModulus>"
         },
         "args": [
@@ -5952,7 +4426,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059903,
+          "id": 735403,
           "debug_name": "function_call<user@core::panic_with_const_felt252::<138583295661092166701491297054433349032460315956105119041111996301516236132>>"
         },
         "args": [],
@@ -5961,7 +4435,7 @@
             "target": "Fallthrough",
             "results": [
               {
-                "id": 77,
+                "id": 61,
                 "debug_name": null
               }
             ]
@@ -5972,12 +4446,12 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059902,
+          "id": 735393,
           "debug_name": "enum_init<core::panics::PanicResult::<(core::circuit::u384,)>, 1>"
         },
         "args": [
           {
-            "id": 77,
+            "id": 61,
             "debug_name": null
           }
         ],
@@ -5986,7 +4460,7 @@
             "target": "Fallthrough",
             "results": [
               {
-                "id": 78,
+                "id": 62,
                 "debug_name": null
               }
             ]
@@ -5997,7 +4471,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059924,
+          "id": 735429,
           "debug_name": "store_temp<AddMod>"
         },
         "args": [
@@ -6022,7 +4496,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059900,
+          "id": 735391,
           "debug_name": "store_temp<MulMod>"
         },
         "args": [
@@ -6047,7 +4521,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059886,
+          "id": 735378,
           "debug_name": "store_temp<RangeCheck96>"
         },
         "args": [
@@ -6072,12 +4546,12 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059925,
+          "id": 735430,
           "debug_name": "store_temp<core::panics::PanicResult::<(core::circuit::u384,)>>"
         },
         "args": [
           {
-            "id": 78,
+            "id": 62,
             "debug_name": null
           }
         ],
@@ -6086,7 +4560,7 @@
             "target": "Fallthrough",
             "results": [
               {
-                "id": 78,
+                "id": 62,
                 "debug_name": null
               }
             ]
@@ -6109,7 +4583,7 @@
           "debug_name": null
         },
         {
-          "id": 78,
+          "id": 62,
           "debug_name": null
         }
       ]
@@ -6117,7 +4591,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059850,
+          "id": 735370,
           "debug_name": "branch_align"
         },
         "args": [],
@@ -6132,7 +4606,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059916,
+          "id": 735420,
           "debug_name": "drop<core::circuit::u384>"
         },
         "args": [
@@ -6152,7 +4626,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059916,
+          "id": 735420,
           "debug_name": "drop<core::circuit::u384>"
         },
         "args": [
@@ -6172,7 +4646,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059873,
+          "id": 735394,
           "debug_name": "function_call<user@core::panic_with_const_felt252::<29721761890975875353235833581453094220424382983267374>>"
         },
         "args": [],
@@ -6181,7 +4655,7 @@
             "target": "Fallthrough",
             "results": [
               {
-                "id": 79,
+                "id": 63,
                 "debug_name": null
               }
             ]
@@ -6192,12 +4666,12 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059902,
+          "id": 735393,
           "debug_name": "enum_init<core::panics::PanicResult::<(core::circuit::u384,)>, 1>"
         },
         "args": [
           {
-            "id": 79,
+            "id": 63,
             "debug_name": null
           }
         ],
@@ -6206,7 +4680,7 @@
             "target": "Fallthrough",
             "results": [
               {
-                "id": 80,
+                "id": 64,
                 "debug_name": null
               }
             ]
@@ -6217,7 +4691,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059924,
+          "id": 735429,
           "debug_name": "store_temp<AddMod>"
         },
         "args": [
@@ -6242,7 +4716,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059900,
+          "id": 735391,
           "debug_name": "store_temp<MulMod>"
         },
         "args": [
@@ -6267,7 +4741,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059886,
+          "id": 735378,
           "debug_name": "store_temp<RangeCheck96>"
         },
         "args": [
@@ -6292,12 +4766,12 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059925,
+          "id": 735430,
           "debug_name": "store_temp<core::panics::PanicResult::<(core::circuit::u384,)>>"
         },
         "args": [
           {
-            "id": 80,
+            "id": 64,
             "debug_name": null
           }
         ],
@@ -6306,7 +4780,7 @@
             "target": "Fallthrough",
             "results": [
               {
-                "id": 80,
+                "id": 64,
                 "debug_name": null
               }
             ]
@@ -6329,7 +4803,7 @@
           "debug_name": null
         },
         {
-          "id": 80,
+          "id": 64,
           "debug_name": null
         }
       ]
@@ -6337,7 +4811,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059853,
+          "id": 735415,
           "debug_name": "const_as_immediate<Const<BoundedInt<0, 79228162514264337593543950335>, 0>>"
         },
         "args": [],
@@ -6357,7 +4831,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059934,
+          "id": 735438,
           "debug_name": "const_as_immediate<Const<BoundedInt<0, 79228162514264337593543950335>, 1234>>"
         },
         "args": [],
@@ -6377,7 +4851,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059935,
+          "id": 735439,
           "debug_name": "const_as_immediate<Const<BoundedInt<0, 79228162514264337593543950335>, 5678>>"
         },
         "args": [],
@@ -6397,7 +4871,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059855,
+          "id": 735417,
           "debug_name": "dup<BoundedInt<0, 79228162514264337593543950335>>"
         },
         "args": [
@@ -6426,7 +4900,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059855,
+          "id": 735417,
           "debug_name": "dup<BoundedInt<0, 79228162514264337593543950335>>"
         },
         "args": [
@@ -6455,7 +4929,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059855,
+          "id": 735417,
           "debug_name": "dup<BoundedInt<0, 79228162514264337593543950335>>"
         },
         "args": [
@@ -6484,7 +4958,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059933,
+          "id": 735437,
           "debug_name": "struct_construct<core::circuit::u384>"
         },
         "args": [
@@ -6521,7 +4995,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059855,
+          "id": 735417,
           "debug_name": "dup<BoundedInt<0, 79228162514264337593543950335>>"
         },
         "args": [
@@ -6550,7 +5024,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059855,
+          "id": 735417,
           "debug_name": "dup<BoundedInt<0, 79228162514264337593543950335>>"
         },
         "args": [
@@ -6579,7 +5053,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059933,
+          "id": 735437,
           "debug_name": "struct_construct<core::circuit::u384>"
         },
         "args": [
@@ -6616,7 +5090,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059924,
+          "id": 735429,
           "debug_name": "store_temp<AddMod>"
         },
         "args": [
@@ -6641,7 +5115,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059900,
+          "id": 735391,
           "debug_name": "store_temp<MulMod>"
         },
         "args": [
@@ -6666,7 +5140,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059886,
+          "id": 735378,
           "debug_name": "store_temp<RangeCheck96>"
         },
         "args": [
@@ -6691,7 +5165,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059926,
+          "id": 735441,
           "debug_name": "store_temp<core::circuit::u384>"
         },
         "args": [
@@ -6716,7 +5190,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059926,
+          "id": 735441,
           "debug_name": "store_temp<core::circuit::u384>"
         },
         "args": [
@@ -6741,7 +5215,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059932,
+          "id": 735436,
           "debug_name": "function_call<user@program::program::eval>"
         },
         "args": [
@@ -6794,8 +5268,8 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059931,
-          "debug_name": "enum_match<core::panics::PanicResult::<(core::circuit::u384,)>>"
+          "id": 735435,
+          "debug_name": "enum_match_v2<core::panics::PanicResult::<(core::circuit::u384,)>>"
         },
         "args": [
           {
@@ -6815,7 +5289,7 @@
           },
           {
             "target": {
-              "Statement": 187
+              "Statement": 128
             },
             "results": [
               {
@@ -6830,7 +5304,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059850,
+          "id": 735370,
           "debug_name": "branch_align"
         },
         "args": [],
@@ -6845,7 +5319,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059930,
+          "id": 735434,
           "debug_name": "struct_deconstruct<Tuple<core::circuit::u384>>"
         },
         "args": [
@@ -6870,7 +5344,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059878,
+          "id": 735374,
           "debug_name": "struct_deconstruct<core::circuit::u384>"
         },
         "args": [
@@ -6907,7 +5381,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059936,
+          "id": 735440,
           "debug_name": "drop<BoundedInt<0, 79228162514264337593543950335>>"
         },
         "args": [
@@ -6927,7 +5401,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059936,
+          "id": 735440,
           "debug_name": "drop<BoundedInt<0, 79228162514264337593543950335>>"
         },
         "args": [
@@ -6947,7 +5421,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059936,
+          "id": 735440,
           "debug_name": "drop<BoundedInt<0, 79228162514264337593543950335>>"
         },
         "args": [
@@ -6967,7 +5441,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059929,
+          "id": 735433,
           "debug_name": "struct_construct<Tuple<BoundedInt<0, 79228162514264337593543950335>>>"
         },
         "args": [
@@ -6992,7 +5466,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059928,
+          "id": 735432,
           "debug_name": "enum_init<core::panics::PanicResult::<(core::internal::bounded_int::BoundedInt::<0, 79228162514264337593543950335>,)>, 0>"
         },
         "args": [
@@ -7017,7 +5491,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059924,
+          "id": 735429,
           "debug_name": "store_temp<AddMod>"
         },
         "args": [
@@ -7042,7 +5516,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059900,
+          "id": 735391,
           "debug_name": "store_temp<MulMod>"
         },
         "args": [
@@ -7067,7 +5541,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059886,
+          "id": 735378,
           "debug_name": "store_temp<RangeCheck96>"
         },
         "args": [
@@ -7092,7 +5566,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059937,
+          "id": 735442,
           "debug_name": "store_temp<core::panics::PanicResult::<(core::internal::bounded_int::BoundedInt::<0, 79228162514264337593543950335>,)>>"
         },
         "args": [
@@ -7137,7 +5611,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059850,
+          "id": 735370,
           "debug_name": "branch_align"
         },
         "args": [],
@@ -7152,7 +5626,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059927,
+          "id": 735431,
           "debug_name": "enum_init<core::panics::PanicResult::<(core::internal::bounded_int::BoundedInt::<0, 79228162514264337593543950335>,)>, 1>"
         },
         "args": [
@@ -7177,7 +5651,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059924,
+          "id": 735429,
           "debug_name": "store_temp<AddMod>"
         },
         "args": [
@@ -7202,7 +5676,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059900,
+          "id": 735391,
           "debug_name": "store_temp<MulMod>"
         },
         "args": [
@@ -7227,7 +5701,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059886,
+          "id": 735378,
           "debug_name": "store_temp<RangeCheck96>"
         },
         "args": [
@@ -7252,7 +5726,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059937,
+          "id": 735442,
           "debug_name": "store_temp<core::panics::PanicResult::<(core::internal::bounded_int::BoundedInt::<0, 79228162514264337593543950335>,)>>"
         },
         "args": [
@@ -7297,7 +5771,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059912,
+          "id": 735412,
           "debug_name": "const_as_immediate<Const<felt252, 26913677086973030051406221357623718750637972950955665348321109348>>"
         },
         "args": [],
@@ -7317,7 +5791,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059871,
+          "id": 735402,
           "debug_name": "store_temp<felt252>"
         },
         "args": [
@@ -7342,7 +5816,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059858,
+          "id": 735395,
           "debug_name": "function_call<user@core::panic_with_felt252>"
         },
         "args": [
@@ -7375,7 +5849,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059904,
+          "id": 735404,
           "debug_name": "const_as_immediate<Const<felt252, 138583295661092166701491297054433349032460315956105119041111996301516236132>>"
         },
         "args": [],
@@ -7395,7 +5869,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059871,
+          "id": 735402,
           "debug_name": "store_temp<felt252>"
         },
         "args": [
@@ -7420,7 +5894,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059858,
+          "id": 735395,
           "debug_name": "function_call<user@core::panic_with_felt252>"
         },
         "args": [
@@ -7453,7 +5927,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059874,
+          "id": 735401,
           "debug_name": "const_as_immediate<Const<felt252, 29721761890975875353235833581453094220424382983267374>>"
         },
         "args": [],
@@ -7473,7 +5947,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059871,
+          "id": 735402,
           "debug_name": "store_temp<felt252>"
         },
         "args": [
@@ -7498,7 +5972,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059858,
+          "id": 735395,
           "debug_name": "function_call<user@core::panic_with_felt252>"
         },
         "args": [
@@ -7531,7 +6005,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059862,
+          "id": 735399,
           "debug_name": "array_new<felt252>"
         },
         "args": [],
@@ -7551,7 +6025,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059861,
+          "id": 735398,
           "debug_name": "array_append<felt252>"
         },
         "args": [
@@ -7580,7 +6054,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059860,
+          "id": 735397,
           "debug_name": "struct_construct<core::panics::Panic>"
         },
         "args": [],
@@ -7600,7 +6074,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059859,
+          "id": 735396,
           "debug_name": "struct_construct<Tuple<core::panics::Panic, Array<felt252>>>"
         },
         "args": [
@@ -7629,7 +6103,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1059864,
+          "id": 735400,
           "debug_name": "store_temp<Tuple<core::panics::Panic, Array<felt252>>>"
         },
         "args": [
@@ -7663,47 +6137,47 @@
   "funcs": [
     {
       "id": {
-        "id": 980672,
+        "id": 708268,
         "debug_name": "program::program::eval"
       },
       "signature": {
         "param_types": [
           {
-            "id": 1057836,
+            "id": 735136,
             "debug_name": "AddMod"
           },
           {
-            "id": 1057831,
+            "id": 735131,
             "debug_name": "MulMod"
           },
           {
-            "id": 1057818,
+            "id": 735117,
             "debug_name": "RangeCheck96"
           },
           {
-            "id": 1057811,
+            "id": 735114,
             "debug_name": "core::circuit::u384"
           },
           {
-            "id": 1057811,
+            "id": 735114,
             "debug_name": "core::circuit::u384"
           }
         ],
         "ret_types": [
           {
-            "id": 1057836,
+            "id": 735136,
             "debug_name": "AddMod"
           },
           {
-            "id": 1057831,
+            "id": 735131,
             "debug_name": "MulMod"
           },
           {
-            "id": 1057818,
+            "id": 735117,
             "debug_name": "RangeCheck96"
           },
           {
-            "id": 1057840,
+            "id": 735144,
             "debug_name": "core::panics::PanicResult::<(core::circuit::u384,)>"
           }
         ]
@@ -7715,7 +6189,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1057836,
+            "id": 735136,
             "debug_name": "AddMod"
           }
         },
@@ -7725,7 +6199,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1057831,
+            "id": 735131,
             "debug_name": "MulMod"
           }
         },
@@ -7735,7 +6209,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1057818,
+            "id": 735117,
             "debug_name": "RangeCheck96"
           }
         },
@@ -7745,7 +6219,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1057811,
+            "id": 735114,
             "debug_name": "core::circuit::u384"
           }
         },
@@ -7755,7 +6229,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1057811,
+            "id": 735114,
             "debug_name": "core::circuit::u384"
           }
         }
@@ -7764,39 +6238,39 @@
     },
     {
       "id": {
-        "id": 980729,
+        "id": 708317,
         "debug_name": "program::program::main"
       },
       "signature": {
         "param_types": [
           {
-            "id": 1057836,
+            "id": 735136,
             "debug_name": "AddMod"
           },
           {
-            "id": 1057831,
+            "id": 735131,
             "debug_name": "MulMod"
           },
           {
-            "id": 1057818,
+            "id": 735117,
             "debug_name": "RangeCheck96"
           }
         ],
         "ret_types": [
           {
-            "id": 1057836,
+            "id": 735136,
             "debug_name": "AddMod"
           },
           {
-            "id": 1057831,
+            "id": 735131,
             "debug_name": "MulMod"
           },
           {
-            "id": 1057818,
+            "id": 735117,
             "debug_name": "RangeCheck96"
           },
           {
-            "id": 1057846,
+            "id": 735153,
             "debug_name": "core::panics::PanicResult::<(core::internal::bounded_int::BoundedInt::<0, 79228162514264337593543950335>,)>"
           }
         ]
@@ -7808,7 +6282,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1057836,
+            "id": 735136,
             "debug_name": "AddMod"
           }
         },
@@ -7818,7 +6292,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1057831,
+            "id": 735131,
             "debug_name": "MulMod"
           }
         },
@@ -7828,79 +6302,79 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1057818,
+            "id": 735117,
             "debug_name": "RangeCheck96"
           }
         }
       ],
-      "entry_point": 157
+      "entry_point": 98
     },
     {
       "id": {
-        "id": 980713,
+        "id": 708307,
         "debug_name": "core::panic_with_const_felt252::<26913677086973030051406221357623718750637972950955665348321109348>"
       },
       "signature": {
         "param_types": [],
         "ret_types": [
           {
-            "id": 1057808,
+            "id": 735142,
             "debug_name": "Tuple<core::panics::Panic, Array<felt252>>"
           }
         ]
       },
       "params": [],
-      "entry_point": 194
+      "entry_point": 135
     },
     {
       "id": {
-        "id": 980716,
+        "id": 708310,
         "debug_name": "core::panic_with_const_felt252::<138583295661092166701491297054433349032460315956105119041111996301516236132>"
       },
       "signature": {
         "param_types": [],
         "ret_types": [
           {
-            "id": 1057808,
+            "id": 735142,
             "debug_name": "Tuple<core::panics::Panic, Array<felt252>>"
           }
         ]
       },
       "params": [],
-      "entry_point": 198
+      "entry_point": 139
     },
     {
       "id": {
-        "id": 980709,
+        "id": 708304,
         "debug_name": "core::panic_with_const_felt252::<29721761890975875353235833581453094220424382983267374>"
       },
       "signature": {
         "param_types": [],
         "ret_types": [
           {
-            "id": 1057808,
+            "id": 735142,
             "debug_name": "Tuple<core::panics::Panic, Array<felt252>>"
           }
         ]
       },
       "params": [],
-      "entry_point": 202
+      "entry_point": 143
     },
     {
       "id": {
-        "id": 939036,
+        "id": 614556,
         "debug_name": "core::panic_with_felt252"
       },
       "signature": {
         "param_types": [
           {
-            "id": 1057804,
+            "id": 735140,
             "debug_name": "felt252"
           }
         ],
         "ret_types": [
           {
-            "id": 1057808,
+            "id": 735142,
             "debug_name": "Tuple<core::panics::Panic, Array<felt252>>"
           }
         ]
@@ -7912,12 +6386,12 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1057804,
+            "id": 735140,
             "debug_name": "felt252"
           }
         }
       ],
-      "entry_point": 206
+      "entry_point": 147
     }
   ]
 }

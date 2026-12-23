@@ -8,7 +8,7 @@ that program.
 
 Blockers come in two granularities. Generic operation IDs (op:NAME) and
 premise scopes (scope:NAME) are shared: one blocker stands for that ID or scope
-in every program and in both versions. Every other gap kind is one obligation
+in every program. Every other gap kind is one obligation
 per program instance, named "KIND @ VERSION/PROGRAM[/ROUTE]". Missing bridges
 and replay gaps of o1 loop workloads are global and block no row.
 
@@ -447,22 +447,20 @@ def parse_gate(returncode, stdout, stderr):
 
 GATE_DRIVER = """import runpy, sys
 from pathlib import Path
-tools, current, legacy, coverage, checker = sys.argv[1:]
+tools, current, coverage, checker = sys.argv[1:]
 sys.path.insert(0, tools)
 import check_automatic_coverage as auto
 if current:
     auto.CURRENT = Path(current)
-if legacy:
-    auto.LEGACY = Path(legacy)
 sys.argv = [tools + "/check_release_coverage.py", coverage, checker]
 runpy.run_path(sys.argv[0], run_name="__main__")
 """
 
 
-def run_gate(coverage, checker, current=None, legacy=None):
+def run_gate(coverage, checker, current=None):
     """Run the real gate main in a fresh interpreter. Only the corpus paths are redirected."""
     proc = subprocess.run([sys.executable, "-I", "-c", GATE_DRIVER, str(TOOLS), str(current or ""),
-                           str(legacy or ""), str(coverage), str(checker)],
+                           str(coverage), str(checker)],
                           capture_output=True, text=True, check=False)
     return parse_gate(proc.returncode, proc.stdout, proc.stderr)
 
@@ -544,7 +542,7 @@ def legacy_items(coverage, catalog, evidence):
     """The gap kinds a v1 report can express, through the same gate functions."""
     items = []
     for version, profile in coverage["profiles"].items():
-        base = auto.LEGACY if version == "2.19.6" else auto.CURRENT
+        base = auto.CURRENT
         for row in profile["cases"]:
             name = row["case"]
             program = json.loads((base / name / "program.sierra.json").read_bytes())
@@ -586,8 +584,6 @@ def run(args):
     coverage = json.loads(raw)
     if args.current_corpus:
         auto.CURRENT = args.current_corpus.resolve()
-    if args.legacy_corpus:
-        auto.LEGACY = args.legacy_corpus.resolve()
     catalog = json.loads(math.CATALOG.read_bytes())
     fmt = coverage.get("format")
     auto.ensure(fmt in (V1, V2) and coverage.get("mode") == "metered", f"unsupported report format {fmt}")
@@ -604,8 +600,7 @@ def run(args):
         notes.append("bridges read from the committed snapshot docs/spec/mathematical-operations-coverage.json. "
                      "The gate rebuilds it from the live Lean inventory and aborts unless they are byte-identical.")
     for version in coverage["profiles"]:
-        base = auto.LEGACY if version == "2.19.6" else auto.CURRENT
-        auto.pinned(version, base)
+        auto.pinned(version, auto.CURRENT)
     universe = [(version, row["case"], route) for version, profile in coverage["profiles"].items()
                 for row in profile["cases"] for route in ROUTES]
     tally = []
@@ -638,8 +633,7 @@ def run(args):
                 unevaluated.append("replay")
                 notes.append(f"replay not evaluated ({type(exc).__name__}: {exc}); the gate would abort here.")
         if args.checker:
-            gate_lines = run_gate(args.coverage, args.checker, args.current_corpus and auto.CURRENT,
-                                  args.legacy_corpus and auto.LEGACY)
+            gate_lines = run_gate(args.coverage, args.checker, args.current_corpus and auto.CURRENT)
             if "replay" in unevaluated or args.work:
                 gate_lines = [line for line in gate_lines if classify(line) != "replay"]
                 notes.append("replay lines excluded from the gate comparison.")
@@ -671,7 +665,7 @@ def run(args):
                                       result["unmatched"])
     result["source"] = dict(report=str(args.coverage), format=fmt, report_sha256=sha256(raw).hexdigest(),
                             checker_sha256=coverage.get("checker_sha256"),
-                            corpora={"2.19.6": str(auto.LEGACY), "2.22.0": str(auto.CURRENT)},
+                            corpora={"2.22.0": str(auto.CURRENT)},
                             unevaluated=unevaluated, notes=notes)
     return result
 
@@ -713,15 +707,15 @@ def human(result):
                  [(c["name"], "pass" if c["ok"] else "FAIL", c["detail"]) for c in check["checks"]]) + [""]
     out += table(["category", "count"], head["categories"].items()) + [""]
     out += table(["kind", "count"], head["kinds"].items()) + [""]
-    out += ["Distinct blockers by kind. Operation IDs and premise scopes are shared across programs and "
-            "both versions; for scopes this is a planning assumption, since the gate discharges them only per "
+    out += ["Distinct blockers by kind. Operation IDs and premise scopes are shared across programs; "
+            "for scopes this is a planning assumption, since the gate discharges them only per "
             "program through an exact paired SOURCE_OBLIGATIONS policy. Whole-program call IDs are never shared: "
             "function_call sites belong to the program's paired proof. Every other kind is one obligation per "
             "program instance. Paired-proof credit assumes the proof verifies against its receipts.", ""]
     out += table(["kind", "blockers"], head["blockers_by_kind"].items()) + [""]
     out += ["## Shared blockers", "",
             "The operation IDs and premise scopes from the blocker table below, listed apart. Each is one "
-            "proof for every program and both versions. Scopes carry no invocation count: their lines name "
+            "proof for every program. Scopes carry no invocation count: their lines name "
             "statements, not invocations.", ""]
     for title, prefix in (("Premise scopes", "scope:"), ("Operation IDs", "op:")):
         shared = [b for b in result["blockers"] if b["blocker"].startswith(prefix)]
@@ -768,7 +762,6 @@ def main():
     parser.add_argument("--no-replay", action="store_true", help="skip replay gaps")
     parser.add_argument("--current-corpus", type=Path,
                         help="pinned 2.22.0 corpus (default build/targets/2.22.0/corpus)")
-    parser.add_argument("--legacy-corpus", type=Path, help="pinned 2.19.6 corpus (default conformance/corpus)")
     parser.add_argument("--show-returned-calls", action="store_true",
                         help="also rank the blockers if returned direct calls counted (default: off)")
     args = parser.parse_args()

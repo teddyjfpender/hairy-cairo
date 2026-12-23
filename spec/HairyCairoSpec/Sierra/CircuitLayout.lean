@@ -1,4 +1,4 @@
-/-! # Arithmetic circuit layout in Sierra 2.19.6
+/-! # Arithmetic circuit layout in Sierra 2.22.0
 
 The type graph supplies all indices and gate operations. Scan output
 roots and binary operands from right to left, emitting each gate once,

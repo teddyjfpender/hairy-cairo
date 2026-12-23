@@ -46,8 +46,8 @@ theorem split_input (x : Word) : (Felt.ofNat' x.val).val = x.val :=
 theorem split_result (x : Word) : result (.split x) = [[90]] := rfl
 
 /-- Metered source semantics, including the closed caller and both open functions. -/
-def model (v : Upstream) : Semantics ByteArray Call (List Sierra.Value) where
-  admissible bytes := bytes = text (v == .cairo222)
+def model (_ : Upstream) : Semantics ByteArray Call (List Sierra.Value) where
+  admissible bytes := bytes = text
   possible _ i vs := vs = result i
   honest _ i o := o = some (result i)
   honest_possible h := Option.some.inj h
@@ -93,7 +93,7 @@ def offset : Call → Nat
   | .split _ => 7
   | .caller => 37
 
-/-- Both releases have exactly three untrusted hints at the split entry. -/
+/-- There are exactly three untrusted hints at the split entry. -/
 def hints : List (Nat × List String) :=
   let ap := fun k => CellRef.mk .ap k
   [(7, [renderDivMod ⟨.fp, -3⟩ (2^32) (ap 3) (ap 5),

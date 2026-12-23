@@ -26,9 +26,9 @@ private def controls {v : Upstream} {bytes : ByteArray} {p : V1.Sierra}
   let reject := fun (out : Except String Unit) (reason : String) => do
     let .error e := out | throw (IO.userError s!"accepted changed {reason}")
     require (e == reason) s!"expected {reason}, got {e}"
-  let other := if v == .cairo219 then Upstream.cairo222 else Upstream.cairo219
   let mut count := 0
-  for raw in [bytes.push 0, bytes.extract 0 (bytes.size - 1), text other] do
+  for raw in [bytes.push 0, bytes.extract 0 (bytes.size - 1),
+      (String.fromUTF8! bytes |>.replace "#[allow(extern_outside_corelib)]\n" "").toUTF8] do
     reject (again raw c cert) "source bytes"
     count := count + 1
   for entries in [[], [some 1], [some 0, some 0]] do

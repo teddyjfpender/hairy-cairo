@@ -60,7 +60,7 @@ libfunc const_as_immediate<Const<felt252, 0>> = const_as_immediate<Const<felt252
 libfunc store_temp<felt252> = store_temp<felt252>;
 libfunc const_as_immediate<Const<felt252, 1>> = const_as_immediate<Const<felt252, 1>>;
 libfunc i8_eq = i8_eq;
-libfunc enum_match<core::bool> = enum_match<core::bool>;
+libfunc enum_match_v2<core::bool> = enum_match_v2<core::bool>;
 libfunc drop<Unit> = drop<Unit>;
 libfunc const_as_immediate<Const<felt252, 2>> = const_as_immediate<Const<felt252, 2>>;
 libfunc i8_to_felt252 = i8_to_felt252;
@@ -113,12 +113,12 @@ libfunc i64_try_from_felt252 = i64_try_from_felt252;
 libfunc enum_init<core::option::Option::<core::integer::i64>, 0> = enum_init<core::option::Option::<core::integer::i64>, 0>;
 libfunc store_temp<core::option::Option::<core::integer::i64>> = store_temp<core::option::Option::<core::integer::i64>>;
 libfunc enum_init<core::option::Option::<core::integer::i64>, 1> = enum_init<core::option::Option::<core::integer::i64>, 1>;
-libfunc enum_match<core::option::Option::<core::integer::i8>> = enum_match<core::option::Option::<core::integer::i8>>;
-libfunc enum_match<core::option::Option::<core::integer::i16>> = enum_match<core::option::Option::<core::integer::i16>>;
+libfunc enum_match_v2<core::option::Option::<core::integer::i8>> = enum_match_v2<core::option::Option::<core::integer::i8>>;
+libfunc enum_match_v2<core::option::Option::<core::integer::i16>> = enum_match_v2<core::option::Option::<core::integer::i16>>;
 libfunc const_as_immediate<Const<felt252, 10>> = const_as_immediate<Const<felt252, 10>>;
-libfunc enum_match<core::option::Option::<core::integer::i32>> = enum_match<core::option::Option::<core::integer::i32>>;
+libfunc enum_match_v2<core::option::Option::<core::integer::i32>> = enum_match_v2<core::option::Option::<core::integer::i32>>;
 libfunc const_as_immediate<Const<felt252, 100>> = const_as_immediate<Const<felt252, 100>>;
-libfunc enum_match<core::option::Option::<core::integer::i64>> = enum_match<core::option::Option::<core::integer::i64>>;
+libfunc enum_match_v2<core::option::Option::<core::integer::i64>> = enum_match_v2<core::option::Option::<core::integer::i64>>;
 libfunc const_as_immediate<Const<felt252, 1000>> = const_as_immediate<Const<felt252, 1000>>;
 libfunc const_as_immediate<Const<i8, 100>> = const_as_immediate<Const<i8, 100>>;
 libfunc function_call<user@program::program::i8_ops> = function_call<user@program::program::i8_ops>;
@@ -225,7 +225,7 @@ branch_align() -> ();
 const_as_immediate<Const<felt252, 1>>() -> ([49]);
 store_temp<felt252>([49]) -> ([48]);
 F0_B11:
-enum_match<core::bool>([15]) { fallthrough([50]) F0_B12([51]) };
+enum_match_v2<core::bool>([15]) { fallthrough([50]) F0_B12([51]) };
 branch_align() -> ();
 drop<Unit>([50]) -> ();
 const_as_immediate<Const<felt252, 0>>() -> ([52]);
@@ -237,7 +237,7 @@ drop<Unit>([51]) -> ();
 const_as_immediate<Const<felt252, 1>>() -> ([54]);
 store_temp<felt252>([54]) -> ([53]);
 F0_B13:
-enum_match<core::bool>([32]) { fallthrough([55]) F0_B14([56]) };
+enum_match_v2<core::bool>([32]) { fallthrough([55]) F0_B14([56]) };
 branch_align() -> ();
 drop<Unit>([55]) -> ();
 const_as_immediate<Const<felt252, 0>>() -> ([57]);
@@ -345,7 +345,7 @@ const_as_immediate<Const<felt252, 1>>() -> ([51]);
 store_temp<felt252>([51]) -> ([50]);
 F1_B11:
 i16_wide_mul([1], [2]) -> ([52]);
-enum_match<core::bool>([15]) { fallthrough([53]) F1_B12([54]) };
+enum_match_v2<core::bool>([15]) { fallthrough([53]) F1_B12([54]) };
 branch_align() -> ();
 drop<Unit>([53]) -> ();
 const_as_immediate<Const<felt252, 0>>() -> ([55]);
@@ -357,7 +357,7 @@ drop<Unit>([54]) -> ();
 const_as_immediate<Const<felt252, 1>>() -> ([57]);
 store_temp<felt252>([57]) -> ([56]);
 F1_B13:
-enum_match<core::bool>([32]) { fallthrough([58]) F1_B14([59]) };
+enum_match_v2<core::bool>([32]) { fallthrough([58]) F1_B14([59]) };
 branch_align() -> ();
 drop<Unit>([58]) -> ();
 const_as_immediate<Const<felt252, 0>>() -> ([60]);
@@ -469,7 +469,7 @@ const_as_immediate<Const<felt252, 1>>() -> ([51]);
 store_temp<felt252>([51]) -> ([50]);
 F2_B11:
 i32_wide_mul([1], [2]) -> ([52]);
-enum_match<core::bool>([15]) { fallthrough([53]) F2_B12([54]) };
+enum_match_v2<core::bool>([15]) { fallthrough([53]) F2_B12([54]) };
 branch_align() -> ();
 drop<Unit>([53]) -> ();
 const_as_immediate<Const<felt252, 0>>() -> ([55]);
@@ -481,7 +481,7 @@ drop<Unit>([54]) -> ();
 const_as_immediate<Const<felt252, 1>>() -> ([57]);
 store_temp<felt252>([57]) -> ([56]);
 F2_B13:
-enum_match<core::bool>([32]) { fallthrough([58]) F2_B14([59]) };
+enum_match_v2<core::bool>([32]) { fallthrough([58]) F2_B14([59]) };
 branch_align() -> ();
 drop<Unit>([58]) -> ();
 const_as_immediate<Const<felt252, 0>>() -> ([60]);
@@ -593,7 +593,7 @@ const_as_immediate<Const<felt252, 1>>() -> ([51]);
 store_temp<felt252>([51]) -> ([50]);
 F3_B11:
 i64_wide_mul([1], [2]) -> ([52]);
-enum_match<core::bool>([15]) { fallthrough([53]) F3_B12([54]) };
+enum_match_v2<core::bool>([15]) { fallthrough([53]) F3_B12([54]) };
 branch_align() -> ();
 drop<Unit>([53]) -> ();
 const_as_immediate<Const<felt252, 0>>() -> ([55]);
@@ -605,7 +605,7 @@ drop<Unit>([54]) -> ();
 const_as_immediate<Const<felt252, 1>>() -> ([57]);
 store_temp<felt252>([57]) -> ([56]);
 F3_B13:
-enum_match<core::bool>([32]) { fallthrough([58]) F3_B14([59]) };
+enum_match_v2<core::bool>([32]) { fallthrough([58]) F3_B14([59]) };
 branch_align() -> ();
 drop<Unit>([58]) -> ();
 const_as_immediate<Const<felt252, 0>>() -> ([60]);
@@ -691,7 +691,7 @@ enum_init<core::option::Option::<core::integer::i64>, 1>([35]) -> ([36]);
 store_temp<RangeCheck>([31]) -> ([33]);
 store_temp<core::option::Option::<core::integer::i64>>([36]) -> ([34]);
 F4_B7:
-enum_match<core::option::Option::<core::integer::i8>>([8]) { fallthrough([37]) F4_B8([38]) };
+enum_match_v2<core::option::Option::<core::integer::i8>>([8]) { fallthrough([37]) F4_B8([38]) };
 branch_align() -> ();
 i8_to_felt252([37]) -> ([39]);
 store_temp<felt252>([39]) -> ([40]);
@@ -702,7 +702,7 @@ drop<Unit>([38]) -> ();
 const_as_immediate<Const<felt252, 1>>() -> ([41]);
 store_temp<felt252>([41]) -> ([40]);
 F4_B9:
-enum_match<core::option::Option::<core::integer::i16>>([17]) { fallthrough([42]) F4_B10([43]) };
+enum_match_v2<core::option::Option::<core::integer::i16>>([17]) { fallthrough([42]) F4_B10([43]) };
 branch_align() -> ();
 i16_to_felt252([42]) -> ([44]);
 felt252_add([40], [44]) -> ([45]);
@@ -715,7 +715,7 @@ const_as_immediate<Const<felt252, 10>>() -> ([47]);
 felt252_add([40], [47]) -> ([48]);
 store_temp<felt252>([48]) -> ([46]);
 F4_B11:
-enum_match<core::option::Option::<core::integer::i32>>([26]) { fallthrough([49]) F4_B12([50]) };
+enum_match_v2<core::option::Option::<core::integer::i32>>([26]) { fallthrough([49]) F4_B12([50]) };
 branch_align() -> ();
 i32_to_felt252([49]) -> ([51]);
 felt252_add([46], [51]) -> ([52]);
@@ -728,7 +728,7 @@ const_as_immediate<Const<felt252, 100>>() -> ([54]);
 felt252_add([46], [54]) -> ([55]);
 store_temp<felt252>([55]) -> ([53]);
 F4_B13:
-enum_match<core::option::Option::<core::integer::i64>>([34]) { fallthrough([56]) F4_B14([57]) };
+enum_match_v2<core::option::Option::<core::integer::i64>>([34]) { fallthrough([56]) F4_B14([57]) };
 branch_align() -> ();
 i64_to_felt252([56]) -> ([58]);
 felt252_add([53], [58]) -> ([59]);

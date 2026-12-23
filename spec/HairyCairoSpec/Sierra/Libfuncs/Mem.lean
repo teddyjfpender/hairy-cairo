@@ -2,7 +2,7 @@ import HairyCairoSpec.Sierra.Libfunc
 
 /-! # Value-moving libfuncs
 
-Upstream: `cairo-lang-sierra-2.19.6/src/extensions/modules/{mem.rs, drop.rs, duplicate.rs}`.
+Upstream: `cairo-lang-sierra-2.22.0/src/extensions/modules/{mem.rs, drop.rs, duplicate.rs}`.
 These do not change values, only where (and how many times) they are held.
 
 * `store_temp<T>`, `rename<T>`: `(a) -> (a)`.

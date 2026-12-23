@@ -11,7 +11,7 @@ namespace HairyCairoSpec.Source.Conversions
 
 open HairyCairoSpec.Math.Narrowing
 
-/-- Byte-exact source in both releases. -/
+/-- Byte-exact source. -/
 def text : ByteArray := r#"// Conversions between integer types and felt252: into, try_into and failed narrowing.
 #[inline(never)]
 fn narrow(x: u128) -> (Option<u8>, Option<u32>, Option<u64>, felt252) {

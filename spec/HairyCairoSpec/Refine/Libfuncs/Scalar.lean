@@ -4,7 +4,7 @@ import HairyCairoSpec.Refine.Libfuncs.Locals
 
 /-! # Specialization at an immediate and unspent gas
 
-The four constant field operations in cairo-lang-sierra-to-casm 2.19.6 (felt252.rs)
+The four constant field operations in cairo-lang-sierra-to-casm 2.22.0 (felt252.rs)
 use the same lowering as an invocation whose second input is the constant expression.
 The proof changes the arity of the Sierra relation and the CASM inputs together.
 

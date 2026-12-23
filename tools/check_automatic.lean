@@ -149,31 +149,30 @@ private def unaryWords (root : String) : IO Unit := do
   refuse "u8_try_from_felt252" (.narrowInterval (2^7) (2^8))
   refuse "u128_try_from_felt252" (.narrowInterval 0 (2^128))
   refuse "u128_try_from_felt252" .uint128sFromFelt
-  for suffix in ["", "_legacy"] do
-    for b in [8, 16, 32, 64, 128] do
-      let run := expectAt root s!"root{b}{suffix}" none
-      let top := Felt.ofNat' (2^b - 1)
-      let floor := Felt.ofNat' (2^(b / 2) - 1)
-      run [[10], [0]] (some [[14], [0]])
-      run [[10], [143]] (some [[14], [11]])
-      run [[10], [144]] (some [[14], [12]])
-      run [[10], [top]] (some [[14], [floor]])
-      run [[10], [top + 1]] none
-      run [[10], [Felt.ofInt (-1)]] none
-      if b < 128 then
-        let cast := expectAt root s!"cast{b}{suffix}" none
-        for x in [0, 1, top] do cast [[10], [x]] (some [[12], [x]])
-        for x in [top + 1, top + 2, Felt.ofInt (-1)] do cast [[10], [x]] (some [[13], [7]])
-        cast [[10], []] none
-    -- The u256 adapter returns low, high after consuming high, low from
-    -- u128s_from_felt252. Distinct limbs detect a reversed ordering.
-    let split := expectAt root ("limbs" ++ suffix) none
-    let m := Felt.ofNat' (2^128)
-    for x in [0, 1, m - 1] do split [[10], [x]] (some [[11], [x, 0]])
-    split [[10], [m]] (some [[13], [0, 1]])
-    split [[10], [m + 7]] (some [[13], [7, 1]])
-    split [[10], [Felt.ofInt (-1)]] (some [[13], [0, Felt.ofNat' (2^123 + 17 * 2^64)]])
-    split [[10], [0, 1]] none
+  for b in [8, 16, 32, 64, 128] do
+    let run := expectAt root s!"root{b}" none
+    let top := Felt.ofNat' (2^b - 1)
+    let floor := Felt.ofNat' (2^(b / 2) - 1)
+    run [[10], [0]] (some [[14], [0]])
+    run [[10], [143]] (some [[14], [11]])
+    run [[10], [144]] (some [[14], [12]])
+    run [[10], [top]] (some [[14], [floor]])
+    run [[10], [top + 1]] none
+    run [[10], [Felt.ofInt (-1)]] none
+    if b < 128 then
+      let cast := expectAt root s!"cast{b}" none
+      for x in [0, 1, top] do cast [[10], [x]] (some [[12], [x]])
+      for x in [top + 1, top + 2, Felt.ofInt (-1)] do cast [[10], [x]] (some [[13], [7]])
+      cast [[10], []] none
+  -- The u256 adapter returns low, high after consuming high, low from
+  -- u128s_from_felt252. Distinct limbs detect a reversed ordering.
+  let split := expectAt root "limbs" none
+  let m := Felt.ofNat' (2^128)
+  for x in [0, 1, m - 1] do split [[10], [x]] (some [[11], [x, 0]])
+  split [[10], [m]] (some [[13], [0, 1]])
+  split [[10], [m + 7]] (some [[13], [7, 1]])
+  split [[10], [Felt.ofInt (-1)]] (some [[13], [0, Felt.ofNat' (2^123 + 17 * 2^64)]])
+  split [[10], [0, 1]] none
 
 -- Count the declarations actually refused by the executable domain decoder.
 -- The predicate for a gas-only gap requires an ordinary one-cell GasBuiltin.
@@ -322,7 +321,6 @@ def main : List String → IO Unit
     run "booleans" [[1], [0]] (some [[0, 1, 1]])
     run "booleans" [[1], [1]] (some [[1, 1, 0]])
     run "booleans" [[2], [0]] none
-    run "legacy" [[1]] (some [[7]])
     run "pair" [[255], [0]] (some [[255, 0]])
     run "pair" [[0], [256]] none
     run "unsigned" [[42], [255], [1]] (some [[43], [0]])
@@ -363,15 +361,15 @@ def main : List String → IO Unit
     let positive := Felt.ofNat' (255 + 65535 + 4000000000 + 18000000000000000000 + 2 ^ 128 - 1)
     let negative := Felt.ofInt (-128 + 32767 - 2147483648 - 5 - 2 ^ 127)
     -- -(12345 + 7 + 3) * 1000003 / 5
-    for name in ["int_consts", "int_consts_legacy", "stock-int_consts-2.19.6", "equivalent_div"] do
+    for name in ["int_consts", "stock-int_consts", "equivalent_div"] do
       run name [] (some [[positive, negative, Felt.ofInt (-2471007413)]])
-    run "stock-legacy_constants-2.19.6" [] (some [[Felt.ofInt (-11),2309737967]])
-    run "stock-conversions-2.19.6" [[0]] (some [[3],[12827635657]])
+    run "stock-legacy_constants" [] (some [[Felt.ofInt (-11),2309737967]])
+    run "stock-conversions" [[0]] (some [[3],[12827635657]])
     let bytes := Felt.ofNat' (2^248)
     run "bytes31_literal" [] (some [[bytes - 1]])
     run "bytes31" [[bytes - 1]] (some [[bytes - 1]])
     run "bytes31" [[bytes]] none
-    let convert := expectAt root "stock-conversions-2.19.6" (some 0)
+    let convert := expectAt root "stock-conversions" (some 0)
     for width in [8,32,64,128] do
       for x in [2^width - 1,2^width] do
         let v := Felt.ofNat' x
@@ -385,7 +383,7 @@ def main : List String → IO Unit
       run name [[limit - 1]] (some [[limit - 1]])
       run name [[limit]] none
       run name [[Felt.ofInt (-1)]] none
-    for name in ["sn_addresses", "sn_addresses_legacy", "stock-sn_addresses-2.19.6"] do
+    for name in ["sn_addresses", "stock-sn_addresses"] do
       run name [[10]] (some [[25], [7720]])
       for (index, fallback) in [(0,(1 : Felt)),(1,2)] do
         let cast := expectAt root name (some index)

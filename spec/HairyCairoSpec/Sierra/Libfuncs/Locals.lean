@@ -2,7 +2,7 @@ import HairyCairoSpec.Sierra.Libfunc
 
 /-! # Reference-only libfuncs, structs and locals
 
-Upstream: `cairo-lang-sierra-2.19.6/src/extensions/modules/{ap_tracking.rs, structure.rs,
+Upstream: `cairo-lang-sierra-2.22.0/src/extensions/modules/{ap_tracking.rs, structure.rs,
 mem.rs, casts.rs, non_zero.rs, snapshot.rs}` and the `ToFelt252` / `IsZero` members of the
 integer, `bytes31` and Starknet address modules. Values are cell tuples; none of these libfuncs
 changes a cell's value.

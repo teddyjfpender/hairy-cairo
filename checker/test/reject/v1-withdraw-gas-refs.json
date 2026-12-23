@@ -3,6 +3,7 @@
  "format": "hc-cert/sierra-casm/v1",
  "functions": [
   {
+   "entry_pc": 0,
    "params": [
     [
      {
@@ -23,6 +24,7 @@
    ]
   },
   {
+   "entry_pc": 21,
    "params": [
     [
      {
@@ -43,6 +45,7 @@
    ]
   },
   {
+   "entry_pc": 49,
    "params": [
     [
      {
@@ -71,12 +74,15 @@
    ]
   },
   {
+   "entry_pc": 129,
    "params": []
   },
   {
+   "entry_pc": 134,
    "params": []
   },
   {
+   "entry_pc": 139,
    "params": [
     [
      {
@@ -113,9 +119,11 @@
    ]
   },
   {
+   "entry_pc": 239,
    "params": []
   },
   {
+   "entry_pc": 244,
    "params": [
     [
      {
@@ -275,7 +283,7 @@
     }
    ],
    "hints": [],
-   "impl": "enum_match",
+   "impl": "enum_match_v2",
    "pc": 4
   },
   {
@@ -1236,7 +1244,7 @@
     }
    ],
    "hints": [],
-   "impl": "uncertified",
+   "impl": "uint_wide_mul",
    "pc": 65
   },
   {
@@ -1308,8 +1316,15 @@
      ]
     }
    ],
-   "hints": [],
-   "impl": "uncertified",
+   "hints": [
+    {
+     "constrained_by": {
+      "lemma": "HairyCairoSpec.Refine.downcastImpl_sound"
+     },
+     "pc": 66
+    }
+   ],
+   "impl": "downcast",
    "pc": 66
   },
   {
@@ -1345,7 +1360,7 @@
     }
    ],
    "hints": [],
-   "impl": "uncertified",
+   "impl": "bounded_int_trim",
    "pc": 76
   },
   {
@@ -1576,7 +1591,7 @@
     }
    ],
    "hints": [],
-   "impl": "uncertified",
+   "impl": "felt252_binop",
    "pc": 90
   },
   {
@@ -2629,7 +2644,7 @@
     }
    ],
    "hints": [],
-   "impl": "uncertified",
+   "impl": "uint_wide_mul",
    "pc": 155
   },
   {
@@ -2701,8 +2716,15 @@
      ]
     }
    ],
-   "hints": [],
-   "impl": "uncertified",
+   "hints": [
+    {
+     "constrained_by": {
+      "lemma": "HairyCairoSpec.Refine.downcastImpl_sound"
+     },
+     "pc": 156
+    }
+   ],
+   "impl": "downcast",
    "pc": 156
   },
   {
@@ -2818,7 +2840,7 @@
     }
    ],
    "hints": [],
-   "impl": "uncertified",
+   "impl": "bounded_int_trim",
    "pc": 178
   },
   {
@@ -2993,7 +3015,7 @@
     }
    ],
    "hints": [],
-   "impl": "uncertified",
+   "impl": "felt252_binop",
    "pc": 188
   },
   {
@@ -3998,8 +4020,15 @@
      ]
     }
    ],
-   "hints": [],
-   "impl": "uncertified",
+   "hints": [
+    {
+     "constrained_by": {
+      "lemma": "HairyCairoSpec.Refine.arrayNewImpl_sound"
+     },
+     "pc": 244
+    }
+   ],
+   "impl": "array_new",
    "pc": 244
   },
   {
@@ -4031,7 +4060,7 @@
     }
    ],
    "hints": [],
-   "impl": "uncertified",
+   "impl": "array_append",
    "pc": 246
   },
   {
@@ -4112,5 +4141,5 @@
    "pc": 250
   }
  ],
- "upstream": "cairo-lang-2.19.6"
+ "upstream": "cairo-lang-2.22.0"
 }

@@ -34,7 +34,6 @@ import HairyCairo.Front.Sierra (generateRecorded)
 import HairyCairo.Front.Typecheck.Pattern (irrefutable)
 import HairyCairo.Front.Types
 import HairyCairo.Sierra.Program qualified as S
-import HairyCairo.Sierra.Target (CairoTarget (..), defaultCairoTarget)
 
 lower :: Bool -> Program -> Either FrontError LProgram
 lower = lowerWithEstimator Nothing
@@ -42,7 +41,7 @@ lower = lowerWithEstimator Nothing
 -- The frontend depends only on hc-sierra. An outer driver may supply a
 -- backend size measurement to enable profitable call specialization.
 lowerWithEstimator :: Maybe (LProgram -> Maybe [Int]) -> Bool -> Program -> Either FrontError LProgram
-lowerWithEstimator estimate = lowerFor defaultCairoTarget estimate defaultOptions
+lowerWithEstimator estimate = lowerFor estimate defaultOptions
 
 -- | Optional passes in the order they run, and the driver's prices for a
 -- complete program. A pass never applies without prices.
@@ -54,13 +53,13 @@ data Options = Options
 defaultOptions :: Options
 defaultOptions = Options [] Nothing
 
-lowerFor :: CairoTarget -> Maybe (LProgram -> Maybe [Int]) -> Options -> Bool -> Program -> Either FrontError LProgram
-lowerFor target estimate options metered core = do
+lowerFor :: Maybe (LProgram -> Maybe [Int]) -> Options -> Bool -> Program -> Either FrontError LProgram
+lowerFor estimate options metered core = do
   typedProgram <- derive core
   let lifted = liftLoops typedProgram
   p <- inferEffects metered lifted {progFns = map foldBounded (progFns lifted)}
   let compile fn = do
-        (lowered,panics) <- lowerFnFor target metered p fn (tailExpression (fnBody fn))
+        (lowered,panics) <- lowerFn metered p fn (tailExpression (fnBody fn))
         let shared = joinTails (threadEnums (threadProducts p lowered))
             panicOnly = fnReturn fn == never && not (fnNoPanic fn)
         pure (if metered && gas `elem` fnImplicits fn then redeposit panicOnly shared else shared, panics)
@@ -71,7 +70,7 @@ lowerFor target estimate options metered core = do
         helpers <- lowerPanicHelpers metered p (concat requests)
         validators <- squashHelpers metered p fns
         products <- multiplicationHelpers metered p fns
-        traverse (selectEnums target) (fns <> helpers <> validators <> map (threadProducts p) products)
+        traverse selectEnums (fns <> helpers <> validators <> map (threadProducts p) products)
       price body = estimate >>= (\measure -> measure body)
   -- The original functions must be linear even when an expansion would
   -- remove their only use of an argument. Inlining an empty function must
@@ -106,7 +105,7 @@ lowerFor target estimate options metered core = do
       chosen = fromMaybe ordinary specialized
       quote fns = either (const Nothing) id $ do
         placed <- linearise metered p fns
-        (program,layout) <- generateRecorded target (types placed)
+        (program,layout) <- generateRecorded (types placed)
         pure (priced placed layout <$> (optPrices options >>= ($ program)))
       apply fns pass = improve quote (transform pass) fns
       transform = \case
@@ -127,13 +126,12 @@ lowerFor target estimate options metered core = do
 -- Replace only implicit value and snapshot matches. An explicit extern
 -- such as enum_boxed_match must retain the libfunc named in the source.
 -- Sierra 1.10 also supports boxed dispatch via enum_match_v2. Its type
--- is the actual input (including the Box or Snapshot), whereas legacy
+-- is the actual input (including the Box or Snapshot), whereas the earlier
 -- libfuncs take the inner enum. Select after enum forwarding and before
 -- reference specialization so the registry and every size trial see the
 -- same operation that will be emitted.
-selectEnums :: CairoTarget -> LFunction -> Either FrontError LFunction
-selectEnums Cairo219 fn = pure fn
-selectEnums Cairo222 fn = do
+selectEnums :: LFunction -> Either FrontError LFunction
+selectEnums fn = do
   updated <- traverse rewrite (lfnBlocks fn)
   pure fn {lfnBlocks = updated}
   where

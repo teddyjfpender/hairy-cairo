@@ -2,9 +2,9 @@
 -- upstream's linear solver derives from them (which @branch_align@s pad, and by how much, and
 -- each function's total @ap@ change).
 --
--- Reproduces @cairo-lang-sierra-ap-change-2.19.6/src/core_libfunc_ap_change.rs@ and
+-- Reproduces @cairo-lang-sierra-ap-change-2.22.0/src/core_libfunc_ap_change.rs@ and
 -- @compute.rs@, with @reverse_topological_ordering@ from
--- @cairo-lang-sierra-2.19.6/src/algorithm/topological_order.rs@ (cited, not copied). The
+-- @cairo-lang-sierra-2.22.0/src/algorithm/topological_order.rs@ (cited, not copied). The
 -- traversal order matters: it decides which of several merging paths is visited first.
 module HairyCairo.Compile.ApChange
   ( LibApChange (..)

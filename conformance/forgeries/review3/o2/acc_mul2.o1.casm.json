@@ -12,11 +12,12 @@
     {
       "entry": 11,
       "entry_statement": 15,
-      "name": "acc_mul2::acc_mul2::main[117-200]",
+      "name": "acc_mul2::acc_mul2::main::{loop#0}",
       "params": 4,
       "returns": 3
     }
   ],
+  "gas": false,
   "instructions": [
     {
       "body": {
@@ -432,7 +433,7 @@
       "text": "jmp rel -13"
     }
   ],
-  "producer": "cairo-lang 2.19.6 (o2-run casm, no gas)",
+  "producer": "cairo-lang 2.22.0 (o2-run casm, no gas)",
   "statements": [
     0,
     0,

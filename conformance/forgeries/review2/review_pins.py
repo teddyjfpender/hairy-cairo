@@ -1,8 +1,4 @@
-"""Review regressions run on the Cairo 2.22.0 release corpus and its oracle.
-
-The checked-in corpus (conformance/corpus) is historical 2.19.6 data, used only by
-`make legacy-2.19.6`. Live benchmark runners use the current release.
-"""
+"""Review regressions run on the Cairo 2.22.0 release corpus, its oracle and its runners."""
 
 import json
 import os
@@ -12,7 +8,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "tools"))
-from _common import LEGACY_VERSION, UPSTREAM_VERSION  # noqa: E402
+from _common import UPSTREAM_VERSION  # noqa: E402
 from fetch_corelib import CURRENT, verify_tree  # noqa: E402
 
 CORELIB = Path(os.environ.get("UPSTREAM_CORELIB", CURRENT.target / "corelib/src"))
@@ -26,14 +22,6 @@ def require_version(exe, expected, *args):
     if p.returncode or p.stdout.strip() != expected:
         raise SystemExit(f"Expected {expected} from {exe}, got exit {p.returncode}, "
                          f"stdout {p.stdout.strip()[:160]!r}, stderr {p.stderr.strip()[:240]!r}")
-
-
-def require_legacy(oracle, corpus):
-    expected = f"cairo-lang {LEGACY_VERSION}"
-    source = json.loads((corpus / "PROVENANCE.json").read_text())["oracle"]
-    if source != expected:
-        raise SystemExit(f"Expected {expected} corpus at {corpus}, got {source}")
-    require_version(oracle, expected, "version")
 
 
 def require_release(oracle, corpus):

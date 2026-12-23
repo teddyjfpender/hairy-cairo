@@ -28,7 +28,7 @@ structure Scope where
 
 /-- A role can only come from the original declaration at this position. -/
 def producer (u : Scope) (i lf : Nat) : Option Role :=
-  (u.p.libfuncs.lookup lf).bind (role u.p u.s.cert.upstream
+  (u.p.libfuncs.lookup lf).bind (role u.p
     (implCtx u.md u.s.image u.s.cert i) u.q)
 
 /-- Names of the prospective live input, indexed by statement. -/

@@ -1,8 +1,8 @@
 """Check feature-gated Cairo coupons via both native CLIs and the pinned compiler.
 
-python3 -I tools/check_coupons.py HC_ORACLE HC_HS HC [--target-cairo 2.19.6]
+python3 -I tools/check_coupons.py HC_ORACLE HC_HS HC
 
-Use an oracle and corelib for the selected release. Rust's native front end
+Use the oracle and corelib of Cairo 2.22.0. Rust's native front end
 invokes hc-hs. The two backends independently lower the same native Sierra.
 Each successful case must also run under the stock Cairo VM. The gas probe
 observes the cost of the function before and after refunding the second ticket.
@@ -409,7 +409,7 @@ def main() -> int:
     parser.add_argument("oracle", type=Path)
     parser.add_argument("hs", type=Path)
     parser.add_argument("rust", type=Path)
-    parser.add_argument("--target-cairo", choices=("2.22.0", "2.19.6"), default="2.22.0")
+    parser.add_argument("--target-cairo", choices=("2.22.0",), default="2.22.0")
     parser.add_argument("--corelib", type=Path)
     parser.add_argument("--only", action="append", choices=sorted(CASES), help="run only this case")
     parser.add_argument("--index", choices=("builtin", "indexed", "both"), default="both")

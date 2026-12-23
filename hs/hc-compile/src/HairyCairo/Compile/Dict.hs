@@ -1,6 +1,6 @@
 -- | @felt252_dict_squash@. The other dictionary libfuncs need no code of their own.
 --
--- Follows @cairo-lang-sierra-to-casm-2.19.6/src/invocations/felt252_dict.rs@ (cited, not copied)
+-- Follows @cairo-lang-sierra-to-casm-2.22.0/src/invocations/felt252_dict.rs@ (cited, not copied)
 -- statement for statement: the squash is upstream's three nested functions (@DestructDict@,
 -- @SquashDict@, @SquashDictInner@ with its inner loop and @validate_felt252_le@), built with
 -- @call@, @ret@ and @rescope@ inside one libfunc body. Its hints are the dict manager's, which

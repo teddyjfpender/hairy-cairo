@@ -202,7 +202,7 @@ private def terminal (b : Bundle) : IO Unit := do
 /-- Exact paired metered controls for all three programs. -/
 def main (args : List String) : IO Unit := do
   let [version,root,work] := args | throw (IO.userError "expected version base scratch")
-  require (["2.19.6","2.22.0"].contains version) "unknown version"
+  require (version == "2.22.0") "unknown version"
   for name in ["conversions","sn_addresses"] do
     let dir := System.FilePath.mk work / name
     let native := dir / "native"

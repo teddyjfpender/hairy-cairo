@@ -19,11 +19,8 @@ from typed_image import Deterministic
 # Each digest binds every case name, complete installed receipt, assignment
 # bytes, counts and independent trial digest. Reference-only CI uses the same pin.
 # The last change of the 2.22.0 values removed `sint_ops`, which is now proved from its
-# source. With its receipts the batches are the previous ones. The 2.19.6 values were
-# measured before the release branches met and not again.
+# source. With its receipts the batches are the previous ones.
 PINS = {
-    "2.19.6": {"reference": "c42f391f1cc637d9426e343ad5a86d0ffabbf5342538637a5ef21045e6375c7f",
-               "native": "04acdbab0b38756673d4917c3b2c1e534c7df01a309d157ff38356c66e2e32e2"},
     "2.22.0": {"reference": "a22606c3f5f84218ccb21b8332a98b8bac3e43078f74e306c34b32e985070c2d",
                "native": "d1dfa766503962eaa22cf548f7f8aaedc56a485890f27466c58b0fbd82a0c9a1"},
 }
@@ -31,10 +28,6 @@ PINS = {
 
 # Bind the separate, trial-free construction to every artifact and function.
 CONSTRUCTED = {
-    "2.19.6": {
-        "reference": "f9e46b641af0d94fb7d2703739c849684b7716fa4eefc2b46e349c3df859234c",
-        "native": "95fc92f48525513413fe485b138b2797eac6bae401434796f52762d61db428d0"
-    },
     "2.22.0": {
         "reference": "0db3e002e0465be3491a0a92b5015e37793269ff0454716f687483516dca85d2",
         "native": "04335fc265d88e049d3924fa1581c0e37eb821807645ef6f1f87721409ee81d0"

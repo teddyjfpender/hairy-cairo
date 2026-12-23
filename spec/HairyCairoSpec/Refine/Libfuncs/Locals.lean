@@ -4,7 +4,7 @@ import HairyCairoSpec.Sierra.Libfuncs.Gas
 
 /-! # Reference-only libfuncs, structs, locals and `redeposit_gas`
 
-Upstream: `cairo-lang-sierra-to-casm-2.19.6/src/invocations/`:
+Upstream: `cairo-lang-sierra-to-casm-2.22.0/src/invocations/`:
 * `misc.rs` `build_identity` (every `ToFelt252`, `upcast`, `unwrap_non_zero`, …) and
   `build_update_ap_tracking` (`revoke/disable/enable_ap_tracking`): no code, outputs = inputs;
 * `structure.rs`: `struct_construct` concatenates the members' cells, `struct_deconstruct` and

@@ -3,10 +3,7 @@
 python3 -I tools/check_corelib_api.py HC_SYNTAX --freeze NEW.json --report REPORT.json
 python3 -I tools/check_corelib_api.py HC_SYNTAX --check REVIEWED.json
 Add --hs HC_HS --rust HC --oracle ORACLE_222 to run the linked examples on the
-Cairo 2.22.0 release. The release manifest pins 2.22.0 only. --legacy also
-audits the legacy 2.19.6 corelib against its own manifest (--legacy-check or
---legacy-freeze) and, with adapter tools, needs --legacy-oracle ORACLE_219
-(make legacy-2.19.6, not the gate). No network, implicit builds or test discovery.
+Cairo 2.22.0 release. The manifest pins that release. No network, implicit builds or test discovery.
 For a focused diagnostic run, add --only NAME (repeatable) without a pin flag.
 
 One identity denotes a declaration, even when reached via several public paths.
@@ -31,7 +28,7 @@ import tempfile
 import textwrap
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _common import LEGACY_VERSION, UPSTREAM_VERSION, sha256_file  # noqa: E402
+from _common import UPSTREAM_VERSION, sha256_file  # noqa: E402
 import check_bytearrays as examples  # noqa: E402
 from _corelib_api_examples import fixtures  # noqa: E402
 from fetch_corelib import RELEASES, verify_tree  # noqa: E402
@@ -171,7 +168,7 @@ def reject_example(flags, folder, case, mode, diagnostic):
 
 
 def run_examples(options, target, src, cases):
-    oracle = options.oracle if target == UPSTREAM_VERSION else options.legacy_oracle
+    oracle = options.oracle
     version = subprocess.check_output([oracle, "version"], timeout=15).decode().strip()
     if version != "cairo-lang " + target:
         raise ValueError(f"wrong oracle for {target}: {version!r}")
@@ -310,19 +307,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("syntax", type=Path, help="hc-syntax executable")
     parser.add_argument("--corelib", type=Path, default=RELEASES[UPSTREAM_VERSION].target / "corelib/src")
-    parser.add_argument("--legacy-corelib", type=Path, default=RELEASES[LEGACY_VERSION].target / "corelib/src")
-    parser.add_argument("--report", type=Path, help="full JSON report, including target delta")
+    parser.add_argument("--report", type=Path, help="full JSON report")
     parser.add_argument("--jobs", type=int, default=1, help="independent example workers")
     parser.add_argument("--only", action="append", help="run cases whose names contain this substring, without pinning")
     parser.add_argument("--keep-going", action="store_true", help="report all case failures before aborting")
     pin = parser.add_mutually_exclusive_group()
     pin.add_argument("--freeze", type=Path, help="write a new manifest for review (never overwrite)")
     pin.add_argument("--check", type=Path, help="require exact equality to reviewed manifest")
-    parser.add_argument("--legacy", action="store_true", help="also audit the legacy 2.19.6 corelib (not a release check)")
-    legacy_pin = parser.add_mutually_exclusive_group()
-    legacy_pin.add_argument("--legacy-freeze", type=Path, help="write a new legacy 2.19.6 manifest for review")
-    legacy_pin.add_argument("--legacy-check", type=Path, help="require exact equality to the legacy 2.19.6 manifest")
-    for option in ("hs", "rust", "oracle", "legacy-oracle"):
+    for option in ("hs", "rust", "oracle"):
         parser.add_argument("--" + option, type=Path)
     args = parser.parse_args()
     if not 1 <= args.jobs <= 64:
@@ -330,51 +322,31 @@ def main():
     tools = (args.hs, args.rust, args.oracle)
     if any(tools) and not all(tools):
         parser.error("adapter checks require --hs, --rust and --oracle")
-    if args.legacy_oracle and not args.legacy:
-        parser.error("--legacy-oracle requires --legacy")
-    if args.legacy and args.hs and not args.legacy_oracle:
-        parser.error("legacy adapter checks require --legacy-oracle")
-    if (args.legacy_check or args.legacy_freeze) and not args.legacy:
-        parser.error("--legacy-check and --legacy-freeze require --legacy")
-    if args.legacy and bool(args.check or args.freeze) != bool(args.legacy_check or args.legacy_freeze):
-        parser.error("pin the legacy 2.19.6 manifest together with the release manifest")
     if args.only and (not args.hs or args.check or args.freeze):
         parser.error("--only requires the compiler tools and cannot be used with a manifest")
     args.failures = 0
     try:
-        manifests = (args.check, args.freeze, args.legacy_check, args.legacy_freeze)
+        manifests = (args.check, args.freeze)
         if args.report and any(path and path.resolve() == args.report.resolve() for path in manifests):
             raise ValueError("report and manifest paths must differ")
-        profiles = [(UPSTREAM_VERSION, args.corelib)]
-        if args.legacy:
-            profiles.insert(0, (LEGACY_VERSION, args.legacy_corelib))
-        bindings = {target: example_bindings(target) for target, _ in profiles}
+        target = UPSTREAM_VERSION
+        bindings = {target: example_bindings(target)}
         report = {"schema": SCHEMA, "bindings": bindings, "syntax_sha256": sha256_file(args.syntax), "targets": {}}
-        # One manifest per profile: the release manifest never depends on legacy data.
-        frozen = {}
-        for target, src in profiles:
-            frozen[target] = {"schema": SCHEMA, "bindings": {target: bindings[target]}, "targets": {}}
-            frozen[target]["targets"][target], report["targets"][target] = audit(
-                args, target, src.absolute(), bindings[target])
+        frozen = {"schema": SCHEMA, "bindings": bindings, "targets": {}}
+        frozen["targets"][target], report["targets"][target] = audit(
+            args, target, args.corelib.absolute(), bindings[target])
         if args.failures:
             raise ValueError(f"{args.failures} example failures, no evidence or manifest written")
-        if args.legacy:
-            changes = delta(*(frozen[v]["targets"][v]["declarations"] for v in (LEGACY_VERSION, UPSTREAM_VERSION)))
-            report["legacy_to_current"] = changes
-            print("Legacy to current", ", ".join(f"{len(names)} {change}" for change, names in changes.items()))
         if args.check:
-            check_freeze(args.check, frozen[UPSTREAM_VERSION])
-        if args.legacy_check:
-            check_freeze(args.legacy_check, frozen[LEGACY_VERSION])
+            check_freeze(args.check, frozen)
         if args.report:
             with args.report.open("x", encoding="utf-8") as output:
                 json.dump(report, output, sort_keys=True, separators=(",", ":"))
                 output.write("\n")
-        for path, target in ((args.freeze, UPSTREAM_VERSION), (args.legacy_freeze, LEGACY_VERSION)):
-            if path:
-                with path.open("x", encoding="utf-8") as output:
-                    json.dump(frozen[target], output, sort_keys=True, indent=2)
-                    output.write("\n")
+        if args.freeze:
+            with args.freeze.open("x", encoding="utf-8") as output:
+                json.dump(frozen, output, sort_keys=True, indent=2)
+                output.write("\n")
     except (KeyError, OSError, ValueError, subprocess.SubprocessError) as exc:
         sys.exit(f"corelib API check failed: {exc}")
     return 0

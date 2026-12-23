@@ -43,7 +43,7 @@ const PRODUCER: &str = "hc 0.0.0";
 #[derive(Debug, clap::Args)]
 #[allow(clippy::struct_excessive_bools)] // Each flag is an independent CLI policy.
 pub(crate) struct Options {
-    /// Cairo lowering and metadata profile (2.22.0 or 2.19.6).
+    /// Cairo lowering and metadata profile (2.22.0).
     #[arg(long, value_name = "VERSION")]
     target_cairo: Option<CairoTarget>,
     /// Select the off-chain, unmetered execution model explicitly.
@@ -128,10 +128,6 @@ impl Options {
             ensure!(
                 self.frontend.is_none() && !self.require_complete && self.ir.is_none(),
                 "--contract rewrites Sierra and lowers nothing"
-            );
-            ensure!(
-                self.target_cairo.is_none_or(|t| t == CairoTarget::V2_22_0),
-                "--contract needs Cairo 2.22.0"
             );
         } else {
             ensure!(
@@ -268,11 +264,7 @@ fn check_complete(
 
 fn lower(store: &mut Store, stage: &str, bytes: &[u8], options: &Options) -> Result<Lowering> {
     let program = hc_sierra::parse_json(bytes).map_err(|e| anyhow!("{e}"))?;
-    let target =
-        crate::program_target(&program, options.target_cairo).map_err(|err| match err {
-            Failure::Unsupported(why) => anyhow!("{why}"),
-            Failure::Other(err) => err,
-        })?;
+    let target = options.target_cairo.unwrap_or(CairoTarget::DEFAULT);
     let metered = options.preserve_gas;
     let compact = matches!(stage, "products" | "arithmetic");
     ensure!(!metered || stage == "base" || compact, "metered Sierra rewrite forbidden");

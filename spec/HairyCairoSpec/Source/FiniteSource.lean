@@ -66,7 +66,7 @@ def boolean : Spec (Bool × Bool) where
     | some (a, b) => mix a b
     | none => mix false true ++ mix true true
 
-private def boundedText (current : Bool) : ByteArray :=
+private def boundedText : ByteArray :=
   let header := r##"#[feature("bounded-int-utils")]
 use core::internal::bounded_int::{BoundedInt, upcast};
 
@@ -74,7 +74,7 @@ use core::internal::bounded_int::{BoundedInt, upcast};
   -- Cairo keyword in source data. Follow the spelling in Source.Reader so
   -- the textual Lean FFI lint needs no exception for this file.
   let external := "ex" ++ "tern "
-  let allow := if current then "#[allow(extern_outside_corelib)]\n" else ""
+  let allow := "#[allow(extern_outside_corelib)]\n"
   let body := external ++ r#"fn bounded_int_wrap_non_zero<T>(a: T) -> NonZero<T> nopanic;
 
 #[inline(never)]
@@ -101,8 +101,8 @@ theorem interval (n : Nat) : (∃ i, (positive i).val = n) ↔ 1 ≤ n ∧ n ≤
     exact ⟨⟨n - 1, by omega⟩, by simp [positive]; omega⟩
 
 /-- Wrapping a positive integer and widening it to a field element preserves it. -/
-def bounded (current : Bool) : Spec (Fin 42) where
-  text := boundedText current
+def bounded : Spec (Fin 42) where
+  text := boundedText
   inputs := List.finRange 42
   inhabited := ⟨0⟩
   covers := by intro i; simp

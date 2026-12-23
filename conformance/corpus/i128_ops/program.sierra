@@ -45,7 +45,7 @@ libfunc enum_init<core::bool, 1> = enum_init<core::bool, 1>;
 libfunc rename<RangeCheck> = rename<RangeCheck>;
 libfunc rename<i128> = rename<i128>;
 libfunc i128_overflowing_sub_impl = i128_overflowing_sub_impl;
-libfunc enum_match<core::bool> = enum_match<core::bool>;
+libfunc enum_match_v2<core::bool> = enum_match_v2<core::bool>;
 libfunc drop<Unit> = drop<Unit>;
 libfunc const_as_immediate<Const<felt252, 10000>> = const_as_immediate<Const<felt252, 10000>>;
 libfunc const_as_immediate<Const<felt252, 20000>> = const_as_immediate<Const<felt252, 20000>>;
@@ -174,7 +174,7 @@ rename<RangeCheck>([61]) -> ([58]);
 rename<i128>([62]) -> ([59]);
 store_temp<core::bool>([64]) -> ([60]);
 F0_B15:
-enum_match<core::bool>([45]) { fallthrough([65]) F0_B16([66]) };
+enum_match_v2<core::bool>([45]) { fallthrough([65]) F0_B16([66]) };
 branch_align() -> ();
 drop<Unit>([65]) -> ();
 const_as_immediate<Const<felt252, 0>>() -> ([67]);
@@ -186,7 +186,7 @@ drop<Unit>([66]) -> ();
 const_as_immediate<Const<felt252, 10000>>() -> ([69]);
 store_temp<felt252>([69]) -> ([68]);
 F0_B17:
-enum_match<core::bool>([60]) { fallthrough([70]) F0_B18([71]) };
+enum_match_v2<core::bool>([60]) { fallthrough([70]) F0_B18([71]) };
 branch_align() -> ();
 drop<Unit>([70]) -> ();
 const_as_immediate<Const<felt252, 0>>() -> ([72]);

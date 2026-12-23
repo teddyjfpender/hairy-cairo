@@ -44,7 +44,6 @@ def Casm.parse (j : Json) : Except String Casm := do
     | .error _ => pure none
     | .ok label => do
       match ← label.getStr? with
-      | "cairo-lang 2.19.6" | "cairo-lang-2.19.6" => pure (some .cairo219)
       | "cairo-lang 2.22.0" | "cairo-lang-2.22.0" => pure (some .cairo222)
       | s =>
         if s.startsWith "cairo-lang" then throw s!"unsupported CASM producer {s}"

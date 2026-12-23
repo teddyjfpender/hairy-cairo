@@ -94,7 +94,7 @@ private def declaration (j : Json) (id typeCount functionCount : Nat) : Except S
     | _ => pure ()
   return ⟨name,args⟩
 
--- Starknet-keccak("core::integer::u256") as encoded in both pinned profiles.
+-- Starknet-keccak("core::integer::u256") as encoded in the pinned profile.
 private def u256 : Nat :=
   1071017438933873571052977544980627024045949220019505706267713774331285277618
 
@@ -316,7 +316,7 @@ def typedShape (target : Json) : Except String Unit := do
 
 /-- Check exact native shapes as well as the ordinary v1 decoder.
 In particular, reject ambiguous sums before semantic comparison. -/
-def declarations (p : Sierra) (source target : Json) (profile : Upstream) : Except String Table := do
+def declarations (p : Sierra) (source target : Json) : Except String Table := do
   certFields target "Sierra program" ["version","type_declarations","libfunc_declarations","funcs","statements"]
   unless (← number target "version") == 1 do throw "LIR: expected Sierra version 1"
   let (types,ids) ← typeTable p source target
@@ -325,7 +325,6 @@ def declarations (p : Sierra) (source target : Json) (profile : Upstream) : Exce
     certFields d "Sierra libfunc" ["id","long_id"]
     let op ← declaration d libs.size types.size p.funcs.length
     if libs.contains op then throw "LIR: duplicate libfunc"
-    if profile == .cairo219 && op.name == "enum_match_v2" then throw "LIR: Sierra 1.10 required"
     libs := libs.insert op libs.size
   for row in ← getList target "statements" do rowShape row
   for f in ← getList target "funcs" do functionShape f

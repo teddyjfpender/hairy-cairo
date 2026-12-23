@@ -28,12 +28,9 @@ private def artifacts (b : Bound v bytes p c cert md) (again : Recheck) : IO Nat
       (src.replace "0xfedcba98" "0xfedcba99").toUTF8] do
     refuses (again raw c cert) "source bytes"
     count := count + 1
-  let other := if v == .cairo219 then Upstream.cairo222 else Upstream.cairo219
   let switched := if c.upstream.isSome then none else some v
-  for (code,receipt) in [({c with upstream := switched},cert),({c with upstream := some other},cert),
-      (c,{cert with upstream := other})] do
-    refuses (again bytes code receipt) "artifact profile"
-    count := count + 1
+  refuses (again bytes {c with upstream := switched} cert) "artifact profile"
+  count := count + 1
   for wrong in [[some 78,some 0],[some 0],[some 0,none],[some 0,some 77],[some 0,some 78,some 78]] do
     refuses (again bytes c {cert with entries := wrong}) "entry points"
     count := count + 1
@@ -50,24 +47,26 @@ private def artifacts (b : Bound v bytes p c cert md) (again : Recheck) : IO Nat
     refuses (again bytes {c with hints := bad} cert) "machine code or hints"
     count := count + 1
   let f := b.layout.helper
+  let earlierMatch := {p with libfuncs := p.libfuncs.map fun (id,d) =>
+    (id,if d.generic == "enum_match_v2" then {d with generic := "enum_match"} else d)}
   let g := b.layout.main
-  for bad in [abi v p {f with params := f.params.reverse} g,abi v p {f with rets := []} g,
-      abi v p f {g with rets := g.rets.reverse},abi v p f {g with params := []},
-      abi v p {f with id := g.id} g,abi other p f g,abi v {p with declared := []} f g] do
+  for bad in [abi p {f with params := f.params.reverse} g,abi p {f with rets := []} g,
+      abi p f {g with rets := g.rets.reverse},abi p f {g with params := []},
+      abi p {f with id := g.id} g,abi earlierMatch f g,abi {p with declared := []} f g] do
     require (!bad) "accepted changed nominal declaration"
     count := count + 1
   for i in [:p.stmts.size] do
-    require (!abi v {p with stmts := p.stmts.set! i (.ret [999])} f g) s!"unchecked row {i}"
+    require (!abi {p with stmts := p.stmts.set! i (.ret [999])} f g) s!"unchecked row {i}"
     count := count + 1
   for i in [1,13,25,44,46,55,64] do
     let some (SStmt.invoke lf xs bs) := p.stmts[i]? | throw (IO.userError "site")
     let changed := bs.map fun br => {br with results := br.results.map (·+1)}
-    require (!abi v {p with stmts := p.stmts.set! i (.invoke lf xs changed)} f g)
+    require (!abi {p with stmts := p.stmts.set! i (.invoke lf xs changed)} f g)
       s!"unchecked output variables at {i}"
     count := count + 1
   for (id,_) in p.types do
     let altered := p.types.map fun (j,d) => (j,if j == id then {d with generic := "other"} else d)
-    require (!abi v {p with types := altered} f g) s!"unchecked nominal type {id}"
+    require (!abi {p with types := altered} f g) s!"unchecked nominal type {id}"
     count := count + 1
   for i in [1,13,25,44] do
     let bad := {cert with stmts := cert.stmts.modify i fun row => {row with pc := row.pc+1}}

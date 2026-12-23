@@ -1,4 +1,4 @@
-//! Scarb 2.19 and 2.22 resolve offline but update the workspace lock even
+//! Scarb 2.22 resolves offline but updates the workspace lock even
 //! for metadata. Ask for the workspace without resolving dependencies, then
 //! resolve a private copy. No write to the consumer's lock is required.
 use std::fs;

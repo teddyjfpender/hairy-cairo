@@ -375,7 +375,8 @@ def read (lir sierra : Json) : Except String (V1.Sierra × Array Body × Blocks)
   let p ← V1.Sierra.parse sierra
   certFields lir "LIR" ["format", "upstream", "metered", "types", "functions"]
   unless (← lir.getObjValAs? String "format") == "hc-lir/placed/v1" do throw "LIR: format mismatch"
-  let tab ← declarations p lir sierra (← Upstream.parse lir)
+  let _ ← Upstream.parse lir
+  let tab ← declarations p lir sierra
   let src ← getList lir "functions"
   let dst ← getList sierra "funcs"
   unless !src.isEmpty && src.length == dst.length do throw "LIR: unmatched function table"

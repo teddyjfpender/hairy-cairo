@@ -1,4 +1,6 @@
+#[allow(extern_outside_corelib)]
 extern fn trace<const FLAG: felt252>() nopanic;
+#[allow(extern_outside_corelib)]
 extern fn print(message: Array<felt252>) nopanic;
 
 #[inline(never)]

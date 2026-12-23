@@ -1,5 +1,5 @@
 -- | Cairo tokens and source spans, as upstream's lexer produces them
--- (@cairo-lang-parser-2.19.6/src/lexer.rs@, cited, not copied). Trivia (whitespace, newlines,
+-- (@cairo-lang-parser-2.22.0/src/lexer.rs@, cited, not copied). Trivia (whitespace, newlines,
 -- comments) is not a token here; the lexer drops it.
 module HairyCairo.Front.Syntax.Token
   ( Span (..)

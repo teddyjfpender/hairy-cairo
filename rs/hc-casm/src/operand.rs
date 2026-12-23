@@ -1,5 +1,5 @@
 //! Operands of assembly-level CASM instructions, rendered as upstream renders them
-//! (`cairo-lang-casm-2.19.6/src/operand.rs`, cited, not copied).
+//! (`cairo-lang-casm-2.22.0/src/operand.rs`, cited, not copied).
 
 use std::fmt;
 

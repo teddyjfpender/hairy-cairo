@@ -3,7 +3,7 @@ import HairyCairoSpec.Sierra.Libfuncs.Bounded
 
 /-! # `bounded_int_trim_min`, `bounded_int_trim_max`
 
-Upstream: `cairo-lang-sierra-to-casm-2.19.6/src/invocations/int/bounded.rs`, `build_trim`. For the
+Upstream: `cairo-lang-sierra-to-casm-2.22.0/src/invocations/int/bounded.rs`, `build_trim`. For the
 trimmed value `t` and the value `[v]`:
 
 ```

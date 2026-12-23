@@ -2,12 +2,12 @@
 //! `branch_align`s after branching libfuncs take or burn, and each function's cost, as upstream's
 //! linear solver computes them.
 //!
-//! Behaviour follows `cairo-lang-sierra-gas-2.19.6/src/compute_costs.rs` (the wallet
+//! Behaviour follows `cairo-lang-sierra-gas-2.22.0/src/compute_costs.rs` (the wallet
 //! propagation, excess handling and variable extraction), `objects.rs` (`ConstCost`, `PreCost`,
 //! `WithdrawGasBranchInfo`), `core_libfunc_cost_base.rs` (the per-libfunc branch costs) and
 //! `lib.rs` (`compute_precost_info`, `compute_postcost_info`), with
 //! `BuiltinCostsType::cost_computation_steps` from
-//! `cairo-lang-sierra-2.19.6/src/extensions/modules/gas.rs` (cited, not copied). It is a port of
+//! `cairo-lang-sierra-2.22.0/src/extensions/modules/gas.rs` (cited, not copied). It is a port of
 //! the Haskell reference (`hs/hc-compile` `HairyCairo.Compile.Gas`). Orderings follow upstream
 //! exactly: they decide which merge sees which wallet first.
 //!

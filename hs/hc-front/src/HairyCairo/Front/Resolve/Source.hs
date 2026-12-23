@@ -1,56 +1,21 @@
--- | Cairo 2.19 helper names use full token spans. Cairo 2.22 names
--- generated functions by their lexical positions in the syntax tree.
--- Diagnostics use the narrower, trivia-free spans in the syntax tree.
--- Reconstruct the wider boundaries lazily per file so compiling an
--- unrelated crate never depends on source locations in a loaded corelib.
-module HairyCairo.Front.Resolve.Source (Boundaries, boundaries, loopLabel, generatedLoopPaths, sourceLocation) where
+-- | Source positions, and the names of generated functions, which Cairo 2.22
+-- derives from their lexical positions in the syntax tree.
+module HairyCairo.Front.Resolve.Source (SourceFile (..), generatedLoopPaths, sourceLocation) where
 
-import Control.Monad (guard)
-import Data.ByteString qualified as BS
-import Data.ByteString.Char8 qualified as B
-import Data.IntMap.Strict qualified as IntMap
 import Data.List (inits)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Text (Text)
 import Data.Text qualified as T
-import Data.Text.Encoding (encodeUtf8)
-import HairyCairo.Front.Lexer (lexCairo)
 import HairyCairo.Front.Syntax qualified as S
 import HairyCairo.Front.Syntax.Crate (sourcePosition)
-import HairyCairo.Front.Syntax.Token (Span (..), Token (..), TokenKind (..))
+import HairyCairo.Front.Syntax.Token (Span (..))
 
-data Boundaries = Boundaries FilePath Text (IntMap.IntMap (Int,TokenKind)) (IntMap.IntMap Int)
+data SourceFile = SourceFile FilePath Text
   deriving stock (Show)
 
--- Non-doc comments at the beginning of a file belong to the header.
--- A /// doc comment starts the trivia of the following declaration.
-header :: BS.ByteString -> Int
-header bytes = walk False 0
-  where
-    walk seen pos =
-      let rest = B.dropWhile (`elem` [' ', '\r', '\n', '\t']) (BS.drop pos bytes)
-          start = BS.length bytes - BS.length rest
-      in if "//" `BS.isPrefixOf` rest && not ("///" `BS.isPrefixOf` rest)
-         then walk True (start + BS.length (B.takeWhile (/= '\n') rest))
-         else if seen then start else 0
-
-boundaries :: FilePath -> Text -> Boundaries
-boundaries path text = case lexCairo text of
-  Right tokens@(Token _ _ (Span first _) : _) ->
-    let bytes = encodeUtf8 text
-        -- The preceding token consumes whitespace and comments through
-        -- the first newline. Remaining trivia belongs to the next token.
-        gapEnd (Token _ _ (Span _ a)) (Token _ _ (Span b _)) =
-          maybe b ((a + 1) +) (B.elemIndex '\n' (BS.take (b-a) (BS.drop a bytes)))
-        ends = zipWith gapEnd tokens (drop 1 tokens)
-        starts = header (BS.take first bytes) : ends
-        leading = IntMap.fromList [(a,(start,k)) | (Token k _ (Span a _), start) <- zip tokens starts]
-        trailing = IntMap.fromList [(b,end) | (Token TRBrace _ (Span _ b), end) <- zip tokens ends]
-    in Boundaries path text leading trailing
-  _ -> Boundaries path text IntMap.empty IntMap.empty
-
-enclosingFile :: Map [Text] Boundaries -> [Text] -> Maybe Boundaries
+-- An inline module shares the nearest enclosing file.
+enclosingFile :: Map [Text] SourceFile -> [Text] -> Maybe SourceFile
 enclosingFile sources scope = firstFile (reverse (inits scope))
   where
     firstFile [] = Nothing
@@ -58,22 +23,10 @@ enclosingFile sources scope = firstFile (reverse (inits scope))
       Just info -> Just info
       Nothing -> firstFile rest
 
-sourceLocation :: Map [Text] Boundaries -> [Text] -> Span -> Maybe Text
+sourceLocation :: Map [Text] SourceFile -> [Text] -> Span -> Maybe Text
 sourceLocation sources scope sp = do
-  Boundaries path text _ _ <- enclosingFile sources scope
+  SourceFile path text <- enclosingFile sources scope
   pure (sourcePosition path text sp)
-
--- An inline module shares the nearest enclosing file. Synthetic loops
--- (macro expansion, derived implementations) keep a unique ordinal when
--- they do not correspond to an actual source token.
-loopLabel :: Map [Text] Boundaries -> [Text] -> Span -> Span -> Maybe Text
-loopLabel sources scope (Span function _) (Span a b) = do
-  Boundaries _ _ leading trailing <- enclosingFile sources scope
-  (base,_) <- IntMap.lookup function leading
-  (start,kind) <- IntMap.lookup a leading
-  guard (kind `elem` [TFor,TLoop,TWhile] && start >= base)
-  end <- IntMap.lookup b trailing
-  pure (T.pack (show (start-base) <> "-" <> show (end-base)))
 
 -- Cairo 2.22 names each generated function by its lexical position within
 -- its owner. Collect the sites before elaboration can reorder arguments,

@@ -1,11 +1,22 @@
 {
-  "producer": "cairo-lang 2.19.6",
+  "producer": "cairo-lang 2.22.0",
   "bytecode": [
-    "75294536942714879",
+    "722405534170316800",
+    "12",
+    "722405534170316800",
+    "6",
+    "4613797087195135995",
+    "1",
+    "74168662805676031",
+    "14",
+    "4613797087195135995",
+    "3",
     "74168662805676031",
     "8",
-    "74168662805676031",
-    "4",
+    "4613797087195135995",
+    "5",
+    "290341444919459839",
+    "1",
     "5199827967231950845",
     "2345108766317314046",
     "5191102247248822272",
@@ -57,7 +68,7 @@
     "5198420613822971904",
     "1",
     "1226245742482522112",
-    "-55",
+    "-66",
     "290341444919459839",
     "1",
     "5189976364521848832",
@@ -70,7 +81,7 @@
     "-48",
     "1226245742482522112",
     "-40",
-    "5188287510365372416",
+    "5188287510365241344",
     "5189976364521848832",
     "0",
     "5193354051357474816",
@@ -87,312 +98,106 @@
   "instructions": [
     {
       "pc": 0,
-      "size": 1,
-      "text": "jmp rel [fp + -5]",
+      "size": 2,
+      "text": "%{ memory[ap + 0] = 5 <= memory[fp + -5] %}\njmp rel 12 if [ap + 0] != 0, ap++",
+      "hints": [
+        "Core(Core(TestLessThanOrEqual { lhs: Immediate(BigIntAsHex { value: 5 }), rhs: Deref(CellRef { register: FP, offset: -5 }), dst: CellRef { register: AP, offset: 0 } }))"
+      ]
+    },
+    {
+      "pc": 2,
+      "size": 2,
+      "text": "%{ memory[ap + 0] = 3 <= memory[fp + -5] %}\njmp rel 6 if [ap + 0] != 0, ap++",
+      "hints": [
+        "Core(Core(TestLessThanOrEqual { lhs: Immediate(BigIntAsHex { value: 3 }), rhs: Deref(CellRef { register: FP, offset: -5 }), dst: CellRef { register: AP, offset: 0 } }))"
+      ]
+    },
+    {
+      "pc": 4,
+      "size": 2,
+      "text": "[fp + -5] = 1",
       "hints": []
     },
     {
-      "pc": 1,
+      "pc": 6,
+      "size": 2,
+      "text": "jmp rel 14",
+      "hints": []
+    },
+    {
+      "pc": 8,
+      "size": 2,
+      "text": "[fp + -5] = 3",
+      "hints": []
+    },
+    {
+      "pc": 10,
       "size": 2,
       "text": "jmp rel 8",
       "hints": []
     },
     {
-      "pc": 3,
-      "size": 2,
-      "text": "jmp rel 4",
-      "hints": []
-    },
-    {
-      "pc": 5,
-      "size": 1,
-      "text": "[fp + -3] = [ap + 0] + [fp + -4], ap++",
-      "hints": []
-    },
-    {
-      "pc": 6,
-      "size": 1,
-      "text": "ret",
-      "hints": []
-    },
-    {
-      "pc": 7,
-      "size": 1,
-      "text": "[ap + 0] = [fp + -3], ap++",
-      "hints": []
-    },
-    {
-      "pc": 8,
-      "size": 1,
-      "text": "ret",
-      "hints": []
-    },
-    {
-      "pc": 9,
-      "size": 2,
-      "text": "[ap + 0] = 3, ap++",
-      "hints": []
-    },
-    {
-      "pc": 11,
-      "size": 1,
-      "text": "ret",
-      "hints": []
-    },
-    {
       "pc": 12,
-      "size": 1,
-      "text": "[ap + 0] = [fp + -4], ap++",
-      "hints": []
-    },
-    {
-      "pc": 13,
-      "size": 1,
-      "text": "[ap + 0] = [fp + -3], ap++",
+      "size": 2,
+      "text": "[fp + -5] = 5",
       "hints": []
     },
     {
       "pc": 14,
-      "size": 1,
-      "text": "%{\nif '__boxed_segment' not in globals():\n    __boxed_segment = segments.add()\nmemory[ap + 0] = __boxed_segment\n__boxed_segment += 2\n%}\n[ap + -2] = [[ap + 0] + 0], ap++",
-      "hints": [
-        "Core(Core(AllocConstantSize { size: Immediate(BigIntAsHex { value: 2 }), dst: CellRef { register: AP, offset: 0 } }))"
-      ]
-    },
-    {
-      "pc": 15,
-      "size": 1,
-      "text": "[ap + -2] = [[ap + -1] + 1]",
+      "size": 2,
+      "text": "ap += 1",
       "hints": []
     },
     {
       "pc": 16,
       "size": 1,
-      "text": "ret",
+      "text": "[fp + -3] = [ap + 0] + [fp + -4], ap++",
       "hints": []
     },
     {
       "pc": 17,
       "size": 1,
-      "text": "[fp + -3] = [ap + 0] + [fp + -4], ap++",
+      "text": "ret",
       "hints": []
     },
     {
       "pc": 18,
-      "size": 2,
-      "text": "jmp rel 4 if [ap + -1] != 0",
+      "size": 1,
+      "text": "[ap + 0] = [fp + -3], ap++",
+      "hints": []
+    },
+    {
+      "pc": 19,
+      "size": 1,
+      "text": "ret",
       "hints": []
     },
     {
       "pc": 20,
       "size": 2,
-      "text": "jmp rel 4",
+      "text": "[ap + 0] = 3, ap++",
       "hints": []
     },
     {
       "pc": 22,
       "size": 1,
-      "text": "[ap + 0] = [[fp + -4] + 0], ap++",
+      "text": "ret",
       "hints": []
     },
     {
       "pc": 23,
       "size": 1,
-      "text": "ret",
+      "text": "[ap + 0] = [fp + -4], ap++",
       "hints": []
     },
     {
       "pc": 24,
-      "size": 2,
-      "text": "[ap + 0] = 0, ap++",
-      "hints": []
-    },
-    {
-      "pc": 26,
       "size": 1,
-      "text": "ret",
+      "text": "[ap + 0] = [fp + -3], ap++",
       "hints": []
     },
     {
-      "pc": 27,
-      "size": 2,
-      "text": "[ap + 0] = 448378203247, ap++",
-      "hints": []
-    },
-    {
-      "pc": 29,
-      "size": 1,
-      "text": "ret",
-      "hints": []
-    },
-    {
-      "pc": 30,
-      "size": 1,
-      "text": "[ap + 0] = [[fp + -3] + 0], ap++",
-      "hints": []
-    },
-    {
-      "pc": 31,
-      "size": 1,
-      "text": "[ap + 0] = [[fp + -3] + 1], ap++",
-      "hints": []
-    },
-    {
-      "pc": 32,
-      "size": 2,
-      "text": "jmp rel 4 if [ap + -2] != 0",
-      "hints": []
-    },
-    {
-      "pc": 34,
-      "size": 1,
-      "text": "[ap + 0] = [ap + -1], ap++",
-      "hints": []
-    },
-    {
-      "pc": 35,
-      "size": 1,
-      "text": "ret",
-      "hints": []
-    },
-    {
-      "pc": 36,
-      "size": 2,
-      "text": "[ap + 0] = 0, ap++",
-      "hints": []
-    },
-    {
-      "pc": 38,
-      "size": 1,
-      "text": "ret",
-      "hints": []
-    },
-    {
-      "pc": 39,
-      "size": 2,
-      "text": "[ap + 0] = 1, ap++",
-      "hints": []
-    },
-    {
-      "pc": 41,
-      "size": 2,
-      "text": "[ap + 0] = 2, ap++",
-      "hints": []
-    },
-    {
-      "pc": 43,
-      "size": 2,
-      "text": "call rel -31",
-      "hints": []
-    },
-    {
-      "pc": 45,
-      "size": 2,
-      "text": "%{ memory[ap + 0] = segments.add() %}\nap += 1",
-      "hints": [
-        "Core(Core(AllocSegment { dst: CellRef { register: AP, offset: 0 } }))"
-      ]
-    },
-    {
-      "pc": 47,
-      "size": 2,
-      "text": "[ap + 0] = 1, ap++",
-      "hints": []
-    },
-    {
-      "pc": 49,
-      "size": 1,
-      "text": "[ap + -1] = [[ap + -2] + 0]",
-      "hints": []
-    },
-    {
-      "pc": 50,
-      "size": 2,
-      "text": "[ap + 0] = 5, ap++",
-      "hints": []
-    },
-    {
-      "pc": 52,
-      "size": 1,
-      "text": "[ap + 0] = [ap + -3], ap++",
-      "hints": []
-    },
-    {
-      "pc": 53,
-      "size": 2,
-      "text": "[ap + 0] = [ap + -4] + 1, ap++",
-      "hints": []
-    },
-    {
-      "pc": 55,
-      "size": 2,
-      "text": "call rel -55",
-      "hints": []
-    },
-    {
-      "pc": 57,
-      "size": 2,
-      "text": "%{ memory[ap + 0] = segments.add() %}\nap += 1",
-      "hints": [
-        "Core(Core(AllocSegment { dst: CellRef { register: AP, offset: 0 } }))"
-      ]
-    },
-    {
-      "pc": 59,
-      "size": 2,
-      "text": "[ap + 0] = 4, ap++",
-      "hints": []
-    },
-    {
-      "pc": 61,
-      "size": 1,
-      "text": "[ap + -1] = [[ap + -2] + 0]",
-      "hints": []
-    },
-    {
-      "pc": 62,
-      "size": 1,
-      "text": "[ap + 0] = [ap + -2], ap++",
-      "hints": []
-    },
-    {
-      "pc": 63,
-      "size": 2,
-      "text": "[ap + 0] = [ap + -3] + 1, ap++",
-      "hints": []
-    },
-    {
-      "pc": 65,
-      "size": 2,
-      "text": "call rel -48",
-      "hints": []
-    },
-    {
-      "pc": 67,
-      "size": 2,
-      "text": "call rel -40",
-      "hints": []
-    },
-    {
-      "pc": 69,
-      "size": 1,
-      "text": "[ap + 0] = [[ap + -20] + 0], ap++",
-      "hints": []
-    },
-    {
-      "pc": 70,
-      "size": 2,
-      "text": "[ap + 0] = 0, ap++",
-      "hints": []
-    },
-    {
-      "pc": 72,
-      "size": 1,
-      "text": "[ap + 0] = [ap + -2], ap++",
-      "hints": []
-    },
-    {
-      "pc": 73,
+      "pc": 25,
       "size": 1,
       "text": "%{\nif '__boxed_segment' not in globals():\n    __boxed_segment = segments.add()\nmemory[ap + 0] = __boxed_segment\n__boxed_segment += 2\n%}\n[ap + -2] = [[ap + 0] + 0], ap++",
       "hints": [
@@ -400,43 +205,283 @@
       ]
     },
     {
-      "pc": 74,
+      "pc": 26,
       "size": 1,
       "text": "[ap + -2] = [[ap + -1] + 1]",
       "hints": []
     },
     {
-      "pc": 75,
-      "size": 2,
-      "text": "call rel -45",
+      "pc": 27,
+      "size": 1,
+      "text": "ret",
       "hints": []
     },
     {
-      "pc": 77,
+      "pc": 28,
       "size": 1,
-      "text": "[ap + 0] = [ap + -21] + [ap + -9], ap++",
+      "text": "[fp + -3] = [ap + 0] + [fp + -4], ap++",
+      "hints": []
+    },
+    {
+      "pc": 29,
+      "size": 2,
+      "text": "jmp rel 4 if [ap + -1] != 0",
+      "hints": []
+    },
+    {
+      "pc": 31,
+      "size": 2,
+      "text": "jmp rel 4",
+      "hints": []
+    },
+    {
+      "pc": 33,
+      "size": 1,
+      "text": "[ap + 0] = [[fp + -4] + 0], ap++",
+      "hints": []
+    },
+    {
+      "pc": 34,
+      "size": 1,
+      "text": "ret",
+      "hints": []
+    },
+    {
+      "pc": 35,
+      "size": 2,
+      "text": "[ap + 0] = 0, ap++",
+      "hints": []
+    },
+    {
+      "pc": 37,
+      "size": 1,
+      "text": "ret",
+      "hints": []
+    },
+    {
+      "pc": 38,
+      "size": 2,
+      "text": "[ap + 0] = 448378203247, ap++",
+      "hints": []
+    },
+    {
+      "pc": 40,
+      "size": 1,
+      "text": "ret",
+      "hints": []
+    },
+    {
+      "pc": 41,
+      "size": 1,
+      "text": "[ap + 0] = [[fp + -3] + 0], ap++",
+      "hints": []
+    },
+    {
+      "pc": 42,
+      "size": 1,
+      "text": "[ap + 0] = [[fp + -3] + 1], ap++",
+      "hints": []
+    },
+    {
+      "pc": 43,
+      "size": 2,
+      "text": "jmp rel 4 if [ap + -2] != 0",
+      "hints": []
+    },
+    {
+      "pc": 45,
+      "size": 1,
+      "text": "[ap + 0] = [ap + -1], ap++",
+      "hints": []
+    },
+    {
+      "pc": 46,
+      "size": 1,
+      "text": "ret",
+      "hints": []
+    },
+    {
+      "pc": 47,
+      "size": 2,
+      "text": "[ap + 0] = 0, ap++",
+      "hints": []
+    },
+    {
+      "pc": 49,
+      "size": 1,
+      "text": "ret",
+      "hints": []
+    },
+    {
+      "pc": 50,
+      "size": 2,
+      "text": "[ap + 0] = 1, ap++",
+      "hints": []
+    },
+    {
+      "pc": 52,
+      "size": 2,
+      "text": "[ap + 0] = 2, ap++",
+      "hints": []
+    },
+    {
+      "pc": 54,
+      "size": 2,
+      "text": "call rel -31",
+      "hints": []
+    },
+    {
+      "pc": 56,
+      "size": 2,
+      "text": "%{ memory[ap + 0] = segments.add() %}\nap += 1",
+      "hints": [
+        "Core(Core(AllocSegment { dst: CellRef { register: AP, offset: 0 } }))"
+      ]
+    },
+    {
+      "pc": 58,
+      "size": 2,
+      "text": "[ap + 0] = 1, ap++",
+      "hints": []
+    },
+    {
+      "pc": 60,
+      "size": 1,
+      "text": "[ap + -1] = [[ap + -2] + 0]",
+      "hints": []
+    },
+    {
+      "pc": 61,
+      "size": 2,
+      "text": "[ap + 0] = 5, ap++",
+      "hints": []
+    },
+    {
+      "pc": 63,
+      "size": 1,
+      "text": "[ap + 0] = [ap + -3], ap++",
+      "hints": []
+    },
+    {
+      "pc": 64,
+      "size": 2,
+      "text": "[ap + 0] = [ap + -4] + 1, ap++",
+      "hints": []
+    },
+    {
+      "pc": 66,
+      "size": 2,
+      "text": "call rel -66",
+      "hints": []
+    },
+    {
+      "pc": 68,
+      "size": 2,
+      "text": "%{ memory[ap + 0] = segments.add() %}\nap += 1",
+      "hints": [
+        "Core(Core(AllocSegment { dst: CellRef { register: AP, offset: 0 } }))"
+      ]
+    },
+    {
+      "pc": 70,
+      "size": 2,
+      "text": "[ap + 0] = 4, ap++",
+      "hints": []
+    },
+    {
+      "pc": 72,
+      "size": 1,
+      "text": "[ap + -1] = [[ap + -2] + 0]",
+      "hints": []
+    },
+    {
+      "pc": 73,
+      "size": 1,
+      "text": "[ap + 0] = [ap + -2], ap++",
+      "hints": []
+    },
+    {
+      "pc": 74,
+      "size": 2,
+      "text": "[ap + 0] = [ap + -3] + 1, ap++",
+      "hints": []
+    },
+    {
+      "pc": 76,
+      "size": 2,
+      "text": "call rel -48",
       "hints": []
     },
     {
       "pc": 78,
-      "size": 1,
-      "text": "[ap + 0] = [ap + -1] + [ap + -14], ap++",
-      "hints": []
-    },
-    {
-      "pc": 79,
-      "size": 1,
-      "text": "[ap + 0] = [ap + -1] + [ap + -12], ap++",
+      "size": 2,
+      "text": "call rel -40",
       "hints": []
     },
     {
       "pc": 80,
       "size": 1,
-      "text": "[ap + 0] = [ap + -1] + [ap + -4], ap++",
+      "text": "[ap + 0] = [[ap + -22] + 0], ap++",
       "hints": []
     },
     {
       "pc": 81,
+      "size": 2,
+      "text": "[ap + 0] = 0, ap++",
+      "hints": []
+    },
+    {
+      "pc": 83,
+      "size": 1,
+      "text": "[ap + 0] = [ap + -2], ap++",
+      "hints": []
+    },
+    {
+      "pc": 84,
+      "size": 1,
+      "text": "%{\nif '__boxed_segment' not in globals():\n    __boxed_segment = segments.add()\nmemory[ap + 0] = __boxed_segment\n__boxed_segment += 2\n%}\n[ap + -2] = [[ap + 0] + 0], ap++",
+      "hints": [
+        "Core(Core(AllocConstantSize { size: Immediate(BigIntAsHex { value: 2 }), dst: CellRef { register: AP, offset: 0 } }))"
+      ]
+    },
+    {
+      "pc": 85,
+      "size": 1,
+      "text": "[ap + -2] = [[ap + -1] + 1]",
+      "hints": []
+    },
+    {
+      "pc": 86,
+      "size": 2,
+      "text": "call rel -45",
+      "hints": []
+    },
+    {
+      "pc": 88,
+      "size": 1,
+      "text": "[ap + 0] = [ap + -21] + [ap + -9], ap++",
+      "hints": []
+    },
+    {
+      "pc": 89,
+      "size": 1,
+      "text": "[ap + 0] = [ap + -1] + [ap + -14], ap++",
+      "hints": []
+    },
+    {
+      "pc": 90,
+      "size": 1,
+      "text": "[ap + 0] = [ap + -1] + [ap + -12], ap++",
+      "hints": []
+    },
+    {
+      "pc": 91,
+      "size": 1,
+      "text": "[ap + 0] = [ap + -1] + [ap + -4], ap++",
+      "hints": []
+    },
+    {
+      "pc": 92,
       "size": 1,
       "text": "ret",
       "hints": []

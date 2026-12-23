@@ -3,7 +3,7 @@
   "type_declarations": [
     {
       "id": {
-        "id": 1055746,
+        "id": 733058,
         "debug_name": "u128"
       },
       "long_id": {
@@ -19,7 +19,7 @@
     },
     {
       "id": {
-        "id": 1055749,
+        "id": 733061,
         "debug_name": "Const<u128, 21184894438657647530793749879020589040>"
       },
       "long_id": {
@@ -27,7 +27,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1055746,
+              "id": 733058,
               "debug_name": "u128"
             }
           },
@@ -53,7 +53,7 @@
     },
     {
       "id": {
-        "id": 1055748,
+        "id": 733060,
         "debug_name": "Const<u128, 320265757102059730318470218759311257840>"
       },
       "long_id": {
@@ -61,7 +61,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1055746,
+              "id": 733058,
               "debug_name": "u128"
             }
           },
@@ -87,7 +87,7 @@
     },
     {
       "id": {
-        "id": 1055747,
+        "id": 733059,
         "debug_name": "Const<u128, 74565>"
       },
       "long_id": {
@@ -95,7 +95,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1055746,
+              "id": 733058,
               "debug_name": "u128"
             }
           },
@@ -118,7 +118,7 @@
     },
     {
       "id": {
-        "id": 1055745,
+        "id": 733057,
         "debug_name": "Bitwise"
       },
       "long_id": {
@@ -136,7 +136,7 @@
   "libfunc_declarations": [
     {
       "id": {
-        "id": 1057799,
+        "id": 733315,
         "debug_name": "dup<u128>"
       },
       "long_id": {
@@ -144,7 +144,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1055746,
+              "id": 733058,
               "debug_name": "u128"
             }
           }
@@ -153,7 +153,7 @@
     },
     {
       "id": {
-        "id": 1057793,
+        "id": 733313,
         "debug_name": "bitwise"
       },
       "long_id": {
@@ -163,7 +163,7 @@
     },
     {
       "id": {
-        "id": 1057795,
+        "id": 733316,
         "debug_name": "drop<u128>"
       },
       "long_id": {
@@ -171,7 +171,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1055746,
+              "id": 733058,
               "debug_name": "u128"
             }
           }
@@ -180,7 +180,7 @@
     },
     {
       "id": {
-        "id": 1057797,
+        "id": 733318,
         "debug_name": "store_temp<u128>"
       },
       "long_id": {
@@ -188,7 +188,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1055746,
+              "id": 733058,
               "debug_name": "u128"
             }
           }
@@ -197,7 +197,7 @@
     },
     {
       "id": {
-        "id": 1057798,
+        "id": 733317,
         "debug_name": "const_as_immediate<Const<u128, 74565>>"
       },
       "long_id": {
@@ -205,7 +205,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1055747,
+              "id": 733059,
               "debug_name": "Const<u128, 74565>"
             }
           }
@@ -214,7 +214,7 @@
     },
     {
       "id": {
-        "id": 1057796,
+        "id": 733319,
         "debug_name": "store_temp<Bitwise>"
       },
       "long_id": {
@@ -222,7 +222,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1055745,
+              "id": 733057,
               "debug_name": "Bitwise"
             }
           }
@@ -231,7 +231,7 @@
     },
     {
       "id": {
-        "id": 1057801,
+        "id": 733321,
         "debug_name": "const_as_immediate<Const<u128, 320265757102059730318470218759311257840>>"
       },
       "long_id": {
@@ -239,7 +239,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1055748,
+              "id": 733060,
               "debug_name": "Const<u128, 320265757102059730318470218759311257840>"
             }
           }
@@ -248,7 +248,7 @@
     },
     {
       "id": {
-        "id": 1057802,
+        "id": 733322,
         "debug_name": "const_as_immediate<Const<u128, 21184894438657647530793749879020589040>>"
       },
       "long_id": {
@@ -256,7 +256,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1055749,
+              "id": 733061,
               "debug_name": "Const<u128, 21184894438657647530793749879020589040>"
             }
           }
@@ -265,7 +265,7 @@
     },
     {
       "id": {
-        "id": 1057800,
+        "id": 733320,
         "debug_name": "function_call<user@program::program::mix>"
       },
       "long_id": {
@@ -273,7 +273,7 @@
         "generic_args": [
           {
             "UserFunc": {
-              "id": 980662,
+              "id": 708258,
               "debug_name": "program::program::mix"
             }
           }
@@ -285,7 +285,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057799,
+          "id": 733315,
           "debug_name": "dup<u128>"
         },
         "args": [
@@ -314,7 +314,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057799,
+          "id": 733315,
           "debug_name": "dup<u128>"
         },
         "args": [
@@ -343,7 +343,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057793,
+          "id": 733313,
           "debug_name": "bitwise"
         },
         "args": [
@@ -388,7 +388,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057795,
+          "id": 733316,
           "debug_name": "drop<u128>"
         },
         "args": [
@@ -408,7 +408,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057795,
+          "id": 733316,
           "debug_name": "drop<u128>"
         },
         "args": [
@@ -428,7 +428,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057793,
+          "id": 733313,
           "debug_name": "bitwise"
         },
         "args": [
@@ -473,7 +473,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057795,
+          "id": 733316,
           "debug_name": "drop<u128>"
         },
         "args": [
@@ -493,7 +493,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057795,
+          "id": 733316,
           "debug_name": "drop<u128>"
         },
         "args": [
@@ -513,7 +513,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057797,
+          "id": 733318,
           "debug_name": "store_temp<u128>"
         },
         "args": [
@@ -538,7 +538,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057797,
+          "id": 733318,
           "debug_name": "store_temp<u128>"
         },
         "args": [
@@ -563,7 +563,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057793,
+          "id": 733313,
           "debug_name": "bitwise"
         },
         "args": [
@@ -608,7 +608,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057795,
+          "id": 733316,
           "debug_name": "drop<u128>"
         },
         "args": [
@@ -628,7 +628,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057795,
+          "id": 733316,
           "debug_name": "drop<u128>"
         },
         "args": [
@@ -648,7 +648,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057798,
+          "id": 733317,
           "debug_name": "const_as_immediate<Const<u128, 74565>>"
         },
         "args": [],
@@ -668,7 +668,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057797,
+          "id": 733318,
           "debug_name": "store_temp<u128>"
         },
         "args": [
@@ -693,7 +693,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057797,
+          "id": 733318,
           "debug_name": "store_temp<u128>"
         },
         "args": [
@@ -718,7 +718,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057793,
+          "id": 733313,
           "debug_name": "bitwise"
         },
         "args": [
@@ -763,7 +763,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057795,
+          "id": 733316,
           "debug_name": "drop<u128>"
         },
         "args": [
@@ -783,7 +783,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057795,
+          "id": 733316,
           "debug_name": "drop<u128>"
         },
         "args": [
@@ -803,7 +803,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057796,
+          "id": 733319,
           "debug_name": "store_temp<Bitwise>"
         },
         "args": [
@@ -828,7 +828,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057797,
+          "id": 733318,
           "debug_name": "store_temp<u128>"
         },
         "args": [
@@ -865,7 +865,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057801,
+          "id": 733321,
           "debug_name": "const_as_immediate<Const<u128, 320265757102059730318470218759311257840>>"
         },
         "args": [],
@@ -885,7 +885,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057802,
+          "id": 733322,
           "debug_name": "const_as_immediate<Const<u128, 21184894438657647530793749879020589040>>"
         },
         "args": [],
@@ -905,7 +905,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057796,
+          "id": 733319,
           "debug_name": "store_temp<Bitwise>"
         },
         "args": [
@@ -930,7 +930,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057797,
+          "id": 733318,
           "debug_name": "store_temp<u128>"
         },
         "args": [
@@ -955,7 +955,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057797,
+          "id": 733318,
           "debug_name": "store_temp<u128>"
         },
         "args": [
@@ -980,7 +980,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057800,
+          "id": 733320,
           "debug_name": "function_call<user@program::program::mix>"
         },
         "args": [
@@ -1030,31 +1030,31 @@
   "funcs": [
     {
       "id": {
-        "id": 980662,
+        "id": 708258,
         "debug_name": "program::program::mix"
       },
       "signature": {
         "param_types": [
           {
-            "id": 1055745,
+            "id": 733057,
             "debug_name": "Bitwise"
           },
           {
-            "id": 1055746,
+            "id": 733058,
             "debug_name": "u128"
           },
           {
-            "id": 1055746,
+            "id": 733058,
             "debug_name": "u128"
           }
         ],
         "ret_types": [
           {
-            "id": 1055745,
+            "id": 733057,
             "debug_name": "Bitwise"
           },
           {
-            "id": 1055746,
+            "id": 733058,
             "debug_name": "u128"
           }
         ]
@@ -1066,7 +1066,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1055745,
+            "id": 733057,
             "debug_name": "Bitwise"
           }
         },
@@ -1076,7 +1076,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1055746,
+            "id": 733058,
             "debug_name": "u128"
           }
         },
@@ -1086,7 +1086,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1055746,
+            "id": 733058,
             "debug_name": "u128"
           }
         }
@@ -1095,23 +1095,23 @@
     },
     {
       "id": {
-        "id": 980689,
+        "id": 708284,
         "debug_name": "program::program::main"
       },
       "signature": {
         "param_types": [
           {
-            "id": 1055745,
+            "id": 733057,
             "debug_name": "Bitwise"
           }
         ],
         "ret_types": [
           {
-            "id": 1055745,
+            "id": 733057,
             "debug_name": "Bitwise"
           },
           {
-            "id": 1055746,
+            "id": 733058,
             "debug_name": "u128"
           }
         ]
@@ -1123,7 +1123,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1055745,
+            "id": 733057,
             "debug_name": "Bitwise"
           }
         }

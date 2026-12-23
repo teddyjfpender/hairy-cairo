@@ -3,7 +3,7 @@ import HairyCairoSpec.Sierra.Libfuncs.Box
 
 /-! # `unbox`
 
-Upstream: `cairo-lang-sierra-to-casm-2.19.6/src/invocations/boxing.rs`, `build_unbox`: no code;
+Upstream: `cairo-lang-sierra-to-casm-2.22.0/src/invocations/boxing.rs`, `build_unbox`: no code;
 for a box `[c]` of a type of `n` cells, the output reference is `[[c] + 0], .., [[c] + (n - 1)]`.
 The reference reads the heap where it is used, and memory is write-once, so the value it has is
 the `n` cells the box points to: exactly `Sierra.unbox n` at the run's memory.

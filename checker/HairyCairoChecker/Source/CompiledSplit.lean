@@ -14,7 +14,7 @@ set_option maxRecDepth 2048
 open HairyCairoSpec HairyCairoSpec.Casm HairyCairoSpec.Refine
 open HairyCairoChecker HairyCairoChecker.V1
 
-/-- The signed program words shared by the two pinned profiles. -/
+/-- The signed program words. -/
 def words : List Int :=
   [146226256843603965, 5, 5189976364521848832, 1000, 2345108766317314046, 5191102247248822272,
    2345108766317314046,

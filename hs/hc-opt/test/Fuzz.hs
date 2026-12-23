@@ -1,7 +1,7 @@
 {-# LANGUAGE LambdaCase #-}
 
 -- | Replays the fixed-seed corpus of the O1/O2 differential fuzzer (test/fuzz/o2fuzz.py, which
--- generates it with upstream cairo-lang 2.19.6). Each case holds upstream's CASM for a generated
+-- generates it with upstream cairo-lang 2.22.0). Each case holds upstream's CASM for a generated
 -- program (@base.casm.json@) and for O1's Sierra of it (@o1.casm.json@). For every case:
 --
 -- * hc-o2 runs on the O1 CASM (it may refuse a loop, never the program);

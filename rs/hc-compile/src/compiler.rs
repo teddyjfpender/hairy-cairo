@@ -1,5 +1,5 @@
 //! The statement loop: reference annotations, branch propagation and relocation, following
-//! upstream `cairo-lang-sierra-to-casm-2.19.6/src/compiler.rs`, `annotations.rs` and
+//! upstream `cairo-lang-sierra-to-casm-2.22.0/src/compiler.rs`, `annotations.rs` and
 //! `relocations.rs` (cited, not copied).
 //!
 //! The gas solver checks wallet balances on each branch and at control-flow

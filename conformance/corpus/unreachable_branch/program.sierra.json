@@ -3,7 +3,7 @@
   "type_declarations": [
     {
       "id": {
-        "id": 1055745,
+        "id": 733185,
         "debug_name": "felt252"
       },
       "long_id": {
@@ -19,7 +19,7 @@
     },
     {
       "id": {
-        "id": 1055749,
+        "id": 733187,
         "debug_name": "Const<felt252, 13>"
       },
       "long_id": {
@@ -27,7 +27,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1055745,
+              "id": 733185,
               "debug_name": "felt252"
             }
           },
@@ -50,7 +50,7 @@
     },
     {
       "id": {
-        "id": 1055746,
+        "id": 733186,
         "debug_name": "NonZero<felt252>"
       },
       "long_id": {
@@ -58,7 +58,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1055745,
+              "id": 733185,
               "debug_name": "felt252"
             }
           }
@@ -75,7 +75,7 @@
   "libfunc_declarations": [
     {
       "id": {
-        "id": 1058828,
+        "id": 733443,
         "debug_name": "dup<felt252>"
       },
       "long_id": {
@@ -83,7 +83,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1055745,
+              "id": 733185,
               "debug_name": "felt252"
             }
           }
@@ -92,7 +92,7 @@
     },
     {
       "id": {
-        "id": 1058820,
+        "id": 733442,
         "debug_name": "felt252_is_zero"
       },
       "long_id": {
@@ -102,7 +102,7 @@
     },
     {
       "id": {
-        "id": 1058823,
+        "id": 733444,
         "debug_name": "branch_align"
       },
       "long_id": {
@@ -112,7 +112,7 @@
     },
     {
       "id": {
-        "id": 1058827,
+        "id": 733441,
         "debug_name": "unsafe_panic"
       },
       "long_id": {
@@ -122,7 +122,7 @@
     },
     {
       "id": {
-        "id": 1058824,
+        "id": 733445,
         "debug_name": "drop<NonZero<felt252>>"
       },
       "long_id": {
@@ -130,7 +130,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1055746,
+              "id": 733186,
               "debug_name": "NonZero<felt252>"
             }
           }
@@ -139,7 +139,7 @@
     },
     {
       "id": {
-        "id": 1058825,
+        "id": 733446,
         "debug_name": "store_temp<felt252>"
       },
       "long_id": {
@@ -147,7 +147,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1055745,
+              "id": 733185,
               "debug_name": "felt252"
             }
           }
@@ -156,7 +156,7 @@
     },
     {
       "id": {
-        "id": 1058830,
+        "id": 733448,
         "debug_name": "const_as_immediate<Const<felt252, 13>>"
       },
       "long_id": {
@@ -164,7 +164,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1055749,
+              "id": 733187,
               "debug_name": "Const<felt252, 13>"
             }
           }
@@ -173,7 +173,7 @@
     },
     {
       "id": {
-        "id": 1058829,
+        "id": 733447,
         "debug_name": "function_call<user@program::program::expect_nonzero>"
       },
       "long_id": {
@@ -181,7 +181,7 @@
         "generic_args": [
           {
             "UserFunc": {
-              "id": 980663,
+              "id": 708259,
               "debug_name": "program::program::expect_nonzero"
             }
           }
@@ -193,7 +193,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058828,
+          "id": 733443,
           "debug_name": "dup<felt252>"
         },
         "args": [
@@ -222,7 +222,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058820,
+          "id": 733442,
           "debug_name": "felt252_is_zero"
         },
         "args": [
@@ -253,7 +253,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058823,
+          "id": 733444,
           "debug_name": "branch_align"
         },
         "args": [],
@@ -268,7 +268,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058827,
+          "id": 733441,
           "debug_name": "unsafe_panic"
         },
         "args": [],
@@ -278,7 +278,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058823,
+          "id": 733444,
           "debug_name": "branch_align"
         },
         "args": [],
@@ -293,7 +293,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058824,
+          "id": 733445,
           "debug_name": "drop<NonZero<felt252>>"
         },
         "args": [
@@ -313,7 +313,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058825,
+          "id": 733446,
           "debug_name": "store_temp<felt252>"
         },
         "args": [
@@ -346,7 +346,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058830,
+          "id": 733448,
           "debug_name": "const_as_immediate<Const<felt252, 13>>"
         },
         "args": [],
@@ -366,7 +366,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058825,
+          "id": 733446,
           "debug_name": "store_temp<felt252>"
         },
         "args": [
@@ -391,7 +391,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058829,
+          "id": 733447,
           "debug_name": "function_call<user@program::program::expect_nonzero>"
         },
         "args": [
@@ -425,19 +425,19 @@
   "funcs": [
     {
       "id": {
-        "id": 980663,
+        "id": 708259,
         "debug_name": "program::program::expect_nonzero"
       },
       "signature": {
         "param_types": [
           {
-            "id": 1055745,
+            "id": 733185,
             "debug_name": "felt252"
           }
         ],
         "ret_types": [
           {
-            "id": 1055745,
+            "id": 733185,
             "debug_name": "felt252"
           }
         ]
@@ -449,7 +449,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1055745,
+            "id": 733185,
             "debug_name": "felt252"
           }
         }
@@ -458,14 +458,14 @@
     },
     {
       "id": {
-        "id": 980690,
+        "id": 708285,
         "debug_name": "program::program::main"
       },
       "signature": {
         "param_types": [],
         "ret_types": [
           {
-            "id": 1055745,
+            "id": 733185,
             "debug_name": "felt252"
           }
         ]

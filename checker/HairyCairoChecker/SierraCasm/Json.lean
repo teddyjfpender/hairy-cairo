@@ -14,23 +14,19 @@ open HairyCairoSpec HairyCairoSpec.Casm HairyCairoSpec.Refine
 
 /-! ## JSON helpers -/
 
-/-- Exact compiler profiles. Sierra JSON itself carries no version. -/
+/-- The exact compiler profile. Sierra JSON itself carries no version. -/
 inductive Upstream where
-  /-- Legacy Cairo 2.19.6. -/
-  | cairo219
   /-- Cairo 2.22.0 with Sierra 1.10. -/
   | cairo222
   deriving DecidableEq, BEq
 
 /-- Canonical v1 label. -/
 def Upstream.marker : Upstream → String
-  | .cairo219 => "cairo-lang-2.19.6"
   | .cairo222 => "cairo-lang-2.22.0"
 
-/-- Parse only pinned upstream versions. -/
+/-- Parse only the pinned upstream version. -/
 def Upstream.parse (j : Json) : Except String Upstream := do
   match ← j.getObjValAs? String "upstream" with
-  | "cairo-lang-2.19.6" => pure .cairo219
   | "cairo-lang-2.22.0" => pure .cairo222
   | version => throw s!"unsupported upstream {version}"
 

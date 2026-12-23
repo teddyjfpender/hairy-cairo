@@ -69,10 +69,10 @@ def boolean : Template (Bool × Bool) where
   steps i := if i.isSome then 6 else 26
   frame := booleanFrame
 
-/-- Every positive bounded argument and the closed caller. The two profiles
-differ only in the source attribute required for the external declaration. -/
+/-- Every positive bounded argument and the closed caller. The
+source has the attribute required for the external declaration. -/
 def bounded : Template (Fin 42) where
-  source v := FiniteSource.bounded (v == .cairo222)
+  source _ := FiniteSource.bounded
   abi := boundedAbi
   callerStatement := 5
   callerPc := 2

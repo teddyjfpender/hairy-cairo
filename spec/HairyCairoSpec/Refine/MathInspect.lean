@@ -8,7 +8,7 @@ namespace HairyCairoSpec.Refine.MathInspect
 
 open Casm Sierra Math.Composite Math.Inspect MathUnsigned
 
-/-- A conventional direct match is heap-independent in both releases. -/
+/-- A conventional direct match is heap-independent. -/
 def relation (widths : List Nat) := enumMatchV2 false widths (fun _ => none)
 
 /-- Selector as a raw VM cell. -/

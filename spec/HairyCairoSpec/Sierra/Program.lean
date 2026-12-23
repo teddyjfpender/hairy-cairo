@@ -1,7 +1,7 @@
 /-! # Sierra programs
 
 The abstract syntax of a Sierra program, following upstream
-`cairo-lang-sierra-2.19.6/src/program.rs`. Identifiers are kept as strings (debug names); the
+`cairo-lang-sierra-2.22.0/src/program.rs`. Identifiers are kept as strings (debug names); the
 numeric ids upstream also carries are a serialisation detail.
 -/
 

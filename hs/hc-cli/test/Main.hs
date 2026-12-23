@@ -24,17 +24,17 @@ main =
     [ unit "parses cert-casm" (parseCommand ["cert-casm", "a.sierra.json", "a.casm.json", "-o", "c.json"] == Just (CertCasm "a.sierra.json" "a.casm.json" "c.json" Nothing))
     , unit "parses compile" (parseCommand ["compile", "p.sierra.json", "-o", "p.casm.json"] == Just (Compile "p.sierra.json" "p.casm.json" none))
     , unit "selects explicit compiler releases across frontend and backend" $
-        let check (version,target) =
+        let check version target =
               let flags = ["--target-cairo",version]
                   opts = CairoOptions Native True Nothing Nothing Nothing Nothing Nothing False (Just target) Nothing Nothing [] Nothing
               in parseCommand (["compile-cairo","p","-o","-"] <> flags) == Just (CompileCairo "p" "-" opts)
               && parseCommand (["cert-casm","p","c","-o","v"] <> flags) == Just (CertCasm "p" "c" "v" (Just target))
               && all (\cmd -> parseCommand ([cmd,"p","-o","out"] <> flags) == Just (Compile "p" "out" none {coTarget = Just target}))
                      ["compile","compile-sierra"]
-        in all check [("2.19.6",Cairo219),("2.22.0",Cairo222)]
+        in check "2.22.0" Cairo222
     , unit "rejects unknown, incomplete and duplicate Cairo targets" $
         let bad cmd flags = parseCommand ([cmd,"p","-o","out","--target-cairo"] <> flags) == Nothing
-        in all (\cmd -> all (bad cmd) [[], ["2.22"], ["2.20.0"], ["2.22.0","--target-cairo","2.19.6"]])
+        in all (\cmd -> all (bad cmd) [[], ["2.22"], ["2.19.6"], ["2.20.0"], ["2.22.0","--target-cairo","2.22.0"]])
                ["compile","compile-sierra","compile-cairo"]
     , unit "parses compile with both certificates" $
         parseCommand ["compile", "p.sierra.json", "-o", "p.casm.json", "--cert", "c.json", "--cert-v1", "d.json"]
@@ -157,7 +157,7 @@ main =
     , unit "rejects unmetered gas metadata" $
         parseCommand ["compile-sierra", "p", "-o", "o", "--gas-meta", "g", "--no-gas"] == Nothing
     , unit "rejects unknown commands" (parseCommand ["frobnicate"] == Nothing)
-    , unit "target identity is retained even without version-specific operations" $ ioProperty $ sandbox $ \dir -> do
+    , unit "target identity is retained even without release-specific operations" $ ioProperty $ sandbox $ \dir -> do
         let src = dir </> "plain.cairo"
             check version = do
               let prefix = dir </> version
@@ -170,22 +170,16 @@ main =
                 Left _ -> pure False
                 Right () -> all (isInfixOf expected) <$> traverse readFile [metadata,proof]
         writeFile src "fn main(a:felt252)->felt252 { a + 3 }"
-        and <$> traverse check ["2.19.6","2.22.0"]
-    , unit "explicit legacy target refuses a v2 enum before writing CASM" $ ioProperty $ sandbox $ \dir -> do
+        check "2.22.0"
+    , unit "a snapshot match is emitted as a v2 enum" $ ioProperty $ sandbox $ \dir -> do
         let src = dir </> "view.cairo"
-            asm = dir </> "out.casm"
             ir = dir </> "view.json"
             listing = dir </> "view.sierra"
         writeFile src ("#[derive(Drop)] enum E { A:Array<u8>, B } "
           <> "fn main(x:@E)->bool { match x { E::A(_) => true, E::B => false } }")
         native <- run ["compile-cairo",src,"-o",ir,"--target-cairo","2.22.0","--text",listing]
-        writeFile asm "previous"
-        rejected <- run ["compile-sierra",ir,"-o",asm,"--target-cairo","2.19.6"]
-        case (native,rejected) of
-          (Right (),Left (Unsupported msg)) -> do
-            text <- readFile listing
-            prior <- readFile asm
-            pure ("enum_match_v2<Snapshot<" `isInfixOf` text && "2.22.0" `isInfixOf` msg && prior == "previous")
+        case native of
+          Right () -> isInfixOf "enum_match_v2<Snapshot<" <$> readFile listing
           _ -> pure False
     , unit "Sierra 1.10 enum certificates require v1 registry claims" $ ioProperty $ sandbox $ \dir -> do
         let src = dir </> "owned.cairo"

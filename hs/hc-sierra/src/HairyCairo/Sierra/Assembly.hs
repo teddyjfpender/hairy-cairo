@@ -1,4 +1,4 @@
--- | Sierra assembly parser. See cairo-lang-sierra 2.19.6, src/parser.lalrpop
+-- | Sierra assembly parser. See cairo-lang-sierra 2.22.0, src/parser.lalrpop
 -- and src/ids.rs for the syntax and the two name-to-ID conventions. Numeric
 -- identifiers are preserved. All functions share the statement index space.
 module HairyCairo.Sierra.Assembly (readSierra, parseText, userTypeId) where

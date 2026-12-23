@@ -90,23 +90,22 @@ private def castRows (t : Types) (k : Target) (i rc n : Nat) : List Row :=
    next "enum_init" [.ty k.option,.value 1] [n+7] [n+8],
    store t.rc (n+3) (n+5),store k.option (n+8) (n+6)]
 
-private def unwrapRows (v : Upstream) (t : Types) (k : Target) (i x n : Nat) : List Row :=
-  let op := if v == .cairo222 then "enum_match_v2" else "enum_match"
-  [.invoke op [.ty k.option] [x] [(none,[n]),(some (i+4),[n+1])],
+private def unwrapRows (t : Types) (k : Target) (i x n : Nat) : List Row :=
+  [.invoke "enum_match_v2" [.ty k.option] [x] [(none,[n]),(some (i+4),[n+1])],
    align,store k.scalar n (n+2),jump (i+8),align,next "drop" [.ty t.unit] [n+1] [],
    next "const_as_immediate" [.ty k.fallback] [] [n+3],store k.scalar (n+3) (n+2),
    next (k.name ++ "_to_felt252") [] [n+2] [n+4]]
 
 /-- Full ordered statement sequence. Each join uses the same IDs for
 both alternatives, but only one arm carries the successful operand. -/
-def plan (v : Upstream) (t : Types) (callee : Nat) : List Row :=
+def plan (t : Types) (callee : Nat) : List Row :=
   castRows t t.byte 0 0 2 ++ castRows t t.small 12 7 11 ++ castRows t t.wide 24 16 20 ++
     [next "u128_to_felt252" [] [1] [29],next "struct_construct" [.ty t.tuple] [8,17,26,29] [30],
      store t.rc 25 25,store t.tuple 30 30,.ret [25,30],
      next "const_as_immediate" [.ty t.literal] [] [1],store t.rc 0 0,store t.input 1 1,
      next "function_call" [.fn callee] [0,1] [2,3],
      next "struct_deconstruct" [.ty t.tuple] [3] [4,5,6,7]] ++
-    unwrapRows v t t.byte 46 4 8 ++ unwrapRows v t t.small 55 5 13 ++ unwrapRows v t t.wide 64 6 18 ++
+    unwrapRows t t.byte 46 4 8 ++ unwrapRows t t.small 55 5 13 ++ unwrapRows t t.wide 64 6 18 ++
     [next "felt252_add" [] [12,17] [23],store t.field 23 23,
      next "felt252_add" [] [23,22] [24],store t.field 24 24,
      next "felt252_add" [] [24,7] [25],store t.rc 2 2,store t.field 25 25,.ret [2,25]]
@@ -118,12 +117,12 @@ def signature (p : V1.Sierra) (t : Types) (helper main : SFunc) : Bool :=
     main.params == [(0,t.rc)] && main.rets == [t.rc,t.field]
 
 /-- Signature and body together, including the direct call target. -/
-def abi (v : Upstream) (p : V1.Sierra) (helper main : SFunc) : Bool :=
-  (types p).any fun t => signature p t helper main && decide (Matches p (plan v t helper.id))
+def abi (p : V1.Sierra) (helper main : SFunc) : Bool :=
+  (types p).any fun t => signature p t helper main && decide (Matches p (plan t helper.id))
 
-theorem binding {v : Upstream} {p : V1.Sierra} {helper main : SFunc}
-    (h : abi v p helper main) :
-    ∃ t, types p = some t ∧ signature p t helper main ∧ Matches p (plan v t helper.id) := by
+theorem binding {p : V1.Sierra} {helper main : SFunc}
+    (h : abi p helper main) :
+    ∃ t, types p = some t ∧ signature p t helper main ∧ Matches p (plan t helper.id) := by
   simpa only [abi,Option.any_eq_true,Bool.and_eq_true,decide_eq_true_eq] using h
 
 end HairyCairoChecker.Source.ConversionPlan

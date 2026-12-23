@@ -3,10 +3,8 @@
 
 The default is the release profile: the generated and hash-pinned 2.22.0
 corpus (run make corpus first). Cairo 2.22.0 is the only supported target and
-the only profile in a release report. --legacy adds the committed 2.19.6
-corpus, which is legacy, outside the release gate and pending removal; such a
-report is not a release report. A successful checker receipt is required for
-every positive classification. Loss of a previous proof fails the regression
+the only profile in a release report. A successful checker receipt is required
+for every positive classification. Loss of a previous proof fails the regression
 gate. This never authorizes an artifact.
 """
 
@@ -41,25 +39,21 @@ import charged_network  # noqa: E402
 import check_cursor_coverage as cursors  # noqa: E402
 import trust_policy as trust_policy_v2  # noqa: E402
 import returned_calls  # noqa: E402
+from _common import OTHER_VERSION  # noqa: E402
 
 # The only supported target. A release report contains exactly this profile.
 RELEASE = "2.22.0"
-# Legacy profile, outside the release gate and pending removal. Kept for
-# make legacy-2.19.6 and for tests that use its committed corpus as fixtures.
-LEGACY_VERSION = "2.19.6"
-LEGACY = ROOT / "conformance/corpus"
 CURRENT = ROOT / "build/targets/2.22.0/corpus"
 PROFILE = ROOT / "conformance/profiles/2.22.0"
 CLASSES = ("typed", "conditional", "partial", "unsupported")
 # Pins are independent of both producers and of the generated report. A new
 # corpus, even of the same size, requires review of the obligations it covers.
 MANIFESTS = {
-    "2.19.6": ("d5e2ac95e7307e127dd7a6ab587811d2ccfe4edae5290ac36d4dd3af1f99779c", 26612),
     "2.22.0": ("549cbdf591a506c14cd8c1600dfa512515fd58fea62594b948eda281512ed025", 26441),
 }
 # Hash the classification at each pinned statement. A proof on one
 # specialization must never make up for a lost proof on another.
-# Opaque handle domains moved 120 invocations per release, on the two routes
+# Opaque handle domains moved 120 invocations, on the two routes
 # together, from uncovered to covered (store, structural, struct and local-store
 # rules over the new opaque handle domains); none lost coverage.
 # The digest includes the rules version, so it also separates receipt-free
@@ -70,17 +64,15 @@ MANIFESTS = {
 # gained or lost coverage. Merging the operation rules, ownership, typing and
 # target branches then covered 1,109 reference and 1,100 native rows that were
 # open and changed no other row: clearing those rows gives the digests before the
-# merge. The legacy 2.19.6 pins were measured before that merge and not again.
+# merge.
 # Review every change of a pin row by row. If a change only covers open rows,
 # clearing the rows of its new rules must give the previous digests.
 REFERENCE_OPERATIONS = {
-    "2.19.6": "44b0de9c3c75689b780d9a709bbaa316677681c736c0bd68e4e0b87a4621d641",
     "2.22.0": "618d97e438b33f64e0ffbee535744bb23494ec3077ae67f0d9d7b387b950f2dd",
 }
 # Native IDs, order and declarations can differ from the reference. Bind
 # assignments to each reviewed native Sierra image under its release.
 NATIVE_OPERATIONS = {
-    "2.19.6": "2d731fffd29e993a4b1f1517ef9cd6d7f5edb30afefa5c60f57a72119376bbba",
     "2.22.0": "21b5729053b7fbb902210eae8d48bc78ec17b8a8581973ad9829b18b75024294",
 }
 ROUTES = ("reference", "native")
@@ -119,10 +111,9 @@ OUTCOME_FLOOR = {"u32_math": (6, 69, 3), "u64_math": (5, 75, 2), "u128_math": (5
                  "match_enum": (5, 119, 1)}
 
 # Per-program runs, steps through RET, allocated outcomes and complete
-# sparse assignments. The three-way enum has different legacy and v2 dispatch.
-MATCH_V2 = (14, 226, 7, "94e386ac85074b6bc17a7c72a923921045937d765dd0c3bec4d03c19ba0dbfdf")
+# sparse assignments. The three-way enum uses enum_match_v2 dispatch.
 OUTCOME_RUNS = {
-    "match_enum": (14, 204, 7, "02ca10e2dad126a76315f72e892018e55a9cc69f575c9031bc7b29a94698b8c0"),
+    "match_enum": (14, 226, 7, "94e386ac85074b6bc17a7c72a923921045937d765dd0c3bec4d03c19ba0dbfdf"),
     "storage_roundtrip": (11, 138, 6, "ac067919fbb9b80ad2bad07195c6b3ccc9bf8019a867dabeca200ecf35377f34"),
     "i128_math": (22, 1926, 14, "3c1eb8b1077e18874fea3a92e012e223b184a6c09bbe5f755f47e56ca8dd2569"),
     "i8_math": (19, 370, 13, "8c0cd7004649832826fa1857f69a4b0f421a6934b7ecbc8edba0c117cf3844c5"),
@@ -142,14 +133,14 @@ OUTCOME_RUNS = {
 
 # Single-program proof replays and rejection controls on each route.
 SOURCE_PROOFS = {
-    "legacy_constants": ("constants", 1, 20),
+    "legacy_constants": ("constants", 1, 22),
     "felt_arith": ("field", 10, 202),
     "boolean_ops": ("boolean", 5, 123),
     "bounded_nonzero": ("bounded", 43, 286),
     "bounded_guarantees": ("guarantees", 20, 460),
-    "ap_revocation": ("revocation", 10, 147),
-    "int_consts": ("integers", 13, 322),
-    "gas_balance": ("gas-balance", 9, 200),
+    "ap_revocation": ("revocation", 10, 149),
+    "int_consts": ("integers", 13, 324),
+    "gas_balance": ("gas-balance", 9, 202),
     "conversions": ("conversions", 14, 453),
     "sn_addresses": ("addresses", 32, 674),
     # The generic integer-core policy (SOURCE_MODELS below), no closed file.
@@ -160,7 +151,7 @@ SOURCE_PROOFS = {
 # release's set must have no source evidence there, and vice versa.
 SOURCE_VERSIONS = dict.fromkeys(
     ["legacy_constants", "felt_arith", "boolean_ops", "bounded_nonzero", "bounded_guarantees",
-     "ap_revocation", "int_consts", "gas_balance", "conversions", "sn_addresses"], ("2.19.6", "2.22.0"))
+     "ap_revocation", "int_consts", "gas_balance", "conversions", "sn_addresses"], ("2.22.0",))
 SOURCE_VERSIONS.update(dict.fromkeys(["i128_ops", "sint_ops"], ("2.22.0",)))
 # Metering mode the installed checker reports for each source proof.
 SOURCE_METERING = {
@@ -433,10 +424,7 @@ def installed_metered(checker, version, case, files, work):
     other, diagnostic = SOURCE_SUBSTITUTES[case]
     ensure(other != case, f"{case}: substitution control must use a different source")
     refused(command(dict(files, source=files["source"].parents[1] / other / "program.cairo")), diagnostic)
-    profiles = [release for release in MANIFESTS if release != version]
-    ensure(profiles, f"{version}: no other release for the profile control")
-    for release in profiles:
-        refused(command(files, release), "OBL-SRC-PROFILE:")
+    refused(command(files, OTHER_VERSION), "OBL-SRC-PROFILE:")
     for key in ["meta", "costs"]:
         data = json.loads(files[key].read_bytes())
         data["sierra_sha256"] = "0" * 64
@@ -458,7 +446,7 @@ def installed_metered(checker, version, case, files, work):
 
 def pinned(version, base):
     """No silent denominator changes from missing directories or stale materializations."""
-    pins = LEGACY if version == LEGACY_VERSION else PROFILE
+    pins = PROFILE
     ensure(digest(pins / "MANIFEST.sha256") == MANIFESTS[version][0],
            f"{version}: manifest changed, review the semantic typing floor")
     for name in ("MANIFEST.sha256", "PROVENANCE.json"):
@@ -540,43 +528,12 @@ STATIC_SCOPES = {
 SCOPE_ORDER = {"external_boxed_guarantee": 0, "runtime_return": 1,
                **dict.fromkeys(STATIC_SCOPES, 2), "range_check": 3}
 REFERENCE_OBLIGATIONS = {
-    "2.19.6": "2682fd2be0e10cd2cb82a3d2428f257f3e02cd954ae57ad98d303c56b0cd9097",
     "2.22.0": "cbc4b71c535c2d94607ed535440adacaf5e2ab3dedd42bfa88ef1fcbe1542730",
 }
 # Programs whose range_check rows the kernel's range-segment verdict removes
-# (Report.rcSegment, V1.check_rc), per release and route. Exact in both
+# (Report.rcSegment, V1.check_rc), per route. Exact in both
 # directions: see check_range_segments.
 RANGE_DISCHARGED = {
-    "2.19.6": {
-        "reference": [
-            "account_multisig", "amm_swap", "array_ops", "bitwise_u256", "bounded_guarantees", "closures",
-            "conversions", "dict_entry", "dict_felt", "div_rem", "ec_points", "erc20_allowance",
-            "erc20_event_serde", "erc20_supply_u256", "erc20_transfer", "felt_compare", "felt_div",
-            "generics_traits", "hash_mix", "i128_math", "i128_ops", "i8_math", "insertion_sort", "integer_sqrt",
-            "keccak_u256", "loop_break", "loop_sum", "merkle_claim", "multicall_calldata", "mutual_recursion",
-            "nested_arrays", "nullable_box", "option_result", "panic_path", "pedersen_hash", "poseidon_hash",
-            "qm31_ops", "range_iterator", "range_signed", "recursion_fib", "serde_roundtrip", "sha256_words",
-            "shifts_pow2", "sint_ops", "small_checks", "sn_addresses", "sn_calls", "sn_cheatcode",
-            "sn_secp256k1", "sn_secp256r1", "sn_storage", "span_slice", "storage_roundtrip", "struct_option",
-            "tuple_struct", "tx_nonce_hash", "u128_math", "u16_math", "u256_checked_math", "u256_divmod",
-            "u256_inv_mod", "u256_math", "u256_muldiv", "u32_math", "u512_divmod", "u64_math", "u8_math",
-            "uint_narrow", "wide_mul"
-        ],
-        "native": [
-            "account_multisig", "amm_swap", "array_ops", "bitwise_u256", "bounded_guarantees", "closures",
-            "conversions", "dict_entry", "dict_felt", "div_rem", "ec_points", "erc20_allowance",
-            "erc20_event_serde", "erc20_supply_u256", "erc20_transfer", "felt_compare", "felt_div",
-            "generics_traits", "hash_mix", "i128_math", "i128_ops", "i8_math", "insertion_sort", "integer_sqrt",
-            "keccak_u256", "loop_break", "loop_sum", "merkle_claim", "multicall_calldata", "mutual_recursion",
-            "nested_arrays", "nullable_box", "option_result", "panic_path", "pedersen_hash", "poseidon_hash",
-            "qm31_ops", "range_iterator", "range_signed", "recursion_fib", "serde_roundtrip", "sha256_words",
-            "shifts_pow2", "sint_ops", "small_checks", "sn_addresses", "sn_calls", "sn_cheatcode",
-            "sn_secp256k1", "sn_secp256r1", "sn_storage", "span_slice", "storage_roundtrip", "struct_option",
-            "tuple_struct", "tx_nonce_hash", "u128_math", "u16_math", "u256_checked_math", "u256_divmod",
-            "u256_inv_mod", "u256_math", "u256_muldiv", "u32_math", "u512_divmod", "u64_math", "u8_math",
-            "uint_narrow", "wide_mul"
-        ],
-    },
     "2.22.0": {
         "reference": [
             "account_multisig", "amm_swap", "array_ops", "bitwise_u256", "bounded_guarantees", "boxes_spans",
@@ -614,18 +571,6 @@ RANGE_DISCHARGED = {
 # word after the bytecode (Report.rcTail, V1.RcTail): the artifact has a
 # runtime_return row, and the gate asks for RANGE_TAIL_POLICY as well.
 RANGE_RUNTIME_RETURN = {
-    "2.19.6": {
-        "reference": [
-            "account_multisig", "bitwise_u256", "erc20_allowance", "hash_mix", "keccak_u256", "merkle_claim",
-            "pedersen_hash", "poseidon_hash", "shifts_pow2", "sn_secp256k1", "sn_secp256r1", "tx_nonce_hash",
-            "u256_checked_math"
-        ],
-        "native": [
-            "account_multisig", "bitwise_u256", "erc20_allowance", "hash_mix", "keccak_u256", "merkle_claim",
-            "pedersen_hash", "poseidon_hash", "shifts_pow2", "sn_secp256k1", "sn_secp256r1", "tx_nonce_hash",
-            "u256_checked_math"
-        ],
-    },
     "2.22.0": {
         "reference": [
             "account_multisig", "bitwise_u256", "boxes_spans", "erc20_allowance", "hash_mix", "keccak_u256",
@@ -922,11 +867,9 @@ DISCHARGES = {
 # Pins of the reviewed discharges, separate from the obligation and operation
 # pins, which stay byte-identical. A new or lost discharge requires review.
 REFERENCE_DISCHARGES = {
-    "2.19.6": "a3a6c5ada37d42229f290e081aa5ac0c609c6ca83d4ebc4bf935d44ba3af509c",
     "2.22.0": "5b2dd9a30b26729ab081176857c0ef5dbbc2ecd0cff5160173b1208bf862b932",
 }
 NATIVE_DISCHARGES = {
-    "2.19.6": "0765121511ad1cbe6dacc8156692f5082ce6604f3a0cacd316195f3020ac93ff",
     "2.22.0": "9266a635d7c2c6fd9b3f56859c2c96d4cf595c320c30b2dc7d922f45efff7987",
 }
 
@@ -1002,11 +945,9 @@ def declared_contracts(policy=None):
 
 # Exact pins of the reviewed contract rows, separate from all other pins.
 REFERENCE_CONTRACTS = {
-    "2.19.6": "ef618bf357a5c91c9e439078424c70d718c34ec3373448608220b5cfc6c2f308",
     "2.22.0": "3552ca5bdc488165c5410f470ab7ff6f091649aa7db3e7316c4bcc34e80b8985",
 }
 NATIVE_CONTRACTS = {
-    "2.19.6": "3e81ab4ae987a1c10a298a7eca4704328676bc8bff219bf9f018c4f7940ff126",
     "2.22.0": "700fd820765afbea86c9f3f6b999e3b8490db31b7dff4b7467d8275f6829148b",
 }
 
@@ -1460,7 +1401,7 @@ def range_discharges(version, rows):
 
 
 def check_range_segments(version, rows):
-    """Pin, per release and route, exactly which programs the range segment discharges.
+    """Pin, per route, exactly which programs the range segment discharges.
 
     The verdict itself comes only from the kernel (Report.rcSegment, V1.check_rc).
     This pin is stricter: a lost discharge or a new one both fail until the
@@ -1516,7 +1457,6 @@ def operation_counts(rows, route):
 
 # The direct calls proved to return (returned_calls.counted), as reference and native counts per program.
 # Paired programs are listed too, although the gate accounts for their calls by the source proof.
-# The legacy 2.19.6 profile has no entry: it was not measured with this receipt field.
 COUNTED_CALLS = {"2.22.0": {
     "amm_swap": (26, 26), "ap_revocation": (1, 1), "boolean_ops": (2, 2), "bounded_guarantees": (5, 5),
     "bounded_nonzero": (1, 1), "closures": (13, 12), "conversions": (1, 1), "div_rem": (3, 3),
@@ -1698,12 +1638,12 @@ def verify_source_report(version, case, report, hashes, vm_digest=None, native_h
         if native_hashes is not None:
             expected["native"]["coordinated_alignments"] = route_policy(SOURCE_ALIGNMENTS, case, "native")
     if case == "sn_addresses":
-        variants = dict(expected, format="hc-test/address-witnesses/v1", replays=9, refused=9)
+        variants = dict(expected, format="hc-test/address-witnesses/v1", replays=9, refused=11)
         if native_hashes is not None:
-            variants["native"] = dict(expected["native"], replays=9, refused=9)
+            variants["native"] = dict(expected["native"], replays=9, refused=11)
         expected["alternate_witnesses"] = variants
     ensure(json.dumps(report, sort_keys=True) == json.dumps(expected, sort_keys=True),
-           f"{version}: wrong {name} proof binding or scope")
+           f"{version}: wrong {name} proof binding or scope, {report} instead of {expected}")
 
 
 def check_constant_operations(report):
@@ -2048,8 +1988,7 @@ def verify_outcomes(version, base, scratch, rows, lines):
             "certificate": work / "cert.json", "meta": work / "meta.json", "costs": work / "costs.json",
             "observation": program / "run.json"}.items()}
         functions, statements, arms = OUTCOME_FLOOR[name]
-        runs, steps, allocations, pin = (MATCH_V2 if version == "2.22.0" and name == "match_enum"
-                                         else OUTCOME_RUNS[name])
+        runs, steps, allocations, pin = OUTCOME_RUNS[name]
         ensure(digest(work / "outcome-runs.json") == pin, f"{name}: unreviewed allocation witnesses")
         machine = dict(profile=version, runs=runs, steps=steps, allocations=allocations, entries=functions,
                        sha256=pin, theorem="HairyCairoChecker.V1.AutomaticOutcome.Realized.total")
@@ -2168,16 +2107,15 @@ def profile(checker, version, base, oracle, jobs, native=None, record=False):
             ensure(control.returncode == 0 and marker in control.stdout,
                    f"{version}: {case} controls failed: {control.stdout[:300]} {control.stderr[:300]}")
             print(control.stdout.strip(), flush=True)
-        if version == "2.22.0":
-            # The type-driven outcome layout must bind each panic result to its hashed name.
-            layout = subprocess.run([os.getenv("LAKE", "lake"), "env", "lean", "-DwarningAsError=true",
-                                     "--run", "../tools/check_outcome_layout.lean", version,
-                                     base / "u256_inv_mod", Path(directory) / "u256_inv_mod"],
-                                    cwd=ROOT / "checker", text=True, capture_output=True, timeout=120)
-            ensure(layout.returncode == 0 and layout.stdout.strip() ==
-                   f"{version} checked Keccak vectors and 6 forged panic result identities",
-                   f"{version}: outcome layout controls failed: {layout.stdout[-300:]} {layout.stderr[:300]}")
-            print(layout.stdout.strip(), flush=True)
+        # The type-driven outcome layout must bind each panic result to its hashed name.
+        layout = subprocess.run([os.getenv("LAKE", "lake"), "env", "lean", "-DwarningAsError=true",
+                                 "--run", "../tools/check_outcome_layout.lean", version,
+                                 base / "u256_inv_mod", Path(directory) / "u256_inv_mod"],
+                                cwd=ROOT / "checker", text=True, capture_output=True, timeout=120)
+        ensure(layout.returncode == 0 and layout.stdout.strip() ==
+               f"{version} checked Keccak vectors and 6 forged panic result identities",
+               f"{version}: outcome layout controls failed: {layout.stdout[-300:]} {layout.stderr[:300]}")
+        print(layout.stdout.strip(), flush=True)
 
         if native:
             narrowing = subprocess.run([os.getenv("LAKE", "lake"), "env", "lean", "-DwarningAsError=true",
@@ -2312,12 +2250,9 @@ def main():
     parser.add_argument("--checker", type=Path, default=ROOT / "checker/.lake/build/bin/hc-check")
     parser.add_argument("--hs", type=Path, help="also verify native translations, together with --rust")
     parser.add_argument("--rust", type=Path, help="native hc binary for paired source proofs")
-    parser.add_argument("--legacy-oracle", type=Path, default=ROOT / "rs/oracle-219/target/release/hc-oracle-219")
     parser.add_argument("--current-oracle", type=Path, default=ROOT / "rs/target/release/hc-oracle")
     parser.add_argument("--current", type=Path, nargs="?", const=CURRENT, default=CURRENT, metavar="CORPUS",
                         help="2.22.0 release corpus (default build/targets/2.22.0/corpus); always measured")
-    parser.add_argument("--legacy", action="store_true",
-                        help="also measure the legacy 2.19.6 profile; the report is then not a release report")
     parser.add_argument("--jobs", type=int, default=int(os.getenv("HC_CHECK_JOBS", "4")))
     parser.add_argument("--report", type=Path, help="write a per-program JSON report")
     parser.add_argument("--record-contract-pins", type=Path, metavar="FILE",
@@ -2327,8 +2262,7 @@ def main():
     ensure((args.hs is None) == (args.rust is None), "native proof requires both --hs and --rust")
     native = (args.hs, args.rust) if args.hs else None
     ensure(1 <= args.jobs <= 64, "expected 1 to 64 concurrent checks")
-    profiles = [(LEGACY_VERSION, LEGACY, args.legacy_oracle)] if args.legacy else []
-    profiles.append((RELEASE, args.current, args.current_oracle))
+    profiles = [(RELEASE, args.current, args.current_oracle)]
     report = release_shape([version for version, _, _ in profiles])
     if args.report:
         for base in [PROFILE, *(root for _, root, _ in profiles)]:

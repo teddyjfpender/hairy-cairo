@@ -1,7 +1,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 -- | Golden tests against the pinned upstream corpus (@conformance/corpus/@, produced by
--- cairo-lang 2.19.6). Check every instruction, hint and bytecode word on the entire corpus.
+-- cairo-lang 2.22.0). Check every instruction, hint and bytecode word on the entire corpus.
 module Main (main) where
 
 import Control.Monad (filterM)

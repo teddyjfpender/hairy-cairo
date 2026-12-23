@@ -1,18 +1,32 @@
 // Integer constants through the `<type>_const` libfuncs (declared here: corelib reaches them only
 // through `const_as_immediate`), and the felt252 operations with a constant operand.
+#[allow(extern_outside_corelib)]
 extern fn u8_const<const value: u8>() -> u8 nopanic;
+#[allow(extern_outside_corelib)]
 extern fn u16_const<const value: u16>() -> u16 nopanic;
+#[allow(extern_outside_corelib)]
 extern fn u32_const<const value: u32>() -> u32 nopanic;
+#[allow(extern_outside_corelib)]
 extern fn u64_const<const value: u64>() -> u64 nopanic;
+#[allow(extern_outside_corelib)]
 extern fn u128_const<const value: u128>() -> u128 nopanic;
+#[allow(extern_outside_corelib)]
 extern fn i8_const<const value: i8>() -> i8 nopanic;
+#[allow(extern_outside_corelib)]
 extern fn i16_const<const value: i16>() -> i16 nopanic;
+#[allow(extern_outside_corelib)]
 extern fn i32_const<const value: i32>() -> i32 nopanic;
+#[allow(extern_outside_corelib)]
 extern fn i64_const<const value: i64>() -> i64 nopanic;
+#[allow(extern_outside_corelib)]
 extern fn i128_const<const value: i128>() -> i128 nopanic;
+#[allow(extern_outside_corelib)]
 extern fn felt252_add_const<const c: felt252>(a: felt252) -> felt252 nopanic;
+#[allow(extern_outside_corelib)]
 extern fn felt252_sub_const<const c: felt252>(a: felt252) -> felt252 nopanic;
+#[allow(extern_outside_corelib)]
 extern fn felt252_mul_const<const c: felt252>(a: felt252) -> felt252 nopanic;
+#[allow(extern_outside_corelib)]
 extern fn felt252_div_const<const c: felt252>(a: felt252) -> felt252 nopanic;
 
 #[inline(never)]

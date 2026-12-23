@@ -1,5 +1,5 @@
 //! Cell expressions: what a Sierra variable is in CASM terms, possibly not yet materialised
-//! (deferred). Behaviour follows upstream `cairo-lang-casm-2.19.6/src/cell_expression.rs` and
+//! (deferred). Behaviour follows upstream `cairo-lang-casm-2.22.0/src/cell_expression.rs` and
 //! `ap_change.rs` (cited, not copied).
 
 use std::fmt;

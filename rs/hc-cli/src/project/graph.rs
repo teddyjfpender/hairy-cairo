@@ -86,7 +86,6 @@ impl Selection {
         let version = std::str::from_utf8(&release.stdout)?;
         let mut lines = version.lines().map(|s| s.split(" (").next().unwrap_or(s));
         let sierra = match target {
-            CairoTarget::V2_19_6 => "1.9.5",
             CairoTarget::V2_22_0 => "1.10.0",
         };
         ensure!(

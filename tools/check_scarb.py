@@ -80,7 +80,7 @@ def workspace(root: Path, release: Release) -> int:
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_bytes(source.read())
             modules += name.endswith(".cairo") and name != "lib.cairo"
-    expected = {"2.22.0": 20, "2.19.6": 19}[release.version]
+    expected = {"2.22.0": 20}[release.version]
     if modules != expected:
         raise ValueError(f"expected {expected} modules in examples/, got {modules}")
     write(root / "Scarb.toml", """

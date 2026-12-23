@@ -1,4 +1,4 @@
--- | Cairo 2.19.6 lexical grammar (cairo-lang-parser/src/lexer.rs).
+-- | Cairo 2.22.0 lexical grammar (cairo-lang-parser/src/lexer.rs).
 -- Offsets count UTF-8 bytes, even inside comments. Literal validation belongs to
 -- the parser because an inline macro receives raw tokens before expansion.
 module HairyCairo.Front.Lexer

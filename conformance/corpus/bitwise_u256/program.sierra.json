@@ -3,7 +3,7 @@
   "type_declarations": [
     {
       "id": {
-        "id": 1057793,
+        "id": 734209,
         "debug_name": "u32"
       },
       "long_id": {
@@ -19,7 +19,7 @@
     },
     {
       "id": {
-        "id": 1057804,
+        "id": 734215,
         "debug_name": "core::panics::Panic"
       },
       "long_id": {
@@ -51,7 +51,7 @@
     },
     {
       "id": {
-        "id": 1057805,
+        "id": 734216,
         "debug_name": "Array<felt252>"
       },
       "long_id": {
@@ -59,7 +59,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057802,
+              "id": 734213,
               "debug_name": "felt252"
             }
           }
@@ -74,7 +74,7 @@
     },
     {
       "id": {
-        "id": 1057808,
+        "id": 734220,
         "debug_name": "Const<felt252, 155785504323917466144735657540098748279>"
       },
       "long_id": {
@@ -82,7 +82,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057802,
+              "id": 734213,
               "debug_name": "felt252"
             }
           },
@@ -108,7 +108,7 @@
     },
     {
       "id": {
-        "id": 1057820,
+        "id": 734234,
         "debug_name": "Const<felt252, 375233589013918064796019>"
       },
       "long_id": {
@@ -116,7 +116,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057802,
+              "id": 734213,
               "debug_name": "felt252"
             }
           },
@@ -141,7 +141,7 @@
     },
     {
       "id": {
-        "id": 1057802,
+        "id": 734213,
         "debug_name": "felt252"
       },
       "long_id": {
@@ -157,7 +157,7 @@
     },
     {
       "id": {
-        "id": 1057814,
+        "id": 734225,
         "debug_name": "BoundedInt<1, 4294967295>"
       },
       "long_id": {
@@ -190,7 +190,7 @@
     },
     {
       "id": {
-        "id": 1057816,
+        "id": 734227,
         "debug_name": "Const<BoundedInt<1, 1>, 1>"
       },
       "long_id": {
@@ -198,7 +198,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057813,
+              "id": 734224,
               "debug_name": "BoundedInt<1, 1>"
             }
           },
@@ -221,7 +221,7 @@
     },
     {
       "id": {
-        "id": 1057813,
+        "id": 734224,
         "debug_name": "BoundedInt<1, 1>"
       },
       "long_id": {
@@ -254,7 +254,7 @@
     },
     {
       "id": {
-        "id": 1057812,
+        "id": 734223,
         "debug_name": "BoundedInt<0, 4294967294>"
       },
       "long_id": {
@@ -285,7 +285,7 @@
     },
     {
       "id": {
-        "id": 1057823,
+        "id": 734238,
         "debug_name": "Const<u32, 1>"
       },
       "long_id": {
@@ -293,7 +293,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057793,
+              "id": 734209,
               "debug_name": "u32"
             }
           },
@@ -316,42 +316,7 @@
     },
     {
       "id": {
-        "id": 1057821,
-        "debug_name": "Const<core::integer::u256, Const<u128, 338958311018522360492699998064329424640>, Const<u128, 18374966859414961920>>"
-      },
-      "long_id": {
-        "generic_id": "Const",
-        "generic_args": [
-          {
-            "Type": {
-              "id": 1057798,
-              "debug_name": "core::integer::u256"
-            }
-          },
-          {
-            "Type": {
-              "id": 1057799,
-              "debug_name": "Const<u128, 338958311018522360492699998064329424640>"
-            }
-          },
-          {
-            "Type": {
-              "id": 1057800,
-              "debug_name": "Const<u128, 18374966859414961920>"
-            }
-          }
-        ]
-      },
-      "declared_type_info": {
-        "storable": false,
-        "droppable": false,
-        "duplicatable": false,
-        "zero_sized": false
-      }
-    },
-    {
-      "id": {
-        "id": 1057800,
+        "id": 734236,
         "debug_name": "Const<u128, 18374966859414961920>"
       },
       "long_id": {
@@ -359,7 +324,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057797,
+              "id": 734230,
               "debug_name": "u128"
             }
           },
@@ -383,7 +348,7 @@
     },
     {
       "id": {
-        "id": 1057799,
+        "id": 734235,
         "debug_name": "Const<u128, 338958311018522360492699998064329424640>"
       },
       "long_id": {
@@ -391,7 +356,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057797,
+              "id": 734230,
               "debug_name": "u128"
             }
           },
@@ -417,7 +382,7 @@
     },
     {
       "id": {
-        "id": 1057797,
+        "id": 734230,
         "debug_name": "u128"
       },
       "long_id": {
@@ -433,7 +398,7 @@
     },
     {
       "id": {
-        "id": 1057815,
+        "id": 734226,
         "debug_name": "Const<u32, 0>"
       },
       "long_id": {
@@ -441,7 +406,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057793,
+              "id": 734209,
               "debug_name": "u32"
             }
           },
@@ -462,7 +427,7 @@
     },
     {
       "id": {
-        "id": 1057822,
+        "id": 734237,
         "debug_name": "NonZero<u32>"
       },
       "long_id": {
@@ -470,7 +435,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057793,
+              "id": 734209,
               "debug_name": "u32"
             }
           }
@@ -485,7 +450,7 @@
     },
     {
       "id": {
-        "id": 1057832,
+        "id": 734247,
         "debug_name": "Const<u32, 9>"
       },
       "long_id": {
@@ -493,7 +458,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057793,
+              "id": 734209,
               "debug_name": "u32"
             }
           },
@@ -516,7 +481,7 @@
     },
     {
       "id": {
-        "id": 1057831,
+        "id": 734246,
         "debug_name": "Const<core::integer::u256, Const<u128, 320265757102059730318470218759311257840>, Const<u128, 61680>>"
       },
       "long_id": {
@@ -524,19 +489,19 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057798,
+              "id": 734231,
               "debug_name": "core::integer::u256"
             }
           },
           {
             "Type": {
-              "id": 1057829,
+              "id": 734244,
               "debug_name": "Const<u128, 320265757102059730318470218759311257840>"
             }
           },
           {
             "Type": {
-              "id": 1057830,
+              "id": 734245,
               "debug_name": "Const<u128, 61680>"
             }
           }
@@ -551,7 +516,7 @@
     },
     {
       "id": {
-        "id": 1057830,
+        "id": 734245,
         "debug_name": "Const<u128, 61680>"
       },
       "long_id": {
@@ -559,7 +524,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057797,
+              "id": 734230,
               "debug_name": "u128"
             }
           },
@@ -582,7 +547,7 @@
     },
     {
       "id": {
-        "id": 1057829,
+        "id": 734244,
         "debug_name": "Const<u128, 320265757102059730318470218759311257840>"
       },
       "long_id": {
@@ -590,7 +555,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057797,
+              "id": 734230,
               "debug_name": "u128"
             }
           },
@@ -616,7 +581,7 @@
     },
     {
       "id": {
-        "id": 1057828,
+        "id": 734243,
         "debug_name": "Const<core::integer::u256, Const<u128, 1512366075204170929049582354406559215>, Const<u128, 81985529216486895>>"
       },
       "long_id": {
@@ -624,19 +589,19 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057798,
+              "id": 734231,
               "debug_name": "core::integer::u256"
             }
           },
           {
             "Type": {
-              "id": 1057826,
+              "id": 734241,
               "debug_name": "Const<u128, 1512366075204170929049582354406559215>"
             }
           },
           {
             "Type": {
-              "id": 1057827,
+              "id": 734242,
               "debug_name": "Const<u128, 81985529216486895>"
             }
           }
@@ -651,7 +616,7 @@
     },
     {
       "id": {
-        "id": 1057798,
+        "id": 734231,
         "debug_name": "core::integer::u256"
       },
       "long_id": {
@@ -674,13 +639,13 @@
           },
           {
             "Type": {
-              "id": 1057797,
+              "id": 734230,
               "debug_name": "u128"
             }
           },
           {
             "Type": {
-              "id": 1057797,
+              "id": 734230,
               "debug_name": "u128"
             }
           }
@@ -695,7 +660,7 @@
     },
     {
       "id": {
-        "id": 1057824,
+        "id": 734239,
         "debug_name": "Tuple<core::integer::u256>"
       },
       "long_id": {
@@ -718,7 +683,7 @@
           },
           {
             "Type": {
-              "id": 1057798,
+              "id": 734231,
               "debug_name": "core::integer::u256"
             }
           }
@@ -733,7 +698,7 @@
     },
     {
       "id": {
-        "id": 1057806,
+        "id": 734217,
         "debug_name": "Tuple<core::panics::Panic, Array<felt252>>"
       },
       "long_id": {
@@ -756,13 +721,13 @@
           },
           {
             "Type": {
-              "id": 1057804,
+              "id": 734215,
               "debug_name": "core::panics::Panic"
             }
           },
           {
             "Type": {
-              "id": 1057805,
+              "id": 734216,
               "debug_name": "Array<felt252>"
             }
           }
@@ -777,7 +742,7 @@
     },
     {
       "id": {
-        "id": 1057825,
+        "id": 734240,
         "debug_name": "core::panics::PanicResult::<(core::integer::u256,)>"
       },
       "long_id": {
@@ -800,13 +765,13 @@
           },
           {
             "Type": {
-              "id": 1057824,
+              "id": 734239,
               "debug_name": "Tuple<core::integer::u256>"
             }
           },
           {
             "Type": {
-              "id": 1057806,
+              "id": 734217,
               "debug_name": "Tuple<core::panics::Panic, Array<felt252>>"
             }
           }
@@ -821,7 +786,7 @@
     },
     {
       "id": {
-        "id": 1057827,
+        "id": 734242,
         "debug_name": "Const<u128, 81985529216486895>"
       },
       "long_id": {
@@ -829,7 +794,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057797,
+              "id": 734230,
               "debug_name": "u128"
             }
           },
@@ -853,7 +818,7 @@
     },
     {
       "id": {
-        "id": 1057826,
+        "id": 734241,
         "debug_name": "Const<u128, 1512366075204170929049582354406559215>"
       },
       "long_id": {
@@ -861,7 +826,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057797,
+              "id": 734230,
               "debug_name": "u128"
             }
           },
@@ -887,7 +852,7 @@
     },
     {
       "id": {
-        "id": 1057794,
+        "id": 734210,
         "debug_name": "Unit"
       },
       "long_id": {
@@ -919,7 +884,7 @@
     },
     {
       "id": {
-        "id": 1057818,
+        "id": 734232,
         "debug_name": "Tuple<core::integer::u256, u32, Unit>"
       },
       "long_id": {
@@ -942,19 +907,19 @@
           },
           {
             "Type": {
-              "id": 1057798,
+              "id": 734231,
               "debug_name": "core::integer::u256"
             }
           },
           {
             "Type": {
-              "id": 1057793,
+              "id": 734209,
               "debug_name": "u32"
             }
           },
           {
             "Type": {
-              "id": 1057794,
+              "id": 734210,
               "debug_name": "Unit"
             }
           }
@@ -969,7 +934,7 @@
     },
     {
       "id": {
-        "id": 1057819,
+        "id": 734233,
         "debug_name": "core::panics::PanicResult::<(core::integer::u256, core::integer::u32, ())>"
       },
       "long_id": {
@@ -992,13 +957,13 @@
           },
           {
             "Type": {
-              "id": 1057818,
+              "id": 734232,
               "debug_name": "Tuple<core::integer::u256, u32, Unit>"
             }
           },
           {
             "Type": {
-              "id": 1057806,
+              "id": 734217,
               "debug_name": "Tuple<core::panics::Panic, Array<felt252>>"
             }
           }
@@ -1013,7 +978,7 @@
     },
     {
       "id": {
-        "id": 1057796,
+        "id": 734229,
         "debug_name": "Bitwise"
       },
       "long_id": {
@@ -1029,7 +994,7 @@
     },
     {
       "id": {
-        "id": 1057817,
+        "id": 734228,
         "debug_name": "GasBuiltin"
       },
       "long_id": {
@@ -1045,7 +1010,7 @@
     },
     {
       "id": {
-        "id": 1057809,
+        "id": 734219,
         "debug_name": "RangeCheck"
       },
       "long_id": {
@@ -1063,7 +1028,7 @@
   "libfunc_declarations": [
     {
       "id": {
-        "id": 1060927,
+        "id": 734646,
         "debug_name": "disable_ap_tracking"
       },
       "long_id": {
@@ -1073,7 +1038,7 @@
     },
     {
       "id": {
-        "id": 1060946,
+        "id": 734671,
         "debug_name": "snapshot_take<u32>"
       },
       "long_id": {
@@ -1081,7 +1046,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057793,
+              "id": 734209,
               "debug_name": "u32"
             }
           }
@@ -1090,7 +1055,7 @@
     },
     {
       "id": {
-        "id": 1060895,
+        "id": 734614,
         "debug_name": "drop<u32>"
       },
       "long_id": {
@@ -1098,7 +1063,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057793,
+              "id": 734209,
               "debug_name": "u32"
             }
           }
@@ -1107,7 +1072,7 @@
     },
     {
       "id": {
-        "id": 1060903,
+        "id": 734621,
         "debug_name": "store_temp<RangeCheck>"
       },
       "long_id": {
@@ -1115,7 +1080,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057809,
+              "id": 734219,
               "debug_name": "RangeCheck"
             }
           }
@@ -1124,7 +1089,7 @@
     },
     {
       "id": {
-        "id": 1060933,
+        "id": 734655,
         "debug_name": "store_temp<GasBuiltin>"
       },
       "long_id": {
@@ -1132,7 +1097,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057817,
+              "id": 734228,
               "debug_name": "GasBuiltin"
             }
           }
@@ -1141,7 +1106,7 @@
     },
     {
       "id": {
-        "id": 1060878,
+        "id": 734656,
         "debug_name": "store_temp<Bitwise>"
       },
       "long_id": {
@@ -1149,7 +1114,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057796,
+              "id": 734229,
               "debug_name": "Bitwise"
             }
           }
@@ -1158,7 +1123,7 @@
     },
     {
       "id": {
-        "id": 1060879,
+        "id": 734658,
         "debug_name": "store_temp<core::integer::u256>"
       },
       "long_id": {
@@ -1166,7 +1131,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057798,
+              "id": 734231,
               "debug_name": "core::integer::u256"
             }
           }
@@ -1175,7 +1140,7 @@
     },
     {
       "id": {
-        "id": 1060917,
+        "id": 734659,
         "debug_name": "store_temp<u32>"
       },
       "long_id": {
@@ -1183,7 +1148,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057793,
+              "id": 734209,
               "debug_name": "u32"
             }
           }
@@ -1192,16 +1157,16 @@
     },
     {
       "id": {
-        "id": 1060945,
-        "debug_name": "function_call<user@program::program::mix[103-229]{NotSpecialized, NotSpecialized, 0, NotSpecialized, }>"
+        "id": 734670,
+        "debug_name": "function_call<user@program::program::mix::{loop#0}{NotSpecialized, NotSpecialized, 0, NotSpecialized, }>"
       },
       "long_id": {
         "generic_id": "function_call",
         "generic_args": [
           {
             "UserFunc": {
-              "id": 980706,
-              "debug_name": "program::program::mix[103-229]{NotSpecialized, NotSpecialized, 0, NotSpecialized, }"
+              "id": 708299,
+              "debug_name": "program::program::mix::{loop#0}{NotSpecialized, NotSpecialized, 0, NotSpecialized, }"
             }
           }
         ]
@@ -1209,15 +1174,15 @@
     },
     {
       "id": {
-        "id": 1060944,
-        "debug_name": "enum_match<core::panics::PanicResult::<(core::integer::u256, core::integer::u32, ())>>"
+        "id": 734669,
+        "debug_name": "enum_match_v2<core::panics::PanicResult::<(core::integer::u256, core::integer::u32, ())>>"
       },
       "long_id": {
-        "generic_id": "enum_match",
+        "generic_id": "enum_match_v2",
         "generic_args": [
           {
             "Type": {
-              "id": 1057819,
+              "id": 734233,
               "debug_name": "core::panics::PanicResult::<(core::integer::u256, core::integer::u32, ())>"
             }
           }
@@ -1226,7 +1191,7 @@
     },
     {
       "id": {
-        "id": 1060871,
+        "id": 734599,
         "debug_name": "branch_align"
       },
       "long_id": {
@@ -1236,7 +1201,7 @@
     },
     {
       "id": {
-        "id": 1060924,
+        "id": 734640,
         "debug_name": "redeposit_gas"
       },
       "long_id": {
@@ -1246,7 +1211,7 @@
     },
     {
       "id": {
-        "id": 1060943,
+        "id": 734668,
         "debug_name": "struct_deconstruct<Tuple<core::integer::u256, u32, Unit>>"
       },
       "long_id": {
@@ -1254,7 +1219,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057818,
+              "id": 734232,
               "debug_name": "Tuple<core::integer::u256, u32, Unit>"
             }
           }
@@ -1263,7 +1228,7 @@
     },
     {
       "id": {
-        "id": 1060947,
+        "id": 734672,
         "debug_name": "drop<Unit>"
       },
       "long_id": {
@@ -1271,7 +1236,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057794,
+              "id": 734210,
               "debug_name": "Unit"
             }
           }
@@ -1280,7 +1245,7 @@
     },
     {
       "id": {
-        "id": 1060942,
+        "id": 734667,
         "debug_name": "struct_construct<Tuple<core::integer::u256>>"
       },
       "long_id": {
@@ -1288,7 +1253,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057824,
+              "id": 734239,
               "debug_name": "Tuple<core::integer::u256>"
             }
           }
@@ -1297,7 +1262,7 @@
     },
     {
       "id": {
-        "id": 1060941,
+        "id": 734666,
         "debug_name": "enum_init<core::panics::PanicResult::<(core::integer::u256,)>, 0>"
       },
       "long_id": {
@@ -1305,7 +1270,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057825,
+              "id": 734240,
               "debug_name": "core::panics::PanicResult::<(core::integer::u256,)>"
             }
           },
@@ -1320,7 +1285,7 @@
     },
     {
       "id": {
-        "id": 1060948,
+        "id": 734673,
         "debug_name": "store_temp<core::panics::PanicResult::<(core::integer::u256,)>>"
       },
       "long_id": {
@@ -1328,7 +1293,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057825,
+              "id": 734240,
               "debug_name": "core::panics::PanicResult::<(core::integer::u256,)>"
             }
           }
@@ -1337,7 +1302,7 @@
     },
     {
       "id": {
-        "id": 1060940,
+        "id": 734665,
         "debug_name": "enum_init<core::panics::PanicResult::<(core::integer::u256,)>, 1>"
       },
       "long_id": {
@@ -1345,7 +1310,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057825,
+              "id": 734240,
               "debug_name": "core::panics::PanicResult::<(core::integer::u256,)>"
             }
           },
@@ -1362,7 +1327,7 @@
     },
     {
       "id": {
-        "id": 1060950,
+        "id": 734675,
         "debug_name": "const_as_immediate<Const<core::integer::u256, Const<u128, 1512366075204170929049582354406559215>, Const<u128, 81985529216486895>>>"
       },
       "long_id": {
@@ -1370,7 +1335,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057828,
+              "id": 734243,
               "debug_name": "Const<core::integer::u256, Const<u128, 1512366075204170929049582354406559215>, Const<u128, 81985529216486895>>"
             }
           }
@@ -1379,7 +1344,7 @@
     },
     {
       "id": {
-        "id": 1060951,
+        "id": 734676,
         "debug_name": "const_as_immediate<Const<core::integer::u256, Const<u128, 320265757102059730318470218759311257840>, Const<u128, 61680>>>"
       },
       "long_id": {
@@ -1387,7 +1352,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057831,
+              "id": 734246,
               "debug_name": "Const<core::integer::u256, Const<u128, 320265757102059730318470218759311257840>, Const<u128, 61680>>"
             }
           }
@@ -1396,7 +1361,7 @@
     },
     {
       "id": {
-        "id": 1060952,
+        "id": 734677,
         "debug_name": "const_as_immediate<Const<u32, 9>>"
       },
       "long_id": {
@@ -1404,7 +1369,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057832,
+              "id": 734247,
               "debug_name": "Const<u32, 9>"
             }
           }
@@ -1413,7 +1378,7 @@
     },
     {
       "id": {
-        "id": 1060949,
+        "id": 734674,
         "debug_name": "function_call<user@program::program::mix>"
       },
       "long_id": {
@@ -1421,7 +1386,7 @@
         "generic_args": [
           {
             "UserFunc": {
-              "id": 980666,
+              "id": 708262,
               "debug_name": "program::program::mix"
             }
           }
@@ -1430,7 +1395,7 @@
     },
     {
       "id": {
-        "id": 1060926,
+        "id": 734645,
         "debug_name": "withdraw_gas"
       },
       "long_id": {
@@ -1440,7 +1405,7 @@
     },
     {
       "id": {
-        "id": 1060928,
+        "id": 734647,
         "debug_name": "dup<u32>"
       },
       "long_id": {
@@ -1448,7 +1413,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057793,
+              "id": 734209,
               "debug_name": "u32"
             }
           }
@@ -1457,7 +1422,7 @@
     },
     {
       "id": {
-        "id": 1060870,
+        "id": 734598,
         "debug_name": "rename<u32>"
       },
       "long_id": {
@@ -1465,7 +1430,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057793,
+              "id": 734209,
               "debug_name": "u32"
             }
           }
@@ -1474,7 +1439,7 @@
     },
     {
       "id": {
-        "id": 1060936,
+        "id": 734661,
         "debug_name": "u32_is_zero"
       },
       "long_id": {
@@ -1484,7 +1449,7 @@
     },
     {
       "id": {
-        "id": 1060932,
+        "id": 734653,
         "debug_name": "drop<core::integer::u256>"
       },
       "long_id": {
@@ -1492,7 +1457,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057798,
+              "id": 734231,
               "debug_name": "core::integer::u256"
             }
           }
@@ -1501,7 +1466,7 @@
     },
     {
       "id": {
-        "id": 1060913,
+        "id": 734632,
         "debug_name": "const_as_immediate<Const<u32, 0>>"
       },
       "long_id": {
@@ -1509,7 +1474,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057815,
+              "id": 734226,
               "debug_name": "Const<u32, 0>"
             }
           }
@@ -1518,7 +1483,7 @@
     },
     {
       "id": {
-        "id": 1060867,
+        "id": 734595,
         "debug_name": "struct_construct<Unit>"
       },
       "long_id": {
@@ -1526,7 +1491,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057794,
+              "id": 734210,
               "debug_name": "Unit"
             }
           }
@@ -1535,7 +1500,7 @@
     },
     {
       "id": {
-        "id": 1060923,
+        "id": 734639,
         "debug_name": "struct_construct<Tuple<core::integer::u256, u32, Unit>>"
       },
       "long_id": {
@@ -1543,7 +1508,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057818,
+              "id": 734232,
               "debug_name": "Tuple<core::integer::u256, u32, Unit>"
             }
           }
@@ -1552,7 +1517,7 @@
     },
     {
       "id": {
-        "id": 1060922,
+        "id": 734638,
         "debug_name": "enum_init<core::panics::PanicResult::<(core::integer::u256, core::integer::u32, ())>, 0>"
       },
       "long_id": {
@@ -1560,7 +1525,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057819,
+              "id": 734233,
               "debug_name": "core::panics::PanicResult::<(core::integer::u256, core::integer::u32, ())>"
             }
           },
@@ -1575,7 +1540,7 @@
     },
     {
       "id": {
-        "id": 1060934,
+        "id": 734657,
         "debug_name": "store_temp<core::panics::PanicResult::<(core::integer::u256, core::integer::u32, ())>>"
       },
       "long_id": {
@@ -1583,7 +1548,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057819,
+              "id": 734233,
               "debug_name": "core::panics::PanicResult::<(core::integer::u256, core::integer::u32, ())>"
             }
           }
@@ -1592,7 +1557,7 @@
     },
     {
       "id": {
-        "id": 1060937,
+        "id": 734662,
         "debug_name": "drop<NonZero<u32>>"
       },
       "long_id": {
@@ -1600,7 +1565,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057822,
+              "id": 734237,
               "debug_name": "NonZero<u32>"
             }
           }
@@ -1609,7 +1574,7 @@
     },
     {
       "id": {
-        "id": 1060876,
+        "id": 734644,
         "debug_name": "struct_deconstruct<core::integer::u256>"
       },
       "long_id": {
@@ -1617,7 +1582,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057798,
+              "id": 734231,
               "debug_name": "core::integer::u256"
             }
           }
@@ -1626,7 +1591,7 @@
     },
     {
       "id": {
-        "id": 1060929,
+        "id": 734648,
         "debug_name": "dup<core::integer::u256>"
       },
       "long_id": {
@@ -1634,7 +1599,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057798,
+              "id": 734231,
               "debug_name": "core::integer::u256"
             }
           }
@@ -1643,7 +1608,7 @@
     },
     {
       "id": {
-        "id": 1060930,
+        "id": 734649,
         "debug_name": "dup<u128>"
       },
       "long_id": {
@@ -1651,7 +1616,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057797,
+              "id": 734230,
               "debug_name": "u128"
             }
           }
@@ -1660,7 +1625,7 @@
     },
     {
       "id": {
-        "id": 1060875,
+        "id": 734643,
         "debug_name": "bitwise"
       },
       "long_id": {
@@ -1670,7 +1635,7 @@
     },
     {
       "id": {
-        "id": 1060877,
+        "id": 734650,
         "debug_name": "drop<u128>"
       },
       "long_id": {
@@ -1678,7 +1643,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057797,
+              "id": 734230,
               "debug_name": "u128"
             }
           }
@@ -1687,16 +1652,16 @@
     },
     {
       "id": {
-        "id": 1060931,
-        "debug_name": "const_as_immediate<Const<core::integer::u256, Const<u128, 338958311018522360492699998064329424640>, Const<u128, 18374966859414961920>>>"
+        "id": 734651,
+        "debug_name": "const_as_immediate<Const<u128, 338958311018522360492699998064329424640>>"
       },
       "long_id": {
         "generic_id": "const_as_immediate",
         "generic_args": [
           {
             "Type": {
-              "id": 1057821,
-              "debug_name": "Const<core::integer::u256, Const<u128, 338958311018522360492699998064329424640>, Const<u128, 18374966859414961920>>"
+              "id": 734235,
+              "debug_name": "Const<u128, 338958311018522360492699998064329424640>"
             }
           }
         ]
@@ -1704,7 +1669,7 @@
     },
     {
       "id": {
-        "id": 1060882,
+        "id": 734654,
         "debug_name": "store_temp<u128>"
       },
       "long_id": {
@@ -1712,7 +1677,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057797,
+              "id": 734230,
               "debug_name": "u128"
             }
           }
@@ -1721,7 +1686,24 @@
     },
     {
       "id": {
-        "id": 1060938,
+        "id": 734652,
+        "debug_name": "const_as_immediate<Const<u128, 18374966859414961920>>"
+      },
+      "long_id": {
+        "generic_id": "const_as_immediate",
+        "generic_args": [
+          {
+            "Type": {
+              "id": 734236,
+              "debug_name": "Const<u128, 18374966859414961920>"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": {
+        "id": 734663,
         "debug_name": "const_as_immediate<Const<u32, 1>>"
       },
       "long_id": {
@@ -1729,7 +1711,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057823,
+              "id": 734238,
               "debug_name": "Const<u32, 1>"
             }
           }
@@ -1738,7 +1720,7 @@
     },
     {
       "id": {
-        "id": 1060874,
+        "id": 734642,
         "debug_name": "struct_construct<core::integer::u256>"
       },
       "long_id": {
@@ -1746,7 +1728,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057798,
+              "id": 734231,
               "debug_name": "core::integer::u256"
             }
           }
@@ -1755,16 +1737,16 @@
     },
     {
       "id": {
-        "id": 1060925,
-        "debug_name": "function_call<user@program::program::mix[103-229]>"
+        "id": 734641,
+        "debug_name": "function_call<user@program::program::mix::{loop#0}>"
       },
       "long_id": {
         "generic_id": "function_call",
         "generic_args": [
           {
             "UserFunc": {
-              "id": 980665,
-              "debug_name": "program::program::mix[103-229]"
+              "id": 708261,
+              "debug_name": "program::program::mix::{loop#0}"
             }
           }
         ]
@@ -1772,7 +1754,7 @@
     },
     {
       "id": {
-        "id": 1060920,
+        "id": 734636,
         "debug_name": "function_call<user@core::panic_with_const_felt252::<375233589013918064796019>>"
       },
       "long_id": {
@@ -1780,7 +1762,7 @@
         "generic_args": [
           {
             "UserFunc": {
-              "id": 980695,
+              "id": 708291,
               "debug_name": "core::panic_with_const_felt252::<375233589013918064796019>"
             }
           }
@@ -1789,7 +1771,7 @@
     },
     {
       "id": {
-        "id": 1060919,
+        "id": 734635,
         "debug_name": "enum_init<core::panics::PanicResult::<(core::integer::u256, core::integer::u32, ())>, 1>"
       },
       "long_id": {
@@ -1797,7 +1779,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057819,
+              "id": 734233,
               "debug_name": "core::panics::PanicResult::<(core::integer::u256, core::integer::u32, ())>"
             }
           },
@@ -1814,7 +1796,7 @@
     },
     {
       "id": {
-        "id": 1060869,
+        "id": 734597,
         "debug_name": "u32_eq"
       },
       "long_id": {
@@ -1824,7 +1806,7 @@
     },
     {
       "id": {
-        "id": 1060912,
+        "id": 734631,
         "debug_name": "bounded_int_trim_max<u32>"
       },
       "long_id": {
@@ -1832,7 +1814,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057793,
+              "id": 734209,
               "debug_name": "u32"
             }
           }
@@ -1841,7 +1823,7 @@
     },
     {
       "id": {
-        "id": 1060899,
+        "id": 734618,
         "debug_name": "function_call<user@core::panic_with_const_felt252::<155785504323917466144735657540098748279>>"
       },
       "long_id": {
@@ -1849,7 +1831,7 @@
         "generic_args": [
           {
             "UserFunc": {
-              "id": 980699,
+              "id": 708294,
               "debug_name": "core::panic_with_const_felt252::<155785504323917466144735657540098748279>"
             }
           }
@@ -1858,7 +1840,7 @@
     },
     {
       "id": {
-        "id": 1060914,
+        "id": 734633,
         "debug_name": "const_as_immediate<Const<BoundedInt<1, 1>, 1>>"
       },
       "long_id": {
@@ -1866,7 +1848,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057816,
+              "id": 734227,
               "debug_name": "Const<BoundedInt<1, 1>, 1>"
             }
           }
@@ -1875,7 +1857,7 @@
     },
     {
       "id": {
-        "id": 1060910,
+        "id": 734629,
         "debug_name": "bounded_int_add<BoundedInt<0, 4294967294>, BoundedInt<1, 1>>"
       },
       "long_id": {
@@ -1883,13 +1865,13 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057812,
+              "id": 734223,
               "debug_name": "BoundedInt<0, 4294967294>"
             }
           },
           {
             "Type": {
-              "id": 1057813,
+              "id": 734224,
               "debug_name": "BoundedInt<1, 1>"
             }
           }
@@ -1898,7 +1880,7 @@
     },
     {
       "id": {
-        "id": 1060909,
+        "id": 734628,
         "debug_name": "upcast<BoundedInt<1, 4294967295>, u32>"
       },
       "long_id": {
@@ -1906,13 +1888,13 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057814,
+              "id": 734225,
               "debug_name": "BoundedInt<1, 4294967295>"
             }
           },
           {
             "Type": {
-              "id": 1057793,
+              "id": 734209,
               "debug_name": "u32"
             }
           }
@@ -1921,7 +1903,7 @@
     },
     {
       "id": {
-        "id": 1060921,
+        "id": 734637,
         "debug_name": "const_as_immediate<Const<felt252, 375233589013918064796019>>"
       },
       "long_id": {
@@ -1929,7 +1911,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057820,
+              "id": 734234,
               "debug_name": "Const<felt252, 375233589013918064796019>"
             }
           }
@@ -1938,7 +1920,7 @@
     },
     {
       "id": {
-        "id": 1060897,
+        "id": 734616,
         "debug_name": "store_temp<felt252>"
       },
       "long_id": {
@@ -1946,7 +1928,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057802,
+              "id": 734213,
               "debug_name": "felt252"
             }
           }
@@ -1955,7 +1937,7 @@
     },
     {
       "id": {
-        "id": 1060884,
+        "id": 734603,
         "debug_name": "function_call<user@core::panic_with_felt252>"
       },
       "long_id": {
@@ -1963,7 +1945,7 @@
         "generic_args": [
           {
             "UserFunc": {
-              "id": 939036,
+              "id": 614556,
               "debug_name": "core::panic_with_felt252"
             }
           }
@@ -1972,7 +1954,7 @@
     },
     {
       "id": {
-        "id": 1060900,
+        "id": 734619,
         "debug_name": "const_as_immediate<Const<felt252, 155785504323917466144735657540098748279>>"
       },
       "long_id": {
@@ -1980,7 +1962,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057808,
+              "id": 734220,
               "debug_name": "Const<felt252, 155785504323917466144735657540098748279>"
             }
           }
@@ -1989,7 +1971,7 @@
     },
     {
       "id": {
-        "id": 1060888,
+        "id": 734607,
         "debug_name": "array_new<felt252>"
       },
       "long_id": {
@@ -1997,7 +1979,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057802,
+              "id": 734213,
               "debug_name": "felt252"
             }
           }
@@ -2006,7 +1988,7 @@
     },
     {
       "id": {
-        "id": 1060887,
+        "id": 734606,
         "debug_name": "array_append<felt252>"
       },
       "long_id": {
@@ -2014,7 +1996,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057802,
+              "id": 734213,
               "debug_name": "felt252"
             }
           }
@@ -2023,7 +2005,7 @@
     },
     {
       "id": {
-        "id": 1060886,
+        "id": 734605,
         "debug_name": "struct_construct<core::panics::Panic>"
       },
       "long_id": {
@@ -2031,7 +2013,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057804,
+              "id": 734215,
               "debug_name": "core::panics::Panic"
             }
           }
@@ -2040,7 +2022,7 @@
     },
     {
       "id": {
-        "id": 1060885,
+        "id": 734604,
         "debug_name": "struct_construct<Tuple<core::panics::Panic, Array<felt252>>>"
       },
       "long_id": {
@@ -2048,7 +2030,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057806,
+              "id": 734217,
               "debug_name": "Tuple<core::panics::Panic, Array<felt252>>"
             }
           }
@@ -2057,7 +2039,7 @@
     },
     {
       "id": {
-        "id": 1060890,
+        "id": 734609,
         "debug_name": "store_temp<Tuple<core::panics::Panic, Array<felt252>>>"
       },
       "long_id": {
@@ -2065,7 +2047,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057806,
+              "id": 734217,
               "debug_name": "Tuple<core::panics::Panic, Array<felt252>>"
             }
           }
@@ -2077,7 +2059,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060927,
+          "id": 734646,
           "debug_name": "disable_ap_tracking"
         },
         "args": [],
@@ -2092,7 +2074,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060946,
+          "id": 734671,
           "debug_name": "snapshot_take<u32>"
         },
         "args": [
@@ -2121,7 +2103,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060895,
+          "id": 734614,
           "debug_name": "drop<u32>"
         },
         "args": [
@@ -2141,7 +2123,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060903,
+          "id": 734621,
           "debug_name": "store_temp<RangeCheck>"
         },
         "args": [
@@ -2166,7 +2148,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060933,
+          "id": 734655,
           "debug_name": "store_temp<GasBuiltin>"
         },
         "args": [
@@ -2191,7 +2173,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060878,
+          "id": 734656,
           "debug_name": "store_temp<Bitwise>"
         },
         "args": [
@@ -2216,7 +2198,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060879,
+          "id": 734658,
           "debug_name": "store_temp<core::integer::u256>"
         },
         "args": [
@@ -2241,7 +2223,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060879,
+          "id": 734658,
           "debug_name": "store_temp<core::integer::u256>"
         },
         "args": [
@@ -2266,7 +2248,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060917,
+          "id": 734659,
           "debug_name": "store_temp<u32>"
         },
         "args": [
@@ -2291,8 +2273,8 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060945,
-          "debug_name": "function_call<user@program::program::mix[103-229]{NotSpecialized, NotSpecialized, 0, NotSpecialized, }>"
+          "id": 734670,
+          "debug_name": "function_call<user@program::program::mix::{loop#0}{NotSpecialized, NotSpecialized, 0, NotSpecialized, }>"
         },
         "args": [
           {
@@ -2348,8 +2330,8 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060944,
-          "debug_name": "enum_match<core::panics::PanicResult::<(core::integer::u256, core::integer::u32, ())>>"
+          "id": 734669,
+          "debug_name": "enum_match_v2<core::panics::PanicResult::<(core::integer::u256, core::integer::u32, ())>>"
         },
         "args": [
           {
@@ -2384,7 +2366,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060871,
+          "id": 734599,
           "debug_name": "branch_align"
         },
         "args": [],
@@ -2399,7 +2381,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060924,
+          "id": 734640,
           "debug_name": "redeposit_gas"
         },
         "args": [
@@ -2424,7 +2406,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060943,
+          "id": 734668,
           "debug_name": "struct_deconstruct<Tuple<core::integer::u256, u32, Unit>>"
         },
         "args": [
@@ -2457,7 +2439,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060895,
+          "id": 734614,
           "debug_name": "drop<u32>"
         },
         "args": [
@@ -2477,7 +2459,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060947,
+          "id": 734672,
           "debug_name": "drop<Unit>"
         },
         "args": [
@@ -2497,7 +2479,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060942,
+          "id": 734667,
           "debug_name": "struct_construct<Tuple<core::integer::u256>>"
         },
         "args": [
@@ -2522,7 +2504,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060941,
+          "id": 734666,
           "debug_name": "enum_init<core::panics::PanicResult::<(core::integer::u256,)>, 0>"
         },
         "args": [
@@ -2547,7 +2529,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060903,
+          "id": 734621,
           "debug_name": "store_temp<RangeCheck>"
         },
         "args": [
@@ -2572,7 +2554,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060933,
+          "id": 734655,
           "debug_name": "store_temp<GasBuiltin>"
         },
         "args": [
@@ -2597,7 +2579,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060878,
+          "id": 734656,
           "debug_name": "store_temp<Bitwise>"
         },
         "args": [
@@ -2622,7 +2604,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060948,
+          "id": 734673,
           "debug_name": "store_temp<core::panics::PanicResult::<(core::integer::u256,)>>"
         },
         "args": [
@@ -2667,7 +2649,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060871,
+          "id": 734599,
           "debug_name": "branch_align"
         },
         "args": [],
@@ -2682,7 +2664,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060940,
+          "id": 734665,
           "debug_name": "enum_init<core::panics::PanicResult::<(core::integer::u256,)>, 1>"
         },
         "args": [
@@ -2707,7 +2689,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060903,
+          "id": 734621,
           "debug_name": "store_temp<RangeCheck>"
         },
         "args": [
@@ -2732,7 +2714,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060933,
+          "id": 734655,
           "debug_name": "store_temp<GasBuiltin>"
         },
         "args": [
@@ -2757,7 +2739,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060878,
+          "id": 734656,
           "debug_name": "store_temp<Bitwise>"
         },
         "args": [
@@ -2782,7 +2764,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060948,
+          "id": 734673,
           "debug_name": "store_temp<core::panics::PanicResult::<(core::integer::u256,)>>"
         },
         "args": [
@@ -2827,7 +2809,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060927,
+          "id": 734646,
           "debug_name": "disable_ap_tracking"
         },
         "args": [],
@@ -2842,7 +2824,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060950,
+          "id": 734675,
           "debug_name": "const_as_immediate<Const<core::integer::u256, Const<u128, 1512366075204170929049582354406559215>, Const<u128, 81985529216486895>>>"
         },
         "args": [],
@@ -2862,7 +2844,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060951,
+          "id": 734676,
           "debug_name": "const_as_immediate<Const<core::integer::u256, Const<u128, 320265757102059730318470218759311257840>, Const<u128, 61680>>>"
         },
         "args": [],
@@ -2882,7 +2864,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060952,
+          "id": 734677,
           "debug_name": "const_as_immediate<Const<u32, 9>>"
         },
         "args": [],
@@ -2902,7 +2884,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060903,
+          "id": 734621,
           "debug_name": "store_temp<RangeCheck>"
         },
         "args": [
@@ -2927,7 +2909,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060933,
+          "id": 734655,
           "debug_name": "store_temp<GasBuiltin>"
         },
         "args": [
@@ -2952,7 +2934,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060878,
+          "id": 734656,
           "debug_name": "store_temp<Bitwise>"
         },
         "args": [
@@ -2977,7 +2959,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060879,
+          "id": 734658,
           "debug_name": "store_temp<core::integer::u256>"
         },
         "args": [
@@ -3002,7 +2984,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060879,
+          "id": 734658,
           "debug_name": "store_temp<core::integer::u256>"
         },
         "args": [
@@ -3027,7 +3009,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060917,
+          "id": 734659,
           "debug_name": "store_temp<u32>"
         },
         "args": [
@@ -3052,7 +3034,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060949,
+          "id": 734674,
           "debug_name": "function_call<user@program::program::mix>"
         },
         "args": [
@@ -3129,7 +3111,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060927,
+          "id": 734646,
           "debug_name": "disable_ap_tracking"
         },
         "args": [],
@@ -3144,7 +3126,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060926,
+          "id": 734645,
           "debug_name": "withdraw_gas"
         },
         "args": [
@@ -3192,7 +3174,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060871,
+          "id": 734599,
           "debug_name": "branch_align"
         },
         "args": [],
@@ -3207,7 +3189,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060928,
+          "id": 734647,
           "debug_name": "dup<u32>"
         },
         "args": [
@@ -3236,7 +3218,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060870,
+          "id": 734598,
           "debug_name": "rename<u32>"
         },
         "args": [
@@ -3261,7 +3243,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060936,
+          "id": 734661,
           "debug_name": "u32_is_zero"
         },
         "args": [
@@ -3292,7 +3274,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060871,
+          "id": 734599,
           "debug_name": "branch_align"
         },
         "args": [],
@@ -3307,7 +3289,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060895,
+          "id": 734614,
           "debug_name": "drop<u32>"
         },
         "args": [
@@ -3327,7 +3309,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060932,
+          "id": 734653,
           "debug_name": "drop<core::integer::u256>"
         },
         "args": [
@@ -3347,7 +3329,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060924,
+          "id": 734640,
           "debug_name": "redeposit_gas"
         },
         "args": [
@@ -3372,7 +3354,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060913,
+          "id": 734632,
           "debug_name": "const_as_immediate<Const<u32, 0>>"
         },
         "args": [],
@@ -3392,7 +3374,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060867,
+          "id": 734595,
           "debug_name": "struct_construct<Unit>"
         },
         "args": [],
@@ -3412,7 +3394,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060923,
+          "id": 734639,
           "debug_name": "struct_construct<Tuple<core::integer::u256, u32, Unit>>"
         },
         "args": [
@@ -3445,7 +3427,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060922,
+          "id": 734638,
           "debug_name": "enum_init<core::panics::PanicResult::<(core::integer::u256, core::integer::u32, ())>, 0>"
         },
         "args": [
@@ -3470,7 +3452,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060903,
+          "id": 734621,
           "debug_name": "store_temp<RangeCheck>"
         },
         "args": [
@@ -3495,7 +3477,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060933,
+          "id": 734655,
           "debug_name": "store_temp<GasBuiltin>"
         },
         "args": [
@@ -3520,7 +3502,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060878,
+          "id": 734656,
           "debug_name": "store_temp<Bitwise>"
         },
         "args": [
@@ -3545,7 +3527,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060934,
+          "id": 734657,
           "debug_name": "store_temp<core::panics::PanicResult::<(core::integer::u256, core::integer::u32, ())>>"
         },
         "args": [
@@ -3590,7 +3572,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060871,
+          "id": 734599,
           "debug_name": "branch_align"
         },
         "args": [],
@@ -3605,7 +3587,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060937,
+          "id": 734662,
           "debug_name": "drop<NonZero<u32>>"
         },
         "args": [
@@ -3625,7 +3607,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060924,
+          "id": 734640,
           "debug_name": "redeposit_gas"
         },
         "args": [
@@ -3650,7 +3632,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060876,
+          "id": 734644,
           "debug_name": "struct_deconstruct<core::integer::u256>"
         },
         "args": [
@@ -3679,7 +3661,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060929,
+          "id": 734648,
           "debug_name": "dup<core::integer::u256>"
         },
         "args": [
@@ -3708,7 +3690,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060876,
+          "id": 734644,
           "debug_name": "struct_deconstruct<core::integer::u256>"
         },
         "args": [
@@ -3737,7 +3719,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060930,
+          "id": 734649,
           "debug_name": "dup<u128>"
         },
         "args": [
@@ -3766,7 +3748,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060875,
+          "id": 734643,
           "debug_name": "bitwise"
         },
         "args": [
@@ -3811,7 +3793,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060877,
+          "id": 734650,
           "debug_name": "drop<u128>"
         },
         "args": [
@@ -3831,7 +3813,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060877,
+          "id": 734650,
           "debug_name": "drop<u128>"
         },
         "args": [
@@ -3851,7 +3833,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060930,
+          "id": 734649,
           "debug_name": "dup<u128>"
         },
         "args": [
@@ -3880,7 +3862,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060875,
+          "id": 734643,
           "debug_name": "bitwise"
         },
         "args": [
@@ -3925,7 +3907,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060877,
+          "id": 734650,
           "debug_name": "drop<u128>"
         },
         "args": [
@@ -3945,7 +3927,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060877,
+          "id": 734650,
           "debug_name": "drop<u128>"
         },
         "args": [
@@ -3965,8 +3947,8 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060931,
-          "debug_name": "const_as_immediate<Const<core::integer::u256, Const<u128, 338958311018522360492699998064329424640>, Const<u128, 18374966859414961920>>>"
+          "id": 734651,
+          "debug_name": "const_as_immediate<Const<u128, 338958311018522360492699998064329424640>>"
         },
         "args": [],
         "branches": [
@@ -3985,10 +3967,43 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060876,
-          "debug_name": "struct_deconstruct<core::integer::u256>"
+          "id": 734654,
+          "debug_name": "store_temp<u128>"
         },
         "args": [
+          {
+            "id": 34,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 34,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734643,
+          "debug_name": "bitwise"
+        },
+        "args": [
+          {
+            "id": 30,
+            "debug_name": null
+          },
+          {
+            "id": 19,
+            "debug_name": null
+          },
           {
             "id": 34,
             "debug_name": null
@@ -4005,61 +4020,7 @@
               {
                 "id": 36,
                 "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060882,
-          "debug_name": "store_temp<u128>"
-        },
-        "args": [
-          {
-            "id": 35,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 35,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060875,
-          "debug_name": "bitwise"
-        },
-        "args": [
-          {
-            "id": 30,
-            "debug_name": null
-          },
-          {
-            "id": 19,
-            "debug_name": null
-          },
-          {
-            "id": 35,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
+              },
               {
                 "id": 37,
                 "debug_name": null
@@ -4067,13 +4028,65 @@
               {
                 "id": 38,
                 "debug_name": null
-              },
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734650,
+          "debug_name": "drop<u128>"
+        },
+        "args": [
+          {
+            "id": 37,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734650,
+          "debug_name": "drop<u128>"
+        },
+        "args": [
+          {
+            "id": 38,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734652,
+          "debug_name": "const_as_immediate<Const<u128, 18374966859414961920>>"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
               {
                 "id": 39,
-                "debug_name": null
-              },
-              {
-                "id": 40,
                 "debug_name": null
               }
             ]
@@ -4084,8 +4097,8 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060877,
-          "debug_name": "drop<u128>"
+          "id": 734654,
+          "debug_name": "store_temp<u128>"
         },
         "args": [
           {
@@ -4096,49 +4109,9 @@
         "branches": [
           {
             "target": "Fallthrough",
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060877,
-          "debug_name": "drop<u128>"
-        },
-        "args": [
-          {
-            "id": 40,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060882,
-          "debug_name": "store_temp<u128>"
-        },
-        "args": [
-          {
-            "id": 36,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
             "results": [
               {
-                "id": 36,
+                "id": 39,
                 "debug_name": null
               }
             ]
@@ -4149,12 +4122,12 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060875,
+          "id": 734643,
           "debug_name": "bitwise"
         },
         "args": [
           {
-            "id": 37,
+            "id": 35,
             "debug_name": null
           },
           {
@@ -4162,7 +4135,7 @@
             "debug_name": null
           },
           {
-            "id": 36,
+            "id": 39,
             "debug_name": null
           }
         ],
@@ -4170,6 +4143,10 @@
           {
             "target": "Fallthrough",
             "results": [
+              {
+                "id": 40,
+                "debug_name": null
+              },
               {
                 "id": 41,
                 "debug_name": null
@@ -4181,10 +4158,6 @@
               {
                 "id": 43,
                 "debug_name": null
-              },
-              {
-                "id": 44,
-                "debug_name": null
               }
             ]
           }
@@ -4194,7 +4167,27 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060877,
+          "id": 734650,
+          "debug_name": "drop<u128>"
+        },
+        "args": [
+          {
+            "id": 42,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734650,
           "debug_name": "drop<u128>"
         },
         "args": [
@@ -4214,27 +4207,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060877,
-          "debug_name": "drop<u128>"
-        },
-        "args": [
-          {
-            "id": 44,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060882,
+          "id": 734654,
           "debug_name": "store_temp<u128>"
         },
         "args": [
@@ -4259,12 +4232,12 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060882,
+          "id": 734654,
           "debug_name": "store_temp<u128>"
         },
         "args": [
           {
-            "id": 38,
+            "id": 36,
             "debug_name": null
           }
         ],
@@ -4273,7 +4246,7 @@
             "target": "Fallthrough",
             "results": [
               {
-                "id": 38,
+                "id": 36,
                 "debug_name": null
               }
             ]
@@ -4284,12 +4257,12 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060875,
+          "id": 734643,
           "debug_name": "bitwise"
         },
         "args": [
           {
-            "id": 41,
+            "id": 40,
             "debug_name": null
           },
           {
@@ -4297,7 +4270,7 @@
             "debug_name": null
           },
           {
-            "id": 38,
+            "id": 36,
             "debug_name": null
           }
         ],
@@ -4305,6 +4278,10 @@
           {
             "target": "Fallthrough",
             "results": [
+              {
+                "id": 44,
+                "debug_name": null
+              },
               {
                 "id": 45,
                 "debug_name": null
@@ -4316,10 +4293,6 @@
               {
                 "id": 47,
                 "debug_name": null
-              },
-              {
-                "id": 48,
-                "debug_name": null
               }
             ]
           }
@@ -4329,7 +4302,27 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060877,
+          "id": 734650,
+          "debug_name": "drop<u128>"
+        },
+        "args": [
+          {
+            "id": 45,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734650,
           "debug_name": "drop<u128>"
         },
         "args": [
@@ -4349,27 +4342,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060877,
-          "debug_name": "drop<u128>"
-        },
-        "args": [
-          {
-            "id": 47,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060882,
+          "id": 734654,
           "debug_name": "store_temp<u128>"
         },
         "args": [
@@ -4394,12 +4367,12 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060882,
+          "id": 734654,
           "debug_name": "store_temp<u128>"
         },
         "args": [
           {
-            "id": 42,
+            "id": 41,
             "debug_name": null
           }
         ],
@@ -4408,7 +4381,7 @@
             "target": "Fallthrough",
             "results": [
               {
-                "id": 42,
+                "id": 41,
                 "debug_name": null
               }
             ]
@@ -4419,12 +4392,12 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060875,
+          "id": 734643,
           "debug_name": "bitwise"
         },
         "args": [
           {
-            "id": 45,
+            "id": 44,
             "debug_name": null
           },
           {
@@ -4432,7 +4405,7 @@
             "debug_name": null
           },
           {
-            "id": 42,
+            "id": 41,
             "debug_name": null
           }
         ],
@@ -4440,6 +4413,10 @@
           {
             "target": "Fallthrough",
             "results": [
+              {
+                "id": 48,
+                "debug_name": null
+              },
               {
                 "id": 49,
                 "debug_name": null
@@ -4451,10 +4428,6 @@
               {
                 "id": 51,
                 "debug_name": null
-              },
-              {
-                "id": 52,
-                "debug_name": null
               }
             ]
           }
@@ -4464,7 +4437,27 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060877,
+          "id": 734650,
+          "debug_name": "drop<u128>"
+        },
+        "args": [
+          {
+            "id": 49,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734650,
           "debug_name": "drop<u128>"
         },
         "args": [
@@ -4484,19 +4477,19 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060877,
-          "debug_name": "drop<u128>"
+          "id": 734663,
+          "debug_name": "const_as_immediate<Const<u32, 1>>"
         },
-        "args": [
-          {
-            "id": 51,
-            "debug_name": null
-          }
-        ],
+        "args": [],
         "branches": [
           {
             "target": "Fallthrough",
-            "results": []
+            "results": [
+              {
+                "id": 52,
+                "debug_name": null
+              }
+            ]
           }
         ]
       }
@@ -4504,10 +4497,19 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060938,
-          "debug_name": "const_as_immediate<Const<u32, 1>>"
+          "id": 734642,
+          "debug_name": "struct_construct<core::integer::u256>"
         },
-        "args": [],
+        "args": [
+          {
+            "id": 47,
+            "debug_name": null
+          },
+          {
+            "id": 51,
+            "debug_name": null
+          }
+        ],
         "branches": [
           {
             "target": "Fallthrough",
@@ -4524,36 +4526,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060874,
-          "debug_name": "struct_construct<core::integer::u256>"
-        },
-        "args": [
-          {
-            "id": 48,
-            "debug_name": null
-          },
-          {
-            "id": 52,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 54,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060903,
+          "id": 734621,
           "debug_name": "store_temp<RangeCheck>"
         },
         "args": [
@@ -4578,7 +4551,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060933,
+          "id": 734655,
           "debug_name": "store_temp<GasBuiltin>"
         },
         "args": [
@@ -4603,12 +4576,12 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060878,
+          "id": 734656,
           "debug_name": "store_temp<Bitwise>"
         },
         "args": [
           {
-            "id": 49,
+            "id": 48,
             "debug_name": null
           }
         ],
@@ -4617,7 +4590,7 @@
             "target": "Fallthrough",
             "results": [
               {
-                "id": 49,
+                "id": 48,
                 "debug_name": null
               }
             ]
@@ -4628,12 +4601,12 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060879,
+          "id": 734658,
           "debug_name": "store_temp<core::integer::u256>"
         },
         "args": [
           {
-            "id": 54,
+            "id": 53,
             "debug_name": null
           }
         ],
@@ -4642,7 +4615,7 @@
             "target": "Fallthrough",
             "results": [
               {
-                "id": 54,
+                "id": 53,
                 "debug_name": null
               }
             ]
@@ -4653,7 +4626,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060879,
+          "id": 734658,
           "debug_name": "store_temp<core::integer::u256>"
         },
         "args": [
@@ -4678,12 +4651,12 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060917,
+          "id": 734659,
           "debug_name": "store_temp<u32>"
         },
         "args": [
           {
-            "id": 53,
+            "id": 52,
             "debug_name": null
           }
         ],
@@ -4692,7 +4665,7 @@
             "target": "Fallthrough",
             "results": [
               {
-                "id": 53,
+                "id": 52,
                 "debug_name": null
               }
             ]
@@ -4703,7 +4676,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060917,
+          "id": 734659,
           "debug_name": "store_temp<u32>"
         },
         "args": [
@@ -4728,8 +4701,8 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060925,
-          "debug_name": "function_call<user@program::program::mix[103-229]>"
+          "id": 734641,
+          "debug_name": "function_call<user@program::program::mix::{loop#0}>"
         },
         "args": [
           {
@@ -4741,7 +4714,1988 @@
             "debug_name": null
           },
           {
+            "id": 48,
+            "debug_name": null
+          },
+          {
+            "id": 53,
+            "debug_name": null
+          },
+          {
+            "id": 4,
+            "debug_name": null
+          },
+          {
+            "id": 52,
+            "debug_name": null
+          },
+          {
+            "id": 5,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 54,
+                "debug_name": null
+              },
+              {
+                "id": 55,
+                "debug_name": null
+              },
+              {
+                "id": 56,
+                "debug_name": null
+              },
+              {
+                "id": 57,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Return": [
+        {
+          "id": 54,
+          "debug_name": null
+        },
+        {
+          "id": 55,
+          "debug_name": null
+        },
+        {
+          "id": 56,
+          "debug_name": null
+        },
+        {
+          "id": 57,
+          "debug_name": null
+        }
+      ]
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734599,
+          "debug_name": "branch_align"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734653,
+          "debug_name": "drop<core::integer::u256>"
+        },
+        "args": [
+          {
+            "id": 4,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734653,
+          "debug_name": "drop<core::integer::u256>"
+        },
+        "args": [
+          {
+            "id": 3,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734614,
+          "debug_name": "drop<u32>"
+        },
+        "args": [
+          {
+            "id": 5,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734636,
+          "debug_name": "function_call<user@core::panic_with_const_felt252::<375233589013918064796019>>"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 58,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734635,
+          "debug_name": "enum_init<core::panics::PanicResult::<(core::integer::u256, core::integer::u32, ())>, 1>"
+        },
+        "args": [
+          {
+            "id": 58,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 59,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734621,
+          "debug_name": "store_temp<RangeCheck>"
+        },
+        "args": [
+          {
+            "id": 8,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 8,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734655,
+          "debug_name": "store_temp<GasBuiltin>"
+        },
+        "args": [
+          {
+            "id": 9,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 9,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734656,
+          "debug_name": "store_temp<Bitwise>"
+        },
+        "args": [
+          {
+            "id": 2,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 2,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734657,
+          "debug_name": "store_temp<core::panics::PanicResult::<(core::integer::u256, core::integer::u32, ())>>"
+        },
+        "args": [
+          {
+            "id": 59,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 59,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Return": [
+        {
+          "id": 8,
+          "debug_name": null
+        },
+        {
+          "id": 9,
+          "debug_name": null
+        },
+        {
+          "id": 2,
+          "debug_name": null
+        },
+        {
+          "id": 59,
+          "debug_name": null
+        }
+      ]
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734646,
+          "debug_name": "disable_ap_tracking"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734645,
+          "debug_name": "withdraw_gas"
+        },
+        "args": [
+          {
+            "id": 0,
+            "debug_name": null
+          },
+          {
+            "id": 1,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 7,
+                "debug_name": null
+              },
+              {
+                "id": 8,
+                "debug_name": null
+              }
+            ]
+          },
+          {
+            "target": {
+              "Statement": 196
+            },
+            "results": [
+              {
+                "id": 9,
+                "debug_name": null
+              },
+              {
+                "id": 10,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734599,
+          "debug_name": "branch_align"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734647,
+          "debug_name": "dup<u32>"
+        },
+        "args": [
+          {
+            "id": 6,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 6,
+                "debug_name": null
+              },
+              {
+                "id": 11,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734598,
+          "debug_name": "rename<u32>"
+        },
+        "args": [
+          {
+            "id": 11,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 12,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734647,
+          "debug_name": "dup<u32>"
+        },
+        "args": [
+          {
+            "id": 5,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 5,
+                "debug_name": null
+              },
+              {
+                "id": 13,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734597,
+          "debug_name": "u32_eq"
+        },
+        "args": [
+          {
+            "id": 13,
+            "debug_name": null
+          },
+          {
+            "id": 12,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          },
+          {
+            "target": {
+              "Statement": 184
+            },
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734599,
+          "debug_name": "branch_align"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734644,
+          "debug_name": "struct_deconstruct<core::integer::u256>"
+        },
+        "args": [
+          {
+            "id": 3,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 14,
+                "debug_name": null
+              },
+              {
+                "id": 15,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734648,
+          "debug_name": "dup<core::integer::u256>"
+        },
+        "args": [
+          {
+            "id": 4,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 4,
+                "debug_name": null
+              },
+              {
+                "id": 16,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734644,
+          "debug_name": "struct_deconstruct<core::integer::u256>"
+        },
+        "args": [
+          {
+            "id": 16,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 17,
+                "debug_name": null
+              },
+              {
+                "id": 18,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734649,
+          "debug_name": "dup<u128>"
+        },
+        "args": [
+          {
+            "id": 14,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 14,
+                "debug_name": null
+              },
+              {
+                "id": 19,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734643,
+          "debug_name": "bitwise"
+        },
+        "args": [
+          {
+            "id": 2,
+            "debug_name": null
+          },
+          {
+            "id": 19,
+            "debug_name": null
+          },
+          {
+            "id": 17,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 20,
+                "debug_name": null
+              },
+              {
+                "id": 21,
+                "debug_name": null
+              },
+              {
+                "id": 22,
+                "debug_name": null
+              },
+              {
+                "id": 23,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734650,
+          "debug_name": "drop<u128>"
+        },
+        "args": [
+          {
+            "id": 21,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734650,
+          "debug_name": "drop<u128>"
+        },
+        "args": [
+          {
+            "id": 23,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734649,
+          "debug_name": "dup<u128>"
+        },
+        "args": [
+          {
+            "id": 15,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 15,
+                "debug_name": null
+              },
+              {
+                "id": 24,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734643,
+          "debug_name": "bitwise"
+        },
+        "args": [
+          {
+            "id": 20,
+            "debug_name": null
+          },
+          {
+            "id": 24,
+            "debug_name": null
+          },
+          {
+            "id": 18,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 25,
+                "debug_name": null
+              },
+              {
+                "id": 26,
+                "debug_name": null
+              },
+              {
+                "id": 27,
+                "debug_name": null
+              },
+              {
+                "id": 28,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734650,
+          "debug_name": "drop<u128>"
+        },
+        "args": [
+          {
+            "id": 26,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734650,
+          "debug_name": "drop<u128>"
+        },
+        "args": [
+          {
+            "id": 28,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734651,
+          "debug_name": "const_as_immediate<Const<u128, 338958311018522360492699998064329424640>>"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 29,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734654,
+          "debug_name": "store_temp<u128>"
+        },
+        "args": [
+          {
+            "id": 29,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 29,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734643,
+          "debug_name": "bitwise"
+        },
+        "args": [
+          {
+            "id": 25,
+            "debug_name": null
+          },
+          {
+            "id": 14,
+            "debug_name": null
+          },
+          {
+            "id": 29,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 30,
+                "debug_name": null
+              },
+              {
+                "id": 31,
+                "debug_name": null
+              },
+              {
+                "id": 32,
+                "debug_name": null
+              },
+              {
+                "id": 33,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734650,
+          "debug_name": "drop<u128>"
+        },
+        "args": [
+          {
+            "id": 32,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734650,
+          "debug_name": "drop<u128>"
+        },
+        "args": [
+          {
+            "id": 33,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734652,
+          "debug_name": "const_as_immediate<Const<u128, 18374966859414961920>>"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 34,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734654,
+          "debug_name": "store_temp<u128>"
+        },
+        "args": [
+          {
+            "id": 34,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 34,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734643,
+          "debug_name": "bitwise"
+        },
+        "args": [
+          {
+            "id": 30,
+            "debug_name": null
+          },
+          {
+            "id": 15,
+            "debug_name": null
+          },
+          {
+            "id": 34,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 35,
+                "debug_name": null
+              },
+              {
+                "id": 36,
+                "debug_name": null
+              },
+              {
+                "id": 37,
+                "debug_name": null
+              },
+              {
+                "id": 38,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734650,
+          "debug_name": "drop<u128>"
+        },
+        "args": [
+          {
+            "id": 37,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734650,
+          "debug_name": "drop<u128>"
+        },
+        "args": [
+          {
+            "id": 38,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734654,
+          "debug_name": "store_temp<u128>"
+        },
+        "args": [
+          {
+            "id": 22,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 22,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734654,
+          "debug_name": "store_temp<u128>"
+        },
+        "args": [
+          {
+            "id": 31,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 31,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734643,
+          "debug_name": "bitwise"
+        },
+        "args": [
+          {
+            "id": 35,
+            "debug_name": null
+          },
+          {
+            "id": 22,
+            "debug_name": null
+          },
+          {
+            "id": 31,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 39,
+                "debug_name": null
+              },
+              {
+                "id": 40,
+                "debug_name": null
+              },
+              {
+                "id": 41,
+                "debug_name": null
+              },
+              {
+                "id": 42,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734650,
+          "debug_name": "drop<u128>"
+        },
+        "args": [
+          {
+            "id": 40,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734650,
+          "debug_name": "drop<u128>"
+        },
+        "args": [
+          {
+            "id": 41,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734654,
+          "debug_name": "store_temp<u128>"
+        },
+        "args": [
+          {
+            "id": 27,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 27,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734654,
+          "debug_name": "store_temp<u128>"
+        },
+        "args": [
+          {
+            "id": 36,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 36,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734643,
+          "debug_name": "bitwise"
+        },
+        "args": [
+          {
+            "id": 39,
+            "debug_name": null
+          },
+          {
+            "id": 27,
+            "debug_name": null
+          },
+          {
+            "id": 36,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 43,
+                "debug_name": null
+              },
+              {
+                "id": 44,
+                "debug_name": null
+              },
+              {
+                "id": 45,
+                "debug_name": null
+              },
+              {
+                "id": 46,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734650,
+          "debug_name": "drop<u128>"
+        },
+        "args": [
+          {
+            "id": 44,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734650,
+          "debug_name": "drop<u128>"
+        },
+        "args": [
+          {
+            "id": 45,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734631,
+          "debug_name": "bounded_int_trim_max<u32>"
+        },
+        "args": [
+          {
+            "id": 5,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          },
+          {
+            "target": {
+              "Statement": 169
+            },
+            "results": [
+              {
+                "id": 47,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734599,
+          "debug_name": "branch_align"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734614,
+          "debug_name": "drop<u32>"
+        },
+        "args": [
+          {
+            "id": 6,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734650,
+          "debug_name": "drop<u128>"
+        },
+        "args": [
+          {
+            "id": 42,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734653,
+          "debug_name": "drop<core::integer::u256>"
+        },
+        "args": [
+          {
+            "id": 4,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734650,
+          "debug_name": "drop<u128>"
+        },
+        "args": [
+          {
+            "id": 46,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734618,
+          "debug_name": "function_call<user@core::panic_with_const_felt252::<155785504323917466144735657540098748279>>"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 48,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734635,
+          "debug_name": "enum_init<core::panics::PanicResult::<(core::integer::u256, core::integer::u32, ())>, 1>"
+        },
+        "args": [
+          {
+            "id": 48,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 49,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734621,
+          "debug_name": "store_temp<RangeCheck>"
+        },
+        "args": [
+          {
+            "id": 7,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 7,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734655,
+          "debug_name": "store_temp<GasBuiltin>"
+        },
+        "args": [
+          {
+            "id": 8,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 8,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734656,
+          "debug_name": "store_temp<Bitwise>"
+        },
+        "args": [
+          {
+            "id": 43,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 43,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734657,
+          "debug_name": "store_temp<core::panics::PanicResult::<(core::integer::u256, core::integer::u32, ())>>"
+        },
+        "args": [
+          {
             "id": 49,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 49,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Return": [
+        {
+          "id": 7,
+          "debug_name": null
+        },
+        {
+          "id": 8,
+          "debug_name": null
+        },
+        {
+          "id": 43,
+          "debug_name": null
+        },
+        {
+          "id": 49,
+          "debug_name": null
+        }
+      ]
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734599,
+          "debug_name": "branch_align"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734640,
+          "debug_name": "redeposit_gas"
+        },
+        "args": [
+          {
+            "id": 8,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 50,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734633,
+          "debug_name": "const_as_immediate<Const<BoundedInt<1, 1>, 1>>"
+        },
+        "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 51,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734629,
+          "debug_name": "bounded_int_add<BoundedInt<0, 4294967294>, BoundedInt<1, 1>>"
+        },
+        "args": [
+          {
+            "id": 47,
+            "debug_name": null
+          },
+          {
+            "id": 51,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 52,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734628,
+          "debug_name": "upcast<BoundedInt<1, 4294967295>, u32>"
+        },
+        "args": [
+          {
+            "id": 52,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 53,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734642,
+          "debug_name": "struct_construct<core::integer::u256>"
+        },
+        "args": [
+          {
+            "id": 42,
+            "debug_name": null
+          },
+          {
+            "id": 46,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 54,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734621,
+          "debug_name": "store_temp<RangeCheck>"
+        },
+        "args": [
+          {
+            "id": 7,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 7,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734655,
+          "debug_name": "store_temp<GasBuiltin>"
+        },
+        "args": [
+          {
+            "id": 50,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 50,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734656,
+          "debug_name": "store_temp<Bitwise>"
+        },
+        "args": [
+          {
+            "id": 43,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 43,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734658,
+          "debug_name": "store_temp<core::integer::u256>"
+        },
+        "args": [
+          {
+            "id": 54,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 54,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734658,
+          "debug_name": "store_temp<core::integer::u256>"
+        },
+        "args": [
+          {
+            "id": 4,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 4,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734659,
+          "debug_name": "store_temp<u32>"
+        },
+        "args": [
+          {
+            "id": 53,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 53,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734659,
+          "debug_name": "store_temp<u32>"
+        },
+        "args": [
+          {
+            "id": 6,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 6,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734641,
+          "debug_name": "function_call<user@program::program::mix::{loop#0}>"
+        },
+        "args": [
+          {
+            "id": 7,
+            "debug_name": null
+          },
+          {
+            "id": 50,
+            "debug_name": null
+          },
+          {
+            "id": 43,
             "debug_name": null
           },
           {
@@ -4757,7 +6711,7 @@
             "debug_name": null
           },
           {
-            "id": 5,
+            "id": 6,
             "debug_name": null
           }
         ],
@@ -4809,7 +6763,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060871,
+          "id": 734599,
           "debug_name": "branch_align"
         },
         "args": [],
@@ -4824,7 +6778,27 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060932,
+          "id": 734614,
+          "debug_name": "drop<u32>"
+        },
+        "args": [
+          {
+            "id": 6,
+            "debug_name": null
+          }
+        ],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": []
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734653,
           "debug_name": "drop<core::integer::u256>"
         },
         "args": [
@@ -4844,50 +6818,15 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060932,
-          "debug_name": "drop<core::integer::u256>"
+          "id": 734640,
+          "debug_name": "redeposit_gas"
         },
         "args": [
           {
-            "id": 3,
+            "id": 8,
             "debug_name": null
           }
         ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060895,
-          "debug_name": "drop<u32>"
-        },
-        "args": [
-          {
-            "id": 5,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060920,
-          "debug_name": "function_call<user@core::panic_with_const_felt252::<375233589013918064796019>>"
-        },
-        "args": [],
         "branches": [
           {
             "target": "Fallthrough",
@@ -4904,15 +6843,10 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060919,
-          "debug_name": "enum_init<core::panics::PanicResult::<(core::integer::u256, core::integer::u32, ())>, 1>"
+          "id": 734595,
+          "debug_name": "struct_construct<Unit>"
         },
-        "args": [
-          {
-            "id": 59,
-            "debug_name": null
-          }
-        ],
+        "args": [],
         "branches": [
           {
             "target": "Fallthrough",
@@ -4929,1960 +6863,23 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060903,
-          "debug_name": "store_temp<RangeCheck>"
+          "id": 734639,
+          "debug_name": "struct_construct<Tuple<core::integer::u256, u32, Unit>>"
         },
         "args": [
           {
-            "id": 8,
+            "id": 3,
             "debug_name": null
-          }
-        ],
-        "branches": [
+          },
           {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 8,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060933,
-          "debug_name": "store_temp<GasBuiltin>"
-        },
-        "args": [
-          {
-            "id": 9,
+            "id": 5,
             "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 9,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060878,
-          "debug_name": "store_temp<Bitwise>"
-        },
-        "args": [
-          {
-            "id": 2,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 2,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060934,
-          "debug_name": "store_temp<core::panics::PanicResult::<(core::integer::u256, core::integer::u32, ())>>"
-        },
-        "args": [
+          },
           {
             "id": 60,
             "debug_name": null
           }
         ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 60,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Return": [
-        {
-          "id": 8,
-          "debug_name": null
-        },
-        {
-          "id": 9,
-          "debug_name": null
-        },
-        {
-          "id": 2,
-          "debug_name": null
-        },
-        {
-          "id": 60,
-          "debug_name": null
-        }
-      ]
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060927,
-          "debug_name": "disable_ap_tracking"
-        },
-        "args": [],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060926,
-          "debug_name": "withdraw_gas"
-        },
-        "args": [
-          {
-            "id": 0,
-            "debug_name": null
-          },
-          {
-            "id": 1,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 7,
-                "debug_name": null
-              },
-              {
-                "id": 8,
-                "debug_name": null
-              }
-            ]
-          },
-          {
-            "target": {
-              "Statement": 196
-            },
-            "results": [
-              {
-                "id": 9,
-                "debug_name": null
-              },
-              {
-                "id": 10,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060871,
-          "debug_name": "branch_align"
-        },
-        "args": [],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060928,
-          "debug_name": "dup<u32>"
-        },
-        "args": [
-          {
-            "id": 6,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 6,
-                "debug_name": null
-              },
-              {
-                "id": 11,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060870,
-          "debug_name": "rename<u32>"
-        },
-        "args": [
-          {
-            "id": 11,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 12,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060928,
-          "debug_name": "dup<u32>"
-        },
-        "args": [
-          {
-            "id": 5,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 5,
-                "debug_name": null
-              },
-              {
-                "id": 13,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060869,
-          "debug_name": "u32_eq"
-        },
-        "args": [
-          {
-            "id": 13,
-            "debug_name": null
-          },
-          {
-            "id": 12,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": []
-          },
-          {
-            "target": {
-              "Statement": 184
-            },
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060871,
-          "debug_name": "branch_align"
-        },
-        "args": [],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060876,
-          "debug_name": "struct_deconstruct<core::integer::u256>"
-        },
-        "args": [
-          {
-            "id": 3,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 14,
-                "debug_name": null
-              },
-              {
-                "id": 15,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060929,
-          "debug_name": "dup<core::integer::u256>"
-        },
-        "args": [
-          {
-            "id": 4,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 4,
-                "debug_name": null
-              },
-              {
-                "id": 16,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060876,
-          "debug_name": "struct_deconstruct<core::integer::u256>"
-        },
-        "args": [
-          {
-            "id": 16,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 17,
-                "debug_name": null
-              },
-              {
-                "id": 18,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060930,
-          "debug_name": "dup<u128>"
-        },
-        "args": [
-          {
-            "id": 14,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 14,
-                "debug_name": null
-              },
-              {
-                "id": 19,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060875,
-          "debug_name": "bitwise"
-        },
-        "args": [
-          {
-            "id": 2,
-            "debug_name": null
-          },
-          {
-            "id": 19,
-            "debug_name": null
-          },
-          {
-            "id": 17,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 20,
-                "debug_name": null
-              },
-              {
-                "id": 21,
-                "debug_name": null
-              },
-              {
-                "id": 22,
-                "debug_name": null
-              },
-              {
-                "id": 23,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060877,
-          "debug_name": "drop<u128>"
-        },
-        "args": [
-          {
-            "id": 21,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060877,
-          "debug_name": "drop<u128>"
-        },
-        "args": [
-          {
-            "id": 23,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060930,
-          "debug_name": "dup<u128>"
-        },
-        "args": [
-          {
-            "id": 15,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 15,
-                "debug_name": null
-              },
-              {
-                "id": 24,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060875,
-          "debug_name": "bitwise"
-        },
-        "args": [
-          {
-            "id": 20,
-            "debug_name": null
-          },
-          {
-            "id": 24,
-            "debug_name": null
-          },
-          {
-            "id": 18,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 25,
-                "debug_name": null
-              },
-              {
-                "id": 26,
-                "debug_name": null
-              },
-              {
-                "id": 27,
-                "debug_name": null
-              },
-              {
-                "id": 28,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060877,
-          "debug_name": "drop<u128>"
-        },
-        "args": [
-          {
-            "id": 26,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060877,
-          "debug_name": "drop<u128>"
-        },
-        "args": [
-          {
-            "id": 28,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060931,
-          "debug_name": "const_as_immediate<Const<core::integer::u256, Const<u128, 338958311018522360492699998064329424640>, Const<u128, 18374966859414961920>>>"
-        },
-        "args": [],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 29,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060876,
-          "debug_name": "struct_deconstruct<core::integer::u256>"
-        },
-        "args": [
-          {
-            "id": 29,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 30,
-                "debug_name": null
-              },
-              {
-                "id": 31,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060882,
-          "debug_name": "store_temp<u128>"
-        },
-        "args": [
-          {
-            "id": 30,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 30,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060875,
-          "debug_name": "bitwise"
-        },
-        "args": [
-          {
-            "id": 25,
-            "debug_name": null
-          },
-          {
-            "id": 14,
-            "debug_name": null
-          },
-          {
-            "id": 30,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 32,
-                "debug_name": null
-              },
-              {
-                "id": 33,
-                "debug_name": null
-              },
-              {
-                "id": 34,
-                "debug_name": null
-              },
-              {
-                "id": 35,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060877,
-          "debug_name": "drop<u128>"
-        },
-        "args": [
-          {
-            "id": 34,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060877,
-          "debug_name": "drop<u128>"
-        },
-        "args": [
-          {
-            "id": 35,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060882,
-          "debug_name": "store_temp<u128>"
-        },
-        "args": [
-          {
-            "id": 31,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 31,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060875,
-          "debug_name": "bitwise"
-        },
-        "args": [
-          {
-            "id": 32,
-            "debug_name": null
-          },
-          {
-            "id": 15,
-            "debug_name": null
-          },
-          {
-            "id": 31,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 36,
-                "debug_name": null
-              },
-              {
-                "id": 37,
-                "debug_name": null
-              },
-              {
-                "id": 38,
-                "debug_name": null
-              },
-              {
-                "id": 39,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060877,
-          "debug_name": "drop<u128>"
-        },
-        "args": [
-          {
-            "id": 38,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060877,
-          "debug_name": "drop<u128>"
-        },
-        "args": [
-          {
-            "id": 39,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060882,
-          "debug_name": "store_temp<u128>"
-        },
-        "args": [
-          {
-            "id": 22,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 22,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060882,
-          "debug_name": "store_temp<u128>"
-        },
-        "args": [
-          {
-            "id": 33,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 33,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060875,
-          "debug_name": "bitwise"
-        },
-        "args": [
-          {
-            "id": 36,
-            "debug_name": null
-          },
-          {
-            "id": 22,
-            "debug_name": null
-          },
-          {
-            "id": 33,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 40,
-                "debug_name": null
-              },
-              {
-                "id": 41,
-                "debug_name": null
-              },
-              {
-                "id": 42,
-                "debug_name": null
-              },
-              {
-                "id": 43,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060877,
-          "debug_name": "drop<u128>"
-        },
-        "args": [
-          {
-            "id": 41,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060877,
-          "debug_name": "drop<u128>"
-        },
-        "args": [
-          {
-            "id": 42,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060882,
-          "debug_name": "store_temp<u128>"
-        },
-        "args": [
-          {
-            "id": 27,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 27,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060882,
-          "debug_name": "store_temp<u128>"
-        },
-        "args": [
-          {
-            "id": 37,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 37,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060875,
-          "debug_name": "bitwise"
-        },
-        "args": [
-          {
-            "id": 40,
-            "debug_name": null
-          },
-          {
-            "id": 27,
-            "debug_name": null
-          },
-          {
-            "id": 37,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 44,
-                "debug_name": null
-              },
-              {
-                "id": 45,
-                "debug_name": null
-              },
-              {
-                "id": 46,
-                "debug_name": null
-              },
-              {
-                "id": 47,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060877,
-          "debug_name": "drop<u128>"
-        },
-        "args": [
-          {
-            "id": 45,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060877,
-          "debug_name": "drop<u128>"
-        },
-        "args": [
-          {
-            "id": 46,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060912,
-          "debug_name": "bounded_int_trim_max<u32>"
-        },
-        "args": [
-          {
-            "id": 5,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": []
-          },
-          {
-            "target": {
-              "Statement": 169
-            },
-            "results": [
-              {
-                "id": 48,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060871,
-          "debug_name": "branch_align"
-        },
-        "args": [],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060895,
-          "debug_name": "drop<u32>"
-        },
-        "args": [
-          {
-            "id": 6,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060877,
-          "debug_name": "drop<u128>"
-        },
-        "args": [
-          {
-            "id": 43,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060932,
-          "debug_name": "drop<core::integer::u256>"
-        },
-        "args": [
-          {
-            "id": 4,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060877,
-          "debug_name": "drop<u128>"
-        },
-        "args": [
-          {
-            "id": 47,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060899,
-          "debug_name": "function_call<user@core::panic_with_const_felt252::<155785504323917466144735657540098748279>>"
-        },
-        "args": [],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 49,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060919,
-          "debug_name": "enum_init<core::panics::PanicResult::<(core::integer::u256, core::integer::u32, ())>, 1>"
-        },
-        "args": [
-          {
-            "id": 49,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 50,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060903,
-          "debug_name": "store_temp<RangeCheck>"
-        },
-        "args": [
-          {
-            "id": 7,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 7,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060933,
-          "debug_name": "store_temp<GasBuiltin>"
-        },
-        "args": [
-          {
-            "id": 8,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 8,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060878,
-          "debug_name": "store_temp<Bitwise>"
-        },
-        "args": [
-          {
-            "id": 44,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 44,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060934,
-          "debug_name": "store_temp<core::panics::PanicResult::<(core::integer::u256, core::integer::u32, ())>>"
-        },
-        "args": [
-          {
-            "id": 50,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 50,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Return": [
-        {
-          "id": 7,
-          "debug_name": null
-        },
-        {
-          "id": 8,
-          "debug_name": null
-        },
-        {
-          "id": 44,
-          "debug_name": null
-        },
-        {
-          "id": 50,
-          "debug_name": null
-        }
-      ]
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060871,
-          "debug_name": "branch_align"
-        },
-        "args": [],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060924,
-          "debug_name": "redeposit_gas"
-        },
-        "args": [
-          {
-            "id": 8,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 51,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060914,
-          "debug_name": "const_as_immediate<Const<BoundedInt<1, 1>, 1>>"
-        },
-        "args": [],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 52,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060910,
-          "debug_name": "bounded_int_add<BoundedInt<0, 4294967294>, BoundedInt<1, 1>>"
-        },
-        "args": [
-          {
-            "id": 48,
-            "debug_name": null
-          },
-          {
-            "id": 52,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 53,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060909,
-          "debug_name": "upcast<BoundedInt<1, 4294967295>, u32>"
-        },
-        "args": [
-          {
-            "id": 53,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 54,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060874,
-          "debug_name": "struct_construct<core::integer::u256>"
-        },
-        "args": [
-          {
-            "id": 43,
-            "debug_name": null
-          },
-          {
-            "id": 47,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 55,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060903,
-          "debug_name": "store_temp<RangeCheck>"
-        },
-        "args": [
-          {
-            "id": 7,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 7,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060933,
-          "debug_name": "store_temp<GasBuiltin>"
-        },
-        "args": [
-          {
-            "id": 51,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 51,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060878,
-          "debug_name": "store_temp<Bitwise>"
-        },
-        "args": [
-          {
-            "id": 44,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 44,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060879,
-          "debug_name": "store_temp<core::integer::u256>"
-        },
-        "args": [
-          {
-            "id": 55,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 55,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060879,
-          "debug_name": "store_temp<core::integer::u256>"
-        },
-        "args": [
-          {
-            "id": 4,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 4,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060917,
-          "debug_name": "store_temp<u32>"
-        },
-        "args": [
-          {
-            "id": 54,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 54,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060917,
-          "debug_name": "store_temp<u32>"
-        },
-        "args": [
-          {
-            "id": 6,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 6,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060925,
-          "debug_name": "function_call<user@program::program::mix[103-229]>"
-        },
-        "args": [
-          {
-            "id": 7,
-            "debug_name": null
-          },
-          {
-            "id": 51,
-            "debug_name": null
-          },
-          {
-            "id": 44,
-            "debug_name": null
-          },
-          {
-            "id": 55,
-            "debug_name": null
-          },
-          {
-            "id": 4,
-            "debug_name": null
-          },
-          {
-            "id": 54,
-            "debug_name": null
-          },
-          {
-            "id": 6,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 56,
-                "debug_name": null
-              },
-              {
-                "id": 57,
-                "debug_name": null
-              },
-              {
-                "id": 58,
-                "debug_name": null
-              },
-              {
-                "id": 59,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Return": [
-        {
-          "id": 56,
-          "debug_name": null
-        },
-        {
-          "id": 57,
-          "debug_name": null
-        },
-        {
-          "id": 58,
-          "debug_name": null
-        },
-        {
-          "id": 59,
-          "debug_name": null
-        }
-      ]
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060871,
-          "debug_name": "branch_align"
-        },
-        "args": [],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060895,
-          "debug_name": "drop<u32>"
-        },
-        "args": [
-          {
-            "id": 6,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060932,
-          "debug_name": "drop<core::integer::u256>"
-        },
-        "args": [
-          {
-            "id": 4,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": []
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060924,
-          "debug_name": "redeposit_gas"
-        },
-        "args": [
-          {
-            "id": 8,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 60,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060867,
-          "debug_name": "struct_construct<Unit>"
-        },
-        "args": [],
         "branches": [
           {
             "target": "Fallthrough",
@@ -6899,18 +6896,10 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060923,
-          "debug_name": "struct_construct<Tuple<core::integer::u256, u32, Unit>>"
+          "id": 734638,
+          "debug_name": "enum_init<core::panics::PanicResult::<(core::integer::u256, core::integer::u32, ())>, 0>"
         },
         "args": [
-          {
-            "id": 3,
-            "debug_name": null
-          },
-          {
-            "id": 5,
-            "debug_name": null
-          },
           {
             "id": 61,
             "debug_name": null
@@ -6932,32 +6921,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060922,
-          "debug_name": "enum_init<core::panics::PanicResult::<(core::integer::u256, core::integer::u32, ())>, 0>"
-        },
-        "args": [
-          {
-            "id": 62,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 63,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060903,
+          "id": 734621,
           "debug_name": "store_temp<RangeCheck>"
         },
         "args": [
@@ -6982,12 +6946,12 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060933,
+          "id": 734655,
           "debug_name": "store_temp<GasBuiltin>"
         },
         "args": [
           {
-            "id": 60,
+            "id": 59,
             "debug_name": null
           }
         ],
@@ -6996,7 +6960,7 @@
             "target": "Fallthrough",
             "results": [
               {
-                "id": 60,
+                "id": 59,
                 "debug_name": null
               }
             ]
@@ -7007,7 +6971,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060878,
+          "id": 734656,
           "debug_name": "store_temp<Bitwise>"
         },
         "args": [
@@ -7032,12 +6996,12 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060934,
+          "id": 734657,
           "debug_name": "store_temp<core::panics::PanicResult::<(core::integer::u256, core::integer::u32, ())>>"
         },
         "args": [
           {
-            "id": 63,
+            "id": 62,
             "debug_name": null
           }
         ],
@@ -7046,7 +7010,7 @@
             "target": "Fallthrough",
             "results": [
               {
-                "id": 63,
+                "id": 62,
                 "debug_name": null
               }
             ]
@@ -7061,7 +7025,7 @@
           "debug_name": null
         },
         {
-          "id": 60,
+          "id": 59,
           "debug_name": null
         },
         {
@@ -7069,7 +7033,7 @@
           "debug_name": null
         },
         {
-          "id": 63,
+          "id": 62,
           "debug_name": null
         }
       ]
@@ -7077,7 +7041,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060871,
+          "id": 734599,
           "debug_name": "branch_align"
         },
         "args": [],
@@ -7092,7 +7056,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060932,
+          "id": 734653,
           "debug_name": "drop<core::integer::u256>"
         },
         "args": [
@@ -7112,7 +7076,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060895,
+          "id": 734614,
           "debug_name": "drop<u32>"
         },
         "args": [
@@ -7132,7 +7096,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060932,
+          "id": 734653,
           "debug_name": "drop<core::integer::u256>"
         },
         "args": [
@@ -7152,7 +7116,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060895,
+          "id": 734614,
           "debug_name": "drop<u32>"
         },
         "args": [
@@ -7172,10 +7136,35 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060920,
+          "id": 734636,
           "debug_name": "function_call<user@core::panic_with_const_felt252::<375233589013918064796019>>"
         },
         "args": [],
+        "branches": [
+          {
+            "target": "Fallthrough",
+            "results": [
+              {
+                "id": 63,
+                "debug_name": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "Invocation": {
+        "libfunc_id": {
+          "id": 734635,
+          "debug_name": "enum_init<core::panics::PanicResult::<(core::integer::u256, core::integer::u32, ())>, 1>"
+        },
+        "args": [
+          {
+            "id": 63,
+            "debug_name": null
+          }
+        ],
         "branches": [
           {
             "target": "Fallthrough",
@@ -7192,32 +7181,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060919,
-          "debug_name": "enum_init<core::panics::PanicResult::<(core::integer::u256, core::integer::u32, ())>, 1>"
-        },
-        "args": [
-          {
-            "id": 64,
-            "debug_name": null
-          }
-        ],
-        "branches": [
-          {
-            "target": "Fallthrough",
-            "results": [
-              {
-                "id": 65,
-                "debug_name": null
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "Invocation": {
-        "libfunc_id": {
-          "id": 1060903,
+          "id": 734621,
           "debug_name": "store_temp<RangeCheck>"
         },
         "args": [
@@ -7242,7 +7206,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060933,
+          "id": 734655,
           "debug_name": "store_temp<GasBuiltin>"
         },
         "args": [
@@ -7267,7 +7231,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060878,
+          "id": 734656,
           "debug_name": "store_temp<Bitwise>"
         },
         "args": [
@@ -7292,12 +7256,12 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060934,
+          "id": 734657,
           "debug_name": "store_temp<core::panics::PanicResult::<(core::integer::u256, core::integer::u32, ())>>"
         },
         "args": [
           {
-            "id": 65,
+            "id": 64,
             "debug_name": null
           }
         ],
@@ -7306,7 +7270,7 @@
             "target": "Fallthrough",
             "results": [
               {
-                "id": 65,
+                "id": 64,
                 "debug_name": null
               }
             ]
@@ -7329,7 +7293,7 @@
           "debug_name": null
         },
         {
-          "id": 65,
+          "id": 64,
           "debug_name": null
         }
       ]
@@ -7337,7 +7301,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060921,
+          "id": 734637,
           "debug_name": "const_as_immediate<Const<felt252, 375233589013918064796019>>"
         },
         "args": [],
@@ -7357,7 +7321,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060897,
+          "id": 734616,
           "debug_name": "store_temp<felt252>"
         },
         "args": [
@@ -7382,7 +7346,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060884,
+          "id": 734603,
           "debug_name": "function_call<user@core::panic_with_felt252>"
         },
         "args": [
@@ -7415,7 +7379,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060900,
+          "id": 734619,
           "debug_name": "const_as_immediate<Const<felt252, 155785504323917466144735657540098748279>>"
         },
         "args": [],
@@ -7435,7 +7399,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060897,
+          "id": 734616,
           "debug_name": "store_temp<felt252>"
         },
         "args": [
@@ -7460,7 +7424,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060884,
+          "id": 734603,
           "debug_name": "function_call<user@core::panic_with_felt252>"
         },
         "args": [
@@ -7493,7 +7457,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060888,
+          "id": 734607,
           "debug_name": "array_new<felt252>"
         },
         "args": [],
@@ -7513,7 +7477,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060887,
+          "id": 734606,
           "debug_name": "array_append<felt252>"
         },
         "args": [
@@ -7542,7 +7506,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060886,
+          "id": 734605,
           "debug_name": "struct_construct<core::panics::Panic>"
         },
         "args": [],
@@ -7562,7 +7526,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060885,
+          "id": 734604,
           "debug_name": "struct_construct<Tuple<core::panics::Panic, Array<felt252>>>"
         },
         "args": [
@@ -7591,7 +7555,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060890,
+          "id": 734609,
           "debug_name": "store_temp<Tuple<core::panics::Panic, Array<felt252>>>"
         },
         "args": [
@@ -7625,51 +7589,51 @@
   "funcs": [
     {
       "id": {
-        "id": 980666,
+        "id": 708262,
         "debug_name": "program::program::mix"
       },
       "signature": {
         "param_types": [
           {
-            "id": 1057809,
+            "id": 734219,
             "debug_name": "RangeCheck"
           },
           {
-            "id": 1057817,
+            "id": 734228,
             "debug_name": "GasBuiltin"
           },
           {
-            "id": 1057796,
+            "id": 734229,
             "debug_name": "Bitwise"
           },
           {
-            "id": 1057798,
+            "id": 734231,
             "debug_name": "core::integer::u256"
           },
           {
-            "id": 1057798,
+            "id": 734231,
             "debug_name": "core::integer::u256"
           },
           {
-            "id": 1057793,
+            "id": 734209,
             "debug_name": "u32"
           }
         ],
         "ret_types": [
           {
-            "id": 1057809,
+            "id": 734219,
             "debug_name": "RangeCheck"
           },
           {
-            "id": 1057817,
+            "id": 734228,
             "debug_name": "GasBuiltin"
           },
           {
-            "id": 1057796,
+            "id": 734229,
             "debug_name": "Bitwise"
           },
           {
-            "id": 1057825,
+            "id": 734240,
             "debug_name": "core::panics::PanicResult::<(core::integer::u256,)>"
           }
         ]
@@ -7681,7 +7645,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1057809,
+            "id": 734219,
             "debug_name": "RangeCheck"
           }
         },
@@ -7691,7 +7655,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1057817,
+            "id": 734228,
             "debug_name": "GasBuiltin"
           }
         },
@@ -7701,7 +7665,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1057796,
+            "id": 734229,
             "debug_name": "Bitwise"
           }
         },
@@ -7711,7 +7675,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1057798,
+            "id": 734231,
             "debug_name": "core::integer::u256"
           }
         },
@@ -7721,7 +7685,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1057798,
+            "id": 734231,
             "debug_name": "core::integer::u256"
           }
         },
@@ -7731,7 +7695,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1057793,
+            "id": 734209,
             "debug_name": "u32"
           }
         }
@@ -7740,39 +7704,39 @@
     },
     {
       "id": {
-        "id": 980707,
+        "id": 708300,
         "debug_name": "program::program::main"
       },
       "signature": {
         "param_types": [
           {
-            "id": 1057809,
+            "id": 734219,
             "debug_name": "RangeCheck"
           },
           {
-            "id": 1057817,
+            "id": 734228,
             "debug_name": "GasBuiltin"
           },
           {
-            "id": 1057796,
+            "id": 734229,
             "debug_name": "Bitwise"
           }
         ],
         "ret_types": [
           {
-            "id": 1057809,
+            "id": 734219,
             "debug_name": "RangeCheck"
           },
           {
-            "id": 1057817,
+            "id": 734228,
             "debug_name": "GasBuiltin"
           },
           {
-            "id": 1057796,
+            "id": 734229,
             "debug_name": "Bitwise"
           },
           {
-            "id": 1057825,
+            "id": 734240,
             "debug_name": "core::panics::PanicResult::<(core::integer::u256,)>"
           }
         ]
@@ -7784,7 +7748,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1057809,
+            "id": 734219,
             "debug_name": "RangeCheck"
           }
         },
@@ -7794,7 +7758,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1057817,
+            "id": 734228,
             "debug_name": "GasBuiltin"
           }
         },
@@ -7804,7 +7768,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1057796,
+            "id": 734229,
             "debug_name": "Bitwise"
           }
         }
@@ -7813,51 +7777,51 @@
     },
     {
       "id": {
-        "id": 980706,
-        "debug_name": "program::program::mix[103-229]{NotSpecialized, NotSpecialized, 0, NotSpecialized, }"
+        "id": 708299,
+        "debug_name": "program::program::mix::{loop#0}{NotSpecialized, NotSpecialized, 0, NotSpecialized, }"
       },
       "signature": {
         "param_types": [
           {
-            "id": 1057809,
+            "id": 734219,
             "debug_name": "RangeCheck"
           },
           {
-            "id": 1057817,
+            "id": 734228,
             "debug_name": "GasBuiltin"
           },
           {
-            "id": 1057796,
+            "id": 734229,
             "debug_name": "Bitwise"
           },
           {
-            "id": 1057798,
+            "id": 734231,
             "debug_name": "core::integer::u256"
           },
           {
-            "id": 1057798,
+            "id": 734231,
             "debug_name": "core::integer::u256"
           },
           {
-            "id": 1057793,
+            "id": 734209,
             "debug_name": "u32"
           }
         ],
         "ret_types": [
           {
-            "id": 1057809,
+            "id": 734219,
             "debug_name": "RangeCheck"
           },
           {
-            "id": 1057817,
+            "id": 734228,
             "debug_name": "GasBuiltin"
           },
           {
-            "id": 1057796,
+            "id": 734229,
             "debug_name": "Bitwise"
           },
           {
-            "id": 1057819,
+            "id": 734233,
             "debug_name": "core::panics::PanicResult::<(core::integer::u256, core::integer::u32, ())>"
           }
         ]
@@ -7869,7 +7833,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1057809,
+            "id": 734219,
             "debug_name": "RangeCheck"
           }
         },
@@ -7879,7 +7843,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1057817,
+            "id": 734228,
             "debug_name": "GasBuiltin"
           }
         },
@@ -7889,7 +7853,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1057796,
+            "id": 734229,
             "debug_name": "Bitwise"
           }
         },
@@ -7899,7 +7863,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1057798,
+            "id": 734231,
             "debug_name": "core::integer::u256"
           }
         },
@@ -7909,7 +7873,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1057798,
+            "id": 734231,
             "debug_name": "core::integer::u256"
           }
         },
@@ -7919,7 +7883,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1057793,
+            "id": 734209,
             "debug_name": "u32"
           }
         }
@@ -7928,55 +7892,55 @@
     },
     {
       "id": {
-        "id": 980665,
-        "debug_name": "program::program::mix[103-229]"
+        "id": 708261,
+        "debug_name": "program::program::mix::{loop#0}"
       },
       "signature": {
         "param_types": [
           {
-            "id": 1057809,
+            "id": 734219,
             "debug_name": "RangeCheck"
           },
           {
-            "id": 1057817,
+            "id": 734228,
             "debug_name": "GasBuiltin"
           },
           {
-            "id": 1057796,
+            "id": 734229,
             "debug_name": "Bitwise"
           },
           {
-            "id": 1057798,
+            "id": 734231,
             "debug_name": "core::integer::u256"
           },
           {
-            "id": 1057798,
+            "id": 734231,
             "debug_name": "core::integer::u256"
           },
           {
-            "id": 1057793,
+            "id": 734209,
             "debug_name": "u32"
           },
           {
-            "id": 1057793,
+            "id": 734209,
             "debug_name": "u32"
           }
         ],
         "ret_types": [
           {
-            "id": 1057809,
+            "id": 734219,
             "debug_name": "RangeCheck"
           },
           {
-            "id": 1057817,
+            "id": 734228,
             "debug_name": "GasBuiltin"
           },
           {
-            "id": 1057796,
+            "id": 734229,
             "debug_name": "Bitwise"
           },
           {
-            "id": 1057819,
+            "id": 734233,
             "debug_name": "core::panics::PanicResult::<(core::integer::u256, core::integer::u32, ())>"
           }
         ]
@@ -7988,7 +7952,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1057809,
+            "id": 734219,
             "debug_name": "RangeCheck"
           }
         },
@@ -7998,7 +7962,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1057817,
+            "id": 734228,
             "debug_name": "GasBuiltin"
           }
         },
@@ -8008,7 +7972,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1057796,
+            "id": 734229,
             "debug_name": "Bitwise"
           }
         },
@@ -8018,7 +7982,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1057798,
+            "id": 734231,
             "debug_name": "core::integer::u256"
           }
         },
@@ -8028,7 +7992,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1057798,
+            "id": 734231,
             "debug_name": "core::integer::u256"
           }
         },
@@ -8038,7 +8002,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1057793,
+            "id": 734209,
             "debug_name": "u32"
           }
         },
@@ -8048,7 +8012,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1057793,
+            "id": 734209,
             "debug_name": "u32"
           }
         }
@@ -8057,14 +8021,14 @@
     },
     {
       "id": {
-        "id": 980695,
+        "id": 708291,
         "debug_name": "core::panic_with_const_felt252::<375233589013918064796019>"
       },
       "signature": {
         "param_types": [],
         "ret_types": [
           {
-            "id": 1057806,
+            "id": 734217,
             "debug_name": "Tuple<core::panics::Panic, Array<felt252>>"
           }
         ]
@@ -8074,14 +8038,14 @@
     },
     {
       "id": {
-        "id": 980699,
+        "id": 708294,
         "debug_name": "core::panic_with_const_felt252::<155785504323917466144735657540098748279>"
       },
       "signature": {
         "param_types": [],
         "ret_types": [
           {
-            "id": 1057806,
+            "id": 734217,
             "debug_name": "Tuple<core::panics::Panic, Array<felt252>>"
           }
         ]
@@ -8091,19 +8055,19 @@
     },
     {
       "id": {
-        "id": 939036,
+        "id": 614556,
         "debug_name": "core::panic_with_felt252"
       },
       "signature": {
         "param_types": [
           {
-            "id": 1057802,
+            "id": 734213,
             "debug_name": "felt252"
           }
         ],
         "ret_types": [
           {
-            "id": 1057806,
+            "id": 734217,
             "debug_name": "Tuple<core::panics::Panic, Array<felt252>>"
           }
         ]
@@ -8115,7 +8079,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1057802,
+            "id": 734213,
             "debug_name": "felt252"
           }
         }

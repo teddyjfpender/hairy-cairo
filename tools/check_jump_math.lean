@@ -113,11 +113,7 @@ private def profile (folder : String) (jumps alignments : Nat) : IO Unit := do
   IO.println s!"{version} checked {count.1} jump declarations at their uses and distinguished {count.2} fallthrough alignments in {folder}."
 
 /-- Exercise agreement with the VM instruction decoder, including backwards branches. -/
-def main (args : List String) : IO Unit := do
-  require (args.isEmpty || args == ["--require-latest"]) "expected --require-latest or no option"
+def main : IO Unit := do
   physical
   rows
-  profile "../conformance/corpus" 439 2470
-  let latest := "../build/targets/2.22.0/corpus"
-  if args == ["--require-latest"] || (← System.FilePath.pathExists latest) then
-    profile latest 414 2420
+  profile "../conformance/corpus" 414 2420

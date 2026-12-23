@@ -157,7 +157,7 @@ private def constructor (q : Composite.Instance) (i : Nat) : IO Unit := do
 
 -- Exact supported and refused rows including statement, generic ID and both
 -- physical width lists. This is an additional regression pin. Ten one-cell
--- store_temp sites per profile (array_ops 1, byte_array 1, nested_arrays 3 on
+-- store_temp sites (array_ops 1, byte_array 1, nested_arrays 3 on
 -- each route) store a Box<u32> or Box<bytes31>. The opaque Box domain gives them
 -- a direct movement rule, so the initial classification covers them first. The proof
 -- replay and the refusal checks above do not use the digest.
@@ -218,7 +218,7 @@ private def route (b : Bundle) (name : String) (native : Bool) : IO Unit := do
 /-- Real-profile metered packet checks. -/
 def main (argv : List String) : IO Unit := do
   let [version,root,work] := argv | throw (IO.userError "expected version base scratch")
-  require (["2.19.6","2.22.0"].contains version) "unknown release"
+  require (version == "2.22.0") "unknown release"
   for name in ["enum_payloads","array_ops","match_enum","forward_snapshots","byte_array","nested_arrays"] do
     let dir := System.FilePath.mk work / name
     let native := dir / "native"

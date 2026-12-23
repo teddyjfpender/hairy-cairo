@@ -174,7 +174,7 @@ def checkRegion (n : Nat) (slots : List Int) (code : List Ins) : Except String U
 
 private def check (full : Bool) (target : String) (n : Nat) (raw : ByteArray) (cert : Json) :
     Except String Unit := do
-  unless ["2.19.6", "2.22.0"].contains target && [4,8,16,32,64,128].contains n do
+  unless target == "2.22.0" && [4,8,16,32,64,128].contains n do
     throw "unsupported profile or size"
   let root := power 3 ((PRIME-1)/n) 252
   let some inv := Felt.inverse? root | throw "noninvertible root"

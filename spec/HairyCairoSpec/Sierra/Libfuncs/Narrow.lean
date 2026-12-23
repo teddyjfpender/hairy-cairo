@@ -3,7 +3,7 @@ import HairyCairoSpec.Sierra.Libfuncs.Enum
 
 /-! # Eliminating a singleton tag and narrowing a nonnegative range
 
-Pinned Sierra signatures in cairo-lang-sierra-2.19.6/src/extensions/modules
+Pinned Sierra signatures in cairo-lang-sierra-2.22.0/src/extensions/modules
 are enm.rs lines 299 and 338 and casts.rs line 94. The enum relation assumes
 a typed selector. The integer relation uses half-open endpoints.
 -/

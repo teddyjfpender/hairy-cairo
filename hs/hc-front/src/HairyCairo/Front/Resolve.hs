@@ -24,7 +24,7 @@ import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Resolve.Function qualified as Function
 import HairyCairo.Front.Resolve.Iterator qualified as Iterator
 import HairyCairo.Front.Resolve.Operator qualified as Operator
-import HairyCairo.Front.Resolve.Source (Boundaries, boundaries, sourceLocation)
+import HairyCairo.Front.Resolve.Source (SourceFile (..), sourceLocation)
 import HairyCairo.Front.Syntax
 import HairyCairo.Front.Syntax.Crate (Crate (..), Package (..), sourcePath)
 import HairyCairo.Front.Syntax.Literal (decodeString)
@@ -55,7 +55,7 @@ data Index = Index
   , corelib :: Maybe Index
   , withdrawGas :: Bool
   , explicitMarkers :: [Marker]
-  , sourceRanges :: Map [Text] Boundaries
+  , sourceRanges :: Map [Text] SourceFile
   , indexTarget :: CairoTarget
   -- Experimental features come from each package manifest.
   , couponPackages :: Set Text
@@ -217,7 +217,7 @@ collectPackages library attached crate = do
                 , couponPackages = if Set.member "coupons" (crateFeatures unit)
                     then Set.insert name (couponPackages table) else couponPackages table
                 , packageAliases = Map.union mappings (packageAliases table)
-                , sourceRanges = Lazy.union (Lazy.fromList [(prefix <> key,boundaries (sourcePath unit key) text)
+                , sourceRanges = Lazy.union (Lazy.fromList [(prefix <> key,SourceFile (sourcePath unit key) text)
                                       | (key,text) <- Map.toList (crateSources unit)]) (sourceRanges table)
                 }
           current <- addModule unit entry prefix withRoot (fileItems (crateFile unit))

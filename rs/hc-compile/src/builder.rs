@@ -1,6 +1,6 @@
 //! A builder for straight-line and branching CASM with symbolic variables, labels, automatic
 //! `ap++` and per-branch final states. It behaves as upstream `CasmBuilder`
-//! (`cairo-lang-casm-2.19.6/src/builder.rs`, cited, not copied): byte equality with upstream
+//! (`cairo-lang-casm-2.22.0/src/builder.rs`, cited, not copied): byte equality with upstream
 //! depends on matching it exactly, including when an instruction gets `ap++` and how branch
 //! states are intersected. Upstream panics are [`BuildError`]s: compiler bugs, never user errors.
 

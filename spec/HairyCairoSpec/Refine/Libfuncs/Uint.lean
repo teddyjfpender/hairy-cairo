@@ -4,7 +4,7 @@ import HairyCairoSpec.Sierra.Libfuncs.Uint
 
 /-! # Unsigned integer arithmetic and comparison
 
-Upstream: `cairo-lang-sierra-to-casm-2.19.6/src/invocations/int/unsigned128.rs`
+Upstream: `cairo-lang-sierra-to-casm-2.22.0/src/invocations/int/unsigned128.rs`
 (`build_u128_overflowing_add`), `int/unsigned.rs` (`build_small_uint_overflowing_add`),
 `int/mod.rs` (`SmallDiffHelper`, `build_small_diff`) and `misc.rs` (`build_cell_eq`).
 Each template reproduces upstream's `CasmBuilder` output instruction for instruction; the

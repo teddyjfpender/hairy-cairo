@@ -13,7 +13,6 @@ import Data.Text qualified as T
 import HairyCairo.Front.Core
 import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Resolve (Index(..), itemScope, moduleEdition, resolve, traitInScope)
-import HairyCairo.Sierra.Target (CairoTarget (..))
 import HairyCairo.Front.Syntax (Span)
 import HairyCairo.Front.Syntax qualified as S
 import HairyCairo.Front.Typecheck.Infer
@@ -99,12 +98,12 @@ unsnap (TySnapshot t) = unsnap t
 unsnap t = t
 
 -- Nominal types with a user-defined module prefix are never core containers.
-receiverTrait :: CairoTarget -> Text -> Ty -> Maybe Text
-receiverTrait _ "clone" = const (Just "Clone")
-receiverTrait _ "deref" = const (Just "Deref")
-receiverTrait target n = \case
+receiverTrait :: Text -> Ty -> Maybe Text
+receiverTrait "clone" = const (Just "Clone")
+receiverTrait "deref" = const (Just "Deref")
+receiverTrait n = \case
   App "Array" _ -> Just (if n == "span" then "ToSpanTrait" else "ArrayTrait")
-  App "Span" _ | target == Cairo222, n == "span" -> Just "ToSpanTrait"
+  App "Span" _ | n == "span" -> Just "ToSpanTrait"
   App "Span" _ -> Just "SpanTrait"
   App "Box" (TySnapshot TyFixedArray {}) | n == "span" -> Just "ToSpanTrait"
   TyFixedArray {} -> Just "ToSpanTrait"
@@ -156,7 +155,7 @@ arguments env sp method q path raw actuals
         [] -> missing
         self:_ -> do
           t <- walk (exprTy self)
-          case receiverTrait (indexTarget (index env)) n (unsnap t) of
+          case receiverTrait n (unsnap t) of
             Just name | Just owner <- find ((== name) . trait) traits
                       , Just sig@(Signature _ mode _ _) <- signature n owner
                       , mode `elem` [Value,Ref,Borrow] -> do
@@ -173,7 +172,7 @@ arguments env sp method q path raw actuals
                 [(owner,sig)] -> checked owner sig
                 _ -> semError sp ("E2046: ambiguous method " <> n)
             _ | n == "deref" -> keep
-              | strictMember || isJust (receiverTrait (indexTarget (index env)) n (unsnap t)) && n `elem` ["add","sub","mul"] -> missing
+              | strictMember || isJust (receiverTrait n (unsnap t)) && n `elem` ["add","sub","mul"] -> missing
               | otherwise -> keep
   | Just owner <- find matches traits = case signature n owner of
       Just sig -> do
@@ -259,7 +258,7 @@ checkReceiver env sp owner method mode supplied expr = do
     "ToSpanTrait" -> do
       item <- case caller of
         App "Array" x -> pure x
-        App "Span" x | indexTarget (index env) == Cairo222 -> pure x
+        App "Span" x -> pure x
         TyFixedArray x _ -> pure x
         App "Box" (TySnapshot (TyFixedArray x _)) -> pure x
         _ -> semError sp ("E2311: no ToSpanTrait implementation for " <> tyName caller)

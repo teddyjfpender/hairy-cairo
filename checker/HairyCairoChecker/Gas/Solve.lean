@@ -10,7 +10,7 @@ cost table (`hc-meta/gas-costs/v1`, `hc-oracle gas-costs`). With `--costs` the c
 uses this solver. If also given `--meta` the two must agree exactly.
 
 The algorithm transcribes upstream's linear solver, `compute_costs` with the postcost context
-(`cairo-lang-sierra-gas-2.19.6/src/compute_costs.rs`; `MetadataComputationConfig::default()`
+(`cairo-lang-sierra-gas-2.22.0/src/compute_costs.rs`; `MetadataComputationConfig::default()`
 uses it): wallet values in reverse topological order, target values from the excess pushed along
 branches, wallet values again, then the variable values. The iterative reverse topological order
 of `cairo_lang_sierra::algorithm::topological_order` is transcribed as written (its order decides

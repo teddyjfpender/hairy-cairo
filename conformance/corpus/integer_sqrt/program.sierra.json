@@ -3,7 +3,7 @@
   "type_declarations": [
     {
       "id": {
-        "id": 1056769,
+        "id": 733697,
         "debug_name": "RangeCheck"
       },
       "long_id": {
@@ -19,7 +19,7 @@
     },
     {
       "id": {
-        "id": 1056777,
+        "id": 733705,
         "debug_name": "core::panics::Panic"
       },
       "long_id": {
@@ -51,7 +51,7 @@
     },
     {
       "id": {
-        "id": 1056778,
+        "id": 733706,
         "debug_name": "Array<felt252>"
       },
       "long_id": {
@@ -59,7 +59,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056775,
+              "id": 733703,
               "debug_name": "felt252"
             }
           }
@@ -74,7 +74,7 @@
     },
     {
       "id": {
-        "id": 1056781,
+        "id": 733709,
         "debug_name": "Const<felt252, 39878429859757942499084499860145094553463>"
       },
       "long_id": {
@@ -82,7 +82,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056775,
+              "id": 733703,
               "debug_name": "felt252"
             }
           },
@@ -109,7 +109,7 @@
     },
     {
       "id": {
-        "id": 1056775,
+        "id": 733703,
         "debug_name": "felt252"
       },
       "long_id": {
@@ -125,7 +125,7 @@
     },
     {
       "id": {
-        "id": 1056786,
+        "id": 733714,
         "debug_name": "Const<core::integer::u256, Const<u128, 228367257073420209420274865598769821840>, Const<u128, 78187493520>>"
       },
       "long_id": {
@@ -133,19 +133,19 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056773,
+              "id": 733701,
               "debug_name": "core::integer::u256"
             }
           },
           {
             "Type": {
-              "id": 1056784,
+              "id": 733712,
               "debug_name": "Const<u128, 228367257073420209420274865598769821840>"
             }
           },
           {
             "Type": {
-              "id": 1056785,
+              "id": 733713,
               "debug_name": "Const<u128, 78187493520>"
             }
           }
@@ -160,7 +160,7 @@
     },
     {
       "id": {
-        "id": 1056783,
+        "id": 733711,
         "debug_name": "Const<u128, 78876037347534273875487275672>"
       },
       "long_id": {
@@ -168,7 +168,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056772,
+              "id": 733700,
               "debug_name": "u128"
             }
           },
@@ -193,7 +193,7 @@
     },
     {
       "id": {
-        "id": 1056785,
+        "id": 733713,
         "debug_name": "Const<u128, 78187493520>"
       },
       "long_id": {
@@ -201,7 +201,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056772,
+              "id": 733700,
               "debug_name": "u128"
             }
           },
@@ -225,7 +225,7 @@
     },
     {
       "id": {
-        "id": 1056784,
+        "id": 733712,
         "debug_name": "Const<u128, 228367257073420209420274865598769821840>"
       },
       "long_id": {
@@ -233,7 +233,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056772,
+              "id": 733700,
               "debug_name": "u128"
             }
           },
@@ -259,7 +259,7 @@
     },
     {
       "id": {
-        "id": 1056782,
+        "id": 733710,
         "debug_name": "Const<u64, 1099511627775>"
       },
       "long_id": {
@@ -267,7 +267,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056770,
+              "id": 733698,
               "debug_name": "u64"
             }
           },
@@ -291,7 +291,7 @@
     },
     {
       "id": {
-        "id": 1056779,
+        "id": 733707,
         "debug_name": "Tuple<core::panics::Panic, Array<felt252>>"
       },
       "long_id": {
@@ -314,13 +314,13 @@
           },
           {
             "Type": {
-              "id": 1056777,
+              "id": 733705,
               "debug_name": "core::panics::Panic"
             }
           },
           {
             "Type": {
-              "id": 1056778,
+              "id": 733706,
               "debug_name": "Array<felt252>"
             }
           }
@@ -335,7 +335,7 @@
     },
     {
       "id": {
-        "id": 1056772,
+        "id": 733700,
         "debug_name": "u128"
       },
       "long_id": {
@@ -351,7 +351,7 @@
     },
     {
       "id": {
-        "id": 1056776,
+        "id": 733704,
         "debug_name": "Tuple<u128>"
       },
       "long_id": {
@@ -374,7 +374,7 @@
           },
           {
             "Type": {
-              "id": 1056772,
+              "id": 733700,
               "debug_name": "u128"
             }
           }
@@ -389,7 +389,7 @@
     },
     {
       "id": {
-        "id": 1056780,
+        "id": 733708,
         "debug_name": "core::panics::PanicResult::<(core::integer::u128,)>"
       },
       "long_id": {
@@ -412,13 +412,13 @@
           },
           {
             "Type": {
-              "id": 1056776,
+              "id": 733704,
               "debug_name": "Tuple<u128>"
             }
           },
           {
             "Type": {
-              "id": 1056779,
+              "id": 733707,
               "debug_name": "Tuple<core::panics::Panic, Array<felt252>>"
             }
           }
@@ -433,7 +433,7 @@
     },
     {
       "id": {
-        "id": 1056773,
+        "id": 733701,
         "debug_name": "core::integer::u256"
       },
       "long_id": {
@@ -456,13 +456,13 @@
           },
           {
             "Type": {
-              "id": 1056772,
+              "id": 733700,
               "debug_name": "u128"
             }
           },
           {
             "Type": {
-              "id": 1056772,
+              "id": 733700,
               "debug_name": "u128"
             }
           }
@@ -477,7 +477,7 @@
     },
     {
       "id": {
-        "id": 1056771,
+        "id": 733699,
         "debug_name": "u32"
       },
       "long_id": {
@@ -493,7 +493,7 @@
     },
     {
       "id": {
-        "id": 1056770,
+        "id": 733698,
         "debug_name": "u64"
       },
       "long_id": {
@@ -511,7 +511,7 @@
   "libfunc_declarations": [
     {
       "id": {
-        "id": 1058817,
+        "id": 733953,
         "debug_name": "u64_sqrt"
       },
       "long_id": {
@@ -521,7 +521,7 @@
     },
     {
       "id": {
-        "id": 1058821,
+        "id": 733957,
         "debug_name": "u128_sqrt"
       },
       "long_id": {
@@ -531,7 +531,7 @@
     },
     {
       "id": {
-        "id": 1058823,
+        "id": 733959,
         "debug_name": "u256_sqrt"
       },
       "long_id": {
@@ -541,7 +541,7 @@
     },
     {
       "id": {
-        "id": 1058825,
+        "id": 733961,
         "debug_name": "upcast<u32, u128>"
       },
       "long_id": {
@@ -549,13 +549,13 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056771,
+              "id": 733699,
               "debug_name": "u32"
             }
           },
           {
             "Type": {
-              "id": 1056772,
+              "id": 733700,
               "debug_name": "u128"
             }
           }
@@ -564,7 +564,7 @@
     },
     {
       "id": {
-        "id": 1058826,
+        "id": 733962,
         "debug_name": "upcast<u64, u128>"
       },
       "long_id": {
@@ -572,13 +572,13 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056770,
+              "id": 733698,
               "debug_name": "u64"
             }
           },
           {
             "Type": {
-              "id": 1056772,
+              "id": 733700,
               "debug_name": "u128"
             }
           }
@@ -587,7 +587,7 @@
     },
     {
       "id": {
-        "id": 1058846,
+        "id": 733981,
         "debug_name": "u128_overflowing_add"
       },
       "long_id": {
@@ -597,7 +597,7 @@
     },
     {
       "id": {
-        "id": 1058837,
+        "id": 733973,
         "debug_name": "branch_align"
       },
       "long_id": {
@@ -607,7 +607,7 @@
     },
     {
       "id": {
-        "id": 1058835,
+        "id": 733971,
         "debug_name": "struct_construct<Tuple<u128>>"
       },
       "long_id": {
@@ -615,7 +615,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056776,
+              "id": 733704,
               "debug_name": "Tuple<u128>"
             }
           }
@@ -624,7 +624,7 @@
     },
     {
       "id": {
-        "id": 1058834,
+        "id": 733970,
         "debug_name": "enum_init<core::panics::PanicResult::<(core::integer::u128,)>, 0>"
       },
       "long_id": {
@@ -632,7 +632,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056780,
+              "id": 733708,
               "debug_name": "core::panics::PanicResult::<(core::integer::u128,)>"
             }
           },
@@ -647,7 +647,7 @@
     },
     {
       "id": {
-        "id": 1058819,
+        "id": 733955,
         "debug_name": "store_temp<RangeCheck>"
       },
       "long_id": {
@@ -655,7 +655,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056769,
+              "id": 733697,
               "debug_name": "RangeCheck"
             }
           }
@@ -664,7 +664,7 @@
     },
     {
       "id": {
-        "id": 1058840,
+        "id": 733976,
         "debug_name": "store_temp<core::panics::PanicResult::<(core::integer::u128,)>>"
       },
       "long_id": {
@@ -672,7 +672,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056780,
+              "id": 733708,
               "debug_name": "core::panics::PanicResult::<(core::integer::u128,)>"
             }
           }
@@ -681,7 +681,7 @@
     },
     {
       "id": {
-        "id": 1058839,
+        "id": 733975,
         "debug_name": "drop<u128>"
       },
       "long_id": {
@@ -689,7 +689,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056772,
+              "id": 733700,
               "debug_name": "u128"
             }
           }
@@ -698,7 +698,7 @@
     },
     {
       "id": {
-        "id": 1058847,
+        "id": 733983,
         "debug_name": "jump"
       },
       "long_id": {
@@ -708,7 +708,7 @@
     },
     {
       "id": {
-        "id": 1058843,
+        "id": 733979,
         "debug_name": "function_call<user@core::panic_with_const_felt252::<39878429859757942499084499860145094553463>>"
       },
       "long_id": {
@@ -716,7 +716,7 @@
         "generic_args": [
           {
             "UserFunc": {
-              "id": 980698,
+              "id": 708294,
               "debug_name": "core::panic_with_const_felt252::<39878429859757942499084499860145094553463>"
             }
           }
@@ -725,7 +725,7 @@
     },
     {
       "id": {
-        "id": 1058827,
+        "id": 733963,
         "debug_name": "enum_init<core::panics::PanicResult::<(core::integer::u128,)>, 1>"
       },
       "long_id": {
@@ -733,7 +733,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056780,
+              "id": 733708,
               "debug_name": "core::panics::PanicResult::<(core::integer::u128,)>"
             }
           },
@@ -750,7 +750,7 @@
     },
     {
       "id": {
-        "id": 1058849,
+        "id": 733985,
         "debug_name": "const_as_immediate<Const<u64, 1099511627775>>"
       },
       "long_id": {
@@ -758,7 +758,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056782,
+              "id": 733710,
               "debug_name": "Const<u64, 1099511627775>"
             }
           }
@@ -767,7 +767,7 @@
     },
     {
       "id": {
-        "id": 1058850,
+        "id": 733986,
         "debug_name": "const_as_immediate<Const<u128, 78876037347534273875487275672>>"
       },
       "long_id": {
@@ -775,7 +775,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056783,
+              "id": 733711,
               "debug_name": "Const<u128, 78876037347534273875487275672>"
             }
           }
@@ -784,7 +784,7 @@
     },
     {
       "id": {
-        "id": 1058851,
+        "id": 733987,
         "debug_name": "const_as_immediate<Const<core::integer::u256, Const<u128, 228367257073420209420274865598769821840>, Const<u128, 78187493520>>>"
       },
       "long_id": {
@@ -792,7 +792,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056786,
+              "id": 733714,
               "debug_name": "Const<core::integer::u256, Const<u128, 228367257073420209420274865598769821840>, Const<u128, 78187493520>>"
             }
           }
@@ -801,7 +801,7 @@
     },
     {
       "id": {
-        "id": 1058822,
+        "id": 733958,
         "debug_name": "store_temp<u64>"
       },
       "long_id": {
@@ -809,7 +809,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056770,
+              "id": 733698,
               "debug_name": "u64"
             }
           }
@@ -818,7 +818,7 @@
     },
     {
       "id": {
-        "id": 1058824,
+        "id": 733960,
         "debug_name": "store_temp<u128>"
       },
       "long_id": {
@@ -826,7 +826,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056772,
+              "id": 733700,
               "debug_name": "u128"
             }
           }
@@ -835,7 +835,7 @@
     },
     {
       "id": {
-        "id": 1058852,
+        "id": 733988,
         "debug_name": "store_temp<core::integer::u256>"
       },
       "long_id": {
@@ -843,7 +843,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056773,
+              "id": 733701,
               "debug_name": "core::integer::u256"
             }
           }
@@ -852,7 +852,7 @@
     },
     {
       "id": {
-        "id": 1058848,
+        "id": 733984,
         "debug_name": "function_call<user@program::program::roots>"
       },
       "long_id": {
@@ -860,7 +860,7 @@
         "generic_args": [
           {
             "UserFunc": {
-              "id": 980668,
+              "id": 708264,
               "debug_name": "program::program::roots"
             }
           }
@@ -869,7 +869,7 @@
     },
     {
       "id": {
-        "id": 1058844,
+        "id": 733980,
         "debug_name": "const_as_immediate<Const<felt252, 39878429859757942499084499860145094553463>>"
       },
       "long_id": {
@@ -877,7 +877,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056781,
+              "id": 733709,
               "debug_name": "Const<felt252, 39878429859757942499084499860145094553463>"
             }
           }
@@ -886,7 +886,7 @@
     },
     {
       "id": {
-        "id": 1058841,
+        "id": 733977,
         "debug_name": "store_temp<felt252>"
       },
       "long_id": {
@@ -894,7 +894,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056775,
+              "id": 733703,
               "debug_name": "felt252"
             }
           }
@@ -903,7 +903,7 @@
     },
     {
       "id": {
-        "id": 1058828,
+        "id": 733964,
         "debug_name": "function_call<user@core::panic_with_felt252>"
       },
       "long_id": {
@@ -911,7 +911,7 @@
         "generic_args": [
           {
             "UserFunc": {
-              "id": 939036,
+              "id": 614556,
               "debug_name": "core::panic_with_felt252"
             }
           }
@@ -920,7 +920,7 @@
     },
     {
       "id": {
-        "id": 1058832,
+        "id": 733968,
         "debug_name": "array_new<felt252>"
       },
       "long_id": {
@@ -928,7 +928,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056775,
+              "id": 733703,
               "debug_name": "felt252"
             }
           }
@@ -937,7 +937,7 @@
     },
     {
       "id": {
-        "id": 1058831,
+        "id": 733967,
         "debug_name": "array_append<felt252>"
       },
       "long_id": {
@@ -945,7 +945,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056775,
+              "id": 733703,
               "debug_name": "felt252"
             }
           }
@@ -954,7 +954,7 @@
     },
     {
       "id": {
-        "id": 1058830,
+        "id": 733966,
         "debug_name": "struct_construct<core::panics::Panic>"
       },
       "long_id": {
@@ -962,7 +962,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056777,
+              "id": 733705,
               "debug_name": "core::panics::Panic"
             }
           }
@@ -971,7 +971,7 @@
     },
     {
       "id": {
-        "id": 1058829,
+        "id": 733965,
         "debug_name": "struct_construct<Tuple<core::panics::Panic, Array<felt252>>>"
       },
       "long_id": {
@@ -979,7 +979,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056779,
+              "id": 733707,
               "debug_name": "Tuple<core::panics::Panic, Array<felt252>>"
             }
           }
@@ -988,7 +988,7 @@
     },
     {
       "id": {
-        "id": 1058833,
+        "id": 733969,
         "debug_name": "store_temp<Tuple<core::panics::Panic, Array<felt252>>>"
       },
       "long_id": {
@@ -996,7 +996,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056779,
+              "id": 733707,
               "debug_name": "Tuple<core::panics::Panic, Array<felt252>>"
             }
           }
@@ -1008,7 +1008,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058817,
+          "id": 733953,
           "debug_name": "u64_sqrt"
         },
         "args": [
@@ -1041,7 +1041,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058821,
+          "id": 733957,
           "debug_name": "u128_sqrt"
         },
         "args": [
@@ -1074,7 +1074,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058823,
+          "id": 733959,
           "debug_name": "u256_sqrt"
         },
         "args": [
@@ -1107,7 +1107,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058825,
+          "id": 733961,
           "debug_name": "upcast<u32, u128>"
         },
         "args": [
@@ -1132,7 +1132,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058826,
+          "id": 733962,
           "debug_name": "upcast<u64, u128>"
         },
         "args": [
@@ -1157,7 +1157,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058846,
+          "id": 733981,
           "debug_name": "u128_overflowing_add"
         },
         "args": [
@@ -1209,7 +1209,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058837,
+          "id": 733973,
           "debug_name": "branch_align"
         },
         "args": [],
@@ -1224,7 +1224,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058846,
+          "id": 733981,
           "debug_name": "u128_overflowing_add"
         },
         "args": [
@@ -1276,7 +1276,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058837,
+          "id": 733973,
           "debug_name": "branch_align"
         },
         "args": [],
@@ -1291,7 +1291,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058835,
+          "id": 733971,
           "debug_name": "struct_construct<Tuple<u128>>"
         },
         "args": [
@@ -1316,7 +1316,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058834,
+          "id": 733970,
           "debug_name": "enum_init<core::panics::PanicResult::<(core::integer::u128,)>, 0>"
         },
         "args": [
@@ -1341,7 +1341,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058819,
+          "id": 733955,
           "debug_name": "store_temp<RangeCheck>"
         },
         "args": [
@@ -1366,7 +1366,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058840,
+          "id": 733976,
           "debug_name": "store_temp<core::panics::PanicResult::<(core::integer::u128,)>>"
         },
         "args": [
@@ -1403,7 +1403,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058837,
+          "id": 733973,
           "debug_name": "branch_align"
         },
         "args": [],
@@ -1418,7 +1418,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058839,
+          "id": 733975,
           "debug_name": "drop<u128>"
         },
         "args": [
@@ -1438,7 +1438,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058819,
+          "id": 733955,
           "debug_name": "store_temp<RangeCheck>"
         },
         "args": [
@@ -1463,7 +1463,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058847,
+          "id": 733983,
           "debug_name": "jump"
         },
         "args": [],
@@ -1480,7 +1480,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058837,
+          "id": 733973,
           "debug_name": "branch_align"
         },
         "args": [],
@@ -1495,7 +1495,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058839,
+          "id": 733975,
           "debug_name": "drop<u128>"
         },
         "args": [
@@ -1515,7 +1515,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058839,
+          "id": 733975,
           "debug_name": "drop<u128>"
         },
         "args": [
@@ -1535,7 +1535,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058819,
+          "id": 733955,
           "debug_name": "store_temp<RangeCheck>"
         },
         "args": [
@@ -1560,7 +1560,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058843,
+          "id": 733979,
           "debug_name": "function_call<user@core::panic_with_const_felt252::<39878429859757942499084499860145094553463>>"
         },
         "args": [],
@@ -1580,7 +1580,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058827,
+          "id": 733963,
           "debug_name": "enum_init<core::panics::PanicResult::<(core::integer::u128,)>, 1>"
         },
         "args": [
@@ -1605,7 +1605,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058819,
+          "id": 733955,
           "debug_name": "store_temp<RangeCheck>"
         },
         "args": [
@@ -1630,7 +1630,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058840,
+          "id": 733976,
           "debug_name": "store_temp<core::panics::PanicResult::<(core::integer::u128,)>>"
         },
         "args": [
@@ -1667,7 +1667,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058849,
+          "id": 733985,
           "debug_name": "const_as_immediate<Const<u64, 1099511627775>>"
         },
         "args": [],
@@ -1687,7 +1687,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058850,
+          "id": 733986,
           "debug_name": "const_as_immediate<Const<u128, 78876037347534273875487275672>>"
         },
         "args": [],
@@ -1707,7 +1707,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058851,
+          "id": 733987,
           "debug_name": "const_as_immediate<Const<core::integer::u256, Const<u128, 228367257073420209420274865598769821840>, Const<u128, 78187493520>>>"
         },
         "args": [],
@@ -1727,7 +1727,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058819,
+          "id": 733955,
           "debug_name": "store_temp<RangeCheck>"
         },
         "args": [
@@ -1752,7 +1752,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058822,
+          "id": 733958,
           "debug_name": "store_temp<u64>"
         },
         "args": [
@@ -1777,7 +1777,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058824,
+          "id": 733960,
           "debug_name": "store_temp<u128>"
         },
         "args": [
@@ -1802,7 +1802,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058852,
+          "id": 733988,
           "debug_name": "store_temp<core::integer::u256>"
         },
         "args": [
@@ -1827,7 +1827,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058848,
+          "id": 733984,
           "debug_name": "function_call<user@program::program::roots>"
         },
         "args": [
@@ -1880,7 +1880,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058844,
+          "id": 733980,
           "debug_name": "const_as_immediate<Const<felt252, 39878429859757942499084499860145094553463>>"
         },
         "args": [],
@@ -1900,7 +1900,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058841,
+          "id": 733977,
           "debug_name": "store_temp<felt252>"
         },
         "args": [
@@ -1925,7 +1925,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058828,
+          "id": 733964,
           "debug_name": "function_call<user@core::panic_with_felt252>"
         },
         "args": [
@@ -1958,7 +1958,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058832,
+          "id": 733968,
           "debug_name": "array_new<felt252>"
         },
         "args": [],
@@ -1978,7 +1978,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058831,
+          "id": 733967,
           "debug_name": "array_append<felt252>"
         },
         "args": [
@@ -2007,7 +2007,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058830,
+          "id": 733966,
           "debug_name": "struct_construct<core::panics::Panic>"
         },
         "args": [],
@@ -2027,7 +2027,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058829,
+          "id": 733965,
           "debug_name": "struct_construct<Tuple<core::panics::Panic, Array<felt252>>>"
         },
         "args": [
@@ -2056,7 +2056,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058833,
+          "id": 733969,
           "debug_name": "store_temp<Tuple<core::panics::Panic, Array<felt252>>>"
         },
         "args": [
@@ -2090,35 +2090,35 @@
   "funcs": [
     {
       "id": {
-        "id": 980668,
+        "id": 708264,
         "debug_name": "program::program::roots"
       },
       "signature": {
         "param_types": [
           {
-            "id": 1056769,
+            "id": 733697,
             "debug_name": "RangeCheck"
           },
           {
-            "id": 1056770,
+            "id": 733698,
             "debug_name": "u64"
           },
           {
-            "id": 1056772,
+            "id": 733700,
             "debug_name": "u128"
           },
           {
-            "id": 1056773,
+            "id": 733701,
             "debug_name": "core::integer::u256"
           }
         ],
         "ret_types": [
           {
-            "id": 1056769,
+            "id": 733697,
             "debug_name": "RangeCheck"
           },
           {
-            "id": 1056780,
+            "id": 733708,
             "debug_name": "core::panics::PanicResult::<(core::integer::u128,)>"
           }
         ]
@@ -2130,7 +2130,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1056769,
+            "id": 733697,
             "debug_name": "RangeCheck"
           }
         },
@@ -2140,7 +2140,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1056770,
+            "id": 733698,
             "debug_name": "u64"
           }
         },
@@ -2150,7 +2150,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1056772,
+            "id": 733700,
             "debug_name": "u128"
           }
         },
@@ -2160,7 +2160,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1056773,
+            "id": 733701,
             "debug_name": "core::integer::u256"
           }
         }
@@ -2169,23 +2169,23 @@
     },
     {
       "id": {
-        "id": 980700,
+        "id": 708295,
         "debug_name": "program::program::main"
       },
       "signature": {
         "param_types": [
           {
-            "id": 1056769,
+            "id": 733697,
             "debug_name": "RangeCheck"
           }
         ],
         "ret_types": [
           {
-            "id": 1056769,
+            "id": 733697,
             "debug_name": "RangeCheck"
           },
           {
-            "id": 1056780,
+            "id": 733708,
             "debug_name": "core::panics::PanicResult::<(core::integer::u128,)>"
           }
         ]
@@ -2197,7 +2197,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1056769,
+            "id": 733697,
             "debug_name": "RangeCheck"
           }
         }
@@ -2206,14 +2206,14 @@
     },
     {
       "id": {
-        "id": 980698,
+        "id": 708294,
         "debug_name": "core::panic_with_const_felt252::<39878429859757942499084499860145094553463>"
       },
       "signature": {
         "param_types": [],
         "ret_types": [
           {
-            "id": 1056779,
+            "id": 733707,
             "debug_name": "Tuple<core::panics::Panic, Array<felt252>>"
           }
         ]
@@ -2223,19 +2223,19 @@
     },
     {
       "id": {
-        "id": 939036,
+        "id": 614556,
         "debug_name": "core::panic_with_felt252"
       },
       "signature": {
         "param_types": [
           {
-            "id": 1056775,
+            "id": 733703,
             "debug_name": "felt252"
           }
         ],
         "ret_types": [
           {
-            "id": 1056779,
+            "id": 733707,
             "debug_name": "Tuple<core::panics::Panic, Array<felt252>>"
           }
         ]
@@ -2247,7 +2247,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1056775,
+            "id": 733703,
             "debug_name": "felt252"
           }
         }

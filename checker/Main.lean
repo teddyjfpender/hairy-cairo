@@ -103,9 +103,8 @@ private def captureJson (path : System.FilePath) : IO (ByteArray × Json) := do
   return (bytes, ← parseBytes path bytes)
 
 private def profile : String → Except String Profile
-  | "2.19.6" => .ok .cairo219
   | "2.22.0" => .ok .cairo222
-  | _ => .error "OBL-SRC-PROFILE: expected 2.19.6 or 2.22.0"
+  | _ => .error "OBL-SRC-PROFILE: expected 2.22.0"
 
 private def checkVersion (j : Json) : Except String Unit := do
   V1.certFields j "Sierra" ["version","type_declarations","libfunc_declarations","statements","funcs"]
@@ -133,16 +132,15 @@ private def sourceProbe (version file : String)
       | return (true, Json.mkObj (("format", .str "hc-check/source-eval/v1") :: base))
     let mode ← match label, options with
       | "strict-compatible", [] => pure Policy.strict
-      | "corrected", ["--allow=snapshot-constant-2.19.6"] => pure .correctedSnapshot219
       | "optimised-repriced", [] => pure .repriced
-      | _, _ => throw "OBL-SRC-POLICY: unknown policy or missing explicit correction"
+      | _, _ => throw "OBL-SRC-POLICY: unknown policy"
     let a ← (observation first).mapError ("candidate: " ++ ·)
     let b ← (observation second).mapError ("reference: " ++ ·)
     let ok := mode.accept v p a b
     let reason := if a != p.result then "OBL-SRC-VALUE"
       else if label == "optimised-repriced" then "OBL-SRC-RESOURCES"
       else if !ok then "OBL-SRC-COMPAT"
-      else if a != b then "snapshot-constant-2.19.6" else "match"
+      else "match"
     return (ok, Json.mkObj (base ++ [("format", .str "hc-check/source-compare/v1"),
       ("scope", .str "observations-only"), ("policy", .str label), ("accepted", .bool ok),
       ("reason", .str reason), ("candidate_correct", .bool (a == p.result)),
@@ -1130,7 +1128,7 @@ def main (args : List String) : IO UInt32 := do
         | hc-check source-prove <target> <source> <entry> <id> <sierra> <casm> <cert> [--lir <l> <w>] --no-gas --json \
         | hc-check sierra-casm-prove <target> <id> <sierra> <casm> <cert> --no-gas --json \
         | hc-check source-eval <target> <source> \
-        | hc-check source-compare <target> <policy> <source> <candidate-run> <reference-run> [--allow=snapshot-constant-2.19.6] \
+        | hc-check source-compare <target> <policy> <source> <candidate-run> <reference-run> \
         | hc-check source-check <target> <source> <sierra> <casm> <cert> <execution> [--lir <lir> <lir-cert>] --no-gas --json \
         | hc-check source-check-open <target> <source> <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --no-gas --json \
         | hc-check source-check-metered <target> <source> <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --meta <m> --costs <k> --json \

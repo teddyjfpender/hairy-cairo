@@ -15,11 +15,11 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _common import LEGACY_VERSION, UPSTREAM_VERSION  # noqa: E402
+from _common import OTHER_VERSION  # noqa: E402
 from _optimizer import cairo_target, empty_verdict, propose, rewrite, sierra_rules  # noqa: E402
 from check_native import CORPUS, LOOPS, ROOT, casm  # noqa: E402
 from check_strict import test_double  # noqa: E402
-from release_corpus import HISTORICAL, verify as verify_corpus  # noqa: E402
+from release_corpus import verify as verify_corpus  # noqa: E402
 
 
 QUICK = {"generics_traits", "blake_blocks", "circuit_modmul", "qm31_ops"}
@@ -48,8 +48,7 @@ def reject_changes(hc, env, work, target):
     for key in ("HC_OPT", "HC_HS", "HC_ORACLE"):
         standalone[key] = "/unavailable/optimizer"
     invoke(*args, env=standalone)
-    other = LEGACY_VERSION if target == UPSTREAM_VERSION else UPSTREAM_VERSION
-    invoke(hc, "verify", moved, "--against", trusted, "--target-cairo", other, *flags[2:],
+    invoke(hc, "verify", moved, "--against", trusted, "--target-cairo", OTHER_VERSION, *flags[2:],
            env=standalone, success=False)
     for flag in ("--standalone", "--memory-profile"):
         invoke(env["O2_RUN"], "run", trusted, "--arg", "1", flag, "--available-gas", "1000", success=False)
@@ -663,13 +662,8 @@ def main():
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
     args.target = cairo_target(args.runner, args.oracle)
-    if args.target == UPSTREAM_VERSION:
-        args.corpus = args.corpus or CORPUS
-        verify_corpus(args.corpus)
-    else:
-        args.corpus = args.corpus or HISTORICAL
-        if args.corpus.resolve() != HISTORICAL.resolve():
-            parser.error("use the historical conformance corpus for Cairo 2.19.6")
+    args.corpus = args.corpus or CORPUS
+    verify_corpus(args.corpus)
     env = dict(os.environ, O2_RUN=str(args.runner))
     env.update({"HC_" + key.upper(): str(getattr(args, key)) for key in names if key not in ("hc", "runner")})
     cases = {name: ROOT / f"bench/o1/workloads/{name}.cairo" for name in LOOPS}

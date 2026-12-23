@@ -2,8 +2,8 @@
 
 Run through make production-preflight, which rebuilds the coverage report
 first. Cairo 2.22.0 is the only release profile: the report must be labelled as
-the 2.22.0 release report and contain exactly that profile. The legacy 2.19.6
-profile is outside the release gate, and a report that includes it is refused.
+the 2.22.0 release report and contain exactly that profile. A report with another
+profile is refused.
 This is a necessary coverage condition only. Passing cannot mint a source,
 class or deployment certificate.
 """
@@ -611,7 +611,7 @@ def bridge_gap_items(catalog, evidence):
 
 
 def release_profiles(coverage):
-    """Exactly the 2.22.0 profile, under its own label. Never fewer, never the legacy one."""
+    """Exactly the 2.22.0 profile, under its own label. Never fewer, never another one."""
     profiles = coverage["profiles"]
     auto.ensure(coverage.get("release") == auto.RELEASE,
                 f"not a release coverage report: release must be {auto.RELEASE}, "

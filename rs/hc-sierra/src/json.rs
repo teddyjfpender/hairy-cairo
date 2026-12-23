@@ -1,6 +1,6 @@
 //! A reader for upstream's versioned Sierra JSON (`VersionedProgram`, version 1), the format
 //! `hc-oracle` pins as `program.sierra.json`. The layout follows
-//! `cairo-lang-sierra-2.19.6/src/program.rs` (cited, not copied). Identifiers compare by number;
+//! `cairo-lang-sierra-2.22.0/src/program.rs` (cited, not copied). Identifiers compare by number;
 //! debug names are kept only for messages.
 
 use std::collections::BTreeMap;

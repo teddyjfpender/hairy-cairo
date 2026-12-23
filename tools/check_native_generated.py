@@ -20,7 +20,7 @@ import tempfile
 import textwrap
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _common import UPSTREAM_VERSION, LEGACY_VERSION, sha256_file  # noqa: E402
+from _common import UPSTREAM_VERSION, sha256_file  # noqa: E402
 import generated_evidence as evidence  # noqa: E402
 import native_evidence  # noqa: E402
 from check_sierra import casm  # noqa: E402
@@ -1453,7 +1453,7 @@ def main():
     parser.add_argument("--oracle", type=Path, required=True)
     parser.add_argument("--hs", type=Path, required=True)
     parser.add_argument("--rust", type=Path, help="also verify Rust CASM on each native program")
-    parser.add_argument("--target-cairo", choices=[LEGACY_VERSION, UPSTREAM_VERSION], default=UPSTREAM_VERSION)
+    parser.add_argument("--target-cairo", choices=[UPSTREAM_VERSION], default=UPSTREAM_VERSION)
     parser.add_argument("--checker", type=Path, help="also replay each placed Lowered witness")
     parser.add_argument("--report", type=Path)
     parser.add_argument("--floor", type=Path)

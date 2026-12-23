@@ -7,7 +7,7 @@ import HairyCairoSpec.Refine.Libfuncs.Divmod
 
 Each template, instantiated as upstream instantiated it in a corpus program, assembles to the
 words upstream emitted. The expected words were copied from `conformance/corpus/<p>/
-program.casm.json` (cairo-lang 2.19.6) at the statement named in each comment; `decide` checks
+program.casm.json` (cairo-lang 2.22.0) at the statement named in each comment; `decide` checks
 them, so a change to the assembler or a template that breaks byte compatibility fails the build.
 The checker re-establishes this per program (OBL-GLUE-INSTANCE); these are regression tests.
 -/

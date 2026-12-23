@@ -19,7 +19,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _common import LEGACY_VERSION, UPSTREAM_VERSION  # noqa: E402
+from _common import UPSTREAM_VERSION  # noqa: E402
 from check_entry_costs import CORPUS, PRIME, SIERRA, read, run  # noqa: E402
 
 
@@ -106,7 +106,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("oracle", "hs", "rust", "checker"):
         parser.add_argument("--" + name, type=Path, required=True)
-    parser.add_argument("--target-cairo", choices=[UPSTREAM_VERSION, LEGACY_VERSION], default=UPSTREAM_VERSION)
+    parser.add_argument("--target-cairo", choices=[UPSTREAM_VERSION], default=UPSTREAM_VERSION)
     parser.add_argument("--contracts", type=Path)
     parser.add_argument("--jobs", type=int, default=2)
     parser.add_argument("--report", type=Path)

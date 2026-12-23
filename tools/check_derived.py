@@ -1,4 +1,4 @@
-"""Generate fresh Cairo units after freezing hc-check, then replay the 2.22.0 profile (--legacy adds 2.19.6)."""
+"""Generate fresh Cairo units after freezing hc-check, then replay the 2.22.0 profile."""
 
 import argparse
 import hashlib
@@ -128,8 +128,8 @@ def check(tools, work, version, oracle, src):
     wrong[4] = src.split("fn ")[1].split("(")[0]
     invoke(*wrong, refusal="source parameter domains")
     wrong = request.copy()
-    wrong[2] = "2.22.0" if version == "2.19.6" else "2.19.6"
-    invoke(*wrong, refusal="profile mismatch")
+    wrong[2] = "2.21.0"
+    invoke(*wrong, refusal="OBL-SRC-PROFILE:")
     if placed:
         program = lir.read_bytes()
         lir.write_bytes(program + b" ")
@@ -194,13 +194,10 @@ def main():
     parser = argparse.ArgumentParser()
     for name in ("checker", "hs", "rust", "current"):
         parser.add_argument("--" + name, type=Path, required=True)
-    parser.add_argument("--legacy", type=Path, help="also prove on the legacy 2.19.6 profile (not a release check)")
     parser.add_argument("--seed", type=int, default=3517)
     parser.add_argument("--report", type=Path)
     tools = parser.parse_args()
     profiles = [("2.22.0", tools.current)]
-    if tools.legacy:
-        profiles.insert(0, ("2.19.6", tools.legacy))
     os.environ.update(HC_HS=str(tools.hs.resolve()), HC_CHECK=str(tools.checker.resolve()))
     frozen = digest(tools.checker)
     rng = random.Random(tools.seed)

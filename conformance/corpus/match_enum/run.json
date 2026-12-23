@@ -5,11 +5,11 @@
     "64"
   ],
   "resources": {
-    "steps": 63,
-    "memory_holes": 40,
+    "steps": 69,
+    "memory_holes": 41,
     "builtins": {
       "range_check_builtin": 4
     },
-    "bytecode_len": 196
+    "bytecode_len": 207
   }
 }

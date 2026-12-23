@@ -14,7 +14,8 @@ from time import perf_counter
 P = 2**251 + 17 * 2**192 + 1
 SIZES = (4, 8, 16, 32, 64, 128)
 PLANS = ("direct", "kar2", "kar4", "kar8", "ntt")
-TARGETS = ("2.19.6", "2.22.0")
+TARGETS = ("2.22.0",)
+OTHER = "2.21.0"  # A release that nothing here supports.
 CHECK = os.getenv("HC_CHECK", "hc-check")
 GEN = os.getenv("HC_CONVOLUTION", "hc-convolution")
 HS = os.getenv("HC_HS", "hc-hs")
@@ -111,7 +112,7 @@ def mutations(folder, target, n, artifact, cert, ir):
                  ("root", "1"), ("scale", "1"), ("inverse", cert["root"]), ("inputs", [2*n]),
                  ("outputs", 1), ("artifact", ""), ("format", "linear")):
         reject({**cert, k: v})
-    reject(cert, TARGETS[1-TARGETS.index(target)])
+    reject(cert, OTHER)
     reject(cert, size=n*2)
     original = json.loads(artifact.read_bytes())
     ins = original["instructions"]

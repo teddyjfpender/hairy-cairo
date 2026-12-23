@@ -5,7 +5,7 @@ import HairyCairoSpec.Sierra.Libfuncs.Sqrt
 
 /-! # Constraining the integer square-root hint
 
-Upstream int/unsigned.rs (build_sqrt), cairo-lang-sierra-to-casm 2.19.6.
+Upstream int/unsigned.rs (build_sqrt), cairo-lang-sierra-to-casm 2.22.0.
 The first two range checks enforce a root below 2^125. This makes the
 square a natural product without reduction modulo the field prime. The
 remaining two checks put the residual in [0, 2r], proving the exact floor.

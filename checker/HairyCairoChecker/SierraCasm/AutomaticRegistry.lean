@@ -319,7 +319,7 @@ private def layoutOf (p : Sierra) (n err : Nat) (t : Ty) : Option (Ty × Nat × 
   return (t, err, array)
 
 /-- Structural result ABI, without inferring a source-language name. Require
-the concrete Tuple and core::panics::Panic marker IDs in both profiles. -/
+the concrete Tuple and core::panics::Panic marker IDs. -/
 def successLayout (p : Sierra) (n : Nat) : Option (Ty × Nat × Nat) := do
   let [ok, err] ← members (← p.types.lookup n) "Enum" | none
   let _ ← members (← p.types.lookup ok) "Struct"
@@ -517,7 +517,7 @@ private def zeroRule (d : Decl) : Option (Rule (fun _ => Sierra.felt252IsZero)) 
     return zero (.word b) (.divisor b h) fun _ hx nz => ⟨Nat.pos_of_ne_zero nz, hx⟩
   else none
 
--- The nominal id of core::bool in both supported profiles. The user-facing
+-- The nominal id of core::bool. The user-facing
 -- debug name is deliberately ignored, as it is not part of the relation.
 private def booleanId (p : Sierra) (d : Decl) (name : String) : Option Nat := do
   guard (d.generic == name && d.args.isEmpty)

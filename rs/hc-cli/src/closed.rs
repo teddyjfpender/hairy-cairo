@@ -68,7 +68,7 @@ fn upstream(store: &Store, src: &Path, target: CairoTarget) -> Result<(), Failur
         [("casm", &["--no-gas"][..], CASM), ("cert", &["--claims", "registry"][..], CERT)]
     {
         invoke(
-            Command::new(crate::oracle(target))
+            Command::new(crate::oracle())
                 .arg(kind)
                 .arg(store.path(SIERRA))
                 .args(args)

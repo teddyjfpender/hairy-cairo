@@ -1,7 +1,7 @@
 import HairyCairoChecker.Math.PairConstant
 
 /-! Raw nominal, limb and result checks for the two-cell immediate rule.
-Only the Sierra declarations and usage counts are read from each profile. -/
+Only the Sierra declarations and usage counts are read from the profile. -/
 
 open HairyCairoSpec HairyCairoSpec.Refine HairyCairoSpec.Refine.MathUnsigned
 open HairyCairoChecker HairyCairoChecker.Math.PairConstant
@@ -23,7 +23,7 @@ private def value (n : Int) : Lean.Json :=
   let digits := (chunks.reverse.dropWhile (· == 0)).reverse
   Lean.Json.mkObj [("Value", .arr #[Lean.toJson n.sign, Lean.toJson digits])]
 
--- Independent copy of the nominal tag expected in both profiles.
+-- Independent copy of the nominal expected tag.
 private def key : List Nat :=
   [1436093362, 3199161217, 137809529, 1090733744, 1992983881, 3635953396, 3091818690, 39726244]
 
@@ -138,7 +138,7 @@ private def literal (p : V1.Sierra) (id : Nat) : IO Int := do
   let some n := t.args[1]? >>= V1.valueArg | throw (failure "missing integer")
   return n
 
-private def profile (folder : String) (latest : Bool) : IO Unit := do
+private def profile (folder : String) : IO Unit := do
   let mut direct := 0
   let mut nested := 0
   let mut scalars := 0
@@ -184,20 +184,17 @@ private def profile (folder : String) (latest : Bool) : IO Unit := do
         if let .invoke lf _ _ := stmt then
           if lf == id then
             if wrapped then nestedCalls := nestedCalls + 1 else directCalls := directCalls + 1
-  require "changed direct pairs" (direct == (if latest then 55 else 61))
+  require "changed direct pairs" (direct == 55)
   require "changed wrapped pairs" (nested == 8)
-  require "changed scalar controls" (scalars == (if latest then 990 else 981))
+  require "changed scalar controls" (scalars == 990)
   require "missing automatic rules" (typed == direct + nested)
-  require "changed direct invocations" (directCalls == (if latest then 61 else 68))
+  require "changed direct invocations" (directCalls == 61)
   require "changed wrapped invocations" (nestedCalls == 8)
   IO.println (s!"{version} {folder} direct {direct}, wrapped {nested}, invocations {directCalls+nestedCalls}, " ++
     s!"typed {typed}, scalar exclusions {scalars}.")
 
-/-- Check both corpus profiles when present or required. -/
-def main (args : List String) : IO Unit := do
-  unless args.isEmpty || args == ["--require-latest"] do throw (failure "invalid arguments")
+/-- Check the pinned corpus. -/
+def main : IO Unit := do
   boundaries
   malformed
-  profile "../conformance/corpus" false
-  let latest := "../build/targets/2.22.0/corpus"
-  if args == ["--require-latest"] || (← System.FilePath.pathExists latest) then profile latest true
+  profile "../conformance/corpus"

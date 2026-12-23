@@ -54,7 +54,7 @@ libfunc enum_init<core::panics::PanicResult::<((core::integer::u8, core::integer
 libfunc const_as_immediate<Const<u8, 200>> = const_as_immediate<Const<u8, 200>>;
 libfunc const_as_immediate<Const<u8, 77>> = const_as_immediate<Const<u8, 77>>;
 libfunc function_call<user@program::program::mix> = function_call<user@program::program::mix>;
-libfunc enum_match<core::panics::PanicResult::<((core::integer::u8, core::integer::u8, core::integer::u8, core::integer::u8),)>> = enum_match<core::panics::PanicResult::<((core::integer::u8, core::integer::u8, core::integer::u8, core::integer::u8),)>>;
+libfunc enum_match_v2<core::panics::PanicResult::<((core::integer::u8, core::integer::u8, core::integer::u8, core::integer::u8),)>> = enum_match_v2<core::panics::PanicResult::<((core::integer::u8, core::integer::u8, core::integer::u8, core::integer::u8),)>>;
 libfunc struct_deconstruct<Tuple<Tuple<u8, u8, u8, u8>>> = struct_deconstruct<Tuple<Tuple<u8, u8, u8, u8>>>;
 libfunc struct_deconstruct<Tuple<u8, u8, u8, u8>> = struct_deconstruct<Tuple<u8, u8, u8, u8>>;
 libfunc u8_bitwise = u8_bitwise;
@@ -147,7 +147,7 @@ store_temp<RangeCheck>([0]) -> ([0]);
 store_temp<u8>([2]) -> ([2]);
 store_temp<u8>([3]) -> ([3]);
 function_call<user@program::program::mix>([0], [2], [3]) -> ([4], [5]);
-enum_match<core::panics::PanicResult::<((core::integer::u8, core::integer::u8, core::integer::u8, core::integer::u8),)>>([5]) { fallthrough([6]) F1_B0([7]) };
+enum_match_v2<core::panics::PanicResult::<((core::integer::u8, core::integer::u8, core::integer::u8, core::integer::u8),)>>([5]) { fallthrough([6]) F1_B0([7]) };
 branch_align() -> ();
 struct_deconstruct<Tuple<Tuple<u8, u8, u8, u8>>>([6]) -> ([8]);
 struct_deconstruct<Tuple<u8, u8, u8, u8>>([8]) -> ([9], [10], [11], [12]);

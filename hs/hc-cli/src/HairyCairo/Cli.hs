@@ -124,15 +124,15 @@ usage =
     [ "usage: hc-hs compile-sierra <program.sierra|program.sierra.json> -o <casm.json> [--cert <m0.json>] [--cert-v1 <cert.json>]"
     , "         [--claims baseline|registry] [--gas-meta <gas-meta.json> | --no-gas] [--o2-ir <ir.json>]"
     , "         [--entry-costs <costs.json> (metered, v1 requires --claims registry and --gas-meta)]"
-    , "         [--target-cairo 2.22.0|2.19.6]"
+    , "         [--target-cairo 2.22.0]"
     , "       hc-hs compile-cairo <path> -o <sierra.json> [--text <sierra>] [--casm <casm.json> [--cert-v1 <cert.json>]]"
     , "         [--frontend native|upstream] [--gas-meta <gas-meta.json> | --no-gas] [--o2-ir <ir.json>]"
     , "         [--lir <lir.json> --lir-cert <lir-sierra.json> (native only)]"
     , "         [--passes cse,dedup,params] [--facts <facts.json>]"
     , "           (native only and off by default, passes require gas metering)"
-    , "         [--target-cairo 2.22.0|2.19.6]"
-    , "       hc-hs compile-cairo <path> -o - [--no-gas] [--with-sources] [--target-cairo 2.22.0|2.19.6]"
-    , "       hc-hs cert-casm <sierra.json> <casm.json> -o <certificate.json> [--target-cairo 2.22.0|2.19.6]"
+    , "         [--target-cairo 2.22.0]"
+    , "       hc-hs compile-cairo <path> -o - [--no-gas] [--with-sources] [--target-cairo 2.22.0]"
+    , "       hc-hs cert-casm <sierra.json> <casm.json> -o <certificate.json> [--target-cairo 2.22.0]"
     , "       hc-hs check-facts <sierra.json> <facts.json>"
     , "       hc-hs declarations <programs.jsonl> (accepts or refuses the declarations of each line's program)"
     , "       hc-hs sierra-text <program.sierra|program.sierra.json>"
@@ -284,21 +284,12 @@ factsArtifact opts bytes prog emission = case factsOutput opts of
 sierraPaths :: FilePath -> FilePath -> CompileOutputs -> [FilePath]
 sierraPaths src out opts = src : out : catMaybes [coM0 opts, coV1 opts, coGasMeta opts, coIR opts, coEntryCosts opts]
 
--- Sierra JSON itself carries no format version. Select a compatible default
--- for an already compiled program, never override an explicit target.
-programTarget :: Maybe CairoTarget -> Program -> Either Failure CairoTarget
-programTarget requested prog
-  | Registry.usesSierraExtensions prog = case requested of
-      Just Cairo219 -> Left (Unsupported "enum_match_v2 requires --target-cairo 2.22.0")
-      _ -> Right Cairo222
-  | otherwise = Right (fromMaybe defaultCairoTarget requested)
-
 -- | Build every requested representation in memory first. In particular
 -- a refusal by the optional optimizer exporter cannot leave a Sierra file or
 -- partially overwrite an existing set of artifacts.
 compiledArtifacts :: BS.ByteString -> Program -> FilePath -> Maybe (Map Int Int) -> CompileOutputs -> Either Failure [ArtifactFile]
 compiledArtifacts bytes prog out entries opts@(CompileOutputs cert v1 claims metaOut useGas irOut _ requested) = do
-  target <- programTarget requested prog
+  let target = fromMaybe defaultCairoTarget requested
   when (entries /= Nothing && not (entryMode opts))
     (Left (Failure "entry costs require metering and any v1 request requires registry claims and gas metadata"))
   when (Registry.usesSierraExtensions prog && (cert /= Nothing || (v1 /= Nothing && claims /= RegistryClaims)))
@@ -360,7 +351,7 @@ bodySizes program compiled =
 execute :: Command -> IO (Either Failure ())
 execute = \case
   Version -> Right () <$ putStrLn ("hc-hs 0.0.0 (Cairo subset, Sierra v1, upstream cairo-lang "
-                                  <> targetVersion defaultCairoTarget <> ", targets 2.22.0 and 2.19.6)")
+                                  <> targetVersion defaultCairoTarget <> ", target 2.22.0)")
   CompileCairo src out opts -> do
     let target = fromMaybe defaultCairoTarget (cairoTarget opts)
     input <- case frontend opts of
@@ -385,7 +376,6 @@ execute = \case
     case input of
       Left err -> pure (Left err)
       Right (sources,bytes,prog,evidence)
-        | Left err <- programTarget (Just target) prog -> pure (Left err)
         | out == "-" -> do
             unless (null evidence) (writeArtifacts (src : sources) evidence)
             BS.putStr bytes
@@ -438,12 +428,11 @@ execute = \case
             , "statements" .= length (sectionStatements p)
             , "functions" .= length (sectionFunctions p)
             ]))
-  CertCasm sierra casm out requested -> do
+  CertCasm sierra casm out _ -> do
     bytes <- BS.readFile sierra
     parsed <- eitherDecodeFileStrict casm
     case (readSierra bytes, parsed) of
       (Left err, _) -> pure (Left (Failure err))
-      (Right p, _) | Left err <- programTarget requested p -> pure (Left err)
       (Right p, _) | Registry.usesSierraExtensions p ->
         pure (Left (Unsupported "cert-casm produces M0 certificates, unavailable for enum_match_v2"))
       (_, Left err) -> pure (Left (Failure err))

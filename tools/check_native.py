@@ -23,13 +23,12 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _common import LEGACY_VERSION, UPSTREAM_VERSION, sha256_file  # noqa: E402
+from _common import UPSTREAM_VERSION, sha256_file  # noqa: E402
 from check_sierra import CORPUS, ROOT, casm  # noqa: E402
-from release_corpus import HISTORICAL  # noqa: E402
 from sierra_diff import first_differences  # noqa: E402
 import native_evidence  # noqa: E402
 
-PROFILES = {UPSTREAM_VERSION: CORPUS, LEGACY_VERSION: HISTORICAL}
+PROFILES = {UPSTREAM_VERSION: CORPUS}
 GAS = 1 << 40
 MODES = ("unmetered", "metered")
 LOOPS = {

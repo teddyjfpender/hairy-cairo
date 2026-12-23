@@ -4,7 +4,7 @@ import HairyCairoSpec.Sierra.Libfuncs.Mem
 
 /-! # Single-instruction control flow: `jump`, `branch_align`, `felt252_is_zero`
 
-Upstream: `cairo-lang-sierra-to-casm-2.19.6/src/invocations/misc.rs` (`build_jump`,
+Upstream: `cairo-lang-sierra-to-casm-2.22.0/src/invocations/misc.rs` (`build_jump`,
 `build_branch_align`, `build_is_zero`). `target` is the offset, in words, from the start of the
 statement to the start of the target statement; the checker computes it from the layout.
 -/

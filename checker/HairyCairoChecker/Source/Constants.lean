@@ -1,6 +1,6 @@
 import HairyCairoChecker.Source.ProgramProof
 
-/-! # Exact-source proof of the legacy constant pair
+/-! # Exact-source proof of a constant pair
 
 A single closed call returns a felt and a bytes31 in one tuple. The source
 model uses the mathematical residue. The execution witness takes its values
@@ -12,10 +12,10 @@ namespace HairyCairoChecker.Source.Constants
 open HairyCairoSpec HairyCairoSpec.Casm HairyCairoSpec.Refine HairyCairoSpec.Source
 open HairyCairoChecker.V1 ProgramProof
 
-/-- The current release requires attributes on both extern declarations. -/
-def text (v : Upstream) : ByteArray :=
+/-- The release requires attributes on both extern declarations. -/
+def text (_ : Upstream) : ByteArray :=
   let external := "ex" ++ "tern fn "
-  let attr := if v == .cairo222 then "#[allow(extern_outside_corelib)]\n" else ""
+  let attr := "#[allow(extern_outside_corelib)]\n"
   (attr ++ external ++ "felt252_const<const VAL: felt252>() -> felt252 nopanic;\n" ++
     attr ++ external ++ "bytes31_const<const VAL: felt252>() -> bytes31 nopanic;\n\n" ++
     "fn main() -> (felt252, bytes31) {\n" ++

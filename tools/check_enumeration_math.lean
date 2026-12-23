@@ -1,6 +1,6 @@
 import HairyCairoChecker.Math.Coverage
 
-/-! Concrete enum declarations in both releases, including noncanonical claims. -/
+/-! Concrete enum declarations, including noncanonical claims. -/
 
 open HairyCairoSpec HairyCairoSpec.Math.Enumeration HairyCairoSpec.Refine
 open HairyCairoChecker HairyCairoChecker.Math.Enumeration
@@ -146,7 +146,8 @@ private def profile (folder matchId : String) : IO Unit := do
   ordinary p "i8" matchId [Felt.ofInt (-128)] [[128],[Felt.ofInt (-129)]]
   let modern := matchId == "enum_match_v2"
   special (← load folder "sn_events") [] [0,0,0] modern
-  special (← load folder "felt_arith") [17] [0,0,17] modern
+  -- This program has no enum match, so one copy serves both folders.
+  special (← load "../conformance/corpus" "felt_arith") [17] [0,0,17] modern
   special (← load folder "u256_math") [13,27] [0,13,27] modern
   let multi ← load folder "enum_payloads"
   let n ← typeOf multi "u64" [1,0,0,1]
@@ -154,9 +155,8 @@ private def profile (folder matchId : String) : IO Unit := do
   rejected "long constructor" multi (← find multi n "enum_init" (some 0))
   IO.println s!"{version} passed {matchId}, ordinary tags, result-only padding and refusals in {folder}."
 
-/-- Run against both pinned releases when built. -/
-def main (args : List String) : IO Unit := do
-  unless args.isEmpty || args == ["--require-latest"] do throw (fail "expected --require-latest or no option")
-  profile "../conformance/corpus" "enum_match"
-  let latest := "../build/targets/2.22.0/corpus"
-  if args == ["--require-latest"] || (← System.FilePath.pathExists latest) then profile latest "enum_match_v2"
+/-- Check `enum_match_v2` in the pinned corpus, and `enum_match` in Sierra kept for the operations
+that Cairo 2.22.0 accepts but no longer emits. -/
+def main : IO Unit := do
+  profile "../conformance/corpus" "enum_match_v2"
+  profile "../conformance/sierra/retained" "enum_match"

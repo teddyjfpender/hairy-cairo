@@ -59,7 +59,7 @@ import HairyCairo.Cert (PlacedWord (..), casmEncodingCertificate)
 import HairyCairo.Compile
 import HairyCairo.Compile.ApChange (Metadata (..))
 import HairyCairo.Compile.Gas (Token (TConst), gasValue, precostTokens)
-import HairyCairo.Sierra.Target (CairoTarget (..), defaultCairoTarget, targetMarker)
+import HairyCairo.Sierra.Target (CairoTarget, defaultCairoTarget, targetMarker)
 import HairyCairo.Sierra.Program
 import HairyCairo.Sierra.Registry (Registry, buildRegistry, primeP, typeSize, usesSierraExtensions)
 import qualified HairyCairo.Cert.ClaimTable as ClaimTable
@@ -405,16 +405,16 @@ v1Certificate = v1CertificateWith Baseline
 -- ('buildRegistry'), which follow upstream's @type_sizes.rs@.
 v1CertificateWith :: Claims -> Program -> CompiledProgram -> Either String Value
 v1CertificateWith claims prog compiled =
-  v1CertificateFor (effectiveTarget defaultCairoTarget prog compiled) claims prog compiled
+  v1CertificateFor defaultCairoTarget claims prog compiled
 
 -- Tuple replay preserves the identity of each multiplication guarantee.
 data Packet = Pointer | Products [Bool]
 
--- | Bind v1 to the selected compiler even when the declarations alone are ambiguous.
+-- | Bind v1 to the selected compiler.
 v1CertificateFor :: CairoTarget -> Claims -> Program -> CompiledProgram -> Either String Value
 v1CertificateFor target claims prog compiled = do
   if (usesSierraExtensions prog || cpUsesSierraExtensions compiled)
-      && (target /= Cairo222 || claims /= RegistryClaims)
+      && claims /= RegistryClaims
     then Left "enum_match_v2 requires Cairo 2.22.0 registry claims"
     else pure ()
   registry <- either (Left . show) Right (buildRegistry prog)
@@ -713,19 +713,12 @@ gasMetaFormat = "hc-meta/gas/v1"
 gasMeta :: Text -> Program -> CompiledProgram -> Value
 gasMeta = gasMetaFor defaultCairoTarget
 
--- | Retain the minimum supported profile on extensions even if a caller
--- bypasses the CLI's target validation.
-effectiveTarget :: CairoTarget -> Program -> CompiledProgram -> CairoTarget
-effectiveTarget target prog compiled
-  | cpUsesSierraExtensions compiled || usesSierraExtensions prog = Cairo222
-  | otherwise = target
-
 -- | Gas metadata for a selected compiler profile.
 gasMetaFor :: CairoTarget -> Text -> Program -> CompiledProgram -> Value
 gasMetaFor target sierraSha prog compiled =
   object $
     [ "format" .= gasMetaFormat
-    , "upstream" .= targetMarker (effectiveTarget target prog compiled)
+    , "upstream" .= targetMarker target
     , "sierra_sha256" .= sierraSha
     , "gas" .= [object ["statement" .= idx, "amount" .= usage idx TConst] | idx <- actions]
     ] ++ ["token_usages" .= priced | not (null priced)]

@@ -1,5 +1,5 @@
 //! Assembly-level CASM: the instruction forms a Sierra compiler emits, their size, textual
-//! rendering and assembly into words, matching upstream `cairo-lang-casm-2.19.6/src/
+//! rendering and assembly into words, matching upstream `cairo-lang-casm-2.22.0/src/
 //! instructions.rs` and `assembler.rs` (cited, not copied).
 
 use std::fmt;

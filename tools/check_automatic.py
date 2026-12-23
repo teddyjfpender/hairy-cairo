@@ -32,6 +32,8 @@ UNARY_WORDS = {
 }
 INT_CONSTS = (ROOT / "conformance/corpus/int_consts/program.cairo").read_text()
 ADDRESSES = (ROOT / "conformance/corpus/sn_addresses/program.cairo").read_text()
+STOCK = ROOT / "conformance/corpus"
+
 PROGRAMS = {
     "field": "fn main(x: felt252, y: felt252) -> felt252 { x * y }",
     "call": """#[inline(never)]
@@ -43,7 +45,6 @@ fn main(x: felt252, y: felt252) -> felt252 { square(x) + square(y) }""",
     "as_field": "fn main(x: bool) -> felt252 { x.into() }",
     "not_equals": "fn main(x: u16, y: u16) -> bool { x != y }",
     "booleans": "fn main(x: bool, y: bool) -> (bool, bool, bool) { (x & y, x | y, x ^ y) }",
-    "legacy": BOOLEAN,
     "pair": "fn main(x: u8, y: u8) -> (u8, u8) { (x, y) }",
     "unsigned": "fn main(x: u8, y: u8) -> u8 { x.wrapping_add(y) }",
     "subtract": "fn main(x: u32, y: u32) -> u32 { x.wrapping_sub(y) }",
@@ -53,16 +54,13 @@ fn main(x: felt252, y: felt252) -> felt252 { square(x) + square(y) }""",
     "tofield": "fn main(x: u8) -> felt252 { x.into() }",
     "divide": "fn main(x: u8) -> u8 { x / 3 }",
     "divide128": "fn main(x: u128) -> u128 { x % 3 }",
-    **{name + suffix: source for name, (_, source) in UNARY_WORDS.items()
-       for suffix in ("", "_legacy")},
+    **{name: source for name, (_, source) in UNARY_WORDS.items()},
     "literal": "fn main() -> u8 { 42 }",
     "literal_signed": "fn main() -> i8 { -128 }",
     **{f"signed_i{w}": f"fn main(x: i{w}) -> (i{w}, felt252) {{ (x, x.into()) }}" for w in WIDTHS},
     "field_div": "fn main(x: felt252, y: NonZero<felt252>) -> felt252 { core::felt252_div(x, y) }",
     "nonzero": "fn main(x: felt252) -> felt252 { core::felt252_div(x, 5) }",
-    "int_consts_legacy": INT_CONSTS,
     "int_consts": INT_CONSTS.replace("\nextern fn", "\n#[allow(extern_outside_corelib)]\nextern fn"),
-    "sn_addresses_legacy": ADDRESSES,
     "sn_addresses": ADDRESSES,
     "gas_balance": (ROOT / "conformance/corpus/gas_balance/program.cairo").read_text(),
     "linear_pair": "fn main(x: ((u64,u64),u64)) -> (u64,(u64,u64)) { let (a,b) = x; (b,a) }",
@@ -114,10 +112,10 @@ def exercise(hs, checker, rust, work):
     def paths(name):
         return tuple(work / f"{name}.{ext}.json" for ext in ("sierra", "casm", "cert"))
 
-    def compile_sierra(name, version="2.22.0"):
+    def compile_sierra(name):
         s, c, cert = paths(name)
         run(hs, "compile-sierra", s, "-o", c, "--cert-v1", cert, "--claims", "registry",
-            "--no-gas", "--target-cairo", version)
+            "--no-gas", "--target-cairo", "2.22.0")
 
     def check(mode, files, *more, refusal=None):
         text = run(checker, "sierra-casm-" + mode, *files, *more, "--no-gas", "--json",
@@ -134,13 +132,12 @@ def exercise(hs, checker, rust, work):
         return receipt
 
     for name, source in PROGRAMS.items():
-        version = "2.19.6" if name.endswith("legacy") else "2.22.0"
         src = work / f"{name}.cairo"
         src.write_text(source + "\n")
         s, _, _ = paths(name)
         run(hs, "compile-cairo", src, "-o", s, "--frontend", "native",
-            "--target-cairo", version, "--no-gas")
-        compile_sierra(name, version)
+            "--target-cairo", "2.22.0", "--no-gas")
+        compile_sierra(name)
         if name == "outside":
             check("complete", paths(name))
             check("typed", paths(name), refusal="OBL-AUTO-TYPE")
@@ -153,7 +150,7 @@ def exercise(hs, checker, rust, work):
             ensure(any(d["long_id"]["generic_id"] == "function_call"
                        for d in json.loads(s.read_text())["libfunc_declarations"]),
                    "call fixture was inlined")
-        probe = UNARY_WORDS.get(name.removesuffix("_legacy"))
+        probe = UNARY_WORDS.get(name)
         if probe:
             op = probe[0]
             doc = json.loads(s.read_text())
@@ -162,49 +159,44 @@ def exercise(hs, checker, rust, work):
             ensure(decl["long_id"] == {"generic_id": op, "generic_args": []},
                    f"{name} no longer executes {op}")
             other = work / "rust.casm.json"
-            run(rust, "compile", s, "-o", other, "--no-gas", "--target-cairo", version)
+            run(rust, "compile", s, "-o", other, "--no-gas", "--target-cairo", "2.22.0")
             ensure(json.loads(paths(name)[1].read_text())["bytecode"] == json.loads(other.read_text())["bytecode"],
                    f"{name} differs between native compilers")
 
-    # Replay the stock Sierra and CASM as well. The newer stock corpus is generated
-    # by make corpus and is optional on a clean checkout.
-    for version, corpus in [("2.19.6", ROOT / "conformance/corpus"),
-                            ("2.22.0", ROOT / "build/targets/2.22.0/corpus")]:
-        if version == "2.22.0" and not corpus.exists():
-            continue
-        # Test both spellings before field reduction. The top 256 storage
-        # addresses cannot be used as bases for an arbitrary u8 offset.
-        storage = json.loads((corpus / "sn_storage/program.sierra.json").read_text())
-        base_id, = [d["id"] for d in storage["type_declarations"]
-                    if d["long_id"]["generic_id"] == "StorageBaseAddress"]
-        limit = 2**251 - 256
-        for value in (0, limit - 1, -1, limit, 2**251 - 1, PRIME):
-            direct = copy.deepcopy(storage)
-            op = "storage_base_address_const"
-            change_constant(direct, value, op)
-            raw, = [d["long_id"]["generic_args"][0] for d in direct["libfunc_declarations"]
-                    if d["long_id"]["generic_id"] == op]
-            wrapped = copy.deepcopy(storage)
-            types = wrapped["type_declarations"]
-            types.append({"id": {"id": max(d["id"]["id"] for d in types) + 1},
-                          "long_id": {"generic_id": "Const", "generic_args": [{"Type": base_id}, raw]},
-                          "declared_type_info": None})
-            reason = None if 0 <= value < limit else "OBL-SIERRA-CONST: constant outside type range"
-            for data in (direct, wrapped):
-                run(checker, "type-sizes", write_json(work / "storage.json", data), refusal=reason)
-            if reason:
-                for compiler, verb in [(hs, "compile-sierra"), (rust, "compile")]:
-                    run(compiler, verb, write_json(work / "storage.json", direct),
-                        "-o", work / "storage.casm", "--no-gas", "--target-cairo", version,
-                        refusal="constant outside type range")
-        for program, count in [("int_consts", 4), ("sn_addresses", 4), ("legacy_constants", 1),
-                               ("conversions", 2)]:
-            name = f"stock-{program}-{version}"
-            s, _, cert = paths(name)
-            s.write_bytes((corpus / program / "program.sierra.json").read_bytes())
-            compile_sierra(name, version)
-            receipt = check("typed", (s, corpus / program / "program.casm.json", cert))
-            ensure(receipt["functions"] == count, f"stock {program} is missing a function")
+    # Replay the stock Sierra and CASM of the corpus as well.
+    # Test both spellings before field reduction. The top 256 storage
+    # addresses cannot be used as bases for an arbitrary u8 offset.
+    storage = json.loads((STOCK / "sn_storage/program.sierra.json").read_text())
+    base_id, = [d["id"] for d in storage["type_declarations"]
+                if d["long_id"]["generic_id"] == "StorageBaseAddress"]
+    limit = 2**251 - 256
+    for value in (0, limit - 1, -1, limit, 2**251 - 1, PRIME):
+        direct = copy.deepcopy(storage)
+        op = "storage_base_address_const"
+        change_constant(direct, value, op)
+        raw, = [d["long_id"]["generic_args"][0] for d in direct["libfunc_declarations"]
+                if d["long_id"]["generic_id"] == op]
+        wrapped = copy.deepcopy(storage)
+        types = wrapped["type_declarations"]
+        types.append({"id": {"id": max(d["id"]["id"] for d in types) + 1},
+                      "long_id": {"generic_id": "Const", "generic_args": [{"Type": base_id}, raw]},
+                      "declared_type_info": None})
+        reason = None if 0 <= value < limit else "OBL-SIERRA-CONST: constant outside type range"
+        for data in (direct, wrapped):
+            run(checker, "type-sizes", write_json(work / "storage.json", data), refusal=reason)
+        if reason:
+            for compiler, verb in [(hs, "compile-sierra"), (rust, "compile")]:
+                run(compiler, verb, write_json(work / "storage.json", direct),
+                    "-o", work / "storage.casm", "--no-gas", "--target-cairo", "2.22.0",
+                    refusal="constant outside type range")
+    for program, count in [("int_consts", 4), ("sn_addresses", 4), ("legacy_constants", 1),
+                           ("conversions", 2)]:
+        name = f"stock-{program}"
+        s, _, cert = paths(name)
+        s.write_bytes((STOCK / program / "program.sierra.json").read_bytes())
+        compile_sierra(name)
+        receipt = check("typed", (s, STOCK / program / "program.casm.json", cert))
+        ensure(receipt["functions"] == count, f"stock {program} is missing a function")
 
     # The same constant producer can carry another declared type. Exercise
     # nested Const<T, k> at the largest permitted k for each admitted type.
@@ -373,39 +365,35 @@ def exercise(hs, checker, rust, work):
     u8["long_id"]["generic_id"] = "felt252"
     mutate("unsigned", data, "statement 0: incorrect inputs for u8_overflowing_add")
 
-    for suffix in ("", "_legacy"):
-        # u8 and u16 square roots have the same instructions and result type.
-        # Also replace same-size operand and result types independently.
-        for base, old, new, step, consumer in [
-                ("root8", "u8_sqrt", "u16_sqrt", 0, "u16_sqrt"),
-                ("root16", "u8", "u32", 2, "store_temp"),
-                ("cast16", "felt252", "u32", 0, "u16_try_from_felt252"),
-                ("cast16", "u16", "u32", 3, "store_temp"),
-                ("limbs", "felt252", "u8", 0, "u128s_from_felt252"),
-                ("limbs", "u128", "u64", 4, "store_temp")]:
-            name = base + suffix
-            data = json.loads(paths(name)[0].read_text())
-            row, = (d for d in data["type_declarations"] + data["libfunc_declarations"]
-                    if d["long_id"]["generic_id"] == old)
-            row["long_id"]["generic_id"] = new
-            mutate(name, data, f"statement {step}: incorrect inputs for {consumer}")
+    # u8 and u16 square roots have the same instructions and result type.
+    # Also replace same-size operand and result types independently.
+    for name, old, new, step, consumer in [
+            ("root8", "u8_sqrt", "u16_sqrt", 0, "u16_sqrt"),
+            ("root16", "u8", "u32", 2, "store_temp"),
+            ("cast16", "felt252", "u32", 0, "u16_try_from_felt252"),
+            ("cast16", "u16", "u32", 3, "store_temp"),
+            ("limbs", "felt252", "u8", 0, "u128s_from_felt252"),
+            ("limbs", "u128", "u64", 4, "store_temp")]:
+        data = json.loads(paths(name)[0].read_text())
+        row, = (d for d in data["type_declarations"] + data["libfunc_declarations"]
+                if d["long_id"]["generic_id"] == old)
+        row["long_id"]["generic_id"] = new
+        mutate(name, data, f"statement {step}: incorrect inputs for {consumer}")
 
-        # Independently require the failure-arm pointer and both high and low
-        # limbs by replacing a single store_temp with a wrong one-cell store.
-        for base, step, wrong in [("cast16", 7, 3), ("limbs", 8, 4), ("limbs", 9, 3), ("limbs", 10, 3)]:
-            name = base + suffix
-            data = json.loads(paths(name)[0].read_text())
-            rows = data["statements"]
-            rows[step]["Invocation"]["libfunc_id"] = rows[wrong]["Invocation"]["libfunc_id"]
-            mutate(name, data, f"statement {step}: incorrect inputs for store_temp")
+    # Independently require the failure-arm pointer and both high and low
+    # limbs by replacing a single store_temp with a wrong one-cell store.
+    for name, step, wrong in [("cast16", 7, 3), ("limbs", 8, 4), ("limbs", 9, 3), ("limbs", 10, 3)]:
+        data = json.loads(paths(name)[0].read_text())
+        rows = data["statements"]
+        rows[step]["Invocation"]["libfunc_id"] = rows[wrong]["Invocation"]["libfunc_id"]
+        mutate(name, data, f"statement {step}: incorrect inputs for store_temp")
 
-        for base in ("root8", "cast16", "limbs"):
-            name = base + suffix
-            data = json.loads(paths(name)[0].read_text())
-            op = UNARY_WORDS[base][0]
-            row, = (d for d in data["libfunc_declarations"] if d["long_id"]["generic_id"] == op)
-            row["long_id"]["generic_args"] = [{"Value": [1, [1]]}]
-            mutate(name, data, f"statement 0: no typing rule for {op} or its arguments")
+    for name in ("root8", "cast16", "limbs"):
+        data = json.loads(paths(name)[0].read_text())
+        op = UNARY_WORDS[name][0]
+        row, = (d for d in data["libfunc_declarations"] if d["long_id"]["generic_id"] == op)
+        row["long_id"]["generic_args"] = [{"Value": [1, [1]]}]
+        mutate(name, data, f"statement 0: no typing rule for {op} or its arguments")
 
     for op in ("u8_to_felt252", "i16_to_felt252"):
         data = json.loads(paths("signed_i8")[0].read_text())
@@ -500,7 +488,7 @@ def exercise(hs, checker, rust, work):
                          first="constant outside type range" if value else None)
     for value in (-1, 2**248, PRIME + 42):
         refused_constant("bytes31_literal", value, "constant outside type range")
-        refused_constant("stock-legacy_constants-2.19.6", value, "constant outside type range", "bytes31_const")
+        refused_constant("stock-legacy_constants", value, "constant outside type range", "bytes31_const")
     for value in (-1, 2**251, PRIME + 42):
         for t, op in [("ContractAddress", "contract_address_const"), ("ClassHash", "class_hash_const")]:
             refused_constant(t + "_literal", value, "constant outside type range")

@@ -2,7 +2,7 @@ import HairyCairoSpec.Sierra.Libfunc
 
 /-! # Gas libfuncs as cost relations
 
-Upstream: `cairo-lang-sierra-2.19.6/src/extensions/modules/gas.rs`. The gas counter
+Upstream: `cairo-lang-sierra-2.22.0/src/extensions/modules/gas.rs`. The gas counter
 (`GasBuiltin`) is one cell. What a gas libfunc charges is not in the Sierra program: upstream's
 gas solver (`cairo-lang-sierra-gas`) computes it from cost tables and writes it into the code as
 an immediate. The relations here therefore take the amount as a parameter `k`. The checker takes

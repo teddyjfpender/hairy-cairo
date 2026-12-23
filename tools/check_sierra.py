@@ -15,11 +15,13 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from release_corpus import CORPUS, HISTORICAL  # noqa: E402
+from release_corpus import COMMITTED, CORPUS  # noqa: E402
 from check_downcasts import check as check_downcasts  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 CASES = ROOT / "conformance/sierra"
+# Sierra that the compiler accepts and Cairo 2.22.0 no longer emits.
+RETAINED = CASES / "retained"
 DESCRIPTIONS = ROOT / "conformance/descriptions"
 LIBRARIES = {"limbs", "ranges"}  # typed entry points, no zero-argument main
 INITIAL_GAS = 1 << 40
@@ -47,7 +49,7 @@ def circuit_v2() -> str:
     Keep the exact two four-limb destructors as the substitution boundary. Everything else
     (branches, range-check inputs, live results and panic path) comes from this Cairo case.
     """
-    text = (HISTORICAL / "circuit_inverse/program.sierra").read_text()
+    text = (RETAINED / "circuit_inverse/program.sierra").read_text()
     decl = "libfunc u96_limbs_less_than_guarantee_verify<4> ="
     text = text.replace(decl, "libfunc verify_v2 = u96_limbs_less_than_guarantee_verify_v2<4>;\n" + decl)
     ladder = (
@@ -137,7 +139,7 @@ def main() -> None:
     expected = set(json.loads(run(oracle, "libfuncs")))
     cairo: set[str] = set()
     cases = sorted(CORPUS.glob("*/program.sierra.json"))
-    floor = json.loads((HISTORICAL.parent / "expected-support.json").read_text())
+    floor = json.loads((COMMITTED.parent / "expected-support.json").read_text())
     for compiler in ("haskell", "rust"):
         if set(floor[compiler]) != {p.parent.name for p in cases}:
             raise ValueError(f"{compiler}: coverage floor must include every Cairo case")
@@ -150,7 +152,7 @@ def main() -> None:
         # New Cairo stops emitting the original enum and limb verification IDs.
         # Replay these real Sierra programs on the current oracle and both backends.
         for case in ("circuit_inverse", "snapshots_bytes31"):
-            sources[case] = (HISTORICAL / case / "program.sierra").read_text()
+            sources[case] = (RETAINED / case / "program.sierra").read_text()
         sources["circuit_v2"] = circuit_v2()
         sources["circuit_v2_failure"] = sources["circuit_v2"].replace(", 7919>", ", 16>")
         if set(sources) != set(RESULTS) | LIBRARIES:

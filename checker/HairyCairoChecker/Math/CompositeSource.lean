@@ -56,7 +56,6 @@ def producing (u : Scope p) (e : Edge) (br : CBranch) (a : Need) (ref : RefExpr)
   let d ← p.libfuncs.lookup e.lf
   let (label,params) ← key d
   guard (unique p.libfuncs label params == some e.lf)
-  guard (label != "enum_match_v2" || u.site.cert.upstream == .cairo222)
   let k ← role p d (implCtx u.md u.site.image u.site.cert e.index)
   guard (e.args.length == k.inputs.length)
   let prior := e.args.zip k.inputs
@@ -80,7 +79,7 @@ theorem producer_slot {u : Scope p} {e : Edge} {br : CBranch} {a : Need} {ref : 
       prior = if k.transport then e.args.zip k.inputs else [] := by
   simp only [producing,Option.bind_eq_bind,Option.bind_eq_some_iff] at ok
   obtain ⟨d,hd,⟨_,_⟩,_,h⟩ := ok
-  obtain ⟨_,_,_,_,k,hk,_,args,_,_,_,sizes,types,ht,_,slot,h⟩ := h
+  obtain ⟨_,_,k,hk,_,args,_,_,_,sizes,types,ht,_,slot,h⟩ := h
   simp only [guard] at args sizes slot
   split at args <;> try contradiction
   next argc =>

@@ -49,7 +49,7 @@ private def singleTag (a : Lean.Json) : Bool :=
 def matchesUserType (key : List Nat) (a : Lean.Json) : Bool :=
   singleTag a && ((a.getObjVal? "UserType").bind fun u => u.getObjValAs? (List Nat) "id").toOption == some key
 
-/-- Nominal core::bool identifier common to both pinned releases. -/
+/-- Nominal core::bool identifier. -/
 def boolKey : List Nat :=
   [813480306, 3301943960, 3129481326, 2959812592, 2420049613, 1538456759, 1268401617, 52989273]
 

@@ -32,7 +32,7 @@ class Corpus(unittest.TestCase):
         self.assertTrue(all(report.accepted(self.pins[r["id"]]) for r in release))
 
     def test_bad_sample(self):
-        for field, value in (("cairo", "2.19.6"), ("pairs_ns", [[3, 0]]),
+        for field, value in (("cairo", "2.21.0"), ("pairs_ns", [[3, 0]]),
                              ("pairs_ns", [[True, 1]]), ("pairs_ns", [[4, 1], [5, 2]]),
                              ("statements", 0), ("field_sha256", "0" * 64)):
             with self.subTest(field=field, value=value), self.assertRaises(ValueError):
@@ -96,7 +96,7 @@ class Corpus(unittest.TestCase):
             row = dict(id=h, project="demo", build="current", profile="dev", file="Demo",
                        module="demo::Demo", entries=0, compiler="2.22.0", sierra="1.10.0")
             self.assertEqual(replay.inventory(work, [row])[0], {h: file})
-            for k, v in (("entries", 1), ("id", "different"), ("compiler", "2.19.6")):
+            for k, v in (("entries", 1), ("id", "different"), ("compiler", "2.21.0")):
                 with self.assertRaises(ValueError):
                     replay.inventory(work, [row | {k: v}])
             tab.write_text(json.dumps({"contracts": [item, item]}))

@@ -10,7 +10,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 UPSTREAM_VERSION = "2.22.0"
-LEGACY_VERSION = "2.19.6"
+# A release that is not supported. Refusal controls label inputs with it.
+OTHER_VERSION = "2.21.0"
 
 
 def upstream_crate(name: str, version: str = UPSTREAM_VERSION) -> Path:

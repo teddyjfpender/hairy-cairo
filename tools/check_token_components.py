@@ -24,13 +24,13 @@ TOPIC = 271746229759260285552388728919865295615886751538523744128730118297934206
 COMPONENT = [1315179652631394294064859285368582092817875666364334119489007832181357818971]
 EMBEDDED = [1190150164469695256489056864806728873972977054475874954637603409982778368090]
 # Consumer policy for each pinned artifact. Columns give the counter before
-# GetExecutionInfo and at a failed subtraction for each version, then the event prefix.
+# GetExecutionInfo and at a failed subtraction, then the event prefix.
 POLICIES = {
-    "erc20__erc_20": ((1099511473346, 1099511564256), (1099511473346, 1099511564256), []),
-    "mintable__mintable_erc20_ownable": ((1099511472946, 1099511564236), (1099511472846, 1099511564226), COMPONENT),
-    "multi_component__contract_with_4_components": ((1099511472946, 1099511564236), (1099511471446, 1099511564086), COMPONENT),
-    "ownable_erc20__ownable_erc20_contract": ((1099511472946, 1099511564236), (1099511472946, 1099511564236), COMPONENT),
-    "with_erc20__erc20_contract": ((1099511473046, 1099511564236), (1099511473046, 1099511564236), EMBEDDED),
+    "erc20__erc_20": ((1099511473346, 1099511564256), []),
+    "mintable__mintable_erc20_ownable": ((1099511472846, 1099511564226), COMPONENT),
+    "multi_component__contract_with_4_components": ((1099511471446, 1099511564086), COMPONENT),
+    "ownable_erc20__ownable_erc20_contract": ((1099511472946, 1099511564236), COMPONENT),
+    "with_erc20__erc20_contract": ((1099511473046, 1099511564236), EMBEDDED),
 }
 
 
@@ -86,8 +86,7 @@ def insufficient(program, gas, panic_gas):
 
 def batch(version, pins):
     root = binding.fixture_root(version)
-    for name, (legacy, current, prefix) in POLICIES.items():
-        gas, panic_gas = legacy if version == "2.19.6" else current
+    for name, ((gas, panic_gas), prefix) in POLICIES.items():
         path = root / (name + ".compiled_contract_class.json")
         raw = path.read_bytes()
         binding.require(binding.digest(raw) == pins[name]["compiled_sha256"], "class pin")
@@ -109,7 +108,7 @@ def batch(version, pins):
 def main():
     pins = binding.decode((ROOT / "docs/spec/class-binding-fixtures.json").read_bytes())
     with tempfile.TemporaryDirectory() as tmp:
-        for version in ["2.19.6", "2.22.0"]:
+        for version in ["2.22.0"]:
             path = Path(tmp) / (version + ".json")
             path.write_text(json.dumps(list(batch(version, pins[version]))))
             subprocess.run(["lake", "env", "lean", "-DwarningAsError=true", "--run",

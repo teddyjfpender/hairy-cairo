@@ -103,7 +103,7 @@ def policy (v : Upstream) (p : V1.Sierra) (c : V1.Casm) (t : Cert) : Policy Inpu
   steps := steps
   offset := ConversionFrames.offset
   function := Layout.function
-  nominal l := abi v p l.helper l.main
+  nominal l := abi p l.helper l.main
 
 /-- No skipped local statement. Only the designated direct call is
 proved by a nested execution instead of a standalone specialization. -/
@@ -122,7 +122,7 @@ structure Bound (v : Upstream) (raw : ByteArray) (p : V1.Sierra) (c : V1.Casm)
   /-- Complete original functions and boundaries. -/
   layout : Layout p c t
   /-- Every statement and declaration. -/
-  nominal : abi v p layout.helper layout.main
+  nominal : abi p layout.helper layout.main
   /-- Typed report. -/
   report : Report
   /-- Kernel and automatic evaluator accepted this artifact. -/
@@ -160,7 +160,7 @@ def validate (v : Upstream) (raw : ByteArray) (p : V1.Sierra) (c : V1.Casm) (t :
     let ⟨entries⟩ ← verify (helper.entry = 0 ∧ main.entry = 41) "entry statements"
     let ⟨pcs⟩ ← verify (t.entries = [some 0,some 78]) "entry points"
     let ⟨code⟩ ← verify (c.bytecode.toList = words ∧ c.hints = hints) "machine code or hints"
-    let ⟨nominal⟩ ← verify (abi v p helper main) "nominal signature or body"
+    let ⟨nominal⟩ ← verify (abi p helper main) "nominal signature or body"
     let l : Layout p c t := ⟨helper,main,fs,entries,pcs,code⟩
     let ⟨r,accepted⟩ ← Automatic.attach (Automatic.check p c t md)
     let ⟨all⟩ ← verify (t.complete ∧ r.kernel ∧ r.uncertified = [] ∧ r.uses = required)

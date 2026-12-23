@@ -2,7 +2,7 @@ import HairyCairoSpec.Sierra.Libfunc
 
 /-! # `felt252` libfuncs
 
-Upstream: `cairo-lang-sierra-2.19.6/src/extensions/modules/felt252.rs`.
+Upstream: `cairo-lang-sierra-2.22.0/src/extensions/modules/felt252.rs`.
 Signatures (one cell per `felt252`):
 
 * `felt252_add`, `felt252_sub`, `felt252_mul`: `(a, b) -> (a op b)`, one branch.

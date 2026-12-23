@@ -1,0 +1,829 @@
+type i8 = i8 [storable: true, drop: true, dup: true, zero_sized: false];
+type felt252 = felt252 [storable: true, drop: true, dup: true, zero_sized: false];
+type Tuple<felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252> = Struct<ut@Tuple, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252> [storable: true, drop: true, dup: true, zero_sized: false];
+type Const<felt252, -9223372036854775809> = Const<felt252, -9223372036854775809> [storable: false, drop: false, dup: false, zero_sized: false];
+type Const<felt252, 9223372036854775808> = Const<felt252, 9223372036854775808> [storable: false, drop: false, dup: false, zero_sized: false];
+type Const<felt252, -2147483648> = Const<felt252, -2147483648> [storable: false, drop: false, dup: false, zero_sized: false];
+type Const<felt252, 32768> = Const<felt252, 32768> [storable: false, drop: false, dup: false, zero_sized: false];
+type Const<felt252, -129> = Const<felt252, -129> [storable: false, drop: false, dup: false, zero_sized: false];
+type Const<felt252, 127> = Const<felt252, 127> [storable: false, drop: false, dup: false, zero_sized: false];
+type Const<i64, 7> = Const<i64, 7> [storable: false, drop: false, dup: false, zero_sized: false];
+type Const<i64, 9> = Const<i64, 9> [storable: false, drop: false, dup: false, zero_sized: false];
+type Const<i64, -9223372036854775807> = Const<i64, -9223372036854775807> [storable: false, drop: false, dup: false, zero_sized: false];
+type Const<i32, 3> = Const<i32, 3> [storable: false, drop: false, dup: false, zero_sized: false];
+type Const<i32, -2147483648> = Const<i32, -2147483648> [storable: false, drop: false, dup: false, zero_sized: false];
+type Const<i32, 1> = Const<i32, 1> [storable: false, drop: false, dup: false, zero_sized: false];
+type Const<i32, 2147483647> = Const<i32, 2147483647> [storable: false, drop: false, dup: false, zero_sized: false];
+type Const<i16, -5> = Const<i16, -5> [storable: false, drop: false, dup: false, zero_sized: false];
+type Const<i16, -30000> = Const<i16, -30000> [storable: false, drop: false, dup: false, zero_sized: false];
+type Const<i16, 30000> = Const<i16, 30000> [storable: false, drop: false, dup: false, zero_sized: false];
+type Const<i8, -100> = Const<i8, -100> [storable: false, drop: false, dup: false, zero_sized: false];
+type Const<i8, 100> = Const<i8, 100> [storable: false, drop: false, dup: false, zero_sized: false];
+type Const<felt252, 1000> = Const<felt252, 1000> [storable: false, drop: false, dup: false, zero_sized: false];
+type Const<felt252, 100> = Const<felt252, 100> [storable: false, drop: false, dup: false, zero_sized: false];
+type Const<felt252, 10> = Const<felt252, 10> [storable: false, drop: false, dup: false, zero_sized: false];
+type i64 = i64 [storable: true, drop: true, dup: true, zero_sized: false];
+type Unit = Struct<ut@Tuple> [storable: true, drop: true, dup: true, zero_sized: true];
+type core::option::Option::<core::integer::i64> = Enum<ut@core::option::Option::<core::integer::i64>, i64, Unit> [storable: true, drop: true, dup: true, zero_sized: false];
+type i32 = i32 [storable: true, drop: true, dup: true, zero_sized: false];
+type core::option::Option::<core::integer::i32> = Enum<ut@core::option::Option::<core::integer::i32>, i32, Unit> [storable: true, drop: true, dup: true, zero_sized: false];
+type i16 = i16 [storable: true, drop: true, dup: true, zero_sized: false];
+type core::option::Option::<core::integer::i16> = Enum<ut@core::option::Option::<core::integer::i16>, i16, Unit> [storable: true, drop: true, dup: true, zero_sized: false];
+type core::option::Option::<core::integer::i8> = Enum<ut@core::option::Option::<core::integer::i8>, i8, Unit> [storable: true, drop: true, dup: true, zero_sized: false];
+type i128 = i128 [storable: true, drop: true, dup: true, zero_sized: false];
+type u64 = u64 [storable: true, drop: true, dup: true, zero_sized: false];
+type u32 = u32 [storable: true, drop: true, dup: true, zero_sized: false];
+type u16 = u16 [storable: true, drop: true, dup: true, zero_sized: false];
+type Const<felt252, 2> = Const<felt252, 2> [storable: false, drop: false, dup: false, zero_sized: false];
+type Const<felt252, 1> = Const<felt252, 1> [storable: false, drop: false, dup: false, zero_sized: false];
+type Const<felt252, 0> = Const<felt252, 0> [storable: false, drop: false, dup: false, zero_sized: false];
+type u8 = u8 [storable: true, drop: true, dup: true, zero_sized: false];
+type core::bool = Enum<ut@core::bool, Unit, Unit> [storable: true, drop: true, dup: true, zero_sized: false];
+type RangeCheck = RangeCheck [storable: true, drop: false, dup: false, zero_sized: false];
+
+libfunc dup<i8> = dup<i8>;
+libfunc i8_overflowing_add_impl = i8_overflowing_add_impl;
+libfunc branch_align = branch_align;
+libfunc struct_construct<Unit> = struct_construct<Unit>;
+libfunc enum_init<core::bool, 0> = enum_init<core::bool, 0>;
+libfunc store_temp<RangeCheck> = store_temp<RangeCheck>;
+libfunc store_temp<i8> = store_temp<i8>;
+libfunc store_temp<core::bool> = store_temp<core::bool>;
+libfunc jump = jump;
+libfunc enum_init<core::bool, 1> = enum_init<core::bool, 1>;
+libfunc rename<RangeCheck> = rename<RangeCheck>;
+libfunc rename<i8> = rename<i8>;
+libfunc i8_overflowing_sub_impl = i8_overflowing_sub_impl;
+libfunc i8_diff = i8_diff;
+libfunc drop<u8> = drop<u8>;
+libfunc const_as_immediate<Const<felt252, 0>> = const_as_immediate<Const<felt252, 0>>;
+libfunc store_temp<felt252> = store_temp<felt252>;
+libfunc const_as_immediate<Const<felt252, 1>> = const_as_immediate<Const<felt252, 1>>;
+libfunc i8_eq = i8_eq;
+libfunc enum_match<core::bool> = enum_match<core::bool>;
+libfunc drop<Unit> = drop<Unit>;
+libfunc const_as_immediate<Const<felt252, 2>> = const_as_immediate<Const<felt252, 2>>;
+libfunc i8_to_felt252 = i8_to_felt252;
+libfunc felt252_add = felt252_add;
+libfunc dup<i16> = dup<i16>;
+libfunc i16_overflowing_add_impl = i16_overflowing_add_impl;
+libfunc store_temp<i16> = store_temp<i16>;
+libfunc rename<i16> = rename<i16>;
+libfunc i16_overflowing_sub_impl = i16_overflowing_sub_impl;
+libfunc i16_diff = i16_diff;
+libfunc drop<u16> = drop<u16>;
+libfunc i16_eq = i16_eq;
+libfunc i16_wide_mul = i16_wide_mul;
+libfunc i16_to_felt252 = i16_to_felt252;
+libfunc i32_to_felt252 = i32_to_felt252;
+libfunc dup<i32> = dup<i32>;
+libfunc i32_overflowing_add_impl = i32_overflowing_add_impl;
+libfunc store_temp<i32> = store_temp<i32>;
+libfunc rename<i32> = rename<i32>;
+libfunc i32_overflowing_sub_impl = i32_overflowing_sub_impl;
+libfunc i32_diff = i32_diff;
+libfunc drop<u32> = drop<u32>;
+libfunc i32_eq = i32_eq;
+libfunc i32_wide_mul = i32_wide_mul;
+libfunc i64_to_felt252 = i64_to_felt252;
+libfunc dup<i64> = dup<i64>;
+libfunc i64_overflowing_add_impl = i64_overflowing_add_impl;
+libfunc store_temp<i64> = store_temp<i64>;
+libfunc rename<i64> = rename<i64>;
+libfunc i64_overflowing_sub_impl = i64_overflowing_sub_impl;
+libfunc i64_diff = i64_diff;
+libfunc drop<u64> = drop<u64>;
+libfunc i64_eq = i64_eq;
+libfunc i64_wide_mul = i64_wide_mul;
+libfunc i128_to_felt252 = i128_to_felt252;
+libfunc dup<felt252> = dup<felt252>;
+libfunc i8_try_from_felt252 = i8_try_from_felt252;
+libfunc enum_init<core::option::Option::<core::integer::i8>, 0> = enum_init<core::option::Option::<core::integer::i8>, 0>;
+libfunc store_temp<core::option::Option::<core::integer::i8>> = store_temp<core::option::Option::<core::integer::i8>>;
+libfunc enum_init<core::option::Option::<core::integer::i8>, 1> = enum_init<core::option::Option::<core::integer::i8>, 1>;
+libfunc i16_try_from_felt252 = i16_try_from_felt252;
+libfunc enum_init<core::option::Option::<core::integer::i16>, 0> = enum_init<core::option::Option::<core::integer::i16>, 0>;
+libfunc store_temp<core::option::Option::<core::integer::i16>> = store_temp<core::option::Option::<core::integer::i16>>;
+libfunc enum_init<core::option::Option::<core::integer::i16>, 1> = enum_init<core::option::Option::<core::integer::i16>, 1>;
+libfunc i32_try_from_felt252 = i32_try_from_felt252;
+libfunc enum_init<core::option::Option::<core::integer::i32>, 0> = enum_init<core::option::Option::<core::integer::i32>, 0>;
+libfunc store_temp<core::option::Option::<core::integer::i32>> = store_temp<core::option::Option::<core::integer::i32>>;
+libfunc enum_init<core::option::Option::<core::integer::i32>, 1> = enum_init<core::option::Option::<core::integer::i32>, 1>;
+libfunc i64_try_from_felt252 = i64_try_from_felt252;
+libfunc enum_init<core::option::Option::<core::integer::i64>, 0> = enum_init<core::option::Option::<core::integer::i64>, 0>;
+libfunc store_temp<core::option::Option::<core::integer::i64>> = store_temp<core::option::Option::<core::integer::i64>>;
+libfunc enum_init<core::option::Option::<core::integer::i64>, 1> = enum_init<core::option::Option::<core::integer::i64>, 1>;
+libfunc enum_match<core::option::Option::<core::integer::i8>> = enum_match<core::option::Option::<core::integer::i8>>;
+libfunc enum_match<core::option::Option::<core::integer::i16>> = enum_match<core::option::Option::<core::integer::i16>>;
+libfunc const_as_immediate<Const<felt252, 10>> = const_as_immediate<Const<felt252, 10>>;
+libfunc enum_match<core::option::Option::<core::integer::i32>> = enum_match<core::option::Option::<core::integer::i32>>;
+libfunc const_as_immediate<Const<felt252, 100>> = const_as_immediate<Const<felt252, 100>>;
+libfunc enum_match<core::option::Option::<core::integer::i64>> = enum_match<core::option::Option::<core::integer::i64>>;
+libfunc const_as_immediate<Const<felt252, 1000>> = const_as_immediate<Const<felt252, 1000>>;
+libfunc const_as_immediate<Const<i8, 100>> = const_as_immediate<Const<i8, 100>>;
+libfunc function_call<user@program::program::i8_ops> = function_call<user@program::program::i8_ops>;
+libfunc const_as_immediate<Const<i8, -100>> = const_as_immediate<Const<i8, -100>>;
+libfunc const_as_immediate<Const<i16, 30000>> = const_as_immediate<Const<i16, 30000>>;
+libfunc const_as_immediate<Const<i16, -30000>> = const_as_immediate<Const<i16, -30000>>;
+libfunc function_call<user@program::program::i16_ops> = function_call<user@program::program::i16_ops>;
+libfunc const_as_immediate<Const<i16, -5>> = const_as_immediate<Const<i16, -5>>;
+libfunc const_as_immediate<Const<i32, 2147483647>> = const_as_immediate<Const<i32, 2147483647>>;
+libfunc const_as_immediate<Const<i32, 1>> = const_as_immediate<Const<i32, 1>>;
+libfunc function_call<user@program::program::i32_ops> = function_call<user@program::program::i32_ops>;
+libfunc const_as_immediate<Const<i32, -2147483648>> = const_as_immediate<Const<i32, -2147483648>>;
+libfunc const_as_immediate<Const<i32, 3>> = const_as_immediate<Const<i32, 3>>;
+libfunc const_as_immediate<Const<i64, -9223372036854775807>> = const_as_immediate<Const<i64, -9223372036854775807>>;
+libfunc const_as_immediate<Const<i64, 9>> = const_as_immediate<Const<i64, 9>>;
+libfunc function_call<user@program::program::i64_ops> = function_call<user@program::program::i64_ops>;
+libfunc const_as_immediate<Const<i64, 7>> = const_as_immediate<Const<i64, 7>>;
+libfunc const_as_immediate<Const<felt252, 127>> = const_as_immediate<Const<felt252, 127>>;
+libfunc function_call<user@program::program::conv> = function_call<user@program::program::conv>;
+libfunc const_as_immediate<Const<felt252, -129>> = const_as_immediate<Const<felt252, -129>>;
+libfunc const_as_immediate<Const<felt252, 32768>> = const_as_immediate<Const<felt252, 32768>>;
+libfunc const_as_immediate<Const<felt252, -2147483648>> = const_as_immediate<Const<felt252, -2147483648>>;
+libfunc const_as_immediate<Const<felt252, 9223372036854775808>> = const_as_immediate<Const<felt252, 9223372036854775808>>;
+libfunc const_as_immediate<Const<felt252, -9223372036854775809>> = const_as_immediate<Const<felt252, -9223372036854775809>>;
+libfunc struct_construct<Tuple<felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252>> = struct_construct<Tuple<felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252>>;
+libfunc store_temp<Tuple<felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252>> = store_temp<Tuple<felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252>>;
+
+F0:
+dup<i8>([1]) -> ([1], [3]);
+dup<i8>([2]) -> ([2], [4]);
+i8_overflowing_add_impl([0], [3], [4]) { fallthrough([5], [6]) F0_B0([7], [8]) F0_B1([9], [10]) };
+branch_align() -> ();
+struct_construct<Unit>() -> ([11]);
+enum_init<core::bool, 0>([11]) -> ([12]);
+store_temp<RangeCheck>([5]) -> ([13]);
+store_temp<i8>([6]) -> ([14]);
+store_temp<core::bool>([12]) -> ([15]);
+jump() { F0_B3() };
+F0_B0:
+branch_align() -> ();
+store_temp<RangeCheck>([7]) -> ([16]);
+store_temp<i8>([8]) -> ([17]);
+jump() { F0_B2() };
+F0_B1:
+branch_align() -> ();
+store_temp<RangeCheck>([9]) -> ([16]);
+store_temp<i8>([10]) -> ([17]);
+F0_B2:
+struct_construct<Unit>() -> ([18]);
+enum_init<core::bool, 1>([18]) -> ([19]);
+rename<RangeCheck>([16]) -> ([13]);
+rename<i8>([17]) -> ([14]);
+store_temp<core::bool>([19]) -> ([15]);
+F0_B3:
+dup<i8>([1]) -> ([1], [20]);
+dup<i8>([2]) -> ([2], [21]);
+i8_overflowing_sub_impl([13], [20], [21]) { fallthrough([22], [23]) F0_B4([24], [25]) F0_B5([26], [27]) };
+branch_align() -> ();
+struct_construct<Unit>() -> ([28]);
+enum_init<core::bool, 0>([28]) -> ([29]);
+store_temp<RangeCheck>([22]) -> ([30]);
+store_temp<i8>([23]) -> ([31]);
+store_temp<core::bool>([29]) -> ([32]);
+jump() { F0_B7() };
+F0_B4:
+branch_align() -> ();
+store_temp<RangeCheck>([24]) -> ([33]);
+store_temp<i8>([25]) -> ([34]);
+jump() { F0_B6() };
+F0_B5:
+branch_align() -> ();
+store_temp<RangeCheck>([26]) -> ([33]);
+store_temp<i8>([27]) -> ([34]);
+F0_B6:
+struct_construct<Unit>() -> ([35]);
+enum_init<core::bool, 1>([35]) -> ([36]);
+rename<RangeCheck>([33]) -> ([30]);
+rename<i8>([34]) -> ([31]);
+store_temp<core::bool>([36]) -> ([32]);
+F0_B7:
+dup<i8>([1]) -> ([1], [37]);
+dup<i8>([2]) -> ([2], [38]);
+i8_diff([30], [37], [38]) { fallthrough([39], [40]) F0_B8([41], [42]) };
+branch_align() -> ();
+drop<u8>([40]) -> ();
+const_as_immediate<Const<felt252, 0>>() -> ([43]);
+store_temp<RangeCheck>([39]) -> ([44]);
+store_temp<felt252>([43]) -> ([45]);
+jump() { F0_B9() };
+F0_B8:
+branch_align() -> ();
+drop<u8>([42]) -> ();
+const_as_immediate<Const<felt252, 1>>() -> ([46]);
+store_temp<RangeCheck>([41]) -> ([44]);
+store_temp<felt252>([46]) -> ([45]);
+F0_B9:
+i8_eq([1], [2]) { fallthrough() F0_B10() };
+branch_align() -> ();
+const_as_immediate<Const<felt252, 0>>() -> ([47]);
+store_temp<felt252>([47]) -> ([48]);
+jump() { F0_B11() };
+F0_B10:
+branch_align() -> ();
+const_as_immediate<Const<felt252, 1>>() -> ([49]);
+store_temp<felt252>([49]) -> ([48]);
+F0_B11:
+enum_match<core::bool>([15]) { fallthrough([50]) F0_B12([51]) };
+branch_align() -> ();
+drop<Unit>([50]) -> ();
+const_as_immediate<Const<felt252, 0>>() -> ([52]);
+store_temp<felt252>([52]) -> ([53]);
+jump() { F0_B13() };
+F0_B12:
+branch_align() -> ();
+drop<Unit>([51]) -> ();
+const_as_immediate<Const<felt252, 1>>() -> ([54]);
+store_temp<felt252>([54]) -> ([53]);
+F0_B13:
+enum_match<core::bool>([32]) { fallthrough([55]) F0_B14([56]) };
+branch_align() -> ();
+drop<Unit>([55]) -> ();
+const_as_immediate<Const<felt252, 0>>() -> ([57]);
+store_temp<felt252>([57]) -> ([58]);
+jump() { F0_B15() };
+F0_B14:
+branch_align() -> ();
+drop<Unit>([56]) -> ();
+const_as_immediate<Const<felt252, 2>>() -> ([59]);
+store_temp<felt252>([59]) -> ([58]);
+F0_B15:
+i8_to_felt252([14]) -> ([60]);
+i8_to_felt252([31]) -> ([61]);
+felt252_add([53], [58]) -> ([62]);
+felt252_add([60], [61]) -> ([63]);
+store_temp<felt252>([63]) -> ([63]);
+felt252_add([63], [45]) -> ([64]);
+store_temp<felt252>([64]) -> ([64]);
+felt252_add([64], [48]) -> ([65]);
+store_temp<felt252>([65]) -> ([65]);
+store_temp<felt252>([62]) -> ([62]);
+felt252_add([65], [62]) -> ([66]);
+store_temp<RangeCheck>([44]) -> ([44]);
+store_temp<felt252>([66]) -> ([66]);
+return([44], [66]);
+F1:
+dup<i16>([1]) -> ([1], [3]);
+dup<i16>([2]) -> ([2], [4]);
+i16_overflowing_add_impl([0], [3], [4]) { fallthrough([5], [6]) F1_B0([7], [8]) F1_B1([9], [10]) };
+branch_align() -> ();
+struct_construct<Unit>() -> ([11]);
+enum_init<core::bool, 0>([11]) -> ([12]);
+store_temp<RangeCheck>([5]) -> ([13]);
+store_temp<i16>([6]) -> ([14]);
+store_temp<core::bool>([12]) -> ([15]);
+jump() { F1_B3() };
+F1_B0:
+branch_align() -> ();
+store_temp<RangeCheck>([7]) -> ([16]);
+store_temp<i16>([8]) -> ([17]);
+jump() { F1_B2() };
+F1_B1:
+branch_align() -> ();
+store_temp<RangeCheck>([9]) -> ([16]);
+store_temp<i16>([10]) -> ([17]);
+F1_B2:
+struct_construct<Unit>() -> ([18]);
+enum_init<core::bool, 1>([18]) -> ([19]);
+rename<RangeCheck>([16]) -> ([13]);
+rename<i16>([17]) -> ([14]);
+store_temp<core::bool>([19]) -> ([15]);
+F1_B3:
+dup<i16>([1]) -> ([1], [20]);
+dup<i16>([2]) -> ([2], [21]);
+i16_overflowing_sub_impl([13], [20], [21]) { fallthrough([22], [23]) F1_B4([24], [25]) F1_B5([26], [27]) };
+branch_align() -> ();
+struct_construct<Unit>() -> ([28]);
+enum_init<core::bool, 0>([28]) -> ([29]);
+store_temp<RangeCheck>([22]) -> ([30]);
+store_temp<i16>([23]) -> ([31]);
+store_temp<core::bool>([29]) -> ([32]);
+jump() { F1_B7() };
+F1_B4:
+branch_align() -> ();
+store_temp<RangeCheck>([24]) -> ([33]);
+store_temp<i16>([25]) -> ([34]);
+jump() { F1_B6() };
+F1_B5:
+branch_align() -> ();
+store_temp<RangeCheck>([26]) -> ([33]);
+store_temp<i16>([27]) -> ([34]);
+F1_B6:
+struct_construct<Unit>() -> ([35]);
+enum_init<core::bool, 1>([35]) -> ([36]);
+rename<RangeCheck>([33]) -> ([30]);
+rename<i16>([34]) -> ([31]);
+store_temp<core::bool>([36]) -> ([32]);
+F1_B7:
+dup<i16>([1]) -> ([1], [37]);
+dup<i16>([2]) -> ([2], [38]);
+i16_diff([30], [37], [38]) { fallthrough([39], [40]) F1_B8([41], [42]) };
+branch_align() -> ();
+drop<u16>([40]) -> ();
+const_as_immediate<Const<felt252, 0>>() -> ([43]);
+store_temp<RangeCheck>([39]) -> ([44]);
+store_temp<felt252>([43]) -> ([45]);
+jump() { F1_B9() };
+F1_B8:
+branch_align() -> ();
+drop<u16>([42]) -> ();
+const_as_immediate<Const<felt252, 1>>() -> ([46]);
+store_temp<RangeCheck>([41]) -> ([44]);
+store_temp<felt252>([46]) -> ([45]);
+F1_B9:
+dup<i16>([1]) -> ([1], [47]);
+dup<i16>([2]) -> ([2], [48]);
+i16_eq([47], [48]) { fallthrough() F1_B10() };
+branch_align() -> ();
+const_as_immediate<Const<felt252, 0>>() -> ([49]);
+store_temp<felt252>([49]) -> ([50]);
+jump() { F1_B11() };
+F1_B10:
+branch_align() -> ();
+const_as_immediate<Const<felt252, 1>>() -> ([51]);
+store_temp<felt252>([51]) -> ([50]);
+F1_B11:
+i16_wide_mul([1], [2]) -> ([52]);
+enum_match<core::bool>([15]) { fallthrough([53]) F1_B12([54]) };
+branch_align() -> ();
+drop<Unit>([53]) -> ();
+const_as_immediate<Const<felt252, 0>>() -> ([55]);
+store_temp<felt252>([55]) -> ([56]);
+jump() { F1_B13() };
+F1_B12:
+branch_align() -> ();
+drop<Unit>([54]) -> ();
+const_as_immediate<Const<felt252, 1>>() -> ([57]);
+store_temp<felt252>([57]) -> ([56]);
+F1_B13:
+enum_match<core::bool>([32]) { fallthrough([58]) F1_B14([59]) };
+branch_align() -> ();
+drop<Unit>([58]) -> ();
+const_as_immediate<Const<felt252, 0>>() -> ([60]);
+store_temp<felt252>([60]) -> ([61]);
+jump() { F1_B15() };
+F1_B14:
+branch_align() -> ();
+drop<Unit>([59]) -> ();
+const_as_immediate<Const<felt252, 2>>() -> ([62]);
+store_temp<felt252>([62]) -> ([61]);
+F1_B15:
+i16_to_felt252([14]) -> ([63]);
+i16_to_felt252([31]) -> ([64]);
+i32_to_felt252([52]) -> ([65]);
+felt252_add([56], [61]) -> ([66]);
+felt252_add([63], [64]) -> ([67]);
+store_temp<felt252>([67]) -> ([67]);
+felt252_add([67], [45]) -> ([68]);
+store_temp<felt252>([68]) -> ([68]);
+felt252_add([68], [50]) -> ([69]);
+store_temp<felt252>([69]) -> ([69]);
+store_temp<felt252>([65]) -> ([65]);
+felt252_add([69], [65]) -> ([70]);
+store_temp<felt252>([70]) -> ([70]);
+store_temp<felt252>([66]) -> ([66]);
+felt252_add([70], [66]) -> ([71]);
+store_temp<RangeCheck>([44]) -> ([44]);
+store_temp<felt252>([71]) -> ([71]);
+return([44], [71]);
+F2:
+dup<i32>([1]) -> ([1], [3]);
+dup<i32>([2]) -> ([2], [4]);
+i32_overflowing_add_impl([0], [3], [4]) { fallthrough([5], [6]) F2_B0([7], [8]) F2_B1([9], [10]) };
+branch_align() -> ();
+struct_construct<Unit>() -> ([11]);
+enum_init<core::bool, 0>([11]) -> ([12]);
+store_temp<RangeCheck>([5]) -> ([13]);
+store_temp<i32>([6]) -> ([14]);
+store_temp<core::bool>([12]) -> ([15]);
+jump() { F2_B3() };
+F2_B0:
+branch_align() -> ();
+store_temp<RangeCheck>([7]) -> ([16]);
+store_temp<i32>([8]) -> ([17]);
+jump() { F2_B2() };
+F2_B1:
+branch_align() -> ();
+store_temp<RangeCheck>([9]) -> ([16]);
+store_temp<i32>([10]) -> ([17]);
+F2_B2:
+struct_construct<Unit>() -> ([18]);
+enum_init<core::bool, 1>([18]) -> ([19]);
+rename<RangeCheck>([16]) -> ([13]);
+rename<i32>([17]) -> ([14]);
+store_temp<core::bool>([19]) -> ([15]);
+F2_B3:
+dup<i32>([1]) -> ([1], [20]);
+dup<i32>([2]) -> ([2], [21]);
+i32_overflowing_sub_impl([13], [20], [21]) { fallthrough([22], [23]) F2_B4([24], [25]) F2_B5([26], [27]) };
+branch_align() -> ();
+struct_construct<Unit>() -> ([28]);
+enum_init<core::bool, 0>([28]) -> ([29]);
+store_temp<RangeCheck>([22]) -> ([30]);
+store_temp<i32>([23]) -> ([31]);
+store_temp<core::bool>([29]) -> ([32]);
+jump() { F2_B7() };
+F2_B4:
+branch_align() -> ();
+store_temp<RangeCheck>([24]) -> ([33]);
+store_temp<i32>([25]) -> ([34]);
+jump() { F2_B6() };
+F2_B5:
+branch_align() -> ();
+store_temp<RangeCheck>([26]) -> ([33]);
+store_temp<i32>([27]) -> ([34]);
+F2_B6:
+struct_construct<Unit>() -> ([35]);
+enum_init<core::bool, 1>([35]) -> ([36]);
+rename<RangeCheck>([33]) -> ([30]);
+rename<i32>([34]) -> ([31]);
+store_temp<core::bool>([36]) -> ([32]);
+F2_B7:
+dup<i32>([1]) -> ([1], [37]);
+dup<i32>([2]) -> ([2], [38]);
+i32_diff([30], [37], [38]) { fallthrough([39], [40]) F2_B8([41], [42]) };
+branch_align() -> ();
+drop<u32>([40]) -> ();
+const_as_immediate<Const<felt252, 0>>() -> ([43]);
+store_temp<RangeCheck>([39]) -> ([44]);
+store_temp<felt252>([43]) -> ([45]);
+jump() { F2_B9() };
+F2_B8:
+branch_align() -> ();
+drop<u32>([42]) -> ();
+const_as_immediate<Const<felt252, 1>>() -> ([46]);
+store_temp<RangeCheck>([41]) -> ([44]);
+store_temp<felt252>([46]) -> ([45]);
+F2_B9:
+dup<i32>([1]) -> ([1], [47]);
+dup<i32>([2]) -> ([2], [48]);
+i32_eq([47], [48]) { fallthrough() F2_B10() };
+branch_align() -> ();
+const_as_immediate<Const<felt252, 0>>() -> ([49]);
+store_temp<felt252>([49]) -> ([50]);
+jump() { F2_B11() };
+F2_B10:
+branch_align() -> ();
+const_as_immediate<Const<felt252, 1>>() -> ([51]);
+store_temp<felt252>([51]) -> ([50]);
+F2_B11:
+i32_wide_mul([1], [2]) -> ([52]);
+enum_match<core::bool>([15]) { fallthrough([53]) F2_B12([54]) };
+branch_align() -> ();
+drop<Unit>([53]) -> ();
+const_as_immediate<Const<felt252, 0>>() -> ([55]);
+store_temp<felt252>([55]) -> ([56]);
+jump() { F2_B13() };
+F2_B12:
+branch_align() -> ();
+drop<Unit>([54]) -> ();
+const_as_immediate<Const<felt252, 1>>() -> ([57]);
+store_temp<felt252>([57]) -> ([56]);
+F2_B13:
+enum_match<core::bool>([32]) { fallthrough([58]) F2_B14([59]) };
+branch_align() -> ();
+drop<Unit>([58]) -> ();
+const_as_immediate<Const<felt252, 0>>() -> ([60]);
+store_temp<felt252>([60]) -> ([61]);
+jump() { F2_B15() };
+F2_B14:
+branch_align() -> ();
+drop<Unit>([59]) -> ();
+const_as_immediate<Const<felt252, 2>>() -> ([62]);
+store_temp<felt252>([62]) -> ([61]);
+F2_B15:
+i32_to_felt252([14]) -> ([63]);
+i32_to_felt252([31]) -> ([64]);
+i64_to_felt252([52]) -> ([65]);
+felt252_add([56], [61]) -> ([66]);
+felt252_add([63], [64]) -> ([67]);
+store_temp<felt252>([67]) -> ([67]);
+felt252_add([67], [45]) -> ([68]);
+store_temp<felt252>([68]) -> ([68]);
+felt252_add([68], [50]) -> ([69]);
+store_temp<felt252>([69]) -> ([69]);
+store_temp<felt252>([65]) -> ([65]);
+felt252_add([69], [65]) -> ([70]);
+store_temp<felt252>([70]) -> ([70]);
+store_temp<felt252>([66]) -> ([66]);
+felt252_add([70], [66]) -> ([71]);
+store_temp<RangeCheck>([44]) -> ([44]);
+store_temp<felt252>([71]) -> ([71]);
+return([44], [71]);
+F3:
+dup<i64>([1]) -> ([1], [3]);
+dup<i64>([2]) -> ([2], [4]);
+i64_overflowing_add_impl([0], [3], [4]) { fallthrough([5], [6]) F3_B0([7], [8]) F3_B1([9], [10]) };
+branch_align() -> ();
+struct_construct<Unit>() -> ([11]);
+enum_init<core::bool, 0>([11]) -> ([12]);
+store_temp<RangeCheck>([5]) -> ([13]);
+store_temp<i64>([6]) -> ([14]);
+store_temp<core::bool>([12]) -> ([15]);
+jump() { F3_B3() };
+F3_B0:
+branch_align() -> ();
+store_temp<RangeCheck>([7]) -> ([16]);
+store_temp<i64>([8]) -> ([17]);
+jump() { F3_B2() };
+F3_B1:
+branch_align() -> ();
+store_temp<RangeCheck>([9]) -> ([16]);
+store_temp<i64>([10]) -> ([17]);
+F3_B2:
+struct_construct<Unit>() -> ([18]);
+enum_init<core::bool, 1>([18]) -> ([19]);
+rename<RangeCheck>([16]) -> ([13]);
+rename<i64>([17]) -> ([14]);
+store_temp<core::bool>([19]) -> ([15]);
+F3_B3:
+dup<i64>([1]) -> ([1], [20]);
+dup<i64>([2]) -> ([2], [21]);
+i64_overflowing_sub_impl([13], [20], [21]) { fallthrough([22], [23]) F3_B4([24], [25]) F3_B5([26], [27]) };
+branch_align() -> ();
+struct_construct<Unit>() -> ([28]);
+enum_init<core::bool, 0>([28]) -> ([29]);
+store_temp<RangeCheck>([22]) -> ([30]);
+store_temp<i64>([23]) -> ([31]);
+store_temp<core::bool>([29]) -> ([32]);
+jump() { F3_B7() };
+F3_B4:
+branch_align() -> ();
+store_temp<RangeCheck>([24]) -> ([33]);
+store_temp<i64>([25]) -> ([34]);
+jump() { F3_B6() };
+F3_B5:
+branch_align() -> ();
+store_temp<RangeCheck>([26]) -> ([33]);
+store_temp<i64>([27]) -> ([34]);
+F3_B6:
+struct_construct<Unit>() -> ([35]);
+enum_init<core::bool, 1>([35]) -> ([36]);
+rename<RangeCheck>([33]) -> ([30]);
+rename<i64>([34]) -> ([31]);
+store_temp<core::bool>([36]) -> ([32]);
+F3_B7:
+dup<i64>([1]) -> ([1], [37]);
+dup<i64>([2]) -> ([2], [38]);
+i64_diff([30], [37], [38]) { fallthrough([39], [40]) F3_B8([41], [42]) };
+branch_align() -> ();
+drop<u64>([40]) -> ();
+const_as_immediate<Const<felt252, 0>>() -> ([43]);
+store_temp<RangeCheck>([39]) -> ([44]);
+store_temp<felt252>([43]) -> ([45]);
+jump() { F3_B9() };
+F3_B8:
+branch_align() -> ();
+drop<u64>([42]) -> ();
+const_as_immediate<Const<felt252, 1>>() -> ([46]);
+store_temp<RangeCheck>([41]) -> ([44]);
+store_temp<felt252>([46]) -> ([45]);
+F3_B9:
+dup<i64>([1]) -> ([1], [47]);
+dup<i64>([2]) -> ([2], [48]);
+i64_eq([47], [48]) { fallthrough() F3_B10() };
+branch_align() -> ();
+const_as_immediate<Const<felt252, 0>>() -> ([49]);
+store_temp<felt252>([49]) -> ([50]);
+jump() { F3_B11() };
+F3_B10:
+branch_align() -> ();
+const_as_immediate<Const<felt252, 1>>() -> ([51]);
+store_temp<felt252>([51]) -> ([50]);
+F3_B11:
+i64_wide_mul([1], [2]) -> ([52]);
+enum_match<core::bool>([15]) { fallthrough([53]) F3_B12([54]) };
+branch_align() -> ();
+drop<Unit>([53]) -> ();
+const_as_immediate<Const<felt252, 0>>() -> ([55]);
+store_temp<felt252>([55]) -> ([56]);
+jump() { F3_B13() };
+F3_B12:
+branch_align() -> ();
+drop<Unit>([54]) -> ();
+const_as_immediate<Const<felt252, 1>>() -> ([57]);
+store_temp<felt252>([57]) -> ([56]);
+F3_B13:
+enum_match<core::bool>([32]) { fallthrough([58]) F3_B14([59]) };
+branch_align() -> ();
+drop<Unit>([58]) -> ();
+const_as_immediate<Const<felt252, 0>>() -> ([60]);
+store_temp<felt252>([60]) -> ([61]);
+jump() { F3_B15() };
+F3_B14:
+branch_align() -> ();
+drop<Unit>([59]) -> ();
+const_as_immediate<Const<felt252, 2>>() -> ([62]);
+store_temp<felt252>([62]) -> ([61]);
+F3_B15:
+i64_to_felt252([14]) -> ([63]);
+i64_to_felt252([31]) -> ([64]);
+i128_to_felt252([52]) -> ([65]);
+felt252_add([56], [61]) -> ([66]);
+felt252_add([63], [64]) -> ([67]);
+store_temp<felt252>([67]) -> ([67]);
+felt252_add([67], [45]) -> ([68]);
+store_temp<felt252>([68]) -> ([68]);
+felt252_add([68], [50]) -> ([69]);
+store_temp<felt252>([69]) -> ([69]);
+store_temp<felt252>([65]) -> ([65]);
+felt252_add([69], [65]) -> ([70]);
+store_temp<felt252>([70]) -> ([70]);
+store_temp<felt252>([66]) -> ([66]);
+felt252_add([70], [66]) -> ([71]);
+store_temp<RangeCheck>([44]) -> ([44]);
+store_temp<felt252>([71]) -> ([71]);
+return([44], [71]);
+F4:
+dup<felt252>([1]) -> ([1], [2]);
+i8_try_from_felt252([0], [2]) { fallthrough([3], [4]) F4_B0([5]) };
+branch_align() -> ();
+enum_init<core::option::Option::<core::integer::i8>, 0>([4]) -> ([6]);
+store_temp<RangeCheck>([3]) -> ([7]);
+store_temp<core::option::Option::<core::integer::i8>>([6]) -> ([8]);
+jump() { F4_B1() };
+F4_B0:
+branch_align() -> ();
+struct_construct<Unit>() -> ([9]);
+enum_init<core::option::Option::<core::integer::i8>, 1>([9]) -> ([10]);
+store_temp<RangeCheck>([5]) -> ([7]);
+store_temp<core::option::Option::<core::integer::i8>>([10]) -> ([8]);
+F4_B1:
+dup<felt252>([1]) -> ([1], [11]);
+i16_try_from_felt252([7], [11]) { fallthrough([12], [13]) F4_B2([14]) };
+branch_align() -> ();
+enum_init<core::option::Option::<core::integer::i16>, 0>([13]) -> ([15]);
+store_temp<RangeCheck>([12]) -> ([16]);
+store_temp<core::option::Option::<core::integer::i16>>([15]) -> ([17]);
+jump() { F4_B3() };
+F4_B2:
+branch_align() -> ();
+struct_construct<Unit>() -> ([18]);
+enum_init<core::option::Option::<core::integer::i16>, 1>([18]) -> ([19]);
+store_temp<RangeCheck>([14]) -> ([16]);
+store_temp<core::option::Option::<core::integer::i16>>([19]) -> ([17]);
+F4_B3:
+dup<felt252>([1]) -> ([1], [20]);
+i32_try_from_felt252([16], [20]) { fallthrough([21], [22]) F4_B4([23]) };
+branch_align() -> ();
+enum_init<core::option::Option::<core::integer::i32>, 0>([22]) -> ([24]);
+store_temp<RangeCheck>([21]) -> ([25]);
+store_temp<core::option::Option::<core::integer::i32>>([24]) -> ([26]);
+jump() { F4_B5() };
+F4_B4:
+branch_align() -> ();
+struct_construct<Unit>() -> ([27]);
+enum_init<core::option::Option::<core::integer::i32>, 1>([27]) -> ([28]);
+store_temp<RangeCheck>([23]) -> ([25]);
+store_temp<core::option::Option::<core::integer::i32>>([28]) -> ([26]);
+F4_B5:
+i64_try_from_felt252([25], [1]) { fallthrough([29], [30]) F4_B6([31]) };
+branch_align() -> ();
+enum_init<core::option::Option::<core::integer::i64>, 0>([30]) -> ([32]);
+store_temp<RangeCheck>([29]) -> ([33]);
+store_temp<core::option::Option::<core::integer::i64>>([32]) -> ([34]);
+jump() { F4_B7() };
+F4_B6:
+branch_align() -> ();
+struct_construct<Unit>() -> ([35]);
+enum_init<core::option::Option::<core::integer::i64>, 1>([35]) -> ([36]);
+store_temp<RangeCheck>([31]) -> ([33]);
+store_temp<core::option::Option::<core::integer::i64>>([36]) -> ([34]);
+F4_B7:
+enum_match<core::option::Option::<core::integer::i8>>([8]) { fallthrough([37]) F4_B8([38]) };
+branch_align() -> ();
+i8_to_felt252([37]) -> ([39]);
+store_temp<felt252>([39]) -> ([40]);
+jump() { F4_B9() };
+F4_B8:
+branch_align() -> ();
+drop<Unit>([38]) -> ();
+const_as_immediate<Const<felt252, 1>>() -> ([41]);
+store_temp<felt252>([41]) -> ([40]);
+F4_B9:
+enum_match<core::option::Option::<core::integer::i16>>([17]) { fallthrough([42]) F4_B10([43]) };
+branch_align() -> ();
+i16_to_felt252([42]) -> ([44]);
+felt252_add([40], [44]) -> ([45]);
+store_temp<felt252>([45]) -> ([46]);
+jump() { F4_B11() };
+F4_B10:
+branch_align() -> ();
+drop<Unit>([43]) -> ();
+const_as_immediate<Const<felt252, 10>>() -> ([47]);
+felt252_add([40], [47]) -> ([48]);
+store_temp<felt252>([48]) -> ([46]);
+F4_B11:
+enum_match<core::option::Option::<core::integer::i32>>([26]) { fallthrough([49]) F4_B12([50]) };
+branch_align() -> ();
+i32_to_felt252([49]) -> ([51]);
+felt252_add([46], [51]) -> ([52]);
+store_temp<felt252>([52]) -> ([53]);
+jump() { F4_B13() };
+F4_B12:
+branch_align() -> ();
+drop<Unit>([50]) -> ();
+const_as_immediate<Const<felt252, 100>>() -> ([54]);
+felt252_add([46], [54]) -> ([55]);
+store_temp<felt252>([55]) -> ([53]);
+F4_B13:
+enum_match<core::option::Option::<core::integer::i64>>([34]) { fallthrough([56]) F4_B14([57]) };
+branch_align() -> ();
+i64_to_felt252([56]) -> ([58]);
+felt252_add([53], [58]) -> ([59]);
+store_temp<RangeCheck>([33]) -> ([33]);
+store_temp<felt252>([59]) -> ([59]);
+return([33], [59]);
+F4_B14:
+branch_align() -> ();
+drop<Unit>([57]) -> ();
+const_as_immediate<Const<felt252, 1000>>() -> ([60]);
+felt252_add([53], [60]) -> ([61]);
+store_temp<RangeCheck>([33]) -> ([33]);
+store_temp<felt252>([61]) -> ([61]);
+return([33], [61]);
+F5:
+const_as_immediate<Const<i8, 100>>() -> ([1]);
+store_temp<RangeCheck>([0]) -> ([0]);
+dup<i8>([1]) -> ([1], [2]);
+store_temp<i8>([2]) -> ([2]);
+dup<i8>([1]) -> ([1], [3]);
+store_temp<i8>([3]) -> ([3]);
+function_call<user@program::program::i8_ops>([0], [2], [3]) -> ([4], [5]);
+const_as_immediate<Const<i8, -100>>() -> ([6]);
+store_temp<RangeCheck>([4]) -> ([4]);
+store_temp<i8>([6]) -> ([6]);
+store_temp<i8>([1]) -> ([1]);
+function_call<user@program::program::i8_ops>([4], [6], [1]) -> ([7], [8]);
+const_as_immediate<Const<i16, 30000>>() -> ([9]);
+const_as_immediate<Const<i16, -30000>>() -> ([10]);
+store_temp<RangeCheck>([7]) -> ([7]);
+store_temp<i16>([9]) -> ([9]);
+store_temp<i16>([10]) -> ([10]);
+function_call<user@program::program::i16_ops>([7], [9], [10]) -> ([11], [12]);
+const_as_immediate<Const<i16, -5>>() -> ([13]);
+store_temp<RangeCheck>([11]) -> ([11]);
+dup<i16>([13]) -> ([13], [14]);
+store_temp<i16>([14]) -> ([14]);
+store_temp<i16>([13]) -> ([13]);
+function_call<user@program::program::i16_ops>([11], [14], [13]) -> ([15], [16]);
+const_as_immediate<Const<i32, 2147483647>>() -> ([17]);
+const_as_immediate<Const<i32, 1>>() -> ([18]);
+store_temp<RangeCheck>([15]) -> ([15]);
+store_temp<i32>([17]) -> ([17]);
+store_temp<i32>([18]) -> ([18]);
+function_call<user@program::program::i32_ops>([15], [17], [18]) -> ([19], [20]);
+const_as_immediate<Const<i32, -2147483648>>() -> ([21]);
+const_as_immediate<Const<i32, 3>>() -> ([22]);
+store_temp<RangeCheck>([19]) -> ([19]);
+store_temp<i32>([21]) -> ([21]);
+store_temp<i32>([22]) -> ([22]);
+function_call<user@program::program::i32_ops>([19], [21], [22]) -> ([23], [24]);
+const_as_immediate<Const<i64, -9223372036854775807>>() -> ([25]);
+const_as_immediate<Const<i64, 9>>() -> ([26]);
+store_temp<RangeCheck>([23]) -> ([23]);
+store_temp<i64>([25]) -> ([25]);
+store_temp<i64>([26]) -> ([26]);
+function_call<user@program::program::i64_ops>([23], [25], [26]) -> ([27], [28]);
+const_as_immediate<Const<i64, 7>>() -> ([29]);
+store_temp<RangeCheck>([27]) -> ([27]);
+dup<i64>([29]) -> ([29], [30]);
+store_temp<i64>([30]) -> ([30]);
+store_temp<i64>([29]) -> ([29]);
+function_call<user@program::program::i64_ops>([27], [30], [29]) -> ([31], [32]);
+const_as_immediate<Const<felt252, 127>>() -> ([33]);
+store_temp<RangeCheck>([31]) -> ([31]);
+store_temp<felt252>([33]) -> ([33]);
+function_call<user@program::program::conv>([31], [33]) -> ([34], [35]);
+const_as_immediate<Const<felt252, -129>>() -> ([36]);
+store_temp<RangeCheck>([34]) -> ([34]);
+store_temp<felt252>([36]) -> ([36]);
+function_call<user@program::program::conv>([34], [36]) -> ([37], [38]);
+const_as_immediate<Const<felt252, 32768>>() -> ([39]);
+store_temp<RangeCheck>([37]) -> ([37]);
+store_temp<felt252>([39]) -> ([39]);
+function_call<user@program::program::conv>([37], [39]) -> ([40], [41]);
+const_as_immediate<Const<felt252, -2147483648>>() -> ([42]);
+store_temp<RangeCheck>([40]) -> ([40]);
+store_temp<felt252>([42]) -> ([42]);
+function_call<user@program::program::conv>([40], [42]) -> ([43], [44]);
+const_as_immediate<Const<felt252, 9223372036854775808>>() -> ([45]);
+store_temp<RangeCheck>([43]) -> ([43]);
+store_temp<felt252>([45]) -> ([45]);
+function_call<user@program::program::conv>([43], [45]) -> ([46], [47]);
+const_as_immediate<Const<felt252, -9223372036854775809>>() -> ([48]);
+store_temp<RangeCheck>([46]) -> ([46]);
+store_temp<felt252>([48]) -> ([48]);
+function_call<user@program::program::conv>([46], [48]) -> ([49], [50]);
+struct_construct<Tuple<felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252>>([5], [8], [12], [16], [20], [24], [28], [32], [35], [38], [41], [44], [47], [50]) -> ([51]);
+store_temp<RangeCheck>([49]) -> ([49]);
+store_temp<Tuple<felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252>>([51]) -> ([51]);
+return([49], [51]);
+
+program::program::i8_ops@F0([0]: RangeCheck, [1]: i8, [2]: i8) -> (RangeCheck, felt252);
+program::program::i16_ops@F1([0]: RangeCheck, [1]: i16, [2]: i16) -> (RangeCheck, felt252);
+program::program::i32_ops@F2([0]: RangeCheck, [1]: i32, [2]: i32) -> (RangeCheck, felt252);
+program::program::i64_ops@F3([0]: RangeCheck, [1]: i64, [2]: i64) -> (RangeCheck, felt252);
+program::program::conv@F4([0]: RangeCheck, [1]: felt252) -> (RangeCheck, felt252);
+program::program::main@F5([0]: RangeCheck) -> (RangeCheck, Tuple<felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252, felt252>);

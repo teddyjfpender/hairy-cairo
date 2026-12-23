@@ -1,5 +1,5 @@
 -- | Upstream @reverse_topological_ordering@
--- (@cairo-lang-sierra-2.19.6/src/algorithm/topological_order.rs@, cited, not copied) over every
+-- (@cairo-lang-sierra-2.22.0/src/algorithm/topological_order.rs@, cited, not copied) over every
 -- statement as a root, in index order. The traversal order matters: the ap-change
 -- and gas solvers visit statements in exactly this order, which decides which of several merging
 -- paths is seen first.

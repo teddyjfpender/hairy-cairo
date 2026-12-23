@@ -5,11 +5,11 @@
     "13130"
   ],
   "resources": {
-    "steps": 1858,
-    "memory_holes": 7,
+    "steps": 1862,
+    "memory_holes": 3,
     "builtins": {
       "range_check_builtin": 259
     },
-    "bytecode_len": 1068
+    "bytecode_len": 1129
   }
 }

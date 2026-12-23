@@ -6,9 +6,7 @@ import HairyCairoSpec.Sierra.TypeSize
 Whether a value of each Sierra type may be stored, dropped or duplicated, and
 whether it is zero-sized, as upstream computes it: `TypeInfo` in
 `cairo-lang-sierra-2.22.0/src/extensions/types.rs`, filled in by each generic
-type's `specialize` or `calc_info` under `src/extensions/modules`. The
-permissions of these types agree with 2.19.6 (the modules differ only in
-order and in one equivalent rewrite of the dictionary value check).
+type's `specialize` or `calc_info` under `src/extensions/modules`.
 
 A type's permissions depend on the generic name, its value arguments and the
 permissions of its type arguments. `declInfo` is one step of that rule. Upstream

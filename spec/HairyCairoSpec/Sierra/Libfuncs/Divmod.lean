@@ -2,7 +2,7 @@ import HairyCairoSpec.Sierra.Libfunc
 
 /-! # Unsigned division with remainder
 
-Upstream: `cairo-lang-sierra-2.19.6/src/extensions/modules/int/unsigned.rs` (`UintDivmod`):
+Upstream: `cairo-lang-sierra-2.22.0/src/extensions/modules/int/unsigned.rs` (`UintDivmod`):
 `uN_safe_divmod(rc, a, b: NonZero<uN>) -> (rc', a / b, a % b)`. The divisor is non-zero by its
 type. The lowering for `N ≤ 64` consumes three range-check cells: `rc' = rc + 3`.
 -/

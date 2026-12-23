@@ -225,7 +225,7 @@ theorem select_sound {start index : Nat} {extra : Bool}
 end WideDiv
 
 
-/-- The exact control flow emitted by int/unsigned256.rs in Cairo 2.19.6. -/
+/-- The exact control flow emitted by int/unsigned256.rs in Cairo 2.22.0. -/
 def doubleDivCode (rc : CellRef) (k : Nat) (x y d e : CellRef) : Flow :=
   let pre := Flow.checks 0 [
     atPtr (tmp 0) rc k true, atPtr (tmp 1) rc (k+1) true,

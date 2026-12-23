@@ -265,12 +265,9 @@ private def profile (folder : String) : IO Unit := do
   require "missing machine declarations" (mixed[0]! ≥ 7 && mixed[2]! ≥ 5)
   IO.println s!"{version} checked {direct} direct declarations and {mixed} machine declarations in {folder}."
 
-/-- Exhaust direct arithmetic and verify all pinned declarations for each profile. -/
-def main (args : List String) : IO Unit := do
-  unless args.isEmpty || args == ["--require-latest"] do throw (failure "invalid arguments")
+/-- Exhaust direct arithmetic and verify all pinned declarations. -/
+def main : IO Unit := do
   exhaustive
   invalid
   machineCases
   profile "../conformance/corpus"
-  let latest := "../build/targets/2.22.0/corpus"
-  if args == ["--require-latest"] || (← System.FilePath.pathExists latest) then profile latest

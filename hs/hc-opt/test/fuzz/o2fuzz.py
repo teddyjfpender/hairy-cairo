@@ -7,7 +7,7 @@ u32 accumulators with range-checked arithmetic (O1-RANGE's shape, some of which 
 panic), breaks on counters and accumulators, and calls to helpers (`#[inline(never)]`, plain, and
 helpers with loops of their own, so loops nest through calls).
 
-Per program, with upstream cairo-lang 2.19.6 (the bench/o1 and bench/o2 runners):
+Per program, with upstream cairo-lang 2.22.0 (the bench/o1 and bench/o2 runners):
 
     o1-run sierra  -> base Sierra
     range, then loop -> O1 Sierra                         (declined: recorded)
@@ -54,7 +54,7 @@ TARGET = os.environ.get("O2FUZZ_TARGET", "")
 # o2_checked: the rewrites hc-check casm-o2 has a rule for).
 O2_VARIANT = os.environ.get("O2FUZZ_O2_VARIANT", "")
 UPSTREAM_CORELIB = os.environ.get(
-    "UPSTREAM_CORELIB", str(Path.home() / ".cache/hairy-cairo/cairo-2.19.6/corelib/src"))
+    "UPSTREAM_CORELIB", str(Path.home() / ".cache/hairy-cairo/cairo-2.22.0/corelib/src"))
 DEFAULT_NS = [0, 1, 2, 3, 5, 8, 13, 40]
 
 

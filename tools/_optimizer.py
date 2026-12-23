@@ -7,16 +7,14 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from _common import LEGACY_VERSION, UPSTREAM_VERSION
+from _common import UPSTREAM_VERSION
 
 
 def cairo_target(vm: Path | str, oracle: Path | str | None = None) -> str:
     """Use only the VM for a supplied Sierra reference, preserving offline replay."""
     runner = subprocess.check_output([vm, "--version"], text=True, timeout=10).strip()
-    for version in (UPSTREAM_VERSION, LEGACY_VERSION):
-        if runner == f"o2-run {version}":
-            break
-    else:
+    version = UPSTREAM_VERSION
+    if runner != f"o2-run {version}":
         raise ValueError(f"unexpected Cairo VM runner version {runner!r}")
     if oracle is not None:
         compiler = subprocess.check_output([oracle, "version"], text=True, timeout=10).strip()

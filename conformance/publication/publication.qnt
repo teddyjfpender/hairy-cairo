@@ -1,5 +1,6 @@
 // One request per trace. A published bundle still carries production=false.
 // Each replay request independently supplies the source, profile and pipeline.
+// Profile 222 is the only supported release. Profile 221 names a foreign one.
 module publication {
   type Request = { source: int, profile: int, native: bool }
   type Observation = { actionName: str, request: Request, state: str, ok: bool }
@@ -11,9 +12,9 @@ module publication {
   var publications: int
 
   action init = {
-    nondet kind = Set(0,1,2).oneOf()
+    nondet native = Set(false,true).oneOf()
     nondet source = Set(0,1).oneOf()
-    val base = { source: source, profile: if (kind == 0) 219 else 222, native: kind != 2 }
+    val base = { source: source, profile: 222, native: native }
     all {
       selected' = base,
       before' = Set("invalid", "withhold"),
@@ -28,7 +29,7 @@ module publication {
   pure def requested(r: Request, what: str): Request =
     if (what == "wrongBytes") { ...r, source: r.source+2 }
     else if (what == "wrongValue" or what == "overwrite") { ...r, source: 1-r.source }
-    else if (what == "wrongProfile") { ...r, profile: if (r.profile == 219) 222 else 219 }
+    else if (what == "wrongProfile") { ...r, profile: 221 }
     else if (what == "wrongPipeline") { ...r, native: not(r.native) }
     else if (what == "invalid") { ...r, source: 4 }
     else r

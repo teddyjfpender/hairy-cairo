@@ -1255,8 +1255,8 @@ private def wideDivisionControls (p : V1.Sierra) (md : Meta) (c : V1.Casm) (cert
   let some (.invoke trueOp _ _) := p.stmts[(158 : Nat)]? | throw (IO.userError "true literal")
   let some (.invoke _ xs ys) := p.stmts[(142 : Nat)]? | throw (IO.userError "false literal")
   let up := {p with stmts := p.stmts.set! 142 (.invoke trueOp xs ys)}
-  -- The two releases schedule the second and third pairs of constants
-  -- in opposite orders. Recover the operand positions by declared type.
+  -- The compiler may schedule the second and third pairs of constants
+  -- in either order. Recover the operand positions by declared type.
   let positions := fun (index : Nat) => do
     let sites ← [index,index+1].mapM fun i => do
       let .invoke lf [] _ ← p.stmts[i]? | none

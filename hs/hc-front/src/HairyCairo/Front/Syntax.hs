@@ -1,5 +1,5 @@
 -- | The Cairo abstract syntax tree (docs/spec/15-front-end.md §15.2). It keeps every distinction
--- upstream's green tree makes (@cairo-lang-syntax-2.19.6/src/node/ast.rs@, cited, not copied)
+-- upstream's green tree makes (@cairo-lang-syntax-2.22.0/src/node/ast.rs@, cited, not copied)
 -- and drops trivia and separators. Every node carries an annotation @a@: the parser produces
 -- 'Span's; @() <$ t@ erases them (INV-SYN-2 compares trees that way).
 --

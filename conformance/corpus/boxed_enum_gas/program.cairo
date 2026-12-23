@@ -5,6 +5,7 @@ enum E { A: felt252, B: (felt252, u128), C }
 
 enum BoxedE { A: Box<felt252>, B: Box<(felt252, u128)>, C: Box<()> }
 
+#[allow(extern_outside_corelib)]
 extern fn enum_boxed_match<T>(b: Box<T>) -> BoxedE nopanic;
 
 #[inline(never)]
