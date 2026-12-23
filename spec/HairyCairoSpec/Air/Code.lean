@@ -17,6 +17,9 @@ Where each fact comes from:
   by less than `2^32` per step, and register offsets are at least `-low`.
 * **The run itself.** `call` asserts both saved words of the new frame, and memory never changes, so each
   `ret` goes back to its caller. No assumption about the prover is needed.
+* **The length of the trace.** At an extended instruction the registers must be `Narrow`. `Fits` asks for
+  it as arithmetic on the entry frame, the number of steps and the growth of `ap` in the code. Code
+  without such instructions does not need it.
 * **Neither.** A pointer read from a cell may hold any value. With an offset of zero or more its use
   cannot lie below zero. With a negative offset it can. Such uses must be listed in `deep`, and the
   theorem then has the premise `Deep`. `needs_deep`, in the checker's `EndToEnd/FieldControls`, shows that
@@ -72,6 +75,24 @@ def grows : Bool :=
       (immediate ws i o).any fun v => decide (0 ≤ v ∧ v < 2 ^ 32)
   | .add2 => false
 
+/-- `ap` grows by at most this much here. The cap changes nothing for code that passes the check. -/
+def growth : Nat :=
+  match i.apUpdate with
+  | .add => min (2 ^ 32) (((immediate ws i o).getD 0).toNat)
+  | _ => 2
+
+/-- `ap` grows by at most this much in one step of the code. -/
+def rise : Nat :=
+  c.starts.foldr (fun o n => max (((instrAt ws o).map fun i => growth ws i o).getD 0) n) 0
+
+/-- No listed instruction is an extended one. -/
+def plain : Bool := c.starts.all fun o => (instrAt ws o).all fun i => i.opcodeExtension == .stone
+
+/-- In `n` steps from an entry frame at `bottom` no extended instruction meets a wide register. -/
+def Fits (bottom n : Nat) : Prop := c.plain ws = true ∨ bottom + n * c.rise ws < 2 ^ 29
+
+instance (bottom n : Nat) : Decidable (c.Fits ws bottom n) := by unfold Fits; infer_instance
+
 /-- All successors are listed. A `call` writes the two saved words, and a `ret` is the standard word. -/
 def next : Bool :=
   match i.opcode with
@@ -93,6 +114,39 @@ def ok (o : Nat) : Bool :=
 
 /-- **The check.** Every listed instruction is fine and leads to listed instructions only. -/
 def check : Bool := c.starts.all (c.ok ws)
+
+variable {c ws}
+
+theorem Fits.mono {bottom n k : Nat} (h : c.Fits ws bottom n) (le : k ≤ n) : c.Fits ws bottom k :=
+  h.imp id fun h => Nat.lt_of_le_of_lt (Nat.add_le_add_left (Nat.mul_le_mul_right _ le) _) h
+
+theorem growth_le : growth ws i o ≤ 2 ^ 32 := by
+  unfold growth
+  split
+  · exact Nat.min_le_left _ _
+  · decide
+
+theorem rise_le : c.rise ws ≤ 2 ^ 32 := by
+  unfold rise
+  induction c.starts with
+  | nil => exact Nat.zero_le _
+  | cons o os ih =>
+    refine Nat.max_le.mpr ⟨?_, ih⟩
+    cases instrAt ws o
+    · exact Nat.zero_le _
+    · exact growth_le _ _
+
+theorem le_rise {i : Instruction} {o : Nat} (h : o ∈ c.starts) (hi : instrAt ws o = some i) :
+    growth ws i o ≤ c.rise ws := by
+  unfold rise
+  generalize c.starts = os at h
+  induction os with
+  | nil => cases h
+  | cons x xs ih =>
+    rcases List.mem_cons.mp h with rfl | h
+    · simp only [List.foldr_cons, hi, Option.map_some, Option.getD_some]
+      exact Nat.le_max_left _ _
+    · exact Nat.le_trans (ih h) (Nat.le_max_right _ _)
 
 end Layout
 
@@ -148,12 +202,12 @@ theorem Deep.nil {m : Memory} {c : Layout} {ws : List Int} {base bottom halt : N
   cases listed
 
 /-- After `k` steps. -/
-structure At (m : Casm.Memory) (c : Layout) (base bottom halt saved k : Nat) (s : Registers) : Prop where
+structure At (m : Casm.Memory) (c : Layout) (rise base bottom halt saved k : Nat) (s : Registers) : Prop where
   /-- In the code in a known frame, or returned from the entry frame. -/
   pc : (∃ o ∈ c.starts, s.pc = base + o ∧ Frame m c base bottom s.fp ∧
       bottom ≤ s.fp ∧ s.fp ≤ s.ap) ∨ (s.pc = halt ∧ s.fp = (Felt.ofNat' saved).val)
   /-- `ap` grew by a bounded amount. -/
-  ap : bottom ≤ s.ap ∧ s.ap ≤ bottom + k * 2 ^ 32
+  ap : bottom ≤ s.ap ∧ s.ap ≤ bottom + k * rise
 
 variable {m : Memory} {c : Layout} {ws : List Int} {base bottom halt saved : Nat}
 
@@ -183,10 +237,17 @@ private theorem word_at (load : Loaded m.lower base ws) {o : Nat} {i : Instructi
 private theorem conditions (load : Loaded m.lower base ws) (ok : c.check ws = true) {s : Registers}
     {o : Nat} (mem : o ∈ c.starts) (pc : s.pc = base + o) (ap : c.low ≤ s.ap) (fp : c.low ≤ s.fp)
     (deep : ∀ i, o ∈ c.deep → instrAt ws o = some i → i.op1Addr = .op0 →
-      0 ≤ ((m.at ((State.of s).base i.op0Register) i.off1).val : Int) + i.off2.val) :
-    ∃ i, decode (m (State.of s).pc).val = some i ∧ Determined i ∧ Above m i s := by
+      0 ≤ ((m.at ((State.of s).base i.op0Register) i.off1).val : Int) + i.off2.val)
+    (near : c.plain ws = true ∨ s.ap < 2 ^ 29 ∧ s.fp < 2 ^ 29) :
+    ∃ i, decode (m (State.of s).pc).val = some i ∧ Determined i ∧ Above m i s ∧ Near i s := by
   obtain ⟨i, hi, -, det, reads, -⟩ := listed ok mem
-  refine ⟨i, by simpa only [State.of, pc] using word_at load hi, det, ?_⟩
+  refine ⟨i, by simpa only [State.of, pc] using word_at load hi, det, ?_, ?_⟩
+  case refine_2 =>
+    rcases near with stone | low
+    · have := List.all_eq_true.mp stone o mem
+      simp only [hi, Option.all_some, beq_iff_eq] at this
+      exact fun h => (h this).elim
+    · exact .of_lt low.1 low.2
   have base_le : ∀ r, c.low ≤ s.base r := by intro r; cases r <;> assumption
   simp only [Layout.reads, Layout.near, Bool.and_eq_true, decide_eq_true_eq] at reads
   obtain ⟨⟨h0, h1⟩, h2⟩ := reads
@@ -234,14 +295,18 @@ private theorem target {o : Nat} {v : Int} (pos : 0 ≤ (o : Int) + v)
 /-- One step of `Casm.Step` keeps the invariant. -/
 private theorem keep (load : Loaded m.lower base ws) (ok : c.check ws = true)
     (place : Placed c ws.length base bottom halt) (frame : Saved m.lower bottom saved halt)
-    {k : Nat} (short : k < 2 ^ 64) {s t : Registers} (inv : At m.lower c base bottom halt saved k s)
+    {k : Nat} (short : k * c.rise ws ≤ 2 ^ 96) {s t : Registers}
+    (inv : At m.lower c (c.rise ws) base bottom halt saved k s)
     (inside : s.pc ≠ halt) (st : Casm.Step m.lower s t) :
-    At m.lower c base bottom halt saved (k + 1) t := by
+    At m.lower c (c.rise ws) base bottom halt saved (k + 1) t := by
   have big := small
   obtain ⟨here | here, aplo, aphi⟩ := inv
   case inr => exact (inside here.1).elim
   obtain ⟨o, mem, pc, fr, fplo, fphi⟩ := here
   obtain ⟨i, hi, lt, -, -, next⟩ := listed ok mem
+  have most := Layout.le_rise mem hi
+  have cap := Layout.rise_le (c := c) (ws := ws)
+  have more : (k + 1) * c.rise ws = k * c.rise ws + c.rise ws := Nat.succ_mul _ _
   have code := place.code
   have bound := place.frame
   have lands : ∀ x ∈ c.starts, base + x < 2 ^ 63 := by
@@ -308,6 +373,7 @@ private theorem keep (load : Loaded m.lower base ws) (ok : c.check ws = true)
     obtain ⟨stone, x, hx, tpc⟩ := jump jumps
     obtain ⟨y, hy, ret'⟩ := on back
     have add2 : i.apUpdate = .add2 := (encode_decode dec).2.2.mpr call
+    simp only [Layout.growth, add2] at most
     simp only [vmRes, stone, computeRes, res] at resDef
     simp only [nextPc, rel, resDef, Option.some.injEq] at hpc
     simp only [nextAp, add2, Option.some.injEq] at hap
@@ -333,17 +399,19 @@ private theorem keep (load : Loaded m.lower base ws) (ok : c.check ws = true)
       unfold Layout.next at next
       cases h : i.opcode <;> simp_all
     obtain ⟨grow, next⟩ := next
-    have ap : s.ap ≤ t.ap ∧ t.ap ≤ s.ap + 2 ^ 32 := by
+    have ap : s.ap ≤ t.ap ∧ t.ap ≤ s.ap + c.rise ws := by
+      unfold Layout.growth at most
       unfold Layout.grows at grow
       split at grow <;> rename_i e
-      · simp only [nextAp, e, Option.some.injEq] at hap; omega
-      · simp only [nextAp, e, Option.some.injEq] at hap; omega
+      · simp only [nextAp, e, Option.some.injEq] at hap most; omega
+      · simp only [nextAp, e, Option.some.injEq] at hap most; omega
       · simp only [Bool.and_eq_true, beq_iff_eq, Option.any_eq_true, decide_eq_true_eq] at grow
         obtain ⟨⟨stone, res⟩, v, hv, v0, v1⟩ := grow
         simp only [vmRes, stone, computeRes, res] at resDef
         simp only [nextAp, e, resDef, Option.some.injEq,
           immediate_val load pc hv op1Addr op1Val] at hap
         rw [Felt.val_ofInt_of_nonneg v0 (by omega), Nat.mod_eq_of_lt (by omega)] at hap
+        simp only [e, hv, Option.getD_some] at most
         omega
       · cases grow
     have to : ∃ x ∈ c.starts, t.pc = base + x := by
@@ -366,12 +434,13 @@ private theorem keep (load : Loaded m.lower base ws) (ok : c.check ws = true)
 
 /-- **Every allowed run of checked code is a run of `Casm.Step`.** Take any field memory with the code
 and the saved words of the entry frame, and any run of at most `2^64` transitions from an instruction in
-`starts` up to the first arrival at the return address, or a part of one. Then `Casm.Step` has the same
-run, every state before the end is `Within` the code, and the last registers are below `PRIME`. -/
+`starts` up to the first arrival at the return address, or a part of one. If the code has extended
+instructions, `Fits` bounds its length further. Then `Casm.Step` has the same run, every state before the
+end is `Within` the code, and the last registers are below `PRIME`. -/
 theorem Layout.covers (ok : c.check ws = true) (place : Placed c ws.length base bottom halt)
     (load : Loaded m.lower base ws) (frame : Saved m.lower bottom saved halt) {o : Nat}
     (start : o ∈ c.starts) (deep : Deep m c ws base bottom halt ⟨base + o, bottom, bottom⟩)
-    {n : Nat} (short : n ≤ 2 ^ 64) {t : State}
+    {n : Nat} (short : n ≤ 2 ^ 64) (fits : c.Fits ws bottom n) {t : State}
     (run : RunS m (fun x => x.pc ≠ Felt.ofNat' halt) n (.of ⟨base + o, bottom, bottom⟩) t) :
     Casm.RunS m.lower (Within ws.length base bottom halt) n ⟨base + o, bottom, bottom⟩ t.regs ∧
       ((t.pc ≠ Felt.ofNat' halt ∧ InRange base ws.length t.regs.pc) ∨
@@ -381,24 +450,29 @@ theorem Layout.covers (ok : c.check ws = true) (place : Placed c ws.length base 
   have code := place.code
   have bound := place.frame
   have low := place.low
+  have cap := Layout.rise_le (c := c) (ws := ws)
+  have grown : ∀ {k}, k ≤ n → k * c.rise ws ≤ n * c.rise ws ∧ k * c.rise ws ≤ 2 ^ 96 :=
+    fun le => ⟨Nat.mul_le_mul_right _ le,
+      Nat.le_trans (Nat.mul_le_mul (Nat.le_trans le short) cap) (by decide)⟩
   -- What the invariant says about one state.
-  have within : ∀ {k s}, k ≤ 2 ^ 64 → At m.lower c base bottom halt saved k s → s.pc ≠ halt →
+  have within : ∀ {k s}, k ≤ n → At m.lower c (c.rise ws) base bottom halt saved k s → s.pc ≠ halt →
       Within ws.length base bottom halt s := by
     intro k s le inv ne
+    have := (grown le).2
     obtain ⟨here | here, lo, hi⟩ := inv
     · obtain ⟨x, hx, pc, -, h1, h2⟩ := here
       obtain ⟨_, _, lt, _⟩ := listed ok hx
       exact ⟨ne, ⟨by omega, by omega⟩, ⟨lo, by omega⟩, ⟨h1, by omega⟩⟩
     · exact (ne here.1).elim
-  have pc_lt : ∀ {k s}, At m.lower c base bottom halt saved k s → s.pc < 2 ^ 63 := by
+  have pc_lt : ∀ {k s}, At m.lower c (c.rise ws) base bottom halt saved k s → s.pc < 2 ^ 63 := by
     intro k s inv
     rcases inv.pc with ⟨x, hx, pc, -⟩ | ⟨pc, -⟩
     · obtain ⟨_, _, lt, _⟩ := listed ok hx
       omega
     · omega
-  let Inv (k : Nat) (s : Registers) : Prop := k ≤ 2 ^ 64 ∧ At m.lower c base bottom halt saved k s ∧
+  let Inv (k : Nat) (s : Registers) : Prop := k ≤ n ∧ At m.lower c (c.rise ws) base bottom halt saved k s ∧
     Casm.RunS m.lower (Within ws.length base bottom halt) k ⟨base + o, bottom, bottom⟩ s
-  obtain ⟨u, steps, rfl, -, last, -⟩ := run.to_casm (N := 2 ^ 64) (Inv := Inv)
+  obtain ⟨u, steps, rfl, -, last, -⟩ := run.to_casm (N := n) (Inv := Inv)
     (inside := Within ws.length base bottom halt)
     (fun {k s} inv out => within inv.1 inv.2.1 fun e => out (by simp only [State.of, e]))
     (by
@@ -406,15 +480,21 @@ theorem Layout.covers (ok : c.check ws = true) (place : Placed c ws.length base 
       have at_ := inv.pc.resolve_right fun h => inside.running h.1
       obtain ⟨x, hx, rfl, -⟩ := at_
       exact conditions load ok hx rfl (Nat.le_trans low inside.ap.1) (Nat.le_trans low inside.fp.1)
-        fun i d hi e => deep k x i ap fp d hi e past)
+        (fun i d hi e => deep k x i ap fp d hi e past) (fits.imp id fun low => by
+          have := (grown le).1
+          obtain ⟨-, hi⟩ := inv.ap
+          obtain ⟨_, _, _, _, _, h⟩ | h := inv.pc
+          · simp only at h hi ⊢; omega
+          · exact (inside.running h.1).elim))
     (by
       rintro k s t lt ⟨-, inv, past⟩ inside st
-      exact ⟨lt, keep load ok place frame lt inv inside.running st,
+      exact ⟨lt, keep load ok place frame (grown (Nat.le_of_lt lt)).2 inv inside.running st,
         past.append (.step inside st (.done t))⟩)
     (k := 0) (s := ⟨base + o, bottom, bottom⟩) (by omega) rfl
     ⟨by omega, ⟨.inl ⟨o, start, rfl, .entry, Nat.le_refl _, Nat.le_refl _⟩,
       Nat.le_refl _, by simp only; omega⟩, .done _⟩
   have pc := pc_lt last
+  have far : (0 + n) * c.rise ws ≤ 2 ^ 96 := (grown (by omega)).2
   have fp : u.fp < PRIME := by
     have := last.ap
     rcases last.pc with ⟨_, _, _, _, _, h⟩ | ⟨_, h⟩
@@ -443,7 +523,7 @@ address, with the saved `fp`, and `covers` applies to the part before it. -/
 theorem Layout.returns (ok : c.check ws = true) (place : Placed c ws.length base bottom halt)
     (load : Loaded m.lower base ws) (frame : Saved m.lower bottom saved halt) {o : Nat}
     (start : o ∈ c.starts) (deep : Deep m c ws base bottom halt ⟨base + o, bottom, bottom⟩)
-    {P : State → Prop} {n : Nat} (short : n ≤ 2 ^ 64) {u : State}
+    {P : State → Prop} {n : Nat} (short : n ≤ 2 ^ 64) (fits : c.Fits ws bottom n) {u : State}
     (trace : RunS m P n (.of ⟨base + o, bottom, bottom⟩) u)
     (out : ¬ InRange base ws.length u.pc.val) :
     ∃ k t, k ≤ n ∧ t.pc = Felt.ofNat' halt ∧ t.fp = Felt.ofNat' saved ∧
@@ -451,10 +531,10 @@ theorem Layout.returns (ok : c.check ws = true) (place : Placed c ws.length base
       RunS m P (n - k) t u := by
   rcases trace.meets (Felt.ofNat' halt) with ⟨k, t, le, pc, first, rest⟩ | ⟨-, all⟩
   · refine ⟨k, t, le, pc, ?_, first, rest⟩
-    rcases (c.covers ok place load frame start deep (Nat.le_trans le short) first).2 with h | h
+    rcases (c.covers ok place load frame start deep (Nat.le_trans le short) (fits.mono le) first).2 with h | h
     · exact (h.1 pc).elim
     · exact Fin.ext h.2
-  · rcases (c.covers ok place load frame start deep short all).2 with h | h
+  · rcases (c.covers ok place load frame start deep short fits all).2 with h | h
     · exact (out h.2).elim
     · refine ⟨n, u, Nat.le_refl _, ?_, Fin.ext h.2, all, Nat.sub_self n ▸ .done u⟩
       have := place.halt

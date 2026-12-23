@@ -23,6 +23,8 @@ CLASSES = {
     "covered": "no premise beyond the placement and the trace length",
     "high frame": "the same, but `fp` must be higher than `Placement.Legal` ensures",
     "tail": "also needs the return word behind the code (starknet_os.program_tail)",
+    "extended": "Blake2s or packed instructions: also needs `Fits`, a bound on the trace length",
+    "extended and tail": "needs `Fits` and the return word",
     "pointer": "needs `Deep`: a pointer from memory is used at a negative offset",
     "pointer and tail": "needs both",
     "refused": "a jump target is read from memory",
@@ -30,8 +32,10 @@ CLASSES = {
 # Every program that is not listed is in the class "covered".
 EXPECTED = {name: kind for kind, names in {
     "high frame": "u256_muldiv",
-    "tail": "bitwise_u256 blake_blocks blake_guarantees boxes_spans gas_with_builtins hash_mix keccak_u256 "
+    "tail": "bitwise_u256 boxes_spans gas_with_builtins hash_mix keccak_u256 "
             "merkle_claim pedersen_hash poseidon_hash shifts_pow2 sn_secp256k1 sn_secp256r1 u256_checked_math",
+    "extended": "qm31_ops",
+    "extended and tail": "blake_blocks blake_guarantees",
     "pointer": "dict_entries dict_entry dict_felt erc20_transfer",
     "pointer and tail": "account_multisig erc20_allowance tx_nonce_hash",
     "refused": "boxed_enum_gas",
@@ -46,6 +50,9 @@ def classify(size, result):
         verdict = result[name]
         if not verdict["accepted"]:
             continue
+        if not verdict["plain"]:
+            require(not verdict["deep"] and verdict["low"] <= size + 2, "unexpected class")
+            return "extended and tail" if extra else "extended"
         if verdict["deep"]:
             return "pointer and tail" if extra else "pointer"
         if verdict["low"] > size + 2:

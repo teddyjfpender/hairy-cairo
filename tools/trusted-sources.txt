@@ -91,6 +91,9 @@ spec HairyCairoSpec
 spec/HairyCairoSpec Felt
 # Air/Step is a model of the transitions of a Cairo AIR, written from cited sources. It is not
 # derived from constraints and needs independent review. No release gate reads it.
+# For Step.ext and Step.wide (Blake2s, packed arithmetic) the optional make test-vm-agreement proves that
+# accepted S-two rows are steps. Still assumed: lookup resolution, the ten Blake2s rounds and the output
+# XOR, the transcription from Rust, and mixed traces (docs/spec/23-machine-models.md, 23.6).
 # Air/Bridge relates it to Casm/Step for one step, Air/Run and Air/Code for whole runs of checked code.
 # Air/Controls is test data.
 spec/HairyCairoSpec/Air Bridge Code Controls Run Step

@@ -68,7 +68,7 @@ theorem RunS.to_casm {allowed : State → Prop} {inside : Registers → Prop} {N
     {Inv : Nat → Registers → Prop}
     (enter : ∀ {k s}, Inv k s → allowed (.of s) → inside s)
     (ready : ∀ {k s}, Inv k s → inside s →
-      ∃ i, decode (m (State.of s).pc).val = some i ∧ Determined i ∧ Above m i s)
+      ∃ i, decode (m (State.of s).pc).val = some i ∧ Determined i ∧ Above m i s ∧ Near i s)
     (keep : ∀ {k s t}, k < N → Inv k s → inside s → Casm.Step m.lower s t → Inv (k + 1) t)
     {n : Nat} {a b : State} (run : RunS m allowed n a b) :
     ∀ {k : Nat} {s : Registers}, k + n ≤ N → State.of s = a → Inv k s →
@@ -79,8 +79,8 @@ theorem RunS.to_casm {allowed : State → Prop} {inside : Registers → Prop} {N
     intro k s le eq inv
     subst eq
     have here := enter inv ok
-    obtain ⟨i, dec, det, above⟩ := ready inv here
-    obtain ⟨u, cst, rfl⟩ := st.to_casm dec det above
+    obtain ⟨i, dec, det, above, near⟩ := ready inv here
+    obtain ⟨u, cst, rfl⟩ := st.to_casm dec det above near
     obtain ⟨t, rest, eq, last⟩ := ih (k := k + 1) (by omega) rfl (keep (by omega) inv here cst)
     exact ⟨t, .step here cst rest, eq, by rwa [Nat.add_right_comm, Nat.add_assoc] at last⟩
 

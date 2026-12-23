@@ -515,6 +515,8 @@ MUTANTS = [
     (AIR_STEP, "extended_of", "pc := s.pc + Felt.ofNat' i.size", "pc := s.pc + 1"),
     (AIR_STEP, "Step.to_casm", "(upd : Casm.extUpdates i) (holds", "(upd : i.pcUpdate = .regular) (holds"),
     (AIR_STEP, "Step.to_casm", "(upd : Casm.extUpdates i) (holds", "(upd : i.apUpdate = .regular ∨ i.apUpdate = .add1) (holds"),
+    (AIR_STEP, "Step.to_casm", "(far : ¬ s.Narrow) : Step", "(far : ¬ s.Narrow ∨ s.Narrow) : Step"),
+    (AIR_STEP, "Near.of_lt", "s.ap.val < 2 ^ 29 ∧ s.fp.val < 2 ^ 29", "s.ap.val < 2 ^ 29 ∧ s.fp.val < 2 ^ 28"),
     # The code check of Air/Code must imply each condition of a step, and the field-level claim must keep
     # the public cells, the rules and the reader.
     (AIR_CODE, "listed", "decide (Determined i) && c.reads i o &&", "c.reads i o &&"),
@@ -523,6 +525,9 @@ MUTANTS = [
     (AIR_CODE, "keep", "c.jumps ws i o && c.goes (o + i.size) &&\n      i.dstRegister", "c.jumps ws i o &&\n      i.dstRegister"),
     (AIR_CODE, "keep", "decide (0 ≤ v ∧ v < 2 ^ 32)", "decide (v < 2 ^ 32)"),
     (AIR_CODE, "keep", "      | .jump => false\n      | .jumpRel => i.res == .op1 && c.jumps ws i o\n      | .jnz => c.goes (o + i.size) && c.jumps ws i o\n\n/-- The check of one", "      | .jump => true\n      | .jumpRel => i.res == .op1 && c.jumps ws i o\n      | .jnz => c.goes (o + i.size) && c.jumps ws i o\n\n/-- The check of one"),
+    (AIR_CODE, "keep", "  | _ => 2\n\n/-- `ap` grows by at most", "  | _ => 1\n\n/-- `ap` grows by at most"),
+    (AIR_CODE, "conditions", "fun i => i.opcodeExtension == .stone", "fun i => i.opcodeExtension != .qm31"),
+    (AIR_CODE, "Layout.covers", "bottom + n * c.rise ws < 2 ^ 29\n\ninstance", "bottom + n * c.rise ws < 2 ^ 30\n\ninstance"),
     (E2E_FIELD, "FieldAccepts.casm", "mem (Felt.ofNat' c.1) = c.2\n  /-- The run", "mem (Felt.ofNat' (c.1 + 1)) = c.2\n  /-- The run"),
     (E2E_FIELD, "FieldAccepts.casm", "  rules : m.rules b i l mem.lower n t.regs", "  rules : True"),
     (E2E_FIELD, "Correct.field", "FieldAccepts m b i l mem n t →\n      m.read b i l mem.lower n t.regs = (tr, o, k)", "FieldAccepts m b i l mem n t →\n      m.read b i l mem.lower (n + 1) t.regs = (tr, o, k)"),
@@ -1606,7 +1611,8 @@ PROOFS = {
           "dropped_entry", "shown", "meets", "fit",
           "listed", "conditions", "keep", "FieldAccepts.casm", "Correct.field",
           "Word.dst_of", "Word.flags_of", "Word.op0_of", "Word.asserts_of", "jnz_assert", "two_jumps",
-          "call_ret", "Word.nextFp_of", "extension_iff", "blake_iff", "extended_of", "Step.to_casm",
+          "call_ret", "Word.nextFp_of", "extension_iff", "blake_iff", "extended_of", "Step.to_casm", "Near.of_lt",
+          "Layout.covers",
           "resolves_iff", "constants_iff", "address_positions", "Bound.witnesses",
           "cast", "invoke", "caller", "path",
           "ordered_iff", "advance", "create", "pop",

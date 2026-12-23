@@ -10,7 +10,8 @@ elements ([19.7](19-end-to-end.md)).
 `Dispatch.runProgram` in execution mode is a run of `Casm.Step` with the same number of steps
 ([23.5](#235-steps-and-runs)). Only `fp` can differ, after a `ret` from the first frame. The other direction is false, and 23.3 gives a witness for each reason found.
 The published CPU relation, the decoders, the packed arithmetic and the Blake2s compression are compared
-separately. No release count, receipt or trust policy uses this chapter.
+separately. For Blake2s and packed arithmetic, an accepted S-two row is a step of `Air.Step`, under the premises in
+[23.6](#236-airstepext-and-the-s-two-rows). No release count, receipt or trust policy uses this chapter.
 
 ## 23.1 One Lean build
 
@@ -29,7 +30,7 @@ make test-vm-agreement HC_CAIRO_VM_LEAN="$HOME/code/starknet/cairo-vm-lean"
 
 compiles, with the toolchain of cairo-vm-lean and in a temporary directory:
 
-1. the 49 modules of cairo-vm-lean that are needed, after comparing their SHA-256 digest with a pinned one,
+1. the 90 modules of cairo-vm-lean that are needed, after comparing their SHA-256 digest with a pinned one,
 2. nine **unchanged** modules of `spec/`: `Felt`, seven of `Casm`, and `Air.Step`,
 3. the **unchanged** [bridge](../../tools/cairo_vm_lean.lean) of [`make test-cairo-vm-lean`](cairo-vm-lean.md),
 4. the proofs in [tools/vm_agreement](../../tools/vm_agreement), and an axiom audit of them.
@@ -37,7 +38,7 @@ compiles, with the toolchain of cairo-vm-lean and in a temporary directory:
 Both models are compiled from their own files. The proofs refer to cairo-vm-lean by import and contain no copy
 of its definitions. A witness about given cells runs its step on every store with those cells.
 
-Thirteen wrong versions of our definitions must then break a proof of the comparison and nothing before it. The
+Twenty-three wrong versions of our definitions must then break a proof of the comparison and nothing before it. The
 checkout is only read. It needs its dependencies built ([setup](cairo-vm-lean.md#reproduce)).
 
 Limits:
@@ -60,11 +61,13 @@ Limits:
 | `execute_flat`, `range_flat` ([Bridge](../../tools/vm_agreement/VMAgreement/Bridge.lean)) | The same for the runs that the repository bridge accepts (23.5). |
 | `packed_iff` ([Packed](../../tools/vm_agreement/VMAgreement/Packed.lean)) | On field elements, `Packed.Holds` and the QM31 equation of cairo-vm-lean are equivalent, for addition and multiplication. |
 | `compress_eq` ([Blake](../../tools/vm_agreement/VMAgreement/Blake.lean)) | The two compression functions are equal on all inputs. |
+| `packed_check`, `blake_check` ([Rows](../../tools/vm_agreement/VMAgreement/Rows.lean)) | An accepted S-two row for an opcode extension is a step of `Air.Step`, under premises (23.6). |
 | `window_of_checked` ([Boundary](../../tools/vm_agreement/VMAgreement/Boundary.lean)) | A range-check segment that cairo-vm-lean accepts satisfies the cell bound of `RangeRule`, at any placement. |
 | `agreed` ([Differences](../../tools/vm_agreement/VMAgreement/Differences.lean)) | One example step on an address, with the same registers in both. It is the control for the witnesses. |
 
 `packed_iff` and `compress_eq` matter for `Air.Step.ext`. It takes both functions from `Casm`, so the main
-build cannot find an error in them. Now a separately written definition confirms them.
+build cannot find an error in them. Now a separately written definition confirms them, and the proofs about the
+S-two rows use both theorems.
 
 ## 23.3 Clause by clause
 
@@ -201,9 +204,8 @@ The roles are then:
 
 What this does not settle:
 
-- `NextState` has no Blake2s and no packed arithmetic. `Air.Step.ext` remains our own model for them.
-  cairo-vm-lean has files on the S-two rows of both (`Refinement/Air/Blake*`, `Refinement/Air/QM31*`). We
-  have not reviewed them or connected them.
+- `NextState` has no Blake2s and no packed arithmetic. `Air.Step.ext` and `Air.Step.wide` are our own model for
+  them. 23.6 connects them to the S-two rows and lists what is still assumed.
 - `NextState` says nothing about builtins.
 - No verifier or deployed constraint system is covered here.
 
@@ -270,3 +272,54 @@ What is missing:
 - **Claims with arguments.** The runner passes none (23.3), so `runner_flat` does not yield an instance of
   `EndToEnd.direct` by itself.
 - **Builtins.** These theorems say nothing about the builtin rules at the end of a run. See the table in 23.3.
+
+## 23.6 `Air.Step.ext` and the S-two rows
+
+A claim is unsound if a prover can make a step that `Air.Step` lacks. So the question for the opcode extensions is
+whether an accepted row of the S-two components for Blake2s and packed arithmetic is always such a step.
+[Rows](../../tools/vm_agreement/VMAgreement/Rows.lean) proves that it is, under the premises below. The row
+constraints come from cairo-vm-lean.
+
+| Theorem | Content |
+| --- | --- |
+| `packed_check` | Raw columns that satisfy the packed component, with their lookups resolved, are a step of `Air.Step`. |
+| `blake_check` | The same for both Blake2s instructions, **given** ten linked and correct rounds and the output words. |
+| `packed_committed`, `blake_committed` | The same for tables of the committed shape, with registers read as `formal-proofs` reads them. The premise about addresses is then proved (`table_dom`). |
+| `Cases.good_step`, `block_step`, `final_step` | The premises hold together, on concrete rows for a packed addition and both Blake2s instructions. |
+| `Cases.wrapped_row`, `wrapped_not_ext` | An accepted row that the clause `ext` does not allow |
+
+The concrete rows are examples for `packed_check` and `blake_check` only, with lookup tables built for the rows. There
+is no example for `packed_committed` or `blake_committed`, whose tables have the committed shape, and none for a
+packed multiplication.
+
+**What was wrong.** S-two computes `base + offset` modulo `2^31 - 1`, and `ext` in the Cairo field. Take
+`fp = 2^31 - 6` and offset 105. The row reads cell 100. `ext` reads cell `2^31 + 99`, which no S-two memory table
+contains. `Air.Step` used to have no other clause for these instructions, so it allowed too little. It now has a
+third one, `Step.wide`: if `ap` or `fp` is `2^29` or more at an extended instruction, **every** next state is allowed.
+
+The consequence is in the main build. `Step.to_casm` has a new condition for extended instructions, `Near`: both
+registers are below `2^29`. `Controls.wide` shows that it is necessary. For a run of checked code, `Layout.Fits` gives
+it by arithmetic: the code has no extended instruction, or the entry `fp` plus the number of steps times the
+largest growth of `ap` in the code is below `2^29`. No claim in this repository changes, because
+`EndToEnd.field` is only for code without these instructions (`plain`).
+
+**Premises of the row theorems.** Each is an argument of the theorem.
+
+| Premise | Status |
+| --- | --- |
+| Each lookup finds its tuple in the table | **Assumed.** In a proof this holds except with a small probability over the challenges of the verifier. |
+| No supplied address is above `2^29` (`Dom`) | Proved from the shape of a committed table (`table_dom`) |
+| Ten round rows are linked, each computes a round on 32-bit words, and the output words are the final XOR | **Assumed**, for Blake2s only. `blake_check` says nothing about the S-two components `blake_round`, `blake_g`, `triple_xor_32` and the sigma table. |
+| Bounds on `ap` and `fp` | None |
+
+Also assumed, outside the theorems:
+
+- **The transcription** of the constraints from Rust, and that a deployed verifier uses this version. All
+  files of `cairo-air/src/components` are the same at the `stwo-cairo` commit cited in `Air/Step.lean` and in the
+  later `proving` repository of StarkWare at `2b495a36`. The tag `v1.3.0` of `stwo-cairo` has other files for both
+  components, and we did not compare their content.
+- **Mixed traces.** `trace_sound` is about traces of the original instructions. We have no theorem that joins it
+  with these rows for a whole trace.
+- **The two Lean versions** (23.1).
+
+`ext` still allows more than a row in two places: any offset for the immediate, and any pointer. That is safe.

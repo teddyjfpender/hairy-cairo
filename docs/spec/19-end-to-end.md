@@ -308,7 +308,7 @@ verifier has been verified here. It was written by hand from these sources. For 
 | `Memory`, `State`, `Word.size`, `op0`, `op1`, `resAux`, `res`, `dst`, `nextPc`, `nextApAux`, `nextAp`, `nextFp`, `Asserts`, `Next`, `Step.cpu` | [`Verification/Semantics/Cpu.lean`](https://github.com/starkware-libs/formal-proofs/blob/d0dd8279612a248cbc6bf6d286030bf0bb2a37ff/Verification/Semantics/Cpu.lean), same names. Avigad et al., section 3. |
 | `Word`, `flags`, `toNat` | `Instruction.lean` in the same folder |
 | `Agrees`, `offset` | `Option.Agrees` and `BitVec.toBiased16` in `Util.lean` in the same folder |
-| `Words`, `Blake`, `Extension`, `extended`, `Step.ext` | [stwo-cairo](https://github.com/starkware-libs/stwo-cairo/tree/2b1fb4ded5496fb2db4e8261cd5ee5ef6b710839/crates/cairo-air/src/components): `blake_compress_opcode.rs`, `qm_31_add_mul_opcode.rs` and their subroutines |
+| `Words`, `Blake`, `Extension`, `extended`, `Step.ext`, `State.Narrow`, `Step.wide` | [stwo-cairo](https://github.com/starkware-libs/stwo-cairo/tree/2b1fb4ded5496fb2db4e8261cd5ee5ef6b710839/crates/cairo-air/src/components): `blake_compress_opcode.rs`, `qm_31_add_mul_opcode.rs` and their subroutines |
 
 What the sources cover:
 
@@ -320,9 +320,10 @@ What the sources cover:
   steps and bounded initial registers. Its list of opcodes has no Blake2s and no packed arithmetic.
 - We read the statements of both theorems. We did not build or check either proof, nor compare their
   constraints with a deployed verifier.
-- We have reviewed no proof for the two extension components. cairo-vm-lean has files on their S-two rows,
-  which we have not checked. S-two computes with registers modulo
-  `2^31 - 1`. That this makes no difference for the extensions is an assumption of `Step.ext`.
+- The main build does not connect `Step.ext` to the two extension components. The optional build
+  [does](23-machine-models.md#236-airstepext-and-the-s-two-rows), under listed premises. For Blake2s one of them is
+  that the ten rounds are correct. S-two computes with registers modulo `2^31 - 1`, so an address can wrap. Therefore
+  `Step.wide` allows every next state if `ap` or `fp` is `2^29` or more at an extended instruction.
 - The Cairo whitepaper (ePrint 2021/1063) is the source that Avigad et al. formalise. Its text was not
   available for this comparison, so no clause is cited from it directly.
 
@@ -346,8 +347,8 @@ repeats a field memory with period `PRIME`. The relation for one step is proved:
 | Theorem | Content |
 | --- | --- |
 | `Step.of_casm` | Every `Casm.Step` in a memory that agrees with the field memory is an `Air.Step`. No conditions. |
-| `Step.to_casm` | An `Air.Step` from registers `s` is the reduction of a `Casm.Step` from `s`, under the three conditions below. |
-| `Step.casm_iff` | The three conditions are also necessary. |
+| `Step.to_casm` | An `Air.Step` from registers `s` is the reduction of a `Casm.Step` from `s`, under the four conditions below. |
+| `Step.casm_iff` | Given the last condition, the first three are also necessary. |
 | `Step.det` | Under them the next state is unique. |
 
 | Condition | Meaning | Counterexample without it |
@@ -355,6 +356,7 @@ repeats a field memory with period `PRIME`. The relation for one step is proved:
 | The word decodes | At most one flag per group, no result logic on a conditional jump, and no `ap` flag on a call | `two_jumps`: any next `pc`. `call_ret`: any `ap` and `fp`, and no return address is checked. |
 | `Determined` | A conditional jump neither compares nor adds its result to `ap`. **`Casm.decode` accepts such words.** | `jnz_assert`: a comparison that asserts nothing. `jnz_add`: any next `ap`. |
 | `Above` | No operand address is below zero, also for operands the instruction does not use | `below_dst`, `below_op0`, `below_op1`, and `below_pointer`, where all registers are large and the pointer is a cell |
+| `Near` | At a Blake2s or packed instruction, `ap` and `fp` are below `2^29` | `wide`: any next state |
 
 Passing `PRIME` upwards needs no condition, because the lowered memory repeats. `Accepts` quantifies over
 every memory, so this one is included. The registers of `Casm.Step` may then exceed `PRIME`: between
@@ -379,6 +381,7 @@ wraps.
 | Every reachable word decodes and is `Determined`. Static jumps and calls lead to listed instructions. | Code |
 | `ap` never decreases and grows by less than `2^32` per step | Code |
 | `ap` stays below `PRIME` | Code and trace length. **`n ≤ 2^64` is a premise** about public data of the proof. Forward code does not need it (`FieldAccepts.casm_forward`). |
+| `ap` and `fp` are below `2^29` at each Blake2s or packed instruction | Code, or placement and trace length: `Fits` holds if the code has none (`plain`), or if the entry `fp` plus the number of steps times the largest growth of `ap` (`rise`) is below `2^29`. |
 | Each `ret` goes back to its caller with the caller's `fp` | The run: `call` asserts both saved words, and memory is fixed. |
 | A pointer used at offset zero or more does not lead below zero | Arithmetic, for every value of the cell |
 | A pointer used at a negative offset does not lead below zero | **Cannot be derived.** The cell may hold any value that the constraints of the run permit. `Deep` asks for it at the listed instructions only. |
@@ -404,7 +407,7 @@ same memory at natural addresses and the canonical registers. `FieldCorrect` has
 | `Accepts.field` | The converse for forward code, needed for provability |
 | `Correct.field` | `Correct` implies `FieldCorrect`, given both directions |
 | `field_part` | An accepted call inside a longer trace of the model, as `direct_part` |
-| `EndToEnd.field` | For every artifact with `Fit` whose code passes the check without `deep` |
+| `EndToEnd.field` | For every artifact with `Fit` whose code passes the check without `deep` and has no extended instruction (`plain`) |
 | `Addition.fieldCorrect`, `Addition.fieldRuns` | **The instance**, as a claim and in plain words. The premise about `Casm.Step` is gone. `RangeRule` remains. |
 
 ### How much code the check covers
@@ -415,14 +418,16 @@ corpus, from every entry point in the certificate, and pins the class of each. T
 
 | Class | Programs |
 | --- | --- |
-| Covered, with only the placement and the trace length as premises | 77 |
+| Covered, with only the placement and the trace length as premises | 76 |
 | The same, but the entry `fp` must be at least 794, more than `Placement.Legal` ensures (`u256_muldiv`) | 1 |
-| Also needs the return word behind the code, which `direct` does not make public (`starknet_os.program_tail`) | 14 |
+| Also needs the return word behind the code, which `direct` does not make public (`starknet_os.program_tail`) | 12 |
+| Has packed instructions, so it also needs `Fits` (`qm31_ops`) | 1 |
+| Has Blake2s instructions: needs `Fits` and the return word (`blake_blocks`, `blake_guarantees`) | 2 |
 | Needs `Deep` | 4 |
 | Needs `Deep` and the return word | 3 |
 | Refused: a jump through memory (`boxed_enum_gas`) | 1 |
 
-`Layout.covers` speaks about a list of loaded words, so for the third class it applies to the code with that word
+`Layout.covers` speaks about a list of loaded words, so for the classes with the return word it applies to the code with that word
 appended. That the word is there is then a premise.
 
 ## 19.8 Linking

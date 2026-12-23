@@ -112,16 +112,17 @@ private theorem known_of {mem : Air.Memory}
 
 /-- **Every run that the model of the AIR allows is an accepted run of `Casm.Step`.** The code passed
 `Layout.check`, the placement is legal, and the trace has at most `2^64` steps. `deep` is only needed
-for pointers with a negative offset. -/
+for pointers with a negative offset, and `fits` only for extended instructions. -/
 theorem FieldAccepts.casm {mem : Air.Memory} {t : Air.State}
     (acc : FieldAccepts (direct e) b i l mem n t)
     (legal : l.Legal b.words.length (e.args i).length (e.room i)) {c : Air.Layout}
     (ok : c.check b.words = true) (low : c.low ≤ b.words.length + (e.args i).length + 2)
     (start : b.offset (e.index i) ∈ c.starts)
-    (deep : Air.Deep mem c b.words l.base l.fp l.halt (e.start b i l)) (short : n ≤ 2 ^ 64) :
+    (deep : Air.Deep mem c b.words l.base l.fp l.halt (e.start b i l)) (short : n ≤ 2 ^ 64)
+    (fits : c.Fits b.words l.fp n) :
     Accepts (direct e) b i l mem.lower n t.regs := by
   obtain ⟨cells, load, frame⟩ := known_of acc.loaded
-  obtain ⟨run, last⟩ := c.covers ok (legal.placed low) load frame start deep short acc.run
+  obtain ⟨run, last⟩ := c.covers ok (legal.placed low) load frame start deep short fits acc.run
   exact ⟨fun _ => rfl, cells, run.mono fun _ h => h.running,
     (last.resolve_left fun h => h.1 acc.halted).1, acc.rules⟩
 
@@ -134,7 +135,7 @@ theorem field_part {mem : Air.Memory}
     (ok : c.check b.words = true) (low : c.low ≤ b.words.length + (e.args i).length + 2)
     (start : b.offset (e.index i) ∈ c.starts)
     (deep : Air.Deep mem c b.words l.base l.fp l.halt (e.start b i l)) (short : n ≤ 2 ^ 64)
-    {P : Air.State → Prop} {u : Air.State} (trace : Air.RunS mem P n (.of (e.start b i l)) u)
+    (fits : c.Fits b.words l.fp n) {P : Air.State → Prop} {u : Air.State} (trace : Air.RunS mem P n (.of (e.start b i l)) u)
     (out : ¬ InRange l.base b.words.length u.pc.val) :
     ∃ k t, k ≤ n ∧ t.pc = Felt.ofNat' l.halt ∧ t.fp = Felt.ofNat' l.saved ∧
       Air.RunS mem P (n - k) t u ∧
@@ -142,7 +143,7 @@ theorem field_part {mem : Air.Memory}
         FieldAccepts (direct e) b i l mem k t) := by
   obtain ⟨-, load, frame⟩ := known_of cells
   obtain ⟨k, t, le, pc, fp, first, rest⟩ :=
-    c.returns ok (legal.placed low) load frame start deep short trace out
+    c.returns ok (legal.placed low) load frame start deep short fits trace out
   exact ⟨k, t, le, pc, fp, rest, fun rule => ⟨cells, first, pc, rule⟩⟩
 
 /-- Forward code ends within its fuel, or it is at its return address earlier. -/
@@ -179,20 +180,21 @@ theorem forward_short {f : Bounds} {fuel : Nat} {mem : Memory}
       exact (ret_step (u := ⟨l.base + o, l.fp + d, l.fp⟩) word st (by simp only; omega) frame.1
         frame.2 (by omega) (by omega)).1
 
-/-- For forward code no bound on the length of the trace is needed. -/
+/-- For forward code no bound on the length of the trace is needed. `forward` refuses extended
+instructions, and `plain` says that the layout lists none either. -/
 theorem FieldAccepts.casm_forward {mem : Air.Memory} {t : Air.State}
     (acc : FieldAccepts (direct e) b i l mem n t)
     (legal : l.Legal b.words.length (e.args i).length (e.room i)) {c : Air.Layout}
-    (ok : c.check b.words = true) (low : c.low ≤ b.words.length + (e.args i).length + 2)
-    (start : b.offset (e.index i) ∈ c.starts)
+    (ok : c.check b.words = true) (plain : c.plain b.words = true)
+    (low : c.low ≤ b.words.length + (e.args i).length + 2) (start : b.offset (e.index i) ∈ c.starts)
     (deep : Air.Deep mem c b.words l.base l.fp l.halt (e.start b i l)) {f : Bounds} {fuel : Nat}
     (long : f.size ≤ b.words.length) (room : f.room ≤ e.room i) (small : fuel < 2 ^ 64)
     (fwd : forward f b.words fuel (b.offset (e.index i)) 0 = true) :
     Accepts (direct e) b i l mem.lower n t.regs := by
-  refine acc.casm legal ok low start deep (Nat.le_of_not_lt fun more => ?_)
+  refine acc.casm legal ok low start deep (Nat.le_of_not_lt fun more => ?_) (.inl plain)
   obtain ⟨-, load, frame⟩ := known_of acc.loaded
   obtain ⟨u, first, -⟩ := acc.run.prefix (fuel + 1) (by omega)
-  obtain ⟨run, -⟩ := c.covers ok (legal.placed low) load frame start deep (by omega) first
+  obtain ⟨run, -⟩ := c.covers ok (legal.placed low) load frame start deep (by omega) (.inl plain) first
   have := forward_short legal long room fwd load frame (run.mono fun _ h => h.running)
   omega
 

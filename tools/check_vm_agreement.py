@@ -2,10 +2,10 @@
 
 The two projects use different Lean releases, and cairo-vm-lean needs Mathlib. This script compiles the
 unchanged sources of `Casm` and `Air.Step` with the external toolchain, next to the digest-pinned
-sources of the other model and the unchanged bridge cairo_vm_lean.lean, and then the proofs in
-tools/vm_agreement. Both models are compiled from their own files. The proofs refer to cairo-vm-lean
-by import and contain no copy of its definitions. Every output goes to a temporary directory. Mutants
-of our sources must break the proofs.
+sources of the other model, its S-two rows for Blake2s and packed arithmetic, and the unchanged bridge
+cairo_vm_lean.lean, and then the proofs in tools/vm_agreement. Both models are compiled from their own
+files. The proofs refer to cairo-vm-lean by import and contain no copy of its definitions. Every output
+goes to a temporary directory. Mutants of our sources must break the proofs.
 """
 
 import argparse
@@ -21,8 +21,10 @@ sys.path.insert(0, str(TOOLS))
 from lean_execution import BRIDGE, prepare  # noqa: E402
 
 VM_ROOTS = ("CairoVM.Execution.Deduction", "CairoVM.Runner.Execute", "CairoVM.Memory.Relocation",
-            "CairoVM.Execution.Dispatch", "CairoVM.Refinement.Base", "CairoVM.Hints.Relation")
-VM_SHA256 = "8344ca3bc5f9f4b4913eac71f0bf8d1d0e9bb6c413c1df1dd33a31f1511261f1"
+            "CairoVM.Execution.Dispatch", "CairoVM.Refinement.Base", "CairoVM.Hints.Relation",
+            "CairoVM.Refinement.Air.BlakeOpcodeExecution", "CairoVM.Refinement.Air.QM31OpcodeExecution.Transition",
+            "CairoVM.Refinement.Air.ResolvedReads")
+VM_SHA256 = "022bb71a6ec01ee08333bc4bad31e0e2c5734b1093c474ff6ac6f26e57e3b826"
 FOLDERS = {"HairyCairoSpec": TOOLS.parent / "spec", "VMAgreement": TOOLS / "vm_agreement",
            BRIDGE.stem: BRIDGE.parent}
 MODULES = tuple(f"VMAgreement.{p.stem}" for p in sorted((TOOLS / "vm_agreement/VMAgreement").glob("*.lean")))
@@ -47,6 +49,24 @@ MUTANTS = (
     ("HairyCairoSpec.Casm.Step", "mem s.ap = some p", "mem s.fp = some p", "VMAgreement.Steps"),
     ("HairyCairoSpec.Casm.Blake", "mem (p.val + i.val) = some v", "mem (p.val + i.val + 1) = some v",
      "VMAgreement.Steps"),
+    ("HairyCairoSpec.Air.Step", "(far : ¬ s.Narrow) : Step m s t", "(far : ¬ s.Narrow) (never : False) : Step m s t",
+     "VMAgreement.Rows"),
+    ("HairyCairoSpec.Air.Step", "s.ap.val < 2 ^ 29 ∧ s.fp.val < 2 ^ 29", "s.ap.val < 2 ^ 29 ∧ s.fp.val < 2 ^ 31",
+     "VMAgreement.Rows"),
+    ("HairyCairoSpec.Air.Step", "pc := s.pc + Felt.ofNat' i.size", "pc := s.pc + 1", "VMAgreement.Rows"),
+    ("HairyCairoSpec.Air.Step", "ap := s.ap + if i.apUpdate = .add1 then 1 else 0", "ap := s.ap",
+     "VMAgreement.Rows"),
+    ("HairyCairoSpec.Air.Step", "| .fp => m.at s.fp i.off2", "| .fp => m.at s.ap i.off2", "VMAgreement.Rows"),
+    ("HairyCairoSpec.Air.Step", "i.opcode = .assertEq ∧ i.op1Addr ≠ .op0 ∧", "i.opcode = .assertEq ∧ i.op1Addr = .imm ∧",
+     "VMAgreement.Rows"),
+    ("HairyCairoSpec.Air.Step", "Words m (m s.ap) (Casm.Blake.compress", "Words m (m s.fp) (Casm.Blake.compress",
+     "VMAgreement.Rows"),
+    ("HairyCairoSpec.Air.Step", "(m.at (s.base i.dstRegister) i.off0).val = t.toNat",
+     "(m.at (s.base i.op0Register) i.off0).val = t.toNat", "VMAgreement.Rows"),
+    ("HairyCairoSpec.Air.Step", "| .blake2sFinalize => Blake m i s true", "| .blake2sFinalize => Blake m i s false",
+     "VMAgreement.Rows"),
+    ("HairyCairoSpec.Air.Step", "(m (p + Felt.ofNat' k.val)).val", "(m (p + Felt.ofNat' (k.val + 1))).val",
+     "VMAgreement.Rows"),
 )
 
 

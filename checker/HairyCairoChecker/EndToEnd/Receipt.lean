@@ -209,15 +209,17 @@ theorem receipt {P : Type} {s : Semantics P I Outcome} {a : P} {price : I → Us
     exact ⟨mem, n, t, acc⟩
 
 /-- **The same claim over field elements.** It needs two more facts about the code, both decided: the
-check of `Air/Code` accepts the bytecode, without pointers at negative offsets (`deep`), and the
-control-flow table lists only pointers used at offset zero or below. The premise that `Casm.Step` has
-every run of the machine is gone. What remains is that a deployed AIR allows no more than `Air.Step`. -/
+check of `Air/Code` accepts the bytecode, without pointers at negative offsets (`deep`) or extended
+instructions (`plain`), and the control-flow table lists only pointers used at offset zero or below. The
+premise that `Casm.Step` has every run of the machine is gone. What remains is that a deployed AIR allows
+no more than `Air.Step`. -/
 theorem field {P : Type} {s : Component P I Request Reply Outcome}
     {src : Meter s (Usage Counter)} {a : P} {A : Interface I Request Reply}
     {rel : I → Usage Counter → Usage Counter → Prop} {fine : Outcome → Prop} {u : I → Use}
     (h : Correct A rel fine src (direct e) a (artifact c cert))
     (fit : ∀ i, ((artifact c cert).entry (e.index i)).isSome → Fit p c cert md r e i (u i))
     {k : Air.Layout} (ok : k.check c.bytecode.toList = true) (shallow : k.deep = [])
+    (plain : k.plain c.bytecode.toList = true)
     (starts : ∀ i, ((artifact c cert).entry (e.index i)).isSome →
       (artifact c cert).offset (e.index i) ∈ k.starts)
     (low : ∀ i, k.low ≤ c.bytecode.toList.length + (e.args i).length + 2 ∧
@@ -238,7 +240,7 @@ theorem field {P : Type} {s : Component P I Request Reply Outcome}
   refine h.field ?_ ?_
   · intro i l mem n t run legal acc
     have x := known run
-    exact acc.casm_forward legal ok (low i).1 (starts i x) (.nil shallow) (size x) (fit i x).room
+    exact acc.casm_forward legal ok plain (low i).1 (starts i x) (.nil shallow) (size x) (fit i x).room
       (fit i x).flow.1 (fit i x).flow.2
   · intro i l mem n t run legal acc
     have x := known run
