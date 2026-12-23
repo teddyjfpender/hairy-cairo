@@ -4,16 +4,16 @@
 corpus programs and the evaluation-order probes. This driver writes the Cairo text of the
 operations and probes, compiles everything with the oracle, and runs the same calls. It also
 resolves every corelib item that the operation table names. Then the Lean reader gets the same
-texts, every corpus program, texts that Cairo refuses, random declarations, random control flow,
-random programs and mutants. What it accepts must compile and give the same results, and what it
+texts, every corpus program, texts that Cairo refuses, random declarations, random control flow, random
+open types, random programs and mutants. What it accepts must compile and give the same results, and what it
 calls invalid must not compile. Accepted corpus and random programs are compiled again with automatic gas withdrawal and
 run at many budgets: each run is refused, out of gas or equal to the unmetered one, in this order.
 A stuck run, a warning in a generated program and an unknown function are failures, never skips.
 Run after `make lean rs corpus`:
 
   python3 -I tools/check_cairo_semantics.py --oracle rs/target/release/hc-oracle
-      [--items] [--source-only] [--quick] [--programs N] [--units N] [--flows N] [--mutants N]
-      [--seed N]
+      [--items] [--source-only] [--quick] [--programs N] [--units N] [--flows N] [--opened N]
+      [--mutants N] [--seed N]
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_cairo_semantics_programs import flow, items, mutant, program  # noqa: E402
+from check_cairo_semantics_programs import flow, items, mutant, opened, program  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 CORPUS_DIR = ROOT / "build/targets/2.22.0/corpus"
@@ -163,7 +163,11 @@ ILLEGAL = [
         "while ({ if x > 3 { continue; } x < 9 }) { x += 1; } x",
         "while let Some(_) = ({ if x > 3 { break; } Some(x) }) { x += 1; } x",
         "while x < 3 { x += 1; 5_u8 } x", "loop { if x > 3 { break; } x += 1; x } x",
-        "while x < 3 { x += 1; break (); } x")),
+        "while x < 3 { x += 1; break (); } x",
+        # A variant without its value needs the payload `()` in its declaration.
+        "let _y: Option<()> = Some; x", "let _y = Some == Some(()); x")),
+    "fn f() -> Result<(), u8> { Ok }", "fn f() -> Option<()> { Option::Some }",
+    "fn f(x: bool) -> Result<u8, ()> { if x { Ok(5) } else { Err } }",
     TYPES + "fn f(x: A) -> B { x }",
     TYPES + "fn f(x: A) -> bool { x == x }",
     TYPES + "fn f(x: A) -> A { A { b: x.a } }",
@@ -182,11 +186,6 @@ ILLEGAL = [
     "fn f(ref x: u8) {} fn g(mut x: u8) { f(x); }",
     "fn f(x: u8) {} fn g(mut x: u8) { f(ref x); }",
     "#[derive(Copy, Drop, PartialEq)] struct C { a: D } #[derive(Copy, Drop)] struct D { a: u8 }",
-    # A function on a call cycle cannot be inlined.
-    "#[inline(always)] fn f(x: u8) -> u8 { if x == 0 { 0 } else { f(x - 1) } }",
-    "#[inline(always)] fn g(x: u8) -> u8 { f(x) }"
-    " fn f(x: u8) -> u8 { if x == 0 { 0 } else { g(x - 1) } }",
-    "#[inline(always)] fn f(mut x: u8) -> u8 { while x != 0 { x = f(x - 1); } x }",
     # `derive` declares `ACopy`, `ADrop` and `APartialEq`.
     TYPES + "#[derive(Copy, Drop)] struct ACopy { a: u8 }",
     TYPES + "fn EDrop() {}",
@@ -194,9 +193,14 @@ ILLEGAL = [
     "#[derive] #[derive(Copy, Drop)] struct A { a: u8 }",
 ]
 # Texts that Cairo refuses, and that the reader only has to refuse: declarations of names that the
-# elaborator resolves itself, tuples for which the corelib has no `Copy` or `PartialEq`, and jumps
-# and inferred types in loops.
+# elaborator resolves itself, tuples for which the corelib has no `Copy` or `PartialEq`, jumps and
+# inferred types in loops, types that nothing fixes in time, and names of variables in macros.
 REFUSED = [
+    # A function on a call cycle cannot be inlined.
+    "#[inline(always)] fn f(x: u8) -> u8 { if x == 0 { 0 } else { f(x - 1) } }",
+    "#[inline(always)] fn g(x: u8) -> u8 { f(x) }"
+    " fn f(x: u8) -> u8 { if x == 0 { 0 } else { g(x - 1) } }",
+    "#[inline(always)] fn f(mut x: u8) -> u8 { while x != 0 { x = f(x - 1); } x }",
     *(f"#[derive(Copy, Drop)] {kind} {name} {{ a: u8 }} fn f(x: u8) {{ {body} }}"
       for name, body in (("assert", "assert(x == 1, 'a');"), ("panic", "panic(array!['a']);"),
                          ("core", "")) for kind in ("struct", "enum")),
@@ -212,7 +216,15 @@ REFUSED = [
         "while x < 3 { x += 1; loop { if x == 1 { break None.unwrap(); } break; } } x",
         "while x < 3 { x += 1; let y = None.unwrap(); { let _z: () = y; } y } x",
         "{ None.unwrap() } x",
-        "loop { if x == 1 { break { return 1; }; } break 5; }")),
+        "loop { if x == 1 { break { return 1; }; } break 5; }",
+        # `AddAssign<Lhs, Rhs>`: the right side does not say the type of the left one.
+        *(f"let mut y = {v}; y {op}= 1_u16; 5" for v in ("x.into()", "None.unwrap()")
+          for op in "+-*/%"),
+        "let mut n = x.into(); n *= 1_u16; let _z: felt252 = n.into(); x",
+        "let y = None; x", "let y = x.into(); x")),
+    "fn f(__array_builder_macro_result__: felt252) {"
+    " panic(array![__array_builder_macro_result__]) }",
+    "fn f() { let __array_builder_macro_result__ = 1; panic(array![__array_builder_macro_result__]) }",
 ]
 # Legal texts next to the rules above. The reader accepts them or calls them unsupported.
 LEGAL = [
@@ -232,7 +244,18 @@ LEGAL = [
         "while ({ while x == 1 { x = 2; if x == 2 { break; } } x < 9 }) { x += 1; } x",
         "while x < 9 { x += 1; while ({ if x > 3 { break; } false }) {} } x",
         "while x < 9 { x += 1; loop { break; } } x", "while x < 9 { x += 1 } x",
-        "while x < 9 { x += 1; None.unwrap_or(()) } x")),
+        "while x < 9 { x += 1; None.unwrap_or(()) } x",
+        "let mut y = 1; y += x; y", "let mut y: u16 = x.into(); y *= 3; x",
+        "let mut y = 0_u16; y += x.into(); y -= None.unwrap_or(1); x",
+        "let n = 7; let (_a, _b) = DivRem::div_rem(n, 3_u8.try_into().unwrap()); x",
+        "let _y = 5_u256; x", "let _y = 'a'_u256; x", "let _y = u256 { low: 1, high: 2 }; x",
+        "let u256 { low: _, high: _ } = u256 { low: 1, high: 2 }; x")),
+    # The call that closes the cycle is never reached.
+    "fn k(a: u8, b: u8) -> u8 { a + b }"
+    " #[inline(always)] fn f(x: u8) -> u8 { k({ return x; }, f(x)) }",
+    # Bare variants whose payload is declared as `()`.
+    TYPES + "#[derive(Copy, Drop)] enum U { V: () } fn f() -> (E, U, Option<()>)"
+    " { (E::Q, U::V, None) }",
     # Final `ref` values come before the result, in the order of the parameters.
     "fn f(ref a: u16, x: u8, ref b: bool) -> u32 { a += 1; b = x == 1; 7 }",
     f"fn f(x: ({', '.join(['u8'] * 16)})) -> bool {{ x == x }}",
@@ -679,11 +702,12 @@ def main():
     parser.add_argument("--programs", type=int, help="number of random programs (60)")
     parser.add_argument("--units", type=int, help="number of random declarations (200)")
     parser.add_argument("--flows", type=int, help="number of random control flows (400)")
+    parser.add_argument("--opened", type=int, help="number of random open types (600)")
     parser.add_argument("--mutants", type=int, help="number of mutants (300)")
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args()
     for name, count, few in (("programs", 60, 6), ("units", 200, 40), ("flows", 400, 80),
-                             ("mutants", 300, 40)):
+                             ("opened", 600, 120), ("mutants", 300, 40)):
         if getattr(args, name) is None:
             setattr(args, name, few if args.quick else count)
     oracle = args.oracle.resolve()
@@ -735,6 +759,16 @@ def main():
         print(f"random control flow: {line}", flush=True)
         bad += found
 
+        texts = [opened(random.Random(f"{args.seed}/opened/{k}")) for k in range(args.opened)]
+        verdicts, line, found = judge(oracle, write_all(tmp / "opened", texts), 4, 400, jobs)
+        # The part is useless if it only writes texts that the reader refuses, or none of them.
+        reasons = Counter(kind if "not known yet" not in reason else "open"
+                          for kind, reason in verdicts.values())
+        if args.opened >= 100 and not (reasons["accepted"] and reasons["open"]):
+            found.append(f"the random open types are one-sided: {dict(reasons)}")
+        print(f"random open types: {line}", flush=True)
+        bad += found
+
         texts = [program(random.Random(f"{args.seed}/{k}")) for k in range(args.programs)]
         generated = write_all(tmp / "generated", texts)
         verdicts, line, found = judge(oracle, generated, 8, 3000, jobs)
@@ -756,7 +790,7 @@ def main():
         for message in bad[:20]:
             print(f"[CAIRO-SEM] {message}")
             stem = message.split(".cairo")[0]
-            for kind in ("units", "flows", "generated", "mutants"):
+            for kind in ("units", "flows", "opened", "generated", "mutants"):
                 if (tmp / kind / f"{stem}.cairo").exists() and args.verdicts:
                     print((tmp / kind / f"{stem}.cairo").read_text(encoding="utf-8"))
     return 1 if bad else 0

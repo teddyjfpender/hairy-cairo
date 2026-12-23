@@ -5,7 +5,8 @@ parentheses, blocks that change a variable which a sibling reads, structs in any
 `match`, `if let`, `?`, loops with a bound, `ref` arguments and conversions. `items` writes a unit
 whose declarations may collide with each other, with a derived `impl` or with corelib names, and may
 break the rules of attributes. `flow` writes a function with jumps, blocks and inferred types in
-any place, also where Cairo refuses them. `mutant` changes one token of a text, which gives mostly
+any place, also where Cairo refuses them. `opened` writes values whose types are fixed later, earlier
+or never. `mutant` changes one token of a text, which gives mostly
 illegal programs. Everything follows from the seed.
 """
 
@@ -488,6 +489,109 @@ class Flow:
 
 def flow(rng):
     return Flow(rng).text()
+
+
+WAITING = "core::num::traits::{OverflowingAdd, WideMul, WrappingAdd}"
+
+
+class Opened:
+    """A function whose variables get values with unknown types. The uses hold every operator and
+    method, and what fixes a type stands before a use, after it or nowhere. Each variable has a type
+    in mind that the text need not say, and now and then a use has another one."""
+
+    TYPES = ("u8", "u16", "u64", "i16", "felt252", "bool", "()", "E", "Option<u8>", "Option<u16>",
+             "Option<()>", "Result<(), u8>", "Result<u8, ()>")
+    FIXED = {"u8": "x", "u16": "y", "bool": "b"}
+
+    def __init__(self, rng):
+        self.rng = rng
+        self.vars = []
+
+    def value(self, t, depth=1):
+        """A value for the type `t`. Most forms do not say this type."""
+        rng = self.rng
+        if rng.random() < 0.02:
+            t = rng.choice(self.TYPES)
+        found = [x for x, s in self.vars if s == t]
+        if found and rng.random() < 0.35:
+            return rng.choice(found)
+        if depth and rng.random() < 0.3:
+            a, b = self.value(t, 0), self.value(t, 0)
+            return rng.choice((f"if b {{ {a} }} else {{ {b} }}", f"{{ {a} }}",
+                               f"{{ let mut _i = {a}; _i }}", f"Some({a}).unwrap()",
+                               f"None.unwrap_or({a})", f"loop {{ break {a}; }}",
+                               f"match Some({a}) {{ Some(_i) => _i, None => {b} }}"))
+        forms = ["None.unwrap()"]
+        if t in self.FIXED:
+            forms += [self.FIXED[t]] * 2
+        if t in ("u8", "u16", "u64", "i16", "felt252"):
+            forms += ["1", "7", f"3_{t}", "x.into()", "y.try_into().unwrap()"]
+            forms += ["x + 1"] if t == "u8" else ["y.into()"]
+        elif t == "bool":
+            forms += ["true", "!b", "!None.unwrap()", "x.into() == 1_u16", "None == Some(x)"]
+        elif t == "()":
+            forms += ["()", "()", "{}"]
+        elif t == "E":
+            forms += ["E::P(1)", "E::Q", "E::U", "E::P"]
+        elif t.startswith("Option"):
+            inner = t[7:-1]
+            forms += ["None", "None", "Some", "Option::Some", f"Some({self.value(inner, 0)})"]
+            forms += ["y.try_into()"] if inner != "()" else []
+        else:
+            ok, err = t[7:-1].split(", ")
+            forms += ["Ok", "Err", "Result::Ok", f"Ok({self.value(ok, 0)})",
+                      f"Err({self.value(err, 0)})"]
+        return rng.choice(forms)
+
+    def use(self):
+        rng = self.rng
+        x, t = rng.choice(self.vars)
+        forms = [f"{x} = {self.value(t)};", f"let _t: {t} = {x};",
+                 f"let _t = {self.value(t)} {rng.choice(('==', '!='))} {self.value(t)};",
+                 f"while {self.value(t)} == {x} {{ {x} = {self.value(t)}; break; }}"]
+        if t in ("u8", "u16", "u64", "i16", "felt252"):
+            op = rng.choice("+-*" if t == "felt252" else "+-*/%")
+            other = rng.choice(("u16", "u64", "felt252"))
+            forms += [f"{x} {op}= {self.value(t)};"] * 4 + [
+                f"let _t = {self.value(t)} {op} {self.value(t)};",
+                f"let _t: {other} = {x}.into();", f"let _t: Option<{other}> = {x}.try_into();",
+                f"let _t = {self.value(t)} < {self.value(t)};",
+                f"let _t = {x}.{rng.choice(('wrapping_add', 'wide_mul', 'overflowing_add'))}"
+                f"({self.value(t)});"]
+            if t == "u16":
+                forms += [f"change(ref {x});", f"take({self.value('u8')}, {self.value(t)});"]
+        elif t == "bool":
+            forms += [f"let _t = {x} {rng.choice(('&&', '||', '&', '^'))} {self.value(t)};",
+                      f"let _t = !{x};", f"assert({self.value(t)}, {self.value('felt252')});"]
+        elif t.startswith("Option"):
+            forms += [f"let _t = {x}.{rng.choice(('is_some()', 'is_none()', 'unwrap()'))};",
+                      f"let _t = {x}.unwrap_or({self.value(t[7:-1])});",
+                      f"if let Some(_z) = {x} {{ let _t: {t[7:-1]} = _z; }}",
+                      f"if let Some(mut _z) = {x} {{ _z = {self.value(t[7:-1])}; }}"]
+        elif t.startswith("Result"):
+            forms += [f"match {x} {{ Ok(_z) => {{ let _t = _z; }}, Err(_) => {{}} }}"]
+        return rng.choice(forms)
+
+    def text(self):
+        rng = self.rng
+        lines = []
+        for x in ("m", "n")[:rng.randint(1, 2)]:
+            t = rng.choice(self.TYPES + ("u8", "u16", "u64") * 3)
+            written = f": {t}" if rng.random() < 0.3 else ""
+            lines.append(f"let mut {x}{written} = {self.value(t)};")
+            self.vars.append((x, t))
+            lines += [self.use() for _ in range(rng.randint(0, 2))]
+        x, out = rng.choice(self.vars)
+        if rng.random() < 0.4:
+            out = rng.choice(self.TYPES)
+        return (f"use {WAITING};\n#[derive(Copy, Drop, PartialEq)] enum E {{ P: u8, Q, U: () }}\n"
+                "fn take(_a: u8, _b: u16) {}\nfn change(ref a: u16) { a = 3; }\n"
+                f"fn f(x: u8, y: u16, b: bool) -> {out} {{\n    " + "\n    ".join(lines)
+                + f"\n    {self.value(out)}\n}}\n")
+
+
+def opened(rng):
+    return Opened(rng).text()
 
 
 def mutant(rng, text):
