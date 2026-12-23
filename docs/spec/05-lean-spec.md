@@ -45,6 +45,9 @@ typing and lowering are outside this theorem.
 | `Gas/Cost.lean` | Branch gas equations and the `walletCovers_sound` theorem for a supplied local cost table. |
 | `Core/Syntax.lean`, `Cost/Model.lean` and `Opt/*.lean` | Core syntax, resource accounting and separate optimization lemmas. |
 | `Source/Contract.lean`, `Source/Equality.lean` | [Preservation contract and a closed comparison model](17-source-assurance.md). Source resolution is still an input to this fragment. |
+| `Target/{Prover,Steps,Semantics,Levels,Platform,EndToEnd,Controls,ControlsRange,ControlsLevels,ControlsEndToEnd}.lean` | [Whole-program Sierra and CASM](21-target-progress.md) as instances of the preservation contract, of the simulation library and of an end-to-end platform, and as passes of the end-to-end statement. No receipt uses them yet. |
+| `EndToEnd/{Open,Observation,Statement,Closed,Arrival,Forward,Enabled,Direct,Link,Controls,DirectControls,LinkControls}.lean` | [The end-to-end statement](19-end-to-end.md) over abstract levels, its host contract, vertical composition with costs, a platform for one call of a function, linking of contracts and controls. The instance for compiled addition is in `checker/HairyCairoChecker/EndToEnd`. |
+| `Air/{Step,Bridge,Run,Code,Controls}.lean`, `EndToEnd/Field.lean` | [One step over field elements](19-end-to-end.md), a cited model of what a Cairo AIR allows, and its exact relation to `Casm.Step`. A check of bytecode under which every run of the model is a run of `Casm.Step`, and the end-to-end claim over the model. |
 | `Source/{Closed,Reader,Policy}.lean` | [Versioned source interpretation](18-independent-assurance.md), Core evaluation, lowering, contextual folding and compatibility policies. |
 | `Math/Unsigned.lean`, `Math/Signed.lean`, `Refine/MathUnsigned.lean`, `Refine/MathSigned.lean` | [Independent arithmetic and two-way bridges](mathematical-operations.md) to Sierra. |
 | `Refine/Automatic*.lean` | Typed domains, total evaluation and proofs of preservation. |
@@ -212,8 +215,11 @@ greater depth (AIR, builtins, bootloader). `HairyCairoSpec.Casm` is intentionall
 VM model sufficient for refinement proofs. Where the two disagree, that is a finding to
 investigate. The [isolated runner](cairo-vm-lean.md) now tests the two models
 on the same program words. The trust boundary in [ADR 0005](../adr/0005-lean-core-only-trusted-base.md)
-is unchanged. Equivalence of `Casm.Step` and the external VM's transition
-relation for all supported inputs remains open.
+is unchanged. [Chapter 23](23-machine-models.md) compares the two models in one optional Lean build. It
+lists every known difference with a witness. It proves that every step of the dispatcher of `cairo-vm-lean`, and
+every successful `Dispatch.runProgram` **in execution mode**, is one of `Casm.Step` on every flat memory that covers
+the final store, with one exception: after a `ret`, `fp` can differ. In such a run this is only possible at the last
+step. Canonical proof mode is not covered by the theorem about the runner. The converse is false.
 
 ## 5.7 Verifying additional Sierra programs
 

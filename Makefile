@@ -75,12 +75,12 @@ SCRATCH    := build/conform
 CERTS      := $(SCRATCH)/certs
 
 .PHONY: help setup check-corelib lean audit-axioms hs rs lint lint-rs lint-hs lint-structure test test-rs \
-        test-hs front-passes test-lean test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-host test-publication assurance-coverage \
-        obligation-frontier corpus described-goals check-descriptions conform bench check ci readiness proof-gaps call-ready package libfuncs pin-corpus forge clean runners fuzz-o2 \
+        test-hs front-passes test-lean test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-vm-agreement test-host test-publication assurance-coverage \
+        test-target obligation-frontier corpus described-goals check-descriptions conform bench check ci readiness proof-gaps call-ready package libfuncs pin-corpus forge clean runners fuzz-o2 \
         legacy-2.19.6 setup-legacy rs-legacy forge-legacy
 
 help:
-	@echo "targets: setup lean audit-axioms hs rs lint test test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-host test-publication assurance-coverage contract-qualification obligation-frontier described-goals conform bench check ci readiness call-ready package libfuncs pin-corpus forge clean runners fuzz-o2 legacy-2.19.6 setup-legacy rs-legacy forge-legacy"
+	@echo "targets: setup lean audit-axioms hs rs lint test test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-vm-agreement test-host test-publication assurance-coverage contract-qualification obligation-frontier described-goals conform bench check ci readiness call-ready package libfuncs pin-corpus forge clean runners fuzz-o2 legacy-2.19.6 setup-legacy rs-legacy forge-legacy"
 
 ## setup: warm the caches for the offline gate. Resolve the 2.22.0 compiler under
 ## rs/rust-toolchain.toml, including the independent VM runners. setup-legacy also
@@ -205,6 +205,8 @@ test-assurance: test-source test-products test-host test-publication
 	$(PYTHON) tools/check_array_contents.py --oracle $(HC_ORACLE) --corpus $(CORPUS)
 	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/check_trust_policy.lean
 	$(PYTHON) tools/check_open_add.py "$(HC_HS)" $(HC_CHECK) $(HC) --oracle $(HC_ORACLE)
+	$(PYTHON) tools/check_end_to_end.py $(HC_ORACLE)
+	$(PYTHON) tools/check_air_coverage.py $(HC_ORACLE) $(CORPUS)
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_math.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_signed_math.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_boolean_math.lean
@@ -285,6 +287,11 @@ test-cairo-vm-lean: hs rs lean check-corelib corpus
 	@test -d "$(HC_CAIRO_VM_LEAN)" || { echo "Set HC_CAIRO_VM_LEAN to the prepared VM checkout" >&2; exit 2; }
 	$(PYTHON) tools/check_lean_vm.py --vm-root "$(HC_CAIRO_VM_LEAN)" $(CLOSED_TOOLS) \
 	  $(if $(strip $(HC_OCAML_VM)),--ocaml "$(HC_OCAML_VM)")
+
+## test-vm-agreement: compile our step model and cairo-vm-lean in one Lean build and compare them.
+test-vm-agreement:
+	@test -d "$(HC_CAIRO_VM_LEAN)" || { echo "Set HC_CAIRO_VM_LEAN to the prepared VM checkout" >&2; exit 2; }
+	$(PYTHON) tools/check_vm_agreement.py "$(HC_CAIRO_VM_LEAN)"
 
 ## assurance-coverage: receiving a complete backend receipt alone never counts as typed.
 ## metered-coverage.json is the 2.22.0 release report that production-preflight evaluates.
@@ -369,6 +376,11 @@ conform: rs hs lean runners check-corelib corpus
 	$(PYTHON) tools/check_scarb.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK) --jobs $(or $(HC_CHECK_JOBS),2)
 	$(PYTHON) tools/check_power.py $(HC_ORACLE) $(RUNNERS)/release/o2-run $(HC_CHECK) \
 	  $(HC_OPT) $(HC_O2) $(HC_POWER) $(HC_UNROLL)
+	HC_HS=$(HC_HS) HC_OPT=$(HC_OPT) HC_O2=$(HC_O2) HC_POWER=$(HC_POWER) HC_CHECK=$(HC_CHECK) \
+	  O2_RUN=$(RUNNERS)/release/o2-run $(PYTHON) tools/check_algebra.py
+	HC=$(HC) HC_HS=$(HC_HS) HC_OPT=$(HC_OPT) HC_O2=$(HC_O2) HC_POWER=$(HC_POWER) HC_CHECK=$(HC_CHECK) \
+	  HC_UNROLL=$(HC_UNROLL) HC_SUPEROPT=$(HC_SUPEROPT) HC_FOLD=$(HC_FOLD) HC_PRODUCT=$(HC_PRODUCT) \
+	  O2_RUN=$(RUNNERS)/release/o2-run $(PYTHON) tools/check_cyclic.py
 	$(PYTHON) tools/check_product.py $(HC_ORACLE) $(RUNNERS)/release/o2-run $(HC_CHECK) $(HC_PRODUCT)
 	$(PYTHON) tools/check_fold.py $(HC) $(HC_ORACLE) $(RUNNERS)/release/o2-run $(HC_CHECK) $(HC_FOLD)
 	$(PYTHON) tools/check_sort.py $(HC) $(HC_ORACLE) $(RUNNERS)/release/o2-run $(HC_CHECK) $(HC_FOLD)
@@ -451,6 +463,11 @@ legacy-2.19.6: rs rs-legacy hs lean runners check-corelib corpus
 	  --hs $(HC_HS) --rust $(HC) --checker $(HC_CHECK) --reports $(LEGACY_SCRATCH)
 	$(PYTHON) tools/check_derived.py $(LEGACY_CLOSED_TOOLS) --report $(LEGACY_SCRATCH)/derived.json
 	$(PYTHON) tools/check_closed.py $(LEGACY_CLOSED_TOOLS)
+	HC_HS=$(HC_HS) HC_OPT=$(HC_OPT) HC_O2=$(HC_O2) HC_POWER=$(HC_POWER) HC_CHECK=$(HC_CHECK) \
+	  O2_RUN=$(RUNNERS)/release/o2-run $(PYTHON) tools/check_algebra.py --legacy
+	HC=$(HC) HC_HS=$(HC_HS) HC_OPT=$(HC_OPT) HC_O2=$(HC_O2) HC_POWER=$(HC_POWER) HC_CHECK=$(HC_CHECK) \
+	  HC_UNROLL=$(HC_UNROLL) HC_SUPEROPT=$(HC_SUPEROPT) HC_FOLD=$(HC_FOLD) HC_PRODUCT=$(HC_PRODUCT) \
+	  O2_RUN=$(RUNNERS)/release/o2-run $(PYTHON) tools/check_cyclic.py --legacy
 	$(PYTHON) tools/check_lean_policy.py $(HC_LEGACY) $(HC) "$(HC_HS)" $(HC_CHECK)
 	@echo "make legacy-2.19.6: legacy checks green (not a release gate)"
 
@@ -472,12 +489,30 @@ runners:
 	cd rs && CARGO_TARGET_DIR=$(abspath $(RUNNERS)) $(CARGO) build $(CARGO_OFFLINE) --locked --release --manifest-path ../bench/o1/runner/Cargo.toml
 	cd rs && CARGO_TARGET_DIR=$(abspath $(RUNNERS)) $(CARGO) build $(CARGO_OFFLINE) --locked --release --manifest-path ../bench/o2/runner/Cargo.toml
 
+.PHONY: bench-convolution
+## bench-convolution: opt-in unmetered experiment. Results stay in build/.
+bench-convolution: runners hs lean
+	mkdir -p build/convolution
+	HC_CONVOLUTION="$(shell cd hs && $(HS_ENV) $(CABAL) list-bin --offline exe:hc-convolution)" \
+	  HC_HS=$(HC_HS) HC_CHECK=$(HC_CHECK) O2_RUN=$(RUNNERS)/release/o2-run \
+	  $(PYTHON) bench/algebra/convolution/run.py >build/convolution/results.jsonl
+	$(PYTHON) bench/algebra/convolution/survey.py >build/convolution/survey.json
+
 ## fuzz-o2: the long O1/O2 differential fuzz run over generated loops (make check replays the
 ## fixed-seed corpus in hc-opt-test); FUZZ_SEEDS=a:b, report in build/o2fuzz.json
 FUZZ_SEEDS ?= 1000:1300
 fuzz-o2: runners hs lean
 	O2FUZZ_TARGET=$(abspath $(RUNNERS))/release HC_CHECK=$(abspath $(HC_CHECK)) \
 	  $(PYTHON) hs/hc-opt/test/fuzz/o2fuzz.py --seeds $(FUZZ_SEEDS) --report build/o2fuzz.json
+
+## test-target: whole-program classes and the reference prover (docs/spec/21-target-progress.md).
+## Compares every program with tools/target_classes.json, and the claims from native Lowered blocks to
+## CASM with tools/pass_chain.json. Add TARGET_ARGS=--update or CHAIN_ARGS=--update after a review.
+test-target: conform
+	$(PYTHON) tools/check_target.py --checker $(abspath $(HC_CHECK)) --oracle $(abspath $(HC_ORACLE)) \
+	  --rust $(abspath $(HC)) --hs "$(HC_HS)" --json $(SCRATCH)/target.json $(TARGET_ARGS)
+	$(PYTHON) tools/check_matching.py --suite chain --hs "$(HC_HS)" --rust $(abspath $(HC)) \
+	  --oracle $(abspath $(HC_ORACLE)) $(CHAIN_ARGS)
 
 ## proof-gaps: explain uncovered positions in the pinned Sierra regression floor
 proof-gaps: corpus
@@ -491,7 +526,7 @@ call-ready:
 	  --output $(SCRATCH)/call-ready-programs.json $(CALL_READY_ARGS)
 
 ## check: the gate
-check: lint lean audit-axioms hs rs test conform assurance-coverage
+check: lint lean audit-axioms hs rs test conform assurance-coverage test-target
 	@echo "make check: all green"
 
 ## obligation-frontier: rank the blockers behind production-preflight from an

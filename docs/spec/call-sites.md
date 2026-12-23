@@ -1,19 +1,24 @@
 # What a direct call means
 
-The release gate accepts a `function_call` only through the paired source proof of its whole program
-([call-ready-programs.md](call-ready-programs.md)). This page defines a weaker, general statement
-about each call of an accepted artifact, and compares it with the claim of a covered local operation.
+No local rule covers a `function_call`. The release gate accepts one in two cases only: the whole
+program has a paired source proof ([call-ready-programs.md](call-ready-programs.md)), or the callee is
+[proved to return](#calls-that-count). This page defines the two general statements about a call of an
+accepted artifact and compares them with the claim of a covered local operation.
 
-**Status.** The theorems are proved, and `hc-check` prints them in a separate receipt field for each
-accepted artifact. The release gate does not count them. An extra view, off by default, shows what
-counting them would change. Whether the gate may ever count them is
-[a decision for the owner](#decision-for-the-owner).
+| Claim | It holds for | Does the gate count it? |
+| --- | --- | --- |
+| `hc-call/returned/v1`: IF the call returns, the caller has the callee's own results | Every direct call of an accepted artifact | No. An extra view, off by default, shows it. |
+| `hc-call/terminating/v1`: every Sierra execution of the callee ends in a return, and none is ill-typed | The calls of a program that a typing policy accepts | Yes, by default |
+
+A counted call never says that the program matches its Cairo source. The line `missing paired source
+proof` of its program stays open.
 
 | Module | Contents |
 | --- | --- |
 | [Refine/CallSite](../../spec/HairyCairoSpec/Refine/CallSite.lean) | The statement and its proof for any valid annotation |
 | [SierraCasm/CallSites](../../checker/HairyCairoChecker/SierraCasm/CallSites.lean) | The same for an artifact that `check` accepts, and the replay of an observed call |
 | [SierraCasm/CallReceipt](../../checker/HairyCairoChecker/SierraCasm/CallReceipt.lean) | The receipt field, with evidence for each listed call |
+| [SierraCasm/CallCounted](../../checker/HairyCairoChecker/SierraCasm/CallCounted.lean) | The stronger claim for calls that are proved to return, and its receipt field |
 | [SierraCasm/CallControls](../../checker/HairyCairoChecker/SierraCasm/CallControls.lean) | A program for which every premise holds, and the counterexamples |
 
 ## The statement
@@ -71,8 +76,7 @@ stays open at its own statement. No new assumption is added.
 | Place | A standalone frame. Composition is a separate goal. | Any state at this statement in the real code |
 | Typing | The domain is part of the rule | Open unless a typing policy accepts the program |
 
-The third row is the reason for a separate name. A call row must not be counted as a covered operation.
-The version string is `hc-call/returned/v1`.
+The third row is the reason for a separate name, `hc-call/returned/v1`. This claim alone never counts.
 
 `Row.covered` promises an execution, and no static check gives one for a call in general:
 `endless_valid` is a valid annotation whose call never returns.
@@ -102,51 +106,45 @@ produces a program for which every statement on this page holds.
 **Other call operations.** `coupon_call` and `dummy_function_call` have the same code, and
 `Annot.ValidC.callSite` holds for them. `Evidence` admits `function_call` only.
 
-## Decision for the owner
+## Calls that count
 
-**The question.** May the release gate count a returned call as covered, although the evidence is weaker
-than for every other operation?
+On 2026-12-22 the owner decided that a direct call may count only where a typing failure is ruled out. The
+implementation is stricter: the callee must also be proved to return. `CallCounted.Evidence` has three
+parts, which the checker decides for each call:
 
-**What we have now.** For each call in an accepted program we can prove this: *if* the called function
-comes back, the caller has exactly what that function's compiled Sierra body computes, and the caller's own
-state is intact. The step from Sierra to machine code cannot have linked the wrong function, misplaced a
-result or damaged the caller.
+| Part | Meaning |
+| --- | --- |
+| `policy` | `Semantic.check` accepts the whole program, by `unique-raw` or `exact-family` |
+| `plain` | The strict Sierra semantics reads the statement as this call |
+| `arity` | The typed outcomes have one value for each result variable of the call |
 
-**What we do not have.**
+These theorems follow:
 
-- We do not prove that the called function comes back. A function that loops forever satisfies the claim.
-- We do not prove that the function does what the Cairo source says. That needs a source proof.
-- For programs without a typing proof, one more outcome stays open: the called function may apply an
-  operation to a value of the wrong type. Then the claim says nothing about the results.
+| Theorem | Statement |
+| --- | --- |
+| `Evidence.sound` | Legal arguments exist. On all of them, in every context, no execution of the callee is stuck, ill-typed or endless, a return exists, and the returns are exactly the forms of one typed outcome. |
+| `Evidence.reached` | The same for each call that an execution of any declared function reaches from legal arguments, without a premise about the values passed. The caller continues after the call with executions that end too. |
+| `Evidence.machine` | A CASM run of the call that returns delivers this outcome to the caller. |
 
-**What counting it would change**, measured on Cairo 2.22.0 over 100 programs, each compiled by the
-reference compiler and by ours (200 rows):
+**What it still does not say.**
 
-| | Default gate | If returned calls counted |
-| --- | ---: | ---: |
-| Open lines | 1,283 | 1,129 |
-| Programs without an uncovered invocation | 10 | 87 |
-| Rows without any open line | 20 | 20 |
+- **No machine run is constructed.** A covered local operation has a CASM execution in a standalone frame. A
+  counted call has a Sierra execution. That its CASM run exists and returns stays a premise.
+- **The outcome can leave an address free.** Under `exact-family`, the address of a panic payload is not
+  determined. Only the typing line of the program reports this, and it stays open by default.
+- **No relation to the Cairo source.** A front end that calls the wrong function passes. This is the
+  paired source proof, which stays open for every such program.
+- **Open obligations inside the callee stay open** at their own statements.
 
-154 lines would disappear and 26 would get shorter. **No row would become clean.** Each affected program
-also lacks a paired source proof, and that line stays. These figures cover 1,940 calls, 973 in the
-reference artifacts and 967 in the native ones. The wrong-type outcome is excluded for 272 of them (for
-arguments of the declared types) and stays open for 1,668. The other 40 calls are in programs whose source
-proof already covers them.
+**What does not count.** A program that both typing policies refuse, also when it has the weakest level
+`safe-typed-returns`: that level rules out a typing failure but does not prove a return. A call of a paired
+program is not counted a second time. No option of the gate changes which calls count, and counting uses no
+trusted contract.
 
-**The options.**
+The gate prints the counted calls in every run, one line for each program route, with the number of calls
+that stay open. The summary file has them under `direct_calls`.
 
-1. **Keep it as information only.** This is the current state. The default verdict and counts stay as they are.
-2. **Add an opt-in policy** that lets a run of the gate count these calls and says so in its result. This
-   needs a new flag and its own review. The switches for trusted contracts must not enable it.
-3. **Count it by default.** A covered operation would then no longer mean that an execution exists.
-
-**Recommendation: option 1.** Counting the calls would make the report look much better, 10 to 87 programs,
-without making any row releasable. The view is useful for planning, because it shows which programs
-have only calls left at the operation level. Reconsider option 2 when a program has a typing proof and a proof
-that its calls return. The claim would then be close to that of a covered operation. Option 3 is not advised.
-
-## The receipt field
+## The receipt fields
 
 The operation report of `hc-check sierra-casm-math-report` has a field `returned_calls`, for reference and
 native artifacts alike:
@@ -160,9 +158,25 @@ native artifacts alike:
 | `ill_typed`, `typing`, `typed_theorem` | `possible`, or excluded for admissible arguments by the named typing policy |
 | `termination`, `machine_existence`, `source_preservation` | Always `false` |
 
+The second field, `counted_calls`, is separate:
+
+| Key | Content |
+| --- | --- |
+| `claim`, `status` | `hc-call/terminating/v1`, and `proved-to-return` or `open` |
+| `sites` | The listed calls with `CallCounted.Evidence`. Empty without a typing policy. |
+| `typing` | The policy that accepts the program: `unique-raw`, `exact-family` or none |
+| `theorem`, `reached_theorem`, `machine_theorem` | `Evidence.sound`, `Evidence.reached`, `Evidence.machine`, or none |
+| `premises` | Arguments of the declared types and the gas amounts of the bound metadata |
+| `machine_premises` | What the statement about a CASM run needs in addition. The first one is that the run returns. |
+| `termination` | `every-sierra-execution-of-the-callee`, or none |
+| `machine_existence`, `source_preservation` | Always `false` |
+
 The rows of the report do not change: a `function_call` still has no rule there. The coverage tools derive
 the calls again from the Sierra bytes and refuse a field that differs in any key, with or without the view.
-The typing policy must equal the one in the semantic receipt of the same artifact.
+The typing policy of both fields must equal the one in the semantic receipt of the same artifact, which
+comes from a separate run of the checker. `COUNTED_CALLS` in
+[tools/check_automatic_coverage.py](../../tools/check_automatic_coverage.py) pins the number of counted
+calls for each program and route, so a lost or a new one needs a review.
 
 ## The view
 
@@ -171,15 +185,19 @@ python3 -I tools/check_release_coverage.py <coverage.json> <hc-check> --show-ret
 python3 -I tools/call_ready.py <coverage.json> <hc-check> --output <file> --show-returned-calls
 ```
 
-[tools/returned_calls.py](../../tools/returned_calls.py) computes it from the gate's own lines. The gate
-prints it before its verdict. The open lines and the exit status are the same with and without the option,
-and no other option turns it on. The second command adds the ranking of the remaining blockers. In this view the
+The view covers the calls that the gate does not count. [tools/returned_calls.py](../../tools/returned_calls.py)
+computes it from the gate's own lines. The gate prints it before its verdict. The open lines and the exit
+status are the same with and without the option, and no other option turns it on. The second command adds the ranking of the remaining blockers. In this view the
 blockers are the same, because the missing source proof of each program stays, and only their order changes.
 `tools/obligation_frontier.py` takes the same option. It removes the listed calls from its own structured
 gaps, requires the resulting lines to equal the open lines of the view, and prints the new ranking apart
 from the default one.
 
 ## Controls
+
+`CallControls` also separates the two claims. `good_ends` proves the stronger claim for the call of the
+example. `endless_not_ends` refutes it for calls that satisfy the weaker claim and never return, and
+`refused_not_ends` for a call whose callee has no Sierra return although the machine returns.
 
 The program in `CallControls` passes an argument, keeps a value across the call and uses the result.
 `good_claim` shows that all premises hold together on real encoded instructions. Each variant below has a
@@ -205,7 +223,12 @@ callee in an accepted artifact. It does not say that any of them returns.
 With `--checker`, `--hs` and `--rust`, the same tool runs the installed checker on both routes of these three
 programs. For every call it changes the target word, the implementation, the `ap` change and the result
 cells, and where possible the named callee. The checker refuses each changed artifact and prints no report.
-`tools/test_returned_calls.py` forges the field itself and checks that the view never changes the verdict.
-`tools/check_math_mutations.py` changes 17 parts of the statements and the receipt, and each change breaks the
-named proof. In the full coverage run, the field lists all 993 reference and 987 native calls of 2.22.0 and
+All 31 calls of these programs must count on each route, and none of the 22 calls of `generics_traits`,
+which no typing policy accepts. In the full coverage run of 2.22.0, 504 calls on 54 program routes count, 82
+belong to paired programs and 1,394 stay open.
+`tools/test_returned_calls.py` forges both fields and checks that the view never changes the verdict.
+`tools/test_release_coverage.py` runs the gate on forged counts (no typing, only the weakest typing level,
+another policy, a statement that is no call, an unresolved call, a source claim) and requires a refusal.
+`tools/check_math_mutations.py` changes 29 parts of the statements and the receipts, and each change breaks
+the named proof. In the full coverage run, the field lists all 993 reference and 987 native calls of 2.22.0 and
 the same numbers for 2.19.6.

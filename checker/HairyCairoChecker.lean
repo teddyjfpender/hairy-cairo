@@ -11,6 +11,8 @@ import HairyCairoChecker.Source.IntDerived
 HairyCairoChecker: validates certificates against HairyCairoSpec.
 -/
 import HairyCairoChecker.SierraCasm
+import HairyCairoChecker.EndToEnd.AdditionControls
+import HairyCairoChecker.EndToEnd.FieldControls
 import HairyCairoChecker.TokenMachine
 import HairyCairoChecker.TokenFamily
 import HairyCairoChecker.TokenDecimals
@@ -40,6 +42,7 @@ import HairyCairoChecker.SierraCasm.DescribedRules
 import HairyCairoChecker.SierraCasm.TypedRuns
 import HairyCairoChecker.SierraCasm.CallControls
 import HairyCairoChecker.SierraCasm.CallReceipt
+import HairyCairoChecker.SierraCasm.CallCounted
 import HairyCairoChecker.SierraCasm.EntryRuns
 import HairyCairoChecker.SierraCasm.Area
 import HairyCairoChecker.SierraCasm.Manhattan
@@ -49,6 +52,7 @@ import HairyCairoChecker.SierraCasm.RcPlan
 import HairyCairoChecker.SierraCasm.RcSound
 import HairyCairoChecker.LirSierra.Motion
 import HairyCairoChecker.LirSierra.Ranges
+import HairyCairoChecker.Matching.ControlsCompiled
 import HairyCairoChecker.Source.AddressReturn
 import HairyCairoChecker.Source.Addresses
 import HairyCairoChecker.Source.ConversionLaw
@@ -142,3 +146,11 @@ import HairyCairoChecker.Gas.Pointers
 import HairyCairoChecker.Gas.Tariff
 import HairyCairoChecker.Math.GasRead
 import HairyCairoChecker.Opt.Concrete
+import HairyCairoChecker.Opt.Convolution
+import HairyCairoChecker.Target.ContainControls
+import HairyCairoChecker.Target.Joined
+import HairyCairoChecker.Target.Length
+import HairyCairoChecker.Target.Metered
+import HairyCairoChecker.Target.Pass
+import HairyCairoChecker.Target.Realize
+import HairyCairoChecker.Target.Replay

@@ -8,7 +8,7 @@ This is a necessary coverage condition only. Passing cannot mint a source,
 class or deployment certificate.
 """
 import argparse
-from collections import namedtuple
+from collections import Counter, namedtuple
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -230,9 +230,14 @@ def contracts(receipt):
     return named or None
 
 
+# Direct calls of each program route in the last pass: (version/program/route, calls accounted for by the
+# paired source proof, calls counted as proved to return, open calls, typing policy).
+DIRECT_CALLS = []
+
+
 def reset_ledger():
     """Forget the composition tallies of an earlier pass (the gate runs one per view)."""
-    for tally in (COMPOSED, COMPOSITION_REFUSALS, COMPOSED_HOST, HOST_PENDING):
+    for tally in (COMPOSED, COMPOSITION_REFUSALS, COMPOSED_HOST, HOST_PENDING, DIRECT_CALLS):
         tally.clear()
 
 
@@ -467,6 +472,16 @@ def operation_gap_items(version, base, row, raw, rules, paired, tally=None, assu
         sites = makers = None
         used = auto.ALLOCATOR in assumed and reports[route]["ownership"]["contract"]["verified"]
         returned_calls.check_typing(reports[route], row["semantics"][route])
+        missing = Counter(missing)
+        calls = missing[PAIRED_CALL]
+        # A call that is proved to return needs no other evidence at the operation level. The
+        # program's missing paired source proof has its own line, which no call can close.
+        proved = [] if paired else returned_calls.counted(reports[route])
+        auto.ensure(len(proved) <= calls, "counted calls outside the uncovered calls")
+        if calls:
+            DIRECT_CALLS.append((f"{version}/{name}/{route}", calls if paired else 0, len(proved),
+                                 0 if paired else calls - len(proved), reports[route]["counted_calls"]["typing"]))
+        missing = +(missing - Counter({PAIRED_CALL: len(proved)}))
         if route == "reference":
             path = base / name / "program.casm.json"
             auto.ensure(reports[route]["backend"]["casm_sha256"] == auto.digest(path),
@@ -488,7 +503,7 @@ def operation_gap_items(version, base, row, raw, rules, paired, tally=None, assu
             marked = [i for i, site in enumerate(reports[route]["rows"]) if site and site[1] == PAIRED_CALL]
             auto.ensure(marked == [i for i, _ in pairs] and missing[PAIRED_CALL] == len(marked),
                         "direct and local coverage must be disjoint")
-            del missing[PAIRED_CALL]
+            missing = +(missing - Counter({PAIRED_CALL: len(marked)}))
         if tally is not None:
             tally.append((route, total, sum(missing.values())))
         if missing:
@@ -643,6 +658,7 @@ def review_profile(version, base, profile):
     auto.check_range_segments(version, rows)
     auto.check_discharge_sites(version, rows)
     auto.check_contract_sites(version, rows)
+    auto.check_counted_calls(version, rows)
     verified = auto.semantic.verify(version, rows, auto.TYPED_FLOOR, auto.OUTCOME_FLOOR, True)
     auto.ensure(auto.semantic.encoded(profile["summary"]["semantics"]) == auto.semantic.encoded(verified),
                 f"{version}: semantic summary differs from checked routes")
@@ -808,6 +824,29 @@ def caller_rows(coverage, policy):
     return found
 
 
+def honest_only(open_lines, without):
+    """The lines that only the contracts about honest runs close.
+
+    `without` lists the open lines of the same policy without auto.HONEST_CLAUSES. A line
+    that is open there and not in `open_lines` is true for honest VM runs only: no
+    proof makes a prover follow those contracts."""
+    kept = set(open_lines)
+    auto.ensure(kept <= set(without), "a contract about honest runs opened a line")
+    return [line for line in without if line not in kept]
+
+
+def call_lines(calls):
+    """The section about direct calls. The gate prints it under every policy, because none changes it."""
+    paired, proved, left = (sum(row[k] for row in calls) for k in (1, 2, 3))
+    out = [f"direct calls counted as proved to return ({returned_calls.COUNTED_CLAIM}): {proved} calls on "
+           f"{sum(row[2] > 0 for row in calls)} program routes. {paired} other calls belong to a paired source "
+           f"proof and {left} stay open",
+           "  A counted call has no ill-typed and no endless Sierra execution on arguments of the declared types. "
+           "This constructs no machine run and says nothing about the Cairo source: the paired source line of "
+           "each program stays open."]
+    return out + [f"  counted: {row}: {n} calls, typing {typing}" for row, _, n, _, typing in calls if n]
+
+
 def range_rows(lines):
     """The number of range_check statements named by open lines."""
     marker = ": unproved range_check at statements "
@@ -908,11 +947,18 @@ def main():
     views = dict(auto.trust_policy_v2.views(policy), qualified=qualified_policy(policy, qualification))
     if args.view:
         assumed = views[args.view]
+    # The same policies without the contracts about honest runs show which lines rest on those.
+    strict = [ids - auto.HONEST_CLAUSES for ids in (assumed, *views.values())]
     replays = replay_gaps(coverage, args.coverage.parent)
     # Always report every view. The selected policy decides the exit status.
     policies, weaker = frozenset(args.policy), []
     off, on, found = gaps_by_policy(coverage, catalog, evidence, args.checker, rules, assumed, policies, weaker,
-                                    list(views.values()))
+                                    [*views.values(), *strict])
+    found, without = found[:len(views)], found[len(views):]
+    # The selected policy may include a weaker typing policy, which closes typing lines only.
+    typed = [line for line in off if line not in on and line_scope(line) == "incomplete typing"] if policies else []
+    honest_lines = honest_only(on, [line for line in without[0] if line not in typed])
+    honest_views = {name: honest_only(lines, rest) for name, lines, rest in zip(views, found, without[1:], strict=True)}
     # A failed runtime contract check blocks in every view.
     off, on, *found = [lines + replays + failures for lines in (off, on, *found)]
     named = dict(zip(views, found, strict=True))
@@ -947,6 +993,9 @@ def main():
             {"assumed": sorted(assumed), "honest_runs_only": sorted(assumed & auto.HONEST_CLAUSES),
              "status": {ident: auto.POLICY_STATUS[ident] for ident in sorted(assumed & set(auto.POLICY_STATUS))},
              "assumes": {ident: auto.POLICY_ASSUMES[ident] for ident in sorted(assumed & set(auto.POLICY_ASSUMES))},
+             "closed_for_honest_runs_only": honest_lines,
+             "views_closed_for_honest_runs_only": honest_views,
+             "direct_calls": [dict(zip(("row", "paired", "counted", "open", "typing"), row)) for row in DIRECT_CALLS],
              "policies": sorted(policies), "off": off, "on": on, "weaker": weaker,
              "caller_requirements": callers,
              "views": {name: dict(assumed=sorted(views[name]), open=lines) for name, lines in named.items()}},
@@ -968,6 +1017,14 @@ def main():
     if weaker:
         print("Discharged only under opt-in weaker policies " + ",".join(sorted(policies)) + "\n"
               + "\n".join(weaker))
+    print("\n".join(call_lines(DIRECT_CALLS)))
+    for name, lines in honest_views.items():
+        if views[name] & auto.HONEST_CLAUSES:
+            print(f"View {VIEW_TITLES[name]}: {len(lines)} lines are closed for honest runs only")
+    if assumed & auto.HONEST_CLAUSES:
+        print(f"Closed for honest runs only, under {','.join(sorted(assumed & auto.HONEST_CLAUSES))}: "
+              f"{len(honest_lines)} lines. No proof makes a prover follow these contracts")
+        print("\n".join("  honest runs only: " + line for line in honest_lines))
     if args.show_returned_calls:
         print(returned_calls.display(returned_calls.view(coverage, off)))
     if on:

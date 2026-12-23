@@ -21,6 +21,9 @@ function_call only once the program's exact paired source proof holds, so its
 sites are folded into that program's paired-proof blocker. Any other
 whole-program call stays one blocker per program route.
 
+A call that is proved to return (returned_calls.counted) has no operation line in
+the gate, so it is no blocker here. Its program keeps the paired-proof blocker.
+
 The gate couples some blockers. An exact paired source proof also removes the
 program's indexed premise scopes when the registered SOURCE_OBLIGATIONS policy
 matches, and the bounded_guarantees word settlement. The incidence models this
@@ -392,8 +395,10 @@ def recount(coverage, catalog, evidence, fmt, items=()):
         for route in ROUTES:
             report = row["operations"][route]
             sites = report["rows"]
-            uncovered = sum(1 for site in sites if site is not None and site[2] is None
-                            and not (paired and site[1] == gate.PAIRED_CALL))
+            # Read the field itself, not the gate's helper. A paired proof accounts for all calls.
+            proved = {i for i, _ in report["counted_calls"]["sites"]}
+            uncovered = sum(1 for i, site in enumerate(sites) if site is not None and site[2] is None
+                            and not (site[1] == gate.PAIRED_CALL and (paired or i in proved)))
             counts["operations"] += uncovered > 0
             producers = [i for i, site in enumerate(sites) if site and site[1] == math.SETTLED["producer"]]
             if not (paired and name == "bounded_guarantees" and producers == [10]):
@@ -507,7 +512,9 @@ def returned_items(coverage, items):
     kept = []
     for gap in items:
         if gap.kind == "operations":
-            listed = len(reports[gap.version, gap.name, gap.route]["returned_calls"]["sites"])
+            report = reports[gap.version, gap.name, gap.route]
+            # The gap does not contain the calls that the gate counts already.
+            listed = len(report["returned_calls"]["sites"]) - len(returned_calls.counted(report))
             left = tuple((name, n - listed if name == gate.PAIRED_CALL else n) for name, n in gap.blockers)
             left = tuple((name, n) for name, n in left if n)
             if not left:
@@ -522,15 +529,14 @@ def returned_items(coverage, items):
 
 
 def report_rules(coverage):
-    """Rules from the report's own covered sites. Each name must map to one rule."""
+    """Rules from the report's own covered sites. A name can have several, as in the gate."""
     rules = {}
     for profile in coverage["profiles"].values():
         for row in profile["cases"]:
             for report in (row.get("operations") or {}).values():
                 for site in report.get("rows", []):
                     if site and site[2] is not None:
-                        auto.ensure(rules.setdefault(site[1], site[2]) == site[2],
-                                    f"{site[1]} has more than one rule in the report")
+                        rules.setdefault(site[1], set()).add(site[2])
     return rules
 
 
@@ -592,7 +598,7 @@ def run(args):
         inventory = math.lean_inventory()
         evidence = math.report(catalog, inventory)
         math.check_snapshot(evidence, math.REPORT.read_text())
-        rules = {name: group["rules"] for group in inventory["groups"] for name in group["witnesses"]}
+        rules = math.site_rules(inventory)
     else:
         evidence = json.loads(math.REPORT.read_bytes())
         notes.append("bridges read from the committed snapshot docs/spec/mathematical-operations-coverage.json. "
@@ -742,7 +748,7 @@ def human(result):
         out += table(["blocker", "after step"], [(d["blocker"], d["after_step"]) for d in result["discharged"]])
     if "returned_calls" in result:
         data = result["returned_calls"]
-        out += ["", "## If returned direct calls counted (they do not)", "", "```",
+        out += ["", "## If the other returned direct calls counted (they do not)", "", "```",
                 returned_calls.display(data["views"]), "```", "",
                 f"Diagnostic lines {data['diagnostic_lines']}, rows clean {data['rows_clean']}. Greedy order:", ""]
         out += table(["#", "blocker", "finished", "rows clean", "still blocked"],

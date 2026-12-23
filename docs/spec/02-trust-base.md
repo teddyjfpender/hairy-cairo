@@ -295,14 +295,22 @@ the allocator, `range_check` identifies the standard range-check
 premise, and `deferred` and `comparison_token` describe obligations
 that depend on their consumers.
 
-### Returned direct calls
+### Direct calls
 
-The `returned_calls` field of the operation report adds no trusted
-assumption and discharges nothing. It is a weaker claim than a covered
-operation: it speaks only about a call that returns, and not about the
-Cairo source. The release gate checks the field and never counts it. See
-[What a direct call means](call-sites.md) for its premises and for the
-decision left to the owner.
+Neither field about direct calls adds a trusted assumption.
+
+- `returned_calls` speaks only about a call that returns. The release gate
+  checks this field and never counts it.
+- `counted_calls` lists the calls whose callee is proved to return on
+  arguments of the declared types, with no ill-typed execution
+  (`CallCounted.Evidence.sound`). It exists only where a typing policy accepts
+  the whole program. The release gate counts these calls by default, as the
+  owner decided on 2026-12-22, and prints them as their own lines.
+
+The proved return is that of a Sierra execution. No machine run is
+constructed. Neither field speaks about the Cairo source, so the program's
+missing paired source proof stays an open line. See
+[What a direct call means](call-sites.md).
 
 ### Opt-in trusted contracts
 
@@ -392,6 +400,74 @@ the receipt field `range_segment` (`discharged`, `open_obligations`,
 `theorem`, `receipt_theorem`, `assumption`, which names
 `HairyCairoChecker.V1.RcAir`, and `runtime_return`, described next). With the policy off, every `range_check`
 row stays open even when `discharged` is true.
+
+[Chapter 21](21-target-progress.md) states accepted runs of whole
+programs with the same rule, in the field `Accepts.checked` of
+[`Target/Semantics.lean`](../../spec/HairyCairoSpec/Target/Semantics.lean),
+and only for the top-level call. It adds no contract. Any claim built on
+that definition relies on `air.range_check` and must name it. This
+includes `Covered.reflect`, `Metered.reflect` and `Covered.whole`.
+
+The same claims have these premises, which are fields of `Accepts` and
+not axioms:
+
+- **Trace length** (`Accepts.short`). A run of `n` steps satisfies
+  `fp + n * 2^16 < 2^64`. This is stronger than premise (2) of
+  `air.range_check`, which asks for fewer than `2^64` steps. Any trace of
+  up to `2^47` steps satisfies it.
+- **Placement** (`Accepts.ok`). The code ends at least `2^32` below
+  `2^64`, `2 <= fp < 2^63`, and the caller's address is neither in the
+  code nor the word after it. The loader or the public memory fixes these.
+- **Public memory** (`loaded`, `params`, `ret`, `saved`). The code, the
+  arguments and the saved frame are the claimed ones.
+- **Metered programs only.** The gas counter plus the published headroom
+  is below `2^64`.
+
+`Target.accepts_iff` proves that these fields are a `Platform` of the
+end-to-end statement, and `Target.direct_iff` compares them with the
+platform `direct` ([chapter 21](21-target-progress.md), section 21.11).
+Neither adds an assumption. The end-to-end claims for whole programs
+(section 21.12) are conditional on the same fields, because they are the
+rules of that platform. Two weaker claims have their own names.
+`UpToPanicData` does not compare the words of a panic, and `SoundOnly`
+does not say that an accepted run exists.
+
+These claims are also indexed by the gas cost table. The table fixes the
+gas amounts of the source program, so the reader of a claim must supply
+it, as for `hc-check --costs`. The amounts themselves are computed by the
+checked solver (`Priced`). An artifact cannot propose them.
+
+The end-to-end platform `direct` states clause (1) again as
+[`EndToEnd.RangeRule`](../../spec/HairyCairoSpec/EndToEnd/Direct.lean), on the pointer cells named by
+the entry convention. It is a clause of the platform's rules, so a claim on `direct` is conditional
+on this contract, with all of its clauses. No release gate reads such a claim. The theorem for compiled
+addition ([`Addition.endToEnd`](../../checker/HairyCairoChecker/EndToEnd/Addition.lean)) is one.
+
+Such a claim also needs a premise about the machine ([chapter 19](19-end-to-end.md), section 19.7):
+
+- `Correct` and `EndToEnd` assume that `Casm.Step` has every run that the AIR accepts. `Step` has no
+  successor for a wrapped address or a malformed instruction, and the AIR may have one.
+- `FieldCorrect` assumes that the AIR allows no transition beyond
+  [`Air.Step`](../../spec/HairyCairoSpec/Air/Step.lean). This model is written from cited sources. It is not
+  derived from constraints and needs independent review. For code that passes `Air.Layout.check`,
+  `Layout.covers` proves that every run of the model is a run of `Casm.Step`. For code with calls or loops
+  it assumes a trace of at most `2^64` steps. For a pointer from memory at a negative offset it has the
+  premise `Deep`.
+
+`Air.Step` is not a second opinion on the opcode extensions. `Step.ext` takes `Casm.decode`,
+`Casm.extUpdates`, `Packed.Holds` and `Blake.compress` from the machine model, so an error in one of them is
+on both sides and no theorem of `Air/Bridge` can find it. Only `Step.cpu`, the original instruction set, is
+written separately. The optional `make test-vm-agreement` ([chapter 23](23-machine-models.md)) compares
+all of them with definitions from other projects. It also proves that every step of cairo-vm-lean is a step of
+`Casm.Step`, except that `fp` can differ after a `ret`. The converse is false, so `Casm.Step` allows more. No gate depends on it.
+
+`Addition.fieldCorrect` has the second form. No receipt field, trust policy or release gate reads either
+premise, so neither can reduce a count.
+
+A claim about linked contracts ([`EndToEnd.Linked`](../../spec/HairyCairoSpec/EndToEnd/Link.lean)) is
+about the `Host` it names: who runs a called contract, what the caller is told, and which writes
+survive. That a real system behaves like this host is an assumption. No contract in this chapter covers
+it, no such host is defined outside test data, and no receipt makes a linked claim.
 
 ### Contract entry points receive a mid-segment pointer
 

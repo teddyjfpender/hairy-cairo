@@ -106,8 +106,9 @@ TYPED_FLOOR = {"ap_revocation": same_on_routes((2, 14)), "boolean_ops": same_on_
 # Separate proofs of a complete Sierra return family. These cases stay
 # conditional under the existing deterministic, raw-uniqueness checker.
 # Entries give functions, statements and terminal error arms in the open function.
-# Loops and recursive functions whose books are forged one field at a time.
-RECURSIVE = ("closures", "loop_break", "loop_sum", "mutual_recursion", "recursion_fib")
+# Loops and recursive functions whose books are forged one field at a time, and then the
+# declared sizes of the data they return.
+RECURSIVE = ("amm_swap", "closures", "loop_break", "loop_sum", "mutual_recursion", "recursion_fib")
 
 OUTCOME_FLOOR = {"u32_math": (6, 69, 3), "u64_math": (5, 75, 2), "u128_math": (5, 97, 2),
                  "integer_sqrt": (4, 46, 1), "div_rem": (4, 81, 1), "panic_path": (5, 46, 2),
@@ -1288,8 +1289,8 @@ def inspect_operations(version, raw, report, rules, backend=None):
         "format", "upstream", "production", "scope", "statements", "backend", "rows", "every_invocation", "obligations",
         "gas_composition", "range_segment", "ownership",
         "discharges", "discharge_theorems", "contract_discharges", "contract_theorems",
-        "assumed_contracts", "assurance", "returned_calls",
-    } and report["format"] == "hc-check/operation-coverage/v4" and report["production"] is False
+        "assumed_contracts", "assurance", "returned_calls", "counted_calls",
+    } and report["format"] == "hc-check/operation-coverage/v5" and report["production"] is False
            and report["scope"] == "standalone-specializations" and report["upstream"] == "cairo-lang-" + version,
            "invalid operation coverage scope")
     proof = report["backend"]
@@ -1331,7 +1332,8 @@ def inspect_operations(version, raw, report, rules, backend=None):
            "ownership receipt arena entries differ from the signatures")
     ensure([[ident, len(arrays)] for ident, arrays, _ in report["ownership"]["calls"]["entries"]]
            == entry_arrays(program), "ownership receipt calls entries differ from the signatures")
-    # A separate, weaker claim. It is checked here and never counted as coverage.
+    # Two claims about calls, apart from every rule. Both are checked here. The release gate
+    # counts only the calls of the second field, which are proved to return.
     returned_calls.inspect(report, direct_calls("operation report", program))
     return counts, missing
 
@@ -1510,6 +1512,31 @@ def operation_counts(rows, route):
         evidence[math.strength(rule)] += uses
     return dict(invocations=len(sites), covered=sum(covered.values()), by_rule=dict(sorted(covered.items())),
                 by_evidence=dict(sorted(evidence.items())))
+
+
+# The direct calls proved to return (returned_calls.counted), as reference and native counts per program.
+# Paired programs are listed too, although the gate accounts for their calls by the source proof.
+# The legacy 2.19.6 profile has no entry: it was not measured with this receipt field.
+COUNTED_CALLS = {"2.22.0": {
+    "amm_swap": (26, 26), "ap_revocation": (1, 1), "boolean_ops": (2, 2), "bounded_guarantees": (5, 5),
+    "bounded_nonzero": (1, 1), "closures": (13, 12), "conversions": (1, 1), "div_rem": (3, 3),
+    "felt_arith": (1, 1), "felt_div": (7, 7), "i128_math": (17, 14), "i128_ops": (7, 7), "i8_math": (14, 18),
+    "int_consts": (3, 3), "integer_sqrt": (3, 3), "loop_break": (26, 26), "loop_sum": (14, 14),
+    "match_enum": (7, 7), "mutual_recursion": (16, 16), "panic_path": (5, 8), "recursion_fib": (8, 8),
+    "sint_ops": (14, 14), "small_checks": (6, 6), "sn_addresses": (6, 6), "storage_roundtrip": (3, 3),
+    "struct_option": (7, 7), "tuple_struct": (15, 9), "u128_math": (5, 5), "u16_math": (9, 9),
+    "u256_divmod": (9, 9), "u256_inv_mod": (11, 8), "u256_math": (6, 6), "u256_muldiv": (8, 7),
+    "u32_math": (7, 7), "u512_divmod": (2, 3), "u64_math": (5, 5), "wide_mul": (3, 3)}}
+
+
+def check_counted_calls(version, rows):
+    """A program must neither lose nor gain counted calls without a review of its typing."""
+    if version != RELEASE:
+        return
+    actual = {row["case"]: tuple(len(returned_calls.counted(row["operations"][route])) for route in ROUTES)
+              for row in rows}
+    actual = {name: calls for name, calls in sorted(actual.items()) if any(calls)}
+    ensure(actual == COUNTED_CALLS[version], f"{version}: counted direct calls changed ({actual})")
 
 
 def compute_native_pin(version, rows):
@@ -2204,7 +2231,8 @@ def profile(checker, version, base, oracle, jobs, native=None, record=False):
                                  (base / name / "program.sierra.json", Path(directory) / name / "meta.json")]],
                               cwd=ROOT / "checker", text=True, capture_output=True, timeout=300)
         ensure(book.returncode == 0 and re.fullmatch(
-            r"automatic book: 3 measures without gas, 4 diverging programs refused, [1-9][0-9]* forged books refused",
+            r"automatic book: 3 measures without gas, 4 diverging programs refused, [1-9][0-9]* forged books refused, "
+            r"[1-9][0-9]* forged sizes refused",
             book.stdout.strip()), f"{version}: recursion controls failed: {book.stdout[-300:]} {book.stderr[:300]}")
         print(f"{version}: {book.stdout.strip()}", flush=True)
         verify_byte(checker, version, base, Path(directory), rows)
@@ -2235,6 +2263,8 @@ def profile(checker, version, base, oracle, jobs, native=None, record=False):
     for row in rows:
         for route, result in row["semantics"].items():
             returned_calls.check_typing(row["operations"][route], result)
+    if native is not None:
+        check_counted_calls(version, rows)
     check_source_policy()
     check_source_rows(version, rows)
     for row in rows:

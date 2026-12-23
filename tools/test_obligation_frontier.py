@@ -290,7 +290,7 @@ class SelfCheck(unittest.TestCase):
             frontier.parse_gate(1, "", "Invalid coverage evidence (missing or stale checker or profile)\n")
 
     def test_recount_reads_the_report_directly(self):
-        ops = {"rows": [None], "obligations": []}
+        ops = {"rows": [None], "obligations": [], **frontier.returned_calls.fields([])}
         row = dict(case="boolean_ops", status="typed", signature_refusals=[], native_signature_refusals=[],
                    native_sierra="{}", semantics={"reference": STRONG, "native": {"refusal": "x"}},
                    operations={"reference": ops, "native": ops})
@@ -330,7 +330,7 @@ class SelfCheck(unittest.TestCase):
     def test_recount_sees_dropped_operation_premise_and_word_lines(self):
         site = [1, "u128_to_u32_guarantees", "hc-math/word-witness/v1"]
         ops = {"rows": [None, site, [2, "array_get", None], [3, "array_new", "r"]],
-               "obligations": [[2, "range_check"]]}
+               "obligations": [[2, "range_check"]], **frontier.returned_calls.fields([])}
         row = dict(case="zz", status="typed", signature_refusals=[], native_signature_refusals=[],
                    native_sierra="{}", semantics={"reference": STRONG, "native": STRONG}, operations={"reference": ops, "native": ops})
         coverage = {"profiles": {V: {"cases": [row]}}}
@@ -366,7 +366,7 @@ class SelfCheck(unittest.TestCase):
         everything = {"deferred", "external_debug", "gas_metadata", "range_check"}
 
         def counts(**change):
-            ops = dict(dict(rows=[None] * 8, obligations=uses, discharges=full, gas_composition=composed,
+            ops = dict(dict(rows=[None] * 8, **frontier.returned_calls.fields([]), obligations=uses, discharges=full, gas_composition=composed,
                             contract_discharges=[[7, "range_check", ["air.range_check"]]]), **change)
             row = dict(case="zz", status="typed", signature_refusals=[], native_signature_refusals=[],
                        native_sierra="{}", semantics={"reference": STRONG, "native": STRONG}, operations={"reference": ops, "native": ops})
@@ -422,7 +422,7 @@ class Agreement(unittest.TestCase):
         ops = row["operations"]["native"]
         ops["rows"][3] = [7, "bool_xor_impl", None]
         ops["every_invocation"] = False
-        ops["returned_calls"] = frontier.returned_calls.field([[20, 0], [24, 0]])  # No typing policy accepts it.
+        ops.update(frontier.returned_calls.fields([[20, 0], [24, 0]]))  # No typing policy accepts it.
         ops["obligations"] = [[1, "allocation"], [2, "range_check"]]
         # The kernel's range-segment verdict (not discharged) lists every indexed obligation.
         ops["range_segment"]["open_obligations"] = deepcopy(ops["obligations"])
@@ -512,12 +512,13 @@ class Agreement(unittest.TestCase):
         self.assertFalse(view["counted"])
         self.assertEqual((view["diagnostic_lines"], view["rows_clean"]), (head["diagnostic_lines"] - 2, 0))
         self.assertEqual(view["greedy"][0]["blocker"], pair["blocker"])
-        self.assertIn("If returned direct calls counted (they do not)", frontier.human(result))
+        self.assertIn("If the other returned direct calls counted (they do not)", frontier.human(result))
 
     def test_returned_calls_leave_the_other_operations(self):
         calls = frontier.returned_calls
         rows = [[1, calls.CALL, None], [2, "blake", None], [1, calls.CALL, None], None]
-        report = dict(rows=rows, returned_calls=calls.field([[0, 0], [2, 0]], None, (2,)))
+        report = dict(rows=rows, returned_calls=calls.field([[0, 0], [2, 0]], None, (2,)),
+                      counted_calls=calls.counted_field([]))
         data = dict(profiles={V: dict(cases=[dict(case="a", operations=dict.fromkeys(frontier.ROUTES, report))])})
         gaps = [op("a", "native", blake=1, function_call=2), typing("a")]
         kept, views = frontier.returned_items(data, gaps)
@@ -527,16 +528,46 @@ class Agreement(unittest.TestCase):
                 self.assertRaisesRegex(ValueError, "the frontier and the view"):
             frontier.returned_items(data, gaps)
 
+    def test_counted_calls_are_no_blocker_and_no_part_of_the_view(self):
+        """Statement 0 is proved to return, 2 is only listed, 4 has no evidence at all."""
+        calls = frontier.returned_calls
+        pairs = [[0, 0], [2, 0], [4, 0]]
+        rows = [[1, calls.CALL, None], [2, "blake", None], [1, calls.CALL, None], None, [1, calls.CALL, None], None]
+        report = dict(rows=rows, obligations=[], returned_calls=calls.field(pairs, "unique-raw", (4,)),
+                      counted_calls=calls.counted_field(pairs[:1], "unique-raw"))
+        calls.inspect(report, pairs)
+        row = dict(case="a", status="typed", signature_refusals=[], native_signature_refusals=[], native_sierra="{}",
+                   semantics={"reference": STRONG, "native": STRONG},
+                   operations=dict.fromkeys(frontier.ROUTES, report))
+        data = dict(profiles={V: dict(cases=[row])})
+        gaps = [paired("a"), *(op("a", route, blake=1, function_call=2) for route in frontier.ROUTES)]
+        evidence = {"disjoint_groups": {"bridge_and_local_witness": []}}
+        expected = frontier.recount(data, {"ids": []}, evidence, frontier.V2, gaps)
+        self.assertEqual(expected["operations"], (2, 2))
+        kept, views = frontier.returned_items(data, gaps)
+        self.assertEqual(kept[1:], [op("a", route, blake=1, function_call=1) for route in frontier.ROUTES])
+        self.assertEqual(views[V]["sites"]["calls"], 2)
+        # Without other open operations the program has no operation line, and keeps the paired blocker.
+        done = dict(report, rows=[rows[0]], returned_calls=calls.field(pairs[:1], "unique-raw"))
+        row["operations"] = dict.fromkeys(frontier.ROUTES, done)
+        self.assertEqual(frontier.recount(data, {"ids": []}, evidence, frontier.V2, gaps[:1])["operations"], (0, 0))
+        self.assertEqual(frontier.returned_items(data, gaps[:1])[0], gaps[:1])
+
     def test_unclassified_line_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "unclassified"):
             frontier.classify("2.22.0/a: something new")
 
-    def test_report_rules_require_one_rule_per_name(self):
+    def test_a_name_can_have_several_rules_as_in_the_gate(self):
         report = deepcopy(self.fixture.report)
-        self.assertEqual(frontier.report_rules(report), {"bool_xor_impl": "hc-math/bool/v1"})
+        self.assertEqual(frontier.report_rules(report), {"bool_xor_impl": {"hc-math/bool/v1"}})
         report["profiles"][V]["cases"][0]["operations"]["native"]["rows"][0][2] = "hc-math/other/v1"
-        with self.assertRaisesRegex(ValueError, "more than one rule"):
-            frontier.report_rules(report)
+        self.assertEqual(frontier.report_rules(report), {"bool_xor_impl": {"hc-math/bool/v1", "hc-math/other/v1"}})
+        # The live rules come from the function that the gate uses, additional versions included.
+        lean = dict(groups=[dict(witnesses=["a"], rules="one")],
+                    strength=dict(additional=[dict(names=["a"], rules="two")]))
+        self.assertEqual(frontier.math.site_rules(lean), {"a": {"one", "two"}})
+        source = (frontier.auto.ROOT / "tools/obligation_frontier.py").read_text()
+        self.assertIn("rules = math.site_rules(inventory)", source)
 
 
 if __name__ == "__main__":

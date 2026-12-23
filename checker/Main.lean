@@ -28,7 +28,7 @@ certificate chose its own semantics). Every v1 verdict names the metadata file i
 * `hc-check casm-product <sierra> <old> <new> <cert>` checks the product and its transport.
 * `hc-check plan-fold <sierra>` extracts an unmetered fold or sort proposal.
 * `hc-check casm-fold <sierra> <old> <new> <cert>` checks a guarded fold or sort.
-* `hc-check casm-power <sierra> <old> <new> <cert>` checks an unmetered power rewrite.
+* `hc-check casm-power <sierra> <old> <new> <cert> [--target-cairo VERSION]` checks an unmetered power rewrite.
 * `hc-check casm-unroll <sierra> <old> <new> <cert>` checks grouped builtin accesses.
 * `hc-check o1-loop <upstream.casm.json> <o1.casm.json>`: O1-LOOP through upstream's lowering:
   every loop function of the CASM upstream emits for O1's Sierra against the tail-recursive
@@ -39,6 +39,7 @@ certificate chose its own semantics). Every v1 verdict names the metadata file i
 * `hc-check casm-so <old.casm.json> <so.casm.json> <certificate.json>`: an
   `hc-cert/casm-superopt/v0` certificate (`hc-superopt`) for a superoptimiser rewrite of CASM
   another pass produced (`HairyCairoChecker/Opt/So.lean`).
+* `hc-check cyclic-convolution [--full] TARGET N ARTIFACT CERT` checks a benchmark NTT.
 * `hc-check type-sizes <program.sierra.json>`: the checker's size of every sized type, as a JSON
   object from type id to cells (compared with upstream's by `tools/check_type_sizes.py`).
 
@@ -882,10 +883,14 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
                 (if composed.reserveAt.isEmpty then [] else
                   [("reserve_sites", .arr (composed.reserveAt.map fun (i : Nat) =>
                       Json.num (i : Lean.JsonNumber)).toArray)]))
-        -- A separate field. No row of a direct call becomes covered by it.
+        -- Two separate fields. No row of a direct call changes. Only the second one can make the
+        -- release gate count a call, and never the source proof of its program.
         let some checked := verified | throw "OBL-COMPLETE: missing complete replay"
-        let calls := (V1.CallReceipt.collect (V1.checkComplete_ok checked.property)).json
-        return (Json.mkObj [("format", .str "hc-check/operation-coverage/v4"),
+        -- The second field lists the calls that are also proved to return (V1.CallCounted).
+        let direct := V1.CallReceipt.collect (V1.checkComplete_ok checked.property)
+        let calls := direct.json
+        let counted := V1.CallCounted.json direct
+        return (Json.mkObj [("format", .str "hc-check/operation-coverage/v5"),
           ("upstream", .str t.upstream.marker), ("backend", backend), ("production", .bool false),
           ("scope", .str "standalone-specializations"), ("statements", .num p.stmts.size),
           ("every_invocation", .bool (rows.all Math.Coverage.Row.covered)),
@@ -906,7 +911,8 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
             (ident, Json.num (contracts.filter fun x => x.2.2.any (·.1 == ident)).length))),
           ("assurance", .str (if contracts.isEmpty then "in-model" else "conditional-on-contracts")),
           ("rows", .arr (rows.map Math.Coverage.Row.json).toArray),
-          ("gas_composition", gasComposition), ("returned_calls", calls)]).compress
+          ("gas_composition", gasComposition), ("returned_calls", calls),
+          ("counted_calls", counted)]).compress
       if analysis == .rcPlan then
         let generic := fun i => match p.stmts[i]? with
           | some (.invoke lf _ _) => ((p.libfuncs.lookup lf).map (·.generic)).getD "?"
@@ -1095,10 +1101,11 @@ def main (args : List String) : IO UInt32 := do
         | hc-check plan-fold <sierra> \
         | hc-check casm-fold <sierra> <old> <new> <cert> \
         | hc-check casm-unroll <sierra> <old> <new> <cert> \
-        | hc-check casm-power <sierra> <old> <new> <cert> \
+        | hc-check casm-power <sierra> <old> <new> <cert> [--target-cairo VERSION] \
         | hc-check o1-loop <upstream casm> <o1 casm> \
         | hc-check casm-superopt <sierra> <old casm> <new casm> <cert> \
         | hc-check casm-so <old casm> <superoptimised casm> <cert> \
+        | hc-check cyclic-convolution [--full] TARGET N ARTIFACT CERT \
         | hc-check type-sizes <sierra>"
       return 2
     | ["source-eval", v, file] => sourceProbe v file none
@@ -1127,6 +1134,7 @@ def main (args : List String) : IO UInt32 := do
     | "lir-sierra" :: _ =>
       IO.eprintln "usage: hc-check lir-sierra <lir> <sierra> <cert> [--json]"
       return 2
+    | "cyclic-convolution" :: rest => Opt.Convolution.run rest
     | ["type-sizes", s] =>
       match V1.Sierra.parse (← readJson s) with
       | .ok p =>
@@ -1145,6 +1153,11 @@ def main (args : List String) : IO UInt32 := do
       | .error reason => IO.eprintln s!"{s}: declined: {reason}"; return 3
     | ["casm-fold", s, old, new, cert] => checkRewrite old new cert (Opt.Fold.check (← readJson s))
     | ["casm-unroll", s, old, new, cert] => checkRewrite old new cert (Opt.Unroll.check (← readJson s))
+    | ["casm-power", s, old, new, cert, "--target-cairo", target] =>
+      match Opt.Power.checkBound target (← IO.FS.readBinFile s) (← IO.FS.readBinFile old)
+          (← IO.FS.readBinFile new) (← readJson cert) with
+      | .ok summary => IO.println s!"{cert}: {summary}"; return 0
+      | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
     | ["casm-power", s, old, new, cert] => checkRewrite old new cert (Opt.Power.check (← readJson s))
     | ["o1-loop", base, o1] =>
       match Opt.checkO1 (← readJson base) (← readJson o1) with

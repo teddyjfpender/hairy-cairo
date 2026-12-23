@@ -127,17 +127,65 @@ struct Lowering {
     scope: String,
 }
 
+// The proposer already limits its own replay. Give independent cyclic
+// verification a separate deadline, including replay of supplied bundles.
+// Use private files so a full output pipe cannot stall the child.
+fn replay_cyclic(store: &Store, cmd: &mut Command) -> Result<std::process::Output> {
+    use std::time::{Duration, Instant};
+
+    let out = store.path("cyclic.stdout");
+    let err = store.path("cyclic.stderr");
+    let mut child = cmd
+        .stdin(std::process::Stdio::null())
+        .stdout(fs::File::create(&out)?)
+        .stderr(fs::File::create(&err)?)
+        .spawn()?;
+    let start = Instant::now();
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return Ok(std::process::Output {
+                status,
+                stdout: fs::read(out)?,
+                stderr: fs::read(err)?,
+            });
+        }
+        if start.elapsed() > Duration::from_secs(30) {
+            let _ = child.kill();
+            child.wait()?;
+            bail!("cyclic replay timed out");
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 // A successful exit without the precise stage verdict is not acceptance.
 fn check(store: &Store, stage: &str, files: &[&str], verdict: &str) -> Result<()> {
+    check_profile(store, stage, files, verdict, None)
+}
+
+fn check_profile(
+    store: &Store,
+    stage: &str,
+    files: &[&str],
+    verdict: &str,
+    target: Option<CairoTarget>,
+) -> Result<()> {
     let mut cmd = Command::new(tool("HC_CHECK", "hc-check"));
     cmd.arg(stage);
     for name in files {
         cmd.arg(store.path(name));
     }
+    if let Some(profile) = target {
+        cmd.args(["--target-cairo", profile.version()]);
+    }
     if stage == "sierra-casm" {
         cmd.arg("--no-gas");
     }
-    let out = cmd.output().context("cannot run hc-check (set HC_CHECK)")?;
+    let out = if target.is_some() {
+        replay_cyclic(store, &mut cmd)?
+    } else {
+        cmd.output().context("cannot run hc-check (set HC_CHECK)")?
+    };
     let last = store.path(files.last().context("empty checker invocation")?);
     let prefix = format!("{}: accepted: {verdict}", last.display());
     ensure!(
@@ -344,6 +392,7 @@ fn rewrite(
     old: &str,
     doc: &Value,
     stage: &str,
+    target: CairoTarget,
 ) -> Result<Option<Value>> {
     let metered = doc["gas"] == true;
     ensure!(!metered || stage == "superopt", "unavailable metered stage");
@@ -390,12 +439,47 @@ fn rewrite(
         ensure!(a["entry_statement"] == b["entry_statement"], "{stage} changed a Sierra entry");
     }
     store.json(&new, &ir)?;
+    // Bind cyclic rewrites after canonical serialization. Replay receives its
+    // target from the caller and reconstructs the lowered source independently.
+    let cyclic = stage == "power"
+        && (cert["format"] == "hc-cert/algebra/v1"
+            || cert["loops"].as_array().is_some_and(|xs| xs.iter().any(|x| x["kind"] == "cyclic")));
+    let cert = if cyclic && !store.verifying() {
+        json!({
+            "format": "hc-cert/algebra/v1", "field": "felt252", "gas": false,
+            "target": target.version(), "source": hc_core::sha256_hex(store.bytes(sierra)?),
+            "old": hc_core::sha256_hex(store.bytes(old)?),
+            "new": hc_core::sha256_hex(store.bytes(&new)?), "witness": cert,
+        })
+    } else {
+        cert
+    };
     store.json(&proof, &cert)?;
     let mut args = vec![old, new.as_str(), proof.as_str()];
     if stage != "o2" {
         args.insert(0, sierra);
     }
-    check(store, &format!("casm-{stage}"), &args, &format!("casm-{stage}, "))?;
+    let replay = check_profile(
+        store,
+        &format!("casm-{stage}"),
+        &args,
+        &format!("casm-{stage}, "),
+        cyclic.then_some(target),
+    );
+    if cyclic && !store.verifying() {
+        if let Err(error) = replay {
+            eprintln!("cyclic rewrite refused, retaining checked input: {error}");
+            store.remove_stage(stage);
+            return Ok(None);
+        }
+        let region = &cert["witness"]["loops"][0];
+        eprintln!(
+            "cyclic n={} selected {}: {}",
+            region["n"], region["algorithm"], region["search"]
+        );
+    } else {
+        replay?;
+    }
     Ok(Some(ir))
 }
 
@@ -428,7 +512,14 @@ fn specialize(
                                 "array_slice" | "felt252_dict_squash"
                             ))
                 })
-                && let Some(ir) = rewrite(store, "base.sierra.json", "base.ir.json", doc, stage)?
+                && let Some(ir) = rewrite(
+                    store,
+                    "base.sierra.json",
+                    "base.ir.json",
+                    doc,
+                    stage,
+                    options.target_cairo.unwrap_or(CairoTarget::DEFAULT),
+                )?
             {
                 passes.push(stage);
                 return Ok(Some(ir));
@@ -521,7 +612,14 @@ fn pipeline(store: &mut Store, source: &[u8], options: &Options) -> Result<Value
             if level > options.through {
                 break;
             }
-            if let Some(next) = rewrite(store, sierra, &current, &doc, stage)? {
+            if let Some(next) = rewrite(
+                store,
+                sierra,
+                &current,
+                &doc,
+                stage,
+                options.target_cairo.unwrap_or(CairoTarget::DEFAULT),
+            )? {
                 passes.push(stage);
                 current = format!("{stage}.ir.json");
                 doc = next;

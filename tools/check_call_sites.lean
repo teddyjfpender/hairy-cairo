@@ -1,4 +1,4 @@
-import HairyCairoChecker.SierraCasm.CallReceipt
+import HairyCairoChecker.SierraCasm.CallCounted
 import HairyCairoChecker.Math.Redeposit
 import HairyCairoChecker.Sha256
 
@@ -67,6 +67,17 @@ def main (argv : List String) : IO Unit := do
     let found := (List.range p.stmts.size).filter fun i => (CallSites.resolve (r := r) ⟨ok,full⟩ i).isSome
     IO.println s!"{CallSites.version} {found.length} of {sites.length} function_call statements"
     require (found == sites) s!"evidence differs from the calls {found} {sites}"
+    -- The calls that may count are proved to return, or none is.
+    match CallCounted.counted (CallReceipt.collect ⟨ok,full⟩) with
+    | none => IO.println s!"{CallCounted.version} open"
+    | some ⟨mode,xs⟩ =>
+      IO.println s!"{CallCounted.version} {xs.length} of {sites.length} proved to return"
+      for x in xs do
+        let _proof := x.evidence.sound
+        -- A receipt with another result count for this callee has no evidence.
+        require (CallCounted.width p x.site.callee mode == some x.site.results.length) "result count"
+        let longer := {x.site.callee with rets := x.site.callee.rets ++ x.site.callee.params.map (·.2) ++ [0]}
+        require (CallCounted.width p longer mode != some x.site.results.length) "changed result count"
     let [run] := runs | return
     if let some i := sites.find? fun i => ((t.stmts[i]?.bind (·.branches.head?)).any fun b => !b.refsOut.flatten.isEmpty) then
       forgeries p c t md i

@@ -185,7 +185,7 @@ machine run to it (`Realized`).
 |------|-----------|---------|
 | A policy whose result is an outcome, with `possible vs ↔ ∃ p, vs = render p o` | `Family.exact`, `Realized` | A source `Policy` and `Evidence` over it. `Policy.Ran` uses the deterministic `Automatic.Execution` |
 | A domain for each result of each entry | `Post`: `[RangeCheck?, PanicResult]`, a payload helper, or `[RangeCheck, X]` | A result behind `GasBuiltin`, `System` or another builtin pointer |
-| Layouts for every program, not a named list | `checkGeneric`, diagnostic only | Admission as a policy, with entry runs |
+| Layouts for every program, not a named list | The type-driven layout and book of `AutomaticOutcome.check` | Entry runs of the admitted programs as source evidence |
 | A receipt that states the weaker claim | The `exactness` field: `deterministic` or `exact-up-to-allocation` | Use of that field by source receipts |
 | Panic data | Pointer and length `[p, p+1]`. `Realized` also records the one allocated word | A source panic value of any length, tied to memory |
 

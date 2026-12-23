@@ -172,17 +172,39 @@ private def forged (name : String) (p : V1.Sierra) (md : Meta) : IO Nat := do
   require (!(AutomaticBook.compile p free).toOption.isSome) s!"{name}: free iterations accepted"
   return count + 2
 
+/-! ## Forged sizes of returned data -/
+
+/-- Raise the declared size of each returned type by one, and of the success tuple of a
+panic result and its members. The function then has no postcondition and no outcome. -/
+private def resized (name : String) (p : V1.Sierra) (md : Meta) : IO Nat := do
+  let members := fun n => ((p.types.lookup n).map fun d => d.args.filterMap typeArg).getD []
+  let mut count := 0
+  for f in p.funcs do
+    require (AutomaticBook.post p f).isSome s!"{name}: no postcondition at {f.entry}"
+    require (AutomaticOutcome.entryValid p md f) s!"{name}: refused at {f.entry}"
+    let some last := f.rets.getLast? | continue
+    let inner := if (Automatic.successLayout p last).isSome then
+        (members last).flatMap fun n => n :: members n
+      else []
+    for n in (f.rets ++ inner).eraseDups do
+      let some size := p.sizes.lookup n | throw (IO.userError s!"{name}: type {n} has no size")
+      let q := {p with sizes := (n,{size with size := size.size+1}) :: p.sizes.filter (·.1 != n)}
+      require (AutomaticBook.wanted q && (AutomaticBook.post q f).isNone && (AutomaticOutcome.post q f).isNone &&
+        !AutomaticOutcome.entryValid q md f) s!"{name}: forged size of type {n} accepted at {f.entry}"
+      count := count + 1
+  return count
+
 private def load (path : System.FilePath) : IO Json := do IO.ofExcept (Json.parse (← IO.FS.readFile path))
 
 /-- Arguments: pairs of a Sierra program and its gas metadata. -/
 def main (args : List String) : IO Unit := do
   small
-  let rec go : List String → Nat → IO Nat
-    | s :: m :: rest, n => do
+  let rec go : List String → Nat → Nat → IO (Nat × Nat)
+    | s :: m :: rest, n, k => do
       let p ← sierra (← load s)
       let md ← IO.ofExcept (amounts (← load m))
-      go rest (n + (← forged s p md))
-    | [], n => return n
-    | _, _ => throw (IO.userError "expected pairs of files")
-  let n ← go args 0
-  IO.println s!"automatic book: 3 measures without gas, 4 diverging programs refused, {n} forged books refused"
+      go rest (n + (← forged s p md)) (k + (← resized s p md))
+    | [], n, k => return (n,k)
+    | _, _, _ => throw (IO.userError "expected pairs of files")
+  let (n,k) ← go args 0 0
+  IO.println s!"automatic book: 3 measures without gas, 4 diverging programs refused, {n} forged books refused, {k} forged sizes refused"

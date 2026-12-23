@@ -2,8 +2,9 @@
 
 A program route is call-ready when function_call is its only operation
 without standalone evidence. The release gate accepts those sites only through
-the program's exact paired source proof, so this is the work list for paired
-source proofs. Only the 2.22.0 profile is read, as in the release gate.
+the program's exact paired source proof, or where the callee is proved to return
+(docs/spec/call-sites.md). The second kind does not replace the source proof, so
+this stays the work list for paired source proofs. Only the 2.22.0 profile is read, as in the release gate.
 
 The report must pass the gate's own aggregate checks. Every blocker is read
 from a line that check_release_coverage.py prints, and a line of unknown form
@@ -92,7 +93,8 @@ def incidence(rows, lines):
             auto.ensure(row in blocks, f"gate line outside the report: {line}")
             printed[row].append(line)
             if kind == "operations":
-                missing = uncovered(reports[row])
+                # The gate leaves out the calls that are proved to return.
+                missing = returned_calls.uncovered(reports[row])
                 if (sum(missing.values()), len(missing)) != (int(match["sites"]), int(match["ids"])):
                     # The gate removes the calls of a paired program first.
                     del missing[CALL]
@@ -164,7 +166,7 @@ def describe(row, lines, sierra):
         auto.ensure([s["statement"] for s in sites] == marked and missing[CALL] == len(marked),
                     f"{row['case']}/{route}: call sites differ from the operation report")
         ready = set(missing) == {CALL}
-        out[route] = dict(call_ready=ready, uncovered=dict(sorted(missing.items())), call_sites=sites,
+        out[route] = dict(call_ready=ready, counted_calls=len(returned_calls.counted(report)), uncovered=dict(sorted(missing.items())), call_sites=sites,
                           recursive_calls=sum(s["recursive"] for s in sites),
                           # The operation and paired lines are what the paired proof removes.
                           other_blockers=[line for line in lines[row["case"], route]
@@ -260,13 +262,14 @@ def markdown(result):
            f"{counts['call_sites']} `function_call` sites. The paired source proofs of "
            f"{counts['already_paired']} other programs already account for their calls: "
            + ", ".join(f"`{name}`" for name in result["already_paired"]) + ".", "",
-           "| Priority | Program | Reference calls | Native calls | Recursive calls (reference, native) | "
+           "| Priority | Program | Reference calls | Native calls | Proved to return (reference, native) | Recursive calls (reference, native) | "
            "Other blockers on call-ready routes | Differs between routes | Greedy step | Rows finished |",
-           "| ---: | --- | ---: | ---: | ---: | --- | --- | ---: | ---: |"]
+           "| ---: | --- | ---: | ---: | ---: | ---: | --- | --- | ---: | ---: |"]
     for item in result["programs"]:
         routes = item["routes"]
         out.append(f"| {item['priority']} | `{item['program']}` | {summary(routes['reference'])} | "
                    f"{summary(routes['native'])} | "
+                   f"{routes['reference']['counted_calls']}, {routes['native']['counted_calls']} | "
                    f"{routes['reference']['recursive_calls']}, {routes['native']['recursive_calls']} | "
                    f"{blocker_summary(routes)} | {', '.join(item['route_differences']) or 'nothing'} | "
                    f"{item['frontier_step']} | {item['rows_finished_at_step']} |")

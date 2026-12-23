@@ -37,6 +37,15 @@ ENTRY = frozenset({gate.auto.ENTRY})
 ARENA = frozenset({gate.auto.ARENA})
 
 
+CALLS = [[20, 0], [24, 0]]
+
+
+def call_fields(typing, counted=False):
+    """Both receipt fields of the fixture's two direct calls. By default neither is proved to return."""
+    calls = gate.returned_calls
+    return dict(returned_calls=calls.field(CALLS, typing), counted_calls=calls.counted_field(CALLS if counted else [], typing))
+
+
 class Qualification(unittest.TestCase):
     def setUp(self):
         self.checker = Path(__file__)
@@ -71,7 +80,7 @@ class Qualification(unittest.TestCase):
             receipts = dict(reference=gate.auto.expected_metered(version, case, hashes, False),
                             native=gate.auto.expected_metered(version, case, native, True))
             operations = {
-                route: dict(format="hc-check/operation-coverage/v4", scope="standalone-specializations",
+                route: dict(format="hc-check/operation-coverage/v5", scope="standalone-specializations",
                             upstream="cairo-lang-" + version, production=False, statements=28,
                             every_invocation=False, obligations=[], backend=deepcopy(receipt["backend"]),
                             gas_composition=dict(status="open", reason="OBL-GAS-COMPOSE: test"),
@@ -81,7 +90,7 @@ class Qualification(unittest.TestCase):
                             discharges=[], discharge_theorems={},
                             contract_discharges=[], contract_theorems={}, assumed_contracts={},
                             assurance="in-model",
-                            returned_calls=gate.returned_calls.field([[20, 0], [24, 0]], "unique-raw"),
+                            **call_fields("unique-raw"),
                             rows=[[11, "function_call", None] if i in (20, 24) else
                                   [7, "bool_xor_impl", "hc-math/bool/v1"] for i in range(27)] + [None])
                 for route, receipt in receipts.items()}
@@ -118,6 +127,7 @@ class Qualification(unittest.TestCase):
              patch.object(gate.auto, "check_range_segments"), \
              patch.object(gate.auto, "check_discharge_sites"), \
              patch.object(gate.auto, "check_contract_sites"), \
+             patch.object(gate.auto, "check_counted_calls"), \
              patch.object(gate.auto, "check_operation_scope"), \
              patch.object(gate.auto.cursors, "verify"), \
              patch.object(gate.auto, "digest", side_effect=digest), \
@@ -164,6 +174,7 @@ class Qualification(unittest.TestCase):
                     gate.main()
                 except SystemExit as stop:
                     message = stop.code
+            self.output = out.getvalue()
             return message, err.getvalue(), json.loads(summary.read_text()) if summary.exists() else None
 
     def gaps_with(self, policies, weaker, assumed=frozenset()):
@@ -415,7 +426,7 @@ class Qualification(unittest.TestCase):
             reference=self.typing("unique-raw"), native=self.typing("exact-family"))))
         for row in cases:
             for route, operation in row["operations"].items():
-                operation["returned_calls"] = gate.returned_calls.field([[20, 0], [24, 0]], row["semantics"][route]["returns"])
+                operation.update(call_fields(row["semantics"][route]["returns"]))
         modes = {("mixed_ops", "reference"): "unique-raw"}
         return patch.object(gate.auto.semantic, "policy",
                             lambda case, route, typed, outcomes: modes.get((case, route), "exact-family"))
@@ -459,6 +470,7 @@ class Qualification(unittest.TestCase):
         honest = ["alloc.provenance", "alloc.segments"]
         self.assertEqual(both, dict(off, on=both["on"], assumed=contracts, policies=["typed-family"],
                                     weaker=family["weaker"], honest_runs_only=honest,
+                                    direct_calls=both["direct_calls"],
                                     status=dict.fromkeys(honest, gate.auto.CONTRACT_STATUS)))
         # The summary and the output say which selected contracts hold for honest runs only.
         self.assertEqual([views[k][2]["honest_runs_only"] for k in ("default", "contracts", "family")], [[], honest, []])
@@ -1401,7 +1413,7 @@ class Qualification(unittest.TestCase):
 
         def on(row, digest=good, sites=(0,), makers=(3, 6, 9)):
             reports = {route: dict(backend=dict(casm_sha256="f" * 64 if route == "reference" else digest), rows=rows,
-                                   returned_calls=gate.returned_calls.field([]),
+                                   **gate.returned_calls.fields([]),
                                    obligations=[[0, "allocation"]], ownership=ownership(
                                        [0], [0], contract=route == "native", sites=sites, makers=makers))
                        for route in ("reference", "native")}
@@ -1582,6 +1594,121 @@ class Qualification(unittest.TestCase):
                     self.assertTrue(all("2 uncovered invocations" in x for x in issues[1:]))
         cases[0] = original
         self.assertEqual(self.gaps(), [])
+
+    def test_counted_calls_never_close_the_paired_source_line(self):
+        """The real command: the calls leave the open lines, and the source proof stays missing."""
+        self.report["checker_sha256"] = "f" * 64
+        row = self.report["profiles"]["2.22.0"]["cases"][0]
+        paired = row.pop("source_proof")
+        row["source_proof"] = None
+        operations = [f"2.22.0/boolean_ops/{route}: 2 uncovered invocations across 1 operation IDs"
+                      for route in gate.ROUTES]
+        source = "2.22.0/boolean_ops: missing paired source proof"
+        for typing in ("unique-raw", "exact-family"):
+            for counted in ((), ("reference",), ("native",), gate.ROUTES):
+                with self.subTest(typing=typing, counted=counted):
+                    for route in gate.ROUTES:
+                        row["semantics"][route] = self.typing(typing)
+                        row["operations"][route].update(call_fields(typing, route in counted))
+                    message, _, summary = self.command()
+                    self.assertIn("Open coverage obligations", message)
+                    self.assertEqual([x for x in summary["on"] if "uncovered" in x],
+                                     [x for x, route in zip(operations, gate.ROUTES) if route not in counted])
+                    self.assertEqual(sum(x.startswith(source) for x in summary["on"]), 1)
+                    self.assertEqual(summary["direct_calls"], [
+                        dict(row=f"2.22.0/boolean_ops/{route}", paired=0, counted=2 * (route in counted),
+                             open=2 * (route not in counted), typing=typing) for route in gate.ROUTES])
+                    self.assertIn(f"{2 * len(counted)} calls on {len(counted)} program routes. 0 other calls belong "
+                                  f"to a paired source proof and {4 - 2 * len(counted)} stay open", self.output)
+        # Both routes count here, and the gate still fails on the source proof alone.
+        self.assertEqual([x for x in summary["on"] if "boolean_ops: missing" in x or "boolean_ops/" in x],
+                         [x for x in summary["on"] if x.startswith(source)])
+        # With the source proof the same calls belong to it and are not counted a second time.
+        row["source_proof"] = paired
+        for route in gate.ROUTES:
+            row["semantics"][route] = self.typing("unique-raw")
+            row["operations"][route].update(call_fields("unique-raw", True))
+        self.assertEqual(self.gaps(), [])
+        self.assertEqual([call[1:4] for call in gate.DIRECT_CALLS], [(2, 0, 0)] * 2)
+
+    def test_a_forged_count_is_refused(self):
+        """Every way to count a call without its evidence leaves the row open as invalid."""
+        self.report["checker_sha256"] = "f" * 64
+        row = self.report["profiles"]["2.22.0"]["cases"][0]
+        row["source_proof"] = None
+        good = call_fields("unique-raw", True)
+        refused = dict(refusal="OBL-SEMANTIC: x / y")
+        weakest = dict(refused, format="hc-check/safe-typing/v1", exactness="safe-typed-returns")
+        for label, semantics, fields in [
+                ("no typing in the semantic receipt", refused, good),
+                ("only the weakest typing level", weakest, good),
+                ("another typing policy", self.typing("exact-family"), good),
+                ("status without typing", refused, dict(call_fields(None), counted_calls=dict(
+                    good["counted_calls"], typing=None))),
+                ("sites of an open status", refused, dict(call_fields(None), counted_calls=dict(
+                    call_fields(None)["counted_calls"], sites=CALLS))),
+                ("a statement that is no call", self.typing("unique-raw"), dict(good, counted_calls=dict(
+                    good["counted_calls"], sites=[[19, 0], [20, 0]]))),
+                ("an unresolved call", self.typing("unique-raw"), dict(good, returned_calls=gate.returned_calls.field(
+                    CALLS, "unique-raw", (24,)))),
+                ("a call twice", self.typing("unique-raw"), dict(good, counted_calls=dict(
+                    good["counted_calls"], sites=[CALLS[0], CALLS[0]]))),
+                ("another callee", self.typing("unique-raw"), dict(good, counted_calls=dict(
+                    good["counted_calls"], sites=[[20, 13], [24, 0]]))),
+                ("a source claim", self.typing("unique-raw"), dict(good, counted_calls=dict(
+                    good["counted_calls"], source_preservation=True))),
+                ("a machine claim", self.typing("unique-raw"), dict(good, counted_calls=dict(
+                    good["counted_calls"], machine_existence=True)))]:
+            for route in gate.ROUTES:
+                with self.subTest(label=label, route=route):
+                    for each in gate.ROUTES:
+                        row["semantics"][each] = self.typing("unique-raw")
+                        row["operations"][each].update(good)
+                    self.assertFalse([x for x in self.gaps() if "invalid operation" in x])
+                    row["semantics"][route] = semantics
+                    row["operations"][route].update(fields)
+                    self.assertEqual(sum("invalid operation coverage" in x for x in self.gaps()), 1)
+
+    def test_lines_closed_for_honest_runs_are_listed_apart(self):
+        self.assertEqual(gate.honest_only(["b"], ["a", "b", "c"]), ["a", "c"])
+        with self.assertRaisesRegex(ValueError, "opened a line"):
+            gate.honest_only(["a", "b"], ["a"])
+        self.report["checker_sha256"] = "f" * 64
+        row = self.report["profiles"]["2.22.0"]["cases"][0]
+        operation = row["operations"]["native"]
+        sites = [i for i, site in enumerate(operation["rows"]) if site][:1]
+        closes = {frozenset({"alloc.segments"}): [], frozenset(): ["2.22.0/boolean_ops/native: unproved allocation "
+                                                                 f"at statements {sites[0]}"]}
+        real = gate.gap_items
+
+        def items(*args, assumed=frozenset(), **options):
+            """One allocation line that alloc.segments closes, and one range line that it does not."""
+            found = real(*args, assumed=assumed, **options)
+            for text in closes[assumed & {"alloc.segments"}]:
+                found.append(gate.Gap("premise", "2.22.0", "boolean_ops", "native", (("scope:allocation", 0),), text))
+            if "air.range_check" not in assumed:
+                found.append(gate.Gap("premise", "2.22.0", "boolean_ops", "native", (("scope:range_check", 0),),
+                                      "2.22.0/boolean_ops/native: unproved range_check at statements 1"))
+            return found
+
+        with patch.object(gate, "gap_items", side_effect=items):
+            line = closes[frozenset()][0]
+            for options, listed in [((), None), (("--assume", "air.range_check"), None),
+                                    (("--assume", "alloc.segments"), [line]), (("--assume-all",), [line]),
+                                    (("--assume-all", "--policy", "typed-family"), [line]),
+                                    (("--view", "production"), [line])]:
+                with self.subTest(options=options):
+                    _, _, summary = self.command(*options)
+                    self.assertEqual(summary["closed_for_honest_runs_only"], listed or [])
+                    self.assertEqual("honest runs only: " + line in self.output, listed is not None)
+                    self.assertEqual("Closed for honest runs only, under" in self.output, listed is not None)
+                    # A line that an AIR contract closes is never listed here.
+                    self.assertNotIn("honest runs only: 2.22.0/boolean_ops/native: unproved range_check", self.output)
+                    self.assertEqual(line in summary["on"], listed is None)
+                    # The views say the same in every run.
+                    views = summary["views_closed_for_honest_runs_only"]
+                    self.assertEqual((views["off"], views["qualified"], views["production"]), ([], [], [line]))
+                    self.assertIn("View all contracts (production): 1 lines are closed for honest runs only", self.output)
 
     def test_direct_calls_require_the_exact_callee_and_both_routes(self):
         self.report["checker_sha256"] = "f" * 64
@@ -1923,7 +2050,7 @@ class Qualification(unittest.TestCase):
                 [3, "deferred", ["host.returned_block"]]]
         report = {"rows": [None]*3 + [site], "obligations": [[3, "external_boxed_guarantee"], [3, "deferred"]],
                   "discharges": [], "contract_discharges": rows, "backend": {"casm_sha256": "x"},
-                  "returned_calls": gate.returned_calls.field([])}
+                  **gate.returned_calls.fields([])}
         row = {"case": "blake_guarantees", "operations": {"reference": report, "native": report},
                "semantics": dict.fromkeys(gate.ROUTES, {"refusal": "x"}), "native_sierra": "{}"}
         with patch.object(gate.auto, "inspect_operations", return_value=({}, {})), \

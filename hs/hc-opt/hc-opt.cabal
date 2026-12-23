@@ -21,7 +21,9 @@ library
     HairyCairo.Opt.Cost
     HairyCairo.Opt.Driver
     HairyCairo.Opt.Loop
+    HairyCairo.Opt.O2.Algebra
     HairyCairo.Opt.O2.Casm
+    HairyCairo.Opt.O2.Convolution
     HairyCairo.Opt.O2.Certificate
     HairyCairo.Opt.O2.Driver
     HairyCairo.Opt.O2.Loop
@@ -115,3 +117,10 @@ executable hc-product
   hs-source-dirs: app
   main-is:        Product.hs
   build-depends:  base, hc-opt
+
+-- Standalone cyclic convolution experiment. Not part of the optimizer pipeline.
+executable hc-convolution
+  import:         warnings
+  hs-source-dirs: app
+  main-is:        Convolution.hs
+  build-depends:  base, hc-opt, aeson, bytestring

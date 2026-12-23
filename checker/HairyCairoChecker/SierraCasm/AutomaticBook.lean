@@ -92,6 +92,10 @@ def panics (p : Sierra) : Option Panics := do
     let [marker,_] ← Automatic.members bad "Struct" | none
     guard (arr == array && corePanicResult d && Automatic.userId good == some tupleTag &&
       Automatic.userId bad == some tupleTag)
+    -- `successLayout` compares the sizes of the result and its failure. These are the
+    -- success tuple and its members.
+    let widths ← (p.sizesOf parts).toOption
+    guard (p.typeSize ok == some data.cells.length && widths.sum == data.cells.length)
     for n in id :: ok :: tuple :: marker :: parts do
       let decl ← p.types.lookup n
       let aliases := p.types.filter fun (_,other) =>
@@ -152,9 +156,13 @@ def wanted (p : Sierra) : Bool :=
 
 private def gas (p : Sierra) : Nat := (Automatic.gasId p).getD 0
 
-/-- The postcondition of a declared signature. It depends on the types only. -/
+/-- The postcondition of a declared signature. It depends on the types only. The
+declared sizes must be those of the data. -/
 private def outcomeOf (p : Sierra) (x : Panics) (rets : List Nat) : Option Post := do
-  let decode := fun ts : List Nat => ts.mapM fun n => (Automatic.domain p n).map (widen (gas p))
+  let decode := fun ts : List Nat => do
+    let data ← ts.mapM (Automatic.domain p)
+    guard ((p.sizesOf ts).toOption == some (data.map (·.cells.length)))
+    return data.map (widen (gas p))
   let last ← rets.getLast?
   if last == x.tuple then return .panicking (← decode rets.dropLast) none
   if let some t := x.results.lookup last then

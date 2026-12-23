@@ -89,9 +89,25 @@
 # name. See the exactness section of docs/spec/02-trust-base.md.
 spec HairyCairoSpec
 spec/HairyCairoSpec Felt
+# Air/Step is a model of the transitions of a Cairo AIR, written from cited sources. It is not
+# derived from constraints and needs independent review. No release gate reads it.
+# Air/Bridge relates it to Casm/Step for one step, Air/Run and Air/Code for whole runs of checked code.
+# Air/Controls is test data.
+spec/HairyCairoSpec/Air Bridge Code Controls Run Step
 spec/HairyCairoSpec/Casm Access Ast Blake Deterministic Encoding Instruction Memory Packed Reciprocal Run Semantics Step
 spec/HairyCairoSpec/Core Lir Lower Syntax
 spec/HairyCairoSpec/Cost Model
+# EndToEnd/Statement is the top-level claim. EndToEnd/Observation holds its outcomes and host
+# interface (docs/spec/19-end-to-end.md). The host contract is an argument of the theorem.
+# EndToEnd/Direct is a concrete Platform for one call of one function. Its only rule is
+# RangeRule, which restates the opt-in contract air.range_check on the cells of the entry
+# convention. That contract stays off by default, and no release gate reads this platform.
+# EndToEnd/Link takes the host that runs called contracts as an argument. A claim about linked
+# contracts is about that host, and no release gate reads one.
+# EndToEnd/Field states the claim over runs of Air/Step instead of Casm/Step. Its reading depends on
+# Air/Step as a model of the deployed AIR, which is not proved. No release gate reads it.
+# EndToEnd/Controls, DirectControls and LinkControls are test data.
+spec/HairyCairoSpec/EndToEnd Arrival Closed Controls Direct DirectControls Enabled Field Forward Link LinkControls Observation Open Statement
 # Gas/Tokens prices builtin tokens with the runtime BuiltinCosts table (prices
 # read from memory, no bound assumed by the theorem); the receipt's entry bound
 # gas+credit+wallet+sum(price*token_wallet)<2^64 is a premise about the run
@@ -125,7 +141,7 @@ spec/HairyCairoSpec/Cost Model
 spec/HairyCairoSpec/Gas Arena Cost Credit Deltas Host Ledger Path Reserve Squash Tokens Trace
 spec/HairyCairoSpec/Host Batch Cells ERC20 Footprint Pool Semantics Settlement Supply Token
 spec/HairyCairoSpec/Math Address Align Array Boolean Bounded BoundedArithmetic Cast Charged Composite Enumeration Field Frame GasRead Jump LocalBox LocalStore Area Manhattan Movement Narrowing PairConstant Redeposit ScalarConstant Signed SignedMix Store StoreCursor Struct Structural Tracking Unsigned WordWitness
-spec/HairyCairoSpec/Opt Bounds Compact Direct Division DivisionCost DivisorSharing Fold Ledger Lift Limbs Loop MergeCost PaidTail Poly
+spec/HairyCairoSpec/Opt Bounds Compact Convolution Direct Division DivisionCost DivisorSharing Fold Ledger Lift Limbs Loop MergeCost PaidTail Poly
 spec/HairyCairoSpec/Opt Power Product Recurrence Rules Schedule SecondOrder Sort SquareCost Unroll Wide WideFold WideLower ZeroRange
 spec/HairyCairoSpec/Refine AllPaths Automatic AutomaticVariant AutomaticOption AutomaticOutcome AutomaticByte AutomaticOutcomeMatch AutomaticRules AutomaticSigned AutomaticTrim AutomaticWide AutomaticDomain AutomaticRecursion AutomaticRelational Area Charged ChargedCalls ChargedLocal ChargedLocalSteps ChargedNetwork ChargedNetworkCalls ChargedNetworkSteps ChargedRanges ChargedSteps ChargedWidths ExecutionTree Manhattan MathAddress MathComposite MathDowncast MathNarrowing OutcomeSteps SignedMix LocalWitness MathAlign MathArray MathArrayTrace Ownership OwnershipCode OwnershipRun OwnershipFresh MathBoolean MathBounded MathBoundedArithmetic MathCast MathPacked MathReinterpret MathEnumeration MathField MathFrame MathGasRead MathJump MathLocalBox MathLocalStore MathPairConstant MathRedeposit MathScalarConstant MathSigned MathStore MathStoreCursor MathStoreResult MathStruct MathStructural MathTracking MathUnsigned MathWordWitness OwnershipCell OwnershipToken OwnershipShape OwnershipArray OwnershipComposed OwnershipAbstract WriteOnce OwnershipRegion OwnershipFrame OwnershipFrameSound ArenaCheck ArenaLog DictFlow DictRun Sized Recorded ArrayFlow AutomaticInterval AutomaticInverse AutomaticBook AutomaticBookCalls AutomaticBookMoves AutomaticSafe AutomaticSafeRules AutomaticSafeCalls CallSite
 spec/HairyCairoSpec/Refine Block Boxed Calls Chain Choice Curve Decision Deferred Dynamic Env Equations Exec Extended Fermat
@@ -140,10 +156,33 @@ spec/HairyCairoSpec/Sierra/Libfuncs Diagnostic Dictionary Divmod Double DoubleDi
 spec/HairyCairoSpec/Sierra/Libfuncs Felt252 FieldCast FromFelt Gas Guarantee Index Limbs Locals Mem ModInverse Narrow
 spec/HairyCairoSpec/Sierra/Libfuncs Overflow Packed Prices QuadDiv Runner Segments Signed Slice Sqrt Squash Static Storage
 spec/HairyCairoSpec/Sierra/Libfuncs Stride System Tuples Uint Words
+# Simulation: the statements to review are the definitions in Transition, Machine, Casm, Sierra
+# and Lowered, and Row, Listing and its code, emit and machine in Relocate. Transfer, Pass,
+# Resolver, Local, Lockstep, Validate and RelocateSound are proofs about them. Witness is untrusted
+# data with its graph checks. Controls, ControlsCasm, ControlsProgram, ControlsRelocate, Programs
+# and ProgramCheck hold examples and counterexamples and are imported by no other module. Nothing here is assumed;
+# an instance's `accepts` predicate is where an assumption about the verifier would enter
+# (docs/spec/22-simulation.md section 22.5).
+spec/HairyCairoSpec/Simulation Casm Controls ControlsCasm ControlsProgram ControlsRelocate Local Lockstep Lowered Machine Pass ProgramCheck Programs
+spec/HairyCairoSpec/Simulation Relocate RelocateSound Resolver Sierra Transfer Transition Validate Witness
 spec/HairyCairoSpec/Source Addition Addresses Closed Contract Conversions Equality FieldMix FiniteSource GasBalance GuaranteeSource PlainField Policy Reader
 spec/HairyCairoSpec/Source/Core Int IntProgram IntReader Program
 spec/HairyCairoSpec/Trust Allocator Contracts Host Model Qualify Runtime Provenance Arena Entry
 spec/HairyCairoSpec/Trust/Qualify Alloc Arena Footer RangeCheck Syscall
+# Target/Semantics states whole-program Sierra and CASM as instances of Source.Semantics
+# (docs/spec/21-target-progress.md). Accepts uses the rule of air.range_check for the top-level
+# entry (field checked) and a visible bound on the trace (field short). Both are fields of a
+# definition, not axioms, and no receipt or release count uses them. Definitions marked HONEST
+# ONLY describe the reference prover. The modules named Controls hold examples and
+# counterexamples and are imported by no other module.
+# Script and Zones define the reference prover's plan and its regions, for honest runs only. The
+# modules named Duty, Forward and Walk prove that the plan runs.
+# Levels proves that sierra and casm are machines of the simulation library. Platform states Accepts
+# as a Platform of the end-to-end statement (definitions platform, Abi.cells and Loading.Legal) and
+# proves that it is the same, and compares it with EndToEnd.direct. Neither assumes anything.
+# EndToEnd proves that a whole-program result is a pass of the end-to-end statement. SoundOnly and
+# UpToPanicData are weaker claims with their own names. No receipt or release count uses them.
+spec/HairyCairoSpec/Target Controls ControlsDuty ControlsEndToEnd ControlsLevels ControlsRange Duty DutyChecks DutyFlow DutyForks DutyHints DutyProducts DutySigned DutyTree EndToEnd Forward Levels Platform Prover Script Semantics Steps Walk Zones
 spec/HairyCairoSpec/Verify Falcon FalconAccount FalconChallenge FalconFixed FalconGraph FalconIntervals FalconInverse FalconKey
 spec/HairyCairoSpec/Verify FalconLane FalconPacking FalconPairs FalconPublic FalconRounds FalconSponge FalconTables FalconTransform
 
@@ -156,13 +195,18 @@ checker/HairyCairoChecker Certificate Check LirSierra Registry Sha256 SierraCasm
 # lf_cost_scope and docs/spec/02-trust-base.md.
 checker/HairyCairoChecker/Gas Compose Credits Pointers Solve Tariff
 checker/HairyCairoChecker/Math Address Align Array Boolean Bounded BoundedArithmetic Cast Composite CompositeEdges CompositeRole CompositeShape CompositeSource Coverage CursorOrigin CursorSignature CursorUse Downcast Enumeration Frame FrameLayout GasFlow GasRead Integer Jump Literal LocalBox LocalSource LocalStore LocalToken Movement NarrowSite NarrowSource PairConstant Packed Redeposit Reinterpret ScalarConstant Site Store StoreCursor StoreResult Struct Structural Tracking WordWitness
+# Matching: Lowered blocks through the simulation library. No receipt uses it. To review: entry,
+# target and placed in Placed, operation and events in Operations, row, listing, Blocks, blockMachine
+# and read in Blocks, and Covers, Plain and Certified in Accepted. ControlsCompiled is an example and
+# a counterexample (docs/spec/22-simulation.md section 22.9).
+checker/HairyCairoChecker/Matching Accepted Blocks ControlsCompiled Operations Placed
 checker/HairyCairoChecker/LirSierra Blocks Builtins Data Format Motion Numeric Placement Ranges Replay Signature System
-checker/HairyCairoChecker/Opt Canon Casm Concrete Constants Exec MulBodies O1 O2 Power Rewrite Schedule
+checker/HairyCairoChecker/Opt Canon Casm Concrete Constants Convolution Exec MulBodies O1 O2 Power Rewrite Schedule
 checker/HairyCairoChecker/Opt SierraBranches SierraHash SierraInline SierraNarrow SierraShare SierraTail SierraTraces SierraWidths
 checker/HairyCairoChecker/Opt Sim So Superopt Traces Unroll ZeroRange
 checker/HairyCairoChecker/Opt/Fold Check Code Eval Ledger Lift Merge Plan SecondOrder Sort
 checker/HairyCairoChecker/Opt/Product Check Flow Transport Window
-checker/HairyCairoChecker/SierraCasm Automatic AutomaticByte AutomaticOutcome AutomaticRegistry AutomaticRun Keccak Ownership OwnershipSites OwnershipRun Allocator OwnershipFresh OwnershipFlow OwnershipWrite Charged ChargedLayout ChargedNetwork ChargedNetworkLayout ChargedNetworkRun ChargedNetworkVisit ChargedRange ChargedRun ChargedVisit EntryRuns Area Funded Manhattan OutcomeRun OutcomeSteps Payload Progress Semantic SignedMix Terminal TypedRuns OwnershipComposed OwnershipMemory OwnershipAppend OwnershipAppendControls OwnershipProvenance OwnershipTrace OwnershipAdversary OwnershipCalls OwnershipCallsSearch OwnershipCallsSound OwnershipCallsMemory OwnershipCallsControls OwnershipEntry ArenaControls Dictionaries DictionaryControls DictionaryRun VmRecording Recorded ArrayContents ArrayControls AutomaticBook AutomaticSafe DescribedShapes DescribedChoice DescribedGoals DescribedProofs DescribedRules CallControls CallReceipt CallSites
+checker/HairyCairoChecker/SierraCasm Automatic AutomaticByte AutomaticOutcome AutomaticRegistry AutomaticRun Keccak Ownership OwnershipSites OwnershipRun Allocator OwnershipFresh OwnershipFlow OwnershipWrite Charged ChargedLayout ChargedNetwork ChargedNetworkLayout ChargedNetworkRun ChargedNetworkVisit ChargedRange ChargedRun ChargedVisit EntryRuns Area Funded Manhattan OutcomeRun OutcomeSteps Payload Progress Semantic SignedMix Terminal TypedRuns OwnershipComposed OwnershipMemory OwnershipAppend OwnershipAppendControls OwnershipProvenance OwnershipTrace OwnershipAdversary OwnershipCalls OwnershipCallsSearch OwnershipCallsSound OwnershipCallsMemory OwnershipCallsControls OwnershipEntry ArenaControls Dictionaries DictionaryControls DictionaryRun VmRecording Recorded ArrayContents ArrayControls AutomaticBook AutomaticSafe CallCounted DescribedShapes DescribedChoice DescribedGoals DescribedProofs DescribedRules CallControls CallReceipt CallSites
 # Trusted assumption (not a module), opt-in policy air.range_check, DEFAULT OFF
 # (tools/trust-policy.json declares it and enables nothing). Three premises of
 # HairyCairoChecker.V1.check_rc (SierraCasm/RcSound.lean), counted together:
@@ -202,6 +246,11 @@ checker/HairyCairoChecker/SierraCasm Automatic AutomaticByte AutomaticOutcome Au
 checker/HairyCairoChecker/SierraCasm Casm Cert Closed Discharge Executable Glue Guarantees Json Kernel Linear Messages Obligations RcPlan RcSound Shape Sierra Simulation
 checker/HairyCairoChecker/Trust ContractTests Host HostTests Lift Provenance Qualify QualifyTests
 checker/HairyCairoChecker/Source AddTranslation AddressCaller AddressChecks AddressFrames AddressLaw AddressPlan AddressReturn Addresses CallerLaw CompiledAdd CompiledAddresses CompiledConversions CompiledField CompiledGas CompiledPayload CompiledScalar CompiledSplit Composite Constants Construct ConversionFrames ConversionLaw ConversionPlan Conversions Derived DirectCall Equality FieldTranslation FiniteLayouts FiniteTranslation GasBalance GuaranteeFrames Guarantees IntDerived IntFrames IntPaths InvocationPlan Invocations Leaf Metered ProgramProof RangeRun RangeTrace ScalarPrograms SignedSplit SplitLaw Translation Validator
+# EndToEnd/Addition states the end-to-end claim for compiled addition. It is conditional on
+# RangeRule (air.range_check). Addition.endToEnd is about runs of Casm.Step, and Addition.fieldCorrect
+# about runs of Air.Step (docs/spec/19-end-to-end.md, 19.7). FieldControls is test data.
+checker/HairyCairoChecker/EndToEnd Addition AdditionControls AdditionRun FieldControls Receipt
+checker/HairyCairoChecker/Target Advise Artifact Contain ContainControls Joined Length Metered Pass Readout Realize Reflect Replay Sierra Typing
 
 # Excluded from the headline size only. These modules remain in the axiom
 # review and in the unrestricted total, including embedded implementation code.
