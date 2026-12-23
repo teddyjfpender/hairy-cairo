@@ -103,8 +103,16 @@ probes at tight budgets, none succeeds only in the old program.
 Three more passes work with the check: `--field-products` computes wide products in the field where
 ranges allow it, `--constant-divisions` ([ADR 0053](../../docs/adr/0053-constant-divisions.md)) and
 `--reuse-hashes` ([ADR 0054](../../docs/adr/0054-reuse-hashes.md)). `--refund-branches` now leaves
-out sites that do not pay for their code. Each row is an exploratory run of the 377 calls with
+out sites that do not pay for their code. Each row is a run of the 377 calls with
 `--never-dearer`. No call costs more in any of them.
+
+The last row and the table by class come from full runs, saved in
+[contracts-never-dearer.json](contracts-never-dearer.json) and
+[clob-never-dearer.json](clob-never-dearer.json). All 12 classes have a complete receipt for the
+lowering of the new Sierra to CASM. The other rows are exploratory (`--explore`) and have none.
+These are two separate results: the improvement theorem compares the old and the new Sierra on
+values, and the receipt compares the new Sierra with its CASM under the assumptions of the compiler
+checker. No theorem connects them yet, so the savings are measured, not proved for the CASM.
 
 | Rewrite | Gas | Saved | CASM words |
 | --- | ---: | ---: | ---: |
@@ -254,5 +262,14 @@ probe() {
 probe core ekubo contracts
 probe book clob clob
 probe others ecosystem contracts
+
+checked() {
+  python3 -I bench/contracts/reprice.py --ekubo "$CLASSES" \
+    --decoded build/decoded-ekubo --ecosystem "$work" --never-dearer --share-stores \
+    --specialize-products --field-products --constant-divisions --reuse-hashes \
+    --refund-branches "$@"
+}
+checked --save build/checked --out build/contracts-never-dearer.json
+checked --suite clob --save build/checked-book --out build/clob-never-dearer.json
 python3 -I bench/contracts/test_results.py
 ```
