@@ -24,11 +24,22 @@ def gradeOf (env : Environment) (op : Name) : Option Name := do
   let .const grade [] := args[0]!.appArg! | none
   return grade
 
+/-- Whether a goal gives some result, or a part of one, only as a number of cells. The
+translation does this for arrays, boxes, curve points, hash states and every other type
+without a cell domain. -/
+def countsCells (env : Environment) (op : Name) : Bool := Id.run do
+  let some (.defnInfo info) := env.find? op | return true
+  let mut body := info.value
+  while body.isLambda do body := body.bindingBody!
+  let #[_, outputs] := body.getAppArgs | return true
+  return (outputs.find? (·.isConstOf ``HairyCairoSpec.Refine.TypedFlow.Safe.Shape.cells)).isSome
+
 run_cmd liftCoreM do
   let env ← getEnv
   let mut proved : Std.HashMap Name (Array String) := {}
   let mut missing : Array String := #[]
   let mut total := 0
+  let mut partly := 0
   let goals := env.constants.fold (init := #[]) fun found name _ => match name with
     | .str op "Goal" => if op.getPrefix == `HairyCairoChecker.V1.Described then found.push op else found
     | _ => found
@@ -41,6 +52,7 @@ run_cmd liftCoreM do
       for a in ← collectAxioms (op ++ `done) do
         unless [``propext, ``Classical.choice, ``Quot.sound].contains a do
           throwError "{short}: depends on {a}"
+      if grade == ``Described.Grade.typed && countsCells env op then partly := partly + 1
       proved := proved.alter grade fun ops => some ((ops.getD #[]).push short)
   let listed := (Described.unproved.map (·.1)).toArray.qsort (· < ·)
   let absent := missing.qsort (· < ·)
@@ -53,5 +65,7 @@ run_cmd liftCoreM do
     {count ``Described.Grade.typed} proved as described, \
     {count ``Described.Grade.sized} proved with only the sizes of the results, \
     {missing.size} goals open, {Described.unstated.length} without a goal"
+  IO.println s!"{partly} of the operations proved as described have a result that the goal \
+    states only as a number of cells"
   for (op, why) in Described.unproved do IO.println s!"  open: {op}: {why}"
   for (op, why) in Described.unstated do IO.println s!"  no goal: {op}: its signature depends on {why}"

@@ -221,6 +221,11 @@ specialization and before copies, drops and stores are placed:
 | `dedup` | keep one copy of code that several blocks end with |
 | `params` | drop parameters that no execution reads, through recursion too |
 
+`params` never changes an ordinary free function. The front end treats every free
+function without generic parameters as an entry point, and an entry point keeps its
+signature. Only instances of generic functions and functions of an `impl` can lose a
+parameter, unless a coupon refers to them.
+
 The passes live in `HairyCairo.Front.Lower.Passes`. A pass only proposes sites.
 The driver compiles the program with and without them and reads the final gas
 tables. In each function the two versions are walked together. A site is

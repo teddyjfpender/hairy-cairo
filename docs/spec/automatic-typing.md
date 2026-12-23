@@ -683,14 +683,21 @@ writes statements. The kernel checks [the proofs](../../checker/HairyCairoChecke
 and `covered` shows that the goals speak about the implementations that
 `Sierra.implFor` selects.
 
+The goals do not say everything that the descriptions say. Integers, `felt252`, pointers,
+addresses and structs or enums of these keep their meaning. Every type without a cell
+domain is translated to its number of cells: arrays, boxes, nullables, dictionaries,
+curve points, hash states, `qm31` values and most guarantees. For a result of such a type,
+a proved goal says how many cells it has and nothing about their contents.
+
 | Result | Operations |
 |---|---|
-| Proved as described | 203 |
-| Proved, but only the number of cells of each result | 48 |
+| Proved, with every result described by more than its number of cells | 149 |
+| Proved, but the goal itself gives some result only as a number of cells, e.g. `array_append`, `into_box`, `ec_neg` | 54 |
+| Proved, but only the number of cells of each result, less than the goal says | 48 |
 | Open | 26 |
 | No goal, because the signature depends on a range, a constant or another function | 11 |
 
-`tools/check_described.lean` prints the open goals with their reasons. It fails if a
+`tools/check_described.lean` prints these counts and the open goals with their reasons. It fails if a
 goal is neither proved nor listed as open. `make test-lean` runs it. A proved goal is
 not yet a rule of the safe checker: the checker uses only the rules listed above.
 

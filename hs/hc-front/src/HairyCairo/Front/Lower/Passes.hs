@@ -406,7 +406,9 @@ renameBlock value (LBlock ss end) = LBlock [Invoke op (map value ins) (map value
 
 -- | Drop parameters that no execution reads. Passing a value on to a dropped
 -- parameter is not a use, so whole recursive chains disappear together.
--- Entry points and functions called through a coupon keep their signature.
+-- Entry points and functions called through a coupon keep their signature. Every
+-- free function without generic parameters is an entry point ('progRoots'), so in
+-- practice only instances of generic functions and impl functions lose a parameter.
 trimParameters :: Program -> Transform
 trimParameters prog allowed fns = (map rewrite fns,unused)
   where
