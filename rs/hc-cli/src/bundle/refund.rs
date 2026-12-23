@@ -779,24 +779,37 @@ fn settle(
     }
 }
 
-/// Sites worth trying, in groups to check together: first those that seem to cost no path
-/// anything, then a few at a time those that need savings from elsewhere, best first.
-pub(super) fn propose(input: &Value, entries: &Costs, least: u32) -> Result<Search> {
-    let p = hc_sierra::parse_json(&serde_json::to_vec(input)?)?;
-    let solved = hc_compile::compile_with_entry_costs(&p, entries)?;
-    let Some(x) = Program::new(&p, &solved.metadata.gas)? else {
-        return Ok(Search::new(Vec::new(), 0));
-    };
-    let sites = x.candidates(entries);
-    let extra = sites.iter().filter(|s| spare(&x, s, least)).map(|s| s.row).collect();
-    let (free, rest): (Vec<_>, Vec<_>) = sites.into_iter().partition(|s| s.pays);
-    let rows = |sites: &[Site]| sites.iter().map(|s| s.row).collect();
-    let groups = std::iter::once(rows(&free)).chain(rest.chunks(GROUP).map(rows)).collect();
-    Ok(Search { groups, limit: CHECKS, spare: extra })
+/// The candidate sites of a program. Finding them takes long in a large class.
+pub(super) struct Sites {
+    all: Vec<Site>,
+    /// Sites that are only worth their code if others need them.
+    spare: BTreeSet<usize>,
+}
+
+impl Sites {
+    pub(super) fn find(input: &Value, entries: &Costs, least: u32) -> Result<Self> {
+        let p = hc_sierra::parse_json(&serde_json::to_vec(input)?)?;
+        let solved = hc_compile::compile_with_entry_costs(&p, entries)?;
+        let Some(x) = Program::new(&p, &solved.metadata.gas)? else {
+            return Ok(Self { all: Vec::new(), spare: BTreeSet::new() });
+        };
+        let all = x.candidates(entries);
+        let spare = all.iter().filter(|s| spare(&x, s, least)).map(|s| s.row).collect();
+        Ok(Self { all, spare })
+    }
+
+    /// Groups to check together: first those that seem to cost no path anything, then a few at a
+    /// time those that need savings from elsewhere, best first.
+    pub(super) fn propose(&self) -> Search {
+        let (free, rest): (Vec<_>, Vec<_>) = self.all.iter().partition(|s| s.pays);
+        let rows = |sites: &[&Site]| sites.iter().map(|s| s.row).collect();
+        let groups = std::iter::once(rows(&free)).chain(rest.chunks(GROUP).map(rows)).collect();
+        Search { groups, limit: CHECKS, spare: self.spare.clone() }
+    }
 }
 
 /// Apply the kept sites. A replay uses the same estimates, so it finds the same plan for a site.
-pub(super) fn apply(input: &Value, entries: &Costs, keep: &Keep) -> Result<Product> {
+pub(super) fn apply(found: &Sites, input: &Value, entries: &Costs, keep: &Keep) -> Result<Product> {
     ensure!(input.get("debug_info").is_none(), "statement debug info requires relocation");
     let p = hc_sierra::parse_json(&serde_json::to_vec(input)?)?;
     let none = || (input.clone(), entries.clone(), json!({"format":"hc-refund/v1","sites":[]}));
@@ -804,13 +817,13 @@ pub(super) fn apply(input: &Value, entries: &Costs, keep: &Keep) -> Result<Produ
     let Some(x) = Program::new(&p, &solved.metadata.gas)? else { return Ok(none()) };
     let mut plan = Plan::default();
     let mut sites = Vec::new();
-    for Site { row, plan: part, .. } in x.candidates(entries) {
-        if !keep.allows(row) {
+    for Site { row, plan: part, .. } in &found.all {
+        if !keep.allows(*row) {
             continue;
         }
         sites.push(json!({"call": row, "threaded": part.threaded, "refunds": part.refunds}));
-        plan.threaded.extend(part.threaded);
-        plan.refunds.extend(part.refunds);
+        plan.threaded.extend(&part.threaded);
+        plan.refunds.extend(&part.refunds);
     }
     if sites.is_empty() {
         return Ok(none());

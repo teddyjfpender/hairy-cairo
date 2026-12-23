@@ -148,6 +148,10 @@ def measure(args, path, work):
     for tool in ([args.oracle, "class-repack", path, program, "-o", new, "--pass-gas", "--compute"],
                  [args.oracle, "class-casm", new, "-o", new_stock]):
         proc = call(*tool)
+        if "repacking would change the Sierra or compiler version" in proc.stderr:
+            # An older class. The checker accepted the program, but there is no new class to run.
+            return {"rewrites": report["rewrites"], "refused": refused, "words": report["words"],
+                    "verify_seconds": round(checking, 1), "calls": []}
         require(proc.returncode == 0, f"{path}: {proc.stderr[-2000:]}")
     after = execute(args, steps, (program, moved, new_stock, new), work, [some for some, _ in base])
     rows = []
@@ -187,7 +191,10 @@ def main():
             print(name, "cannot run with this compiler", flush=True)
             continue
         rows[name] = {"class_sha256": sha256(path.read_bytes()).hexdigest(), **row}
-        for status in ("success", "panic"):
+        if not row["calls"]:
+            print(name, "accepted, not run: older Sierra version, words {} -> {},".format(*row["words"]),
+                  row["rewrites"], flush=True)
+        for status in ("success", "panic") if row["calls"] else ():
             pairs = [c["gas_consumed"] for c in row["calls"] if c["status"] == status]
             a, b = map(sum, zip(*pairs, strict=True)) if pairs else (0, 0)
             print(f"{name} {status} {len(pairs)} calls, gas {a} -> {b}, {sum(y > x for x, y in pairs)} dearer,",

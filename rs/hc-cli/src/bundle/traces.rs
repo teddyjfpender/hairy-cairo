@@ -253,19 +253,39 @@ fn summary(
 /// The sites that a stage may try.
 fn search(
     stage: &str,
-    refund_yield: u32,
+    refunds: Option<&refund::Sites>,
     input: &Value,
     prices: &inline::Costs,
     apply: impl Fn(&Keep) -> Result<inline::Product>,
 ) -> Result<Search> {
-    if stage == "refund" {
-        return refund::propose(input, prices, refund_yield);
+    if let Some(sites) = refunds {
+        return Ok(sites.propose());
     }
     if stage == "reuse" {
         return reuse::propose(input, prices);
     }
     let all = improve::calls(&apply(&Keep::default())?.2)?;
     Ok(Search::new(vec![all], usize::MAX))
+}
+
+/// A stage at the sites that the improvement checker accepts.
+fn select(
+    judge: &Judge,
+    store: &Store,
+    options: &Options,
+    stage: &str,
+    (input, prices): (&Value, &inline::Costs),
+    apply: Transform,
+) -> Result<inline::Product> {
+    let refunds = (stage == "refund")
+        .then(|| refund::Sites::find(input, prices, options.refund_yield))
+        .transpose()?;
+    let apply = |keep: &Keep| match &refunds {
+        Some(sites) => refund::apply(sites, input, prices, keep),
+        None => apply(input, prices, keep),
+    };
+    let open = || search(stage, refunds.as_ref(), input, prices, apply);
+    judge.select(store, stage, open, apply)
 }
 
 pub(crate) fn run(options: &Options) -> Result<()> {
@@ -297,7 +317,9 @@ pub(crate) fn run(options: &Options) -> Result<()> {
         (options.inline_branches, "branches", branches::apply),
         (options.reuse_hashes, "reuse", reuse::apply),
         // Last, so that the savings of the others can pay for its stores.
-        (options.refund_branches, "refund", refund::apply),
+        (options.refund_branches, "refund", |v, c, _| {
+            Ok((v.clone(), c.clone(), json!({"sites": []})))
+        }),
     ];
     let judge = options.never_dearer.then(|| Judge::new(&store)).transpose()?;
     for (enabled, stage, apply) in stages {
@@ -305,11 +327,7 @@ pub(crate) fn run(options: &Options) -> Result<()> {
             continue;
         }
         let (doc, updated, cert) = match &judge {
-            Some(judge) => {
-                let apply = |keep: &Keep| apply(&current, &prices, keep);
-                let open = || search(stage, options.refund_yield, &current, &prices, apply);
-                judge.select(&store, stage, open, apply)?
-            }
+            Some(judge) => select(judge, &store, options, stage, (&current, &prices), apply)?,
             None => apply(&current, &prices, &Keep::default())?,
         };
         let n = cert["sites"].as_array().context("missing sites")?.len();

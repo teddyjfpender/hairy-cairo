@@ -98,6 +98,61 @@ succeed. Their gas falls from 15,170,469 to 14,426,399, all in Ekubo Positions. 
 save far more, but they mostly stop while decoding arguments and say little about real use. Of 1,128
 probes at tight budgets, none succeeds only in the old program.
 
+### All passes together
+
+Three more passes work with the check: `--field-products` computes wide products in the field where
+ranges allow it, `--constant-divisions` ([ADR 0053](../../docs/adr/0053-constant-divisions.md)) and
+`--reuse-hashes` ([ADR 0054](../../docs/adr/0054-reuse-hashes.md)). `--refund-branches` now leaves
+out sites that do not pay for their code. Each row is an exploratory run of the 377 calls with
+`--never-dearer`. No call costs more in any of them.
+
+| Rewrite | Gas | Saved | CASM words |
+| --- | ---: | ---: | ---: |
+| `--specialize-products` | 156,975,634 | 11.65% | 398,941 |
+| `--field-products` | 154,386,694 | 13.11% | 398,132 |
+| Both products | 149,995,334 | 15.58% | 399,241 |
+| `--constant-divisions` | 167,903,264 | 5.50% | 390,261 |
+| `--reuse-hashes` | 174,888,200 | 1.57% | 395,831 |
+| `--reuse-addresses` | 177,544,574 | 0.07% | 397,034 |
+| `--share-stores` | 177,660,524 | 0.01% | 397,639 |
+| `--refund-branches` | 171,841,328 | 3.28% | 406,421 |
+| `--specialize-products --refund-branches` | 127,473,527 | 28.25% | 409,127 |
+| All but `--reuse-addresses` | 115,299,527 | 35.11% | 399,865 |
+
+`--share-stores` finds little to do. Most removed stores belong to divisions and hashes that go.
+There is no pass yet that changes the layout of locals.
+`--reuse-hashes` covers what `--reuse-addresses` finds and more.
+
+| Class | Original | All passes | Saved | CASM words |
+| --- | ---: | ---: | ---: | ---: |
+| Ekubo Core | 91,243,238 | 52,453,701 | 42.51% | 45,740 to 45,189 |
+| Clober BookManager | 43,868,010 | 36,381,430 | 17.07% | 65,871 to 64,768 |
+| Clober Controller | 29,791,536 | 13,847,596 | 53.52% | 29,646 to 28,233 |
+| Death Mountain renderer | 2,349,643 | 2,333,083 | 0.70% | 15,167 to 15,105 |
+| Number Guess | 2,015,488 | 2,015,488 | 0.00% | 35,777 to 36,151 |
+| OpenZeppelin ERC721 | 2,001,704 | 1,974,064 | 1.38% | 13,866 to 13,794 |
+| OpenZeppelin multisig | 1,750,370 | 1,744,710 | 0.32% | 10,787 to 10,689 |
+| OpenZeppelin ERC20 | 1,195,932 | 1,168,262 | 2.31% | 8,604 to 8,514 |
+| Golden Token | 1,137,103 | 1,086,753 | 4.43% | 32,648 to 33,099 |
+| Vesu V2 | 1,083,080 | 1,083,080 | 0.00% | 62,881 to 64,593 |
+| Vesu | 998,410 | 973,850 | 2.46% | 70,551 to 73,657 |
+| OpenZeppelin account | 237,510 | 237,510 | 0.00% | 6,118 to 6,073 |
+
+- Gas falls on 170 calls and ties on 207. Nine calls take more steps for less gas.
+- The earlier refund pass added 6% to 10% of code to classes that gained nothing. The largest growth
+  is now 4.4%, in Vesu. The thresholds were set after looking at these classes: a stricter rule for
+  branches that panic gave up 5.4 million gas on the failing Ekubo calls.
+- All 12 replays with `--verify` pass, in 1.1 to 12.5 seconds. The improvement checker itself takes
+  0.3 to 4.2 seconds. The machine was loaded.
+- In 155 isolated low-budget probes, 64 succeed only in the new program and none only in the old one.
+  No probe that succeeds in both costs more. In 11 joint panics the error data differs.
+- The [documentation](https://docs.starknet.io/learn/cheatsheets/chain-info) of Starknet 0.14.4 allows
+  81,920 felts of bytecode and 4,089,446 bytes for the Sierra class (read on 23 December 2026). The
+  largest class here has 73,657 words, and the largest Sierra class file has 1,691,608 bytes as
+  compact JSON.
+
+HELDOUT
+
 ## Low budgets
 
 [Isolated probes](budgets.py) select the first successful example of
