@@ -391,10 +391,13 @@ for the meaning of Sierra, and the local costs of `hc-oracle gas-costs`. It says
 CASM.
 
 `Read.functions` lists libfuncs whose results depend on their operands alone: the Pedersen and
-Poseidon builtins and conversions of addresses and hashes. The checker does not know what they
+Poseidon builtins, constants, and the storage address functions. The checker does not know what they
 compute, only that equal operands give equal results. This lets a program use a hash that it
 already has. `Math/Address.determined` proves it for `storage_base_address_from_felt252`; for the
 others it is an assumption about the builtins and about libfuncs that do not hint.
+`Read.meaning` also takes the conversions of an address or a class hash to a felt, and of a storage
+base address to an address, as copies of the value. The 2.22.0 compiler lowers each of them to no
+instruction (`build_identity`).
 
 ### Contract entry points receive a mid-segment pointer
 

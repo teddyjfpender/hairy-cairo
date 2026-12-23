@@ -69,9 +69,8 @@ private def isNatural (p : Sierra) (t : Nat) : Bool :=
 Their builtins leave the prover no choice. -/
 def functions : List (String × Nat) := [("pedersen", 1), ("hades_permutation", 1),
   ("storage_base_address_from_felt252", 1), ("storage_base_address_const", 0),
-  ("storage_address_from_base", 0), ("storage_address_from_base_and_offset", 0),
-  ("storage_address_to_felt252", 0), ("contract_address_to_felt252", 0),
-  ("contract_address_const", 0), ("class_hash_to_felt252", 0), ("class_hash_const", 0),
+  ("storage_address_from_base_and_offset", 0), ("contract_address_const", 0),
+  ("class_hash_const", 0),
   ("felt252_sub", 0), ("bool_to_felt252", 0)]
 
 /-- Declarations that read the wallet, or a reserve that depends on it. -/
@@ -87,9 +86,12 @@ def meaning (p : Sierra) (d : V1.Decl) (widths : List Nat) : Option HairyCairoSp
   if let some k := functions.lookup d.generic then
     if widths.length == 1 then some (.function k) else other else
   match d.generic with
-  -- A number has one representation in all unsigned types and in the field.
+  -- A number has one representation in all unsigned types and in the field, and so do addresses
+  -- and hashes.
   | "store_temp" | "rename" | "unwrap_non_zero" | "u8_to_felt252" | "u16_to_felt252"
-  | "u32_to_felt252" | "u64_to_felt252" | "u128_to_felt252" | "upcast" => known .keep
+  | "u32_to_felt252" | "u64_to_felt252" | "u128_to_felt252" | "upcast"
+  | "contract_address_to_felt252" | "class_hash_to_felt252" | "storage_address_to_felt252"
+  | "storage_address_from_base" => known .keep
   | "store_local" => known .store
   -- A snapshot has the contents of its original.
   | "dup" | "snapshot_take" => known .dup

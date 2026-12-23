@@ -10,8 +10,8 @@ use serde_json::{Value, json};
 
 use super::improve::{self, Judge, Keep, Search};
 use super::{
-    branches, check, divisions, hash_cse, inline, narrow, products, refund, share, store::Store,
-    tail,
+    branches, check, divisions, hash_cse, inline, narrow, products, refund, reuse, share,
+    store::Store, tail,
 };
 
 type Transform = fn(&Value, &inline::Costs, &Keep) -> Result<inline::Product>;
@@ -61,6 +61,10 @@ pub(crate) struct Options {
     /// not use. Has no structural certificate, so it needs the improvement checker.
     #[arg(long, requires = "never_dearer")]
     refund_branches: bool,
+    /// Leave out a refund site that saves less gas than this for each new statement, by an estimate,
+    /// unless the others need it.
+    #[arg(long, default_value_t = 1000, requires = "refund_branches")]
+    refund_yield: u32,
     /// Compute wide products in the field where range facts allow it. Has no structural
     /// certificate, so it needs the improvement checker.
     #[arg(long, requires = "never_dearer")]
@@ -69,6 +73,10 @@ pub(crate) struct Options {
     /// needs the improvement checker.
     #[arg(long, requires = "never_dearer")]
     constant_divisions: bool,
+    /// Carry a hash or a storage address to later computations of the same value. Has no
+    /// structural certificate, so it needs the improvement checker.
+    #[arg(long, requires = "never_dearer")]
+    reuse_hashes: bool,
     /// Reject an unchanged candidate.
     #[arg(long)]
     require_rewrite: bool,
@@ -205,6 +213,7 @@ fn summary(
             || options.specialize_products
             || options.field_products
             || options.constant_divisions
+            || options.reuse_hashes
             || words[1] <= words[0],
         "unexpected bytecode growth"
     );
@@ -229,6 +238,9 @@ fn summary(
     if options.constant_divisions {
         report["constant_divisions"] = json!(true);
     }
+    if options.reuse_hashes {
+        report["reuse_hashes"] = json!(true);
+    }
     if options.never_dearer {
         report["never_dearer"] = json!("value-level Sierra");
     }
@@ -241,15 +253,19 @@ fn summary(
 /// The sites that a stage may try.
 fn search(
     stage: &str,
+    refund_yield: u32,
     input: &Value,
     prices: &inline::Costs,
     apply: impl Fn(&Keep) -> Result<inline::Product>,
 ) -> Result<Search> {
     if stage == "refund" {
-        return refund::propose(input, prices);
+        return refund::propose(input, prices, refund_yield);
+    }
+    if stage == "reuse" {
+        return reuse::propose(input, prices);
     }
     let all = improve::calls(&apply(&Keep::default())?.2)?;
-    Ok(Search { groups: vec![all], limit: usize::MAX })
+    Ok(Search::new(vec![all], usize::MAX))
 }
 
 pub(crate) fn run(options: &Options) -> Result<()> {
@@ -270,7 +286,7 @@ pub(crate) fn run(options: &Options) -> Result<()> {
     let mut before = String::from("base.sierra.json");
     let mut prices = entries;
     let mut edits = BTreeMap::new();
-    let stages: [(bool, &str, Transform); 9] = [
+    let stages: [(bool, &str, Transform); 10] = [
         (options.field_products, "products", products::apply),
         (options.specialize_products, "narrow", narrow::apply),
         (options.constant_divisions, "divisions", divisions::apply),
@@ -279,6 +295,7 @@ pub(crate) fn run(options: &Options) -> Result<()> {
         (options.tail_loops, "tail", |v, c, _| tail::apply(v, c)),
         (options.inline, "inline", inline::apply),
         (options.inline_branches, "branches", branches::apply),
+        (options.reuse_hashes, "reuse", reuse::apply),
         // Last, so that the savings of the others can pay for its stores.
         (options.refund_branches, "refund", refund::apply),
     ];
@@ -290,7 +307,7 @@ pub(crate) fn run(options: &Options) -> Result<()> {
         let (doc, updated, cert) = match &judge {
             Some(judge) => {
                 let apply = |keep: &Keep| apply(&current, &prices, keep);
-                let open = || search(stage, &current, &prices, apply);
+                let open = || search(stage, options.refund_yield, &current, &prices, apply);
                 judge.select(&store, stage, open, apply)?
             }
             None => apply(&current, &prices, &Keep::default())?,
@@ -304,7 +321,7 @@ pub(crate) fn run(options: &Options) -> Result<()> {
         store.json(&after, &doc)?;
         store.json(&proof, &cert)?;
         // The comparison of the final program with the original is the only check of these.
-        if !matches!(stage, "products" | "divisions" | "refund") {
+        if !matches!(stage, "products" | "divisions" | "reuse" | "refund") {
             check(
                 &store,
                 &format!("sierra-{stage}"),

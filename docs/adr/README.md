@@ -56,3 +56,5 @@ except to mark them superseded.
 | [0050](0050-independent-assurance.md) | Judge both compilers against an independent executable specification | Proposed |
 | [0051](0051-never-dearer.md) | Refuse each Sierra rewrite that can cost more gas on some path | Accepted for experimental use |
 | [0052](0052-refund-branches.md) | Give back the gas that a branch did not use | Accepted for experimental use |
+| [0053](0053-constant-divisions.md) | Divide by constants limb by limb | Accepted for experimental use |
+| [0054](0054-reuse-hashes.md) | Compute equal hashes and storage addresses once | Accepted for experimental use |

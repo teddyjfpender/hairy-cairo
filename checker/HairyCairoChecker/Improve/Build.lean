@@ -45,6 +45,15 @@ private structure Work where
 
 private abbrev M := StateT Work (Except String)
 
+/-- Rename the classes of a name. A part without a new form is a class if one has that name. -/
+private def refold (names : Names) (ids : Nat → Option Nat) : Ex → Option Ex
+  | .cons x y => do return .cons (← refold names ids x) (← refold names ids y)
+  | e@(.app h n j x) =>
+    match refold names ids x with
+    | some y => some (.app h n j y)
+    | none => names.findSome? fun a => if a.2 = e then (ids a.1).map .cls else none
+  | e => e.rename ids
+
 /-- Number the classes by first use, and forget what no live variable needs. -/
 private def Know.trim (k : Know) : Know := Id.run do
   let mut ids : Std.HashMap Nat Nat := {}
@@ -69,7 +78,7 @@ private def Know.trim (k : Know) : Know := Id.run do
   let mut names : Array (Nat × Ex) := #[]
   for (c, e) in k.names do
     let some n := ids[c]? | continue
-    let some e := e.rename (ids[·]?) | continue
+    let some e := refold (k.names.filter (·.1 != c)) (ids[·]?) e | continue
     unless names.contains (n, e) do names := names.push (n, e)
   return ⟨old.toList, new.toList, facts.toList, names.toList⟩
 
@@ -79,9 +88,12 @@ private def common (ids : Std.HashMap (Nat × Nat) Nat) (ns ns' : Names) : Ex �
   | .cls a, .cls b => (ids[(a, b)]?).map .cls
   | .cons x xs, .cons y ys => do return .cons (← common ids ns ns' x y) (← common ids ns ns' xs ys)
   | .app h n j x, .app h' n' j' y =>
-    if h = h' ∧ n = n' ∧ j = j' then (common ids ns ns' x y).map (.app h n j) else none
+    (if h = h' ∧ n = n' ∧ j = j' then (common ids ns ns' x y).map (.app h n j) else none) <|>
+      shared (.app h n j x) (.app h' n' j' y)
   | .nil, .nil => some .nil
-  | x, y => if x = y then some x else
+  | x, y => if x = y then some x else shared x y
+where
+  shared (x y : Ex) : Option Ex :=
     let classes (ns : Names) : Ex → List Nat
       | .cls c => [c]
       | e => ns.filterMap fun a => if a.2 = e then some a.1 else none
@@ -202,6 +214,13 @@ private def inside (l : Listing) (held : Opened) : List Nat := held.filterMap fu
 /-- The longest line that is tried. -/
 private def reach : Nat := 96
 
+/-- The value, if it is the same in all runs. -/
+private def fixed : Sv → Option Val
+  | .word (.lit n) => some (.word n)
+  | .cons a b => do return .cons (← fixed a) (← fixed b)
+  | .nil => some .nil
+  | _ => none
+
 /-- What is known after two lines. Each value is a class. -/
 private def landing (n : Node) (env env' : Vars) : Know := Id.run do
   let caps := n.facts.caps
@@ -233,17 +252,12 @@ private def landing (n : Node) (env env' : Vars) : Know := Id.run do
           | f => facts := facts.push (c, f)
       for (d', e) in n.names do
         if d' == d then
-          if let some e := e.rename origin then names := names.push (c, e)
-    | .word (.lit v) =>
-      facts := facts ++ bound .low (.lit v)
-      names := names.push (c, .lit (.word v))
+          if let some e := refold (n.names.filter (·.1 != d)) origin e then names := names.push (c, e)
     | .word t => facts := facts ++ bound .low t
     | .cons (.word a) (.cons (.word b) .nil) => facts := facts ++ bound .low a ++ bound .high b
     | _ => pure ()
-    for (d, e) in n.names do
-      if let .lit v := e then
-        if Sv.ofVal v == some s && n.names.start d == s then
-          names := names.push (c, .lit v)
+    if let some v := fixed s then
+      if Sv.ofVal v == some s then names := names.push (c, .lit v)
   return Know.trim ⟨sides[0]!, sides[1]!, facts.toList, names.toList⟩
 
 /-- The longest line of the old program that is tried. -/

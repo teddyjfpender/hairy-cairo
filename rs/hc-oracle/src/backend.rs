@@ -49,7 +49,8 @@ fn moves_gas(program: &Program, d: &LibfuncDeclaration) -> bool {
 fn computes(d: &LibfuncDeclaration) -> bool {
     matches!(
         d.long_id.generic_id.0.as_str(),
-        "bounded_int_add"
+        "alloc_local"
+            | "bounded_int_add"
             | "bounded_int_div_rem"
             | "bounded_int_mul"
             | "const_as_immediate"
@@ -58,7 +59,9 @@ fn computes(d: &LibfuncDeclaration) -> bool {
             | "enum_init"
             | "felt252_add"
             | "felt252_mul"
+            | "finalize_locals"
             | "rename"
+            | "store_local"
             | "store_temp"
             | "struct_construct"
             | "struct_deconstruct"
@@ -353,5 +356,18 @@ mod tests {
         let old = program("[0]: felt252", "felt252");
         let allowed: Vec<_> = old.libfunc_declarations.iter().map(|d| moves_gas(&old, d)).collect();
         assert_eq!(allowed, [true, false, true, false]);
+    }
+
+    #[test]
+    fn computing_declarations_cannot_act() {
+        let text = "type felt252 = felt252; type System = System;
+             libfunc a = redeposit_gas; libfunc b = withdraw_gas; libfunc c = get_builtin_costs;
+             libfunc d = storage_read_syscall; libfunc e = call_contract_syscall;
+             libfunc f = function_call<user@g>; libfunc h = pedersen;
+             libfunc i = dup<felt252>; libfunc j = felt252_mul; libfunc k = store_local<felt252>;
+             return(); g@0() -> ();";
+        let p = cairo_lang_sierra::ProgramParser::new().parse(text).expect("a Sierra program");
+        let allowed: Vec<_> = p.libfunc_declarations.iter().map(computes).collect();
+        assert_eq!(allowed, [[false; 7].as_slice(), &[true; 3]].concat());
     }
 }

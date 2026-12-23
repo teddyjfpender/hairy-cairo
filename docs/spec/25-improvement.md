@@ -82,7 +82,8 @@ amount must not be negative. `Improve/GraphSound.accepted` proves that an accept
 relations, including for loops and recursion.
 
 A replaced call needs a law, which is a proof that two decision trees agree under stated ranges
-(`Improve/Laws.lean`). There are four, for a wide product with short or equal operands. The checker
+(`Improve/Laws.lean`). There are 15, for a wide product with
+short or equal operands, in limbs or in the field. The checker
 runs each replaced function symbolically and compares the tree with that of the law. A product
 claim counts only after the statement that checks it, because a prover can choose any product
 before.
@@ -109,6 +110,15 @@ structural certificate, so it needs `--never-dearer`.
 The new program declares types of bounded integers. `hc-oracle class-repack` accepts new types and
 declarations that only compute values with `--compute`.
 
+### Equal hashes and storage addresses
+
+`--reuse-hashes` keeps the result of a Pedersen hash, a Hades permutation or a storage base address
+for later computations with equal operands in the same function
+([ADR 0054](../adr/0054-reuse-hashes.md)). The rule is the step of one program alone: the new program
+drops the second computation because its value already has that name. The name survives joins and the
+end of its operands as long as some value still stands for each part. Requests keep their order,
+number and operands, since the graph pairs each one.
+
 ## 25.5 Unused gas of a branch
 
 A function pays for its dearest path. If it does not hold the gas counter, a cheaper path burns the
@@ -125,8 +135,15 @@ The dearest path gets no refund and still pays for storing the counter. Such a s
 accepted only if that path became cheaper elsewhere. The estimates that rank the sites are not part
 of the claim. The search tries at most 32 sets of sites, first those that seem to pay for themselves.
 
+Most branches that end in a panic save too little to pay for longer code. After the search, a site
+whose estimated saving is below 1,000 gas for each new statement goes again, unless the checker
+refuses the program without it: the comparison also covers failed calls, and there such a refund can
+pay for the store of the counter.
+
 This pass has no structural certificate. It is available only with `--never-dearer`, where the
 comparison of the final program with the original covers it. It changes the signature of internal
 functions, which `hc-oracle class-repack` accepts only with `--pass-gas`: such a function takes and
 returns the counter last, and no selector addresses it. A test on a class must also check that it
-stays below the bytecode limit of the network, since the pass adds code.
+stays below the bytecode limit of the network, since the pass adds code. The
+[Starknet documentation](https://docs.starknet.io/learn/cheatsheets/chain-info) gave 81,920 felts of
+bytecode and 4,089,446 bytes of Sierra class on 23 December 2026, for version 0.14.4.

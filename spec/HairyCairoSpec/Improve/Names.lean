@@ -234,15 +234,16 @@ theorem Ex.expand_eval {o : Others} {φ : Nat → Val} {ns : Names} (h : ns.Hold
 
 /-- Class `c` has the name `e`, perhaps in another form. -/
 def Names.gives (ns : Names) (c : Nat) (e : Ex) : Bool :=
-  ns.any fun x => x.1 = c ∧ (x.2 = e ∨ x.2.expand ns = e.expand ns)
+  ns.any fun x => x.1 = c ∧ (x.2 = e ∨ x.2 = e.expand ns ∨ x.2.expand ns = e.expand ns)
 
 theorem Names.gives_eval {o : Others} {φ : Nat → Val} {ns : Names} (h : ns.Hold o φ) {c : Nat} {e : Ex}
     (g : ns.gives c e = true) : e.eval o φ = some (φ c) := by
   obtain ⟨x, m, ok⟩ := List.any_eq_true.mp g
   simp only [decide_eq_true_eq] at ok
   obtain ⟨rfl, eq⟩ := ok
-  rcases eq with rfl | eq
+  rcases eq with rfl | eq | eq
   · exact h x m
+  · rw [← Ex.expand_eval h e, ← eq, h x m]
   · rw [← Ex.expand_eval h e, ← eq, Ex.expand_eval h, h x m]
 
 theorem Names.list_eval {o : Others} {φ : Nat → Val} {ns : Names} (h : ns.Hold o φ) :

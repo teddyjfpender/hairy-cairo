@@ -11,6 +11,7 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 
@@ -40,7 +41,8 @@ class Extension:
         row = {"id": identifier(n), "long_id": {"generic_id": generic, "generic_args": list(args)}}
         if table == "type_declarations":
             plain = generic == "NonZero"
-            row["declared_type_info"] = {"storable": plain or generic == "Bitwise", "droppable": plain,
+            row["declared_type_info"] = {"storable": plain or generic in ("Bitwise", "Pedersen"),
+                                         "droppable": plain or generic == "Uninitialized",
                                          "duplicatable": plain, "zero_sized": False}
         rows.append(row)
         return n
@@ -68,16 +70,16 @@ class Extension:
         return self.declare("type_declarations", "Const", ty(self.types["u128"]),
                             {"Value": [int(n > 0), digits]})
 
-    def ret(self, *values, builtin="RangeCheck"):
+    def ret(self, *values, builtin="RangeCheck", out="u128"):
         """The builtin pointer comes first if there are two results."""
-        for value, name in zip(values, [builtin, "u128"][-len(values):]):
+        for value, name in zip(values, [builtin, out][-len(values):]):
             self.emit("store_temp", [value], [value], param=[ty(self.types[name])])
         self.doc["statements"].append({"Return": list(map(identifier, values))})
 
-    def function(self, name, params, body, cases, rc="RangeCheck"):
+    def function(self, name, params, body, cases, rc="RangeCheck", out="u128"):
         """Explicit parameters are u128. Parameter 0 is the builtin when asked for."""
         kinds = [self.types[rc]] * params[0] + [self.types["u128"]] * params[1]
-        result = [self.types[rc]] * params[0] + [self.types["u128"]]
+        result = [self.types[rc]] * params[0] + [self.types[out]]
         n = max(f["id"]["id"] for f in self.doc["funcs"]) + 1
         self.doc["funcs"].append({
             "id": {"id": n, "debug_name": f"probe::{name}"}, "entry_point": len(self.doc["statements"]),
@@ -556,6 +558,122 @@ def divisions(args, work, doc):
     return count, refused
 
 
+def hashed(doc):
+    """Functions that hash the same pair twice, and one that hashes two pairs."""
+    p = Extension(doc)
+    p.types["Pedersen"] = p.declare("type_declarations", "Pedersen")
+    word, felt = [ty(p.types["u128"])], [ty(p.types["felt252"])]
+    for kind in (word, felt):
+        p.declare("type_declarations", "Uninitialized", *kind)
+    p.function("same", (0, 1), lambda p: p.ret(0), [])
+    helper = p.doc["funcs"][-1]["id"]
+
+    def body(between, turned):
+        def digest(rc, a, b, start):
+            for var, out in ((a, start), (b, start + 1)):
+                p.emit("dup", [var], [var, out + 2], param=word)
+                p.emit("u128_to_felt252", [out + 2], [out])
+                p.emit("store_temp", [out], [out], param=felt)
+            p.emit("pedersen", [rc, start, start + 1], [start + 4, start + 5])
+            p.emit("store_temp", [start + 5], [start + 5], param=felt)
+            return start + 4, start + 5
+
+        def finish(rc, first):
+            rc, second = digest(rc, *((2, 1) if turned else (1, 2)), 20)
+            for var in (1, 2):
+                p.emit("drop", [var], [], param=word)
+            p.emit("pedersen", [rc, first, second], [30, 31])
+            p.ret(30, 31, builtin="Pedersen", out="felt252")
+
+        def emit(_):
+            if between == "call":
+                p.emit("alloc_local", [], [40], param=felt)
+                for var in (1, 2):
+                    p.emit("alloc_local", [], [40 + var], param=word)
+                p.emit("finalize_locals", [], [])
+                for var in (1, 2):
+                    p.emit("store_local", [40 + var, var], [var], param=word)
+            rc, first = digest(0, 1, 2, 10)
+            if between == "call":
+                p.emit("store_local", [40, first], [first], param=felt)
+                p.emit("dup", [1], [1, 50], param=word)
+                p.emit("store_temp", [rc], [rc], param=[ty(p.types["Pedersen"])])
+                p.emit("store_temp", [50], [50], param=word)
+                p.emit("function_call", [50], [51], param=[{"UserFunc": helper}])
+                p.emit("drop", [51], [], param=word)
+            other = None
+            if between == "branch":
+                p.emit("dup", [1], [1, 50], param=word)
+                other = p.emit("u128_is_zero", [50], [], [51])
+                p.emit("drop", [first], [], param=felt)
+                p.tag(5, 52)
+                p.emit("u128_to_felt252", [52], [first])
+                p.emit("store_temp", [first], [first], param=felt)
+            finish(rc, first)
+            if other is not None:
+                p.land(other)
+                p.emit("drop", [51], [], param=[ty(p.declare("type_declarations", "NonZero", *word))])
+                finish(rc, first)
+        return emit
+
+    for name, between, turned in [("near", None, False), ("branch", "branch", False),
+                                  ("call", "call", False), ("turned", None, True)]:
+        p.function(name, (1, 2), body(between, turned), [(0, 7), (3, 4), (5, 5), (MAX, 0)],
+                   rc="Pedersen", out="felt252")
+    return p
+
+
+def hashes(args, work, doc):
+    """Hash the same pair once, and refuse programs that carry another value."""
+    p = hashed(doc)
+    p.cases = [c for c in p.cases if c[2]]
+    old, entries, out = work / "hash.json", work / "hash.entries.json", work / "hash"
+    prices = enter(p, [p.doc["funcs"][i] for _, i, _ in p.cases])
+    save(old, p.doc)
+    save(entries, prices)
+    cmd = [args.hc, "optimize-sierra", old, "-o", out, "--reprice-gas", "--reuse-hashes",
+           "--entry-costs", entries]
+    run(cmd, 2, "--never-dearer")
+    cmd.append("--never-dearer")
+    run(cmd)
+    run([*cmd, "--verify"])
+    sites = read(out / "reuse.cert.json")["sites"]
+    require(len(sites) == 4, f"reused {len(sites)} hashes")
+    path, prices = out / "program.sierra.json", out / "program.entries.json"
+    new, table, forged = read(path), charges(args, old, entries), work / "hash-forged.json"
+    names = {d["id"]["id"]: d["long_id"]["generic_id"] for d in new["libfunc_declarations"]}
+
+    def answers(program, name, cases):
+        return [json.loads(run([args.oracle, "run", program, "--no-gas", "--entry", f"probe::{name}",
+                                "--arg", str(a), "--arg", str(b)]).stdout)["values"] for a, b in cases]
+
+    count = refused = 0
+    for name, index, cases in p.cases:
+        require(answers(old, name, cases) == answers(path, name, cases), f"{name}: other results")
+        count += len(cases)
+        for row in range(new["funcs"][index]["entry_point"], len(new["statements"])):
+            use = new["statements"][row].get("Invocation")
+            if use is None:
+                break
+            if names[use["libfunc_id"]["id"]] != "pedersen":
+                continue
+            doc = deepcopy(new)
+            doc["statements"][row]["Invocation"]["args"][1:] = use["args"][:0:-1]
+            save(forged, doc)
+            verdict = subprocess.run([args.checker, "sierra-improves", old, forged, table,
+                                      charges(args, forged, prices)], capture_output=True, text=True)
+            require(verdict.returncode in (0, 1), verdict.stderr)
+            if verdict.returncode:
+                require("OBL-IMPROVE" in verdict.stderr, verdict.stderr)
+                refused += 1
+            else:
+                # Both operands are the same value.
+                require(answers(old, name, cases) == answers(forged, name, cases), f"{name}: accepted")
+                count += len(cases)
+    require(refused >= 6, f"refused only {refused} changed hashes")
+    return count, refused
+
+
 def selections(args, work):
     """Keep a branch site that never costs more, and refuse the others with their reason."""
     count = 0
@@ -585,8 +703,8 @@ def refunds(args, work):
     """Pass the gas counter to helpers, give back unused gas, and refuse sites that can cost more."""
     count = 0
     others = ["--specialize-products", "--inline", "--inline-branches"]
-    for name, flags, threaded, dearer in [("amm_swap", others, [0, 2, 1], []),
-                                          ("merkle_claim", [], [0, 0], [0])]:
+    for name, flags, small, threaded, dearer in [("amm_swap", others, 1, [0, 2, 1], []),
+                                                 ("merkle_claim", [], 2, [0, 0], [0])]:
         source = pinned(args.corpus, name)
         main = next(f for f in read(source)["funcs"] if f["id"]["debug_name"].endswith("::main"))
         prices, out = work / f"{name}-refund.json", work / f"{name}-refund"
@@ -595,12 +713,18 @@ def refunds(args, work):
                "--entry-costs", prices, *flags]
         run(cmd, 2, "--never-dearer")
         cmd.append("--never-dearer")
+        # The default leaves out sites that save little.
+        run(cmd)
+        proof = out / "refund.cert.json"
+        light = read(proof)["sites"] if proof.exists() else []
+        require(len(light) == small, f"{name}: kept {light}")
+        shutil.rmtree(out)
+        cmd += ["--refund-yield", "0"]
         first = run(cmd)
         refused = [int(line.split()[6].rstrip(":")) for line in first.stderr.splitlines()
                    if line.startswith("refund: refused the call at row")]
         require(refused == dearer, f"{name}: refused {refused}")
         run([*cmd, "--verify"])
-        proof = out / "refund.cert.json"
         cert = read(proof)
         require([len(s["threaded"]) for s in cert["sites"]] == threaded, f"{name}: {cert['sites']}")
         # A function may only grow by the counter.
@@ -645,6 +769,8 @@ def main():
         same = compare(args, work, doc)
         refused = forgeries(args, work, doc) + field_products(args, work, doc)
         runs, forged = divisions(args, work, doc)
+        same, refused = same + runs, refused + forged
+        runs, forged = hashes(args, work, doc)
         same, refused = same + runs, refused + forged
         dearer = selections(args, work) + refunds(args, work)
     print(f"Improvement checker: {same} runs agree with Cairo 2.22.0, "

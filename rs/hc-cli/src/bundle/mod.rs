@@ -13,6 +13,7 @@ mod narrow;
 mod products;
 mod propose;
 mod refund;
+mod reuse;
 mod share;
 pub(crate) mod store;
 mod tail;

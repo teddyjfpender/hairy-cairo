@@ -6,6 +6,10 @@
 //! goes last among the arguments and results, so a store on top of the stack is enough. Paths that
 //! rejoin with different counters store theirs first.
 //!
+//! Longer code is paid for whenever the class is declared. A site with a small estimated saving for
+//! its size, such as most branches that end in a panic, stays only if others need it, because no
+//! path may cost more.
+//!
 //! The extra stores cost gas on the dearest path. Nothing here shows that a site pays for them.
 //! The search estimates what is worth trying, and `improve::Judge` accepts or refuses each site
 //! by comparing the whole program with the original one on every path.
@@ -73,6 +77,12 @@ type Edits = BTreeMap<(usize, Slot), Vec<Row>>;
 struct Walk {
     edits: Edits,
     counters: BTreeMap<usize, VarId>,
+}
+
+impl Walk {
+    fn growth(&self) -> usize {
+        self.edits.values().map(Vec::len).sum()
+    }
 }
 
 /// Where the counter is, as far as a join has to know.
@@ -191,6 +201,8 @@ struct Site {
     /// The entry of a helper that gets the counter, or the first row of a branch.
     row: usize,
     worth: f64,
+    /// Number of new rows in the function.
+    growth: usize,
     /// Seems to cost no path anything.
     pays: bool,
     plan: Plan,
@@ -571,7 +583,7 @@ impl<'a> Program<'a> {
                     let plan = Plan { refunds: [row].into(), ..Plan::default() };
                     if let Ok(walk) = self.walk(f, &plan) {
                         let (worth, pays) = (self.worth(&walk, &plan), self.pays(f, &walk, &plan));
-                        found.push(Site { row, worth, pays, plan });
+                        found.push(Site { row, worth, growth: walk.growth(), pays, plan });
                     }
                 }
                 continue;
@@ -595,16 +607,24 @@ impl<'a> Program<'a> {
                     break;
                 }
             }
+            let growth = self.walk(f, &plan).map_or(0, |walk| walk.growth());
             let links = f64::from(u32::try_from(chain.len()).unwrap_or(u32::MAX));
             plan.threaded = chain;
             let worth = best - STEP * (2.0 * links - 1.0);
-            found.push(Site { row: range.start, worth, pays: false, plan });
+            found.push(Site { row: range.start, worth, growth, pays: false, plan });
         }
         // A gain below one step does not pay for longer code.
         found.retain(|x| x.worth >= STEP);
         found.sort_by(|a, b| b.worth.total_cmp(&a.worth).then(a.row.cmp(&b.row)));
         found
     }
+}
+
+/// Whether a site saves less than `least` gas for each new row, by the estimate. It is only worth
+/// its code if others need it.
+fn spare(site: &Site, least: u32) -> bool {
+    let growth = f64::from(u32::try_from(site.growth.max(1)).unwrap_or(u32::MAX));
+    site.worth < f64::from(least) * growth
 }
 
 fn id(n: u64) -> Value {
@@ -757,16 +777,18 @@ fn settle(
 
 /// Sites worth trying, in groups to check together: first those that seem to cost no path
 /// anything, then a few at a time those that need savings from elsewhere, best first.
-pub(super) fn propose(input: &Value, entries: &Costs) -> Result<Search> {
+pub(super) fn propose(input: &Value, entries: &Costs, least: u32) -> Result<Search> {
     let p = hc_sierra::parse_json(&serde_json::to_vec(input)?)?;
     let solved = hc_compile::compile_with_entry_costs(&p, entries)?;
     let Some(x) = Program::new(&p, &solved.metadata.gas)? else {
-        return Ok(Search { groups: Vec::new(), limit: 0 });
+        return Ok(Search::new(Vec::new(), 0));
     };
-    let (free, rest): (Vec<_>, Vec<_>) = x.candidates(entries).into_iter().partition(|s| s.pays);
+    let sites = x.candidates(entries);
+    let extra = sites.iter().filter(|s| spare(s, least)).map(|s| s.row).collect();
+    let (free, rest): (Vec<_>, Vec<_>) = sites.into_iter().partition(|s| s.pays);
     let rows = |sites: &[Site]| sites.iter().map(|s| s.row).collect();
     let groups = std::iter::once(rows(&free)).chain(rest.chunks(GROUP).map(rows)).collect();
-    Ok(Search { groups, limit: CHECKS })
+    Ok(Search { groups, limit: CHECKS, spare: extra })
 }
 
 /// Apply the kept sites. A replay uses the same estimates, so it finds the same plan for a site.

@@ -29,7 +29,19 @@ impl Keep {
 pub(super) struct Search {
     pub(super) groups: Vec<Vec<usize>>,
     pub(super) limit: usize,
+    /// Sites that are not worth their code by themselves. They stay only where the program is
+    /// refused without them.
+    pub(super) spare: BTreeSet<usize>,
 }
+
+impl Search {
+    pub(super) fn new(groups: Vec<Vec<usize>>, limit: usize) -> Self {
+        Self { groups, limit, spare: BTreeSet::new() }
+    }
+}
+
+/// How many times the search tries to leave spare sites out.
+const TRIMS: usize = 48;
 
 /// The sites of a certificate, each by the row that a rewrite changes.
 pub(super) fn calls(cert: &Value) -> Result<Vec<usize>> {
@@ -126,7 +138,7 @@ impl Judge {
         }
         let mut best = only(BTreeSet::new())?;
         let mut kept = BTreeSet::new();
-        let Search { groups: mut open, limit } = open()?;
+        let Search { groups: mut open, limit, spare } = open()?;
         open.reverse();
         let mut checks = 0;
         while let Some(group) = open.pop() {
@@ -140,16 +152,24 @@ impl Judge {
             }
             checks += 1;
             let wanted: BTreeSet<_> = kept.iter().chain(&group).copied().collect();
-            let next = only(wanted.clone())?;
             // A rewrite may decline a set of sites that it accepts in part.
-            let made: BTreeSet<_> = calls(&next.2)?.into_iter().collect();
-            let reason = if made == wanted {
-                self.refuses(store, &next.0, &next.1)?
-            } else {
-                Some("the rewrite declines this set of sites".into())
+            let next = only(wanted.clone()).and_then(|next| {
+                let made: BTreeSet<_> = calls(&next.2)?.into_iter().collect();
+                ensure!(made == wanted, "the rewrite declines this set of sites");
+                Ok(next)
+            });
+            let (next, reason) = match next {
+                Ok(next) => {
+                    let reason = self.refuses(store, &next.0, &next.1)?;
+                    (Some(next), reason)
+                }
+                Err(why) => (None, Some(format!("{why:#}"))),
             };
             match reason {
-                None => (best, kept) = (next, wanted),
+                None => {
+                    best = next.context("a verdict without a program")?;
+                    kept = wanted;
+                }
                 Some(why) if group.len() == 1 => {
                     eprintln!("{stage}: refused the call at row {}: {why}", group[0]);
                 }
@@ -158,6 +178,43 @@ impl Judge {
                     open.push(right.to_vec());
                     open.push(left.to_vec());
                 }
+            }
+        }
+        self.trim(store, best, kept, &spare, only)
+    }
+
+    /// Leave out the spare sites that the others do not need, by halving.
+    fn trim(
+        &self,
+        store: &Store,
+        mut best: Product,
+        mut kept: BTreeSet<usize>,
+        spare: &BTreeSet<usize>,
+        only: impl Fn(BTreeSet<usize>) -> Result<Product>,
+    ) -> Result<Product> {
+        let extra: Vec<_> = kept.intersection(spare).copied().collect();
+        if extra.is_empty() {
+            return Ok(best);
+        }
+        if extra.len() == kept.len() {
+            return only(BTreeSet::new());
+        }
+        let mut open = vec![extra];
+        for _ in 0..TRIMS {
+            let Some(group) = open.pop() else { break };
+            let wanted: BTreeSet<_> = kept.iter().filter(|x| !group.contains(x)).copied().collect();
+            let accepted = match only(wanted.clone()) {
+                Ok(next) if calls(&next.2)?.len() == wanted.len() => {
+                    self.refuses(store, &next.0, &next.1)?.is_none().then_some(next)
+                }
+                _ => None,
+            };
+            if let Some(next) = accepted {
+                (best, kept) = (next, wanted);
+            } else if group.len() > 1 {
+                let (left, right) = group.split_at(group.len() / 2);
+                open.insert(0, left.to_vec());
+                open.insert(0, right.to_vec());
             }
         }
         Ok(best)

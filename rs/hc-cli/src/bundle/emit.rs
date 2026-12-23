@@ -91,6 +91,16 @@ impl Sheet {
         })
     }
 
+    /// The type of a local cell that has no value yet.
+    pub(super) fn open(&mut self, t: u64) -> u64 {
+        self.declare(
+            "Uninitialized",
+            &[ty(t)],
+            &json!({"storable": false, "droppable": true,
+            "duplicatable": false, "zero_sized": false}),
+        )
+    }
+
     /// The type of a constant. It has no values of its own.
     pub(super) fn constant(&mut self, args: &[Value]) -> u64 {
         self.declare(
