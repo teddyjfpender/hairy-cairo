@@ -30,14 +30,14 @@ type Binding = BTreeMap<usize, LibfuncId>;
 type Row = (usize, Vec<u64>, Vec<(usize, Vec<u64>)>);
 type Body = Vec<Row>;
 
-struct Templates {
+pub(super) struct Templates {
     bindings: BTreeMap<usize, Vec<Value>>,
     original: Body,
     variants: BTreeMap<&'static str, Body>,
 }
 
 impl Templates {
-    fn read() -> Result<Self> {
+    pub(super) fn read() -> Result<Self> {
         let mut data: Value = serde_json::from_str(include_str!("narrow.json"))?;
         let bindings = serde_json::from_value(data["bindings"].take())?;
         let original = serde_json::from_value(data["original"].take())?;
@@ -48,7 +48,12 @@ impl Templates {
         Ok(Self { bindings, original, variants })
     }
 
-    fn recognize(&self, p: &SierraProgram, index: &Index<'_>, callee: usize) -> Option<Binding> {
+    pub(super) fn recognize(
+        &self,
+        p: &SierraProgram,
+        index: &Index<'_>,
+        callee: usize,
+    ) -> Option<Binding> {
         let body = extent(p, callee);
         if body.len() != self.original.len() {
             return None;
@@ -100,18 +105,18 @@ fn matches_row(row: &Row, stmt: &Statement, start: usize, ops: &Binding) -> bool
 // The width pass has already required the nominal core u256 and RangeCheck.
 // The typed bool_not_impl in the source constrains the boolean and its two
 // Unit payloads. Require the result tuple to use that same Tuple user type.
-struct Roles<'a> {
+pub(super) struct Roles<'a> {
     defs: BTreeMap<TypeId, &'a LongId>,
-    rc: TypeId,
-    limb: TypeId,
-    wide: TypeId,
-    unit: TypeId,
-    boolean: TypeId,
-    pair: TypeId,
+    pub(super) rc: TypeId,
+    pub(super) limb: TypeId,
+    pub(super) wide: TypeId,
+    pub(super) unit: TypeId,
+    pub(super) boolean: TypeId,
+    pub(super) pair: TypeId,
 }
 
 impl<'a> Roles<'a> {
-    fn new(p: &'a SierraProgram, f: &Function) -> Option<Self> {
+    pub(super) fn new(p: &'a SierraProgram, f: &Function) -> Option<Self> {
         use GenericArg::{Type, UserType};
 
         let [rc, wide, other] = f.param_types.as_slice() else { return None };

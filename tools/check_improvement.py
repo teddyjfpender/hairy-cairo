@@ -60,8 +60,12 @@ class Extension:
         self.emit("branch_align", [], [])
 
     def tag(self, n, var):
-        const = self.declare("type_declarations", "Const", ty(self.types["u128"]), {"Value": [1, [n]] if n else [0, []]})
-        self.emit("const_as_immediate", [], [var], param=[ty(const)])
+        self.emit("const_as_immediate", [], [var], param=[ty(self.literal(n))])
+
+    def literal(self, n):
+        digits = [n >> i & 0xffffffff for i in range(0, n.bit_length(), 32)]
+        return self.declare("type_declarations", "Const", ty(self.types["u128"]),
+                            {"Value": [int(n > 0), digits]})
 
     def ret(self, *values):
         """The range-check pointer comes first if there are two results."""
@@ -138,9 +142,37 @@ def probes(doc):
             p.ret(13, 15 if high else 14)
         return body
 
+    def field(high):
+        """The sum of a square and a product, reduced modulo the prime and split."""
+        def body(p):
+            felt = [ty(p.types["felt252"])]
+            p.emit("u128_to_felt252", [1], [3])
+            p.emit("u128_to_felt252", [2], [4])
+            for var in (3, 4):
+                p.emit("store_temp", [var], [var], param=felt)
+            p.emit("dup", [3], [3, 5], param=felt)
+            p.emit("dup", [3], [3, 6], param=felt)
+            p.emit("felt252_mul", [3, 4], [7])
+            p.emit("store_temp", [7], [7], param=felt)
+            p.emit("felt252_mul", [5, 6], [8])
+            p.emit("store_temp", [8], [8], param=felt)
+            p.emit("felt252_add", [7, 8], [9])
+            p.emit("store_temp", [9], [9], param=felt)
+            other = p.emit("u128s_from_felt252", [0, 9], [10, 11], [12, 13, 14])
+            if high:
+                p.emit("drop", [11], [], param=[ty(word)])
+                p.tag(0, 11)
+            p.ret(10, 11)
+            p.land(other)
+            p.emit("drop", [14 if high else 13], [], param=[ty(word)])
+            p.ret(12, 13 if high else 14)
+        return body
+
     for name, generic in [("add", "u128_overflowing_add"), ("sub", "u128_overflowing_sub")]:
         p.function(name, (1, 2), sums(generic, False), pairs)
         p.function(name + "_flag", (1, 2), sums(generic, True), pairs)
+    for high in (False, True):
+        p.function(f"field_{high}", (1, 2), field(high), pairs)
     p.function("zero", (0, 1), zero, [(a,) for a in WORDS])
     for high in (False, True):
         p.function(f"mul_{high}", (1, 2), product(high), pairs)
@@ -306,6 +338,93 @@ def forgeries(args, work, doc):
     return count
 
 
+def constant_products(doc, operands, literals):
+    """An entry for each pair of wide constants that returns the product and its unused gas."""
+    p = Extension(products(doc))
+    for n in literals:
+        p.declare("libfunc_declarations", "const_as_immediate", ty(p.literal(n)))
+    product = p.doc["statements"][-2]["Invocation"]["libfunc_id"]["id"]
+    out = p.doc["funcs"][-1]["signature"]["ret_types"][1]["id"]
+    wide, prices = [ty(p.types["core::integer::u256"])], {}
+    kinds = [p.types["RangeCheck"], p.types["GasBuiltin"]]
+    for limbs in operands:
+        start = len(p.doc["statements"])
+        p.emit("redeposit_gas", [1], [1])
+        p.emit("store_temp", [1], [1], param=[ty(kinds[1])])
+        for var, limb in enumerate(limbs, 2):
+            p.tag(limb, var)
+        p.emit("struct_construct", [2, 3], [6], param=wide)
+        p.emit("struct_construct", [4, 5], [7], param=wide)
+        p.emit("store_temp", [0], [0], param=[ty(kinds[0])])
+        for var in (6, 7):
+            p.emit("store_temp", [var], [var], param=wide)
+        p.doc["statements"].append({"Invocation": {"libfunc_id": identifier(product),
+            "args": list(map(identifier, [0, 6, 7])), "branches": [edge([8, 9])]}})
+        for var, kind in [(8, kinds[0]), (1, kinds[1]), (9, out)]:
+            p.emit("store_temp", [var], [var], param=[ty(kind)])
+        p.doc["statements"].append({"Return": list(map(identifier, [8, 1, 9]))})
+        p.doc["funcs"].append({
+            "id": identifier(max(f["id"]["id"] for f in p.doc["funcs"]) + 1), "entry_point": start,
+            "signature": {"param_types": list(map(identifier, kinds)),
+                          "ret_types": list(map(identifier, [*kinds, out]))},
+            "params": [{"id": identifier(i), "ty": identifier(t)} for i, t in enumerate(kinds)]})
+        prices[str(start)] = 60000
+    return p.doc, prices
+
+
+def field_products(args, work, doc):
+    """Use each field law at the limits of its ranges, and refuse it one step beyond."""
+    top, half = 2**122, 2**123 - 1
+    inside = [((MAX, 0, MAX, top), (False, True, False)), ((MAX, top, MAX, 0), (True, False, False)),
+              ((MAX, top, MAX, top), (True, True, False)), ((half, 0, MAX, 0), (False, False, True)),
+              ((half, 0, MAX, top), (False, True, True)), ((MAX, top, half, 0), (True, False, True)),
+              ((half, top, MAX, top), (True, True, True))]
+    outside = [(MAX, 0, MAX, top + 1), (MAX, top + 1, MAX, 0), (MAX, top, MAX, top + 1),
+               (half + 1, 0, MAX, 0), (half + 1, 0, MAX, top), (MAX, top, half + 1, 0),
+               (half + 1, top, MAX, top)]
+
+    literals = sorted({n for x in [x for x, _ in inside] + outside for n in x})
+
+    def improve(name, operands):
+        source, prices = constant_products(doc, operands, literals)
+        old, entries, out = [work / f"{name}{end}" for end in (".json", ".entries.json", "")]
+        save(old, source)
+        save(entries, prices)
+        cmd = [args.hc, "optimize-sierra", old, "-o", out, "--reprice-gas", "--never-dearer",
+               "--field-products", "--entry-costs", entries]
+        run(cmd)
+        run([*cmd, "--verify"])
+        starts = list(map(int, prices))
+        sites = {s["call"]: (s["first"], s["second"], s["field"])
+                 for s in read(out / "products.cert.json")["sites"]}
+        # The product is the only row with three arguments.
+        calls = [next(i for i in range(n, n + 20)
+                      if len(source["statements"][i].get("Invocation", {}).get("args", [])) == 3)
+                 for n in starts]
+        return old, entries, out / "program.sierra.json", sites, calls
+
+    _, _, new, sites, calls = improve("inside", [x for x, _ in inside])
+    require([sites.get(c) for c in calls] == [k for _, k in inside], f"selected {sites}")
+    good = read(new)
+    old, entries, new, sites, far = improve("outside", outside)
+    # Two operands beyond a limit can still fit a weaker law with a claim.
+    require(all(sites.get(c) != k for c, (_, k) in zip(far, inside)), f"selected {sites}")
+    # Call the accepted helpers with constants beyond their ranges.
+    base = read(old)
+    rows = len(base["statements"])
+    require(rows == min(f["entry_point"] for f in good["funcs"][len(base["funcs"]):]), "the helpers moved")
+    path = work / "beyond.json"
+    for call in calls:
+        forged = deepcopy(good)
+        forged["statements"][:rows] = deepcopy(base["statements"])
+        forged["statements"][call] = deepcopy(good["statements"][call])
+        save(path, forged)
+        out = run([args.checker, "sierra-improves", old, path, charges(args, old, entries),
+                   charges(args, path, entries)], 1, "rejected: OBL-")
+        require("no law allows the call" in out.stderr, f"{call}: {out.stderr}")
+    return len(calls)
+
+
 def selections(args, work):
     """Keep a branch site that never costs more, and refuse the others with their reason."""
     count = 0
@@ -394,7 +513,7 @@ def main():
         work = Path(temp)
         doc = read(pinned(args.corpus, "amm_swap"))
         same = compare(args, work, doc)
-        refused = forgeries(args, work, doc)
+        refused = forgeries(args, work, doc) + field_products(args, work, doc)
         dearer = selections(args, work) + refunds(args, work)
     print(f"Improvement checker: {same} runs agree with Cairo 2.22.0, "
           f"{refused} changed programs and {dearer} dearer call sites refused.")

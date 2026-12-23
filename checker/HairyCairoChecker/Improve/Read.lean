@@ -46,6 +46,9 @@ def constant (p : Sierra) : Nat → Nat → Option Val
     | "u8", [v] | "u16", [v] | "u32", [v] | "u64", [v] | "u128", [v] =>
       let n ← valueArg v
       if 0 ≤ n then some (.word n.toNat) else none
+    | "felt252", [v] =>
+      let n ← valueArg v
+      if 0 ≤ n ∧ n < HairyCairoSpec.PRIME then some (.word n.toNat) else none
     | "NonZero", [v] => constant p fuel (← typeArg v)
     | "Struct", args => return .list (← args.mapM fun a => do constant p fuel (← typeArg a))
     | _, _ => none
@@ -61,9 +64,12 @@ def meaning (p : Sierra) (d : V1.Decl) (widths : List Nat) : Option HairyCairoSp
   if observers.contains d.generic || d.generic == "function_call" then none else
   if d.generic.endsWith "_syscall" then some (.syscall widths) else
   match d.generic with
-  | "store_temp" | "rename" | "unwrap_non_zero" => known .keep
+  -- A number has one representation in all unsigned types and in the field.
+  | "store_temp" | "rename" | "unwrap_non_zero" | "u8_to_felt252" | "u16_to_felt252"
+  | "u32_to_felt252" | "u64_to_felt252" | "u128_to_felt252" => known .keep
   | "store_local" => known .store
-  | "dup" => known .dup
+  -- A snapshot has the contents of its original.
+  | "dup" | "snapshot_take" => known .dup
   | "drop" => known .drop
   | "jump" | "branch_align" | "enable_ap_tracking" | "disable_ap_tracking" | "revoke_ap_tracking"
   | "finalize_locals" => known .nothing
@@ -95,6 +101,9 @@ def meaning (p : Sierra) (d : V1.Decl) (widths : List Nat) : Option HairyCairoSp
   | "u128_is_zero" => known .isZero
   | "u256_is_zero" => known .wideZero
   | "u256_safe_divmod" => known .wideDiv
+  | "felt252_add" => known .feltAdd
+  | "felt252_mul" => known .feltMul
+  | "u128s_from_felt252" => known .feltSplit
   | "withdraw_gas" | "withdraw_gas_all" => known .withdraw
   | "redeposit_gas" => known .refund
   | _ => other

@@ -113,6 +113,17 @@ def Val.facts (v : Val) (c : Nat) : Facts :=
   (match v.first with | some n => [(c, .low n n)] | none => []) ++
     match v.second with | some n => [(c, .high n n)] | none => []
 
+/-- The range of a sum of words, reduced below `2^128` on branch 1. -/
+def summed (c b : Nat) : Nat × Option Nat → Nat × Option Nat → Facts
+  | (l, some m), (l', some m') => [(c, if b = 0 then .low (l + l') (m + m') else .low 0 (m + m' - wordBound))]
+  | _, _ => []
+
+/-- The range of a remainder, from that of the divisor. -/
+def reduced (c : Nat) : Option Nat → Option Nat → Facts
+  | some m, some 0 => [(c, .low 0 m), (c, .high 0 0)]
+  | _, some n => [(c, .high 0 n)]
+  | _, _ => []
+
 /-- The classes of the results on branch `b`, and new facts. New classes start at `fresh`. -/
 def Op.learn (op : Op) (cs : List Nat) (fs : Facts) (fresh b n : Nat) : List Nat × Facts :=
   match op, cs, b with
@@ -127,11 +138,13 @@ def Op.learn (op : Op) (cs : List Nat) (fs : Facts) (fresh b n : Nat) : List Nat
   | .mulCheck, [rc, g], _ => ([rc], fs.filterMap fun
       | (c, .settles q m) => if c = g then some (q, .high 0 m) else none
       | _ => none)
+  | .addOver, [rc, x, y], b => ([rc, fresh + 1], summed (fresh + 1) b (fs.low x) (fs.low y))
   | .wideDiv, [rc, x, y], _ =>
     let top := pack ((fs.low x).2.getD (wordBound - 1)) ((fs.high x).2.getD (wordBound - 1))
     let bottom := pack (fs.low y).1 (fs.high y).1
     ([rc, fresh + 1, fresh + 2, fresh + 3],
-      [(fresh + 3, .settles (fresh + 1) (top / max 1 bottom / wordBound))])
+      (fresh + 3, .settles (fresh + 1) (top / max 1 bottom / wordBound)) ::
+        reduced (fresh + 2) (fs.low y).2 (fs.high y).2)
   | _, _, _ => ((List.range n).map (fresh + ·), [])
 
 /-- The values of the classes after an operation with these results. -/
@@ -286,13 +299,14 @@ private theorem bounded {r : Nat × Option Nat} {n : Nat} (h : Within r n) (lt :
 
 private theorem learn_div (facts : fs.Hold φ) {rc x y n0 n1 d0 d1 q0 q1 r0 r1 hi lo : Nat}
     (lt : rc < fresh) (ex : φ x = .wide n0 n1) (ey : φ y = .wide d0 d1) (a0 : n0 < wordBound)
-    (a1 : n1 < wordBound) (less : pack r0 r1 < pack d0 d1)
+    (a1 : n1 < wordBound) (b0 : d0 < wordBound) (c0 : r0 < wordBound) (less : pack r0 r1 < pack d0 d1)
     (claim : q0 * d0 = hi * wordBound + lo ∧ lo < wordBound →
       pack n0 n1 = pack q0 q1 * pack d0 d1 + pack r0 r1) :
     Learnt φ fresh [φ rc, .wide q0 q1, .wide r0 r1, .due q0 d0 hi lo]
-      ([rc, fresh + 1, fresh + 2, fresh + 3], [(fresh + 3, .settles (fresh + 1)
+      ([rc, fresh + 1, fresh + 2, fresh + 3], (fresh + 3, .settles (fresh + 1)
         (pack ((fs.low x).2.getD (wordBound - 1)) ((fs.high x).2.getD (wordBound - 1)) /
-          max 1 (pack (fs.low y).1 (fs.high y).1) / wordBound))]) := by
+          max 1 (pack (fs.low y).1 (fs.high y).1) / wordBound)) ::
+        reduced (fresh + 2) (fs.low y).2 (fs.high y).2) := by
   have eq1 : extend φ fresh [φ rc, .wide q0 q1, .wide r0 r1, .due q0 d0 hi lo] (fresh + 1) =
       .wide q0 q1 := extend_new (j := 1) rfl
   have eq2 : extend φ fresh [φ rc, .wide q0 q1, .wide r0 r1, .due q0 d0 hi lo] (fresh + 2) =
@@ -300,7 +314,30 @@ private theorem learn_div (facts : fs.Hold φ) {rc x y n0 n1 d0 d1 q0 q1 r0 r1 h
   have eq3 : extend φ fresh [φ rc, .wide q0 q1, .wide r0 r1, .due q0 d0 hi lo] (fresh + 3) =
       .due q0 d0 hi lo := extend_new (j := 3) rfl
   refine ⟨by simp only [List.map_cons, List.map_nil, extend_old lt, eq1, eq2, eq3], ?_⟩
-  rintro z m; rcases List.mem_singleton.mp m with rfl
+  have m0' := (Facts.low_sound facts (c := y) (by rw [ey]; rfl)).2
+  have m1' := (Facts.high_sound facts (c := y) (by rw [ey]; rfl)).2
+  have top : r1 ≤ d1 ∧ (d1 = 0 → r0 ≤ d0) := by unfold pack wordBound at *; omega
+  have rest : Facts.Hold (extend φ fresh [φ rc, .wide q0 q1, .wide r0 r1, .due q0 d0 hi lo])
+      (reduced (fresh + 2) (fs.low y).2 (fs.high y).2) := by
+    unfold reduced
+    have high {k : Nat} (h : d1 ≤ k) : (Fact.high 0 k).Holds
+        (extend φ fresh [φ rc, .wide q0 q1, .wide r0 r1, .due q0 d0 hi lo])
+        (extend φ fresh [φ rc, .wide q0 q1, .wide r0 r1, .due q0 d0 hi lo] (fresh + 2)) := by
+      intro n e; rw [eq2] at e; cases e; exact ⟨Nat.zero_le _, by omega⟩
+    split
+    · rename_i k e0 e1
+      have z := m1' 0 e1
+      have w := m0' k e0
+      intro x m
+      rcases List.mem_cons.mp m with rfl | m
+      · intro n e; rw [eq2] at e; cases e; exact ⟨Nat.zero_le _, by omega⟩
+      · rcases List.mem_singleton.mp m with rfl; exact high z
+    · rename_i k e1 _
+      rintro x m; rcases List.mem_singleton.mp m with rfl; exact high (m1' _ e1)
+    · exact Facts.hold_nil
+  intro z m
+  rcases List.mem_cons.mp m with rfl | m
+  case inr => exact rest z m
   intro x' y' hi' lo' e ok small n e'
   simp only [eq3, Val.due.injEq] at e
   obtain ⟨rfl, rfl, rfl, rfl⟩ := e
@@ -312,6 +349,42 @@ private theorem learn_div (facts : fs.Hold φ) {rc x y n0 n1 d0 d1 q0 q1 r0 r1 h
   have m1 := (Facts.high_sound facts (c := y) (by rw [ey]; rfl)).1
   exact quotient_high (claim ⟨ok, small⟩) less
     (Nat.add_le_add n0' (Nat.mul_le_mul_left _ n1')) (Nat.add_le_add m0 (Nat.mul_le_mul_left _ m1)) rfl
+
+private theorem learn_sum (facts : fs.Hold φ) {rc x y m n : Nat} (lt : rc < fresh)
+    (ex : φ x = .word m) (ey : φ y = .word n) (a : m < wordBound) (c : n < wordBound) (b : Nat)
+    (hb : b = if m + n < wordBound then 0 else 1) :
+    Learnt φ fresh [φ rc, .word ((m + n) % wordBound)]
+      ([rc, fresh + 1], summed (fresh + 1) b (fs.low x) (fs.low y)) := by
+  have e1 : extend φ fresh [φ rc, .word ((m + n) % wordBound)] (fresh + 1) =
+      .word ((m + n) % wordBound) := extend_new (j := 1) rfl
+  refine ⟨by simp only [List.map_cons, List.map_nil, extend_old lt, e1], ?_⟩
+  have h := Facts.low_sound facts (c := x) (n := m) (by rw [ex]; rfl)
+  have g := Facts.low_sound facts (c := y) (n := n) (by rw [ey]; rfl)
+  unfold summed
+  split
+  · rename_i l u l' u' e e'
+    rw [e] at h; rw [e'] at g
+    have h1 := h.1; have h2 := h.2 _ rfl; have g1 := g.1; have g2 := g.2 _ rfl
+    simp only at h1 h2 g1 g2
+    rintro z k; rcases List.mem_singleton.mp k with rfl
+    subst hb
+    by_cases z : m + n < wordBound
+    · simp only [z, ite_true]
+      intro w e2; rw [e1] at e2; cases e2
+      rw [Nat.mod_eq_of_lt z]; omega
+    · simp only [z, ite_false, Nat.one_ne_zero]
+      intro w e2; rw [e1] at e2; cases e2
+      exact ⟨Nat.zero_le _, by unfold wordBound at *; omega⟩
+  · exact Facts.hold_nil
+
+private theorem is_sum {v w z : Val} (h : Op.run .addOver [v, w, z] = some (b, outs)) :
+    ∃ m n, w = .word m ∧ z = .word n ∧ m < wordBound ∧ n < wordBound ∧
+      b = (if m + n < wordBound then 0 else 1) ∧ outs = [v, .word ((m + n) % wordBound)] := by
+  cases w <;> cases z <;> first | (cases h; done) | skip
+  simp only [Op.run] at h
+  split at h
+  · rename_i lt; cases h; exact ⟨_, _, rfl, rfl, lt.1, lt.2, rfl, rfl⟩
+  · cases h
 
 private theorem is_zero {v : Val} (h : Op.run .isZero [v] = some (b, outs)) :
     (b = 0 ∧ outs = [] ∧ v = .word 0) ∨ (b = 1 ∧ outs = [v]) := by
@@ -379,11 +452,13 @@ theorem Op.learn_sound {op : Op} {cs : List Nat} {n : Nat}
     · cases no
   · obtain ⟨rfl, x, y, hi, lo, e, ok⟩ := is_checked h
     exact learn_check facts below (one (by simp)) e ok
-  · obtain ⟨rc', n0, n1, d0, d1, q0, q1, r0, r1, hi, lo, eq, a0, a1, _, _, _, _, _, _, less, _, rfl,
+  · obtain ⟨m, n, ex, ey, a, c, hb, rfl⟩ := is_sum h
+    exact learn_sum facts (one (by simp)) ex ey a c _ hb
+  · obtain ⟨rc', n0, n1, d0, d1, q0, q1, r0, r1, hi, lo, eq, a0, a1, b0, _, _, _, c0, _, less, _, rfl,
       claim⟩ := h
     simp only [List.map_cons, List.map_nil, List.cons.injEq, and_true] at eq
     obtain ⟨rfl, ex, ey⟩ := eq
-    exact learn_div facts (one (by simp)) ex ey a0 a1 less claim
+    exact learn_div facts (one (by simp)) ex ey a0 a1 b0 c0 less claim
   · exact ⟨fresh_classes, Facts.hold_nil⟩
 
 end HairyCairoSpec.Improve

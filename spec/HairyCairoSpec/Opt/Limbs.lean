@@ -140,6 +140,25 @@ theorem square {a : Nat} (ha : a < D) (b : Nat) :
     apply Nat.not_le_of_gt small
     simpa [pack] using hp
 
+/-- The cross products may be added before they are split, together with the high half of the
+low-by-low product. Any excess is an overflow. -/
+theorem crossSum (a b c d : Nat) :
+    Correct (pack a b * pack c d) (low a c) ((a * c / D + a * d + b * c) % D)
+      ((b ≠ 0 ∧ d ≠ 0) ∨ D ≤ a * c / D + a * d + b * c) := by
+  have split (u v w t : Nat) : u + D * (v + w) + D ^ 2 * t =
+      pack (u % D) ((u / D + v + w) % D) + D ^ 2 * (t + (u / D + v + w) / D) := by
+    unfold pack
+    have hu := Nat.div_add_mod u D
+    have hs := Nat.div_add_mod (u / D + v + w) D
+    omega
+  have h := normalized (Nat.mod_lt (a * c) (by decide)) (Nat.mod_lt (a * c / D + a * d + b * c)
+    (by decide)) (b * d + (a * c / D + a * d + b * c) / D)
+  rw [← split, ← expand] at h
+  refine ⟨h.1, h.2.1, h.2.2.1, Iff.trans ?_ h.2.2.2⟩
+  rw [Nat.add_pos_iff_pos_or_pos, Nat.pos_iff_ne_zero (n := b * d), Nat.mul_ne_zero_iff,
+    Nat.div_pos_iff]
+  simp
+
 /-- A two-limb numerator whose high limb is at most one becomes narrow
 after exact unsigned division by two, independently of its low bit. -/
 theorem half_high_zero {a b : Nat} (ha : a < D) (hb : b ≤ 1) :

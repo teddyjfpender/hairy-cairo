@@ -1,5 +1,6 @@
 import HairyCairoSpec.Improve.Values
 import HairyCairoSpec.Opt.Limbs
+import HairyCairoSpec.Felt
 
 /-!
 # Sierra operations on values
@@ -67,7 +68,8 @@ theorem Val.limbs_iff {v : Val} {lo hi : Nat} :
 
 /-- The operations with a fixed meaning. -/
 inductive Op where
-  /-- `store_temp`, `rename`, `unwrap_non_zero`. -/
+  /-- `store_temp`, `rename`, `unwrap_non_zero`, and conversions that keep the number, such as
+  `u128_to_felt252`. -/
   | keep
   /-- `store_local`, with the slot first. -/
   | store
@@ -105,6 +107,12 @@ inductive Op where
   | wideZero
   /-- `u256_safe_divmod`. -/
   | wideDiv
+  /-- `felt252_add`. -/
+  | feltAdd
+  /-- `felt252_mul`. -/
+  | feltMul
+  /-- `u128s_from_felt252`. -/
+  | feltSplit
   /-- `withdraw_gas`, `withdraw_gas_all`. -/
   | withdraw
   /-- `redeposit_gas`. -/
@@ -147,6 +155,11 @@ def Op.run : Op → List Val → Option (Nat × List Val)
     if pack d0 d1 = 0 then none else
       some (0, [rc, .wide q0 (q / wordBound), .wide (r % wordBound) (r / wordBound),
         .due q0 d0 (q0 * d0 / wordBound) (q0 * d0 % wordBound)])
+  | .feltAdd, [.word a, .word b] => some (0, [.word ((a + b) % PRIME)])
+  | .feltMul, [.word a, .word b] => some (0, [.word (a * b % PRIME)])
+  | .feltSplit, [rc, .word a] => if a < PRIME then
+      some (if a < wordBound then (0, [rc, .word a])
+        else (1, [rc, .word (a / wordBound), .word (a % wordBound)])) else none
   | _, _ => none
 
 /-- What some prover can have accepted. The two products of a multiplication are free until the
@@ -171,13 +184,13 @@ theorem Op.run_accept {op : Op} {vs : List Val} {b : Nat} {outs : List Val}
   unfold accept
   split
   · unfold run at h
-    split at h <;> simp_all only [reduceCtorEq]
+    split at h <;> first | contradiction | skip
     split at h
     · cases h; exact ⟨_, _, _, _, rfl, by omega, by omega, rfl, rfl⟩
     · cases h
   · unfold run at h
-    split at h <;> simp_all only [reduceCtorEq]
-    rename_i rc n d
+    split at h <;> first | contradiction | skip
+    rename_i rc n d _
     simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
     obtain ⟨⟨n0, n1⟩, hn, ⟨d0, d1⟩, hd, h⟩ := h
     obtain ⟨rfl, a0, a1⟩ := Val.limbs_iff.mp hn

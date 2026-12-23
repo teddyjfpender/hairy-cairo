@@ -9,7 +9,9 @@ use hc_sierra::{BranchTarget, SierraProgram, Statement};
 use serde_json::{Value, json};
 
 use super::improve::{self, Judge, Keep, Search};
-use super::{branches, check, hash_cse, inline, narrow, refund, share, store::Store, tail};
+use super::{
+    branches, check, hash_cse, inline, narrow, products, refund, share, store::Store, tail,
+};
 
 type Transform = fn(&Value, &inline::Costs, &Keep) -> Result<inline::Product>;
 
@@ -58,6 +60,10 @@ pub(crate) struct Options {
     /// not use. Has no structural certificate, so it needs the improvement checker.
     #[arg(long, requires = "never_dearer")]
     refund_branches: bool,
+    /// Compute wide products in the field where range facts allow it. Has no structural
+    /// certificate, so it needs the improvement checker.
+    #[arg(long, requires = "never_dearer")]
+    field_products: bool,
     /// Reject an unchanged candidate.
     #[arg(long)]
     require_rewrite: bool,
@@ -192,6 +198,7 @@ fn summary(
             || options.refund_branches
             || options.tail_loops
             || options.specialize_products
+            || options.field_products
             || words[1] <= words[0],
         "unexpected bytecode growth"
     );
@@ -209,6 +216,9 @@ fn summary(
     }
     if options.refund_branches {
         report["refund_branches"] = json!(true);
+    }
+    if options.field_products {
+        report["field_products"] = json!(true);
     }
     if options.never_dearer {
         report["never_dearer"] = json!("value-level Sierra");
@@ -251,7 +261,8 @@ pub(crate) fn run(options: &Options) -> Result<()> {
     let mut before = String::from("base.sierra.json");
     let mut prices = entries;
     let mut edits = BTreeMap::new();
-    let stages: [(bool, &str, Transform); 7] = [
+    let stages: [(bool, &str, Transform); 8] = [
+        (options.field_products, "products", products::apply),
         (options.specialize_products, "narrow", narrow::apply),
         (options.reuse_addresses, "hash", |v, c, _| hash_cse::apply(v, c)),
         (options.share_stores, "share", |v, c, _| share::apply(v, c)),
@@ -282,8 +293,8 @@ pub(crate) fn run(options: &Options) -> Result<()> {
         let (after, proof) = (format!("{stage}.sierra.json"), format!("{stage}.cert.json"));
         store.json(&after, &doc)?;
         store.json(&proof, &cert)?;
-        // The comparison of the final program with the original is the only check of refunds.
-        if stage != "refund" {
+        // The comparison of the final program with the original is the only check of these.
+        if !matches!(stage, "products" | "refund") {
             check(
                 &store,
                 &format!("sierra-{stage}"),

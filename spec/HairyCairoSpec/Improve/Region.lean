@@ -85,6 +85,22 @@ theorem Tm.small_lt (ρ : Actuals) : ∀ {t : Tm}, t.small = true → t.eval ρ 
   | .div (.div ..) _, h | .div (.mod ..) _, h | .add .., h | .sub .., h | .mul .., h => by
     simp [small] at h
 
+/-- Terms that are field elements by their form. -/
+def Tm.felt : Tm → Bool
+  | .mod _ b => b = .lit PRIME ∨ b = .lit wordBound
+  | t => t.small
+
+theorem Tm.felt_lt (ρ : Actuals) {t : Tm} (h : t.felt = true) : t.eval ρ < PRIME := by
+  have wide : wordBound < PRIME := by decide
+  unfold felt at h
+  split at h
+  · rename_i a b
+    simp only [decide_eq_true_eq] at h
+    rcases h with rfl | rfl
+    · exact Nat.mod_lt _ (show 0 < PRIME by decide)
+    · exact Nat.lt_trans (Nat.mod_lt _ (show 0 < wordBound by decide)) wide
+  · exact Nat.lt_trans (small_lt ρ h) wide
+
 /-- A value with symbolic words. -/
 inductive Sv where
   /-- An argument as it came. -/
@@ -183,6 +199,10 @@ def Op.sym : Op → List Sv → Option Out
       some (.fork a b (1, [rc, .word (.mod (.sub (.add .bound a) b) .bound)])
         (0, [rc, .word (.mod (.sub (.add .bound a) b) .bound)])) else none
   | .isZero, [.word a] => if a.small then some (.fork a (.lit 1) (0, []) (1, [.word a])) else none
+  | .feltAdd, [.word a, .word b] => some (.go 0 [.word (.mod (.add a b) (.lit PRIME))])
+  | .feltMul, [.word a, .word b] => some (.go 0 [.word (.mod (.mul a b) (.lit PRIME))])
+  | .feltSplit, [rc, .word a] => if a.felt then some (.fork a .bound (0, [rc, .word a])
+      (1, [rc, .word (.div a .bound), .word (.mod a .bound)])) else none
   | _, _ => none
 
 theorem Op.sym_run {op : Op} {xs : List Sv} {o : Out} (ρ : Actuals) (h : op.sym xs = some o) :
@@ -234,6 +254,14 @@ theorem Op.sym_run {op : Op} {xs : List Sv} {o : Out} (ρ : Actuals) (h : op.sym
       have a := Tm.small_lt ρ s
       simp only [run, List.map_cons, List.map_nil, Sv.eval, a, ite_true, Out.eval, Tm.eval,
         Nat.lt_one_iff]
+      split <;> rfl
+    · cases h
+  · cases h; rfl
+  · cases h; rfl
+  · split at h
+    · cases h; rename_i s
+      have a := Tm.felt_lt ρ s
+      simp only [run, List.map_cons, List.map_nil, Sv.eval, a, ite_true, Out.eval, Tm.eval]
       split <;> rfl
     · cases h
   · cases h

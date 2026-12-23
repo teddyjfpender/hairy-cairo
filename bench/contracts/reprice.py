@@ -87,6 +87,8 @@ def execute(args, name, index, work):
         cmd.append("--never-dearer")
     if args.refund_branches:
         cmd.append("--refund-branches")
+    if args.field_products:
+        cmd.append("--field-products")
     report = json.loads(call(*cmd, env=env))
     require(report["gas"] == "repriced" and report["format"] == "hc-sierra-traces/v1",
             "unexpected Sierra rewrite")
@@ -160,6 +162,8 @@ def main():
                         help="refuse each site that can cost more gas on some path")
     parser.add_argument("--refund-branches", action="store_true",
                         help="give back gas that a cheaper branch did not use, with --never-dearer")
+    parser.add_argument("--field-products", action="store_true",
+                        help="compute short wide products in the field; needs --never-dearer")
     parser.add_argument("--explore", action="store_true", help="skip replay and full lowering certification")
     parser.add_argument("--suite", choices=["contracts", "falcon", "falcon-vectors", "falcon-rotation", "clob"], default="contracts")
     parser.add_argument("--only", action="append")

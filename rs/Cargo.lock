@@ -1365,6 +1365,7 @@ dependencies = [
  "hc-compile",
  "hc-core",
  "hc-sierra",
+ "num-bigint",
  "serde_json",
 ]
 
