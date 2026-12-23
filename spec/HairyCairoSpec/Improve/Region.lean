@@ -23,6 +23,8 @@ open HairyCairoSpec.Simulation (Row Listing Lts)
 inductive Tm where
   /-- Limb `j` of argument `i`, reduced below `2^128`. -/
   | limb (i j : Nat)
+  /-- Argument `i` as a number, zero if it is none. -/
+  | raw (i : Nat)
   /-- A constant. -/
   | lit (n : Nat)
   /-- Sum. -/
@@ -35,6 +37,12 @@ inductive Tm where
   | div (a b : Tm)
   /-- Remainder. -/
   | mod (a b : Tm)
+  /-- Common bits. -/
+  | and (a b : Tm)
+  /-- Different bits. -/
+  | xor (a b : Tm)
+  /-- All bits. -/
+  | or (a b : Tm)
 deriving DecidableEq, Repr, Inhabited
 
 /-- The arguments of a call. -/
@@ -49,15 +57,24 @@ def Val.limb (v : Val) (j : Nat) : Nat :=
   | .cons (.word lo) (.cons (.word hi) .nil) => (if j = 0 then lo else hi) % wordBound
   | _ => 0
 
+/-- A number, zero for any other value. -/
+def Val.num : Val → Nat
+  | .word n => n
+  | _ => 0
+
 /-- The value of a term. -/
 def Tm.eval (ρ : Actuals) : Tm → Nat
   | .limb i j => (ρ.at i).limb j
+  | .raw i => (ρ.at i).num
   | .lit n => n
   | .add a b => a.eval ρ + b.eval ρ
   | .sub a b => a.eval ρ - b.eval ρ
   | .mul a b => a.eval ρ * b.eval ρ
   | .div a b => a.eval ρ / b.eval ρ
   | .mod a b => a.eval ρ % b.eval ρ
+  | .and a b => a.eval ρ &&& b.eval ρ
+  | .xor a b => a.eval ρ ^^^ b.eval ρ
+  | .or a b => a.eval ρ ||| b.eval ρ
 
 /-- Terms that are below `2^128` by their form. -/
 def Tm.small : Tm → Bool
@@ -82,7 +99,9 @@ theorem Tm.small_lt (ρ : Actuals) : ∀ {t : Tm}, t.small = true → t.eval ρ 
     obtain ⟨⟨rfl, ha⟩, hb⟩ := h
     exact Nat.div_lt_of_lt_mul (Nat.mul_lt_mul_of_lt_of_lt (small_lt ρ ha) (small_lt ρ hb))
   | .div (.limb ..) _, h | .div (.lit _) _, h | .div (.add ..) _, h | .div (.sub ..) _, h
-  | .div (.div ..) _, h | .div (.mod ..) _, h | .add .., h | .sub .., h | .mul .., h => by
+  | .div (.div ..) _, h | .div (.mod ..) _, h | .div (.raw _) _, h | .div (.and ..) _, h
+  | .div (.xor ..) _, h | .div (.or ..) _, h | .raw _, h | .and .., h | .xor .., h | .or .., h
+  | .add .., h | .sub .., h | .mul .., h => by
     simp [small] at h
 
 /-- Terms that are field elements by their form. -/

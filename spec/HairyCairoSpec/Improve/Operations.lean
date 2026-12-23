@@ -69,7 +69,7 @@ theorem Val.limbs_iff {v : Val} {lo hi : Nat} :
 /-- The operations with a fixed meaning. -/
 inductive Op where
   /-- `store_temp`, `rename`, `unwrap_non_zero`, and conversions that keep the number, such as
-  `u128_to_felt252`. -/
+  `u128_to_felt252` and `upcast`. -/
   | keep
   /-- `store_local`, with the slot first. -/
   | store
@@ -107,9 +107,13 @@ inductive Op where
   | wideZero
   /-- `u256_safe_divmod`. -/
   | wideDiv
-  /-- `felt252_add`. -/
+  /-- `u128_safe_divmod` and the same for shorter words, `bounded_int_div_rem`. -/
+  | divRem
+  /-- `bitwise` and the same for shorter words. -/
+  | bits
+  /-- `felt252_add`, `bounded_int_add`. -/
   | feltAdd
-  /-- `felt252_mul`. -/
+  /-- `felt252_mul`, `bounded_int_mul`. -/
   | feltMul
   /-- `u128s_from_felt252`. -/
   | feltSplit
@@ -155,6 +159,10 @@ def Op.run : Op → List Val → Option (Nat × List Val)
     if pack d0 d1 = 0 then none else
       some (0, [rc, .wide q0 (q / wordBound), .wide (r % wordBound) (r / wordBound),
         .due q0 d0 (q0 * d0 / wordBound) (q0 * d0 % wordBound)])
+  | .divRem, [rc, .word a, .word d] =>
+    if d = 0 then none else some (0, [rc, .word (a / d), .word (a % d)])
+  | .bits, [bw, .word a, .word b] => if a < wordBound ∧ b < wordBound then
+      some (0, [bw, .word (a &&& b), .word (a ^^^ b), .word (a ||| b)]) else none
   | .feltAdd, [.word a, .word b] => some (0, [.word ((a + b) % PRIME)])
   | .feltMul, [.word a, .word b] => some (0, [.word (a * b % PRIME)])
   | .feltSplit, [rc, .word a] => if a < PRIME then
@@ -227,6 +235,9 @@ inductive Decl where
   | known (op : Op)
   /-- A system call, with the number of results on each branch. -/
   | syscall (widths : List Nat)
+  /-- A function of its operands, such as a hash. The first `cursors` operands are builtin cursors
+  that come back first. -/
+  | function (cursors : Nat)
   /-- Any other operation. -/
   | other
 deriving DecidableEq, Repr
@@ -240,6 +251,8 @@ structure Others where
   run : Nat → List Val → Option (Nat × List Val)
   /-- Honest results are accepted. -/
   sound : ∀ {lib vs b outs}, run lib vs = some (b, outs) → accept lib vs b outs
+  /-- The results of a declaration that is a function, after its cursors. -/
+  apply : Nat → List Val → Option (List Val)
   /-- What a system call sends. -/
   request : Nat → List Val → Option (Felt × List (List Felt))
   /-- How it reads the reply. -/
@@ -250,11 +263,17 @@ def Others.Shaped (o : Others) (decl : Nat → Option Decl) : Prop :=
   ∀ lib widths, decl lib = some (.syscall widths) → ∀ vs a, (o.request lib vs).isSome →
     a ≠ .garbled → ∃ b outs, o.reply lib vs a = some (b, outs) ∧ widths[b]? = some outs.length
 
+/-- The results of a function, with its cursors. -/
+def Others.call (o : Others) (lib cursors : Nat) (vs : List Val) : Option (Nat × List Val) :=
+  (o.apply lib (vs.drop cursors)).map fun ys => (0, vs.take cursors ++ ys)
+
 /-- The meaning of each declaration. An undeclared one is stuck. -/
 def model (o : Others) (decl : Nat → Option Decl) : Model Val := fun lib =>
   match decl lib with
   | some (.known op) => some op.act
   | some (.syscall _) => some (.ask (o.request lib) (o.reply lib))
+  | some (.function n) =>
+    some (.pure (fun vs b outs => o.call lib n vs = some (b, outs)) (o.call lib n) id)
   | some .other => some (.pure (o.accept lib) (o.run lib) o.sound)
   | none => none
 

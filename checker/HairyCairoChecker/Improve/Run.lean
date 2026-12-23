@@ -22,6 +22,7 @@ private def none_ : Others where
   accept _ _ _ _ := False
   run _ _ := none
   sound := nofun
+  apply _ _ := none
   request _ _ := none
   reply _ _ _ := none
 

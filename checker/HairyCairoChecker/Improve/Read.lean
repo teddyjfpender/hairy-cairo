@@ -49,9 +49,30 @@ def constant (p : Sierra) : Nat → Nat → Option Val
     | "felt252", [v] =>
       let n ← valueArg v
       if 0 ≤ n ∧ n < HairyCairoSpec.PRIME then some (.word n.toNat) else none
+    | "BoundedInt", [v] =>
+      let n ← valueArg v
+      let [lo, hi] := ty.args.filterMap valueArg | none
+      if 0 ≤ lo ∧ lo ≤ n ∧ n ≤ hi ∧ hi < HairyCairoSpec.PRIME then some (.word n.toNat) else none
     | "NonZero", [v] => constant p fuel (← typeArg v)
     | "Struct", args => return .list (← args.mapM fun a => do constant p fuel (← typeArg a))
     | _, _ => none
+
+/-- A type of numbers that are not negative. In a cell they are their own representatives. -/
+private def isNatural (p : Sierra) (t : Nat) : Bool :=
+  [8, 16, 32, 64, 128].any (isWord p · t) || match p.types.lookup t with
+    | some ⟨"BoundedInt", args⟩ => match args.map valueArg with
+      | [some lo, some hi] => 0 ≤ lo ∧ lo ≤ hi ∧ hi < HairyCairoSpec.PRIME
+      | _ => false
+    | _ => false
+
+/-- Libfuncs whose results depend on their operands alone, with the number of builtin cursors.
+Their builtins leave the prover no choice. -/
+def functions : List (String × Nat) := [("pedersen", 1), ("hades_permutation", 1),
+  ("storage_base_address_from_felt252", 1), ("storage_base_address_const", 0),
+  ("storage_address_from_base", 0), ("storage_address_from_base_and_offset", 0),
+  ("storage_address_to_felt252", 0), ("contract_address_to_felt252", 0),
+  ("contract_address_const", 0), ("class_hash_to_felt252", 0), ("class_hash_const", 0),
+  ("felt252_sub", 0), ("bool_to_felt252", 0)]
 
 /-- Declarations that read the wallet, or a reserve that depends on it. -/
 def observers : List String := ["get_unspent_gas", "coupon_buy", "coupon_refund", "coupon_call",
@@ -63,16 +84,20 @@ def meaning (p : Sierra) (d : V1.Decl) (widths : List Nat) : Option HairyCairoSp
   let other := some HairyCairoSpec.Improve.Decl.other
   if observers.contains d.generic || d.generic == "function_call" then none else
   if d.generic.endsWith "_syscall" then some (.syscall widths) else
+  if let some k := functions.lookup d.generic then
+    if widths.length == 1 then some (.function k) else other else
   match d.generic with
   -- A number has one representation in all unsigned types and in the field.
   | "store_temp" | "rename" | "unwrap_non_zero" | "u8_to_felt252" | "u16_to_felt252"
-  | "u32_to_felt252" | "u64_to_felt252" | "u128_to_felt252" => known .keep
+  | "u32_to_felt252" | "u64_to_felt252" | "u128_to_felt252" | "upcast" => known .keep
   | "store_local" => known .store
   -- A snapshot has the contents of its original.
   | "dup" | "snapshot_take" => known .dup
   | "drop" => known .drop
   | "jump" | "branch_align" | "enable_ap_tracking" | "disable_ap_tracking" | "revoke_ap_tracking"
   | "finalize_locals" => known .nothing
+  -- A slot that nothing has written has no content.
+  | "alloc_local" => known (.const .token)
   | "const_as_immediate" => match d.args.head? >>= typeArg >>= constant p 8 with
     | some v => known (.const v)
     | none => other
@@ -101,6 +126,15 @@ def meaning (p : Sierra) (d : V1.Decl) (widths : List Nat) : Option HairyCairoSp
   | "u128_is_zero" => known .isZero
   | "u256_is_zero" => known .wideZero
   | "u256_safe_divmod" => known .wideDiv
+  | "u8_safe_divmod" | "u16_safe_divmod" | "u32_safe_divmod" | "u64_safe_divmod"
+  | "u128_safe_divmod" => known .divRem
+  | "bounded_int_div_rem" => match d.args.map typeArg with
+    | [some x, some y] => if isNatural p x && isNatural p y then known .divRem else other
+    | _ => other
+  | "bitwise" => known .bits
+  -- Sums and products of numbers with known ranges are those of the field.
+  | "bounded_int_add" => known .feltAdd
+  | "bounded_int_mul" => known .feltMul
   | "felt252_add" => known .feltAdd
   | "felt252_mul" => known .feltMul
   | "u128s_from_felt252" => known .feltSplit

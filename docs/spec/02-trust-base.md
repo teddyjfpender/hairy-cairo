@@ -390,6 +390,12 @@ The verdict also trusts `Improve/Values.lean`, `Improve/Operations.lean` and `Im
 for the meaning of Sierra, and the local costs of `hc-oracle gas-costs`. It says nothing about
 CASM.
 
+`Read.functions` lists libfuncs whose results depend on their operands alone: the Pedersen and
+Poseidon builtins and conversions of addresses and hashes. The checker does not know what they
+compute, only that equal operands give equal results. This lets a program use a hash that it
+already has. `Math/Address.determined` proves it for `storage_base_address_from_felt252`; for the
+others it is an assumption about the builtins and about libfuncs that do not hint.
+
 ### Contract entry points receive a mid-segment pointer
 
 > **Pending human review.** This argument is informal. No Lean theorem

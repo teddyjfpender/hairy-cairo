@@ -1,13 +1,13 @@
-import HairyCairoSpec.Improve.Facts
-import HairyCairoSpec.Improve.Region
+import HairyCairoSpec.Improve.Line
+import HairyCairoSpec.Improve.Names
 import HairyCairoSpec.Improve.Reserve
 
 /-!
 # The checker for improvements
 
 An untrusted producer supplies a graph. Each node pairs a statement of the old program with one of
-the new program and lists which variables hold equal values, what is known about them, the calls
-that only one side has opened, and the gas reserve. `accepts` checks every node locally, and
+the new program and gives the class of the value of each variable on both sides, what is known
+about the classes, the calls that only one side has opened, and the gas reserve. `accepts` checks every node locally, and
 `accepted` proves once that an accepted graph is an improvement of the whole program, for all
 inputs, budgets, builtin prices, hosts and provers.
 -/
@@ -22,15 +22,9 @@ open HairyCairoSpec.Simulation (Row Listing)
 /-- An activation and a variable. The running activation is 0 and its caller is 1. -/
 abbrev Slot := Nat × Nat
 
-/-- An old and a new variable that hold the value of class `cls`. -/
-structure Cell where
-  /-- In the old program. -/
-  old : Slot
-  /-- In the new program. -/
-  new : Slot
-  /-- Class of the value. -/
-  cls : Nat
-deriving DecidableEq, Repr, Inhabited
+/-- Variables of one program and the classes of their values. Variables with the same class are
+equal, also across the two programs. -/
+abbrev Places := List (Slot × Nat)
 
 /-- Where the callers of calls that only one side has opened resume, and their results. -/
 abbrev Opened := List (Nat × List Nat)
@@ -51,6 +45,8 @@ inductive Tag where
   | right (next : Nat)
   /-- The new program gets a refund that the old one does not have. -/
   | regain (next : Nat)
+  /-- The old program runs `n` statements and the new one `n'`, with the same outcome. -/
+  | line (n n' next : Nat)
 deriving DecidableEq, Repr, Inhabited
 
 /-- One pair of places. -/
@@ -59,14 +55,18 @@ structure Node where
   src : Nat
   /-- Statement of the new program. -/
   tgt : Nat
-  /-- Equal variables. -/
-  cells : List Cell
+  /-- Variables of the old program. -/
+  old : Places
+  /-- Variables of the new program. -/
+  new : Places
   /-- Calls that only the old program has opened. -/
   held : Opened
   /-- Calls that only the new program has opened. -/
   held' : Opened
   /-- What is known. -/
   facts : Facts
+  /-- How values came about. -/
+  names : Names
   /-- What happens next. -/
   tag : Tag
   /-- The new wallet is ahead by at least this here. -/
@@ -127,10 +127,19 @@ deriving DecidableEq, Repr, Inhabited
 
 /-! ## The checks -/
 
-/-- Where a variable is after a silent move of its program. -/
+/-- A variable that keeps its place while `args` are consumed and `xs` are bound. -/
+def stays (args xs : List Nat) (x : Slot) : Bool := x.1 ≠ 0 ∨ (x.2 ∉ args ∧ x.2 ∉ xs)
+
+/-- The places after the program binds results of the classes `rs` to `xs`. -/
+def Places.bind (ps : Places) (args xs rs : List Nat) : Places :=
+  (xs.zip rs).map (fun x => ((0, x.1), x.2)) ++ ps.filter fun p => stays args xs p.1
+
+/-- The classes of operands. -/
+def Places.reads (ps : Places) (args : List Nat) : Option (List Nat) :=
+  args.mapM fun x => ps.lookup (0, x)
+
+/-- Where a variable is after a call or a return that its program makes alone. -/
 inductive Shift where
-  /-- `args` were moved to `xs`. -/
-  | pass (args xs : List Nat)
   /-- A call bound `args` to `params`. -/
   | enter (args params : List Nat)
   /-- A return bound `args` to `xs`. -/
@@ -138,10 +147,6 @@ inductive Shift where
 
 /-- The new place of a variable, if it is still live. -/
 def Shift.slot : Shift → Slot → Option Slot
-  | .pass args xs, (0, v) => match args.idxOf? v with
-    | some i => xs[i]?.map (0, ·)
-    | none => if v ∈ xs then none else some (0, v)
-  | .pass .., x => some x
   | .enter args ps, (0, v) => match args.idxOf? v with
     | some i => ps[i]?.map (0, ·)
     | none => some (1, v)
@@ -150,55 +155,51 @@ def Shift.slot : Shift → Slot → Option Slot
   | .leave _ xs, (1, v) => if v ∈ xs then none else some (0, v)
   | .leave .., (d + 2, v) => some (d + 1, v)
 
-/-- A silent move at a known statement. -/
+/-- All places afterwards. -/
+def Places.shift (ps : Places) (s : Shift) : Places :=
+  ps.filterMap fun p => (s.slot p.1).map (·, p.2)
+
+/-- The result of a silent move at a known statement. -/
 structure Alone where
   /-- Next statement. -/
   to : Nat
-  /-- What it reads. -/
-  args : List Nat
-  /-- Where the variables go. -/
-  shift : Shift
+  /-- Places of the program afterwards. -/
+  places : Places
+  /-- New names. -/
+  names : Names
+  /-- New facts. -/
+  facts : Facts
   /-- The open calls afterwards. -/
   held : Opened
 
-/-- Declarations that return their operands. -/
-def Decl.passes (n : Nat) : Option Decl → Bool
-  | some (.known .keep) => n = 1
-  | some (.known .nothing) => n = 0
-  | _ => false
-
-/-- The silent move of `p` at statement `i`. -/
-def alone (decl : Nat → Option Decl) (p : Listing) (i : Nat) (held : Opened) : Option Alone :=
+/-- The silent move of `p` at statement `i`. New classes start at `fresh`. -/
+def alone (decl : Nat → Option Decl) (p : Listing) (i : Nat) (held : Opened) (ps : Places)
+    (names : Names) (facts : Facts) (fresh : Nat) : Option Alone :=
   match p.rows[i]? with
-  | some (.skip t) => some ⟨t, [], .pass [] [], held⟩
-  | some (.op lib _ args [(t, xs)]) =>
-    if Decl.passes args.length (decl lib) ∧ args.length = xs.length ∧ xs.Nodup
-    then some ⟨t, args, .pass args xs, held⟩ else none
-  | some (.call entry ps args xs) =>
-    if args.length = ps.length ∧ ps.Nodup then some ⟨entry, args, .enter args ps, (i + 1, xs) :: held⟩
-    else none
+  | some (.skip t) => some ⟨t, ps, [], [], held⟩
+  | some (.op lib _ args [(t, xs)]) => do
+    let d ← decl lib
+    let cs ← ps.reads args
+    let (rs, new, more) ← d.solo lib cs names facts fresh xs.length
+    if rs.length = xs.length ∧ xs.Nodup then some ⟨t, ps.bind args xs rs, new, more, held⟩ else none
+  | some (.call entry params args xs) =>
+    if args.length = params.length ∧ params.Nodup ∧ (ps.reads args).isSome
+    then some ⟨entry, ps.shift (.enter args params), [], [], (i + 1, xs) :: held⟩ else none
   | some (.ret args) => match held with
-    | (pc, xs) :: held => if args.length = xs.length ∧ xs.Nodup
-        then some ⟨pc, args, .leave args xs, held⟩ else none
+    | (pc, xs) :: held => if args.length = xs.length ∧ xs.Nodup ∧ (ps.reads args).isSome
+        then some ⟨pc, ps.shift (.leave args xs), [], [], held⟩ else none
     | [] => none
   | _ => none
 
-/-- The refund of `p` at statement `i`, with its site. The wallet moves, the variables do not. -/
-def regains (decl : Nat → Option Decl) (p : Listing) (i : Nat) (held : Opened) :
+/-- The refund of `p` at statement `i`, with its site. The wallet moves, the values stay. -/
+def regains (decl : Nat → Option Decl) (p : Listing) (i : Nat) (held : Opened) (ps : Places) :
     Option (Nat × Alone) :=
   match p.rows[i]? with
-  | some (.op lib site args [(t, xs)]) =>
+  | some (.op lib site args [(t, xs)]) => do
+    let cs ← ps.reads args
     if decl lib = some (.known .refund) ∧ args.length = xs.length ∧ xs.Nodup
-    then some (site, ⟨t, args, .pass args xs, held⟩) else none
+    then some (site, ⟨t, ps.bind args xs cs, [], [], held⟩) else none
   | _ => none
-
-/-- The classes of paired operands. -/
-def reads (cells : List Cell) : List Nat → List Nat → Option (List Nat)
-  | [], [] => some []
-  | a :: as, b :: bs => do
-    let c ← cells.find? fun c => c.old = (0, a) ∧ c.new = (0, b)
-    return c.cls :: (← reads cells as bs)
-  | _, _ => none
 
 /-- One fact gives another, where `μ` renames the classes of the second. -/
 def Fact.gives (μ : List (Nat × Nat)) : Fact → Fact → Bool
@@ -206,48 +207,68 @@ def Fact.gives (μ : List (Nat × Nat)) : Fact → Fact → Bool
   | .settles c m, .settles c' m' => μ.lookup c' = some c ∧ m ≤ m'
   | _, _ => false
 
-/-- The cells and facts of a state give those that node `n` claims. -/
-def Node.fits (n : Node) (cells : List Cell) (held held' : Opened) (facts : Facts) : Bool :=
-  let μ := n.cells.filterMap fun t =>
-    (cells.find? fun s => s.old = t.old ∧ s.new = t.new).map fun s => (t.cls, s.cls)
-  n.held = held ∧ n.held' = held' ∧
-    (n.cells.all fun t => cells.any fun s => s.old = t.old ∧ s.new = t.new ∧
-      μ.lookup t.cls = some s.cls) ∧
-    n.facts.all fun t => match μ.lookup t.1 with
+/-- The class of a state that a class of a node stands for. Names give the classes that no
+variable has. Nothing depends on how this is found. -/
+def Node.match (n : Node) (old new : Places) (names : Names) : List (Nat × Nat) :=
+  let μ := n.old.filterMap (fun t => (old.lookup t.1).map (t.2, ·)) ++
+    n.new.filterMap fun t => (new.lookup t.1).map (t.2, ·)
+  n.names.foldr (init := μ) fun x μ => match μ.lookup x.1 with
+    | some _ => μ
+    | none => match x.2.rename (μ.lookup ·) with
+      | some e => match names.find? (·.2 = e) with
+        | some y => (x.1, y.1) :: μ
+        | none => μ
+      | none => μ
+
+/-- The places, facts and names of a state give those that node `n` claims. -/
+def Node.fits (n : Node) (old new : Places) (held held' : Opened) (facts : Facts) (names : Names) :
+    Bool :=
+  let μ := n.match old new names
+  let places (ts ss : Places) := ts.all fun t => match μ.lookup t.2 with
+    | some c => ss.contains (t.1, c)
+    | none => false
+  n.held = held ∧ n.held' = held' ∧ places n.old old ∧ places n.new new ∧
+    (n.facts.all fun t => match μ.lookup t.1 with
       | some c => facts.any fun s => s.1 = c ∧ s.2.gives μ t.2
-      | none => false
+      | none => false) ∧
+    n.names.all fun t => match μ.lookup t.1, t.2.rename (μ.lookup ·) with
+      | some c, some e => names.gives c e
+      | _, _ => false
 
-/-- A variable that keeps its place while `args` are consumed and `xs` are bound. -/
-def stays (args xs : List Nat) (x : Slot) : Bool := x.1 ≠ 0 ∨ (x.2 ∉ args ∧ x.2 ∉ xs)
-
-/-- The cells after both programs bind results of the classes `rs`. -/
-def bind (cells : List Cell) (args args' xs xs' rs : List Nat) : List Cell :=
-  (xs.zip (xs'.zip rs)).map (fun x => ⟨(0, x.1), (0, x.2.1), x.2.2⟩) ++
-    cells.filter fun c => stays args xs c.old && stays args' xs' c.new
-
-/-- The cells at the start of a function. -/
-def params (ps ps' : List Nat) : List Cell :=
-  (ps.zip ps').zipIdx.map fun x => ⟨(0, x.1.1), (0, x.1.2), x.2⟩
+/-- The places at the start of a function. -/
+def params (ps : List Nat) : Places := ps.zipIdx.map fun x => ((0, x.1), x.2)
 
 /-- The node of a function entry. Nothing is assumed about its arguments. -/
 def Node.enters (n : Node) (entry entry' : Nat) (ps ps' : List Nat) : Bool :=
   n.src = entry ∧ n.tgt = entry' ∧ n.held = [] ∧ n.held' = [] ∧ n.facts = [] ∧
-    n.cells = params ps ps' ∧ ps.Nodup ∧ ps'.Nodup ∧ ps.length = ps'.length
+    n.names = [] ∧ n.old = params ps ∧ n.new = params ps' ∧ ps.Nodup ∧ ps'.Nodup ∧ ps.length = ps'.length
 
 /-- All classes that the node names are below `n`. -/
 def Node.below (x : Node) (n : Nat) : Bool :=
-  x.cells.all (·.cls < n) ∧ x.facts.all fun f => f.1 < n ∧ f.2.below n
+  x.old.all (·.2 < n) ∧ x.new.all (·.2 < n) ∧ (x.facts.all fun f => f.1 < n ∧ f.2.below n) ∧
+    x.names.all fun e => e.1 < n ∧ e.2.under n
+
+/-- One more than the largest class in it. -/
+def Ex.top : Ex → Nat
+  | .cls c => c + 1
+  | .cons x y => max x.top y.top
+  | .app _ _ _ x => x.top
+  | _ => 0
 
 /-- The first class that the node does not name. -/
 def Node.fresh (x : Node) : Nat :=
-  x.facts.foldl (fun m f => max m (match f.2 with
+  let places (ps : Places) (m : Nat) := ps.foldl (fun m p => max m (p.2 + 1)) m
+  let facts := x.facts.foldl (fun m f => max m (match f.2 with
       | .settles c _ => max (f.1 + 1) (c + 1)
-      | _ => f.1 + 1)) (x.cells.foldl (fun m c => max m (c.cls + 1)) 0)
+      | _ => f.1 + 1)) (places x.new (places x.old 0))
+  x.names.foldl (fun m e => max m (max (e.1 + 1) e.2.top)) facts
 
 /-- Classes and facts after a declaration. -/
 def Decl.learn (d : Decl) (cs : List Nat) (fs : Facts) (fresh b n : Nat) : List Nat × Facts :=
   match d with
   | .known op => op.learn cs fs fresh b n
+  | .function k => if cs.length < k then ((List.range n).map (fresh + ·), []) else
+    (cs.take k ++ (List.range (n - k)).map (fresh + k + ·), [])
   | _ => ((List.range n).map (fresh + ·), [])
 
 /-- `Act.Ready`. -/
@@ -256,6 +277,13 @@ def Decl.ready (args : List Nat) (brs : List (Nat × List Nat)) : Decl → Bool
     | (_, xs) :: (_, ys) :: _ => min 2 args.length = xs.length ∧ min 2 args.length = ys.length
     | _ => false
   | .syscall widths => brs.map (·.2.length) = widths
+  | _ => true
+
+/-- The builtins with their own price that a statement pays for. A withdrawal must not pay for more
+and a refund must not give back less. -/
+def Decl.uses (us us' : List Nat) : Decl → Bool
+  | .known .withdraw => us'.length ≤ us.length ∧ (us'.zip us).all fun x => x.1 ≤ x.2
+  | .known .refund => us.length ≤ us'.length ∧ (us.zip us').all fun x => x.1 ≤ x.2
   | _ => true
 
 /-- `Act.Pays`. -/
@@ -293,21 +321,72 @@ def Law.applies (l : Law) (cs : List Nat) (facts : Facts) : Bool :=
     | _, _ => false
 
 /-- One branch of a common operation. -/
-def Node.branch (n : Node) (d : Decl) (s s' : Nat) (args args' cs : List Nat) (b : Nat)
-    (br br' : Nat × List Nat) (next : Nat) : Bool :=
+def Node.branch (n : Node) (d : Decl) (s s' : Nat) (lib : Nat) (args args' cs : List Nat)
+    (b : Nat) (br br' : Nat × List Nat) (next : Nat) : Bool :=
   match nodes[next]? with
   | some m =>
     let l := d.learn cs n.facts n.fresh b br.2.length
     m.src = br.1 ∧ m.tgt = br'.1 ∧ br.2.length = br'.2.length ∧ br.2.Nodup ∧ br'.2.Nodup ∧
       n.exit ≤ m.exit ∧ d.pays (t.amount s) (t'.amount s') n.here b m.here ∧
-      m.fits (bind n.cells args args' br.2 br'.2 l.1) n.held n.held' (l.2 ++ n.facts)
+      m.fits (n.old.bind args br.2 l.1) (n.new.bind args' br'.2 l.1) n.held n.held' (l.2 ++ n.facts)
+        (d.names lib cs n.names n.fresh br.2.length ++ n.names)
   | none => false
 
 /-- The node after a call. -/
 def Node.resumes (n m : Node) (args args' xs xs' : List Nat) : Bool :=
   m.src = n.src + 1 ∧ m.tgt = n.tgt + 1 ∧ xs.length = xs'.length ∧ xs.Nodup ∧ xs'.Nodup ∧
-    n.exit ≤ m.exit ∧ m.fits (bind n.cells args args' xs xs'
-      ((List.range xs.length).map (n.fresh + ·))) n.held n.held' n.facts
+    n.exit ≤ m.exit ∧
+    let rs := (List.range xs.length).map (n.fresh + ·)
+    m.fits (n.old.bind args xs rs) (n.new.bind args' xs' rs) n.held n.held' n.facts n.names
+
+/-- The value of a class at the start of a line. -/
+def Names.start (ns : Names) (c : Nat) : Sv :=
+  match ns.find? fun x => x.1 = c ∧ x.2 matches .lit _ with
+  | some (_, .lit v) => (Sv.ofVal v).getD (.param c)
+  | _ => .param c
+
+/-- The variables of the running activation at the start of a line. -/
+def Places.vars (ps : Places) (ns : Names) : Vars :=
+  ps.filterMap fun p => if p.1.1 = 0 then some (p.1.2, ns.start p.2) else none
+
+/-- The value of a variable at the end of a line. -/
+def Places.after (ps : Places) (ns : Names) (env : Vars) (x : Slot) : Option Sv :=
+  if x.1 = 0 then env.find? x.2 else (ps.lookup x).map ns.start
+
+/-- The bounds that the facts give. -/
+def Facts.caps (fs : Facts) : Caps := fun c j => if j = 1 then (fs.high c).2 else (fs.low c).2
+
+/-- The value has the property. -/
+def Sv.has (cap : Caps) (fs : Facts) : Sv → Fact → Bool
+  | .param c, f => fs.any fun x => x.1 = c ∧ x.2.gives [] f
+  | .word t, .low 0 m => t.under cap (m + 1)
+  | .cons (.word t) (.cons (.word _) .nil), .low 0 m => t.under cap (m + 1)
+  | .cons (.word _) (.cons (.word t) .nil), .high 0 m => t.under cap (m + 1)
+  | _, _ => false
+
+/-- Both lines end in the values that node `m` claims. -/
+def Node.lands (n m : Node) (env env' : Vars) : Bool :=
+  let μ := m.old.filterMap (fun t => (n.old.after n.names env t.1).map (t.2, ·)) ++
+    m.new.filterMap fun t => (n.new.after n.names env' t.1).map (t.2, ·)
+  let same (c : Nat) (s : Option Sv) : Bool := (μ.lookup c).isSome ∧ μ.lookup c = s
+  let origin (c : Nat) : Option Nat := match μ.lookup c with
+    | some (.param d) => if d < n.fresh then some d else none
+    | _ => none
+  m.held = n.held ∧ m.held' = n.held' ∧
+    (m.old.all fun t => same t.2 (n.old.after n.names env t.1)) ∧
+    (m.new.all fun t => same t.2 (n.new.after n.names env' t.1)) ∧
+    (m.facts.all fun t => match μ.lookup t.1 with
+      | some s => s.has n.facts.caps n.facts t.2
+      | none => false) ∧
+    m.names.all fun t => match μ.lookup t.1, t.2 with
+      | some (.param c), e => match e.rename origin with
+        | some e => n.names.contains (c, e)
+        | none => false
+      | some s, .lit v => Sv.ofVal v = some s
+      | _, _ => false
+
+/-- The needs are the same. -/
+def sameNeeds (xs ys : List Need) : Bool := (xs.all (· ∈ ys)) ∧ ys.all (· ∈ xs)
 
 /-- One node. -/
 def Node.ok (n : Node) : Bool :=
@@ -315,50 +394,53 @@ def Node.ok (n : Node) : Bool :=
   match n.tag with
   | .op next => match p.rows[n.src]?, q.rows[n.tgt]? with
     | some (.op lib s args brs), some (.op lib' s' args' brs') =>
-      match decl lib, reads n.cells args args' with
-      | some d, some cs => lib = lib' ∧ t.tokens s = t'.tokens s' ∧ brs.length = brs'.length ∧
-          next.length = brs.length ∧ d.ready args brs ∧ d.ready args' brs' ∧
+      match decl lib, n.old.reads args with
+      | some d, some cs => (lib = lib' ∨ (d matches .known _ ∧ decl lib' = some d)) ∧
+          n.new.reads args' = some cs ∧ d.uses (t.tokens s) (t'.tokens s') ∧
+          brs.length = brs'.length ∧ next.length = brs.length ∧ d.ready args brs ∧ d.ready args' brs' ∧
           (brs.zip (brs'.zip next)).zipIdx.all fun x =>
-            n.branch t t' nodes d s s' args args' cs x.2 x.1.1 x.1.2.1 x.1.2.2
+            n.branch t t' nodes d s s' lib args args' cs x.2 x.1.1 x.1.2.1 x.1.2.2
       | _, _ => false
     | _, _ => false
   | .call enter resume => match p.rows[n.src]?, q.rows[n.tgt]?, nodes[enter]?, nodes[resume]? with
     | some (.call entry ps args xs), some (.call entry' ps' args' xs'), some a, some m =>
-      (reads n.cells args args').isSome ∧ args.length = ps.length ∧
+      (n.old.reads args).isSome ∧ n.new.reads args' = n.old.reads args ∧ args.length = ps.length ∧
         a.enters entry entry' ps ps' ∧ n.resumes m args args' xs xs' ∧
         a.here ≤ n.here ∧ m.here ≤ n.here - a.here + a.exit
     | _, _, _, _ => false
   | .swap item resume => match p.rows[n.src]?, q.rows[n.tgt]?, swaps[item]?, nodes[resume]? with
     | some (.call entry ps args xs), some (.call entry' ps' args' xs'), some s, some m =>
-      match laws[s.law]?, reads n.cells args args' with
-      | some l, some cs => s.entry = entry ∧ s.params = ps ∧ s.entry' = entry' ∧ s.params' = ps' ∧
+      match laws[s.law]?, n.old.reads args with
+      | some l, some cs => n.new.reads args' = some cs ∧ s.entry = entry ∧ s.params = ps ∧ s.entry' = entry' ∧ s.params' = ps' ∧
           args.length = ps.length ∧ args.length = ps'.length ∧ l.results = xs.length ∧
           l.applies cs n.facts ∧ n.resumes m args args' xs xs' ∧ m.here ≤ n.here
       | _, _ => false
     | _, _, _, _ => false
   | .ret => match p.rows[n.src]?, q.rows[n.tgt]? with
-    | some (.ret args), some (.ret args') => (reads n.cells args args').isSome ∧ n.held = [] ∧
-        n.held' = [] ∧ n.exit ≤ n.here
+    | some (.ret args), some (.ret args') => (n.old.reads args).isSome ∧
+        n.new.reads args' = n.old.reads args ∧ n.held = [] ∧ n.held' = [] ∧ n.exit ≤ n.here
     | _, _ => false
-  | .left next => match alone decl p n.src n.held, nodes[next]? with
-    | some a, some m => (a.args.all fun x => n.cells.any fun c => c.old = (0, x)) ∧
-        m.src = a.to ∧ m.tgt = n.tgt ∧ m.rank < n.rank ∧ m.here ≤ n.here ∧ n.exit ≤ m.exit ∧
-        m.fits (n.cells.filterMap fun c => (a.shift.slot c.old).map fun x => { c with old := x })
-          a.held n.held' n.facts
+  | .left next => match alone decl p n.src n.held n.old n.names n.facts n.fresh, nodes[next]? with
+    | some a, some m => m.src = a.to ∧ m.tgt = n.tgt ∧ m.rank < n.rank ∧ m.here ≤ n.here ∧
+        n.exit ≤ m.exit ∧ m.fits a.places n.new a.held n.held' (a.facts ++ n.facts)
+          (a.names ++ n.names)
     | _, _ => false
-  | .right next => match alone decl q n.tgt n.held', nodes[next]? with
-    | some a, some m => (a.args.all fun x => n.cells.any fun c => c.new = (0, x)) ∧
-        m.src = n.src ∧ m.tgt = a.to ∧ m.rank' < n.rank' ∧ m.here ≤ n.here ∧ n.exit ≤ m.exit ∧
-        m.fits (n.cells.filterMap fun c => (a.shift.slot c.new).map fun x => { c with new := x })
-          n.held a.held n.facts
+  | .right next => match alone decl q n.tgt n.held' n.new n.names n.facts n.fresh, nodes[next]? with
+    | some a, some m => m.src = n.src ∧ m.tgt = a.to ∧ m.rank' < n.rank' ∧ m.here ≤ n.here ∧
+        n.exit ≤ m.exit ∧ m.fits n.old a.places n.held a.held (a.facts ++ n.facts)
+          (a.names ++ n.names)
     | _, _ => false
-  | .regain next => match regains decl q n.tgt n.held', nodes[next]? with
-    | some (s, a), some m => (a.args.all fun x => n.cells.any fun c => c.new = (0, x)) ∧
-        m.src = n.src ∧ m.tgt = a.to ∧ m.rank' < n.rank' ∧ m.here ≤ n.here + t'.amount s ∧
-        n.exit ≤ m.exit ∧
-        m.fits (n.cells.filterMap fun c => (a.shift.slot c.new).map fun x => { c with new := x })
-          n.held a.held n.facts
+  | .regain next => match regains decl q n.tgt n.held' n.new, nodes[next]? with
+    | some (s, a), some m => m.src = n.src ∧ m.tgt = a.to ∧ m.rank' < n.rank' ∧
+        m.here ≤ n.here + t'.amount s ∧ n.exit ≤ m.exit ∧
+        m.fits n.old a.places n.held a.held n.facts n.names
     | _, _ => false
+  | .line k k' next =>
+    match Line.run (known decl) p n.facts.caps k ⟨n.src, n.old.vars n.names, []⟩,
+        Line.run (known decl) q n.facts.caps k' ⟨n.tgt, n.new.vars n.names, []⟩, nodes[next]? with
+    | some l, some l', some m => n.src ≠ l.pc ∧ n.tgt ≠ l'.pc ∧ m.src = l.pc ∧ m.tgt = l'.pc ∧
+        sameNeeds l.needs l'.needs ∧ m.here ≤ n.here ∧ n.exit ≤ m.exit ∧ n.lands m l.env l'.env
+    | _, _, _ => false
 
 /-- The entry points, by position. -/
 def entriesOk (entries : List Nat) : Bool :=

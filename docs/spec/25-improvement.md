@@ -56,11 +56,23 @@ An untrusted builder walks both programs in step and proposes a graph
 (`checker/HairyCairoChecker/Improve/Build.lean`). A node pairs a statement of each program and
 records:
 
-- variables that hold the same value, by class, and ranges for the limbs of a class;
+- which variables of each program hold which values. Values are numbered, so two variables with one
+  number are equal, within a program or between the two;
+- ranges for the limbs of a value, and names: this value is a constant, a struct of those values, or
+  the result of this operation on them;
 - calls that only one program has opened, which is how an inlined body meets its call;
 - the least amount by which the new wallet is ahead, and the same at the return of the function;
 - the next move: the same operation, the same call, a replaced call, a return, a step of one
-  program alone that only moves values, or a refund that only the new program makes.
+  program alone, a line, or a refund that only the new program makes.
+
+One program may step alone if the step only moves values, makes a constant or a struct, or computes
+a value that already has a name (`Improve/Names.lean`). So the new program may drop a second hash of
+equal operands, but not a first one.
+
+A line is a short straight piece of each program (`Improve/Line.lean`). The checker runs both on
+symbols and requires equal values and equal conditions: if one can finish, so can the other. It
+writes a division of a `u256` by a constant as long division, limb by limb, which is a theorem
+(`longDivision_sound`), and uses ranges to remove reductions modulo the prime.
 
 `Improve/Graph.accepts` checks each node with its successors. A withdrawal may cost more than before
 only by the amount that the wallet is ahead. At a request and at the return of an entry point that

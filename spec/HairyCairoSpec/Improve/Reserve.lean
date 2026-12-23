@@ -363,9 +363,9 @@ theorem unstuck {P Q : Listing} {A : Arrow V → Nat → Nat → Prop} {pd pf : 
   | ind n ih' =>
   subst hr
   intro ms i e fs j e' fs' r r' w w' s under rel safe es t run
-  rcases st s with ⟨rowP, rowQ, get, get', next⟩ |
+  rcases st s with ⟨rowP, rowQ, same, get, get', next⟩ |
     ⟨rowP, rowQ, get, get', arity, arity', width, ar, start, next⟩ |
-    ⟨rowP, rowQ, get, get', arity, arity', width, ar, cp, cq, size, next⟩ |
+    ⟨rowP, rowQ, get, get', arity, arity', width, ar, cp, cq, size, next⟩ | ⟨cp, cq, ar, next⟩ |
     ⟨rowP, rowQ, get, get', rfl, rfl, ar⟩ | ⟨glide, less, ar, next⟩ | ⟨glide, less, ar, next⟩ |
     ⟨glide, less, ar, next⟩ | ⟨glide, less, ar, next⟩
   case right =>
@@ -374,6 +374,16 @@ theorem unstuck {P Q : Listing} {A : Arrow V → Nat → Nat → Prop} {pd pf : 
   case regainRight site _ _ _ =>
     exact ih' _ less _ rfl ms _ _ _ _ _ _ _ _ w (w'.regain pf site) next under rel
       (safe.after (.one (glide.step (m := ⟨true, true⟩)))) es t run
+  case line ok _ _ _ =>
+    cases ok with
+    | false =>
+      obtain ⟨_, _, go, bad⟩ := cq.fails rfl ⟨true, true⟩ host pf fs' w' rfl
+      exact (safe _ _ _ go bad).elim
+    | true =>
+      rcases cp.leave run with ⟨_, _, live⟩ | ⟨env, l, _, x, lt, rest⟩
+      · exact live rfl rfl
+      · obtain ⟨env', _, x', go⟩ := cq.arrive (free := true) (host := host) (price := pf) (k := fs') (w := w')
+        exact ih l lt _ ms _ _ _ _ _ _ _ _ w w' (next _ _ x x') under rel (safe.after go) _ _ rest
   case op =>
     cases run with
     | refl =>
@@ -386,11 +396,11 @@ theorem unstuck {P Q : Listing} {A : Arrow V → Nat → Nat → Prop} {pd pf : 
           cases Option.some.inj (rowQ.symm.trans row)
           cases Option.some.inj (get'.symm.trans got)
           obtain ⟨_, _, d, _⟩ := does.other (pf := pd) (w' := w) (Eq.symm rel)
-          obtain ⟨_, _, next⟩ := next _ hact
+          obtain ⟨_, _, next⟩ := next _ (same.symm.trans hact)
           rcases next _ _ ⟨_, _, _, _, _, _, _, does⟩ with ⟨_, no⟩ | ⟨_, _, _, _, m, br1, br2, wide, _⟩
           · cases no.symm.trans br
           cases Option.some.inj (br2.symm.trans br)
-          exact stuck.2 _ _ (.op rowP hact get d br1 (hlen.trans wide.symm))
+          exact stuck.2 _ _ (.op rowP (same.symm.trans hact) get d br1 (hlen.trans wide.symm))
         | call row | ret row | skip row => cases rowQ.symm.trans row
     | cons a run =>
       cases a with
@@ -403,7 +413,7 @@ theorem unstuck {P Q : Listing} {A : Arrow V → Nat → Nat → Prop} {pd pf : 
         cases Option.some.inj (br1.symm.trans br)
         obtain ⟨_, w1, d, rel', _⟩ := does.other (pf := pf) (w' := w') rel
         have one : (values M decode ⟨true, true⟩ host pf Q).step ⟨j, e', fs', w'⟩ _ _ :=
-          .op rowQ hact get' d br2 (hlen.trans wide)
+          .op rowQ (same.trans hact) get' d br2 (hlen.trans wide)
         exact ih _ (Nat.lt_succ_self _) _ ms _ _ _ _ _ _ _ _ _ w1 (next hlen) under rel'
           (safe.after (.one one)) _ _ run
       | call row | ret row | skip row => cases rowP.symm.trans row

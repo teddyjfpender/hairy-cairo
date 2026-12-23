@@ -40,15 +40,17 @@ private def tariff (withdraw refund : Nat) : Tariff where
   amount i := if i = 0 then withdraw else if i = 2 then refund else 0
   tokens _ := []
 
-private def cells (xs : List Nat) : List Cell := xs.zipIdx.map fun (x, i) => ⟨(0, x), (0, x), i⟩
+/-- A node without open calls and facts, where the variables `xs` hold the values of `xs'`. -/
+private def node (src tgt : Nat) (xs xs' : List Nat) (tag : Tag) (here : Int) (rank' : Nat := 0) : Node :=
+  ⟨src, tgt, params xs, params xs', [], [], [], [], tag, here, 0, 0, rank'⟩
 
 /-- Node 1 is ahead by `gain`, which the refund gives back. -/
 private def graph (gain : Int) : Array Node := #[
-  ⟨0, 0, cells [0, 1], [], [], [], .op [1, 4], 0, 0, 0, 0⟩,
-  ⟨1, 1, cells [2, 3], [], [], [], .op [2], gain, 0, 0, 0⟩,
-  ⟨2, 2, cells [4, 5], [], [], [], .op [3], gain, 0, 0, 0⟩,
-  ⟨3, 3, cells [6, 5], [], [], [], .ret, 0, 0, 0, 0⟩,
-  ⟨4, 4, cells [2, 3], [], [], [], .ret, 0, 0, 0, 0⟩]
+  node 0 0 [0, 1] [0, 1] (.op [1, 4]) 0,
+  node 1 1 [2, 3] [2, 3] (.op [2]) gain,
+  node 2 2 [4, 5] [4, 5] (.op [3]) gain,
+  node 3 3 [6, 5] [6, 5] .ret 0,
+  node 4 4 [2, 3] [2, 3] .ret 0]
 
 private def verdict (new : Listing) (k r k' r' : Nat) (gain : Int) : Bool :=
   accepts decl (program 2 false) new (tariff k r) (tariff k' r') Laws.library #[] (graph gain) 8 [0]
@@ -83,12 +85,12 @@ private def refunding : Listing where
 private def refunded (withdraw : Nat) (earlier gain : Int) : Bool :=
   accepts decl (program 2 false) refunding (tariff 100 40)
     ⟨fun i => if i = 3 then 10 else (tariff withdraw 40).amount i, fun _ => []⟩ Laws.library #[]
-    #[⟨0, 0, cells [0, 1], [], [], [], .op [1, 5], 0, 0, 0, 0⟩,
-      ⟨1, 1, cells [2, 3], [], [], [], .op [2], earlier, 0, 0, 0⟩,
-      ⟨2, 2, cells [4, 5], [], [], [], .op [3], earlier, 0, 0, 0⟩,
-      ⟨3, 3, cells [6, 5], [], [], [], .regain 4, earlier, 0, 0, 1⟩,
-      ⟨3, 4, [⟨(0, 6), (0, 7), 0⟩, ⟨(0, 5), (0, 5), 1⟩], [], [], [], .ret, gain, 0, 0, 0⟩,
-      ⟨4, 5, cells [2, 3], [], [], [], .ret, 0, 0, 0, 0⟩] 8 [0]
+    #[node 0 0 [0, 1] [0, 1] (.op [1, 5]) 0,
+      node 1 1 [2, 3] [2, 3] (.op [2]) earlier,
+      node 2 2 [4, 5] [4, 5] (.op [3]) earlier,
+      node 3 3 [6, 5] [6, 5] (.regain 4) earlier 1,
+      node 3 4 [6, 5] [7, 5] .ret gain,
+      node 4 5 [2, 3] [2, 3] .ret 0] 8 [0]
 
 /-- The extra refund counts in full. -/
 theorem refund_added : refunded 100 0 10 = true := by decide +kernel
