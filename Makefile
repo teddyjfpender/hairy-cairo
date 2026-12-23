@@ -1,5 +1,7 @@
 # hairy-cairo: one entry point for every build, lint, test, conformance and benchmark step.
 #
+#   make install  check the prerequisites, then build and install the tools a user needs
+#   make doctor   check the prerequisites only
 #   make setup    once: verify corelib and prepare locked Rust, Haskell and Lean dependencies
 #   make check    lint + every build + axiom audit + every test + conformance  (the gate)
 #   make ci       check and qualify a relocatable host preview in a clean checkout
@@ -74,13 +76,25 @@ LEGACY_RECIPES := $(FORGERIES)/sierra-casm-2.19.6
 SCRATCH    := build/conform
 CERTS      := $(SCRATCH)/certs
 
-.PHONY: help setup check-corelib lean audit-axioms hs rs lint lint-rs lint-hs lint-structure test test-rs \
+.PHONY: help install doctor need-python setup check-corelib lean audit-axioms hs rs lint lint-rs lint-hs lint-structure test test-rs \
         test-hs test-lean test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-vm-agreement test-host test-publication assurance-coverage \
         test-target obligation-frontier corpus conform bench check ci readiness proof-gaps call-ready package libfuncs pin-corpus forge clean runners fuzz-o2 \
         legacy-2.19.6 setup-legacy rs-legacy forge-legacy
 
 help:
-	@echo "targets: setup lean audit-axioms hs rs lint test test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-vm-agreement test-host test-publication assurance-coverage contract-qualification obligation-frontier conform bench check ci readiness call-ready package libfuncs pin-corpus forge clean runners fuzz-o2 legacy-2.19.6 setup-legacy rs-legacy forge-legacy"
+	@echo "targets: install doctor setup lean audit-axioms hs rs lint test test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-vm-agreement test-host test-publication assurance-coverage contract-qualification obligation-frontier conform bench check ci readiness call-ready package libfuncs pin-corpus forge clean runners fuzz-o2 legacy-2.19.6 setup-legacy rs-legacy forge-legacy"
+
+## install: check the prerequisites, then build and install the tools in PREFIX/bin (default build/bin).
+## No test suite is built. JOBS=N limits parallel work, OFFLINE=1 forbids downloads (docs/install.md).
+install: need-python
+	@$(PYTHON) tools/install.py $(if $(PREFIX),--prefix "$(PREFIX)") $(if $(JOBS),--jobs $(JOBS)) $(if $(OFFLINE),--offline)
+
+need-python:
+	@command -v $(firstword $(PYTHON)) >/dev/null || { echo "error: Python is missing. Install version 3.12 or newer from https://www.python.org/downloads/" >&2; exit 1; }
+
+## doctor: report missing or wrong prerequisites, and how to get them. Builds nothing.
+doctor: need-python
+	@$(PYTHON) tools/install.py --check-only
 
 ## setup: warm the caches for the offline gate. Resolve the 2.22.0 compiler under
 ## rs/rust-toolchain.toml, including the independent VM runners. setup-legacy also
@@ -132,6 +146,7 @@ lint: lint-structure lint-rs lint-hs
 lint-structure:
 	$(PYTHON) tools/lint_structure.py
 	$(PYTHON) tools/test_package.py
+	$(PYTHON) tools/test_install.py
 	$(PYTHON) tools/test_lean_policy.py
 
 lint-rs:

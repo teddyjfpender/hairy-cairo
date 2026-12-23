@@ -9,6 +9,24 @@ and is pending removal. Its 2.19.6-only checks run only under the opt-in
 `make legacy-2.19.6`. See the [contract results](bench/ecosystem/README.md)
 and the [execution benchmarks](bench/board/README.md) for measured coverage.
 
+## Install
+
+The tools are built from source. From the root of this repository, run
+
+```sh
+make install
+export PATH="$PWD/build/bin:$PATH"
+```
+
+`make install` first checks that the right versions of Python, Rust, GHC, cabal
+and Lean are present. If one is missing, it prints how to get it and builds
+nothing. Then it builds the tools, puts them in `build/bin`, and tries them on one
+program. It does not build the test suites. `make doctor` runs only the check.
+
+Installation has been tested only on macOS with Apple silicon. See
+[Install hairy-cairo](docs/install.md) for the versions, the options, the time and
+disk space to expect, and help with errors.
+
 ## What hairy-cairo is and is not
 
 hairy-cairo is a **certifying compiler with a verified validator**. The compilers
@@ -81,26 +99,24 @@ compiler timings, bytecode and hint checks, and contract entry budgets.
 
 ## Run a program
 
-After `make setup` and `make hs rs lean runners`, run these commands from the
-repository root. The example uses the native compiler, compares gas amounts
-with a wallet solved from the pinned local cost table, then runs in the pinned
-VM.
+[Install the tools](#install) and put them on your `PATH`. Then run these commands
+from the repository root. The example uses the native compiler, compares gas
+amounts with a wallet solved from the pinned local cost table, then runs in the
+pinned VM.
 
 ```sh
-export HC_HS="$(cd hs && cabal list-bin --offline hc-hs)"
-export HC_CHECK="$PWD/checker/.lake/build/bin/hc-check"
 mkdir -p build/example
-rs/target/release/hc compile-cairo conformance/corpus/loop_sum/program.cairo \
+hc compile-cairo conformance/corpus/loop_sum/program.cairo \
   -o build/example/main.sierra.json
-rs/target/release/hc-oracle gas-costs build/example/main.sierra.json \
+hc-oracle gas-costs build/example/main.sierra.json \
   -o build/example/costs.json
-rs/target/release/hc compile build/example/main.sierra.json -o build/example/main.casm.json \
+hc compile build/example/main.sierra.json -o build/example/main.casm.json \
   --require-complete --costs build/example/costs.json --receipt build/example/receipt.json \
   --o2-ir build/example/main.ir.json --cert-v1 build/example/proof.json --gas-meta build/example/gas.json
-"$HC_CHECK" sierra-casm-complete build/example/main.sierra.json \
+hc-check sierra-casm-complete build/example/main.sierra.json \
   build/example/main.casm.json build/example/proof.json \
   --costs build/example/costs.json --meta build/example/gas.json --json
-build/runners/release/o2-run run build/example/main.sierra.json --casm build/example/main.ir.json --available-gas 1099511627776
+o2-run run build/example/main.sierra.json --casm build/example/main.ir.json --available-gas 1099511627776
 ```
 
 ## Choose a front end
@@ -114,8 +130,7 @@ build/runners/release/o2-run run build/example/main.sierra.json --casm build/exa
 For example, to require agreement on the program above, run
 
 ```sh
-export HC_ORACLE="$PWD/rs/target/release/hc-oracle"
-rs/target/release/hc compile-cairo conformance/corpus/loop_sum/program.cairo \
+hc compile-cairo conformance/corpus/loop_sum/program.cairo \
   --frontend compare -o build/example/compared.sierra.json
 ```
 
@@ -166,8 +181,8 @@ and the original file. The second command works with the checker alone.
 
 ```sh
 src=conformance/probes/equality/runtime.cairo
-rs/target/release/hc compile-closed "$src" --target-cairo 2.22.0 -o build/example/closed
-rs/target/release/hc verify-closed build/example/closed --against "$src" --target-cairo 2.22.0
+hc compile-closed "$src" --target-cairo 2.22.0 -o build/example/closed
+hc verify-closed build/example/closed --against "$src" --target-cairo 2.22.0
 ```
 
 Use `--pipeline upstream` on both commands with a separate directory to
@@ -189,23 +204,14 @@ rewrites and records their limits.
 ## Build and verify optimized code
 
 For off-chain use, the Rust driver can run the Haskell optimizer and require
-a Lean check on every selected rewrite. Build the tools as above. Choose a
-new output directory for each build.
+a Lean check on every selected rewrite. Choose a new output directory for each
+build. The driver refuses to replace an existing one.
 
 ```sh
-export HC_HS="$(cd hs && cabal list-bin --offline hc-hs)"
-export HC_OPT="$(cd hs && cabal list-bin --offline hc-opt:exe:hc-opt)"
-export HC_O2="$(cd hs && cabal list-bin --offline hc-o2)"
-export HC_POWER="$(cd hs && cabal list-bin --offline hc-power)"
-export HC_FOLD="$(cd hs && cabal list-bin --offline hc-fold)"
-export HC_PRODUCT="$(cd hs && cabal list-bin --offline hc-product)"
-export HC_SUPEROPT="$(cd hs && cabal list-bin --offline hc-superopt)"
-export HC_UNROLL="$(cd hs && cabal list-bin --offline hc-unroll)"
-export HC_CHECK="$PWD/checker/.lake/build/bin/hc-check"
 src=bench/o1/workloads/felt_loop.cairo
-rs/target/release/hc optimize "$src" --no-gas --require-complete --require-rewrite -o build/loop
-rs/target/release/hc verify build/loop --against "$src" --no-gas --require-complete --require-rewrite
-build/runners/release/o2-run run build/loop/base.sierra.json --casm build/loop/output.ir.json --arg 1000
+hc optimize "$src" --no-gas --require-complete --require-rewrite -o build/loop
+hc verify build/loop --against "$src" --no-gas --require-complete --require-rewrite
+o2-run run build/loop/base.sierra.json --casm build/loop/output.ir.json --arg 1000
 ```
 
 The executable is `output.casm.json`. The runner uses the same instructions in
@@ -275,20 +281,19 @@ that lack structured IR.
 
 The [metered route](docs/adr/0042-metered-compaction.md) keeps the Sierra
 program and its charges. It requires complete lowering evidence, then
-checks CASM stack scheduling and direct branch layout. Use
-`make corpus` for the following example after building the tools above.
+checks CASM stack scheduling and direct branch layout. This example compiles its
+input with the pinned upstream compiler.
 
 ```sh
-export HC_SUPEROPT="$(cd hs && cabal list-bin --offline hc-superopt)"
-export HC_CHECK="$PWD/checker/.lake/build/bin/hc-check"
-src=build/targets/2.22.0/corpus/amm_swap/program.sierra.json
+src=build/amm.sierra.json
 costs=build/amm-costs.json
-rs/target/release/hc-oracle gas-costs "$src" -o "$costs"
-rs/target/release/hc optimize "$src" --sierra --preserve-gas --costs "$costs" \
+hc-oracle compile conformance/corpus/amm_swap/program.cairo -o "$src"
+hc-oracle gas-costs "$src" -o "$costs"
+hc optimize "$src" --sierra --preserve-gas --costs "$costs" \
   --require-rewrite -o build/amm
-rs/target/release/hc verify build/amm --against "$src" --sierra \
+hc verify build/amm --against "$src" --sierra \
   --preserve-gas --costs "$costs" --require-rewrite
-build/runners/release/o2-run run "$src" --casm build/amm/output.ir.json --available-gas 448920
+o2-run run "$src" --casm build/amm/output.ir.json --available-gas 448920
 ```
 
 The example takes 2,984 VM steps compared with 3,116 upstream. Both runs
@@ -400,7 +405,9 @@ The dependency rules between these trees are in
 [docs/spec/11-layout-and-dependency-rules.md](docs/spec/11-layout-and-dependency-rules.md)
 and are enforced by `tools/`.
 
-## Build and check
+## Build and check a change
+
+This section is for people who change hairy-cairo. To use it, [install](#install) it.
 
 ```
 make setup   # download missing dependencies, verify corelib and prepare offline builds
@@ -410,13 +417,13 @@ make check   # the gate: structure lint, fmt/clippy, Lean build + axiom audit, H
 make bench   # oracle scoreboard in bench/results/ (cost estimates are UNCALIBRATED)
 ```
 
-Toolchains: GHC 9.6.6 with cabal, Rust 1.96.0 (`rs/rust-toolchain.toml`), Lean
-`leanprover/lean4:v4.37.1` via elan, Python 3.12+ (stdlib). On macOS the Makefile links Haskell
-with the Command Line Tools (see `hs/README.md`).
+`make doctor` checks the toolchains. [Install hairy-cairo](docs/install.md#what-you-need)
+lists their versions. On macOS the Makefile links Haskell with the Command Line Tools
+(see `hs/README.md`).
 
 Setup uses the committed Cabal freeze file and all three Cargo lockfiles needed
 by the gate. The first run may need network access. Every check verifies both
-the Cairo source archive and the paths and contents of all 169 corelib files.
+the Cairo source archive and the paths and contents of every corelib file.
 If verification fails, move the damaged cache entry under
 `~/.cache/hairy-cairo/` aside and repeat `make setup`. A custom `HC_CORELIB`
 for the gate must point to the same pinned tree's absolute `corelib/src` path.

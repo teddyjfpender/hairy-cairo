@@ -82,7 +82,10 @@ fn filename_part(name: &str) -> Result<()> {
 impl Selection {
     fn metadata(&self, manifest: &Path, target: CairoTarget, local: bool) -> Result<Value> {
         let tool = self.scarb.clone().unwrap_or_else(|| tool("HC_SCARB", "scarb"));
-        let release = Command::new(&tool).arg("--version").output().context("cannot run Scarb")?;
+        let release = Command::new(&tool)
+            .arg("--version")
+            .output()
+            .with_context(|| format!("cannot run {} (set HC_SCARB)", tool.display()))?;
         let version = std::str::from_utf8(&release.stdout)?;
         let mut lines = version.lines().map(|s| s.split(" (").next().unwrap_or(s));
         let sierra = match target {
@@ -94,7 +97,8 @@ impl Selection {
                 && lines.next() == Some(format!("scarb {target}").as_str())
                 && lines.next() == Some(format!("cairo: {target}").as_str())
                 && lines.next() == Some(format!("sierra: {sierra}").as_str()),
-            "expected Scarb and Cairo {target} with Sierra {sierra}"
+            "expected Scarb and Cairo {target} with Sierra {sierra} from {} (set HC_SCARB)",
+            tool.display()
         );
         let mut command = Command::new(&tool);
         command
