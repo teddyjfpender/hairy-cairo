@@ -154,7 +154,7 @@ impl Unit {
         if self.metered {
             self.put(GAS, canonical(&gas)?)?;
             self.costs().map_err(|e| {
-                e.context("a metered program needs the gas costs. The option --no-gas does not")
+                e.context("no gas costs. Install hc-oracle, or use --no-gas to compile without a gas counter")
             })?;
         }
         Ok(self)
