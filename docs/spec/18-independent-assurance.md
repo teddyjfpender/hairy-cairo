@@ -211,9 +211,9 @@ the most preflight rows. It calls the same structured gap functions as
 [the gate](../../tools/check_release_coverage.py). A row is one version,
 program and route, and it is clean only when it has no gap. Blockers come in
 two granularities. A generic operation ID (with its uncovered invocations) or
-a premise scope is one shared blocker across all programs and both versions.
+a premise scope is one shared blocker across all programs.
 Every other gap is one blocker per program instance, for example
-`typing @ 2.22.0/sn_storage` or `semantic typing @ 2.19.6/felt_arith/native`.
+`typing @ 2.22.0/sn_storage` or `semantic typing @ 2.22.0/sn_storage/native`.
 A per-program gap blocks both routes of that program. Each missing bridge is a
 global blocker and blocks no row. Shared premise scopes are a planning
 assumption: the gate itself discharges a scope only per program, through an
@@ -282,9 +282,7 @@ the same multiplicities, even for repeated calls to a single function.
 | `i128_ops` (2.22.0) | 166 (native 168) | 144, 150 and 156 → 0, 160, 164, 168 and 172 → 128 (native 146, 152, 158 → 0; 162–174 → 130) |
 | `sint_ops` (2.22.0) | 568 (native 576) | 519 and 524 → 0, 530 and 536 → 100, 542 and 548 → 207, 554 and 560 → 314, 564 to 584 in steps of 4 → 421 (native 527 and 532 → 0, 538 and 544 → 102, 550 and 556 → 211, 562 and 568 → 320, 572 to 592 in steps of 4 → 429) |
 
-On 2.19.6 each route covers 307 of 307 invocations across 23 functions and 333
-statements: 287 local sites and 20 calls. On 2.22.0, with `i128_ops` and
-`sint_ops`, the reference route covers 1,062 of 1,062 (1,021 local, 41 calls)
+The reference route covers 1,062 of 1,062 invocations (1,021 local, 41 calls)
 and the native route 1,072 of 1,072 (1,031 local, 41 calls), across 32
 functions. These are the counts in the `source_invocations` summary. The standalone operation report continues to leave calls
 open. Preflight discharges one of these gaps only for the matching site
@@ -335,7 +333,7 @@ intermediate returns and range-check cells. The two
 also recover a source invocation from every admissible target input
 at every declared entry. The [independent driver](../../tools/check_scalar_programs.lean)
 adds 10 and 13 concrete executions and requires 147 and 322 refusals,
-respectively, per release and producer.
+respectively, per producer.
 
 ## Unsigned narrowing
 
@@ -577,12 +575,13 @@ range-check pointer, advanced from 128 to 129.
    same source bytes, profile and width.
 
 Run [the arithmetic gate](automatic-typing.md#regression-checks) or
-`make test-assurance`. Both producers and both versions give 20 accepted
-translations, including 10 native LIR validations. The harness checks
-80 concrete images and rejects 716 layout changes, 180 changes to source,
+`make test-assurance`. It accepts 15 translations: ten for 2.22.0, from both
+producers, and five that the native compiler makes for 2.19.6. Ten of them
+include a native LIR validation. The harness checks
+60 concrete images and rejects 537 layout changes, 135 changes to source,
 profile or interface, and 20 incorrect LIR bindings. Separate exhaustive
-execution checks all 262,144 input and artifact combinations at 8 bits.
-The installed command also rejects 80 changed inputs across the 20
+execution checks all 196,608 input and artifact combinations at 8 bits.
+The installed command also rejects 60 changed inputs across the 15
 translations, including a different legal width and a missing native replay.
 The external [cairo-vm-lean comparison](cairo-vm-lean.md#range-check-builtin)
 is a separate test on selected inputs.
@@ -645,10 +644,10 @@ producer label alone gives no evidence of origin.
 
 The `felt_arith` row in `build/conform/metered-coverage.json` records
 seven reference digests and eight native digests, including the placed
-LIR and its certificate. Each of the four translations has ten concrete
+LIR and its certificate. Each of the two translations has ten concrete
 replays and 202 expected refusals, including changes to the original
 source, each machine word, nominal identifiers and execution frames.
-Each native translation has two additional LIR digest refusals.
+The native translation has two additional LIR digest refusals.
 Nineteen additional mutations change definitions in the literal rule,
 source model and machine proof. Each must break its named proof obligation.
 
@@ -690,8 +689,8 @@ arbitrary memory image admits an execution. The native and reference
 machines agree by composition through the same source meaning.
 
 `make assurance-coverage` runs the [driver](../../tools/check_compiled_finite.lean)
-on both releases and both producers. The eight artifacts account for
-192 executions and 1,636 expected refusals, plus two detached LIR
+on 2.22.0 with both producers. The four artifacts account for
+96 executions and 818 expected refusals, plus two detached LIR
 bindings per native artifact. Changes include individual machine words
 and frame cells, wrong source results, altered nominal IDs, different
 bounds and a result differing by a field modulus. Twelve additional
@@ -711,7 +710,7 @@ proofs must accept the same CPU trace and relocated memory for each input.
 [Lean](../../tools/FiniteVm.lean) checks completeness against the source
 enumeration and proves that each input determines exactly one accepted
 observation. Each producer must reject 474 changes for the Boolean program
-and 1,717 for the bounded program on each release.
+and 1,717 for the bounded program.
 
 ## Deferred guarantees
 
@@ -745,7 +744,7 @@ the full set of raw witnesses.
 * The [driver](../../tools/check_compiled_guarantees.lean) runs 20 examples
   and 460 refusals per artifact. These include changing every signed word,
   altering each hint, dropping a range cell and changing every non-code
-  witness cell individually. Both releases and both producers are checked.
+  witness cell individually. Both producers are checked.
   The `hc-test/source-guarantees/v1` report binds the same files as the
   finite-domain reports. The source interpretation of the external
   declarations remains an explicit specification choice.
@@ -854,21 +853,21 @@ The separately pinned Lean VM also exercises its range-check builtin.
 | Gate | Measured evidence | Remaining boundary |
 | --- | --- | --- |
 | [Mathematical operations](mathematical-operations.md) | 284 of 288 generic 2.22.0 IDs have at least one proved specialization with an exact result or result family and a constructive standalone VM run. Both signed and unsigned byte pairs are exhausted, with 5,189 boundary replays. | 4 lack this bridge. Other specializations, composition in whole programs and independent mathematical review remain open. |
-| [Whole-program ownership](automatic-typing.md#ownership-at-every-reachable-statement) | Every complete backend acceptance checks linear Sierra frames. The semantic checker proves operand preconditions for every reachable invocation on 29 programs per route. Entry construction covers 846 calls across both versions and routes, including 490 payloads checked in the same CPU execution. | The frame invariant alone gives no guarantee about an operation’s domain or about heap separation. Physical payload isolation applies to the checked runs. |
-| [Open VM replay](automatic-typing.md#cli-and-witness-format) | 80 runs from 20 native and upstream images. All 60 wrong-arm or incomplete witnesses pass raw steps but fail range validation. All 65,536 ordered inputs pass for each of four compiled `u8` programs. | Unmetered addition at a fixed initial range-check pointer. The universal backend theorem still requires `Automatic.Run` for other images. |
+| [Whole-program ownership](automatic-typing.md#ownership-at-every-reachable-statement) | Every complete backend acceptance checks linear Sierra frames. The semantic checker proves operand preconditions for every reachable invocation on 39 programs per route. Entry construction covers 415 calls across both routes, including 233 payloads checked in the same CPU execution. | The frame invariant alone gives no guarantee about an operation’s domain or about heap separation. Physical payload isolation applies to the checked runs. |
+| [Open VM replay](automatic-typing.md#cli-and-witness-format) | 60 runs from 15 native and upstream images. All 45 wrong-arm or incomplete witnesses pass raw steps but fail range validation. All 65,536 ordered inputs pass for each of three compiled `u8` programs. | Unmetered addition at a fixed initial range-check pointer. The universal backend theorem still requires `Automatic.Run` for other images. |
 | [Independent range validation](cairo-vm-lean.md#range-check-builtin) | The external Lean VM executes 1,305 CPU instructions in 90 runs, accepts 60 and rejects 30 wrong branches at the builtin. Of these, 60 runs are for 2.22.0 and 30 for native 2.19.6. Another 16 malformed requests or VM errors must fail separately. | One untrusted hint bit and one standard range-check cell. The two VM models are not equivalent. [Chapter 23](23-machine-models.md) proves one direction. |
 | [Control flow](control-flow.md) | Two compiler outputs, 32 typed paths, 496 Sierra steps per compiler, 264 upstream instruction PCs and 798 negative checks. External replay verifies 656 register rows and adds 736 negative checks. | One unmetered acyclic program with one suspended Sierra caller. The test caller is outside its Sierra certificate. |
-| [Common semantic contract](automatic-typing.md#common-semantic-contract-on-both-routes) | 400 backend checks across both producers and releases. Each group of 100 proves semantic typing for the same 29 programs. The native theorem also covers placed LIR. | 71 still require proofs on each route. Machine existence, source preservation and allocation remain separate obligations. |
-| [Charged programs](automatic-typing.md#explicit-counter-domains-for-charged-calls) | Eight additional programs have a checked counter domain and guarded return theorem at all 62 entries on each route. There are 148 admitted executions and six first-excluded controls per release and route. | The ordinary gate continues to refuse these eight programs. Enforcement of the external budget by a deployed runner remains open. |
-| [Execution at every proved entry](automatic-typing.md#execution-through-ret-at-every-proved-entry) | Per release, all 124 reference and 126 native entries in the 29 proved programs have a checked machine run through RET. Placed LIR returns the same result for the native witness. | On each route 23 entries on 2.19.6 and 32 on 2.22.0 have all-input source proofs. The additional 209 reference and 214 native calls on 2.19.6, and 190 and 195 on 2.22.0, establish existence for sampled inputs. |
-| [Reference typed coverage](automatic-typing.md) | Per pinned profile, 100 of 100 metered backend proofs, 13 of 100 typed programs and 35 of 650 functions within accepted programs. | The other 87 are conditional. The gate protects `ap_revocation`, `boolean_ops`, `bounded_guarantees`, `bounded_nonzero`, `conversions`, `felt_arith`, `gas_balance`, `i128_ops`, `int_consts`, `legacy_constants`, `sint_ops`, `sn_addresses` and `u512_divmod` by name. See `build/conform/metered-coverage.json`. |
-| [Reference Sierra return families](automatic-typing.md#exact-return-families-for-panic-paths) | Sixteen of the 87 conditional programs per release have safety and exact return proofs for all 89 functions and 2,137 statements. The controls cover 42 terminal error arms in their open entries. | Each profile has 186 concrete executions. The terminal payload helper has a separate all-input existence and word proof. Arbitrary caller heaps and general panic-message preservation remain open. |
-| [Byte caller](automatic-typing.md#byte-arithmetic-with-a-bitwise-segment) | The installed checker verifies three total entries and one caller with an exact heap-dependent relation on each profile. Lean constructs the fifteen-cell segment inside total memory. | The XOR result requires three correct records and a compatible machine run. The program remains conditional. |
+| [Common semantic contract](automatic-typing.md#common-semantic-contract-on-both-routes) | 200 backend checks across both producers. Each group of 100 proves semantic typing for the same 39 programs. The native theorem also covers placed LIR. | 61 still require proofs on each route. Machine existence, source preservation and allocation remain separate obligations. |
+| [Charged programs](automatic-typing.md#explicit-counter-domains-for-charged-calls) | Eight programs have a checked counter domain and guarded return theorem at all 62 entries on each route. There are 148 admitted executions and six first-excluded controls per route. | The same eight programs also have an unrestricted proof. The funded receipt never stands in for it. Enforcement of the external budget by a deployed runner remains open. |
+| [Execution at every proved entry](automatic-typing.md#execution-through-ret-at-every-proved-entry) | All 208 reference and 207 native entries in the 39 proved programs have a checked machine run through RET. Placed LIR returns the same result for the native witness. | On each route 32 entries have all-input source proofs. The additional 274 reference and 276 native calls establish existence for sampled inputs. |
+| [Reference typed coverage](automatic-typing.md) | On 2.22.0, 100 of 100 metered backend proofs, 13 of 100 typed programs and 35 of 650 functions within accepted programs. | The other 87 are conditional. The gate protects `ap_revocation`, `boolean_ops`, `bounded_guarantees`, `bounded_nonzero`, `conversions`, `felt_arith`, `gas_balance`, `i128_ops`, `int_consts`, `legacy_constants`, `sint_ops`, `sn_addresses` and `u512_divmod` by name. See `build/conform/metered-coverage.json`. |
+| [Reference Sierra return families](automatic-typing.md#exact-return-families-for-panic-paths) | Sixteen of the 87 conditional programs have safety and exact return proofs for all 89 functions and 2,137 statements. The controls cover 42 terminal error arms in their open entries. | There are 186 concrete executions. The terminal payload helper has a separate all-input existence and word proof. Arbitrary caller heaps and general panic-message preservation remain open. |
+| [Byte caller](automatic-typing.md#byte-arithmetic-with-a-bitwise-segment) | The installed checker verifies three total entries and one caller with an exact heap-dependent relation. Lean constructs the fifteen-cell segment inside total memory. | The XOR result requires three correct records and a compatible machine run. The program remains conditional. |
 | [Dictionaries](dictionary-model.md) | 12 histories, 72 accesses, 24 finalizations, 396 negative controls. The live run compares 234 returned cells from native and upstream 2.22.0. | Explicit addresses in the model and one shared VM. A complete proof of the squash routine and its range-check trace remains open. |
 | [Stateful host and Ekubo](host-assurance.md) | 30 synthetic nested transactions. One real Core class, 180 recorded and 318 generated calls, 3,452 effects, 22 successful swaps and 44 expected panics for seed 130. | Two code images share a runner. Nested callbacks are modeled. Arbitrary Starknet environments and complete business invariants remain open. |
 | [Gas](gas-model.md) | Lean proves a reserve bound on every finite graph prefix under the supplied tariff. Quint replay covers 13 complete paths, 239 transitions, withdrawal thresholds, refunds and unspent gas. | The tariff, selected control-flow path, external charges and their relationship to physical work need independent justification. |
 | [Publication](publication.md) | Three modeled histories and 36 CLI operations, including 27 expected refusals. | Sequential tests only. No concurrent writer, crash or durable-storage theorem. |
-| [Class binding](class-binding.md) | 17 serialized class pairs and 116 ABI entries per profile with fresh backend replay. | Local comparison by Python with a reviewer-selected original and pinned tools. No on-chain identity or deployment proof. |
+| [Class binding](class-binding.md) | 17 serialized class pairs and 116 ABI entries with fresh backend replay. | Local comparison by Python with a reviewer-selected original and pinned tools. No on-chain identity or deployment proof. |
 
 The [gas path theorem](../../spec/HairyCairoSpec/Gas/Path.lean) bounds net
 cost plus the final wallet by the entry wallet. The solver checks the
