@@ -228,6 +228,34 @@ theorem caller_run : ∃ mem u, (∀ a, (mem a).isSome) ∧
   exact ⟨_, _, fun _ => rfl, call, trace, rfl, 9, back, le, acc (segment (by decide +kernel)
     (by decide +kernel) (by decide +kernel)), rest, by decide +kernel⟩
 
+private theorem toRun {mem : Memory} {inside : Registers → Prop} {n : Nat} {s t : Registers}
+    (h : RunS mem inside n s t) : Run mem n s t := by
+  induction h with
+  | done => exact .refl _
+  | step _ st _ ih => exact .step st ih
+
+/-- **`part` is not vacuous**, for every accepted receipt, operand pair and legal placement. A memory
+and a trace meet all of its premises, the range rule holds at the return, and the conclusion
+follows. -/
+theorem part_applies {bits : Nat} {bytes : ByteArray} {version : Upstream} {p : V1.Sierra}
+    {c : V1.Casm} {cert : Cert} (v : AddTranslation.Verified version bits bytes p c cert)
+    (extra : Extra p v.f v.r) (i : Input bits) {l : Placement}
+    (legal : l.Legal c.bytecode.toList.length 3 6) :
+    ∃ mem n u, (∀ a, (mem a).isSome) ∧
+      (∀ x ∈ (direct (entry bits)).cells (artifact c cert) i l, mem x.1 = some x.2) ∧
+      Run mem n ((entry bits).start (artifact c cert) i l) u ∧
+      ¬ InRange l.base c.bytecode.toList.length u.pc ∧
+      RangeRule mem (some (⟨.fp, -5⟩, 3)) ((entry bits).start (artifact c cert) i l) u ∧
+      n ≤ 9 ∧ (stackRef 3).eval mem u = some ((Felt.ofNat' l.cursor + 1) :: data bits i) := by
+  obtain ⟨mem, n, t, acc⟩ := (runs v extra i legal).1
+  have out : ¬ InRange l.base c.bytecode.toList.length t.pc := by
+    have := acc.halted; have := legal.outside
+    simp only [direct, InRange] at *; omega
+  obtain ⟨k, t', -, pc, -, first, -, good⟩ :=
+    part v extra i legal acc.total acc.loaded (toRun acc.run) out
+  obtain ⟨rfl, rfl⟩ := first.arrival_unique pc acc.run acc.halted
+  exact ⟨mem, _, _, acc.total, acc.loaded, toRun acc.run, out, acc.rules, good acc.rules⟩
+
 /-- **The rule speaks about the real return state only.** In the same memory it is false for
 another final `ap`: two cells above `fp`, the slot of the returned pointer is the return address. A
 theorem that asks for the rule at every `ap` would never apply here. -/

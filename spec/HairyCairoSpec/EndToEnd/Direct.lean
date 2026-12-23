@@ -120,7 +120,8 @@ function whose two pointers are tied to the public bounds of the builtin segment
 any of the four is not covered by a claim on `direct`.
 
 It is the only entry of `rules`. A claim also rests on `Casm.Step` as the description of the
-machine, which accepts fewer runs than the AIR in two cases (chapter 19, section 19.7). -/
+machine, which accepts fewer runs than the AIR in two cases. `EndToEnd/Field` states the claim without
+that premise (chapter 19, section 19.7). -/
 def RangeRule (mem : Memory) (pointer : Option (CellRef × Nat)) (s t : Registers) : Prop :=
   ∀ cell q, pointer = some (cell, q) → ∃ P : Felt, cell.read mem s = some P ∧ P.val < 2 ^ 64 ∧
     ∀ Q : Felt, CellRef.read mem t ⟨.ap, -(q : Int)⟩ = some Q → RcSegment mem P.val Q.val

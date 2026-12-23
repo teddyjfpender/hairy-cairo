@@ -443,9 +443,26 @@ the entry convention. It is a clause of the platform's rules, so a claim on `dir
 on this contract, with all of its clauses. No release gate reads such a claim. The theorem for compiled
 addition ([`Addition.endToEnd`](../../checker/HairyCairoChecker/EndToEnd/Addition.lean)) is one.
 
-Such a claim also assumes that `Casm.Step` has every run that the AIR accepts. This is not proved: `Step`
-has no successor for a wrapped address or a malformed instruction, and the AIR may have one
-([chapter 19](19-end-to-end.md), section 19.7).
+Such a claim also needs a premise about the machine ([chapter 19](19-end-to-end.md), section 19.7):
+
+- `Correct` and `EndToEnd` assume that `Casm.Step` has every run that the AIR accepts. `Step` has no
+  successor for a wrapped address or a malformed instruction, and the AIR may have one.
+- `FieldCorrect` assumes that the AIR allows no transition beyond
+  [`Air.Step`](../../spec/HairyCairoSpec/Air/Step.lean). This model is written from cited sources. It is not
+  derived from constraints and needs independent review. For code that passes `Air.Layout.check`,
+  `Layout.covers` proves that every run of the model is a run of `Casm.Step`. For code with calls or loops
+  it assumes a trace of at most `2^64` steps. For a pointer from memory at a negative offset it has the
+  premise `Deep`.
+
+`Air.Step` is not a second opinion on the opcode extensions. `Step.ext` takes `Casm.decode`,
+`Casm.extUpdates`, `Packed.Holds` and `Blake.compress` from the machine model, so an error in one of them is
+on both sides and no theorem of `Air/Bridge` can find it. Only `Step.cpu`, the original instruction set, is
+written separately. The optional `make test-vm-agreement` ([chapter 23](23-machine-models.md)) compares
+all of them with definitions from other projects. It also proves that every step of cairo-vm-lean is a step of
+`Casm.Step`, except that `fp` can differ after a `ret`. The converse is false, so `Casm.Step` allows more. No gate depends on it.
+
+`Addition.fieldCorrect` has the second form. No receipt field, trust policy or release gate reads either
+premise, so neither can reduce a count.
 
 A claim about linked contracts ([`EndToEnd.Linked`](../../spec/HairyCairoSpec/EndToEnd/Link.lean)) is
 about the `Host` it names: who runs a called contract, what the caller is told, and which writes

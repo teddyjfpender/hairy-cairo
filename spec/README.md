@@ -26,6 +26,7 @@ other package in this repository). Every certificate claim is stated against the
 | `Refine/Automatic*` | [automatic typing](../docs/spec/automatic-typing.md), total evaluation and uniqueness for admitted functions |
 | `Gas/Path` and `Host/*` | path budgets, nested calls, rollback, pool arithmetic and ordered effects |
 | `EndToEnd/*` | [the end-to-end statement](../docs/spec/19-end-to-end.md): open programs, outcomes and host contract, accepted runs of a platform, composition, a control-flow check for forward code, a platform for one call of a function, contracts linked behind one host, and controls |
+| `Air/*` | a [model of the AIR step](../docs/spec/19-end-to-end.md) over field elements, for review against its cited sources, its relation to `Casm.Step`, and the lift to whole runs of checked code |
 | `Refine/Reference` | upstream reference expressions (`CellExpr`, `RefExpr`), evaluation, `ap` shifts |
 | `Refine/Implements` | `Compiled` fragments; `Implements` (every memory, so every hint value) and `HintsConstrained`; range-check hypothesis |
 | `Refine/Libfuncs/*` | templates mirroring upstream and their `_sound` proofs: felt252 add/sub/mul/const/is_zero, store_temp/rename/dup/drop, jump, branch_align, u8–u128 overflowing add/sub and eq, two-variant enum_init/match; `Locals`: `build_identity` (upcast, `*_to_felt252`, ap-tracking, …), struct_construct/deconstruct, alloc_local, store_local, finalize_locals, redeposit_gas; `Gas`: withdraw_gas (constant cost) |

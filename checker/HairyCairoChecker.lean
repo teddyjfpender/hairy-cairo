@@ -12,6 +12,7 @@ HairyCairoChecker: validates certificates against HairyCairoSpec.
 -/
 import HairyCairoChecker.SierraCasm
 import HairyCairoChecker.EndToEnd.AdditionControls
+import HairyCairoChecker.EndToEnd.FieldControls
 import HairyCairoChecker.TokenMachine
 import HairyCairoChecker.TokenFamily
 import HairyCairoChecker.TokenDecimals
