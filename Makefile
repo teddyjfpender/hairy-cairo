@@ -433,6 +433,11 @@ legacy-2.19.6: rs rs-legacy hs lean runners check-corelib corpus
 	  --hs $(HC_HS) --rust $(HC) --checker $(HC_CHECK) --reports $(LEGACY_SCRATCH)
 	$(PYTHON) tools/check_derived.py $(LEGACY_CLOSED_TOOLS) --report $(LEGACY_SCRATCH)/derived.json
 	$(PYTHON) tools/check_closed.py $(LEGACY_CLOSED_TOOLS)
+	HC_HS=$(HC_HS) HC_OPT=$(HC_OPT) HC_O2=$(HC_O2) HC_POWER=$(HC_POWER) HC_CHECK=$(HC_CHECK) \
+	  O2_RUN=$(RUNNERS)/release/o2-run $(PYTHON) tools/check_algebra.py --legacy
+	HC=$(HC) HC_HS=$(HC_HS) HC_OPT=$(HC_OPT) HC_O2=$(HC_O2) HC_POWER=$(HC_POWER) HC_CHECK=$(HC_CHECK) \
+	  HC_UNROLL=$(HC_UNROLL) HC_SUPEROPT=$(HC_SUPEROPT) HC_FOLD=$(HC_FOLD) HC_PRODUCT=$(HC_PRODUCT) \
+	  O2_RUN=$(RUNNERS)/release/o2-run $(PYTHON) tools/check_cyclic.py --legacy
 	$(PYTHON) tools/check_lean_policy.py $(HC_LEGACY) $(HC) "$(HC_HS)" $(HC_CHECK)
 	@echo "make legacy-2.19.6: legacy checks green (not a release gate)"
 

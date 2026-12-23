@@ -1,4 +1,5 @@
-"""Compile held-out Cairo on both targets and replay the exact optimized CASM."""
+"""Compile held-out Cairo and replay the exact optimized CASM on 2.22.0 (--legacy adds 2.19.6)."""
+import argparse
 import hashlib
 import json
 import os
@@ -14,7 +15,8 @@ CHECK = os.getenv("HC_CHECK", "hc-check")
 OPT = os.getenv("HC_POWER", "hc-power")
 VM = os.getenv("O2_RUN", "o2-run")
 STOCK = os.getenv("STOCK_POWER")
-TARGETS = ("2.19.6", "2.22.0")
+# The release profile comes first. A proof for one name must be rejected for the other.
+TARGETS = ("2.22.0", "2.19.6")
 
 
 def run(*cmd, expect=0):
@@ -184,7 +186,9 @@ def evaluate(tmp, name, target):
 
 
 if __name__ == "__main__":
-    for profile in TARGETS:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--legacy", action="store_true", help="also run the legacy 2.19.6 profile (not a release check)")
+    for profile in TARGETS if parser.parse_args().legacy else TARGETS[:1]:
         with tempfile.TemporaryDirectory() as root:
             for case in ("shared", "heldout", "cancel", "incumbent", "fib", "felt_loop"):
                 evaluate(Path(root), case, profile)
