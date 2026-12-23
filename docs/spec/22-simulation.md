@@ -502,4 +502,5 @@ cd checker && lake build HairyCairoChecker.Matching.ControlsCompiled && cd ..
 python3 -I tools/check_matching.py --hs <hc-hs> --suite corpus
 ```
 
-`make lean` checks all theorems and controls. The script is not part of `make check`.
+`make lean` checks all theorems and controls. `make check` runs the script only with
+`--suite chain`, as part of `make test-target`. The other suites are not part of it.

@@ -447,7 +447,8 @@ artifact it checks the following.
    classified (section 21.6).
 
 `make test-target` runs all of this as part of `make check`. It fails if a program changes its class, its
-`planned` result, its claim or its behaviour in a variant, or if a program of one line does.
+`planned` result, its claim or its behaviour in a variant, or if a program of one line does. It then compares
+the claims from native Lowered blocks (section 21.12) with `pass_chain.json`.
 
 | Memories, 39 programs | `rust` | `haskell` |
 | --- | --- | --- |

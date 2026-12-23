@@ -482,10 +482,13 @@ fuzz-o2: runners hs lean
 	  $(PYTHON) hs/hc-opt/test/fuzz/o2fuzz.py --seeds $(FUZZ_SEEDS) --report build/o2fuzz.json
 
 ## test-target: whole-program classes and the reference prover (docs/spec/21-target-progress.md).
-## Compares every program with tools/target_classes.json. Add TARGET_ARGS=--update after a review.
+## Compares every program with tools/target_classes.json, and the claims from native Lowered blocks to
+## CASM with tools/pass_chain.json. Add TARGET_ARGS=--update or CHAIN_ARGS=--update after a review.
 test-target: conform
 	$(PYTHON) tools/check_target.py --checker $(abspath $(HC_CHECK)) --oracle $(abspath $(HC_ORACLE)) \
 	  --rust $(abspath $(HC)) --hs "$(HC_HS)" --json $(SCRATCH)/target.json $(TARGET_ARGS)
+	$(PYTHON) tools/check_matching.py --suite chain --hs "$(HC_HS)" --rust $(abspath $(HC)) \
+	  --oracle $(abspath $(HC_ORACLE)) $(CHAIN_ARGS)
 
 ## proof-gaps: explain uncovered positions in the pinned Sierra regression floor
 proof-gaps: corpus
