@@ -18,7 +18,12 @@ fn run(mut cmd: Command) -> Result<Option<Value>> {
             serde_json::from_slice(&output.stdout)
                 .with_context(|| format!("{name} returned invalid JSON"))?,
         )),
-        Some(3) => Ok(None),
+        Some(3) => {
+            if output.stderr.starts_with(b"cyclic:") {
+                eprint!("{}", String::from_utf8_lossy(&output.stderr));
+            }
+            Ok(None)
+        }
         _ => bail!(
             "{name} failed ({}): {}",
             output.status,

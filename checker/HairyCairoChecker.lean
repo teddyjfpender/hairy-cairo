@@ -143,6 +143,7 @@ import HairyCairoChecker.Gas.Pointers
 import HairyCairoChecker.Gas.Tariff
 import HairyCairoChecker.Math.GasRead
 import HairyCairoChecker.Opt.Concrete
+import HairyCairoChecker.Opt.Convolution
 import HairyCairoChecker.Target.ContainControls
 import HairyCairoChecker.Target.Joined
 import HairyCairoChecker.Target.Length
