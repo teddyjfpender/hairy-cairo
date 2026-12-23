@@ -1,17 +1,19 @@
 # Release gate status on Cairo 2.22.0
 
-Measured on 2026-12-23 on the integration branch, with the checker below. It
-counts the direct calls that are proved to return. `make assurance-coverage` and
-`make contract-qualification` passed with this checker. **The complete `make check`
-has not yet passed on the merged branch**, so read these counts as provisional.
-Later commits that change the checker, the compiler or the corpus make this page
-stale. The gate fails in every view below. The release criterion is the default
-view, which assumes nothing.
+Measured on 2026-12-23 at commit `1512d034` of the integration branch, with the
+checker below. The gate counts the direct calls that are proved to return. **The
+complete `make check` passed on that commit** (exit code 0), and so did
+`make contract-qualification`. Later commits that change the checker, the compiler
+or the corpus make this page stale.
+
+`make check` does not include the release gate. The gate itself, run by
+`make production-preflight`, still fails in every view below. The release
+criterion is the default view, which assumes nothing.
 
 - Coverage: `build/conform/metered-coverage.json`, sha256
-  `28f4ad04a857a0d5835a6b37ddd22f8220e21c6ecc6a5fb356b332ffbdcf1976`
+  `ae04de0fa43235c8f0b8841d5178199bf7ae8c9a9403871252570891867d584e`
 - Checker: `checker/.lake/build/bin/hc-check`, sha256
-  `3d73a6b79a7fc55c09d1eb3221135286b152e86acdf2a9d0202fd2acfdb11c78`
+  `f90932917a438c7a9629d1ebdae7272db803295eb9852ade5c2f5f26e448a313`
 - Contract report: `build/conform/contract-qualification.json`, no failed run
 - Corpus: 100 programs on two routes (reference, native), 200 routes
 
@@ -69,6 +71,9 @@ What each view means:
   gives the same lines. It never enables typed-family, `host.cheatcode` (test
   only) or a requirement on the caller: `host.returned_block`, `alloc.entry`
   and `arena.validated`. Naming all three as well leaves 494 lines.
+- **Test host.** Every production contract plus the test-only and caller ids
+  leaves 492 lines and the same 24 clean routes. This view is informational and
+  never qualifies a release.
 - **typed-family.** A separate opt-in to a weaker typing contract. It closes
   27 typing lines.
 
