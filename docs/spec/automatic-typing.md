@@ -683,7 +683,9 @@ A goal says that every relation of the registry for that operation accepts opera
 of the described types and returns results of the described types. The generator only
 writes statements. The kernel checks [the proofs](../../checker/HairyCairoChecker/SierraCasm/DescribedRules.lean),
 and `covered` shows that the goals speak about the implementations that
-`Sierra.implFor` selects.
+`Sierra.implFor` selects. It leaves out three cases: families whose signature depends on a
+range (`ranged`), the product verifier for off-chain use (`compactMul`) and a match on an enum in
+a box.
 
 The goals do not say everything that the descriptions say. Integers, `felt252`, pointers,
 addresses and structs or enums of these keep their meaning. Every type without a cell

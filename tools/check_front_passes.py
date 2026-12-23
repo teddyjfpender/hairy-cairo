@@ -231,7 +231,8 @@ def summary(rows: dict) -> list[str]:
                      f" better {sum(p[2] < p[3] for p in pairs)} worse {len(worse)}")
             if unit == "gas":
                 errors += [f"{c} {i}: {name} costs {a} instead of {b}" for c, i, a, b in worse]
-        print(line)
+        worse = sum(s["gas"][name] > s["gas"]["reference"] for _, s in samples)
+        print(f"{line}  dearer than the reference compiler {worse}")
     facts = Counter()
     for r in good.values():
         facts.update(r["variants"]["off"]["facts"])

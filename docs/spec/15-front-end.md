@@ -211,7 +211,9 @@ byte-identity ladder of §15.7 is reachable (store/rename/drop placement as
 
 ### Optional passes
 
-The default output follows upstream, including its gas. `--passes` takes a
+The default output aims to follow upstream, including its gas. The corpus shows it for its
+own programs. Other programs can cost more or less than with upstream, and
+`check_front_passes.py` counts the calls that cost more. `--passes` takes a
 comma-separated list and runs these passes in the given order, after
 specialization and before copies, drops and stores are placed:
 

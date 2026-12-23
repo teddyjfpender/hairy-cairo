@@ -272,8 +272,8 @@ lirArtifacts opts bytes recorded = case (lirOutput opts,lirCertOutput opts,recor
     pure [(lp,raw),(cp,canonicalJson witness <> "\n")]
   _ -> Left (Failure "both --lir and --lir-cert require the native frontend")
 
--- | Facts are published only after the independent pass over the emitted
--- program accepts them. A program that defeats the analysis gets an error.
+-- | Facts are published only after a pass over the emitted program
+-- accepts them. The same package has both, so this is no second opinion. A program that defeats the analysis gets an error.
 factsArtifact :: CairoOptions -> BS.ByteString -> Program -> Recorded -> Either Failure [ArtifactFile]
 factsArtifact opts bytes prog emission = case factsOutput opts of
   Nothing -> pure []
