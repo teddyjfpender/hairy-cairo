@@ -1,6 +1,6 @@
 # Release gate status on Cairo 2.22.0
 
-Measured on 2026-12-23 at commit `1512d034` of the integration branch, with the
+Measured on 2026-12-23 at commit `cf3f6b4b` of the integration branch, with the
 checker below. The gate counts the direct calls that are proved to return. **The
 complete `make check` passed on that commit** (exit code 0), and so did
 `make contract-qualification`. Later commits that change the checker, the compiler
@@ -8,16 +8,17 @@ or the corpus make this page stale.
 
 An earlier version of this page, from commit `34ba5681`, said that `make check`
 had also passed at `876cd738`. No log or exit code of that run was kept, so it
-does not count as a pass. The run named above is the first recorded one.
+does not count as a pass. The first recorded pass is at `1512d034`, with the
+same counts as below.
 
 `make check` does not include the release gate. The gate itself, run by
 `make production-preflight`, still fails in every view below. The release
 criterion is the default view, which assumes nothing.
 
 - Coverage: `build/conform/metered-coverage.json`, sha256
-  `ae04de0fa43235c8f0b8841d5178199bf7ae8c9a9403871252570891867d584e`
+  `94120d4898ccc392778709fd2ced43de9e3524bc76f7dc12d90231c9f3f9141c`
 - Checker: `checker/.lake/build/bin/hc-check`, sha256
-  `f90932917a438c7a9629d1ebdae7272db803295eb9852ade5c2f5f26e448a313`
+  `8b16a2a5de4d2f3e2cd513da113169660278355881d76e52eaf7e7bfff910cfa`
 - Contract report: `build/conform/contract-qualification.json`, no failed run
 - Corpus: 100 programs on two routes (reference, native), 200 routes
 
