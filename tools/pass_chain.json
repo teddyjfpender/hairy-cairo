@@ -4,8 +4,8 @@
   "rust": "none"
  },
  "amm_swap": {
-  "haskell": "none",
-  "rust": "none"
+  "haskell": "sound only",
+  "rust": "sound only"
  },
  "ap_revocation": {
   "haskell": "exact",
@@ -76,8 +76,8 @@
   "rust": "none"
  },
  "closures": {
-  "haskell": "none",
-  "rust": "none"
+  "haskell": "sound only",
+  "rust": "sound only"
  },
  "conversions": {
   "haskell": "exact",
@@ -140,8 +140,8 @@
   "rust": "none"
  },
  "felt_div": {
-  "haskell": "none",
-  "rust": "none"
+  "haskell": "sound only",
+  "rust": "sound only"
  },
  "forward_snapshots": {
   "haskell": "none",
@@ -164,16 +164,16 @@
   "rust": "none"
  },
  "i128_math": {
-  "haskell": "none",
-  "rust": "none"
+  "haskell": "sound only",
+  "rust": "sound only"
  },
  "i128_ops": {
-  "haskell": "none",
-  "rust": "none"
+  "haskell": "sound only",
+  "rust": "sound only"
  },
  "i8_math": {
-  "haskell": "none",
-  "rust": "none"
+  "haskell": "sound only",
+  "rust": "sound only"
  },
  "insertion_sort": {
   "haskell": "none",
@@ -196,12 +196,12 @@
   "rust": "exact"
  },
  "loop_break": {
-  "haskell": "none",
-  "rust": "none"
+  "haskell": "sound only",
+  "rust": "sound only"
  },
  "loop_sum": {
-  "haskell": "none",
-  "rust": "none"
+  "haskell": "sound only",
+  "rust": "sound only"
  },
  "match_enum": {
   "haskell": "up to panic data",
@@ -216,8 +216,8 @@
   "rust": "none"
  },
  "mutual_recursion": {
-  "haskell": "none",
-  "rust": "none"
+  "haskell": "sound only",
+  "rust": "sound only"
  },
  "nested_arrays": {
   "haskell": "none",
@@ -260,8 +260,8 @@
   "rust": "none"
  },
  "recursion_fib": {
-  "haskell": "none",
-  "rust": "none"
+  "haskell": "sound only",
+  "rust": "sound only"
  },
  "serde_roundtrip": {
   "haskell": "none",
@@ -280,8 +280,8 @@
   "rust": "none"
  },
  "sint_ops": {
-  "haskell": "none",
-  "rust": "none"
+  "haskell": "sound only",
+  "rust": "sound only"
  },
  "small_checks": {
   "haskell": "up to panic data",
@@ -332,12 +332,12 @@
   "rust": "up to panic data"
  },
  "struct_option": {
-  "haskell": "none",
-  "rust": "none"
+  "haskell": "sound only",
+  "rust": "sound only"
  },
  "tuple_struct": {
-  "haskell": "none",
-  "rust": "none"
+  "haskell": "up to panic data",
+  "rust": "up to panic data"
  },
  "tx_nonce_hash": {
   "haskell": "none",
@@ -348,20 +348,20 @@
   "rust": "up to panic data"
  },
  "u16_math": {
-  "haskell": "none",
-  "rust": "none"
+  "haskell": "sound only",
+  "rust": "sound only"
  },
  "u256_checked_math": {
   "haskell": "none",
   "rust": "none"
  },
  "u256_divmod": {
-  "haskell": "none",
-  "rust": "none"
+  "haskell": "sound only",
+  "rust": "sound only"
  },
  "u256_inv_mod": {
-  "haskell": "none",
-  "rust": "none"
+  "haskell": "sound only",
+  "rust": "sound only"
  },
  "u256_math": {
   "haskell": "sound only",

@@ -424,9 +424,9 @@ produces witnesses with an untrusted producer and checks them.
 | Accepted by both checkers | 201 |
 | Block statements, nodes, live pairs | 49,970, 50,683, 263,063 |
 | Nodes at which one side stands still; calls | 5,424; 1,824 |
-| Certified by `certify`, without gas | 27 of 100. The semantic gate refuses the other 73. |
+| Certified by `certify`, without gas | 34 of 100. The semantic gate refuses the other 66. |
 
-For the 27 the claim holds without premises on the source. For the others, and for all 101 metered
+For the 34 the claim holds without premises on the source. For the others, and for all 101 metered
 programs, it is conditional on `Defined` and `Settled`. The gate was not run on metered programs,
 because the script does not supply gas metadata.
 
@@ -452,8 +452,9 @@ them by name and fails if the list changes.
 **On to CASM.** `Covered.blocks` in [`Target/Pass`](../../checker/HairyCairoChecker/Target/Pass.lean) discharges
 `Defined` from the typing gate of chapter 21, with the gas amounts of the cost table, so metered builds
 are included. `--suite chain` checks which programs then have one claim from these blocks to accepted
-runs of the machine (section 21.12). Programs with gas withdrawals in a loop or a recursion have none:
-`Covers` asks for an answer at every input, and theirs exists only with the gas headroom.
+runs of the machine (section 21.12). `Covers` asks for an answer at every input. Programs with gas withdrawals in a
+loop or a recursion have one if the [book of all functions](automatic-typing.md#loops-and-recursive-functions)
+types them. The eight of the corpus that the metered gates accept, and `amm_swap`, then have `SoundOnly`.
 
 ### Controls
 
