@@ -9,7 +9,8 @@ deployments, gas and rollback, as in the testing host of `cairo-lang-runner` 2.2
 **Status.** The host is defined, meets every requirement of the linking theorem, and agrees with the
 runner on all recorded and generated runs of section 24.5, apart from one pinned difference. A checker relates compiled contract classes to it (section 24.8). It
 accepts `transfer` and 15 more of the 19 entry points of an OpenZeppelin ERC20 class, and refuses the other
-three for a stated reason. No receipt or release count uses the host. It models the test host, not a sequencer.
+three for a stated reason (section 24.9). The claim starts at Sierra and says nothing about Cairo source.
+No receipt or release count uses the host. It models the test host, not a sequencer.
 
 ## 24.1 Definitions
 
@@ -187,9 +188,9 @@ Nothing in the proof is about one contract. The code is in
 | `Given` | Typing under a premise about memory. `chargedWithdraw` types `withdraw_gas` with builtin prices, given the price table. |
 | `Choice` | A match on an enum with a variant that cannot exist, such as the events of a component without events. |
 | `Typing` | `typed_door`: no calldata, gas amount or reply makes an invocation ill-typed. Addresses and class hashes promise no range here, because the host writes them and no libfunc asks for the range. |
-| `Class`, `Sound` | Contract classes, the platform that runs them, and the theorem. `Certified.soundOnly` is its form for `linked_sound`. |
+| `Class`, `Sound` | Contract classes, the platform that runs them, and the theorem. `signed` checks the declared types of an entry point: the builtins in the order of the operating system, gas, System, a span, and the panic result of the corelib. `Certified.soundOnly` is the form for `linked_sound`, and `Certified.soundWithin` that for a class of which only some entry points are certified. |
 | `Check` | The decision, with a printed reason for each refusal. |
-| `Witness` | `answered`: a finished run, checked against every rule of the platform. |
+| `Witness` | `answered`: a finished run, checked against every rule of the platform. It gives the Sierra execution. `claimed` adds the claim about the real class with all its entry points, with the run as evidence. |
 
 ### What it relies on
 
@@ -218,9 +219,10 @@ These are premises of a theorem and no axioms. The named contracts stay off in t
 
 - Anything about Cairo source. The claim starts at Sierra. The front end is not covered.
 - That a called contract, a deployment or L1 handler does anything. Calls are system calls with a reply.
-- That an accepted run exists. The claim is `SoundOnly` and not `Correct`. `shown_covered` proves that its
-  restricted domain loses no accepted run. For frames with gas only finished runs show that the domain
-  is not empty, one by one.
+- That an accepted run exists. The claim is `SoundOnly` and not `Correct`. `Certified` alone would also hold
+  for a class that never runs. So `Certified.soundOnly` needs one accepted run as evidence, of a frame that
+  is not turned away. For all other frames it does not say that a run exists. `shown_covered` proves that
+  the restricted domain loses no accepted run.
 - That the replies are those of `host`. `linked_sound` says that, for classes that are linked.
 - Anything useful about steps. The bound is `2^48`.
 
@@ -232,6 +234,8 @@ These are premises of a theorem and no axioms. The named contracts stay off in t
 | A small integer that comes from memory, such as a block time or the result of a bit operation, where a libfunc needs its range | `(a & b, a \| b)` as a pair of `u128` |
 | A system call that the host does not have, anywhere in the class | `keccak_syscall` |
 | A result that Sierra leaves open, anywhere in the class | `Felt252Dict`, circuits |
+
+| A result type that is not the panic result of the corelib, even with the same form. The type is known by its identifier. Debug names are never read. | A user enum with the same two variants |
 
 The host contract says that gas does not grow, and the segment rule bounds the bits. Both speak about the
 records of a finished run. An ill-typed invocation is a point where the Sierra program is stuck, and
@@ -257,16 +261,81 @@ operations and builtin prices. The test
   changed cell of a builtin record and every changed price must be refused;
 - replaces a hash by another value everywhere in memory. The code runs to its end, and the rule for the
   segment must be what refuses the run;
-- changes selectors, storage addresses, operands, immediates, entry points, the Sierra program and the
-  cost table. Every change must be refused. `--every-word` changes every word of the code;
+- changes selectors, storage addresses, operands and immediates of the code. Every change must be refused.
+  `--every-word` changes every word of the code;
+- changes the entry points, the Sierra program and the cost table. Each must be refused for its own reason.
+  One change turns the result into a user type with the form and the debug name of a panic result;
+- replaces every debug name. The answer must stay the same;
 - requires the first three refusals of the table above.
 
 [`ClassControls.lean`](../../checker/HairyCairoChecker/Starknet/ClassControls.lean) has the controls
-inside Lean: wrong selector, address, gas, event data and end pointer, the failure flag 2, and wrong
-hashes, bits and prices.
+inside Lean: wrong selector, address, gas, event data and end pointer, the failure flag 2, wrong
+hashes, bits and prices, and result types that only look like a panic result.
 
-To check a contract class artifact, entry point by entry point, or finished runs of it:
+To check contract class artifacts, entry point by entry point, or finished runs of one:
 
 ```sh
+python3 -I tools/check_contract_class.py --hs HC_HS --class a.contract_class.json b.contract_class.json
 python3 -I tools/check_contract_class.py --hs HC_HS --class token.contract_class.json --scenario runs.json
 ```
+
+## 24.9 Real contracts
+
+### An ERC20 token
+
+The class is `ERC20Upgradeable` of OpenZeppelin's `cairo-contracts`, a release build by Cairo 2.22.0 with
+5946 Sierra statements and 8604 words. Its SHA-256, the expected answers and the runs are in
+[`erc20.json`](../../conformance/contract-class/erc20.json). The class file itself is not in the repository.
+
+```sh
+python3 -I tools/check_contract_class.py --hs HC_HS --erc20 input.contract_class.json
+```
+
+| Layer | State |
+| --- | --- |
+| Cairo source to Sierra | **Not proved.** The claim starts at the Sierra program in the class file. |
+| Sierra to CASM, soundness | Proved for `transfer`, `transfer_from`, `transferFrom`, `approve`, `allowance`, `balance_of`, `balanceOf`, `total_supply`, `totalSupply`, `decimals`, `owner`, `transfer_ownership`, `transferOwnership`, `renounce_ownership`, `renounceOwnership` and `upgrade`, for all frames and all accepted memories, under the premises of section 24.8 |
+| Sierra to CASM, existence of a run | Not proved in general. One finished run that returns is checked for each of the 16, and five panics of `transfer`. |
+| `name`, `symbol`, constructor | Refused: `withdraw_gas` in a loop that reads or writes storage |
+| Compiled words | The certified code has the words of upstream's 2.22.0 compiler. |
+| CASM to a STARK, sequencer, Starknet OS | Not covered (section 24.6) |
+
+`transfer` makes ten system calls and uses four Pedersen records in the run that returns. Each run is checked
+under selector 0, as the testing host made it, and again under the real selector with the entry table of the
+whole class. The second memory differs only in the selector cell of the execution information, which the
+code does not read.
+
+What the claim says about tokens is what the Sierra program does. That `transfer` conserves the supply, for
+example, is a property of that program, and nobody has proved it here.
+
+### The release classes
+
+The same check, without any change, on the 256 distinct release classes of
+[`bench/ecosystem`](../../bench/ecosystem/README.md). No Lean file names one of them. The answers are in
+[`release-classes.jsonl`](../../conformance/contract-class/release-classes.jsonl).
+
+| Result | Count |
+| --- | ---: |
+| Entry points accepted (external and constructor) | 2045 of 3934 |
+| Classes with at least one accepted entry point | 221 of 256 |
+| Classes with all entry points accepted | 36 |
+| Classes refused as a whole, with 338 entry points | 23 |
+
+Many of these classes are mocks or tests. Without the 138 whose module path contains `mock` or `test`, 1077
+entry points are accepted in 89 of 118 classes. Entry points of the same library code recur in many classes,
+so these are not 2045 different programs. L1 handlers are not checked (one class has one).
+
+| Why refused | Entry points |
+| --- | ---: |
+| An integer from memory without a known range | 849 |
+| `withdraw_gas` on a counter without a known bound, or with a price table as an argument | 679 |
+| A call that needs an argument with a range or a bounded counter | 23 |
+
+| Why the whole class is refused | Classes |
+| --- | ---: |
+| The control-flow check has no rule for something in the code. In the one class that was examined, this is a call to the `ret` before a table of constants. | 16 |
+| A system call outside the host | 7 |
+
+These are the first reasons found, and others may be behind them. **Accepted entry points of this survey
+have no run as evidence.** `Certified.sound` holds for them, but it would also hold for an entry point that
+never finishes. Only the runs of section 24.8 and of the ERC20 class show that it is about something.
