@@ -67,20 +67,21 @@ MANIFESTS = {
 # The 2.22.0 pins were measured after all six branches of the third integration
 # pass met. Against the previous pins 4,604 reference and 4,615 native rows
 # changed their rule version (packet, cursor and dispatch rules); no invocation
-# gained or lost coverage. The legacy 2.19.6 pins were measured later on the same
-# merged branch. Compared by row with the reports of the merged branches, some
-# rows gain a rule or change their rule version, and none loses one.
+# gained or lost coverage. Merging the operation rules, ownership, typing and
+# target branches then covered 1,109 reference and 1,100 native rows that were
+# open and changed no other row: clearing those rows gives the digests before the
+# merge. The legacy 2.19.6 pins were measured before that merge and not again.
 # Review every change of a pin row by row. If a change only covers open rows,
 # clearing the rows of its new rules must give the previous digests.
 REFERENCE_OPERATIONS = {
     "2.19.6": "44b0de9c3c75689b780d9a709bbaa316677681c736c0bd68e4e0b87a4621d641",
-    "2.22.0": "9d3e8498cbac8c1acee1b909fe444382e26ce0c3187158bc85ffc583961e4fc3",
+    "2.22.0": "618d97e438b33f64e0ffbee535744bb23494ec3077ae67f0d9d7b387b950f2dd",
 }
 # Native IDs, order and declarations can differ from the reference. Bind
 # assignments to each reviewed native Sierra image under its release.
 NATIVE_OPERATIONS = {
     "2.19.6": "2d731fffd29e993a4b1f1517ef9cd6d7f5edb30afefa5c60f57a72119376bbba",
-    "2.22.0": "99fb211e4c5853281e9e036593950a738ad0621f03adffc37d8686e8e9b5ee6c",
+    "2.22.0": "21b5729053b7fbb902210eae8d48bc78ec17b8a8581973ad9829b18b75024294",
 }
 ROUTES = ("reference", "native")
 
@@ -2162,7 +2163,7 @@ def profile(checker, version, base, oracle, jobs, native=None, record=False):
             composite = subprocess.run([os.getenv("LAKE", "lake"), "env", "lean", "-DwarningAsError=true",
                                         "--run", "../tools/check_composite.lean", version, base, directory],
                                        cwd=ROOT / "checker", text=True, capture_output=True, timeout=180)
-            expect = f"{version} checked 456 reference and 457 native packet sites in six metered programs"
+            expect = f"{version} checked 459 reference and 460 native packet sites in six metered programs"
             ensure(composite.returncode == 0 and composite.stdout.strip() == expect,
                    f"{version}: composite checks failed: {composite.stdout[-300:]} {composite.stderr[:300]}")
             print(composite.stdout.strip(), flush=True)
