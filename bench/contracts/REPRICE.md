@@ -1,7 +1,8 @@
 # Metered Sierra with recomputed costs
 
 This experiment optimizes Sierra before compiling it with the stock
-Cairo 2.22.0 class compiler. It requires explicit `--reprice-gas`. A new
+Cairo 2.22.0 class compiler. It uses
+`hc optimize --contract`. A new
 class can have a different class hash, gas balance and panic threshold.
 The [original-charge experiment](README.md) changes CASM under an
 unchanged gas table and answers a different question.
@@ -45,17 +46,17 @@ include the state and settlement assumptions.
 
 ## Refusing sites that can cost more
 
-`--never-dearer` keeps a call site only if [the improvement checker](../../docs/spec/25-improvement.md)
+`hc optimize --contract` keeps a call site only if [the improvement checker](../../docs/spec/25-improvement.md)
 accepts the program against the original, on every path. The table repeats the 377 calls with one
 pass at a time. These are exploratory runs (`--explore`), so they carry no lowering receipt.
 
 | Rewrite | Gas without the check | Dearer calls | Gas with the check | Dearer calls | CASM words with the check |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | None | 177,672,024 | | 177,672,024 | | 397,656 |
-| `--specialize-products` | 156,951,074 | 0 | 156,975,634 | 0 | 398,941 |
-| `--inline-branches` | 177,644,584 | 38 | 177,601,394 | 0 | 403,328 |
-| Both, with `--inline` | not measured | | 156,885,164 | 0 | 407,089 |
-| `--specialize-products --refund-branches` | not available | | 126,382,977 | 0 | 428,943 |
+| `narrow` | 156,951,074 | 0 | 156,975,634 | 0 | 398,941 |
+| `branches` | 177,644,584 | 38 | 177,601,394 | 0 | 403,328 |
+| Both, with `inline` | not measured | | 156,885,164 | 0 | 407,089 |
+| `narrow`, `refund` | not available | | 126,382,977 | 0 | 428,943 |
 | All four | not available | | 126,811,647 | 0 | 436,964 |
 
 The check refuses one product site, in the Vesu V2 pool, which can cost up to 4,290 more gas on
@@ -64,7 +65,7 @@ the meaning of Sierra on values and does not cover the compilation to CASM.
 
 ### Unused gas of cheaper branches
 
-`--refund-branches` ([ADR 0052](../../docs/adr/0052-refund-branches.md)) saves 30,592,657 gas on top
+`refund` ([ADR 0052](../../docs/adr/0052-refund-branches.md)) saves 30,592,657 gas on top
 of the narrow products, 17.2% of the original gas. All of it is in three classes.
 
 | Class | Original | With narrow products | And refunds | CASM words |
@@ -100,13 +101,13 @@ probes at tight budgets, none succeeds only in the old program.
 
 ### All passes together
 
-Three more passes work with the check: `--field-products` computes wide products in the field where
-ranges allow it, `--constant-divisions` ([ADR 0053](../../docs/adr/0053-constant-divisions.md)) and
-`--reuse-hashes` ([ADR 0054](../../docs/adr/0054-reuse-hashes.md)). `--refund-branches` now leaves
+Three more passes work with the check: `products` computes wide products in the field where
+ranges allow it, `divisions` ([ADR 0053](../../docs/adr/0053-constant-divisions.md)) and
+`reuse` ([ADR 0054](../../docs/adr/0054-reuse-hashes.md)). `refund` now leaves
 out sites that do not pay for their code. Each row is a run of the 377 calls with
-`--never-dearer`. No call costs more in any of them.
+the check on. No call costs more in any of them.
 
-The last row and the table by class come from full runs, saved in
+The last row and the table by class come from full runs of `hc optimize --contract` with its default rules, saved in
 [contracts-never-dearer.json](contracts-never-dearer.json) and
 [clob-never-dearer.json](clob-never-dearer.json). All 12 classes have a complete receipt for the
 lowering of the new Sierra to CASM. The other rows are exploratory (`--explore`) and have none.
@@ -116,19 +117,19 @@ checker. No theorem connects them yet, so the savings are measured, not proved f
 
 | Rewrite | Gas | Saved | CASM words |
 | --- | ---: | ---: | ---: |
-| `--specialize-products` | 156,975,634 | 11.65% | 398,941 |
-| `--field-products` | 154,386,694 | 13.11% | 398,132 |
+| `narrow` | 156,975,634 | 11.65% | 398,941 |
+| `products` | 154,386,694 | 13.11% | 398,132 |
 | Both products | 149,995,334 | 15.58% | 399,241 |
-| `--constant-divisions` | 167,903,264 | 5.50% | 390,261 |
-| `--reuse-hashes` | 174,888,200 | 1.57% | 395,831 |
-| `--reuse-addresses` | 177,544,574 | 0.07% | 397,034 |
-| `--share-stores` | 177,660,524 | 0.01% | 397,639 |
-| `--refund-branches` | 171,841,328 | 3.28% | 406,421 |
-| `--specialize-products --refund-branches` | 127,473,527 | 28.25% | 409,127 |
-| All but `--reuse-addresses` | 115,299,527 | 35.11% | 399,865 |
+| `divisions` | 167,903,264 | 5.50% | 390,261 |
+| `reuse` | 174,888,200 | 1.57% | 395,831 |
+| `hash` | 177,544,574 | 0.07% | 397,034 |
+| `share` | 177,660,524 | 0.01% | 397,639 |
+| `refund` | 171,841,328 | 3.28% | 406,421 |
+| `narrow`, `refund` | 127,473,527 | 28.25% | 409,127 |
+| All but `hash` | 115,299,527 | 35.11% | 399,865 |
 
-`--share-stores` finds little to do. There is no pass yet that changes the layout of locals.
-`--reuse-hashes` covers what `--reuse-addresses` finds and more.
+`share` finds little to do. There is no pass yet that changes the layout of locals.
+`reuse` covers what `hash` finds and more.
 
 | Class | Original | All passes | Saved | CASM words |
 | --- | ---: | ---: | ---: | ---: |
@@ -151,8 +152,11 @@ checker. No theorem connects them yet, so the savings are measured, not proved f
   branches that panic gave up 5.4 million gas on the failing Ekubo calls.
 - All 12 replays with `--verify` pass, in 1.1 to 12.5 seconds. The improvement checker itself takes
   0.3 to 4.2 seconds. The machine was loaded.
-- In 155 isolated low-budget probes, 64 succeed only in the new program and none only in the old one.
-  No probe that succeeds in both costs more. In 11 joint panics the error data differs.
+- The claim stops where the old program runs out of gas. After that the new one may run on and cost
+  more. In 155 isolated low-budget probes, 64 succeed only in the new program and none only in the old
+  one. No probe that succeeds in both costs more, but some that fail in both do: 11 of 41 on the two
+  order-book classes, for example 703,707 gas in place of 10,000, and nine of those also differ in
+  their effects on the host. In 11 joint panics the error data differs.
 - The [documentation](https://docs.starknet.io/learn/cheatsheets/chain-info) of Starknet 0.14.4 allows
   81,920 felts of bytecode and 4,089,446 bytes for the Sierra class (read on 23 December 2026). The
   largest class here has 73,657 words, and the largest Sierra class file has 1,691,608 bytes as
@@ -169,16 +173,16 @@ real use. What they test is that no call becomes dearer and that results and eff
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | Ekubo, 10 | all | 237 | 9,115,187 to 8,362,097 | 342 | 57,875,044 to 32,456,762 | +0.9% |
 | | both products | | to 8,673,747 | | to 48,163,364 | +0.8% |
-| | `--constant-divisions` | | same | | same | -0.9% |
-| | `--reuse-hashes` | | same | | to 57,628,944 | -0.2% |
-| | `--share-stores` | | same | | same | 0.0% |
-| | `--refund-branches` | | same | | to 33,185,866 | +0.6% |
+| | `divisions` | | same | | same | -0.9% |
+| | `reuse` | | same | | to 57,628,944 | -0.2% |
+| | `share` | | same | | same | 0.0% |
+| | `refund` | | same | | to 33,185,866 | +0.6% |
 | Others, 21 | all | 753 | 74,695,021 to 74,631,251 | 254 | 122,642,075 to 89,379,411 | +1.0% |
 | | both products | | same | | same | 0.0% |
-| | `--constant-divisions` | | same | | same | -0.1% |
-| | `--reuse-hashes` | | to 74,631,251 | | to 122,507,865 | -0.1% |
-| | `--share-stores` | | same | | same | -0.1% |
-| | `--refund-branches` | | same | | to 89,513,621 | +1.3% |
+| | `divisions` | | same | | same | -0.1% |
+| | `reuse` | | to 74,631,251 | | to 122,507,865 | -0.1% |
+| | `share` | | same | | same | -0.1% |
+| | `refund` | | same | | to 89,513,621 | +1.3% |
 
 - No call costs more in any row, and all results and effects agree.
 - Successful calls save 8.3% in the Ekubo classes and 0.1% in the others. The large savings above come
@@ -210,11 +214,23 @@ the high-budget return values and normalized effects. This demonstrates
 a change in observable behavior under gas pressure. Users requiring the
 original charges should keep the gas-preserving path.
 
+The same probes on the checked classes show where [the improvement
+claim](../../docs/spec/25-improvement.md) ends. No probe that finished with the old program failed or
+cost more with the new one. Some that failed in both used more gas in the new one, since it ran on
+after the point where the old one had stopped. The largest case is `claim` on the order book with
+a budget of 2,298,668, where the old program stopped after 10,000 gas and the new one after 703,707.
+
+| Suite | Probes | Both panic | Both succeed | Only rewritten succeeds | Both panic, rewritten used more | With other effects |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Contracts](contracts-never-dearer-budgets.json) | 80 | 46 | 1 | 33 | 9 | 9 |
+| [Order book](clob-never-dearer-budgets.json) | 75 | 41 | 3 | 31 | 11 | 9 |
+
 ## Evidence and scope
 
 [The optimizer](../../docs/adr/0045-repriced-sierra.md) uses type,
-value and control-flow facts. Every pass has an independent Lean
-structural replay. [The harness](reprice.py) also runs `--verify`,
+value and control-flow facts. Most passes have a Lean structural replay.
+Field products, constant divisions, reused hashes and refunds have none:
+only the comparison of the final program with the original checks them. [The harness](reprice.py) also runs `hc verify`,
 checks the class ABI and entry table, round-trips the final Sierra
 through the stock serializer and compiler, then checks an independent
 complete metered lowering against its bytecode and hints. The receipt
@@ -243,12 +259,14 @@ export HC_HS="$(cd hs && cabal list-bin --offline hc-hs)"
 reprice() {
   python3 -I bench/contracts/reprice.py --ekubo "$CLASSES" \
     --decoded build/decoded-ekubo --ecosystem "$work" \
-    --reuse-addresses --specialize-products "$@"
+    --allow-dearer --rules "$rules" "$@"
 }
+rules=narrow,hash
 reprice --only ekubo --save build/core --out build/ekubo-repriced.json
-reprice --inline --inline-branches --suite clob \
+rules=narrow,hash,inline,branches
+reprice --suite clob \
   --save build/book --out build/clob-repriced.json
-reprice --inline --inline-branches --only death-mountain-renderer \
+reprice --only death-mountain-renderer \
   --only golden-token --only number-guess --only openzeppelin \
   --only openzeppelin-account --only openzeppelin-erc721 \
   --only openzeppelin-multisig --only vesu --only vesu-v2 \
@@ -256,20 +274,20 @@ reprice --inline --inline-branches --only death-mountain-renderer \
 probe() {
   python3 -I bench/contracts/budgets.py --ekubo "$CLASSES" \
     --decoded build/decoded-ekubo --ecosystem "$work" \
-    --saved "build/$1" --report "build/$2-repriced.json" \
+    --saved "build/$1" --report "build/$2.json" \
     --out "build/$2-budgets.json" --suite "$3"
 }
-probe core ekubo contracts
-probe book clob clob
-probe others ecosystem contracts
+probe core ekubo-repriced contracts
+probe book clob-repriced clob
+probe others ecosystem-repriced contracts
 
 checked() {
   python3 -I bench/contracts/reprice.py --ekubo "$CLASSES" \
-    --decoded build/decoded-ekubo --ecosystem "$work" --never-dearer --share-stores \
-    --specialize-products --field-products --constant-divisions --reuse-hashes \
-    --refund-branches "$@"
+    --decoded build/decoded-ekubo --ecosystem "$work" "$@"
 }
 checked --save build/checked --out build/contracts-never-dearer.json
 checked --suite clob --save build/checked-book --out build/clob-never-dearer.json
+probe checked contracts-never-dearer contracts
+probe checked-book clob-never-dearer clob
 python3 -I bench/contracts/test_results.py
 ```

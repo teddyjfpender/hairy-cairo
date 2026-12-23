@@ -1,0 +1,1798 @@
+{
+  "cairo": "2.22.0",
+  "contracts": {
+    "prediction-market-clob": [
+      {
+        "budget": 25945,
+        "index": 3,
+        "name": "get_lock_data",
+        "outcomes": [
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "79971ce2468004649dd1e242cfc56de62e9acd093809de25f7ee7a7901528b9b",
+            "gas_consumed": 22736,
+            "status": "panic",
+            "values": [
+              "7271647275966422122720959977524812442984819"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 25946,
+        "index": 3,
+        "name": "get_lock_data",
+        "outcomes": [
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "79971ce2468004649dd1e242cfc56de62e9acd093809de25f7ee7a7901528b9b",
+            "gas_consumed": 22736,
+            "status": "panic",
+            "values": [
+              "7271647275966422122720959977524812442984819"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 27911,
+        "index": 3,
+        "name": "get_lock_data",
+        "outcomes": [
+          {
+            "effects_sha256": "79971ce2468004649dd1e242cfc56de62e9acd093809de25f7ee7a7901528b9b",
+            "gas_consumed": 26666,
+            "status": "panic",
+            "values": [
+              "7271647275966422122720959977524812442984819"
+            ]
+          },
+          {
+            "effects_sha256": "caac01591612399c993b2d169c6f19786177aa82853405b7212b11312c54bdde",
+            "gas_consumed": 25946,
+            "status": "success",
+            "values": [
+              "0",
+              "0"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 29875,
+        "index": 3,
+        "name": "get_lock_data",
+        "outcomes": [
+          {
+            "effects_sha256": "79971ce2468004649dd1e242cfc56de62e9acd093809de25f7ee7a7901528b9b",
+            "gas_consumed": 26666,
+            "status": "panic",
+            "values": [
+              "7271647275966422122720959977524812442984819"
+            ]
+          },
+          {
+            "effects_sha256": "caac01591612399c993b2d169c6f19786177aa82853405b7212b11312c54bdde",
+            "gas_consumed": 25946,
+            "status": "success",
+            "values": [
+              "0",
+              "0"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 29876,
+        "index": 3,
+        "name": "get_lock_data",
+        "outcomes": [
+          {
+            "effects_sha256": "79971ce2468004649dd1e242cfc56de62e9acd093809de25f7ee7a7901528b9b",
+            "gas_consumed": 26666,
+            "status": "panic",
+            "values": [
+              "7271647275966422122720959977524812442984819"
+            ]
+          },
+          {
+            "effects_sha256": "caac01591612399c993b2d169c6f19786177aa82853405b7212b11312c54bdde",
+            "gas_consumed": 25946,
+            "status": "success",
+            "values": [
+              "0",
+              "0"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 110021,
+        "index": 7,
+        "name": "is_opened",
+        "outcomes": [
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "75a1c3d1d209b0f55bbacdc8c708b7bc413c2bb5538267ace07f0053900c4051",
+            "gas_consumed": 105022,
+            "status": "panic",
+            "values": [
+              "7271647275966422122720959977524812442984819"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 110022,
+        "index": 7,
+        "name": "is_opened",
+        "outcomes": [
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "8049d8a22e6b6d35141ea34cf6252d55029c220ed6fdd1dab216b173587840e2",
+            "gas_consumed": 110022,
+            "status": "success",
+            "values": [
+              "0"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 120807,
+        "index": 7,
+        "name": "is_opened",
+        "outcomes": [
+          {
+            "effects_sha256": "92025512ea57139d69fa128a65591bf9d079771297d12cb097798546cccbd6d9",
+            "gas_consumed": 116592,
+            "status": "panic",
+            "values": [
+              "7271647275966422122720959977524812442984819"
+            ]
+          },
+          {
+            "effects_sha256": "8049d8a22e6b6d35141ea34cf6252d55029c220ed6fdd1dab216b173587840e2",
+            "gas_consumed": 110022,
+            "status": "success",
+            "values": [
+              "0"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 131591,
+        "index": 7,
+        "name": "is_opened",
+        "outcomes": [
+          {
+            "effects_sha256": "75a1c3d1d209b0f55bbacdc8c708b7bc413c2bb5538267ace07f0053900c4051",
+            "gas_consumed": 126592,
+            "status": "panic",
+            "values": [
+              "7271647275966422122720959977524812442984819"
+            ]
+          },
+          {
+            "effects_sha256": "8049d8a22e6b6d35141ea34cf6252d55029c220ed6fdd1dab216b173587840e2",
+            "gas_consumed": 110022,
+            "status": "success",
+            "values": [
+              "0"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 131592,
+        "index": 7,
+        "name": "is_opened",
+        "outcomes": [
+          {
+            "effects_sha256": "8049d8a22e6b6d35141ea34cf6252d55029c220ed6fdd1dab216b173587840e2",
+            "gas_consumed": 131592,
+            "status": "success",
+            "values": [
+              "0"
+            ]
+          },
+          {
+            "effects_sha256": "8049d8a22e6b6d35141ea34cf6252d55029c220ed6fdd1dab216b173587840e2",
+            "gas_consumed": 110022,
+            "status": "success",
+            "values": [
+              "0"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 355856,
+        "index": 8,
+        "name": "open",
+        "outcomes": [
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 355857,
+        "index": 8,
+        "name": "open",
+        "outcomes": [
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 368607,
+        "index": 8,
+        "name": "open",
+        "outcomes": [
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 381356,
+        "index": 8,
+        "name": "open",
+        "outcomes": [
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 381357,
+        "index": 8,
+        "name": "open",
+        "outcomes": [
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 110141,
+        "index": 10,
+        "name": "get_book_key",
+        "outcomes": [
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "3465fab28f8725269af8641d60dba545714fd0ce1b909a19c9104ff23a794c3a",
+            "gas_consumed": 105142,
+            "status": "panic",
+            "values": [
+              "7271647275966422122720959977524812442984819"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 110142,
+        "index": 10,
+        "name": "get_book_key",
+        "outcomes": [
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "0c6ae69cf784d4e655e49f0da2fe1b5ceab6be867be13aa8555083c30827f761",
+            "gas_consumed": 110142,
+            "status": "success",
+            "values": [
+              "101",
+              "202",
+              "0",
+              "100",
+              "0",
+              "0",
+              "0",
+              "0"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 120927,
+        "index": 10,
+        "name": "get_book_key",
+        "outcomes": [
+          {
+            "effects_sha256": "1f5c95557ed3b108ce1f03ab2aef5f2dfa0e590e844525515238cb13f0439a97",
+            "gas_consumed": 116712,
+            "status": "panic",
+            "values": [
+              "7271647275966422122720959977524812442984819"
+            ]
+          },
+          {
+            "effects_sha256": "0c6ae69cf784d4e655e49f0da2fe1b5ceab6be867be13aa8555083c30827f761",
+            "gas_consumed": 110142,
+            "status": "success",
+            "values": [
+              "101",
+              "202",
+              "0",
+              "100",
+              "0",
+              "0",
+              "0",
+              "0"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 131711,
+        "index": 10,
+        "name": "get_book_key",
+        "outcomes": [
+          {
+            "effects_sha256": "3465fab28f8725269af8641d60dba545714fd0ce1b909a19c9104ff23a794c3a",
+            "gas_consumed": 126712,
+            "status": "panic",
+            "values": [
+              "7271647275966422122720959977524812442984819"
+            ]
+          },
+          {
+            "effects_sha256": "0c6ae69cf784d4e655e49f0da2fe1b5ceab6be867be13aa8555083c30827f761",
+            "gas_consumed": 110142,
+            "status": "success",
+            "values": [
+              "101",
+              "202",
+              "0",
+              "100",
+              "0",
+              "0",
+              "0",
+              "0"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 131712,
+        "index": 10,
+        "name": "get_book_key",
+        "outcomes": [
+          {
+            "effects_sha256": "0c6ae69cf784d4e655e49f0da2fe1b5ceab6be867be13aa8555083c30827f761",
+            "gas_consumed": 131712,
+            "status": "success",
+            "values": [
+              "101",
+              "202",
+              "0",
+              "100",
+              "0",
+              "0",
+              "0",
+              "0"
+            ]
+          },
+          {
+            "effects_sha256": "0c6ae69cf784d4e655e49f0da2fe1b5ceab6be867be13aa8555083c30827f761",
+            "gas_consumed": 110142,
+            "status": "success",
+            "values": [
+              "101",
+              "202",
+              "0",
+              "100",
+              "0",
+              "0",
+              "0",
+              "0"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 1838775,
+        "index": 12,
+        "name": "make",
+        "outcomes": [
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 1838776,
+        "index": 12,
+        "name": "make",
+        "outcomes": [
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 1899845,
+        "index": 12,
+        "name": "make",
+        "outcomes": [
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 1960913,
+        "index": 12,
+        "name": "make",
+        "outcomes": [
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 1960914,
+        "index": 12,
+        "name": "make",
+        "outcomes": [
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 235288,
+        "index": 16,
+        "name": "get_highest",
+        "outcomes": [
+          {
+            "effects_sha256": "00bb29761c4813333d4b564e90d8d51f0e8052acabb01653025b7ee2025dd582",
+            "gas_consumed": 232299,
+            "status": "panic",
+            "values": [
+              "7271647275966422122720959977524812442984819"
+            ]
+          },
+          {
+            "effects_sha256": "00a0f41b9113437825b5deb9bdcd53e4830d9f483882912fad27163fed4cade1",
+            "gas_consumed": 233019,
+            "status": "panic",
+            "values": [
+              "7271647275966422122720959977524812442984819"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 235289,
+        "index": 16,
+        "name": "get_highest",
+        "outcomes": [
+          {
+            "effects_sha256": "00bb29761c4813333d4b564e90d8d51f0e8052acabb01653025b7ee2025dd582",
+            "gas_consumed": 232299,
+            "status": "panic",
+            "values": [
+              "7271647275966422122720959977524812442984819"
+            ]
+          },
+          {
+            "effects_sha256": "00a0f41b9113437825b5deb9bdcd53e4830d9f483882912fad27163fed4cade1",
+            "gas_consumed": 233019,
+            "status": "panic",
+            "values": [
+              "7271647275966422122720959977524812442984819"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 242849,
+        "index": 16,
+        "name": "get_highest",
+        "outcomes": [
+          {
+            "effects_sha256": "2d8cbbfb9448ac7c128f7825e09087b7cd8b6d0a3365fdf2ea4710ffaec83d2f",
+            "gas_consumed": 240219,
+            "status": "panic",
+            "values": [
+              "7271647275966422122720959977524812442984819"
+            ]
+          },
+          {
+            "effects_sha256": "3e87f864167c0fe04334de8fa138fb2828a2ddd13d620769815cd6c3a77d6aa7",
+            "gas_consumed": 235289,
+            "status": "success",
+            "values": [
+              "1"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 250408,
+        "index": 16,
+        "name": "get_highest",
+        "outcomes": [
+          {
+            "effects_sha256": "00a0f41b9113437825b5deb9bdcd53e4830d9f483882912fad27163fed4cade1",
+            "gas_consumed": 248139,
+            "status": "panic",
+            "values": [
+              "7271647275966422122720959977524812442984819"
+            ]
+          },
+          {
+            "effects_sha256": "3e87f864167c0fe04334de8fa138fb2828a2ddd13d620769815cd6c3a77d6aa7",
+            "gas_consumed": 235289,
+            "status": "success",
+            "values": [
+              "1"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 250409,
+        "index": 16,
+        "name": "get_highest",
+        "outcomes": [
+          {
+            "effects_sha256": "00a0f41b9113437825b5deb9bdcd53e4830d9f483882912fad27163fed4cade1",
+            "gas_consumed": 248139,
+            "status": "panic",
+            "values": [
+              "7271647275966422122720959977524812442984819"
+            ]
+          },
+          {
+            "effects_sha256": "3e87f864167c0fe04334de8fa138fb2828a2ddd13d620769815cd6c3a77d6aa7",
+            "gas_consumed": 235289,
+            "status": "success",
+            "values": [
+              "1"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 855927,
+        "index": 17,
+        "name": "max_less_than",
+        "outcomes": [
+          {
+            "effects_sha256": "a3f649ebc26867cbade14f62f9489eb005856f5c2fdbb0451ed0785e81e09ed0",
+            "gas_consumed": 823488,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "b2b58a930e09f42e4ac0047178e9abdeea4d4a8c3c580a7725385df14d437fde",
+            "gas_consumed": 853838,
+            "status": "panic",
+            "values": [
+              "7271647275966422122720959977524812442984819"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 855928,
+        "index": 17,
+        "name": "max_less_than",
+        "outcomes": [
+          {
+            "effects_sha256": "a3f649ebc26867cbade14f62f9489eb005856f5c2fdbb0451ed0785e81e09ed0",
+            "gas_consumed": 823488,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "b2b58a930e09f42e4ac0047178e9abdeea4d4a8c3c580a7725385df14d437fde",
+            "gas_consumed": 853838,
+            "status": "panic",
+            "values": [
+              "7271647275966422122720959977524812442984819"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 986898,
+        "index": 17,
+        "name": "max_less_than",
+        "outcomes": [
+          {
+            "effects_sha256": "a3f649ebc26867cbade14f62f9489eb005856f5c2fdbb0451ed0785e81e09ed0",
+            "gas_consumed": 950778,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "695de8ffb81200d5725a3141eb8ac5064df817268269d2f2efa7f339c13c5b90",
+            "gas_consumed": 855928,
+            "status": "success",
+            "values": [
+              "0"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 1117867,
+        "index": 17,
+        "name": "max_less_than",
+        "outcomes": [
+          {
+            "effects_sha256": "b2b58a930e09f42e4ac0047178e9abdeea4d4a8c3c580a7725385df14d437fde",
+            "gas_consumed": 1115778,
+            "status": "panic",
+            "values": [
+              "7271647275966422122720959977524812442984819"
+            ]
+          },
+          {
+            "effects_sha256": "695de8ffb81200d5725a3141eb8ac5064df817268269d2f2efa7f339c13c5b90",
+            "gas_consumed": 855928,
+            "status": "success",
+            "values": [
+              "0"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 1117868,
+        "index": 17,
+        "name": "max_less_than",
+        "outcomes": [
+          {
+            "effects_sha256": "b2b58a930e09f42e4ac0047178e9abdeea4d4a8c3c580a7725385df14d437fde",
+            "gas_consumed": 1115778,
+            "status": "panic",
+            "values": [
+              "7271647275966422122720959977524812442984819"
+            ]
+          },
+          {
+            "effects_sha256": "695de8ffb81200d5725a3141eb8ac5064df817268269d2f2efa7f339c13c5b90",
+            "gas_consumed": 855928,
+            "status": "success",
+            "values": [
+              "0"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 166471,
+        "index": 18,
+        "name": "get_depth",
+        "outcomes": [
+          {
+            "effects_sha256": "97586332f3bd101639dc4ae4e3e4df68ec50e01a54c3c23441a199a8677da196",
+            "gas_consumed": 162024,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "97586332f3bd101639dc4ae4e3e4df68ec50e01a54c3c23441a199a8677da196",
+            "gas_consumed": 166272,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 166472,
+        "index": 18,
+        "name": "get_depth",
+        "outcomes": [
+          {
+            "effects_sha256": "97586332f3bd101639dc4ae4e3e4df68ec50e01a54c3c23441a199a8677da196",
+            "gas_consumed": 162024,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "97586332f3bd101639dc4ae4e3e4df68ec50e01a54c3c23441a199a8677da196",
+            "gas_consumed": 166272,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 182192,
+        "index": 18,
+        "name": "get_depth",
+        "outcomes": [
+          {
+            "effects_sha256": "97586332f3bd101639dc4ae4e3e4df68ec50e01a54c3c23441a199a8677da196",
+            "gas_consumed": 173920,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "18deb74bbb533674398c662b83f2ae4011e67915326ccc4571dc0b14e48ad802",
+            "gas_consumed": 166472,
+            "status": "success",
+            "values": [
+              "20"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 197911,
+        "index": 18,
+        "name": "get_depth",
+        "outcomes": [
+          {
+            "effects_sha256": "97586332f3bd101639dc4ae4e3e4df68ec50e01a54c3c23441a199a8677da196",
+            "gas_consumed": 197712,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "18deb74bbb533674398c662b83f2ae4011e67915326ccc4571dc0b14e48ad802",
+            "gas_consumed": 166472,
+            "status": "success",
+            "values": [
+              "20"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 197912,
+        "index": 18,
+        "name": "get_depth",
+        "outcomes": [
+          {
+            "effects_sha256": "97586332f3bd101639dc4ae4e3e4df68ec50e01a54c3c23441a199a8677da196",
+            "gas_consumed": 197712,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "18deb74bbb533674398c662b83f2ae4011e67915326ccc4571dc0b14e48ad802",
+            "gas_consumed": 166472,
+            "status": "success",
+            "values": [
+              "20"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 2829294,
+        "index": 23,
+        "name": "cancel",
+        "outcomes": [
+          {
+            "effects_sha256": "840550457f819b9c9a613a1ceac14ce0936a4bce24b0f84586fb8634e915b5d9",
+            "gas_consumed": 2791491,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "7622e0188fdaaf81a6fa38ab39f084a7f931a34a0e3f97c067cfe9f445debe67",
+            "gas_consumed": 1633927,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 2829295,
+        "index": 23,
+        "name": "cancel",
+        "outcomes": [
+          {
+            "effects_sha256": "840550457f819b9c9a613a1ceac14ce0936a4bce24b0f84586fb8634e915b5d9",
+            "gas_consumed": 2791491,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "7622e0188fdaaf81a6fa38ab39f084a7f931a34a0e3f97c067cfe9f445debe67",
+            "gas_consumed": 1633927,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 3052329,
+        "index": 23,
+        "name": "cancel",
+        "outcomes": [
+          {
+            "effects_sha256": "840550457f819b9c9a613a1ceac14ce0936a4bce24b0f84586fb8634e915b5d9",
+            "gas_consumed": 3046071,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "b8140bf2f9b3e1ebdf8c89911489ad42ffa61c2f65fdb6bab2418fbdc25132af",
+            "gas_consumed": 1847827,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 3275362,
+        "index": 23,
+        "name": "cancel",
+        "outcomes": [
+          {
+            "effects_sha256": "7622e0188fdaaf81a6fa38ab39f084a7f931a34a0e3f97c067cfe9f445debe67",
+            "gas_consumed": 3259791,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "9fde45c0eebf6afac8d03f5831228efc3bec4c3a4208db3628ec28428a1756a6",
+            "gas_consumed": 2829295,
+            "status": "success",
+            "values": [
+              "400",
+              "0"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 3275363,
+        "index": 23,
+        "name": "cancel",
+        "outcomes": [
+          {
+            "effects_sha256": "7622e0188fdaaf81a6fa38ab39f084a7f931a34a0e3f97c067cfe9f445debe67",
+            "gas_consumed": 3259791,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "9fde45c0eebf6afac8d03f5831228efc3bec4c3a4208db3628ec28428a1756a6",
+            "gas_consumed": 2829295,
+            "status": "success",
+            "values": [
+              "400",
+              "0"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 1067315,
+        "index": 26,
+        "name": "take",
+        "outcomes": [
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 1067316,
+        "index": 26,
+        "name": "take",
+        "outcomes": [
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 1290917,
+        "index": 26,
+        "name": "take",
+        "outcomes": [
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 1514517,
+        "index": 26,
+        "name": "take",
+        "outcomes": [
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "ab96c83bcdf7d37fad9bd99e972d2903a4239ec91dac716f56b4cecc5530caf8",
+            "gas_consumed": 1067316,
+            "status": "success",
+            "values": [
+              "1600",
+              "0",
+              "1600",
+              "0"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 1514518,
+        "index": 26,
+        "name": "take",
+        "outcomes": [
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "ab96c83bcdf7d37fad9bd99e972d2903a4239ec91dac716f56b4cecc5530caf8",
+            "gas_consumed": 1067316,
+            "status": "success",
+            "values": [
+              "1600",
+              "0",
+              "1600",
+              "0"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 437143,
+        "index": 29,
+        "name": "get_order",
+        "outcomes": [
+          {
+            "effects_sha256": "11dc47758e47969e106cfe89d895e8a3155db6528bcbd2ecd97718198a24b7fe",
+            "gas_consumed": 434382,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "11dc47758e47969e106cfe89d895e8a3155db6528bcbd2ecd97718198a24b7fe",
+            "gas_consumed": 396786,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 437144,
+        "index": 29,
+        "name": "get_order",
+        "outcomes": [
+          {
+            "effects_sha256": "11dc47758e47969e106cfe89d895e8a3155db6528bcbd2ecd97718198a24b7fe",
+            "gas_consumed": 434382,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "11dc47758e47969e106cfe89d895e8a3155db6528bcbd2ecd97718198a24b7fe",
+            "gas_consumed": 396786,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 491119,
+        "index": 29,
+        "name": "get_order",
+        "outcomes": [
+          {
+            "effects_sha256": "11dc47758e47969e106cfe89d895e8a3155db6528bcbd2ecd97718198a24b7fe",
+            "gas_consumed": 488273,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "11dc47758e47969e106cfe89d895e8a3155db6528bcbd2ecd97718198a24b7fe",
+            "gas_consumed": 396786,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 545093,
+        "index": 29,
+        "name": "get_order",
+        "outcomes": [
+          {
+            "effects_sha256": "11dc47758e47969e106cfe89d895e8a3155db6528bcbd2ecd97718198a24b7fe",
+            "gas_consumed": 496876,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "1aad56e3d32ca5c49d4583a2acaf4e8ca895e3548186c970edf54bbf45e5419b",
+            "gas_consumed": 437144,
+            "status": "success",
+            "values": [
+              "2350384838456194468398433956068169764952954512811776747007953841931306401792",
+              "0",
+              "0",
+              "13",
+              "13",
+              "0"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 545094,
+        "index": 29,
+        "name": "get_order",
+        "outcomes": [
+          {
+            "effects_sha256": "11dc47758e47969e106cfe89d895e8a3155db6528bcbd2ecd97718198a24b7fe",
+            "gas_consumed": 496876,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "1aad56e3d32ca5c49d4583a2acaf4e8ca895e3548186c970edf54bbf45e5419b",
+            "gas_consumed": 437144,
+            "status": "success",
+            "values": [
+              "2350384838456194468398433956068169764952954512811776747007953841931306401792",
+              "0",
+              "0",
+              "13",
+              "13",
+              "0"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 2006722,
+        "index": 34,
+        "name": "claim",
+        "outcomes": [
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 2006723,
+        "index": 34,
+        "name": "claim",
+        "outcomes": [
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 2298668,
+        "index": 34,
+        "name": "claim",
+        "outcomes": [
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "a216edd556a1e7dbba45fc25d3bcc2d5429e4464aa28139e6f0428cf24232ddb",
+            "gas_consumed": 703707,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 2590612,
+        "index": 34,
+        "name": "claim",
+        "outcomes": [
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "49ff7e449550ead7cb85df7a2482a1b80e644cc5d2adda55fb384e4b13938b03",
+            "gas_consumed": 2006723,
+            "status": "success",
+            "values": [
+              "1300",
+              "0"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 2590613,
+        "index": 34,
+        "name": "claim",
+        "outcomes": [
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "49ff7e449550ead7cb85df7a2482a1b80e644cc5d2adda55fb384e4b13938b03",
+            "gas_consumed": 2006723,
+            "status": "success",
+            "values": [
+              "1300",
+              "0"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 426891,
+        "index": 36,
+        "name": "all_orders_of_owner",
+        "outcomes": [
+          {
+            "effects_sha256": "74e095774604f900d35313c40c0f257a7280a12db61dc182629ada5163d798a7",
+            "gas_consumed": 425454,
+            "status": "panic",
+            "values": [
+              "7271647275966422122720959977524812442984819"
+            ]
+          },
+          {
+            "effects_sha256": "5a9c81ebf4583c6f9cc728c941c1b624551f5ad2b83a6ad110c82bd45ab08776",
+            "gas_consumed": 424524,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 426892,
+        "index": 36,
+        "name": "all_orders_of_owner",
+        "outcomes": [
+          {
+            "effects_sha256": "74e095774604f900d35313c40c0f257a7280a12db61dc182629ada5163d798a7",
+            "gas_consumed": 425454,
+            "status": "panic",
+            "values": [
+              "7271647275966422122720959977524812442984819"
+            ]
+          },
+          {
+            "effects_sha256": "5a9c81ebf4583c6f9cc728c941c1b624551f5ad2b83a6ad110c82bd45ab08776",
+            "gas_consumed": 424524,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 476937,
+        "index": 36,
+        "name": "all_orders_of_owner",
+        "outcomes": [
+          {
+            "effects_sha256": "0ec711b740343c401ca39c0255927f418295afa769e36925ab76dab6c5187950",
+            "gas_consumed": 474196,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "5a9c81ebf4583c6f9cc728c941c1b624551f5ad2b83a6ad110c82bd45ab08776",
+            "gas_consumed": 424622,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 526981,
+        "index": 36,
+        "name": "all_orders_of_owner",
+        "outcomes": [
+          {
+            "effects_sha256": "5a9c81ebf4583c6f9cc728c941c1b624551f5ad2b83a6ad110c82bd45ab08776",
+            "gas_consumed": 524720,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "5a9c81ebf4583c6f9cc728c941c1b624551f5ad2b83a6ad110c82bd45ab08776",
+            "gas_consumed": 424622,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 526982,
+        "index": 36,
+        "name": "all_orders_of_owner",
+        "outcomes": [
+          {
+            "effects_sha256": "5a9c81ebf4583c6f9cc728c941c1b624551f5ad2b83a6ad110c82bd45ab08776",
+            "gas_consumed": 524720,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "5a9c81ebf4583c6f9cc728c941c1b624551f5ad2b83a6ad110c82bd45ab08776",
+            "gas_consumed": 424622,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          }
+        ]
+      }
+    ],
+    "prediction-market-controller": [
+      {
+        "budget": 148716,
+        "index": 1,
+        "name": "to_price",
+        "outcomes": [
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 148717,
+        "index": 1,
+        "name": "to_price",
+        "outcomes": [
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 275622,
+        "index": 1,
+        "name": "to_price",
+        "outcomes": [
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 148717,
+            "status": "success",
+            "values": [
+              "1350723",
+              "0"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 402526,
+        "index": 1,
+        "name": "to_price",
+        "outcomes": [
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 148717,
+            "status": "success",
+            "values": [
+              "1350723",
+              "0"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 402527,
+        "index": 1,
+        "name": "to_price",
+        "outcomes": [
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 402527,
+            "status": "success",
+            "values": [
+              "1350723",
+              "0"
+            ]
+          },
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 148717,
+            "status": "success",
+            "values": [
+              "1350723",
+              "0"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 788466,
+        "index": 2,
+        "name": "from_price",
+        "outcomes": [
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 788467,
+        "index": 2,
+        "name": "from_price",
+        "outcomes": [
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 1104137,
+        "index": 2,
+        "name": "from_price",
+        "outcomes": [
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 10000,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 788467,
+            "status": "success",
+            "values": [
+              "3618502788666131213697322783095070105623107215331596699973092056135871496194"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 1419806,
+        "index": 2,
+        "name": "from_price",
+        "outcomes": [
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 1382887,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 788467,
+            "status": "success",
+            "values": [
+              "3618502788666131213697322783095070105623107215331596699973092056135871496194"
+            ]
+          }
+        ]
+      },
+      {
+        "budget": 1419807,
+        "index": 2,
+        "name": "from_price",
+        "outcomes": [
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 1382887,
+            "status": "panic",
+            "values": [
+              "375233589013918064796019"
+            ]
+          },
+          {
+            "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+            "gas_consumed": 788467,
+            "status": "success",
+            "values": [
+              "3618502788666131213697322783095070105623107215331596699973092056135871496194"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "format": "hc-contract-budget-probes/v1",
+  "report_sha256": "6f2219b1678c2d98f3a02958f5a7c4903e82df7017a181530a94b13152bf214b"
+}

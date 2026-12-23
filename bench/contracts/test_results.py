@@ -196,6 +196,38 @@ class Repriced(unittest.TestCase):
         self.assertEqual(totals(calls, "gas_consumed"), (177672024, 115299527))
         self.assertEqual(totals([r["report"] for r in rows.values()], "words"), (397656, 399865))
 
+    def test_never_dearer_probes(self):
+        """The claim ends where the old program runs out of gas. After that the new one can use more."""
+        found = {}
+        for suite in ("contracts", "clob"):
+            raw = (HERE / f"{suite}-never-dearer.json").read_bytes()
+            doc = read(HERE / f"{suite}-never-dearer-budgets.json")
+            self.assertEqual((doc["format"], doc["report_sha256"]),
+                             ("hc-contract-budget-probes/v1", sha256(raw).hexdigest()))
+            source = json.loads(raw)["contracts"]
+            self.assertEqual(set(doc["contracts"]), set(source))
+            fixtures = WORKLOADS | order_books(step, text)
+            count = [0] * 6
+            for name, runs in doc["contracts"].items():
+                rows = source[name]["calls"]
+                steps, schedule = plan(fixtures[name][1], rows)
+                probes = [(i, s["gas"]) for s, (i, trial) in zip(steps, schedule, strict=True) if trial]
+                self.assertEqual([(p["index"], p["budget"]) for p in runs], probes)
+                for p in runs:
+                    a, b = p["outcomes"]
+                    fails = [x["status"] == "panic" for x in (a, b)]
+                    dearer = a["gas_consumed"] < b["gas_consumed"]
+                    # The new program finishes whatever the old one finishes, for no more gas.
+                    self.assertTrue(fails[0] or not fails[1] and not dearer)
+                    more = all(fails) and dearer
+                    for k, hit in enumerate((True, all(fails), not any(fails), fails == [True, False], more,
+                                             more and a["effects_sha256"] != b["effects_sha256"])):
+                        count[k] += hit
+            found[suite] = tuple(count)
+        # Probes, both fail, both finish, only the new one finishes, then those of the failures
+        # where the new one used more gas, and those of them with other effects on the host.
+        self.assertEqual(found, {"contracts": (80, 46, 1, 33, 9, 9), "clob": (75, 41, 3, 31, 11, 9)})
+
     def test_budget_probes(self):
         sizes = {"ekubo": (20, 5), "clob": (45, 9), "ecosystem": (65, 22)}
         fixtures = WORKLOADS | order_books(step, text)

@@ -2802,17 +2802,14 @@
         "sierra_sha256": "66336e30786ae09238d6a05220e8e5cd2c3cfdf6de1d28276a8f4883566c0978"
       },
       "report": {
-        "constant_divisions": true,
-        "field_products": true,
-        "format": "hc-sierra-traces/v1",
+        "estimated_gas": [
+          10844730,
+          7944835
+        ],
+        "format": "hc-optimization/contract/v1",
         "gas": "repriced",
-        "inline": false,
-        "inline_branches": false,
         "never_dearer": "value-level Sierra",
-        "refund_branches": true,
         "removed_jumps": 0,
-        "reuse_addresses": false,
-        "reuse_hashes": true,
         "rewrites": {
           "divisions": 44,
           "narrow": 9,
@@ -2827,6 +2824,7 @@
           "divisions.sierra.json": "7c30bae17cb1d27ebeb0a394ecbf316685e9d108f76e237f4431e7fec5cad203",
           "narrow.cert.json": "4c979c309dfd80ca11626ca3f25307dcdf14629d1d7b8338275c3ab688242a79",
           "narrow.sierra.json": "e7578733b6a3b5ba04773f3da3f693ad769bcd4f3857c77c1bb0f4e45b03fcd6",
+          "optimization.cert.json": "9b89794b4c249abfc489d052f8254d9191cdb81ac1a0a2bc0a5537d6a52301a7",
           "products.cert.json": "30af340815ce038fba1c29493ddcaf1632d11ab75e5bdb8a1bc96c5c08ac4e56",
           "products.sierra.json": "9e5deeb0af1dca82e60ab49ff3ac964f072d60b496706551ce5a65d4aaaa1268",
           "program.entries.json": "c2ffa16cd4863f93b8782fd659c2e741da0fa2a48ccc2a5cca5f29950ed20f13",
@@ -2837,8 +2835,6 @@
           "reuse.sierra.json": "189ff87783e18e0f882efe11e42ddf5ad3a8a5b16905f0e1b6c920a31516fa54",
           "traces.cert.json": "fad2020d0c92af46238959b73c691b431b21d82d2097b65807b6cb03642285ca"
         },
-        "share_stores": true,
-        "specialize_products": true,
         "statements": [
           49178,
           50334
@@ -3905,17 +3901,14 @@
         "sierra_sha256": "8d6099102e7f5e877d1fda304481c3de218e4bb1ab0e0f673423e46577112307"
       },
       "report": {
-        "constant_divisions": true,
-        "field_products": true,
-        "format": "hc-sierra-traces/v1",
+        "estimated_gas": [
+          3419938,
+          1644327
+        ],
+        "format": "hc-optimization/contract/v1",
         "gas": "repriced",
-        "inline": false,
-        "inline_branches": false,
         "never_dearer": "value-level Sierra",
-        "refund_branches": true,
         "removed_jumps": 0,
-        "reuse_addresses": false,
-        "reuse_hashes": true,
         "rewrites": {
           "divisions": 37,
           "narrow": 6,
@@ -3929,6 +3922,7 @@
           "divisions.sierra.json": "7b5d93109dca2e68474c899a384f0066f4509d35e78972b15997c5d0ec078fec",
           "narrow.cert.json": "170ed552ec222d811df2187b2a411e76cf6c494bbe85ba71d4056fae6d4bec0d",
           "narrow.sierra.json": "4841922affd8e6efb8d64020e2297fb6b5c9435c1a2ebd5682b381dee2df2930",
+          "optimization.cert.json": "cbdbf04441dfc8a6d5f58daf356d63814911aac1a06a4c17468416ecc28e024b",
           "products.cert.json": "782d80141069926c2a8023ebdab32a15256730da79904d6b1e7e43ca1f18eb24",
           "products.sierra.json": "0a9d418320041d1e73dbd874e4aa16db5bb902bdf93437769e99de19642f30cc",
           "program.entries.json": "0f5277675646df418b5fce8cb5c51821291c7827dc1c9e53aea861d01714bc52",
@@ -3937,8 +3931,6 @@
           "refund.sierra.json": "8d6099102e7f5e877d1fda304481c3de218e4bb1ab0e0f673423e46577112307",
           "traces.cert.json": "3bc297d10e7cdfd683569cfaebcc651a6931ba85ad2a0b268cdefa642a03e1dd"
         },
-        "share_stores": true,
-        "specialize_products": true,
         "statements": [
           22653,
           23585
