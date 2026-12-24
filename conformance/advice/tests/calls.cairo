@@ -117,3 +117,10 @@ fn trap_ways() {
     assert_eq!(shop.trap_packed(127), 240);
     assert_eq!(shop.trap_raw_read(), 10);
 }
+
+#[test]
+fn width() {
+    let shop = deploy();
+    assert_eq!(shop.wide_values(7), 7);
+    assert_eq!(shop.small_values(7), 7);
+}

@@ -46,6 +46,8 @@ pub trait IShop<T> {
     fn trap_early_end(ref self: T, amount: u128) -> u128;
     fn trap_packed(ref self: T, value: u128) -> u128;
     fn trap_raw_read(ref self: T) -> u128;
+    fn wide_values(ref self: T, amount: u256) -> u256;
+    fn small_values(ref self: T, amount: u128) -> u128;
     fn poke(ref self: T);
 }
 
@@ -87,6 +89,10 @@ mod Shop {
         opens_at: u64,
         closes_at: u64,
         price: Price,
+        wide_sum: u256,
+        wide_shares: Map<ContractAddress, u256>,
+        small_sum: u128,
+        small_shares: Map<ContractAddress, u128>,
     }
 
     #[derive(Copy, Drop, starknet::Store)]
@@ -369,6 +375,21 @@ mod Shop {
             let before = raw_total();
             self.total.write(9);
             before + raw_total()
+        }
+
+        // The next two differ only in the types, so the gas between them is what a `u128` saves.
+        fn wide_values(ref self: ContractState, amount: u256) -> u256 {
+            let user = get_caller_address();
+            self.wide_shares.write(user, self.wide_shares.read(user) + amount);
+            self.wide_sum.write(self.wide_sum.read() + amount);
+            amount
+        }
+
+        fn small_values(ref self: ContractState, amount: u128) -> u128 {
+            let user = get_caller_address();
+            self.small_shares.write(user, self.small_shares.read(user) + amount);
+            self.small_sum.write(self.small_sum.read() + amount);
+            amount
         }
 
         fn poke(ref self: ContractState) {
