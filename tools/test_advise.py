@@ -25,7 +25,8 @@ from test_gas import unpack  # noqa: E402
 BASE = REPO / "conformance/advice"
 ALL = ("--min-saving", "100", "--limit", "100")
 
-# One entry for each function with a place to improve. Sharing an address is right in two traps.
+# One entry for each function with a place to improve. Sharing an address is right in two traps. In
+# trap_packed the second read can use the first one, and not the value that was written.
 SUGGESTED = sorted([
     ("pack-struct", "Order"), ("read-in-loop", "good_loop"), ("paid-not-run", "good_branch"),
     ("repeated-info", "good_info"), ("repeated-info", "good_infos"),
@@ -34,7 +35,11 @@ SUGGESTED = sorted([
     ("wide-product", "good_product"), ("needless-clone", "good_clone"),
     ("divide-twice", "good_division"), ("repeated-address", "good_address"),
     ("repeated-address", "good_nested_address"), ("repeated-address", "trap_other_key"),
-    ("repeated-address", "trap_member"),
+    ("repeated-address", "trap_member"), ("repeated-read", "good_both_ways"),
+    ("repeated-read", "good_nested_ways"), ("repeated-read", "good_two_reads"),
+    ("repeated-read", "good_two_reads"), ("repeated-read", "good_core"),
+    ("repeated-read", "good_after_condition"), ("repeated-read", "trap_packed"),
+    ("repeated-address", "wide_values"), ("repeated-address", "small_values"),
 ])
 
 # The text of the line that must be refused, and the reason.
@@ -43,11 +48,17 @@ REFUSED = [
     ("before + self.total.read()", "poke is called on another contract"),
     ("before + self.total.read()", "a write to the same variable"),
     ("before + self.total.read()", "storage_write_syscall"),
-    ("before + self.total.read()", "one call reads this in `trap_hidden_write`"),
+    ("self.total.read()", "one call reads this in `trap_ways`"),
     ("before + self.balances.read(one)", "a write to the same variable"),
     ("let two = self.name.read();", "cannot be used twice"),
     ("count(words.clone()) + words.len()", "used again after the clone"),
     ("self.closes_at.read() - self.opens_at.read()", "only for a new contract"),
+    ("let first = self.price.read().value;", "the type Price has its own form in storage"),
+    # The value was computed before, and no variable can bring it here.
+    ("sum + self.total.read()", "has the value, but it may not run"),
+    ("let first = self.total.read();", "has the value, but it may not run"),
+    ("part + self.total.read()", "have the value, but inside of a block"),
+    ("part + self.total.read()", "has the value, but inside of a block"),
     # Two functions have different names for one key, and one of them reads through a variable.
     ("self.balances.read(user) + self.half(user)", "key `user`), `half` (line "),
     ("self.balances.read(user) + self.half(user)", "key `account`). If the key is the same"),
@@ -132,10 +143,29 @@ def check_suggestions(t: Tests) -> None:
     gas = [one["gas"] for one in report["skipped"]]
     require(gas == sorted(gas, reverse=True), "the dearest place is not the first")
     check_together(t, report)
+    check_width(t, root, report)
+    both = [row for row in found if row["function"] == "good_two_reads"]
+    require(all(not row["overlaps"] for row in both), "two variables can go before one statement")
+    ways = next(row["patch"] for row in found if row["function"] == "good_nested_ways")
+    require(ways.count("total_value") == 6 and "let total_value = self.total.read();" in ways,
+            f"one read before all ways: {ways}")
     require(digests(root) == before, "the project changed")
     text = t.run(root, *ALL, says="Nothing is proved, and no file was changed")
     require("estimated:" in text and "proved:" not in text, "wrong words")
     print(f"test_advise: {len(found)} patches are as measured, and no trap has a wrong one")
+
+
+def check_width(t: Tests, root: Path, report: dict) -> None:
+    """The gas of the second slots is close to what a contract with `u128` costs less."""
+    notes = [one for one in report["skipped"] if "a `u256` takes two storage slots" in one["reason"]]
+    require([one["what"] for one in notes] == ["`wide_shares`, `wide_sum`"], f"wide variables: {notes}")
+    done = subprocess.run([t.hc, "gas", str(root), "--json"], capture_output=True, text=True,
+                          env=dict(os.environ, HC_ORACLE=t.oracle))
+    require(done.returncode == FINE, f"hc gas: {done}")
+    total = {row["entry"]: row["calls"][0]["total"] for row in json.loads(done.stdout)["entries"]}
+    less = total["Shop.wide_values"] - total["Shop.small_values"]
+    # The addition of two `u256` and the longer arguments cost something, too.
+    require(0 <= less - notes[0]["gas"] <= less * 0.1, f"{notes[0]['gas']} gas in the note, and {less} between them")
 
 
 def check_together(t: Tests, report: dict) -> None:
@@ -216,6 +246,16 @@ def check_damage(t: Tests) -> None:
     next((root / "snfoundry_trace").glob("*values.json")).unlink()
     t.run(root, code=UNKNOWN)
     t.run(root, "--allow-unknown")
+    # Many entry points of one class have one reason.
+    root = t.fresh()
+    classes = [path for path in root.rglob("*.json") if "contract_class" in path.name]
+    require(bool(classes), "the fixture has no class")
+    for path in classes:
+        path.unlink()
+    text = t.run(root, code=UNKNOWN, says="cannot read class")
+    lines = [row for row in text.split("\n") if row.startswith("unknown: ")]
+    require(len(lines) == 1 and " more: cannot read class" in lines[0], f"one line for one reason: {lines}")
+    require("--run" in json.loads(t.run(root, "--json", code=UNKNOWN))["next"], "no next step")
     # Foundry leaves this if the last call of a test goes to an address without a contract.
     root = t.fresh()
     trace = next((root / "snfoundry_trace").glob("*values.json"))

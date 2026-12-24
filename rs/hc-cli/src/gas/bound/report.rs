@@ -6,6 +6,7 @@ use std::fmt::Write;
 use anyhow::{Context, Result};
 use serde_json::{Value, json};
 
+use super::super::project::{Filter, Project};
 use super::super::report::{list, number, place};
 use super::super::source::{Chain, Sources};
 use super::super::walk::Kind;
@@ -229,9 +230,11 @@ impl Job<'_> {
                 .iter()
                 .map(|(name, row)| json!({"name": name, "unit": row.unit, "count": row.count}))
                 .collect();
+            let last =
+                row.functions.iter().map(|&f| self.caps.cap[program.functions[f].entry]).max();
             parameters.push(json!({
                 "name": name, "steady_names": others, "unit": row.unit, "meaning": row.meaning,
-                "gas_each": row.each,
+                "gas_each": row.each, "last_run": last,
                 "value": value, "gas": gas, "includes": inner, "statements": calls(program, &self.caps, row),
             }));
         }
@@ -386,9 +389,40 @@ fn require_names(options: &Options, rows: &[Value]) -> Result<()> {
     Err(Problem::new(Code::UnknownParameter, reason, next).into())
 }
 
-pub(super) fn run(options: &Options) -> Made {
-    let source = fresh::Check::new(&options.fresh).file(&options.class)?;
-    let program = Program::read(&options.class, super::prices(options.prices.as_deref())?)?;
+/// The saved test run of the package fits other prices than the default ones.
+fn other_prices(options: &Options, used: &str) -> Option<String> {
+    if options.prices.is_some() {
+        return None;
+    }
+    let class = options.class.canonicalize().ok()?;
+    let is_package = |path: &&std::path::Path| {
+        path.join("Scarb.toml").is_file() && path.join("snfoundry_trace/gas-report.txt").is_file()
+    };
+    let root = class.ancestors().skip(1).find(is_package)?;
+    // Traces that cannot be read are the matter of `hc gas`.
+    let project = Project::read(root, &Filter::default()).ok()?;
+    let fits: Vec<&str> = project.prices.iter().map(|table| table.starknet.as_str()).collect();
+    let first = fits.first().filter(|_| project.tests > 0 && !fits.contains(&used))?;
+    Some(format!(
+        "these are the prices of Starknet {used}, and the saved test run of this package has those of \
+         {}. A measured call can cost more than a limit with other prices. To compare them, use \
+         --prices {first}",
+        fits.join(", ")
+    ))
+}
+
+/// The limits of one class.
+struct Limits {
+    class: Value,
+    prices: Value,
+    proof: proof::Proof,
+    rows: Vec<Value>,
+    warnings: Vec<String>,
+}
+
+fn limits(options: &Options, file: &std::path::Path) -> Result<Limits> {
+    let source = fresh::Check::new(&options.fresh).file(file)?;
+    let program = Program::read(file, super::prices(options.prices.as_deref())?)?;
     let entries = wanted(&program, options)?;
     let caps = Caps::new(&program)?;
     let proof = if options.no_check {
@@ -416,7 +450,69 @@ pub(super) fn run(options: &Options) -> Made {
         .iter()
         .map(|(entry, cost)| job.entry(entry, cost, &counter))
         .collect::<Result<Vec<_>>>()?;
+    let mut warnings = Vec::new();
+    warnings.extend(fresh::warning(&file.display().to_string(), &source));
+    warnings.extend(other_prices(options, &program.prices.starknet));
+    if !program.has_places() && options.compare.is_none() {
+        warnings.push(format!(
+            "the class has no source places, so this report names functions. Add this to \
+             Scarb.toml and build again:\n{}",
+            crate::places::setting(file)
+        ));
+    }
+    let class = json!({
+        "file": file.display().to_string(), "sha256": program.digest,
+        "compiler": program.class.compiler, "statements": program.class.statements.len(),
+        "source_check": source,
+    });
+    let prices = super::super::report::prices(&program.prices);
+    Ok(Limits { class, prices, proof, rows, warnings })
+}
+
+/// The limits of the same entry points in another class.
+fn with_old(old: &Limits, new: &[Value]) -> Value {
+    let find = |rows: &[Value], row: &Value| {
+        let same =
+            |other: &&Value| other["selector"] == row["selector"] && other["kind"] == row["kind"];
+        rows.iter().find(same).cloned()
+    };
+    let entries: Vec<Value> = new
+        .iter()
+        .map(|new| {
+            let old = find(&old.rows, new);
+            let change = old.as_ref().map(|old| int(&new["fixed"]) - int(&old["fixed"]));
+            let parameters = |row: &Value| {
+                let each = |one: &Value| json!({"name": one["name"], "unit": one["unit"], "gas_each": one["gas_each"]});
+                list(row, "parameters").iter().map(each).collect::<Vec<_>>()
+            };
+            json!({
+                "entry": new["entry"], "selector": new["selector"], "kind": new["kind"],
+                "old": old.as_ref().map(|old| old["fixed"].clone()), "new": new["fixed"], "change": change,
+                "old_parameters": old.as_ref().map(parameters), "new_parameters": parameters(new),
+            })
+        })
+        .collect();
+    json!({
+        "class": old.class, "proof": old.proof.report(), "entries": entries,
+        "basis": "compared: two upper limits, each without the parameters. The gas of a call can \
+                  change by another amount",
+    })
+}
+
+pub(super) fn run(options: &Options) -> Made {
+    let Limits { class, prices, proof, rows, mut warnings } = limits(options, &options.class)?;
     require_names(options, &rows)?;
+    let old = options.compare.as_ref().map(|old| {
+        // The other class can lack an entry point, so all of them are read.
+        let options = Options { entry: Vec::new(), ..options.clone() };
+        limits(&options, old).with_context(|| format!("reading {}", old.display()))
+    });
+    let old = old.transpose()?;
+    for warning in old.iter().flat_map(|old| &old.warnings) {
+        if !warnings.contains(warning) {
+            warnings.push(warning.clone());
+        }
+    }
     let limits: Vec<Option<i64>> = rows.iter().map(|row| row["limit"].as_i64()).collect();
     let above = options.max.is_some_and(|max| {
         rows.iter().any(|row| row["fixed"].as_i64() > Some(max))
@@ -429,26 +525,20 @@ pub(super) fn run(options: &Options) -> Made {
     } else {
         Verdict::Complete
     };
-    let mut warnings = Vec::new();
-    warnings.extend(fresh::warning(&options.class.display().to_string(), &source));
-    if !program.has_places() {
-        warnings.push(format!(
-            "the class has no source places, so this report names functions. Add this to \
-             Scarb.toml and build again:\n{}",
-            crate::places::setting(&options.class)
-        ));
-    }
     let conditional = rows.iter().any(|row| row["conditional"] == true);
+    let next = match (&old, verdict) {
+        (Some(_), Verdict::Complete | Verdict::Unknown) => Some(
+            "measure your own calls with both classes, because a limit is not the gas of a call"
+                .into(),
+        ),
+        _ => next(verdict, conditional, &rows),
+    };
     let report = json!({
         "format": FORMAT, "result": verdict.name(), "basis": basis(),
-        "next": next(verdict, conditional, &rows), "conditional": conditional,
-        "class": {
-            "file": options.class.display().to_string(), "sha256": program.digest,
-            "compiler": program.class.compiler, "statements": program.class.statements.len(),
-            "source_check": source,
-        },
-        "prices": super::super::report::prices(&program.prices), "max": options.max,
-        "proof": proof.report(), "entries": rows, "warnings": warnings,
+        "next": next, "conditional": conditional,
+        "class": class, "prices": prices, "max": options.max,
+        "proof": proof.report(), "compared": old.map(|old| with_old(&old, &rows)),
+        "entries": rows, "warnings": warnings,
     });
     Ok((verdict, report))
 }
@@ -593,6 +683,15 @@ fn entry(row: &Value, limit: usize, out: &mut String) {
         if let (Some(name), true) = (steady, item["value"].is_null()) {
             let _ = writeln!(out, "{:>28}or {name}, which stays when lines move", "");
         }
+        if let Some(gas) = item["last_run"].as_i64() {
+            let _ = writeln!(
+                out,
+                "{:>28}besides these, the part above has one run without a repetition, {} gas at \
+                 most. It can go through the loop and end with a panic",
+                "",
+                number(gas)
+            );
+        }
     }
     let slots = &row["new_slots"];
     if int(&slots["gas_each"]) > 0 && slots["at_most"] != 0 {
@@ -622,6 +721,40 @@ fn entry(row: &Value, limit: usize, out: &mut String) {
     }
 }
 
+/// One line for each entry point, for `--compare`.
+fn compared(report: &Value, out: &mut String) {
+    let old = &report["compared"];
+    if old["proof"]["status"] != report["proof"]["status"] {
+        let _ = writeln!(out, "the other class: {}", word(&old["proof"], "status"));
+    }
+    let _ = writeln!(
+        out,
+        "\ncompared: the limits of {} (new) with those of {} (old)\n  {:>13} {:>13} {:>12}  entry point",
+        word(&report["class"], "file"),
+        word(&old["class"], "file"),
+        "old",
+        "new",
+        "change"
+    );
+    for row in list(old, "entries") {
+        let gas = |key: &str| row[key].as_i64().map_or("-".into(), number);
+        let change = row["change"].as_i64().map_or("-".into(), |change| {
+            format!("{}{}", if change > 0 { "+" } else { "" }, number(change))
+        });
+        let open = match list(row, "new_parameters").len() {
+            0 => String::new(),
+            1 => ", and 1 parameter".into(),
+            count => format!(", and {count} parameters"),
+        };
+        let name = row["entry"].as_str().unwrap_or(word(row, "selector"));
+        let _ = writeln!(out, "  {:>13} {:>13} {change:>12}  {name}{open}", gas("old"), gas("new"));
+    }
+    out.push_str(
+        "Each limit is for all inputs, without what the parameters add. A limit does not say how the\n\
+         gas of one call changes. Without --compare, the report has the parts and the paths\n",
+    );
+}
+
 pub(super) fn text(report: &Value, limit: usize) -> String {
     let mut out = String::new();
     let proof = &report["proof"];
@@ -645,8 +778,12 @@ pub(super) fn text(report: &Value, limit: usize) -> String {
         let _ = writeln!(out, "nothing is proved: {}", word(proof, "reason"));
     }
     out += "estimated: how often loops run, the lengths of events, the prices of system calls\n";
-    for row in list(report, "entries") {
-        entry(row, limit, &mut out);
+    if report["compared"].is_null() {
+        for row in list(report, "entries") {
+            entry(row, limit, &mut out);
+        }
+    } else {
+        compared(report, &mut out);
     }
     for warning in list(report, "warnings") {
         let _ = writeln!(out, "warning: {}", warning.as_str().unwrap_or("?"));

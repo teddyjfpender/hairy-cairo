@@ -35,6 +35,8 @@ pub(super) enum Rule {
     NotRun { block: Range, whole: bool },
     /// A type takes fewer storage slots. The range holds the code that reads and writes it.
     Slots { code: Range, before: i64, after: i64 },
+    /// Half of the storage gas of these reads and writes, without the places inside of them.
+    SecondSlot(Vec<Range>),
     /// A fixed amount for each time that the code runs.
     Each(Range, i64),
 }
@@ -188,10 +190,16 @@ impl<'a> Costs<'a> {
         found
     }
 
+    /// Chains with a place that is one of the ranges.
+    fn at(&self, file: usize, ranges: &[Range]) -> HashSet<Chain> {
+        let chains = self.chains[file].iter().filter(|(place, _)| ranges.contains(place));
+        chains.map(|&(_, chain)| chain).collect()
+    }
+
     /// A measured call ran this code or paid for it.
     pub(super) fn reaches(&self, file: usize, rule: &Rule) -> bool {
         let ranges = match rule {
-            Rule::All(ranges) | Rule::Once(ranges) => ranges.as_slice(),
+            Rule::All(ranges) | Rule::Once(ranges) | Rule::SecondSlot(ranges) => ranges.as_slice(),
             Rule::Hashes { inside, exact } => &[inside.as_slice(), exact].concat(),
             Rule::NotRun { block: range, .. }
             | Rule::Slots { code: range, .. }
@@ -252,9 +260,15 @@ impl<'a> Costs<'a> {
             Rule::All(ranges) => self.sum(&self.inside(file, ranges), |_| true),
             Rule::Hashes { inside, exact } => {
                 let mut chains = self.inside(file, inside);
-                let exact = self.chains[file].iter().filter(|(place, _)| exact.contains(place));
-                chains.extend(exact.map(|&(_, chain)| chain));
+                chains.extend(self.at(file, exact));
                 self.sum(&chains, |kind| kind == Kind::Hashes)
+            }
+            Rule::SecondSlot(ranges) => {
+                let mut sums = self.sum(&self.at(file, ranges), |kind| kind == Kind::Storage);
+                for gas in sums.values_mut() {
+                    *gas /= 2;
+                }
+                sums
             }
             Rule::Once(ranges) => {
                 let mut sums = self.sum(&self.inside(file, ranges), |_| true);

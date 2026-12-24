@@ -29,6 +29,7 @@ import tempfile
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _common import ERROR, FINDING, FINE, REPO, UNKNOWN, envelope  # noqa: E402
 from _groups import Pool, Selection  # noqa: E402
+from test_gas import unpack  # noqa: E402
 
 BASE = REPO / "conformance/bound"
 PRIME = 2**251 + 17 * 2**192 + 1
@@ -324,6 +325,9 @@ def check_command(t: Tests, root: Path) -> None:
     require(row["limit"] is None and row["new_slots"]["at_most"] is None, "open_count has a limit")
     t.run(path, "--entry", "open_count", "--allow-unknown", code=FINE, says="no limit yet")
     (each,) = row["parameters"]
+    # The part without parameters has one run of the loop that does not repeat.
+    require(0 < each["last_run"] <= row["fixed"], f"the last run of a loop: {each}")
+    t.run(path, "--entry", "open_count", code=UNKNOWN, says="one run without a repetition")
     value = ("--entry", "open_count", "--set", f"{each['name']}=40")
     whole = t.json(path, *value)
     (done,) = whole["entries"]
@@ -363,6 +367,57 @@ def check_command(t: Tests, root: Path) -> None:
     require(all(part["basis"] != "proved" for part in found["entries"][0]["parts"]), "basis")
     t.run(path, "--entry", "fixed_read", code=FINE, says="nothing is proved", HC_CHECK="/nowhere/x")
     print("test_bound: the command gives a limit, a parameter or a finding")
+
+
+def check_compare(t: Tests, root: Path) -> None:
+    """`--compare` puts the limits of two classes side by side, by selector."""
+    whole = json.loads((root / LIMITS).read_text())
+    path, old = root / LIMITS, t.path("old.contract_class.json")
+    # The old class has one entry point less, and another one runs the code of a dearer one.
+    points = {row["entry"]: row["selector"] for row in t.json(path, "--allow-unknown")["entries"]}
+    rows = whole["entry_points_by_type"]["EXTERNAL"]
+    by_name = {name: next(row for row in rows if int(row["selector"], 16) == int(selector, 16))
+               for name, selector in points.items() if name != "constructor"}
+    cheap, dear = by_name["fixed_read"], by_name["fixed_while"]
+    changed = [dict(row, function_idx=dear["function_idx"]) if row is cheap else row
+               for row in rows if row is not by_name["open_count"]]
+    old.write_text(json.dumps(dict(whole, entry_points_by_type=dict(whole["entry_points_by_type"],
+                                                                    EXTERNAL=changed))))
+    report = t.json(path, "--compare", old, "--allow-unknown", "--prices", FOUNDRY)
+    found = {row["entry"]: row for row in report["compared"]["entries"]}
+    require(report["compared"]["proof"]["status"] == "proved" and set(found) == set(points), "all entry points")
+    for name, row in found.items():
+        limit = next(one["fixed"] for one in report["entries"] if one["entry"] == name)
+        require(row["new"] == limit, f"{name}: {row}")
+        if name == "open_count":
+            require(row["old"] is row["change"] is None and row["new_parameters"], f"{name}: {row}")
+        elif name == "fixed_read":
+            require(row["change"] == row["new"] - row["old"] < 0, f"{name}: {row}")
+            require(row["old"] == found["fixed_while"]["old"], f"{name}: {row}")
+        else:
+            require(row["change"] == 0 and row["old"] == limit, f"{name}: {row}")
+    text = t.run(path, "--compare", old, "--entry", "fixed_read", code=FINE, says="old           new")
+    require("fixed_while" not in text and "dearest path" not in text, text)
+    t.run(path, "--entry", "fixed_read", "--compare", old, "--max", "1", code=FINDING)
+    t.run(path, "--compare", old, "--set", "loop@x=1", code=ERROR, says="cannot be used with")
+    t.run(path, "--compare", root / "absent.json", code=ERROR, says="absent.json")
+    print("test_bound: limits of two classes are compared by entry point")
+
+
+def check_prices(t: Tests) -> None:
+    """A package with a saved test run says which prices that run has."""
+    base = REPO / "conformance/gas"
+    root = unpack(base / "old", json.loads(gzip.decompress((base / "saved.json.gz").read_bytes()))["old"],
+                  t.path("till"))
+    (path,) = root.glob("target/dev/*.contract_class.json")
+    warnings = t.json(path, "--allow-unknown", "--no-check")["warnings"]
+    require(any(f"--prices {FOUNDRY}" in text for text in warnings), f"no hint about the prices: {warnings}")
+    for prices in (FOUNDRY, "0.14.5"):
+        found = t.json(path, "--allow-unknown", "--no-check", "--prices", prices)
+        require(found["prices"]["starknet"] == prices and not found["warnings"], f"{found['warnings']}")
+    (root / "snfoundry_trace/gas-report.txt").write_text("damaged")
+    require(not t.json(path, "--allow-unknown", "--no-check")["warnings"], "a damaged run")
+    print("test_bound: other prices than those of the saved test run are named")
 
 
 def check_damage(t: Tests, root: Path) -> None:
@@ -448,6 +503,8 @@ GROUPS = {
     "random-limits": lambda t, root, saved, calls, pool: check_random(t, root / LIMITS, calls),
     "random-counts": lambda t, root, saved, calls, pool: check_random(t, root / COUNTS, calls),
     "command": lambda t, root, saved, calls, pool: check_command(t, root),
+    "compare": lambda t, root, saved, calls, pool: check_compare(t, root),
+    "prices": lambda t, root, saved, calls, pool: check_prices(t),
     "damage": lambda t, root, saved, calls, pool: check_damage(t, root),
     "forged": lambda t, root, saved, calls, pool: check_forged(t, root, pool),
 }

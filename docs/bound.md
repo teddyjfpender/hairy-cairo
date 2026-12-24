@@ -11,6 +11,18 @@ hc bound target/dev/shop_Shop.contract_class.json --entry checkout --max 2000000
 Without `--entry` the report has every entry point. To see source lines and not only function
 names, use the setting for `Scarb.toml` from [Prepare a package](gas.md#prepare-a-package).
 
+## Prices
+
+Starknet versions have different prices for system calls and storage. `hc bound` uses the newest version that it
+knows. Starknet Foundry uses the version that it was built with, so a measured call can cost more than a limit with
+other prices. If the package has a saved test run, the report has a warning and names the version to use:
+
+```sh
+hc bound target/dev/shop_Shop.contract_class.json --entry checkout --prices 0.14.3
+```
+
+The report names its version in the first line. For a limit on a network, use the version that this network runs.
+
 ## Read the report
 
 ```
@@ -61,8 +73,38 @@ the names that do.
 | `keccak@PLACE` | Rounds of Keccak, each with 17 words of 64 bits |
 | `felts@PLACE` | Felts in the messages to L1, or in the constructor calldata, from here |
 
+The limit also has one run of the loop that does not repeat, at most the gas that the report names below the
+parameter:
+
+```
+                ?  unknown   loop@src/rewards.cairo:149: 2 032 820 gas for each of the repetitions ...
+                            besides these, the part above has one run without a repetition, 2 003 740 gas at most. ...
+```
+
+A loop can always go through its body once more and then stop with a panic, for example when `i += 1` overflows. So the
+limit of a loop that repeats n times is about n + 1 bodies, and a call that returns a value often costs one body less.
+`hc bound` does not give a separate limit for calls without a panic.
+
 Two loops on one line, and one function for several types, share a parameter. Its value is then the
 sum, and its price the higher one.
+
+## Compare two classes
+
+`--compare OLD` gives one line for each entry point: the limit in the other class, the limit in this one, and the
+change. Use it after `hc optimize`, or for two versions of a contract:
+
+```sh
+hc bound cheaper.contract_class.json --compare target/dev/shop_Shop.contract_class.json --allow-unknown
+```
+
+```
+            old           new       change  entry point
+      2 301 300     2 286 410      -14 890  swap, and 2 parameters
+         55 990        55 590         -400  total_shares
+```
+
+These are limits without the parameters, and not the gas of a call. A call that does not take the dearest path can
+change by another amount. [`hc gas diff`](gas.md) measures calls.
 
 ## What is proved and what is estimated
 
@@ -151,6 +193,7 @@ for the felts of an event. They do not prove a limit.
 | `--entry NAME` | Name or selector. Can be repeated. |
 | `--set NAME=VALUE` | Give a parameter a value. Can be repeated. |
 | `--max GAS` | The highest limit to accept |
+| `--compare FILE` | [Compare](#compare-two-classes) with the limits of another class. Not with `--set`. |
 | `--prices VERSION` | Starknet 0.14.0 to 0.14.5, or a file with one price table. The newest is the default. |
 | `--runs COUNT` | Follow a loop with a known end for at most this many repetitions. A longer loop is a parameter. |
 | `--no-check` | Do not run `hc-check`. Nothing is then proved. |
@@ -181,7 +224,8 @@ fields and words that all commands share, also for an error.
 | `entries[].estimated_limit`, `.estimated_fixed` | The same without paths that `hc bound` finds impossible |
 | `entries[].parts[]` | `what`, `gas` and `basis`: `reported`, `proved` or `estimated` |
 | `entries[].counted[]` | Known repetitions and lengths: `name`, `unit`, `count`, `gas_each`, `gas` |
-| `entries[].parameters[]` | `name`, `steady_names` without lines, `unit`, `meaning`, `gas_each`, `value` or null, `gas`, and `includes`: what each repetition contains |
+| `entries[].parameters[]` | `name`, `steady_names` without lines, `unit`, `meaning`, `gas_each`, `value` or null, `gas`, `includes`: what each repetition contains, and for a loop `last_run`: gas of the run that does not repeat, which is a part of `fixed` |
 | `entries[].path[]`, `.path_not_run` | Gas on each line of the dearest path that was found, and gas on it that pays for other paths |
+| `compared` | Null, or with `--compare` the `class` and `proof` of the other class, and `entries[]` with `old`, `new` and `change` of the limit without parameters, and the parameters of both |
 | `entries[].loops[]` | `name`, `gas` and `lines` of the dearest repetition of each loop |
 | `entries[].new_slots` | `at_most` (or null), `gas_each`, `gas`, and the `basis`, which is always `estimated` |
