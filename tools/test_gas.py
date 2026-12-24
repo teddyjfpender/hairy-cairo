@@ -58,11 +58,13 @@ class Tests:
         self.count += 1
         return unpack(BASE / version, self.saved[version], self.scratch / f"{version}-{self.count}")
 
+    def start(self, *args: object, oracle: str = "") -> subprocess.CompletedProcess:
+        return subprocess.run([self.hc, "gas", *map(str, args)], capture_output=True, text=True,
+                              timeout=300, env=dict(os.environ, HC_ORACLE=oracle or self.oracle))
+
     def run(self, *args: object, code: int, says: str = "", oracle: str = "") -> str:
-        command = [self.hc, "gas", *map(str, args)]
-        done = subprocess.run(command, capture_output=True, text=True, timeout=300,
-                              env=dict(os.environ, HC_ORACLE=oracle or self.oracle))
-        where = f"{' '.join(command)}: exit code {done.returncode}\n{done.stdout}{done.stderr}"
+        done = self.start(*args, oracle=oracle)
+        where = f"{' '.join(done.args)}: exit code {done.returncode}\n{done.stdout}{done.stderr}"
         require(done.returncode == code, f"expected {code}. {where}")
         require(says in done.stdout + done.stderr, f"no text {says!r}. {where}")
         require(code != ERROR or not done.stdout, f"an error printed a report. {where}")
@@ -204,6 +206,21 @@ def check_damage(t: Tests) -> None:
     for args in (["--lines", "x"], ["--unheard"], [t.scratch / "nowhere"], ["diff", "."]):
         t.run(*args, code=ERROR)
     t.run("--help", code=FINE, says="--run")
+    # With --run, a project that does not build gives the error of the compiler. The report of the last
+    # run stays.
+    root = t.fresh()
+    saved = {path: path.read_bytes() for path in (root / "snfoundry_trace").iterdir()}
+    forge = t.scratch / "snforge"
+    forge.write_text("#!/bin/sh\necho 'error[E1001]: Missing token.'\necho ' --> src/lib.cairo:9:1'\n"
+                     "echo '[ERROR] Failed to build test artifacts'\nexit 2\n")
+    forge.chmod(0o755)
+    for command in ("gas", "advise"):
+        done = subprocess.run([t.hc, command, str(root), "--run", "--json"], capture_output=True, text=True,
+                              env=dict(os.environ, HC_ORACLE=t.oracle, SNFORGE=str(forge)))
+        error = json.loads(done.stdout)
+        require(done.returncode == error["exit_code"] == ERROR and error["code"] == "build-failed"
+                and "E1001" in error["reason"] and "src/lib.cairo:9:1" in error["reason"], f"{command}: {done}")
+    require({path: path.read_bytes() for path in saved} == saved, "a failed build changed the saved run")
     print("test_gas: damaged input is unknown or an error")
 
 
@@ -248,11 +265,19 @@ def check_stale(t: Tests) -> None:
         if name.startswith("tests"):
             shutil.copytree(BASE / "old/tests", root / "tests", dirs_exist_ok=True)
         later(root / name)
-        for args in ([root], [root, "--allow-unknown"], [root, "--json"],
+        for args in ([root], [root, "--allow-unknown"],
                      ["diff", t.fresh(), root, "--allow-unknown", "--max-increase", "1%"]):
-            out = t.run(*args, code=UNKNOWN, says=says)
-            require(not out, "no report from old traces")
-        t.run(root, code=UNKNOWN, says=name)
+            t.run(*args, code=ERROR, says=says)
+        t.run(root, code=ERROR, says=name)
+        t.run(root, code=ERROR, says="code: stale-traces")
+        files = t.scratch / "stale.json", t.scratch / "stale.md"
+        done = t.start(root, "--json", "--report", files[0], "--markdown", files[1])
+        error = json.loads(done.stdout)
+        require(done.returncode == ERROR and error["format"] == "hc-error/v1"
+                and error["code"] == "stale-traces" and "--run" in error["next"], f"{done}")
+        require(json.loads(files[0].read_text()) == error, "the report file does not have the error")
+        require("no report" in files[1].read_text() and says in files[1].read_text(),
+                f"the summary does not have the error: {files[1].read_text()}")
     # Another package below this one, and files of the build, play no part.
     root = t.fresh()
     for name in ("other/Scarb.toml", "other/src/lib.cairo", "target/dev/x.cairo"):
@@ -294,20 +319,20 @@ cat {saved}/gas-report.txt
     text = (root / SOURCE).read_text()
     (root / SOURCE).write_text(text + "// a comment\n")
     os.utime(root / SOURCE, (1, 1))
-    t.run(root, code=UNKNOWN, says="changed after the tests ran")
+    t.run(root, code=ERROR, says="changed after the tests ran")
     (root / SOURCE).write_text(text)
     t.run(root, code=FINE)
     # Without --run, the digests of an earlier run do not count.
     report = root / "snfoundry_trace/gas-report.txt"
     report.write_text(report.read_text() + "\n")
     later(root / SOURCE)
-    t.run(root, code=UNKNOWN, says="changed after the tests ran")
+    t.run(root, code=ERROR, says="changed after the tests ran")
     # A clock that is ahead is no change during the run.
     later(root / SOURCE)
     run("--release", code=FINE)
     require("--release" in (t.scratch / "arguments").read_text().split(), "the release profile")
     t.run(root, "--release", code=ERROR, says="--run")
-    run(code=UNKNOWN, says="changed while the tests ran", edit=SOURCE)
+    run(code=ERROR, says="changed while the tests ran", edit=SOURCE)
     print("test_gas: --run knows which source it ran")
 
 
@@ -438,9 +463,10 @@ def check_gate(t: Tests) -> None:
     t.run(old, *files, code=FINE)
     require(json.loads(report.read_text())["format"] == "hc-gas/v1"
             and "| `Till.pay` |" in summary.read_text(), "the files of a single report")
-    # After an error there is no file of an earlier run.
+    # After an error the files have the error, and not the result of an earlier run.
     t.run(t.scratch / "missing", *files, code=ERROR)
-    require(report.read_text() == summary.read_text() == "", "files of an earlier run")
+    require(json.loads(report.read_text())["result"] == "error"
+            and summary.read_text().startswith("### hc gas: no report"), "files of an earlier run")
     t.run(old, "--report", str(t.scratch / "no/directory"), code=ERROR, says="writing")
     print("test_gas: limits of single entry points, and files for a pull request")
 

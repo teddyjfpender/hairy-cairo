@@ -42,9 +42,25 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
   a claim. The check is `source-names`.
 - The report of `hc optimize --contract` names the entry points that it did not compare, in `not_compared`.
 - `hc-hs` reads, moves and assigns the members of a tuple, as in `q.0`.
+- Errors have a [code and a next step](docs/errors.md), and with `--json` they are JSON on the standard output.
+- `hc advise` has one patch for all suggestions that go together, `together.patch`. The file of a patch that breaks stored
+  data says so in its name.
+- `hc advise` names the entries of a map that several functions of one call read.
+- `hc same --expect FILE` reads which entry points a pull request changes on purpose. The exit code tells about the
+  others. `hc gas diff --max-increase` can be given again for one entry point, as in `Token.transfer=20000`.
+- `hc same` and `hc gas` write their JSON report and a short Markdown table to files with `--report` and `--markdown`. See
+  [Check what a pull request changes](docs/guide/ci.md#check-what-a-pull-request-changes).
+- `hc gas --run --release` measures the release build, and the report names the Scarb profile.
+- `hc same` proves callers of a recursive function that take its result apart and build it again, where compiler
+  versions differ. See the [measurement](docs/spec/29-same-behaviour.md#296-measurements) with Cairo 2.18 and 2.22.
+- `hc bound` has a second name for each parameter that stays the same when lines move, and `conditional` in the JSON.
 
 ### Changed
 
+- `hc gas` and `hc advise` stop with exit code 3 if the source changed after the tests ran. Before, they gave the gas of
+  the old program to the lines of the new one, with a warning. An `--entry` that no call has is an error, too.
+- A test call of an entry point that does not exist costs 0 gas in `hc gas`, and no longer makes the report `unknown`.
+- `hc gas diff` names the declaration that was edited. Before, it could name another one with the same name.
 - Most programs without a gas counter no longer get `source-to-casm` or `source-to-casm-exact`. **A script that uses
   `--require` with one of them has to ask for `source-to-casm-honest`**, which is a weaker claim.
 
@@ -59,6 +75,14 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 - The README is short. Its longer parts moved to [reference pages](docs/README.md#look-something-up) and to
   [Contributing](CONTRIBUTING.md).
 - An error about a missing tool or core library names what is missing.
+- `hc same`, `hc bound` and `hc certify` refuse a class file if its source changed after the build. Before, they gave an
+  answer about the old code without a warning. `--allow-stale` accepts it.
+- `hc bound` no longer says `for all inputs` about a limit that depends on a value of `--set`.
+- `hc same` proves that every entry point that it supports is the same as itself, and as one with equal code in another
+  class. Before, a function with several ways to return could stay undecided.
+- `hc gas --run` and `hc advise --run` show the error of the compiler if the project does not build. Before, they
+  replaced the last gas report and said that it names no test.
+- `hc verify` says why a bundle does not belong to the source: the front end, the mode, or another program.
 
 ### Removed
 

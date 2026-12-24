@@ -70,8 +70,9 @@ that both programs keep their meaning. Statements, variables and functions need 
 because the graph pairs any with any. Only the function in question is an entry point. Unused
 functions play no part.
 
-The search ([`Same/Build.lean`](../../checker/HairyCairoChecker/Same/Build.lean) and
-[`Same/Join.lean`](../../checker/HairyCairoChecker/Same/Join.lean)) is not trusted. It proposes a graph,
+The search ([`Same/Build.lean`](../../checker/HairyCairoChecker/Same/Build.lean),
+[`Same/Join.lean`](../../checker/HairyCairoChecker/Same/Join.lean) and
+[`Same/Twin.lean`](../../checker/HairyCairoChecker/Same/Twin.lean)) is not trusted. It proposes a graph,
 and `accepts` in [`Same/Graph.lean`](../../spec/HairyCairoSpec/Same/Graph.lean) checks it. `same_sound` rests on
 the proof in [`Same/GraphSound.lean`](../../spec/HairyCairoSpec/Same/GraphSound.lean).
 
@@ -106,12 +107,18 @@ fail in the same way. Two expressions are equal if they have the same form after
 use next to it: other operands, the other branch, a bound that is off by one, two different failures in
 another order, a system call moved before a check, and forged facts, results and ranks in the graph.
 
+Two functions with the same code, down to the functions that they call, need no search.
+`Same/Twin.lean` pairs each statement with itself, with one way to return for each call. The check is the
+same. So every entry point of a class is the same as itself, and so is one that an edit did not reach,
+unless it uses something that is never decided, such as a read of the gas that is left (29.2).
+
 For a function that calls itself the search has to guess in which ways it returns. It first guesses that
 both versions return the same and that nothing more is known. If this is not enough for an entry point, it
 searches once more and collects the ways, with the enum variants and constants in the results. A caller that
 takes a result apart and builds it again needs this, and compiler versions differ there.
 
-The search gives up on an entry point after 300,000 nodes and names the place that it reached.
+For all other functions, the search gives up on an entry point after 300,000 nodes and names the place that it
+reached.
 
 ## 29.4 What is not decided
 
@@ -161,8 +168,9 @@ writes in another order do not count, but there is no proof for them either. So 
 
 ## 29.6 Measurements
 
-Both samples use Cairo 2.22.0 classes. The numbers say how often the command gives an answer, and are no part
-of the claim. **They are not a forecast for other contracts:** the rules of the checker and the search were
+Except where another version is named, the samples use Cairo 2.22.0 classes. The numbers say how often the
+command gives an answer, and are no part of the claim. **They are not a forecast for other contracts:** the
+rules of the checker and the search were
 developed with the edits below and with many of the class pairs, so both are likely to do better here than on
 new code.
 
@@ -171,6 +179,10 @@ assertion, change 29 entry points: 21 are proved, 8 are not decided and none is 
 change the behaviour of 22 entry points: none is proved. With up to 2000 inputs and 30 seconds for each, the
 search shows a difference for 12 of them and for 8 of the 11 edits. It misses edits behind checks that such
 inputs seldom pass, and a busy computer tries fewer inputs in the same time.
+
+**Two compiler versions.** The 8 presets of OpenZeppelin Contracts for Cairo 4.0, compiled by Cairo 2.18.0 and by
+2.22.0 from sources that differ only in version comments and manifests: of 114 entry points 108 are proved and 6
+are not decided. Without the second search of 29.3 it was 87 and 27. That search was developed with this sample.
 
 **Debug against release builds.** Classes of public projects, each compiled with the `dev` and the `release`
 profile of Scarb:

@@ -51,8 +51,8 @@ The first line of each report names the profile. If you run Foundry yourself, us
 ### Run the tests again after an edit
 
 Traces belong to the source that was compiled. If a source file, `Scarb.toml` or `Scarb.lock` of a package
-in use changed later, the command prints no report, names the file and ends with exit code 2.
-`--allow-unknown` does not change that. `hc gas --run` saves a digest of each file, so a new checkout or a
+in use changed later, the command prints no report, names the file and ends with exit code 3 and the
+[code](errors.md) `stale-traces`. `--allow-unknown` does not change that. `hc gas --run` saves a digest of each file, so a new checkout or a
 restored cache with the same content is no change. For traces that you saved yourself only the time of
 the file counts.
 
@@ -127,7 +127,7 @@ hc gas diff ../before . --max-increase 1% --max-increase Vault.deposit=15%
 ```
 
 `--report gas.json --markdown gas.md` writes the JSON report and a short table for the pull request next to the
-text. If the command ends with an error, both files are empty.
+text. If the command ends with an error, both files have the error.
 
 The two versions must be two directories. Calls are matched by test, contract, entry point and
 position. New and removed calls are listed and not compared. If a test makes another number of
@@ -159,8 +159,8 @@ The report also has the size of each class before and after, next to the limit o
 | --- | --- |
 | 0 | Every call was measured, and no call is over the limit. |
 | 1 | At least one call is over `--max-increase`. |
-| 2 | A call or a test could not be measured, and the report names it. Or the source changed after the tests ran, and there is no report. |
-| 3 | An error: the sums differ from Foundry's report, a file is damaged, an option is wrong, or no call has the name in `--entry`. |
+| 2 | A call or a test could not be measured, and the report names it. |
+| 3 | An error, without a report: the source changed after the tests ran, the sums differ from Foundry's report, a file is damaged, an option is wrong, or no call has the name in `--entry`. |
 
 | Option | Effect |
 | --- | --- |

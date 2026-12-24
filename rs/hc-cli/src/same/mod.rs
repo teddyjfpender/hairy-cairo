@@ -20,8 +20,8 @@ use std::process::ExitCode;
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
-use crate::scratch::Scratch;
-use crate::summary;
+use crate::problem::{self, Code, Problem};
+use crate::{fresh, scratch::Scratch, summary};
 
 /// Format of the JSON report.
 const FORMAT: &str = "hc/same/v1";
@@ -65,6 +65,8 @@ pub(crate) struct Options {
     expect: Option<PathBuf>,
     #[command(flatten)]
     files: summary::Options,
+    #[command(flatten)]
+    fresh: fresh::Stale,
 }
 
 impl Options {
@@ -88,9 +90,12 @@ fn answer(options: &Options) -> Result<u8> {
         }
     }
     let files = options.files.open(&inputs)?;
-    let mut value = report(options)?;
-    let classes = value["classes"].as_array().map_or(&[][..], Vec::as_slice);
-    value["expected"] = json!(expected.map(|list| list.judge(classes)).transpose()?);
+    let judged = report(options).and_then(|mut value| {
+        let classes = value["classes"].as_array().map_or(&[][..], Vec::as_slice);
+        value["expected"] = json!(expected.map(|list| list.judge(classes)).transpose()?);
+        Ok(value)
+    });
+    let value = files.or_failed(judged, |error| problem::json("same", ERROR, error))?;
     let text = if options.json {
         serde_json::to_string(&value)? + "\n"
     } else {
@@ -110,14 +115,8 @@ fn answer(options: &Options) -> Result<u8> {
 }
 
 pub(crate) fn run(options: &Options) -> ExitCode {
-    let done = answer(options);
-    done.map_or_else(
-        |error| {
-            eprintln!("error: {error:#}");
-            ExitCode::from(ERROR)
-        },
-        ExitCode::from,
-    )
+    answer(options)
+        .map_or_else(|error| problem::print("same", options.json, ERROR, &error), ExitCode::from)
 }
 
 /// The classes in a directory, by file name.
@@ -140,13 +139,14 @@ fn classes(directory: &Path) -> Result<BTreeMap<String, PathBuf>> {
 
 fn report(options: &Options) -> Result<Value> {
     let (old, new) = (&options.old, &options.new);
+    let mut check = fresh::Check::new(&options.fresh);
     let mut rows = Vec::new();
     if old.is_dir() && new.is_dir() {
         let (olds, news) = (classes(old)?, classes(new)?);
         let names: std::collections::BTreeSet<_> = olds.keys().chain(news.keys()).collect();
         for name in names {
             rows.push(match (olds.get(name), news.get(name)) {
-                (Some(a), Some(b)) => compare_classes(name, a, b, options)?,
+                (Some(a), Some(b)) => compare_classes(name, a, b, &mut check, options)?,
                 (a, _) => json!({
                     "name": name, "result": "no counterpart", "evidence": "compared",
                     "only_in": if a.is_some() { "old" } else { "new" }, "entry_points": [],
@@ -158,12 +158,17 @@ fn report(options: &Options) -> Result<Value> {
     } else {
         let name = new.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
         let name = name.strip_suffix(SUFFIX).unwrap_or(&name);
-        rows.push(compare_classes(name, old, new, options)?);
+        rows.push(compare_classes(name, old, new, &mut check, options)?);
     }
     if !options.entry.is_empty() {
         rows.retain(|row| row["entry_points"].as_array().is_some_and(|list| !list.is_empty()));
         if rows.is_empty() {
-            bail!("no class has an entry point {}", options.entry.join(", "));
+            return Err(Problem::new(
+                Code::UnknownEntryPoint,
+                format!("no class has an entry point {}", options.entry.join(", ")),
+                "leave out --entry to see all entry points",
+            )
+            .into());
         }
     }
     let mut counts = BTreeMap::from(
@@ -192,7 +197,14 @@ fn overall<'a>(mut rows: impl Iterator<Item = &'a Value> + Clone) -> &'static st
     }
 }
 
-fn compare_classes(name: &str, old: &Path, new: &Path, options: &Options) -> Result<Value> {
+fn compare_classes(
+    name: &str,
+    old: &Path,
+    new: &Path,
+    check: &mut fresh::Check,
+    options: &Options,
+) -> Result<Value> {
+    let sources = [check.file(old)?, check.file(new)?];
     let scratch = Scratch::new(&std::env::temp_dir())?;
     let old = class::Class::read(old, &scratch.path("old"))?;
     let new = class::Class::read(new, &scratch.path("new"))?;
@@ -201,6 +213,7 @@ fn compare_classes(name: &str, old: &Path, new: &Path, options: &Options) -> Res
         "name": name, "result": overall(rows.iter()), "old": old.path, "new": new.path,
         "abi": { "result": if old.abi == new.abi { "equal" } else { "not equal" }, "evidence": "compared" },
         "source_places": { "old": old.has_places, "new": new.has_places },
+        "source_check": { "old": sources[0], "new": sources[1] },
         "entry_points": rows,
     }))
 }

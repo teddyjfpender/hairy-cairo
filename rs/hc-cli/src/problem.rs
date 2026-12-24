@@ -1,0 +1,149 @@
+//! Errors that a program can act on. Each has a code that does not change, a reason and, if there is
+//! one, the next step. With `--json` a command prints them on stdout like its reports, so a caller
+//! never has to read two forms. `docs/errors.md` explains the codes.
+
+use std::io::{ErrorKind, Write};
+use std::process::ExitCode;
+
+use anyhow::Error;
+use serde_json::{Value, json};
+
+/// Changes when a field is removed or gets another meaning. New fields can appear without that.
+const FORMAT: &str = "hc-error/v1";
+
+/// What went wrong, in one word for programs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Code {
+    /// The command line is not valid.
+    Usage,
+    /// A file that was built is older than its source, and a new build gives something else.
+    StaleClass,
+    /// The source changed after the tests ran, so their traces belong to another program.
+    StaleTraces,
+    /// The class has no entry point with this name.
+    UnknownEntryPoint,
+    /// The report has no parameter with this name.
+    UnknownParameter,
+    /// A bundle was made from another source or with other options.
+    OtherInput,
+    /// The project of the user does not build.
+    BuildFailed,
+    /// A program that this command starts is not there.
+    MissingProgram,
+    /// The input is well formed, and this command does not support it.
+    Unsupported,
+    /// Everything else.
+    Other,
+}
+
+impl Code {
+    pub(crate) const fn name(self) -> &'static str {
+        match self {
+            Self::Usage => "usage",
+            Self::StaleClass => "stale-class",
+            Self::StaleTraces => "stale-traces",
+            Self::UnknownEntryPoint => "unknown-entry-point",
+            Self::UnknownParameter => "unknown-parameter",
+            Self::OtherInput => "other-input",
+            Self::BuildFailed => "build-failed",
+            Self::MissingProgram => "missing-program",
+            Self::Unsupported => "unsupported",
+            Self::Other => "other",
+        }
+    }
+}
+
+/// An error with a code of its own.
+#[derive(Debug)]
+pub(crate) struct Problem {
+    pub(crate) code: Code,
+    pub(crate) reason: String,
+    pub(crate) next: Option<String>,
+}
+
+impl Problem {
+    pub(crate) fn new(code: Code, reason: impl Into<String>, next: impl Into<String>) -> Self {
+        Self { code, reason: reason.into(), next: Some(next.into()) }
+    }
+}
+
+impl std::fmt::Display for Problem {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.reason)
+    }
+}
+
+impl std::error::Error for Problem {}
+
+/// The context that says that a program could not be started ends like this.
+const START: &str = "cannot run ";
+
+/// The code and the next step of any error.
+pub(crate) fn code(error: &Error) -> (Code, Option<String>) {
+    if let Some(problem) = error.downcast_ref::<Problem>() {
+        return (problem.code, problem.next.clone());
+    }
+    let missing = error.downcast_ref::<std::io::Error>().map(std::io::Error::kind)
+        == Some(ErrorKind::NotFound);
+    if missing && error.chain().any(|cause| cause.to_string().starts_with(START)) {
+        let next = "install all programs of hairy-cairo in one directory with `make install`";
+        return (Code::MissingProgram, Some(next.into()));
+    }
+    (Code::Other, None)
+}
+
+/// The error as JSON.
+pub(crate) fn json(command: &str, exit: u8, error: &Error) -> Value {
+    let (code, next) = code(error);
+    json!({
+        "format": FORMAT, "command": command, "result": "error", "exit_code": exit,
+        "code": code.name(), "reason": format!("{error:#}"), "next": next,
+    })
+}
+
+/// Print an error of `hc COMMAND` in the form that the caller asked for.
+pub(crate) fn print(command: &str, as_json: bool, exit: u8, error: &Error) -> ExitCode {
+    let (code, next) = code(error);
+    if as_json {
+        let text = format!("{}\n", json(command, exit, error));
+        if std::io::stdout().lock().write_all(text.as_bytes()).is_ok() {
+            return ExitCode::from(exit);
+        }
+    }
+    eprintln!("error: {error:#}");
+    if let Some(next) = next {
+        eprintln!("next: {next}");
+    }
+    if code != Code::Other {
+        eprintln!("code: {}", code.name());
+    }
+    ExitCode::from(exit)
+}
+
+#[cfg(test)]
+mod tests {
+    use anyhow::{Context, anyhow};
+
+    use super::*;
+
+    #[test]
+    fn an_error_keeps_its_code_below_other_context() {
+        let problem = Problem::new(Code::StaleClass, "a is older than b", "run scarb build");
+        let value = json("same", 3, &Error::new(problem).context("reading a"));
+        assert_eq!(value["code"], "stale-class");
+        assert_eq!(value["reason"], "reading a: a is older than b");
+        assert_eq!(value["next"], "run scarb build");
+        assert_eq!(value["exit_code"], 3);
+        assert_eq!(json("same", 3, &anyhow!("x"))["code"], "other");
+        assert_eq!(json("same", 3, &anyhow!("x"))["next"], Value::Null);
+    }
+
+    #[test]
+    fn a_program_that_is_not_there_is_not_a_missing_file() {
+        let gone = || Err::<(), _>(std::io::Error::from(ErrorKind::NotFound));
+        let program = gone().context("cannot run hc-check (set HC_CHECK)").expect_err("gone");
+        assert_eq!(code(&program).0, Code::MissingProgram);
+        let file = gone().context("reading a.json").expect_err("gone");
+        assert_eq!(code(&file).0, Code::Other);
+    }
+}

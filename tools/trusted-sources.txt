@@ -243,9 +243,9 @@ checker/HairyCairoChecker/LirSierra Blocks Builtins Data Format Motion Numeric P
 # that it finds all of them.
 checker/HairyCairoChecker/Improve Build Cover Read Run Verdict
 # Same/Meaning gives Sierra names their meaning when two programs are compared for equal behaviour. Its
-# premise World.Shaped is an argument of Same/Verdict.same_sound. Same/Build and Same/Join propose graphs
-# and are not trusted. Same/Report writes the answer.
-checker/HairyCairoChecker/Same Build Join Meaning Renumber Report Verdict
+# premise World.Shaped is an argument of Same/Verdict.same_sound. Same/Build, Same/Join and Same/Twin propose
+# graphs and are not trusted. Same/Report writes the answer.
+checker/HairyCairoChecker/Same Build Join Meaning Renumber Report Twin Verdict
 # Optimization chains the checkers of the rewrites and hands the end points to Improve/Verdict. Its
 # tables name the checker of each rule, and check_improves ties a comparison of gas to Improve.improves.
 checker/HairyCairoChecker Optimization

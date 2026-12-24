@@ -12,9 +12,9 @@ use anyhow::{Context, Result};
 use hc_core::sha256_hex;
 use serde_json::{Value, json};
 
-use super::class::Unsupported;
 use super::foundry::{REPORT, TRACES};
 use super::source::Sources;
+use crate::problem::{Code, Problem};
 
 const FORMAT: &str = "hc-gas-sources/v1";
 /// File with the digests, in the directory of the traces.
@@ -103,10 +103,9 @@ pub(super) fn check(root: &Path, sources: &Sources, given: &Path) -> Result<()> 
         count => format!(" and {} more files", count - 1),
     };
     let when = if during { "while" } else { "after" };
-    Err(Unsupported(format!(
-        "{first}{more} changed {when} the tests ran, so the saved traces belong to another source. \
-         Run\n  hc gas {} --run",
-        given.display()
-    ))
-    .into())
+    let reason = format!(
+        "{first}{more} changed {when} the tests ran, so the saved traces belong to another source"
+    );
+    let next = format!("run `hc gas {} --run`", given.display());
+    Err(Problem::new(Code::StaleTraces, reason, next).into())
 }

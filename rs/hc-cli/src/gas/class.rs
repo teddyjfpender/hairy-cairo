@@ -9,7 +9,8 @@ use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::source::{Chain, NOWHERE, Place, Sources, Span, setting};
+use super::source::{Chain, NOWHERE, Place, Sources, Span};
+use crate::places::setting;
 use crate::{process, scratch::Scratch};
 
 const FORMAT: &str = "hc-meta/class-gas/v1";

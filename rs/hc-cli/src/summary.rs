@@ -49,6 +49,28 @@ impl Options {
 }
 
 impl Files {
+    /// Pass a result on. An error goes to the files first, so a pull request shows it.
+    pub(crate) fn or_failed<T>(
+        &self,
+        made: Result<T>,
+        described: impl FnOnce(&anyhow::Error) -> Value,
+    ) -> Result<T> {
+        made.inspect_err(|error| {
+            let value = described(error);
+            let text = |key: &str| plain(value[key].as_str().unwrap_or_default());
+            let next = value["next"].as_str().map(|next| format!("\nNext: {}\n", plain(next)));
+            let next = next.unwrap_or_default();
+            // The error itself is what the user has to see, also if the disk is full.
+            if let Some(mut file) = self.report.as_ref() {
+                let _ = writeln!(file, "{value}");
+            }
+            if let Some(mut file) = self.markdown.as_ref() {
+                let command = text("command");
+                let _ = write!(file, "### hc {command}: no report\n\n{}\n{next}", text("reason"));
+            }
+        })
+    }
+
     pub(crate) fn save(self, report: &Value, markdown: impl FnOnce() -> String) -> Result<()> {
         if let Some(mut file) = self.report {
             writeln!(file, "{report}").context("writing the report")?;

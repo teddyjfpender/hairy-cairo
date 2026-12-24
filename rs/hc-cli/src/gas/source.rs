@@ -6,19 +6,6 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 
-/// The Scarb profile that built a class: `dev` for `target/dev/app.contract_class.json`.
-pub(super) fn profile(class: &Path) -> Option<String> {
-    let mut parts = class.parent()?.iter().rev();
-    let name = parts.next()?.to_str()?;
-    (parts.next()? == "target").then(|| name.to_owned())
-}
-
-/// The Scarb setting that puts source places into a class.
-pub(super) fn setting(class: &Path) -> String {
-    let profile = profile(class).unwrap_or_else(|| "dev".into());
-    format!("[profile.{profile}.cairo]\nunstable-add-statements-code-locations-debug-info = true")
-}
-
 /// A line of a file. The file is an index into [`Sources::files`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(super) struct Place {

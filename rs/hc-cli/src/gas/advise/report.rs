@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use super::cost::PerCall;
 use super::measure::Outcome;
-use super::suggest::Safety;
+use super::suggest::{Edit, Safety};
 use super::{Advice, Advised, patch};
 use crate::gas::Verdict;
 use crate::gas::prices::Prices;
@@ -76,14 +76,14 @@ impl Advised<'_> {
             .collect()
     }
 
-    fn outcome(&self, advice: &Advice) -> Value {
-        match &advice.measured {
+    fn outcome(&self, saving: &PerCall, measured: Option<&Outcome>) -> Value {
+        match measured {
             None => Value::Null,
             Some(Outcome::NoBuild(error)) => json!({"result": "does not build", "error": error}),
             Some(Outcome::TestsFail(tests)) => json!({"result": "tests fail", "tests": tests}),
             Some(Outcome::Measured(tests)) => {
                 let mut expected: BTreeMap<&str, i64> = BTreeMap::new();
-                for (&at, gas) in &advice.saving {
+                for (&at, gas) in saving {
                     *expected.entry(&self.costs.calls[at].key.test).or_default() += gas;
                 }
                 // Tests without a trace have no estimate.
@@ -111,9 +111,9 @@ impl Advised<'_> {
         }
     }
 
-    fn patch(&self, advice: &Advice) -> Result<String> {
+    fn patch(&self, edits: &[Edit]) -> Result<String> {
         let mut out = String::new();
-        for (file, edits) in patch::by_file(&advice.suggestion.edits) {
+        for (file, edits) in patch::by_file(edits) {
             let name = self.names[file].as_ref().context("an edit is outside of the project")?;
             out += &patch::unified(&name.display().to_string(), &self.trees[file].text, &edits);
         }
@@ -141,8 +141,29 @@ impl Advised<'_> {
                 "new_slot": one.rule.slots() * self.new_slot,
                 "entries": self.entries(&advice.saving),
             },
-            "measured": self.outcome(advice), "overlaps": advice.overlaps,
-            "patch": self.patch(advice).unwrap_or_default(),
+            "measured": self.outcome(&advice.saving, advice.measured.as_ref()),
+            "overlaps": advice.overlaps,
+            "patch": self.patch(&one.edits).unwrap_or_default(),
+        })
+    }
+
+    /// The patch for all suggestions that go together, or null if there are not two of them.
+    fn together(&self) -> Value {
+        let Some(all) = &self.together else { return Value::Null };
+        let left_out: Vec<Value> = all
+            .left_out
+            .iter()
+            .map(|(number, why)| json!({"number": number, "reason": why}))
+            .collect();
+        json!({
+            "numbers": all.numbers, "left_out": left_out,
+            "saving": {
+                "best_call": self.costs.best(&all.saving),
+                "all_calls": all.saving.values().sum::<i64>(),
+                "entries": self.entries(&all.saving),
+            },
+            "measured": self.outcome(&all.saving, all.measured.as_ref()),
+            "patch": self.patch(&all.edits).unwrap_or_default(),
         })
     }
 
@@ -168,23 +189,53 @@ impl Advised<'_> {
             "profiles": self.project.profiles(),
             "patch_directory": base,
             "suggestions": self.good.iter().enumerate().map(|(i, one)| self.row(i + 1, one)).collect::<Vec<_>>(),
+            "together": self.together(),
             "not_shown": self.hidden, "not_run": self.unused, "skipped": skipped,
             "broken_files": self.broken, "unknown": unknown,
             "untraced": crate::gas::report::untraced(self.project), "warnings": [],
         })
     }
 
-    /// One file for each suggestion. An existing directory is refused, so nothing is overwritten.
+    /// A file for each suggestion and one for those that go together. An existing directory is refused, so
+    /// nothing is overwritten. `git apply` and `patch` skip the lines before the patch.
     pub(super) fn write(&self, directory: &Path) -> Result<()> {
         std::fs::create_dir(directory)
             .with_context(|| format!("creating {}", directory.display()))?;
+        let write = |name: String, head: String, edits: &[Edit]| {
+            let path = directory.join(name);
+            std::fs::write(&path, head + &self.patch(edits)?)
+                .with_context(|| format!("writing {}", path.display()))
+        };
         for (i, one) in self.good.iter().enumerate() {
-            let path = directory.join(format!("{:02}-{}.patch", i + 1, one.suggestion.kind));
-            std::fs::write(&path, self.patch(one)?)
-                .with_context(|| format!("writing {}", path.display()))?;
+            let one = &one.suggestion;
+            let layout = one.safety == Safety::Layout;
+            let name = &self.project.sources.files[one.file].name;
+            let mut head = format!("# {}. {name}:{}  {}\n", i + 1, one.line, one.title);
+            if layout {
+                head +=
+                    "# WARNING: a deployed contract cannot read its old data after this change\n";
+            }
+            let _ = writeln!(head, "# safe if: {}", one.assumes);
+            let end = if layout { "-BREAKS-STORED-DATA" } else { "" };
+            write(format!("{:02}-{}{end}.patch", i + 1, one.kind), head, &one.edits)?;
+        }
+        if let Some(all) = &self.together {
+            let head = format!(
+                "# Suggestions {} in one patch. Do not apply their own files too\n",
+                numbers_of(&json!(all.numbers))
+            );
+            write(TOGETHER.into(), head, &all.edits)?;
         }
         Ok(())
     }
+}
+
+/// The file with the patch for all suggestions that go together.
+const TOGETHER: &str = "together.patch";
+
+/// A list of numbers as text.
+fn numbers_of(value: &Value) -> String {
+    list(value).iter().map(ToString::to_string).collect::<Vec<_>>().join(", ")
 }
 
 /// `1234567` as `1 234 567`.
@@ -242,17 +293,8 @@ fn measured(out: &mut String, value: &Value) {
     }
 }
 
-fn suggestion(out: &mut String, row: &Value) {
-    let _ = writeln!(
-        out,
-        "\n{}. {}:{}  {}  [{}]",
-        row["number"],
-        word(&row["file"]),
-        row["line"],
-        word(&row["title"]),
-        word(&row["kind"])
-    );
-    for entry in list(&row["saving"]["entries"]).iter().take(3) {
+fn estimated(out: &mut String, saving: &Value) {
+    for entry in list(&saving["entries"]).iter().take(3) {
         let _ = writeln!(
             out,
             "   estimated: {} of {} gas in a call of {}{}",
@@ -265,6 +307,32 @@ fn suggestion(out: &mut String, row: &Value) {
             }
         );
     }
+}
+
+fn together(out: &mut String, all: &Value) {
+    let _ = writeln!(
+        out,
+        "\nTogether: {} in one patch ({TOGETHER} with --patches, `together` in the JSON)",
+        numbers_of(&all["numbers"])
+    );
+    estimated(out, &all["saving"]);
+    measured(out, &all["measured"]);
+    for one in list(&all["left_out"]) {
+        let _ = writeln!(out, "   not in it: {} {}", one["number"], word(&one["reason"]));
+    }
+}
+
+fn suggestion(out: &mut String, row: &Value) {
+    let _ = writeln!(
+        out,
+        "\n{}. {}:{}  {}  [{}]",
+        row["number"],
+        word(&row["file"]),
+        row["line"],
+        word(&row["title"]),
+        word(&row["kind"])
+    );
+    estimated(out, &row["saving"]);
     if row["saving"]["dearer_calls"] != json!(0) {
         let _ = writeln!(
             out,
@@ -284,11 +352,10 @@ fn suggestion(out: &mut String, row: &Value) {
     let _ = writeln!(out, "   why: {}", word(&row["reason"]));
     let _ = writeln!(out, "   safe if: {}", word(&row["assumes"]));
     if !list(&row["overlaps"]).is_empty() {
-        let others: Vec<String> = list(&row["overlaps"]).iter().map(ToString::to_string).collect();
         let _ = writeln!(
             out,
             "   changes the same text as {}. Apply one, run the tests, and ask again",
-            others.join(", ")
+            numbers_of(&row["overlaps"])
         );
     }
     for line in word(&row["patch"]).lines() {
@@ -310,6 +377,9 @@ pub(super) fn text(report: &Value) -> String {
     }
     for row in list(&report["suggestions"]) {
         suggestion(&mut out, row);
+    }
+    if !report["together"].is_null() {
+        together(&mut out, &report["together"]);
     }
     if !list(&report["skipped"]).is_empty() {
         out += "\nNot suggested, because it may be unsafe or is not known:\n";
@@ -343,7 +413,8 @@ pub(super) fn text(report: &Value) -> String {
     }
     let _ = writeln!(
         out,
-        "\nPatches apply in {} with `git apply` or `patch -p1`.",
+        "\nEach patch is for the source as it is now. It applies in {} with `git apply` or `patch -p1`.\n\
+         After one of them, another may not apply.",
         word(&report["patch_directory"])
     );
     out

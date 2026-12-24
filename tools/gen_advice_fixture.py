@@ -36,7 +36,9 @@ def main() -> None:
                               "--min-saving", "100"], capture_output=True, text=True)
         if run.returncode:
             sys.exit(run.stdout + run.stderr)
-        rows = json.loads(run.stdout)["suggestions"]
+        report = json.loads(run.stdout)
+        rows = report["suggestions"]
+        found["together"] = {key: report["together"][key] for key in ("patch", "measured")}
         found["measured"] = [{key: row[key] for key in ("kind", "function", "patch", "measured")}
                              for row in rows]
         text = json.dumps(found, separators=(",", ":"), sort_keys=True)

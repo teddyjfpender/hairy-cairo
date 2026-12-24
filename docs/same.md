@@ -9,7 +9,11 @@ hc same old/target/dev new/target/dev
 ```
 
 With two directories it compares all `*.contract_class.json` files that have the same name. The
-command only reads files. It sends no transaction and needs no network.
+command sends no transaction and needs no network.
+
+It compares class files, not sources. If a source next to a class file is newer, it stops unless a new build gives
+the same class. [Errors with a code](errors.md#a-class-file-that-is-older-than-its-source) says how, and what
+`--allow-stale` does.
 
 ## The answers
 
@@ -70,7 +74,7 @@ before. Common causes are:
 If you make a refactoring in small steps and compare after each one, the obstacle points at the step.
 
 To see source lines instead of function names, add this to `Scarb.toml` at the root of the workspace and build
-both versions again. It changes only debug data:
+both versions again. It changes only debug data. For a release build, write `release` in place of `dev`:
 
 ```toml
 [profile.dev.cairo]
@@ -91,6 +95,7 @@ unstable-add-statements-code-locations-debug-info = true
 | `--expect FILE` | The entry points that you mean to change. See [In CI](#in-ci) |
 | `--report FILE` | Also write the JSON report to this file |
 | `--markdown FILE` | Also write a short summary for a pull request to this file |
+| `--allow-stale` | Accept a class file that is older than its source, with a warning |
 
 If the time runs out, the entry point is `not decided`. Entry points that check long signatures can
 need more than the default.
@@ -102,7 +107,11 @@ hc same main/target/release pr/target/release --report same.json --markdown same
 ```
 
 Exit code 1 means a shown difference. Exit code 2 needs a reader. The Markdown file has a table with every entry
-point that is not `same`. If the command ends with an error, both files are empty.
+point that is not `same`. If the command ends with an error, both files have the error.
+
+**To get the same report from each run**, let the number of inputs end the search and not the time, for example with
+`--inputs 300 --seconds 600`. A busy computer tries fewer inputs in the same time. The report says when the time ended
+a search.
 
 **A pull request that changes behaviour on purpose** says so in a file, which a reviewer sees in the same pull
 request:
@@ -138,12 +147,14 @@ The JSON has the format `hc/same/v1`:
 | `counts` | Number of entry points for each answer |
 | `expected` | Null without `--expect`. Else the `file`, and the `accepted`, `unexpected` and `unused` lines or entry points |
 | `classes[].abi` | Whether the two ABIs are equal (compared) |
+| `classes[].source_check` | For `old` and `new`, [whether the file still belongs to its source](errors.md#a-class-file-that-is-older-than-its-source) |
 | `classes[].entry_points[]` | `kind`, `selector`, `name`, `result` and `evidence` |
 | `...obstacle` | The `reason`, and for each version `statement`, `function`, `file` and `line` |
-| `...search` | How many inputs were tried, how many `agreed`, and why others showed nothing |
+| `...search` | How many inputs were tried, how many `agreed`, why others showed nothing, and what the search was `ended_by`: `inputs`, `time` or `difference` |
 | `...difference` | `what` differs, the whole `input`, and what the `old` and the `new` version did |
 
-A field can be added within a version. The meaning of a field does not change within a version.
+A field can be added within a version. The meaning of a field does not change within a version. An error has the
+[same form as in other commands](errors.md#for-programs).
 
 ## For compiler engineers
 
