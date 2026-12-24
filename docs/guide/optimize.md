@@ -197,14 +197,18 @@ Three commands look at three different things, and none replaces another:
 
 ```sh
 hc certify cheaper.contract_class.json | head -n 2
-hc same target/dev/vault_Vault.contract_class.json cheaper.contract_class.json | grep proved
+hc same target/dev/vault_Vault.contract_class.json cheaper.contract_class.json | grep external
 ```
 
 ```text
 CERTIFIED: Sierra to CASM
   Claims: sierra-to-casm
-...
+  same           proved    external    deposit
+  not decided    -         external    share
 ```
+
+`share` is not decided, because `hc same` cannot prove the change that the optimizer made to its arithmetic. For this entry
+point you have only the evidence that `hc verify` prints.
 
 ### What to expect
 
