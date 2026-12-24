@@ -492,8 +492,8 @@ def check_bundle(args, work, name, source, *, stage=None, split=None, expected=N
         flags += ["--entry-costs", prices]
     if split is not None or stage:
         flags += ["--require-rewrite"]
-    verify = [args.hc, "verify", out, "--against", source, *flags]
-    report = json.loads(run([args.hc, "optimize", source, "-o", out, *flags]).stdout)
+    verify = [args.hc, "verify", "--json", out, "--against", source, *flags]
+    report = json.loads(run([args.hc, "optimize", "--json", source, "-o", out, *flags]).stdout)
     require(report == read(out / "manifest.json") == json.loads(run(verify).stdout),
             f"{name}: replay did not reproduce the manifest")
     require(report["format"] == "hc-optimization/contract/v1" and report["gas"] == "repriced",
@@ -548,7 +548,7 @@ def check_bundle(args, work, name, source, *, stage=None, split=None, expected=N
 
 def refuse(args, work, source, reason, *flags, dearer=True):
     out = work / "refused"
-    cmd = [args.hc, "optimize", source, "-o", out, "--contract", "--rules", "none", *flags]
+    cmd = [args.hc, "optimize", "--json", source, "-o", out, "--contract", "--rules", "none", *flags]
     if dearer:
         cmd.append("--allow-dearer")
     run(cmd, 1, reason)

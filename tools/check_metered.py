@@ -56,7 +56,7 @@ def build(tools, source, work, *, entries=None, must_change=False):
         flags.append("--compact-products")
     if must_change:
         flags.append("--require-rewrite")
-    report = json.loads(call(tools.hc, "optimize", source, "-o", bundle, *flags, env=env))
+    report = json.loads(call(tools.hc, "optimize", "--json", source, "-o", bundle, *flags, env=env))
     stage = "arithmetic" if arithmetic else "products"
     short = (arithmetic or products) and stage in report["rewrites"]
     passes = [stage] if short else []
@@ -97,7 +97,7 @@ def build(tools, source, work, *, entries=None, must_change=False):
     # Replay against a caller-selected table without any proposer or oracle.
     offline = dict(env, HC_OPT="/unavailable/hc-opt", HC_ORACLE="/unavailable/oracle",
                    HC_HS="/unavailable/hs")
-    verify = [tools.hc, "verify", bundle, "--against", source, *flags]
+    verify = [tools.hc, "verify", "--json", bundle, "--against", source, *flags]
     require(json.loads(call(*verify, env=offline)) == report, "different metered replay")
     return report, bundle, verify
 
@@ -221,14 +221,14 @@ def challenge(tools, source, work, bundle, verify):
                   ["--no-gas", "--costs", costs], ["--preserve-gas", "--costs", costs, "--rules", "none",
                                                  "--require-rewrite"]):
         target = work / "none"
-        call(tools.hc, "optimize", source, "--sierra", "-o", target, *flags, env=env, reject=True)
+        call(tools.hc, "optimize", "--json", source, "--sierra", "-o", target, *flags, env=env, reject=True)
         require(not target.exists(), "published output after refusal")
         count += 1
     # A rule that does not keep gas charges never runs on metered code, neither through the engine
     # nor by itself.
     for rule in ("fold", "product", "loop", "o2", "power", "unroll", "superopt"):
         target = work / "none"
-        call(tools.hc, "optimize", source, "--sierra", "-o", target, "--preserve-gas", "--costs", costs,
+        call(tools.hc, "optimize", "--json", source, "--sierra", "-o", target, "--preserve-gas", "--costs", costs,
              "--rules", rule, "--require-rewrite", env=env, reject=True)
         require(not target.exists(), "published output after refusal")
         if rule not in ("fold", "product", "loop"):

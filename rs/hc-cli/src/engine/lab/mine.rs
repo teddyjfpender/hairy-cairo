@@ -17,6 +17,7 @@ use super::super::body::{Info, setup};
 use super::super::pattern::{Scan, Trace, Types, settled};
 use super::super::refund::PRICES;
 use super::{Basis, Notes, Program, Source, count};
+use crate::report::say;
 
 /// What the system charges for a storage read in the pinned compiler's runner, on top of the code.
 const READ: i64 = 5_000;
@@ -245,13 +246,13 @@ pub(super) fn run(sources: &[Source], top: usize) -> Result<Value> {
             Err(why) => unread.push(format!("{}: {why:#}", source.name)),
         }
     }
-    println!(
+    say(format!(
         "{} candidates in {}, ranked by gas on {calls} recorded calls and by number of programs",
         all.len(),
         count(sources.len() - unread.len(), "program")
-    );
+    ));
     for why in unread.iter().take(3) {
-        println!("  not read  {why}");
+        say(format!("  not read  {why}"));
     }
     let shipped = super::pattern::library()?;
     let mut out = Vec::new();
@@ -262,21 +263,21 @@ pub(super) fn run(sources: &[Source], top: usize) -> Result<Value> {
         if i < top {
             let mut notes = Notes::default();
             notes.add(
-                Basis::Compared,
+                Basis::Reported,
                 format!("{} in {}", count(c.uses, "use"), count(c.programs.len(), "program")),
             );
             if calls > 0 {
                 notes.add(Basis::Measured, format!("{} runs in the recorded calls", c.runs));
                 notes.add(
-                    Basis::Compared,
+                    Basis::Estimated,
                     format!("at most {} gas there by the declared prices", c.gas),
                 );
             }
             notes.say("state", state.clone());
-            println!("\n{}. {says}", i + 1);
+            say(format!("\n{}. {says}", i + 1));
             notes.print("   ");
             for line in rule.iter().flat_map(|r| r.lines()) {
-                println!("     | {line}");
+                say(format!("     | {line}"));
             }
         }
         out.push(json!({"candidate": says, "uses": c.uses, "programs": c.programs.len(),

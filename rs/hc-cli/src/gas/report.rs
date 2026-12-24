@@ -135,7 +135,7 @@ pub(super) fn run(path: &Path, filter: &Filter) -> Made {
     let unknown = calls.iter().any(|call| call.gas.is_err()) || !project.untraced.is_empty();
     let verdict = if unknown || calls.is_empty() { Verdict::Unknown } else { Verdict::Complete };
     let report = json!({
-        "format": FORMAT, "status": verdict.name(), "basis": basis(), "tests": project.tests,
+        "format": FORMAT, "result": verdict.name(), "basis": basis(), "tests": project.tests,
         "prices": prices(table), "entries": rows, "untraced": untraced(&project),
         "warnings": project.warnings,
     });
@@ -234,7 +234,7 @@ pub(super) fn text(report: &Value, limit: usize) -> String {
         out,
         "hc gas: {}, {} tests\ncompared: every total is equal to the gas report of Starknet \
          Foundry (prices of Starknet {})\nmeasured: the gas of each line, from the saved traces",
-        report["status"].as_str().unwrap_or("?"),
+        report["result"].as_str().unwrap_or("?"),
         report["tests"],
         report["prices"]["starknet"].as_str().unwrap_or("?"),
     );
@@ -258,7 +258,7 @@ mod tests {
 
     #[test]
     fn a_report_without_lines_is_text_too() {
-        let report = json!({"format": FORMAT, "status": "unknown", "tests": 1,
+        let report = json!({"format": FORMAT, "result": "unknown", "tests": 1,
             "prices": {"starknet": "0.14.2"},
             "entries": [{"entry": "A.f", "measured_calls": 0,
                          "calls": [{"unknown": "no class"}], "lines": []}],

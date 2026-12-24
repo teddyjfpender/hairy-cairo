@@ -9,6 +9,8 @@ with an exit code:
 | 1 | Not certified, or a required claim is missing | Fail. Read the report. |
 | 2 | The run proves nothing: a tool failed, or the command was wrong | Fail. Look at the setup first. |
 
+[The other commands](../reference/conventions.md#exit-codes) use the same codes, and 3 for unknown.
+
 ## Decide what to require
 
 Without options, the command passes if the step from Sierra to CASM is proved. Name the claims that your

@@ -98,7 +98,7 @@ does not check it. A later one has to, as `u128_mul_guarantee_verify` does for
 | `proved` | proved | Lean accepted a proof of the goal for all inputs. |
 
 A failure starts with `FAIL`, has the line of the description, and makes the exit code 1. A `note`
-fails nothing.
+fails nothing. An error, such as a file that cannot be read, has the exit code 2.
 
 ### The search
 
@@ -115,7 +115,9 @@ It covers code that uses range checks only. For other builtins the line says so.
 
 ### The Lean goal
 
-With `-o DIR`, the tool writes a page, a Lean file for each operation and `report.json`. The Lean
+`--json` prints the report as JSON, `hc-op/v1`, and `--report FILE` writes it to a file.
+
+With `-o DIR`, the tool writes a page, a Lean file for each operation and the same JSON as `report.json`. The Lean
 file has the emitted code, `meaning` and `Goal`. The goal says that for every input, and for every
 memory that satisfies the assertions, the code leaves by one of its branches with the declared `ap`,
 at most the declared steps and range checks, and outputs that `meaning` allows if the range-checked cells are below

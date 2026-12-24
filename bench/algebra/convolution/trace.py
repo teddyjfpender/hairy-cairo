@@ -30,8 +30,8 @@ def benchmark(tmp, n, batches):
             env.update(HC_CHECK=env["BEFORE_CHECK"], HC_OPT=env["BEFORE_OPT"])
         driver = env["BEFORE_HC"] if name == "before" else HC
         started = perf_counter()
-        built, compile_ms = call(driver, "optimize", src, "-o", bundle, *flags, env=env)
-        replay, verify_ms = call(driver, "verify", bundle, "--against", src, *flags,
+        built, compile_ms = call(driver, "optimize", "--json", src, "-o", bundle, *flags, env=env)
+        replay, verify_ms = call(driver, "verify", "--json", bundle, "--against", src, *flags,
                                  env=dict(env, HC_OPT="/disabled/on-replay"))
         if json.loads(replay) != json.loads(built):
             raise RuntimeError("replay mismatch")

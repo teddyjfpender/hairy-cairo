@@ -1,6 +1,7 @@
 # Errors with a code
 
-An error of `hc` has a reason and, if the cause is known, a code and one next step:
+An error of `hc` has a reason and, if the cause is known, a code and one next step. The first word says what the
+exit code says: `error:`, `refused:` or `unknown:`, as in all [commands](reference/conventions.md#text).
 
 ```
 error: target/dev/app_Vault.contract_class.json is older than src/lib.cairo, and `scarb build` makes another class now. An answer about this file would not be about your source
@@ -17,6 +18,7 @@ code: stale-class
 | `other-input` | `hc verify` got another source or other options than the ones that made the bundle. | The message says which. |
 | `build-failed` | `hc gas --run` or `hc advise --run` could not build your project. | The reason has the first error of the compiler. |
 | `missing-program` | A program that `hc` starts is not there. | Run `make install`, and do not move `hc` alone. |
+| `refused` | A check refused a bundle or a program, or no change was accepted. The answer is no. The text form has no line `code:` then. | Read the reason. |
 | `unsupported` | The input is valid, and this command does not support it. | The reason names the part. It is not an error of the input. |
 | `other` | Everything else. The text form has no line `code:` then. | Read the reason. |
 
@@ -24,14 +26,14 @@ A code keeps its meaning. New codes can appear.
 
 ## For programs
 
-With `--json`, the commands `hc same`, `hc bound`, `hc gas` and `hc advise` print an error as JSON on the standard
-output, where the report would be, and nothing on the error output:
+With `--json`, a [command with a report](reference/conventions.md) prints an error as JSON on the standard output, where
+the report would be, and not on the error output:
 
 | Field | Content |
 | --- | --- |
 | `format` | `hc-error/v1` |
-| `command`, `exit_code` | The command and its exit code, which each command explains on its own page |
-| `result` | Always `error` |
+| `command`, `exit_code` | The command and its [exit code](reference/conventions.md#exit-codes) |
+| `result` | `error`, `refused` or `unknown`, as in the text form |
 | `code`, `reason` | The code from the table, and the reason as text |
 | `next` | The next step as text, or `null` |
 

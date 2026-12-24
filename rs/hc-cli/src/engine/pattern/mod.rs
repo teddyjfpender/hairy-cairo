@@ -943,7 +943,7 @@ fn rewrite(
             bodies.insert(f, body);
         }
     }
-    let cert = json!({"format": "hc-rule/v1", "rule": rule.name, "sites": made});
+    let cert = json!({"format": "hc-rewrite/v1", "rule": rule.name, "sites": made});
     if bodies.is_empty() {
         return Ok(((input.clone(), entries.clone(), cert), declined));
     }

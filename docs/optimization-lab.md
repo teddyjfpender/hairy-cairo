@@ -31,7 +31,7 @@ rs/target/release/hc rule conformance/rules/samples.rules --on build/lab.sierra.
 ```text
   0(r1, r2) = u32_safe_divmod(a, 10)
   u32_safe_divmod(a, 10)
-    compared  1 use in 1 program
+    reported  1 use in 1 program
     measured  equal results on 10 inputs
     measured  path 1: 2720 -> 1710 gas with the code around it, 10 inputs
     proved    equal results and never more gas, for all inputs
@@ -84,7 +84,8 @@ passes them on.
 | --- | --- |
 | `proved` | `hc-check sierra-improves` accepted it: for all inputs the results, requests and replies are equal and no path costs more gas, up to the point where the old program runs out ([chapter 25](spec/25-improvement.md)) |
 | `measured` | Runs of the pinned compiler's code on its VM |
-| `compared` | Read off the programs, or solved prices. The solved price ranks versions and predicts no call |
+| `estimated` | Calculated from solved prices. The solved price ranks versions and predicts no call |
+| `reported` | Read from the programs: where a rule applies, and how often recorded calls run it |
 
 `refused` gives the reason of the checker. It does not mean that the rule is wrong. `needs` says what
 is missing for a proof: a meaning for an operation, a law for the equation, or another claim, because
@@ -100,12 +101,12 @@ entry points. Without it, functions that nobody calls count as entry points with
 `visits.json` says how often recorded calls run each statement, and
 [`visits.py`](../bench/contracts/visits.py) writes it for the recorded calls of this repository.
 `--judge N` tries all uses in `N` whole programs, alone and together with the default rules. `--json`
-writes everything to a file. The exit status is 1 if a run speaks against the rule.
+prints the report as JSON, `hc-rule/v1`, and `--report FILE` writes it to a file. The exit code is 1 if a run speaks against the rule, and 2 on an error.
 
 ## Find candidates
 
 ```sh
-rs/target/release/hc rule --mine --on DIR .. --top 10
+rs/target/release/hc rule --mine --on DIR .. --limit 10
 ```
 
 The search looks for an operation that runs again on the same operands, that has only constant

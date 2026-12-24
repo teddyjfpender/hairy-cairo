@@ -1,28 +1,26 @@
 //! `hc same`: do two versions of a contract behave in the same way?
 //!
 //! For each entry point the answer is `same`, which the Lean checker proves, `different`, which
-//! comes with an input on which the official runner shows it, or `not decided`. Exit code 0 means
-//! that all entry points are the same, 1 that a difference was shown, 2 that something is not
-//! decided, 3 an error.
+//! comes with an input on which the official runner shows it, or `not decided`.
 
 mod class;
 mod compare;
 mod report;
 
 use std::collections::BTreeMap;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
+use crate::exit::{ERROR, FINDING, UNKNOWN};
 use crate::problem::{self, Code, Problem};
+use crate::report::{Basis, Sink};
 use crate::{fresh, scratch::Scratch};
 
 /// Format of the JSON report.
-const FORMAT: &str = "hc/same/v1";
-pub(crate) const ERROR: u8 = 3;
+const FORMAT: &str = "hc-same/v1";
 const SUFFIX: &str = ".contract_class.json";
 const CLAIM: &str = "Same means: the two Sierra programs make the same system calls with the same \
     data in the same order, end in the same way and return the same data, for all arguments and \
@@ -38,9 +36,12 @@ pub(crate) struct Options {
     /// Only this entry point, by name or selector. Can be given more than once.
     #[arg(long, value_name = "NAME")]
     entry: Vec<String>,
-    /// Print the report as JSON.
+    /// Print the full report as JSON.
     #[arg(long)]
     json: bool,
+    /// Also write the JSON report to a file.
+    #[arg(long, value_name = "FILE")]
+    report: Option<PathBuf>,
     /// Do not run entry points that are not proved to look for a difference.
     #[arg(long)]
     no_search: bool,
@@ -49,13 +50,16 @@ pub(crate) struct Options {
     inputs: usize,
     /// Time limit for each entry point, once for the proof and once for the search.
     #[arg(long, value_name = "SECONDS", default_value_t = 30, value_parser = clap::value_parser!(u64).range(1..=86400))]
-    seconds: u64,
+    timeout: u64,
     /// The same seed gives the same inputs.
-    #[arg(long, default_value_t = 1)]
+    #[arg(long, value_name = "NUMBER", default_value_t = 1)]
     seed: u64,
     /// Programs that run at the same time. The default is half of the processors, up to 4.
     #[arg(long, value_name = "COUNT", value_parser = clap::value_parser!(u16).range(1..=256))]
     jobs: Option<u16>,
+    /// Exit with 0 and not with 3 if something is unknown. The report still names it.
+    #[arg(long)]
+    allow_unknown: bool,
     #[command(flatten)]
     fresh: fresh::Stale,
 }
@@ -70,17 +74,21 @@ impl Options {
 }
 
 pub(crate) fn run(options: &Options) -> ExitCode {
+    let sink = Sink {
+        json: options.json,
+        file: options.report.as_ref(),
+        inputs: &[&options.old, &options.new],
+    };
     let done = report(options).and_then(|value| {
-        let text =
-            if options.json { serde_json::to_string(&value)? + "\n" } else { report::text(&value) };
-        std::io::stdout().lock().write_all(text.as_bytes()).context("writing the report")?;
-        Ok(match value["result"].as_str() {
+        let code = match value["result"].as_str() {
             Some("same") => 0,
-            Some("different") => 1,
-            _ => 2,
-        })
+            Some("different") => FINDING,
+            _ if options.allow_unknown => 0,
+            _ => UNKNOWN,
+        };
+        sink.finish(value, code, report::text)
     });
-    done.map_or_else(|error| problem::print("same", options.json, ERROR, &error), ExitCode::from)
+    done.unwrap_or_else(|error| problem::print("same", options.json, ERROR, &error))
 }
 
 /// The classes in a directory, by file name.
@@ -112,7 +120,7 @@ fn report(options: &Options) -> Result<Value> {
             rows.push(match (olds.get(name), news.get(name)) {
                 (Some(a), Some(b)) => compare_classes(name, a, b, &mut check, options)?,
                 (a, _) => json!({
-                    "name": name, "result": "no counterpart", "evidence": "compared",
+                    "name": name, "result": "no counterpart", "basis": Basis::Compared.word(),
                     "only_in": if a.is_some() { "old" } else { "new" }, "entry_points": [],
                 }),
             });
@@ -175,7 +183,7 @@ fn compare_classes(
     let rows = compare::entry_points(&old, &new, &scratch, options)?;
     Ok(json!({
         "name": name, "result": overall(rows.iter()), "old": old.path, "new": new.path,
-        "abi": { "result": if old.abi == new.abi { "equal" } else { "not equal" }, "evidence": "compared" },
+        "abi": { "result": if old.abi == new.abi { "equal" } else { "not equal" }, "basis": Basis::Compared.word() },
         "source_places": { "old": old.has_places, "new": new.has_places },
         "source_check": { "old": sources[0], "new": sources[1] },
         "entry_points": rows,

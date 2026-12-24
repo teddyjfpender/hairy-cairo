@@ -2,7 +2,7 @@
 //!
 //! Gas on an edited line belongs to that edit. This follows from the source places that the
 //! compiler wrote into the class. An unedited line can change too: an edited condition decides if
-//! it runs, or it uses a declaration that was edited. Those causes are inferred, and they say so.
+//! it runs, or it uses a declaration that was edited. Those causes are estimated, and they say so.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
@@ -32,9 +32,9 @@ impl Basis {
     pub(super) fn text(self) -> &'static str {
         match self {
             Self::Edited => "measured: on the edited lines",
-            Self::Condition => "inferred: an edited condition decides about this line",
-            Self::Name => "inferred by name: this line uses an edited declaration",
-            Self::Branches => "inferred: this line chooses between branches with an edit",
+            Self::Condition => "estimated: an edited condition decides about this line",
+            Self::Name => "estimated by name: this line uses an edited declaration",
+            Self::Branches => "estimated: this line chooses between branches with an edit",
             Self::Called => "measured: the called contract costs another amount",
             Self::Unknown => "unknown",
         }
