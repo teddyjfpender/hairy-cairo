@@ -48,6 +48,7 @@ import HairyCairoSpec.Gas.Reserve
 import HairyCairoSpec.Gas.Squash
 import HairyCairoSpec.Gas.Arena
 import HairyCairoSpec.Gas.Credit
+import HairyCairoSpec.Gas.Limit
 import HairyCairoSpec.Refine.ChargedRanges
 import HairyCairoSpec.Refine.RcSegment
 import HairyCairoSpec.Refine.RcExits

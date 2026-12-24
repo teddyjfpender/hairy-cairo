@@ -2282,6 +2282,17 @@ contains the credit of that dictionary (`credit(entry)`: 5020 for each
 record it already holds). That is a premise about the caller, stated in
 the receipt's `precondition`.
 
+### Upper limits for gas
+
+`hc-check gas-limit` accepts proposed limits on top of an accepted composition. Its theorem
+`HairyCairoChecker.Gas.Limit.Capped.sound`
+([Gas/Limit.lean](../../checker/HairyCairoChecker/Gas/Limit.lean)) adds no contract. It uses the
+two above, `STARKNET-SYSCALL-GAS-HOST` and `SEGMENT-ARENA-VALIDATED`, where the composition needs
+them, and it holds for a run with exactly the listed builtin prices. It is about `strictMeaning`
+and not about CASM, and no other receipt uses it. How often a loop repeats, how long an event is,
+and what the protocol charges are not part of it. [`hc bound`](../bound.md) computes them, and its
+report marks them so.
+
 ## 2.5 Hint constraints
 
 Hairy found that a prover could change hint-supplied bits that no

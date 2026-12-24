@@ -1,0 +1,401 @@
+//! Measure every call in the saved tests of one project, and compare it with Foundry's totals.
+
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::rc::Rc;
+
+use anyhow::{Context, Result, bail, ensure};
+
+use super::class::{Class, Unsupported};
+use super::foundry::{Bill, Event, REPORT, Report, TRACES, Trace, Usage, trace_file};
+use super::prices::Prices;
+use super::source::{Chain, NOWHERE, Sources};
+use super::walk::{Gas, Kind, Walked, Walker};
+
+/// Which calls to measure.
+#[derive(Clone, Debug, Default, clap::Args)]
+pub(super) struct Filter {
+    /// Only tests whose name contains this text.
+    #[arg(long, value_name = "TEXT")]
+    pub(super) test: Option<String>,
+    /// Only this entry point: `transfer` or `Token.transfer`.
+    #[arg(long, value_name = "NAME")]
+    pub(super) entry: Option<String>,
+    /// Run the tests first with Starknet Foundry, and save the traces and the gas report.
+    #[arg(long)]
+    pub(super) run: bool,
+    /// Keep the columns of source places.
+    #[arg(skip)]
+    pub(super) exact: bool,
+}
+
+impl Filter {
+    pub(super) fn selects(&self, contract: &str, function: &str) -> bool {
+        self.entry
+            .as_deref()
+            .is_none_or(|entry| entry == function || entry == format!("{contract}.{function}"))
+    }
+}
+
+/// A call as it was read, before the prices of the protocol are known.
+#[derive(Debug)]
+struct Raw {
+    key: Key,
+    class: Option<PathBuf>,
+    bill: Bill,
+    walked: Result<Walked, String>,
+    own: BTreeMap<String, Usage>,
+    events: Vec<Event>,
+    /// Calls that this one made, by index. A deployment without a constructor has none.
+    inner: Vec<Option<Bill>>,
+}
+
+/// The same call in two versions of a project has the same key.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) struct Key {
+    pub(super) test: String,
+    pub(super) contract: String,
+    pub(super) function: String,
+    /// Counts the calls of this function in this test, from 1.
+    pub(super) number: usize,
+}
+
+impl Key {
+    pub(super) fn entry(&self) -> String {
+        format!("{}.{}", self.contract, self.function)
+    }
+}
+
+#[derive(Debug)]
+pub(super) struct Call {
+    pub(super) key: Key,
+    pub(super) class: Option<PathBuf>,
+    /// Foundry's total, with the calls that this one made.
+    pub(super) total: i64,
+    /// The gas by lines, or the reason why it is not known. It adds up to `total`.
+    pub(super) gas: Result<Gas, String>,
+}
+
+/// A project with all that was read. The prices are chosen later.
+#[derive(Debug)]
+pub(super) struct Project {
+    pub(super) root: PathBuf,
+    pub(super) sources: Sources,
+    pub(super) classes: BTreeMap<PathBuf, Rc<Class>>,
+    raw: Vec<Raw>,
+    /// Tables that give the totals of the gas report, newest first.
+    pub(super) prices: Vec<Prices>,
+    pub(super) tests: usize,
+    /// Tests without a trace, with the reason.
+    pub(super) untraced: Vec<(String, String)>,
+    pub(super) warnings: Vec<String>,
+}
+
+/// Classes that were read, or the reason why not.
+type Walkers = HashMap<PathBuf, Result<Walker, String>>;
+
+fn reason(error: anyhow::Error) -> Result<String> {
+    error.downcast::<Unsupported>().map(|unsupported| unsupported.0)
+}
+
+fn run_tests(root: &Path) -> Result<()> {
+    let program = std::env::var_os("SNFORGE").unwrap_or_else(|| "snforge".into());
+    let output = Command::new(program)
+        .current_dir(root)
+        .args(["test", "--save-trace-data", "--gas-report", "--tracked-resource", "sierra-gas"])
+        .stderr(Stdio::inherit())
+        .output()
+        .context("cannot run snforge (set SNFORGE)")?;
+    let directory = root.join(TRACES);
+    ensure!(
+        directory.is_dir(),
+        "snforge saved no traces ({}): {}",
+        output.status,
+        String::from_utf8_lossy(&output.stdout).lines().last().unwrap_or("no output")
+    );
+    std::fs::write(directory.join(REPORT), output.stdout).context("saving the gas report")
+}
+
+impl Project {
+    pub(super) fn read(directory: &Path, filter: &Filter) -> Result<Self> {
+        let root =
+            directory.canonicalize().with_context(|| format!("opening {}", directory.display()))?;
+        if filter.run {
+            run_tests(&root)?;
+        }
+        let traces = root.join(TRACES);
+        let path = traces.join(REPORT);
+        let text = std::fs::read_to_string(&path).map_err(|_| {
+            Unsupported(format!(
+                "{} is missing. The totals must be compared with the report of Foundry. Run\n  \
+                 hc gas {} --run\nor save it yourself:\n  mkdir -p {TRACES}\n  snforge test \
+                 --save-trace-data --gas-report > {TRACES}/{REPORT}",
+                path.display(),
+                directory.display()
+            ))
+        })?;
+        let report = Report::parse(&text).with_context(|| format!("reading {}", path.display()))?;
+        let mut project = Self {
+            sources: Sources::new(root.clone()),
+            root,
+            classes: BTreeMap::new(),
+            raw: Vec::new(),
+            prices: Prices::all()?,
+            tests: 0,
+            untraced: Vec::new(),
+            warnings: Vec::new(),
+        };
+        project.sources.exact = filter.exact;
+        let mut walkers = Walkers::new();
+        for test in report.tests.keys() {
+            if filter.test.as_ref().is_some_and(|text| !test.contains(text)) {
+                continue;
+            }
+            let file = trace_file(&traces, test);
+            if !file.is_file() {
+                let why = "Foundry saved no trace. It saves none for fuzz tests";
+                project.untraced.push((test.clone(), why.into()));
+                continue;
+            }
+            let trace =
+                Trace::read(&file).with_context(|| format!("reading {}", file.display()))?;
+            project.tests += 1;
+            project.add(test, &trace, &report, filter, &mut walkers)?;
+        }
+        ensure!(project.tests + project.untraced.len() > 0, "no test has this name");
+        project.sources.find_attributes();
+        project.warn_of_changes(&path);
+        Ok(project)
+    }
+
+    /// Lines are wrong if a file changed after the tests ran.
+    fn warn_of_changes(&mut self, report: &Path) {
+        let time = |path: &Path| path.metadata().and_then(|meta| meta.modified()).ok();
+        let Some(ran) = time(report) else { return };
+        for file in &self.sources.files {
+            if !file.dependency && time(&file.path).is_some_and(|changed| changed > ran) {
+                self.warnings.push(format!(
+                    "{} is newer than the gas report. If its lines moved, run the tests again",
+                    file.name
+                ));
+            }
+        }
+    }
+
+    fn add(
+        &mut self,
+        test: &str,
+        trace: &Trace,
+        report: &Report,
+        filter: &Filter,
+        walkers: &mut Walkers,
+    ) -> Result<()> {
+        if trace.is_lost() {
+            let why = "Foundry saved a call that failed in place of the test";
+            self.untraced.push((test.to_owned(), why.to_owned()));
+            self.tests -= 1;
+            return Ok(());
+        }
+        if !trace.is_test() {
+            bail!("test {test}: the trace does not begin with the test");
+        }
+        let calls = trace.calls();
+        if let Some(gap) = calls.iter().find_map(|call| call.gap()) {
+            self.untraced.push((test.to_owned(), gap.to_owned()));
+            self.tests -= 1;
+            return Ok(());
+        }
+        let mut last = None;
+        let mut left = Vec::new();
+        for prices in std::mem::take(&mut self.prices) {
+            match report.difference(test, trace, &prices) {
+                Ok(None) => left.push(prices),
+                Ok(Some(difference)) => last = last.or(Some(Ok(difference))),
+                // An old table does not know every system call.
+                Err(error) => last = last.or(Some(Err(error))),
+            }
+        }
+        self.prices = left;
+        if self.prices.is_empty() {
+            let difference = last.unwrap_or_else(|| Ok("none".into()))?;
+            bail!(
+                "the totals differ from the gas report with every known price table. \
+                 Run the tests again, or this Foundry version has new prices. First difference: \
+                 {difference}"
+            );
+        }
+        let mut numbers: HashMap<(String, String), usize> = HashMap::new();
+        for call in calls {
+            let (contract, function) = (call.contract(), call.function());
+            let number = numbers.entry((contract.clone(), function.clone())).or_default();
+            *number += 1;
+            if !filter.selects(&contract, &function) {
+                continue;
+            }
+            let key = Key { test: test.to_owned(), contract, function, number: *number };
+            let walked = self
+                .walk(call, walkers)
+                .with_context(|| format!("test {test}, {}, call {}", key.entry(), key.number))?;
+            self.raw.push(Raw {
+                key,
+                class: call.cairo_execution_info.as_ref().map(|i| i.source_sierra_path.clone()),
+                bill: call.bill(),
+                walked,
+                own: call.own_syscalls().into_iter().map(|(k, v)| (k.to_owned(), v)).collect(),
+                events: call.events().to_vec(),
+                inner: call.inner().map(|inner| inner.map(Trace::bill)).collect(),
+            });
+        }
+        Ok(())
+    }
+
+    /// The outer error is a fault. The inner one says what is not supported.
+    fn walk(&mut self, call: &Trace, walkers: &mut Walkers) -> Result<Result<Walked, String>> {
+        let Some(info) = &call.cairo_execution_info else {
+            return Ok(Err("Foundry has no source for this class. It can come from a fork".into()));
+        };
+        if info.casm_level_info.run_with_call_header
+            || info.casm_level_info.program_offset.is_some()
+        {
+            return Ok(Err("the trace has an unknown layout".into()));
+        }
+        let path = &info.source_sierra_path;
+        if !walkers.contains_key(path) {
+            let walker = match Class::read(path, &mut self.sources) {
+                Ok(class) => {
+                    let class = Rc::new(class);
+                    self.classes.insert(path.clone(), Rc::clone(&class));
+                    Ok(Walker::new(class))
+                }
+                Err(error) => Err(reason(error)?),
+            };
+            walkers.insert(path.clone(), walker);
+        }
+        let walker = match walkers.get_mut(path) {
+            Some(Ok(walker)) => walker,
+            Some(Err(reason)) => return Ok(Err(reason.clone())),
+            None => bail!("a class was not kept"),
+        };
+        let Some(entry) = self.classes.get(path).and_then(|class| class.entry(call.selector()))
+        else {
+            bail!("the class {} has no entry point {}", path.display(), call.selector());
+        };
+        match walker.walk(entry, &info.casm_level_info.vm_trace, &mut self.sources) {
+            Ok(gas) => Ok(Ok(gas)),
+            Err(error) => reason(error).map(Err),
+        }
+    }
+
+    /// All calls, with the prices of `prices`. Stops if a total differs from Foundry's.
+    pub(super) fn calls(&self, prices: &Prices) -> Result<Vec<Call>> {
+        for class in self.classes.values() {
+            for (token, &price) in class.tokens.iter().zip(&class.prices) {
+                if prices.builtins.get(token).is_some_and(|&other| other != price) {
+                    bail!(
+                        "cairo-lang and Starknet {} have different prices for {token}",
+                        prices.starknet
+                    );
+                }
+            }
+        }
+        self.raw.iter().map(|raw| self.price(raw, prices)).collect()
+    }
+
+    /// The walks of the measured calls, in the order of [`Self::calls`].
+    pub(super) fn walks(&self) -> impl Iterator<Item = Option<&Walked>> {
+        self.raw.iter().map(|raw| raw.walked.as_ref().ok())
+    }
+
+    fn price(&self, raw: &Raw, prices: &Prices) -> Result<Call> {
+        let total = raw.bill.total(prices)?;
+        let gas = match (&raw.walked, &raw.class) {
+            (Ok(walked), Some(path)) => {
+                let gas = raw.gas(walked, self.classes[path].syscall_prepaid, prices)?;
+                let sum: i64 = gas.values().sum();
+                ensure!(
+                    sum == total,
+                    "test {}, {}, call {}: the lines add up to {sum} gas, and Foundry reports \
+                     {total}. No result can be trusted",
+                    raw.key.test,
+                    raw.key.entry(),
+                    raw.key.number
+                );
+                Ok(gas)
+            }
+            (Err(reason), _) => Err(reason.clone()),
+            (Ok(_), None) => Err("the call has no class".into()),
+        };
+        Ok(Call { key: raw.key.clone(), class: raw.class.clone(), total, gas })
+    }
+}
+
+impl Raw {
+    /// Add what the protocol charges: system calls, event data and called contracts.
+    fn gas(&self, walked: &Walked, prepaid: i64, prices: &Prices) -> Result<Gas> {
+        let mut gas = walked.gas.clone();
+        let mut by_name: BTreeMap<&str, Vec<(Chain, Kind)>> = BTreeMap::new();
+        for site in &walked.sites {
+            let price = prices.syscall(site.name)?;
+            *gas.entry((site.chain, site.kind)).or_default() += price.base - prepaid;
+            by_name.entry(site.name).or_default().push((site.chain, site.kind));
+        }
+        let none = Vec::new();
+        for (name, sites) in &by_name {
+            let used = self.own.get(*name).copied().unwrap_or_default();
+            if *name == "Keccak" {
+                // Foundry counts the rounds of the hash function.
+                let round = prices.syscall("KeccakRound")?.base;
+                spread(&mut gas, sites, used.call_count, round);
+            } else {
+                let per_felt = prices.syscall(name)?.per_felt;
+                spread(&mut gas, sites, used.linear_factor, per_felt);
+            }
+        }
+        let events = by_name.get("EmitEvent").unwrap_or(&none);
+        let amounts = self.events.iter().map(|event| event.gas(prices));
+        assign(&mut gas, events, Kind::Events, amounts.collect());
+        // The order of the calls needs all kinds of calls together.
+        let callers: Vec<(Chain, Kind)> = walked
+            .sites
+            .iter()
+            .filter(|s| matches!(s.name, "CallContract" | "LibraryCall" | "Deploy" | "MetaTxV0"))
+            .map(|s| (s.chain, s.kind))
+            .collect();
+        let amounts = self
+            .inner
+            .iter()
+            .map(|bill| bill.as_ref().map_or(Ok(0), |bill| bill.total(prices)))
+            .collect::<Result<Vec<_>>>()?;
+        assign(&mut gas, &callers, Kind::Calls, amounts);
+        gas.retain(|_, amount| *amount != 0);
+        Ok(gas)
+    }
+}
+
+/// Charge `units` that the trace counts only in sum. If the sites are on different lines, the
+/// share of each line is not known.
+fn spread(gas: &mut Gas, sites: &[(Chain, Kind)], units: i64, price: i64) {
+    let Some(&(first, kind)) = sites.first() else { return };
+    if units * price == 0 {
+        return;
+    }
+    if i64::try_from(sites.len()).is_ok_and(|count| count == units) && kind == Kind::Hashes {
+        // Every call has at least one round.
+        for &(chain, kind) in sites {
+            *gas.entry((chain, kind)).or_default() += price;
+        }
+        return;
+    }
+    let chain = if sites.iter().all(|&(chain, _)| chain == first) { first } else { NOWHERE };
+    *gas.entry((chain, kind)).or_default() += units * price;
+}
+
+/// Give amounts to sites in order. If their numbers differ, the lines are not known.
+fn assign(gas: &mut Gas, sites: &[(Chain, Kind)], kind: Kind, amounts: Vec<i64>) {
+    let known = sites.len() == amounts.len();
+    for (i, amount) in amounts.into_iter().enumerate() {
+        let chain = if known { sites[i].0 } else { NOWHERE };
+        *gas.entry((chain, kind)).or_default() += amount;
+    }
+}

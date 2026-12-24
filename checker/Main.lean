@@ -51,6 +51,8 @@ certificate chose its own semantics). Every v1 verdict names the metadata file i
   `source-casm` without `--no-gas`: the claims for a program with a gas counter. They are weaker, and they hold
   at every placement of memory (`HairyCairoChecker/SourceSierra/ClaimMetered.lean`, `WholeMetered.lean`).
 * `hc-check cyclic-convolution [--full] TARGET N ARTIFACT CERT` checks a benchmark NTT.
+* `hc-check gas-limit <sierra> <gas-costs> <limits> --json` checks upper limits for the gas of every
+  function (`HairyCairoChecker/Gas/Limit.lean`). `hc bound` writes the limits.
 * `hc-check type-sizes <program.sierra.json>`: the checker's size of every sized type, as a JSON
   object from type id to cells (compared with upstream's by `tools/check_type_sizes.py`).
 
@@ -1176,6 +1178,19 @@ private def qualifyRun (casm execution segments : String) : IO UInt32 := do
   | .error reason => IO.eprintln s!"rejected: {reason}"; return 1
   | .ok j => IO.println j.compress; return (if (j.getObjValD "contract_qualification").getObjValD "status" == .str "pass" then 0 else 1)
 
+/-- Check the limits that `hc bound` proposes for the gas of each function. -/
+private def checkGasLimit (sierra costs limits : String) : IO UInt32 := do
+  let (sb, sj) ← captureJson sierra
+  let (kb, kj) ← captureJson costs
+  let (qb, qj) ← captureJson limits
+  let result := do
+    -- A class has no debug names, which `checkVersion` asks for.
+    unless (← sj.getObjValAs? Nat "version") == 1 do throw "OBL-GAS-LIMIT: expected Sierra JSON v1"
+    Gas.Limit.receipt sj kj qj (Sha256.hexDigest sb) (Sha256.hexDigest kb) (Sha256.hexDigest qb)
+  match result with
+  | .ok j => IO.println j.compress; return 0
+  | .error reason => IO.eprintln s!"{limits}: rejected: {reason}"; return 1
+
 /-- Entry point. -/
 def main (args : List String) : IO UInt32 := do
   try
@@ -1279,6 +1294,7 @@ def main (args : List String) : IO UInt32 := do
       IO.eprintln "usage: hc-check lir-sierra <lir> <sierra> <cert> [--json]"
       return 2
     | "cyclic-convolution" :: rest => Opt.Convolution.run rest
+    | ["gas-limit", s, k, q, "--json"] => checkGasLimit s k q
     | ["type-sizes", s] =>
       match V1.Sierra.parse (← readJson s) with
       | .ok p =>

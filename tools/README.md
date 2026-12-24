@@ -23,6 +23,13 @@ Python 3 (standard library only). Always run isolated: `python3 -I tools/<script
 | `test_certify.py` | `make conform`: replace each tool of [`hc certify`](../docs/certify.md) by one that forges, truncates, crashes or hangs, and check that the report claims nothing more. An option tests its adapter for contract classes with a real program |
 | `certify_coverage.py` | `make conform`: run `hc certify` on the corpus and on the pinned Starknet classes, and compare the claims and refusals with `conformance/certify-coverage.json`. `--write` replaces the file |
 | `test_docs.py` | `make lint-structure`: check every link, the coverage table of the README and that the guide explains every word of a report. `make conform` and `make test-docs`: run the commands of the guide and compare what they print. `--write` replaces the table and the output |
+| `test_gas.py` | `make conform`: run [`hc gas`](../docs/gas.md) on saved Starknet Foundry traces, compare the sums, and check that damaged traces and reports give the documented exit codes |
+| `test_advise.py` | `make conform`: run [`hc advise`](../docs/advise.md) on saved traces, compare every patch and estimate with a recorded measurement, and check the places where an edit would be wrong |
+| `test_bound.py` | `make conform`: compare the limits of [`hc bound`](../docs/bound.md) with calls that Starknet Foundry measured and with random calls on the Cairo runner, and check that `hc-check gas-limit` refuses limits that are too low. With class files it gives random calls to those |
+| `gen_bound_fixture.py` | needs Starknet Foundry: write the classes and the gas report for `test_bound.py` |
+| `gen_advice_fixture.py` | needs Starknet Foundry: write the saved traces and measurements for `test_advise.py` |
+| `gen_gas_fixture.py` | needs Starknet Foundry: write the saved traces for `test_gas.py` |
+| `gen_gas_prices.py` | needs a network: write the Starknet price tables of `hc gas` from the published blockifier crates; `--check` compares |
 | `check_budgets.py` | locate witnessed gas transitions near the ordinary output for native and pinned Sierra, then compare both at identical budgets |
 | `test_budgets.py` | exercise transition search and reject losses of individual gas or outcome matches |
 | `check_scarb.py` | build a workspace from the 19 pinned Cairo examples and a local consumer through both backends, then verify and execute |

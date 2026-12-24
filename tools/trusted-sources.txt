@@ -153,7 +153,9 @@ spec/HairyCairoSpec/EndToEnd Arrival Closed Controls Direct DirectControls Enabl
 # trust-policy id runtime.segment_arena_gas (contract Gas.ArenaHost; --assume /
 # HC_ASSUME, default off), and under starknet_os.syscall_gas as well when they
 # name both contracts. Gas/Credit moves the credit; no assumption.
-spec/HairyCairoSpec/Gas Arena Cost Credit Deltas Host Ledger Path Reserve Squash Tokens Trace
+# Gas/Limit bounds the fall of the counter over Sierra runs by local conditions. It counts call
+# statements and the gas that a system call takes above its listed price (Metered). No assumption.
+spec/HairyCairoSpec/Gas Arena Cost Credit Deltas Host Ledger Limit Path Reserve Squash Tokens Trace
 spec/HairyCairoSpec/Host Batch Cells ERC20 Footprint Pool Semantics Settlement Supply Token
 spec/HairyCairoSpec/Math Address Align Array Boolean Bounded BoundedArithmetic Cast Charged Composite Enumeration Field Frame GasRead Jump LocalBox LocalStore Area Manhattan Movement Narrowing PairConstant Redeposit ScalarConstant Signed SignedMix Store StoreCursor Struct Structural Tracking Unsigned WordWitness
 # Improve/Relation states what a gas improvement is, Improve/Values and Improve/Operations give the
@@ -219,7 +221,12 @@ checker/HairyCairoChecker Certificate Check LirSierra Registry Sha256 SierraCasm
 # returning execution (Tariffed.total, on the pointer accounting of Gas/Pointers);
 # none is assumed. What the theorem does not state is in the receipt field
 # lf_cost_scope and docs/spec/02-trust-base.md.
-checker/HairyCairoChecker/Gas Compose Credits Pointers Solve Tariff
+# Gas/Limit decides these conditions for proposed limits (hc-check gas-limit). Its theorem
+# Capped.sound takes the hypotheses of Compose: Gas.SyscallGasHost and Gas.ArenaHost where the
+# program needs them, the counter bound 2^64, and builtin prices equal to the listed ones. The
+# receipt names them. No release gate reads it. To review: Proposal.charge, StmtFits, Capped, and
+# the statement of Capped.sound.
+checker/HairyCairoChecker/Gas Compose Credits Limit Pointers Solve Tariff
 checker/HairyCairoChecker/Math Address Align Array Boolean Bounded BoundedArithmetic Cast Composite CompositeEdges CompositeRole CompositeShape CompositeSource Coverage CursorOrigin CursorSignature CursorUse Downcast Enumeration Frame FrameLayout GasFlow GasRead Integer Jump Literal LocalBox LocalSource LocalStore LocalToken Movement NarrowSite NarrowSource PairConstant Packed Redeposit Reinterpret ScalarConstant Site Store StoreCursor StoreResult Struct Structural Tracking WordWitness
 # Matching: Lowered blocks through the simulation library. No receipt uses it. To review: entry,
 # target and placed in Placed, operation and events in Operations, row, listing, Blocks, blockMachine

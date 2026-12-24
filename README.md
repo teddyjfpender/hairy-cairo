@@ -74,6 +74,39 @@ Cairo virtual machine runs. A certificate connects the two:
 A separate checker decides, so a fault in the compiler does not make a certificate wrong. [How it
 works](docs/how-it-works.md) explains this without Lean. [Assumptions](docs/assumptions.md) lists what you trust.
 
+## Find where gas goes
+
+```sh
+hc gas path/to/package --run
+hc gas diff path/to/old path/to/new --max-increase 1%
+```
+
+The first command gives the gas of your Starknet Foundry tests to source lines,
+also the gas that a call pays for lines that it did not run. The second one names
+the edits behind each change, and can fail in CI. Every total is compared with the
+gas report of Foundry. These are measurements and not proofs.
+[Find where gas goes](docs/gas.md) describes the reports.
+
+```sh
+hc advise path/to/package --run --measure
+```
+
+This lists changes to the source that save gas in those tests, each with a patch,
+the expected saving and the assumption under which it is safe. `--measure` builds
+each patch on a copy and runs your tests with it. No file of yours is changed.
+The rules read the source text and are not proved.
+[Make a contract cheaper](docs/advise.md) describes them.
+
+```sh
+hc bound target/dev/shop_Shop.contract_class.json --entry checkout
+```
+
+This gives an upper limit of the gas of an entry point for all inputs, and the
+path behind it. A loop without a known end or an unknown contract is a named
+parameter and never a guess. Lean checks the gas that the program itself takes.
+How often a loop runs is computed and not proved.
+[Limit the gas of an entry point](docs/bound.md) says exactly which part is which.
+
 ## What hairy-cairo is and is not
 
 hairy-cairo is a **certifying compiler with a verified validator**. The compilers are not proved correct. Each
