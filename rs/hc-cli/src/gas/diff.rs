@@ -512,7 +512,7 @@ fn entry(row: &Value, limit: usize, out: &mut String) {
     let changed: Vec<&Value> = calls.iter().filter(|call| int(&call["change"]) != 0).collect();
     let name = row["entry"].as_str().unwrap_or("?");
     if changed.is_empty() {
-        let _ = writeln!(out, "\n{name}  no change in {} calls", calls.len());
+        let _ = writeln!(out, "\n{name}  no change in {}", count(calls.len(), "call"));
     } else {
         let _ = writeln!(out, "\n{name}  {} of {} calls changed", changed.len(), calls.len());
     }

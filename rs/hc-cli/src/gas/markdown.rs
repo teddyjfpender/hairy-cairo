@@ -20,7 +20,11 @@ fn foot(report: &Value, profile: &str, unknown: usize) -> String {
         let _ = writeln!(
             out,
             "**{} could not be measured.** The full report says why.\n",
-            count(unknown, "call or test")
+            if unknown == 1 {
+                "1 call or test".into()
+            } else {
+                format!("{unknown} calls or tests")
+            }
         );
     }
     for warning in list(report, "warnings") {
