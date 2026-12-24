@@ -54,7 +54,14 @@ private def refold (names : Names) (ids : Nat → Option Nat) : Ex → Option Ex
     | none => names.findSome? fun a => if a.2 = e then (ids a.1).map .cls else none
   | e => e.rename ids
 
-/-- Number the classes by first use, and forget what no live variable needs. -/
+private def classes : Ex → List Nat
+  | .cls c => [c]
+  | .cons x y => classes x ++ classes y
+  | .app _ _ _ x => classes x
+  | _ => []
+
+/-- Number the classes by first use, and forget what no live variable needs. The content of a live
+variant is needed by a later match on it. -/
 private def Know.trim (k : Know) : Know := Id.run do
   let mut ids : Std.HashMap Nat Nat := {}
   let mut old := #[]
@@ -67,6 +74,9 @@ private def Know.trim (k : Know) : Know := Id.run do
     let n := ids.getD c ids.size
     ids := ids.insert c n
     new := new.push (x, n)
+  for (c, e) in k.names do
+    if ids.contains c && e.variant.isSome then
+      for d in classes e do ids := ids.insertIfNew d ids.size
   let mut facts : Array (Nat × Fact) := #[]
   for (c, f) in k.facts do
     let some n := ids[c]? | continue
@@ -119,6 +129,11 @@ private def Know.meet (x y : Know) (widen : Bool) : Know := Id.run do
       ids := ids.insert (c, d) n
       out := out.push (s, n)
     sides := sides.push out.toList
+  for (c, e) in x.names do
+    if e.variant.isSome then
+      for (d, g) in y.names do
+        if ids.contains (c, d) && g.variant.isSome then
+          for p in e.pairs g do ids := ids.insertIfNew p ids.size
   let mut facts := #[]
   let mut names := #[]
   for ((c, d), n) in ids.toList do
@@ -135,7 +150,17 @@ private def Know.meet (x y : Know) (widen : Bool) : Know := Id.run do
             if let some h := common ids x.names y.names e g then names := names.push (n, h)
   return Know.trim ⟨sides[0]!, sides[1]!, facts.toList, names.toList⟩
 
+/-- One class for each name, as in `Node.fits`. -/
+private def Know.unify (k : Know) : Know :=
+  let twins := Names.twins k.names
+  if twins.isEmpty then k else
+  let f (c : Nat) := (twins.lookup c).getD c
+  let places (ps : Places) := ps.map fun x => (x.1, f x.2)
+  ⟨places k.old, places k.new, k.facts.map fun x => (f x.1, x.2.map f),
+    k.names.map fun x => (f x.1, (x.2.rename (some <| f ·)).getD x.2)⟩
+
 private def arrive (key : Key) (know : Know) : M Nat := do
+  let know := know.unify
   let w ← get
   match w.index[key]? with
   | none =>
@@ -295,7 +320,8 @@ private def lines (n : Node) : Option (Nat × Nat × Nat × Nat × Know) := do
         return (k, k', l.pc, l'.pc, landing n l.env l'.env)
     none
 
-private def step (partner : Std.HashMap Nat Nat) (i : Nat) : M Unit := do
+/-- With `apart`, each side passes a match on a known variant alone. -/
+private def step (apart : Bool) (partner : Std.HashMap Nat Nat) (i : Nat) : M Unit := do
   let some s := (← get).spots[i]? | throw "unreachable"
   modify fun w => { w with spots := w.spots.set! i { s with visits := s.visits + 1 } }
   let ⟨root, src, tgt, held, held'⟩ := s.key
@@ -304,11 +330,19 @@ private def step (partner : Std.HashMap Nat Nat) (i : Nat) : M Unit := do
     modify fun w => { w with spots := w.spots.modify i fun s => { s with tag := tag } }
   let row := x.old.listing.rows[src]?
   let row' := x.new.listing.rows[tgt]?
+  -- A match on a known variant has one way out.
+  let chooses : Option Row → Bool
+    | some (.op lib ..) => match x.decl lib with
+      | some (.known (.pick _)) => true
+      | _ => false
+    | _ => false
   let moveOld : M Bool := do
+    if !apart && chooses row then return false
     let some a := alone x.decl x.old.listing src held n.old n.names n.facts n.fresh | return false
     settle (.left (← arrive ⟨root, a.to, tgt, a.held, held'⟩ ⟨a.places, n.new, a.facts ++ n.facts, a.names ++ n.names⟩))
     return true
   let moveNew : M Bool := do
+    if !apart && chooses row' then return false
     let some a := alone x.decl x.new.listing tgt held' n.new n.names n.facts n.fresh | return false
     settle (.right (← arrive ⟨root, src, a.to, held, a.held⟩ ⟨n.old, a.places, a.facts ++ n.facts, a.names ++ n.names⟩))
     return true
@@ -321,6 +355,8 @@ private def step (partner : Std.HashMap Nat Nat) (i : Nat) : M Unit := do
     if let some (_, a) := regains x.decl x.new.listing tgt held' n.new then
       settle (.regain (← arrive ⟨root, src, a.to, held, a.held⟩ ⟨n.old, a.places, n.facts, n.names⟩))
       return
+  if chooses row then if ← moveOld then return
+  if chooses row' then if ← moveNew then return
   let resume (args args' xs xs' : List Nat) : M Nat :=
     let rs := (List.range xs.length).map (n.fresh + ·)
     arrive ⟨root, src + 1, tgt + 1, held, held'⟩
@@ -465,13 +501,13 @@ structure Plan where
   refusals : Array Refusal
 
 /-- Walk both programs from their entry points. -/
-def plan : Except String Plan := do
+private def walk (apart : Bool) : Except String Plan := do
   let old := x.old.sierra; let new := x.new.sierra
   let mut partner : Std.HashMap Nat Nat := {}
   let starts : Std.HashMap Nat Nat := new.funcs.foldl (fun m f => m.insert f.id f.entry) {}
   for f in old.funcs do
     if let some e := starts[f.id]? then partner := partner.insert f.entry e
-  let walk : M (List Nat) := do
+  let run : M (List Nat) := do
     let mut ends := #[]
     for (f, f') in x.old.listing.funcs.zip x.new.listing.funcs do
       let some i ← rootFor f.1 f'.1 f.2 f'.2 | throw "OBL-IMPROVE: arity of an entry point"
@@ -480,9 +516,9 @@ def plan : Except String Plan := do
       let w ← get
       let some i := w.queue.back? | break
       set { w with queue := w.queue.pop }
-      step x partner i
+      step x apart partner i
     return ends.toList
-  let (ends, w) ← walk.run {}
+  let (ends, w) ← run.run {}
   let spots := w.spots
   let rank ← ranks spots fun | .left n => some n | _ => none
   let rank' ← ranks spots fun | .right n | .regain n => some n | _ => none
@@ -567,5 +603,14 @@ def plan : Except String Plan := do
       here := here.getD never, exit := exit.getD never
       rank := rank[i]!, rank' := rank'[i]! }
   return { nodes, swaps := w.swaps, entries := ends, refusals }
+
+/-- Compare equal matches with each other. If the programs differ then, one of them can have a match
+whose way the other one knows, and each side takes its own way. -/
+def plan : Except String Plan := do
+  match walk x false with
+  | .ok made => return made
+  | .error why => match walk x true with
+    | .ok made => return made
+    | .error _ => throw why
 
 end HairyCairoChecker.Improve

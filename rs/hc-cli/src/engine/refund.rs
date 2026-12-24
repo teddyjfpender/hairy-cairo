@@ -27,6 +27,7 @@ use hc_sierra::{
 };
 use serde_json::{Value, json};
 
+use super::front::Loops;
 use super::inline::{Costs, Index, Product, extent};
 use super::keep::Keep;
 use super::search::{Limits, Open, Site as Choice};
@@ -245,9 +246,11 @@ fn is_panic(defs: &BTreeMap<TypeId, &LongId>, ty: TypeId) -> bool {
 
 impl<'a> Program<'a> {
     fn new(p: &'a SierraProgram, burned: &GasInfo) -> Result<Option<Self>> {
-        let Some(gas) = p.types.iter().find(|t| t.long.generic == "GasBuiltin") else {
-            return Ok(None);
-        };
+        let gas = p.types.iter().find(|t| t.long.generic == "GasBuiltin").map(|t| t.id);
+        gas.map(|gas| Self::counting(p, burned, gas)).transpose()
+    }
+
+    fn counting(p: &'a SierraProgram, burned: &GasInfo, gas: TypeId) -> Result<Self> {
         let index = Index::new(p)?;
         let mut callers = vec![BTreeSet::new(); p.functions.len()];
         for f in 0..p.functions.len() {
@@ -264,7 +267,7 @@ impl<'a> Program<'a> {
             p,
             index,
             registry: Registry::new(p).map_err(|e| anyhow!("{e}"))?,
-            gas: gas.id,
+            gas,
             counter,
             panics: vec![false; p.statements.len()],
             share: vec![0.0; p.statements.len()],
@@ -282,7 +285,7 @@ impl<'a> Program<'a> {
             }
         }
         out.estimate();
-        Ok(Some(out))
+        Ok(out)
     }
 
     fn estimate(&mut self) {
@@ -793,11 +796,12 @@ fn settle(
 const DEPTH: usize = 8;
 
 /// An estimate of how often each row runs if each entry point is called once. The ways out of a
-/// branch are equally likely, except that a panic is rare.
-pub(super) fn frequencies(p: &SierraProgram, entries: &Costs) -> Result<Vec<f64>> {
-    let Some(x) = Program::new(p, &GasInfo::default())? else {
-        return Ok(vec![0.0; p.statements.len()]);
-    };
+/// branch are equally likely, except that a panic is rare. A function with a limit in `loops` calls
+/// itself that many times.
+pub(super) fn frequencies(p: &SierraProgram, entries: &Costs, loops: &Loops) -> Result<Vec<f64>> {
+    // A program without the gas counter has no type for it, and this estimate does not need one.
+    let x = Program::counting(p, &GasInfo::default(), TypeId(u64::MAX))?;
+    let limits: Vec<_> = p.functions.iter().map(|f| loops.get(&f.id).copied()).collect();
     let calls: Vec<Vec<(usize, f64)>> = (0..p.functions.len())
         .map(|f| {
             let row = |row: usize| match &p.statements[row] {
@@ -813,12 +817,19 @@ pub(super) fn frequencies(p: &SierraProgram, entries: &Costs) -> Result<Vec<f64>
         if entries.is_empty() || entries.contains_key(&f.entry) { 1.0 } else { 0.0 }
     };
     let mut wave: Vec<f64> = p.functions.iter().map(first).collect();
+    for (n, limit) in wave.iter_mut().zip(&limits) {
+        *n *= 1.0 + limit.unwrap_or(0.0);
+    }
     let mut runs = wave.clone();
     for _ in 0..DEPTH {
         let mut next = vec![0.0; wave.len()];
         for (f, calls) in calls.iter().enumerate() {
             for (to, share) in calls {
-                next[*to] += wave[f] * share;
+                match limits[*to] {
+                    Some(_) if *to == f => {}
+                    Some(limit) => next[*to] += wave[f] * share * (1.0 + limit),
+                    None => next[*to] += wave[f] * share,
+                }
             }
         }
         for (sum, n) in runs.iter_mut().zip(&next) {

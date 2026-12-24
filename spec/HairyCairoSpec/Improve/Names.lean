@@ -6,7 +6,7 @@ import HairyCairoSpec.Improve.Facts
 A class of values can have a name: a constant, or the operation and the operands that gave it.
 A second computation with the same name gives the same value, so one program may keep the first
 result where the other one computes it again. The operations are constants, structs, field
-arithmetic and the functions in `Decl.function`, such as hashes. Their successful first run shows
+arithmetic, short divisions, bitwise operations and the functions in `Decl.function`, such as hashes. Their successful first run shows
 that the second one succeeds too.
 -/
 
@@ -44,17 +44,49 @@ theorem Op.plain_zero {op : Op} (h : op.plain = true) {vs : List Val} {b : Nat} 
     | (contradiction)
     | (obtain ⟨_, _, e⟩ := Option.map_eq_some_iff.mp r; cases e; rfl)
 
-/-- The results. -/
+/-- Operations with one branch that return the cursor of a builtin first. The checks of the builtin
+fix the other results. -/
+def Op.checked : Op → Bool
+  | .divRem | .bits => true
+  | _ => false
+
+theorem Op.plain_unchecked {op : Op} (h : op.plain = true) : op.checked = false := by
+  cases op <;> first | rfl | (cases h)
+
+theorem Op.checked_act {op : Op} (h : op.checked = true) :
+    op.act = .pure (fun vs b outs => op.run vs = some (b, outs)) op.run id := by
+  cases op <;> first | rfl | (cases h)
+
+/-- The cursor is the first operand and the first result, and nothing depends on it. -/
+theorem Op.checked_run {op : Op} (h : op.checked = true) {vs : List Val} {b : Nat} {outs : List Val}
+    (r : op.run vs = some (b, outs)) :
+    b = 0 ∧ ∃ rc xs ys, vs = rc :: xs ∧ outs = rc :: ys ∧
+      ∀ rc', op.run (rc' :: xs) = some (0, rc' :: ys) := by
+  cases op <;> first | (cases h; done) | skip
+  all_goals
+    unfold run at r
+    split at r <;> try contradiction
+    all_goals
+      split at r <;> cases r
+      refine ⟨rfl, _, _, _, rfl, rfl, fun _ => ?_⟩
+      simp only [run]
+      split <;> first | rfl | contradiction
+
+/-- The results without the cursors. -/
 def Head.compute (o : Others) : Head → List Val → Option (List Val)
   | .lib i, vs => o.apply i vs
-  | .known op, vs => match op.run vs with
-    | some (0, outs) => some outs
-    | _ => none
+  | .known op, vs => if op.checked then match op.run (.token :: vs) with
+      | some (0, _ :: outs) => some outs
+      | _ => none
+    else match op.run vs with
+      | some (0, outs) => some outs
+      | _ => none
 
 /-- The number of cursors, and what computes the other results. -/
 def Decl.head (lib : Nat) : Decl → Option (Nat × Head)
   | .function k => some (k, .lib lib)
-  | .known op => if op.plain then some (0, .known op) else none
+  | .known op => if op.plain then some (0, .known op) else
+    if op.checked then some (1, .known op) else none
   | _ => none
 
 theorem Decl.head_gives {o : Others} {decl : Nat → Option Decl} {lib k : Nat} {d : Decl} {h : Head}
@@ -74,14 +106,31 @@ theorem Decl.head_gives {o : Others} {decl : Nat → Option Decl} {lib k : Nat} 
       cases e
       refine ⟨op.act, by simp only [model, hd], ?_⟩
       have run : op.run vs = some (0, ys) := by
-        simp only [Head.compute] at c
+        have bare := Op.plain_unchecked plain
+        simp only [Head.compute, bare, Bool.false_eq_true, ite_false] at c
         split at c
         · cases c; assumption
         · cases c
       rw [List.length_eq_zero_iff.mp len, List.nil_append, List.nil_append]
       rw [Op.plain_act plain]
       exact ⟨run, fun b outs g => by cases run.symm.trans g; exact ⟨rfl, rfl⟩⟩
-    · cases e
+    · split at e
+      · rename_i op _ checked
+        cases e
+        refine ⟨op.act, by simp only [model, hd], ?_⟩
+        obtain ⟨rc, rfl⟩ := List.length_eq_one_iff.mp len
+        have run : op.run (rc :: vs) = some (0, rc :: ys) := by
+          simp only [Head.compute, checked, ite_true] at c
+          split at c
+          · rename_i r
+            cases c
+            obtain ⟨_, _, _, _, e, e', all⟩ := Op.checked_run checked r
+            cases e; cases e'
+            exact all rc
+          · cases c
+        rw [Op.checked_act checked]
+        exact ⟨run, fun b outs g => by cases run.symm.trans g; exact ⟨rfl, rfl⟩⟩
+      · cases e
   · cases e
 
 /-! ## Names -/
@@ -295,6 +344,143 @@ def Decl.names (d : Decl) (lib : Nat) (cs : List Nat) (ns : Names) (fresh n : Na
 
 /-! ## Moves of one program -/
 
+section Content
+variable {o : Others} {decl : Nat → Option Decl} {φ : Nat → Val} {ns : Names} {fresh : Nat}
+
+/-- A value that is known to be a variant: its index and its content. -/
+def Ex.variant : Ex → Option (Nat × Ex)
+  | .app (.known (.init i)) 1 0 (.cons x .nil) => some (i, x)
+  | _ => none
+
+theorem Ex.variant_eval {e x : Ex} {i : Nat} (h : e.variant = some (i, x)) {v : Val}
+    (ev : e.eval o φ = some v) : ∃ w, x.eval o φ = some w ∧ v = .variant i w := by
+  unfold variant at h
+  split at h
+  · cases h
+    simp only [eval, Option.bind_eq_some_iff, Option.map_eq_some_iff] at ev
+    obtain ⟨_, ⟨w, hw, _, none, rfl⟩, ys, hy, ev⟩ := ev
+    cases none
+    simp only [Head.compute, Op.checked, Bool.false_eq_true, ite_false, Val.items, Op.run,
+      Option.some.injEq] at hy
+    subst hy
+    simp only [List.length_cons, List.length_nil, ite_true, List.getElem?_cons_zero,
+      Option.some.injEq] at ev
+    exact ⟨w, hw, ev.symm⟩
+  · cases h
+
+theorem Ex.variant_under {e x : Ex} {i : Nat} (h : e.variant = some (i, x))
+    (u : e.under fresh = true) : x.under fresh = true := by
+  unfold variant at h
+  split at h
+  · cases h
+    simp only [under, Bool.and_eq_true] at u
+    exact u.1
+  · cases h
+
+theorem Names.of_under {c : Nat} (small : c < fresh)
+    (below : ∀ x ∈ ns, x.1 < fresh ∧ x.2.under fresh = true) : (ns.of c).under fresh = true := by
+  unfold of; split
+  · rename_i x hx; exact (below _ (List.mem_of_find?_eq_some hx)).2
+  · simpa [Ex.under] using small
+
+/-- A class for the value of `x`, and names for a new one. -/
+def Names.content (ns : Names) (fresh : Nat) : Ex → Nat × Names
+  | .cls c => (c, [])
+  | x => (ns.class fresh x, Names.new fresh x)
+
+theorem Names.content_sound (hold : ns.Hold o φ)
+    (below : ∀ x ∈ ns, x.1 < fresh ∧ x.2.under fresh = true) {x : Ex} {v : Val} {vs : List Val}
+    {j : Nat} (ev : x.eval o φ = some v) (u : x.under fresh = true) (here : vs[j]? = some v) :
+    extend φ fresh vs (ns.content (fresh + j) x).1 = v ∧
+      (ns.content (fresh + j) x).2.Hold o (extend φ fresh vs) := by
+  have here : extend φ fresh vs (fresh + j) = v := extend_new here
+  unfold content; split
+  · rename_i c
+    simp only [Ex.under, decide_eq_true_eq] at u
+    cases ev
+    exact ⟨extend_old u, hold_nil⟩
+  · refine ⟨?_, Names.new_hold (by rw [Ex.eval_congr (fun c lt => extend_old lt) u, ev, here])⟩
+    rcases Names.class_cases hold (fresh + j) ev with e | ⟨⟨y, m, e⟩, e'⟩
+    · rw [e, here]
+    · rw [extend_old (e ▸ (below y m).1), e']
+
+/-- The members of a struct that was built from `n` values. -/
+def Ex.members : Nat → Ex → Option (List Ex)
+  | 0, .nil => some []
+  | n + 1, .cons x xs => (xs.members n).map (x :: ·)
+  | _, _ => none
+
+/-- `xs` stand for the values `vs`. -/
+def Ex.Gives (o : Others) (φ : Nat → Val) (fresh : Nat) : List Ex → List Val → Prop
+  | [], [] => True
+  | x :: xs, v :: vs => x.eval o φ = some v ∧ x.under fresh = true ∧ Ex.Gives o φ fresh xs vs
+  | _, _ => False
+
+theorem Ex.Gives.at {xs : List Ex} : ∀ {vs : List Val}, Ex.Gives o φ fresh xs vs →
+    xs.length = vs.length ∧ ∀ (j : Nat) (x : Ex), xs[j]? = some x → ∃ v, vs[j]? = some v ∧ x.eval o φ = some v ∧
+      x.under fresh = true := by
+  induction xs with
+  | nil =>
+    intro vs h
+    cases vs with
+    | nil => exact ⟨rfl, nofun⟩
+    | cons => cases h
+  | cons y ys ih =>
+    intro vs h
+    cases vs with
+    | nil => cases h
+    | cons v vs =>
+      obtain ⟨ev, u, h⟩ := h
+      obtain ⟨len, all⟩ := ih h
+      refine ⟨by simp [len], fun j x hx => ?_⟩
+      cases j with
+      | zero => cases hx; exact ⟨v, rfl, ev, u⟩
+      | succ j => exact all j x hx
+
+theorem Ex.members_eval : ∀ {n : Nat} {e : Ex} {xs : List Ex} {v : Val}, e.members n = some xs →
+    e.eval o φ = some v → e.under fresh = true →
+    ∃ vs, v.members n = some vs ∧ Ex.Gives o φ fresh xs vs
+  | 0, .nil, _, _, h, ev, _ => by cases h; cases ev; exact ⟨[], rfl, trivial⟩
+  | n + 1, .cons x e, _, _, h, ev, u => by
+    obtain ⟨xs, hx, rfl⟩ := Option.map_eq_some_iff.mp h
+    simp only [eval, Option.bind_eq_some_iff, Option.map_eq_some_iff] at ev
+    obtain ⟨a, ha, b, hb, rfl⟩ := ev
+    simp only [under, Bool.and_eq_true] at u
+    obtain ⟨vs, hv, g⟩ := members_eval hx hb u.2
+    exact ⟨a :: vs, by simp [Val.members, hv], ha, u.1, g⟩
+
+/-- What an operation gives that never fails on these operands: the members of a struct that was
+built before, or a variant. -/
+def Decl.parts (d : Decl) (cs : List Nat) (ns : Names) : Option (List Ex) :=
+  match d, cs with
+  | .known (.split n), [c] => (ns.of c).members n
+  | .known (.init i), [c] => some [.app (.known (.init i)) 1 0 (.cons (ns.of c) .nil)]
+  | _, _ => none
+
+theorem Decl.parts_sound {d : Decl} {lib : Nat} {cs : List Nat} {xs : List Ex}
+    (hd : decl lib = some d) (h : d.parts cs ns = some xs) (hold : ns.Hold o φ)
+    (small : ∀ c ∈ cs, c < fresh) (below : ∀ x ∈ ns, x.1 < fresh ∧ x.2.under fresh = true) :
+    ∃ act vs, model o decl lib = some act ∧ act.Gives (cs.map φ) 0 vs ∧ Ex.Gives o φ fresh xs vs := by
+  have gives {op : Op} {vs outs : List Val} (e : op.act = .pure op.accept op.run Op.run_accept)
+      (plain : op.accept = fun vs b outs => op.run vs = some (b, outs))
+      (run : op.run vs = some (0, outs)) : op.act.Gives vs 0 outs := by
+    rw [e]; exact ⟨run, fun b' outs' g => by
+      rw [plain] at g; cases run.symm.trans g; exact ⟨rfl, rfl⟩⟩
+  unfold parts at h
+  split at h
+  · rename_i n c
+    obtain ⟨vs, hv, g⟩ := Ex.members_eval h (Names.of_eval hold c)
+      (Names.of_under (small c (by simp)) below)
+    exact ⟨_, vs, by simp only [model, hd]; rfl, gives rfl rfl (by simp [Op.run, hv]), g⟩
+  · rename_i i c
+    cases h
+    refine ⟨_, [.variant i (φ c)], by simp only [model, hd]; rfl, gives rfl rfl rfl, ?_, ?_, trivial⟩
+    · simp [Ex.eval, Names.of_eval hold, Head.compute, Op.checked, Val.items, Op.run]
+    · simp [Ex.under, Names.of_under (small c (by simp)) below]
+  · cases h
+
+end Content
+
 /-- The results of an operation that one program runs alone, on the classes `cs`: their classes,
 the names and facts of new classes from `fresh`. `none` if it could fail or a prover could choose. -/
 def Decl.solo (d : Decl) (lib : Nat) (cs : List Nat) (ns : Names) (fs : Facts) (fresh n : Nat) :
@@ -308,7 +494,10 @@ def Decl.solo (d : Decl) (lib : Nat) (cs : List Nat) (ns : Names) (fs : Facts) (
   | .known (.build k), cs => if cs.length = k then
       let e := Ex.list (cs.map ns.of)
       some ([ns.class fresh e], Names.new fresh e, ((Op.build k).learn cs fs fresh 0 1).2) else none
-  | d, cs => match d.head lib with
+  | d, cs => if let some xs := d.parts cs ns then
+      let ys := xs.mapIdx fun j x => ns.content (fresh + j) x
+      some (ys.map (·.1), ys.flatMap (·.2), [])
+    else match d.head lib with
     | some (k, h) =>
       let args := Ex.list ((cs.drop k).map ns.of)
       if k ≤ cs.length ∧ k ≤ n ∧ ns.any (·.2.knows h (n - k) args) then
@@ -391,6 +580,28 @@ theorem Decl.solo_sound {d : Decl} {lib n : Nat} {cs rs : List Nat} {new : Names
         (Op.learn_sound (op := .build k) facts small belowFs run rfl).2⟩
     · cases h
   · split at h
+    · rename_i xs hx
+      cases h
+      obtain ⟨act, vs, hact, gives, g⟩ := Decl.parts_sound hd hx hold small below
+      obtain ⟨width, all⟩ := g.at
+      refine ⟨act, vs, extend φ fresh vs, hact, gives, ?_, fun c lt => extend_old lt, ?_, Facts.hold_nil⟩
+      · refine List.ext_getElem? fun j => ?_
+        simp only [List.map_map, List.getElem?_map, List.getElem?_mapIdx]
+        cases hj : xs[j]? with
+        | none =>
+          have := List.getElem?_eq_none_iff.mp hj
+          simp [List.getElem?_eq_none (show vs.length ≤ j by omega)]
+        | some x =>
+          obtain ⟨v, hv, ev, u⟩ := all j x hj
+          simp [hv, (Names.content_sound hold below ev u hv).1]
+      · intro y m
+        obtain ⟨z, mz, m⟩ := List.mem_flatMap.mp m
+        obtain ⟨j, hj⟩ := List.getElem?_of_mem mz
+        rw [List.getElem?_mapIdx, Option.map_eq_some_iff] at hj
+        obtain ⟨x, hx, rfl⟩ := hj
+        obtain ⟨v, hv, ev, u⟩ := all j x hx
+        exact (Names.content_sound hold below ev u hv).2 y m
+    split at h
     · rename_i k hh he
       simp only at h
       split at h
@@ -478,8 +689,17 @@ theorem Decl.names_sound {d : Decl} {lib n b : Nat} {cs : List Nat} (hd : decl l
             have run := shown rfl (Op.plain_act plain)
             have zero : b = 0 := Op.plain_zero plain run
             subst zero
-            exact ⟨outs, by simp, by simp [Head.compute, run]⟩
-          · cases he
+            have bare := Op.plain_unchecked plain
+            exact ⟨outs, by simp, by simp [Head.compute, run, bare]⟩
+          · split at he
+            · rename_i checked
+              cases he
+              have run := shown rfl (Op.checked_act checked)
+              obtain ⟨rfl, rc, xs, ys, e, rfl, all⟩ := Op.checked_run checked run
+              refine ⟨ys, by rw [List.map_take, e]; rfl, ?_⟩
+              rw [List.map_drop, e]
+              simp [Head.compute, checked, all .token]
+            · cases he
         · cases he
       obtain ⟨ys, rfl, hy⟩ := ran
       have bel : (Ex.list ((cs.drop k).map ns.of)).under fresh = true :=

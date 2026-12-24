@@ -3,7 +3,7 @@
 //! hash and new gas charges.
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail, ensure};
 use hc_core::CairoTarget;
@@ -11,17 +11,20 @@ use hc_sierra::{BranchTarget, SierraProgram, Statement};
 use serde_json::{Value, json};
 
 use super::certificate::{self, COMPARISON, Step};
+use super::front::{self, Loops, Origin};
 use super::inline::{Costs, Product};
 use super::keep::{Keep, calls};
 use super::price::{self, Price};
 use super::rules::{self, CONTRACT, Contract, Sites};
 use super::search::{self, Choice, Limits, Open, Space};
 use super::store::{Store, encode};
-use super::{refund, reuse};
+use super::{joins, refund, reuse};
 
 /// What the command line says about a contract.
 pub(super) struct Options<'a> {
     pub(super) entry_costs: Option<&'a PathBuf>,
+    /// The Cairo source, if the Sierra comes from there.
+    pub(super) source: Option<&'a Path>,
     /// The rules to use, or the default set.
     pub(super) rules: Option<&'a [String]>,
     /// Skip the comparison of gas.
@@ -173,13 +176,19 @@ struct Program<'a> {
     before: &'a str,
     prices: &'a Costs,
     refunds: Option<refund::Sites>,
+    loops: &'a Loops,
     compare: bool,
+    /// The last rewrite and its sites. The search often asks for it again.
+    last: Option<(BTreeSet<usize>, Product)>,
 }
 
 impl Program<'_> {
     fn apply(&self, keep: &Keep) -> Result<Product> {
         match &self.refunds {
             Some(sites) => refund::apply(sites, self.input, self.prices, keep),
+            None if self.rule.name == "joins" => {
+                joins::ranked(self.input, self.prices, self.loops, keep)
+            }
             None => (self.rule.apply)(self.input, self.prices, keep),
         }
     }
@@ -195,21 +204,30 @@ impl Space for Program<'_> {
             None if self.rule.name == "reuse" => {
                 Open::together(reuse::candidates(self.input, self.prices)?)
             }
-            None => Open::together(calls(&self.apply(&Keep::default())?.2)?),
+            None => {
+                let made = self.apply(&Keep::default())?;
+                let sites = calls(&made.2)?;
+                self.last = Some((sites.iter().copied().collect(), made));
+                Open::together(sites)
+            }
         })
     }
 
     fn make(&mut self, choice: &Choice<usize>) -> Result<Result<Product, String>> {
         // A rewrite may decline a set of sites that it accepts in part.
         let wanted: BTreeSet<_> = choice.keys().copied().collect();
-        Ok(self
-            .apply(&Keep::only(wanted.clone()))
-            .and_then(|made| {
-                let sites: BTreeSet<_> = calls(&made.2)?.into_iter().collect();
-                ensure!(sites == wanted, "the rewrite declines this set of sites");
-                Ok(made)
-            })
-            .map_err(|why| format!("{why:#}")))
+        if let Some((_, made)) = self.last.as_ref().filter(|(sites, _)| *sites == wanted) {
+            return Ok(Ok(made.clone()));
+        }
+        let made = self.apply(&Keep::only(wanted.clone())).and_then(|made| {
+            let sites: BTreeSet<_> = calls(&made.2)?.into_iter().collect();
+            ensure!(sites == wanted, "the rewrite declines this set of sites");
+            Ok(made)
+        });
+        if let Ok(made) = &made {
+            self.last = Some((wanted, made.clone()));
+        }
+        Ok(made.map_err(|why| format!("{why:#}")))
     }
 
     fn refuses(&mut self, (doc, prices, cert): &Product) -> Result<Option<String>> {
@@ -250,7 +268,7 @@ struct Version {
 
 /// The rules to run. The checker of each has to cover it.
 fn enabled(options: &Options<'_>) -> Result<Vec<&'static Contract>> {
-    let names: Vec<_> = CONTRACT.iter().map(|r| r.name).collect();
+    let names: Vec<_> = CONTRACT.iter().map(|r| r.name).chain([front::NAME]).collect();
     if let Some(list) = options.rules {
         rules::known(list, &names)?;
     }
@@ -273,23 +291,77 @@ fn enabled(options: &Options<'_>) -> Result<Vec<&'static Contract>> {
     Ok(out)
 }
 
+/// Whether to look for a better version of the Cairo source. The comparison of gas has to cover it.
+fn wants_front(options: &Options<'_>) -> bool {
+    let named = options.rules.is_none_or(|list| list.iter().any(|n| n == front::NAME));
+    options.source.is_some() && !options.allow_dearer && named
+}
+
+/// The cheapest version from the front end that never costs more than the original.
+fn first_version(
+    store: &mut Store,
+    origin: &Origin<'_>,
+    base: &Version,
+    loops: &Loops,
+) -> Result<Option<Version>> {
+    for made in front::versions(store, origin, &base.prices, loops, base.price)? {
+        let next = ["next.sierra.json", "next.entries.json", "next.charges.json"];
+        let [sierra, entries, charges] = next.map(|f| store.path(f));
+        fs::write(&sierra, encode(&made.doc)?)?;
+        fs::write(&entries, encode(&json!(made.prices))?)?;
+        price::oracle("gas-costs", &sierra, &entries, &charges)?;
+        let old = ["base.sierra.json", "base.charges.json"].map(|f| store.path(f));
+        if let Some(why) = certificate::improves([&old[0], &sierra], [&old[1], &charges])? {
+            eprintln!("{}: refused {}: {why}", front::NAME, made.settings);
+            continue;
+        }
+        eprintln!("{}: kept {}", front::NAME, made.settings);
+        let program = "front.sierra.json".to_owned();
+        store.json(&program, &made.doc)?;
+        store.json("front.cert.json", &made.cert)?;
+        let sites = BTreeMap::from([(front::NAME, calls(&made.cert)?.len())]);
+        let (doc, prices, price) = (made.doc, made.prices, made.price);
+        return Ok(Some(Version { program, doc, prices, sites, steps: 1, price }));
+    }
+    Ok(None)
+}
+
+fn front_step() -> Step {
+    Step {
+        rule: front::NAME,
+        file: front::NAME,
+        checker: COMPARISON,
+        sierra: None,
+        old: "base.sierra.json".into(),
+        new: "front.sierra.json".into(),
+    }
+}
+
 /// Search for rewrites. Return the steps, the sites of each and the final prices of the entries.
 fn build(
     store: &mut Store,
     options: &Options<'_>,
-    source: &[u8],
+    origin: &Origin<'_>,
     entries: Costs,
+    loops: &Loops,
 ) -> Result<(Vec<Step>, BTreeMap<&'static str, usize>)> {
+    let open = options.source.is_some();
     let compare = !options.allow_dearer;
     let mut steps = Vec::new();
     let mut versions = vec![Version {
         program: "base.sierra.json".into(),
-        doc: serde_json::from_slice(source)?,
+        doc: serde_json::from_slice(&origin.sierra)?,
         prices: entries,
         sites: BTreeMap::new(),
         steps: 0,
-        price: price::contract(store, "base.sierra.json", "base.entries.json")?,
+        price: price::contract(store, "base.sierra.json", "base.entries.json", loops, open)?,
     }];
+    if wants_front(options)
+        && let Some(version) = first_version(store, origin, &versions[0], loops)?
+    {
+        steps.push(front_step());
+        versions.push(version);
+    }
     for rule in enabled(options)? {
         let now = versions.last().context("no version")?;
         let refunds = (rule.sites == Sites::Refunds)
@@ -303,7 +375,9 @@ fn build(
             before: &now.program,
             prices: &now.prices,
             refunds,
+            loops,
             compare,
+            last: None,
         };
         let kept = search::run(&mut space, limits)?;
         if kept.is_empty() {
@@ -325,7 +399,7 @@ fn build(
         store.json(&program, &doc)?;
         store.json(&format!("{}.cert.json", rule.name), &cert)?;
         fs::write(store.path(&entries), encode(&json!(prices))?)?;
-        let price = price::contract(store, &program, &entries)?;
+        let price = price::contract(store, &program, &entries, loops, open)?;
         versions.push(Version { program, doc, prices, sites, steps: steps.len(), price });
     }
     // Each version was accepted against the original, but not against the others. The cheapest
@@ -367,6 +441,17 @@ fn replay(
     let mut steps = Vec::new();
     let mut sites = BTreeMap::new();
     let mut before = String::from("base.sierra.json");
+    if wants_front(options)
+        && let Some(bytes) = store.supplied("front.sierra.json")
+    {
+        let bytes = bytes.to_vec();
+        let cert = store.supplied("front.cert.json").context("missing rewrite evidence")?.to_vec();
+        sites.insert(front::NAME, calls(&serde_json::from_slice(&cert)?)?.len());
+        store.put("front.sierra.json", bytes)?;
+        store.put("front.cert.json", cert)?;
+        steps.push(front_step());
+        before = "front.sierra.json".into();
+    }
     for rule in enabled(options)? {
         let (program, proof) =
             (format!("{}.sierra.json", rule.name), format!("{}.cert.json", rule.name));
@@ -395,19 +480,28 @@ fn replay(
 }
 
 /// Optimize the Sierra of a contract, or replay a bundle. Return the manifest.
-pub(super) fn run(store: &mut Store, source: &[u8], options: &Options<'_>) -> Result<Value> {
-    let old = hc_sierra::parse_json(source)?;
+pub(super) fn run(store: &mut Store, origin: &Origin<'_>, options: &Options<'_>) -> Result<Value> {
+    let old = hc_sierra::parse_json(&origin.sierra)?;
+    store.put("base.sierra.json", origin.sierra.clone())?;
     let entries = options
         .entry_costs
         .map(|f| hc_core::entry::parse(&fs::read_to_string(f)?).map_err(anyhow::Error::msg))
         .transpose()?
         .unwrap_or_default();
+    let mut loops = Loops::new();
+    let entries = if options.source.is_some() {
+        ensure!(entries.is_empty(), "the prices for Cairo source follow from the program");
+        store.put("base.facts.json", origin.facts.clone())?;
+        loops = front::loops(&origin.facts)?;
+        front::entries(store, origin)?
+    } else {
+        entries
+    };
     ensure!(
         options.allow_dearer || !entries.is_empty(),
         "the comparison of gas needs --entry-costs with the price of each entry point"
     );
     hc_compile::compile_with_entry_costs(&old, &entries)?;
-    store.put("base.sierra.json", source.to_vec())?;
     store.json("base.entries.json", &json!(entries))?;
     let charges = ["base.charges.json", "program.charges.json"].map(|f| store.path(f));
     if !options.allow_dearer {
@@ -417,7 +511,7 @@ pub(super) fn run(store: &mut Store, source: &[u8], options: &Options<'_>) -> Re
     let (steps, mut sites) = if store.verifying() {
         replay(store, options)?
     } else {
-        build(store, options, source, entries.clone())?
+        build(store, options, origin, entries.clone(), &loops)?
     };
     let new = hc_sierra::parse_json(store.bytes("program.sierra.json")?)?;
     // Derived again from the two programs, so a bundle cannot redirect a price.
@@ -439,10 +533,11 @@ pub(super) fn run(store: &mut Store, source: &[u8], options: &Options<'_>) -> Re
         price::oracle("gas-costs", &last[0], &last[1], &charges[1])?;
         Some([charges[0].as_path(), charges[1].as_path()])
     };
-    certificate::verify(store, steps.len(), compared)?;
+    let basis = certificate::verify(store, steps.len(), compared)?;
+    let open = options.source.is_some();
     let ends = [
-        price::contract(store, "base.sierra.json", "base.entries.json")?,
-        price::contract(store, "program.sierra.json", "program.entries.json")?,
+        price::contract(store, "base.sierra.json", "base.entries.json", &loops, open)?,
+        price::contract(store, "program.sierra.json", "program.entries.json", &loops, open)?,
     ];
     let last = steps.last().context("no steps")?;
     let before = hc_sierra::parse_json(store.bytes(&last.old)?)?.statements.len();
@@ -455,7 +550,7 @@ pub(super) fn run(store: &mut Store, source: &[u8], options: &Options<'_>) -> Re
     }
     let mut report = json!({
         "format": "hc-optimization/contract/v1", "gas": "repriced",
-        "never_dearer": (!options.allow_dearer).then_some("value-level Sierra"),
+        "never_dearer": basis["comparison"], "steps": basis["steps"],
         "rewrites": sites, "removed_jumps": removed,
         "statements": [old.statements.len(), new.statements.len()],
         "words": ends.map(|p| p.words), "estimated_gas": ends.map(|p| p.cost),

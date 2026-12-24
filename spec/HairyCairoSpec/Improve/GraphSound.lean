@@ -231,6 +231,41 @@ theorem alone_glide {i fresh : Nat} {held : Opened} {ps : Places} {names : Names
             rw [find_setAll_not no, l]
         | d + 2 => cases s; exact l
       · cases h
+  · rename_i lib site args brs _ row
+    simp only [Option.bind_eq_bind] at h
+    split at h
+    · rename_i n hd
+      obtain ⟨cs, hr, h⟩ := Option.bind_eq_some_iff.mp h
+      split at h
+      · rename_i c
+        simp only [Option.bind_eq_some_iff] at h
+        obtain ⟨⟨i, x⟩, hx, ⟨t, xs⟩, hb, h⟩ := h
+        split at h
+        · rename_i c'
+          obtain ⟨lt, one, nodup⟩ := c'
+          cases h
+          obtain ⟨get, mem⟩ := reads_sound v hr
+          have cl : c < fresh := by
+            obtain ⟨y, my, e⟩ := mem c (by simp); exact e ▸ small y my
+          obtain ⟨w, hw, value⟩ := Ex.variant_eval hx (Names.of_eval hold c)
+          obtain ⟨res, hnew⟩ := Names.content_sound (vs := [w]) (j := 0) hold below hw
+            (Ex.variant_under hx (Names.of_under cl below)) rfl
+          have run : Op.run (.pick n) [φ c] = some (i, [w]) := by simp [value, Op.run, lt]
+          have same : ∀ c < fresh, extend φ fresh [w] c = φ c := fun c lt => extend_old lt
+          have act : model o decl lib = some (Op.act (.pick n)) := by simp only [model, hd]
+          have gives : (Op.act (.pick n)).Gives [φ c] i [w] :=
+            ⟨run, fun b outs g => by cases run.symm.trans g; exact ⟨rfl, rfl⟩⟩
+          refine ⟨_, _, .pass row act get gives hb one.symm, _, extend φ fresh [w],
+            ⟨fs, rfl, rfl, rfl⟩, same, bind_sound v small same (congrArg ([·]) res) one.symm nodup,
+            fun x m => ?_, fun x m => ?_⟩
+          · rcases List.mem_append.mp m with m | m
+            · exact hnew x m
+            · rw [Ex.eval_congr same (below x m).2, same _ (below x m).1]; exact hold x m
+          · rw [List.nil_append] at m
+            rw [same _ (belowFs x m).1]; exact (hf x m).congr same (belowFs x m).2
+        · cases h
+      · cases h
+    · cases h
   · cases h
 
 /-- The refund happens, and the places are right afterwards. -/
@@ -283,14 +318,14 @@ def related (o : Others) (nodes : Array Node) : Paired Val := fun c i e k j e' k
     n.tgt = j ∧ Side n.held e k r es ∧ Side n.held' e' k' r' es' ∧ n.facts.Hold φ ∧ n.names.Hold o φ ∧
     Valued φ n.old es ∧ Valued φ n.new es'
 
-theorem fits_sound {nodes : Array Node} {c : Nat} {n : Node} {old new : Places} {held held' : Opened}
+theorem fitsAt_sound {nodes : Array Node} {c : Nat} {n : Node} {old new : Places} {held held' : Opened}
     {facts : Facts} {names : Names} (at_ : nodes[c]? = some n)
-    (h : n.fits old new held held' facts names = true)
+    (h : n.fitsAt old new held held' facts names = true)
     {φ : Nat → Val} {e e' : Refine.Env Val} {k k' r r' : List (Frame Val)}
     {es es' : List (Refine.Env Val)} (s : Side held e k r es) (s' : Side held' e' k' r' es')
     (hold : facts.Hold φ) (hn : names.Hold o φ) (v : Valued φ old es) (v' : Valued φ new es') :
     related o nodes c n.src e k n.tgt e' k' r r' := by
-  unfold Node.fits at h
+  unfold Node.fitsAt at h
   generalize n.match old new names = μ at h
   simp only [decide_eq_true_eq] at h
   obtain ⟨rfl, rfl, ho, hw, hf, hm⟩ := h
@@ -325,6 +360,57 @@ theorem fits_sound {nodes : Array Node} {c : Nat} {n : Node} {old new : Places} 
       simp only [lookup_getD hd]
       exact Names.gives_eval hn this
     · cases this
+
+theorem Names.one_eval {φ : Nat → Val} {ns : Names} (hn : ns.Hold o φ) (c : Nat) :
+    φ (ns.one c) = φ c := by
+  unfold Names.one
+  cases h : ns.twins.lookup c with
+  | none => rfl
+  | some d =>
+    obtain ⟨x, mx, hx⟩ := List.mem_filterMap.mp (lookup_mem h)
+    split at hx
+    · rename_i y hy
+      split at hx
+      · cases hx
+      · cases hx
+        have e : y.2 = x.2 := by simpa using List.find?_some hy
+        have := hn y (List.mem_of_find?_eq_some hy)
+        rw [e] at this
+        exact Option.some.inj (this.symm.trans (hn x mx))
+    · cases hx
+
+theorem fits_sound {nodes : Array Node} {c : Nat} {n : Node} {old new : Places} {held held' : Opened}
+    {facts : Facts} {names : Names} (at_ : nodes[c]? = some n)
+    (h : n.fits old new held held' facts names = true)
+    {φ : Nat → Val} {e e' : Refine.Env Val} {k k' r r' : List (Frame Val)}
+    {es es' : List (Refine.Env Val)} (s : Side held e k r es) (s' : Side held' e' k' r' es')
+    (hold : facts.Hold φ) (hn : names.Hold o φ) (v : Valued φ old es) (v' : Valued φ new es') :
+    related o nodes c n.src e k n.tgt e' k' r r' := by
+  have one := Names.one_eval hn
+  have places {ps : Places} {es : List (Refine.Env Val)} (v : Valued φ ps es) :
+      Valued φ (ps.map fun x => (x.1, names.one x.2)) es := by
+    intro x m
+    obtain ⟨y, my, rfl⟩ := List.mem_map.mp m
+    simpa only [one] using v y my
+  simp only [Node.fits] at h
+  split at h
+  · exact fitsAt_sound at_ h s s' hold hn v v'
+  refine fitsAt_sound at_ h s s' ?_ ?_ (places v) (places v')
+  · intro x m
+    obtain ⟨y, my, rfl⟩ := List.mem_map.mp m
+    have := hold y my
+    show Fact.Holds φ (φ (names.one y.1)) (y.2.map names.one)
+    rw [one]
+    cases hy : y.2 <;> simp only [hy, Fact.map, Fact.Holds, one] at this ⊢ <;> exact this
+  · intro x m
+    obtain ⟨y, my, rfl⟩ := List.mem_map.mp m
+    show Ex.eval o φ ((y.2.rename (some <| names.one ·)).getD y.2) = some (φ (names.one y.1))
+    rw [one]
+    cases hr : y.2.rename (some <| names.one ·) with
+    | none => exact hn y my
+    | some z =>
+      have := Ex.rename_eval (o := o) (φ := φ) (ψ := φ) (fun a b h => by cases h; exact (one a).symm) hr
+      exact this.symm.trans (hn y my)
 
 theorem below_sound {n : Node} (h : n.below n.fresh = true) :
     (∀ x ∈ n.old, x.2 < n.fresh) ∧ (∀ x ∈ n.new, x.2 < n.fresh) ∧

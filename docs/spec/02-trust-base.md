@@ -489,7 +489,8 @@ for the meaning of Sierra, and the local costs of `hc-oracle gas-costs`. It says
 CASM. An operation without a meaning is assumed to leave the gas counter alone, so `Read.lean` has
 to model or refuse each libfunc that takes the counter. A test compares it with the signatures of
 the pinned compiler. The gas that `felt252_dict_squash` returns is assumed to depend on its
-operands alone.
+operands alone. That code outside the compared entry points did not change is a test in
+`Improve/Cover.lean`, without a theorem.
 
 `Read.functions` lists libfuncs whose results depend on their operands alone: the Pedersen and
 Poseidon builtins, constants, and the storage address functions. The checker does not know what they

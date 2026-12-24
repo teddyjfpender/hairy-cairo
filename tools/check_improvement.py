@@ -21,9 +21,11 @@ from check_sierra_traces import (  # noqa: E402
     CORPUS, edge, identifier, pinned, products, read, require, run, save, ty,
 )
 
+CLAIM = "never costs more in value-level Sierra up to where the old program runs out of gas ("
 MAX = 2**128 - 1
 WORDS = [0, 1, 5, 2**127, MAX]
 # Libfuncs with the gas counter that `Improve/Read.lean` models. It has to refuse all others.
+ROOT = Path(__file__).resolve().parents[1]
 MODELLED = {"withdraw_gas", "withdraw_gas_all", "redeposit_gas", "felt252_dict_squash"}
 # The cheap branch of `work` gets gas back, so without its refunds the program reaches `END` with less.
 SOURCE = """
@@ -307,8 +309,15 @@ def forgeries(args, work, doc):
     bundle = work / "bundle"
     flags = ["--contract", "--rules", "narrow", "--entry-costs", entries]
     report = json.loads(run([args.hc, "optimize", old, "-o", bundle, "--require-rewrite", *flags]).stdout)
-    require(report["never_dearer"] == "value-level Sierra" and report["rewrites"] == {"narrow": 4},
-            f"unexpected selection: {report}")
+    require(report["rewrites"] == {"narrow": 4}, f"unexpected selection: {report}")
+    claim = report["never_dearer"]
+    require(claim == {"claim": "never costs more", "semantics": "value-level Sierra",
+                      "until": "the old program runs out of gas", "entries": claim["entries"],
+                      "theorem": "HairyCairoChecker.Improve.improves_sound"}, f"unexpected claim: {claim}")
+    ids = {f["entry_point"]: f["id"]["id"] for f in source["funcs"]}
+    require(sorted(claim["entries"]) == sorted(ids[int(e)] for e in prices), "wrong entry points")
+    require([(s["rule"], s["theorem"]) for s in report["steps"]] == [("narrow", None), ("traces", None)],
+            "unexpected basis of the steps")
     run([args.hc, "verify", bundle, "--against", old, *flags])
     new = read(bundle / "program.sierra.json")
     sites = {s["kind"]: s for s in read(bundle / "narrow.cert.json")["sites"]}
@@ -333,7 +342,7 @@ def forgeries(args, work, doc):
         save(costs, forged)
         cmd = [args.checker, "sierra-improves", old, path, table, costs]
         if reason is None:
-            require("never costs more in value-level Sierra" in run(cmd).stdout, f"{label}: no verdict")
+            require(CLAIM in run(cmd).stdout, f"{label}: no verdict")
         else:
             out = run(cmd, 1, "rejected: OBL-")
             require(reason in out.stderr, f"{label}: {out.stderr}")
@@ -401,7 +410,19 @@ def forgeries(args, work, doc):
           "a libfunc declaration changed")
     judge("changed entry price", lambda d: None, "prices changed",
           change=lambda t: t["entry_costs"][0].update(cost=60001))
-    return count
+
+    # Without its price a function is outside the comparison, so it must not change.
+    fewer = []
+    for path, after in ((old, prices), (bundle / "program.sierra.json", read(bundle / "program.entries.json"))):
+        rest = dict(list(sorted(after.items(), key=lambda kv: int(kv[0])))[:-1])
+        part = work / f"part-{len(fewer)}.entries.json"
+        save(part, rest)
+        table = work / f"part-{len(fewer)}.charges.json"
+        run([args.oracle, "gas-costs", path, "--entry-costs", part, "-o", table])
+        fewer.append(table)
+    out = run([args.checker, "sierra-improves", old, bundle / "program.sierra.json", *fewer], 1, "rejected: OBL-")
+    require("code that no entry point in the price file" in out.stderr, f"hidden change: {out.stderr}")
+    return count + 1
 
 
 def burned(args, work, name, end):
@@ -443,7 +464,7 @@ def counters(args, work):
     out = run([args.checker, "sierra-improves", *pair], 1, "rejected: OBL-")
     require("gas_reserve_create can observe" in out.stderr, out.stderr)
     pair = burned(args, work, "squash", SQUASH)
-    require("never costs more" in run([args.checker, "sierra-improves", *pair]).stdout, "squash: no verdict")
+    require(CLAIM in run([args.checker, "sierra-improves", *pair]).stdout, "squash: no verdict")
     old, new = answers(pair[:2], 1000000)
     require(old == new == ["5", "4"], f"squash: {old}, {new}")
     # Without its refunds it is dearer.
@@ -635,6 +656,92 @@ def divisions(args, work, doc):
                 # The exchanged limb is not used, or both are equal.
                 count += agree(forged, name, index, cases[::3])
     require(refused > 3 * len(p.cases) / 2, f"refused only {refused} exchanged limbs")
+    return count, refused
+
+
+def shortened(p, kind, version):
+    """A function that divides a word by 7 twice, or matches on a variant that it just built. Version 0
+    is the original, 1 leaves the repeated work out, and the others also change a result."""
+    word, some = [ty(p.types["u128"])], p.declare("type_declarations", "NonZero", ty(p.types["u128"]))
+    result = [ty(p.types["core::panics::PanicResult::<(core::integer::u128,)>"])]
+
+    def divide(rc, x, start, n=7):
+        constant = p.declare("type_declarations", "Const", ty(some), ty(p.literal(n)))
+        p.emit("const_as_immediate", [], [start], param=[ty(constant)])
+        p.emit("store_temp", [start], [start], param=[ty(some)])
+        p.emit("u128_safe_divmod", [rc, x, start], [start + 1, start + 2, start + 3])
+        return start + 1, start + 2, start + 3
+
+    def twice(_):
+        p.emit("dup", [1], [1, 2], param=word)
+        rc, quotient, rest = divide(0, 2, 10, 8 if version == 3 else 7)
+        if version:
+            p.emit("drop", [1], [], param=word)
+        else:
+            p.emit("drop", [rest], [], param=word)
+            rc, other, rest = divide(rc, 1, 20)
+            p.emit("drop", [other], [], param=word)
+        gone, kept = (rest, quotient) if version == 2 else (quotient, rest)
+        p.emit("drop", [gone], [], param=word)
+        p.ret(rc, kept)
+
+    def built(_):
+        if version:
+            if version == 2:
+                p.emit("drop", [1], [], param=word)
+                p.tag(5, 1)
+            p.ret(0, 1)
+            return
+        pair = [ty(p.types["Tuple<u128>"])]
+        failure = [ty(p.types["Tuple<core::panics::Panic, Array<felt252>>"])]
+        p.emit("struct_construct", [1], [2], param=pair)
+        p.emit("enum_init", [2], [3], param=[*result, {"Value": [0, []]}])
+        p.emit("store_temp", [3], [3], param=result)
+        other = p.emit("enum_match_v2", [3], [4], [5], param=result)
+        p.emit("struct_deconstruct", [4], [6], param=pair)
+        p.ret(0, 6)
+        p.land(other)
+        p.emit("drop", [5], [], param=failure)
+        p.tag(5, 7)
+        p.ret(0, 7)
+
+    return {"twice": twice, "built": built}[kind]
+
+
+def repeats(args, work):
+    """One program may leave out a division that it has done, and a match whose way is known."""
+    source = work / "curve.json"
+    run([args.oracle, "compile", ROOT / "bench/front/curve.cairo", "-o", source])
+    doc = read(source)
+    count = refused = 0
+    for kind, versions, value in (("twice", 4, lambda x: x % 7), ("built", 3, lambda x: x)):
+        # All versions need the same declarations.
+        base = Extension(doc)
+        for v in range(versions):
+            base.function(f"{kind}{v}", (1, 1), shortened(base, kind, v), [])
+        enter(base, base.doc["funcs"][-versions:])
+        tables = []
+        for v in range(versions):
+            p = Extension(doc)
+            for table in ("type_declarations", "libfunc_declarations"):
+                p.doc[table] = [d for d in base.doc[table]
+                                if d["long_id"]["generic_id"] != "function_call" or d in doc[table]]
+            p.function(kind, (1, 1), shortened(p, kind, v), [])
+            prices = enter(p, p.doc["funcs"][-1:])
+            path, entries = work / f"{kind}{v}.json", work / f"{kind}{v}.entries.json"
+            save(path, p.doc)
+            save(entries, prices)
+            tables.append((path, charges(args, path, entries)))
+            for x in (0, 6, 7, 2**127 + 3) if v < 2 else ():
+                out = run([args.oracle, "run", path, "--no-gas", "--entry", f"probe::{kind}", "--arg", str(x)])
+                require(json.loads(out.stdout)["values"] == [str(value(x))], f"{kind}{v}: {out.stdout}")
+                count += 1
+        (old, costs), *others = tables
+        for v, (new, table) in enumerate(others, 1):
+            out = run([args.checker, "sierra-improves", old, new, costs, table], int(v > 1),
+                      "rejected: OBL-IMPROVE" if v > 1 else "")
+            require(v > 1 or CLAIM in out.stdout, f"{kind}{v}: no verdict")
+            refused += out.returncode
     return count, refused
 
 
@@ -848,6 +955,8 @@ def main():
         same = compare(args, work, doc)
         refused = forgeries(args, work, doc) + field_products(args, work, doc)
         runs, forged = divisions(args, work, doc)
+        same, refused = same + runs, refused + forged
+        runs, forged = repeats(args, work)
         same, refused = same + runs, refused + forged
         runs, forged = hashes(args, work, doc)
         same, refused = same + runs, refused + forged

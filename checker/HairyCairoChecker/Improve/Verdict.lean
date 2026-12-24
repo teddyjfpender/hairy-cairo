@@ -22,6 +22,17 @@ structure Summary where
   swaps : Nat
   /-- Replaced calls. -/
   sites : Nat
+  /-- The function ids of the entry points. The claim is about these and what they call. -/
+  entries : List Nat
+
+/-- The claim in words. `improves_sound` is the exact form. -/
+def claim : String :=
+  "never costs more in value-level Sierra up to where the old program runs out of gas"
+
+/-- The verdict in words. -/
+def Summary.text (r : Summary) : String :=
+  s!"{claim} ({r.entries.length} entry points, {r.nodes} pairs of statements, {r.sites} replaced \
+    calls, {r.swaps} replaced functions)"
 
 /-- Accept `x.new` as an improvement of `x.old`, or say why not. -/
 def improves (x : Pair) : Except String Summary := do
@@ -36,7 +47,7 @@ def improves (x : Pair) : Except String Summary := do
       g.nodes fuel g.entries then
     return ⟨g.nodes.size, g.swaps.size, g.nodes.foldl (fun n s => match s.tag with
       | .swap .. => n + 1
-      | _ => n) 0⟩
+      | _ => n) 0, x.roots⟩
   else
     let bad := g.nodes.find? fun n =>
       !Node.ok x.decl x.old.listing x.new.listing x.old.tariff x.new.tariff Laws.library g.swaps
@@ -72,5 +83,11 @@ theorem improves_sound {x : Pair} {r : Summary} (h : improves x = .ok r) {o : Ot
       · rename_i ok
         exact ⟨(accepted ok shaped π decode).cheaper, (accepted ok shaped π decode).realizes⟩
       · cases h
+
+/-- The verdict for a machine: what is claimed, up to where, for which functions, and why. -/
+def Summary.toJson (r : Summary) : Lean.Json := .mkObj [
+  ("claim", "never costs more"), ("semantics", "value-level Sierra"),
+  ("until", "the old program runs out of gas"), ("entries", Lean.toJson r.entries),
+  ("theorem", toString ``improves_sound)]
 
 end HairyCairoChecker.Improve

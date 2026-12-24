@@ -11,6 +11,9 @@ use super::store::Store;
 use crate::tool;
 
 pub(super) const FILE: &str = "optimization.cert.json";
+/// The claim of the comparison, as `hc-check` words it.
+const CLAIM: &str =
+    "never costs more in value-level Sierra up to where the old program runs out of gas (";
 /// The checker of a rule that only the comparison of gas covers.
 pub(super) const COMPARISON: &str = "comparison";
 
@@ -112,11 +115,12 @@ pub(super) fn improves([old, new]: [&Path; 2], charges: [&Path; 2]) -> Result<Op
     let output = run(|cmd| {
         cmd.arg("sierra-improves").args([old, new]).args(charges);
     })?;
-    answer(&output, new, "never costs more in value-level Sierra (")
+    answer(&output, new, CLAIM)
 }
 
 /// Check the whole certificate. With charges the last program is also compared with the first one.
-pub(super) fn verify(store: &Store, steps: usize, charges: Option<[&Path; 2]>) -> Result<()> {
+/// The result says which theorem stands behind each part, in the words of the checker.
+pub(super) fn verify(store: &Store, steps: usize, charges: Option<[&Path; 2]>) -> Result<Value> {
     let cert = store.path(FILE);
     let output = run(|cmd| {
         cmd.arg("optimization").arg(&cert);
@@ -124,8 +128,15 @@ pub(super) fn verify(store: &Store, steps: usize, charges: Option<[&Path; 2]>) -
             cmd.arg("--costs").args(charges);
         }
     })?;
-    let more = if charges.is_some() { ", never costs more in value-level Sierra (" } else { "" };
+    let more = if charges.is_some() { format!(", {CLAIM}") } else { "\n".into() };
     let reason = answer(&output, &cert, &format!("accepted: optimization, {steps} steps{more}"))?;
     ensure!(reason.is_none(), "hc-check refuses the optimization: {}", reason.unwrap_or_default());
-    Ok(())
+    let basis = output.stdout.split(|&b| b == b'\n').nth(1).context("no second line")?;
+    let basis: Value = serde_json::from_slice(basis).context("the basis of the verdict")?;
+    ensure!(
+        basis["steps"].as_array().is_some_and(|rows| rows.len() == steps)
+            && basis["comparison"].is_object() == charges.is_some(),
+        "the basis of the verdict does not fit the certificate"
+    );
+    Ok(basis)
 }

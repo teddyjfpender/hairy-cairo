@@ -1,6 +1,7 @@
 import HairyCairoSpec.Improve.GraphSound
 import HairyCairoSpec.Improve.Laws
 import HairyCairoChecker.Gas.Solve
+import HairyCairoChecker.Improve.Cover
 import HairyCairoChecker.Matching.Blocks
 
 /-! # Two Sierra programs as the improvement checker reads them
@@ -168,6 +169,8 @@ structure Pair where
   new : Priced
   /-- Meanings by libfunc id. -/
   table : Std.HashMap Nat HairyCairoSpec.Improve.Decl
+  /-- The ids of the entry points, for a report. -/
+  roots : List Nat
 
 /-- The meaning of a libfunc id. -/
 def Pair.decl (x : Pair) (lib : Nat) : Option HairyCairoSpec.Improve.Decl := x.table[lib]?
@@ -208,7 +211,8 @@ private def entries (p : Sierra) (c : Gas.Costs) : List (Nat × Nat) :=
   p.funcs.zipIdx.filterMap fun (f, j) => (c.entries.lookup f.entry).map (j, ·)
 
 /-- Read both programs. Declarations and functions of the old one keep their places in the new
-one, and entry points keep their signatures and prices. -/
+one, and entry points keep their signatures and prices. Code that no entry point reaches does not
+change. -/
 def Pair.read (old new : Sierra) (c c' : Gas.Costs) (digest digest' : String) :
     Except String Pair := do
   let some types := new.types.take old.types.length |> some | throw "unreachable"
@@ -232,9 +236,14 @@ def Pair.read (old new : Sierra) (c c' : Gas.Costs) (digest digest' : String) :
     let some f' := new.funcs[j]? | throw "unreachable"
     unless f.id == f'.id && f.params.map (·.2) == f'.params.map (·.2) && f.rets == f'.rets do
       throw "OBL-IMPROVE: the signature of an entry point changed"
+  let starts := ends.filterMap fun (j, _) => old.funcs[j]?.map (·.entry)
+  if let some f := uncovered old new starts then
+    throw s!"OBL-IMPROVE: function {f} changed, and code that no entry point in the price file \
+        reaches can run it"
   return {
     old := ← price old c digest (ends.map (·.1))
     new := ← price new c' digest' (ends.map (·.1))
-    table := meanings new (widths [old, new]) }
+    table := meanings new (widths [old, new])
+    roots := ends.filterMap fun (j, _) => old.funcs[j]?.map (·.id) }
 
 end HairyCairoChecker.Improve

@@ -1006,8 +1006,8 @@ private def checkImproves (old new costs costs' : String) : IO UInt32 := do
     Improve.improves x
   match result with
   | .ok r =>
-    IO.println s!"{new}: never costs more in value-level Sierra ({r.nodes} pairs of statements, \
-      {r.sites} replaced calls, {r.swaps} replaced functions)"
+    IO.println s!"{new}: {r.text}"
+    IO.println r.toJson.compress
     return 0
   | .error reason => IO.eprintln s!"{new}: rejected: {reason}"; return 1
 
@@ -1032,12 +1032,12 @@ private def checkOptimization (cert : String) (costs : Option (String × String)
       files := (name, ← IO.FS.readBinFile (dir / name)) :: files
   let prices ← costs.mapM fun (a, b) => return (← readJson a, ← readJson b)
   match Optimization.check (fun name => files.lookup name) j prices with
-  | .ok ⟨steps, improved⟩ =>
-    let gas := match improved with
+  | .ok v =>
+    let gas := match v.improved with
       | none => ""
-      | some r => s!", never costs more in value-level Sierra ({r.nodes} pairs of statements, \
-          {r.sites} replaced calls, {r.swaps} replaced functions)"
-    IO.println s!"{cert}: accepted: optimization, {steps} steps{gas}"
+      | some r => s!", {r.text}"
+    IO.println s!"{cert}: accepted: optimization, {v.steps} steps{gas}"
+    IO.println (v.toJson j).compress
     return 0
   | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
 

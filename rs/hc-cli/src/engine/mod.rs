@@ -8,8 +8,10 @@ mod certificate;
 mod contract;
 mod divisions;
 mod emit;
+mod front;
 mod hash_cse;
 mod inline;
+mod joins;
 mod keep;
 mod narrow;
 mod offchain;
@@ -148,15 +150,25 @@ pub(crate) fn run(
     options.validate()?;
     let mut store = Store::open(dir, verify)?;
     if options.contract {
-        let bytes = fs::read(source).with_context(|| format!("reading {}", source.display()))?;
+        // Any other file is Sierra.
+        let cairo =
+            source.is_dir() || source.extension().is_some_and(|e| e == "cairo" || e == "toml");
+        let origin = if cairo && !options.sierra {
+            front::origin(&store, source)?
+        } else {
+            let sierra =
+                fs::read(source).with_context(|| format!("reading {}", source.display()))?;
+            front::Origin { path: source, sierra, facts: vec![] }
+        };
         let settings = contract::Options {
             entry_costs: options.entry_costs.as_ref(),
+            source: (!origin.facts.is_empty()).then_some(source),
             rules: options.rules(),
             allow_dearer: options.allow_dearer,
             refund_yield: options.refund_yield,
             require_rewrite: options.require_rewrite,
         };
-        let report = contract::run(&mut store, &bytes, &settings)?;
+        let report = contract::run(&mut store, &origin, &settings)?;
         store.json("manifest.json", &report)?;
         store.finish(dir)?;
         println!("{report}");
@@ -439,6 +451,7 @@ fn pipeline(store: &mut Store, source: &[u8], options: &Options) -> Result<Value
     }
     let mut casm = base.casm;
     let structured = doc.is_some();
+    let mut checked = Value::Null;
     if let Some(doc) = doc {
         let target = options.target_cairo.unwrap_or(CairoTarget::DEFAULT);
         let start = code.clone();
@@ -458,7 +471,7 @@ fn pipeline(store: &mut Store, source: &[u8], options: &Options) -> Result<Value
         }
         let group = if options.preserve_gas { "metered" } else { "offchain" };
         certificate::write(store, group, target, ["base.sierra.json", &start], &steps)?;
-        certificate::verify(store, steps.len(), None)?;
+        checked = certificate::verify(store, steps.len(), None)?["steps"].take();
         casm = ir::assemble_o2(&end.doc, PRODUCER).map_err(anyhow::Error::msg)?;
         store.json("output.ir.json", &end.doc)?;
     }
@@ -466,7 +479,7 @@ fn pipeline(store: &mut Store, source: &[u8], options: &Options) -> Result<Value
     store.json("output.casm.json", &casm)?;
     let report = json!({
         "format": if options.compact_arithmetic {"hc-offchain/arithmetic/v1"} else if options.compact_products {"hc-offchain/products/v1"} else if options.preserve_gas {"hc-offchain/metered/v1"} else {"hc-offchain/v1"},
-        "gas":options.preserve_gas,"lowering":scopes,"rewrites":rewrites,
+        "gas":options.preserve_gas,"lowering":scopes,"rewrites":rewrites,"steps":checked,
         "structured":structured,"sierra_sha256":hc_core::sha256_hex(source),
         "output_words":casm["bytecode"].as_array().context("missing bytecode")?.len(),
     });

@@ -26,6 +26,14 @@ Both hold for all arguments, budgets, builtin prices and hosts, and for each mea
 operations that the verifier does not interpret. Improvements compose (`Cheaper.trans`,
 `Realizes.trans`).
 
+The verdict says so in each place where it appears. `hc-check` prints
+
+    never costs more in value-level Sierra up to where the old program runs out of gas (38 entry points, ...)
+
+and a line of JSON with the fields `claim`, `semantics`, `until`, `entries` (the function ids of the
+entry points that were compared) and `theorem`. The report of `hc optimize --contract` copies that
+object into `never_dearer`.
+
 **The exception.** Where `p` runs out of gas, `q` can run on. It can then succeed, make requests that
 `p` never reached, or fail later and use more gas than `p` did. "Never costs more" in this
 repository always means up to that point. [155 probes](../../bench/contracts/REPRICE.md#low-budgets) at tight
@@ -68,8 +76,11 @@ signature. `tools/check_improvement.py` requires that the reader refuses all of 
 calls and the four that it models: `withdraw_gas`, `withdraw_gas_all`, `redeposit_gas` and
 `felt252_dict_squash`.
 
-The claim covers the functions in the price file and what they call. A rewrite in a function that
-no entry point reaches is not checked.
+The claim covers the functions in the price file and what they call. The checker refuses a pair if
+other code changed: a function that no listed entry point reaches, and everything that it calls up
+to the next listed entry point, has to be the same in both programs (`Improve/Cover.lean`). So a price file
+that leaves out an entry point does not hide a rewrite. The new program may have more functions.
+This is a check on the input, without a theorem.
 
 ## 25.3 The checker
 
@@ -88,9 +99,19 @@ records:
 - the next move: the same operation, the same call, a replaced call, a return, a step of one
   program alone, a line, or a refund that only the new program makes.
 
-One program may step alone if the step only moves values, makes a constant or a struct, or computes
-a value that already has a name (`Improve/Names.lean`). So the new program may drop a second hash of
-equal operands, but not a first one.
+One program may step alone in these cases (`Improve/Names.lean`):
+
+- The step only moves values, or makes a constant, a struct or a variant.
+- It computes a value that already has a name: a hash, a short division (`u128_safe_divmod` and the
+  other integer types) or a bitwise operation. So the new program may drop the second one on equal
+  operands, but not the first. A wide product cannot be dropped this way, since its result counts only after
+  a later check.
+- It takes a struct apart that was built before, or matches on a variant that was built before. The
+  match has one way out then, and the other ways are not compared.
+
+The builder first compares equal matches with each other. If that fails it tries again and lets
+each program pass its known matches alone. Classes with the same name count as one class, so it does
+not matter which of them a node uses (`Node.fits`).
 
 A line is a short straight piece of each program (`Improve/Line.lean`). The checker runs both on
 symbols and requires equal values and equal conditions: if one can finish, so can the other. It
@@ -140,6 +161,17 @@ for later computations with equal operands in the same function
 drops the second computation because its value already has that name. The name survives joins and the
 end of its operands as long as some value still stands for each part. Requests keep their order,
 number and operands, since the graph pairs each one.
+
+### Copies of the code after a join
+
+`joins` gives each way into a join its own copy of the short code after it
+([ADR 0058](../adr/0058-joins.md)). The graph pairs each copy with the original rows. The pass has no
+structural certificate, so it cannot be used with `--allow-dearer`.
+
+### Versions of the front end
+
+`front` replaces the whole program by another version from the same source
+([ADR 0059](../adr/0059-front-versions.md)). The comparison is the only check that covers it.
 
 ## 25.5 Unused gas of a branch
 

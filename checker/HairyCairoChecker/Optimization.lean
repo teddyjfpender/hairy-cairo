@@ -92,6 +92,21 @@ def offchain (target : String) (x : Inputs) : String → Option (Except String S
       else Opt.Power.check x.sierra.json x.old.json x.new.json x.witness.json
   | _ => none
 
+/-- A theorem about the core of a checker. Each of them starts from a trusted reading of the code,
+so none covers a whole step. A checker without an entry compares shapes and has no semantic
+theorem. -/
+def core : String → Option Lean.Name
+  | "o1-loop" | "casm-o2" => some ``Opt.checkLoop_sound
+  | "casm-power" => some ``HairyCairoSpec.Opt.Power.power_sound
+  | _ => none
+
+/-- What stands behind a step, for a report. `theorem` would name a theorem about the whole step. No
+checker of a single step has one. -/
+def basis (j : Json) : Json :=
+  let text (key : String) := (j.getObjValAs? String key).toOption.getD ""
+  .mkObj [("rule", text "rule"), ("checker", text "checker"), ("theorem", .null),
+    ("core", match core (text "checker") with | some n => toString n | none => .null)]
+
 /-- The state between two steps: the current Sierra and the current program. -/
 structure Current where
   /-- The Sierra program. -/
@@ -132,6 +147,12 @@ structure Verdict where
   steps : Nat
   /-- The comparison of gas, if there was one. -/
   improved : Option Improve.Summary
+
+/-- The verdict for a machine: a row for each step and the comparison of gas. -/
+def Verdict.toJson (v : Verdict) (cert : Json) : Json :=
+  let steps := match cert.getObjVal? "steps" with | .ok (.arr steps) => steps | _ => #[]
+  .mkObj [("steps", .arr (steps.map basis)),
+    ("comparison", match v.improved with | some r => r.toJson | none => .null)]
 
 /-- Run the steps. The result has the first and the last program. -/
 def chain (files : Files) (compared : Bool) (cert : Json) : Except String (File × File × Nat) := do

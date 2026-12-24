@@ -206,6 +206,14 @@ def alone (decl : Nat → Option Decl) (p : Listing) (i : Nat) (held : Opened) (
     | (pc, xs) :: held => if args.length = xs.length ∧ xs.Nodup ∧ (ps.reads args).isSome
         then some ⟨pc, ps.shift (.leave args xs), [], [], held⟩ else none
     | [] => none
+  -- A match on a value that is known to be a variant has one way out.
+  | some (.op lib _ args brs) => do
+    let some (.known (.pick n)) := decl lib | none
+    let [c] ← ps.reads args | none
+    let (i, e) ← (names.of c).variant
+    let (t, xs) ← brs[i]?
+    let (r, new) := names.content fresh e
+    if i < n ∧ xs.length = 1 ∧ xs.Nodup then some ⟨t, ps.bind args xs [r], new, [], held⟩ else none
   | _ => none
 
 /-- The refund of `p` at statement `i`, with its site. The wallet moves, the values stay. -/
@@ -224,11 +232,25 @@ def Fact.gives (μ : List (Nat × Nat)) : Fact → Fact → Bool
   | .settles c m, .settles c' m' => μ.lookup c' = some c ∧ m ≤ m'
   | _, _ => false
 
+/-- Classes at the same places. -/
+def Ex.pairs : Ex → Ex → List (Nat × Nat)
+  | .cls a, .cls b => [(a, b)]
+  | .cons x y, .cons x' y' => x.pairs x' ++ y.pairs y'
+  | .app _ _ _ x, .app _ _ _ y => x.pairs y
+  | _, _ => []
+
 /-- The class of a state that a class of a node stands for. Names give the classes that no
 variable has. Nothing depends on how this is found. -/
 def Node.match (n : Node) (old new : Places) (names : Names) : List (Nat × Nat) :=
   let μ := n.old.filterMap (fun t => (old.lookup t.1).map (t.2, ·)) ++
     n.new.filterMap fun t => (new.lookup t.1).map (t.2, ·)
+  -- The content of a variant can be a class without a variable.
+  let μ := n.names.foldl (init := μ) fun μ x => match x.2.variant, μ.lookup x.1 with
+    | some (_, e), some c => match names.findSome? fun y => if y.1 = c then y.2.variant else none with
+      | some (_, e') => (e.pairs e').foldl (init := μ) fun μ p =>
+          if (μ.lookup p.1).isSome then μ else p :: μ
+      | none => μ
+    | _, _ => μ
   n.names.foldr (init := μ) fun x μ => match μ.lookup x.1 with
     | some _ => μ
     | none => match x.2.rename (μ.lookup ·) with
@@ -238,7 +260,7 @@ def Node.match (n : Node) (old new : Places) (names : Names) : List (Nat × Nat)
       | none => μ
 
 /-- The places, facts and names of a state give those that node `n` claims. -/
-def Node.fits (n : Node) (old new : Places) (held held' : Opened) (facts : Facts) (names : Names) :
+def Node.fitsAt (n : Node) (old new : Places) (held held' : Opened) (facts : Facts) (names : Names) :
     Bool :=
   let μ := n.match old new names
   let places (ts ss : Places) := ts.all fun t => match μ.lookup t.2 with
@@ -251,6 +273,31 @@ def Node.fits (n : Node) (old new : Places) (held held' : Opened) (facts : Facts
     n.names.all fun t => match μ.lookup t.1, t.2.rename (μ.lookup ·) with
       | some c, some e => names.gives c e
       | _, _ => false
+
+/-- Classes with the name of an earlier class, and that class. -/
+def Names.twins (ns : Names) : List (Nat × Nat) :=
+  ns.filterMap fun x => match ns.find? (·.2 = x.2) with
+    | some y => if y.1 = x.1 then none else some (x.1, y.1)
+    | none => none
+
+/-- One class of those with the same name. -/
+def Names.one (ns : Names) (c : Nat) : Nat := (ns.twins.lookup c).getD c
+
+/-- A fact about other classes. -/
+def Fact.map (f : Nat → Nat) : Fact → Fact
+  | .settles c m => .settles (f c) m
+  | x => x
+
+/-- `Node.fitsAt` after classes with the same name became one, so that it does not matter which of
+them a side uses. -/
+def Node.fits (n : Node) (old new : Places) (held held' : Opened) (facts : Facts) (names : Names) :
+    Bool :=
+  let twins := names.twins
+  if twins.isEmpty then n.fitsAt old new held held' facts names else
+  let f (c : Nat) := (twins.lookup c).getD c
+  let places (ps : Places) := ps.map fun x => (x.1, f x.2)
+  n.fitsAt (places old) (places new) held held' (facts.map fun x => (f x.1, x.2.map f))
+    (names.map fun x => (f x.1, (x.2.rename (some <| f ·)).getD x.2))
 
 /-- The places at the start of a function. -/
 def params (ps : List Nat) : Places := ps.zipIdx.map fun x => ((0, x.1), x.2)

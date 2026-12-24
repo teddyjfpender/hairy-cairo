@@ -9,7 +9,7 @@ use serde_json::Value;
 use super::inline::{Costs, Product};
 use super::keep::Keep;
 use super::search::Limits;
-use super::{branches, divisions, hash_cse, inline, narrow, products, reuse, share, tail};
+use super::{branches, divisions, hash_cse, inline, joins, narrow, products, reuse, share, tail};
 
 /// How a rule for contracts finds its sites.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -43,7 +43,7 @@ const fn contract(
 }
 
 /// In the order in which they run.
-pub(super) const CONTRACT: [Contract; 10] = [
+pub(super) const CONTRACT: [Contract; 11] = [
     contract("products", None, products::apply),
     contract("narrow", Some("sierra-narrow"), narrow::apply),
     contract("divisions", None, divisions::apply),
@@ -59,6 +59,7 @@ pub(super) const CONTRACT: [Contract; 10] = [
     Contract { stock: false, ..contract("inline", Some("sierra-inline"), inline::apply) },
     Contract { stock: false, ..contract("branches", Some("sierra-branches"), branches::apply) },
     contract("reuse", None, reuse::apply),
+    contract("joins", None, joins::apply),
     // Last, so that the savings of the others can pay for its stores.
     Contract { sites: Sites::Refunds, ..contract("refund", None, reuse::apply) },
 ];
