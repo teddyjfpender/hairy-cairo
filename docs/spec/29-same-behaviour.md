@@ -163,15 +163,23 @@ writes in another order do not count, but there is no proof for them either. So 
 
 ## 29.6 Measurements
 
-Two samples, both with Cairo 2.22.0 classes. They say how often the command gives an answer, and are no part
-of the claim.
+Both samples use Cairo 2.22.0 classes. The numbers say how often the command gives an answer, and are no part
+of the claim. **They are not a forecast for other contracts:** the rules of the checker and the search were
+developed with the edits below and with many of the class pairs, so both are likely to do better here than on
+new code.
 
 **Edits of two contracts.** 23 harmless edits, such as a new helper, an inlined function or a match for an
 assertion, change 29 entry points: 21 are proved, 8 are not decided and none is called different. 11 edits
-change the behaviour of 22 entry points: none is proved. With 2000 inputs for each, the search shows a
-difference for 12 of them and for 8 of the 11 edits. It misses edits behind checks that such inputs seldom pass.
+change the behaviour of 22 entry points: none is proved. With up to 2000 inputs and 30 seconds for each, the
+search shows a difference for 12 of them and for 8 of the 11 edits. It misses edits behind checks that such
+inputs seldom pass, and a busy computer tries fewer inputs in the same time.
 
-**Debug against release builds.** 6 contracts of public projects, each compiled with the `dev` and the `release` profile of
-Scarb: of 128 entry points 118 are proved and 10 are not decided. The search found no difference in them. As a
-test of the proofs it also ran the 118 proved entry points: they agreed on all 17,570 inputs that both runs
-ended on.
+**Debug against release builds.** Classes of public projects, each compiled with the `dev` and the `release`
+profile of Scarb:
+
+- 25 pairs, with an earlier state of this checker: of 491 entry points whose code differs, 372 are proved. This
+  sample was used in development.
+- 6 pairs with the whole command, 2 of them from the first sample: of 128 entry points 118 are proved and 10 are
+  not decided. This count includes entry points whose code is equal in both builds, so it is not comparable
+  with the first one. The search found no difference in the 10. As a test of the proofs it also ran the 118 proved
+  entry points: they agreed on all 17,570 inputs that both runs ended on.
