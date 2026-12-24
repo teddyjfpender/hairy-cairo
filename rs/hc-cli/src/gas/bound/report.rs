@@ -185,6 +185,15 @@ impl Job<'_> {
         set.find(|(key, _)| key == name || others.contains(key)).map(|(_, value)| *value)
     }
 
+    /// The weakest basis of the parts of a limit. The entry charge and the prices of system calls are
+    /// constants, so it is never better than reported.
+    fn limit_basis(&self, entry: &Entry) -> Result<&'static str> {
+        let function = self.program.by_entry.get(&entry.statement);
+        let function = *function.context("an entry point is not a function")?;
+        let sure = self.proved && !self.program.counts(function)?;
+        Ok(if sure { Basis::Reported } else { Basis::Estimated }.word())
+    }
+
     fn entry(&mut self, entry: &Entry, cost: &Cost, counter: &Counter<'_>) -> Result<Value> {
         let program = self.program;
         let known = rows(program, counter, cost.items.iter().map(|(k, v)| (k, *v)), false)?;
@@ -253,7 +262,7 @@ impl Job<'_> {
         let slot = program.prices.new_slot;
         Ok(json!({
             "entry": entry.name, "kind": entry.kind, "selector": entry.selector,
-            "limit": limit, "conditional": parameters.iter().any(|one| !one["value"].is_null()),
+            "limit": limit, "limit_basis": self.limit_basis(entry)?, "conditional": parameters.iter().any(|one| !one["value"].is_null()),
             "fixed": fixed,
             "estimated_limit": limit.map(|limit| limit - fixed + feasible),
             "estimated_fixed": feasible,
@@ -264,7 +273,7 @@ impl Job<'_> {
             ],
             "counted": items, "parameters": parameters,
             "new_slots": {
-                "at_most": writes, "gas_each": slot,
+                "at_most": writes, "basis": Basis::Estimated.word(), "gas_each": slot,
                 "gas": writes.and_then(|writes| writes.checked_mul(slot)),
             },
             "path": lines(&program.sources.borrow(), &path),
@@ -315,11 +324,14 @@ fn basis() -> Value {
                    takes at most this gas from its counter, under the listed assumptions",
         "estimated": "calculated by hc bound for all inputs, and not proved: how often a counted loop \
                       runs, the lengths of events, and the prices of system calls",
-        "estimated_limit": "a lower limit that no proof covers. It leaves out paths that hc bound \
-                            finds impossible",
+        "estimated_limit": "a limit that can be tighter, and that no proof covers. It leaves out \
+                            paths that hc bound finds impossible",
         "reported": "a constant of the named Starknet version",
         "limit": "for a call that returns, with a value or a panic. The gas of the transaction \
-                  around it, new storage slots and data gas are not in it",
+                  around it, new storage slots and data gas are not in it. `limit_basis` is the \
+                  weakest basis of its parts",
+        "new_slots": "estimated: storage writes of this code. Those of called contracts are not \
+                      counted",
         "conditional": "the limit holds only for calls that stay within the values given with \
                         --set. Nothing checked them",
     })
@@ -441,11 +453,11 @@ fn limits(options: &Options, file: &std::path::Path) -> Result<Limits> {
     let mut warnings = Vec::new();
     warnings.extend(fresh::warning(&file.display().to_string(), &source));
     warnings.extend(other_prices(options, &program.prices.starknet));
-    if !program.has_places() && options.against.is_none() {
+    if !program.has_places() && options.compare.is_none() {
         warnings.push(format!(
             "the class has no source places, so this report names functions. Add this to \
              Scarb.toml and build again:\n{}",
-            super::super::source::SETTING
+            crate::places::setting(file)
         ));
     }
     let class = json!({
@@ -458,7 +470,7 @@ fn limits(options: &Options, file: &std::path::Path) -> Result<Limits> {
 }
 
 /// The limits of the same entry points in another class.
-fn against(old: &Limits, new: &[Value]) -> Value {
+fn with_old(old: &Limits, new: &[Value]) -> Value {
     let find = |rows: &[Value], row: &Value| {
         let same =
             |other: &&Value| other["selector"] == row["selector"] && other["kind"] == row["kind"];
@@ -490,7 +502,7 @@ fn against(old: &Limits, new: &[Value]) -> Value {
 pub(super) fn run(options: &Options) -> Made {
     let Limits { class, prices, proof, rows, mut warnings } = limits(options, &options.class)?;
     require_names(options, &rows)?;
-    let old = options.against.as_ref().map(|old| {
+    let old = options.compare.as_ref().map(|old| {
         // The other class can lack an entry point, so all of them are read.
         let options = Options { entry: Vec::new(), ..options.clone() };
         limits(&options, old).with_context(|| format!("reading {}", old.display()))
@@ -525,7 +537,7 @@ pub(super) fn run(options: &Options) -> Made {
         "format": FORMAT, "result": verdict.name(), "basis": basis(),
         "next": next, "conditional": conditional,
         "class": class, "prices": prices, "max": options.max,
-        "proof": proof.report(), "against": old.map(|old| against(&old, &rows)),
+        "proof": proof.report(), "compared": old.map(|old| with_old(&old, &rows)),
         "entries": rows, "warnings": warnings,
     });
     Ok((verdict, report))
@@ -597,6 +609,15 @@ fn path(title: &str, rows: &[Value], limit: usize, out: &mut String) {
     }
 }
 
+/// How far the headline of an entry point is proved.
+fn strength(row: &Value) -> &'static str {
+    if row["limit_basis"] == Basis::Reported.word() {
+        "(proved, if the prices are right)"
+    } else {
+        "(estimated)"
+    }
+}
+
 fn entry(row: &Value, limit: usize, out: &mut String) {
     let name = row["entry"].as_str().unwrap_or(word(row, "selector"));
     let _ = writeln!(out, "\n{name}  ({})", word(row, "kind"));
@@ -604,13 +625,19 @@ fn entry(row: &Value, limit: usize, out: &mut String) {
         Some(gas) if row["conditional"] == true => {
             let _ = writeln!(
                 out,
-                "  at most {} gas, but only for calls that stay within the values set below. Nothing \
-                 checked them",
-                number(gas)
+                "  at most {} gas {}, but only for calls that stay within the values set below. \
+                 Nothing checked them",
+                number(gas),
+                strength(row)
             );
         }
         Some(gas) => {
-            let _ = writeln!(out, "  at most {} gas for all inputs", number(gas));
+            let _ = writeln!(
+                out,
+                "  at most {} gas for all inputs, if the call returns {}",
+                number(gas),
+                strength(row)
+            );
         }
         None => {
             let _ = writeln!(
@@ -671,8 +698,8 @@ fn entry(row: &Value, limit: usize, out: &mut String) {
         let count = slots["at_most"].as_i64().map_or("an unknown number of".into(), number);
         let _ = writeln!(
             out,
-            "  the transaction pays {} gas more for each storage slot that was empty before, for \
-             at most {count} slots",
+            "  the transaction pays {} gas more for each storage slot that was empty before. This \
+             code writes at most {count} slots (estimated, without called contracts)",
             number(int(&slots["gas_each"])),
         );
     }
@@ -694,9 +721,9 @@ fn entry(row: &Value, limit: usize, out: &mut String) {
     }
 }
 
-/// One line for each entry point, for `--against`.
+/// One line for each entry point, for `--compare`.
 fn compared(report: &Value, out: &mut String) {
-    let old = &report["against"];
+    let old = &report["compared"];
     if old["proof"]["status"] != report["proof"]["status"] {
         let _ = writeln!(out, "the other class: {}", word(&old["proof"], "status"));
     }
@@ -724,7 +751,7 @@ fn compared(report: &Value, out: &mut String) {
     }
     out.push_str(
         "Each limit is for all inputs, without what the parameters add. A limit does not say how the\n\
-         gas of one call changes. Without --against, the report has the parts and the paths\n",
+         gas of one call changes. Without --compare, the report has the parts and the paths\n",
     );
 }
 
@@ -751,7 +778,7 @@ pub(super) fn text(report: &Value, limit: usize) -> String {
         let _ = writeln!(out, "nothing is proved: {}", word(proof, "reason"));
     }
     out += "estimated: how often loops run, the lengths of events, the prices of system calls\n";
-    if report["against"].is_null() {
+    if report["compared"].is_null() {
         for row in list(report, "entries") {
             entry(row, limit, &mut out);
         }

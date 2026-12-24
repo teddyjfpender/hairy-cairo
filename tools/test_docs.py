@@ -322,17 +322,24 @@ def has(root: Path, option: str) -> bool:
     return re.search(rf"(?<![\w-]){re.escape(flag)}(?![\w-])", text) is not None
 
 
+def not_run(block: Block) -> bool:
+    """The page says that nobody runs this block, for a reason that we accept."""
+    kind, value = block.mark or (None, None)
+    if kind == "not run" and value not in NOT_RUN:
+        fail(block.where, f"unknown reason not to run a block: {value}")
+    return kind == "not run"
+
+
 def run_page(page: str, tools: list[Path], write: bool) -> int:
     with tempfile.TemporaryDirectory(prefix="hc-docs-") as work:
         root = Path(work).resolve()
         checkout(root, tools)
         steps = []
         for block in blocks(page):
+            if not_run(block):
+                continue
             kind, value = block.mark or (None, None)
-            if kind == "not run":
-                if value not in NOT_RUN:
-                    fail(block.where, f"unknown reason not to run a block: {value}")
-            elif kind == "needs" and not has(root, value):
+            if kind == "needs" and not has(root, value):
                 if MISSING not in read(page):
                     fail(block.where, f"this build has no {value}, and the page does not say \"{MISSING}\"")
             else:
@@ -399,7 +406,8 @@ def main() -> int:
         words()
         versions()
         for page in GUIDE + REFERENCE:
-            blocks(page)
+            for block in blocks(page):
+                not_run(block)
         summary = f"docs: {links()} links, the coverage table and the words of the report are correct"
     for text in errors:
         print(f"error: {text}", file=sys.stderr)

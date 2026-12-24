@@ -131,6 +131,7 @@ lint-structure:
 	$(PYTHON) tools/test_install.py
 	$(PYTHON) tools/test_lean_policy.py
 	$(PYTHON) tools/test_docs.py
+	$(PYTHON) tools/test_claims.py
 
 lint-rs:
 	cd rs && $(CARGO) fmt --all -- --check

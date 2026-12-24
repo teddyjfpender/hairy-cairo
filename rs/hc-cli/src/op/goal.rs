@@ -257,8 +257,10 @@ impl Goal {
     /// import more of the specification.
     pub(super) fn file(&self, name: &str, proof: Option<&str>) -> String {
         let title = if proof.is_some() {
-            "Lean checks the proof at the end. It covers every input and every dishonest prover, for \
-             arguments\nin the parameter cells of a function. No certificate uses it."
+            "Lean checks the proof at the end. It says that no run which leaves the code has a wrong \
+             result, whatever the prover\nwrites, for the inputs in `meaning`. It does not say that \
+             each input has a run. The arguments are in the parameter\ncells of a function. No \
+             certificate uses it."
         } else {
             "Nothing here is proved. `Goal` says what must be proved. The comment at the end starts \
              a proof."

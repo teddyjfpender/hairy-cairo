@@ -11,7 +11,9 @@ together, the search picks one of these:
   outcome in what is known;
 * two functions that are called at the same time are compared once, for a relation of their arguments,
   and the calls stay calls. The search finds in which ways the two return. For functions that call
-  themselves it starts from a guess and repeats until the guess holds;
+  themselves it starts from a guess and repeats until the guess holds. The first guess is that both
+  return the same and nothing more is known. If that is not enough for the callers, a second search
+  collects the ways to return, with the variants and the constants in them;
 * a call that has no partner is entered.
 
 Paths that meet at the same two statements continue as one. The first place where the search cannot go
@@ -150,6 +152,8 @@ private structure Query where
   entry' : Nat
   args : List Ex
   args' : List Ex
+  /-- See `Work.precise`. -/
+  precise : Bool
 deriving BEq, Hashable
 
 /-- A pair of functions that is or was compared. -/
@@ -175,6 +179,10 @@ private structure Work where
   failed : Std.HashMap Query Obstacle := {}
   /-- Nodes that the search may still make. -/
   left : Nat := 0
+  /-- Collect the results of functions that call themselves, without the guess that they are equal. -/
+  precise : Bool := false
+  /-- That guess was the answer for some functions. Later entry points use them too. -/
+  guessed : Bool := false
 
 private abbrev M := ExceptT Obstacle (StateM Work)
 
@@ -374,7 +382,7 @@ private def step (x : Ready p q) (g : Guide) (fuel : Nat) (post : Nat) (top : Bo
     let some es' := s.new.reads args' | stop "a call that cannot be followed"
     let (as, as', sub) := relate es es'
     let found : Except Obstacle Pair ← ExceptT.lift
-      (compare x g fuel ⟨entry, entry', as, as'⟩ ps ps' (xs.length, xs'.length) false).run
+      (compare x g fuel ⟨entry, entry', as, as', (← get).precise⟩ ps ps' (xs.length, xs'.length) false).run
     -- If one program returns something that the other one does not, the call has to be entered.
     let posts := (← get).posts
     let useful (r : Pair) : Bool :=
@@ -422,7 +430,7 @@ private def step (x : Ready p q) (g : Guide) (fuel : Nat) (post : Nat) (top : Bo
     | some (.ret args), some (.ret args') =>
       let some es := s.old.reads args | stop "unknown results"
       let some es' := s.new.reads args' | stop "unknown results"
-      if top && !s.known.equals es es' then stop "different results"
+      if top && !s.known.equals es es' then stop "the proof cannot show that both return the same"
       let known := (← get).posts[post]?.getD []
       let plain := (List.range es.length).map Ex.atom
       let (as, as', sub) := relate es es' (!top && known.length < 8 && !known.any (·.old == plain))
@@ -485,7 +493,7 @@ private def compare (x : Ready p q) (g : Guide) (fuel : Nat) (k : Query) (ps ps'
   if open_ > 4 then throw ⟨k.entry, k.entry', "the arguments of a recursive function keep growing apart", none⟩
   let post := (← get).posts.size
   let alike : Deal := let es := (List.range widths.1).map Ex.atom; ⟨es, es, []⟩
-  let guess := if widths.1 == widths.2 && g.old.loops.contains k.entry then [alike] else []
+  let guess := if widths.1 == widths.2 && g.old.loops.contains k.entry && !k.precise then [alike] else []
   modify fun w => { w with posts := w.posts.push guess }
   let since := (← get).done.size
   let size := (← get).nodes.size
@@ -519,7 +527,8 @@ private def compare (x : Ready p q) (g : Guide) (fuel : Nat) (k : Query) (ps ps'
       let now := w.posts[post]?.getD []
       if !used || now.length == known.length then
         let r : Pair := ⟨post, first, true⟩
-        modify fun w => { w with pairs := w.pairs.insert k r, done := w.done.push k }
+        modify fun w => { w with pairs := w.pairs.insert k r, done := w.done.push k
+                                 guessed := w.guessed || (round == 0 && !guess.isEmpty) }
         return r
       forget
       if round == 0 && !guess.isEmpty then
@@ -565,9 +574,16 @@ private def attempt (x : Ready p q) (g : Guide) (f f' : SFunc) : StateM Work (Ex
   if ps.length != ps'.length then
     return .error ⟨f.entry, f'.entry, "the functions take different numbers of arguments", none⟩
   let es := HairyCairoSpec.Same.news 0 ps.length
-  modify fun w => { w with left := limit, bad := {} }
-  let r ← (compare x g 600 ⟨f.entry, f'.entry, es, es⟩ ps ps' (0, 0) true).run
-  return r.map (·.first)
+  let search (precise : Bool) : StateM Work (Except Obstacle Pair) := do
+    modify fun w => { w with bad := {}, precise }
+    (compare x g 600 ⟨f.entry, f'.entry, es, es, precise⟩ ps ps' (0, 0) true).run
+  modify fun w => { w with left := limit }
+  match ← search false with
+  | .ok r => return .ok r.first
+  | .error why =>
+    unless (← get).guessed do return .error why
+    -- The first obstacle is the one to report: the second search looks at more ways at once.
+    return (← search true).toOption.elim (.error why) (.ok ·.first)
 
 /-- The answer for two functions. -/
 inductive Answer (x : Ready p q) (f f' : SFunc) where

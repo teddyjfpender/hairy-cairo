@@ -53,23 +53,31 @@ impl Sink<'_> {
         text: impl FnOnce(&Value) -> String,
     ) -> Result<ExitCode> {
         report["exit_code"] = json!(code);
-        let data = format!("{report}\n");
         if let Some(path) = self.file {
             let files = self.inputs.iter().filter(|path| path.is_file());
             let files: Vec<PathBuf> = files.map(|path| path.to_path_buf()).collect();
             let root = self.inputs.iter().find(|path| path.is_dir()).copied();
-            crate::output::write(&files, vec![(path.clone(), data.clone().into_bytes())], root)
-                .context("writing the report")?;
+            crate::output::write(
+                &files,
+                vec![(path.clone(), format!("{report}\n").into_bytes())],
+                root,
+            )
+            .context("writing the report")?;
         }
-        let data = if self.json {
-            data
-        } else {
-            let next = report["next"].as_str().map(|next| format!("next: {next}\n"));
-            text(&report) + &next.unwrap_or_default()
-        };
-        show(&data).context("writing the report")?;
+        print(&report, self.json, text)?;
         Ok(ExitCode::from(code))
     }
+}
+
+/// Print a complete report as JSON, or as text with the next step below it.
+pub(crate) fn print(report: &Value, json: bool, text: impl FnOnce(&Value) -> String) -> Result<()> {
+    let data = if json {
+        format!("{report}\n")
+    } else {
+        let next = report["next"].as_str().map(|next| format!("next: {next}\n"));
+        text(report) + &next.unwrap_or_default()
+    };
+    show(&data).context("writing the report")
 }
 
 /// Whether a command that works for minutes prints its text on the way.

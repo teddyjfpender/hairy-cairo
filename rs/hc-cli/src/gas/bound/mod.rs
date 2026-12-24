@@ -38,8 +38,8 @@ pub(crate) struct Options {
     #[arg(long, value_name = "NAME=VALUE", value_parser = setting)]
     set: Vec<(String, i64)>,
     /// Compare with the limits of another class, such as the one before `hc optimize`.
-    #[arg(long, value_name = "CLASS", conflicts_with = "set")]
-    against: Option<PathBuf>,
+    #[arg(long, value_name = "FILE", conflicts_with = "set")]
+    compare: Option<PathBuf>,
     /// Fail with exit code 1 if a limit is above this.
     #[arg(long, value_name = "GAS")]
     max: Option<i64>,
@@ -106,7 +106,7 @@ pub(crate) fn run(options: &Options) -> ExitCode {
 }
 
 fn print(options: &Options, verdict: Verdict, value: Value) -> Result<ExitCode> {
-    let inputs: Vec<&std::path::Path> = [Some(&options.class), options.against.as_ref()]
+    let inputs: Vec<&std::path::Path> = [Some(&options.class), options.compare.as_ref()]
         .into_iter()
         .flatten()
         .map(PathBuf::as_path)

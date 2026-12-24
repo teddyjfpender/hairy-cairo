@@ -16,7 +16,7 @@ use crate::scratch::Scratch;
 const LEFT_OUT: [&str; 5] =
     ["target", "snfoundry_trace", ".snfoundry_cache", ".git", "node_modules"];
 
-/// What Foundry prints for a passed test.
+/// The gas that Foundry prints for a passed test.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct Gas {
     pub(super) l2: i64,
@@ -26,14 +26,15 @@ pub(super) struct Gas {
 
 #[derive(Debug, Default)]
 struct Run {
-    passed: BTreeMap<String, Gas>,
+    /// A fuzz test has a range of gas, which says nothing about one change.
+    passed: BTreeMap<String, Option<Gas>>,
     failed: Vec<String>,
 }
 
 #[derive(Debug)]
 pub(super) enum Outcome {
-    /// Gas of each test before and after.
-    Measured(BTreeMap<String, (Gas, Gas)>),
+    /// Gas of each test before and after, and the number of tests that pass without such a number.
+    Measured(BTreeMap<String, (Gas, Gas)>, usize),
     /// Tests that passed before and do not now.
     TestsFail(Vec<String>),
     /// The text is the first error.
@@ -47,7 +48,8 @@ pub(super) struct Bench {
     /// The copy of the directory that holds all source files.
     base: PathBuf,
     package: PathBuf,
-    only: Option<String>,
+    /// Arguments of Foundry: which tests, and the profile.
+    arguments: Vec<String>,
     before: Run,
 }
 
@@ -83,11 +85,9 @@ fn read(output: &str) -> Run {
         let line = line.trim();
         if let Some(rest) = line.strip_prefix("[PASS] ") {
             let name = rest.split_whitespace().next().unwrap_or_default();
-            // A fuzz test has a range of gas, which says nothing about one change.
-            if let (Some(l2), Some(l1_data)) = (number(rest, "l2_gas"), number(rest, "l1_data_gas"))
-            {
-                run.passed.insert(name.to_owned(), Gas { l2, l1_data });
-            }
+            let gas = number(rest, "l2_gas").zip(number(rest, "l1_data_gas"));
+            let gas = gas.map(|(l2, l1_data)| Gas { l2, l1_data });
+            run.passed.insert(name.to_owned(), gas);
         } else if let Some(rest) = line.strip_prefix("[FAIL] ") {
             run.failed.push(rest.split_whitespace().next().unwrap_or_default().to_owned());
         }
@@ -95,13 +95,12 @@ fn read(output: &str) -> Run {
     run
 }
 
-/// `only` is the text that the names of the tests must contain.
-fn test(package: &Path, only: Option<&str>) -> Result<Result<Run, String>> {
+fn test(package: &Path, arguments: &[String]) -> Result<Result<Run, String>> {
     let program = std::env::var_os("SNFORGE").unwrap_or_else(|| "snforge".into());
     let output = Command::new(program)
         .current_dir(package)
         .args(["test", "--tracked-resource", "sierra-gas", "--fuzzer-seed", "1"])
-        .args(only)
+        .args(arguments)
         .output()
         .context("cannot run snforge (set SNFORGE)")?;
     let text = String::from_utf8_lossy(&output.stdout).into_owned();
@@ -113,16 +112,24 @@ fn test(package: &Path, only: Option<&str>) -> Result<Result<Run, String>> {
 }
 
 impl Bench {
-    /// Copy the project and run its tests without a change.
-    pub(super) fn new(base: &Path, root: &Path, only: Option<&str>) -> Result<Self> {
+    /// Copy the project and run its tests without a change. `only` is the text that the names of the
+    /// tests must contain.
+    pub(super) fn new(
+        base: &Path,
+        root: &Path,
+        only: Option<&str>,
+        profile: Option<String>,
+    ) -> Result<Self> {
         let scratch = Scratch::new(&std::env::temp_dir())?;
         let copied = scratch.path("project");
         copy(base, &copied).with_context(|| format!("copying {}", base.display()))?;
         let package = copied.join(root.strip_prefix(base)?);
-        let before = test(&package, only)?
+        let mut arguments: Vec<String> = only.map(str::to_owned).into_iter().collect();
+        arguments.extend(profile.into_iter().flat_map(|name| ["--profile".to_owned(), name]));
+        let before = test(&package, &arguments)?
             .map_err(|error| anyhow::anyhow!("a copy of the project does not build:\n{error}"))?;
         ensure!(!before.passed.is_empty(), "no test passes in a copy of the project");
-        Ok(Self { _scratch: scratch, base: copied, package, only: only.map(str::to_owned), before })
+        Ok(Self { _scratch: scratch, base: copied, package, arguments, before })
     }
 
     /// `names` has the name of each file below the base.
@@ -139,7 +146,7 @@ impl Bench {
             std::fs::write(&path, patch::apply(&trees[file].text, &edits))?;
             changed.push((path, file));
         }
-        let run = test(&self.package, self.only.as_deref());
+        let run = test(&self.package, &self.arguments);
         for (path, file) in changed {
             std::fs::write(path, &trees[file].text)?;
         }
@@ -159,10 +166,13 @@ impl Bench {
         if !failed.is_empty() {
             return Ok(Outcome::TestsFail(failed));
         }
-        let pairs = self.before.passed.iter();
-        Ok(Outcome::Measured(
-            pairs.map(|(test, &old)| (test.clone(), (old, run.passed[test]))).collect(),
-        ))
+        let pair = |(test, old): (&String, &Option<Gas>)| {
+            Some((test.clone(), (*old)?, (*run.passed.get(test)?)?))
+        };
+        let pairs = self.before.passed.iter().filter_map(pair);
+        let pairs: BTreeMap<_, _> = pairs.map(|(test, old, new)| (test, (old, new))).collect();
+        let without = self.before.passed.len() - pairs.len();
+        Ok(Outcome::Measured(pairs, without))
     }
 }
 
@@ -176,7 +186,9 @@ mod tests {
             "\u{1b}[32m[PASS]\u{1b}[0m a::pays (l1_gas: ~0, l1_data_gas: ~96, l2_gas: ~526260)\n\
              [PASS] a::fuzz (runs: 256, gas: {max: ~1})\n[FAIL] a::breaks\n",
         );
-        assert_eq!(run.passed["a::pays"], Gas { l2: 526_260, l1_data: 96 });
-        assert_eq!((run.passed.len(), run.failed), (1, vec!["a::breaks".to_owned()]));
+        assert_eq!(run.passed["a::pays"], Some(Gas { l2: 526_260, l1_data: 96 }));
+        // A change can break a fuzz test, so its name counts.
+        assert_eq!(run.passed["a::fuzz"], None);
+        assert_eq!((run.passed.len(), run.failed), (2, vec!["a::breaks".to_owned()]));
     }
 }

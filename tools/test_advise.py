@@ -73,9 +73,11 @@ if changed and mode == "build":
     sys.exit("error: no such trait\\n --> src/lib.cairo:1:1")
 state = "FAIL" if changed and mode == "test" else "PASS"
 gas = 1000000 - (800 if changed else 0)
+fuzz = "FAIL" if changed and mode == "fuzz" else "PASS"
 print(f"[{{state}}] shop_integrationtest::calls::values "
       f"(l1_gas: ~0, l1_data_gas: ~96, l2_gas: ~{{gas}})")
-sys.exit(state == "FAIL")
+print(f"[{{fuzz}}] shop_integrationtest::calls::any (runs: 256, gas: {{{{max: ~{{gas}}, min: ~5}}}})")
+sys.exit("FAIL" in (state, fuzz))
 """
 
 
@@ -193,7 +195,8 @@ def check_patches(t: Tests) -> None:
         require(done.returncode == 0, f"{patch.name}: {done.stdout}{done.stderr}")
         require((root / "src/lib.cairo").read_text() != original, f"{patch.name}: no change")
         (root / "src/lib.cairo").write_text(original)
-    t.run(root, "--patches", str(out), code=ERROR)
+    # The patches changed the time of the source, so this needs other traces.
+    t.run(t.fresh(), "--patches", str(out), code=ERROR, says="patches")
     print("test_advise: every patch file applies")
 
 
@@ -203,12 +206,18 @@ def check_measure(t: Tests) -> None:
     forge = t.scratch / "snforge"
     forge.write_text(FORGE.format(python=sys.executable, digest=before["src/lib.cairo"]))
     forge.chmod(0o755)
-    for mode, result in [("build", "does not build"), ("test", "tests fail"),
+    # Foundry gives no gas for one run of a fuzz test, but an edit can break the test.
+    for mode, result in [("build", "does not build"), ("test", "tests fail"), ("fuzz", "tests fail"),
                          ("pass", "tests pass")]:
         text = t.run(root, "--limit", "1", "--measure", "--json", SNFORGE=str(forge), FAKE=mode)
         measured = json.loads(text)["suggestions"][0]["measured"]
         require(measured["result"] == result, f"{mode}: {measured}")
         require(json.loads(text)["together"] is None, "one suggestion is not a set")
+        if mode == "pass":
+            require((measured["l2_gas_saving"], measured["passed"], measured["passed_without_gas"]) == (800, 2, 1),
+                    f"{measured}")
+            says = "measured: 800 gas less in the tests. 2 tests pass, 1 of them without gas to compare"
+            t.run(root, "--limit", "1", "--measure", says=says, SNFORGE=str(forge), FAKE=mode)
         text = t.run(root, "--limit", "3", "--measure", "--json", SNFORGE=str(forge), FAKE=mode)
         measured = json.loads(text)["together"]["measured"]
         require(measured["result"] == result, f"{mode}, all together: {measured}")
@@ -239,7 +248,7 @@ def check_damage(t: Tests) -> None:
     source = root / "src/lib.cairo"
     source.write_text("// one more line\n" + source.read_text())
     os.utime(source, (2**32, 2**32))
-    t.run(root, says="is newer than the gas report")
+    t.run(root, code=ERROR, says="stale-traces")
     print("test_advise: damaged input is unknown or an error")
 
 

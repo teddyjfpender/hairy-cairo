@@ -36,6 +36,26 @@ The setting changes only debug data. Keep the class files in `target` until `hc 
 because the traces refer to them. If you save the report yourself, set
 `tracked_resource = "sierra-gas"` if your package uses another value.
 
+### Measure the profile that you declare
+
+Foundry builds tests with the Scarb profile `dev`. If you declare the release build, measure that one. Its
+gas can be very different, above all if `dev` turns off inlining. Put the setting of step 2 below
+`[profile.release.cairo]` too, and run
+
+```sh
+hc gas path/to/package --run --release
+```
+
+The first line of each report names the profile. If you run Foundry yourself, use `snforge test --release`.
+
+### Run the tests again after an edit
+
+Traces belong to the source that was compiled. If a source file, `Scarb.toml` or `Scarb.lock` of a package
+in use changed later, the command prints no report, names the file and ends with exit code 2 and the
+[code](errors.md) `stale-traces`. `--allow-unknown` does not change that. `hc gas --run` saves a digest of each file, so a new checkout or a
+restored cache with the same content is no change. For traces that you saved yourself only the time of
+the file counts.
+
 ## Read the report
 
 ```
@@ -87,10 +107,15 @@ gas, make the dear branch cheaper or put a loop or a function with its own withd
 | `estimated` | A rule about the source text or a name suggests this cause. It can be wrong. |
 | `unknown` | The command does not know. |
 
+A test can call an entry point that does not exist, for example to see that it fails. Then no code
+runs, Foundry reports 0 gas, and so does this report. That is no unknown call.
+
 Nothing here is proved, and the report never says so.
 
-For each call the command adds up the gas of all lines and compares the sum with Foundry's total.
-If one unit is missing it prints no report and ends with exit code 2. The prices come from the
+For each call the command adds up the gas of all lines and compares the sum with the total that the trace gives.
+Foundry's gas report has no number for a single call. So the command also compares, for each test and entry point,
+the number of calls and the least and greatest total, which must be equal, and the mean, which can differ by 1 because
+of rounding. If one unit is missing it prints no report and ends with exit code 2. The prices come from the
 Cairo compiler library and from the published constants of Starknet. `hc gas` picks the newest
 price table that gives every total of your gas report.
 
@@ -107,6 +132,16 @@ where the dictionary ends. That line can have a negative number.
 git worktree add ../before main
 hc gas diff ../before . --run --max-increase 1%
 ```
+
+A change can be dearer on purpose. Then give this entry point a limit of its own, and keep the common one for
+all others:
+
+```sh
+hc gas diff ../before . --max-increase 1% --max-increase Vault.deposit=15%
+```
+
+`--report gas.json --markdown gas.md` writes the JSON report and a short table for the pull request next to the
+text. If the command ends with an error, both files have the error.
 
 The two versions must be two directories. Calls are matched by test, contract, entry point and
 position. New and removed calls are listed and not compared. If a test makes another number of
@@ -126,9 +161,13 @@ Each change has a cause:
 | `measured: on the edited lines` | The gas is on lines that you edited, or in functions that these lines call. |
 | `measured: the called contract costs another amount` | The report names the entry points that changed, and the largest cause in the first of them, over all its calls. |
 | `estimated: an edited condition decides about this line` | The line is the same and an edited `if`, `match` or loop decides if it runs. |
-| `estimated by name: this line uses an edited declaration` | The line is the same and it names a constant, type, field or function whose declaration was edited. |
+| `estimated by name: this line uses an edited declaration` | The line is the same and it names a constant, type or function whose declaration was edited, or a field of an edited struct. With `through`, it names something that depends on the edited declaration. |
 | `estimated: this line chooses between branches with an edit` | The compiler makes branches equally dear, and this gas is on the line of the condition. |
 | `unknown` | None of these. |
+
+A new field in a `Storage` struct can make every access through that struct dearer, also to the other
+fields. The report then names `Storage` and the line of the new field. A name counts only if the
+text around it fits: a parameter with the name of an edited field is no cause.
 
 The causes of an entry point always add up to its change. Comments, white space and new names for
 local variables are no edits. The edits come from the parser of the Cairo compiler.
@@ -144,18 +183,20 @@ The report also has the size of each class before and after, next to the limit o
 | --- | --- |
 | 0 | Every call was measured, and no call is over the limit. |
 | 1 | A test does not pass (`diff`: in the new version), or at least one call is over `--max-increase`. |
-| 2 | An error: the sums differ from Foundry's report, a file is damaged, or an option is wrong. |
+| 2 | An error, without a report: the source changed after the tests ran, the sums differ from Foundry's report, a file is damaged, an option is wrong, or no call has the name in `--entry`. |
 | 3 | Unknown: a call or a test could not be measured, or the saved test run was stopped. The report names it. |
 
 | Option | Effect |
 | --- | --- |
 | `--run` | Run Foundry first. `SNFORGE` can name the program. |
+| `--release` | With `--run`: use the release profile of Scarb |
 | `--test TEXT` | Only tests whose name contains the text. With `--run`, Foundry runs only these. |
-| `--entry NAME` | Only this entry point: `transfer` or `Token.transfer` |
-| `--max-increase LIMIT` | `diff` only: `5000` for gas, or `1%` of the old total |
+| `--entry NAME` | Only this entry point: `transfer` or `Token.transfer`. Can be given more than once. In `diff` the new version must have a call of it. |
+| `--max-increase LIMIT` | `diff` only: `5000` for gas, or `1%` of the old total. `NAME=LIMIT` is for one entry point and comes before the limit for all. |
 | `--allow-unknown` | Exit code 0 instead of 3. The report still names what is unknown. |
 | `--lines COUNT` | Lines of text for each entry point |
-| `--json`, `--report FILE` | All data as JSON, on standard output or also in a file |
+| `--json` | All data as JSON |
+| `--report FILE`, `--markdown FILE` | Also write the JSON report, or a short summary for a pull request, to a file |
 
 Foundry saves no trace for fuzz tests. They are unknown, so a package with fuzz tests needs `--test`
 or `--allow-unknown`.
@@ -174,17 +215,19 @@ commands share.
 | `result` | `complete`, `finding` (a test does not pass) or `unknown` |
 | `basis` | What each number rests on |
 | `prices` | The Starknet version of the price table and its source |
-| `entries[].calls[]` | `test`, `number` (which call of this entry point in the test), `total`, `failed` (it ended with a panic, or null if that is not known), `gas` by kind, `unknown` (the reason) |
+| `profiles` | The Scarb profiles of the test classes |
+| `entries[].calls[]` | `test`, `number` (which call of this entry point in the test), `total`, `ran` (false if no code ran), `failed` (it ended with a panic, or null if that is not known), `gas` by kind, `unknown` (the reason) |
 | `entries[].gas`, `entries[].lines[]` | Sums over `measured_calls` calls. These are the calls that succeed or, if `of_failed_calls` is true, those that end with a panic. A line has `file`, `line`, `text`, `gas` by kind with `not_run`, `inclusive`. |
 | `failed_tests[]` | Each `test` that does not pass |
 | `untraced[]` | Tests without a usable trace, with the `reason` |
-| `warnings[]` | For example, a source file that is newer than the traces |
+| `warnings[]` | For example that a filter left out tests of the saved run |
 
 | Field of `hc-gas-diff/v1` | Meaning |
 | --- | --- |
 | `result` | `complete`, `finding` or `unknown` |
 | `entries[].calls[]` | `test`, `number`, `old`, `new`, `change`, `over_limit`, `unknown`, `failed` (`old` and `new`: it ended with a panic) |
-| `entries[].causes[]` | `basis`, `estimated`, `known`, `change`, `gas` by kind, `calls`, `edit` (`old` and `new` lines), `name` (the edited declaration or the called entry points), `line` (the line that did not change), `through` (the largest cause in the called contract) |
+| `entries[].causes[]` | `basis`, `estimated`, `known`, `change`, `gas` by kind, `calls`, `edit` (`old` and `new` lines), `name` (the edited declaration or the called entry points), `uses` (what the line names, if that only depends on the edited declaration), `line` (the line that did not change), `through` (the largest cause in the called contract) |
+| `profiles` | The Scarb profiles of the `old` and the `new` test classes |
 | `classes[]` | `contract` with the `old` and `new` size in felts |
 | `failed_tests[]` | Each `test` that does not pass, with the `version`: `new` or `old` |
 | `new_calls[]`, `removed_calls[]` | Calls that exist in only one version. `test_failed` is true if the test does not pass in the other one. |
@@ -193,8 +236,8 @@ commands share.
 
 * Only L2 gas. L1 gas, L1 data gas, and fees are not part of the traces.
 * Only what your tests call. A test is not a measurement of the network.
-* A test class is compiled with the settings of the test profile. Its size can differ from the class
-  that you declare.
+* A test class is compiled for the tests. Its size can differ from the class that you declare, and with
+  another profile its gas differs too.
 * Mocked calls and classes from a fork have no trace. A mocked call is missing in Foundry's report
   too.
 * The operations `coupon_buy`, `coupon_refund`, `coupon_call`, `gas_reserve_create` and

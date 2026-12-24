@@ -140,7 +140,7 @@ impl Pending {
 
 /// The upstream bridge does not expose its loaded module list. Protect
 /// existing source files and project manifests within the input project.
-fn project_input(root: &Path, dst: &Path) -> bool {
+pub(crate) fn project_input(root: &Path, dst: &Path) -> bool {
     dst.starts_with(root)
         && (dst.extension().is_some_and(|x| x == "cairo")
             || matches!(

@@ -88,7 +88,8 @@ fn call(call: &Call) -> Value {
         Err(reason) => (Value::Null, json!(reason)),
     };
     json!({"test": call.key.test, "number": call.key.number, "total": call.total,
-           "failed": call.failed, "gas": gas, "unknown": unknown})
+           "ran": call.class.is_some() || call.gas.is_err(), "failed": call.failed,
+           "gas": gas, "unknown": unknown})
 }
 
 pub(super) fn prices(prices: &Prices) -> Value {
@@ -96,12 +97,17 @@ pub(super) fn prices(prices: &Prices) -> Value {
            "max_class_felts": prices.max_class_felts})
 }
 
+/// Foundry's report has no single call, only these numbers for each test and entry point.
+pub(super) const TOTAL: &str = "compared: the number of calls and their least, greatest and mean \
+                                gas agree with the gas report of Starknet Foundry";
+
 /// What each kind of number rests on.
 fn basis() -> Value {
     json!({
-        "total": "compared: equal to the gas report of Starknet Foundry",
+        "total": TOTAL,
         "gas": "measured: from the machine trace, and the sum was compared with the total",
-        "not_run": "measured: paid by the call for lines that it did not run",
+        "not_run": "measured: paid by the call for lines that it did not run. If the call gets a \
+                    part back, a rule of this report takes the same share from each of these lines",
     })
 }
 
@@ -127,6 +133,7 @@ fn summed<'a>(calls: &[&'a Call]) -> (Vec<&'a Gas>, bool) {
 
 pub(super) fn run(path: &Path, filter: &Filter) -> Made {
     let project = Project::read(path, filter)?;
+    filter.require_used(&project)?;
     let table = project.prices.first().context("no price table")?;
     let calls = project.calls(table)?;
     let mut entries: BTreeMap<String, Vec<&Call>> = BTreeMap::new();
@@ -152,8 +159,8 @@ pub(super) fn run(path: &Path, filter: &Filter) -> Made {
     let verdict = project.verdict(&calls);
     let report = json!({
         "format": FORMAT, "result": verdict.name(), "basis": basis(), "tests": project.tests,
-        "prices": prices(table), "entries": rows, "failed_tests": failed_tests(&project),
-        "untraced": untraced(&project),
+        "prices": prices(table), "profiles": project.profiles(), "entries": rows,
+        "failed_tests": failed_tests(&project), "untraced": untraced(&project),
         "warnings": project.warnings, "next": next(verdict, &project.failed),
     });
     Ok((verdict, report))
@@ -193,7 +200,7 @@ pub(super) fn number(value: i64) -> String {
     if value < 0 { format!("-{out}") } else { out }
 }
 
-fn int(value: &Value) -> i64 {
+pub(super) fn int(value: &Value) -> i64 {
     value.as_i64().unwrap_or(0)
 }
 
@@ -238,6 +245,18 @@ pub(super) fn gaps(report: &Value, out: &mut String) {
     }
 }
 
+/// `1 call`, `2 calls`.
+pub(super) fn count(number: usize, name: &str) -> String {
+    format!("{number} {name}{}", if number == 1 { "" } else { "s" })
+}
+
+/// The Scarb profiles of a report, for its first lines.
+pub(super) fn profiles(value: &Value) -> String {
+    let names: Vec<&str> =
+        value.as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    if names.is_empty() { "unknown".into() } else { names.join(" and ") }
+}
+
 fn entry(row: &Value, limit: usize, out: &mut String) {
     let calls = list(row, "calls");
     let known = int(&row["measured_calls"]);
@@ -248,19 +267,28 @@ fn entry(row: &Value, limit: usize, out: &mut String) {
         .collect();
     failed.sort_unstable();
     let name = row["entry"].as_str().unwrap_or("?");
-    let _ = write!(out, "\n{name}  ({} calls", calls.len());
+    let _ = write!(out, "\n{name}  ({}", count(calls.len(), "call"));
     let _ = match failed.len() {
         0 => writeln!(out, ")"),
-        count => writeln!(out, ", {count} of them end with a panic)"),
+        1 => writeln!(out, ", 1 of them ends with a panic)"),
+        many => writeln!(out, ", {many} of them end with a panic)"),
     };
     let mut reasons: BTreeMap<&str, usize> = BTreeMap::new();
     for why in calls.iter().filter_map(|call| call["unknown"].as_str()) {
         *reasons.entry(why).or_default() += 1;
     }
-    for (why, count) in reasons {
-        let _ = writeln!(out, "  unknown for {count} calls: {why}");
+    for (why, number) in reasons {
+        let _ = writeln!(out, "  unknown for {}: {why}", count(number, "call"));
     }
-    if known == 0 {
+    let idle = calls.iter().filter(|call| call["ran"] == false).count();
+    if idle > 0 {
+        let _ = writeln!(
+            out,
+            "  {} ran no code and cost no gas, for example because this entry point does not exist",
+            count(idle, "call")
+        );
+    }
+    if known == int(&json!(idle)) {
         return;
     }
     let mean = |value: &Value| number(int(value).div_euclid(known));
@@ -309,12 +337,16 @@ fn entry(row: &Value, limit: usize, out: &mut String) {
 pub(super) fn text(report: &Value, limit: usize) -> String {
     let mut out = String::new();
     let result = report["result"].as_str().unwrap_or("?");
-    let _ = writeln!(out, "hc gas: {result}, {} tests", report["tests"]);
-    if !list(report, "entries").is_empty() {
+    let tests = report["tests"].as_u64().and_then(|tests| usize::try_from(tests).ok());
+    let _ = write!(out, "hc gas: {result}, {}", count(tests.unwrap_or(0), "test"));
+    if list(report, "entries").is_empty() {
+        out.push('\n');
+    } else {
         let _ = writeln!(
             out,
-            "compared: every total is equal to the gas report of Starknet Foundry (prices of \
-             Starknet {})\nmeasured: the gas of each line, from the saved traces",
+            ", Scarb profile {}\n{TOTAL} (prices of Starknet {})\n\
+             measured: the gas of each line, from the saved traces",
+            profiles(&report["profiles"]),
             report["prices"]["starknet"].as_str().unwrap_or("?"),
         );
     }
@@ -345,7 +377,7 @@ mod tests {
                          "calls": [{"unknown": "no class"}], "lines": []}],
             "untraced": [{"test": "t", "reason": "fuzz"}]});
         let text = text(&report, 5);
-        assert!(text.contains("unknown for 1 calls: no class"));
+        assert!(text.contains("unknown for 1 call: no class"));
         assert!(text.contains("unknown: test t: fuzz"));
     }
 

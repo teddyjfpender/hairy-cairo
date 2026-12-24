@@ -30,7 +30,8 @@ calls, as if the block withdrew its own gas. It leaves out a saving of less than
 choice: such an edit can change what the compiler inlines, and that can cost more than it saves.
 
 The comparison after `measured` is with whole tests. A test that calls functions of your package in
-its own code saves gas there too, which the estimate does not have. In published projects, estimates
+its own code saves gas there too, which the estimate does not have. A fuzz test has no single gas number, so it only
+counts as passed or failed. In published projects, estimates
 for storage and system calls were near the measurement. Estimates for `repeated-address` were up to
 a third too low, because the edit also saves the work around the hash.
 
@@ -128,7 +129,7 @@ and every function that can reach one ends what `hc advise` knows about storage.
 A transaction pays 402 000 L2 gas and 32 L1 data gas more for each slot that was empty before
 (Starknet 0.14.2 to 0.14.5). The gas report of Foundry does not have this in the gas of a call, but
 the gas of a test has it. `hc advise` shows it on a line of its own for `pack-struct`, and
-`--measure` tells it apart from the gas of the calls. It divides what the estimate leaves over by
+`--measure` estimates how many of them the tests no longer fill. It divides what the estimate leaves over by
 that price and rounds.
 
 ## JSON and exit codes
@@ -137,13 +138,14 @@ that price and rounds.
 `assumes`, `safety`, `saving`, `patch`, `overlaps` and `measured`. `safety` is `same-value`,
 `gas-only` or `breaks-stored-data`. `together` has the common patch: the `numbers` of its suggestions, `left_out` with a
 `reason` for each other one, `saving`, `measured` and `patch`. With `--patches`, `patch_file` is the path of the file. `together` is `null` if fewer than two suggestions go together.
-`next` is one step as text, or `null`.
+In `measured`, `l2_gas_saving` and `l1_data_saving` are what the tests showed, and `saving` is the first one without the
+price of the estimated `new_slots_saving`. `next` is one step as text, or `null`.
 
 | Code | Meaning |
 | --- | --- |
 | 0 | The report is complete. It can have suggestions. |
 | 1 | A test does not pass. `failed_tests` names it. The report has suggestions from the other tests. |
-| 2 | An error, without a report |
+| 2 | An error, without a report. One is that the source changed after the tests ran: the patches would not fit |
 | 3 | Unknown: some calls or tests could not be measured. `--allow-unknown` turns this into 0. |
 
 [Conventions](reference/conventions.md) has the codes, fields and words that all commands share.

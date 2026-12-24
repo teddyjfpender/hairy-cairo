@@ -50,6 +50,12 @@ CLOSE = ("fixed_events", "fixed_while", "fixed_keccak", "fixed_range", "fixed_ev
          "fixed_message", "fixed_break_late", "fixed_sha", "fixed_span", "fixed_choice_high",
          "fixed_curve")
 
+# Entry points without a loop and without a system call that has another price for other arguments. The
+# theorem covers the program, and the rest are constants of the Starknet version.
+SURE = {"fixed_read", "fixed_curve", "fixed_pair", "constructor"}
+# A message to L1 has a price for each felt from Starknet 0.14.4 on.
+SURE_BEFORE = SURE | {"fixed_message"}
+
 # Why `hc-check gas-limit` refuses a forged proposal.
 TOO_LOW = "OBL-GAS-LIMIT: statement "
 REASONS = {
@@ -305,6 +311,7 @@ def check_command(t: Tests, root: Path) -> None:
     lines = sum(line["gas"] for line in row["path"]) + row["path_not_run"]
     require(lines == row["estimated_limit"], "the path does not add up")
     require(row["new_slots"]["at_most"] == 12, f"new slots: {row['new_slots']}")
+    require(row["limit_basis"] == "estimated" and "for all inputs, if the call returns (estimated)" in text, text)
     same = t.json(path, "--entry", row["selector"], *prices)["entries"][0]
     require(same == row, "the selector gives another report")
     t.run(path, "--entry", "fixed_while", *prices, "--max", row["limit"], code=FINE)
@@ -341,6 +348,15 @@ def check_command(t: Tests, root: Path) -> None:
     # More runs than allowed give a parameter, and never a wrong number.
     row = t.json(path, "--entry", "fixed_while", "--runs", "5", code=UNKNOWN)["entries"][0]
     require([each["unit"] for each in row["parameters"]] == ["times"], "a loop that was cut")
+    for version, want in ((FOUNDRY, SURE_BEFORE), ("0.14.4", SURE)):
+        rows = t.json(path, "--prices", version, "--allow-unknown")["entries"]
+        rows = [row for row in rows if row["limit_basis"] == "reported"]
+        sure = {row["entry"] for row in rows}
+        require(sure == want and not any(row["counted"] or row["parameters"] for row in rows), f"{version}: {sure}")
+    says = "for all inputs, if the call returns (proved, if the prices are right)"
+    t.run(path, "--entry", "fixed_read", *prices, code=FINE, says=says)
+    rows = t.json(path, *prices, "--allow-unknown", "--no-check")["entries"]
+    require({row["limit_basis"] for row in rows} == {"estimated"}, "a limit without a check")
     # Without the checker nothing is proved.
     found = t.json(path, "--entry", "fixed_read", HC_CHECK="/nowhere/hc-check")
     require(found["proof"]["status"] == "not_run", "a proof without a checker")
@@ -349,8 +365,8 @@ def check_command(t: Tests, root: Path) -> None:
     print("test_bound: the command gives a limit, a parameter or a finding")
 
 
-def check_against(t: Tests, root: Path) -> None:
-    """`--against` puts the limits of two classes side by side, by selector."""
+def check_compare(t: Tests, root: Path) -> None:
+    """`--compare` puts the limits of two classes side by side, by selector."""
     whole = json.loads((root / LIMITS).read_text())
     path, old = root / LIMITS, t.path("old.contract_class.json")
     # The old class has one entry point less, and another one runs the code of a dearer one.
@@ -363,9 +379,9 @@ def check_against(t: Tests, root: Path) -> None:
                for row in rows if row is not by_name["open_count"]]
     old.write_text(json.dumps(dict(whole, entry_points_by_type=dict(whole["entry_points_by_type"],
                                                                     EXTERNAL=changed))))
-    report = t.json(path, "--against", old, "--allow-unknown", "--prices", FOUNDRY)
-    found = {row["entry"]: row for row in report["against"]["entries"]}
-    require(report["against"]["proof"]["status"] == "proved" and set(found) == set(points), "all entry points")
+    report = t.json(path, "--compare", old, "--allow-unknown", "--prices", FOUNDRY)
+    found = {row["entry"]: row for row in report["compared"]["entries"]}
+    require(report["compared"]["proof"]["status"] == "proved" and set(found) == set(points), "all entry points")
     for name, row in found.items():
         limit = next(one["fixed"] for one in report["entries"] if one["entry"] == name)
         require(row["new"] == limit, f"{name}: {row}")
@@ -376,11 +392,11 @@ def check_against(t: Tests, root: Path) -> None:
             require(row["old"] == found["fixed_while"]["old"], f"{name}: {row}")
         else:
             require(row["change"] == 0 and row["old"] == limit, f"{name}: {row}")
-    text = t.run(path, "--against", old, "--entry", "fixed_read", code=FINE, says="old           new")
+    text = t.run(path, "--compare", old, "--entry", "fixed_read", code=FINE, says="old           new")
     require("fixed_while" not in text and "dearest path" not in text, text)
-    t.run(path, "--entry", "fixed_read", "--against", old, "--max", "1", code=FINDING)
-    t.run(path, "--against", old, "--set", "loop@x=1", code=ERROR, says="cannot be used with")
-    t.run(path, "--against", root / "absent.json", code=ERROR, says="absent.json")
+    t.run(path, "--entry", "fixed_read", "--compare", old, "--max", "1", code=FINDING)
+    t.run(path, "--compare", old, "--set", "loop@x=1", code=ERROR, says="cannot be used with")
+    t.run(path, "--compare", root / "absent.json", code=ERROR, says="absent.json")
     print("test_bound: limits of two classes are compared by entry point")
 
 
@@ -502,7 +518,7 @@ def main() -> None:
         for name in (LIMITS, COUNTS):
             check_random(t, root / name, options.calls)
         check_command(t, root)
-        check_against(t, root)
+        check_compare(t, root)
         check_prices(t)
         check_damage(t, root)
         check_forged(t, root)

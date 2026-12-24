@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _common import ERROR, FINDING, FINE, REPO, UNKNOWN, envelope  # noqa: E402
@@ -56,11 +57,13 @@ class Tests:
         self.count += 1
         return unpack(BASE / version, self.saved[version], self.scratch / f"{version}-{self.count}")
 
+    def start(self, *args: object, oracle: str = "") -> subprocess.CompletedProcess:
+        return subprocess.run([self.hc, "gas", *map(str, args)], capture_output=True, text=True,
+                              timeout=300, env=dict(os.environ, HC_ORACLE=oracle or self.oracle))
+
     def run(self, *args: object, code: int, says: str = "", oracle: str = "") -> str:
-        command = [self.hc, "gas", *map(str, args)]
-        done = subprocess.run(command, capture_output=True, text=True, timeout=300,
-                              env=dict(os.environ, HC_ORACLE=oracle or self.oracle))
-        where = f"{' '.join(command)}: exit code {done.returncode}\n{done.stdout}{done.stderr}"
+        done = self.start(*args, oracle=oracle)
+        where = f"{' '.join(done.args)}: exit code {done.returncode}\n{done.stdout}{done.stderr}"
         require(done.returncode == code, f"expected {code}. {where}")
         require(says in done.stdout + done.stderr, f"no text {says!r}. {where}")
         require(code != ERROR or not done.stdout, f"an error printed a report. {where}")
@@ -128,7 +131,7 @@ def check_lines(t: Tests) -> None:
     rows = {row["line"]: row["gas"] for row in cheap["lines"]}
     require(rows[at]["not_run"] > 0 and rows[at]["computation"] == 0, "the line did not run")
     require(dear["gas"]["not_run"] < cheap["gas"]["not_run"], "the dear branch ran")
-    text = t.run(root, code=FINE, says="compared: every total is equal to the gas report")
+    text = t.run(root, code=FINE, says="least, greatest and mean gas agree with the gas report")
     require("measured: the gas of each line" in text and f"{SOURCE}:{at}" in text, "text")
     print("test_gas: lines add up to the totals of Foundry")
 
@@ -220,6 +223,255 @@ def check_damage(t: Tests) -> None:
                 and "E1001" in error["reason"] and "src/lib.cairo:9:1" in error["reason"], f"{command}: {done}")
     require({path: path.read_bytes() for path in saved} == saved, "a failed build changed the saved run")
     print("test_gas: damaged input is unknown or an error")
+
+
+def check_filters(t: Tests) -> None:
+    """A gate that checks nothing must not pass."""
+    old, new = t.fresh(), t.fresh("new")
+    for args in ([old], ["diff", old, new, "--max-increase", "1%"]):
+        for entry in ("Till.pya", "pya", "Tills.pay"):
+            t.run(*args, "--entry", entry, "--allow-unknown", code=ERROR, says=f"`{entry}`")
+            t.run(*args, "--entry", entry, code=ERROR, says="code: unknown-entry-point")
+        t.run(*args, "--entry", "pay", "--entry", "pya", code=ERROR, says="`pya`")
+        t.run(*args, "--test", "no_such_test", code=ERROR, says="no test has this name")
+    two = t.json(old, "--entry", "pay", "--entry", "Till.fee")["entries"]
+    require([row["entry"] for row in two] == ["Till.fee", "Till.pay"], "two entry points")
+
+    # An entry point of one version only. A test that calls it by another name stands for a rename.
+    def renamed(root: Path) -> Path:
+        report = root / "snfoundry_trace/gas-report.txt"
+        report.write_text(report.read_text().replace("| repeat ", "| again  "))
+        trace = root / "snfoundry_trace/till_integrationtest_calls_repeats.json"
+        edit(trace, lambda v: v["nested_calls"][-1]["EntryPointCall"]["entry_point"].update(
+            function_name="again"))
+        return root
+
+    t.run("diff", old, renamed(t.fresh("new")), "--entry", "repeat", "--allow-unknown", code=ERROR,
+          says="the new version has no call of the entry point `repeat`")
+    only = t.json("diff", renamed(t.fresh()), new, "--entry", "repeat", code=UNKNOWN)
+    require(any("nothing was compared" in text for text in only["warnings"]), "the reason")
+    print("test_gas: a name that no call has is an error")
+
+
+def later(path: Path, seconds: int = 100) -> None:
+    """A change of the file at this time from now."""
+    then = time.time() + seconds
+    os.utime(path, (then, then))
+
+
+def check_stale(t: Tests) -> None:
+    """Traces say nothing about a source that changed after the tests."""
+    says = "changed after the tests ran"
+    for name in (SOURCE, "tests/calls.cairo", "Scarb.toml"):
+        root = t.fresh()
+        if name.startswith("tests"):
+            shutil.copytree(BASE / "old/tests", root / "tests", dirs_exist_ok=True)
+        later(root / name)
+        for args in ([root], [root, "--allow-unknown"],
+                     ["diff", t.fresh(), root, "--allow-unknown", "--max-increase", "1%"]):
+            t.run(*args, code=ERROR, says=says)
+        t.run(root, code=ERROR, says=name)
+        t.run(root, code=ERROR, says="code: stale-traces")
+        files = t.scratch / "stale.json", t.scratch / "stale.md"
+        done = t.start(root, "--json", "--report", files[0], "--markdown", files[1])
+        error = json.loads(done.stdout)
+        require(done.returncode == ERROR and error["format"] == "hc-error/v1"
+                and error["code"] == "stale-traces" and "--run" in error["next"], f"{done}")
+        require(json.loads(files[0].read_text()) == error, "the report file does not have the error")
+        require("no report" in files[1].read_text() and says in files[1].read_text(),
+                f"the summary does not have the error: {files[1].read_text()}")
+    # Another package below this one, and files of the build, play no part.
+    root = t.fresh()
+    for name in ("other/Scarb.toml", "other/src/lib.cairo", "target/dev/x.cairo"):
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text("mod a;")
+        later(root / name)
+    t.run(root, code=FINE)
+    print("test_gas: traces of another source are refused")
+
+
+def check_run(t: Tests) -> None:
+    """`--run` with a program that does what Foundry does, without a compiler."""
+    root = t.fresh()
+    saved = t.scratch / "saved-run"
+    shutil.move(root / "snfoundry_trace", saved)
+    fake = t.scratch / "snforge"
+    fake.write_text(f"""#!/bin/sh
+echo "$@" > {t.scratch}/arguments
+cp -R {saved} snfoundry_trace
+test -z "$EDIT" || {{ sleep 1; echo "// more" >> "$EDIT"; }}
+cat {saved}/gas-report.txt
+""")
+    fake.chmod(0o755)
+
+    def run(*args: object, code: int, says: str = "", edit: str = "") -> str:
+        shutil.rmtree(root / "snfoundry_trace", ignore_errors=True)
+        os.environ.update(SNFORGE=str(fake), EDIT=edit)
+        try:
+            return t.run(root, "--run", *args, code=code, says=says)
+        finally:
+            del os.environ["SNFORGE"], os.environ["EDIT"]
+
+    run(code=FINE)
+    arguments = (t.scratch / "arguments").read_text().split()
+    require("--save-trace-data" in arguments and "--release" not in arguments, str(arguments))
+    # The digests decide, so a new checkout or a restored cache is no change.
+    later(root / SOURCE)
+    t.run(root, code=FINE)
+    text = (root / SOURCE).read_text()
+    (root / SOURCE).write_text(text + "// a comment\n")
+    os.utime(root / SOURCE, (1, 1))
+    t.run(root, code=ERROR, says="changed after the tests ran")
+    (root / SOURCE).write_text(text)
+    t.run(root, code=FINE)
+    # Without --run, the digests of an earlier run do not count.
+    report = root / "snfoundry_trace/gas-report.txt"
+    report.write_text(report.read_text() + "\n")
+    later(root / SOURCE)
+    t.run(root, code=ERROR, says="changed after the tests ran")
+    # A clock that is ahead is no change during the run.
+    later(root / SOURCE)
+    run("--release", code=FINE)
+    require("--release" in (t.scratch / "arguments").read_text().split(), "the release profile")
+    t.run(root, "--release", code=ERROR, says="--run")
+    run(code=ERROR, says="changed while the tests ran", edit=SOURCE)
+    print("test_gas: --run knows which source it ran")
+
+
+def check_no_code(t: Tests) -> None:
+    """A test may call an entry point that does not exist. Foundry reports 0 gas for it."""
+    name = "0xcb72bbeb5c48380b31d0a74b0122e768f6fec5b74b992583dcaa9e4f7f07e2"
+
+    def missing(root: Path, gas: int = 0) -> Path:
+        def change(value: dict) -> None:
+            call = json.loads(json.dumps(value["nested_calls"][-1]))["EntryPointCall"]
+            call["entry_point"].update(entry_point_selector=name, function_name=None,
+                                       events_summary=[], calldata_len=0)
+            call["used_execution_resources"].update(gas_consumed=gas, syscall_counter={})
+            call.update(nested_calls=[], cairo_execution_info=None)
+            value["nested_calls"].append({"EntryPointCall": call})
+
+        edit(root / "snfoundry_trace/till_integrationtest_calls_repeats.json", change)
+        report = root / "snfoundry_trace/gas-report.txt"
+        rows = report.read_text().split("\n")
+        at = next(i for i, row in enumerate(rows) if row.startswith("| repeat "))
+        rows.insert(at + 1, f"| {name} | {gas} | {gas} | {gas} | 0 | 1 |")
+        report.write_text("\n".join(rows))
+        return root
+
+    root = missing(t.fresh())
+    found = t.json(root)
+    row = next(row for row in found["entries"] if row["entry"] == f"Till.{name}")
+    require(row["calls"][0]["total"] == 0 and row["calls"][0]["ran"] is False, str(row))
+    require(row["calls"][0]["unknown"] is None, "nothing is unknown")
+    t.run(root, code=FINE, says="1 call ran no code and cost no gas")
+    t.run("diff", root, missing(t.fresh("new")), "--max-increase", "1000%", code=FINE)
+    # A call that used gas and has no source stays unknown.
+    t.run(missing(t.fresh(), 100), code=UNKNOWN, says="Foundry has no source for this class")
+    print("test_gas: a call that runs no code costs nothing")
+
+
+def check_names(t: Tests) -> None:
+    """A cause by name needs a name that means the edited declaration.
+
+    The traces of `repeat` differ, because the new version has more rounds. The texts here say that
+    something else was edited. Every line keeps its number.
+    """
+    loop, hashing = "for _ in 0..super::ROUNDS {", "out = core::pedersen::pedersen(out, value);"
+
+    def cause(at: str, *changes: tuple[str, str, str]) -> dict:
+        roots = [t.fresh(), t.fresh("new")]
+        for side, root in enumerate(roots):
+            text = (root / SOURCE).read_text().replace("ROUNDS: u32 = 5", "ROUNDS: u32 = 3")
+            for change in changes:
+                require(change[0] in text, f"no text {change[0]!r}")
+                text = text.replace(change[0], change[1 + side], 1)
+            (root / SOURCE).write_text(text)
+            later(root / SOURCE, -100)
+        entry = t.json("diff", *roots, "--entry", "repeat")["entries"][0]
+        rows = [row for row in entry["causes"] if row["line"] and at in row["line"]["text"]]
+        require(len(rows) >= 1, f"{at}: {entry}")
+        return rows[0]
+
+    def named(row: dict, name: str, uses: str | None, line: str) -> None:
+        require(row["basis"].startswith("estimated by name"), f"{name}: {row}")
+        require((row["name"], row["uses"]) == (name, uses), f"{name}: {row}")
+        require(line in row["edit"]["new"]["text"], f"{name}: {row}")
+
+    top = "//! Test data of `hc gas`."
+    # A parameter with the name of an edited field is no use of the field.
+    row = cause(hashing, (top, "struct Other { value: u8 }  //", "struct Other { value: u16 } //"))
+    require(row["basis"] == "unknown" and row["name"] is None, f"a parameter: {row}")
+    # Two modules have a type of the same name, and the line means the other one.
+    for uses, known in (("b::Size", False), ("a::Size", True)):
+        row = cause(uses, (top, "mod a { struct Size { x: u8 } } mod b { struct Size { x: u8 } } //",
+                           "mod a { struct Size { x: u9 } } mod b { struct Size { x: u8 } } //"),
+                    (loop, *[f"for _ in 0..{uses}::make() {{"] * 2))
+        require(row["known"] is known, f"{uses}: {row}")
+    # A new field makes every use of the struct dearer, also of its other fields.
+    storage = ("        total: u128,\n    }", "        total: u128, limit: u32,\n    }",
+               "        total: u128, limit: u32,\n        more: u8, }")
+    row = cause("self.limit", storage, (loop, *["for _ in 0..self.limit.read() {"] * 2))
+    named(row, "Storage", "limit", "more: u8")
+    # The report names the declaration that was edited, and not the last one on the way to it.
+    first = (BASE / "old" / SOURCE).read_text().split("\n", 2)
+    require(first[1] == "", "the second line is empty")
+    row = cause("till.part", ("\n".join(first[:2]), "struct In { x: u8 }\nstruct Out { part: In }",
+                              "struct In { x: u9 }\nstruct Out { part: In }"),
+                (loop, *["for _ in 0..till.part {"] * 2))
+    named(row, "In", "part", "x: u9")
+    print("test_gas: a cause by name means the declaration")
+
+
+def check_gate(t: Tests) -> None:
+    """Limits of single entry points, and the files for a pull request."""
+    old, new = t.fresh(), t.fresh("new")
+
+    def over(*limits: str, code: int = FINDING) -> list[str]:
+        """The entry points above their limit."""
+        options = [part for limit in limits for part in ("--max-increase", limit)]
+        report = json.loads(t.run("diff", old, new, *options, "--json", code=code))
+        return [row["entry"] for row in report["entries"] if any(c["over_limit"] for c in row["calls"])]
+
+    every = over("0")
+    require(len(every) > 2 and "Till.pay" in every and "Till.relay" in every, f"over 0: {every}")
+    # One entry point with a limit of its own. All others keep the common one.
+    require(over("0", "Till.pay=1000%") == [name for name in every if name != "Till.pay"], "one limit")
+    require(over("pay=0") == ["Till.pay"], "only one entry point has a limit")
+    require(over("1000%", "pay=0") == ["Till.pay"], "a limit with a name comes first")
+    require(over("pay=1000%", code=FINE) == [], "a high limit")
+    t.run("diff", old, new, "--max-increase", "nothing=1%", code=ERROR, says="code: unknown-entry-point")
+    for limits in (["0", "1%"], ["pay=0", "Till.pay=1%"], ["nothing=1%"], ["pay="], ["=1%"], ["pay"]):
+        options = [part for limit in limits for part in ("--max-increase", limit)]
+        t.run("diff", old, new, *options, code=ERROR)
+
+    report, summary = t.scratch / "gas.json", t.scratch / "gas.md"
+    files = "--report", str(report), "--markdown", str(summary)
+    text = t.run("diff", old, new, "--max-increase", "0", "--max-increase", "pay=1000%", *files, code=FINDING)
+    plain = t.run("diff", old, new, "--max-increase", "0", "--max-increase", "pay=1000%", "--json", code=FINDING)
+    require(json.loads(report.read_text()) == json.loads(plain), "the report file is another report")
+    rows = [line for line in summary.read_text().split("\n") if line.startswith("| `")]
+    require("over the limit" in summary.read_text().split("\n")[0], "the first line says the result")
+    require("**over**" in rows[0] and rows[-1].startswith("| `Till.pay` |") and "| 1000% |" in rows[-1],
+            f"the rows over the limit come first: {rows}")
+    require("measured: on the edited lines" in rows[-1], f"no cause: {rows[-1]}")
+    # Calls with the same gas are one row.
+    pay = text.split("\nTill.pay ")[1].split("causes, added up")[0]
+    require("3 of 3 calls changed" in pay and pay.count(" -> ") == 1 and "and 2 equal calls" in pay,
+            f"equal calls are not one row: {pay}")
+
+    same = t.run("diff", old, t.fresh(), "--max-increase", "0", *files, code=FINE)
+    require("no change in" in same and "### Gas: no change, no call over a limit" in summary.read_text()
+            and "| Entry" not in summary.read_text(), f"summary without a change: {summary.read_text()}")
+    t.run(old, *files, code=FINE)
+    require(json.loads(report.read_text())["format"] == "hc-gas/v1"
+            and "| `Till.pay` |" in summary.read_text(), "the files of a single report")
+    # After an error the files have the error, and not the result of an earlier run.
+    t.run(t.scratch / "missing", *files, code=ERROR)
+    require(json.loads(report.read_text())["result"] == "error"
+            and summary.read_text().startswith("### hc gas: no report"), "files of an earlier run")
+    t.run(old, "--report", str(t.scratch / "no/directory"), code=ERROR, says="writing")
+    print("test_gas: limits of single entry points, and files for a pull request")
 
 
 def check_diff(t: Tests) -> None:
@@ -375,6 +627,12 @@ def main() -> None:
         tests = Tests(oracle, hc, Path(scratch).resolve())
         check_lines(tests)
         check_damage(tests)
+        check_filters(tests)
+        check_stale(tests)
+        check_run(tests)
+        check_no_code(tests)
+        check_names(tests)
+        check_gate(tests)
         check_diff(tests)
         check_failed(tests)
         check_run(tests)

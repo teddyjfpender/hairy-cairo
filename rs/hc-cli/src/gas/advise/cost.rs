@@ -265,7 +265,9 @@ impl<'a> Costs<'a> {
             }
             Rule::SecondSlot(ranges) => {
                 let mut sums = self.sum(&self.at(file, ranges), |kind| kind == Kind::Storage);
-                sums.values_mut().for_each(|gas| *gas /= 2);
+                for gas in sums.values_mut() {
+                    *gas /= 2;
+                }
                 sums
             }
             Rule::Once(ranges) => {

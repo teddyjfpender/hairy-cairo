@@ -57,8 +57,8 @@ fn page(bench: &Bench, report: &Report, lean: Option<&str>) -> String {
     }
     let _ = writeln!(
         out,
-        "## Cost\n\nThe price is what the description says. The other columns come from the emitted \
-         code.\n\n\
+        "## Cost\n\nThe price is what the description says. The other columns are calculated from the \
+         paths of the emitted code.\n\n\
          | Branch | Price in gas | Steps | Range checks | Memory holes | `ap` |\n\
          | --- | ---: | ---: | ---: | ---: | ---: |"
     );
@@ -86,7 +86,6 @@ fn page(bench: &Bench, report: &Report, lean: Option<&str>) -> String {
     }
     let _ = writeln!(out, "\n## Checks\n\n| Basis | Check | Result |\n| --- | --- | --- |");
     for (basis, what, text) in &report.checks {
-        let basis = basis.word();
         let _ = writeln!(out, "| {basis} | {what} | {text} |");
     }
     let _ = writeln!(out, "| proved | meaning | {} |", report.proved());

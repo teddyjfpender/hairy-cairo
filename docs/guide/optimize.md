@@ -189,7 +189,7 @@ the two Sierra programs. You need both.
 To see each entry point, compare the [upper limits](../bound.md) of the two classes:
 
 ```sh
-hc bound cheaper.contract_class.json --against target/dev/vault_Vault.contract_class.json | grep -A 3 "^compared"
+hc bound cheaper.contract_class.json --compare target/dev/vault_Vault.contract_class.json | grep -A 3 "^compared"
 ```
 
 ```text
