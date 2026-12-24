@@ -1,0 +1,404 @@
+"""Check `hc bound`: no run of an entry point may use more gas than its limit.
+
+Usage: python3 -I tools/test_bound.py HC_ORACLE HC HC_CHECK [--calls COUNT] [CLASS ...]
+
+tools/gen_bound_fixture.py wrote the classes and the gas that Starknet Foundry reports. The same
+classes run here with random input on the official Cairo runner, which has its own prices
+(conformance/bound/runner-prices.json). With CLASS files, only those get random input.
+
+A run says how often each loop repeated, so a limit with parameters is tested too.
+"""
+
+from __future__ import annotations
+
+import argparse
+import gzip
+import hashlib
+import json
+import os
+from pathlib import Path
+import random
+import re
+import subprocess
+import sys
+import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _common import REPO  # noqa: E402
+
+BASE = REPO / "conformance/bound"
+FINE, FINDING, UNKNOWN, ERROR = 0, 1, 2, 3
+PRIME = 2**251 + 17 * 2**192 + 1
+RUNNER = str(BASE / "runner-prices.json")
+FOUNDRY = "0.14.3"  # The prices of Starknet Foundry 0.62.1.
+LIMITS = "target/dev/limits_integrationtest_Limits.test.contract_class.json"
+COUNTS = "target/dev/limits_integrationtest_Counts.test.contract_class.json"
+
+# Repetitions of the loops in the calls of conformance/bound/tests/calls.cairo, by a part of the
+# parameter name. The gas of called contracts comes from the same report.
+OPEN = {
+    "fixed_branch_high": {"serialize_array_helper": 1, "to_byte_array": 6},
+    "open_count_12": {"loop@src": 12}, "open_nested_9": {"loop@src": 9},
+    "open_words_11": {"deserialize": 11, "poseidon": 6},
+    "open_event_5": {"event-data": 6, "array_helper": 5},
+    "open_keccak_17": {"keccak": 1, "deserialize": 17}, "open_power_15": {"loop@src": 15},
+    "open_text_70": {"deserialize": 2, "read_byte_array": 2, "write_byte_array": 2},
+    "open_calls_3": {"loop@src": 3}, "open_dict_8": {"loop@src": 8, "deserialize": 8},
+}
+# The looseness of the computed limit for calls on the dearest path.
+CLOSE = ("fixed_events", "fixed_while", "fixed_keccak", "fixed_range", "fixed_event",
+         "fixed_message", "fixed_break_late", "fixed_sha", "fixed_span", "fixed_choice_high",
+         "fixed_curve")
+
+# Why `hc-check gas-limit` refuses a forged proposal.
+TOO_LOW = "OBL-GAS-LIMIT: statement "
+REASONS = {
+    "a repetition with two prices": "OBL-GAS-LIMIT: a statement is counted twice",
+    "a system call with two prices": "OBL-GAS-LIMIT: a system call has two prices",
+    "six builtins": "OBL-GAS-LIMIT: expected seven builtin prices",
+    "another program": "OBL-GAS-LIMIT: the limits belong to another program",
+    "other costs": "OBL-GAS-LIMIT: the limits belong to another program",
+    "another format": "OBL-GAS-LIMIT: unsupported format",
+    "an unknown field": "unexpected or missing gas limit field",
+}
+
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        sys.exit(f"test_bound: {message}")
+
+
+class Values:
+    """Random calldata for a type of the interface, with many values at the ends of a range."""
+
+    def __init__(self, abi: list, seed: str) -> None:
+        self.random, self.types, self.inputs = random.Random(seed), {}, {}
+        self.visit(abi)
+
+    def visit(self, items: list) -> None:
+        for item in items:
+            if item["type"] in ("struct", "enum"):
+                self.types[item["name"]] = item
+            elif item["type"] in ("function", "constructor", "l1_handler"):
+                self.inputs[item["name"]] = [each["type"] for each in item["inputs"]]
+            self.visit(item.get("items", []))
+
+    def number(self, bits: int) -> int:
+        top, pick = 2**bits - 1, self.random
+        return min(top, pick.choice([0, 1, 2, 3, 5, 10, 31, 32, 100, top, top - 1, top // 2,
+                                     pick.randrange(top + 1), 1 << pick.randrange(bits),
+                                     10 ** pick.randrange(30)]))
+
+    @staticmethod
+    def arguments(text: str) -> list[str]:
+        out, depth = [""], 0
+        for char in text:
+            depth += (char in "<(") - (char in ">)")
+            if char == "," and depth == 0:
+                out.append("")
+            else:
+                out[-1] += char
+        return [part.strip() for part in out if part.strip()]
+
+    def value(self, name: str, depth: int = 0) -> list[int]:
+        pick, name = self.random, name.strip().lstrip("@")
+        if name.startswith("("):
+            return [cell for part in self.arguments(name[1:-1]) for cell in self.value(part, depth)]
+        short = name.split("<")[0].rstrip(":").split("::")[-1]
+        inner = self.arguments(name[name.index("<") + 1:-1]) if "<" in name else []
+        if short in ("Array", "Span"):
+            count = pick.choice([0, 1, 1, 2, 3, 17, 34] if depth == 0 else [0, 1, 2, 3])
+            return [count] + [x for _ in range(count) for x in self.value(inner[0], depth + 1)]
+        if short == "ByteArray":
+            count, rest = pick.choice([0, 0, 1, 2, 4]), pick.randrange(31)
+            return [count, *(pick.randrange(2**248) for _ in range(count)),
+                    pick.randrange(256**rest) if rest else 0, rest]
+        if short == "Option":
+            return [0, *self.value(inner[0], depth)] if pick.random() < 0.6 else [1]
+        if short == "u256":
+            return [self.number(128), pick.choice([0, 0, 0, self.number(128)])]
+        if match := re.fullmatch(r"([ui])(\d+)", short):
+            value = self.number(int(match[2]) - (match[1] == "i"))
+            return [-value % PRIME if match[1] == "i" and pick.random() < 0.4 else value]
+        if short == "bool":
+            return [pick.randrange(2)]
+        if short == "felt252":
+            return [pick.choice([0, 1, 2, PRIME - 1, self.number(128), pick.randrange(PRIME)])]
+        known = self.types.get(name)
+        if known is None:
+            # Addresses and other types with one felt.
+            return [pick.choice([0, 1, 2, 3, 0x1234, pick.randrange(2**250)])]
+        if known["type"] == "struct":
+            return [x for each in known["members"] for x in self.value(each["type"], depth)]
+        index = pick.randrange(len(known["variants"]))
+        return [index, *self.value(known["variants"][index]["type"], depth)]
+
+    def call(self, entry: dict) -> dict:
+        pick = self.random
+        cells = [x for each in self.inputs.get(entry["entry"], []) for x in self.value(each)]
+        if pick.random() < 0.08:
+            cells = cells[:pick.randrange(len(cells) + 1)]
+        elif pick.random() < 0.05:
+            cells.append(pick.randrange(9))
+        # Little gas gives a panic at some place in the program.
+        gas = pick.choice([10**8] * 6 + [10**7, 10**6, pick.randrange(10**4, 3 * 10**5)])
+        return {"selector": entry["selector"], "calldata": list(map(str, cells)), "gas": gas}
+
+
+class Tests:
+    def __init__(self, oracle: str, hc: str, checker: str, scratch: Path) -> None:
+        self.oracle, self.hc, self.checker = (str(Path(x).resolve()) for x in (oracle, hc, checker))
+        self.scratch, self.count = scratch, 0
+
+    def run(self, *args: object, code: int, says: str = "", **env: str) -> str:
+        command = [self.hc, "bound", *map(str, args)]
+        tools = {"HC_ORACLE": self.oracle, "HC_CHECK": self.checker, **env}
+        done = subprocess.run(command, capture_output=True, text=True, timeout=600,
+                              env=dict(os.environ, **tools))
+        where = f"{' '.join(command)}: exit code {done.returncode}\n{done.stdout}{done.stderr}"
+        require(done.returncode == code, f"expected {code}. {where}")
+        require(says in done.stdout + done.stderr, f"no text {says!r}. {where}")
+        require(code != ERROR or not done.stdout, f"an error printed a report. {where}")
+        return done.stdout
+
+    def json(self, *args: object, code: int = FINE, **env: str) -> dict:
+        return json.loads(self.run(*args, "--json", code=code, **env))
+
+    def path(self, name: str) -> Path:
+        self.count += 1
+        return self.scratch / f"{self.count}-{name}"
+
+
+def with_repetitions(row: dict, calls: dict[int, int]) -> tuple[int, int]:
+    """The limit and the computed limit for a run that made these calls."""
+    more = 0
+    for each in row["parameters"]:
+        if each["unit"] == "times":
+            more += each["gas_each"] * sum(calls.get(at, 0) for at in each["statements"])
+    return row["fixed"] + more, row["computed_fixed"] + more
+
+
+def check_random(t: Tests, path: Path, count: int) -> list[float]:
+    """Run each entry point with random input. Return how near each came to its computed limit."""
+    abi = json.loads(path.read_text()).get("abi") or []
+    abi = json.loads(abi) if isinstance(abi, str) else abi
+    report = t.json(path, "--prices", RUNNER, "--allow-unknown", "--no-check")
+    rows = {row["selector"]: row for row in report["entries"]}
+    first = [row for row in rows.values() if row["kind"] == "constructor"]
+    later = [row for row in rows.values() if row["kind"] != "constructor"]
+    values = Values(abi, hashlib.sha256(json.dumps(abi).encode()).hexdigest())
+    sequences = []
+    for start in range(0, count, 4):
+        chosen = [later[(start + i) % len(later)] for i in range(4)] if later else []
+        chosen += [values.random.choice(later) for _ in range(2)] if later else []
+        sequences.append([values.call(row) for row in first + chosen])
+    calls, output = t.path("calls.json"), t.path("runs.json")
+    calls.write_text(json.dumps(sequences))
+    done = subprocess.run([t.oracle, "class-run", str(path), str(calls), "-o", str(output)],
+                          capture_output=True, text=True, timeout=1800)
+    require(done.returncode == 0, f"{path.name}: the runner failed: {done.stderr}")
+    near: dict[str, float] = {}
+    good = total = 0
+    for sequence, results in zip(sequences, json.loads(output.read_text())["sequences"],
+                                 strict=True):
+        for call, result in zip(sequence, results, strict=True):
+            row = rows[call["selector"]]
+            made = {int(at): times for at, times in result["calls"].items()}
+            limit, computed = with_repetitions(row, made)
+            where = f"{path.name}: {row['entry']} with {call['calldata']} and {call['gas']} gas"
+            require(result["gas"] <= limit, f"{where} used {result['gas']} gas, above {limit}")
+            require(result["gas"] <= computed,
+                    f"{where} used {result['gas']} gas, above the computed {computed}")
+            if not any(each["unit"] == "times" for each in row["parameters"]):
+                for each in row["counted"]:
+                    times = sum(made.get(at, 0) for at in each["statements"])
+                    require(times <= each["count"], f"{where}: {each['name']} ran {times} times")
+            near[call["selector"]] = max(near.get(call["selector"], 0), result["gas"] / computed)
+            good += result["status"] == "success"
+            total += 1
+    ratios = sorted(near.values())
+    print(f"test_bound: {path.name}: {total} random calls ({good} without a panic) are below the "
+          f"limits. The dearest call of each of {len(ratios)} entry points used "
+          f"{100 * ratios[0]:.0f}% to {100 * ratios[-1]:.0f}% of the computed limit, and half of "
+          f"them {100 * ratios[len(ratios) // 2]:.0f}% or more", flush=True)
+    return ratios
+
+
+def check_foundry(t: Tests, root: Path, report: str) -> None:
+    """The gas of blockifier, which Foundry reports for each test."""
+    rows = {}
+    for name in (LIMITS, COUNTS):
+        found = t.json(root / name, "--prices", FOUNDRY, "--allow-unknown")
+        rows |= {row["entry"]: row for row in found["entries"]}
+        if name == LIMITS:
+            require(found["proof"]["status"] == "proved", f"no proof: {found['proof']}")
+            require(found["proof"]["receipt"]["model"] == "sierra", "model")
+        else:
+            require(found["proof"]["status"] == "refused", "a loop with a dictionary was proved")
+            basis = {part["basis"] for row in found["entries"] for part in row["parts"]}
+            require("proved" not in basis, "a refused class has a proved number")
+    tests: dict[str, dict[str, tuple[int, int]]] = {}
+    for line in report.splitlines():
+        if match := re.match(r"\[PASS\] \S+::(\w+) ", line):
+            calls = tests.setdefault(match[1], {})
+        elif match := re.match(r"\| (\w+)\s*\|\s*\d+\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*\d+\s*\|\s*(\d+)",
+                               line):
+            calls[match[1]] = int(match[2]), int(match[3]) * int(match[4])
+    require(len(tests) == 35, f"{len(tests)} tests")
+    for test, calls in tests.items():
+        name = next(name for name in rows if test.startswith(name))
+        row, used = rows[name], calls[name][0]
+        # Every other call of the test is below this one, except for the first deployments.
+        inner = sum(sum_ for other, (_, sum_) in calls.items() if other not in (name, "constructor"))
+        if name == "open_deploy":
+            inner = calls["constructor"][0]
+        limit, computed = row["fixed"], row["computed_fixed"]
+        for each in row["parameters"]:
+            values = [value for key, value in OPEN.get(test, {}).items() if key in each["name"]]
+            more = inner if each["unit"] == "gas" else max(values, default=0) * each["gas_each"]
+            limit, computed = limit + more, computed + more
+        require(used <= computed <= limit, f"{test}: {used} gas is above {computed} or {limit}")
+        if test in CLOSE:
+            require(used >= 0.99 * computed, f"{test}: {used} gas is far below {computed}")
+        require(name.startswith("open_") or name == "fixed_branch" or row["limit"] is not None,
+                f"{name} has no limit: {row['parameters']}")
+        require(not name.startswith("open_") or row["parameters"], f"{name} has no parameter")
+    print(f"test_bound: {len(tests)} calls that Starknet Foundry measured are below the limits")
+
+
+def check_command(t: Tests, root: Path) -> None:
+    path = root / LIMITS
+    prices = ("--prices", FOUNDRY)
+    text = t.run(path, "--entry", "fixed_while", *prices, code=FINE)
+    for part in ("proved", "computed", "at most", "src/lib.cairo:", "storage slot"):
+        require(part in text, f"no {part!r} in {text}")
+    row = t.json(path, "--entry", "fixed_while", *prices)["entries"][0]
+    require(sum(part["gas"] for part in row["parts"]) == row["limit"], "the parts do not add up")
+    lines = sum(line["gas"] for line in row["path"]) + row["path_not_run"]
+    require(lines == row["computed_limit"], "the path does not add up")
+    require(row["new_slots"]["at_most"] == 12, f"new slots: {row['new_slots']}")
+    same = t.json(path, "--entry", row["selector"], *prices)["entries"][0]
+    require(same == row, "the selector gives another report")
+    t.run(path, "--entry", "fixed_while", *prices, "--max", row["limit"], code=FINE)
+    t.run(path, "--entry", "fixed_while", *prices, "--max", row["limit"] - 1, code=FINDING)
+    # A parameter without a value is unknown, and with a value there is a limit.
+    row = t.json(path, "--entry", "open_count", code=UNKNOWN)["entries"][0]
+    require(row["limit"] is None and row["new_slots"]["at_most"] is None, "open_count has a limit")
+    t.run(path, "--entry", "open_count", "--allow-unknown", code=FINE, says="no limit yet")
+    (each,) = row["parameters"]
+    done = t.json(path, "--entry", "open_count", "--set", f"{each['name']}=40")["entries"][0]
+    require(done["limit"] == row["fixed"] + 40 * each["gas_each"], "a set value")
+    require(done["new_slots"]["at_most"] == 40 + 1, f"new slots: {done['new_slots']}")
+    # More runs than allowed give a parameter, and never a wrong number.
+    row = t.json(path, "--entry", "fixed_while", "--runs", "5", code=UNKNOWN)["entries"][0]
+    require([each["unit"] for each in row["parameters"]] == ["times"], "a loop that was cut")
+    # Without the checker nothing is proved.
+    found = t.json(path, "--entry", "fixed_read", HC_CHECK="/nowhere/hc-check")
+    require(found["proof"]["status"] == "not_run", "a proof without a checker")
+    require(all(part["basis"] != "proved" for part in found["entries"][0]["parts"]), "basis")
+    t.run(path, "--entry", "fixed_read", code=FINE, says="nothing is proved", HC_CHECK="/nowhere/x")
+    print("test_bound: the command gives a limit, a parameter or a finding")
+
+
+def check_damage(t: Tests, root: Path) -> None:
+    path = root / LIMITS
+    t.run(path, "--entry", "absent", code=ERROR, says="fixed_while")
+    t.run(path, "--entry", "fixed_read", "--set", "loop@x=1", code=ERROR, says="loop@x")
+    t.run(path, "--set", "loop@x=-1", code=ERROR)
+    t.run(path, "--prices", "0.1.0", code=ERROR, says="0.14.5")
+    t.run(root / "absent.json", code=ERROR)
+    t.run(root / "src/lib.cairo", code=ERROR)
+    bad = t.path("class.json")
+    whole = json.loads(path.read_text())
+    bad.write_text(json.dumps(dict(whole, sierra_program=whole["sierra_program"][:-9])))
+    t.run(bad, code=UNKNOWN)
+    fake = t.path("hc-check")
+    # A checker that says yes to everything, and one that also reports a broken rule.
+    for script in ("echo '{}'", "echo '{\"format\": \"hc-check/gas-limit/v1\"}'",
+                   "echo PANIC >&2; echo '{}'"):
+        fake.write_text(f"#!/bin/sh\n{script}\n")
+        fake.chmod(0o755)
+        t.run(path, "--entry", "fixed_read", code=ERROR, HC_CHECK=str(fake))
+    print("test_bound: damaged input is unknown or an error")
+
+
+def check_forged(t: Tests, root: Path) -> None:
+    """`hc-check gas-limit` must refuse every proposal with a limit that is too low."""
+    # The command deletes its files, so a stand-in for the checker keeps them.
+    kept, fake = t.path("kept"), t.path("hc-check")
+    kept.mkdir()
+    fake.write_text(f"#!/bin/sh\ncp \"$2\" {kept}/sierra.json\ncp \"$3\" {kept}/costs.json\n"
+                    f"cp \"$4\" {kept}/limits.json\nexec {t.checker} \"$@\"\n")
+    fake.chmod(0o755)
+    found = t.json(root / LIMITS, "--allow-unknown", HC_CHECK=str(fake))
+    require(found["proof"]["status"] == "proved", "no proof")
+    limits = json.loads((kept / "limits.json").read_text())
+    entries = dict(found["proof"]["receipt"]["limits"])
+
+    def check(value: dict) -> tuple[int, str]:
+        (kept / "limits.json").write_text(json.dumps(value))
+        files = [str(kept / f"{name}.json") for name in ("sierra", "costs", "limits")]
+        done = subprocess.run([t.checker, "gas-limit", *files, "--json"], capture_output=True,
+                              text=True, timeout=600)
+        return done.returncode, done.stdout + done.stderr
+
+    require(check(limits)[0] == 0, "the honest proposal was refused")
+    paid = [at for at, gas in entries.items() if gas > 0]
+    forged = {}
+    for at in random.Random(1).sample(paid, 4):
+        forged[f"limit {at} one lower"] = dict(limits, cap=[
+            gas - (i == at) for i, gas in enumerate(limits["cap"])])
+    (site, price), *rest = limits["counted"]
+    require(price > 0, "a repetition without a price")
+    forged["a cheaper repetition"] = dict(limits, counted=[[site, price - 1], *rest])
+    forged["a repetition without a price"] = dict(limits, counted=rest)
+    forged["a repetition with two prices"] = dict(
+        limits, counted=[[site, price], *limits["counted"]])
+    forged["cheaper builtins"] = dict(limits, prices=[0] * 7)
+    forged["six builtins"] = dict(limits, prices=limits["prices"][:6])
+    forged["a system call with two prices"] = dict(
+        limits, syscalls=limits["syscalls"] + limits["syscalls"][:1])
+    dearer = [[name, gas + 1] for name, gas in limits["syscalls"]]
+    forged["dearer system calls"] = dict(limits, syscalls=dearer)
+    forged["another program"] = dict(limits, sierra_sha256="0" * 64)
+    forged["other costs"] = dict(limits, costs_sha256="0" * 64)
+    forged["no limits"] = dict(limits, cap=[])
+    forged["another format"] = dict(limits, format="hc-cert/gas-limit/v0")
+    forged["an unknown field"] = dict(limits, note="x")
+    for what, value in forged.items():
+        code, says = check(value)
+        reason = next((text for start, text in REASONS.items() if what.startswith(start)), TOO_LOW)
+        require(code == 1 and f"rejected: {reason}" in says, f"{what}: exit code {code}, {says}")
+    print(f"test_bound: hc-check refuses {len(forged)} forged proposals")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n", maxsplit=1)[0])
+    parser.add_argument("tools", nargs=3, metavar=("HC_ORACLE", "HC", "HC_CHECK"))
+    parser.add_argument("classes", nargs="*", type=Path)
+    parser.add_argument("--calls", type=int, default=240)
+    options = parser.parse_args()
+    with tempfile.TemporaryDirectory() as scratch:
+        t = Tests(*options.tools, Path(scratch))
+        if options.classes:
+            for path in options.classes:
+                check_random(t, path, options.calls)
+            return
+        saved = json.loads(gzip.decompress((BASE / "saved.json.gz").read_bytes()))
+        root = Path(scratch).resolve() / "limits"
+        for name in ("Scarb.toml", "src/lib.cairo"):
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_bytes((BASE / name).read_bytes())
+        for name, value in saved["classes"].items():
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_text(json.dumps(value).replace("@ROOT@", str(root)))
+        check_foundry(t, root, saved["report"])
+        for name in (LIMITS, COUNTS):
+            check_random(t, root / name, options.calls)
+        check_command(t, root)
+        check_damage(t, root)
+        check_forged(t, root)
+
+
+if __name__ == "__main__":
+    main()

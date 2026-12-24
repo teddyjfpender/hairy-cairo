@@ -1,0 +1,325 @@
+//! One contract class as `hc bound` reads it: the Sierra program, the solved gas amounts, the
+//! prices of one Starknet version, and which functions are recursive.
+
+use std::cell::RefCell;
+use std::collections::{BTreeMap, HashMap};
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+
+use anyhow::{Context, Result, bail, ensure};
+use hc_core::CairoTarget;
+use hc_sierra::{FunctionId, LibfuncId, LongId, SierraProgram, Statement, next_statement};
+use serde_json::Value;
+
+use super::super::class::{Class, Role, Unsupported};
+use super::super::prices::{Prices, Syscall, syscall_name};
+use super::super::source::{NOWHERE, Sources};
+use crate::{process, scratch::Scratch};
+
+/// The files that `hc-check` reads.
+pub(super) const SIERRA: &str = "class/input.sierra.json";
+pub(super) const COSTS: &str = "costs.json";
+
+pub(super) struct Function {
+    pub(super) entry: usize,
+    pub(super) name: Option<String>,
+    /// The function can call itself, maybe through others. A loop is such a function.
+    pub(super) recursive: bool,
+    /// Functions that call each other have the same group.
+    pub(super) group: usize,
+    /// Reachable statements. A statement comes after all that lead to it.
+    pub(super) order: Vec<usize>,
+}
+
+pub(super) struct Entry {
+    pub(super) kind: String,
+    pub(super) selector: String,
+    pub(super) name: Option<String>,
+    pub(super) statement: usize,
+}
+
+pub(super) struct Program {
+    pub(super) work: Scratch,
+    pub(super) digest: String,
+    pub(super) class: Class,
+    pub(super) sierra: SierraProgram,
+    pub(super) sources: RefCell<Sources>,
+    pub(super) prices: Prices,
+    pub(super) functions: Vec<Function>,
+    /// Index into `functions` by the first statement.
+    pub(super) by_entry: HashMap<usize, usize>,
+    pub(super) entries: Vec<Entry>,
+    libfuncs: HashMap<LibfuncId, usize>,
+}
+
+fn tool(command: &mut Command) -> Result<()> {
+    let output = process::output(command).context("cannot run hc-oracle (set HC_ORACLE)")?;
+    if !output.status.success() {
+        let text = String::from_utf8_lossy(&output.stderr);
+        let reason = text.trim().trim_start_matches("Error: ").to_owned();
+        return Err(Unsupported(format!("the class cannot be read: {reason}")).into());
+    }
+    Ok(())
+}
+
+impl Program {
+    pub(super) fn read(path: &Path, prices: Prices) -> Result<Self> {
+        let bytes = fs::read(path).with_context(|| format!("reading {}", path.display()))?;
+        let json: Value = serde_json::from_slice(&bytes)
+            .with_context(|| format!("{} is not a contract class", path.display()))?;
+        ensure!(
+            json["sierra_program"].is_array() && json["entry_points_by_type"].is_object(),
+            "{} is not a contract class. Give the file target/dev/*.contract_class.json",
+            path.display()
+        );
+        // The checks must read the same bytes, even if a build changes the file now.
+        let work = Scratch::new(&std::env::temp_dir())?;
+        let copy = work.path("input.contract_class.json");
+        fs::write(&copy, &bytes)?;
+        let root = path.canonicalize()?;
+        let package = root.ancestors().skip(1).find(|dir| dir.join("Scarb.toml").is_file());
+        let mut sources =
+            Sources::new(package.or(root.parent()).context("missing directory")?.to_path_buf());
+        let (mut class, rows) = Class::load(&copy, &json, &mut sources)?;
+        sources.find_attributes();
+        // A withdrawal multiplies the solved counts by the prices of the network.
+        for (token, price) in class.tokens.iter().zip(&mut class.prices) {
+            if let Some(&network) = prices.builtins.get(token) {
+                *price = network;
+            }
+        }
+        let oracle = crate::oracle(CairoTarget::DEFAULT);
+        tool(
+            Command::new(&oracle).arg("class-inputs").arg(&copy).arg("-o").arg(work.path("class")),
+        )?;
+        let mut costs = Command::new(&oracle);
+        costs.arg("gas-costs").arg(work.path(SIERRA)).arg("--entry-costs");
+        tool(costs.arg(work.path("class/input.entries.json")).arg("-o").arg(work.path(COSTS)))?;
+        let sierra = hc_sierra::parse_json(&fs::read(work.path(SIERRA))?)
+            .context("invalid Sierra from hc-oracle")?;
+        ensure!(
+            sierra.statements.len() == class.statements.len(),
+            "hc-oracle gave two different programs for this class"
+        );
+        let names = names(&json);
+        let digest = hc_core::sha256_hex(&bytes);
+        let by_id: HashMap<FunctionId, usize> =
+            sierra.functions.iter().enumerate().map(|(i, f)| (f.id, i)).collect();
+        let mut functions = Vec::new();
+        for f in &sierra.functions {
+            functions.push(Function {
+                entry: f.entry,
+                name: names.get(&f.id.0).cloned(),
+                recursive: false,
+                group: 0,
+                order: order(&sierra, f.entry)?,
+            });
+        }
+        let by_entry: HashMap<usize, usize> =
+            functions.iter().enumerate().map(|(i, f)| (f.entry, i)).collect();
+        ensure!(by_id.len() == by_entry.len(), "two functions start at the same statement");
+        let libfuncs = sierra.libfuncs.iter().enumerate().map(|(i, d)| (d.id, i)).collect();
+        let entries = rows
+            .into_iter()
+            .map(|row| Entry {
+                name: row.name.or_else(|| {
+                    functions[*by_entry.get(&row.statement)?].name.as_deref().map(short)
+                }),
+                kind: row.kind.to_lowercase(),
+                selector: row.selector,
+                statement: row.statement,
+            })
+            .collect();
+        let mut program = Self {
+            work,
+            digest,
+            class,
+            sierra,
+            sources: RefCell::new(sources),
+            prices,
+            functions,
+            by_entry,
+            entries,
+            libfuncs,
+        };
+        program.group();
+        Ok(program)
+    }
+
+    pub(super) fn long(&self, id: LibfuncId) -> &LongId {
+        &self.sierra.libfuncs[self.libfuncs[&id]].long
+    }
+
+    /// The function that a statement calls.
+    pub(super) fn callee(&self, statement: usize) -> Option<usize> {
+        match self.class.statements[statement].role {
+            Role::Call(entry) => self.by_entry.get(&entry).copied(),
+            _ => None,
+        }
+    }
+
+    /// The price of the system call at a statement.
+    pub(super) fn syscall(&self, statement: usize) -> Result<Option<(&'static str, Syscall)>> {
+        let operation = self.class.operation(statement);
+        if !operation.ends_with("_syscall") {
+            return Ok(None);
+        }
+        let name = syscall_name(operation)
+            .ok_or_else(|| Unsupported(format!("operation {operation} is not known")))?;
+        Ok(Some((name, self.prices.syscall(name)?)))
+    }
+
+    /// How a report names a statement: its source line, or the function if there is no line.
+    pub(super) fn place(&self, statement: usize) -> String {
+        let chain = self.class.statements[statement].chain;
+        let sources = self.sources.borrow();
+        if let Some(at) = sources.shown(chain) {
+            let place = sources.chain(chain)[at];
+            return format!("{}:{}", sources.files[place.file as usize].name, place.line);
+        }
+        let function = self
+            .functions
+            .iter()
+            .filter(|f| f.entry <= statement)
+            .max_by_key(|f| f.entry)
+            .filter(|f| f.order.contains(&statement));
+        match function {
+            Some(f) => f.name.clone().unwrap_or_else(|| format!("function-{}", f.entry)),
+            None => format!("statement-{statement}"),
+        }
+    }
+
+    pub(super) fn has_places(&self) -> bool {
+        self.class.statements.iter().any(|row| row.chain != NOWHERE)
+    }
+
+    /// Tarjan's algorithm. The groups are the strongly connected parts of the call graph.
+    fn group(&mut self) {
+        let calls: Vec<Vec<usize>> = self
+            .functions
+            .iter()
+            .map(|f| f.order.iter().filter_map(|&i| self.callee(i)).collect())
+            .collect();
+        let mut search = Search { calls: &calls, ..Search::default() };
+        search.index = vec![None; calls.len()];
+        search.group = vec![None; calls.len()];
+        for node in 0..calls.len() {
+            if search.index[node].is_none() {
+                search.visit(node);
+            }
+        }
+        let mut size: BTreeMap<usize, usize> = BTreeMap::new();
+        for group in search.group.iter().flatten() {
+            *size.entry(*group).or_default() += 1;
+        }
+        for (node, group) in search.group.iter().enumerate() {
+            let group = group.unwrap_or(0);
+            self.functions[node].group = group;
+            self.functions[node].recursive = size[&group] > 1 || calls[node].contains(&node);
+        }
+    }
+}
+
+#[derive(Default)]
+struct Search<'a> {
+    calls: &'a [Vec<usize>],
+    index: Vec<Option<usize>>,
+    group: Vec<Option<usize>>,
+    stack: Vec<usize>,
+    count: usize,
+    groups: usize,
+}
+
+impl Search<'_> {
+    fn visit(&mut self, node: usize) -> usize {
+        let own = self.count;
+        self.index[node] = Some(own);
+        self.count += 1;
+        self.stack.push(node);
+        let mut low = own;
+        for &next in &self.calls[node] {
+            match (self.index[next], self.group[next]) {
+                (None, _) => low = low.min(self.visit(next)),
+                (Some(index), None) => low = low.min(index),
+                _ => {}
+            }
+        }
+        if low == own {
+            while let Some(member) = self.stack.pop() {
+                self.group[member] = Some(self.groups);
+                if member == node {
+                    break;
+                }
+            }
+            self.groups += 1;
+        }
+        low
+    }
+}
+
+/// The last part of a path, without the generic arguments.
+pub(super) fn short(name: &str) -> String {
+    let path = name.split("::<").next().unwrap_or(name);
+    path.rsplit("::").next().unwrap_or(path).to_owned()
+}
+
+/// Function names from the debug information, which a class can leave out. Nothing checks them.
+fn names(class: &Value) -> HashMap<u64, String> {
+    let rows = class["sierra_program_debug_info"]["user_func_names"].as_array();
+    rows.into_iter()
+        .flatten()
+        .filter_map(|row| {
+            let name = row[1].as_str()?;
+            Some((row[0].as_u64()?, name.split("::<").next().unwrap_or(name).to_owned()))
+        })
+        .collect()
+}
+
+pub(super) fn targets(statement: &Statement, at: usize) -> Vec<usize> {
+    match statement {
+        Statement::Return(_) => Vec::new(),
+        Statement::Invoke(call) => {
+            call.branches.iter().map(|branch| next_statement(at, branch.target)).collect()
+        }
+    }
+}
+
+/// The statements of a function in an order that follows the control flow.
+fn order(sierra: &SierraProgram, entry: usize) -> Result<Vec<usize>> {
+    #[derive(Clone, Copy, PartialEq)]
+    enum Mark {
+        Open,
+        Done,
+    }
+    let mut marks: HashMap<usize, Mark> = HashMap::new();
+    let (mut out, mut todo) = (Vec::new(), vec![(entry, false)]);
+    while let Some((at, ready)) = todo.pop() {
+        if ready {
+            marks.insert(at, Mark::Done);
+            out.push(at);
+            continue;
+        }
+        match marks.get(&at) {
+            Some(Mark::Done) => continue,
+            Some(Mark::Open) => {
+                return Err(
+                    Unsupported(format!("statement {at} is in a loop without a call")).into()
+                );
+            }
+            None => {}
+        }
+        marks.insert(at, Mark::Open);
+        todo.push((at, true));
+        let Some(statement) = sierra.statements.get(at) else {
+            bail!("statement {at} does not exist")
+        };
+        for next in targets(statement, at) {
+            if marks.get(&next) != Some(&Mark::Done) {
+                todo.push((next, false));
+            }
+        }
+    }
+    out.reverse();
+    Ok(out)
+}

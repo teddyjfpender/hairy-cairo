@@ -11,7 +11,8 @@ statement. `Capped.sound` is the result for each function.
 The proposal (`hc-cert/gas-limit/v1`) comes from `hc bound` and is not trusted. It names
 
 * `cap`, the limit from each statement to the return of its function;
-* `counted`, the functions whose entries the limit multiplies: recursive functions;
+* `counted`, call statements with a price, which the limit adds for each run of the statement.
+  Every cycle of calls needs one. The repetition of a loop is such a call;
 * `prices`, the builtin prices, in the order of `iter_precost`. The theorem holds for a run whose
   price table has exactly these prices;
 * `syscalls`, what each system call takes at least. Everything above that is counted by the
@@ -38,8 +39,8 @@ open Lean (Json)
 structure Proposal where
   /-- The limit at each statement. -/
   cap : Array Int
-  /-- Entries of the counted functions. -/
-  counted : List Nat
+  /-- The counted call statements, with their prices. -/
+  counted : List (Nat × Int)
   /-- Builtin prices, in the order of `iter_precost`. -/
   prices : List Int
   /-- The listed price of each system call, by the name in its selector. -/
@@ -47,6 +48,12 @@ structure Proposal where
 
 /-- The limit at a statement. -/
 def Proposal.at (q : Proposal) (i : Nat) : Int := (q.cap[i]?).getD 0
+
+/-- The counted call statements. -/
+def Proposal.sites (q : Proposal) : List Nat := q.counted.map (·.1)
+
+/-- What a run of a counted call statement adds. -/
+def Proposal.repeat (q : Proposal) (i : Nat) : Int := (q.counted.lookup i).getD 0
 
 /-- The price of builtin `j`. -/
 def Proposal.price (q : Proposal) (j : Nat) : Int := q.prices.getD j 0
@@ -86,7 +93,7 @@ def baseAt (p : V1.Sierra) (md : Meta) (q : Proposal) (i : Nat) : Option Int :=
 
 /-- The proposal as the theorem reads it. -/
 def limits (p : V1.Sierra) (md : Meta) (q : Proposal) : Limits :=
-  ⟨q.at, q.counted, baseAt p md q⟩
+  ⟨q.at, q.sites, q.repeat, baseAt p md q⟩
 
 section Checks
 
@@ -118,7 +125,7 @@ def StmtFits (i : Nat) : Prop :=
   match strictMeaning p md i with
   | some (.ret _) => 0 ≤ q.at i
   | some (.invoke _ args brs) => ∀ b, b < brs.length → BranchFits p md own q i args brs b
-  | some (.call e _ _ _) => (if e ∈ q.counted then 0 else q.at e) + q.at (i + 1) ≤ q.at i
+  | some (.call e _ _ _) => q.at e + q.at (i + 1) ≤ q.at i + if i ∈ q.sites then q.repeat i else 0
   | none => False
 
 instance (i : Nat) : Decidable (StmtFits p md own q i) := by
@@ -133,7 +140,7 @@ structure Capped (p : V1.Sierra) (md : Meta) (r : Report) where
   /-- The accepted proposal. -/
   proposal : Proposal
   /-- No function is counted twice. -/
-  once : proposal.counted.Nodup
+  once : proposal.sites.Nodup
   /-- The local conditions hold at every statement of the domain. -/
   fits : ∀ i, i < composed.own.size → inDom composed.own i = true →
     StmtFits p md composed.own proposal i
@@ -143,8 +150,6 @@ structure Capped (p : V1.Sierra) (md : Meta) (r : Report) where
 section Proofs
 
 variable {p : V1.Sierra} {md : Meta}
-
-private theorem cell_le {a b : Felt} (h : a.val ≤ b.val) : (a.val : Int) ≤ b.val := by omega
 
 /-- Under the listed builtin prices the runtime charge is the static one. -/
 theorem charge_listed {q : Proposal} {H : Sierra.RunContext} {k : Nat} {cs : List Nat}
@@ -466,9 +471,9 @@ theorem limited (c : Capped p md r) {H : Sierra.RunContext} {A : Arena}
 
 /-- **The checked limit of a function.** For a function `f` of the program, every execution that
 returns, under the premises of `Composed.discharges` and the listed builtin prices: it has counts
-(`n`: entries of each function, `x`: what its system calls took above their listed prices), and for
+(`n`: runs of each call statement, `x`: what its system calls took above their listed prices), and for
 all counts that describe it, the counter falls from `g0` to `out` by at most
-`cap f + Σ n e · cap e + x`, with the sum over the counted functions `e`. -/
+`cap f + Σ n j · price j + x`, with the sum over the counted call statements `j`. -/
 theorem sound (c : Capped p md r) {f : SFunc} (hf : f ∈ p.funcs) {H : Sierra.RunContext}
     {A : Arena} {V : Env Value} {g0 : Int} (lv : level (c.composed.L H A) f.entry V = some g0)
     (pins : PinsHold (c.composed.L H A) f.entry V)
@@ -483,7 +488,7 @@ theorem sound (c : Capped p md r) {f : SFunc} (hf : f ∈ p.funcs) {H : Sierra.R
     (∃ n x, Metered (strictMeaning p md) H (baseAt p md c.proposal) f.entry V vs n x) ∧
     ∀ n x, Metered (strictMeaning p md) H (baseAt p md c.proposal) f.entry V vs n x →
       ∃ out, outLevel (c.composed.L H A) f.entry vs = some out ∧
-        g0 ≤ out + c.proposal.at f.entry + runs c.proposal.at c.proposal.counted n + x := by
+        g0 ≤ out + c.proposal.at f.entry + runs c.proposal.repeat c.proposal.sites n + x := by
   refine ⟨Metered.of_returns _ ret, fun n x counts => ?_⟩
   have S := c.composed.sound H A (fun j W => Prefix (strictMeaning p md) H f.entry V j W)
     (fun j W pf => c.composed.states hf widths pf)
@@ -523,21 +528,24 @@ def Proposal.parse (j : Json) (sierra costs : String) : Except String Proposal :
   let syscalls ← (← getList j "syscalls").mapM fun row => do
     let #[name, price] ← row.getArr? | throw "OBL-GAS-LIMIT: a system call needs a name and a price"
     pure (← name.getStr?, ← getIntish price)
+  let counted ← (← getList j "counted").mapM fun row => do
+    let #[site, price] ← row.getArr? | throw "OBL-GAS-LIMIT: a call needs a statement and a price"
+    pure (← site.getNat?, ← getIntish price)
   unless (syscalls.map (·.1)).Nodup do throw "OBL-GAS-LIMIT: a system call has two prices"
   pure { cap := (← (← getList j "cap").mapM getIntish).toArray,
-         counted := ← j.getObjValAs? (List Nat) "counted", prices, syscalls }
+         counted, prices, syscalls }
 
 /-- Decide the conditions, or name the first statement where they fail. -/
 def check {p : V1.Sierra} {md : Meta} {r : Report} (c : Composed p md r) (q : Proposal) :
     Except String (Capped p md r) :=
-  if once : q.counted.Nodup then
+  if once : q.sites.Nodup then
     if fits : ∀ i, i < c.own.size → inDom c.own i = true → StmtFits p md c.own q i then
       .ok ⟨c, q, once, fits⟩
     else
       let bad := (List.range c.own.size).find? fun i =>
         inDom c.own i && !decide (StmtFits p md c.own q i)
       .error s!"OBL-GAS-LIMIT: statement {bad.getD 0}: the limit does not cover this statement"
-  else .error "OBL-GAS-LIMIT: a function is counted twice"
+  else .error "OBL-GAS-LIMIT: a statement is counted twice"
 
 /-- A report without obligations: a limit cites none, so `Composed.sites` has nothing to cover. -/
 def noReport : Report := { certified := 0, glue := 0, uncertified := [], hints := 0 }
@@ -560,9 +568,10 @@ def receipt (sierra costs proposal : Json) (sierraDigest costsDigest proposalDig
     ("sierra_sha256", .str sierraDigest), ("costs_sha256", .str costsDigest),
     ("proposal_sha256", .str proposalDigest), ("model", .str "sierra"),
     ("statement", .str
-      "gas(entry) - gas(return) <= cap(entry) + sum(entries(f) * cap(f), counted f) + excess of system calls"),
+      "gas(entry) - gas(return) <= cap(entry) + sum(runs(j) * price(j), counted calls j) + excess of system calls"),
     ("limits", .arr (p.funcs.map fun f => .arr #[number f.entry, number (capped.proposal.at f.entry)]).toArray),
-    ("counted", Lean.toJson capped.proposal.counted), ("assumptions", Lean.toJson assumptions),
+    ("counted", .arr (capped.proposal.counted.map fun (i, price) =>
+      .arr #[number i, number price]).toArray), ("assumptions", Lean.toJson assumptions),
     ("casm", .bool false), ("production", .bool false)]
 
 end HairyCairoChecker.Gas.Limit

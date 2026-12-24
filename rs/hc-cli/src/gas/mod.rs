@@ -5,6 +5,7 @@
 //! 0 means that all calls were measured, 1 a finding, 2 that something is unknown, 3 an error.
 
 pub(crate) mod advise;
+pub(crate) mod bound;
 mod cause;
 mod class;
 mod diff;
@@ -84,7 +85,9 @@ impl Verdict {
 
 /// Usage errors of this command have its exit code for errors. Help is not an error.
 pub(crate) fn usage(error: &clap::Error) -> Option<ExitCode> {
-    let here = std::env::args_os().nth(1).is_some_and(|arg| arg == "gas" || arg == "advise");
+    let here = std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == "gas" || arg == "advise" || arg == "bound");
     if !here || !error.use_stderr() {
         return None;
     }

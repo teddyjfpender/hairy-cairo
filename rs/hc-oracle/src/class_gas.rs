@@ -28,6 +28,7 @@ use cairo_lang_sierra_to_casm::metadata::{Metadata, calc_metadata};
 use cairo_lang_sierra_type_size::ProgramRegistryInfo;
 use cairo_lang_starknet_classes::casm_contract_class::{CasmContractClass, ENTRY_POINT_COST};
 use cairo_lang_starknet_classes::contract_class::{ContractClass, ContractEntryPoint};
+use cairo_lang_starknet_classes::keccak::starknet_keccak;
 use serde_json::{Value, json};
 
 /// Format tag of [`class_gas`].
@@ -183,6 +184,29 @@ fn results(program: &Program, entries: &[&ContractEntryPoint]) -> Vec<(usize, u6
     calls.collect()
 }
 
+/// Function names of the interface of a class by selector.
+fn names(source: &[u8]) -> Result<BTreeMap<String, String>> {
+    fn visit(items: &Value, out: &mut BTreeMap<String, String>) {
+        for item in items.as_array().into_iter().flatten() {
+            if let ("function" | "constructor" | "l1_handler", Some(name)) =
+                (item["type"].as_str().unwrap_or(""), item["name"].as_str())
+            {
+                let selector = starknet_keccak(name.as_bytes());
+                out.insert(format!("{selector:#x}"), name.to_owned());
+            }
+            visit(&item["items"], out);
+        }
+    }
+    let class: Value = serde_json::from_slice(source).context("not a contract class")?;
+    let mut out = BTreeMap::new();
+    match class["abi"].as_str() {
+        // Nodes give the interface as text.
+        Some(text) => visit(&serde_json::from_str(text).unwrap_or(Value::Null), &mut out),
+        None => visit(&class["abi"], &mut out),
+    }
+    Ok(out)
+}
+
 /// The costs of one Starknet contract class.
 pub fn class_gas(source: &[u8]) -> Result<Value> {
     let class: ContractClass = serde_json::from_slice(source).context("not a contract class")?;
@@ -206,15 +230,18 @@ pub fn class_gas(source: &[u8]) -> Result<Value> {
     let code_end = debug.sierra_statement_info.iter().map(|s| s.end_offset).max().unwrap_or(0);
     let Statements { rows, operations, costs, amounts } =
         statements(&program, &metadata, &offsets)?;
+    let names = names(source)?;
     let entry = |kind: &str, points: &[ContractEntryPoint]| -> Result<Vec<Value>> {
         points
             .iter()
             .map(|point| {
                 let function =
                     program.funcs.get(point.function_idx).context("invalid entry index")?;
+                let selector = format!("{:#x}", point.selector);
                 Ok(json!({
                     "type": kind,
-                    "selector": format!("{:#x}", point.selector),
+                    "name": names.get(&selector),
+                    "selector": selector,
                     "statement": function.entry_point.0,
                 }))
             })

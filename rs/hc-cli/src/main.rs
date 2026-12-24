@@ -44,6 +44,8 @@ enum Command {
     Gas(gas::Options),
     /// List changes to the source that save gas in the saved Starknet Foundry tests, as patches.
     Advise(gas::advise::Options),
+    /// Give an upper limit for the gas of an entry point of a contract class, for all inputs.
+    Bound(gas::bound::Options),
     /// Build native artifacts for an offline Scarb workspace.
     Build(project::Options),
     /// Validate a closed comparison against original Cairo bytes before emitting a bundle.
@@ -576,7 +578,7 @@ fn compile(
 fn run(command: Command) -> Result<(), Failure> {
     match command {
         // `main` runs these commands, because they have exit codes of their own.
-        Command::Certify(_) | Command::Gas(_) | Command::Advise(_) => {}
+        Command::Certify(_) | Command::Gas(_) | Command::Advise(_) | Command::Bound(_) => {}
         Command::Build(options) => project::run(&options)?,
         Command::CompileClosed { source, out, target_cairo, pipeline } => {
             closed::process(&source, &out, target_cairo, pipeline, false)?;
@@ -670,6 +672,7 @@ fn main() -> ExitCode {
         Command::Certify(options) => return certify::run(options),
         Command::Gas(options) => return gas::run(options),
         Command::Advise(options) => return gas::advise::run(options),
+        Command::Bound(options) => return gas::bound::run(options),
         _ => {}
     }
     match run(command) {

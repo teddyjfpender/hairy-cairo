@@ -129,6 +129,22 @@ OBL-GLUE-FRAME: every certified `alloc_local` must lie inside the cells its func
 `finalize_locals` reserves, without overlapping another, and every `alloc_local` and
 `finalize_locals` of such a function must be certified (review2 finding 3).
 
+## Check a gas limit
+
+```sh
+hc-check gas-limit SIERRA COSTS LIMITS --json
+```
+
+`LIMITS` (`hc-cert/gas-limit/v1`) proposes one number for each Sierra statement: the most gas that
+the program takes from there on. It also has a price for each repetition of a loop, the prices of
+the builtins and those of the system calls. The checker computes the composed gas ledger, as for
+`gas-costs`, and compares each statement with those that can follow. A proposal that is too low
+anywhere is refused with `OBL-GAS-LIMIT`.
+
+`HairyCairoChecker.Gas.Limit.Capped.sound` is the theorem behind the receipt
+(`hc-check/gas-limit/v1`). It speaks about the Sierra program and not about CASM. It counts
+repetitions but does not limit them. [`hc bound`](../docs/bound.md) makes the proposal.
+
 ## Check an exact set of artifacts
 
 Append `--json` to `hc-check sierra-casm-complete SIERRA CASM CERT --meta META --costs COSTS`

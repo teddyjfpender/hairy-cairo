@@ -9,7 +9,8 @@ hc gas path/to/package --run
 hc gas diff path/to/old path/to/new --max-increase 1%
 ```
 
-[`hc advise`](advise.md) reads the same traces and suggests edits.
+[`hc advise`](advise.md) reads the same traces and suggests edits. [`hc bound`](bound.md) needs no
+test: it limits the gas of an entry point for all inputs.
 
 Both commands read what Foundry saves. They run no tests of their own and never send a transaction.
 

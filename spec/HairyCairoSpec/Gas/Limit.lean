@@ -9,14 +9,14 @@ A `Limits` proposal gives each statement `i` a number `cap i`, the most that the
 from there to the return of the function. Two things have no static limit, so an execution counts
 them (`Metered`):
 
-* how often it enters each function (`n`). A recursive function needs a counted entry on every
-  cycle of calls. A loop of Cairo source is such a function;
+* how often it runs each call statement (`n`). Every cycle of calls needs a counted statement with
+  a price. A loop of Cairo source calls itself, and this call is the repetition of the loop;
 * how much its system calls take above the `base` price that the proposal lists for their
   statements (`x`, a sum of `over`). It is zero where the operating system charges the base price.
 
 `Sound.limit` bounds the fall of the counter on every execution that returns by
-`cap entry + Σ n e · cap e + x`, with the sum over the counted functions `e`. A Cairo panic is a
-return, so it is covered. A proposal only has to meet the local conditions `Limited`.
+`cap entry + Σ n j · price j + x`, with the sum over the counted call statements `j`. A Cairo panic
+is a return, so it is covered. A proposal only has to meet the local conditions `Limited`.
 -/
 
 namespace HairyCairoSpec.Gas
@@ -32,9 +32,8 @@ def over : Option Int → List Value → List Value → Int
 theorem over_nonneg (b : Option Int) (vals outs : List Value) : 0 ≤ over b vals outs := by
   unfold over; split <;> omega
 
-/-- `Returns` with its counts as indices: `n e` is how often the execution calls the function at
-`e`, and `x` is what its system calls took above the listed prices. The first entry, which the
-caller of the program makes, is not counted. -/
+/-- `Returns` with its counts as indices: `n j` is how often the execution runs the call statement
+`j`, and `x` is what its system calls took above the listed prices. -/
 inductive Metered (P : Nat → Option PStmt) (H : RunContext) (base : Nat → Option Int) :
     Nat → Env Value → List Value → (Nat → Nat) → Int → Prop where
   /-- `return(args)`. -/
@@ -54,7 +53,7 @@ inductive Metered (P : Nat → Option PStmt) (H : RunContext) (base : Nat → Op
       P i = some (.call entry ps args xs) → V.get args = some vals →
       Metered P H base entry (Env.ofList ps vals) rets n x → rets.length = xs.length →
       Metered P H base (i + 1) ((V.drop args).setAll xs rets) vs m y →
-      Metered P H base i V vs (fun e => (if e = entry then 1 else 0) + n e + m e) (x + y)
+      Metered P H base i V vs (fun j => (if j = i then 1 else 0) + n j + m j) (x + y)
 
 /-- Every returning execution has its counts. -/
 theorem Metered.of_returns {P : Nat → Option PStmt} {H : RunContext} (base : Nat → Option Int)
@@ -90,26 +89,28 @@ theorem Metered.excess_nonneg {P : Nat → Option PStmt} {H : RunContext} {base 
 
 /-- Untrusted numbers that `Limited` checks. -/
 structure Limits where
-  /-- The most that the counter can fall from a statement to the return of its function, without
-  the counted functions it enters and without the excess of system calls. -/
+  /-- The most that the counter can fall from a statement to the return of its function, apart
+  from the prices of the counted calls and from the excess of system calls. -/
   cap : Nat → Int
-  /-- Entries of the counted functions. -/
+  /-- The counted call statements. -/
   counted : List Nat
+  /-- What each run of a counted call statement adds. -/
+  price : Nat → Int
   /-- The listed price of a system call statement. -/
   base : Nat → Option Int
 
-/-- What the entries `n` of the counted functions `es` add. -/
-def runs (cap : Nat → Int) (es : List Nat) (n : Nat → Nat) : Int :=
-  (es.map fun e => (n e : Int) * cap e).sum
+/-- What `n` runs of the statements `es` add. -/
+def runs (price : Nat → Int) (es : List Nat) (n : Nat → Nat) : Int :=
+  (es.map fun e => (n e : Int) * price e).sum
 
-theorem runs_zero (cap : Nat → Int) (es : List Nat) : runs cap es (fun _ => 0) = 0 := by
+theorem runs_zero (price : Nat → Int) (es : List Nat) : runs price es (fun _ => 0) = 0 := by
   unfold runs
   induction es with
   | nil => rfl
   | cons e es ih => simp only [List.map_cons, List.sum_cons, ih]; simp
 
-theorem runs_add (cap : Nat → Int) (es : List Nat) (n m : Nat → Nat) :
-    runs cap es (fun e => n e + m e) = runs cap es n + runs cap es m := by
+theorem runs_add (price : Nat → Int) (es : List Nat) (n m : Nat → Nat) :
+    runs price es (fun e => n e + m e) = runs price es n + runs price es m := by
   unfold runs
   induction es with
   | nil => rfl
@@ -118,8 +119,8 @@ theorem runs_add (cap : Nat → Int) (es : List Nat) (n m : Nat → Nat) :
     simp only [List.map_cons, List.sum_cons, Int.natCast_add, Int.add_mul, ih]
     omega
 
-theorem runs_absent (cap : Nat → Int) {es : List Nat} {a : Nat} (h : a ∉ es) :
-    runs cap es (fun e => if e = a then 1 else 0) = 0 := by
+theorem runs_absent (price : Nat → Int) {es : List Nat} {a : Nat} (h : a ∉ es) :
+    runs price es (fun e => if e = a then 1 else 0) = 0 := by
   unfold runs
   induction es with
   | nil => rfl
@@ -128,19 +129,19 @@ theorem runs_absent (cap : Nat → Int) {es : List Nat} {a : Nat} (h : a ∉ es)
     simp only [List.map_cons, List.sum_cons, ih (fun m => h (List.mem_cons_of_mem _ m)), ne]
     simp
 
-theorem runs_one (cap : Nat → Int) {es : List Nat} {a : Nat} (nd : es.Nodup) (h : a ∈ es) :
-    runs cap es (fun e => if e = a then 1 else 0) = cap a := by
+theorem runs_one (price : Nat → Int) {es : List Nat} {a : Nat} (nd : es.Nodup) (h : a ∈ es) :
+    runs price es (fun e => if e = a then 1 else 0) = price a := by
   induction es with
   | nil => cases h
   | cons e es ih =>
     obtain ⟨out, nd⟩ := List.nodup_cons.mp nd
-    have split : runs cap (e :: es) (fun e => if e = a then 1 else 0) =
-        ((if e = a then 1 else 0 : Nat) : Int) * cap e +
-          runs cap es (fun e => if e = a then 1 else 0) := by
+    have split : runs price (e :: es) (fun e => if e = a then 1 else 0) =
+        ((if e = a then 1 else 0 : Nat) : Int) * price e +
+          runs price es (fun e => if e = a then 1 else 0) := by
       unfold runs; simp only [List.map_cons, List.sum_cons]
     rw [split]
     by_cases q : e = a
-    · subst q; rw [runs_absent cap out]; simp
+    · subst q; rw [runs_absent price out]; simp
     · rw [ih nd (List.mem_of_ne_of_mem (Ne.symm q) h)]; simp [q]
 
 variable {L : Layout} {H : RunContext} {R : Nat → Env Value → Prop}
@@ -157,15 +158,15 @@ def Falls (L : Layout) (H : RunContext) (R : Nat → Env Value → Prop) (base :
 /-- The local conditions on a proposal. -/
 structure Limited (L : Layout) (H : RunContext) (R : Nat → Env Value → Prop) (T : Limits) :
     Prop where
-  /-- No function is counted twice. -/
+  /-- No statement is counted twice. -/
   once : T.counted.Nodup
   /-- A branch and what follows it fit the limit of the statement. -/
   invoke : ∀ {i sem args brs}, L.dom i → L.P i = some (.invoke sem args brs) →
     ∀ {b t xs}, brs[b]? = some (t, xs) →
       ∃ d, Falls L H R (T.base i) i sem args b t xs d ∧ d + T.cap t ≤ T.cap i
-  /-- A call and what follows it fit, unless the callee is counted. -/
+  /-- A call and what follows it fit, up to the price of a counted call. -/
   call : ∀ {i e ps args xs}, L.dom i → L.P i = some (.call e ps args xs) →
-    (if e ∈ T.counted then 0 else T.cap e) + T.cap (i + 1) ≤ T.cap i
+    T.cap e + T.cap (i + 1) ≤ T.cap i + if i ∈ T.counted then T.price i else 0
   /-- Nothing falls after a return. -/
   ret : ∀ {i args}, L.dom i → L.P i = some (.ret args) → 0 ≤ T.cap i
 
@@ -193,15 +194,15 @@ theorem level_enter_same {i e : Nat} {V : Env Value} {ps args xs : List Nat} {va
     rfl
 
 /-- **The limit of a returning execution.** From a state of the domain at level `g` with headroom,
-an execution that returns and that enters the counted functions `n` times, with system calls that
+an execution that returns and that runs each call statement `j` `n j` times, with system calls that
 take `x` above their listed prices, returns a counter `out` with
-`g ≤ out + cap i + Σ n e · cap e + x`. -/
+`g ≤ out + cap i + Σ n j · price j + x`. -/
 theorem Sound.limit (S : Sound L H R) (cl : Closed L.P H R) {T : Limits} (ok : Limited L H R T)
     {i : Nat} {V : Env Value} {vs : List Value} {n : Nat → Nat} {x : Int}
     (h : Metered L.P H T.base i V vs n x) (dom : L.dom i) {g : Int} (lv : level L i V = some g)
     (room : g + resVal L i V + L.cred i V + L.w i < 2^64) (wi : 0 ≤ L.w i) (pins : PinsHold L i V)
     (rch : R i V) :
-    ∃ out, outLevel L i vs = some out ∧ g ≤ out + T.cap i + runs T.cap T.counted n + x := by
+    ∃ out, outLevel L i vs = some out ∧ g ≤ out + T.cap i + runs T.price T.counted n + x := by
   induction h generalizing g with
   | @ret i V args vs hp hv =>
     obtain ⟨-, out, ol, -, -⟩ := S.costed cl (.ret hp hv) dom lv room wi pins rch
@@ -261,22 +262,22 @@ theorem Sound.limit (S : Sound L H R) (cl : Closed L.P H R) {T : Limits} (ok : L
     have rk := resKeep_le (V := V) (outs := rets) keep
     obtain ⟨out, ol, rest⟩ := ihr dn ln (by omega) wn (pins_return cp pins)
       (cl rch (.callRet hp hv cc.returns len .here))
-    have callee : g ≤ g' + T.cap e + runs T.cap T.counted n + x := by
+    have callee : g ≤ g' + T.cap e + runs T.price T.counted n + x := by
       by_cases hn : L.owner e = none
       · rw [which.1 hn]
         have : outc = 0 := by simp [outLevel, hn] at olc; omega
         omega
       · rw [which.2 hn, ← level_enter_same pass hv lv le hn]; exact first
     have fit := ok.call dom hp
-    have sum : runs T.cap T.counted (fun q => (if q = e then 1 else 0) + n q + m q) =
-        (if e ∈ T.counted then T.cap e else 0) + runs T.cap T.counted n +
-          runs T.cap T.counted m := by
+    have sum : runs T.price T.counted (fun q => (if q = i then 1 else 0) + n q + m q) =
+        (if i ∈ T.counted then T.price i else 0) + runs T.price T.counted n +
+          runs T.price T.counted m := by
       rw [runs_add, runs_add]
       split
-      · rename_i mem; rw [runs_one T.cap ok.once mem]
-      · rename_i mem; rw [runs_absent T.cap mem]
+      · rename_i mem; rw [runs_one T.price ok.once mem]
+      · rename_i mem; rw [runs_absent T.price mem]
     refine ⟨out, by rw [← outLevel_congr rp same, ol], ?_⟩
     rw [sum]
-    split at fit <;> rename_i mem <;> simp only [mem, ite_true, ite_false] <;> omega
+    omega
 
 end HairyCairoSpec.Gas

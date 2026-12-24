@@ -15,6 +15,7 @@ pub mod casm;
 pub mod census;
 pub mod certificate;
 pub mod class_gas;
+pub mod class_run;
 pub mod compile;
 pub mod corelib;
 pub mod gas_costs;

@@ -21,6 +21,9 @@ Everything hairy-cairo emits is compared against something it does not control.
   `tools/test_gas.py`. `tools/gen_gas_fixture.py` writes `saved.json.gz`.
 * `advice/` holds a contract with places that `hc advise` must improve and places that it must leave
   alone, for `tools/test_advise.py`. `tools/gen_advice_fixture.py` writes `saved.json.gz`.
+* `bound/` holds two contracts for `tools/test_bound.py`: functions named `fixed_...` have a gas limit
+  for all inputs, and functions named `open_...` have a parameter. `tools/gen_bound_fixture.py` writes
+  `saved.json.gz`. `runner-prices.json` has the system call prices of the Cairo runner.
 * `forgeries/` — inputs the checker must reject; see `forgeries/README.md`.
 * [Memory probes](probes/memory/README.md) preserve exploratory inputs outside the pinned corpus.
 * `dishonest-memory/` holds the sources of the executions with a dishonest allocator in the

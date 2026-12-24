@@ -63,6 +63,16 @@ each patch on a copy and runs your tests with it. No file of yours is changed.
 The rules read the source text and are not proved.
 [Make a contract cheaper](docs/advise.md) describes them.
 
+```sh
+hc bound target/dev/shop_Shop.contract_class.json --entry checkout
+```
+
+This gives an upper limit of the gas of an entry point for all inputs, and the
+path behind it. A loop without a known end or an unknown contract is a named
+parameter and never a guess. Lean checks the gas that the program itself takes.
+How often a loop runs is computed and not proved.
+[Limit the gas of an entry point](docs/bound.md) says exactly which part is which.
+
 ## What hairy-cairo is and is not
 
 hairy-cairo is a **certifying compiler with a verified validator**. The compilers

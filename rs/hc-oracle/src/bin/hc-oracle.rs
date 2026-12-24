@@ -187,6 +187,16 @@ enum Command {
         #[arg(short, long)]
         output: PathBuf,
     },
+    /// Run entry points of a contract class with the official runner (`hc-test/class-run/v1`), for
+    /// `tools/test_bound.py`.
+    ClassRun {
+        /// Sierra contract class (JSON).
+        source: PathBuf,
+        /// JSON list of sequences of calls with `selector`, `calldata` and `gas`.
+        calls: PathBuf,
+        #[arg(short, long)]
+        output: PathBuf,
+    },
     /// Write the functions, declarations and statements of Cairo files (`hc-meta/outline/v1`),
     /// for `hc gas diff`. The input is a JSON list of paths, because the list can be long.
     Outline {
@@ -345,6 +355,12 @@ fn write_class_gas(source: &Path, output: &Path) -> Result<()> {
     write_json(output, &hc_oracle::class_gas::class_gas(&std::fs::read(source)?)?)
 }
 
+fn write_class_run(source: &Path, calls: &Path, output: &Path) -> Result<()> {
+    let calls: Vec<Vec<hc_oracle::class_run::Call>> =
+        serde_json::from_slice(&std::fs::read(calls)?)?;
+    write_json(output, &hc_oracle::class_run::class_run(&std::fs::read(source)?, &calls)?)
+}
+
 fn write_outline(list: &Path, output: &Path) -> Result<()> {
     let paths: Vec<PathBuf> = serde_json::from_slice(&std::fs::read(list)?)?;
     write_json(output, &hc_oracle::outline::outlines(&paths)?)
@@ -438,6 +454,7 @@ fn main() -> Result<()> {
             write_gas_costs(&input, &output, entry_costs.as_deref())?;
         }
         Command::ClassGas { source, output } => write_class_gas(&source, &output)?,
+        Command::ClassRun { source, calls, output } => write_class_run(&source, &calls, &output)?,
         Command::Outline { list, output } => write_outline(&list, &output)?,
         Command::Syntax { list, output } => write_syntax(&list, &output)?,
         Command::TypeSizes { sierra: input } => {

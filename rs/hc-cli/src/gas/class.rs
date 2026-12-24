@@ -53,9 +53,14 @@ struct Facts {
 }
 
 #[derive(Debug, Deserialize)]
-struct Entry {
-    selector: String,
-    statement: usize,
+pub(super) struct Entry {
+    #[serde(rename = "type")]
+    pub(super) kind: String,
+    pub(super) selector: String,
+    pub(super) statement: usize,
+    /// From the interface of the class.
+    #[serde(default)]
+    pub(super) name: Option<String>,
 }
 
 /// `[pc, operation, cost, callee, targets]`
@@ -110,14 +115,23 @@ impl Class {
             .map_err(|e| Unsupported(format!("cannot read class {}: {e}", path.display())))?;
         let class: Value = serde_json::from_slice(&bytes)
             .with_context(|| format!("class {} is not valid JSON", path.display()))?;
-        let Some(places) = class.pointer(PLACES).and_then(Value::as_object) else {
+        if !class.pointer(PLACES).is_some_and(Value::is_object) {
             return Err(Unsupported(format!(
                 "class {} has no source places. Add this to Scarb.toml and run the tests again:\n{SETTING}",
                 path.display()
             ))
             .into());
-        };
-        let facts = facts(path)?;
+        }
+        Ok(Self::load(path, &class, sources)?.0)
+    }
+
+    /// Read a class that can be without source places, with its list of entry points.
+    pub(super) fn load(
+        path: &Path,
+        class: &Value,
+        sources: &mut Sources,
+    ) -> Result<(Self, Vec<Entry>)> {
+        let mut facts = facts(path)?;
         if facts.sierra_version < OLDEST {
             let [major, minor, last] = facts.sierra_version;
             return Err(Unsupported(format!(
@@ -126,9 +140,14 @@ impl Class {
             ))
             .into());
         }
-        Self::build(facts, |statement| {
-            places.get(&statement.to_string()).map_or(NOWHERE, |list| chain(list, sources))
-        })
+        let entries = std::mem::take(&mut facts.entries);
+        let places = class.pointer(PLACES).and_then(Value::as_object);
+        let mut class = Self::build(facts, |statement| {
+            let list = places.and_then(|places| places.get(&statement.to_string()));
+            list.map_or(NOWHERE, |list| chain(list, sources))
+        })?;
+        class.entries = entries.iter().map(|e| (e.selector.clone(), e.statement)).collect();
+        Ok((class, entries))
     }
 
     fn build(facts: Facts, mut chain: impl FnMut(usize) -> Chain) -> Result<Self> {
