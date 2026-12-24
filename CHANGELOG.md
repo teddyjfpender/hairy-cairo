@@ -28,7 +28,8 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
   transaction, and tries constants that only one version has.
 - `hc verify --class` compares the class that you will declare with the verified program and with the original class.
   `hc optimize --contract` and `hc verify --contract` take a contract class directly, without `hc-oracle class-inputs`.
-- `hc certify --casm` compares a compiled class from Scarb or the network with the code that was certified.
+- `hc certify` prints the compiled class hash of the certified code, which you can compare with the network. `--casm`
+  compares a compiled class from Scarb or a node with this code, and refuses a class with another hash.
 - The reports of `hc certify` and `hc same` have the class hash and the digest of each class, and the digests of the
   programs that made the report. `hc version` prints the commit.
 - `hc diff` lists what changed between two versions of a contract: the entry points that reach other code, the ABI with

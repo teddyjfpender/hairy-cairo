@@ -63,6 +63,8 @@ enum Command {
     },
     /// Print the hash by which Starknet knows a Sierra class, or `none` for a class without an ABI.
     ClassHash { source: PathBuf },
+    /// Print both versions of the hash of a compiled class as JSON.
+    CompiledClassHash { source: PathBuf },
     /// Make a contract class from a Sierra program, for tests of tools that read classes.
     ClassPack(Pack),
     /// Run entry points of two contract classes on the same inputs, and look for a difference.
@@ -506,6 +508,10 @@ fn main() -> Result<()> {
         Command::ClassHash { source } => {
             let hash = hc_oracle::class_hash::class_hash(&std::fs::read(source)?)?;
             println!("{}", hash.map_or_else(|| "none".to_owned(), |hash| format!("{hash:#066x}")));
+        }
+        Command::CompiledClassHash { source } => {
+            let hash = hc_oracle::compiled_hash::compiled_class_hash(&std::fs::read(source)?)?;
+            println!("{}", serde_json::to_string(&hash)?);
         }
         Command::ClassPack(args) => class_pack(&args)?,
         Command::ClassDiffer(args) => class_differ(&args)?,

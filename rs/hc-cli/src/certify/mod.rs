@@ -171,8 +171,12 @@ fn examine(options: &Options, input: &Input) -> Result<Vec<Outcome>> {
         };
         let mut checks =
             Session { unit: &mut unit, checker: &checker, required: &options.require }.run();
-        if let Some(path) = &options.casm {
-            checks.push(compiled::check(&unit, path)?);
+        if matches!(input, Input::Class(..)) {
+            let official = compiled::official(&unit);
+            unit.compiled = compiled::named(&official);
+            if let Some(path) = &options.casm {
+                checks.push(compiled::check(&unit, path, &official)?);
+            }
         }
         unit.unchanged()?;
         rows.push(Outcome::Checked(Box::new(unit), checks));
@@ -379,7 +383,8 @@ fn render(options: &Options, kind: &str, summary: &Summary, rows: &[Outcome]) ->
     let class = kind == "contract class";
     // A list of gaps helps only next to a proof.
     let checked = rows.iter().any(|row| matches!(row, Outcome::Checked(..)));
-    let gaps = if checked { report::gaps(claims, class, compared) } else { Vec::new() };
+    let known = units.iter().any(|unit| unit["compiled_class_hash"]["blake2s"].is_string());
+    let gaps = if checked { report::gaps(claims, class, compared, known) } else { Vec::new() };
     json!({
         "format": report::FORMAT, "hc": env!("CARGO_PKG_VERSION"), "cairo": TARGET.version(),
         "input": {"path": options.path.display().to_string(), "kind": kind, "versions": null,
