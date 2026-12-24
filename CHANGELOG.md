@@ -52,6 +52,8 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 
 ### Changed
 
+- `hc-check` starts about four times faster and is a sixth of its size, because the Lean compiler is no longer in it.
+  `hc certify` starts it eight times or more, so it takes about half of the time on a small program.
 - Most programs without a gas counter no longer get `source-to-casm` or `source-to-casm-exact`. **A script that uses
   `--require` with one of them has to ask for `source-to-casm-honest`**, which is a weaker claim.
 
