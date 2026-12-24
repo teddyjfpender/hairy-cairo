@@ -13,6 +13,8 @@
   by `make bench` into `results/parity-cairo0.json` (ADR 0009; see `parity/README.md`).
 * `results/` — scoreboards written by `make bench` (`rs/hc-bench`). File names carry the compiler,
   not the date; history lives in git. `baseline-upstream-2.22.0.json` is the upstream baseline.
+  Its compile times were taken on a loaded machine, so compare only its step, hole, builtin and
+  code size counts.
 
 | Program | Stresses |
 |---------|----------|

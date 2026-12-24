@@ -168,7 +168,7 @@ def main():
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
     args.hs = args.hs.resolve()
-    sources = inventory(UPSTREAM_VERSION)
+    sources = inventory()
     if args.suite == "chain":
         corpus = REPO / f"build/targets/{UPSTREAM_VERSION}/corpus"
         return check_chain(args, {n: x for n, x in sources.items() if (corpus / n).is_dir()})
