@@ -170,7 +170,7 @@ are `null`.
 | `overrides` | The variables such as `HC_CHECK` that replaced a program or the core library in this run, each with `name` and `value` |
 | `result`, `exit_code` | `certified` and 0, `not-certified` and 1, or `error` and 2 |
 | `reasons` | Why the program is not certified, as text |
-| `code`, `next` | For an error that stopped the run, its [code](errors.md) and the next step as text |
+| `code`, `next` | For an error, its [code](errors.md) and the next step as text. A refusal has a `next`, too, if there is advice for it. |
 | `claims` | The claims that every program in the input has |
 | `required` | Each required `claim`, and whether it was `reached` |
 | `reject_external` | Whether that option was used |

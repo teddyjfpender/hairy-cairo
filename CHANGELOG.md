@@ -42,7 +42,9 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
   a claim. The check is `source-names`.
 - The report of `hc optimize --contract` names the entry points that it did not compare, in `not_compared`.
 - `hc-hs` reads, moves and assigns the members of a tuple, as in `q.0`.
-- Errors have a [code and a next step](docs/errors.md), and with `--json` they are JSON on the standard output.
+- Errors have a [code and a next step](docs/errors.md), and with `--json` they are JSON on the standard output. The reports
+  of `hc same`, `hc bound`, `hc advise` and `hc certify` have the field `next`, too.
+- A page for [scripts and coding agents](docs/guide/agents.md).
 - `hc advise` has one patch for all suggestions that go together, `together.patch`. The file of a patch that breaks stored
   data says so in its name.
 - `hc advise` names the entries of a map that several functions of one call read.

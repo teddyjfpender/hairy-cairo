@@ -148,6 +148,7 @@ def check_together(t: Tests, report: dict) -> None:
         require(row["overlaps"] == clash, f"{row['number']} names {row['overlaps']} and not {clash}")
     parts = [row["saving"]["all_calls"] for row in rows if row["number"] in together["numbers"]]
     require(together["saving"]["all_calls"] == sum(parts), "the parts do not add up")
+    require("together.patch" in report["next"], f"next step: {report['next']}")
     recorded = t.saved["together"]
     require(together["patch"] == recorded["patch"], "this patch for all was not measured")
     measured = recorded["measured"]

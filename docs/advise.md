@@ -111,7 +111,7 @@ that price and rounds.
 `assumes`, `safety`, `saving`, `patch`, `overlaps` and `measured`. `safety` is `same-value`,
 `gas-only` or `breaks-stored-data`. `together` has the common patch: the `numbers` of its suggestions, `left_out` with a
 `reason` for each other one, `saving`, `measured` and `patch`. It is `null` if fewer than two suggestions go together.
-An error has the [same form as in other commands](errors.md#for-programs).
+`next` is one step as text, or `null`. An error has the [same form as in other commands](errors.md#for-programs).
 
 | Code | Meaning |
 | --- | --- |

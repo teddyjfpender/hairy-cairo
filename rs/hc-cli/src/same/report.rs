@@ -173,6 +173,9 @@ pub(super) fn text(report: &Value) -> String {
             "To see source lines, add this to Scarb.toml and build again:\n{SETTING}"
         );
     }
+    if let Some(next) = report["next"].as_str() {
+        let _ = writeln!(out, "next: {next}");
+    }
     out
 }
 

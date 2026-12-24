@@ -120,6 +120,27 @@ impl Advised<'_> {
         Ok(out)
     }
 
+    /// What to do with the report, or nothing if it has no place to change.
+    fn next(&self) -> Option<String> {
+        let apply = "run the tests, compare with `hc gas diff`, and ask again";
+        if self.together.is_some() {
+            Some(format!(
+                "write the patches with --patches DIR, apply DIR/{TOGETHER} with `git apply`, {apply}"
+            ))
+        } else if self.good.iter().any(|one| one.suggestion.safety != Safety::Layout) {
+            Some(format!("apply the `patch` of the suggestion with `git apply`, {apply}"))
+        } else if !self.good.is_empty() {
+            Some("use the patch only if no deployed contract has data in the old layout".into())
+        } else if !self.skipped.is_empty() {
+            Some(
+                "read the places in `skipped`. They need your decision, and no patch is certain"
+                    .into(),
+            )
+        } else {
+            None
+        }
+    }
+
     fn row(&self, number: usize, advice: &Advice) -> Value {
         let one = &advice.suggestion;
         let file = &self.project.sources.files[one.file];
@@ -188,7 +209,7 @@ impl Advised<'_> {
             "tests": self.project.tests, "prices": crate::gas::report::prices(prices),
             "patch_directory": base,
             "suggestions": self.good.iter().enumerate().map(|(i, one)| self.row(i + 1, one)).collect::<Vec<_>>(),
-            "together": self.together(),
+            "next": self.next(), "together": self.together(),
             "not_shown": self.hidden, "not_run": self.unused, "skipped": skipped,
             "broken_files": self.broken, "unknown": unknown,
             "untraced": crate::gas::report::untraced(self.project), "warnings": self.project.warnings,
@@ -419,6 +440,9 @@ pub(super) fn text(report: &Value) -> String {
          After one of them, another may not apply.",
         word(&report["patch_directory"])
     );
+    if let Some(next) = report["next"].as_str() {
+        let _ = writeln!(out, "next: {next}");
+    }
     out
 }
 
