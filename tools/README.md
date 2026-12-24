@@ -22,6 +22,8 @@ Python 3 (standard library only). Always run isolated: `python3 -I tools/<script
 | `check_strict.py` | replay complete builds from both front ends and reject stale receipts, disagreement and overlapping outputs |
 | `test_certify.py` | `make conform`: replace each tool of [`hc certify`](../docs/certify.md) by one that forges, truncates, crashes or hangs, and check that the report claims nothing more. An option tests its adapter for contract classes with a real program |
 | `certify_coverage.py` | `make conform`: run `hc certify` on the corpus and on the pinned Starknet classes, and compare the claims and refusals with `conformance/certify-coverage.json`. `--write` replaces the file |
+| `source_frontier.py`, `_cairo_needs.py` | `make conform` and `make source-frontier`: list every reason why a program has no claim from Cairo source to CASM, [rank the missing pieces](../docs/spec/source-frontier.md), and compare with `conformance/source-frontier.json`. A plan, not evidence |
+| `test_source_frontier.py` | the ranking, the record and its page, and one small text for each piece that the reader in Lean must refuse |
 | `test_docs.py` | `make lint-structure`: check every link, the coverage table of the README and that the guide explains every word of a report. `make conform` and `make test-docs`: run the commands of the guide and compare what they print. `--write` replaces the table and the output |
 | `check_budgets.py` | locate witnessed gas transitions near the ordinary output for native and pinned Sierra, then compare both at identical budgets |
 | `test_budgets.py` | exercise transition search and reject losses of individual gas or outcome matches |

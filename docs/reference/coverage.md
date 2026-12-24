@@ -70,6 +70,7 @@ them and `make rs` builds the oracle.
 [Chapter 24](../spec/24-source-to-sierra.md) describes the checker that reads a Cairo file, with the theorems and
 their limits. `make test-source-sierra` runs it on the corpus and on wrong programs. `make source-report`
 lists the programs with a claim down to CASM, by strength, and ranks what blocks the others.
+[What is missing](../spec/source-frontier.md) lists every known reason for each program, and the order of work.
 
 ## Status reports
 
