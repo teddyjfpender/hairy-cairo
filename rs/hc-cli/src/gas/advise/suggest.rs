@@ -60,7 +60,7 @@ pub(super) struct Skipped {
     pub(super) reason: String,
 }
 
-fn list(lines: &[usize]) -> String {
+pub(super) fn list(lines: &[usize]) -> String {
     let lines: Vec<String> = lines.iter().map(ToString::to_string).collect();
     match lines.as_slice() {
         [one] => format!("line {one}"),
@@ -122,11 +122,7 @@ impl Here<'_> {
     pub(super) fn all(&self, found: &Found) -> (Vec<Suggestion>, Vec<Skipped>) {
         let (mut good, mut skipped) = (Vec::new(), Vec::new());
         for refusal in &found.refusals {
-            skipped.push(self.skip(
-                refusal.node,
-                &refusal.key,
-                format!("{} on line {}", refusal.reason, refusal.line),
-            ));
+            skipped.push(self.skip(refusal.node, &refusal.key, refusal.reason.clone()));
         }
         for origin in found.origins.iter().filter(|origin| !origin.again.is_empty()) {
             let made = match origin.class {
@@ -171,14 +167,25 @@ impl Here<'_> {
         if let Some(name) = &origin.bound {
             return Ok((name.clone(), Vec::new()));
         }
-        let statement = origin.statement.ok_or("the first use is in a part that may not run")?;
+        let statement = self.statement(origin)?;
         let name = fresh(self.tree, self.function, wish);
         let value = origin.written.unwrap_or(origin.first.node);
         let declare = format!("let {name} = {};", self.tree.text(value));
-        Ok((
-            name.clone(),
-            vec![self.before(statement, &declare), self.edit(self.tree.range(value), name)],
-        ))
+        let mut edits =
+            vec![self.before(statement, &declare), self.edit(self.tree.range(value), &name)];
+        edits.extend(origin.also.iter().map(|one| self.edit(self.tree.range(one.node), &name)));
+        Ok((name, edits))
+    }
+
+    fn statement(&self, origin: &Origin) -> Result<Node, String> {
+        let line = self.tree.line_of(origin.first.node);
+        origin.statement.map_err(|why| format!("line {line} has the value first, but {why}"))
+    }
+
+    /// The first lines with a value. Of several ones, each call runs one.
+    fn first(&self, origin: &Origin) -> String {
+        let uses: Vec<Use> = origin.also.iter().copied().chain([origin.first]).collect();
+        self.lines(&uses)
     }
 
     fn storage(&self, origin: &Origin) -> Result<Suggestion, String> {
@@ -196,8 +203,8 @@ impl Here<'_> {
         let verb = if origin.written.is_some() { "written" } else { "read" };
         out.title = format!("use the value of `{}` again", origin.key);
         out.reason = format!(
-            "the value was {verb} on line {} and is read again on {}",
-            self.tree.line_of(origin.first.node),
+            "the value was {verb} on {} and is read again on {}",
+            self.first(origin),
             self.lines(&origin.again)
         );
         out.assumes =
@@ -213,17 +220,22 @@ impl Here<'_> {
         let name = if let Some(name) = &origin.bound {
             name.clone()
         } else {
-            let statement =
-                origin.statement.ok_or("the first use is in a part that may not run")?;
+            let statement = self.statement(origin)?;
             let name = fresh(self.tree, self.function, &format!("{field}_entry"));
             let path = self.path(origin.first).ok_or("the form of the path is not known")?;
             edits.push(self.before(statement, &format!("let {name} = {path};")));
             edits.push(self.point(origin.first, &name));
+            edits.extend(origin.also.iter().map(|&one| self.point(one, &name)));
             name
         };
         edits.extend(origin.again.iter().map(|&one| self.point(one, &name)));
-        let forms: Vec<Form> =
-            origin.again.iter().chain([&origin.first]).map(|one| one.form).collect();
+        let forms: Vec<Form> = origin
+            .again
+            .iter()
+            .chain(&origin.also)
+            .chain([&origin.first])
+            .map(|one| one.form)
+            .collect();
         edits.extend(self.imports(&forms));
         let (mut inside, mut exact) = (Vec::new(), Vec::new());
         for one in &origin.again {
@@ -237,8 +249,8 @@ impl Here<'_> {
         let mut out = self.suggest("repeated-address", origin.again[0].node, rule, edits);
         out.title = format!("compute the address of `{}` once", origin.key);
         out.reason = format!(
-            "the key is hashed on line {} and again on {}",
-            self.tree.line_of(origin.first.node),
+            "the key is hashed on {} and again on {}",
+            self.first(origin),
             self.lines(&origin.again)
         );
         out.assumes = "The key does not change between these lines. A rule on the source text \
@@ -318,7 +330,7 @@ impl Here<'_> {
 
     fn info(&self, origin: &Origin) -> Result<Suggestion, String> {
         let uses: Vec<Use> =
-            std::iter::once(origin.first).chain(origin.again.iter().copied()).collect();
+            [&[origin.first], origin.also.as_slice(), origin.again.as_slice()].concat();
         let names: BTreeSet<String> = uses.iter().map(|one| self.getter(one)).collect();
         let (mut edits, title) = if names.len() == 1 {
             let name = self.getter(&origin.first);
@@ -327,8 +339,7 @@ impl Here<'_> {
                 .extend(origin.again.iter().map(|one| self.edit(self.tree.range(one.node), &held)));
             (edits, format!("call `{name}` once"))
         } else {
-            let statement =
-                origin.statement.ok_or("the first use is in a part that may not run")?;
+            let statement = self.statement(origin)?;
             let held = fresh(self.tree, self.function, "execution_info");
             let declare = format!("let {held} = starknet::get_execution_info().unbox();");
             let mut edits = vec![self.before(statement, &declare)];
@@ -343,8 +354,8 @@ impl Here<'_> {
         let mut out = self.suggest("repeated-info", origin.again[0].node, rule, edits);
         out.title = title;
         out.reason = format!(
-            "this makes the system call get_execution_info on line {} and again on {}",
-            self.tree.line_of(origin.first.node),
+            "this makes the system call get_execution_info on {} and again on {}",
+            self.first(origin),
             self.lines(&origin.again)
         );
         out.assumes = "The answer is the same during one call of an entry point.".into();
@@ -381,8 +392,8 @@ impl Here<'_> {
         let mut out = self.suggest("repeated-call", origin.again[0].node, rule, edits);
         out.title = format!("call `{}` once", origin.key);
         out.reason = format!(
-            "the call on line {} has the same result on {}",
-            tree.line_of(origin.first.node),
+            "the call on {} has the same result on {}",
+            self.first(origin),
             self.lines(&origin.again)
         );
         out.assumes = "The function only reads, and nothing between these lines writes what it \

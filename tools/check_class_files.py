@@ -17,7 +17,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _common import ERROR, FINDING, envelope  # noqa: E402
+from _common import ERROR, FINDING, UNKNOWN, envelope  # noqa: E402
 from check_sierra_traces import require  # noqa: E402
 
 SOURCE = """
@@ -69,13 +69,40 @@ class Tools:
 
     def original(self):
         """A class from a Cairo program with two entry points."""
-        source, sierra, out = self.tmp / "c.cairo", self.tmp / "c.json", self.tmp / "old.contract_class.json"
+        source, sierra = self.tmp / "c.cairo", self.tmp / "c.json"
         source.write_text(SOURCE)
         self.run(self.args.oracle, "compile", source, "-o", sierra)
+        return self.pack(sierra, self.tmp / "old.contract_class.json")
+
+    def pack(self, sierra, out):
         # In the order of their selectors, as the official library wants them.
         self.run(self.args.oracle, "class-pack", sierra, "--entry", "external:c::c::pay", "--entry",
                  "external:c::c::quote", "--abi", self.save("abi.json", ABI), "-o", out)
         return out
+
+
+def check_versions(tools):
+    """A class of an older Scarb goes through all steps and keeps its versions. A too old one stops at the first step."""
+    # Cairo 2.18 writes `enum_match` for the operation that is `enum_match_v2` since Sierra 1.10.
+    sierra = tools.tmp / "c18.json"
+    sierra.write_text((tools.tmp / "c.json").read_text().replace("enum_match_v2", "enum_match"))
+    source = json.loads(tools.pack(sierra, tools.tmp / "c18.contract_class.json").read_text())
+
+    def versioned(name, *words):
+        source["sierra_program"][:6] = words
+        return tools.save(f"{name}.contract_class.json", source)
+
+    words = ["0x1", "0x8", "0x0", "0x2", "0x12", "0x0"]
+    older, bundle, new = versioned("older", *words), tools.tmp / "older", tools.tmp / "newer.contract_class.json"
+    tools.run(tools.args.hc, "optimize", older, "--contract", "-o", bundle, "--require-rewrite")
+    tools.run(tools.args.oracle, "class-repack", older, bundle / "program.sierra.json", "--pass-gas", "--compute", "-o", new)
+    require(json.loads(new.read_text())["sierra_program"][:6] == words, "the new class names other versions")
+    tools.run(tools.args.hc, "verify", bundle, "--against", older, "--contract", "--class", new)
+    early = versioned("early", "0x1", "0x4", "0x0", "0x2", "0x5", "0x0")
+    done = tools.run(tools.args.hc, "optimize", early, "--contract", "--json", "-o", tools.tmp / "early", expect=UNKNOWN)
+    error = envelope(done.stdout, "error", UNKNOWN)
+    require(error["code"] == "unsupported" and "Sierra 1.4.0 from Cairo 2.5.0" in error["reason"], f"{error}")
+    require(not (tools.tmp / "early").exists(), "a bundle for a class that is too old")
 
 
 def check_declared(tools, old):
@@ -210,6 +237,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="hc-class-files-") as tmp:
         tools = Tools(args, Path(tmp).resolve())
         old = tools.original()
+        check_versions(tools)
         new, declared = check_declared(tools, old)
         compiled = check_compiled(tools, new)
         check_names(tools, old)

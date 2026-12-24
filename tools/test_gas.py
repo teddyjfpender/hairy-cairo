@@ -233,7 +233,7 @@ def check_filters(t: Tests) -> None:
             t.run(*args, "--entry", entry, "--allow-unknown", code=ERROR, says=f"`{entry}`")
             t.run(*args, "--entry", entry, code=ERROR, says="code: unknown-entry-point")
         t.run(*args, "--entry", "pay", "--entry", "pya", code=ERROR, says="`pya`")
-        t.run(*args, "--test", "no_such_test", code=ERROR, says="no test has this name")
+        t.run(*args, "--test", "no_such_test", code=ERROR, says="no test has a name with `no_such_test` in it")
     two = t.json(old, "--entry", "pay", "--entry", "Till.fee")["entries"]
     require([row["entry"] for row in two] == ["Till.fee", "Till.pay"], "two entry points")
 
@@ -544,6 +544,97 @@ def check_diff(t: Tests) -> None:
     print("test_gas: the causes add up to the change")
 
 
+def fail(root: Path, test: str) -> str:
+    """Change the saved report as if the test had failed. Foundry then prints no table for it."""
+    path = root / "snfoundry_trace/gas-report.txt"
+    lines, inside, full = [], False, ""
+    for row in path.read_text().split("\n"):
+        if row.startswith("[PASS] "):
+            inside = row.split()[1].endswith("::" + test)
+            if inside:
+                full = row.split()[1]
+                lines += [f"[FAIL] {full}", "", "Failure data:", "    0x1 ('wrong')", ""]
+        elif row.startswith("Tests: "):
+            inside = False
+        if not inside:
+            lines.append(row)
+    require(bool(full), f"no test {test} in the report")
+    path.write_text("\n".join(lines))
+    return full
+
+
+def check_failed(t: Tests) -> None:
+    """A test that fails has no gas. No command may look as if all is well."""
+    old, new = t.fresh(), t.fresh("new")
+    name = fail(new, "repeats")
+    for args in ([new], [new, "--allow-unknown"], [new, "--test", "repeats"]):
+        report = t.json(*args, code=FINDING)
+        require(report["failed_tests"] == [{"test": name}], f"{args}: {report['failed_tests']}")
+        require("correct the tests" in report["next"], f"next: {report['next']}")
+    t.run(new, code=FINDING, says=f"failed: test {name} does not pass")
+    # A gate fails with and without a limit, and also if an unknown part is accepted.
+    for args in ([], ["--max-increase", "1000%"], ["--allow-unknown"]):
+        report = t.json("diff", old, new, *args, code=FINDING)
+        require(report["failed_tests"] == [{"test": name, "version": "new"}], f"{report['failed_tests']}")
+        require("correct the tests" in report["next"], f"next: {report['next']}")
+        lost = [row for row in report["removed_calls"] if row["test"] == name]
+        require(lost and all(row["test_failed"] for row in lost), "calls of the failed test")
+    text = t.run("diff", old, new, code=FINDING, says=f"failed: test {name} does not pass in the new version")
+    require("1 calls in tests that fail in the new version" in text, text)
+    # A test that failed before the change says nothing about the change.
+    t.run("diff", new, old, code=UNKNOWN, says="does not pass in the old version")
+    t.run("diff", new, old, "--allow-unknown", code=FINE)
+    t.run("diff", old, new, "--test", "pays", code=FINE)
+    done = subprocess.run([t.hc, "advise", str(new), "--json"], capture_output=True, text=True,
+                          env=dict(os.environ, HC_ORACLE=t.oracle))
+    require(done.returncode == FINDING and json.loads(done.stdout)["failed_tests"] == [{"test": name}],
+            f"advise: {done}")
+    # A run that was stopped has no last line.
+    root = t.fresh()
+    path = root / "snfoundry_trace/gas-report.txt"
+    path.write_text(path.read_text().split("Tests: ")[0])
+    t.run(root, code=UNKNOWN, says="The run was stopped")
+    # A run with a filter is not the whole project.
+    root = t.fresh()
+    path = root / "snfoundry_trace/gas-report.txt"
+    path.write_text(path.read_text().replace("0 filtered out", "3 filtered out"))
+    require("left out 3" in t.json(root)["warnings"][0], "a filtered run")
+    require(not t.json(root, "--test", "pays")["warnings"], "the caller asked for a part")
+    t.run(root, "--test", "unheard", code=ERROR, says="no test has a name with `unheard` in it")
+    print("test_gas: a test that fails is a finding")
+
+
+def check_filtered_run(t: Tests) -> None:
+    """`--run` gives the filter to Foundry, and keeps the saved run if the new one is not complete."""
+    root = t.fresh()
+    path = root / "snfoundry_trace/gas-report.txt"
+    saved, forge, log = path.read_text(), t.scratch / "forge", t.scratch / "arguments"
+
+    def run(command: str, output: str, *args: str, end: str = "exit 0") -> subprocess.CompletedProcess:
+        (t.scratch / "output").write_text(output)
+        forge.write_text(f"#!/bin/sh\necho \"$@\" >> {log}\ncat {t.scratch / 'output'}\n{end}\n")
+        forge.chmod(0o755)
+        return subprocess.run([t.hc, *command.split(), str(root), "--run", *args], capture_output=True, text=True,
+                              env=dict(os.environ, HC_ORACLE=t.oracle, SNFORGE=str(forge)))
+
+    for command in ("gas", "advise"):
+        log.unlink(missing_ok=True)
+        done = run(command, saved, "--test", "fee")
+        require(done.returncode == FINE, f"{command}: {done}")
+        arguments = log.read_text().split()
+        require(arguments[0] == "test" and arguments[-1] == "fee" and "--save-trace-data" in arguments,
+                f"{command}: {arguments}")
+        for output, end, says in [
+            (saved.split("Tests: ")[0], "kill -9 $$", "snforge stopped before all tests ran"),
+            ("Tests: 0 passed, 0 failed, 0 ignored, 7 filtered out\n", "exit 0", "no test has a name with"),
+            ("[ERROR] no such option\n", "exit 2", "no such option"),
+        ]:
+            done = run(command, output, "--test", "fee", end=end)
+            require(done.returncode == ERROR and says in done.stderr, f"{command}: {done}")
+            require(path.read_text() == saved, "an incomplete run replaced the saved one")
+    print("test_gas: a run has only the wanted tests")
+
+
 def main() -> None:
     oracle, hc = sys.argv[1:]
     with tempfile.TemporaryDirectory() as scratch:
@@ -558,6 +649,8 @@ def main() -> None:
         check_names(tests)
         check_gate(tests)
         check_diff(tests)
+        check_failed(tests)
+        check_filtered_run(tests)
 
 
 if __name__ == "__main__":

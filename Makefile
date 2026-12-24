@@ -361,6 +361,7 @@ conform: rs hs lean runners check-corelib corpus
 	$(PYTHON) tools/test_docs.py --run $(USER_TOOLS)
 	$(PYTHON) tools/test_gas.py $(HC_ORACLE) $(HC)
 	$(PYTHON) tools/test_advise.py $(HC_ORACLE) $(HC)
+	$(PYTHON) tools/gen_core_pure.py $(HC_ORACLE) --check
 	$(PYTHON) tools/test_bound.py $(HC_ORACLE) $(HC) $(HC_CHECK)
 	$(PYTHON) tools/check_lir.py --hs $(HC_HS) --checker $(HC_CHECK) --oracle $(HC_ORACLE) --target-cairo 2.22.0 --suite corpus
 	$(PYTHON) tools/check_lir_chain.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK) --report $(SCRATCH)/lir-chain.json
