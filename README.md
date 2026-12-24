@@ -278,8 +278,12 @@ rs/target/release/hc verify build/contract --against program.sierra.json \
 
 A site is refused if it can cost more gas on some path, up to the point where the old program runs
 out of gas. [Chapter 25](docs/spec/25-improvement.md) states the claim and that exception. The class
-gets a new hash and new withdrawal thresholds. [The measurements](bench/contracts/REPRICE.md) cover
-377 simulated calls.
+gets a new hash and new withdrawal thresholds.
+
+On 377 simulated calls to 12 contracts, gas falls by 35% and no call gets dearer. Nearly all of
+it is in three contracts with much wide arithmetic. On the 24 other classes that could run, most
+successful calls save nothing. [The results page](docs/spec/28-results.md) has the tables, the limits of
+the proof and the open work, and [the measurements](bench/contracts/REPRICE.md) have the details.
 
 ### Optimize metered code
 
