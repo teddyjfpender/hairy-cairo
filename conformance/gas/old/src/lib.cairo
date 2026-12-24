@@ -9,10 +9,12 @@ pub trait ITill<T> {
     fn hash(self: @T, words: Span<u64>) -> u256;
     fn relay(ref self: T, to: starknet::ContractAddress, amount: u128);
     fn repeat(self: @T, value: felt252) -> felt252;
+    fn count(self: @T, keys: Span<felt252>) -> u32;
 }
 
 #[starknet::contract]
 mod Till {
+    use core::dict::Felt252Dict;
     use starknet::ContractAddress;
     use starknet::storage::{StoragePointerReadAccess, StoragePointerWriteAccess};
     use super::{ITillDispatcher, ITillDispatcherTrait};
@@ -65,6 +67,17 @@ mod Till {
                 out = core::pedersen::pedersen(out, value);
             }
             out
+        }
+
+        fn count(self: @ContractState, keys: Span<felt252>) -> u32 {
+            let mut seen: Felt252Dict<u32> = Default::default();
+            let mut most = 0;
+            for key in keys {
+                let times = seen.get(*key) + 1;
+                seen.insert(*key, times);
+                most = core::cmp::max(most, times);
+            }
+            most
         }
     }
 }

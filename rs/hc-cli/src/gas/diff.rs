@@ -194,6 +194,32 @@ fn keys(calls: &[Call], other: &BTreeMap<&Key, &Call>) -> Value {
     .collect()
 }
 
+/// Calls are paired by position. If a test makes another number of calls to an entry point, a pair
+/// can be two different calls.
+fn shifted(old: &[Call], new: &[Call]) -> Option<String> {
+    let count = |calls: &[Call]| {
+        let mut counts: BTreeMap<(String, String), usize> = BTreeMap::new();
+        for call in calls {
+            *counts.entry((call.key.entry(), call.key.test.clone())).or_default() += 1;
+        }
+        counts
+    };
+    let (old, new) = (count(old), count(new));
+    let mut found = old.iter().filter_map(|(key @ (entry, test), before)| {
+        let after = new.get(key).filter(|after| *after != before)?;
+        Some(format!("{entry} in {test} ({before} calls before and {after} after)"))
+    });
+    let first = found.next()?;
+    let more = match found.count() {
+        0 => String::new(),
+        more => format!(" and {more} more"),
+    };
+    Some(format!(
+        "a test makes another number of calls, so the pairs of old and new calls can be wrong: \
+         {first}{more}"
+    ))
+}
+
 pub(super) fn run(options: &Options) -> Made {
     let mut old = Project::read(&options.old, &options.filter).context("the old version")?;
     let mut new = Project::read(&options.new, &options.filter).context("the new version")?;
@@ -228,6 +254,7 @@ pub(super) fn run(options: &Options) -> Made {
         warnings
             .push(format!("the parser reports errors in {file}, so its edits can be incomplete"));
     }
+    warnings.extend(shifted(&calls.0, &calls.1));
     let versions = |project: &Project| -> BTreeSet<String> {
         project.classes.values().map(|class| class.compiler.clone()).collect()
     };

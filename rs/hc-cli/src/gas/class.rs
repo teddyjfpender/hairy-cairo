@@ -48,6 +48,7 @@ struct Facts {
     costs: Vec<Vec<Vec<i64>>>,
     statements: Vec<Row>,
     amounts: Vec<(usize, Vec<i64>)>,
+    refunds: Vec<(usize, usize, i64)>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -97,6 +98,7 @@ pub(super) struct Class {
     operations: Vec<String>,
     costs: Vec<Vec<Vec<i64>>>,
     amounts: BTreeMap<usize, Vec<i64>>,
+    refunds: BTreeMap<usize, (usize, i64)>,
     entries: BTreeMap<String, usize>,
 }
 
@@ -186,6 +188,7 @@ impl Class {
             operations: facts.operations,
             costs: facts.costs,
             amounts: facts.amounts.into_iter().collect(),
+            refunds: facts.refunds.into_iter().map(|(at, pc, gas)| (at, (pc, gas))).collect(),
             entries: facts.entries.into_iter().map(|e| (e.selector, e.statement)).collect(),
         })
     }
@@ -210,6 +213,11 @@ impl Class {
     /// The amount that the gas solver chose for this statement.
     pub(super) fn amount(&self, statement: usize, token: usize) -> i64 {
         self.amounts.get(&statement).map_or(0, |row| row[token])
+    }
+
+    /// The code offset at which this statement gives gas back, and how much at each pass.
+    pub(super) fn refund(&self, statement: usize) -> Option<(usize, i64)> {
+        self.refunds.get(&statement).copied()
     }
 
     /// Tokens that some statement of this class uses.
@@ -280,6 +288,7 @@ pub(super) mod tests {
                 [13, null, null, null, []]
             ],
             "amounts": [[0, [900, 1]]],
+            "refunds": [[4, 10, 40]],
         });
         Class::build(serde_json::from_value(facts)?, |i| Chain(u32::try_from(i).unwrap_or(0) + 1))
     }
@@ -292,7 +301,7 @@ pub(super) mod tests {
             "sierra_felts": 9, "casm_felts": 20, "tokens": ["const"], "prices": [1],
             "entry_gas": 0, "syscall_prepaid": 0, "entries": [], "code_end": 1,
             "operations": ["x"], "costs": [[[1]]],
-            "statements": [[0, 0, 0, null, [7]]], "amounts": [],
+            "statements": [[0, 0, 0, null, [7]]], "amounts": [], "refunds": [],
         });
         assert!(Class::build(serde_json::from_value(facts)?, |_| NOWHERE).is_err());
         Ok(())

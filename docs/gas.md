@@ -82,6 +82,10 @@ price table that gives every total of your gas report.
 Some gas has no certain line. A trace counts the words of calldata only as a sum, so if two calls
 on different lines share it, the report says `(no single line)`.
 
+Each access to a dictionary pays as if its key were new. The end of the dictionary gives gas back
+for every repeated key. The trace shows how often, and the report subtracts this gas on the line
+where the dictionary ends. That line can have a negative number.
+
 ## Compare two versions
 
 ```sh
@@ -90,7 +94,8 @@ hc gas diff ../before . --run --max-increase 1%
 ```
 
 The two versions must be two directories. Calls are matched by test, contract, entry point and
-position. New and removed calls are listed and not compared.
+position. New and removed calls are listed and not compared. If a test makes another number of
+calls than before, a pair can be two different calls, and the report has a warning.
 
 Each change has a cause:
 
@@ -162,6 +167,7 @@ over all calls of the entry point.
   that you declare.
 * Mocked calls and classes from a fork have no trace. A mocked call is missing in Foundry's report
   too.
-* The operations `coupon_buy`, `coupon_refund` and `coupon_call` are refused by name, like every
-  operation and system call that this version does not know.
+* The operations `coupon_buy`, `coupon_refund`, `coupon_call`, `gas_reserve_create` and
+  `gas_reserve_utilize` keep gas for later. They are refused by name, like every operation and
+  system call that this version does not know.
 * Prices are known for Starknet 0.14.0 to 0.14.5. `tools/gen_gas_prices.py` writes the table.

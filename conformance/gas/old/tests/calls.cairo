@@ -42,3 +42,10 @@ fn relays() {
 fn repeats() {
     deploy().repeat(5);
 }
+
+#[test]
+fn counts() {
+    let till = deploy();
+    till.count([5, 6, 5, 7, 5].span());
+    till.count([5, 6].span());
+}
