@@ -50,8 +50,9 @@ The subject is the meaning of Sierra on values, in `Improve/Values.lean` and
 
 1. from this meaning to the Sierra that a class carries, whose names `Improve/Read.lean` interprets
    and whose type rules this checker does not check;
-2. from Sierra to CASM. The lowering proofs of this repository cover their own claims, and nothing
-   connects them with this theorem yet.
+2. from Sierra to CASM. The lowering proofs of this repository cover their own claims. [Section
+   25.6](#256-from-the-casm-of-the-new-program-to-the-old-one) states how the two fit together. One
+   part of that statement is not proved yet, and no receipt uses it.
 
 The price of each gas statement comes from the solver in `Gas/Solve.lean`, with local costs from
 the table of `hc-oracle gas-costs`. The entry points are the functions in the price file. The
@@ -203,3 +204,99 @@ returns the counter last, and no selector addresses it. A test on a class must a
 stays below the bytecode limit of the network, since the pass adds code. The
 [Starknet documentation](https://docs.starknet.io/learn/cheatsheets/chain-info) gave 81,920 felts of
 bytecode and 4,089,446 bytes of Sierra class on 23 December 2026, for version 0.14.4.
+
+## 25.6 From the CASM of the new program to the old one
+
+The network runs CASM. The theorem that a user wants is therefore: the CASM of the new contract does
+what the old Sierra program does, and never costs more, up to where the old program runs out of gas.
+`HairyCairoChecker.Improve.Joined` (`checker/HairyCairoChecker/Improve/Join.lean`) states it. It is a
+definition and not yet a theorem. `joined_of_lifts` proves it from one remaining claim, `Join.Lifts`.
+
+There are two meanings of Sierra to join. In the raw one, which the CASM theorems use, a value is a
+list of cells, arrays are pointers into the memory of the run, and gas is a number in a variable. In
+the other, which section 25.2 describes, a value is its contents and gas is a number beside the
+program. `Improve/Cells.lean` reads the cells of a type as contents (`Shape.read`).
+
+### Comparison
+
+*Same* means equal by definition, *lemma* that both agree and a proof has to show it, and *premise* that
+they differ, or can differ, unless something about the run is assumed.
+
+| | Raw Sierra | Values | |
+| --- | --- | --- | --- |
+| Statements, jumps, calls | `Matching.listing` | `Matching.listing` | same |
+| Operation that the comparison does not interpret: arrays, boxes, dictionaries, other integers | its relation | any relation | same: the statement takes the raw relation in the memory of the run (`Join.others`) |
+| Moves, copies, constants, structs | cells stay | contents stay | lemma |
+| Enums | a selector and padding; above two variants the selector is a jump offset | the index of the variant | lemma: `ok` checks that the selectors can be told apart |
+| Sums, differences, divisions, comparisons | relation on field elements | function on numbers | lemma; the raw precondition gives the bounds |
+| `u256_safe_divmod` | quotient and remainder, with an unchecked product | the same, as a claim | lemma |
+| `u128_guarantee_mul` | any two cells and a guarantee of four | any two numbers and a claim | lemma |
+| `u128_mul_guarantee_verify` | the product is right | the claim is true | lemma |
+| `u256` taken apart, `u128_is_zero`, `u256_is_zero`, `bitwise` | go on with a limb of `2^128` or more | stuck | premise `typed` |
+| Bitwise, Pedersen and Poseidon results | cells of a builtin segment | function of the operands | premise `builtins` |
+| Builtin cursors | a cell that moves | not visible | same requests; the *use* of builtins is not compared, only its price in gas |
+| `withdraw_gas`, `redeposit_gas` | adds to a cell, in the field | adds to the wallet, in the integers | lemma: one live counter, equal to the wallet (`Join.types`), and amounts too small to wrap (`Join.priced`) |
+| Builtin prices | read from the table of the runner | variables | premise `costs`; then the variables are the cells of that table |
+| Failed withdrawal | second branch, counter unchanged | second branch, wallet unchanged | lemma |
+| Gas of `felt252_dict_squash` | follows from the log in memory | depends on the operands | premise `refunds` |
+| System calls | a record in memory | question and answer of a host that sees the history | premise `host`: the records hold the answers of one host |
+| Panics | an ordinary result | an ordinary result, which `decode` can name | same |
+| Out of gas | not a state: a failed withdrawal, then the panic of the program | the same, with a mark | same; the claim about cost ends at the mark of the *old* program |
+| Runs that do not finish, or an operation outside its precondition | no claim (`IllTyped`) | no run | stays in the statement |
+| Existence of runs | no claim | a reference prover | not joined: `Joined` is about accepted runs |
+
+The comparison refuses programs that read the counter (`get_unspent_gas` and the others of section 25.2).
+
+### The statement
+
+`Joined` says: let `improves` accept a pair, `Join.ok` accept its declarations, and the CASM checker accept
+the new program with a complete certificate and its check of the range-check segment. Take any accepted
+run of the CASM, from an entry point to its return, on arguments of the declared types. Then either
+
+- some operation of the raw run got operands outside its precondition (`IllTyped`), or
+- the run has a list `L` of raw invocations, and under the premises below the *old* program has a run with
+  the same requests, answers and results, which never has more gas left than the CASM has, up to where the
+  old program lacks gas (`Upto`).
+
+The gas of the CASM is the number in its own gas counter: at each system call, and in the results.
+
+What a user has to supply, besides loaded code and total memory that is indexed by field elements:
+
+| Premise | Says | In the trust base |
+| --- | --- | --- |
+| `RcAir`, `RcTail` | cells of the range-check segment are below `2^128`; the runner puts a `ret` behind the code | as for every CASM claim |
+| `Honest.typed` | each result is a value of its type. We expect that only cells from memory or from the host can violate it, and have not proved that | new |
+| `Honest.builtins` | records of the other builtins are right | `air.*` |
+| `Honest.costs` | the price table has small numbers | `runtime.builtin_costs` |
+| `Honest.refunds` | equal operands of a squash give equal refunds | the same assumption as in section 25.2 |
+| `Honest.host` | the records of the system calls are the answers of one host | `starknet_os.syscall_io`, `starknet_os.syscall_gas` |
+| `Lossless` | a called contract returns extra gas | as in section 25.2 |
+
+`Join.ok` is a computation on the new program. It finds the type of each live variable, requires at most
+one gas counter among them, and compares each interpreted operation with its raw relation, its types
+and its amounts. The table of signatures comes from `hc-oracle signatures` and is not trusted for these
+operations. For the others it says how the claim reads their cells.
+
+### What is left
+
+`Join.Lifts`: a raw run is a run on contents, with the same marks, results and gas.
+
+`Improve/JoinCases.lean` proves the part about single operations: each row marked *lemma* above, and the
+functions (`Join.agrees_pure`, `Join.agrees_withdraw`, `Join.agrees_refund`, `Join.agrees_function`). The
+work on them led to one correction. `withdraw_gas_all` reads its prices through a pointer, so an entry point must
+not take such a pointer as an argument (`Join.entrance`). Open are:
+
+- the induction over the raw run, with these invariants: variables have their types, values are read as
+  contents, the live counter is the wallet, and each pointer to prices is the one of the runner;
+- system calls: the record at the system pointer gives the question and the answer of `Join.reply`;
+- a squash, which is `Honest.refunds` once the counter is the wallet.
+
+`tools/check_join.py` looks for counterexamples. It runs the corpus in the Cairo VM, reads each raw
+invocation off the certified references, and lets the machine of the comparison compute along. All 95
+programs that `ok` accepts agree at each of 137,244 invocations, with 3,895 withdrawals; the other five read
+the gas counter or use the cheatcode. Each interpreted operation occurs in some run. The test also changes a
+result, a price, an operation, a type, the number of counters or the table of prices, 546 times in all. It notices each change
+but one, which has no effect on that run. For the 27 system calls it writes records of its own, with
+both outcomes. The first version of the statement also required that appends have no offset
+(`fixedAppends`). The measurement below showed that contracts fail this, and memory that is indexed by
+field elements makes it unnecessary.
