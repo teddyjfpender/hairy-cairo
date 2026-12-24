@@ -11,12 +11,14 @@ mod class;
 mod closed;
 mod compare;
 mod derive;
+mod diff;
 mod engine;
 mod exit;
 mod fresh;
 mod gas;
 mod help;
 mod identity;
+mod lines;
 mod lir;
 mod names;
 mod op;
@@ -158,6 +160,8 @@ enum Command {
         #[command(flatten)]
         options: engine::Options,
     },
+    /// List what changed between two versions of a contract: entry points, ABI and size.
+    Diff(diff::Options),
     /// Compare the behaviour of two versions of a contract.
     Same(same::Options),
     /// Assemble structured CASM into bytecode and rendered hints. This does not verify optimizations.
@@ -589,6 +593,7 @@ fn run(command: Command) -> Result<(), Failure> {
         | Command::Gas(_)
         | Command::Advise(_)
         | Command::Bound(_)
+        | Command::Diff(_)
         | Command::Same(_)
         | Command::Op(_)
         | Command::Rule(_)
@@ -708,6 +713,7 @@ fn main() -> ExitCode {
         Command::Gas(options) => return gas::run(options),
         Command::Advise(options) => return gas::advise::run(options),
         Command::Bound(options) => return gas::bound::run(options),
+        Command::Diff(options) => return diff::run(options),
         Command::Same(options) => return same::run(options),
         Command::Op(options) => return op::run(options),
         Command::Rule(options) => return engine::lab::run(options),

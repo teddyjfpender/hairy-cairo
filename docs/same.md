@@ -8,6 +8,8 @@ hc same old/target/dev/app_Vault.contract_class.json new/target/dev/app_Vault.co
 hc same old/target/dev new/target/dev
 ```
 
+[`hc diff`](diff.md) is quicker and lists what changed, without an answer about the behaviour.
+
 With two directories it compares all `*.contract_class.json` files that have the same name. The
 command sends no transaction and needs no network.
 

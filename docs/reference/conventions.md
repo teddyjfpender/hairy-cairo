@@ -1,6 +1,6 @@
 # Conventions of the `hc` commands
 
-These rules hold for the commands with a report: `certify`, `same`, `gas`, `gas diff`, `advise`, `bound`,
+These rules hold for the commands with a report: `certify`, `diff`, `same`, `gas`, `gas diff`, `advise`, `bound`,
 `optimize`, `verify`, `op` and `rule`. [Which command do I need?](../guide/README.md) leads to each of them.
 
 ## Exit codes
