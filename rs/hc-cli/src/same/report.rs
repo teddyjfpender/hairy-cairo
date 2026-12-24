@@ -123,7 +123,7 @@ fn entry(out: &mut String, row: &Value) {
             );
             let _ = writeln!(
                 out,
-                "      This is no evidence of equal behaviour: many inputs can fail before the change."
+                "      This is not evidence of equal behaviour: many inputs can end before the new code."
             );
         }
     }

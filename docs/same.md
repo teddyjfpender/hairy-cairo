@@ -62,7 +62,7 @@ contract can see.
       old: src/vault.cairo:41 (statement 1530)
       new: src/vault.cairo:44 (statement 1498)
       measured: no difference on 2000 of 2000 inputs (official runner)
-      This is no evidence of equal behaviour: many inputs can fail before the change.
+      This is not evidence of equal behaviour: many inputs can end before the new code.
 ```
 
 The two places are the first ones that the proof could not match. The cause is often there or shortly
