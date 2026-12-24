@@ -14,12 +14,15 @@ struct Block {
     text: String,
 }
 
-/// Do two sets of edits change the same text?
+/// Do two sets of edits change the same text? Two new variables can go before one statement.
 pub(super) fn overlap(one: &[Edit], two: &[Edit]) -> bool {
+    let declares = |edit: &Edit| edit.range.0 == edit.range.1 && edit.text.starts_with("let ");
     one.iter().any(|a| {
         two.iter().any(|b| {
-            let apart = a.range.1 < b.range.0 || b.range.1 < a.range.0;
-            a.file == b.file && (!apart || a.range == b.range) && a != b
+            let apart = a.range.1 < b.range.0
+                || b.range.1 < a.range.0
+                || (a.range == b.range && declares(a) && declares(b));
+            a.file == b.file && !apart && a != b
         })
     })
 }
@@ -190,6 +193,10 @@ mod tests {
     fn finds_edits_of_the_same_text() {
         let (a, b, c) = (edit((2, 5), "x"), edit((4, 6), "y"), edit((9, 9), "z"));
         assert!(overlap(std::slice::from_ref(&a), std::slice::from_ref(&b)));
-        assert!(!overlap(&[a], &[c]));
+        assert!(!overlap(&[a], std::slice::from_ref(&c)));
+        // Two declarations before one statement are fine, and two other insertions have no order.
+        let new = [edit((9, 9), "let a = b;\n"), edit((9, 9), "let c = d;\n")];
+        assert!(!overlap(&new[..1], &new[1..]));
+        assert!(overlap(&new[..1], &[c]));
     }
 }

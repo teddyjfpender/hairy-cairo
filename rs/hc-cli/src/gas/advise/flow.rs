@@ -4,11 +4,17 @@
 //! hash and call without effects until something can change the result: a write to a place with
 //! the same name, a call of another contract, or a new value for a variable that it depends on.
 //! A repetition after such a point is not reported as a saving. It is listed with the reason.
+//!
+//! Some values are computed on every way through an `if` or a `match`, or inside of a block. The
+//! walk then looks for a line before that part where the value is the same. If there is none, a
+//! repetition after the part is listed with the reason.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::effects::{Cell, Effect, Function, GETTERS, Library, simple_let};
+use super::suggest::list;
 use super::tree::{Node, Tree, View};
+use super::types::Types;
 
 /// What a value is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -55,10 +61,17 @@ pub(super) struct Origin {
     pub(super) written: Option<Node>,
     /// The variable that holds the value.
     pub(super) bound: Option<String>,
-    /// A new variable can be declared before this statement.
-    pub(super) statement: Option<Node>,
+    /// A new variable can be declared before this statement. Otherwise the reason why not.
+    pub(super) statement: Result<Node, &'static str>,
     pub(super) again: Vec<Use>,
+    /// The other ways to the later lines compute the value here, each one time.
+    pub(super) also: Vec<Use>,
+    /// The origins on the ways through a part, if this is the value before that part.
+    parts: Vec<usize>,
 }
+
+const MAY_NOT_RUN: &str = "it may not run";
+const NOT_BEFORE: &str = "its statement changes something first";
 
 impl Origin {
     fn new(
@@ -68,9 +81,27 @@ impl Origin {
         uses: BTreeSet<String>,
         first: Use,
     ) -> Self {
-        let (reads, written, bound, statement) = (None, None, None, None);
-        let (key, again) = (key.to_owned(), Vec::new());
-        Self { class, key, names, reads, uses, first, written, bound, statement, again }
+        let (reads, written, bound, statement) = (None, None, None, Err(MAY_NOT_RUN));
+        let (key, again, also, parts) = (key.to_owned(), Vec::new(), Vec::new(), Vec::new());
+        Self {
+            class,
+            key,
+            names,
+            reads,
+            uses,
+            first,
+            written,
+            bound,
+            statement,
+            again,
+            also,
+            parts,
+        }
+    }
+
+    /// No variable can hold the value at the first place.
+    fn is_out_of_reach(&self) -> bool {
+        self.bound.is_none() && self.statement.is_err()
     }
 }
 
@@ -91,7 +122,6 @@ pub(super) struct Refusal {
     pub(super) node: Node,
     pub(super) key: String,
     pub(super) reason: String,
-    pub(super) line: usize,
 }
 
 #[derive(Debug, Default)]
@@ -103,13 +133,63 @@ pub(super) struct Found {
 
 type Id = (Class, String);
 
+/// Something that can give a value another content.
+#[derive(Clone, Debug)]
+enum Change {
+    /// A variable has a new value, or a new variable has this name.
+    Name(String),
+    Storage(Effect),
+}
+
+impl Change {
+    fn touches(&self, origin: &Origin) -> bool {
+        match self {
+            Self::Name(name) => origin.uses.contains(name),
+            Self::Storage(effect) => {
+                matches!(origin.class, Class::Storage | Class::Call)
+                    && (effect.calls_out.is_some()
+                        || effect.writes_any.is_some()
+                        || match (&origin.reads, origin.class) {
+                            (Some(reads), _) => {
+                                reads.iter().any(|name| effect.writes.contains(name))
+                            }
+                            // The function can read all storage.
+                            (None, Class::Call) => true,
+                            (None, _) => meets(effect, &origin.names),
+                        })
+            }
+        }
+    }
+}
+
+/// A value that lines in an inner part have. No variable of this block holds it.
+#[derive(Clone, Debug)]
+struct Inner {
+    origins: BTreeSet<usize>,
+    /// Every way to the current line goes through one of them.
+    always: bool,
+    /// Another way ends before the current line. It would pay for a value before the part.
+    ends: bool,
+}
+
 #[derive(Clone, Debug, Default)]
 struct State {
     known: BTreeMap<Id, usize>,
-    /// Why a value is no longer known, with the line.
-    lost: BTreeMap<String, (String, usize)>,
+    inner: BTreeMap<Id, Inner>,
+    /// Why a value is no longer known.
+    lost: BTreeMap<String, String>,
+    /// All changes on the ways to this point.
+    log: Vec<Change>,
     /// Nothing runs after this point.
     ended: bool,
+}
+
+impl State {
+    fn origins(&self, id: &Id) -> Option<Inner> {
+        let known =
+            self.known.get(id).map(|&at| Inner { origins: [at].into(), always: true, ends: false });
+        known.or_else(|| self.inner.get(id).cloned())
+    }
 }
 
 /// What a loop changes.
@@ -123,44 +203,75 @@ struct Loop {
 #[derive(Debug)]
 struct Walk<'a> {
     library: &'a Library,
+    types: &'a Types,
     tree: &'a Tree,
     function: &'a Function,
     state: State,
-    /// The statement that is certain to compute what comes next, and the changes before it.
+    /// The statement that is certain to compute what comes next, and the number of changes before
+    /// it.
     place: Option<(Node, usize)>,
-    changes: usize,
     loops: Vec<Loop>,
     found: Found,
 }
 
-pub(super) fn walk(library: &Library, tree: &Tree, function: &Function) -> Found {
+pub(super) fn walk(library: &Library, types: &Types, tree: &Tree, function: &Function) -> Found {
     let state = State::default();
     let (loops, found) = (Vec::new(), Found::default());
-    let mut walk = Walk { library, tree, function, state, place: None, changes: 0, loops, found };
+    let mut walk = Walk { library, types, tree, function, state, place: None, loops, found };
     if !library.has_silent_effects() {
         walk.block(function.body);
     }
+    walk.found.gather();
     walk.found
 }
 
-fn meets(effect: &Effect, names: &[String], reads: Option<&BTreeSet<String>>) -> bool {
-    match reads {
-        Some(reads) => reads.iter().any(|name| effect.writes.contains(name)),
-        None if names.is_empty() => !effect.writes.is_empty(),
-        None => names.iter().any(|name| effect.writes.contains(name)),
+impl Found {
+    /// A value before a part takes over the repetitions inside of the part.
+    fn gather(&mut self) {
+        for at in (0..self.origins.len()).rev() {
+            let mut parts = std::mem::take(&mut self.origins[at].parts);
+            if self.origins[at].again.is_empty() || parts.is_empty() {
+                continue;
+            }
+            let (mut first, mut again) = (Vec::new(), Vec::new());
+            while let Some(part) = parts.pop() {
+                let part = &mut self.origins[part];
+                again.append(&mut part.again);
+                if part.parts.is_empty() {
+                    first.push(part.first);
+                }
+                parts.append(&mut part.parts);
+            }
+            first.sort_by_key(|one| one.node);
+            let origin = &mut self.origins[at];
+            origin.again.append(&mut again);
+            origin.again.sort_by_key(|one| one.node);
+            origin.first = first.remove(0);
+            origin.also = first;
+        }
     }
+}
+
+fn meets(effect: &Effect, names: &[String]) -> bool {
+    if names.is_empty() {
+        return !effect.writes.is_empty();
+    }
+    names.iter().any(|name| effect.writes.contains(name))
 }
 
 impl Walk<'_> {
     // --- Changes ---
 
     fn change(&mut self, name: &str) {
-        self.changes += 1;
-        let origins = &mut self.found.origins;
+        let change = Change::Name(name.to_owned());
+        let origins = &self.found.origins;
         self.state.known.retain(|_, &mut at| {
-            let origin = &origins[at];
-            !origin.uses.contains(name) && origin.bound.as_deref() != Some(name)
+            !change.touches(&origins[at]) && origins[at].bound.as_deref() != Some(name)
         });
+        self.state
+            .inner
+            .retain(|_, inner| !inner.origins.iter().any(|&at| change.touches(&origins[at])));
+        self.state.log.push(change);
         // The key means another place now, so a repetition is no longer one.
         let word = |c: char| c.is_alphanumeric() || c == '_';
         self.state.lost.retain(|key, _| !key.split(|c| !word(c)).any(|part| part == name));
@@ -170,28 +281,25 @@ impl Walk<'_> {
         if effect.only_reads() {
             return;
         }
-        self.changes += 1;
-        let line = self.tree.line_of(node);
         let origins = &self.found.origins;
         let all = effect.calls_out.as_ref().or(effect.writes_any.as_ref());
+        let reason = format!(
+            "{} on line {}",
+            all.map_or("a write to the same variable", String::as_str),
+            self.tree.line_of(node)
+        );
+        let change = Change::Storage(effect.clone());
         let lost = &mut self.state.lost;
-        self.state.known.retain(|(class, key), &mut at| {
-            let origin = &origins[at];
-            if !matches!(class, Class::Storage | Class::Call) {
-                return true;
+        let touched = |at: &usize| change.touches(&origins[*at]);
+        let mut stays = |(class, key): &Id, touched: bool| {
+            if touched && *class == Class::Storage {
+                lost.insert(key.clone(), reason.clone());
             }
-            let written = meets(effect, &origin.names, origin.reads.as_ref());
-            if *class == Class::Storage {
-                let reason = match all {
-                    Some(why) => why.clone(),
-                    None => "a write to the same variable".into(),
-                };
-                if all.is_some() || written {
-                    lost.insert(key.clone(), (reason, line));
-                }
-            }
-            all.is_none() && !written
-        });
+            !touched
+        };
+        self.state.known.retain(|id, at| stays(id, touched(at)));
+        self.state.inner.retain(|id, inner| stays(id, inner.origins.iter().any(touched)));
+        self.state.log.push(change);
     }
 
     // --- Control flow ---
@@ -204,29 +312,97 @@ impl Walk<'_> {
         std::mem::replace(&mut self.state, state)
     }
 
-    /// Keep what is known before the branches and after each of them.
-    fn join(&mut self, branches: Vec<State>) {
-        let ended = !branches.is_empty() && branches.iter().all(|branch| branch.ended);
-        for branch in branches {
-            if !branch.ended {
-                self.state.known.retain(|id, at| branch.known.get(id) == Some(at));
-            }
-            self.state.lost.extend(branch.lost);
+    /// Go on after a part that has several ways through it. The current state is the one before
+    /// the part, and each way started with it.
+    fn join(&mut self, ways: Vec<State>) {
+        if ways.is_empty() {
+            return;
         }
-        self.state.ended |= ended;
+        let all = ways.iter().all(|way| !way.ended);
+        let ways: Vec<State> = ways.into_iter().filter(|way| !way.ended).collect();
+        let Some(one) = ways.first() else {
+            self.state.ended = true;
+            return;
+        };
+        let start = self.state.log.len();
+        let mut next = State { log: self.state.log.clone(), ..State::default() };
+        let same = |(id, at): &(&Id, &usize)| {
+            self.state.known.get(id) == Some(at)
+                && ways.iter().all(|way| way.known.get(id) == Some(at))
+        };
+        next.known = one.known.iter().filter(same).map(|(id, &at)| (id.clone(), at)).collect();
+        for way in &ways {
+            next.log.extend(way.log.iter().skip(start).cloned());
+            next.lost.extend(way.lost.clone());
+        }
+        let ids: BTreeSet<Id> =
+            ways.iter().flat_map(|way| way.known.keys().chain(way.inner.keys())).cloned().collect();
+        for id in ids {
+            let lost = id.0 == Class::Storage && next.lost.contains_key(&id.1);
+            if !lost && !next.known.contains_key(&id) {
+                self.settle(id, &ways, all, &mut next);
+            }
+        }
+        self.state = next;
+    }
+
+    /// Find out what is left of a value that some ways through a part have.
+    fn settle(&mut self, id: Id, ways: &[State], all: bool, next: &mut State) {
+        let mut inner = Inner { origins: BTreeSet::new(), always: true, ends: !all };
+        for way in ways {
+            match way.origins(&id) {
+                Some(more) => {
+                    inner.origins.extend(more.origins);
+                    inner.always &= more.always;
+                    inner.ends |= more.ends;
+                }
+                None => inner.always = false,
+            }
+        }
+        // A line before the part had it already, so no line of the part is the first.
+        let old = self.state.origins(&id);
+        let is_new = old.is_none_or(|old| old.origins.is_disjoint(&inner.origins));
+        let origins = &mut self.found.origins;
+        let same = |from: usize| {
+            let log = || ways.iter().flat_map(|way| way.log.iter().skip(from));
+            inner.origins.iter().all(|&at| !log().any(|change| change.touches(&origins[at])))
+        };
+        let place =
+            self.place.filter(|&(_, from)| inner.always && !inner.ends && is_new && same(from));
+        let first = inner.origins.first().map(|&at| origins[at].clone());
+        if let (Some((statement, _)), Some(first)) = (place, first) {
+            next.known.insert(id, origins.len());
+            origins.push(Origin {
+                written: None,
+                bound: None,
+                statement: Ok(statement),
+                again: Vec::new(),
+                also: Vec::new(),
+                parts: inner.origins.into_iter().collect(),
+                ..first
+            });
+        } else {
+            next.inner.insert(id, inner);
+        }
     }
 
     fn block(&mut self, block: Node) {
         let Some(list) = self.tree.child(block, "StatementList") else { return };
         let place = self.place.take();
-        let before = self.state.known.clone();
+        let before = self.state.clone();
         for &statement in self.tree.children(list) {
-            self.place = Some((statement, self.changes));
+            self.place = Some((statement, self.state.log.len()));
             self.statement(statement);
         }
         self.place = place;
         // A variable of the block is gone after it.
-        self.state.known.retain(|id, at| before.get(id) == Some(at));
+        let after = std::mem::replace(&mut self.state, before);
+        if after.ended {
+            // What comes next does not run. The branch around this block has to know.
+            self.state = State { known: std::mem::take(&mut self.state.known), ..after };
+        } else {
+            self.join(vec![after]);
+        }
     }
 
     fn statement(&mut self, statement: Node) {
@@ -252,8 +428,8 @@ impl Walk<'_> {
         let pattern = children[at + 1];
         for &child in &children[at + 2..] {
             if tree.is(child, "LetElseClause") {
-                let branch = self.aside(|walk| walk.inside(child));
-                self.state.lost.extend(branch.lost);
+                // It always leaves the block.
+                self.aside(|walk| walk.inside(child));
             } else if !tree.is(child, "TypeClause") {
                 self.expression(child);
             }
@@ -330,12 +506,13 @@ impl Walk<'_> {
         }
     }
 
-    /// Only the first of several conditions is certain to run.
-    fn conditions(&mut self, list: Node) {
-        let tree = self.tree;
+    /// Only the first of several conditions is certain to run. The answer is the state after it.
+    fn conditions(&mut self, list: Node) -> State {
+        let (tree, mut first) = (self.tree, None);
         for (i, &condition) in tree.children(list).iter().enumerate() {
             if i > 0 {
                 self.place = None;
+                first.get_or_insert_with(|| self.state.clone());
             }
             if let (true, Some(&value)) =
                 (tree.is(condition, "ConditionLet"), tree.children(condition).last())
@@ -352,32 +529,32 @@ impl Walk<'_> {
                 self.inside(condition);
             }
         }
+        first.unwrap_or_else(|| self.state.clone())
     }
 
     fn choice(&mut self, node: Node) {
         let tree = self.tree;
         let place = self.place;
         // The first condition always runs. What the others compute is known only in the block.
-        let before = self.state.known.clone();
-        let several =
-            tree.child(node, "ConditionListAnd").is_some_and(|list| tree.children(list).len() > 1);
-        if let Some(list) = tree.child(node, "ConditionListAnd") {
-            self.conditions(list);
-        }
+        let first = match tree.child(node, "ConditionListAnd") {
+            Some(list) => self.conditions(list),
+            None => self.state.clone(),
+        };
         self.place = place;
-        let mut branches = Vec::new();
+        let mut ways = Vec::new();
         if let Some(block) = tree.child(node, "ExprBlock") {
-            branches.push(self.aside(|walk| walk.block(block)));
+            ways.push(self.aside(|walk| walk.block(block)));
         }
-        if several {
-            self.state.known.retain(|id, at| before.get(id) == Some(at));
-        }
-        if let Some(other) = tree.child(node, "ElseClause") {
-            branches.push(self.aside(|walk| walk.inside(other)));
-        } else {
-            branches.push(self.state.clone());
-        }
-        self.join(branches);
+        // The other way starts after any of the conditions.
+        let last = std::mem::replace(&mut self.state, first.clone());
+        let other = tree.child(node, "ElseClause");
+        ways.push(self.aside(|walk| {
+            walk.join(vec![first, last]);
+            if let Some(other) = other {
+                walk.inside(other);
+            }
+        }));
+        self.join(ways);
     }
 
     fn arms(&mut self, node: Node) {
@@ -391,7 +568,7 @@ impl Walk<'_> {
                 tree.children(arms).iter().copied().filter(|&n| tree.is(n, "MatchArm")).collect()
             })
             .unwrap_or_default();
-        let branches = arms
+        let ways = arms
             .into_iter()
             .map(|arm| {
                 self.aside(|walk| {
@@ -406,7 +583,7 @@ impl Walk<'_> {
                 })
             })
             .collect();
-        self.join(branches);
+        self.join(ways);
     }
 
     /// Variables that a part of the program can give another value.
@@ -428,7 +605,7 @@ impl Walk<'_> {
         }
         let effect = self.library.effect(tree, &self.function.scope, node);
         let changed = self.changed(node);
-        let certain = self.place.filter(|&(_, changes)| changes == self.changes);
+        let certain = self.place.filter(|&(_, from)| from == self.state.log.len());
         let closure = tree.is(node, "ExprClosure");
         let statement = certain.map(|(at, _)| at).filter(|_| !closure);
         for name in &changed {
@@ -446,7 +623,9 @@ impl Walk<'_> {
             }
         });
         self.loops.pop();
-        self.state.lost.extend(after.lost);
+        // A loop can run zero times, so each of its values is on one way only.
+        let before = self.state.clone();
+        self.join(vec![before, State { ended: false, ..after }]);
     }
 
     // --- Values ---
@@ -551,12 +730,24 @@ impl Walk<'_> {
 
     fn write(&mut self, cell: &Cell, node: Node, value: Node, form: Form, effect: &Effect) {
         self.address(cell, form);
-        let certain = self.certain();
+        let certain = self.certain(None);
         self.apply(effect, node);
         if !cell.stable {
             return;
         }
         let tree = self.tree;
+        if let Some(ty) = self.types.stored(&cell.names).filter(|ty| !self.types.is_exact(ty)) {
+            let id = (Class::Storage, cell.key.clone());
+            self.state.known.remove(&id);
+            self.state.inner.remove(&id);
+            let line = tree.line_of(node);
+            let reason = format!(
+                "the type {ty} has its own form in storage, so a read can give another value than \
+                 line {line} wrote"
+            );
+            self.state.lost.insert(id.1, reason);
+            return;
+        }
         let mut uses = cell.uses.clone();
         let plain = matches!(tree.view(value), View::Name);
         if plain {
@@ -570,31 +761,82 @@ impl Walk<'_> {
         self.remember(origin);
     }
 
-    fn certain(&self) -> Option<Node> {
-        self.place.filter(|&(_, changes)| changes == self.changes).map(|(at, _)| at)
+    /// The statement that a new variable for a value can go before. Without an origin, nothing at
+    /// all may change between the start of the statement and this point.
+    fn certain(&self, origin: Option<&Origin>) -> Result<Node, &'static str> {
+        let (statement, from) = self.place.ok_or(MAY_NOT_RUN)?;
+        let mut changes = self.state.log.iter().skip(from);
+        let differs = match origin {
+            Some(origin) => changes.any(|change| change.touches(origin)),
+            None => changes.next().is_some(),
+        };
+        if differs { Err(NOT_BEFORE) } else { Ok(statement) }
     }
 
     fn remember(&mut self, origin: Origin) {
         let id = (origin.class, origin.key.clone());
-        self.state.lost.remove(&origin.key);
+        if origin.class == Class::Storage {
+            self.state.lost.remove(&origin.key);
+        }
+        self.state.inner.remove(&id);
         self.state.known.insert(id, self.found.origins.len());
         self.found.origins.push(origin);
     }
 
     fn value(&mut self, mut origin: Origin) {
-        let (class, node) = (origin.class, origin.first.node);
-        if let Some(&at) = self.state.known.get(&(class, origin.key.clone())) {
+        let id = (origin.class, origin.key.clone());
+        let known = self.state.known.get(&id).copied();
+        if let Some(at) = known.filter(|&at| !self.found.origins[at].is_out_of_reach()) {
             self.found.origins[at].again.push(origin.first);
             return;
         }
-        let lost = self.state.lost.get(&origin.key).filter(|_| class == Class::Storage);
-        if let Some((reason, line)) = lost.cloned() {
-            self.found.refusals.insert(Refusal { node, key: origin.key.clone(), reason, line });
+        let lost = self.state.lost.get(&origin.key).filter(|_| origin.class == Class::Storage);
+        let reason = lost.cloned().or_else(|| self.elsewhere(&id));
+        let hoisted = matches!(origin.class, Class::Storage | Class::Info) && self.hoist(&origin);
+        // The address of an entry is a part of the read or write that is listed.
+        if let Some(reason) = reason.filter(|_| !hoisted && origin.class != Class::Address) {
+            let (node, key) = (origin.first.node, origin.key.clone());
+            self.found.refusals.insert(Refusal { node, key, reason });
         }
-        if !matches!(class, Class::Storage | Class::Info) || !self.hoist(&origin) {
-            origin.statement = self.certain();
+        if hoisted {
+            let origins = [self.found.origins.len()].into();
+            let inner = Inner { origins, always: false, ends: false };
+            self.found.origins.push(origin);
+            self.state.inner.insert(id, inner);
+        } else {
+            origin.statement = self.certain(Some(&origin));
             self.remember(origin);
         }
+    }
+
+    /// Lines that have a value which no variable can bring here, and why.
+    fn elsewhere(&self, id: &Id) -> Option<String> {
+        let inner = self.state.origins(id)?;
+        let origins = || inner.origins.iter().map(|&at| &self.found.origins[at]);
+        let lines = self.lines(&inner.origins);
+        let several = inner.origins.len() > 1;
+        let why = match origins().next()?.statement {
+            Err(why) if self.state.known.contains_key(id) => why,
+            _ if !inner.always && several => "they may not run",
+            _ if !inner.always => MAY_NOT_RUN,
+            _ => "inside of a block. A read before the block can give another value or cost more",
+        };
+        let has = if several { "have" } else { "has" };
+        Some(format!("{lines} {has} the value, but {why}"))
+    }
+
+    /// The lines of the first uses, also of those in inner parts.
+    fn lines(&self, origins: &BTreeSet<usize>) -> String {
+        let mut open: Vec<usize> = origins.iter().copied().collect();
+        let mut lines = BTreeSet::new();
+        while let Some(at) = open.pop() {
+            let origin = &self.found.origins[at];
+            if origin.parts.is_empty() {
+                lines.insert(self.tree.line_of(origin.first.node));
+            }
+            open.extend(&origin.parts);
+        }
+        list(&lines.into_iter().collect::<Vec<_>>())
     }
 
     /// Move a read to the outermost loop that cannot change it.
@@ -603,7 +845,7 @@ impl Walk<'_> {
             let storage = origin.class != Class::Storage
                 || (inner.effect.calls_out.is_none()
                     && inner.effect.writes_any.is_none()
-                    && !meets(&inner.effect, &origin.names, None));
+                    && !meets(&inner.effect, &origin.names));
             storage && origin.uses.is_disjoint(&inner.changed)
         };
         let outer = self.loops.iter().find(|&inner| quiet(inner) && inner.statement.is_some());

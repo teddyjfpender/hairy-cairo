@@ -132,7 +132,10 @@ impl Advised<'_> {
     }
 
     /// What to do with the report, or nothing if it has no place to change.
-    fn next(&self) -> Option<String> {
+    fn next(&self, verdict: Verdict) -> Option<String> {
+        if verdict == Verdict::Finding {
+            return Some(crate::gas::report::FAILED.into());
+        }
         let apply = "run the tests, compare with `hc gas diff`, and ask again";
         if self.together.is_some() {
             Some(self.patches.as_ref().map_or_else(
@@ -148,6 +151,8 @@ impl Advised<'_> {
                 "read the places in `skipped`. They need your decision, and no patch is certain"
                     .into(),
             )
+        } else if verdict == Verdict::Unknown {
+            crate::gas::report::next(verdict, &[]).map(Into::into)
         } else {
             None
         }
@@ -224,11 +229,12 @@ impl Advised<'_> {
             "profiles": self.project.profiles(),
             "patch_directory": base,
             "suggestions": self.good.iter().enumerate().map(|(i, one)| self.row(i + 1, one)).collect::<Vec<_>>(),
-            "next": self.next(), "together": self.together(),
+            "next": self.next(verdict), "together": self.together(),
             "not_shown": self.hidden, "not_run": self.unused, "skipped": skipped,
             "broken_files": self.broken, "unknown": unknown,
+            "failed_tests": crate::gas::report::failed_tests(self.project),
             "untraced": crate::gas::report::untraced(self.project),
-            "fuzz_tests": crate::gas::report::fuzzed(&[self.project]), "warnings": [],
+            "fuzz_tests": crate::gas::report::fuzzed(&[self.project]), "warnings": self.project.warnings,
         })
     }
 
@@ -420,6 +426,7 @@ pub(super) fn text(report: &Value) -> String {
         report["tests"],
         word(&report["prices"]["starknet"])
     );
+    crate::gas::report::failures(list(&report["failed_tests"]), &mut out);
     if list(&report["suggestions"]).is_empty() {
         out += "\nNo suggestion saves enough gas in the measured calls.\n";
     }
@@ -450,8 +457,17 @@ pub(super) fn text(report: &Value) -> String {
         let _ =
             writeln!(out, "\n{} other places were not run by a measured call", report["not_run"]);
     }
+    let mut reasons: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for (entry, reason) in report["unknown"].as_object().into_iter().flatten() {
-        let _ = writeln!(out, "unknown: {entry}: {}", word(reason));
+        reasons.entry(word(reason)).or_default().push(entry);
+    }
+    for (reason, entries) in reasons {
+        let more = match entries.len() {
+            0..=3 => String::new(),
+            count => format!(" and {} more", count - 3),
+        };
+        let shown = &entries[..entries.len().min(3)];
+        let _ = writeln!(out, "unknown: {}{more}: {reason}", shown.join(", "));
     }
     for row in list(&report["untraced"]) {
         let _ = writeln!(out, "unknown: test {}: {}", word(&row["test"]), word(&row["reason"]));
