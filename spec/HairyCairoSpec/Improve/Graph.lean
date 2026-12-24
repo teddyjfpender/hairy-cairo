@@ -1,7 +1,7 @@
 import HairyCairoSpec.Improve.Lead
 import HairyCairoSpec.Improve.Line
-import HairyCairoSpec.Improve.Names
 import HairyCairoSpec.Improve.Reserve
+import HairyCairoSpec.Improve.Shapes
 
 /-!
 # The checker for improvements
@@ -47,6 +47,8 @@ inductive Tag where
   | right (next : Nat)
   /-- The new program gets a refund that the old one does not have. -/
   | regain (next : Nat)
+  /-- The old program gets a refund that the new one does not have. -/
+  | forgo (next : Nat)
   /-- The old program runs `n` statements and the new one `n'`, with the same outcome. -/
   | line (n n' next : Nat)
 deriving DecidableEq, Repr, Inhabited
@@ -194,11 +196,19 @@ def alone (decl : Nat → Option Decl) (p : Listing) (i : Nat) (held : Opened) (
     (names : Names) (facts : Facts) (fresh : Nat) : Option Alone :=
   match p.rows[i]? with
   | some (.skip t) => some ⟨t, ps, [], [], held⟩
-  | some (.op lib _ args [(t, xs)]) => do
+  | some (.op lib _ args brs) => do
     let d ← decl lib
     let cs ← ps.reads args
-    let (rs, new, more) ← d.solo lib cs names facts fresh xs.length
-    if rs.length = xs.length ∧ xs.Nodup then some ⟨t, ps.bind args xs rs, new, more, held⟩ else none
+    match d.choose cs names with
+    | some (b, es) =>
+      let (t, xs) ← brs[b]?
+      let r := names.place fresh es
+      if es.length = xs.length ∧ xs.Nodup then some ⟨t, ps.bind args xs r.1, r.2, [], held⟩ else none
+    | none => match brs with
+      | [(t, xs)] => do
+        let (rs, new, more) ← d.solo lib cs names facts fresh xs.length
+        if rs.length = xs.length ∧ xs.Nodup then some ⟨t, ps.bind args xs rs, new, more, held⟩ else none
+      | _ => none
   | some (.call entry params args xs) =>
     if args.length = params.length ∧ params.Nodup ∧ (ps.reads args).isSome
     then some ⟨entry, ps.shift (.enter args params), [], [], (i + 1, xs) :: held⟩ else none
@@ -339,7 +349,7 @@ def Node.branch (n : Node) (d : Decl) (s s' : Nat) (lib : Nat) (args args' cs : 
     m.src = br.1 ∧ m.tgt = br'.1 ∧ br.2.length = br'.2.length ∧ br.2.Nodup ∧ br'.2.Nodup ∧
       n.exit.le m.exit ∧ d.pays (t.cost s) (t'.cost s') n.here b m.here ∧
       m.fits (n.old.bind args br.2 l.1) (n.new.bind args' br'.2 l.1) n.held n.held' (l.2 ++ n.facts)
-        (d.names lib cs n.names n.fresh br.2.length ++ n.names)
+        (d.names lib cs n.names n.fresh br.2.length ++ n.names ++ d.forms cs n.names b n.fresh)
   | none => false
 
 /-- The node after a call. -/
@@ -444,6 +454,11 @@ def Node.ok (n : Node) : Bool :=
     | some (s, a), some m => m.src = n.src ∧ m.tgt = a.to ∧ m.rank' < n.rank' ∧
         m.here.le (n.here.add (t'.cost s)) ∧ n.exit.le m.exit ∧
         m.fits n.old a.places n.held a.held n.facts n.names
+    | _, _ => false
+  | .forgo next => match regains decl p n.src n.held n.old, nodes[next]? with
+    | some (s, a), some m => m.src = a.to ∧ m.tgt = n.tgt ∧ m.rank < n.rank ∧
+        m.here.le (n.here.sub (t.cost s)) ∧ n.exit.le m.exit ∧
+        m.fits a.places n.new a.held n.held' n.facts n.names
     | _, _ => false
   | .line k k' next =>
     match Line.run (known decl) p n.facts.caps k ⟨n.src, n.old.vars n.names, []⟩,

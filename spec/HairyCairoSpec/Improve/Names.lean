@@ -22,6 +22,8 @@ inductive Head where
   | lib (id : Nat)
   /-- An operation with a known meaning. -/
   | known (op : Op)
+  /-- The value inside a variant. -/
+  | payload
 deriving DecidableEq, Repr
 
 /-- Operations with one branch and no builtin. -/
@@ -50,6 +52,8 @@ def Head.compute (o : Others) : Head → List Val → Option (List Val)
   | .known op, vs => match op.run vs with
     | some (0, outs) => some outs
     | _ => none
+  | .payload, [.variant _ v] => some [v]
+  | .payload, _ => none
 
 /-- The number of cursors, and what computes the other results. -/
 def Decl.head (lib : Nat) : Decl → Option (Nat × Head)
@@ -118,10 +122,26 @@ def Ex.eval (o : Others) (φ : Nat → Val) : Ex → Option Val
   | .app h n j args => (args.eval o φ).bind fun a => (h.compute o a.items).bind fun ys =>
     if ys.length = n then ys[j]? else none
 
+/-- `Val.cons`, where a constant stays one constant. -/
+def Ex.pair : Ex → Ex → Ex
+  | .lit a, .lit b => .lit (.cons a b)
+  | x, y => .cons x y
+
+theorem Ex.pair_eval {o : Others} {φ : Nat → Val} {x y : Ex} :
+    (x.pair y).eval o φ = (x.eval o φ).bind fun a => (y.eval o φ).map (.cons a) := by
+  unfold pair; split <;> rfl
+
 /-- A list of operands. -/
 def Ex.list : List Ex → Ex
-  | [] => .nil
-  | x :: xs => .cons x (.list xs)
+  | [] => .lit .nil
+  | x :: xs => .pair x (.list xs)
+
+theorem Ex.list_eval {o : Others} {φ : Nat → Val} : ∀ {es : List Ex} {vs : List Val},
+    es.map (·.eval o φ) = vs.map some → (Ex.list es).eval o φ = some (.list vs)
+  | [], [], _ => rfl
+  | e :: es, v :: vs, h => by
+    simp only [List.map_cons, List.cons.injEq] at h
+    simp only [Ex.list, pair_eval, h.1, list_eval h.2, Option.bind_some, Option.map_some, Val.list]
 
 /-- Number of parts. -/
 def Ex.size : Ex → Nat
@@ -135,6 +155,17 @@ def Ex.under (n : Nat) : Ex → Bool
   | .cons x y => x.under n && y.under n
   | .app _ _ _ x => x.under n
   | _ => true
+
+theorem Ex.list_under {n : Nat} : ∀ {es : List Ex}, (∀ e ∈ es, e.under n = true) →
+    (Ex.list es).under n = true
+  | [], _ => rfl
+  | e :: es, h => by
+    have a := h e (by simp)
+    have b := list_under (es := es) fun x m => h x (by simp [m])
+    simp only [Ex.list, pair]
+    split
+    · rfl
+    · simp only [under, a, b, Bool.and_self]
 
 theorem Ex.eval_congr {o : Others} {φ ψ : Nat → Val} {n : Nat} (same : ∀ c < n, ψ c = φ c) :
     ∀ {e : Ex}, e.under n = true → e.eval o ψ = e.eval o φ
@@ -203,9 +234,17 @@ def Names.Hold (o : Others) (φ : Nat → Val) (ns : Names) : Prop :=
 
 theorem Names.hold_nil {o : Others} {φ : Nat → Val} : Names.Hold o φ [] := nofun
 
-/-- The name of a class, or the class itself. -/
+/-- It contains the class. -/
+def Ex.mentions (c : Nat) : Ex → Bool
+  | .cls d => d = c
+  | .cons x y => x.mentions c || y.mentions c
+  | .app _ _ _ x => x.mentions c
+  | _ => false
+
+/-- The name of a class, or the class itself. A name that contains the class only describes its
+parts (`Decl.forms`). -/
 def Names.of (ns : Names) (c : Nat) : Ex :=
-  match ns.find? (·.1 = c) with
+  match ns.find? (fun x => x.1 = c ∧ !x.2.mentions c) with
   | some x => x.2
   | none => .cls c
 
@@ -215,7 +254,7 @@ theorem Names.of_eval {o : Others} {φ : Nat → Val} {ns : Names} (h : ns.Hold 
   · rename_i x hx
     have := List.find?_some hx
     simp only [decide_eq_true_eq] at this
-    rw [h _ (List.mem_of_find?_eq_some hx), this]
+    rw [h _ (List.mem_of_find?_eq_some hx), this.1]
   · rfl
 
 /-- Put the names of the classes in. -/
@@ -250,27 +289,30 @@ theorem Names.list_eval {o : Others} {φ : Nat → Val} {ns : Names} (h : ns.Hol
     ∀ cs : List Nat, (Ex.list (cs.map ns.of)).eval o φ = some (.list (cs.map φ))
   | [] => rfl
   | c :: cs => by
-    simp only [List.map_cons, Ex.list, Ex.eval, of_eval h, list_eval h cs, Option.bind_some,
+    simp only [List.map_cons, Ex.list, Ex.pair_eval, of_eval h, list_eval h cs, Option.bind_some,
       Option.map_some, Val.list]
 
 /-- The class with this name, or a new one. -/
-def Names.class (ns : Names) (fresh : Nat) (e : Ex) : Nat :=
-  match ns.find? (·.2 = e) with
-  | some x => x.1
-  | none => fresh
+def Names.class (ns : Names) (fresh : Nat) : Ex → Nat
+  | .cls c => c
+  | e => match ns.find? (·.2 = e) with
+    | some x => x.1
+    | none => fresh
 
-theorem Names.class_cases {o : Others} {φ : Nat → Val} {ns : Names} (h : ns.Hold o φ) (fresh : Nat)
-    {e : Ex} {v : Val} (ev : e.eval o φ = some v) :
-    ns.class fresh e = fresh ∨ (∃ x ∈ ns, x.1 = ns.class fresh e) ∧ φ (ns.class fresh e) = v := by
+theorem Names.class_cases {o : Others} {φ : Nat → Val} {ns : Names} (h : ns.Hold o φ)
+    (fresh : Nat) {n : Nat} (below : ∀ x ∈ ns, x.1 < n ∧ x.2.under n = true) {e : Ex}
+    (small : e.under n = true) {v : Val} (ev : e.eval o φ = some v) :
+    ns.class fresh e = fresh ∨ (ns.class fresh e < n ∧ φ (ns.class fresh e) = v) := by
   unfold Names.class; split
-  · rename_i x hx
-    have := List.find?_some hx
-    simp only [decide_eq_true_eq] at this
-    refine .inr ⟨⟨x, List.mem_of_find?_eq_some hx, rfl⟩, ?_⟩
-    have a := h _ (List.mem_of_find?_eq_some hx)
-    rw [this, ev] at a
-    exact (Option.some.inj a).symm
-  · exact .inl rfl
+  · exact .inr ⟨by simpa [Ex.under] using small, Option.some.inj ev⟩
+  · split
+    · rename_i x hx
+      have := List.find?_some hx
+      simp only [decide_eq_true_eq] at this
+      have a := h _ (List.mem_of_find?_eq_some hx)
+      rw [this, ev] at a
+      exact .inr ⟨(below _ (List.mem_of_find?_eq_some hx)).1, (Option.some.inj a).symm⟩
+    · exact .inl rfl
 
 /-- Names are only worth their size while they are small. -/
 def Names.new (c : Nat) (e : Ex) : Names := if e.size ≤ 64 then [(c, e)] else []
@@ -281,6 +323,24 @@ theorem Names.new_hold {o : Others} {φ : Nat → Val} {c : Nat} {e : Ex} (h : e
   · intro x m; rcases List.mem_singleton.mp m with rfl; exact h
   · exact hold_nil
 
+/-- Variant `i` with this value. -/
+def Ex.wrap (i : Nat) : Ex → Ex
+  | .lit v => .lit (.variant i v)
+  | e => .app (.known (.init i)) 1 0 (.list [e])
+
+theorem Ex.wrap_eval {o : Others} {φ : Nat → Val} {i : Nat} {e : Ex} {v : Val}
+    (h : e.eval o φ = some v) : (e.wrap i).eval o φ = some (.variant i v) := by
+  unfold wrap; split
+  · cases h; rfl
+  · have := list_eval (o := o) (φ := φ) (es := [e]) (vs := [v]) (by simp [h])
+    simp only [eval, this, Option.bind_some, Val.items_list]
+    rfl
+
+theorem Ex.wrap_under {n i : Nat} {e : Ex} (h : e.under n = true) : (e.wrap i).under n = true := by
+  unfold wrap; split
+  · rfl
+  · exact list_under (es := [e]) (by simpa using h)
+
 /-! ## What an operation of both programs adds -/
 
 /-- Names for the results of an operation on the classes `cs`. New classes start at `fresh`. -/
@@ -288,6 +348,7 @@ def Decl.names (d : Decl) (lib : Nat) (cs : List Nat) (ns : Names) (fresh n : Na
   match d, cs with
   | .known (.const v), [] => Names.new fresh (.lit v)
   | .known (.build _), cs => Names.new fresh (.list (cs.map ns.of))
+  | .known (.init i), [c] => Names.new fresh ((ns.of c).wrap i)
   | d, cs => match d.head lib with
     | some (k, h) => if cs.length < k then [] else (List.range (n - k)).flatMap fun j =>
         Names.new (fresh + k + j) (.app h (n - k) j (.list ((cs.drop k).map ns.of)))
@@ -328,14 +389,11 @@ private theorem flat_hold {ψ : Nat → Val} {n : Nat} {f : Nat → Names}
 private theorem names_below {cs : List Nat} (small : ∀ c ∈ cs, c < fresh)
     (below : ∀ x ∈ ns, x.1 < fresh ∧ x.2.under fresh = true) :
     (Ex.list (cs.map ns.of)).under fresh = true := by
-  induction cs with
-  | nil => rfl
-  | cons c cs ih =>
-    simp only [List.map_cons, Ex.list, Ex.under, Bool.and_eq_true]
-    refine ⟨?_, ih fun x m => small x (by simp [m])⟩
-    unfold Names.of; split
-    · rename_i x hx; exact (below _ (List.mem_of_find?_eq_some hx)).2
-    · simpa [Ex.under] using small c (by simp)
+  refine Ex.list_under fun e m => ?_
+  obtain ⟨c, mc, rfl⟩ := List.mem_map.mp m
+  unfold Names.of; split
+  · rename_i x hx; exact (below _ (List.mem_of_find?_eq_some hx)).2
+  · simpa [Ex.under] using small c mc
 
 /-- **A move of one program is possible and gives values that are known.** -/
 theorem Decl.solo_sound {d : Decl} {lib n : Nat} {cs rs : List Nat} {new : Names} {fs more : Facts}
@@ -351,9 +409,9 @@ theorem Decl.solo_sound {d : Decl} {lib n : Nat} {cs rs : List Nat} {new : Names
       extend φ fresh [v] (ns.class fresh e) = v ∧ (Names.new fresh e).Hold o (extend φ fresh [v]) := by
     have here : extend φ fresh [v] fresh = v := extend_new (j := 0) rfl
     refine ⟨?_, Names.new_hold (by rw [Ex.eval_congr (fun c lt => extend_old lt) b, ev, here])⟩
-    rcases Names.class_cases hold fresh ev with e | ⟨⟨x, m, e⟩, e'⟩
+    rcases Names.class_cases hold fresh below b ev with e | ⟨lt, e⟩
     · rw [e, here]
-    · rw [extend_old (e ▸ (below x m).1), e']
+    · rw [extend_old lt, e]
   have args (cs : List Nat) (small : ∀ c ∈ cs, c < fresh) :
       (Ex.list (cs.map ns.of)).under fresh = true := names_below small below
   unfold solo at h
@@ -417,9 +475,9 @@ theorem Decl.solo_sound {d : Decl} {lib n : Nat} {cs rs : List Nat} {new : Names
           · refine List.ext_getElem (by simp [width]) fun j l1 l2 => ?_
             have lt : j < n - k := by simpa using l1
             simp only [List.getElem_map, List.getElem_range]
-            rcases Names.class_cases hold (fresh + j) (value j lt) with e | ⟨⟨x, m, e⟩, e'⟩
+            rcases Names.class_cases hold (fresh + j) below (e := .app ..) bel (value j lt) with e | ⟨lt, e⟩
             · rw [e, extend_new (List.getElem?_eq_getElem l2)]
-            · rw [extend_old (e ▸ (below x m).1), e']
+            · rw [extend_old lt, e]
         · rw [Ex.eval_congr (fun c lt => extend_old lt) (e := .app ..) bel, value j lt,
             extend_new (List.getElem?_eq_getElem (width ▸ lt))]
       · cases h
@@ -457,6 +515,16 @@ theorem Decl.names_sound {d : Decl} {lib n b : Nat} {cs : List Nat} (hd : decl l
         rw [first, Ex.eval_congr (fun c lt => extend_old lt) args,
           Names.list_eval hold])
     · cases this
+  · rename_i i c
+    have := shown rfl rfl
+    cases this
+    refine Names.new_hold ?_
+    have under : (ns.of c).under fresh = true := by
+      unfold Names.of; split
+      · rename_i x hx; exact (below _ (List.mem_of_find?_eq_some hx)).2
+      · simpa [Ex.under] using small c (by simp)
+    rw [first, Ex.eval_congr (fun c lt => extend_old lt) (Ex.wrap_under under),
+      Ex.wrap_eval (Names.of_eval hold c)]
   · split
     · rename_i k h he
       have ran : ∃ ys, outs = (cs.take k).map φ ++ ys ∧ h.compute o ((cs.drop k).map φ) = some ys := by
