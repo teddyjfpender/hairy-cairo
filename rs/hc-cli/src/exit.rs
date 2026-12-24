@@ -3,6 +3,8 @@
 //! The single steps, such as `hc compile`, keep the codes of their twin `hc-hs`: 0, 1 for every
 //! error, and 3 for a program outside the supported subset.
 
+use crate::problem::{Code, Problem};
+
 /// The answer is no: not certified, above a limit, a shown difference, a failed check.
 pub(crate) const FINDING: u8 = 1;
 /// The command gave no answer. This is also the code for a wrong option.
@@ -12,11 +14,15 @@ pub(crate) const UNKNOWN: u8 = 3;
 
 /// The answer no of a command that has no report for it. It is not a fault of the command.
 #[derive(Debug)]
-pub(crate) struct No(String);
+pub(crate) struct No {
+    reason: String,
+    pub(crate) code: Code,
+    pub(crate) next: Option<String>,
+}
 
 impl No {
     pub(crate) fn new(reason: impl Into<String>) -> anyhow::Error {
-        anyhow::Error::new(Self(reason.into()))
+        anyhow::Error::new(Self { reason: reason.into(), code: Code::Refused, next: None })
     }
 
     /// Read an error of a check as the answer no, unless a file or a program could not be used.
@@ -24,13 +30,17 @@ impl No {
         if error.chain().any(|cause| cause.is::<std::io::Error>() || cause.is::<Self>()) {
             return error;
         }
-        Self::new(format!("{error:#}"))
+        let reason = format!("{error:#}");
+        match error.downcast::<Problem>() {
+            Ok(Problem { code, next, .. }) => Self { reason, code, next }.into(),
+            Err(_) => Self::new(reason),
+        }
     }
 }
 
 impl std::fmt::Display for No {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0)
+        f.write_str(&self.reason)
     }
 }
 
@@ -57,5 +67,14 @@ mod tests {
             format!("{:#}", No::from_check(inner)),
             "optimizing a.json: no supported rewrite"
         );
+    }
+
+    #[test]
+    fn a_problem_keeps_its_code_and_its_next_step() {
+        let problem = Problem::new(Code::OtherInput, "it was made with --no-gas", "add --no-gas");
+        let no = No::from_check(anyhow::Error::new(problem).context("reading b"));
+        let no = no.downcast_ref::<No>().expect("the answer no");
+        assert_eq!((no.code, no.next.as_deref()), (Code::OtherInput, Some("add --no-gas")));
+        assert_eq!(no.to_string(), "reading b: it was made with --no-gas");
     }
 }

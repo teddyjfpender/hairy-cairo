@@ -29,7 +29,8 @@ use super::pattern::{self, Rule, Types, Use};
 use super::price;
 use super::rules::Contract;
 use super::store::{Store, encode};
-use crate::exit::FINDING;
+use crate::exit::{ERROR, FINDING};
+use crate::problem;
 use crate::report::{self, Basis, Sink, say};
 use crate::scratch::Scratch;
 use crate::tool;
@@ -671,8 +672,12 @@ fn attempt(rule: &Rule, all: &[Source], options: &Options) -> Result<(bool, Valu
     Ok((fine, report))
 }
 
+pub(crate) fn run(options: &Options) -> ExitCode {
+    test(options).unwrap_or_else(|error| problem::print("rule", options.json, ERROR, &error))
+}
+
 /// Try the rules. The answer is no if a run speaks against one.
-pub(crate) fn run(options: &Options) -> Result<ExitCode> {
+fn test(options: &Options) -> Result<ExitCode> {
     report::live(!options.json);
     let all = sources(&options.programs)?;
     let (mut fine, mut reports) = (true, Vec::new());

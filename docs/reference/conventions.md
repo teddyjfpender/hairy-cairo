@@ -28,6 +28,7 @@ not support. A wrong option is 2 there too.
 | `-o DIR`, `--out DIR` | Write other results, such as a program or pages, to a directory |
 | `--entry NAME` | Only this entry point |
 | `--allow-unknown` | Exit with 0 and not with 3 if something is unknown |
+| `--allow-stale` | Accept a class file that is [older than its source](../errors.md#a-class-file-that-is-older-than-its-source) |
 | `--timeout SECONDS` | A limit for time |
 | `--inputs COUNT`, `--seed NUMBER` | How many inputs to run, and the seed that chooses them. The same seed gives the same inputs. |
 | `--limit COUNT`, `--lines COUNT` | How much of the report to print |
@@ -45,7 +46,8 @@ The report goes to standard output. Messages go to standard error and start with
 | `unknown:` | The command stops, with exit code 3 |
 | `warning:` | The command goes on |
 
-Do not read the text with a program. It can change at any time.
+[Errors with a code](../errors.md) lists the codes and next steps that can follow. Do not read the text with a program.
+It can change at any time.
 
 ## JSON
 
@@ -55,6 +57,8 @@ Do not read the text with a program. It can change at any time.
 | `result` | The answer in a word. Each command has its own words. |
 | `exit_code` | The exit code of the command |
 | `basis` | How a part is known, with a word of the next table |
+
+With `--json`, an error is JSON too, with the format [`hc-error/v1`](../errors.md#for-programs).
 
 A new field can come at any time. A field that goes away or gets another meaning gives a new version.
 

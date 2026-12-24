@@ -1,9 +1,9 @@
 //! The report of `hc bound` as JSON, and the text for people, which is made only from the JSON.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result};
 use serde_json::{Value, json};
 
 use super::super::report::{list, number, place};
@@ -14,6 +14,8 @@ use super::caps::{Caps, Path};
 use super::count::{self, Cost, Counter, Item, Step};
 use super::program::{Entry, Program};
 use super::{Options, proof};
+use crate::fresh;
+use crate::problem::{Code, Problem};
 use crate::report::Basis;
 
 /// Changes when a field is removed or gets another meaning. New fields can appear without that.
@@ -63,6 +65,21 @@ fn describe(program: &Program, item: Item) -> (String, &'static str, &'static st
     }
 }
 
+/// A name for the same item that does not change when lines move.
+fn steady(program: &Program, item: Item) -> Option<String> {
+    let kind = describe(program, item).0;
+    let kind = kind.split('@').next()?.to_owned();
+    let place = match item {
+        Item::Loop(function) => {
+            super::program::steady(program.functions[function].name.as_deref()?)
+        }
+        Item::Call(at) | Item::Keys(at) | Item::Data(at) | Item::Rounds(at) | Item::Felts(at) => {
+            program.steady(at)?
+        }
+    };
+    Some(format!("{kind}@{place}"))
+}
+
 /// Items with one name are one parameter, with the highest price of them.
 #[derive(Default)]
 struct Row {
@@ -74,6 +91,8 @@ struct Row {
     count: i64,
     gas: i64,
     functions: Vec<usize>,
+    /// Names without a line.
+    steady: BTreeSet<String>,
     /// Repetitions and events inside of each unit, which its price has.
     inner: BTreeMap<Item, i64>,
 }
@@ -88,6 +107,7 @@ fn rows<'a>(
     for (&item, count) in items {
         let (name, unit, meaning) = describe(program, item);
         let row = rows.entry(name).or_default();
+        row.steady.extend(steady(program, item));
         let mut each = counter.price(item)?;
         if let Item::Loop(function) = item {
             row.functions.push(function);
@@ -145,6 +165,8 @@ struct Job<'a> {
     options: &'a Options,
     proved: bool,
     ways: HashMap<*const Step, Path>,
+    /// Names without a line that belong to more than one parameter.
+    shared: BTreeSet<String>,
 }
 
 impl Job<'_> {
@@ -152,8 +174,14 @@ impl Job<'_> {
         if self.proved { Basis::Proved.word() } else { Basis::Estimated.word() }
     }
 
-    fn value(&self, name: &str) -> Option<i64> {
-        self.options.set.iter().rev().find(|(key, _)| key == name).map(|(_, value)| *value)
+    /// The names without a line that mean only this parameter.
+    fn steady(&self, row: &Row) -> Vec<String> {
+        row.steady.iter().filter(|name| !self.shared.contains(*name)).cloned().collect()
+    }
+
+    fn value(&self, name: &str, others: &[String]) -> Option<i64> {
+        let mut set = self.options.set.iter().rev();
+        set.find(|(key, _)| key == name || others.contains(key)).map(|(_, value)| *value)
     }
 
     fn entry(&mut self, entry: &Entry, cost: &Cost, counter: &Counter<'_>) -> Result<Value> {
@@ -173,7 +201,8 @@ impl Job<'_> {
         let mut writes = Some(cost.writes);
         let mut parameters = Vec::new();
         for (name, row) in &open {
-            let value = self.value(name);
+            let others = self.steady(row);
+            let value = self.value(name, &others);
             let gas = value
                 .map(|value| value.checked_mul(row.each).context("the value is too large"))
                 .transpose()?;
@@ -192,7 +221,8 @@ impl Job<'_> {
                 .map(|(name, row)| json!({"name": name, "unit": row.unit, "count": row.count}))
                 .collect();
             parameters.push(json!({
-                "name": name, "unit": row.unit, "meaning": row.meaning, "gas_each": row.each,
+                "name": name, "steady_names": others, "unit": row.unit, "meaning": row.meaning,
+                "gas_each": row.each,
                 "value": value, "gas": gas, "includes": inner, "statements": calls(program, &self.caps, row),
             }));
         }
@@ -220,7 +250,8 @@ impl Job<'_> {
         let slot = program.prices.new_slot;
         Ok(json!({
             "entry": entry.name, "kind": entry.kind, "selector": entry.selector,
-            "limit": limit, "fixed": fixed,
+            "limit": limit, "conditional": parameters.iter().any(|one| !one["value"].is_null()),
+            "fixed": fixed,
             "estimated_limit": limit.map(|limit| limit - fixed + feasible),
             "estimated_fixed": feasible,
             "parts": [
@@ -263,7 +294,12 @@ fn wanted<'a>(program: &'a Program, options: &Options) -> Result<Vec<&'a Entry>>
                 .iter()
                 .map(|entry| entry.name.as_deref().unwrap_or(&entry.selector))
                 .collect();
-            bail!("the class has no entry point {wanted}. It has: {}", names.join(", "));
+            return Err(Problem::new(
+                Code::UnknownEntryPoint,
+                format!("the class has no entry point {wanted}. It has: {}", names.join(", ")),
+                "use one of these names, or leave out --entry to see all entry points",
+            )
+            .into());
         }
         out.extend(found);
     }
@@ -281,10 +317,60 @@ fn basis() -> Value {
         "reported": "a constant of the named Starknet version",
         "limit": "for a call that returns, with a value or a panic. The gas of the transaction \
                   around it, new storage slots and data gas are not in it",
+        "conditional": "the limit holds only for calls that stay within the values given with \
+                        --set. Nothing checked them",
     })
 }
 
+/// Names without a line that mean several parameters.
+fn shared(program: &Program, costs: &[(&Entry, Cost)]) -> BTreeSet<String> {
+    let mut names: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for &item in costs.iter().flat_map(|(_, cost)| cost.unknown.iter()) {
+        if let Some(name) = steady(program, item) {
+            names.entry(name).or_default().insert(describe(program, item).0);
+        }
+    }
+    names.into_iter().filter(|(_, places)| places.len() > 1).map(|(name, _)| name).collect()
+}
+
+/// Every value of --set needs a parameter, so that a name that went out of use is noticed.
+fn require_names(options: &Options, rows: &[Value]) -> Result<()> {
+    let parameters = || rows.iter().flat_map(|row| list(row, "parameters"));
+    let known = |name: &str| {
+        parameters()
+            .any(|one| one["name"] == *name || list(one, "steady_names").iter().any(|n| n == name))
+    };
+    let Some((name, _)) = options.set.iter().find(|(name, _)| !known(name)) else {
+        return Ok(());
+    };
+    let kind = name.split('@').next().unwrap_or_default();
+    let mut names: Vec<String> = parameters()
+        .map(|one| {
+            let steady = list(one, "steady_names").first().and_then(Value::as_str);
+            let steady = steady.map(|name| format!(" or {name}")).unwrap_or_default();
+            format!("{}{steady}", word(one, "name"))
+        })
+        .collect();
+    // The likely ones first.
+    names.sort_by_key(|one| (!one.starts_with(kind), one.clone()));
+    names.dedup();
+    let has = if names.is_empty() {
+        "These entry points have no parameters".to_owned()
+    } else {
+        format!("The parameters are: {}", names.join("; "))
+    };
+    let next = if names.is_empty() {
+        "leave out --set"
+    } else {
+        "give --set one of these names. A name with a function and without a line stays the same \
+         when lines move"
+    };
+    let reason = format!("no parameter has the name {name}. {has}");
+    Err(Problem::new(Code::UnknownParameter, reason, next).into())
+}
+
 pub(super) fn run(options: &Options) -> Made {
+    let source = fresh::Check::new(&options.fresh).file(&options.class)?;
     let program = Program::read(&options.class, super::prices(options.prices.as_deref())?)?;
     let entries = wanted(&program, options)?;
     let caps = Caps::new(&program)?;
@@ -307,15 +393,13 @@ pub(super) fn run(options: &Options) -> Made {
         options,
         proved,
         ways: HashMap::new(),
+        shared: shared(&program, &costs),
     };
     let rows = costs
         .iter()
         .map(|(entry, cost)| job.entry(entry, cost, &counter))
         .collect::<Result<Vec<_>>>()?;
-    for (name, _) in &options.set {
-        let used = rows.iter().flat_map(|row| list(row, "parameters")).any(|p| p["name"] == **name);
-        ensure!(used, "no parameter has the name {name}");
-    }
+    require_names(options, &rows)?;
     let limits: Vec<Option<i64>> = rows.iter().map(|row| row["limit"].as_i64()).collect();
     let above = options.max.is_some_and(|max| {
         rows.iter().any(|row| row["fixed"].as_i64() > Some(max))
@@ -329,6 +413,7 @@ pub(super) fn run(options: &Options) -> Made {
         Verdict::Complete
     };
     let mut warnings = Vec::new();
+    warnings.extend(fresh::warning(&options.class.display().to_string(), &source));
     if !program.has_places() {
         warnings.push(format!(
             "the class has no source places, so this report names functions. Add this to \
@@ -338,9 +423,11 @@ pub(super) fn run(options: &Options) -> Made {
     }
     let report = json!({
         "format": FORMAT, "result": verdict.name(), "basis": basis(),
+        "conditional": rows.iter().any(|row| row["conditional"] == true),
         "class": {
             "file": options.class.display().to_string(), "sha256": program.digest,
             "compiler": program.class.compiler, "statements": program.class.statements.len(),
+            "source_check": source,
         },
         "prices": super::super::report::prices(&program.prices), "max": options.max,
         "proof": proof.report(), "entries": rows, "warnings": warnings,
@@ -384,6 +471,14 @@ fn entry(row: &Value, limit: usize, out: &mut String) {
     let name = row["entry"].as_str().unwrap_or(word(row, "selector"));
     let _ = writeln!(out, "\n{name}  ({})", word(row, "kind"));
     match row["limit"].as_i64() {
+        Some(gas) if row["conditional"] == true => {
+            let _ = writeln!(
+                out,
+                "  at most {} gas, but only for calls that stay within the values set below. Nothing \
+                 checked them",
+                number(gas)
+            );
+        }
         Some(gas) => {
             let _ = writeln!(out, "  at most {} gas for all inputs", number(gas));
         }
@@ -412,10 +507,12 @@ fn entry(row: &Value, limit: usize, out: &mut String) {
     }
     for item in list(row, "parameters") {
         let each = number(int(&item["gas_each"]));
+        let steady = list(item, "steady_names").first().and_then(Value::as_str);
         let (name, unit) = (word(item, "name"), word(item, "unit"));
         if let Some(value) = item["value"].as_i64() {
             let gas = number(int(&item["gas"]));
-            let _ = writeln!(out, "    {gas:>13}  set       {name} = {} {unit}", number(value));
+            let _ =
+                writeln!(out, "    {gas:>13}  set       {name} = {} {unit} at most", number(value));
         } else if unit == "gas" {
             let _ = writeln!(out, "    {:>13}  unknown   {name}: {}", "?", word(item, "meaning"));
         } else {
@@ -425,6 +522,9 @@ fn entry(row: &Value, limit: usize, out: &mut String) {
                 "    {:>13}  unknown   {name}: {each} gas for each of the {meaning}",
                 "?"
             );
+        }
+        if let (Some(name), true) = (steady, item["value"].is_null()) {
+            let _ = writeln!(out, "{:>28}or {name}, which stays when lines move", "");
         }
     }
     let slots = &row["new_slots"];
@@ -460,8 +560,9 @@ pub(super) fn text(report: &Value, limit: usize) -> String {
     let proof = &report["proof"];
     let _ = writeln!(
         out,
-        "hc bound: {}, prices of Starknet {}",
+        "hc bound: {}{}, prices of Starknet {}",
         word(report, "result"),
+        if report["conditional"] == true { ", under the values of --set" } else { "" },
         word(&report["prices"], "starknet")
     );
     if proof["status"] == "proved" {

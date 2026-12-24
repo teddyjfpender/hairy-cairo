@@ -27,7 +27,8 @@ use hc_compile::registry::Registry;
 use serde_json::json;
 
 use crate::canonical;
-use crate::exit::FINDING;
+use crate::exit::{ERROR, FINDING};
+use crate::problem;
 use crate::report::{self, Sink, say};
 use crate::scratch::Scratch;
 
@@ -239,8 +240,12 @@ impl Origin {
 /// The format of the report, as `--json` prints it and as `--out` writes it.
 const FORMAT: &str = "hc-op/v1";
 
+pub(crate) fn run(options: &Options) -> ExitCode {
+    test(options).unwrap_or_else(|error| problem::print("op", options.json, ERROR, &error))
+}
+
 /// Runs the workbench. The answer is no if a check failed.
-pub(crate) fn run(options: &Options) -> Result<ExitCode> {
+fn test(options: &Options) -> Result<ExitCode> {
     report::live(!options.json);
     let bench = Bench::read(&options.file)?;
     let scratch = Scratch::new(&std::env::temp_dir())?;

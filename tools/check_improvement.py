@@ -942,7 +942,7 @@ def refunds(args, work):
         save(prices, {str(main["entry_point"]): 1000000})
         flags = ["--contract", "--rules", rules, "--entry-costs", prices]
         cmd = [args.hc, "optimize", "--json", source, "-o", out, *flags]
-        run([*cmd, "--allow-dearer"], 1, "no checker of its own")
+        run([*cmd, "--allow-dearer"], 2, "no checker of its own")
         # The default leaves out sites that save little.
         run(cmd)
         proof = out / "refund.cert.json"

@@ -12,11 +12,13 @@ mod compare;
 mod derive;
 mod engine;
 mod exit;
+mod fresh;
 mod gas;
 mod help;
 mod lir;
 mod op;
 mod output;
+mod problem;
 mod process;
 mod project;
 mod report;
@@ -649,22 +651,42 @@ fn run(command: Command) -> Result<(), Failure> {
     Ok(())
 }
 
+/// Print an error in the arguments. It is JSON if the caller wants JSON, and help is not an error.
+fn usage(error: &clap::Error) -> ExitCode {
+    let arguments: Vec<_> = std::env::args_os().skip(1).collect();
+    let as_json = arguments.iter().any(|argument| argument == "--json");
+    if !error.use_stderr() || !as_json {
+        error.exit();
+    }
+    let command = arguments.first().map(|name| name.to_string_lossy()).unwrap_or_default();
+    let text = error.to_string();
+    let reason = text.lines().next().unwrap_or_default().trim_start_matches("error: ");
+    let next = format!("`hc {command} --help` lists the arguments");
+    let problem = problem::Problem::new(problem::Code::Usage, reason, next);
+    problem::print(&command, true, exit::ERROR, &problem.into())
+}
+
 fn main() -> ExitCode {
-    let matches = help::grouped(Cli::command()).get_matches();
-    let command = Cli::from_arg_matches(&matches).unwrap_or_else(|error| error.exit()).command;
+    let matches = help::grouped(Cli::command()).try_get_matches();
+    let command = match matches.and_then(|matches| Cli::from_arg_matches(&matches)) {
+        Ok(cli) => cli.command,
+        Err(error) => return usage(&error),
+    };
     match &command {
         Command::Certify(options) => return certify::run(options),
         Command::Gas(options) => return gas::run(options),
         Command::Advise(options) => return gas::advise::run(options),
         Command::Bound(options) => return gas::bound::run(options),
         Command::Same(options) => return same::run(options),
-        Command::Op(options) => return answer(op::run(options), exit::ERROR),
-        Command::Rule(options) => return answer(engine::lab::run(options), exit::ERROR),
+        Command::Op(options) => return op::run(options),
+        Command::Rule(options) => return engine::lab::run(options),
         _ => {}
     }
-    let error = match command {
-        Command::Optimize { .. } | Command::Verify { .. } => exit::ERROR,
-        _ => 1,
+    // The single steps have the codes of their twin hc-hs.
+    let (name, error, as_json) = match &command {
+        Command::Optimize { options, .. } => ("optimize", exit::ERROR, options.json),
+        Command::Verify { options, .. } => ("verify", exit::ERROR, options.json),
+        _ => ("", 1, false),
     };
     match run(command) {
         Ok(()) => ExitCode::SUCCESS,
@@ -672,15 +694,17 @@ fn main() -> ExitCode {
             eprintln!("{why}");
             ExitCode::from(EXIT_UNSUPPORTED)
         }
-        Err(Failure::Other(e)) => answer(Err(e), error),
+        Err(Failure::Other(e)) => problem::print(name, as_json, error, &e),
     }
 }
 
-/// The exit code of a command. Without a report, standard error has the reason.
-fn answer(done: Result<ExitCode>, error: u8) -> ExitCode {
-    done.unwrap_or_else(|e| {
-        let no = e.is::<exit::No>();
-        eprintln!("{}: {e:#}", if no { "refused" } else { "error" });
-        ExitCode::from(if no { exit::FINDING } else { error })
-    })
+#[cfg(test)]
+mod tests {
+    use clap::CommandFactory;
+
+    /// A release build does not look for two options or groups with one name.
+    #[test]
+    fn the_command_line_is_consistent() {
+        super::Cli::command().debug_assert();
+    }
 }

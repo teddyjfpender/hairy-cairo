@@ -651,6 +651,39 @@ def check_proposals(args, work):
     print("O1 recovery: AP, merge and implicit GasBuiltin regressions pass, three gas modes refused")
 
 
+def check_causes(args, work, env):
+    """A refused source comes with the reason and the next step, and not only with the name of a file."""
+    source = work / "cause.cairo"
+    source.write_text((ROOT / "bench/o1/workloads/felt_loop.cairo").read_text())
+    changed = work / "changed.cairo"
+    changed.write_text(source.read_text() + "fn unused_but_there() -> felt252 { 5 }\n")
+    trusted = work / "cause-no-gas.sierra.json"
+    invoke(args.oracle, "compile", source, "--no-gas", "-o", trusted)
+    target = ["--target-cairo", args.target]
+    bundle = work / "cause"
+    invoke(args.hc, "optimize", source, "-o", bundle, *target, "--no-gas", "--frontend", "upstream", env=env)
+    invoke(args.hc, "verify", bundle, "--against", source, *target, "--no-gas", "--frontend", "upstream", env=env)
+    sierra, costs, metered = work / "cause.sierra.json", work / "cause.costs.json", work / "cause-metered"
+    invoke(args.oracle, "compile", source, "-o", sierra)
+    invoke(args.oracle, "gas-costs", sierra, "-o", costs)
+    invoke(args.hc, "optimize", sierra, "-o", metered, *target, "--sierra", "--preserve-gas", "--costs", costs, env=env)
+    empty = work / "cause-empty"
+    shutil.copytree(bundle, empty)
+    (empty / "base.sierra.json").unlink()
+    for folder, against, flags, reason, step in (
+            (bundle, source, ["--no-gas"], "made with --frontend upstream", "add --frontend upstream"),
+            (metered, trusted, ["--no-gas", "--sierra"], "made with --preserve-gas --costs FILE and not with --no-gas",
+             "the options of hc optimize: --preserve-gas"),
+            (bundle, changed, ["--no-gas", "--frontend", "upstream"], "compiles to another program",
+             "make a new bundle"),
+            (empty, source, ["--no-gas", "--frontend", "upstream"], "has no base.sierra.json", "again with hc optimize")):
+        done = subprocess.run([args.hc, "verify", folder, "--against", against, *target, *flags], env=env,
+                              capture_output=True, text=True, timeout=120)
+        if done.returncode != 1 or not all(
+                part in done.stderr for part in ("refused: ", reason, "\nnext: ", step, "\ncode: other-input\n")):
+            raise ValueError(f"no cause for {folder.name} against {against.name} with {flags}: {done}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     names = ["hc", "oracle", "hs", "check", "runner", "opt"]
@@ -693,6 +726,7 @@ def main():
             raise ValueError("compared front ends changed on replay")
         invoke(*replay, env=dict(env, HC_ORACLE="/disabled/compare"), success=False)
         reject_changes(args.hc, env, work, args.target)
+        check_causes(args, work, env)
         check_proposals(args, work)
         check_deferred_frame(args, work)
         check_second_order(args, work, env)

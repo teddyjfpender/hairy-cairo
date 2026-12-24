@@ -8,10 +8,11 @@ use std::rc::Rc;
 use anyhow::{Context, Result, bail, ensure};
 
 use super::class::{Class, Unsupported};
-use super::foundry::{Bill, Event, REPORT, Report, TRACES, Trace, Usage, trace_file};
+use super::foundry::{self, Bill, Event, REPORT, Report, TRACES, Trace, Usage, trace_file};
 use super::prices::Prices;
 use super::source::{Chain, NOWHERE, Sources};
 use super::walk::{Gas, Kind, Walked, Walker};
+use crate::problem::{Code, Problem};
 
 /// Which calls to measure.
 #[derive(Clone, Debug, Default, clap::Args)]
@@ -110,12 +111,22 @@ fn run_tests(root: &Path) -> Result<()> {
         .stderr(Stdio::inherit())
         .output()
         .context("cannot run snforge (set SNFORGE)")?;
+    let text = String::from_utf8_lossy(&output.stdout);
+    // The traces and the report of an earlier run stay as they are.
+    if !output.status.success() && !foundry::ran(&text) && !foundry::first_error(&text).is_empty() {
+        return Err(Problem::new(
+            Code::BuildFailed,
+            format!("the project does not build:\n{}", foundry::first_error(&text)),
+            "correct the source. `snforge test` prints all errors",
+        )
+        .into());
+    }
     let directory = root.join(TRACES);
     ensure!(
         directory.is_dir(),
         "snforge saved no traces ({}): {}",
         output.status,
-        String::from_utf8_lossy(&output.stdout).lines().last().unwrap_or("no output")
+        text.lines().last().unwrap_or("no output")
     );
     std::fs::write(directory.join(REPORT), output.stdout).context("saving the gas report")
 }

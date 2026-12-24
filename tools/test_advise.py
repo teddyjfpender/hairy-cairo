@@ -48,6 +48,9 @@ REFUSED = [
     ("let two = self.name.read();", "cannot be used twice"),
     ("count(words.clone()) + words.len()", "used again after the clone"),
     ("self.closes_at.read() - self.opens_at.read()", "only for a new contract"),
+    # Two functions have different names for one key, and one of them reads through a variable.
+    ("self.balances.read(user) + self.half(user)", "key `user`), `half` (line "),
+    ("self.balances.read(user) + self.half(user)", "key `account`). If the key is the same"),
 ]
 
 # Stands for `snforge test`. FAKE says what happens once the source differs from the original.
@@ -124,10 +127,33 @@ def check_suggestions(t: Tests) -> None:
     for text, reason in REFUSED:
         require(any(text in rows[one["line"] - 1] and reason in one["reason"]
                     for one in report["skipped"]), f"not refused: {text} ({reason})")
+    gas = [one["gas"] for one in report["skipped"]]
+    require(gas == sorted(gas, reverse=True), "the dearest place is not the first")
+    check_together(t, report)
     require(digests(root) == before, "the project changed")
     text = t.run(root, *ALL, says="Nothing is proved, and no file was changed")
     require("estimated:" in text and "proved:" not in text, "wrong words")
     print(f"test_advise: {len(found)} patches are as measured, and no trap has a wrong one")
+
+
+def check_together(t: Tests, report: dict) -> None:
+    """One patch has all suggestions, but for those that break stored data or change the same text."""
+    together, rows = report["together"], report["suggestions"]
+    out = {one["number"]: one["reason"] for one in together["left_out"]}
+    layout = [row["number"] for row in rows if row["safety"] == "breaks-stored-data"]
+    require(sorted([*together["numbers"], *out]) == [row["number"] for row in rows], "a suggestion is gone")
+    require(layout and all(out[number] == "breaks stored data" for number in layout), f"left out: {out}")
+    for row in rows:
+        clash = [other["number"] for other in rows if row["number"] in other["overlaps"]]
+        require(row["overlaps"] == clash, f"{row['number']} names {row['overlaps']} and not {clash}")
+    parts = [row["saving"]["all_calls"] for row in rows if row["number"] in together["numbers"]]
+    require(together["saving"]["all_calls"] == sum(parts), "the parts do not add up")
+    recorded = t.saved["together"]
+    require(together["patch"] == recorded["patch"], "this patch for all was not measured")
+    measured = recorded["measured"]
+    require(measured["result"] == "tests pass", f"together: {measured['result']}")
+    require(abs(measured["saving"] - sum(parts)) * 100 <= measured["saving"] * 15,
+            f"together: estimated {sum(parts)} and measured {measured['saving']}")
 
 
 def check_patches(t: Tests) -> None:
@@ -135,9 +161,14 @@ def check_patches(t: Tests) -> None:
     out = t.scratch / "patches"
     t.run(root, *ALL, "--patches", str(out))
     patches = sorted(out.iterdir())
-    require(len(patches) == len(SUGGESTED), "one file for each suggestion")
+    require(len(patches) == len(SUGGESTED) + 1, "one file for each suggestion, and one for all")
+    require(patches[-1].name == "together.patch", f"no patch for all: {patches}")
     original = (root / "src/lib.cairo").read_text()
     for patch in patches:
+        # A file says in its name and in its text that it breaks stored data.
+        layout = "pack-struct" in patch.name
+        text = patch.read_text()
+        require(("BREAKS-STORED-DATA" in patch.name) == ("# WARNING: " in text) == layout, f"{patch.name}: {text}")
         done = subprocess.run(["patch", "-p1", "-s", "-i", str(patch)], cwd=root,
                               capture_output=True, text=True)
         require(done.returncode == 0, f"{patch.name}: {done.stdout}{done.stderr}")
@@ -158,6 +189,10 @@ def check_measure(t: Tests) -> None:
         text = t.run(root, "--limit", "1", "--measure", "--json", SNFORGE=str(forge), FAKE=mode)
         measured = json.loads(text)["suggestions"][0]["measured"]
         require(measured["result"] == result, f"{mode}: {measured}")
+        require(json.loads(text)["together"] is None, "one suggestion is not a set")
+        text = t.run(root, "--limit", "3", "--measure", "--json", SNFORGE=str(forge), FAKE=mode)
+        measured = json.loads(text)["together"]["measured"]
+        require(measured["result"] == result, f"{mode}, all together: {measured}")
     require(digests(root) == before, "a measurement changed the project")
     t.run(root, "--measure", code=ERROR, says="snforge", SNFORGE=str(t.scratch / "missing"))
     print("test_advise: a patch that breaks the build or a test is reported")
