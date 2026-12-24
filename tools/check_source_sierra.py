@@ -4,14 +4,16 @@ For each corpus program this compiles the Cairo file without gas with both front
 2.22.0 compiler and `hc-hs`), and runs `hc-check source-sierra` on the file and the Sierra. If the check
 accepts, both backends (`hc` and `hc-hs`) compile the Sierra to CASM, `hc-check source-casm` decides the
 claim from the source bytes to each CASM, and `main` runs once, so that the claim speaks about a run.
-That makes four routes. A result is `exact` (equal outcomes), `panic-results` (equal outcomes up to the
-words of a panic) or a refusal with its reason. If the source has a loop or recursion, the claim about
+That makes four routes. A result is `exact` (equal outcomes, for Sierra types without panics), `exact-words`
+(equal outcomes, with the words of a panic read from the memory of the run), `panic-results` (for CASM: equal
+outcomes up to the words of a panic) or a refusal with its reason. If the source has a loop or recursion, the claim about
 Sierra speaks only about runs that end, and the result says so (`ENDING`).
 
 If the default compilation, with gas, gives a program with a gas counter, the same runs again on that
-program. Its only result is `sound-only`: every finished Sierra run ends as the source does without a gas
-limit, or out of gas at a gas site of the source. The claim about CASM hides the words of a panic, so there
-the second case is a panic with any words. It is under `metered`.
+program. Its result for Sierra is `sound-only`: every finished Sierra run ends as the source does without a
+gas limit, or out of gas at a gas site of the source. For CASM `sound-only-words` says the same about every
+accepted run, with the words of its panic. `sound-only` hides them, so there the second case is a panic with
+any words. It is under `metered`.
 
 Wrong programs must be refused:
 
@@ -21,6 +23,12 @@ Wrong programs must be refused:
   goes on without gas. One of the pairs always ends with the words of a run out of gas. The pairs for loops and recursion are also compiled with gas.
 * `MISREAD` are pairs whose results have the same cells but types that `main` reads in different ways. The Sierra of
   the second text must be refused for the first one, because its result type cannot be read.
+  The same holds down to CASM, and with a gas counter (`looping`). `unnamed_loop` takes the names from a program
+  that has a claim with gas.
+* `MESSAGES` are pairs of texts that differ only in the words of their panics. Each text must have the claim with
+  words for its own compiled program, on both front ends and both backends. It must be refused with the program
+  of the other text, and with its own Sierra and the CASM of the other text, which differs in the message alone.
+* `mute` changes the words of a run out of gas in the Sierra of a program with a gas counter.
 * `REFUSED` are texts whose own Sierra must be refused, because a rule of the check excludes them.
 * `endless` is a Sierra program that never returns. It must be refused for a source without loops and
   recursion. For a source with a loop it is accepted, and the result must say what the claim covers.
@@ -133,6 +141,28 @@ CONTROLS = {
 }
 
 
+FIB = ("fn fib(n: felt252) -> felt252 {\n    assert(n != 40, 'forty');\n    if n == 0 {\n        0\n    } else if n == 1 {\n"
+       "        1\n    } else {\n        fib(n - 1) + fib(n - 2)\n    }\n}\nfn main() -> felt252 {\n    fib(5)\n}\n")
+LIMITS = "fn f(x: u8, y: u8) -> u8 {\n    assert(x < y, 'low');\n    assert(y < 100, 'high');\n    x\n}\n"
+TOTAL = ("fn main() -> u64 {\n    let mut i: u64 = 0;\n    let mut s: u64 = 0;\n    while i != 9 {\n        assert(s != 77, 'low');\n"
+         "        s += i;\n        i += 1;\n    }\n    assert(s != 5, 'high');\n    s\n}\n")
+
+
+def swapped(text):
+    return text.replace("'low'", "'?'").replace("'high'", "'low'").replace("'?'", "'high'")
+
+
+# Two texts that differ in the words of a panic, those words, and whether the program has a gas counter. `None`
+# if the programs differ in more, here because the second one shares the function for the message.
+MESSAGES = {
+    "wrong word": (WORD, WORD.replace("zero", "Zero"), ("zero", "Zero"), False),
+    "swapped messages": (LIMITS, swapped(LIMITS), ("low", "high"), False),
+    "message of the library": (LIMITS, LIMITS.replace("low", "u8_sub Overflow"), ("low", "u8_sub Overflow"), False),
+    "with gas: wrong word": (FIB, FIB.replace("forty", "Forty"), ("forty", "Forty"), True),
+    "with gas: swapped messages": (TOTAL, swapped(TOTAL), ("low", "high"), True),
+    "with gas: a user panic as `Out of gas`": (FIB, FIB.replace("forty", "Out of gas"), None, True),
+}
+WORDS = {False: "exact-words", True: "sound-only-words"}
 NO_PRICE = "a call cycle without gas has no price for the CASM pass"
 # Texts that the check must refuse with their own Sierra, and a part of the reason.
 REFUSED = {
@@ -168,6 +198,15 @@ MISREAD = {
     "panic result without its name": (called(THREE, "(0, 0, (x / 2 + 100).into())"), called("u8", "x / 2 + 100"),
                                       NO_FORM, ROUTES, True),
 }
+UNREAD = "a panic result with a value of a type"
+SPINS = "fn spins(n: u32) -> u32 {\n    if n == 0 {\n        0\n    } else {\n        spins(n - 1)\n    }\n}\n"
+
+
+def looping(text):
+    """The text with a call in `f` that can run out of gas."""
+    return text.replace("{\n    ", "{\n    spins(3);\n    ", 1) + SPINS
+
+
 # A program that never returns, a source without a loop, and one with a loop.
 SPIN = "fn spin(x: felt252) -> felt252 {\n    spin(x)\n}\nfn f(x: felt252) -> felt252 {\n    spin(x)\n}\n"
 SAME = "fn f(x: felt252) -> felt252 {\n    x\n}\n"
@@ -253,9 +292,9 @@ def short(answer):
     return "refused: " + answer["reason"].split(" (other policy")[0].replace("\n", " ")[:160]
 
 
-def casm(backend, source, program, scratch, options, gas=False):
-    """From the bytes to the CASM of one backend."""
-    out, cert, costs = (scratch / x for x in ("casm.json", "cert.json", "costs.json"))
+def lowered(backend, program, scratch, options, gas=False, prefix=""):
+    """The CASM of one backend, its certificate and the costs of the Sierra, or `None` without a price."""
+    out, cert, costs = (scratch / (prefix + x) for x in ("casm.json", "cert.json", "costs.json"))
     tool = (options.rust, "compile") if backend == "rust" else (options.hs, "compile-sierra")
     amounts = ("--gas-meta", scratch / "meta.json", "--target-cairo", "2.22.0") if gas else ("--no-gas",)
     run(*tool, program, "-o", out, "--cert-v1", cert, "--claims", "registry", *amounts)
@@ -264,8 +303,16 @@ def casm(backend, source, program, scratch, options, gas=False):
     except ValueError as error:
         # A call cycle without a gas counter has no price, so no CASM pass speaks about it.
         require("unexpected cycle" in str(error), str(error))
+        return None
+    return out, cert, costs
+
+
+def casm(backend, source, program, scratch, options, gas=False):
+    """From the bytes to the CASM of one backend."""
+    files = lowered(backend, program, scratch, options, gas)
+    if files is None:
         return {"result": "refused", "reason": NO_PRICE}
-    return verdict(options, "source-casm", source, program, out, cert, costs, more=plain(gas))
+    return verdict(options, "source-casm", source, program, *files, more=plain(gas))
 
 
 def witness(program, options, gas=False):
@@ -548,31 +595,143 @@ def refusal(job):
     return 1
 
 
+def nameless(program):
+    """Removes the name of every panic result."""
+    p, count = json.loads(program.read_bytes()), 0
+    for t in p["type_declarations"]:
+        for a in t["long_id"]["generic_args"][:1]:
+            if (a.get("UserType", {}).get("debug_name") or "").startswith("core::panics::PanicResult"):
+                a["UserType"]["debug_name"] = None
+                count += 1
+    require(count, "no panic result")
+    program.write_text(json.dumps(p))
+
+
+def refused_below(label, source, program, scratch, options, gas):
+    """No backend gives a claim down to CASM for this source and this Sierra. The reason can come from the CASM
+    pass, which reads the types first. Returns the number of refusals."""
+    for backend in BACKENDS:
+        answer = casm(backend, source, program, scratch, options, gas)
+        require(answer["result"] == "refused" and answer["reason"] != NO_PRICE, f"{label} {backend}: {answer}")
+    return len(BACKENDS)
+
+
 def misread(job):
-    """One pair of `MISREAD`. The first text must be accepted with its own Sierra."""
+    """One pair of `MISREAD`, without gas and with a call that can run out of gas. The first text must be accepted
+    with its own Sierra, and without gas also down to CASM."""
     name, route, options = job
     text, other, why, _, unnamed = MISREAD[name]
+    count = 0
     with tempfile.TemporaryDirectory(dir=options.scratch) as directory:
-        source, program = Path(directory) / "program.cairo", Path(directory) / "program.json"
-        source.write_text(text)
-        sierra(route, source, program, options)
-        answer = verdict(options, "source-sierra", source, program)
-        require(answer["result"] == "accepted", f"{name} {route}: {answer}")
-        source.write_text(other)
-        sierra(route, source, program, options)
-        if unnamed:
-            p, count = json.loads(program.read_bytes()), 0
-            for t in p["type_declarations"]:
-                for a in t["long_id"]["generic_args"][:1]:
-                    if (a.get("UserType", {}).get("debug_name") or "").startswith("core::panics::PanicResult"):
-                        a["UserType"]["debug_name"] = None
-                        count += 1
-            require(count, f"{name} {route}: no panic result")
-            program.write_text(json.dumps(p))
-        source.write_text(text)
-        answer = verdict(options, "source-sierra", source, program)
-        require(answer["result"] == "refused" and why in answer["reason"], f"{name} {route}: {answer}")
-    return 1
+        scratch = Path(directory)
+        source, program = scratch / "program.cairo", scratch / "program.json"
+        for gas in (False, True):
+            label = f"{name} {route}{' with gas' if gas else ''}"
+            own, wrong = (looping(text), looping(other)) if gas else (text, other)
+            source.write_text(own)
+            sierra(route, source, program, options, gas)
+            require(counted(program) == gas, f"{label}: gas counter")
+            answer = against(options, source, program, gas)
+            require(answer["result"] == "accepted", f"{label}: {answer}")
+            if not gas:
+                for backend in BACKENDS:
+                    answer = casm(backend, source, program, scratch, options)
+                    require(short(answer) in ("exact", "exact-words"), f"{label} {backend}: {answer}")
+            source.write_text(wrong)
+            sierra(route, source, program, options, gas)
+            if unnamed:
+                nameless(program)
+            source.write_text(own)
+            answer = against(options, source, program, gas)
+            # With gas the user type is the value of a real panic result.
+            reasons = (why, UNREAD) if gas else (why,)
+            require(answer["result"] == "refused" and any(x in answer["reason"] for x in reasons), f"{label}: {answer}")
+            count += 1 + refused_below(label, source, program, scratch, options, gas)
+    return count
+
+
+def unnamed_loop(job):
+    """`FIB`, which has a claim down to CASM with gas, after its panic results have lost their names. The CASM pass
+    knows the types by their identifiers, so here the comparison with the source refuses it."""
+    _, route, options = job
+    with tempfile.TemporaryDirectory(dir=options.scratch) as directory:
+        scratch = Path(directory)
+        source, program = scratch / "program.cairo", scratch / "program.json"
+        source.write_text(FIB)
+        sierra(route, source, program, options, True)
+        nameless(program)
+        for backend in BACKENDS:
+            answer = casm(backend, source, program, scratch, options, True)
+            require(answer["result"] == "refused" and NO_FORM in answer["reason"], f"nameless {route} {backend}: {answer}")
+    return len(BACKENDS)
+
+
+def short_string(text):
+    return int.from_bytes(text.encode(), "big")
+
+
+def message(job):
+    """One pair of `MESSAGES` on one front end, with both backends."""
+    name, route, options = job
+    *texts, words, gas = MESSAGES[name]
+    count = 0
+    with tempfile.TemporaryDirectory(dir=options.scratch) as directory:
+        scratch = Path(directory)
+        sources, programs = [], []
+        for i, text in enumerate(texts):
+            (scratch / str(i)).mkdir()
+            sources.append(scratch / str(i) / "program.cairo")
+            programs.append(scratch / f"{i}.json")
+            sources[i].write_text(text)
+            sierra(route, sources[i], programs[i], options, gas)
+            require(counted(programs[i]) == gas, f"{name} {route}: gas counter")
+        for backend in BACKENDS:
+            label = f"{name} {route} {backend}"
+            files = [lowered(backend, p, scratch, options, gas, f"{i}-") for i, p in enumerate(programs)]
+            require(None not in files, f"{label}: no price")
+            code = [[int(x, 0) for x in json.loads(f[0].read_bytes())["bytecode"]] for f in files]
+            changed = {x for a, b in zip(*code) for x in (a, b) if a != b}
+            require(words is None or len(code[0]) == len(code[1]) and changed == {short_string(w) for w in words},
+                    f"{label}: the CASM differs in more than the message: {changed}")
+            for i in range(2):
+                own = verdict(options, "source-casm", sources[i], programs[i], *files[i], more=plain(gas))
+                require(short(own) == WORDS[gas], f"{label}: text {i}: {own}")
+                (other, cert, costs), mine = files[1 - i], files[i]
+                for what, wrong in (("the program", (programs[1 - i], other, cert, costs)),
+                                    ("the CASM", (programs[i], other, cert, mine[2])),
+                                    ("only the code", (programs[i], other, *mine[1:]))):
+                    answer = verdict(options, "source-casm", sources[i], *wrong, more=plain(gas))
+                    require(answer["result"] == "refused", f"{label}: text {i} with {what} of the other one: {answer}")
+                    if what == "the program":
+                        require("not proved that the Sierra result" in answer["reason"], f"{label}: {answer}")
+                    count += 1
+    return count
+
+
+def mute(job):
+    """`FIB` whose run out of gas has other words. The source gives the words of a run out of gas, so this is wrong
+    although the program panics in the right place."""
+    _, route, options = job
+    with tempfile.TemporaryDirectory(dir=options.scratch) as directory:
+        scratch = Path(directory)
+        source, program = scratch / "program.cairo", scratch / "program.json"
+        source.write_text(FIB)
+        sierra(route, source, program, options, True)
+        p, count = json.loads(program.read_bytes()), 0
+        for t in p["type_declarations"]:
+            args = t["long_id"]["generic_args"]
+            if t["long_id"]["generic_id"] == "Const" and "Value" in args[-1]:
+                limbs = args[-1]["Value"][1]
+                if sum(x << 32 * k for k, x in enumerate(limbs)) == short_string("Out of gas"):
+                    limbs[0] ^= 1
+                    count += 1
+        require(count == 1, f"mute {route}: {count} messages")
+        program.write_text(json.dumps(p))
+        for backend in BACKENDS:
+            answer = casm(backend, source, program, scratch, options, True)
+            require(answer["result"] == "refused" and "not proved that the Sierra result" in answer["reason"],
+                    f"mute {route} {backend}: {answer}")
+    return len(BACKENDS)
 
 
 def endless(job):
@@ -701,6 +860,8 @@ def main():
                   if n.startswith(("loop", "recursion")) for r in ROUTES]
         tests += [pool.submit(starve, ("starved", r, options)) for r in ROUTES]
         tests += [pool.submit(misread, (n, r, options)) for n in MISREAD for r in MISREAD[n][3]]
+        tests += [pool.submit(message, (n, r, options)) for n in MESSAGES for r in ROUTES]
+        tests += [pool.submit(f, ("", r, options)) for f in (unnamed_loop, mute) for r in ROUTES]
         tests += [pool.submit(endless, ("endless", r, options)) for r in ROUTES]
         tests += [pool.submit(stale, ("stale", r, options)) for r in ROUTES]
         tests += [pool.submit(order, (n, r, options)) for n in ORDERS for r in ROUTES]

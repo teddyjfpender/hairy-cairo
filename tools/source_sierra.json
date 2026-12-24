@@ -348,8 +348,8 @@
  "div_rem": {
   "native": {
    "casm": {
-    "haskell": "panic-results",
-    "rust": "panic-results"
+    "haskell": "exact-words",
+    "rust": "exact-words"
    },
    "run": {
     "status": "success",
@@ -365,8 +365,8 @@
   },
   "upstream": {
    "casm": {
-    "haskell": "panic-results",
-    "rust": "panic-results"
+    "haskell": "exact-words",
+    "rust": "exact-words"
    },
    "run": {
     "status": "success",
@@ -587,8 +587,8 @@
   },
   "upstream": {
    "casm": {
-    "haskell": "panic-results",
-    "rust": "panic-results"
+    "haskell": "exact-words",
+    "rust": "exact-words"
    },
    "run": {
     "status": "success",
@@ -751,8 +751,8 @@
    },
    "metered": {
     "casm": {
-     "haskell": "sound-only",
-     "rust": "sound-only"
+     "haskell": "sound-only-words",
+     "rust": "sound-only-words"
     },
     "run": {
      "status": "success",
@@ -785,8 +785,8 @@
    },
    "metered": {
     "casm": {
-     "haskell": "sound-only",
-     "rust": "sound-only"
+     "haskell": "sound-only-words",
+     "rust": "sound-only-words"
     },
     "run": {
      "status": "success",
@@ -819,8 +819,8 @@
    },
    "metered": {
     "casm": {
-     "haskell": "sound-only",
-     "rust": "sound-only"
+     "haskell": "sound-only-words",
+     "rust": "sound-only-words"
     },
     "run": {
      "status": "success",
@@ -850,8 +850,8 @@
    },
    "metered": {
     "casm": {
-     "haskell": "sound-only",
-     "rust": "sound-only"
+     "haskell": "sound-only-words",
+     "rust": "sound-only-words"
     },
     "run": {
      "status": "success",
@@ -880,8 +880,8 @@
  "match_enum": {
   "native": {
    "casm": {
-    "haskell": "panic-results",
-    "rust": "panic-results"
+    "haskell": "exact-words",
+    "rust": "exact-words"
    },
    "run": {
     "status": "success",
@@ -900,8 +900,8 @@
   },
   "upstream": {
    "casm": {
-    "haskell": "panic-results",
-    "rust": "panic-results"
+    "haskell": "exact-words",
+    "rust": "exact-words"
    },
    "run": {
     "status": "success",
@@ -954,8 +954,8 @@
    },
    "metered": {
     "casm": {
-     "haskell": "sound-only",
-     "rust": "sound-only"
+     "haskell": "sound-only-words",
+     "rust": "sound-only-words"
     },
     "run": {
      "status": "success",
@@ -985,8 +985,8 @@
    },
    "metered": {
     "casm": {
-     "haskell": "sound-only",
-     "rust": "sound-only"
+     "haskell": "sound-only-words",
+     "rust": "sound-only-words"
     },
     "run": {
      "status": "success",
@@ -1070,8 +1070,8 @@
  "panic_path": {
   "native": {
    "casm": {
-    "haskell": "panic-results",
-    "rust": "panic-results"
+    "haskell": "exact-words",
+    "rust": "exact-words"
    },
    "run": {
     "status": "panic",
@@ -1095,8 +1095,8 @@
   },
   "upstream": {
    "casm": {
-    "haskell": "panic-results",
-    "rust": "panic-results"
+    "haskell": "exact-words",
+    "rust": "exact-words"
    },
    "run": {
     "status": "panic",
@@ -1187,8 +1187,8 @@
    },
    "metered": {
     "casm": {
-     "haskell": "sound-only",
-     "rust": "sound-only"
+     "haskell": "sound-only-words",
+     "rust": "sound-only-words"
     },
     "run": {
      "status": "success",
@@ -1221,8 +1221,8 @@
    },
    "metered": {
     "casm": {
-     "haskell": "sound-only",
-     "rust": "sound-only"
+     "haskell": "sound-only-words",
+     "rust": "sound-only-words"
     },
     "run": {
      "status": "success",
@@ -1369,8 +1369,8 @@
  "small_checks": {
   "native": {
    "casm": {
-    "haskell": "panic-results",
-    "rust": "panic-results"
+    "haskell": "exact-words",
+    "rust": "exact-words"
    },
    "run": {
     "status": "success",
@@ -1390,8 +1390,8 @@
   },
   "upstream": {
    "casm": {
-    "haskell": "panic-results",
-    "rust": "panic-results"
+    "haskell": "exact-words",
+    "rust": "exact-words"
    },
    "run": {
     "status": "success",
@@ -1567,8 +1567,8 @@
   },
   "upstream": {
    "casm": {
-    "haskell": "panic-results",
-    "rust": "panic-results"
+    "haskell": "exact-words",
+    "rust": "exact-words"
    },
    "run": {
     "status": "success",
@@ -1590,8 +1590,8 @@
  "tuple_struct": {
   "native": {
    "casm": {
-    "haskell": "panic-results",
-    "rust": "panic-results"
+    "haskell": "exact-words",
+    "rust": "exact-words"
    },
    "run": {
     "status": "success",
@@ -1610,8 +1610,8 @@
   },
   "upstream": {
    "casm": {
-    "haskell": "panic-results",
-    "rust": "panic-results"
+    "haskell": "exact-words",
+    "rust": "exact-words"
    },
    "run": {
     "status": "success",
@@ -1643,8 +1643,8 @@
  "u128_math": {
   "native": {
    "casm": {
-    "haskell": "panic-results",
-    "rust": "panic-results"
+    "haskell": "exact-words",
+    "rust": "exact-words"
    },
    "run": {
     "status": "success",
@@ -1660,8 +1660,8 @@
   },
   "upstream": {
    "casm": {
-    "haskell": "panic-results",
-    "rust": "panic-results"
+    "haskell": "exact-words",
+    "rust": "exact-words"
    },
    "run": {
     "status": "success",
@@ -1684,8 +1684,8 @@
    },
    "metered": {
     "casm": {
-     "haskell": "sound-only",
-     "rust": "sound-only"
+     "haskell": "sound-only-words",
+     "rust": "sound-only-words"
     },
     "run": {
      "status": "success",
@@ -1712,8 +1712,8 @@
    },
    "metered": {
     "casm": {
-     "haskell": "sound-only",
-     "rust": "sound-only"
+     "haskell": "sound-only-words",
+     "rust": "sound-only-words"
     },
     "run": {
      "status": "success",
@@ -1789,8 +1789,8 @@
  "u32_math": {
   "native": {
    "casm": {
-    "haskell": "panic-results",
-    "rust": "panic-results"
+    "haskell": "exact-words",
+    "rust": "exact-words"
    },
    "run": {
     "status": "success",
@@ -1807,8 +1807,8 @@
   },
   "upstream": {
    "casm": {
-    "haskell": "panic-results",
-    "rust": "panic-results"
+    "haskell": "exact-words",
+    "rust": "exact-words"
    },
    "run": {
     "status": "success",
@@ -1836,8 +1836,8 @@
  "u64_math": {
   "native": {
    "casm": {
-    "haskell": "panic-results",
-    "rust": "panic-results"
+    "haskell": "exact-words",
+    "rust": "exact-words"
    },
    "run": {
     "status": "success",
@@ -1855,8 +1855,8 @@
   },
   "upstream": {
    "casm": {
-    "haskell": "panic-results",
-    "rust": "panic-results"
+    "haskell": "exact-words",
+    "rust": "exact-words"
    },
    "run": {
     "status": "success",

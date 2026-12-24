@@ -25,8 +25,16 @@ PLATFORM = ("the rules of the platform: `air.range_check`, the trace bound, plac
 STRENGTHS = {
     "exact": ("Whole.exact", "every accepted run gives the outcome of the source, and each call has a run",
               f"compiled without gas; {PLATFORM}"),
+    "exact-words": ("Whole.exactWords", "the same for a program that can panic. The words of the panic are read from the "
+                    "memory of the run and are those of the source", f"compiled without gas; {PLATFORM}"),
     "panic-results": ("Whole.upToPanicData", "the same, but the words of a panic are not compared",
                       f"compiled without gas; {PLATFORM}"),
+    "sound-only-words": ("WholeMetered.wordsSoundOnly", "every accepted run returns what the source returns, or it panics "
+                         "with the words of the source's panic, or it panics with `Out of gas` where the source reaches a "
+                         "gas site, also if the source returns a value. It does not say that a run exists, or that the "
+                         "gas was too low", f"compiled with gas; the counter at the entry has the printed headroom; "
+                         f"{PLATFORM}. The CASM class has closed lists of panic result types, and for a single loop of "
+                         "panic words"),
     "sound-only": ("WholeMetered.soundOnly", "every accepted run returns what the source returns, or it panics. A "
                    "panic with **any words** is allowed if the source panics or reaches a gas site, also where the "
                    "source returns a value. It does not say that a run exists, or that the gas was too low",
@@ -117,11 +125,11 @@ def markdown(report):
     out += ["", f"| Of {report['programs']} programs | " + " | ".join(f"{f}, {b}" for f, b in ROUTES) + " |",
             "| --- |" + " --- |" * len(ROUTES)]
     out += [f"| {s} | " + " | ".join(str(c[s]) for c in counts) + " |" for s in STRENGTHS]
-    out += ["", "The rows are different claims and have no total. Only the first compares every outcome. The second hides the "
-            "words of a panic. The third hides them too, so it cannot tell a user panic from a run out of gas: for "
-            "a source that always reaches a gas site it allows a program that always panics, with any message. It is "
-            "about soundness only and does not say that a run exists. Its programs pass a CASM class with closed "
-            "lists, and many ordinary loops do not (chapter 24, 24.7).", "",
+    out += ["", "The rows are different claims and have no total. The first two compare every outcome, the second with the "
+            "words of a panic. `panic-results` and `sound-only` hide the words. They are for code whose appends fail the "
+            "check `appendsPlaced`. The two sound-only claims do not say that a run exists: a program that always runs "
+            "out of gas at a gas site satisfies them. Their programs pass a CASM class with closed lists, and many "
+            "ordinary loops do not (chapter 24, 24.7).", "",
             "## Source to Sierra only, on some route", "", "| Program | Routes and cause |", "| --- | --- |"]
     out += [f"| `{n}` | " + "; ".join(f"{r}: {why}" for r, why in row.items()) + " |"
             for n, row in report["not_on_every_route"].items()]
