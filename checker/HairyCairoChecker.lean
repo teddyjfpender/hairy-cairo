@@ -140,6 +140,7 @@ import HairyCairoChecker.Math.StoreCursor
 import HairyCairoChecker.Math.Redeposit
 import HairyCairoChecker.Gas.Credits
 import HairyCairoChecker.Gas.Compose
+import HairyCairoChecker.Gas.Limit
 import HairyCairoChecker.Gas.Pointers
 import HairyCairoChecker.Gas.Tariff
 import HairyCairoChecker.Math.GasRead
