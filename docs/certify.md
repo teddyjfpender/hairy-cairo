@@ -71,19 +71,23 @@ Every certified program has `sierra-to-casm`. The other claims are extra.
 | `typed-family` | The same, but addresses of new memory can differ. `typed` includes it. | Which addresses are used |
 | `safe-typing` | Every value has the type that the Sierra program declares | That a result exists, or that there is only one |
 | `source-to-sierra` | The Sierra follows the Cairo source | Anything about the CASM |
-| `source-to-casm` | The CASM follows the Cairo source, at the strength that the report prints | More than that strength |
-| `source-to-casm-exact` | The same, with exact results | That the model of Cairo in the checker matches the official compiler |
+| `source-to-casm` | The CASM follows the Cairo source in every accepted run, at the strength that the report prints | More than that strength |
+| `source-to-casm-exact` | The same, with exact results | That a run exists, except with the strengths `exact` and `exact, one run`. That the model of Cairo in the checker matches the official compiler |
+| `source-to-casm-honest` | The CASM follows the Cairo source in runs with an honest placement of memory (assumption `honest_placement`) | **Anything about other runs that a verifier accepts**, such as the packed runs of the official prover. It does not count as `source-to-casm`. |
 | `contract-class` | The checker accepts every entry point of a contract class against its model of a Starknet call | Anything about the Cairo source |
 
 The claims about the source have these strengths:
 
 | Strength | Meaning |
 | --- | --- |
-| `exact` | The results are the same. |
+| `exact` | The results are the same. For a claim down to CASM, a run exists for each input. |
 | `exact, one run` | The same, for a program without input, whose only run was replayed. |
-| `exact, stored file` | The same, but only because the file is a stored file. The meaning comes from its specification and not from a general reader. Any change of the file ends this proof. |
-| `exact-words` | The same, for a program that can panic. The words of the panic are the same too. |
-| `panic-results` | The results are the same, but the data of a panic is not compared. |
+| `exact, if a run returns` | Each run that returns has the result of the source. The proof does not say that such a run exists. |
+| `exact, stored file, if a run returns` | The same, but only because the file is a stored file. The meaning comes from its specification and not from a general reader. Any change of the file ends this proof. |
+| `exact, honest placement` | A run exists for each input and the results are the same, but only for an honest placement of memory. |
+| `exact-words, honest placement` | The same, for a program that can panic. The words of the panic are the same too. |
+| `panic-results, honest placement` | The same, but the data of a panic is not compared. |
+| `panic-results` | From source to Sierra: the results are the same, but the data of a panic is not compared. |
 | `sound-only-words` | For a program with a gas counter. A result without a panic is the result of the source. A panic has the words of the source, or `Out of gas` where the source can run out of gas. From there on the claim does not say if the gas was really too low. |
 | `sound-only` | The same, but any panic can stand there, with any words. |
 
@@ -104,7 +108,7 @@ says if the check also proved that every run stops. If not, the claim is only ab
 | `source-check-metered` | one source file, with gas: a few simple forms, or a stored file | `source-to-casm-exact` |
 | `source-check-open`, `source-prove`, `source-check` | one source file, without gas | `source-to-casm-exact` |
 | `source-sierra` | one source file | `source-to-sierra` |
-| `source-casm` | one source file | `source-to-casm` or `source-to-casm-exact` |
+| `source-casm` | one source file | `source-to-casm` with gas, `source-to-casm-honest` without |
 | `contract-class` | contract classes | `contract-class` |
 
 Each check has one of these states: `accepted`, `refused`, `not applicable`, `not available`,
@@ -156,7 +160,8 @@ are `null`.
 | Field | Content |
 | --- | --- |
 | `format`, `hc`, `cairo` | The version of this format, of `hc` and of Cairo |
-| `input` | `path` and `kind` |
+| `input` | `path` and `kind`. For a class, `versions` has the versions of `sierra` and `compiler` that the class names. Nothing checks them. |
+| `overrides` | The variables such as `HC_CHECK` that replaced a program or the core library in this run, each with `name` and `value` |
 | `result`, `exit_code` | `certified` and 0, `not-certified` and 1, or `error` and 2 |
 | `reasons` | Why the program is not certified, as text |
 | `claims` | The claims that every program in the input has |
@@ -176,7 +181,7 @@ Each entry of `units` has these fields:
 | `functions`, `statements` | The size of the Sierra program |
 | `entry_points` | For a class: `kind`, `selector` and `name`. The name is debug information that nothing checks. |
 | `sources`, `sha256` | SHA-256 digests of the source files and of the compiled files |
-| `proved` | For each accepted check: `claim`, `strength`, `checked_by`, `proved`, `limits`, `functions`, `headroom`, `runs`, `theorem` |
+| `proved` | For each accepted check: `claim`, `strength`, `checked_by`, `proved`, `limits`, `premises`, `functions`, `headroom`, `runs`, `theorem`. `premises` names the assumptions that only this claim needs. |
 | `assumptions` | For each assumption: `name`, `count`, `external`, `text` |
 | `checks` | For each check: `id`, `status`, `reason`, `help`, `place`, `claims`, `offers`, `receipt` |
 
@@ -194,7 +199,8 @@ to it. [The tests](../tools/test_certify.py) replace each tool with one that lie
 These limits remain:
 
 * You trust the program `hc-check`. A changed `hc-check` can lie. Use programs that you built, and unset
-  the variables whose names start with `HC_`, because they replace the installed programs.
+  the variables whose names start with `HC_`, because they replace the installed programs. The report names each
+  one that was set, but it cannot say what the other program does.
 * Some facts in a receipt cannot be compared with anything, because only the checker knows them. The
   counts of the assumptions and the names of the theorems are examples.
 * For a contract class, you trust that `hc` reads the Sierra program and the entry points correctly.

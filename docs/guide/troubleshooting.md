@@ -26,6 +26,7 @@ Find your message in a table. For problems with the build, see
 | `the source changed during compilation` | An editor or another program wrote to the file. Run it again. |
 | `expected Scarb and Cairo 2.22.0` | See [Build a Scarb project](install.md#build-a-scarb-project). |
 | `opening ...`, `reading ...` | The file is missing, or you may not read it. |
+| `destination already exists` | The directory after `-o` exists, for example because you ran the same command before. Nothing is overwritten. Remove the directory, or give another name. |
 
 To see which variables are set:
 

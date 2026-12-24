@@ -30,6 +30,18 @@ const LONG_NAMES: [&str; 10] = [
     "u96_single_limb_less_than_guarantee_verify",
 ];
 
+/// The versions of Sierra and of the compiler that a class names. They are only labels: neither
+/// this reader nor the checker depends on them.
+///
+/// # Errors
+/// The list does not start with six small numbers.
+pub fn class_versions(words: &Value) -> Result<[String; 2], String> {
+    let words = words.as_array().and_then(|w| w.get(..6)).ok_or("sierra_program is too short")?;
+    let words = words.iter().map(|word| small(&felt(word)?)).collect::<Parse<Vec<_>>>()?;
+    let text = |part: &[u64]| part.iter().map(u64::to_string).collect::<Vec<_>>().join(".");
+    Ok([text(&words[..3]), text(&words[3..])])
+}
+
 /// Read the field `sierra_program` of a class. The result is versioned Sierra JSON without names,
 /// which [`crate::parse_json`] reads.
 ///

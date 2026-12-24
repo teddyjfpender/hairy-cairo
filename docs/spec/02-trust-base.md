@@ -274,12 +274,14 @@ The claims without the CASM part rest on the accepted Sierra meaning (`strictMea
 and the exploration are **not** trusted: they are checks, and theorems derive the claims from them. The same holds
 for `withWords` and `wordsIn`, which only proofs use.
 
-Three things stay with the reader of a claim.
+Four things stay with the reader of a claim.
 
 - The table says which Sierra function belongs to which source function. The debug names that suggest it prove nothing.
 - The words of a panic are compared in `Whole.exactWords` and `WholeMetered.wordsSoundOnly`. That compiled code writes
   them to memory is proved from the decided check `appendsPlaced`, and no claim assumes it. `Whole.upToPanicData` and
   `WholeMetered.soundOnly` hide the words. For a claim about Sierra alone, the words hold for runs that record their appends.
+- `Whole.exact`, `Whole.exactWords` and `Whole.upToPanicData` are about honest placements only (`Abi.honestly`). They say
+  nothing about a packed image, which a verifier accepts too. The two claims of `WholeMetered` hold at every placement.
 - With a gas counter no claim says when a run is out of gas, or that a run exists. A user panic with the
   word `Out of gas` is not told apart from it. If the source has a loop or recursion, no claim about Sierra
   says that a run ends.

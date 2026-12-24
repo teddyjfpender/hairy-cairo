@@ -23,7 +23,7 @@ from _common import REPO, UPSTREAM_VERSION, sha256_file  # noqa: E402
 
 RECORD = REPO / "conformance/certify-coverage.json"
 CORPUS = REPO / "conformance/corpus"
-FORMAT = "hc-certify-coverage/v2"
+FORMAT = "hc-certify-coverage/v3"
 CODES = {"certified": 0, "not-certified": 1}
 
 

@@ -23,11 +23,12 @@ PLATFORM = ("the rules of the platform: `air.range_check`, the trace bound, plac
             "the printed table of functions; the Cairo semantics of chapter 20")
 # Strongest first. The theorem, what it says and what it needs.
 STRENGTHS = {
-    "exact": ("Whole.exact", "every accepted run gives the outcome of the source, and each call has a run",
+    "exact": ("Whole.exact", "every accepted run at an **honest placement** gives the outcome of the source, and each "
+              "call has such a run. It says nothing about packed placements, which a verifier accepts too",
               f"compiled without gas; {PLATFORM}"),
-    "exact-words": ("Whole.exactWords", "the same for a program that can panic. The words of the panic are read from the "
+    "exact-words": ("Whole.exactWords", "the same for a program that can panic, also only at an honest placement. The words of the panic are read from the "
                     "memory of the run and are those of the source", f"compiled without gas; {PLATFORM}"),
-    "panic-results": ("Whole.upToPanicData", "the same, but the words of a panic are not compared",
+    "panic-results": ("Whole.upToPanicData", "the same, also only at an honest placement, but the words of a panic are not compared",
                       f"compiled without gas; {PLATFORM}"),
     "sound-only-words": ("WholeMetered.wordsSoundOnly", "every accepted run returns what the source returns, or it panics "
                          "with the words of the source's panic, or it panics with `Out of gas` where the source reaches a "

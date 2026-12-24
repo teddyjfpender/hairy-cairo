@@ -27,7 +27,8 @@ fn main() -> felt252 {
 }
 ```
 
-`hc certify` compiles it and runs every check. The option `-o` keeps the compiled files.
+`hc certify` compiles it and runs every check. The option `-o` keeps the compiled files in a new directory. If you
+repeat this page, remove the old one first with `rm -r total`, because nothing is overwritten.
 
 ```sh
 hc certify total.cairo -o total
@@ -147,11 +148,14 @@ hc certify double.cairo --require source-to-casm-exact
 ```
 
 ```text
-CERTIFIED: Cairo source to CASM (exact)
+CERTIFIED: Cairo source to CASM (exact, if a run returns)
   Claims: lowered-to-sierra, sierra-to-casm, typed, typed-family, source-to-sierra,
     source-to-casm, source-to-casm-exact
 ...
 ```
+
+*If a run returns* is part of the claim: the proof does not say that a run exists.
+[Read a report](read-a-report.md#strengths) explains each of these words.
 
 The first program does not get that far. The checker proves its results only up to the addresses of new
 memory, so `typed` fails and `typed-family` holds:

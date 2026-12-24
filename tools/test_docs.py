@@ -115,16 +115,26 @@ def links() -> int:
 
 # --- coverage -------------------------------------------------------------------------------------
 
-# Each program counts in the first column that fits. A proof by reading the source comes before one that
-# holds only for a file with this exact text, so the last column has the programs without any other proof.
-SOURCE = {"read": {"exact", "exact-words", "exact, one run"}, "gas": {"sound-only-words", "sound-only"},
-          "stored": {"exact, stored file"}}
+# Each program counts in the first column that fits. The first column covers every accepted run that
+# returns. A proof that holds only for an honest placement of memory never counts there. A proof by
+# reading the source comes before one that holds only for a file with this exact text, so the last
+# column has the programs without any other proof.
+SOURCE = {"read": {"exact", "exact, if a run returns", "exact, one run"},
+          "honest": {"exact, honest placement", "exact-words, honest placement"},
+          "gas": {"sound-only-words", "sound-only"},
+          "stored": {"exact, stored file, if a run returns"}}
+CLAIMS = {"read": "source-to-casm-exact", "honest": "source-to-casm-honest", "gas": "source-to-casm",
+          "stored": "source-to-casm-exact"}
 
 
-def kind(strengths: list[str]) -> str:
+def kind(row: dict) -> str:
+    strengths = row.get("source", [])
     if not strengths or not set(strengths) <= set().union(*SOURCE.values()):
         raise ValueError(f"the record does not say how the checker read a source, or no column fits: {strengths}")
-    return next(name for name, words in SOURCE.items() if words & set(strengths))
+    name = next(name for name, words in SOURCE.items() if words & set(strengths))
+    if CLAIMS[name] not in row["claims"] or (name == "honest") == ("source-to-casm" in row["claims"]):
+        raise ValueError(f"the claims {row['claims']} do not fit the strengths {strengths}")
+    return name
 
 
 def table() -> str:
@@ -133,13 +143,14 @@ def table() -> str:
             ("The same programs, without a gas counter", record["without-gas"]),
             ("Starknet example contracts", record["classes"])]
     out = ["| Input | Total | Certified (Sierra to CASM) | Also a proof about the possible results | "
-           "The checker read the source: same results | The checker read the source: open after `Out of gas` | "
-           "The checker knows only this exact file |",
-           "| --- | ---: | ---: | ---: | ---: | ---: | ---: |"]
+           "Source to CASM: same results in every accepted run that returns | "
+           "Source to CASM: same results, **only for an honest placement of memory** | "
+           "Source to CASM: open after `Out of gas` | Source to CASM: only for this exact file |",
+           "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
     for title, group in rows:
         has = Counter(claim for row in group.values() for claim in row["claims"])
-        proofs = Counter(kind(row.get("source", [])) for row in group.values() if "source-to-casm" in row["claims"])
-        source = "- | - | -" if group is record["classes"] else " | ".join(str(proofs[k]) for k in SOURCE)
+        proofs = Counter(kind(row) for row in group.values() if any(c.startswith("source-to-casm") for c in row["claims"]))
+        source = " | ".join("-" * len(SOURCE)) if group is record["classes"] else " | ".join(str(proofs[k]) for k in SOURCE)
         out.append(f"| {title} | {len(group)} | {has['sierra-to-casm']} | {has['typed-family']} | {source} |")
     refused = [text for _, group in rows for row in group.values() if (text := row.get("compiler"))]
     if not all("is unavailable with gas disabled" in text for text in refused):
@@ -199,7 +210,11 @@ def words() -> None:
     for name in sorted(names - report):
         fail("docs/guide/read-a-report.md", f"no table explains `{name}`")
 
-    scopes = set(re.findall(r'^        "([a-z0-9_]+)" => ', claims, re.M)) | {"run", "checker", "costs", "class"}
+    scopes = set(re.findall(r'^        "([a-z0-9_]+)" => ', claims, re.M))
+    fixed = set(re.findall(r'Assumption::fixed\(\s*"(\w+)"', claims)) | set(re.findall(r'const \w+: &str = "(\w+)";', claims))
+    if not {"run", "checker", "costs", "class", "honest_placement", "gas_headroom"} <= fixed:
+        fail("tools/test_docs.py", "cannot read the fixed assumptions from claims.rs")
+    scopes |= fixed
     policy = json.loads(read("tools/trust-policy.json"))
     ids = {row["id"] for row in policy["contracts"]}
     if len(scopes) < 15 or policy["enabled"]:

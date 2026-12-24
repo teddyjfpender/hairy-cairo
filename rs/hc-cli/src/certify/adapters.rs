@@ -54,7 +54,7 @@ pub(super) fn source_sierra(session: &mut Session<'_>) -> Check {
 }
 
 pub(super) fn source_casm(session: &mut Session<'_>) -> Check {
-    let check = Check::new("source-casm", claims::CASM_EXACT.claims);
+    let check = Check::new("source-casm", claims::SOURCE_CASM);
     if let Some((status, why)) = blocked(session, check.id) {
         return check.says(status, why);
     }

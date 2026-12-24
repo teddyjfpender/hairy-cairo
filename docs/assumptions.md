@@ -31,6 +31,7 @@ Programs with these common features also depend on:
 | Name | Used by | In plain words | If it is false |
 | --- | --- | --- | --- |
 | `costs` | Programs with a gas counter | The table of gas costs from the official compiler is correct | The program charges other amounts than it should |
+| `gas_headroom` | The claim `source-to-casm` of a program with a gas counter | When a function starts, its gas counter plus the headroom that the report lists for it is below 2^64 | The gas counter could overflow, and the claim says nothing about that call |
 | `class` | Contract classes | `hc` reads the Sierra program and the entry points from the class file correctly. `hc-oracle` reads the file too, and a difference is an error. | The proof is about another Sierra program than the one in your class |
 | `gas_metadata` | Programs with a gas counter | The charges agree with the gas model. System calls and dictionaries add two rules, which are listed below. | The gas counter could show a wrong amount |
 | `range_check` (`air.range_check`) | Almost every use of integers, arrays or gas | Each cell of the range check builtin holds a number below 2^128, and the program gets the right part of that memory. For a contract, the second half depends on the Starknet operating system, and nobody has reviewed that part yet. | Integers could overflow without notice, and checks of a length or of gas could be passed wrongly |
@@ -70,12 +71,16 @@ owns which part. So a dishonest prover can break them, and still get its run acc
 
 | Name in the report | Name in the policy | In plain words | If it is false |
 | --- | --- | --- | --- |
+| `honest_placement` | none | The code, the stack and the memory for range checks do not overlap, and the last two have room for 2^60 cells each. The official runner starts like this, but it packs its memory before a proof. | The claim `source-to-casm-honest` says nothing about the run. **This is the normal case for a run that is proved.** |
 | `allocation` | `alloc.segments` | New memory never overlaps memory that is in use | Two arrays or boxes can share memory |
 | none | `alloc.provenance` | A pointer stays inside the memory that it was made for | An array can end inside another one |
 | none | `alloc.entry` | The caller gives each array argument memory of its own | An array argument can overlap with other data |
 
 What this means for you:
 
+* Only the claim `source-to-casm-honest` needs `honest_placement`. Most programs without a gas counter
+  can get only this claim and not `source-to-casm`. The claims from Sierra to CASM do not need it: they hold for every placement that a
+  verifier accepts. A proof that the packed run gives the same result as the honest one is still missing.
 * `hc certify` prints `allocation` for programs that make arrays or boxes, and a panic also makes an array. The theorem behind
   `sierra-to-casm` does **not** need it: overlapping memory cannot change a value that the program returns from an
   array or a box, because memory never changes during a run.

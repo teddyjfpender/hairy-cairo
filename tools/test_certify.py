@@ -17,6 +17,7 @@ import os
 from pathlib import Path
 import re
 import shlex
+import shutil
 import signal
 import subprocess
 import sys
@@ -31,11 +32,12 @@ from fetch_scarb import executable as scarb_program  # noqa: E402
 CORPUS = REPO / "conformance/corpus"
 PREFIX = "HairyCairoChecker.V1.SourceSierra."
 TOP = {"format", "hc", "cairo", "input", "result", "exit_code", "reasons", "claims", "required",
-       "reject_external", "source_covered", "production", "units", "not_covered"}
+       "reject_external", "source_covered", "production", "units", "not_covered", "overrides"}
 UNIT = {"name", "metered", "refusal", "functions", "statements", "entry_points", "sources", "sha256",
         "proved", "assumptions", "checks"}
 CHECK = {"id", "status", "reason", "help", "place", "receipt", "claims", "offers"}
-PROVED = {"claim", "strength", "checked_by", "proved", "limits", "functions", "headroom", "runs", "theorem"}
+PROVED = {"claim", "strength", "checked_by", "proved", "limits", "functions", "headroom", "runs", "theorem",
+          "premises"}
 PLACE = {"file", "line", "column", "function", "inside"}
 CODES = {"certified": 0, "not-certified": 1, "error": 2}
 # Facts that only the checker knows. A checker that lies about them is outside this test.
@@ -430,15 +432,24 @@ def source_adapters(t: Tests) -> None:
     for name in ("source-sierra", "source-casm"):
         require(row(old, name)["status"] == "not available", f"a checker without {name}")
     strengths = {("loop_sum",): ("sound-only", "sound-only-words"),
-                 ("div_rem", "--no-gas"): ("exact", "exact-words"),
-                 ("panic_path", "--no-gas"): ("panic-results", "exact-words"),
-                 ("boolean_ops", "--no-gas"): ("exact", "exact")}
+                 ("div_rem", "--no-gas"): ("exact", "exact-words, honest placement"),
+                 ("panic_path", "--no-gas"): ("panic-results", "exact-words, honest placement"),
+                 ("boolean_ops", "--no-gas"): ("exact", "exact, honest placement")}
     for (name, *flags), expected in strengths.items():
         report = t.certify(CORPUS / name / "program.cairo", *flags, result="certified")
         found = {p["checked_by"]: p for p in report["units"][0]["proved"]}
         got = tuple(found[check]["strength"] for check in ("source-sierra", "source-casm"))
         require(got == expected, f"{name}: {got}")
-        require(("source-to-casm-exact" in report["claims"]) == bool(flags), f"{name}: exact claim")
+        # A proof for an honest placement of memory never counts as one for every accepted run.
+        claims = {c for c in report["claims"] if c.startswith("source-to-casm")}
+        require(claims == {"source-to-casm-honest" if flags else "source-to-casm"}, f"{name}: {claims}")
+        premise = "honest_placement" if flags else "gas_headroom"
+        require(found["source-casm"]["premises"] == [premise], f"{name}: premises of the claim")
+        assumed = {a["name"] for a in report["units"][0]["assumptions"]} & {"honest_placement", "gas_headroom"}
+        require(assumed == {premise}, f"{name}: {assumed} among the assumptions")
+        require(any("honest_placement" in text for text in report["not_covered"]) == bool(flags), f"{name}: gaps")
+        for claim in ("source-to-casm", "source-to-casm-exact") if flags else ("source-to-casm-honest",):
+            t.later(t.certify, CORPUS / name / "program.cairo", *flags, "--require", claim, result="not-certified")
         require(found["source-sierra"]["runs"] in ("every run stops", "only runs that end"), f"{name}: runs")
         require((found["source-casm"]["headroom"] is None) == bool(flags), f"{name}: headroom")
     digests = plain["units"][0]["sha256"]
@@ -486,13 +497,37 @@ def stored_files(t: Tests) -> None:
     """The report says whether the checker read the source or only knows this one file."""
     path = CORPUS / "felt_arith/program.cairo"
     general = "fn main(x: felt252) -> felt252 { x + 1 }\n"
-    for file, strength in ((path, "exact, stored file"), (program(t.work, "general.cairo", general), "exact")):
+    for file, strength in ((path, "exact, stored file, if a run returns"),
+                           (program(t.work, "general.cairo", general), "exact, if a run returns")):
         report = t.certify(file, "--require", "source-to-casm-exact", result="certified")
         found = [p["strength"] for p in report["units"][0]["proved"] if p["claim"] == "source-to-casm-exact"]
         require(found == [strength], f"{file}: {found}")
     copy = program(t.work, "comment.cairo", path.read_text() + "// a comment\n")
     report = t.certify(copy, result="certified")
     require("source-to-casm-exact" not in report["claims"], "a changed stored file keeps its proof")
+
+
+def overrides(t: Tests, class_file: Path) -> None:
+    """A reader of the report sees which programs did not come from the installation."""
+    path = program(t.work, "override.cairo", "fn main(x: felt252) -> felt252 { x + 1 }\n")
+    more = {"HC_SCARB": "/bin/echo", "HC_CLASS_CHECK": "/nonexistent/class-check", "HC_CHECK_JOBS": "1"}
+    for file, names in ((path, {"HC_HS", "HC_CHECK", "HC_ORACLE"}),
+                        (class_file, {"HC_HS", "HC_CHECK", "HC_ORACLE", "HC_CLASS_CHECK"})):
+        env = t.tools(**more)
+        env.pop("HC_CORELIB", None)
+        report = t.certify(file, result="certified", env=env)
+        found = {row["name"]: row["value"] for row in report["overrides"]}
+        require(found == {name: env[name] for name in names}, f"{file}: {found}")
+        text = subprocess.run([t.args.hc, "certify", file], env=env, capture_output=True, text=True, check=True).stdout
+        require(all(f"Set in the environment: {name}=" in text for name in names), f"{file}: the text names no override")
+    # Without variables, hc uses the programs next to itself.
+    home = t.work / "installed"
+    home.mkdir()
+    for name, tool in (("hc", t.args.hc), ("hc-hs", t.args.hs), ("hc-check", t.args.checker), ("hc-oracle", t.args.oracle)):
+        shutil.copy2(tool, home / name)
+    env = {k: v for k, v in os.environ.items() if not k.startswith("HC_")}
+    done = subprocess.run([home / "hc", "certify", path, "--json"], env=env, capture_output=True, text=True, check=True)
+    require(json.loads(done.stdout)["overrides"] == [], "an override without a variable")
 
 
 def class_reader(t: Tests, class_file: Path) -> None:
@@ -509,6 +544,16 @@ def class_reader(t: Tests, class_file: Path) -> None:
     # A changed class is another program for both readers, or no program at all.
     value = json.loads(class_file.read_text())
     words = value["sierra_program"]
+    # The report repeats the versions that the class names, and does not call them its own.
+    old = [hex(n) for n in (1, 5, 0, 2, 6, 0)]
+    for name, first, versions in (("same", words[:6], {"sierra": "1.10.0", "compiler": UPSTREAM_VERSION}),
+                                  ("old", old, {"sierra": "1.5.0", "compiler": "2.6.0"})):
+        path = program(t.work, f"{name}.contract_class.json", json.dumps({**value, "sierra_program": first + words[6:]}))
+        report = t.certify(path, result="certified")
+        require(report["input"]["versions"] == versions and report["cairo"] == UPSTREAM_VERSION, f"versions: {report['input']}")
+        text = subprocess.run([t.args.hc, "certify", path], env=t.tools(), capture_output=True, text=True, check=True).stdout
+        line = f"the class names Sierra {versions['sierra']} and compiler {versions['compiler']}."
+        require(line in " ".join(text.split()), f"the text does not say: {line}")
     for name, changed in (("cut", words[:-1]), ("longer", [*words, "0x0"]), ("word", ["0x1", *words])):
         bad = program(t.work, f"{name}.contract_class.json", json.dumps({**value, "sierra_program": changed}))
         t.later(t.certify, bad, result="error")
@@ -598,6 +643,7 @@ def main() -> None:
         files(t)
         source_adapters(t)
         stored_files(t)
+        overrides(t, class_file)
         class_reader(t, class_file)
         class_adapter(t, class_file)
         no_answers(t, loop)

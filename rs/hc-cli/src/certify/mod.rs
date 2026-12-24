@@ -64,12 +64,40 @@ enum Input {
     Class(Vec<u8>, Box<Value>),
 }
 
+/// The variables that replace a program or a library that this command uses, with the kinds of input
+/// for which it reads them. A reader of the report has to know that they were set.
+const OVERRIDES: [(&str, &[&str]); 7] = [
+    ("HC_CHECK", &["cairo file", "scarb project", "contract class"]),
+    ("HC_HS", &["cairo file", "scarb project", "contract class"]),
+    ("HC_ORACLE", &["cairo file", "scarb project", "contract class"]),
+    ("HC_CORELIB", &["cairo file", "scarb project"]),
+    ("HC_SCARB", &["scarb project"]),
+    ("HC_CLASS_CHECK", &["contract class"]),
+    ("HC_HOST_RUN", &["contract class"]),
+];
+
+fn overrides(kind: &str) -> Vec<Value> {
+    let set = OVERRIDES.iter().filter(|(_, kinds)| kinds.contains(&kind) || kind == "unknown");
+    set.filter_map(|(name, _)| std::env::var_os(name).map(|value| (name, value)))
+        .map(|(name, value)| json!({"name": name, "value": value.to_string_lossy()}))
+        .collect()
+}
+
 impl Input {
     fn kind(&self) -> &'static str {
         match self {
             Self::File => "cairo file",
             Self::Project(_) => "scarb project",
             Self::Class(..) => "contract class",
+        }
+    }
+
+    /// The versions that a class names. Nothing else depends on them.
+    fn versions(&self) -> Value {
+        let Self::Class(_, class) = self else { return Value::Null };
+        match hc_sierra::class_versions(&class["sierra_program"]) {
+            Ok([sierra, compiler]) => json!({"sierra": sierra, "compiler": compiler}),
+            Err(_) => Value::Null,
         }
     }
 
@@ -289,7 +317,8 @@ fn render(options: &Options, kind: &str, summary: &Summary, rows: &[Outcome]) ->
     let gaps = if checked { report::gaps(claims, class) } else { Vec::new() };
     json!({
         "format": report::FORMAT, "hc": env!("CARGO_PKG_VERSION"), "cairo": TARGET.version(),
-        "input": {"path": options.path.display().to_string(), "kind": kind},
+        "input": {"path": options.path.display().to_string(), "kind": kind, "versions": null},
+        "overrides": overrides(kind),
         "result": summary.verdict.name(), "exit_code": summary.verdict.code(),
         "reasons": summary.reasons,
         "claims": claims.iter().map(|c| c.name()).collect::<Vec<_>>(),
@@ -339,13 +368,16 @@ pub(crate) fn run(options: &Options) -> ExitCode {
     crate::process::set_limit(Duration::from_secs(options.timeout));
     let input = Input::read(&options.path);
     let kind = input.as_ref().map_or("unknown", Input::kind);
+    let versions = input.as_ref().map_or(Value::Null, Input::versions);
     let rows = input.and_then(|input| examine(options, &input));
     let mut report = match &rows {
         Ok(rows) => render(options, kind, &summarize(options, rows), rows),
         Err(e) => failure(options, kind, e),
     };
+    report["input"]["versions"] = versions.clone();
     if let Err(e) = publish(options, &report, rows.as_deref().unwrap_or_default()) {
         report = failure(options, kind, &e);
+        report["input"]["versions"] = versions;
     }
     let text = if options.json { format!("{report}\n") } else { report::text(&report) };
     if let Err(e) = std::io::stdout().lock().write_all(text.as_bytes()) {
@@ -370,7 +402,7 @@ mod tests {
     }
 
     fn source(status: Status) -> Check {
-        Check::new("source-casm", claims::CASM_EXACT.claims).says(status, "x")
+        Check::new("source-casm", claims::SOURCE_CASM).says(status, "x")
     }
 
     fn verdict(checks: &[Check], required: &[Claim]) -> Verdict {

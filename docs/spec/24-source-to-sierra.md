@@ -12,8 +12,12 @@ an accepted check.
 signed arithmetic, felts and conversions, booleans, tuples, structs, enums and options with `match` and
 `?`, calls, inlined helpers, loops, recursion, gas withdrawals, and panics with their exact words. Bitwise
 operations are missing. An accepted check composes with the CASM passes of [chapter 21](21-target-progress.md), so the statement reaches from the source bytes to
-every accepted run of the machine. Read the following with it.
+accepted runs of the machine. Read the following with it.
 
+- **Without gas the claims down to CASM hold only at honest placements** (`Abi.honestly`): the code, the stack and the
+  range-check segment lie apart, and the last two have `2^60` cells each. A verifier also accepts other placements. The
+  reference runner packs its segments before a proof, and no theorem here covers that image. With gas, `WholeMetered`
+  holds at every placement.
 - That a compiled program is accepted is **evaluated** by the compiled checker. The proof term is not
   checked by the kernel. The kernel itself runs the check only for the small files in
   [Controls.lean](../../checker/HairyCairoChecker/SourceSierra/Controls.lean).
@@ -199,7 +203,7 @@ makes that unnecessary, also for the loops of the corpus.
 | `WholeMetered.wordsSoundOnly` | Programs with a gas counter (24.5), if `appendsPlaced` holds | `SoundOnly` with the words of a panic (`meteredLook`) |
 | `WholeMetered.soundOnly` | Programs with a gas counter (24.5) | `SoundOnly`, and a panic without its words can also stand for a run out of gas |
 
-The report names the strongest theorem that applies. The first three start from the source bytes and end at the platform of accepted runs, with the bound on the steps
+The report names the strongest theorem that applies. The first three start from the source bytes and end at the platform of accepted runs at honest placements (`Abi.honestly`), with the bound on the steps
 that [chapter 21](21-target-progress.md) computes. They keep all the conditions of that platform.
 
 ## 24.5 With a gas counter
@@ -262,9 +266,9 @@ strength and with premises, and ranks what blocks the others. The report is info
 
 | Of 100 programs | Upstream front end | Native front end |
 | --- | --- | --- |
-| Source to CASM, `exact` | 2 | 2 |
-| Source to CASM, `exact-words` | 10 | 8 |
-| Source to CASM, up to panic data | 0 | 0 |
+| Source to CASM, `exact`, only at an honest placement | 2 | 2 |
+| Source to CASM, `exact-words`, only at an honest placement | 10 | 8 |
+| Source to CASM, up to panic data, only at an honest placement | 0 | 0 |
 | Source to CASM, `sound-only-words`, with gas and headroom | 5 | 5 |
 | Source to CASM, sound only without words | 0 | 0 |
 | From source to Sierra, without gas | 20 | 20 |
@@ -272,6 +276,10 @@ strength and with premises, and ranks what blocks the others. The report is info
 | Refused by the source reader | 76 | 76 |
 | Refused by the compiler without gas, and by the reader with gas | 1 | 1 |
 | Refused by this check | 3 | 3 |
+
+The first three rows are for runs without gas at the placements of `Abi.honestly`. A verifier also accepts
+packed placements, and these theorems say nothing about them ([21.12](21-target-progress.md)). `hc certify` therefore calls
+these claims `source-to-casm-honest`. The rows with gas hold at every placement.
 
 Both backends give the same row for each front end. The rows are different claims, so they have no total. The 5
 sound-only programs are not proved in the sense of the first two rows: where the source reaches a gas site, the claim

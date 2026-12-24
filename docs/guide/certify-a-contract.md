@@ -34,7 +34,9 @@ hc certify target/dev/counter_Counter.contract_class.json
 CERTIFIED: Sierra to CASM
   Claims: sierra-to-casm
   The Cairo source is NOT covered.
-  Input: target/dev/counter_Counter.contract_class.json (contract class), Cairo 2.22.0
+  Input: target/dev/counter_Counter.contract_class.json (contract class)
+  Versions: the class names Sierra 1.10.0 and compiler 2.22.0. The checks use the rules of
+    Cairo 2.22.0.
 ...
   * class: hc reads the Sierra program and the entry points from the class file correctly.
     hc-oracle reads the file too, and this run stops if the two differ. The checker sees

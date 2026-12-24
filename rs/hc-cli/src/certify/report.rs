@@ -50,13 +50,24 @@ fn proved(unit: &Unit, checks: &[Check]) -> Vec<Value> {
             let receipt = check.receipt.as_ref().unwrap_or(&Value::Null);
             let functions: Option<Vec<_>> =
                 receipt["table"].as_array().map(|rows| rows.iter().filter_map(name).collect());
+            let premises = special(check);
             json!({
-                "functions": functions, "headroom": receipt["headroom"], "runs": receipt["runs"],
+                "premises": premises, "functions": functions, "headroom": receipt["headroom"], "runs": receipt["runs"],
                 "theorem": receipt.get("theorem").or_else(|| receipt.get("claim")),
                 "claim": grant.claims[0].name(), "strength": grant.strength,
                 "checked_by": check.id, "proved": grant.proved, "limits": grant.limits,
             })
         })
+        .collect()
+}
+
+/// The premises that belong to the claim of this check and not to the others.
+fn special(check: &Check) -> Vec<&'static str> {
+    let honest = check.grant.is_some_and(|g| g.claims.contains(&Claim::SourceToCasmHonest));
+    let room = check.receipt.as_ref().is_some_and(|r| r["headroom"].is_object());
+    [(honest, claims::PLACEMENT), (room, claims::HEADROOM)]
+        .into_iter()
+        .filter_map(|(needed, name)| needed.then_some(name))
         .collect()
 }
 
@@ -68,6 +79,9 @@ fn assumed(unit: &Unit, checks: &[Check]) -> Vec<Value> {
     let Some(base) = receipt("sierra-casm-complete") else { return Vec::new() };
     let mut rows =
         claims::assumptions(&base["proof_scopes"], unit.metered, unit.bytes(CLASS).is_some());
+    let own: std::collections::BTreeSet<_> =
+        checks.iter().filter(|c| c.status == Status::Accepted).flat_map(special).collect();
+    rows.extend(own.into_iter().map(claims::special));
     rows.extend(receipt("contract-class").map(adapters::premises).into_iter().flatten());
     rows.iter().map(claims::Assumption::json).collect()
 }
@@ -114,7 +128,13 @@ pub(super) fn gaps(reached: &[Claim], class: bool) -> Vec<&'static str> {
         } else {
             "The step from the Cairo source to Sierra. The report starts at Sierra."
         });
-    } else if !reached.contains(&Claim::SourceToCasm) {
+    } else if reached.contains(&Claim::SourceToCasmHonest) {
+        rows.push(
+            "The Cairo source, for runs with another placement of memory than the assumption \
+             honest_placement describes. A verifier accepts such runs too, and no theorem joins the \
+             Cairo source and the CASM for them.",
+        );
+    } else if !reached.iter().any(|claim| claim.reaches_casm()) {
         rows.push(
             "One proof from the Cairo source to CASM. There are two proofs that meet at Sierra, and \
              no theorem joins them.",
@@ -242,6 +262,10 @@ fn unit_text(out: &mut String, unit: &Value) {
             Some(runs) => paragraph(out, "      Runs: ", 6, &format!("{runs}.")),
             None => {}
         }
+        let premises: Vec<&str> = list(row, "premises").iter().filter_map(Value::as_str).collect();
+        if !premises.is_empty() {
+            paragraph(out, "      Also assumes: ", 6, &premises.join(", "));
+        }
         paragraph(out, "      Limits: ", 6, string(row, "limits"));
     }
     if !list(unit, "assumptions").is_empty() {
@@ -263,10 +287,16 @@ fn unit_text(out: &mut String, unit: &Value) {
     }
 }
 
+/// Whether every program has one proof from its Cairo source to CASM.
+fn to_casm(report: &Value) -> bool {
+    let claims = list(report, "claims").iter().filter_map(Value::as_str);
+    claims.into_iter().any(|name| name.starts_with("source-to-casm"))
+}
+
 /// The range of a certified report. A proof from the source is shown with every strength that
 /// occurs, because the programs of a project can differ.
 fn range(report: &Value) -> String {
-    if !report["claims"].as_array().is_some_and(|c| c.iter().any(|c| c == "source-to-casm")) {
+    if !to_casm(report) {
         return "Sierra to CASM".to_owned();
     }
     let rows = list(report, "units").iter().flat_map(|unit| list(unit, "proved"));
@@ -298,19 +328,30 @@ pub(super) fn text(report: &Value) -> String {
         paragraph(&mut out, "  Claims: ", 4, &names("claims"));
         if !report["source_covered"].as_bool().unwrap_or(false) {
             paragraph(&mut out, "  ", 2, "The Cairo source is NOT covered.");
-        } else if !list(report, "claims").iter().any(|c| c == "source-to-casm") {
+        } else if !to_casm(report) {
             let text = "The Cairo source is covered only up to Sierra, by a proof of its own.";
             paragraph(&mut out, "  ", 2, text);
         }
     }
     let input = &report["input"];
-    let _ = writeln!(
-        out,
-        "  Input: {} ({}), Cairo {}",
-        string(input, "path"),
-        string(input, "kind"),
-        TARGET.version()
-    );
+    let _ = write!(out, "  Input: {} ({})", string(input, "path"), string(input, "kind"));
+    let cairo = TARGET.version();
+    if let Some(versions) = input["versions"].as_object() {
+        let [sierra, compiler] =
+            ["sierra", "compiler"].map(|key| versions[key].as_str().unwrap_or_default());
+        let text = format!(
+            "the class names Sierra {sierra} and compiler {compiler}. The checks use the rules of \
+             Cairo {cairo}."
+        );
+        out.push('\n');
+        paragraph(&mut out, "  Versions: ", 4, &text);
+    } else {
+        let _ = writeln!(out, ", Cairo {cairo}");
+    }
+    for row in list(report, "overrides") {
+        let text = format!("{}={}", string(row, "name"), string(row, "value"));
+        paragraph(&mut out, "  Set in the environment: ", 4, &text);
+    }
     for unit in list(report, "units") {
         unit_text(&mut out, unit);
     }

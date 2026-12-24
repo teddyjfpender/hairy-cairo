@@ -12,7 +12,7 @@ pub mod render;
 pub mod text;
 
 pub use assembly::{parse_text, read_program};
-pub use class::class_sierra;
+pub use class::{class_sierra, class_versions};
 pub use json::{
     BranchInfo, BranchTarget, Function, FunctionId, GenericArg, Invocation, JsonError,
     LibfuncDeclaration, LibfuncId, LongId, SierraProgram, Statement, TypeDeclaration, TypeId,

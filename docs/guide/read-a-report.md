@@ -28,8 +28,9 @@ A claim is one fact that a check has proved.
 | `safe-typing` | No value has the wrong type. It does not say that a result exists, or that there is only one. |
 | `lowered-to-sierra` | The Sierra matches the last form of the program inside the compiler. That form is not compared with your source. |
 | `source-to-sierra` | The Sierra follows the Cairo source. The line `Runs:` says if this includes that every run stops, or only speaks about runs that end. |
-| `source-to-casm` | The CASM follows the Cairo source, at the strength that the report prints |
+| `source-to-casm` | The CASM follows the Cairo source, at the strength that the report prints. It covers every run that a verifier accepts and that meets the assumptions. |
 | `source-to-casm-exact` | The same, with exact results |
+| `source-to-casm-honest` | The CASM follows the Cairo source, but **only in runs with an [honest placement of memory](#honest-placement)**. It is not a form of the two claims above, and `--require source-to-casm` does not accept it. |
 | `contract-class` | Every entry point of a contract class is accepted against a model of a Starknet call |
 
 This build has no check that can give `contract-class`.
@@ -37,6 +38,12 @@ This build has no check that can give `contract-class`.
 <a id="admissible-inputs"></a>An *admissible input* is a list of arguments that fit the parameter types of the
 function. For example, an argument for a `u8` is a number below 256. The claims say nothing about other
 arguments. CASM does not check the arguments that a caller puts in place.
+
+<a id="honest-placement"></a>An *honest placement* of memory keeps the code, the stack and the memory for range
+checks apart, with much room for the last two. The official runner starts like this. Before a proof it packs the
+memory closer together, and a verifier accepts that and other placements. So `source-to-casm-honest` does not cover
+the run that somebody really proves. For such a run you have the claims from Sierra to CASM, and `source-to-sierra`
+if the report lists it, but no theorem joins them.
 
 Under each claim, the line `Limits:` says what it leaves out. The limit that is easiest to miss: except where
 the report says otherwise, **no claim says that a run exists or ends**. A proof about results says nothing
@@ -52,22 +59,35 @@ The word in brackets after a claim is its strength.
 | `safe-typed-returns` | Values keep their types. Nothing about how many results there are. | Ruling out the open case |
 | `exact-up-to-allocation` | All possible results are known. Only addresses of new memory can differ. The contents of panic data can be left out. | Most programs that use panics, loops or arrays |
 | `deterministic` | Exactly one result for each admissible input | Programs whose result must be unique |
-| `exact` | For a claim about the source: the same results as the source. For `lowered-to-sierra`: the two forms match. | The best that this tool gives |
-| `exact, stored file` | The same results as a specification that we wrote by hand for this one file. The checker knows a few files by their exact text. It did not work out the meaning of your source. | Examples of ours. After any change of the file, also of a comment, this proof is gone. |
+| `exact` | For a claim about the source: a run exists for each input, and every run that returns gives the result of the source. For `source-to-sierra`, see the line `Runs:`. For `lowered-to-sierra`: the two forms match. | The best that this tool gives |
+| `exact, if a run returns` | A run that returns gives the result of the source. The proof does **not** say that such a run exists. | Trusting each result that you get |
+| `exact, stored file, if a run returns` | As the line above, but for a program that the checker knows: the same results as a specification that we wrote by hand for this one file. The checker knows a few files by their exact text. It did not work out the meaning of your source. | Examples of ours. After any change of the file, also of a comment, this proof is gone. |
 | `exact, one run` | The program has no input. Its only run was replayed and has the result of the source. | Programs without input |
-| `exact-words` | The same results as the source, for a program that can panic. A panic has the same words as in the source. | The same as `exact` |
-| `panic-results` | The same results as the source. If one panics, the other one panics, but the panic data is not compared. | Programs whose callers do not read panic data |
+| `exact, honest placement` | A run exists for each input, and every run gives the result of the source, but only for an [honest placement of memory](#honest-placement) | Tests with an honest runner. **Not** enough for a run that somebody else proves. |
+| `exact-words, honest placement` | The same, for a program that can panic. A panic has the same words as in the source. | The same |
+| `panic-results, honest placement` | The same, but if one panics, the other one panics, and the panic data is not compared | The same, if nobody reads the panic data |
+| `panic-results` | For `source-to-sierra`: the same results as the source. If one panics, the other one panics, but the panic data is not compared. | Programs whose callers do not read panic data |
 | `sound-only-words` | For a program with a gas counter. A result without a panic is the result of the source. A panic has the words of the source's panic, or the words `Out of gas` if the source reaches a place that asks for gas. | Trusting a result, and the words of a panic except `Out of gas` |
 | `sound-only` | A result without a panic is the result of the source. A panic can stand for any panic of the source, or for a run that has no gas left. | Trusting a successful result, and nothing about a failed one |
 
 **Both `sound-only` strengths stop where the source can run out of gas.** From there on, a run may panic with
 `Out of gas` although it had enough, or although the source returns a value. The claim does not compare the gas
 with the prices. The report prints the `Gas headroom` of each function: the claim holds only if the gas counter
-stays that far below its limit.
+stays that far below its limit. This is the assumption [`gas_headroom`](../assumptions.md#always).
+
+The line `Also assumes:` under a claim names an assumption that only this claim needs.
 
 "The source" means the model of Cairo inside the checker, or for a stored file the specification of that file.
 We wrote both. Tests compare the model with the official compiler on examples. Nothing compares them for your
 program.
+
+## Versions and replaced programs
+
+For a contract class, the line `Versions:` repeats the versions of Sierra and of the compiler that the class names.
+Anybody can write them there, and nothing checks them. The checks always use the rules of Cairo 2.22.0.
+
+A line `Set in the environment: HC_...` says that a variable replaced one of the installed programs, or the core
+library. If you got the report from somebody else, ask what that program was. `HC_SCARB` is normal for a Scarb project.
 
 ## States of a check
 

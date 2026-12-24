@@ -23,7 +23,16 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
   [explanation without Lean](docs/how-it-works.md) and a draft list of [assumptions](docs/assumptions.md).
 - An [example workflow](docs/guide/examples/certify.yml) for GitHub Actions. We have not run it on GitHub.
 
+- `hc certify` separates proofs from the Cairo source that hold only for an honest placement of memory, as the new
+  claim `source-to-casm-honest`. It names the assumptions `honest_placement` and `gas_headroom`, the variables
+  such as `HC_CHECK` that replaced a program, and the versions that a contract class states.
+- The report of `hc optimize --contract` names the entry points that it did not compare, in `not_compared`.
+- `hc-hs` reads, moves and assigns the members of a tuple, as in `q.0`.
+
 ### Changed
+
+- Most programs without a gas counter no longer get `source-to-casm` or `source-to-casm-exact`. **A script that uses
+  `--require` with one of them has to ask for `source-to-casm-honest`**, which is a weaker claim.
 
 - The README is short. Its longer parts moved to [reference pages](docs/README.md#look-something-up) and to
   [Contributing](CONTRIBUTING.md).

@@ -92,20 +92,21 @@ not only [the runs of an honest virtual machine](docs/honest-runs.md).
 ## Coverage
 
 <!-- coverage: made from conformance/certify-coverage.json by tools/test_docs.py --write -->
-| Input | Total | Certified (Sierra to CASM) | Also a proof about the possible results | The checker read the source: same results | The checker read the source: open after `Out of gas` | The checker knows only this exact file |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Test programs, with a gas counter | 100 | 100 | 39 | 2 | 5 | 10 |
-| The same programs, without a gas counter | 100 | 99 | 34 | 10 | 0 | 0 |
-| Starknet example contracts | 17 | 17 | 0 | - | - | - |
+| Input | Total | Certified (Sierra to CASM) | Also a proof about the possible results | Source to CASM: same results in every accepted run that returns | Source to CASM: same results, **only for an honest placement of memory** | Source to CASM: open after `Out of gas` | Source to CASM: only for this exact file |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Test programs, with a gas counter | 100 | 100 | 39 | 2 | 0 | 5 | 10 |
+| The same programs, without a gas counter | 100 | 99 | 34 | 0 | 10 | 0 | 0 |
+| Starknet example contracts | 17 | 17 | 0 | - | - | - | - |
 
 All inputs are for Cairo 2.22.0. The compiler refuses 1 of them without a gas counter, because the program needs one.
 <!-- end of coverage -->
 
-We chose these test programs, so they say little about yours. The last three columns are proofs from the Cairo
-source to CASM, and each program counts in one. In two of them, a general reader worked out the meaning of the
-source. In the last one, the checker knows the file by its exact text, with a specification that we wrote for it,
-and any change ends the proof. *Open after `Out of gas`*: where the source can run out of gas, the proof allows a
-run that panics with `Out of gas`, also if there was enough.
+We chose these programs, so they say little about yours. Each program counts in at most one of the last four
+columns. These are different claims, so do not add them up.
+- **Honest placement:** code, stack and range checks lie far apart in memory. A verifier also accepts other runs, and
+  the official runner packs its memory before a proof. This proof [does not cover them](docs/assumptions.md#honest-runs-only).
+- **Open after `Out of gas`:** there, the proof allows a panic with `Out of gas`, also if there was enough.
+- **Only for this exact file:** we wrote a specification for this text. Any change of the file ends the proof.
 
 ## Documentation
 
@@ -115,6 +116,5 @@ run that panics with `Out of gas`, also if there was enough.
   [troubleshooting](docs/guide/troubleshooting.md)
 - **Understand it:** [how it works](docs/how-it-works.md), [assumptions](docs/assumptions.md),
   [honest runs and accepted runs](docs/honest-runs.md)
-- **Everything else:** [index of all documents](docs/README.md), [changes](CHANGELOG.md),
-  [contributing](CONTRIBUTING.md)
+- **Everything else:** [index of all documents](docs/README.md), [changes](CHANGELOG.md), [contributing](CONTRIBUTING.md)
 - **Licence:** [MIT](LICENSE). A few definitions have [their own terms](THIRD_PARTY.md)
