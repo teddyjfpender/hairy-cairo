@@ -17,10 +17,9 @@ use hc_oracle::declarations::{Verdict, last_type, verdict};
 use hc_oracle::sierra;
 use hc_sierra::{
     Function, FunctionId, GenericArg, LibfuncDeclaration, LibfuncId, LongId, SierraProgram,
-    Statement, TypeDeclaration, TypeId, TypeInfo, VarId,
+    Statement, TypeDeclaration, TypeId, TypeInfo, VarId, to_json,
 };
 use num_bigint::{BigInt, BigUint};
-use serde_json::{Value, json};
 
 /// Operations that the backends refuse in some cases that upstream accepts. The other direction is
 /// always a failure.
@@ -67,66 +66,6 @@ fn power(n: u32) -> BigInt {
 
 fn prime() -> BigInt {
     power(251) + 17 * power(192) + 1
-}
-
-// JSON --------------------------------------------------------------------------------------------
-
-fn arg_json(arg: &GenericArg) -> Value {
-    match arg {
-        GenericArg::Type(t) => json!({"Type": {"id": t.0}}),
-        GenericArg::Value(v) => {
-            let (sign, digits) = v.to_u32_digits();
-            let sign = match sign {
-                num_bigint::Sign::Minus => -1,
-                num_bigint::Sign::NoSign => 0,
-                num_bigint::Sign::Plus => 1,
-            };
-            json!({"Value": [sign, digits]})
-        }
-        GenericArg::UserType(u) => json!({"UserType": {"id": u.to_u32_digits()}}),
-        GenericArg::UserFunc(f) => json!({"UserFunc": {"id": f.0}}),
-        GenericArg::Libfunc(l) => json!({"Libfunc": {"id": l.0}}),
-    }
-}
-
-fn long_json(long: &LongId) -> Value {
-    let args: Vec<_> = long.args.iter().map(arg_json).collect();
-    json!({"generic_id": long.generic, "generic_args": args})
-}
-
-fn program_json(p: &SierraProgram) -> String {
-    let types: Vec<_> = p
-        .types
-        .iter()
-        .map(|d| {
-            let info = d.info.map(|i| {
-                json!({"storable": i.storable, "droppable": i.droppable,
-                       "duplicatable": i.duplicatable, "zero_sized": i.zero_sized})
-            });
-            json!({"id": {"id": d.id.0}, "long_id": long_json(&d.long), "declared_type_info": info})
-        })
-        .collect();
-    let libfuncs: Vec<_> = p
-        .libfuncs
-        .iter()
-        .map(|d| json!({"id": {"id": d.id.0}, "long_id": long_json(&d.long)}))
-        .collect();
-    let statements: Vec<_> = p.statements.iter().map(|_| json!({"Return": []})).collect();
-    let ids = |ts: &[TypeId]| ts.iter().map(|t| json!({"id": t.0})).collect::<Vec<_>>();
-    let functions: Vec<_> = p
-        .functions
-        .iter()
-        .map(|f| {
-            let params = f.params.iter();
-            json!({"id": {"id": f.id.0}, "entry_point": f.entry,
-                   "signature": {"param_types": ids(&f.param_types), "ret_types": ids(&f.ret_types)},
-                   "params": params.map(|(v, t)| json!({"id": {"id": v.0}, "ty": {"id": t.0}}))
-                       .collect::<Vec<_>>()})
-        })
-        .collect();
-    json!({"version": 1, "type_declarations": types, "libfunc_declarations": libfuncs,
-           "statements": statements, "funcs": functions})
-    .to_string()
 }
 
 // The pool ----------------------------------------------------------------------------------------
@@ -190,7 +129,7 @@ impl Pool {
         let mut declaration = TypeDeclaration { id, long: long.clone(), info: None };
         program.types.push(declaration.clone());
         let Some([storable, droppable, duplicatable, zero_sized]) =
-            last_type(&sierra::from_json_str(&program_json(&program))?)?
+            last_type(&sierra::from_json_str(&to_json(&program))?)?
         else {
             return Ok(None);
         };
@@ -704,7 +643,7 @@ impl Pool {
 // Comparison --------------------------------------------------------------------------------------
 
 fn upstream(program: &SierraProgram) -> Result<Verdict> {
-    verdict(&sierra::from_json_str(&program_json(program))?)
+    verdict(&sierra::from_json_str(&to_json(program))?)
 }
 
 /// The program that declares this operation, with every type that upstream or the description
@@ -916,7 +855,7 @@ impl Declarations {
         if let Some((binary, scratch)) = haskell {
             fs::create_dir_all(scratch)?;
             let path = scratch.join("declarations.jsonl");
-            let lines: Vec<_> = self.all().map(|c| program_json(&c.program)).collect();
+            let lines: Vec<_> = self.all().map(|c| to_json(&c.program)).collect();
             fs::write(&path, lines.join("\n") + "\n")?;
             let output = Command::new(binary).arg("declarations").arg(&path).output()?;
             ensure!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));

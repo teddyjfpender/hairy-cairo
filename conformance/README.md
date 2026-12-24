@@ -20,6 +20,17 @@ Everything hairy-cairo emits is compared against something it does not control.
   reaches, and `descriptions/refused/` holds programs that upstream and both backends refuse. `make check-descriptions`
   uses them to compare the [shared descriptions](../libfuncs/README.md) with upstream. It also generates
   declarations of every operation and type and compares which of them each side accepts.
+* `gas/` holds two versions of a small contract and what Starknet Foundry saved for their tests, for
+  `tools/test_gas.py`. `tools/gen_gas_fixture.py` writes `saved.json.gz`.
+* `advice/` holds a contract with places that `hc advise` must improve and places that it must leave
+  alone, for `tools/test_advise.py`. `tools/gen_advice_fixture.py` writes `saved.json.gz`.
+* `bound/` holds two contracts for `tools/test_bound.py`: functions named `fixed_...` have a gas limit
+  for all inputs, and functions named `open_...` have a parameter. `tools/gen_bound_fixture.py` writes
+  `saved.json.gz`. `runner-prices.json` has the system call prices of the Cairo runner.
+* `operations/` holds the samples and hand-written proofs of the
+  [operation workbench](../docs/operation-workbench.md). `make check-operations` runs them.
+* `rules/` holds the samples of the [optimization lab](../docs/optimization-lab.md). `make check-rules`
+  runs them.
 * `forgeries/` — inputs the checker must reject; see `forgeries/README.md`.
 * [Memory probes](probes/memory/README.md) preserve exploratory inputs outside the pinned corpus.
 * `dishonest-memory/` holds the sources of the executions with a dishonest allocator in the

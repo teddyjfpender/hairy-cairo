@@ -1,0 +1,19 @@
+[package]
+name = "shop"
+version = "0.1.0"
+edition = "2024_07"
+
+[dependencies]
+starknet = "2.22.0"
+
+[dev-dependencies]
+snforge_std = "0.62.1"
+assert_macros = "2.22.0"
+
+[[target.starknet-contract]]
+
+[profile.dev.cairo]
+unstable-add-statements-code-locations-debug-info = true
+
+[tool.scarb]
+allow-prebuilt-plugins = ["snforge_std"]

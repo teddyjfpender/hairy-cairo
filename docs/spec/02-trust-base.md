@@ -590,6 +590,15 @@ others it is an assumption about the builtins and about libfuncs that do not hin
 base address to an address, as copies of the value. The 2.22.0 compiler lowers each of them to no
 instruction (`build_identity`).
 
+### The same behaviour (`hc-check sierra-same` and `hc same`)
+
+[This comparison](29-same-behaviour.md) of two Sierra programs trusts `Improve/Values.lean`,
+`Improve/Operations.lean`, `Same/Functions.lean` and `Same/Meaning.lean` for the meaning of Sierra, and takes the premise
+`World.Shaped` about replies to system calls. It needs no prices and not the premise `Lossless`. It
+says nothing about gas or CASM. A user has to ask for it, and no receipt or release obligation counts it.
+For contract classes, `hc same` also trusts the official library that decodes a class, and its own pairing of
+entry points by kind and selector. Its answer `different` is a measurement and rests on no theorem.
+
 ### Contract entry points receive a mid-segment pointer
 
 > **Pending human review.** This argument is informal. No Lean theorem
@@ -2281,6 +2290,17 @@ At a function that takes a `Felt252Dict` parameter, the entry bound also
 contains the credit of that dictionary (`credit(entry)`: 5020 for each
 record it already holds). That is a premise about the caller, stated in
 the receipt's `precondition`.
+
+### Upper limits for gas
+
+`hc-check gas-limit` accepts proposed limits on top of an accepted composition. Its theorem
+`HairyCairoChecker.Gas.Limit.Capped.sound`
+([Gas/Limit.lean](../../checker/HairyCairoChecker/Gas/Limit.lean)) adds no contract. It uses the
+two above, `STARKNET-SYSCALL-GAS-HOST` and `SEGMENT-ARENA-VALIDATED`, where the composition needs
+them, and it holds for a run with exactly the listed builtin prices. It is about `strictMeaning`
+and not about CASM, and no other receipt uses it. How often a loop repeats, how long an event is,
+and what the protocol charges are not part of it. [`hc bound`](../bound.md) computes them, and its
+report marks them so.
 
 ## 2.5 Hint constraints
 

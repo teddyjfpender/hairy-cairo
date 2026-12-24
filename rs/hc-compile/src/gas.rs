@@ -74,15 +74,19 @@ pub fn token_offset(t: Token) -> Option<i16> {
 /// Upstream `ConstCost`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ConstCost {
-    pub(crate) steps: i64,
-    pub(crate) holes: i64,
-    pub(crate) range_checks: i64,
-    pub(crate) range_checks96: i64,
+    /// Instructions.
+    pub steps: i64,
+    /// Memory cells that no instruction touches.
+    pub holes: i64,
+    /// 128-bit range checks.
+    pub range_checks: i64,
+    /// 96-bit range checks.
+    pub range_checks96: i64,
 }
 
 impl ConstCost {
     /// Upstream `ConstCost::cost`.
-    fn value(self) -> i64 {
+    pub fn value(self) -> i64 {
         self.steps * 100 + self.holes * 10 + self.range_checks * 70 + self.range_checks96 * 56
     }
 }
@@ -140,6 +144,19 @@ fn withdraw_const_cost(success: bool, with_table: bool, usage: impl Fn(Token) ->
         1
     };
     ConstCost { steps: 3 + computation + extra, holes: 0, range_checks: 1, range_checks96: 0 }
+}
+
+/// Each branch's price with its resources apart, and its other builtins. `None` where only the
+/// gas solver knows it.
+pub fn fixed_prices(lf: &Libfunc) -> Vec<Option<(ConstCost, BTreeMap<Token, i64>)>> {
+    let price = |cost: &BranchCost| match cost {
+        BranchCost::Regular(fixed, tokens) => {
+            let tokens = PRECOST_TOKENS.into_iter().zip(tokens.0);
+            Some((*fixed, tokens.filter(|(_, n)| *n != 0).collect()))
+        }
+        _ => None,
+    };
+    lf.price.iter().map(price).collect()
 }
 
 /// Each branch's price by token before the gas solver runs. `None` where only the solver

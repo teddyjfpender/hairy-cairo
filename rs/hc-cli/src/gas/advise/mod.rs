@@ -1,0 +1,278 @@
+//! `hc advise`: changes to the source that make the saved test calls cheaper.
+//!
+//! The gas comes from the same traces as in `hc gas`. The places come from rules on the source
+//! text, which are not proved. A rule that is in doubt gives no edit, and the report says why.
+//! No file of the project is ever changed. `--patches` writes patch files, and `--measure` tries
+//! each patch on a copy.
+
+mod across;
+mod cost;
+mod effects;
+mod flow;
+mod measure;
+mod patch;
+mod report;
+mod rules;
+mod suggest;
+mod tree;
+mod types;
+mod what_if;
+
+use std::io::Write;
+use std::path::{Component, Path, PathBuf};
+use std::process::ExitCode;
+
+use anyhow::{Context, Result};
+
+use self::cost::{Costs, PerCall};
+use self::effects::Library;
+use self::suggest::{Here, Skipped, Suggestion};
+use self::tree::Tree;
+use self::types::Types;
+use super::class::Unsupported;
+use super::project::{Filter, Project};
+use super::{ERROR, UNKNOWN, Verdict};
+
+/// A new variable cannot have one of these names.
+const KEYWORDS: [&str; 12] =
+    ["as", "const", "else", "enum", "extern", "fn", "if", "impl", "match", "mod", "type", "use"];
+
+#[derive(Debug, clap::Args)]
+pub(crate) struct Options {
+    /// Package directory with the saved traces in `snfoundry_trace`.
+    #[arg(default_value = ".")]
+    path: PathBuf,
+    #[command(flatten)]
+    filter: Filter,
+    /// Leave out suggestions that save less gas than this in one call.
+    #[arg(long, value_name = "GAS", default_value_t = 1000)]
+    min_saving: i64,
+    /// Show at most this many suggestions.
+    #[arg(long, value_name = "COUNT", default_value_t = 20)]
+    limit: usize,
+    /// Try each shown patch on a copy of the project: build it, run all tests, compare the gas.
+    #[arg(long)]
+    measure: bool,
+    /// Write one patch file for each shown suggestion into this new directory.
+    #[arg(long, value_name = "DIRECTORY")]
+    patches: Option<PathBuf>,
+    /// Print the report as JSON.
+    #[arg(long)]
+    json: bool,
+    /// Do not fail when some calls or tests cannot be measured. The report still names them.
+    #[arg(long)]
+    allow_unknown: bool,
+}
+
+/// A suggestion with what it saves.
+#[derive(Debug)]
+struct Advice {
+    suggestion: Suggestion,
+    saving: PerCall,
+    measured: Option<measure::Outcome>,
+    /// Numbers of suggestions above that change the same text.
+    overlaps: Vec<usize>,
+}
+
+/// All that the report needs.
+struct Advised<'a> {
+    project: &'a Project,
+    trees: &'a [Tree],
+    names: Vec<Option<PathBuf>>,
+    costs: Costs<'a>,
+    /// Price of a storage slot that was empty before the transaction.
+    new_slot: i64,
+    good: Vec<Advice>,
+    skipped: Vec<(Skipped, i64)>,
+    /// Places that the rules found and that no measured call runs.
+    unused: usize,
+    hidden: usize,
+    broken: Vec<String>,
+}
+
+pub(crate) fn run(options: &Options) -> ExitCode {
+    match advise(options) {
+        Ok(Verdict::Unknown) if !options.allow_unknown => ExitCode::from(UNKNOWN),
+        Ok(_) => ExitCode::SUCCESS,
+        Err(error) => {
+            if let Some(why) = error.downcast_ref::<Unsupported>() {
+                eprintln!("unknown: {why}");
+                return ExitCode::from(UNKNOWN);
+            }
+            eprintln!("error: {error:#}");
+            ExitCode::from(ERROR)
+        }
+    }
+}
+
+/// Code for tests is not worth a change.
+fn is_test(name: &str) -> bool {
+    Path::new(name).components().any(|part| {
+        let Component::Normal(part) = part else { return false };
+        let part = part.to_string_lossy().to_lowercase();
+        let stem = part.strip_suffix(".cairo").unwrap_or(&part);
+        ["test", "tests", "testing", "mocks"].contains(&stem)
+            || ["mock", "test_"].iter().any(|start| stem.starts_with(start))
+            || ["_mock", "_mocks", "_test", "_tests"].iter().any(|end| stem.ends_with(end))
+    })
+}
+
+/// The directory that holds all files that can be edited, and the names of the files in it.
+fn base(project: &Project) -> (PathBuf, Vec<Option<PathBuf>>) {
+    let mut base = project.root.clone();
+    let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    let paths: Vec<Option<PathBuf>> = project
+        .sources
+        .files
+        .iter()
+        .map(|file| (!file.dependency).then(|| real(&file.path)))
+        .collect();
+    for path in paths.iter().flatten() {
+        while !path.starts_with(&base) && base.pop() {}
+    }
+    let names = paths
+        .into_iter()
+        .map(|path| path.and_then(|path| path.strip_prefix(&base).ok().map(Path::to_path_buf)))
+        .collect();
+    (base, names)
+}
+
+/// Functions with a test attribute, or in a module that only tests use.
+fn in_tests(tree: &Tree, node: tree::Node) -> bool {
+    std::iter::once(node).chain(tree.around(node)).any(|node| {
+        let attributes = tree.child(node, "AttributeList").map(|list| tree.tokens(list));
+        attributes.is_some_and(|text| text.contains("#[test]") || text.contains("#[cfg(test)]"))
+    })
+}
+
+fn find(
+    library: &Library,
+    types: &Types,
+    trees: &[Tree],
+    editable: &[bool],
+    names: &[&str],
+) -> (Vec<Suggestion>, Vec<Skipped>) {
+    let (mut good, mut skipped) = rules::structs(types, trees, names);
+    for function in &library.functions {
+        let tree = &trees[function.file];
+        if !editable[function.file] || in_tests(tree, function.node) {
+            continue;
+        }
+        let here = Here { library, types, tree, function };
+        let found = flow::walk(library, tree, function);
+        for (more, refused) in [here.all(&found), rules::clones(&here)] {
+            good.extend(more);
+            skipped.extend(refused);
+        }
+        good.extend(rules::branches(&here));
+        good.extend(rules::divisions(&here));
+        good.extend(rules::products(&here));
+        skipped.extend(rules::neighbours(&here));
+    }
+    good.retain(|one| editable[one.file]);
+    skipped.retain(|one| editable[one.file]);
+    (good, skipped)
+}
+
+/// Take the best suggestion first. Its gas does not count again for a later one.
+fn choose(
+    costs: &mut Costs,
+    project: &Project,
+    trees: &[Tree],
+    found: Vec<Suggestion>,
+    least: i64,
+) -> Vec<Advice> {
+    let mut open: Vec<(i64, PerCall, Suggestion)> = found
+        .into_iter()
+        .map(|one| {
+            let saving = costs.saving(project, one.file, trees, &one.rule);
+            (costs.best(&saving), saving, one)
+        })
+        .filter(|&(gas, ..)| gas >= least.max(1))
+        .collect();
+    let mut good: Vec<Advice> = Vec::new();
+    loop {
+        // The last of equal ones is the first in the source.
+        open.sort_by(|a, b| (a.0, b.2.file, b.2.line).cmp(&(b.0, a.2.file, a.2.line)));
+        let Some((gas, _, one)) = open.pop() else { break };
+        let saving = costs.saving(project, one.file, trees, &one.rule);
+        let now = costs.best(&saving);
+        if now < least.max(1) {
+            continue;
+        }
+        if now < gas {
+            open.push((now, saving, one));
+            continue;
+        }
+        costs.take(project, trees, one.file, &one.rule);
+        let clash = |other: &Advice| patch::overlap(&other.suggestion.edits, &one.edits);
+        let overlaps = (0..good.len()).filter(|&at| clash(&good[at])).map(|at| at + 1).collect();
+        good.push(Advice { suggestion: one, saving, measured: None, overlaps });
+    }
+    good
+}
+
+fn advise(options: &Options) -> Result<Verdict> {
+    let filter = Filter { exact: true, ..options.filter.clone() };
+    let mut project = Project::read(&options.path, &filter)?;
+    project.sources.add_packages()?;
+    let table = project.prices.first().context("no price table")?;
+    let calls = project.calls(table)?;
+    let paths: Vec<PathBuf> = project.sources.files.iter().map(|file| file.path.clone()).collect();
+    let trees = tree::parse(&paths)?;
+    let (library, types) = (Library::read(&trees), Types::read(&trees));
+    let files = &project.sources.files;
+    let editable: Vec<bool> = files
+        .iter()
+        .zip(&trees)
+        .map(|(file, tree)| !file.dependency && !tree.broken && !is_test(&file.name))
+        .collect();
+    let broken = files.iter().zip(&trees).filter(|(file, tree)| !file.dependency && tree.broken);
+    let broken = broken.map(|(file, _)| file.name.clone()).collect();
+    let shown: Vec<&str> = files.iter().map(|file| file.name.as_str()).collect();
+    let (found, skipped) = find(&library, &types, &trees, &editable, &shown);
+    let mut costs = Costs::new(&project, &calls, &trees, options.min_saving);
+    let unused = found.iter().filter(|one| !costs.reaches(one.file, &one.rule)).count();
+    let mut skipped: Vec<(Skipped, i64)> = skipped
+        .into_iter()
+        .filter_map(|one| {
+            let rule = cost::Rule::All(one.ranges.clone());
+            let gas = costs.best(&costs.saving(&project, one.file, &trees, &rule));
+            (gas >= options.min_saving.max(1)).then_some((one, gas))
+        })
+        .collect();
+    let across = across::repeated(&costs, &project, &library, &trees, &editable);
+    skipped.extend(across.into_iter().filter(|(_, gas)| *gas >= options.min_saving.max(1)));
+    let mut good = choose(&mut costs, &project, &trees, found, options.min_saving);
+    let hidden = good.len().saturating_sub(options.limit);
+    good.truncate(options.limit);
+    let (base, names) = base(&project);
+    if options.measure && !good.is_empty() {
+        let bench = measure::Bench::new(&base, &project.root, options.filter.test.as_deref())?;
+        for one in &mut good {
+            one.measured = Some(bench.run(&one.suggestion.edits, &names, &trees)?);
+        }
+    }
+    let advised = Advised {
+        project: &project,
+        trees: &trees,
+        names,
+        costs,
+        new_slot: table.new_slot,
+        good,
+        skipped,
+        unused,
+        hidden,
+        broken,
+    };
+    if let Some(directory) = &options.patches {
+        advised.write(directory)?;
+    }
+    let unknown = calls.iter().any(|call| call.gas.is_err()) || !project.untraced.is_empty();
+    let verdict = if unknown || calls.is_empty() { Verdict::Unknown } else { Verdict::Complete };
+    let report = advised.report(verdict, &base, table);
+    let text =
+        if options.json { serde_json::to_string(&report)? + "\n" } else { report::text(&report) };
+    std::io::stdout().lock().write_all(text.as_bytes()).context("writing the report")?;
+    Ok(verdict)
+}

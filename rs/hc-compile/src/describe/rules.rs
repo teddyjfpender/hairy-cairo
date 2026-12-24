@@ -263,7 +263,7 @@ impl Writer<'_> {
         if let Some(v) = scope.get(name) {
             return Ok(v.clone());
         }
-        for clause in &self.operation.clauses {
+        for (_, clause) in &self.operation.clauses {
             if let Clause::Let(bound, e) = clause
                 && *bound == name
             {
@@ -517,7 +517,7 @@ impl Writer<'_> {
 
     fn inputs(&self) -> Told<String> {
         let none = None;
-        let params = self.operation.clauses.iter().find_map(|c| match c {
+        let params = self.operation.clauses.iter().find_map(|(_, c)| match c {
             Clause::In(ps) => Some(ps.as_slice()),
             _ => None,
         });
@@ -531,7 +531,7 @@ impl Writer<'_> {
     /// makes the goal stronger.
     fn needs(&self) -> Vec<String> {
         let mut out = Vec::new();
-        for clause in &self.operation.clauses {
+        for (_, clause) in &self.operation.clauses {
             if let Clause::Need(e, _) = clause
                 && let Ok(Sym::Prop(p)) = self.eval(&Scope::new(), e)
             {

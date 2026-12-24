@@ -197,9 +197,8 @@ private abbrev Learnt (φ : Nat → Val) (fresh : Nat) (outs : List Val) (r : Li
 private theorem same_class {c : Nat} (lt : c < fresh) : Learnt φ fresh [φ c] ([c], []) :=
   ⟨by simp [extend_old lt], Facts.hold_nil⟩
 
-private theorem learn_const {v : Val} : Learnt φ fresh [v] ([fresh], v.facts fresh) := by
-  have here : extend φ fresh [v] fresh = v := extend_new (j := 0) rfl
-  refine ⟨by simp [here], hold_append ?_ ?_⟩
+theorem Val.facts_hold {ψ : Nat → Val} {v : Val} {c : Nat} (here : ψ c = v) : (v.facts c).Hold ψ := by
+  refine hold_append ?_ ?_
   all_goals
     split
     · rename_i n e
@@ -207,6 +206,10 @@ private theorem learn_const {v : Val} : Learnt φ fresh [v] ([fresh], v.facts fr
       intro n' e'; simp only [here, e, Option.some.injEq] at e'; subst e'
       exact ⟨Nat.le_refl _, Nat.le_refl _⟩
     · exact Facts.hold_nil
+
+private theorem learn_const {v : Val} : Learnt φ fresh [v] ([fresh], v.facts fresh) := by
+  have here : extend φ fresh [v] fresh = v := extend_new (j := 0) rfl
+  exact ⟨by simp [here], Val.facts_hold here⟩
 
 private theorem learn_build (facts : fs.Hold φ) {x y : Nat} :
     Learnt φ fresh [.cons (φ x) (.cons (φ y) .nil)]

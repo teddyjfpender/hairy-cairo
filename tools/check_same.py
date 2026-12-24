@@ -1,0 +1,302 @@
+"""Test the proof that two functions do the same (`hc-check sierra-same`).
+
+Compile small programs and changed versions of them with the pinned Cairo 2.22.0 compiler. Harmless
+changes have to be proved. A changed behaviour must never be: the answer is `not decided`. Then change
+one place of a proved Sierra program at a time. Then run one program for each libfunc that the checker
+computes, and compare what it returns with what the checker says. At last compare the class of each
+libfunc with the signatures of the pinned compiler. Run after building hc-oracle, hc-check and the pinned
+corpus.
+"""
+
+import argparse
+from copy import deepcopy
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from check_sierra_traces import CORPUS, identifier, read, require, run, save  # noqa: E402
+
+BASE = """
+#[derive(Drop, Copy)]
+struct Order { price: u128, amount: u128, open: bool }
+#[inline(never)]
+fn fee(price: u128, rate: u128) -> u128 { price * rate / 1000 }
+#[inline(never)]
+fn total(n: u128) -> u128 { if n == 0 { 0 } else { n + total(n - 1) } }
+fn settle(order: Order, rate: u128) -> Result<u128, felt252> {
+    if !order.open { return Result::Err('closed'); }
+    let cost = order.price * order.amount;
+    assert(cost != 0, 'empty');
+    let fee = fee(cost, rate);
+    Result::Ok(cost - fee)
+}
+fn main(price: u128, amount: u128, rate: u128) -> felt252 {
+    let mut log: Array<felt252> = array![];
+    match settle(Order { price, amount, open: true }, rate) {
+        Result::Ok(x) => { log.append(x.into()); log.append(1); },
+        Result::Err(e) => { log.append(e); log.append(2); },
+    }
+    log.append(total(amount).into());
+    core::poseidon::poseidon_hash_span(log.span())
+}
+"""
+# Each change replaces some texts by others.
+HARMLESS = {
+    "the same source": [],
+    "other names": [("cost", "gross"), ("Order", "Trade"), ("log", "journal")],
+    "a helper inlined by attribute": [("#[inline(never)]\nfn fee", "#[inline(always)]\nfn fee")],
+    "a helper inlined by hand": [("let fee = fee(cost, rate);", "let fee = cost * rate / 1000;")],
+    "a new helper": [
+        ("log.append(total(amount).into());", "record(ref log, amount);"),
+        ("fn main(", "#[inline(never)]\nfn record(ref log: Array<felt252>, n: u128)"
+                     " { log.append(total(n).into()); }\nfn main(")],
+    "other order of parameters": [
+        ("fn fee(price: u128, rate: u128)", "fn fee(rate: u128, price: u128)"),
+        ("fee(cost, rate)", "fee(rate, cost)")],
+    "other order of members": [("price: u128, amount: u128, open: bool", "open: bool, amount: u128, price: u128")],
+    "a match for a condition": [
+        ("if !order.open { return Result::Err('closed'); }",
+         "match order.open { true => {}, false => { return Result::Err('closed'); } }")],
+    "calculations in another order": [
+        ("    let cost = order.price * order.amount;\n    assert(cost != 0, 'empty');\n    let fee = fee(cost, rate);\n",
+         "    let cost = order.price * order.amount;\n    let fee = if cost == 0 { 0 } else { fee(cost, rate) };\n"
+         "    assert(cost != 0, 'empty');\n")],
+    "a comparison with one": [("assert(cost != 0, 'empty')", "assert(cost >= 1, 'empty')")],
+    "a comparison turned round": [("assert(cost != 0, 'empty')", "assert(!(cost < 1), 'empty')")],
+    "a constant written as a sum": [("log.append(1)", "log.append(half(2))"), ("fn main(", "#[inline(never)]\nfn half(n: felt252) -> felt252 { n - 1 }\nfn main(")],
+    "a condition the other way round": [
+        ("if n == 0 { 0 } else { n + total(n - 1) }", "if n != 0 { total(n - 1) + n } else { 0 }")],
+    "an unused function": [("fn main(", "#[inline(never)]\nfn extra(n: u128) -> u128 { n / 7 }\nfn main(")],
+}
+CHANGED = {
+    "another rate": [("/ 1000", "/ 10000")],
+    "another code": [("log.append(1)", "log.append(3)")],
+    "another message": [("'empty'", "'nothing'")],
+    "a dropped check": [("assert(cost != 0, 'empty');", "")],
+    "a swapped condition": [("open: true", "open: false")],
+    "another order in the log": [("log.append(x.into()); log.append(1);", "log.append(1); log.append(x.into());")],
+    "swapped arguments": [("fee(cost, rate)", "fee(rate, cost)")],
+    "another sum": [("n + total(n - 1)", "n + n + total(n - 1)")],
+    "a comparison with two": [("assert(cost != 0, 'empty')", "assert(cost >= 2, 'empty')")],
+    "a check on another value": [("assert(cost != 0, 'empty')", "assert(order.price != 0, 'empty')")],
+    "a rounding step": [("price * rate / 1000", "price / 1000 * rate")],
+}
+
+
+def compile_(args, work, edits):
+    source = BASE
+    for old, new in edits:
+        require(old in source, f"no text {old!r}")
+        source = source.replace(old, new)
+    (work / "case.cairo").write_text(source, encoding="utf-8")
+    run([args.oracle, "compile", work / "case.cairo", "-o", work / "case.json"])
+    return read(work / "case.json")
+
+
+def position(doc, name):
+    found = [i for i, f in enumerate(doc["funcs"]) if f["id"]["debug_name"].split("::")[-1] == name]
+    require(len(found) == 1, f"functions with the name {name}: {found}")
+    return found[0]
+
+
+def judge(args, work, old, new, same, label, pairs=None):
+    """One answer, whose exit code, words and evidence agree."""
+    save(work / "old.json", old)
+    save(work / "new.json", new)
+    pairs = pairs or [(position(old, "main"), position(new, "main"))]
+    out = json.loads(run([args.checker, "sierra-same", work / "old.json", work / "new.json",
+                          *(f"{i}:{j}" for i, j in pairs)], 0 if same else 2).stdout)
+    require(out["format"] == "hc-check/same/v1" and "runs out of gas" in out["exception"], f"{label}: {out}")
+    for row, (i, j) in zip(out["functions"], pairs, strict=True):
+        require((row["old"], row["new"]) == (i, j), f"{label}: {row}")
+        if same:
+            require(row["result"] == "same" and row["evidence"] == "proved", f"{label}: {row}")
+        else:
+            require(row["result"] == "not decided" and "evidence" not in row and row["obstacle"]["reason"]
+                    and all(type(row["obstacle"][k]) is int for k in ("old_statement", "new_statement")),
+                    f"{label}: {row}")
+
+
+def renumbered(doc):
+    """Other numbers for all types, libfuncs, functions and variables, and other places for the code."""
+    doc = deepcopy(doc)
+    size = len(doc["statements"])
+    # A second copy of the code comes first, so every statement moves.
+    def moved(row):
+        row = deepcopy(row)
+        for branch in row.get("Invocation", {}).get("branches", []):
+            if branch["target"] != "Fallthrough":
+                branch["target"]["Statement"] += size
+        return row
+    doc["statements"] += [moved(row) for row in doc["statements"]]
+    for f in doc["funcs"]:
+        f["entry_point"] += size
+    doc["funcs"].reverse()
+
+    def walk(x, table):
+        if isinstance(x, list):
+            for y in x:
+                walk(y, table)
+        elif isinstance(x, dict):
+            for key, y in x.items():
+                if key in table and isinstance(y, dict) and "id" in y:
+                    y["id"] = table[key](y["id"])
+                else:
+                    walk(y, table)
+    far = lambda n: 10**8 - 3 * n
+    for row in doc["type_declarations"] + doc["libfunc_declarations"]:
+        row["id"]["id"] = far(row["id"]["id"])
+    table = {"Type": far, "UserFunc": lambda n: n + 77, "libfunc_id": far, "ty": far}
+    walk(doc["type_declarations"], table)
+    walk(doc["libfunc_declarations"], table)
+    walk(doc["statements"], table)
+    for f in doc["funcs"]:
+        f["id"]["id"] += 77
+        for key in ("param_types", "ret_types"):
+            for t in f["signature"][key]:
+                t["id"] = far(t["id"])
+        for x in f["params"]:
+            x["ty"]["id"] = far(x["ty"]["id"])
+            x["id"]["id"] += 9
+    for row in doc["statements"]:
+        use = row.get("Invocation")
+        for x in use["args"] + [r for b in use["branches"] for r in b["results"]] if use else row["Return"]:
+            x["id"] += 9
+    return doc
+
+
+def forgeries(args, work, doc):
+    """Change one place of `total`. It subtracts only from numbers above zero, so the message for a failed
+    subtraction is code that never runs. The checker sees that."""
+    libs = {d["id"]["id"]: d["long_id"] for d in doc["libfunc_declarations"]}
+    at = position(doc, "total")
+    start = doc["funcs"][at]["entry_point"]
+    end = min([f["entry_point"] for f in doc["funcs"] if f["entry_point"] > start] + [len(doc["statements"])])
+    judge(args, work, doc, doc, True, "one function", [(at, at)])
+    signature = {f["id"]["id"]: (f["signature"]["param_types"], f["signature"]["ret_types"]) for f in doc["funcs"]}
+    names = {f["id"]["id"]: f["id"]["debug_name"] for f in doc["funcs"]}
+    callee = lambda lib: lib["generic_args"][0]["UserFunc"]["id"]
+    seen = {}
+
+    def forge(label, change, dead=False):
+        new = deepcopy(doc)
+        change(new)
+        judge(args, work, doc, new, dead, label, [(at, at)])
+        kind = label.split(": ")[1]
+        seen[kind] = seen.get(kind, 0) + 1
+
+    def swap(i, lib):
+        return lambda new: new["statements"][i]["Invocation"].update(libfunc_id=identifier(lib))
+
+    for i in range(start, end):
+        use = doc["statements"][i].get("Invocation")
+        if use is None:
+            continue
+        lib = libs[use["libfunc_id"]["id"]]
+        name = lib["generic_id"]
+        if name == "u128_overflowing_add":
+            other = next(n for n, d in libs.items() if d["generic_id"] == "u128_overflowing_sub")
+            forge(f"{i}: another operation", swap(i, other))
+        if name == "const_as_immediate":
+            def change(new, t=lib["generic_args"][0]["Type"]["id"]):
+                row = next(d for d in new["type_declarations"] if d["id"]["id"] == t)
+                row["long_id"]["generic_args"][1] = {"Value": [1, [77]]}
+            forge(f"{i}: another constant", change)
+        if name == "function_call":
+            other = next((n for n, d in libs.items() if d["generic_id"] == name and callee(d) != callee(lib)
+                          and signature[callee(d)] == signature[callee(lib)]), None)
+            if other is not None:
+                dead = str(int.from_bytes(b"u128_sub Overflow")) in names[callee(lib)]
+                forge(f"{i}: {'a callee that never runs' if dead else 'another callee'}", swap(i, other), dead)
+    require(set(seen) == {"another operation", "another constant", "another callee", "a callee that never runs"},
+            f"forgeries: {seen}")
+    return sum(seen.values())
+
+
+# The number of operands of each function that the checker computes, after its cursors.
+OPERANDS = {
+    "keep": 1, "second": 2, "copy": 1, "const": 0, "split": 1, "init": 1, "pick": 1, "not": 1, "equal": 2,
+    "is-zero": 1, "wide-zero": 1, "add": 2, "sub": 2, "mul": 2, "base": 1, "below": 1, "constrain": 1,
+    "trim": 1, "trim-last": 1, "over-sub": 2, "over-add": 2, "divide": 2, "append": 2, "length": 1,
+    "front": 1, "tag": 1, "halves": 1, "which": 1,
+}
+MOVERS = {"keep", "second", "copy", "nothing", "build", "split", "init", "pick"}
+# Types that count what a program uses.
+CURSORS = {"RangeCheck", "RangeCheck96", "Pedersen", "Poseidon", "Bitwise", "EcOp", "GasBuiltin", "System",
+           "SegmentArena", "AddMod", "MulMod"}
+# Libfuncs of 2.22.0 that the checker leaves out.
+REFUSED = {"function_call", "coupon_call", "cheatcode"}
+
+
+def declarations(args, path, seen):
+    """The class of each libfunc has the form that Cairo gives it."""
+    types = {d["id"]["id"]: d["long_id"]["generic_id"] for d in read(path)["type_declarations"]}
+    ours = json.loads(run([args.checker, "sierra-declarations", path]).stdout)
+    theirs = {s["id"]: s for s in json.loads(run([args.oracle, "signatures", path]).stdout)["signatures"]}
+    for lib, name, kind, numbers in ours:
+        if lib not in theirs:
+            continue
+        params = [p["type"] for p in theirs[lib]["params"]]
+        results = [[r["type"] for r in b["results"]] for b in theirs[lib]["branches"]]
+        shape = (len(params), [len(r) for r in results])
+        good = True
+        if kind in OPERANDS or kind in ("build", "nothing", "function"):
+            k, *widths = numbers
+            operands = len(params) - k
+            good = shape[1] == [k + n for n in widths] and all(b[:k] == params[:k] for b in results)
+            if kind == "nothing":
+                good &= operands in (0, 1)
+            elif kind != "function":
+                good &= operands == OPERANDS.get(kind, operands)
+            # Only libfuncs that move values of any type may have a cursor among the other operands.
+            good &= kind in MOVERS or not any(types[p] in CURSORS for p in params[k:])
+        elif kind == "refund":
+            good = shape == (1, [1])
+        elif kind == "syscall":
+            good = shape[1] == numbers and params[:2] == results[0][:2] == results[1][:2]
+        elif kind == "withdraw":
+            good = len(results) == 2 and params[:2] == results[0] == results[1]
+        elif kind == "refused":
+            good = name in REFUSED or name.startswith(("get_", "gas_", "coupon_"))
+        else:
+            good = kind in ("other", "squash")
+        require(good, f"{path}: {name} is taken as {kind} {numbers}, Cairo has {params} -> {results}")
+        seen.setdefault(kind, set()).add(name)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("oracle", type=os.path.abspath)
+    parser.add_argument("checker", type=os.path.abspath)
+    parser.add_argument("--corpus", type=Path, default=CORPUS)
+    args = parser.parse_args()
+    seen = {}
+    with tempfile.TemporaryDirectory(prefix="hc-same-") as scratch:
+        work = Path(scratch)
+        base = compile_(args, work, [])
+        for label, edits in HARMLESS.items():
+            new = compile_(args, work, edits)
+            judge(args, work, base, new, True, label)
+            judge(args, work, new, base, True, label + ", backwards")
+        for label, edits in CHANGED.items():
+            judge(args, work, base, compile_(args, work, edits), False, label)
+        judge(args, work, base, renumbered(base), True, "other numbers")
+        forged = forgeries(args, work, base)
+        run([args.checker, "sierra-same", work / "old.json", work / "new.json", "0:9999"], 3, "no function 9999")
+        run([args.checker, "sierra-same", work / "old.json", work / "none.json", "0:0"], 3)
+        save(work / "base.json", base)
+        programs = [work / "base.json", *sorted(args.corpus.rglob("*.sierra.json"))]
+        for path in programs:
+            declarations(args, path, seen)
+    require(len(programs) > 1, f"no programs in {args.corpus}")
+    libs = sum(map(len, seen.values()))
+    print(f"same behaviour: {2 * len(HARMLESS) + 1} harmless changes proved, {len(CHANGED)} changed programs and "
+          f"{forged - 1} forgeries not decided, {libs} libfuncs of {len(programs)} programs have the form that "
+          "Cairo gives them")
+
+
+if __name__ == "__main__":
+    main()

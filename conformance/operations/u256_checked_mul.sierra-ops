@@ -1,0 +1,90 @@
+# Checked multiplication of two u256 values. NOT part of Cairo.
+#
+# If neither operand is below 2^128 the product is at least 2^256. Otherwise one operand is a
+# single word s, and s * (l0 + l1 * 2^128) needs two products of 128 bits instead of the four
+# that `u256_overflowing_mul` of the core library checks.
+
+# s * l0 = low + high * 2^128, for s = s0 + s1 * 2^64. Then s * l1 + high decides the overflow.
+def word_product(rc, s, l0, l1, low, top, last, Fits)
+  s0, s1, high, fits, q1, t1 = tmp
+  hint DivMod(lhs=s, rhs=(2^64)) -> quotient=s1, remainder=s0
+  hint WideMul128(lhs=s, rhs=l0) -> high=high, low=low
+  put rc s0, s1
+  small := s0 + (RC - 2^64)
+  put rc small
+  upper := s1 * (2^64)
+  s == upper + s0
+  # s0 * l0 = low + 2^64 * carry and carry + s1 * l0 = 2^64 * high, both below the prime.
+  a := s0 * l0
+  b := s1 * l0
+  c := high * (2^64)
+  carry := c - b
+  biased := carry + (2^64)
+  d := carry * (2^64)
+  a == d + low
+  put rc low, high, biased
+  # s * l1 + high = 2^64 * (e + q1) + t1.
+  e := s1 * l1
+  f := s0 * l1
+  g := f + high
+  hint DivMod(lhs=g, rhs=(2^64)) -> quotient=q1, remainder=t1
+  let upper_sum = e + q1
+  hint TestLessThan(lhs=upper_sum, rhs=(2^64)) -> dst=fits
+  ifnz fits Fits
+  # e + q1 = 2^64 * q2 + t2 with q2 >= 1.
+  let more = rc
+  q2, t2 = tmp
+  put more q1, t1
+  i := q1 * (2^64)
+  g == i + t1
+  j := e + q1
+  hint DivMod(lhs=j, rhs=(2^64)) -> quotient=q2, remainder=t2
+  put more t2
+  m := q2 * (2^64)
+  j == m + t2
+  less := q2 - 1
+  put more less
+  last == more
+  goto Overflow
+  at Fits
+  # The range check on e keeps the sum below the prime.
+  put rc e
+  n := e * (2^64)
+  top == n + g
+  put rc top
+end
+
+extension u256_checked_mul
+op u256_checked_mul()
+  in rc+9: RangeCheck, [a0, a1]: u256, [b0, b1]: u256
+  out rc: RangeCheck add, [low, top]: u256 cells ; ap 22 ; cost 28 rc 8
+  out @Overflow last: RangeCheck cells ; ap 27 ; cost 35 rc 10
+code
+  low, top, last, both = tmp
+  both == a1 * b1
+  ifnz both Wide
+  # Paths that meet need the same `rc`, and Wide leaves it alone.
+  let walk = rc
+  ifnz b1 Right
+  do word_product(walk, b0, a0, a1, low, top, last, Fits0)
+  goto Done
+  at Right
+  do word_product(walk, a0, b0, b1, low, top, last, Fits1)
+  goto Done
+  at Wide
+  # No range check here, but paths that meet need the same ap.
+  each i in range(23)
+    unused = tmp
+  end
+  last == rc
+  ap 23
+  goto Overflow
+  at Done
+  let rc = walk
+
+meaning u256_checked_mul
+  let a = a0 + a1 * 2^128
+  let b = b0 + b1 * 2^128
+  let r = a * b
+  take if r < 2^256 => r % 2^128, r / 2^128
+  take @Overflow

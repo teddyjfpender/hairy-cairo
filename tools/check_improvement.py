@@ -11,6 +11,7 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -24,6 +25,9 @@ from check_sierra_traces import (  # noqa: E402
 CLAIM = "never costs more in value-level Sierra up to where the old program runs out of gas ("
 MAX = 2**128 - 1
 WORDS = [0, 1, 5, 2**127, MAX]
+WIDTHS = (8, 16, 32, 64)
+BUILTINS = {"RangeCheck", "RangeCheck96", "Bitwise", "Pedersen", "Poseidon", "EcOp", "AddMod", "MulMod",
+            "SegmentArena", "GasBuiltin", "System", "BuiltinCosts"}
 # Libfuncs with the gas counter that `Improve/Read.lean` models. It has to refuse all others.
 ROOT = Path(__file__).resolve().parents[1]
 MODELLED = {"withdraw_gas", "withdraw_gas_all", "redeposit_gas", "felt252_dict_squash"}
@@ -75,7 +79,7 @@ class Extension:
         n = max(row["id"]["id"] for row in rows) + 1
         row = {"id": identifier(n), "long_id": {"generic_id": generic, "generic_args": list(args)}}
         if table == "type_declarations":
-            plain = generic == "NonZero"
+            plain = generic in ("NonZero", *(f"u{n}" for n in WIDTHS))
             row["declared_type_info"] = {"storable": plain or generic in ("Bitwise", "Pedersen"),
                                          "droppable": plain or generic == "Uninitialized",
                                          "duplicatable": plain, "zero_sized": False}
@@ -111,9 +115,9 @@ class Extension:
             self.emit("store_temp", [value], [value], param=[ty(self.types[name])])
         self.doc["statements"].append({"Return": list(map(identifier, values))})
 
-    def function(self, name, params, body, cases, rc="RangeCheck", out="u128"):
-        """Explicit parameters are u128. Parameter 0 is the builtin when asked for."""
-        kinds = [self.types[rc]] * params[0] + [self.types["u128"]] * params[1]
+    def function(self, name, params, body, cases, rc="RangeCheck", out="u128", word="u128"):
+        """Explicit parameters are words. Parameter 0 is the builtin when asked for."""
+        kinds = [self.types[rc]] * params[0] + [self.types[word]] * params[1]
         result = [self.types[rc]] * params[0] + [self.types[out]]
         n = max(f["id"]["id"] for f in self.doc["funcs"]) + 1
         self.doc["funcs"].append({
@@ -133,7 +137,7 @@ def probes(doc):
     quads = [(a, b, c, d) for a, b in [(0, 0), (7, 0), (MAX, 3), (0, 1), (MAX, MAX)]
              for c, d in [(1, 0), (2, 0), (5, 1), (MAX, 0), (MAX, MAX)]]
 
-    def sums(generic, flag):
+    def sums(generic, flag, word=word, out="u128"):
         def body(p):
             other = p.emit(generic, [0, 1, 2], [3, 4], [5, 6])
             for n, (rc, value) in enumerate([(3, 4), (5, 6)]):
@@ -143,7 +147,7 @@ def probes(doc):
                     p.emit("drop", [value], [], param=[ty(word)])
                     p.tag(n, 7 + n)
                     value = 7 + n
-                p.ret(rc, value)
+                p.ret(rc, value, out="u128" if flag else out)
         return body
 
     def zero(p):
@@ -228,6 +232,16 @@ def probes(doc):
     for name, generic in [("add", "u128_overflowing_add"), ("sub", "u128_overflowing_sub")]:
         p.function(name, (1, 2), sums(generic, False), pairs)
         p.function(name + "_flag", (1, 2), sums(generic, True), pairs)
+    for n in WIDTHS:
+        kind = f"u{n}"
+        p.types.setdefault(kind, p.declare("type_declarations", kind))
+        edges = [0, 1, 5, 2**(n - 1), 2**n - 1]
+        cases = [(a, b) for a in edges for b in edges]
+        for op in ("add", "sub"):
+            for flag in (False, True):
+                p.function(f"{kind}_{op}_{flag}", (1, 2),
+                           sums(f"{kind}_overflowing_{op}", flag, p.types[kind], kind), cases,
+                           out="u128" if flag else kind, word=kind)
     for high in (False, True):
         p.function(f"field_{high}", (1, 2), field(high), pairs)
     p.function("zero", (0, 1), zero, [(a,) for a in WORDS])
@@ -297,6 +311,37 @@ def charges(args, sierra, entries):
     out = sierra.with_suffix(".charges.json")
     run([args.oracle, "gas-costs", sierra, "--entry-costs", entries, "-o", out])
     return out
+
+
+def functions(args):
+    """The operations that the checker takes for functions have as many cursors as it says, first
+    among the operands and first on every branch, and no other builtin. This looks at every
+    declaration of the corpus."""
+    listed = Path(ROOT / "checker/HairyCairoChecker/Improve/Read.lean").read_text()
+    listed = listed[listed.index("def functions"):]
+    listed = dict(re.findall(r'\("(\w+)", (\d+)\)', listed[:listed.index("/--")]))
+    seen = set()
+    for path in sorted(args.corpus.glob("*/program.sierra.json")):
+        doc = read(path)
+        names = {d["id"]["id"]: d["long_id"]["generic_id"] for d in doc["libfunc_declarations"]}
+        if not listed.keys() & set(names.values()):
+            continue
+        types = {t["id"]["id"]: t["long_id"]["generic_id"] for t in doc["type_declarations"]}
+        shapes = {s["id"]: s for s in json.loads(run([args.oracle, "signatures", path]).stdout)["signatures"]}
+        for line in run([args.checker, "sierra-meanings", path]).stdout.splitlines():
+            lib, kind, *cursors = line.split()
+            name, shape = names[int(lib)], shapes.get(int(lib))
+            if kind != "function" or shape is None:
+                continue
+            k = int(cursors[0])
+            require(listed[name] == cursors[0], f"{name}: unexpected number of cursors")
+            for list_ in [shape["params"], *(b["results"] for b in shape["branches"])]:
+                builtin = [types[v["type"]] in BUILTINS for v in list_]
+                require(builtin == [True] * k + [False] * (len(list_) - k),
+                        f"{name} in {path.parent.name}: the checker counts {k} cursors")
+            seen.add(name)
+    require(seen == set(listed), f"no declaration of {sorted(set(listed) - seen)} in the corpus")
+    return len(seen)
 
 
 def forgeries(args, work, doc):
@@ -963,8 +1008,10 @@ def main():
         runs, forged = counters(args, work)
         same, refused = same + runs, refused + forged
         dearer = selections(args, work) + refunds(args, work)
+        plain = functions(args)
     print(f"Improvement checker: {same} runs agree with Cairo 2.22.0, "
-          f"{refused} changed programs and {dearer} dearer call sites refused.")
+          f"{refused} changed programs and {dearer} dearer call sites refused. "
+          f"{plain} operations are functions with the cursors of the pinned compiler.")
 
 
 if __name__ == "__main__":

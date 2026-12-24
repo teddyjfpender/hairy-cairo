@@ -57,6 +57,17 @@ impl Expr {
     }
 }
 
+/// What a description calls the cells of a parameter.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ParameterName {
+    /// A builtin pointer.
+    Buffer(&'static str),
+    /// One name for the list of all cells.
+    Whole(&'static str),
+    /// One name per cell.
+    Cells(Vec<&'static str>),
+}
+
 /// How code reads an argument.
 #[derive(Debug, Clone)]
 pub(crate) enum Mode {
@@ -92,6 +103,7 @@ pub(crate) struct Output {
 
 #[derive(Debug, Clone)]
 pub(crate) struct Branch {
+    pub(crate) line: usize,
     pub(crate) each: Binder,
     pub(crate) label: Word,
     pub(crate) outputs: Vec<Output>,
@@ -113,7 +125,7 @@ pub(crate) enum Body {
     /// Outputs reuse the argument cells.
     Reuse,
     /// Statements, under an optional condition.
-    Code(Option<Expr>, Vec<Stmt>),
+    Code(Option<Expr>, Block),
     Native(Word, Vec<Expr>),
 }
 
@@ -127,12 +139,17 @@ pub(crate) enum GenericKind {
 
 #[derive(Debug, Clone)]
 pub(crate) struct Operation {
+    pub(crate) line: usize,
     pub(crate) generics: Vec<(GenericKind, Word)>,
-    pub(crate) clauses: Vec<Clause>,
+    /// With their lines.
+    pub(crate) clauses: Vec<(usize, Clause)>,
     pub(crate) branches: Vec<Branch>,
     pub(crate) no_fallthrough: bool,
     pub(crate) body: Body,
 }
+
+/// Statements with their lines.
+pub(crate) type Block = Vec<(usize, Stmt)>;
 
 #[derive(Debug, Clone)]
 pub(crate) enum Stmt {
@@ -150,9 +167,9 @@ pub(crate) enum Stmt {
     Fail,
     AdvanceAp(Expr),
     Hint(Word, Vec<(Word, Expr)>, Vec<(Word, Expr)>),
-    When(Expr, Vec<Stmt>, Vec<Stmt>),
-    Each(Word, Expr, Vec<Stmt>),
-    Pad(Vec<Stmt>),
+    When(Expr, Block, Block),
+    Each(Word, Expr, Block),
+    Pad(Block),
     Do(Vec<Word>, Word, Vec<Expr>),
 }
 
@@ -160,7 +177,7 @@ pub(crate) enum Stmt {
 pub(crate) struct Procedure {
     pub(crate) params: Vec<Word>,
     pub(crate) results: Vec<Word>,
-    pub(crate) body: Vec<Stmt>,
+    pub(crate) body: Block,
 }
 
 /// Every operation, with the functions and procedures they use.
@@ -185,6 +202,7 @@ impl Descriptions {
     /// Reads declarations from text and puts them in place of those with the same names.
     pub fn replace(&mut self, text: &str) -> Result<(), String> {
         let new = parse(text)?;
+        self.extensions.extend(new.extensions);
         self.operations.extend(new.operations);
         self.functions.extend(new.functions);
         self.procedures.extend(new.procedures);
@@ -213,9 +231,44 @@ impl Descriptions {
     pub fn without_requirements(&self) -> Self {
         let mut out = self.clone();
         for operation in out.operations.values_mut() {
-            operation.clauses.retain(|clause| !matches!(clause, Clause::Need(..)));
+            operation.clauses.retain(|(_, clause)| !matches!(clause, Clause::Need(..)));
         }
         out
+    }
+
+    /// Where an operation is described, and the lines of its branches with their labels.
+    pub fn lines(&self, id: &str) -> Option<(usize, Vec<(usize, &'static str)>)> {
+        let op = self.operations.get(id)?;
+        Some((op.line, op.branches.iter().map(|b| (b.line, b.label)).collect()))
+    }
+
+    /// The names of an operation's parameters, one entry per parameter, and the line of each.
+    /// `None` if their number depends on the generic arguments.
+    pub fn parameters(&self, id: &str) -> Option<Vec<(usize, ParameterName)>> {
+        let mut out = Vec::new();
+        for (line, clause) in &self.operations.get(id)?.clauses {
+            let Clause::In(params) = clause else { continue };
+            for param in params {
+                let Param::Named { each: None, pattern, .. } = param else { return None };
+                let name = match pattern {
+                    Pattern::Whole(name, Mode::Buffer(_)) => ParameterName::Buffer(name),
+                    Pattern::Whole(name, Mode::AllDeref | Mode::AllRaw) => {
+                        ParameterName::Whole(name)
+                    }
+                    Pattern::Whole(name, _) => ParameterName::Cells(vec![name]),
+                    Pattern::Cells(cells) => {
+                        ParameterName::Cells(cells.iter().map(|(name, _)| *name).collect())
+                    }
+                };
+                out.push((*line, name));
+            }
+        }
+        Some(out)
+    }
+
+    /// The names of an operation's generic arguments.
+    pub fn generics(&self, id: &str) -> Option<Vec<&'static str>> {
+        Some(self.operations.get(id)?.generics.iter().map(|(_, name)| *name).collect())
     }
 
     /// The described generic ids, with whether each is an extension.
@@ -369,12 +422,21 @@ fn tokens(line: usize, text: Word, nesting: &mut usize, out: &mut Vec<Token>) ->
 
 // Grammar -----------------------------------------------------------------------------------------
 
-struct Cursor {
+pub(super) struct Cursor {
     tokens: Vec<Token>,
     at: usize,
 }
 
 fn parse(text: &str) -> Parsed<Descriptions> {
+    let mut c = Cursor::new(text)?;
+    let mut out = Descriptions::default();
+    while c.at < c.tokens.len() {
+        c.declaration(&mut out)?;
+    }
+    Ok(out)
+}
+
+fn stream(text: &str) -> Parsed<Vec<Token>> {
     let lines = expand(text)?;
     let joined: String = lines.iter().flat_map(|(_, l)| [l.as_str(), "\n"]).collect();
     let kept: Word = Box::leak(joined.into_boxed_str());
@@ -383,12 +445,7 @@ fn parse(text: &str) -> Parsed<Descriptions> {
     for ((number, _), line) in lines.iter().zip(kept.lines()) {
         tokens(*number, line, &mut nesting, &mut stream)?;
     }
-    let mut c = Cursor { tokens: stream, at: 0 };
-    let mut out = Descriptions::default();
-    while c.at < c.tokens.len() {
-        c.declaration(&mut out)?;
-    }
-    Ok(out)
+    Ok(stream)
 }
 
 /// The binding strength of an operator, weakest first.
@@ -415,6 +472,10 @@ const SUM: u8 = 4;
 const POWER: u8 = 6;
 
 impl Cursor {
+    pub(super) fn new(text: &str) -> Parsed<Self> {
+        Ok(Self { tokens: stream(text)?, at: 0 })
+    }
+
     fn peek(&self) -> &Lexeme {
         self.tokens.get(self.at).map_or(&Lexeme::End, |t| &t.lexeme)
     }
@@ -425,28 +486,32 @@ impl Cursor {
         lexeme
     }
 
-    fn fail<T>(&self, expected: &str) -> Parsed<T> {
-        let line = self.tokens.get(self.at).or(self.tokens.last()).map_or(0, |t| t.line);
+    pub(super) fn fail<T>(&self, expected: &str) -> Parsed<T> {
+        let line = self.line();
         Err(format!("operations.sierra-ops:{line}: expected {expected}, found {:?}", self.peek()))
     }
 
-    fn skip(&mut self, p: Word) -> bool {
+    pub(super) fn line(&self) -> usize {
+        self.tokens.get(self.at).or(self.tokens.last()).map_or(0, |t| t.line)
+    }
+
+    pub(super) fn skip(&mut self, p: Word) -> bool {
         let found = *self.peek() == Lexeme::Punct(p);
         self.at += usize::from(found);
         found
     }
 
-    fn keyword(&mut self, w: Word) -> bool {
+    pub(super) fn keyword(&mut self, w: Word) -> bool {
         let found = *self.peek() == Lexeme::Word(w);
         self.at += usize::from(found);
         found
     }
 
-    fn expect(&mut self, p: Word) -> Parsed<()> {
+    pub(super) fn expect(&mut self, p: Word) -> Parsed<()> {
         if self.skip(p) { Ok(()) } else { self.fail(p) }
     }
 
-    fn word(&mut self) -> Parsed<Word> {
+    pub(super) fn word(&mut self) -> Parsed<Word> {
         match *self.peek() {
             Lexeme::Word(w) => {
                 self.at += 1;
@@ -456,15 +521,29 @@ impl Cursor {
         }
     }
 
+    /// `@Name`, or an empty label.
+    pub(super) fn label(&mut self) -> Word {
+        match *self.peek() {
+            Lexeme::Text(s) if s.starts_with('@') => {
+                self.at += 1;
+                &s[1..]
+            }
+            _ => "",
+        }
+    }
+
     /// Skips line ends. False at the end of the text.
-    fn next_line(&mut self) -> bool {
+    pub(super) fn next_line(&mut self) -> bool {
         while self.at < self.tokens.len() && *self.peek() == Lexeme::End {
             self.at += 1;
         }
         self.at < self.tokens.len()
     }
 
-    fn commas<T>(&mut self, mut item: impl FnMut(&mut Self) -> Parsed<T>) -> Parsed<Vec<T>> {
+    pub(super) fn commas<T>(
+        &mut self,
+        mut item: impl FnMut(&mut Self) -> Parsed<T>,
+    ) -> Parsed<Vec<T>> {
         let mut out = vec![item(self)?];
         while self.skip(",") {
             out.push(item(self)?);
@@ -485,7 +564,7 @@ impl Cursor {
         Ok(out)
     }
 
-    fn at_section_end(&self) -> bool {
+    pub(super) fn at_section_end(&self) -> bool {
         matches!(self.peek(), Lexeme::End | Lexeme::Punct(";" | ","))
     }
 
@@ -497,7 +576,7 @@ impl Cursor {
         Ok(out)
     }
 
-    fn expr(&mut self) -> Parsed<Expr> {
+    pub(super) fn expr(&mut self) -> Parsed<Expr> {
         self.binding(0)
     }
 
@@ -614,6 +693,7 @@ impl Cursor {
     }
 
     fn operation(&mut self) -> Parsed<(Word, Operation)> {
+        let line = self.line();
         let name = self.word()?;
         self.expect("(")?;
         let generics = self.enclosed(")", |c| {
@@ -628,6 +708,7 @@ impl Cursor {
             Ok((if is_type { GenericKind::Type } else { GenericKind::Integer }, w))
         })?;
         let mut op = Operation {
+            line,
             generics,
             clauses: vec![],
             branches: vec![],
@@ -661,19 +742,20 @@ impl Cursor {
     }
 
     fn clause(&mut self, word: Word, op: &mut Operation) -> Parsed<()> {
+        let line = self.line();
         match word {
             "let" | "const" => {
                 let name = self.word()?;
                 self.expect("=")?;
-                op.clauses.push(Clause::Let(name, self.expr()?));
+                op.clauses.push((line, Clause::Let(name, self.expr()?)));
             }
             "need" => {
                 let condition = self.expr()?;
                 self.expect(",")?;
-                op.clauses.push(Clause::Need(condition, self.expr()?));
+                op.clauses.push((line, Clause::Need(condition, self.expr()?)));
             }
-            "only" => op.clauses.push(Clause::Only(self.expr()?)),
-            "in" => op.clauses.push(Clause::In(self.commas(Self::param)?)),
+            "only" => op.clauses.push((line, Clause::Only(self.expr()?))),
+            "in" => op.clauses.push((line, Clause::In(self.commas(Self::param)?))),
             // Facts serve the Haskell facts walk only.
             "fact" => drop(self.sequence()?),
             "nofall" => op.no_fallthrough = true,
@@ -727,13 +809,8 @@ impl Cursor {
     }
 
     fn branch(&mut self, each: Binder) -> Parsed<Branch> {
-        let label = match *self.peek() {
-            Lexeme::Text(s) if s.starts_with('@') => {
-                self.at += 1;
-                &s[1..]
-            }
-            _ => "",
-        };
+        let line = self.line();
+        let label = self.label();
         let outputs = if self.at_section_end() {
             vec![]
         } else {
@@ -745,8 +822,15 @@ impl Cursor {
             })?
         };
         let zero = || vec![Expr::Int(BigInt::zero())];
-        let mut out =
-            Branch { each, label, outputs, ap: zero(), cost: zero(), new_vars: Expr::truth(false) };
+        let mut out = Branch {
+            line,
+            each,
+            label,
+            outputs,
+            ap: zero(),
+            cost: zero(),
+            new_vars: Expr::truth(false),
+        };
         while self.skip(";") {
             match self.word()? {
                 "ap" => out.ap = self.sequence()?,
@@ -762,7 +846,7 @@ impl Cursor {
     }
 
     /// Statements up to a word that closes a block or starts a declaration.
-    fn block(&mut self) -> Parsed<Vec<Stmt>> {
+    fn block(&mut self) -> Parsed<Block> {
         let mut out = Vec::new();
         while self.next_line() {
             if let Lexeme::Word(
@@ -771,7 +855,7 @@ impl Cursor {
             {
                 break;
             }
-            out.push(self.statement()?);
+            out.push((self.line(), self.statement()?));
         }
         Ok(out)
     }

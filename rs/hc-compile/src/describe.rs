@@ -1,9 +1,11 @@
 //! Turns an operation's description into a [`Libfunc`] at concrete generic arguments: its
 //! signature, `ap` changes, prices and straight-line code over numbered variables.
 
+pub mod meaning;
 mod rules;
 mod syntax;
 
+use std::cell::Cell as Shared;
 use std::collections::BTreeMap;
 
 use hc_sierra::{Function, FunctionId, GenericArg, LongId, TypeId};
@@ -20,8 +22,8 @@ use crate::registry::{
 pub use rules::goals;
 pub(crate) use syntax::SHIPPED;
 use syntax::{Binder, Body, Clause, Expr, GenericKind, Infix, Mode, Operation, Param, Pattern};
-pub use syntax::{Descriptions, TEXT, expand};
-use syntax::{Stmt, Word};
+use syntax::{Block, Stmt, Word};
+pub use syntax::{Descriptions, ParameterName, TEXT, expand};
 
 /// A branch's `ap` change.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -74,6 +76,8 @@ pub struct Template {
     pub inputs: Vec<Vec<Input>>,
     /// The code.
     pub steps: Vec<Step>,
+    /// The line of the description that each step comes from.
+    pub lines: Vec<usize>,
     /// Each branch's label and the variables of its outputs.
     pub exits: Vec<(&'static str, Vec<Vec<usize>>)>,
 }
@@ -212,6 +216,8 @@ pub(crate) struct Specializer<'a> {
     pub(crate) descriptions: &'a Descriptions,
     pub(crate) registry: &'a Registry,
     pub(crate) functions: BTreeMap<FunctionId, &'a Function>,
+    /// The line in evaluation, for errors.
+    pub(crate) line: Shared<usize>,
 }
 
 struct Site<'a> {
@@ -235,6 +241,7 @@ enum Operand {
 struct Builder {
     scope: Scope,
     steps: Vec<Step>,
+    lines: Vec<usize>,
     vars: usize,
 }
 
@@ -283,7 +290,8 @@ impl Site<'_> {
     fn operation(&self, op: &Operation, long: &LongId) -> Spec<Option<Libfunc>> {
         let mut scope = self.generics(&op.generics, &long.args)?;
         let mut params = Vec::new();
-        for clause in &op.clauses {
+        for (line, clause) in &op.clauses {
+            self.s.line.set(*line);
             match clause {
                 Clause::Let(name, e) => {
                     let value = self.eval(&scope, e)?;
@@ -310,6 +318,7 @@ impl Site<'_> {
         // One entry per branch, with the index of an `each` in scope.
         let mut branches = Vec::new();
         for branch in &op.branches {
+            self.s.line.set(branch.line);
             for scope in self.each(&scope, &branch.each)? {
                 branches.push((scope, branch));
             }
@@ -329,6 +338,7 @@ impl Site<'_> {
             compact: vec![],
         };
         for (scope, branch) in &branches {
+            self.s.line.set(branch.line);
             let vars = self.results(scope, branch)?;
             let rule = self.ap_rule(&self.sequence(scope, &branch.ap)?)?;
             let new_vars = self.truth(scope, &branch.new_vars)?;
@@ -354,25 +364,13 @@ impl Site<'_> {
             Body::Reuse => None,
         };
         lf.code = if let Some(code) = code {
-            let mut b = Builder { scope, ..Builder::default() };
-            let inputs = self.inputs(&mut b, &params)?;
-            self.block(&mut b, code)?;
-            let mut exits = Vec::with_capacity(branches.len());
-            for (i, (scope, branch)) in branches.iter().enumerate() {
-                let label = if falls && i == 0 { "Fallthrough" } else { branch.label };
-                // The branch's own index is visible with the code's variables.
-                let outputs = self.outputs(scope, &b.scope, branch, |v| match v {
-                    Value::Var(var) => Some(var),
-                    _ => None,
-                })?;
-                exits.push((label, outputs));
-            }
-            Code::Template(Template { inputs, steps: b.steps, exits })
+            Code::Template(self.template(scope, &params, &branches, falls, code)?)
         } else {
             let cells = self.argument_cells(scope, &params);
             let outputs = branches
                 .iter()
                 .map(|(scope, branch)| {
+                    self.s.line.set(branch.line);
                     self.outputs(scope, &cells, branch, |v| match v {
                         Value::Cell(cell) => Some(cell),
                         _ => None,
@@ -382,6 +380,31 @@ impl Site<'_> {
             Code::Reuse(outputs)
         };
         Ok(Some(lf))
+    }
+
+    fn template(
+        &self,
+        scope: Scope,
+        params: &[Bound<'_>],
+        branches: &[(Scope, &syntax::Branch)],
+        falls: bool,
+        code: &Block,
+    ) -> Spec<Template> {
+        let mut b = Builder { scope, ..Builder::default() };
+        let inputs = self.inputs(&mut b, params)?;
+        self.block(&mut b, code)?;
+        let mut exits = Vec::with_capacity(branches.len());
+        for (i, (scope, branch)) in branches.iter().enumerate() {
+            self.s.line.set(branch.line);
+            let label = if falls && i == 0 { "Fallthrough" } else { branch.label };
+            // The branch's own index is visible with the code's variables.
+            let outputs = self.outputs(scope, &b.scope, branch, |v| match v {
+                Value::Var(var) => Some(var),
+                _ => None,
+            })?;
+            exits.push((label, outputs));
+        }
+        Ok(Template { inputs, steps: b.steps, lines: b.lines, exits })
     }
 
     /// The output types of a branch with their reference kinds.
@@ -1046,8 +1069,13 @@ impl Site<'_> {
         Ok(out)
     }
 
-    fn block(&self, b: &mut Builder, code: &[Stmt]) -> Spec<()> {
-        code.iter().try_for_each(|s| self.statement(b, s))
+    fn block(&self, b: &mut Builder, code: &Block) -> Spec<()> {
+        for (line, statement) in code {
+            self.s.line.set(*line);
+            self.statement(b, statement)?;
+            b.lines.resize(b.steps.len(), *line);
+        }
+        Ok(())
     }
 
     /// The right-hand side of a statement, before any code for it.
@@ -1196,9 +1224,10 @@ impl Site<'_> {
                 }
             }
             Stmt::Pad(body) => {
-                let before = std::mem::take(&mut b.steps);
+                let before = (std::mem::take(&mut b.steps), std::mem::take(&mut b.lines));
                 self.block(b, body)?;
-                let inside = std::mem::replace(&mut b.steps, before);
+                let inside = std::mem::replace(&mut b.steps, before.0);
+                b.lines = before.1;
                 b.steps.push(Step::Pad(inside));
             }
             Stmt::Do(names, procedure, args) => self.expansion(b, names, procedure, args)?,
