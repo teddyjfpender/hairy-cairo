@@ -263,25 +263,27 @@ private def landing (n : Node) (env env' : Vars) : Know := Id.run do
 /-- The longest line of the old program that is tried. -/
 private def span : Nat := 32
 
+/-- A line of the old program can end after this row. -/
+private def divides (pc : Nat) : Bool := match x.old.listing.rows[pc]? with
+  | some (.op lib ..) => match x.decl lib with
+    | some (.known op) => [.wideDiv, .divRem, .bits].contains op
+    | _ => false
+  | _ => false
+
 /-- Lines of both programs from node `n` with the same outcome: their lengths, the places where
 they end and what is known there. A line of the old program ends after a division or at once, and
 the longest one is taken, so that the new program may merge two divisions. -/
 private def lines (n : Node) : Option (Nat × Nat × Nat × Nat × Know) := do
   let caps := n.facts.caps
-  let divides (pc : Nat) : Bool := match x.old.listing.rows[pc]? with
-    | some (.op lib ..) => match x.decl lib with
-      | some (.known op) => [.wideDiv, .divRem, .bits].contains op
-      | _ => false
-    | _ => false
   let start : Line := ⟨n.src, n.old.vars n.names, []⟩
   let ends : List (Nat × Line) := Id.run do
     let mut out := []
     let mut l := start
     for k in [1:span] do
       let some next := l.step (known x.decl) x.old.listing caps | break
-      if k == 1 || divides l.pc then out := (k, next) :: out
+      if k == 1 || divides x l.pc then out := (k, next) :: out
       l := next
-      if !divides n.src then break
+      if !divides x n.src then break
     return out
   ends.findSome? fun (k, l) => do
     let made := l.env.filterMap fun v => match v.2 with
@@ -372,11 +374,15 @@ private def step (partner : Std.HashMap Nat Nat) (i : Nat) : M Unit := do
     | _ => false
   if light row then if ← moveOld then return
   if light row' then if ← moveNew then return
+  let line : M Bool := do
+    let some (k, k', pc, pc', know) := lines x n | return false
+    settle (.line k k' (← arrive ⟨root, pc, pc', held, held'⟩ know))
+    return true
+  -- The new program may take a struct apart for a division. A line sees where the parts come from.
+  if divides x src then if ← line then return
   if !opens row then if ← moveOld then return
   if !opens row' then if ← moveNew then return
-  if let some (k, k', pc, pc', know) := lines x n then
-    settle (.line k k' (← arrive ⟨root, pc, pc', held, held'⟩ know))
-    return
+  if ← line then return
   -- Both sides are at calls. If the old program is inside the function that the new one calls,
   -- the new one follows.
   if let some (.call entry' ..) := row' then
