@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use super::{APART, settled};
 use crate::places::setting;
-use crate::{fresh, identity};
+use crate::{diff, fresh, identity};
 
 fn text_of(value: &Value) -> &str {
     value.as_str().unwrap_or_default()
@@ -281,6 +281,14 @@ fn entry(out: &mut String, row: &Value) {
     if result == "no counterpart" {
         let _ = writeln!(out, "      only in the {} class", text_of(&row["only_in"]));
     }
+    for change in list(&row["abi_changes"]) {
+        let _ = writeln!(
+            out,
+            "      ABI: {} changed ({} for users of the old one)",
+            text_of(&change["what"]),
+            text_of(&change["effect"])
+        );
+    }
     if result == "different" {
         difference(out, &row["difference"]);
     }
@@ -331,8 +339,9 @@ fn class(out: &mut String, class: &Value) {
             text_of(&class["only_in"])
         );
     }
-    if class["abi"]["result"] == "not equal" {
-        let _ = writeln!(out, "  The ABIs are not equal (compared).");
+    // A class without a counterpart has no comparison.
+    if !matches!(text_of(&class["abi"]["result"]), "" | "equal") {
+        diff::abi_text(out, &class["abi"], usize::MAX);
     }
     for side in ["old", "new"] {
         let gaps = &class["abi_gaps"][side];

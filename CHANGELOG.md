@@ -118,6 +118,9 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
   of 2. Its search also starts from states that calls of the old class make, and then the report lists these calls.
 - `hc same` warns if it cannot connect a new class with a source, for example in a directory that Scarb did not make. A
   directory from `--target-dir` is compared with its project, so an old class there is refused.
+- `hc same` compares the ABIs as `hc diff` does. It marks each entry point whose arguments or results have other names or
+  types, and `next` names them. Before, two parameters that changed places gave `same` and only `The ABIs are not equal`.
+  In the JSON, `classes[].abi.result` is `changed` and was `not equal`.
 - `next` in the report of `hc same` is a command with the files and options of this run. An error about a missing
   `snforge` or `scarb` says how to install it.
 - `hc gas --run` and `hc advise --run` show the error of the compiler if the project does not build. Before, they

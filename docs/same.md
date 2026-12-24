@@ -33,6 +33,11 @@ if something is not decided or has no counterpart.
 **Gas is not compared.** One version can run out of gas where the other does not, and it can give the contracts that
 it calls another amount. The proof is about the
 Sierra programs in the classes, not about the machine code that the network makes of them.
+
+**The proof is about raw data and not about the ABI.** If two parameters of the same type change places, the code can stay the same
+and a client that passes arguments by name sends other values. So the report has a comparison of the ABIs next to the answers,
+with a mark at each entry point that they describe in another way, and `next` names them. It does not change the exit code. The
+[effects](diff.md#abi) are those of `hc diff`.
 The end of the report says what a proof rests on, and [chapter 29](spec/29-same-behaviour.md) has the exact claim.
 
 ## Which files
@@ -233,10 +238,11 @@ The JSON has the format `hc-same/v1`:
 | `programs`, `trusted` | The programs of this run with their digests, and what a proof rests on |
 | `classes[].identity` | `class_hash` and `file_sha256` of each version |
 | `expected` | Null without `--expect`. Else the `file`, and the `accepted`, `unexpected` and `unused` lines or entry points |
-| `classes[].abi` | Whether the two ABIs are equal (compared) |
+| `classes[].abi` | What changed in the ABI (compared), with the fields of [`hc diff`](diff.md#abi) |
 | `classes[].abi_gaps` | For each version, entry points that the ABI names and the class does not have, and the other way round |
 | `classes[].source_check` | For `old` and `new`, [whether the file still belongs to its source](errors.md#a-class-file-that-is-older-than-its-source) |
 | `classes[].entry_points[]` | `kind`, `selector`, `name`, `result` and `basis` |
+| `...abi_changes` | What the ABI says in another way about this entry point, with the `effect`, if it is not `compatible` |
 | `...false_name` | A name that the class file gives the entry point although its hash is another selector, or null |
 | `...obstacle` | The `reason`, and for each version `statement`, `function`, `file` and `line`. The line belongs to the statement `line_statement`. `operands` has a different constant of each version, or null |
 | `...search` | `inputs` that were tried, how many `agreed`, how many of those `returned`, the most frequent `panics`, and in `unknown` why others showed nothing. It was `ended_by` its number of `inputs`, by `time` or by a `difference` |

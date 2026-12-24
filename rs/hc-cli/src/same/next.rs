@@ -105,6 +105,20 @@ pub(super) fn step(options: &Options, rows: &[&Value]) -> Option<String> {
         .then(|| "check that the classes and entry points of only one version are meant".to_owned())
 }
 
+/// The behaviour is the same, but the ABI gives the data other names or types.
+pub(super) fn interface(classes: &[Value]) -> Option<String> {
+    let changes = classes.iter().filter_map(|class| class["abi"]["changes"].as_array()).flatten();
+    let rows: Vec<&Value> = changes.filter(|row| row["effect"] != "compatible").collect();
+    (!rows.is_empty()).then(|| {
+        format!(
+            "read `abi` of {}. The ABI describes other names or types than before, so a client that uses \
+             them can send or read other values, also where the behaviour is the same. If this is not \
+             meant, undo it. If it is, tell the users",
+            listed(&rows)
+        )
+    })
+}
+
 /// The new classes are the same as the old ones, but nothing shows that they are the source as it is now.
 pub(super) fn source(classes: &[Value]) -> Option<String> {
     let class = classes.iter().find(|class| {
@@ -174,6 +188,17 @@ mod tests {
         assert!(text.contains("difference` of a. The search chose the storage"));
         let text = step(&options(), &[&chosen, &made]).unwrap_or_default();
         assert!(text.contains("difference` of b. The input, with the calls before it, shows"));
+    }
+
+    #[test]
+    fn a_change_of_the_abi_is_named() {
+        let class = |effect: &str| json!({ "abi": { "changes": [{ "name": "credit", "effect": effect }] } });
+        assert_eq!(
+            interface(&[json!({ "abi": { "result": "equal" } }), class("compatible")]),
+            None
+        );
+        let text = interface(&[class("renamed")]).unwrap_or_default();
+        assert!(text.starts_with("read `abi` of credit. "));
     }
 
     #[test]

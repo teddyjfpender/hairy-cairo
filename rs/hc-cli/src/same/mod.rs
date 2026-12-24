@@ -12,7 +12,7 @@ mod markdown;
 mod next;
 mod report;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -22,14 +22,14 @@ use serde_json::{Value, json};
 use crate::exit::{ERROR, FINDING, UNKNOWN};
 use crate::problem::{self, Code, Problem};
 use crate::report::{Basis, Sink};
-use crate::{fresh, identity, scratch::Scratch};
+use crate::{diff, fresh, identity, scratch::Scratch};
 
 /// Format of the JSON report.
 const FORMAT: &str = "hc-same/v1";
 pub(crate) const SUFFIX: &str = ".contract_class.json";
 const CLAIM: &str = "Same means: the two Sierra programs make the same system calls with the same \
     data in the same order, end in the same way and return the same data, for all arguments and \
-    all states. The proof is about Sierra, not about the machine code.";
+    all states. The proof is about Sierra, not about the machine code or the ABI.";
 /// The answers of the checker, and what the weaker one means.
 const SAME: &str = "same";
 const APART: &str = "same apart from reads";
@@ -143,7 +143,8 @@ fn answer(options: &Options) -> Result<(Value, u8)> {
     let mut value = report(options)?;
     let classes = value["classes"].as_array().map_or(&[][..], Vec::as_slice);
     let mut open = overall(classes.iter());
-    let mut step = next::step(options, &answers(classes)).or_else(|| next::source(classes));
+    let last = || next::interface(classes).or_else(|| next::source(classes));
+    let mut step = next::step(options, &answers(classes)).or_else(last);
     let judged = expected.map(|list| list.judge(classes, options.entry.is_empty())).transpose()?;
     if let Some(judged) = &judged {
         let rows = unexpected(classes, judged);
@@ -151,7 +152,8 @@ fn answer(options: &Options) -> Result<(Value, u8)> {
         let remove = "remove or correct the lines of --expect that fit no answer, because they can hide a \
                       later change";
         step = next::step(options, &rows)
-            .or_else(|| (judged["unused"] != json!([])).then(|| remove.to_owned()));
+            .or_else(|| (judged["unused"] != json!([])).then(|| remove.to_owned()))
+            .or_else(|| next::interface(classes));
     }
     value["next"] = json!(step);
     value["expected"] = json!(judged);
@@ -207,7 +209,7 @@ fn report(options: &Options) -> Result<Value> {
     let mut rows = Vec::new();
     if old.is_dir() && new.is_dir() {
         let (olds, news) = (classes(old)?, classes(new)?);
-        let names: std::collections::BTreeSet<_> = olds.keys().chain(news.keys()).collect();
+        let names: BTreeSet<_> = olds.keys().chain(news.keys()).collect();
         for name in names {
             rows.push(match (olds.get(name), news.get(name)) {
                 (Some(a), Some(b)) => compare_classes(name, a, b, &mut check, options)?,
@@ -261,6 +263,18 @@ fn gaps(class: &class::Class) -> Value {
     json!({ "no_entry_point": class.absent(), "not_in_abi": class.unlisted() })
 }
 
+/// What the ABI says in another way about this entry point, although its data can be the same.
+fn marks(abi: &Value, row: &Value) -> Value {
+    let changes = abi["changes"].as_array().into_iter().flatten().filter(|change| {
+        let function = change["item"] == "function" && row["kind"] == "external";
+        change["name"] == row["name"]
+            && (function || change["item"] == row["kind"])
+            && change["effect"] != "compatible"
+            && row["result"] != "no counterpart"
+    });
+    changes.map(|c| json!({ "what": c["what"], "effect": c["effect"] })).collect()
+}
+
 /// The answer for several rows together.
 fn overall<'a>(mut rows: impl Iterator<Item = &'a Value> + Clone) -> &'static str {
     if rows.clone().any(|row| row["result"] == "different") {
@@ -306,10 +320,15 @@ fn compare_classes(
     let scratch = Scratch::new(&std::env::temp_dir())?;
     let old = class::Class::read(old, &scratch.path("old"))?;
     let new = class::Class::read(new, &scratch.path("new"))?;
-    let rows = compare::entry_points(&old, &new, &scratch, options)?;
+    let mut rows = compare::entry_points(&old, &new, &scratch, options)?;
+    let only = (!options.entry.is_empty()).then_some(rows.as_slice());
+    let abi = diff::abis(&old.abi, &new.abi, &BTreeSet::new(), only);
+    for row in &mut rows {
+        row["abi_changes"] = marks(&abi, row);
+    }
     Ok(json!({
         "name": name, "result": overall(rows.iter()), "old": old.path, "new": new.path,
-        "abi": { "result": if old.abi == new.abi { "equal" } else { "not equal" }, "basis": Basis::Compared.word() },
+        "abi": abi,
         "source_places": { "old": old.has_places, "new": new.has_places },
         "identity": { "old": old.identity, "new": new.identity },
         "abi_gaps": { "old": gaps(&old), "new": gaps(&new) },

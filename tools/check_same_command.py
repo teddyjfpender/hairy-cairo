@@ -280,10 +280,14 @@ class Tools:
         for program, name in zip(report["programs"], ("hc", "hc-check", "hc-oracle"), strict=True):
             require(program["name"] == name, f"unexpected program {program}")
         require(report["trusted"], "the report does not say what it trusts")
-        # If all is the same, a next step can only be about a file that nothing connects with a source.
+        # If all is the same, a next step can only be about the ABI, or about a file that nothing connects
+        # with a source.
         done = report["result"].startswith("same")
         loose = any(c["source_check"].get("new", {}).get("result") == "unknown" for c in report["classes"])
-        require(report["next"] is None or not done or loose and "scarb build" in report["next"], f"next: {report['next']}")
+        other = any(row["effect"] != "compatible" for c in report["classes"] for row in c.get("abi", {}).get("changes", []))
+        about = "read `abi` of" if other else "scarb build"
+        require(report["next"] is None and not other or not done or (loose or other) and about in report["next"],
+                f"next: {report['next']}")
         require(done or report["next"], "no next step")
         return report, {row["name"]: row for row in rows}
 
@@ -433,6 +437,45 @@ def check_names(tools, base, pool):
     gaps = report["classes"][0]["abi_gaps"]
     require(gaps["old"] == {"no_entry_point": [], "not_in_abi": []}, f"gaps: {gaps}")
     require(gaps["new"]["no_entry_point"] == ["ceiling"] and len(gaps["new"]["not_in_abi"]) == 1, f"gaps: {gaps}")
+
+
+def check_abi(tools, base, pool):
+    """The same code with another ABI is the same, and the report says who can read it in another way."""
+    def changed(name, change):
+        abi = json.loads(json.dumps(ABI))
+        change({item["name"]: item for item in abi[0]["items"]})
+        return tools.pack(name, BASE, abi=abi)
+
+    def swap(items):
+        items["left"]["inputs"].reverse()
+
+    def view(items):
+        items["limit"]["state_mutability"] = "external"
+
+    def rename(items):
+        items["set_limit"]["inputs"][0]["name"] = "ceiling"
+
+    for name, entry, change, effect in (("swap", "left", swap, "breaking"), ("rename", "set_limit", rename, "renamed")):
+        new = changed(name, change)
+        report, rows = tools.report(base, new, expect=FINE)
+        require(rows[entry]["result"] == "same" and rows[entry]["abi_changes"] == [{"what": "arguments", "effect": effect}],
+                f"{name}: {rows[entry]}")
+        require(not any(row["abi_changes"] for key, row in rows.items() if key != entry), f"{name}: {rows}")
+        found = report["classes"][0]["abi"]
+        require(found["result"] == "changed" and [row["name"] for row in found["changes"]] == [entry], f"{name}: {found}")
+        require(report["next"].startswith(f"read `abi` of {entry}. "), f"{name}: {report['next']}")
+        summary = tools.tmp / "abi.md"
+        _, out, _ = tools.same(base, new, "--markdown", summary)
+        for text in (out, summary.read_text().replace("\\_", "_")):
+            require(f"function {entry} arguments changed" in text, f"{name}: {text}")
+        # The question is about one entry point, and nothing changed there.
+        report, _ = tools.report(base, new, "--entry", "sum", expect=FINE)
+        require(report["classes"][0]["abi"]["result"] == "equal", f"{name}: {report['classes'][0]['abi']}")
+    report, rows = tools.report(base, changed("view", view), expect=FINE)
+    require(report["classes"][0]["abi"]["changes"][0]["effect"] == "compatible" and not rows["limit"]["abi_changes"],
+            f"a change that no caller sees: {report['classes'][0]['abi']}")
+    report, _ = tools.report(base, tools.pack("no-abi", BASE, abi=None), expect=FINE)
+    require(report["classes"][0]["abi"]["result"] == "unknown", f"without an ABI: {report['classes'][0]['abi']}")
 
 
 def check_identity(tools, base, pool):
@@ -713,8 +756,8 @@ mkdir -p "$2/dev" && cp {new} "$2/dev/app_C.contract_class.json"
 
 
 GROUPS = {"harmless": check_harmless, "changed": check_changed, "reads": check_reads, "states": check_states, "hidden": check_hidden,
-          "report": check_report, "names": check_names, "identity": check_identity, "expected": check_expected,
-          "errors": check_errors, "stale": check_stale}
+          "report": check_report, "names": check_names, "abi": check_abi, "identity": check_identity,
+          "expected": check_expected, "errors": check_errors, "stale": check_stale}
 
 
 def main():

@@ -6,6 +6,7 @@ use serde_json::Value;
 
 use super::APART;
 use super::report::apart;
+use crate::diff;
 use crate::summary::{code, plain, table};
 
 fn list(value: &Value) -> impl Iterator<Item = &Value> {
@@ -115,6 +116,12 @@ pub(super) fn markdown(report: &Value) -> String {
         }
         out += &table(&head, &rows);
         out.push('\n');
+    }
+    for class in list(&report["classes"]) {
+        if !matches!(text_of(&class["abi"]["result"]), "" | "equal") {
+            let _ = writeln!(out, "#### {}\n", plain(text_of(&class["name"])));
+            diff::abi_markdown(&mut out, &class["abi"]);
+        }
     }
     for line in list(&judged["unused"]) {
         let _ = writeln!(
