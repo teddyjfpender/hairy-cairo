@@ -61,6 +61,8 @@ enum Command {
         #[arg(short, long)]
         output: PathBuf,
     },
+    /// Print the hash by which Starknet knows a Sierra class, or `none` for a class without an ABI.
+    ClassHash { source: PathBuf },
     /// Make a contract class from a Sierra program, for tests of tools that read classes.
     ClassPack(Pack),
     /// Run entry points of two contract classes on the same inputs, and look for a difference.
@@ -485,6 +487,10 @@ fn main() -> Result<()> {
         Command::ClassInputs { source, output } => class_inputs(&source, &output)?,
         Command::ClassCasm { source, output } => {
             write(&output, &hc_oracle::backend::recompile_class(&std::fs::read(source)?)?)?;
+        }
+        Command::ClassHash { source } => {
+            let hash = hc_oracle::class_hash::class_hash(&std::fs::read(source)?)?;
+            println!("{}", hash.map_or_else(|| "none".to_owned(), |hash| format!("{hash:#066x}")));
         }
         Command::ClassPack(args) => class_pack(&args)?,
         Command::ClassDiffer(args) => class_differ(&args)?,

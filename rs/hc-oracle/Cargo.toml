@@ -47,6 +47,7 @@ cairo-lang-utils.workspace = true
 cairo-vm.workspace = true
 num-bigint.workspace = true
 salsa.workspace = true
+starknet-types-core.workspace = true
 
 [lints]
 workspace = true
