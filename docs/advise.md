@@ -60,7 +60,7 @@ If two suggestions declare a variable with one name, the second gets another nam
 
 | Kind | Edit | Safe if | No edit if |
 | --- | --- | --- | --- |
-| `repeated-read` | Use the value that was read or written before | Nothing in between can change it | A write to a variable with the same name, a call of another contract, or code that is not known comes in between. The value cannot be copied. |
+| `repeated-read` | Use the value that was read or written before | Nothing in between can change it | A write to a variable with the same name, a call of another contract, or code that is not known comes in between. The value cannot be copied. It was written, and its type has its own form in storage. |
 | `read-in-loop` | Read before the loop | Nothing in the loop can change it. A loop that runs zero times pays for one read more. | As above, for the whole loop |
 | `repeated-call` | Keep the result of a function that only reads | As for `repeated-read`, for all that the function reads | The function can write or call another contract |
 | `repeated-address` | Keep the storage path of a map entry | The key does not change | A variable in the key gets a new value |
@@ -81,6 +81,24 @@ the value can change between the functions, so check that yourself. For a map, s
 has the key of each function as the source spells it. Whether the keys are equal is for you to check, too. The gas is
 what one read for all of them would save at most. The dearest place comes first.
 
+### Branches
+
+If every way through an `if` or a `match` reads the same variable, and a later line reads it again, the edit reads it
+once before the `if`. There is no edit if
+
+- only some of the ways read it. Then the other ways would pay for a read that they do not need.
+- one way ends early, with `return` or a panic.
+- something changes the variable before one of the reads.
+
+The later line is then listed under `Not suggested`, with the lines that already have the value.
+
+### Types with their own form in storage
+
+A type can have its own `StorePacking` or `Store`, for example to put small numbers into one slot. Such code can round
+a value or leave out a part. So `hc advise` does not put the value that was written in the place of a read. It does so
+only for the types of the core library, and for structs and enums that derive `starknet::Store` and hold only such
+types. Two reads after each other still give the same value.
+
 ### Calls of other contracts
 
 Another contract can call yours again before it returns. A value that you read before such a call
@@ -92,7 +110,9 @@ and every function that can reach one ends what `hc advise` knows about storage.
 - Functions and storage variables are compared by name. If two functions have one name, the rules
   assume that a call can do what either of them does.
 - A function that is neither in the project, nor in a dependency with source, nor in the known part
-  of the core library can do anything.
+  of the core library can do anything. The known part has all functions without generic parameters that cannot reach
+  storage or another contract, and the usual generic ones. A program finds the first group in the source of the core
+  library, by names.
 - An operator such as `+` that writes storage turns off all suggestions about repeated values.
 - Types come from declarations. The rules do not infer them.
 - A read that two functions repeat gets no edit, unless one function calls the other twice.

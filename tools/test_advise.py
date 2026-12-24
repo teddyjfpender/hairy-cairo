@@ -25,7 +25,8 @@ from test_gas import unpack  # noqa: E402
 BASE = REPO / "conformance/advice"
 ALL = ("--min-saving", "100", "--limit", "100")
 
-# One entry for each function with a place to improve. Sharing an address is right in two traps.
+# One entry for each function with a place to improve. Sharing an address is right in two traps. In
+# trap_packed the second read can use the first one, and not the value that was written.
 SUGGESTED = sorted([
     ("pack-struct", "Order"), ("read-in-loop", "good_loop"), ("paid-not-run", "good_branch"),
     ("repeated-info", "good_info"), ("repeated-info", "good_infos"),
@@ -34,7 +35,10 @@ SUGGESTED = sorted([
     ("wide-product", "good_product"), ("needless-clone", "good_clone"),
     ("divide-twice", "good_division"), ("repeated-address", "good_address"),
     ("repeated-address", "good_nested_address"), ("repeated-address", "trap_other_key"),
-    ("repeated-address", "trap_member"),
+    ("repeated-address", "trap_member"), ("repeated-read", "good_both_ways"),
+    ("repeated-read", "good_nested_ways"), ("repeated-read", "good_two_reads"),
+    ("repeated-read", "good_two_reads"), ("repeated-read", "good_core"),
+    ("repeated-read", "good_after_condition"), ("repeated-read", "trap_packed"),
 ])
 
 # The text of the line that must be refused, and the reason.
@@ -43,11 +47,17 @@ REFUSED = [
     ("before + self.total.read()", "poke is called on another contract"),
     ("before + self.total.read()", "a write to the same variable"),
     ("before + self.total.read()", "storage_write_syscall"),
-    ("before + self.total.read()", "one call reads this in `trap_hidden_write`"),
+    ("self.total.read()", "one call reads this in `trap_ways`"),
     ("before + self.balances.read(one)", "a write to the same variable"),
     ("let two = self.name.read();", "cannot be used twice"),
     ("count(words.clone()) + words.len()", "used again after the clone"),
     ("self.closes_at.read() - self.opens_at.read()", "only for a new contract"),
+    ("let first = self.price.read().value;", "the type Price has its own form in storage"),
+    # The value was computed before, and no variable can bring it here.
+    ("sum + self.total.read()", "has the value, but it may not run"),
+    ("let first = self.total.read();", "has the value, but it may not run"),
+    ("part + self.total.read()", "have the value, but inside of a block"),
+    ("part + self.total.read()", "has the value, but inside of a block"),
     # Two functions have different names for one key, and one of them reads through a variable.
     ("self.balances.read(user) + self.half(user)", "key `user`), `half` (line "),
     ("self.balances.read(user) + self.half(user)", "key `account`). If the key is the same"),
@@ -130,6 +140,11 @@ def check_suggestions(t: Tests) -> None:
     gas = [one["gas"] for one in report["skipped"]]
     require(gas == sorted(gas, reverse=True), "the dearest place is not the first")
     check_together(t, report)
+    both = [row for row in found if row["function"] == "good_two_reads"]
+    require(all(not row["overlaps"] for row in both), "two variables can go before one statement")
+    ways = next(row["patch"] for row in found if row["function"] == "good_nested_ways")
+    require(ways.count("total_value") == 6 and "let total_value = self.total.read();" in ways,
+            f"one read before all ways: {ways}")
     require(digests(root) == before, "the project changed")
     text = t.run(root, *ALL, says="Nothing is proved, and no file was changed")
     require("estimated:" in text and "proved:" not in text, "wrong words")

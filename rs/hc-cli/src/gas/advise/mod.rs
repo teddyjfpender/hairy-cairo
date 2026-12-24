@@ -157,7 +157,7 @@ fn find(
             continue;
         }
         let here = Here { library, types, tree, function };
-        let found = flow::walk(library, tree, function);
+        let found = flow::walk(library, types, tree, function);
         for (more, refused) in [here.all(&found), rules::clones(&here)] {
             good.extend(more);
             skipped.extend(refused);
