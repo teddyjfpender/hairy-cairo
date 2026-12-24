@@ -142,7 +142,7 @@ Use the [runner setup](README.md#reproduce) and the ecosystem source
 checkouts as well as the release artifacts. No Ekubo checkout is required.
 
 ```sh
-export HC_SUPEROPT="$(cd hs && cabal list-bin --offline hc-superopt)"
+export HC_OPT="$(cd hs && cabal list-bin --offline hc-opt:exe:hc-opt)"
 python3 -I bench/contracts/run.py --suite falcon --ecosystem "$work" \
   --stock-only --only preset-shake-hint --only preset-shake-direct \
   --profile --out build/falcon-profile.json
@@ -158,7 +158,7 @@ python3 -I tools/falcon_graph.py --source "$work/src" --negative-controls \
 python3 -I bench/contracts/run.py --suite falcon-vectors --ecosystem "$work" \
   --compact-arithmetic --bundle-root build/falcon-checked --out build/falcon-vectors.json
 python3 -I bench/contracts/reprice.py --suite falcon-vectors --ecosystem "$work" \
-  --share-stores --tail-loops --inline --inline-branches --compact-arithmetic \
+  --allow-dearer --rules share,tail,inline,branches --compact-arithmetic \
   --only preset-shake-hint --only preset-shake-direct \
   --save build/falcon-repriced --out build/falcon-repriced.json
 python3 -I bench/contracts/budgets.py --suite falcon-vectors --ecosystem "$work" \

@@ -1,5 +1,5 @@
 //! The statement loop: reference annotations, branch propagation and relocation, following
-//! upstream `cairo-lang-sierra-to-casm-2.19.6/src/compiler.rs`, `annotations.rs` and
+//! upstream `cairo-lang-sierra-to-casm-2.22.0/src/compiler.rs`, `annotations.rs` and
 //! `relocations.rs` (cited, not copied).
 //!
 //! The gas solver checks wallet balances on each branch and at control-flow
@@ -17,13 +17,14 @@ use num_bigint::BigInt;
 
 use crate::ap_change::{Metadata, ap_metadata, compute_metadata};
 use crate::decl_cache::DeclCache;
+use crate::describe::{Code, Native};
 use crate::expression::{ApChange, CellExpr};
 use crate::invocation::{
     ApTracking, ApTrackingBase, BranchChanges, Ctx, Environment, FrameState, Intro, IntroPoint,
     RefValue, RelocTarget, TrackingChange, references_on_stack,
 };
 use crate::libfuncs::compile_invocation;
-use crate::registry::{Kind, Registry, RegistryError, Signature};
+use crate::registry::{Registry, RegistryError, Signature};
 
 /// Why compilation stopped.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -119,7 +120,7 @@ pub fn compile_perturbed(
     prog: &SierraProgram,
     perturbation: Perturbation,
 ) -> Compiling<CompiledProgram> {
-    compile_with(prog, true, Some(perturbation), &BTreeMap::new(), false, false)
+    compile_with(prog, shipped(prog)?, true, Some(perturbation), &BTreeMap::new(), &[])
 }
 
 /// Per-statement annotations (upstream `StatementAnnotations`).
@@ -228,7 +229,13 @@ pub fn compile(prog: &SierraProgram) -> Compiling<CompiledProgram> {
 
 /// Compile unmetered Sierra with the AP solver alone when `gas` is false.
 pub fn compile_with_gas(prog: &SierraProgram, gas: bool) -> Compiling<CompiledProgram> {
-    compile_with(prog, gas, None, &BTreeMap::new(), false, false)
+    compile_with(prog, shipped(prog)?, gas, None, &BTreeMap::new(), &[])
+}
+
+/// Compile metered Sierra whose libfuncs were specialised from other descriptions. This tests
+/// the descriptions and is not reachable from the command line.
+pub fn compile_registry(prog: &SierraProgram, reg: Registry) -> Compiling<CompiledProgram> {
+    compile_with(prog, reg, true, None, &BTreeMap::new(), &[])
 }
 
 /// Compile metered Sierra with required Const costs by function entry statement.
@@ -237,8 +244,12 @@ pub fn compile_with_entry_costs(
     prog: &SierraProgram,
     costs: &BTreeMap<usize, i64>,
 ) -> Compiling<CompiledProgram> {
-    compile_metered(prog, costs, false, false)
+    compile_metered(prog, costs, &[])
 }
+
+/// The profiles of the shared descriptions' variants.
+const PRODUCTS: &str = "compact_products";
+const DIVISIONS: &str = "compact_divisions";
 
 /// Off-chain alternative. The caller must check this against the
 /// six-range-check semantics and the original program's trusted charges.
@@ -247,20 +258,17 @@ pub fn compile_compact_products(
     prog: &SierraProgram,
     costs: &BTreeMap<usize, i64>,
 ) -> Compiling<CompiledProgram> {
-    compile_metered(prog, costs, true, false)
+    compile_metered(prog, costs, &[PRODUCTS])
 }
 
 /// Whether the compact arithmetic mode can shorten any ordinary small-factor
 /// division. Only instantiated calls count, never unused declarations.
 pub fn has_constant_division(prog: &SierraProgram) -> Compiling<bool> {
-    use crate::registry::{DivRemAlgorithm, div_rem_algorithm};
     let reg = Registry::new(prog).map_err(CompileError::Registry)?;
     Ok(prog.statements.iter().any(|stmt| {
-        let Statement::Invoke(inv) = stmt else {return false};
-        matches!(reg.libfunc(inv.libfunc).map(|d| &d.kind),
-                 Some(Kind::BoundedIntDivRem(left, right))
-                     if right.positive_singleton()
-                         && matches!(div_rem_algorithm(left, right), Some(DivRemAlgorithm::KnownSmallRhs)))
+        let Statement::Invoke(inv) = stmt else { return false };
+        reg.libfunc(inv.libfunc)
+            .is_some_and(|lf| lf.compact.iter().any(|(profile, ..)| *profile == DIVISIONS))
     }))
 }
 
@@ -270,31 +278,35 @@ pub fn compile_compact_arithmetic(
     prog: &SierraProgram,
     costs: &BTreeMap<usize, i64>,
 ) -> Compiling<CompiledProgram> {
-    compile_metered(prog, costs, true, true)
+    compile_metered(prog, costs, &[PRODUCTS, DIVISIONS])
 }
 
 fn compile_metered(
     prog: &SierraProgram,
     costs: &BTreeMap<usize, i64>,
-    compact_products: bool,
-    compact_divisions: bool,
+    profiles: &[&str],
 ) -> Compiling<CompiledProgram> {
     let starts: BTreeSet<_> = prog.functions.iter().map(|f| f.entry).collect();
     if costs.iter().any(|(k, v)| !starts.contains(k) || !(0..=i64::from(i32::MAX)).contains(v)) {
         return Err(CompileError::Metadata("invalid entry cost or statement".into()));
     }
-    compile_with(prog, true, None, costs, compact_products, compact_divisions)
+    compile_with(prog, shipped(prog)?, true, None, costs, profiles)
 }
 
+fn shipped(prog: &SierraProgram) -> Compiling<Registry> {
+    Registry::new(prog).map_err(CompileError::Registry)
+}
+
+// One argument per choice of a public entry point.
+#[allow(clippy::too_many_arguments)]
 fn compile_with(
     prog: &SierraProgram,
+    mut reg: Registry,
     gas: bool,
     perturbation: Option<Perturbation>,
     costs: &BTreeMap<usize, i64>,
-    compact_products: bool,
-    compact_divisions: bool,
+    profiles: &[&str],
 ) -> Compiling<CompiledProgram> {
-    let mut reg = Registry::new(prog).map_err(CompileError::Registry)?;
     let solve = if gas { compute_metadata } else { ap_metadata };
     let mut md = if costs.is_empty() {
         solve(prog, &reg)
@@ -302,9 +314,8 @@ fn compile_with(
         crate::ap_change::metadata_with_costs(prog, &reg, costs)
     }
     .map_err(CompileError::Metadata)?;
-    if compact_products || compact_divisions {
-        reg.compact_products = compact_products;
-        reg.compact_divisions = compact_divisions;
+    if !profiles.is_empty() {
+        reg.select(profiles);
         crate::ap_change::relayout(prog, &reg, &mut md).map_err(CompileError::Metadata)?;
     }
     let mut lp = Loop {
@@ -534,9 +545,10 @@ impl Loop<'_> {
 
     fn is_branch_align(&self, dst: usize) -> bool {
         match self.prog.statements.get(dst) {
-            Some(Statement::Invoke(inv)) => {
-                self.reg.libfunc(inv.libfunc).is_some_and(|lf| matches!(lf.kind, Kind::BranchAlign))
-            }
+            Some(Statement::Invoke(inv)) => self
+                .reg
+                .libfunc(inv.libfunc)
+                .is_some_and(|lf| lf.code == Code::Native(Native::BranchAlign)),
             _ => false,
         }
     }
@@ -706,7 +718,7 @@ fn const_segments(reg: &Registry, prog: &SierraProgram) -> Result<ConstsInfo, St
     let mut segments: Vec<(usize, ConstSegment)> = Vec::new();
     for d in &prog.libfuncs {
         let Some(lf) = reg.libfunc(d.id) else { continue };
-        let Kind::ConstAsBox(seg, ty) = lf.kind else { continue };
+        let Code::Native(Native::ConstBox(seg, ty)) = lf.code else { continue };
         let values = reg.const_values(ty)?;
         match segments.iter_mut().find(|(i, _)| *i == seg) {
             Some((_, sg)) => {
@@ -722,8 +734,8 @@ fn const_segments(reg: &Registry, prog: &SierraProgram) -> Result<ConstsInfo, St
     }
     let mut circuits = BTreeMap::new();
     for decl in &prog.libfuncs {
-        if let Some(Kind::Circuit(crate::registry::CircuitOp::Descriptor(t, _, _, table))) =
-            reg.libfunc(decl.id).map(|lf| &lf.kind)
+        if let Some(Code::Native(Native::CircuitDescriptor { circuit: t, table, .. })) =
+            reg.libfunc(decl.id).map(|lf| &lf.code)
         {
             let idx = segments.len();
             circuits.insert(*t, idx);

@@ -6,7 +6,7 @@ python3 -I tools/obligation_frontier.py build/conform/metered-coverage.pr36-v2.j
   --checker checker/.lake/build/bin/hc-check
 -->
 
-**Which report this is.** A historical one, older than the merges that
+**Which report this is.** A historical one, which still includes Cairo 2.19.6 (no longer supported), older than the merges that
 followed: its counts are not the current totals, which are in
 [release status](release-status.md). It is an `hc-automatic-coverage/v2` metered report for
 PR #36, built in the `codex/obligation-frontier` worktree at 2b23301e with

@@ -3,7 +3,7 @@ import HairyCairoChecker.Math.Coverage
 import HairyCairoChecker.SierraCasm.AutomaticRun
 import Lean
 
-/-! Raw arrays, physical storage and reservation controls on both pinned profiles. -/
+/-! Raw arrays, physical storage and reservation controls on the pinned corpus. -/
 
 open HairyCairoSpec HairyCairoSpec.Casm HairyCairoSpec.Refine
 open HairyCairoSpec.Math.Array HairyCairoSpec.Refine.MathArray
@@ -183,11 +183,8 @@ run_cmd do
       unless [``propext,``Classical.choice,``Quot.sound].contains ax do
         throwError "{decl} depends on {ax}"
 
-/-- Check both pinned releases whenever available or required. -/
-def main (args : List String) : IO Unit := do
-  unless args.isEmpty || args == ["--require-latest"] do throw (failure "invalid options")
+/-- Check the pinned corpus after the synthetic controls. -/
+def main : IO Unit := do
   raw
   ownership
   profile "../conformance/corpus"
-  let latest := "../build/targets/2.22.0/corpus"
-  if !args.isEmpty || (← System.FilePath.pathExists latest) then profile latest

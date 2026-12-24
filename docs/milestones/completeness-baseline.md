@@ -1,5 +1,8 @@
 # Feature completeness baseline
 
+> **History.** This page was written for Cairo 2.19.6, which is no longer supported. Its numbers,
+> commands and paths describe the tree of that time. Commit c04fae98 is the last one that builds it.
+
 Evidence for [chapter 16](../spec/16-feature-completeness.md) at `902d1b1`
 with Cairo **2.19.6**. The [commands below](#reproduction) regenerate these
 results. The separate [upgrade snapshot](#upgrade-snapshot) uses a different
@@ -222,9 +225,7 @@ python3 -I tools/check_budgets.py "$runner" "$out/native.json" "$out/native-prog
   --floor bench/portfolio/results/transitions.json --out "$out/transitions.json"
 run_optimized_checks() {
   python3 -I tools/check_optimized.py "$hc" "$oracle" "$hs" "$checker" "$runner" \
-    "$(hc_haskell_binary hc-opt:exe:hc-opt)" "$(hc_haskell_binary hc-o2)" "$(hc_haskell_binary hc-power)" \
-    "$(hc_haskell_binary hc-unroll)" "$(hc_haskell_binary hc-fold)" "$(hc_haskell_binary hc-product)" \
-    "$(hc_haskell_binary hc-superopt)" "$@"
+    "$(hc_haskell_binary hc-opt:exe:hc-opt)" "$@"
 }
 run_optimized_checks --report "$out/optimized.json"
 python3 -I tools/check_readiness.py --work "$out" --write --require complete

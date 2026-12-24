@@ -10,7 +10,7 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSIONS = ("2.19.6", "2.22.0")
+VERSIONS = ("2.22.0",)
 PRODUCTS = ("haskell", "rust")
 
 
@@ -156,7 +156,7 @@ def main():
     mode.add_argument("--optimize", action="store_true", help="generate a checked field rewrite (default strict)")
     mode.add_argument("--candidate", type=Path, help="proposed rewrite of the input")
     parser.add_argument("--policy", choices=("equivalent", "non-increasing", "strict"), default=None)
-    parser.add_argument("--target-cairo", choices=VERSIONS, help="default checks both versions")
+    parser.add_argument("--target-cairo", choices=VERSIONS, help="the only supported release")
     parser.add_argument("--entry", help="restrict verification to this entry (default checks every declaration)")
     parser.add_argument("--id", help="consumer-selected Sierra id on both sides")
     action = parser.add_mutually_exclusive_group(required=True)

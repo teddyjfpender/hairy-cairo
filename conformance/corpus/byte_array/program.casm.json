@@ -1,5 +1,5 @@
 {
-  "producer": "cairo-lang 2.19.6",
+  "producer": "cairo-lang 2.22.0",
   "bytecode": [
     "5191102238658887680",
     "5191102242953854976",
@@ -466,7 +466,7 @@
     "5198420613821005824",
     "1",
     "1226245742482522112",
-    "582",
+    "643",
     "5193354021292703744",
     "5189976364521848832",
     "1",
@@ -476,17 +476,17 @@
     "5189976364521848832",
     "155785504323917466144735657540098748279",
     "1226245742482522112",
-    "577",
+    "638",
     "2345108766317314046",
     "5189976364521848832",
     "155785504327651875780457110017927835511",
     "1226245742482522112",
-    "572",
+    "633",
     "2345108766317314046",
     "5189976364521848832",
     "29721761890975875353235833581453094220424382983267374",
     "1226245742482522112",
-    "567",
+    "628",
     "2345108766317314046",
     "722405534170316800",
     "7",
@@ -644,7 +644,7 @@
     "-152",
     "2345108766317314046",
     "1226245742482522112",
-    "416",
+    "477",
     "5198983563776000000",
     "6",
     "5193353961163161600",
@@ -706,7 +706,7 @@
     "5189976364521848832",
     "375233589013918064796019",
     "1226245742482522112",
-    "347",
+    "408",
     "2345108766317314046",
     "722405534170316800",
     "22",
@@ -853,47 +853,108 @@
     "16",
     "4612389708016418815",
     "74168662805676031",
-    "186",
+    "247",
     "5198983563776458752",
     "340282366920938463463374607431768211440",
     "4612389708016418815",
     "290341444919459839",
-    "6",
+    "2",
     "5198702088799944701",
     "1809251394333065606848661391547535052811553607665798349986546028067936010256",
     "5207427813077909504",
     "-2",
-    "77546353936269311",
+    "722405534170316800",
+    "48",
+    "722405534170316800",
+    "24",
+    "722405534170316800",
+    "12",
+    "722405534170316800",
+    "6",
+    "4613515612218425339",
+    "1",
     "74168662805676031",
-    "165",
+    "217",
+    "4613515612218425339",
+    "3",
     "74168662805676031",
-    "154",
+    "204",
+    "722405534170316800",
+    "6",
+    "4613515612218425339",
+    "5",
     "74168662805676031",
-    "143",
+    "189",
+    "4613515612218425339",
+    "7",
     "74168662805676031",
-    "132",
+    "176",
+    "722405534170316800",
+    "12",
+    "722405534170316800",
+    "6",
+    "4613515612218425339",
+    "9",
     "74168662805676031",
-    "121",
+    "159",
+    "4613515612218425339",
+    "11",
     "74168662805676031",
-    "110",
+    "146",
+    "722405534170316800",
+    "6",
+    "4613515612218425339",
+    "13",
+    "74168662805676031",
+    "131",
+    "4613515612218425339",
+    "15",
+    "74168662805676031",
+    "118",
+    "722405534170316800",
+    "24",
+    "722405534170316800",
+    "12",
+    "722405534170316800",
+    "6",
+    "4613515612218425339",
+    "17",
     "74168662805676031",
     "99",
+    "4613515612218425339",
+    "19",
     "74168662805676031",
-    "88",
+    "86",
+    "722405534170316800",
+    "6",
+    "4613515612218425339",
+    "21",
     "74168662805676031",
-    "77",
+    "71",
+    "4613515612218425339",
+    "23",
     "74168662805676031",
-    "66",
+    "58",
+    "722405534170316800",
+    "12",
+    "722405534170316800",
+    "6",
+    "4613515612218425339",
+    "25",
     "74168662805676031",
-    "55",
+    "41",
+    "4613515612218425339",
+    "27",
     "74168662805676031",
-    "44",
+    "28",
+    "722405534170316800",
+    "6",
+    "4613515612218425339",
+    "29",
     "74168662805676031",
-    "33",
-    "74168662805676031",
-    "22",
-    "74168662805676031",
-    "11",
+    "13",
+    "4613515612218425339",
+    "31",
     "5198983563776393216",
     "1",
     "5189976364521848832",
@@ -2952,7 +3013,7 @@
     {
       "pc": 464,
       "size": 2,
-      "text": "call rel 582",
+      "text": "call rel 643",
       "hints": []
     },
     {
@@ -2994,7 +3055,7 @@
     {
       "pc": 474,
       "size": 2,
-      "text": "call rel 577",
+      "text": "call rel 638",
       "hints": []
     },
     {
@@ -3012,7 +3073,7 @@
     {
       "pc": 479,
       "size": 2,
-      "text": "call rel 572",
+      "text": "call rel 633",
       "hints": []
     },
     {
@@ -3030,7 +3091,7 @@
     {
       "pc": 484,
       "size": 2,
-      "text": "call rel 567",
+      "text": "call rel 628",
       "hints": []
     },
     {
@@ -3668,7 +3729,7 @@
     {
       "pc": 642,
       "size": 2,
-      "text": "call rel 416",
+      "text": "call rel 477",
       "hints": []
     },
     {
@@ -3908,7 +3969,7 @@
     {
       "pc": 704,
       "size": 2,
-      "text": "call rel 347",
+      "text": "call rel 408",
       "hints": []
     },
     {
@@ -4508,7 +4569,7 @@
     {
       "pc": 851,
       "size": 2,
-      "text": "jmp rel 186",
+      "text": "jmp rel 247",
       "hints": []
     },
     {
@@ -4526,7 +4587,7 @@
     {
       "pc": 856,
       "size": 2,
-      "text": "ap += 6",
+      "text": "ap += 2",
       "hints": []
     },
     {
@@ -4543,314 +4604,320 @@
     },
     {
       "pc": 862,
-      "size": 1,
-      "text": "jmp rel [ap + -1]",
-      "hints": []
-    },
-    {
-      "pc": 863,
       "size": 2,
-      "text": "jmp rel 165",
-      "hints": []
+      "text": "%{ memory[ap + 0] = 17 <= memory[ap + -1] %}\njmp rel 48 if [ap + 0] != 0, ap++",
+      "hints": [
+        "Core(Core(TestLessThanOrEqual { lhs: Immediate(BigIntAsHex { value: 17 }), rhs: Deref(CellRef { register: AP, offset: -1 }), dst: CellRef { register: AP, offset: 0 } }))"
+      ]
     },
     {
-      "pc": 865,
+      "pc": 864,
       "size": 2,
-      "text": "jmp rel 154",
-      "hints": []
+      "text": "%{ memory[ap + 0] = 9 <= memory[ap + -2] %}\njmp rel 24 if [ap + 0] != 0, ap++",
+      "hints": [
+        "Core(Core(TestLessThanOrEqual { lhs: Immediate(BigIntAsHex { value: 9 }), rhs: Deref(CellRef { register: AP, offset: -2 }), dst: CellRef { register: AP, offset: 0 } }))"
+      ]
     },
     {
-      "pc": 867,
+      "pc": 866,
       "size": 2,
-      "text": "jmp rel 143",
-      "hints": []
+      "text": "%{ memory[ap + 0] = 5 <= memory[ap + -3] %}\njmp rel 12 if [ap + 0] != 0, ap++",
+      "hints": [
+        "Core(Core(TestLessThanOrEqual { lhs: Immediate(BigIntAsHex { value: 5 }), rhs: Deref(CellRef { register: AP, offset: -3 }), dst: CellRef { register: AP, offset: 0 } }))"
+      ]
     },
     {
-      "pc": 869,
+      "pc": 868,
       "size": 2,
-      "text": "jmp rel 132",
-      "hints": []
+      "text": "%{ memory[ap + 0] = 3 <= memory[ap + -4] %}\njmp rel 6 if [ap + 0] != 0, ap++",
+      "hints": [
+        "Core(Core(TestLessThanOrEqual { lhs: Immediate(BigIntAsHex { value: 3 }), rhs: Deref(CellRef { register: AP, offset: -4 }), dst: CellRef { register: AP, offset: 0 } }))"
+      ]
     },
     {
-      "pc": 871,
+      "pc": 870,
       "size": 2,
-      "text": "jmp rel 121",
+      "text": "[ap + -5] = 1",
       "hints": []
     },
     {
-      "pc": 873,
+      "pc": 872,
       "size": 2,
-      "text": "jmp rel 110",
+      "text": "jmp rel 217",
       "hints": []
     },
     {
-      "pc": 875,
+      "pc": 874,
       "size": 2,
-      "text": "jmp rel 99",
+      "text": "[ap + -5] = 3",
       "hints": []
     },
     {
-      "pc": 877,
+      "pc": 876,
       "size": 2,
-      "text": "jmp rel 88",
+      "text": "jmp rel 204",
       "hints": []
     },
     {
-      "pc": 879,
+      "pc": 878,
       "size": 2,
-      "text": "jmp rel 77",
-      "hints": []
+      "text": "%{ memory[ap + 0] = 7 <= memory[ap + -4] %}\njmp rel 6 if [ap + 0] != 0, ap++",
+      "hints": [
+        "Core(Core(TestLessThanOrEqual { lhs: Immediate(BigIntAsHex { value: 7 }), rhs: Deref(CellRef { register: AP, offset: -4 }), dst: CellRef { register: AP, offset: 0 } }))"
+      ]
     },
     {
-      "pc": 881,
+      "pc": 880,
       "size": 2,
-      "text": "jmp rel 66",
+      "text": "[ap + -5] = 5",
       "hints": []
     },
     {
-      "pc": 883,
+      "pc": 882,
       "size": 2,
-      "text": "jmp rel 55",
+      "text": "jmp rel 189",
       "hints": []
     },
     {
-      "pc": 885,
+      "pc": 884,
       "size": 2,
-      "text": "jmp rel 44",
+      "text": "[ap + -5] = 7",
       "hints": []
     },
     {
-      "pc": 887,
+      "pc": 886,
       "size": 2,
-      "text": "jmp rel 33",
+      "text": "jmp rel 176",
       "hints": []
     },
     {
-      "pc": 889,
+      "pc": 888,
       "size": 2,
-      "text": "jmp rel 22",
-      "hints": []
+      "text": "%{ memory[ap + 0] = 13 <= memory[ap + -3] %}\njmp rel 12 if [ap + 0] != 0, ap++",
+      "hints": [
+        "Core(Core(TestLessThanOrEqual { lhs: Immediate(BigIntAsHex { value: 13 }), rhs: Deref(CellRef { register: AP, offset: -3 }), dst: CellRef { register: AP, offset: 0 } }))"
+      ]
     },
     {
-      "pc": 891,
+      "pc": 890,
       "size": 2,
-      "text": "jmp rel 11",
-      "hints": []
+      "text": "%{ memory[ap + 0] = 11 <= memory[ap + -4] %}\njmp rel 6 if [ap + 0] != 0, ap++",
+      "hints": [
+        "Core(Core(TestLessThanOrEqual { lhs: Immediate(BigIntAsHex { value: 11 }), rhs: Deref(CellRef { register: AP, offset: -4 }), dst: CellRef { register: AP, offset: 0 } }))"
+      ]
     },
     {
-      "pc": 893,
+      "pc": 892,
       "size": 2,
-      "text": "[ap + 0] = [fp + -4] + 1, ap++",
+      "text": "[ap + -5] = 9",
       "hints": []
     },
     {
-      "pc": 895,
+      "pc": 894,
       "size": 2,
-      "text": "[ap + 0] = 0, ap++",
+      "text": "jmp rel 159",
       "hints": []
     },
     {
-      "pc": 897,
+      "pc": 896,
       "size": 2,
-      "text": "[ap + 0] = 0, ap++",
+      "text": "[ap + -5] = 11",
       "hints": []
     },
     {
-      "pc": 899,
+      "pc": 898,
       "size": 2,
-      "text": "[ap + 0] = 1, ap++",
+      "text": "jmp rel 146",
       "hints": []
     },
     {
-      "pc": 901,
-      "size": 1,
-      "text": "ret",
-      "hints": []
+      "pc": 900,
+      "size": 2,
+      "text": "%{ memory[ap + 0] = 15 <= memory[ap + -4] %}\njmp rel 6 if [ap + 0] != 0, ap++",
+      "hints": [
+        "Core(Core(TestLessThanOrEqual { lhs: Immediate(BigIntAsHex { value: 15 }), rhs: Deref(CellRef { register: AP, offset: -4 }), dst: CellRef { register: AP, offset: 0 } }))"
+      ]
     },
     {
       "pc": 902,
       "size": 2,
-      "text": "[ap + 0] = [fp + -4] + 1, ap++",
+      "text": "[ap + -5] = 13",
       "hints": []
     },
     {
       "pc": 904,
       "size": 2,
-      "text": "[ap + 0] = 0, ap++",
+      "text": "jmp rel 131",
       "hints": []
     },
     {
       "pc": 906,
       "size": 2,
-      "text": "[ap + 0] = 0, ap++",
+      "text": "[ap + -5] = 15",
       "hints": []
     },
     {
       "pc": 908,
       "size": 2,
-      "text": "[ap + 0] = 256, ap++",
+      "text": "jmp rel 118",
       "hints": []
     },
     {
       "pc": 910,
-      "size": 1,
-      "text": "ret",
-      "hints": []
-    },
-    {
-      "pc": 911,
       "size": 2,
-      "text": "[ap + 0] = [fp + -4] + 1, ap++",
-      "hints": []
+      "text": "%{ memory[ap + 0] = 25 <= memory[ap + -2] %}\njmp rel 24 if [ap + 0] != 0, ap++",
+      "hints": [
+        "Core(Core(TestLessThanOrEqual { lhs: Immediate(BigIntAsHex { value: 25 }), rhs: Deref(CellRef { register: AP, offset: -2 }), dst: CellRef { register: AP, offset: 0 } }))"
+      ]
     },
     {
-      "pc": 913,
+      "pc": 912,
       "size": 2,
-      "text": "[ap + 0] = 0, ap++",
-      "hints": []
+      "text": "%{ memory[ap + 0] = 21 <= memory[ap + -3] %}\njmp rel 12 if [ap + 0] != 0, ap++",
+      "hints": [
+        "Core(Core(TestLessThanOrEqual { lhs: Immediate(BigIntAsHex { value: 21 }), rhs: Deref(CellRef { register: AP, offset: -3 }), dst: CellRef { register: AP, offset: 0 } }))"
+      ]
     },
     {
-      "pc": 915,
+      "pc": 914,
       "size": 2,
-      "text": "[ap + 0] = 0, ap++",
-      "hints": []
+      "text": "%{ memory[ap + 0] = 19 <= memory[ap + -4] %}\njmp rel 6 if [ap + 0] != 0, ap++",
+      "hints": [
+        "Core(Core(TestLessThanOrEqual { lhs: Immediate(BigIntAsHex { value: 19 }), rhs: Deref(CellRef { register: AP, offset: -4 }), dst: CellRef { register: AP, offset: 0 } }))"
+      ]
     },
     {
-      "pc": 917,
+      "pc": 916,
       "size": 2,
-      "text": "[ap + 0] = 65536, ap++",
+      "text": "[ap + -5] = 17",
       "hints": []
     },
     {
-      "pc": 919,
-      "size": 1,
-      "text": "ret",
+      "pc": 918,
+      "size": 2,
+      "text": "jmp rel 99",
       "hints": []
     },
     {
       "pc": 920,
       "size": 2,
-      "text": "[ap + 0] = [fp + -4] + 1, ap++",
+      "text": "[ap + -5] = 19",
       "hints": []
     },
     {
       "pc": 922,
       "size": 2,
-      "text": "[ap + 0] = 0, ap++",
+      "text": "jmp rel 86",
       "hints": []
     },
     {
       "pc": 924,
       "size": 2,
-      "text": "[ap + 0] = 0, ap++",
-      "hints": []
+      "text": "%{ memory[ap + 0] = 23 <= memory[ap + -4] %}\njmp rel 6 if [ap + 0] != 0, ap++",
+      "hints": [
+        "Core(Core(TestLessThanOrEqual { lhs: Immediate(BigIntAsHex { value: 23 }), rhs: Deref(CellRef { register: AP, offset: -4 }), dst: CellRef { register: AP, offset: 0 } }))"
+      ]
     },
     {
       "pc": 926,
       "size": 2,
-      "text": "[ap + 0] = 16777216, ap++",
+      "text": "[ap + -5] = 21",
       "hints": []
     },
     {
       "pc": 928,
-      "size": 1,
-      "text": "ret",
-      "hints": []
-    },
-    {
-      "pc": 929,
       "size": 2,
-      "text": "[ap + 0] = [fp + -4] + 1, ap++",
+      "text": "jmp rel 71",
       "hints": []
     },
     {
-      "pc": 931,
+      "pc": 930,
       "size": 2,
-      "text": "[ap + 0] = 0, ap++",
+      "text": "[ap + -5] = 23",
       "hints": []
     },
     {
-      "pc": 933,
+      "pc": 932,
       "size": 2,
-      "text": "[ap + 0] = 0, ap++",
+      "text": "jmp rel 58",
       "hints": []
     },
     {
-      "pc": 935,
+      "pc": 934,
       "size": 2,
-      "text": "[ap + 0] = 4294967296, ap++",
-      "hints": []
+      "text": "%{ memory[ap + 0] = 29 <= memory[ap + -3] %}\njmp rel 12 if [ap + 0] != 0, ap++",
+      "hints": [
+        "Core(Core(TestLessThanOrEqual { lhs: Immediate(BigIntAsHex { value: 29 }), rhs: Deref(CellRef { register: AP, offset: -3 }), dst: CellRef { register: AP, offset: 0 } }))"
+      ]
     },
     {
-      "pc": 937,
-      "size": 1,
-      "text": "ret",
-      "hints": []
+      "pc": 936,
+      "size": 2,
+      "text": "%{ memory[ap + 0] = 27 <= memory[ap + -4] %}\njmp rel 6 if [ap + 0] != 0, ap++",
+      "hints": [
+        "Core(Core(TestLessThanOrEqual { lhs: Immediate(BigIntAsHex { value: 27 }), rhs: Deref(CellRef { register: AP, offset: -4 }), dst: CellRef { register: AP, offset: 0 } }))"
+      ]
     },
     {
       "pc": 938,
       "size": 2,
-      "text": "[ap + 0] = [fp + -4] + 1, ap++",
+      "text": "[ap + -5] = 25",
       "hints": []
     },
     {
       "pc": 940,
       "size": 2,
-      "text": "[ap + 0] = 0, ap++",
+      "text": "jmp rel 41",
       "hints": []
     },
     {
       "pc": 942,
       "size": 2,
-      "text": "[ap + 0] = 0, ap++",
+      "text": "[ap + -5] = 27",
       "hints": []
     },
     {
       "pc": 944,
       "size": 2,
-      "text": "[ap + 0] = 1099511627776, ap++",
+      "text": "jmp rel 28",
       "hints": []
     },
     {
       "pc": 946,
-      "size": 1,
-      "text": "ret",
+      "size": 2,
+      "text": "%{ memory[ap + 0] = 31 <= memory[ap + -4] %}\njmp rel 6 if [ap + 0] != 0, ap++",
+      "hints": [
+        "Core(Core(TestLessThanOrEqual { lhs: Immediate(BigIntAsHex { value: 31 }), rhs: Deref(CellRef { register: AP, offset: -4 }), dst: CellRef { register: AP, offset: 0 } }))"
+      ]
+    },
+    {
+      "pc": 948,
+      "size": 2,
+      "text": "[ap + -5] = 29",
       "hints": []
     },
     {
-      "pc": 947,
+      "pc": 950,
+      "size": 2,
+      "text": "jmp rel 13",
+      "hints": []
+    },
+    {
+      "pc": 952,
+      "size": 2,
+      "text": "[ap + -5] = 31",
+      "hints": []
+    },
+    {
+      "pc": 954,
       "size": 2,
       "text": "[ap + 0] = [fp + -4] + 1, ap++",
-      "hints": []
-    },
-    {
-      "pc": 949,
-      "size": 2,
-      "text": "[ap + 0] = 0, ap++",
-      "hints": []
-    },
-    {
-      "pc": 951,
-      "size": 2,
-      "text": "[ap + 0] = 0, ap++",
-      "hints": []
-    },
-    {
-      "pc": 953,
-      "size": 2,
-      "text": "[ap + 0] = 281474976710656, ap++",
-      "hints": []
-    },
-    {
-      "pc": 955,
-      "size": 1,
-      "text": "ret",
       "hints": []
     },
     {
       "pc": 956,
       "size": 2,
-      "text": "[ap + 0] = [fp + -4] + 1, ap++",
+      "text": "[ap + 0] = 0, ap++",
       "hints": []
     },
     {
@@ -4862,25 +4929,25 @@
     {
       "pc": 960,
       "size": 2,
-      "text": "[ap + 0] = 0, ap++",
+      "text": "[ap + 0] = 1, ap++",
       "hints": []
     },
     {
       "pc": 962,
-      "size": 2,
-      "text": "[ap + 0] = 72057594037927936, ap++",
-      "hints": []
-    },
-    {
-      "pc": 964,
       "size": 1,
       "text": "ret",
       "hints": []
     },
     {
-      "pc": 965,
+      "pc": 963,
       "size": 2,
       "text": "[ap + 0] = [fp + -4] + 1, ap++",
+      "hints": []
+    },
+    {
+      "pc": 965,
+      "size": 2,
+      "text": "[ap + 0] = 0, ap++",
       "hints": []
     },
     {
@@ -4892,25 +4959,25 @@
     {
       "pc": 969,
       "size": 2,
-      "text": "[ap + 0] = 0, ap++",
+      "text": "[ap + 0] = 256, ap++",
       "hints": []
     },
     {
       "pc": 971,
-      "size": 2,
-      "text": "[ap + 0] = 18446744073709551616, ap++",
-      "hints": []
-    },
-    {
-      "pc": 973,
       "size": 1,
       "text": "ret",
       "hints": []
     },
     {
-      "pc": 974,
+      "pc": 972,
       "size": 2,
       "text": "[ap + 0] = [fp + -4] + 1, ap++",
+      "hints": []
+    },
+    {
+      "pc": 974,
+      "size": 2,
+      "text": "[ap + 0] = 0, ap++",
       "hints": []
     },
     {
@@ -4922,25 +4989,25 @@
     {
       "pc": 978,
       "size": 2,
-      "text": "[ap + 0] = 0, ap++",
+      "text": "[ap + 0] = 65536, ap++",
       "hints": []
     },
     {
       "pc": 980,
-      "size": 2,
-      "text": "[ap + 0] = 4722366482869645213696, ap++",
-      "hints": []
-    },
-    {
-      "pc": 982,
       "size": 1,
       "text": "ret",
       "hints": []
     },
     {
-      "pc": 983,
+      "pc": 981,
       "size": 2,
       "text": "[ap + 0] = [fp + -4] + 1, ap++",
+      "hints": []
+    },
+    {
+      "pc": 983,
+      "size": 2,
+      "text": "[ap + 0] = 0, ap++",
       "hints": []
     },
     {
@@ -4952,25 +5019,25 @@
     {
       "pc": 987,
       "size": 2,
-      "text": "[ap + 0] = 0, ap++",
+      "text": "[ap + 0] = 16777216, ap++",
       "hints": []
     },
     {
       "pc": 989,
-      "size": 2,
-      "text": "[ap + 0] = 1208925819614629174706176, ap++",
-      "hints": []
-    },
-    {
-      "pc": 991,
       "size": 1,
       "text": "ret",
       "hints": []
     },
     {
-      "pc": 992,
+      "pc": 990,
       "size": 2,
       "text": "[ap + 0] = [fp + -4] + 1, ap++",
+      "hints": []
+    },
+    {
+      "pc": 992,
+      "size": 2,
+      "text": "[ap + 0] = 0, ap++",
       "hints": []
     },
     {
@@ -4982,25 +5049,25 @@
     {
       "pc": 996,
       "size": 2,
-      "text": "[ap + 0] = 0, ap++",
+      "text": "[ap + 0] = 4294967296, ap++",
       "hints": []
     },
     {
       "pc": 998,
-      "size": 2,
-      "text": "[ap + 0] = 309485009821345068724781056, ap++",
-      "hints": []
-    },
-    {
-      "pc": 1000,
       "size": 1,
       "text": "ret",
       "hints": []
     },
     {
-      "pc": 1001,
+      "pc": 999,
       "size": 2,
       "text": "[ap + 0] = [fp + -4] + 1, ap++",
+      "hints": []
+    },
+    {
+      "pc": 1001,
+      "size": 2,
+      "text": "[ap + 0] = 0, ap++",
       "hints": []
     },
     {
@@ -5012,25 +5079,25 @@
     {
       "pc": 1005,
       "size": 2,
-      "text": "[ap + 0] = 0, ap++",
+      "text": "[ap + 0] = 1099511627776, ap++",
       "hints": []
     },
     {
       "pc": 1007,
-      "size": 2,
-      "text": "[ap + 0] = 79228162514264337593543950336, ap++",
-      "hints": []
-    },
-    {
-      "pc": 1009,
       "size": 1,
       "text": "ret",
       "hints": []
     },
     {
-      "pc": 1010,
+      "pc": 1008,
       "size": 2,
       "text": "[ap + 0] = [fp + -4] + 1, ap++",
+      "hints": []
+    },
+    {
+      "pc": 1010,
+      "size": 2,
+      "text": "[ap + 0] = 0, ap++",
       "hints": []
     },
     {
@@ -5042,25 +5109,25 @@
     {
       "pc": 1014,
       "size": 2,
-      "text": "[ap + 0] = 0, ap++",
+      "text": "[ap + 0] = 281474976710656, ap++",
       "hints": []
     },
     {
       "pc": 1016,
-      "size": 2,
-      "text": "[ap + 0] = 20282409603651670423947251286016, ap++",
-      "hints": []
-    },
-    {
-      "pc": 1018,
       "size": 1,
       "text": "ret",
       "hints": []
     },
     {
-      "pc": 1019,
+      "pc": 1017,
       "size": 2,
       "text": "[ap + 0] = [fp + -4] + 1, ap++",
+      "hints": []
+    },
+    {
+      "pc": 1019,
+      "size": 2,
+      "text": "[ap + 0] = 0, ap++",
       "hints": []
     },
     {
@@ -5072,25 +5139,25 @@
     {
       "pc": 1023,
       "size": 2,
-      "text": "[ap + 0] = 0, ap++",
+      "text": "[ap + 0] = 72057594037927936, ap++",
       "hints": []
     },
     {
       "pc": 1025,
-      "size": 2,
-      "text": "[ap + 0] = 5192296858534827628530496329220096, ap++",
-      "hints": []
-    },
-    {
-      "pc": 1027,
       "size": 1,
       "text": "ret",
       "hints": []
     },
     {
-      "pc": 1028,
+      "pc": 1026,
       "size": 2,
       "text": "[ap + 0] = [fp + -4] + 1, ap++",
+      "hints": []
+    },
+    {
+      "pc": 1028,
+      "size": 2,
+      "text": "[ap + 0] = 0, ap++",
       "hints": []
     },
     {
@@ -5102,77 +5169,281 @@
     {
       "pc": 1032,
       "size": 2,
-      "text": "[ap + 0] = 0, ap++",
+      "text": "[ap + 0] = 18446744073709551616, ap++",
       "hints": []
     },
     {
       "pc": 1034,
-      "size": 2,
-      "text": "[ap + 0] = 1329227995784915872903807060280344576, ap++",
-      "hints": []
-    },
-    {
-      "pc": 1036,
       "size": 1,
       "text": "ret",
       "hints": []
     },
     {
-      "pc": 1037,
-      "size": 2,
-      "text": "call rel 26",
-      "hints": []
-    },
-    {
-      "pc": 1039,
+      "pc": 1035,
       "size": 2,
       "text": "[ap + 0] = [fp + -4] + 1, ap++",
       "hints": []
     },
     {
+      "pc": 1037,
+      "size": 2,
+      "text": "[ap + 0] = 0, ap++",
+      "hints": []
+    },
+    {
+      "pc": 1039,
+      "size": 2,
+      "text": "[ap + 0] = 0, ap++",
+      "hints": []
+    },
+    {
       "pc": 1041,
       "size": 2,
-      "text": "[ap + 0] = 1, ap++",
+      "text": "[ap + 0] = 4722366482869645213696, ap++",
       "hints": []
     },
     {
       "pc": 1043,
       "size": 1,
-      "text": "[ap + 0] = [ap + -4], ap++",
+      "text": "ret",
       "hints": []
     },
     {
       "pc": 1044,
-      "size": 1,
-      "text": "[ap + 0] = [ap + -4], ap++",
-      "hints": []
-    },
-    {
-      "pc": 1045,
-      "size": 1,
-      "text": "ret",
+      "size": 2,
+      "text": "[ap + 0] = [fp + -4] + 1, ap++",
       "hints": []
     },
     {
       "pc": 1046,
       "size": 2,
-      "text": "[ap + 0] = 155785504329508738615720351733824384887, ap++",
+      "text": "[ap + 0] = 0, ap++",
       "hints": []
     },
     {
       "pc": 1048,
       "size": 2,
-      "text": "call rel 3",
+      "text": "[ap + 0] = 0, ap++",
       "hints": []
     },
     {
       "pc": 1050,
+      "size": 2,
+      "text": "[ap + 0] = 1208925819614629174706176, ap++",
+      "hints": []
+    },
+    {
+      "pc": 1052,
       "size": 1,
       "text": "ret",
       "hints": []
     },
     {
-      "pc": 1051,
+      "pc": 1053,
+      "size": 2,
+      "text": "[ap + 0] = [fp + -4] + 1, ap++",
+      "hints": []
+    },
+    {
+      "pc": 1055,
+      "size": 2,
+      "text": "[ap + 0] = 0, ap++",
+      "hints": []
+    },
+    {
+      "pc": 1057,
+      "size": 2,
+      "text": "[ap + 0] = 0, ap++",
+      "hints": []
+    },
+    {
+      "pc": 1059,
+      "size": 2,
+      "text": "[ap + 0] = 309485009821345068724781056, ap++",
+      "hints": []
+    },
+    {
+      "pc": 1061,
+      "size": 1,
+      "text": "ret",
+      "hints": []
+    },
+    {
+      "pc": 1062,
+      "size": 2,
+      "text": "[ap + 0] = [fp + -4] + 1, ap++",
+      "hints": []
+    },
+    {
+      "pc": 1064,
+      "size": 2,
+      "text": "[ap + 0] = 0, ap++",
+      "hints": []
+    },
+    {
+      "pc": 1066,
+      "size": 2,
+      "text": "[ap + 0] = 0, ap++",
+      "hints": []
+    },
+    {
+      "pc": 1068,
+      "size": 2,
+      "text": "[ap + 0] = 79228162514264337593543950336, ap++",
+      "hints": []
+    },
+    {
+      "pc": 1070,
+      "size": 1,
+      "text": "ret",
+      "hints": []
+    },
+    {
+      "pc": 1071,
+      "size": 2,
+      "text": "[ap + 0] = [fp + -4] + 1, ap++",
+      "hints": []
+    },
+    {
+      "pc": 1073,
+      "size": 2,
+      "text": "[ap + 0] = 0, ap++",
+      "hints": []
+    },
+    {
+      "pc": 1075,
+      "size": 2,
+      "text": "[ap + 0] = 0, ap++",
+      "hints": []
+    },
+    {
+      "pc": 1077,
+      "size": 2,
+      "text": "[ap + 0] = 20282409603651670423947251286016, ap++",
+      "hints": []
+    },
+    {
+      "pc": 1079,
+      "size": 1,
+      "text": "ret",
+      "hints": []
+    },
+    {
+      "pc": 1080,
+      "size": 2,
+      "text": "[ap + 0] = [fp + -4] + 1, ap++",
+      "hints": []
+    },
+    {
+      "pc": 1082,
+      "size": 2,
+      "text": "[ap + 0] = 0, ap++",
+      "hints": []
+    },
+    {
+      "pc": 1084,
+      "size": 2,
+      "text": "[ap + 0] = 0, ap++",
+      "hints": []
+    },
+    {
+      "pc": 1086,
+      "size": 2,
+      "text": "[ap + 0] = 5192296858534827628530496329220096, ap++",
+      "hints": []
+    },
+    {
+      "pc": 1088,
+      "size": 1,
+      "text": "ret",
+      "hints": []
+    },
+    {
+      "pc": 1089,
+      "size": 2,
+      "text": "[ap + 0] = [fp + -4] + 1, ap++",
+      "hints": []
+    },
+    {
+      "pc": 1091,
+      "size": 2,
+      "text": "[ap + 0] = 0, ap++",
+      "hints": []
+    },
+    {
+      "pc": 1093,
+      "size": 2,
+      "text": "[ap + 0] = 0, ap++",
+      "hints": []
+    },
+    {
+      "pc": 1095,
+      "size": 2,
+      "text": "[ap + 0] = 1329227995784915872903807060280344576, ap++",
+      "hints": []
+    },
+    {
+      "pc": 1097,
+      "size": 1,
+      "text": "ret",
+      "hints": []
+    },
+    {
+      "pc": 1098,
+      "size": 2,
+      "text": "call rel 26",
+      "hints": []
+    },
+    {
+      "pc": 1100,
+      "size": 2,
+      "text": "[ap + 0] = [fp + -4] + 1, ap++",
+      "hints": []
+    },
+    {
+      "pc": 1102,
+      "size": 2,
+      "text": "[ap + 0] = 1, ap++",
+      "hints": []
+    },
+    {
+      "pc": 1104,
+      "size": 1,
+      "text": "[ap + 0] = [ap + -4], ap++",
+      "hints": []
+    },
+    {
+      "pc": 1105,
+      "size": 1,
+      "text": "[ap + 0] = [ap + -4], ap++",
+      "hints": []
+    },
+    {
+      "pc": 1106,
+      "size": 1,
+      "text": "ret",
+      "hints": []
+    },
+    {
+      "pc": 1107,
+      "size": 2,
+      "text": "[ap + 0] = 155785504329508738615720351733824384887, ap++",
+      "hints": []
+    },
+    {
+      "pc": 1109,
+      "size": 2,
+      "text": "call rel 3",
+      "hints": []
+    },
+    {
+      "pc": 1111,
+      "size": 1,
+      "text": "ret",
+      "hints": []
+    },
+    {
+      "pc": 1112,
       "size": 2,
       "text": "%{ memory[ap + 0] = segments.add() %}\nap += 1",
       "hints": [
@@ -5180,61 +5451,61 @@
       ]
     },
     {
-      "pc": 1053,
+      "pc": 1114,
       "size": 1,
       "text": "[fp + -3] = [[ap + -1] + 0]",
       "hints": []
     },
     {
-      "pc": 1054,
+      "pc": 1115,
       "size": 1,
       "text": "[ap + 0] = [ap + -1], ap++",
       "hints": []
     },
     {
-      "pc": 1055,
+      "pc": 1116,
       "size": 2,
       "text": "[ap + 0] = [ap + -2] + 1, ap++",
       "hints": []
     },
     {
-      "pc": 1057,
+      "pc": 1118,
       "size": 1,
       "text": "ret",
       "hints": []
     },
     {
-      "pc": 1058,
+      "pc": 1119,
       "size": 2,
       "text": "[ap + 0] = 608642104203229548495787928534675319, ap++",
       "hints": []
     },
     {
-      "pc": 1060,
+      "pc": 1121,
       "size": 2,
       "text": "call rel -9",
       "hints": []
     },
     {
-      "pc": 1062,
+      "pc": 1123,
       "size": 1,
       "text": "ret",
       "hints": []
     },
     {
-      "pc": 1063,
+      "pc": 1124,
       "size": 2,
       "text": "[ap + 0] = 573087285299505011920718992710461799, ap++",
       "hints": []
     },
     {
-      "pc": 1065,
+      "pc": 1126,
       "size": 2,
       "text": "call rel -14",
       "hints": []
     },
     {
-      "pc": 1067,
+      "pc": 1128,
       "size": 1,
       "text": "ret",
       "hints": []

@@ -2,11 +2,7 @@
 
 A Cairo compiler with a native Haskell front end, two independent Sierra to
 CASM backends in Rust and Haskell, and a Lean certificate checker. The
-supported target is Cairo 2.22.0, the default profile and the only profile in the
-release gate (`make check`, `make production-preflight`). Cairo 2.19.6 is legacy:
-`--target-cairo 2.19.6` still works, but it is no longer part of the release gate
-and is pending removal. Its 2.19.6-only checks run only under the opt-in
-`make legacy-2.19.6`. See the [contract results](bench/ecosystem/README.md)
+supported target is Cairo 2.22.0. Every tool refuses any other release. See the [contract results](bench/ecosystem/README.md)
 and the [execution benchmarks](bench/board/README.md) for measured coverage.
 
 ## What hairy-cairo is and is not
@@ -49,7 +45,7 @@ verifier. See [the machine models](docs/spec/23-machine-models.md) for the exact
 theorems and limits.
 
 The historical [compatibility report](docs/milestones/BREADTH-status.md) tracks what runs,
-which results agree with Cairo 2.19.6, and which claims the checker can prove.
+which results agree with Cairo 2.22.0, and which claims the checker can prove.
 The [release status](docs/spec/release-status.md) lists what the release gate still finds open.
 The [feature completeness plan](docs/spec/16-feature-completeness.md) lists
 the remaining work and acceptance tests for Haskell, Rust and Lean.
@@ -188,19 +184,16 @@ rewrites and records their limits.
 
 ## Build and verify optimized code
 
-For off-chain use, the Rust driver can run the Haskell optimizer and require
-a Lean check on every selected rewrite. Build the tools as above. Choose a
+[One optimizer](docs/spec/27-optimizer.md) serves off-chain programs and contracts. `hc optimize`
+takes proposals from a library of rules, searches them within fixed counts and keeps only what
+Lean accepts. The original program always stays a candidate.
+
+For off-chain use, the driver runs the rules of `hc-opt` on CASM. Build the tools as above. Choose a
 new output directory for each build.
 
 ```sh
 export HC_HS="$(cd hs && cabal list-bin --offline hc-hs)"
 export HC_OPT="$(cd hs && cabal list-bin --offline hc-opt:exe:hc-opt)"
-export HC_O2="$(cd hs && cabal list-bin --offline hc-o2)"
-export HC_POWER="$(cd hs && cabal list-bin --offline hc-power)"
-export HC_FOLD="$(cd hs && cabal list-bin --offline hc-fold)"
-export HC_PRODUCT="$(cd hs && cabal list-bin --offline hc-product)"
-export HC_SUPEROPT="$(cd hs && cabal list-bin --offline hc-superopt)"
-export HC_UNROLL="$(cd hs && cabal list-bin --offline hc-unroll)"
 export HC_CHECK="$PWD/checker/.lake/build/bin/hc-check"
 src=bench/o1/workloads/felt_loop.cairo
 rs/target/release/hc optimize "$src" --no-gas --require-complete --require-rewrite -o build/loop
@@ -226,7 +219,7 @@ the proof of each Sierra lowering.
 
 To compare several checked algorithms on a workload, use the
 [portfolio driver](bench/portfolio/README.md). It builds candidates with
-`hc optimize --through`, replays each one, checks outputs against upstream
+`hc optimize --rules`, replays each one, checks outputs against upstream
 and selects one static build for the supplied input distribution. A short
 loop can favor simpler code even when powering wins on large inputs.
 
@@ -262,14 +255,35 @@ range-check, stack access, branch and hint operand.
 The [final CASM pass](docs/adr/0030-checked-superopt.md) checks loop
 simplifications and combines adjacent stack reservations. It may also
 run when there is no loop. This stage must preserve builtin usage and
-cannot increase bytecode size in a bundle. To omit it, set
-`--through product` on both commands.
+cannot increase bytecode size in a bundle. To omit it, list the other rules
+with `--rules` on both commands. `hc-opt rules` prints them.
 
 In unmetered mode, omitting `--require-complete` permits a partial
 certificate with unproved statements as assumptions. In both modes,
 omitting `--require-rewrite` allows the driver to keep the original code,
 including for programs with constant data segments or extended opcodes
 that lack structured IR.
+
+### Optimize a contract
+
+The network compiles a contract from its Sierra, so the rules for contracts write Sierra that the
+stock 2.22.0 class compiler accepts. Give the price of each entry point.
+
+```sh
+rs/target/release/hc optimize program.sierra.json --contract \
+  --entry-costs entries.json -o build/contract
+rs/target/release/hc verify build/contract --against program.sierra.json \
+  --contract --entry-costs entries.json
+```
+
+A site is refused if it can cost more gas on some path, up to the point where the old program runs
+out of gas. [Chapter 25](docs/spec/25-improvement.md) states the claim and that exception. The class
+gets a new hash and new withdrawal thresholds.
+
+On 377 simulated calls to 12 contracts, gas falls by 35% and no call gets dearer. Nearly all of
+it is in three contracts with much wide arithmetic. On the 24 other classes that could run, most
+successful calls save nothing. [The results page](docs/spec/28-results.md) has the tables, the limits of
+the proof and the open work, and [the measurements](bench/contracts/REPRICE.md) have the details.
 
 ### Optimize metered code
 
@@ -279,7 +293,7 @@ checks CASM stack scheduling and direct branch layout. Use
 `make corpus` for the following example after building the tools above.
 
 ```sh
-export HC_SUPEROPT="$(cd hs && cabal list-bin --offline hc-superopt)"
+export HC_OPT="$(cd hs && cabal list-bin --offline hc-opt:exe:hc-opt)"
 export HC_CHECK="$PWD/checker/.lake/build/bin/hc-check"
 src=build/targets/2.22.0/corpus/amm_swap/program.sierra.json
 costs=build/amm-costs.json
@@ -367,10 +381,8 @@ Differential tests compare the two implementations against each other and the up
 | `rs/`  | Rust     | Compiler driver, Sierra backend, separate reference oracle and benchmark tools |
 | `spec/`, `checker/` | Lean 4 | Semantics of CASM, Sierra and intermediate languages, plus the checker `hc-check` |
 
-The 2.22.0 and legacy 2.19.6 reference oracles use pinned `cairo-lang` dependencies
-in separate Cargo workspaces. The release gate uses only the 2.22.0 oracle: `make setup`
-and `make rs` no longer resolve or build the legacy one. `make setup-legacy` and
-`make rs-legacy` (pulled in by `make legacy-2.19.6`) build it until 2.19.6 is removed.
+The reference oracle uses pinned `cairo-lang` 2.22.0 dependencies. `make setup` resolves
+them and `make rs` builds the oracle.
 
 ## Where to read next
 

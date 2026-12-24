@@ -102,7 +102,7 @@ theorem Bound.callerCells (b : Bound version bytes p c cert md) :
 def validate (v : Upstream) (raw : ByteArray) (program : V1.Sierra)
     (code : V1.Casm) (receipt : Cert) (metadata : Meta) (release : Release v program code) :
     Except String (Bound v raw program code receipt metadata) := do
-  let ⟨legal⟩ ← verify (raw = text (v == .cairo222)) "source bytes"
+  let ⟨legal⟩ ← verify (raw = text) "source bytes"
   let ⟨pin⟩ ← verify (receipt.upstream = v) "artifact profile"
   match fs : program.funcs with
   | [z,f,g] =>

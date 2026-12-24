@@ -26,7 +26,6 @@ module HairyCairo.Opt.Loop
   ( EntryMode (..)
   , LoopOutcome (..)
   , loopPass
-  , validatedLoopPass
   , refusedGasObservers
   , sequentialise
   ) where
@@ -68,44 +67,18 @@ forbidden =
   ["alloc_local", "finalize_locals", "store_local", "enable_ap_tracking", "revoke_ap_tracking"]
     <> refusedGasObservers
 
--- | Applies O1-LOOP to every function where it applies. Returns the new program and one outcome
--- per function that calls itself.
-loopPass :: EntryMode -> Program -> Either String (Program, [LoopOutcome])
-loopPass mode p0 = do
+-- | Applies O1-LOOP to every function that @pick@ gives an entry mode. Returns the new program and
+-- one outcome for each of those that calls itself. A rewrite can still disagree with its callers:
+-- the caller of this pass has to lower the result.
+loopPass :: (String -> Maybe EntryMode) -> Program -> Either String (Program, [LoopOutcome])
+loopPass pick p0 = do
   bodies <- splitBodies p0
-  let (p1, results) = mapAccumL (rewrite mode) p0 bodies
+  let one p body@(Body f _) = case pick (functionName p (fnId f)) of
+        Just mode -> rewrite mode p body
+        Nothing -> (p, (body, Nothing))
+      (p1, results) = mapAccumL one p0 bodies
       outcomes = mapMaybe snd results
   pure (assemble p1 (map fst results), outcomes)
-
--- | Check the ordinary all-functions result first. Only when it fails,
--- try whole-program lowering after each candidate. A callee with an
--- unknown AP change can invalidate an otherwise valid caller. Every
--- retained prefix and the final set are checked in their full context.
-validatedLoopPass :: (Program -> Either String ()) -> EntryMode -> Program -> Either String (Program, [LoopOutcome])
-validatedLoopPass validate mode p0 = do
-  candidate <- loopPass mode p0
-  case validate (fst candidate) of
-    Right () -> pure candidate
-    Left _ -> do
-      validate p0
-      bodies <- splitBodies p0
-      let kept = retry p0 [] [] bodies
-      validate (fst kept)
-      pure kept
-  where
-    retry p done outcomes [] = (assemble p (reverse done), reverse outcomes)
-    retry p done outcomes (b : rest) =
-      case rewrite mode p b of
-        (_, (_, Nothing)) -> retry p (b : done) outcomes rest
-        (p', (b', Just outcome)) ->
-          let check = case loApplied outcome of
-                Left _ -> Right ()
-                Right _ -> validate (assemble p' (reverse done <> (b' : rest)))
-           in case check of
-                Right () -> retry p' (b' : done) (outcome : outcomes) rest
-                Left why ->
-                  let dropped = outcome {loApplied = Left why, loEntryStores = 0}
-                   in retry p (b : done) (dropped : outcomes) rest
 
 selfCallees :: Program -> FunctionId -> Statement -> Bool
 selfCallees p f = \case

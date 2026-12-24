@@ -10,7 +10,6 @@ import Data.Maybe (isJust)
 import HairyCairo.Front.Parser.Stream
 import HairyCairo.Front.Syntax
 import HairyCairo.Front.Syntax.Token
-import HairyCairo.Sierra.Target (CairoTarget (..))
 
 delimiters :: Delim -> (TokenKind, TokenKind)
 delimiters = \case
@@ -76,17 +75,14 @@ macroRules = wrapped TLBrace TRBrace (manyUntil TRBrace rule)
       expect TSemicolon
       pure (\a -> MacroRule a lhs rhs)
 
--- Cairo 2.19 clears the rule context after the first parameter. As of
--- 2.22 all nested groups retain it through the end of the rule.
+-- All nested groups retain the rule context through the end of the rule.
 checkParameters :: Bool -> [MacroElement Span] -> Parser ()
 checkParameters _ [] = pure ()
 checkParameters lhs (e : es) = case e of
   MEParam a _ kind
     | lhs && not (isJust kind) -> reject "FE-SYN-5" a "missing matcher kind"
     | not lhs && isJust kind -> reject "FE-SYN-5" a "unexpected kind in expansion"
-    | otherwise -> parserTarget >>= \case
-        Cairo219 -> pure ()
-        Cairo222 -> checkParameters lhs es
+    | otherwise -> checkParameters lhs es
   MESubtree _ _ children -> checkParameters lhs (children ++ es)
   MERepetition _ children _ _ -> checkParameters lhs (children ++ es)
   METoken {} -> checkParameters lhs es

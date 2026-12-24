@@ -1,5 +1,11 @@
 # Cairo 0 baselines
 
+> **History.** The two modern arms were measured on 17 December 2026 with Cairo 2.19.6 and a
+> fork. Support for 2.19.6 has been removed, and with it the runner and driver of this page
+> (last present in commit c04fae98). `results.json` stays as recorded, because the Cairo 0
+> figures are still the reference that `make bench` and the [board](../board/README.md) score
+> against. For Cairo 2.22.0 results see the board.
+
 The north star for hairy-cairo's optimiser: idiomatic **modern Cairo** (latest syntax) should reach
 **hand-written Cairo 0** efficiency or better (VM steps, memory holes, range checks, builtin
 instances, bytecode length) while keeping Sierra's safety guarantees and full certification.
@@ -14,7 +20,7 @@ Every workload exists twice with identical inputs and outputs:
   `cairo0/<w>_expert.cairo`, an expert version (ap-based loops, hint-guided division, direct
   builtin cell writes). The table uses the variant with the fewest steps.
 
-`run.py` aborts unless every runner returns the same outputs for a workload.
+The driver aborted unless every runner returned the same outputs for a workload.
 
 ## Results
 
@@ -106,12 +112,11 @@ Read from the numbers above; each is a hypothesis for the optimiser to confirm o
   `c0_run.py` mirrors `starkware/cairo/lang/vm/cairo_run.py` in non-proof mode, layout
   `starknet_with_keccak`: steps are every instruction of `main` including its `ret`; memory holes and
   builtin instances from `CairoRunner.get_execution_resources()`; bytecode = `len(program.data)`.
-* **Modern**: `runner/src/main.rs` (`c1-run`) mirrors upstream `crates/bin/cairo-run` and runs
+* **Modern**: `c1-run` mirrored upstream `crates/bin/cairo-run` and ran
   `::main` through `SierraCasmRunner::run_function_with_starknet_context`; steps exclude the
   runner's entry header (both upstream and the fork subtract it in `SierraCasmRunner::execute`);
   bytecode is the assembled CASM of the whole program. Built twice from the same source:
-  `runner/Cargo.toml` against crates.io `cairo-lang-* =2.19.6`, `runner/fork/Cargo.toml` by path
-  against starknet-innovation/cairo at `953a81ec181d48684dd4ba1b85e6357a47274213` (Cargo version
+  against crates.io `cairo-lang-* =2.19.6`, and by path against starknet-innovation/cairo at `953a81ec181d48684dd4ba1b85e6357a47274213` (Cargo version
   2.22.0) using the fork's own corelib.
 * Entry/exit accounting differs slightly between the two runners (Cairo 0 counts `main`'s
   `ret`, the modern runner counts from the call into `::main`); the difference is a few steps,
@@ -123,13 +128,10 @@ Read from the numbers above; each is a hypothesis for the optimiser to confirm o
 V=/private/tmp/claude-501/s/832703196465/scratchpad/snin           # any scratch dir
 uv venv --python 3.10 $V/venv-cairo0/env
 uv pip install --python $V/venv-cairo0/env/bin/python cairo-lang   # resolved 0.14.0.1
-git clone https://github.com/starknet-innovation/cairo $V/cairo    # checkout 953a81ec1
-(cd runner && CARGO_TARGET_DIR=$V/c1-target cargo build --release --offline)
-(cd runner/fork && CARGO_TARGET_DIR=$V/fork-target cargo build --release)   # edit paths in fork/Cargo.toml if $V differs
-python3 -I run.py    # env overrides: C0_PYTHON C1_UPSTREAM C1_FORK UPSTREAM_CORELIB FORK_CORELIB FORK_REV
+$V/venv-cairo0/env/bin/python -I c0_run.py cairo0/fib.cairo
 ```
 
-The upstream corelib comes from `make setup` (`~/.cache/hairy-cairo/cairo-2.19.6/corelib/src`).
+This reruns the Cairo 0 arm. The modern arms need the runner from commit c04fae98.
 
 ## Not covered yet
 

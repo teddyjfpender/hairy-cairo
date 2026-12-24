@@ -1,5 +1,5 @@
 {
-  "producer": "cairo-lang 2.19.6",
+  "producer": "cairo-lang 2.22.0",
   "bytecode": [
     "5188850460319907840",
     "77546353936269311",

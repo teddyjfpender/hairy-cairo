@@ -51,6 +51,7 @@ library
     -- lowering and Sierra generation (fe-lower)
     HairyCairo.Front.Lower
     HairyCairo.Front.Lower.Lint
+    HairyCairo.Front.Lower.Passes
   other-modules:
     HairyCairo.Front.Expand.Starknet.Event
     HairyCairo.Front.Expand.Starknet.Generate
@@ -130,5 +131,5 @@ test-suite hc-front-test
   type:           exitcode-stdio-1.0
   hs-source-dirs: test
   main-is:        Main.hs
-  other-modules:  CoreLint, LowerLint
+  other-modules:  CoreLint, LowerLint, Passes
   build-depends:  base, containers, hc-core:test-kit, hc-front, hc-sierra, text

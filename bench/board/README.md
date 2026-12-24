@@ -6,7 +6,7 @@ workloads and four compiler challenge workloads. The driver starts from upstream
 Cairo 2.22.0 Sierra and measures optimisation and execution. Native front-end
 results are counted separately. The report records `cairo_version`, the corelib
 tree digest and the corpus manifest digest. Older reports without a version
-were run on 2.19.6.
+are history from 2.19.6, which is no longer supported.
 
 ## Cairo 2.22.0 results
 
@@ -62,8 +62,8 @@ a reduction in proving time or a metered speedup.
 | `hairy_strict` | Also require `hc-check o1-loop` for the O1 step. On refusal, try O1 again with range elimination off, then use the upstream program if necessary. |
 | `cairo0` | For unmetered rows with matching return values, select the lowest-step Cairo 0 variant, excluding output I/O. |
 
-The board runs `hc-o2 --unchecked` to obtain candidates and calls the checker
-itself so it can record each attempt and retry with `--skip`. A rejected O2
+The board takes candidates from the rule `o2` of `hc-opt` and calls the checker
+itself so it can record each attempt and retry without the refused functions. A rejected O2
 candidate never contributes its timings. A row labelled `certified` refers to
 the O2 comparison only. The checker assumes the CASM lift is faithful. Complete
 Sierra-to-CASM certificates have a separate [coverage report](../../docs/milestones/BREADTH-status.md).
@@ -152,7 +152,7 @@ returned verbatim. Their entries copy the reference counts after
 checking byte identity. The 117 others used structured CASM.
 
 ```sh
-export HC_SUPEROPT="$(cd hs && cabal list-bin --offline hc-superopt)"
+export HC_OPT="$(cd hs && cabal list-bin --offline hc-opt:exe:hc-opt)"
 python3 -I bench/board/metered.py --compact-products --out build/metered.json
 ```
 
@@ -208,8 +208,7 @@ standalone removes a cost-table hole.
 The optional fork comparison uses `O1_RUN_FORK` and `FORK_CORELIB`. Set
 `C0_PYTHON` to the interpreter in a Cairo 0 environment for the Cairo 0 rows.
 See the [O1 runner instructions](../o1/README.md) for the external toolchains.
-The recorded commands use `HC_OPT`, `HC_O2`, `HC_FOLD`, `HC_PRODUCT`, `HC_POWER`, `HC_UNROLL`,
-`HC_SUPEROPT` and `HC_CHECK` for the corresponding executables. The driver locates them
+The recorded commands use `HC`, `HC_OPT` and `HC_CHECK` for the corresponding executables. The driver locates them
 automatically in a local build.
 Use `--only o1/fib` for a quick check that writes `partial.json` under
 `BOARD_WORK` (default `build/board`) and leaves the published results alone.

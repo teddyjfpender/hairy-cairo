@@ -199,7 +199,7 @@ private def malformed : IO Unit := do
 
 -- The fixtures use single-cell constants, pairs of u128 words and the
 -- NonZero wrappers around them. Classify by raw type shape before checking.
-private def profile (folder : String) (latest : Bool) : IO Unit := do
+private def profile (folder : String) : IO Unit := do
   let mut direct := 0
   let mut nested := 0
   let mut aggregates := 0
@@ -238,20 +238,17 @@ private def profile (folder : String) (latest : Bool) : IO Unit := do
       for stmt in p.stmts do
         if let .invoke lf _ _ := stmt then
           if lf == id then calls := calls + 1
-  require "changed direct declarations" (direct == (if latest then 900 else 891))
+  require "changed direct declarations" (direct == 900)
   require "changed wrapped declarations" (nested == 90)
-  require "changed aggregate controls" (aggregates == (if latest then 63 else 69))
-  require "changed scalar invocations" (calls == (if latest then 1261 else 1248))
+  require "changed aggregate controls" (aggregates == 63)
+  require "changed scalar invocations" (calls == 1261)
   require "lost automatic rows" (typed == direct + nested)
   IO.println (s!"{version} {folder} direct {direct}, wrapped {nested}, invocations {calls}, " ++
     s!"typed {typed}, aggregate exclusions {aggregates}.")
 
-/-- Check both corpus profiles when present or required. -/
-def main (args : List String) : IO Unit := do
-  unless args.isEmpty || args == ["--require-latest"] do throw (failure "invalid arguments")
+/-- Check the pinned corpus. -/
+def main : IO Unit := do
   edges
   intervalControls
   malformed
-  profile "../conformance/corpus" false
-  let latest := "../build/targets/2.22.0/corpus"
-  if args == ["--require-latest"] || (← System.FilePath.pathExists latest) then profile latest true
+  profile "../conformance/corpus"

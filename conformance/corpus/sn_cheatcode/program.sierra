@@ -62,7 +62,7 @@ libfunc enum_init<core::panics::PanicResult::<((),)>, 1> = enum_init<core::panic
 libfunc const_as_immediate<Const<u64, 9>> = const_as_immediate<Const<u64, 9>>;
 libfunc store_temp<u64> = store_temp<u64>;
 libfunc function_call<user@program::program::setup> = function_call<user@program::program::setup>;
-libfunc enum_match<core::panics::PanicResult::<((),)>> = enum_match<core::panics::PanicResult::<((),)>>;
+libfunc enum_match_v2<core::panics::PanicResult::<((),)>> = enum_match_v2<core::panics::PanicResult::<((),)>>;
 libfunc drop<Tuple<Unit>> = drop<Tuple<Unit>>;
 libfunc get_execution_info_v3_syscall = get_execution_info_v3_syscall;
 libfunc store_temp<GasBuiltin> = store_temp<GasBuiltin>;
@@ -142,7 +142,7 @@ const_as_immediate<Const<u64, 9>>() -> ([3]);
 store_temp<RangeCheck>([0]) -> ([0]);
 store_temp<u64>([3]) -> ([3]);
 function_call<user@program::program::setup>([0], [3]) -> ([4], [5]);
-enum_match<core::panics::PanicResult::<((),)>>([5]) { fallthrough([6]) F1_B1([7]) };
+enum_match_v2<core::panics::PanicResult::<((),)>>([5]) { fallthrough([6]) F1_B1([7]) };
 branch_align() -> ();
 drop<Tuple<Unit>>([6]) -> ();
 get_execution_info_v3_syscall([1], [2]) { fallthrough([8], [9], [10]) F1_B0([11], [12], [13]) };

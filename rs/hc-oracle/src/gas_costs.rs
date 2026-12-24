@@ -38,7 +38,7 @@ use serde_json::{Value, json};
 pub const GAS_COSTS_FORMAT: &str = "hc-meta/gas-costs/v1";
 
 /// Generic ids whose branch costs the checker computes itself (not table entries).
-const SOLVER_KINDS: [&str; 7] = [
+pub(crate) const SOLVER_KINDS: [&str; 7] = [
     "branch_align",
     "withdraw_gas",
     "withdraw_gas_all",
@@ -49,9 +49,9 @@ const SOLVER_KINDS: [&str; 7] = [
 ];
 
 /// Type sizes and circuits for `core_libfunc_cost`; no ap change, no token usage.
-struct Probe<'a> {
-    info: &'a ProgramRegistryInfo,
-    circuits: &'a CircuitsInfo,
+pub(crate) struct Probe<'a> {
+    pub(crate) info: &'a ProgramRegistryInfo,
+    pub(crate) circuits: &'a CircuitsInfo,
 }
 
 impl InvocationCostInfoProvider for Probe<'_> {

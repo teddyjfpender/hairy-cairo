@@ -85,7 +85,7 @@ class TestNativeOutcomes(TestCase):
 
 class TestNativeEvidence(TestCase):
     def setUp(self):
-        self.name, self.version = "u512_divmod", "2.19.6"
+        self.name, self.version = "u512_divmod", "2.22.0"
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.base, self.scratch = Path(tmp.name) / "base", Path(tmp.name) / "work"
@@ -101,7 +101,7 @@ class TestNativeEvidence(TestCase):
             backend[key + "_sha256"] = sha256(key.encode()).hexdigest()
         for item in ("lir", "lir-cert", "native-outcomes"):
             (self.work / (item + ".json")).write_text(item)
-        lir = dict(format="hc-check/lir-sierra/v1", upstream="cairo-lang-2.19.6", metered=True,
+        lir = dict(format="hc-check/lir-sierra/v1", upstream="cairo-lang-2.22.0", metered=True,
                    lir_sha256=sha256(b"lir").hexdigest(), certificate_sha256=sha256(b"lir-cert").hexdigest(),
                    sierra_sha256=backend["sierra_sha256"], functions=4, statements=133, blocks=6,
                    fragment="linear-blocks-v1", theorem="HairyCairoChecker.LirSierra.backward",

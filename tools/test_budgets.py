@@ -18,7 +18,7 @@ class TestBudgets(TestCase):
         points = budgets.probe_budgets("corpus/serde_roundtrip", "2.22.0", [60070, 60070])
         self.assertEqual(points, [60069, 60070, 60071, 60269, 60270, 60271,
                                   63179, 63180, 63181, 83899, 83900, 83901])
-        self.assertEqual(budgets.probe_budgets("corpus/serde_roundtrip", "2.19.6", [12]), [11, 12, 13])
+        self.assertEqual(budgets.probe_budgets("corpus/serde_roundtrip", "2.21.0", [12]), [11, 12, 13])
         panic = ["panic", ["375233589013918064796019"], 58100]
         success = ["success", ["11", "4841163514757658042476", "1"], 57400]
         for point in points:

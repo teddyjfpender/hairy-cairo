@@ -49,6 +49,7 @@ typing and lowering are outside this theorem.
 | `EndToEnd/{Open,Observation,Statement,Closed,Arrival,Forward,Enabled,Direct,Link,Controls,DirectControls,LinkControls}.lean` | [The end-to-end statement](19-end-to-end.md) over abstract levels, its host contract, vertical composition with costs, a platform for one call of a function, linking of contracts and controls. The instance for compiled addition is in `checker/HairyCairoChecker/EndToEnd`. |
 | `SourceSierra/*.lean` | [Symbolic runs of the source semantics](24-source-to-sierra.md), used by the checker from source bytes to Sierra. |
 | `Air/{Step,Bridge,Run,Code,Controls}.lean`, `EndToEnd/Field.lean` | [One step over field elements](19-end-to-end.md), a cited model of what a Cairo AIR allows, and its exact relation to `Casm.Step`. A check of bytecode under which every run of the model is a run of `Casm.Step`, and the end-to-end claim over the model. |
+| `Improve/{Relation,Values,Operations,Region,Lockstep,Reserve,Facts,Graph,GraphSound,Laws,Controls}.lean` | [Programs that never cost more gas](25-improvement.md): the refinement and its composition, the meaning of Sierra on values, the graph checker and its soundness, laws for wide products and controls. |
 | `Source/{Closed,Reader,Policy}.lean` | [Versioned source interpretation](18-independent-assurance.md), Core evaluation, lowering, contextual folding and compatibility policies. |
 | `Math/Unsigned.lean`, `Math/Signed.lean`, `Refine/MathUnsigned.lean`, `Refine/MathSigned.lean` | [Independent arithmetic and two-way bridges](mathematical-operations.md) to Sierra. |
 | `Refine/Automatic*.lean` | Typed domains, total evaluation and proofs of preservation. |
@@ -193,7 +194,7 @@ actually used. No consistency premise is needed for the squash input.
 
 1. Write the Sierra relation in `Sierra/Libfuncs/<Family>.lean`, citing the upstream
    file and line of the signature (for example
-   `cairo-lang-sierra-2.19.6/src/extensions/modules/int/unsigned128.rs`).
+   `cairo-lang-sierra-2.22.0/src/extensions/modules/int/unsigned128.rs`).
 2. Write the implementation in `Refine/Libfuncs/<Family>.lean`. Match the
    upstream invocation instruction for instruction.
 3. Prove OBL-LF-REFINE, -HINT, -AP and the step count of -COST. Record the

@@ -4,7 +4,7 @@ import HairyCairoSpec.Sierra.Libfuncs.Boolean
 
 /-! # Boolean operations and small control-flow primitives
 
-Upstream boolean.rs, ec.rs and unsafe_panic.rs in cairo-lang-sierra-to-casm 2.19.6.
+Upstream boolean.rs, ec.rs and unsafe_panic.rs in cairo-lang-sierra-to-casm 2.22.0.
 The truth-table proofs include subtraction modulo the Cairo prime. The
 unsafe_panic lowering emits an assertion no field element can satisfy.
 -/

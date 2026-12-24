@@ -37,8 +37,8 @@ Each LIR value carries `Repr` (03 §3.3). Representation inference:
    keep an intermediate as `Felt252` across additions whose result interval stays below
    P, and range-check once at the boundary where a `u128` is observed, instead of after
    each operation.
-3. Emit `bounded_int` libfuncs (the `BoundedInt` family exists in 2.19.6:
-   `cairo-lang-sierra-2.19.6/src/extensions/modules/bounded_int.rs`) where they make
+3. Emit `bounded_int` libfuncs (the `BoundedInt` family exists in 2.22.0:
+   `cairo-lang-sierra-2.22.0/src/extensions/modules/bounded_int.rs`) where they make
    the bound explicit to Sierra, so the Sierra→CASM stage need not range-check again.
 4. Soundness of every interval claim is a certificate obligation (INV-LIR-5 and the
    LIR→Sierra variable map).

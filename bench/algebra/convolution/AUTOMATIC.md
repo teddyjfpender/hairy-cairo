@@ -86,7 +86,7 @@ startup costs.
 
 ## Default-path tests
 
-On each of Cairo 2.19.6 and 2.22.0 the ordinary optimizer made the following
+On Cairo 2.22.0 the ordinary optimizer made the following
 decisions. All sizes include the entire function, its other work and the ret.
 
 | Program | Steps before → after | Words before → after | Choice |
@@ -102,8 +102,8 @@ The [raw report](automatic.jsonl) includes all candidate costs, elapsed times,
 CASM digests and VM observations. Each of 68 inputs ran on the original and
 new programs. Both reported a single harness memory hole and no builtin use.
 The test also runs the native Haskell frontend, lowering and checked proposer
-separately for the interleaved example. On each target 14 altered claims or
-programs are rejected, including a changed source multiplication and swapped
+separately for the interleaved example. It refuses 14
+altered claims or programs, including a changed source multiplication and swapped
 results with refreshed digests. A simulated failure of the second checker
 invocation must produce an independently verifiable unchanged bundle.
 

@@ -5,7 +5,7 @@
 -- Both of upstream's renderings are reproduced so that the CASM artifact matches the oracle's
 -- field for field: 'renderHintDebug' is Rust's @Debug@ of @Hint::Core(CoreHintBase::Core(..))@
 -- (the artifact's @hints@), and 'renderHintPython' is @PythonicHint::get_pythonic_hint@
--- (@cairo-lang-casm-2.19.6/src/hints/mod.rs@), which prefixes the instruction's @text@.
+-- (@cairo-lang-casm-2.22.0/src/hints/mod.rs@), which prefixes the instruction's @text@.
 module HairyCairo.Casm.Hint
   ( Hint (..)
   , hintOutputCells

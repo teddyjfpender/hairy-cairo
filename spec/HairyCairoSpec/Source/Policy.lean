@@ -7,27 +7,10 @@ mathematical answer. This module is scoped to closed Boolean observations.
 
 namespace HairyCairoSpec.Source.Closed
 
-/-- A semantic description of the historical divergence. It applies only to
-forwarded constant comparisons. It never participates in evaluating the source. -/
-def Comparison.legacy (x : Comparison) : Bool :=
-  match x.initializer, x.dispatch with
-  | true, .forwarded =>
-    invert x.callNe ((List.finRange x.arity).all fun i => x.left i == x.right i)
-  | _, _ => x.result
-
-/-- Version-specific control for replaying the historical compiler. -/
-def Program.historical (p : Program) (v : Profile) : List Bool :=
-  match v with
-  | .cairo219 => p.outputs.map Comparison.legacy
-  | .cairo222 => p.result
-
-/-- The caller chooses a policy independently of either compiler. The corrected
-constructor is explicit consent to just the stated legacy rule, for this check. -/
+/-- The caller chooses a policy independently of either compiler. -/
 inductive Policy where
   /-- Both executions must independently implement the mathematical result. -/
   | strict
-  /-- The reference may instead use legacy structural snapshot constant equality. -/
-  | correctedSnapshot219
   /-- An unmetered observation cannot establish a changed resource policy. -/
   | repriced
 
@@ -37,8 +20,6 @@ def Policy.accept (mode : Policy) (v : Profile) (p : Program) (candidate referen
   (p.legal v && decide (candidate = p.result)) &&
   match mode with
   | .strict => decide (reference = p.result)
-  | .correctedSnapshot219 => decide (v = .cairo219) &&
-      (decide (reference = p.result) || decide (reference = p.historical v))
   | .repriced => false
 
 variable {m : Policy} {v : Profile} {p : Program} {a b : List Bool}
@@ -47,7 +28,7 @@ theorem Policy.sound (h : m.accept v p a b = true) : p.legal v = true ∧ a = p.
   have left := (Bool.and_eq_true_iff.mp h).1
   exact ⟨(Bool.and_eq_true_iff.mp left).1, of_decide_eq_true (Bool.and_eq_true_iff.mp left).2⟩
 
-/-- Even an exact match to a known historical result cannot qualify a wrong candidate. -/
+/-- Even an exact match between both compilers cannot qualify a wrong candidate. -/
 theorem Policy.reject_shared (wrong : a ≠ p.result) (m : Policy) (v : Profile) :
     m.accept v p a a = false := by
   cases h : m.accept v p a a with
@@ -57,13 +38,6 @@ theorem Policy.reject_shared (wrong : a ≠ p.result) (m : Policy) (v : Profile)
 theorem Policy.strict_iff :
     Policy.strict.accept v p a b = true ↔ p.legal v = true ∧ a = p.result ∧ b = p.result := by
   simp [accept, and_assoc]
-
-theorem Policy.correction_bound (h : Policy.correctedSnapshot219.accept v p a b = true)
-    (different : a ≠ b) : v = .cairo219 ∧ a = p.result ∧ b = p.historical .cairo219 := by
-  simp [accept] at h
-  obtain ⟨⟨_, ha⟩, rfl, same | old⟩ := h
-  · exact (different (ha.trans same.symm)).elim
-  · exact ⟨rfl, ha, old⟩
 
 /-- A simple, explicit per-instruction tariff for the reference stack machine.
 Physical work and the published charge are separate observations. -/

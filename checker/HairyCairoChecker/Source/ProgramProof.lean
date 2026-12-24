@@ -61,7 +61,7 @@ inductive Release (version : Upstream) (p : V1.Sierra) (c : V1.Casm) : Prop wher
       (profile : tr.source.upstream = version) (metered : tr.source.metered = true)
       (label : c.upstream = none)
 
-/-- Canonical u32 limbs of the tuple identifier in both profiles. -/
+/-- Canonical u32 limbs of the tuple identifier. -/
 def tupleId := [1380714691,777545161,640624565,3564344830,2506258596,2515665124,462026948,49159723]
 
 /-- Check the nominal identifier and return the component type references. -/

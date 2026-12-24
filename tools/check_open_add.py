@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Source preservation and finite witness checks for unmetered overflowing addition.
 
-Both compiler profiles expose the overflow branch in a real tuple result.
+The compilers expose the overflow branch in a real tuple result.
 No expected return, branch selection or PC trace is trusted by the checker.
 """
 
@@ -163,9 +163,7 @@ def check_source_cli(checker, work, bits, typed, tests):
     run(*command(bad), refuse="OBL-SRC-SCOPE: expected an exact unsigned addition source")
     bad.write_text(source.read_text().replace(f"u{bits}", "u16" if bits == 8 else "u8"))
     run(*command(bad), refuse="OBL-SRC-TRANSLATION: entry or ABI")
-    other = "2.19.6" if profile == "2.22.0" else "2.22.0"
-    reason = "LIR profile" if native else "profile"
-    run(*command(version=other), refuse="OBL-SRC-TRANSLATION: " + reason)
+    run(*command(version="2.21.0"), refuse="OBL-SRC-PROFILE: expected 2.22.0")
     if native:
         run(*command(placed=[]), refuse="OBL-SRC-TRANSLATION: profile")
         bad.write_bytes(lir[1].read_bytes() + b"\n")
@@ -278,14 +276,14 @@ def declaration_controls(checker, work, valid):
 
 
 def prepare(args, root):
-    for profile, oracle in (("2.22.0", args.oracle), ("2.19.6", args.legacy_oracle)):
-        for producer, compiler in (("native", None), ("upstream", oracle)):
-            if producer == "upstream" and not compiler:
-                continue
-            for bits in WIDTHS:
-                work = root / f"{producer}-{profile}-u{bits}"
-                typed = build(args, work, bits, profile, compiler)
-                yield work, bits, typed, emit(work, bits)
+    profile = "2.22.0"
+    for producer, compiler in (("native", None), ("upstream", args.oracle)):
+        if producer == "upstream" and not compiler:
+            continue
+        for bits in WIDTHS:
+            work = root / f"{producer}-{profile}-u{bits}"
+            typed = build(args, work, bits, profile, compiler)
+            yield work, bits, typed, emit(work, bits)
 
 
 def exhaustive(directories):
@@ -310,8 +308,7 @@ def symbolic(args, root, programs):
     lean = [os.environ.get("LAKE", "lake"), "env", "lean", "-DautoImplicit=false",
             "-DrelaxedAutoImplicit=false", "-Dlinter.missingDocs=true", "-DwarningAsError=true"]
     raw = run(*lean, "--run", tools / "check_compiled_add.lean", root.resolve(),
-              "both" if args.oracle else "native", "both" if args.legacy_oracle else "native",
-              cwd="checker")
+              "both" if args.oracle else "native", cwd="checker")
     reports = json.loads(raw)
     require(len(reports) == len(programs), "missing symbolic translations")
     expected = {}
@@ -336,7 +333,7 @@ def symbolic(args, root, programs):
     refused = sum(r["layouts_refused"] + r["translations_refused"] + r.get("lir_refused", 0)
                   for r in reports)
     print(f"Lean verified all operand pairs from the exact source through RET for {len(reports)} "
-          f"translations, including 10 placed LIR replays. Rejected {refused} changes.")
+          f"translations, including 5 placed LIR replays. Rejected {refused} changes.")
 
 
 def exercise(args, root, compare=None):
@@ -345,7 +342,7 @@ def exercise(args, root, compare=None):
     traces = json.loads(run(os.environ.get("LAKE", "lake"), "env", "lean", "-DwarningAsError=true",
                             "--run", Path(__file__).resolve().with_suffix(".lean"),
                             *(work.resolve() for work, *_ in rows), cwd="checker"))
-    require(len(traces) == len(rows) == 5 * (2 + bool(args.oracle) + bool(args.legacy_oracle)),
+    require(len(traces) == len(rows) == 5 * (1 + bool(args.oracle)),
             "arithmetic execution inventory changed")
     for (work, bits, typed, tests), paths in zip(rows, traces):
         check_cli(args.checker, work, bits, typed, tests)
@@ -371,7 +368,6 @@ def main():
     parser.add_argument("checker", type=Path)
     parser.add_argument("hc", type=Path)
     parser.add_argument("--oracle", type=Path)
-    parser.add_argument("--legacy-oracle", type=Path)
     parser.add_argument("--output", type=Path, help="retain artifacts in a new directory")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="hc-open-add-") as tmp:

@@ -91,7 +91,7 @@ inductive Input where
   | main
 
 /-- Exact release spelling. -/
-def text (v : Upstream) := preserveText (v == .cairo222)
+def text (_ : Upstream) := preserveText
 
 /-- One value group per source operand. -/
 def args : Input → List Sierra.Value
@@ -227,7 +227,7 @@ inductive Input where
   | main
 
 /-- Exact release spelling. -/
-def text (v : Upstream) := constantsText (v == .cairo222)
+def text (_ : Upstream) := constantsText
 
 /-- Only the field expression has an explicit operand. -/
 def args : Input → List Sierra.Value

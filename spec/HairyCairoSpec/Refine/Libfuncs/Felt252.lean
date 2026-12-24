@@ -3,7 +3,7 @@ import HairyCairoSpec.Sierra.Libfuncs.Felt252
 
 /-! # `felt252` arithmetic and constants
 
-Upstream: `cairo-lang-sierra-to-casm-2.19.6/src/invocations/felt252.rs`
+Upstream: `cairo-lang-sierra-to-casm-2.22.0/src/invocations/felt252.rs`
 (`build_felt252_op_with_var`, `build` for `Const`). These emit no instructions: the result is a
 deferred cell expression `[a] op b` (or an immediate), materialised later by `store_temp`.
 -/

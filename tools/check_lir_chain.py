@@ -1,7 +1,4 @@
-"""Exercise exact native Lowered → Sierra → CASM publication for the Cairo 2.22.0 release.
-
---legacy ORACLE_219 also exercises the legacy 2.19.6 profile (make legacy-2.19.6, not the gate).
-"""
+"""Exercise exact native Lowered → Sierra → CASM publication for the Cairo 2.22.0 release."""
 from __future__ import annotations
 
 import argparse
@@ -15,7 +12,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _common import UPSTREAM_VERSION, LEGACY_VERSION, sha256_file  # noqa: E402
+from _common import UPSTREAM_VERSION, sha256_file  # noqa: E402
 from check_strict import environment  # noqa: E402
 
 
@@ -152,17 +149,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for k in ("oracle", "rust", "hs", "checker"):
         parser.add_argument(k, type=Path)
-    parser.add_argument("--legacy", type=Path, help="also exercise the legacy 2.19.6 oracle (not a release check)")
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
     rows = []
-    targets = [(UPSTREAM_VERSION, args.oracle)]
-    if args.legacy:
-        targets.insert(0, (LEGACY_VERSION, args.legacy))
-    for target, oracle in targets:
-        for gas in (False, True):
-            with tempfile.TemporaryDirectory(prefix="hc lir chain ") as tmp:
-                rows.append(exercise(args, oracle, target, gas, Path(tmp)))
+    for gas in (False, True):
+        with tempfile.TemporaryDirectory(prefix="hc lir chain ") as tmp:
+            rows.append(exercise(args, args.oracle, UPSTREAM_VERSION, gas, Path(tmp)))
     if args.report:
         args.report.parent.mkdir(parents=True, exist_ok=True)
         args.report.write_text(json.dumps({"format": "hc-conform/lir-chain/v1", "cases": rows},

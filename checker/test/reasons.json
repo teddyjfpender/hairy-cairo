@@ -1,0 +1,20 @@
+{
+  "bad-version.json": "unsupported format_version 7",
+  "casm-o2-two_acc-review3-prefix.json": "checkLoop rejects: loop body",
+  "empty-body.json": "no checker for body kind `none`",
+  "truncated.json": "unexpected end of input",
+  "v1-alloc-local-slot.json": "OBL-GLUE-INSTANCE: statement 51 at pc 53: code is not the proved store_local",
+  "v1-dropped-range-check.json": "OBL-GLUE-INSTANCE: statement 5 at pc 6: code is not the proved u128_overflowing_add",
+  "v1-entry-pc-missing.json": "OBL-GLUE-ENTRY: a complete certificate must give every function's entry_pc",
+  "v1-entry-pc-wrong.json": "OBL-GLUE-ENTRY: the entry table disagrees",
+  "v1-hint-in-uncertified.json": "outside a certified statement",
+  "v1-hint-uncited.json": "OBL-GLUE-HINT: hint at pc 7 does not cite",
+  "v1-hint-unconstrained.json": "hints are not the builder's for store_temp",
+  "v1-hint-wrong-lemma.json": "OBL-GLUE-HINT: hint at pc 7 does not cite",
+  "v1-inputs-meta.json": "the gas metadata is the verifier's input",
+  "v1-meta-other-program.json": "OBL-META-BIND: the gas metadata is for the Sierra file with SHA-256",
+  "v1-other-release.json": "OBL-CERT-SHAPE: unsupported upstream cairo-lang-2.21.0",
+  "v1-param-refs.json": "OBL-GLUE-ENTRY: function 101: parameters are not",
+  "v1-scope-overclaimed.json": "impl `uncertified`, expected",
+  "v1-withdraw-gas-refs.json": "statement 23: certificate branch disagrees with the implementation"
+}

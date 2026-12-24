@@ -76,8 +76,8 @@ object files or a toolchain.
    each step including the caller, establishes `Automatic.Run` for the
    original function and applies the typed return theorem.
 6. The [field suite](18-independent-assurance.md#field-arithmetic-and-a-nested-call)
-   runs the original `felt_arith` caller on each profile. For nine additional
-   pairs per profile it appends a separate caller after the entire signed
+   runs the original `felt_arith` caller. For nine additional
+   pairs it appends a separate caller after the entire signed
    program, encoding signed immediates as canonical field words. The
    [local proof](../../tools/FieldVm.lean) checks every register transition
    through both returns. It establishes `Automatic.Run` for the original
@@ -124,19 +124,12 @@ with the step count of the stock runner:
 | `projected` with `==`, one for each width | 5 | 80, 240 | 17, 44 |
 | `projected` with `!=`, one for each width | 5 | 94, 278 | 28, 73 |
 
-With `--legacy ORACLE_219`, which no make target passes to this script, 107 images of the legacy 2.19.6 profile run
-as well. They have 1,798 instructions and 5,450 cells: 48 closed images (1,369 and 4,025), and the same numbers as
-above for the field and finite suites. The 48 include four corrected images and eight executions of deliberately
-shared incorrect translations, which must fail source validation. Together the two profiles give the 234 images,
-4,104 instructions and 11,936 cells that this suite required before the release gate dropped 2.19.6. So the smaller
-default totals lost no 2.22.0 case.
-
 The [VM controls](../../tools/check_lean_vm.py) also check seven refusals
 for fuel, entry, limits, noncanonical input and CPU errors. The open suite
-adds 736 altered VM traces. The field suite requires 873 more refusals per profile,
+adds 736 altered VM traces. The field suite requires 873 more refusals,
 changing each register and cell in turn and checking truncated and
 noncanonical images. The three finite suites require another 2,217
-refusals per producer and profile. These include changed frame
+refusals per producer. These include changed frame
 links, altered trace lengths, missing and surplus calls, and substituting
 a trace for another input with the same result. Neither VM's agreement can override a source
 failure or produce a production receipt.
@@ -165,8 +158,7 @@ end checkpoint succeeds exactly when the builtin succeeds and the
 return base is 14. Both outcomes require a valid stop pointer.
 
 Both producers compile `overflowing_add` for widths 8, 16, 32, 64 and
-128 under 2.22.0. The native compiler needs no oracle and also compiles them
-under 2.19.6. The [comparison](../../tools/check_lean_vm.py)
+128. The [comparison](../../tools/check_lean_vm.py)
 checks each callee PC through RET, the step count, returned value, carry,
 pointer advance, range-check cell and validation outcome. Each image has
 four legal runs and two with the wrong branch. A run has 14 instructions on
@@ -175,10 +167,7 @@ image has 87. The script requires this exact matrix by image and run:
 
 | Images | Accepted | Wrong branches rejected after CPU return | Instructions |
 | --- | ---: | ---: | ---: |
-| 10 for 2.22.0, native and upstream | 40 | 20 | 870 |
-| 5 for 2.19.6, native | 20 | 10 | 435 |
-| **15 in the default run** | **60** | **30** | **1,305** |
-| 5 for 2.19.6, upstream, only with `--legacy` | 20 | 10 | 435 |
+| 10, native and upstream | 40 | 20 | 870 |
 
 A separate 16 controls
 require specific request, code, CPU or return errors. Such failures cannot

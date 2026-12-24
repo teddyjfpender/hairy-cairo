@@ -1,4 +1,4 @@
--- | Cairo 2.19.6 and 2.22.0 grammar (cairo-lang-parser/src/parser.rs, §15.2).
+-- | Cairo 2.22.0 grammar (cairo-lang-parser/src/parser.rs, §15.2).
 -- Recursive descent for items, statements, types and patterns, with a precedence
 -- climber for expressions. Macro token streams enter the very same grammar.
 module HairyCairo.Front.Parser
@@ -329,11 +329,8 @@ genericArg = located $ do
     TMinus -> located $ do
       expect TMinus
       t <- token TLiteralNumber
-      -- 2.19 parsed this position as a raw token. 2.22 validates the
-      -- digits and suffix just as it does for positive const arguments.
-      target <- parserTarget
-      when (target == Cairo222) $
-        either (reject "FE-SYN-3" (tokSpan t)) pure (validateNumber (tokText t))
+      -- Validate the digits and suffix as for positive const arguments.
+      either (reject "FE-SYN-3" (tokSpan t)) pure (validateNumber (tokText t))
       pure (\a -> EUnary a UMinus (ELiteral (tokSpan t) (tokText t)))
     k | k `elem` [TLiteralNumber, TShortString, TTrue, TFalse] -> literal
     TLBrace -> EBlock <$> block

@@ -62,7 +62,7 @@ export CARGO_BUILD_JOBS=1 RAYON_NUM_THREADS=1 LEAN_NUM_THREADS=1
 make -j1 HC_CHECK_JOBS=1 hs rs lean runners
 python3 -I bench/backend/run.py --classes "$CLASSES" --rounds 1 \
   --export-dir build/decoded-ekubo --pins bench/backend/profiles/2.22.0/ekubo.json
-export HC_SUPEROPT="$(cd hs && cabal list-bin --offline hc-superopt)"
+export HC_OPT="$(cd hs && cabal list-bin --offline hc-opt:exe:hc-opt)"
 python3 -I bench/contracts/run.py --ekubo "$CLASSES" \
   --decoded build/decoded-ekubo --ecosystem "$work" \
   --compact-products --save build/contract-bundles --out build/execution.json

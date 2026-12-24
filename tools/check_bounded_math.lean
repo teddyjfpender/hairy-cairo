@@ -143,11 +143,8 @@ private def profile (folder : String) : IO Unit := do
     require "unsupported guarantee bounds" (resolve q ⟨v.generic, pair.map literal⟩ ctx).isNone
   IO.println s!"{version} passed 3 declarations, both complete fixture intervals and verifier controls in {folder}."
 
-/-- Check both profiles if the second corpus is available or required. -/
-def main (args : List String) : IO Unit := do
-  unless args.isEmpty || args == ["--require-latest"] do throw (failure "invalid arguments")
+/-- Check the pinned corpus after the synthetic controls. -/
+def main : IO Unit := do
   edges
   smallIntervals
   profile "../conformance/corpus"
-  let latest := "../build/targets/2.22.0/corpus"
-  if args == ["--require-latest"] || (← System.FilePath.pathExists latest) then profile latest

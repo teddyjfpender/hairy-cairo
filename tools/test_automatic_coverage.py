@@ -1,13 +1,14 @@
 """Negative controls for the pinned automatic semantic typing floors.
 
-Most controls use the committed legacy 2.19.6 corpus as a fixture: it needs no
-build. 2.19.6 is outside the release gate; ReleaseProfile checks the shape of
-the report make production-preflight consumes.
+The controls use the committed corpus with its release pins as a fixture: it needs
+no build. ReleaseProfile checks the shape of the report make production-preflight
+consumes.
 """
 
 import json
 from copy import deepcopy
 from pathlib import Path
+import shutil
 import sys
 import tempfile
 from unittest import TestCase, main
@@ -16,16 +17,23 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_automatic_coverage as coverage  # noqa: E402
 import check_registry_forgeries as forgeries  # noqa: E402
+from _common import OTHER_VERSION, UPSTREAM_VERSION  # noqa: E402
+from release_corpus import COMMITTED  # noqa: E402
 
 
 class TestAutomaticCoverage(TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.version = "2.19.6"
-        cls.cases = coverage.pinned(cls.version, coverage.LEGACY)
+        cls.version = UPSTREAM_VERSION
+        with tempfile.TemporaryDirectory() as tmp:
+            corpus = Path(tmp) / "corpus"
+            shutil.copytree(COMMITTED, corpus)
+            for name in ("MANIFEST.sha256", "PROVENANCE.json"):
+                shutil.copyfile(coverage.PROFILE / name, corpus / name)
+            cls.cases = coverage.pinned(cls.version, corpus)
         cls.baseline = {}
         for name in cls.cases:
-            program = json.loads((coverage.LEGACY / name / "program.sierra.json").read_bytes())
+            program = json.loads((COMMITTED / name / "program.sierra.json").read_bytes())
             cls.baseline[name] = dict(case=name, functions=len(program["funcs"]),
                                       statements=len(program["statements"]),
                                       status="typed" if name in coverage.TYPED_FLOOR else "conditional")
@@ -48,7 +56,7 @@ class TestAutomaticCoverage(TestCase):
                 self.check(loop_sum=dict(status=status))
 
     def test_word_settlement_requires_each_consumed_value_in_order(self):
-        path = coverage.LEGACY / "bounded_guarantees" / "program.sierra.json"
+        path = COMMITTED / "bounded_guarantees" / "program.sierra.json"
         program = json.loads(path.read_bytes())
         rows = [None] * len(program["statements"])
         for i in range(10, 15):
@@ -334,10 +342,10 @@ class TestAutomaticCoverage(TestCase):
             "backend": {"sierra_sha256": digest}, "obligations": uses}}) for name, digest, uses in assignments]
         encoded = json.dumps([self.version, assignments], separators=(",", ":")).encode()
         pin = coverage.sha256(encoded).hexdigest()
-        with patch.object(coverage, "REFERENCE_OBLIGATIONS", {self.version: pin, "2.22.0": pin}):
+        with patch.object(coverage, "REFERENCE_OBLIGATIONS", {self.version: pin, OTHER_VERSION: pin}):
             coverage.check_scope_sites(self.version, rows[::-1])
             with self.assertRaisesRegex(ValueError, "indexed proof obligations"):
-                coverage.check_scope_sites("2.22.0", rows)
+                coverage.check_scope_sites(OTHER_VERSION, rows)
             for edit in ("site", "case", "digest", "swap"):
                 mutated = deepcopy(rows)
                 a, b = [r["operations"]["reference"] for r in mutated]
@@ -468,29 +476,29 @@ class TestAutomaticCoverage(TestCase):
                 coverage.check_calls(name, "native", program, {"direct_calls": [], "every_invocation": True})
 
     def test_version_mismatched_registration_fails(self):
-        name = "boolean_ops"
+        # Pretend that a second release is pinned, to see that proofs do not move between releases.
+        name, other = "boolean_ops", OTHER_VERSION
         rows = [{"case": c, "source_proof": {}} for c in coverage.SOURCE_PROOFS]
-        # Cases already registered on a single release (e.g. i128_ops on 2.22.0).
-        single = {c for c in coverage.SOURCE_PROOFS if not all(
-            coverage.registered(v, c) for v in coverage.MANIFESTS)}
-        for version in coverage.MANIFESTS:
-            coverage.check_source_rows(version, [r for r in rows if coverage.registered(version, r["case"])])
-            if any(not coverage.registered(version, c) for c in single):
-                with self.assertRaisesRegex(ValueError, "unexpected source proof"):
-                    coverage.check_source_rows(version, rows)
-        old = [r for r in rows if r["case"] not in single]
-        only = dict(coverage.SOURCE_VERSIONS, **{name: ("2.22.0",)})
-        with patch.object(coverage, "SOURCE_VERSIONS", only):
+        coverage.check_source_rows(UPSTREAM_VERSION, rows)
+        with self.assertRaisesRegex(ValueError, "unexpected source proof"):
+            coverage.check_source_rows(other, rows)
+        coverage.check_source_rows(other, [])
+        both = {c: (other, UPSTREAM_VERSION) for c in coverage.SOURCE_VERSIONS}
+        old = [r for r in rows if r["case"] != "i128_ops"]
+        only = dict(both, **{name: (UPSTREAM_VERSION,), "i128_ops": (UPSTREAM_VERSION,)})
+        with patch.object(coverage, "SOURCE_VERSIONS", only), \
+             patch.dict(coverage.MANIFESTS, {other: coverage.MANIFESTS[UPSTREAM_VERSION]}):
             coverage.check_source_policy()
-            coverage.check_source_rows("2.22.0", rows)
-            self.assertFalse(coverage.registered("2.19.6", name))
+            coverage.check_source_rows(UPSTREAM_VERSION, rows)
+            self.assertFalse(coverage.registered(other, name))
+            for wrong in (rows, old):
+                with self.assertRaisesRegex(ValueError, "unexpected source proof"):
+                    coverage.check_source_rows(other, wrong)
+            coverage.check_source_rows(other, [r for r in old if r["case"] != name])
             with self.assertRaisesRegex(ValueError, "unexpected source proof"):
-                coverage.check_source_rows("2.19.6", old)
-            coverage.check_source_rows("2.19.6", [r for r in old if r["case"] != name])
-            with self.assertRaisesRegex(ValueError, "unexpected source proof"):
-                coverage.check_source_rows("2.22.0", [r for r in rows if r["case"] != name])
+                coverage.check_source_rows(UPSTREAM_VERSION, [r for r in rows if r["case"] != name])
             with self.assertRaisesRegex(ValueError, "unregistered"):
-                coverage.expected_metered("2.19.6", name, {}, False)
+                coverage.expected_metered(other, name, {}, False)
         for versions in [(), ("2.20.0",), ("2.22.0", "2.22.0"), ["2.22.0"]]:
             with patch.dict(coverage.SOURCE_VERSIONS, {name: versions}), \
                  self.subTest(versions=versions), self.assertRaisesRegex(ValueError, "releases"):
@@ -520,7 +528,7 @@ class TestAutomaticCoverage(TestCase):
             self.assertEqual((receipt["program"], receipt["source_model"]), ("derived", "derived-core/v1"))
             self.assertEqual(receipt["backend"]["proof_scopes"], {})
             with self.assertRaisesRegex(ValueError, "unregistered"):
-                coverage.expected_metered("2.19.6", name, hashes, False)
+                coverage.expected_metered(OTHER_VERSION, name, hashes, False)
         # Closed programs keep their own label and carry no source model.
         closed = coverage.expected_metered("2.22.0", "felt_arith", hashes, False)
         self.assertEqual(closed["program"], "felt_arith")
@@ -530,7 +538,7 @@ class TestAutomaticCoverage(TestCase):
             integer = coverage.expected_metered("2.22.0", case, hashes, False)
             self.assertEqual((integer["program"], integer["source_model"]), ("derived", "derived-int/v1"))
             with self.assertRaisesRegex(ValueError, "unregistered"):
-                coverage.expected_metered("2.19.6", case, hashes, False)
+                coverage.expected_metered(OTHER_VERSION, case, hashes, False)
 
     def test_signed_scopes_are_route_specific(self):
         sites = {route: coverage.route_policy(coverage.SOURCE_OBLIGATIONS, "sint_ops", route)
@@ -747,7 +755,7 @@ class TestAutomaticCoverage(TestCase):
     def test_outcome_evidence_stays_separate_and_byte_bound(self):
         name = "panic_path"
         floor = {name: (5, 46, 2)}
-        claims = dict(upstream="cairo-lang-2.19.6", functions=5, statements=46, scope="all-functions-outcomes",
+        claims = dict(upstream="cairo-lang-2.22.0", functions=5, statements=46, scope="all-functions-outcomes",
                       sierra="total-exact-return-family", casm="conditional-on-Automatic.Run", production=False,
                       panic_contents="not-modeled", theorem="HairyCairoChecker.V1.AutomaticOutcome.check_sound")
         keys = ("sierra", "casm", "certificate", "meta", "costs", "observation")
@@ -789,11 +797,11 @@ class TestAutomaticCoverage(TestCase):
     def test_field_proof_binds_all_inputs_and_limits(self):
         names = ("source", "observation", "sierra", "casm", "certificate", "meta", "costs")
         hashes = {k: f"{n:064x}" for n, k in enumerate(names)}
-        report = dict(format="hc-test/source-field/v1", upstream="cairo-lang-2.19.6",
+        report = dict(format="hc-test/source-field/v1", upstream="cairo-lang-2.22.0",
                       production=False, replays=10, refused=202, sha256=hashes)
         coverage.verify_source_report(self.version, "felt_arith", report, hashes)
         changed = [dict(sha256={**hashes, k: "f" * 64}) for k in names]
-        changed.extend([dict(production=True), dict(production=0), dict(upstream="cairo-lang-2.22.0"),
+        changed.extend([dict(production=True), dict(production=0), dict(upstream=f"cairo-lang-{OTHER_VERSION}"),
                         dict(replays=9), dict(refused=201), dict(extra="unbound")])
         for edit in changed:
             with self.subTest(edit=edit), self.assertRaisesRegex(ValueError, "field proof"):
@@ -892,7 +900,7 @@ class TestAutomaticCoverage(TestCase):
 
     def test_gas_group_bindings(self):
         case = "gas_balance"
-        program = json.loads((coverage.LEGACY / case / "program.sierra.json").read_bytes())
+        program = json.loads((COMMITTED / case / "program.sierra.json").read_bytes())
         scopes = {"gas_metadata": 1}
         rules = ["gas-read", "gas-read", "struct", "store", "store"]
         rows = [[s["id"]["id"], s["long_id"]["generic_id"], f"hc-math/{rule}/v1"]
@@ -920,7 +928,7 @@ class TestAutomaticCoverage(TestCase):
 
     def test_closed_and_open_scalar_calls(self):
         for case in ("ap_revocation", "int_consts", "conversions", "sn_addresses"):
-            program = json.loads((coverage.LEGACY / case / "program.sierra.json").read_bytes())
+            program = json.loads((COMMITTED / case / "program.sierra.json").read_bytes())
             calls = coverage.SOURCE_CALLS[case]["reference"]
             proof = dict(every_invocation=True, direct_calls=calls)
             for route in coverage.ROUTES:
@@ -966,12 +974,12 @@ class TestAutomaticCoverage(TestCase):
         native = {k: v for k, v in hashes.items() if k != "observation"}
         native.update(lir="b"*64, lir_certificate="c"*64)
         for paired in [False, True]:
-            report = dict(format="hc-test/source-addresses/v1", upstream="cairo-lang-2.19.6",
+            report = dict(format="hc-test/source-addresses/v1", upstream="cairo-lang-2.22.0",
                           production=False, replays=32, refused=674, sha256=hashes)
-            extra = dict(report, format="hc-test/address-witnesses/v1", replays=9, refused=9)
+            extra = dict(report, format="hc-test/address-witnesses/v1", replays=9, refused=11)
             if paired:
                 report["native"] = dict(sha256=native, replays=32, refused=674, detached_lir_refused=2)
-                extra["native"] = dict(report["native"], replays=9, refused=9)
+                extra["native"] = dict(report["native"], replays=9, refused=11)
 
             def check(proof):
                 coverage.verify_source_report(self.version, case, proof, hashes, None, native if paired else None)
@@ -979,7 +987,7 @@ class TestAutomaticCoverage(TestCase):
             check(dict(report, alternate_witnesses=extra))
             with self.assertRaisesRegex(ValueError, "proof binding"):
                 check(report)
-            for wrong in [dict(extra, sha256=native), dict(extra, refused=8), dict(extra, replays=8),
+            for wrong in [dict(extra, sha256=native), dict(extra, refused=10), dict(extra, replays=8),
                           dict(extra, production=True), dict(extra, native=report)]:
                 with self.subTest(paired=paired), self.assertRaisesRegex(ValueError, "proof binding"):
                     check(dict(report, alternate_witnesses=wrong))
@@ -991,13 +999,13 @@ class TestAutomaticCoverage(TestCase):
         native.update(lir="b" * 64, lir_certificate="c" * 64)
         for case, name, replays, refused in (("boolean_ops", "boolean", 5, 123),
                                              ("bounded_nonzero", "bounded", 43, 286),
-                                             ("legacy_constants", "constants", 1, 20),
-                                             ("ap_revocation", "revocation", 10, 147),
-                                             ("int_consts", "integers", 13, 322),
-                                             ("gas_balance", "gas-balance", 9, 200),
+                                             ("legacy_constants", "constants", 1, 22),
+                                             ("ap_revocation", "revocation", 10, 149),
+                                             ("int_consts", "integers", 13, 324),
+                                             ("gas_balance", "gas-balance", 9, 202),
                                              ("conversions", "conversions", 14, 453),
                                              ("bounded_guarantees", "guarantees", 20, 460)):
-            report = dict(format=f"hc-test/source-{name}/v1", upstream="cairo-lang-2.19.6",
+            report = dict(format=f"hc-test/source-{name}/v1", upstream="cairo-lang-2.22.0",
                           production=False, replays=replays, refused=refused, sha256=hashes)
             coverage.verify_source_report(self.version, case, report, hashes)
             peer = dict(sha256=native, replays=replays, refused=refused, detached_lir_refused=2)
@@ -1050,7 +1058,7 @@ class TestAutomaticCoverage(TestCase):
 
 
 class ReleaseProfile(TestCase):
-    """The default report is the 2.22.0 release report. Legacy is explicit and unlabelled."""
+    """The report covers the 2.22.0 release and nothing else."""
 
     def produce(self, *argv):
         measured = []
@@ -1078,11 +1086,11 @@ class ReleaseProfile(TestCase):
                 self.assertEqual(report["release"], "2.22.0")
                 self.assertEqual(list(report["profiles"]), ["2.22.0"])
 
-    def test_legacy_is_opt_in_and_not_a_release_report(self):
-        measured, report = self.produce("--legacy")
-        self.assertEqual([v for v, _, _ in measured], ["2.19.6", "2.22.0"])
-        self.assertIsNone(report["release"])
-        self.assertEqual(list(report["profiles"]), ["2.19.6", "2.22.0"])
+    def test_no_other_release_can_be_requested(self):
+        for argv in (("--legacy",), ("--legacy-oracle", "hc-oracle")):
+            with self.subTest(argv=argv), patch("sys.stderr"), self.assertRaises(SystemExit):
+                self.produce(*argv)
+        self.assertEqual(list(coverage.MANIFESTS), [UPSTREAM_VERSION])
 
 
 if __name__ == "__main__":

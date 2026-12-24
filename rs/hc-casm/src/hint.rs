@@ -4,7 +4,7 @@
 //! Both of upstream's renderings are reproduced, so a CASM artifact matches the oracle's field for
 //! field: [`Hint::debug`] is Rust's `Debug` of `Hint::Core(CoreHintBase::Core(..))` (the artifact's
 //! `hints`), and [`Hint::python`] is `PythonicHint::get_pythonic_hint`
-//! (`cairo-lang-casm-2.19.6/src/hints/mod.rs`, cited, not copied), which prefixes the
+//! (`cairo-lang-casm-2.22.0/src/hints/mod.rs`, cited, not copied), which prefixes the
 //! instruction's `text`.
 
 use crate::instruction::Register;

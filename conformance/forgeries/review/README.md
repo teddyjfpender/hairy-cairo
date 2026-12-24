@@ -19,7 +19,7 @@ first, second and fourth classes across the corpus.
 
 Genuine inputs:
 - `program.sierra.json` and `program.casm.json` were made with `rs/target/release/hc-oracle`
-  (cairo-lang 2.19.6), using `compile` then `casm`, from `program.cairo`.
+  (cairo-lang 2.22.0), using `compile` then `casm`, from `program.cairo`.
 - `cert.json` comes from `hc-oracle cert`. In `hint-kind` and `code-prefix` it comes instead from
   `checker/test/accept/v1-{u128_math,u128_add_call}.json`, with `inputs` removed.
 

@@ -6,12 +6,15 @@ import hashlib
 import json
 from pathlib import Path
 import random
+import shutil
 import subprocess
 import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSIONS = ("2.19.6", "2.22.0")
+VERSIONS = ("2.22.0",)
+# An unsupported release, for the target control.
+OTHER = "2.21.0"
 FLAGS = ("--no-gas", "--json")
 
 
@@ -144,7 +147,7 @@ def exercise(tools, root):
                     require(rows[0]["candidate"]["max_steps"] >= rows[0]["baseline"]["min_steps"],
                             "fixture no longer requires path correlation")
                 summary["cases"][label]["proofs"].setdefault(version, {})[key] = rows
-    for version, other in zip(VERSIONS, reversed(VERSIONS), strict=True):
+    for version in VERSIONS:
         d = root / "factor" / version
         src = root / "factor.cairo"
         a, b = d / "haskell", d / "rust"
@@ -168,8 +171,11 @@ def exercise(tools, root):
         reject("strict tie", src, a, a, "step policy", "strict")
         reject("regression", src, d / "new-rust", b, "step policy", "non-increasing")
         reject("unrecognized policy", src, a, b, "unknown step policy", "sampled")
-        reject("target profile", src, a, root / "factor" / other / "rust",
-               "profile mismatch")
+        foreign = root / ("foreign-" + version)
+        shutil.copytree(b, foreign)
+        cert = foreign / "cert.json"
+        cert.write_text(json.dumps(dict(json.loads(cert.read_bytes()), upstream="cairo-lang-" + OTHER)))
+        reject("target profile", src, a, foreign, f"unsupported upstream cairo-lang-{OTHER}")
         bad = root / "wrong.cairo"
         bad.write_text(cases["factor"].replace(" + ", " - "))
         reject("common wrong result", bad, a, b, "source result disagrees")
@@ -201,12 +207,12 @@ def exercise(tools, root):
     # must pass the weak policy, and is never a strict improvement.
     updated = root / "update"
     program = root / "factor.cairo"
-    opts = ["--new-hs", tools.hs, "--new-rust", tools.rust, "--target-cairo", VERSIONS[1]]
+    opts = ["--new-hs", tools.hs, "--new-rust", tools.rust, "--target-cairo", VERSIONS[0]]
     run(*cmd, program, *opts, "--policy", "non-increasing", "--out", updated)
-    run(*independent, program, "--replay", updated, "--policy", "non-increasing", "--target-cairo", VERSIONS[1])
-    run(*independent, program, "--replay", updated, "--policy", "strict", "--target-cairo", VERSIONS[1],
+    run(*independent, program, "--replay", updated, "--policy", "non-increasing", "--target-cairo", VERSIONS[0])
+    run(*independent, program, "--replay", updated, "--policy", "strict", "--target-cairo", VERSIONS[0],
         refusal="step policy")
-    run(*independent, program, "--replay", root / "unused-2.22.0", "--target-cairo", VERSIONS[1],
+    run(*independent, program, "--replay", root / "unused-2.22.0", "--target-cairo", VERSIONS[0],
         refusal="different original source")
     run(*independent, unused, "--replay", folder, "--target-cairo", version)
     stopped = root / "refused"
@@ -231,7 +237,7 @@ def main():
     if tools.report:
         tools.report.parent.mkdir(parents=True, exist_ok=True)
         tools.report.write_text(json.dumps(report, indent=2) + "\n")
-    print(f"{len(report['cases'])} units plus 97 declarations on both versions, {len(report['refusals'])} unit refusals, "
+    print(f"{len(report['cases'])} units plus 97 declarations, {len(report['refusals'])} unit refusals, "
           "selected-entry checks and failed publication checked")
 
 

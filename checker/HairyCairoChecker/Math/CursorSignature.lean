@@ -46,7 +46,7 @@ private def value (d : V1.Decl) : Option Int := do
 
 /-- Derive the cursor positions from the actual registry selection and
 the declared type, never from a suggested output position in a receipt. -/
-def role (p : V1.Sierra) (target : Upstream) (ctx : ImplCtx) (q : Instance)
+def role (p : V1.Sierra) (ctx : ImplCtx) (q : Instance)
     (d : V1.Decl) : Option Role := do
   if d.generic == "function_call" then return ← call p d q.ty
   let plain := d.args.isEmpty
@@ -74,11 +74,8 @@ def role (p : V1.Sierra) (target : Upstream) (ctx : ImplCtx) (q : Instance)
   | .dictSquash =>
     guard (q.kind == "SegmentArena" && dictionary p d)
     return ⟨4,[4],2,2⟩
-  | .u96Verify =>
-    guard (target == .cairo219)
-    fixed "RangeCheck96" 2 1
   | .u96All n =>
-    guard (target == .cairo222 && q.kind == "RangeCheck96" && 1 ≤ n && n ≤ 4 &&
+    guard (q.kind == "RangeCheck96" && 1 ≤ n && n ≤ 4 &&
       value d == some n)
     return ⟨2,[1],0,0⟩
   | .circuitInit _ =>
@@ -106,9 +103,9 @@ instance (k : Role) (xs : List Nat) (bs : List SBranch) (br : SBranch) (x y : Na
   unfold Connects
   infer_instance
 
-theorem call_positions {p : V1.Sierra} {target : Upstream} {ctx : ImplCtx} {q : Instance}
+theorem call_positions {p : V1.Sierra} {ctx : ImplCtx} {q : Instance}
     {d : V1.Decl} {k : Role} (name : d.generic = "function_call")
-    (h : role p target ctx q d = some k) :
+    (h : role p ctx q d = some k) :
     ∃ f, calleeOf p d = some f ∧
       (f.params.map Prod.snd).count q.ty = 1 ∧ f.rets.count q.ty = 1 ∧
       k = ⟨f.params.length,[f.rets.length],(f.params.map Prod.snd).idxOf q.ty,f.rets.idxOf q.ty⟩ := by

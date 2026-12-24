@@ -1,4 +1,4 @@
--- | Circuit layout from the declared graph (Sierra 2.19.6, circuit.rs).
+-- | Circuit layout from the declared graph (Sierra 2.22.0, circuit.rs).
 -- Work in four-limb value indices until serialising the descriptor.
 module HairyCairo.Sierra.Circuit
   ( Layout (..), CircuitOp (..), circuitLayouts, inputEnd, cellCount, descriptor

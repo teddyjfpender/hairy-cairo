@@ -703,7 +703,7 @@ def checkFrames (p : Sierra) (allocs : List (Nat × Nat × Nat)) (finals : List 
         if i < j && s < s' + n' && s' < s + n then
           throw s!"OBL-GLUE-FRAME: statements {i} and {j}: locals overlap"
 
-/-- A zero-variant match alone consumes no cells, in both versions of the
+/-- A zero-variant match alone consumes no cells, in both forms of the
 enum ABI. This is an AP accounting endpoint, never a Sierra return. -/
 def emptyMatch : Impl → Bool
   | .enumMatchZero | .enumV2 _ [] _ => true
@@ -714,9 +714,6 @@ def checkGlue (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except S
   if let some target := c.upstream then
     unless target == cert.upstream do
       throw "OBL-GLUE-INSTANCE: CASM producer and certificate upstream versions disagree"
-  if p.libfuncs.any (fun (_, d) => d.generic == "enum_match_v2") then
-    unless cert.upstream == .cairo222 do
-      throw "OBL-GLUE-INSTANCE: enum_match_v2 requires Cairo 2.22.0"
   let n := p.stmts.size
   unless cert.stmts.size == n do
     throw s!"OBL-GLUE-INSTANCE: certificate has {cert.stmts.size} statements, program {n}"

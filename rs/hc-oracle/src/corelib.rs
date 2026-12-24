@@ -8,15 +8,11 @@ use std::path::PathBuf;
 use anyhow::{Result, bail};
 
 // The release and the default cache must follow the actual compiled
-// Cairo dependency, even when the same sources build the legacy oracle.
+// Cairo dependency.
 const ARCHIVE: (&str, &str) = match crate::UPSTREAM_VERSION.as_bytes() {
     b"2.22.0" => (
         "https://github.com/starkware-libs/cairo/archive/refs/tags/v2.22.0.tar.gz",
         "0654131f07c77329e1664d853852f95b4e7c0d5795149e34135a78c8bd77699d",
-    ),
-    b"2.19.6" => (
-        "https://github.com/starkware-libs/cairo/archive/refs/tags/v2.19.6.tar.gz",
-        "01ac598df1c936012649a2c59db69a242cd03ca9f282620adcbf9d031eba692e",
     ),
     _ => panic!("pin the matching Cairo source archive"),
 };

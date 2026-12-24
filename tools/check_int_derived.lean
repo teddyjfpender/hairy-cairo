@@ -47,12 +47,9 @@ private def artifacts (bytes : ByteArray) (md : Meta) (again : Recheck) : IO Nat
   for raw in [bytes.push 0, bytes ++ "fn extra() -> felt252 { 0 }".toUTF8] ++ changed do
     refuses (again raw c cert md) "source bytes"
     count := count + 1
-  let other := if v == .cairo219 then Upstream.cairo222 else Upstream.cairo219
   let switched := if c.upstream.isSome then none else some v
-  for (code, receipt) in [({c with upstream := switched}, cert), ({c with upstream := some other}, cert),
-      (c, {cert with upstream := other})] do
-    refuses (again bytes code receipt md) "artifact profile"
-    count := count + 1
+  refuses (again bytes {c with upstream := switched} cert md) "artifact profile"
+  count := count + 1
   let es := cert.entries
   let last := es.length - 1
   for wrong in [es.drop 1, es.set last ((es[last]?.join).map (· + 2))] do

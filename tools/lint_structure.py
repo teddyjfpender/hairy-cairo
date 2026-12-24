@@ -32,7 +32,7 @@ import tomllib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _common import LEGACY_VERSION, REPO, UPSTREAM_VERSION, sha256_file  # noqa: E402
+from _common import REPO, UPSTREAM_VERSION, sha256_file  # noqa: E402
 
 CORE = [
     "README.md",
@@ -63,19 +63,18 @@ CORE = [
     "bench/o2/runner/Cargo.lock",
     "rs/Cargo.toml",
     "rs/Cargo.lock",
-    "rs/oracle-219/Cargo.toml",
-    "rs/oracle-219/Cargo.lock",
     "rs/rustfmt.toml",
     "rs/clippy.toml",
     "rs/rust-toolchain.toml",
     "conformance/README.md",
-    "conformance/corpus/MANIFEST.sha256",
-    "conformance/corpus/PROVENANCE.json",
+    "conformance/corpus",
+    "conformance/profiles/2.22.0/MANIFEST.sha256",
+    "conformance/profiles/2.22.0/PROVENANCE.json",
+    "conformance/sierra/retained",
     "conformance/forgeries/README.md",
     "conformance/forgeries/encoding",
     "conformance/forgeries/envelope",
     "conformance/forgeries/sierra-casm",
-    "conformance/forgeries/sierra-casm-2.19.6",
     "bench/README.md",
     "bench/programs",
     "bench/cost-tables",
@@ -131,13 +130,10 @@ RS_ALLOWED = {
     "hc-conform": {"hc-core", "hc-sierra", "hc-casm", "hc-compile", "hc-oracle"},
     "hc-bench": {"hc-core", "hc-sierra", "hc-casm", "hc-compile", "hc-oracle"},
 }
-# The legacy runner is a test binary using bench/o2/runner/src/main.rs.
 # A production crate may never link either upstream consumer.
-RS_UPSTREAM_LINKERS = {("rs", "hc-oracle"), ("rs/oracle-219", "hc-oracle"),
-                       ("rs/oracle-219", "runner")}
+RS_UPSTREAM_LINKERS = {("rs", "hc-oracle")}
 RS_WORKSPACES = {
     "rs": (RS_CRATES, UPSTREAM_VERSION),
-    "rs/oracle-219": (["hc-oracle", "hc-bench", "hc-conform", "runner"], LEGACY_VERSION),
 }
 # DEP-7: text that marks a file as copied from upstream cairo-lang.
 UPSTREAM_MARKERS = re.compile(r"Copyright\s+(\(c\)\s+)?StarkWare|Licensed under the Apache License")
@@ -291,8 +287,7 @@ def check_upstream_pin() -> None:
         locked = tomllib.loads((REPO / root / "Cargo.lock").read_text())["package"]
         for package in locked:
             name, version = package["name"], package["version"]
-            # The lexer token crate has its own semver line, shared by
-            # the 2.19.6 and 2.22.0 compiler workspaces.
+            # The lexer token crate has its own semver line.
             expected = "1.0.0" if name == "cairo-lang-primitive-token" else release
             if name.startswith("cairo-lang-") and version != expected:
                 fail("DEP-6", f"{root}/Cargo.lock contains {name} {version}, expected {expected}")
@@ -366,6 +361,9 @@ def check_trust() -> None:
                         fail("DEP-5", f"{rel}:{number}: `{match.group(1)}` (not in tools/lean-allowlist.txt)")
 
 
+OPERATIONS = "operations.sierra-ops"
+
+
 def check_libfuncs() -> None:
     root = REPO / "libfuncs"
     index = json.loads((root / "index.json").read_text())
@@ -407,15 +405,18 @@ def check_libfuncs() -> None:
             value = json.loads((directory / data).read_text())
             if "status" not in value:
                 fail("DEP-4", f"{name}/{data}: missing status")
+    # The shared operation descriptions (ADR 0055) are the only other data file.
+    if not (root / OPERATIONS).is_file():
+        fail("DEP-4", f"libfuncs/{OPERATIONS} is missing")
     for path in root.rglob("*"):
-        if path.is_file() and path.suffix not in {".toml", ".json", ".md"}:
+        if path.is_file() and path != root / OPERATIONS and path.suffix not in {".toml", ".json", ".md"}:
             fail("DEP-4", f"{path.relative_to(REPO)}: libfuncs/ holds data only")
 
 
 def check_manifests() -> None:
     corpus = REPO / "conformance" / "corpus"
     listed: dict[str, str] = {}
-    for line in (corpus / "MANIFEST.sha256").read_text().splitlines():
+    for line in (REPO / "conformance/profiles/2.22.0/MANIFEST.sha256").read_text().splitlines():
         digest, _, rel = line.partition("  ")
         listed[rel] = digest
     programs = sorted(p.name for p in corpus.iterdir() if (p / "program.cairo").is_file())
@@ -431,10 +432,9 @@ def check_manifests() -> None:
 
 
 def check_forgeries() -> None:
-    # Release recipes derive from the pinned 2.22.0 corpus, legacy ones from the 2.19.6 corpus.
-    for folder, manifest in (("sierra-casm", REPO / "conformance" / "profiles" / "2.22.0"),
-                             ("sierra-casm-2.19.6", REPO / "conformance" / "corpus")):
-        check_recipes(REPO / "conformance" / "forgeries" / folder, manifest / "MANIFEST.sha256")
+    # The recipes derive from the pinned 2.22.0 corpus.
+    check_recipes(REPO / "conformance" / "forgeries" / "sierra-casm",
+                  REPO / "conformance" / "profiles" / "2.22.0" / "MANIFEST.sha256")
 
 
 def check_recipes(folder: Path, manifest: Path) -> None:

@@ -40,7 +40,7 @@ The first replay must reproduce the saved receipt byte for byte. The last comman
 
 ## Scope and refusal
 
-* Cairo 2.22.0 (supported) and legacy 2.19.6 (outside the release gate, pending removal), one self-contained file, unmetered execution. Supported declarations use `fn`, optional `#[inline(never)]`, scalar `felt252` parameters, one `felt252` result, leading immutable `let` bindings and an expression. Expressions can use canonical unsigned decimal literals below the field modulus, parentheses, addition, subtraction, multiplication, direct calls to earlier helpers and field equality or inequality in `if x == y { a } else { b }` or `if x != y { a } else { b }`. Line comments are allowed. Helpers expand by positional substitution. Unsupported syntax, modules, shadowing and unresolved names fail closed.
+* Cairo 2.22.0, one self-contained file, unmetered execution. Supported declarations use `fn`, optional `#[inline(never)]`, scalar `felt252` parameters, one `felt252` result, leading immutable `let` bindings and an expression. Expressions can use canonical unsigned decimal literals below the field modulus, parentheses, addition, subtraction, multiplication, direct calls to earlier helpers and field equality or inequality in `if x == y { a } else { b }` or `if x != y { a } else { b }`. Line comments are allowed. Helpers expand by positional substitution. Unsupported syntax, modules, shadowing and unresolved names fail closed.
 * Search requires compatible typed lowering, supported Stone instructions, resolvable pointers, stack allocation and finite control flow. It permits 4,096 visited instructions across the tree. The proposed stack capacity is four times the code word count clamped to 16–16,384. The source token and expression expansion limits are 4,096. These are search limits. They never restrict the quantified inputs.
 * Failure to prove a valid program is possible, for example when algebraic simplification is insufficient. The JSON refusal reports function, entry and obligation, with statement and PC when available. Unknown hints, dynamic heap allocation, dictionary protocols, external calls, panic and metered outcomes have no general source construction here. No fallback to sampled execution is permitted.
 * [ERC20](token-preservation.md) has additional, separately scoped class and host proofs. These have different entry, memory, ABI, builtin and gas assumptions. No `source-prove` result authorizes deployment.
@@ -151,8 +151,7 @@ whole-program Sierra typing first. `Automatic.outputDomains` describes
 [automatic typing](automatic-typing.md) give an `exact-family` receipt,
 which leaves the program `conditional`, not `typed`.
 `tools/check_derived.py` checks that two panic forms are refused with
-`OBL-AUTO-TYPE ... callee return type` on both routes of 2.22.0 (and of
-2.19.6 under `--legacy`):
+`OBL-AUTO-TYPE ... callee return type` on both routes:
 `panic_with_felt252` in the entry, and `assert` in a non-inlined callee.
 Each refusal records a missing rule. Neither counts as a proof.
 
@@ -187,10 +186,10 @@ make production-preflight
 The last command evaluates only the 2.22.0 release profile and should block until the outstanding release requirements are proved. No new coverage categories are enabled by these commands. To run an independent held-out seed after building the binaries, use
 
 ```sh
-python3 -I tools/check_derived.py --hs "$(cd hs && cabal list-bin --offline hc-hs)" --rust rs/target/release/hc --checker checker/.lake/build/bin/hc-check --legacy rs/oracle-219/target/release/hc-oracle-219 --current rs/target/release/hc-oracle --seed 60181 --report build/conform/held-out.json
+python3 -I tools/check_derived.py --hs "$(cd hs && cabal list-bin --offline hc-hs)" --rust rs/target/release/hc --checker checker/.lake/build/bin/hc-check --current rs/target/release/hc-oracle --seed 60181 --report build/conform/held-out.json
 ```
 
-The generator freezes the checker digest before choosing fresh identifiers and constants for four program shapes. They exercise nested calls, stack allocation, branching on a computed difference and branches within branches. Each is compiled on both routes and both versions. With multiplication withheld all four must report the missing rule and a PC. Restoring that one synthesis rule must suffice without changing the programs. Two panic units, one with a panic arm in the entry and one with `assert` in a non-inlined callee, must each be refused at a specific Sierra statement on both routes of each checked profile. These controls record a missing typing rule. It does not count as a proof of panic behavior. The replay tests inject malformed covers, bad entry selection, changed source with stale output, changed branch words and hints. Separate assurance tests cover Cairo #10394, gas mutations, dictionary histories, aliasing and ordered effects.
+The generator freezes the checker digest before choosing fresh identifiers and constants for four program shapes. They exercise nested calls, stack allocation, branching on a computed difference and branches within branches. Each is compiled on both routes. With multiplication withheld all four must report the missing rule and a PC. Restoring that one synthesis rule must suffice without changing the programs. Two panic units, one with a panic arm in the entry and one with `assert` in a non-inlined callee, must each be refused at a specific Sierra statement on both routes. These controls record a missing typing rule. It does not count as a proof of panic behavior. The replay tests inject malformed covers, bad entry selection, changed source with stale output, changed branch words and hints. Separate assurance tests cover Cairo #10394, gas mutations, dictionary histories, aliasing and ordered effects.
 
 `build/conform/derived.json` contains the default run's source receipts and resource measurements. `generation_ns` times search. `verification_ns` times automatic typing and cover replay in an already loaded Lean process. `elapsed_ns` and `peak_bytes` measure the separate source checker process via the OS. They exclude compilation. These measurements characterize the generated cases only.
 

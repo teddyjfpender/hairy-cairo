@@ -4,7 +4,7 @@ import HairyCairoSpec.Math.Unsigned
 /-!
 # Closed, host-free Cairo comparisons
 
-A small versioned source language. Each typed projection carries bounds on its
+A small source language, versioned by release. Each typed projection carries bounds on its
 field index and data. Static permission is checked for every declaration. The
 runtime compares only the selected fields. The source model has no dependency
 on a compiler, on Sierra, or on any example's expected output.
@@ -14,8 +14,6 @@ namespace HairyCairoSpec.Source.Closed
 
 /-- The verifier supplies the release independently of the evidence. -/
 inductive Profile where
-  /-- Legacy constant admission with the resolved runtime meaning. -/
-  | cairo219
   /-- Core forwarding requires all arguments to be core in this release. -/
   | cairo222
   deriving DecidableEq, BEq
@@ -39,7 +37,8 @@ def Dispatch.permitted (profile : Profile) (callNe : Bool) : Dispatch → Bool
   -- This language permits an explicit eq declaration only. Direct != calls
   -- the separate default ne method, even when eq was marked constant.
   | .direct declared => declared && !callNe
-  | .forwarded | .composite => profile == .cairo219
+  | .forwarded | .composite => match profile with
+    | .cairo222 => false
 
 /-- A monomorphic comparison. The reader resolves both field names independently.
 A scalar uses a single field. Both projections address the same declared layout. -/

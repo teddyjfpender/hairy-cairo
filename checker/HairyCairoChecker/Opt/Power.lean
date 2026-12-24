@@ -419,7 +419,7 @@ def check (s old new cert : Json) : Except String String := do
 replaying the ordinary structural witness. A bare v1 proof cannot be used here. -/
 def checkBound (target : String) (source old new : ByteArray) (cert : Json) :
     Except String String := do
-  unless ["2.19.6", "2.22.0"].contains target do throw "unsupported Cairo target"
+  unless target == "2.22.0" do throw "unsupported Cairo target"
   let witness ← cert.getObjVal? "witness"
   let expected := Json.mkObj [
     ("format", .str "hc-cert/algebra/v1"), ("target", .str target),

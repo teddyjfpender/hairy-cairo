@@ -7,49 +7,31 @@ benchmark name or input hash. Pins are used by this harness only.
 ## Versioned benchmark after the gas and AP changes
 
 The [raw runs](results/dispatch) use a6c5c87's lowering on the same Apple
-M5 Max, with separately linked 2.19.6 and 2.22.0 upstream backends. The
-first pass ran each of these suites once. Each row includes all 20 pairs
-for every input. The inventory and the two compilers' outputs were checked
-before timing.
+M5 Max with the 2.22.0 upstream backend. The first pass ran each of these
+suites once. Each row includes all 20 pairs
+for every input. The inventory and the outputs were checked before
+timing.
 
 | Cairo | Input | Stock ms | Rust ms | Less time | Lower median | Pairs won |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| 2.19.6 | [Starknet](results/dispatch/2.19.6-0.jsonl) | 63.648 | 39.634 | 37.73% | 17/17 | 340/340 |
 | 2.22.0 | [Starknet](results/dispatch/2.22.0-0.jsonl) | 54.804 | 37.204 | 32.11% | 17/17 | 340/340 |
 | 2.22.0 | [Ekubo](results/dispatch/2.22.0-ekubo.jsonl) | 202.462 | 131.271 | 35.16% | 11/11 | 220/220 |
 | 2.22.0 | [Corpus](results/dispatch/2.22.0-corpus.jsonl) | 35.564 | 21.183 | 40.44% | 100/100 | 1,994/2,000 |
 
 The next three passes ran as other builds were active. All 17 medians
-remained lower in each run. Including the first pass gives 1,342/1,360
-individual wins at 2.19.6 and 1,330/1,360 at 2.22.0. A single clean sweep
-cannot guarantee a faster result on every invocation.
+remained lower in each run. Including the first pass gives 1,330/1,360
+individual wins. A single clean sweep cannot guarantee a faster result on every invocation.
 
-| Repeat | 2.19.6 wins | 2.22.0 wins |
-| --- | ---: | ---: |
-| 1 | [334/340](results/dispatch/2.19.6-1.jsonl) | [320/340](results/dispatch/2.22.0-1.jsonl) |
-| 2 | [329/340](results/dispatch/2.19.6-2.jsonl) | [331/340](results/dispatch/2.22.0-2.jsonl) |
-| 3 | [339/340](results/dispatch/2.19.6-3.jsonl) | [339/340](results/dispatch/2.22.0-3.jsonl) |
+| Repeat | Wins |
+| --- | ---: |
+| 1 | [320/340](results/dispatch/2.22.0-1.jsonl) |
+| 2 | [331/340](results/dispatch/2.22.0-2.jsonl) |
+| 3 | [339/340](results/dispatch/2.22.0-3.jsonl) |
 
 All timings measure metered backend compilation. Equal executable words
 and hints give no reason to expect lower gas or proving costs.
 
-## Cairo 2.19.6 baseline
-
-These [raw paired timings](results/2.19.6) were collected on 18 December 2026
-on an Apple M5 Max in a release build with the backend at d7a4aa6. Other
-builds were active. The benchmark reports median total time across 20 rounds
-and counts every individual pair, including outliers. Positive percentages
-mean less compiler time.
-
-| Input | Cases | Statements | Words | Hint locations | Stock ms | Rust ms | Less time | Lower median | Pairs won |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| [Corpus](results/2.19.6/corpus.jsonl) | 100 | 26,612 | 38,011 | 1,225 | 49.816 | 34.553 | 30.64% | 100/100 | 1,962/2,000 |
-| [Workloads](results/2.19.6/workloads.jsonl) | 10 | 2,879 | 4,471 | 172 | 5.590 | 3.934 | 29.62% | 10/10 | 198/200 |
-| [Upstream Starknet fixtures](results/2.19.6/starknet.jsonl) | 17 | 40,071 | 62,556 | 1,944 | 80.302 | 53.892 | 32.89% | 17/17 | 337/340 |
-| [Ekubo](results/2.19.6/ekubo.jsonl) | 11 | 147,783 | 191,058 | 6,053 | 332.345 | 245.537 | 26.12% | 11/11 | 203/220 |
-
-An earlier independent 17-contract pass measured 85.685 vs 58.278 ms and
-332/340 wins. Both passes matched all outputs. Timing varies with host load.
+## Method
 
 Each input gets two warm-up pairs. Subsequent pairs alternate who goes first.
 Both Rust backends start with an independently decoded representation of
@@ -64,11 +46,13 @@ Before timing, the harness compares signed words, rendered hint payloads,
 order and PCs. For Starknet it also checks the upstream class against the
 supplied class for every field word, structured hint and entry point.
 The field digest uses the concatenation of 32-byte big-endian representatives.
-The [17 fixtures](starknet.json) include every paired class emitted by
-compiler 2.19.6 in the locked Starknet crate. The other 13 Sierra files lack
-a compiled counterpart (11) or have legacy compiler outputs (2).
+The [17 fixtures](profiles/2.22.0/starknet.json) include every paired class emitted by
+compiler 2.22.0 in the locked Starknet crate. Sierra files without a compiled
+counterpart, or with the output of another release, are left out.
 
 ## Why the first review found no improvement
+
+This is history from December 2026, measured with the release supported then.
 
 The supplied review at 3b226000 recorded 372.16 vs 853.21 ms and 0/220 wins.
 Replaying that revision with the supplied entry constraint patch locally
@@ -90,13 +74,9 @@ No live transaction or Stwo proving-time comparison was made.
 
 ## Verification boundaries
 
-Both independent backends matched the oracle for the 28 constrained inputs.
-[All 11 Ekubo lowerings](results/2.19.6/ekubo-entry-proofs.json) passed the
-complete checker, including 3,759 gas amounts. Of 17 unrelated upstream
-fixtures, [11 passed](results/2.19.6/starknet-entry-proofs.json). The other
-[six have 47 unproved statements](results/2.19.6/starknet-gaps.json) across
-enum matches, bounded operations, casts and inverse guarantees. Strict mode
-refuses partial evidence.
+Both independent backends match the oracle for the constrained inputs. Strict
+mode refuses partial evidence. `tools/check_entry_proofs.py` runs the complete
+checker on exported entries.
 
 The theorem starts at the supplied Sierra. The selected entries, trusted
 local prices, range checks, memory, syscall results and builtin contracts
@@ -110,21 +90,17 @@ line 60.
 Use `make setup` followed by `make corpus hs lean`. Supply
 your own Scarb artifacts for any set of contracts. The optional Ekubo pins
 refer to [this source revision](https://github.com/EkuboProtocol/starknet-contracts/tree/195e0c0df5f9f751f51395d1854b5259a7b0a0b0)
-built with Scarb 2.22.0 for the [current profile](profiles/2.22.0/ekubo.json)
-or Scarb 2.19.0 for the [historical one](ekubo.json). Contract files are
-external. Use the matching class pairs produced by `scarb build`.
+built with Scarb 2.22.0 for the [pinned profile](profiles/2.22.0/ekubo.json).
+Contract files are external. Use the matching class pairs produced by `scarb build`.
 
 ~~~sh
 python3 -I bench/backend/run.py
 python3 -I bench/backend/run.py --workloads bench/programs
 python3 -I bench/backend/run.py --upstream-fixtures --verbose
-python3 -I bench/backend/run.py --target-cairo 2.19.6 --upstream-fixtures --verbose
 python3 -I bench/backend/run.py --read bench/backend/results/dispatch/2.22.0-0.jsonl \
   --pins bench/backend/profiles/2.22.0/starknet.json --rounds 20 --target-cairo 2.22.0
 python3 -I bench/backend/run.py --classes "$CLASSES" --export-dir build/external \
   --out build/external.jsonl --pins bench/backend/profiles/2.22.0/ekubo.json
-python3 -I bench/backend/run.py --read bench/backend/results/2.19.6/starknet.jsonl \
-  --pins bench/backend/starknet.json --verbose
 export HC_HS="$(cd hs && cabal list-bin --offline hc-hs)"
 export HC_CHECK="$PWD/checker/.lake/build/bin/hc-check"
 python3 -I tools/check_entry_proofs.py --contracts build/external --jobs 3 \
@@ -145,9 +121,11 @@ rs/target/release/hc compile "$SIERRA" --entry-costs "$MAP" --require-complete \
 
 ## Reference execution
 
+This is history from December 2026. Run the commands again for current numbers.
+
 The local stock Foundry 0.62.1 suite at the pinned revision passed 608 tests
 with 1 ignored and 0 failures at seed 21906 with 16 fuzz iterations. In two
-separate runs of the 16 swap fixtures, the [17 traced Core.swap calls](results/2.19.6/stock-swaps.json)
+separate runs of the 16 swap fixtures, the 17 traced `Core.swap` calls
 ranged from 952,640 to 5,929,259 L2 gas with a median of 3,527,875. Step,
 memory and builtin counts include the whole test, including setup and other
 calls. The two traces establish a local reference for future changes.

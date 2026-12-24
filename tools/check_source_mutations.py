@@ -192,6 +192,10 @@ PLATFORM = BASE / "Target/Platform.lean"
 WHOLE_E2E = BASE / "Target/EndToEnd.lean"
 LENGTH = Path("checker/HairyCairoChecker/Target/Length.lean")
 WHOLE_PASS = Path("checker/HairyCairoChecker/Target/Pass.lean")
+GAIN_VALUES = BASE / "Improve/Values.lean"
+GAIN_OPS = GAIN_VALUES.with_name("Operations.lean")
+GAIN_GRAPH = GAIN_VALUES.with_name("Graph.lean")
+GAIN_READ = Path("checker/HairyCairoChecker/Improve/Read.lean")
 
 
 INDEPENDENT = {
@@ -218,18 +222,24 @@ INDEPENDENT = {
 }
 LEAD = "\nopen HairyCairoSpec.Source.Closed\n"
 PROFILE = LEAD + """
-#guard Dispatch.forwarded.permitted .cairo219 false
 #guard !Dispatch.forwarded.permitted .cairo222 false
-#guard !(Dispatch.direct false).permitted .cairo219 false
+#guard !Dispatch.composite.permitted .cairo222 false
+#guard !(Dispatch.direct false).permitted .cairo222 false
+#guard (Dispatch.direct true).permitted .cairo222 false
 #guard !(Dispatch.direct true).permitted .cairo222 true
 """
 PROBE = """#[derive(Copy, Drop)] struct R { a: u8, b: u8 }
 impl Choice of PartialEq<R> { fn eq(lhs: @R, rhs: @R) -> bool { lhs.b == rhs.a } }
 const B: bool = @R { a: 1, b: 8 } == @R { b: 9, a: 8 };
 fn main() -> (bool, bool) { (B, @R { a: 1, b: 8 } != @R { b: 9, a: 8 }) }"""
+# The same comparisons at run time, which 2.22.0 accepts.
+LEGAL = PROBE.replace("(B, @R", "(@R { a: 1, b: 8 } == @R { b: 9, a: 8 }, @R").replace(
+    "const B: bool = @R { a: 1, b: 8 } == @R { b: 9, a: 8 };\n", "")
 REPLAY = LEAD + f"""
 private def probe := "{PROBE.replace(chr(10), ' ')}".toUTF8
-#guard ((admitSource .cairo219 probe).toOption.map Program.result) == some [true,false]
+private def legal := "{LEGAL.replace(chr(10), ' ')}".toUTF8
+#guard ((read probe).toOption.map Program.result) == some [true,false]
+#guard ((admitSource .cairo222 legal).toOption.map Program.result) == some [true,false]
 #guard (admitSource .cairo222 probe).toOption.isNone
 #guard (admitSource .cairo222 "{PROBE.replace(chr(10), ' ').replace('(B, @R', '(1_u8 == 1_u8, @R')}".toUTF8).toOption.isNone
 #guard (read (probe ++ " more".toUTF8)).toOption.isNone
@@ -310,6 +320,66 @@ theorem rule_bounds : ¬ RangeRule (segment (Felt.ofNat' (2 ^ 64)) 0) (some (⟨
     AIR_STEP: "",
     AIR_CODE: "",
     E2E_FIELD: "",
+    GAIN_VALUES: """
+open HairyCairoSpec.Improve HairyCairoSpec.EndToEnd
+private def host : Env Request Reply := fun _ q => ⟨q.gas - 1, .garbled⟩
+private def after (act : Act Nat) (gas : Nat) : Option (Nat × Nat) :=
+  (act.eval host (fun _ => 7) 0 ⟨gas, []⟩ [1, 2]).map fun r => (r.2.1, r.2.2.2.gas)
+#guard after .withdraw 7 == some (0, 0)
+#guard after .withdraw 6 == some (1, 6)
+#guard after .refund 6 == some (0, 13)
+#guard after (.earn (fun _ _ _ => True) (fun _ => some (0, [])) (fun _ => trivial) List.sum) 6 == some (0, 9)
+#guard after (.ask (fun _ => some (0, [])) fun _ _ => some (0, [])) 6 == some (0, 5)
+""",
+    GAIN_OPS: """
+open HairyCairoSpec.Improve
+private def top : Nat := wordBound - 1
+#guard Op.addOver.run [.token, .word top, .word 1] == some (1, [.token, .word 0])
+#guard Op.subOver.run [.token, .word 0, .word 1] == some (1, [.token, .word top])
+#guard Op.isZero.run [.word 0] == some (0, [])
+#guard Op.not.run [.variant 0 .nil] == some (0, [.variant 1 .nil])
+#guard Op.mulClaim.run [.word top, .word 2] == some (0, [.word 1, .word (top - 1), .due top 2 1 (top - 1)])
+#guard Op.mulCheck.run [.token, .due 2 3 0 6] == some (0, [.token])
+#guard Op.mulCheck.run [.token, .due 2 3 0 7] == none
+#guard Op.wideDiv.run [.token, .wide 7 0, .wide 2 0] ==
+  some (0, [.token, .wide 3 0, .wide 1 0, .due 3 2 0 6])
+#guard Op.divRem.run [.token, .word 7, .word 0] == none
+#guard Op.feltAdd.run [.word (HairyCairoSpec.PRIME - 1), .word 1] == some (0, [.word 0])
+#guard Op.feltSplit.run [.token, .word wordBound] == some (1, [.token, .word 1, .word 0])
+#guard Op.bits.run [.token, .word 12, .word 10] == some (0, [.token, .word 8, .word 6, .word 14])
+theorem squash_earns {o : Others} : model o (fun _ => some .squash) 0 =
+    some (.earn (o.accept 0) (o.run 0) o.sound (o.earned 0)) := rfl
+""",
+    GAIN_GRAPH: """
+open HairyCairoSpec.Improve
+#guard Decl.pays [5] [7] [2] 0 [0] (.known .withdraw)
+#guard !Decl.pays [5] [8] [2] 1 [2] (.known .withdraw)
+#guard !Decl.pays [5] [7] [2] 0 [1] (.known .withdraw)
+#guard !Decl.pays [5] [4] [2] 0 [2] (.known .refund)
+#guard !Decl.pays [] [] [-1] 0 [-1] (.syscall [])
+#guard !Decl.pays [] [] [0] 0 [1] .squash
+#guard !Decl.pays [] [] [0] 0 [1] .other
+#guard !Decl.ready [0, 1] [(1, [2, 3])] (.known .withdraw)
+#guard !Decl.ready [0] [(1, [2, 3])] (.syscall [2, 2])
+""",
+    GAIN_READ: """
+open HairyCairoChecker.Improve HairyCairoSpec.Improve
+private def none_ : HairyCairoChecker.V1.Sierra := ⟨[], [], #[], [], [], [], false, false⟩
+private def reads (name : String) (widths : List Nat := [1]) := meaning none_ ⟨name, []⟩ widths
+#guard ["get_unspent_gas", "get_available_gas", "gas_reserve_create", "gas_reserve_utilize",
+  "coupon_buy", "coupon_refund", "coupon_call", "dummy_function_call", "cheatcode",
+  "function_call"].all fun n => reads n == none
+#guard reads "felt252_dict_squash" == some .squash
+#guard reads "storage_read_syscall" [3, 3] == some (.syscall [3, 3])
+#guard reads "redeposit_gas" == some (.known .refund)
+#guard reads "withdraw_gas" == some (.known .withdraw)
+#guard reads "withdraw_gas_all" == some (.known .withdraw)
+#guard reads "u128_overflowing_add" == some (.known .addOver)
+#guard reads "u128_overflowing_sub" == some (.known .subOver)
+#guard reads "pedersen" [2] == some (.function 1)
+#guard reads "bounded_int_div_rem" == some .other
+#guard reads "u128_sqrt" == some .other
+""",
     BLIND: "",
     LOCAL_FLOW: "",
     NET: "",
@@ -452,27 +522,26 @@ open HairyCairoSpec.Source.GuaranteeSource
 #guard (Call.split 0x100000000).rangeCells ==
   [0, 2^128-2^32, 1, 2^128-2^32+1, 0, 2^128-2^32, 0, 2^128-2^32]
 #guard Call.caller.rangeCells == checks sample ++ checks 0
-#guard ((String.fromUTF8! (text true)).splitOn "#[allow(extern_outside_corelib)]").length == 4
-#guard !(String.fromUTF8! (text false)).contains "#[allow(extern_outside_corelib)]"
+#guard ((String.fromUTF8! text).splitOn "#[allow(extern_outside_corelib)]").length == 4
 """,
     FINITE: """
 open HairyCairoSpec.Source.FiniteSource
 #guard boolean.encode (false, true) == [0, 1]
 #guard boolean.result none == [0, 1, 1, 1, 1, 0]
-#guard (bounded true).result none == [17]
-#guard (bounded false).result (some 41) == [42]
-#guard ((bounded true).inputs.map (bounded true).encode) == (List.range 42).map (fun n => [n + 1])
-#guard (String.fromUTF8! (bounded true).text).contains "#[allow(extern_outside_corelib)]"
-#guard !(String.fromUTF8! (bounded false).text).contains "#[allow(extern_outside_corelib)]"
+#guard bounded.result none == [17]
+#guard bounded.result (some 41) == [42]
+#guard (bounded.inputs.map bounded.encode) == (List.range 42).map (fun n => [n + 1])
+#guard (String.fromUTF8! bounded.text).contains "#[allow(extern_outside_corelib)]"
 """,
     CORE: PROFILE,
     READER: REPLAY,
     POLICY: REPLAY + """
-#guard ((read probe).toOption.map (fun p => p.historical .cairo219)) == some [false,false]
-#guard ((read probe).toOption.map (fun p =>
-    Policy.correctedSnapshot219.accept .cairo219 p [true,false] [false,true])) == some false
-#guard ((read probe).toOption.map (fun p =>
-    Policy.repriced.accept .cairo219 p [true,false] [true,false])) == some false
+#guard ((read legal).toOption.map (fun p =>
+    Policy.strict.accept .cairo222 p [true,false] [true,false])) == some true
+#guard ((read legal).toOption.map (fun p =>
+    Policy.strict.accept .cairo222 p [true,false] [false,true])) == some false
+#guard ((read legal).toOption.map (fun p =>
+    Policy.repriced.accept .cairo222 p [true,false] [true,false])) == some false
 """,
     PRICE: """
 open HairyCairoSpec.Gas
@@ -566,6 +635,29 @@ MUTANTS = [
     (LENGTH, "pace_pos", "  | .ret => decide (1 ≤ w o)\n", "  | .ret => true\n"),
     (WHOLE_PASS, "settled_blurred", "  | .outcome _ => .panicked 0\n", "  | .outcome _ => .exactly ⟨.panicked [], 0⟩\n"),
     (WHOLE_PASS, "blurred_exactly", "⟨.returned (returned p mode i.f vs), gasLeft p i.f vs⟩", "⟨.returned (returned p mode i.f vs), 0⟩"),
+    # What the gas improvement checker trusts: the wallet, the operations, the names and the rules.
+    (GAIN_VALUES, "Act.eval_iff", "      Does m host price site .refund w vs [] 0 vs { w with gas := w.gas + price site }", "      Does m host price site .refund w vs [] 0 vs w"),
+    (GAIN_VALUES, "Act.eval_iff", "        { w with gas := w.gas + gain vs }\n  /--", "        w\n  /--"),
+    (GAIN_VALUES, "Act.eval_iff", "  | paid {w vs} : m.free = true ∨ price site ≤ w.gas →", "  | paid {w vs} : m.free = true ∨ price site < w.gas →"),
+    (GAIN_VALUES, "Act.eval_iff", "  (gas = w.gas ∧ h = w.history) ∨", "  (gas ≤ w.gas ∧ h = w.history) ∨"),
+    (GAIN_OPS, "Op.run_accept", "      (q0 * d0 = hi * wordBound + lo ∧ lo < wordBound →\n        pack n0 n1 =", "      (q0 * d0 = hi * wordBound + lo ∧ lo < wordBound →\n        1 + pack n0 n1 ="),
+    (GAIN_OPS, "squash_earns", "(o.earned lib))", "(fun _ => 0))"),
+    (GAIN_OPS, "not", "  | .not, [.variant 0 x] => some (0, [.variant 1 x])", "  | .not, [.variant 0 x] => some (0, [.variant 0 x])"),
+    (GAIN_OPS, "subtract", "some (if a < b then 1 else 0, [rc, .word", "some (if a ≤ b then 0 else 1, [rc, .word"),
+    (GAIN_OPS, "zero divisor", "    if d = 0 then none else some (0, [rc, .word (a / d)", "    if d = 1 then none else some (0, [rc, .word (a / d)"),
+    (GAIN_OPS, "product claim", "if a * b = hi * wordBound + lo ∧ lo < wordBound then some (0, [rc]) else none", "if lo < wordBound then some (0, [rc]) else none"),
+    (GAIN_GRAPH, "withdraw-edge", "  | .known .withdraw => k'.le (k.add r) ∧ r'", "  | .known .withdraw => r'"),
+    (GAIN_GRAPH, "refund", "  | .known .refund => r'.le ((r.add k').sub k)", "  | .known .refund => r'.le (r.add k')"),
+    (GAIN_GRAPH, "request", "  | .syscall _ => Lead.le [] r ∧ r'.le r", "  | .syscall _ => r'.le r"),
+    (GAIN_GRAPH, "other", "  | .syscall _ => Lead.le [] r ∧ r'.le r\n  | _ => r'.le r", "  | .syscall _ => Lead.le [] r ∧ r'.le r\n  | _ => true"),
+    (GAIN_GRAPH, "ready", "  | .syscall widths => brs.map (·.2.length) = widths", "  | .syscall _ => true"),
+    (GAIN_READ, "available", ':= ["get_unspent_gas", "get_available_gas",', ':= ["get_unspent_gas",'),
+    (GAIN_READ, "reserve", '"gas_reserve_create",\n', '\n'),
+    (GAIN_READ, "utilize", '  "gas_reserve_utilize", "coupon_buy"', '  "coupon_buy"'),
+    (GAIN_READ, "squash-name", '  | "felt252_dict_squash" => some .squash\n', ''),
+    (GAIN_READ, "syscall", '  if d.generic.endsWith "_syscall" then some (.syscall widths) else\n', ''),
+    (GAIN_READ, "direction", '  | "redeposit_gas" => known .refund', '  | "redeposit_gas" => known .withdraw'),
+    (GAIN_READ, "unbounded", "if isNatural p x && isNatural p y then known .divRem else other\n    | _ => other", "if isNatural p x && isNatural p y then known .divRem else other\n    | _ => known .divRem"),
     # Write-site freshness: the untouched tail of AppendProvenance, the
     # artifact's into_box hint and code checks, and the decided demo contract
     # must each be load-bearing.
@@ -1292,7 +1384,7 @@ MUTANTS = [
     (CONSTANTS, "canonical", "Felt.ofNat' (PRIME - 11)", "Felt.ofNat' 11"),
     (CONSTANTS, "canonical", "Felt.ofNat' 0x89abcdef", "Felt.ofNat' 0x89abcdee"),
     (METERED, "policy_source", "| .constants => Constants.model version",
-     "| .constants => Constants.model .cairo219"),
+     "| .constants => { Constants.model version with admissible := fun _ => True }"),
     (METERED, "Kind.specification_iff", "| .constants => Constants.result",
      "| .constants => fun _ => [[0, 0]]"),
     (TRIM, "trimEndpoint", "0).val = endpoint then (0,[])", "0).val = endpoint then (1,[])"),
@@ -1382,8 +1474,8 @@ MUTANTS = [
     (OUTCOME, "Wrap.total", "rc.toList.map (fun x => [x])", "rc.toList.map (fun x => [x+1])"),
     (METERED, "policy_source", "| .guarantees => GuaranteeProof.model version",
      "| .guarantees => { GuaranteeProof.model version with admissible := fun _ => True }"),
-    (METERED, "policy_source", "FiniteTranslation.bounded version program",
-     "FiniteTranslation.bounded .cairo222 program"),
+    (METERED, "policy_source", "| .bounded => FiniteTranslation.model FiniteSource.bounded",
+     "| .bounded => { FiniteTranslation.model FiniteSource.bounded with admissible := fun _ => True }"),
     (METERED, "distinct", "| .field => CompiledField.Case.args", "| .field => fun _ => []"),
     (METERED, "policy_abi", "| .boolean => FiniteTranslation.args FiniteSource.boolean",
      "| .boolean => fun _ => [[0], [0]]"),
@@ -1572,7 +1664,7 @@ MUTANTS = [
     (GUARANTEES, "fits", "2^32) < 2^128) ↔ n", "2^32) ≤ 2^128) ↔ n"),
     (GUARANTEES, "range-cell", "[n, n + (2^128 - 2^32)]", "[n, n + (2^128 - 2^33)]"),
     (GUARANTEES, "caller-order", "| .caller => checks sample ++ checks 0", "| .caller => checks 0 ++ checks sample"),
-    (GUARANTEES, "release-attribute", "let allow := if current", "let allow := if !current"),
+    (GUARANTEES, "release-attribute", 'let allow := "#[allow(extern_outside_corelib)]\\n"', 'let allow := ""'),
     (FINITE, "Spec.complete", "none :: s.inputs.map some", "s.inputs.map some"),
     (FINITE, "boolean", "(true, false), (true, true)]", "(true, false), (true, false)]"),
     (FINITE, "bounded", "inputs := List.finRange 42", "inputs := (List.finRange 42).drop 1"),
@@ -1584,7 +1676,7 @@ MUTANTS = [
     (FINITE, "bounded-caller", "| none => [17]", "| none => [18]"),
     (FINITE, "bounded-input", "encode i := [(positive i).val]", "encode i := [i.val]"),
     (FINITE, "bounded-output", "| some i => [(positive i).val]", "| some i => [i.val]"),
-    (FINITE, "release-attribute", "let allow := if current", "let allow := if !current"),
+    (FINITE, "release-attribute", 'let allow := "#[allow(extern_outside_corelib)]\\n"', 'let allow := ""'),
     (MIX, "literal_normal", "if r = 0 then none", "if raw = 0 then none"),
     (MIX, "literal_normal", "else some (Felt.ofNat' r)", "else some (Felt.ofNat' (r + 1))"),
     (MIX, "eval_eq", "(residue .mul a b) a) b", "(residue .mul a b) b) b"),
@@ -1618,7 +1710,7 @@ MUTANTS = [
     (MACHINE, "image_eq", "fun a : Fin 129", "fun a : Fin 128"),
     (MACHINE, "path", "c.rcUses = 1", "c.rcUses = 2"),
     (MACHINE, "ret", "let saved := Felt.ofNat' (size wide + 12)", "let saved := Felt.ofNat' (size wide + 13)"),
-    (CORE, "profile-219", "profile == .cairo219", "profile == .cairo222"),
+    (CORE, "profile-222", "| .cairo222 => false", "| .cairo222 => true"),
     (CORE, "default-ne", "declared && !callNe", "declared || callNe"),
     (CORE, "Comparison.core_correct", "invert x.callNe (invert", "invert (!x.callNe) (invert"),
     (CORE, "Comparison.core_correct", "if x.bodyNe == x.callNe", "if x.bodyNe != x.callNe"),
@@ -1630,7 +1722,6 @@ MUTANTS = [
     (READER, "trailing-input", "(← get).isEmpty && outputs", "true && outputs"),
     (POLICY, "Policy.sound", "decide (candidate = p.result)", "decide (candidate = reference)"),
     (POLICY, "Policy.strict_iff", "| .strict => decide (reference = p.result)", "| .strict => true"),
-    (POLICY, "historical-scope", "true, .forwarded =>", "_, .forwarded =>"),
     (POLICY, "repriced", "| .repriced => false", "| .repriced => true"),
     (PRICE, "withdrawal", "amount i == max gap 0", "amount i >= max gap 0"),
     (PRICE, "redeposit", "=> -(amount e.1)", "=> amount e.1"),
@@ -1651,7 +1742,7 @@ PROOFS = {
           "Preserves.target", "Preserves.honest_iff", "Preserves.possible_iff", "Preserves.map",
           "gas_kept", "short_reason", "no_garbled", "exact_count", "at_most", "partial_memory",
           "no_rules", "no_room", "rule_checks", "rule_bounds", "Accepts.returns", "Calls.correct",
-          "dropped_entry", "shown", "meets", "fit",
+          "dropped_entry", "shown", "meets", "fit", "Act.eval_iff", "Op.run_accept", "squash_earns",
           "listed", "conditions", "keep", "FieldAccepts.casm", "Correct.field",
           "Word.dst_of", "Word.flags_of", "Word.op0_of", "Word.asserts_of", "jnz_assert", "two_jumps",
           "call_ret", "Word.nextFp_of", "extension_iff", "blake_iff", "extended_of", "Step.to_casm", "Near.of_lt",

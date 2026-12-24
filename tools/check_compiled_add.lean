@@ -79,13 +79,10 @@ private def reject {α : Type} (reason : String) (got : Except String α) : IO U
 -- typed run must be refused if the source meaning, ABI or profile changes.
 private def controls (version : Upstream) (bits : Nat) (bytes : ByteArray)
     (p : V1.Sierra) (c : V1.Casm) (cert : Cert) : IO Nat := do
-  let other := if version == .cairo219 then Upstream.cairo222 else Upstream.cairo219
   let changed := ((String.fromUTF8! bytes).replace "overflowing_add" "overflowing_sub").toUTF8
   reject "source or width" (verify version bits changed p c cert)
   reject "source or width" (verify version bits (bytes.push 0) p c cert)
   reject "source or width" (verify version (bits+1) bytes p c cert)
-  reject "profile" (verify other bits bytes p c cert)
-  reject "profile" (verify version bits bytes p {c with upstream := some other} cert)
   reject "entry or ABI" (verify version bits bytes p c {cert with entries := [some 1]})
   let [f] := p.funcs | throw (IO.userError "missing single function")
   reject "entry or ABI" (verify version bits bytes {p with funcs := [{f with rets := f.rets.reverse}]} c cert)
@@ -99,7 +96,14 @@ private def controls (version : Upstream) (bits : Nat) (bytes : ByteArray)
     let q := {p with types}
     let _ ← IO.ofExcept (Automatic.check q c cert {})
     reject "entry or ABI" (verify version bits bytes q c cert)
-  return 9
+  return 7
+
+-- An artifact labelled with another release is refused before any translation.
+private def relabelled (casm cert : Lean.Json) : IO Nat := do
+  reject "unsupported CASM producer"
+    (V1.Casm.parse (casm.setObjVal! "producer" (.str "cairo-lang 2.21.0")))
+  reject "OBL-CERT-SHAPE: unsupported upstream cairo-lang-2.21.0" (Cert.parse (cert.setObjVal! "upstream" (.str "cairo-lang-2.21.0")))
+  return 2
 
 private def read (path : String) : IO (String × Lean.Json) := do
   let bytes ← IO.FS.readBinFile path
@@ -108,7 +112,7 @@ private def read (path : String) : IO (String × Lean.Json) := do
 
 private def report {version : Upstream} {bits : Nat} {bytes : ByteArray}
     {p : V1.Sierra} {c : V1.Casm} {cert : Cert}
-    (v : Verified version bits bytes p c cert) (dir sh ch th : String)
+    (v : Verified version bits bytes p c cert) (dir sh ch th : String) (labels : Nat)
     (lirFields : List (String × Lean.Json) := []) : IO Lean.Json := do
   let (n,bad) ← AddControls.check dir bits p c cert v.f v.r
   let tests ← controls version bits bytes p c cert
@@ -117,7 +121,7 @@ private def report {version : Upstream} {bits : Nat} {bytes : ByteArray}
     ("upstream", .str version.marker), ("bits", .num bits), ("function_id", .num v.f.id),
     ("source_sha256", .str (Sha256.hexDigest bytes)), ("sierra_sha256", .str sh),
     ("casm_sha256", .str ch), ("certificate_sha256", .str th),
-    ("layouts_refused", .num bad), ("images", .num n), ("translations_refused", .num tests)
+    ("layouts_refused", .num bad), ("images", .num n), ("translations_refused", .num (tests + labels))
   ] ++ lirFields)
 
 private def exercise (root release : String) (version : Upstream) (bits : Nat) (both : Bool) :
@@ -134,7 +138,7 @@ private def exercise (root release : String) (version : Upstream) (bits : Nat) (
   let ⟨_, a, _⟩ ← IO.ofExcept (native version bits bytes l s w lh sh c t)
   for (x,y) in [(sh,sh),(lh,lh)] do
     reject "LIR: artifact digest mismatch" (native version bits bytes l s w x y c t)
-  let row ← report a dir sh ch th [
+  let row ← report a dir sh ch th (← relabelled casm cert) [
     ("lir_sha256", .str lh), ("lir_certificate_sha256", .str wh), ("lir_refused", .num 2)]
   if !both then return [row]
   let ref := s!"{root}/upstream-{release}-u{bits}"
@@ -146,17 +150,15 @@ private def exercise (root release : String) (version : Upstream) (bits : Nat) (
   let d ← IO.ofExcept (V1.Casm.parse casm)
   let k ← IO.ofExcept (Cert.parse cert)
   let ⟨b,_⟩ ← IO.ofExcept (paired a q d k)
-  return [row, ← report b ref qh dh kh]
+  return [row, ← report b ref qh dh kh (← relabelled casm cert)]
 
 end AddDriver
 
-/-- The caller explicitly selects which profiles also have an upstream artifact. -/
+/-- The caller explicitly selects whether there is also an upstream artifact. -/
 def main (args : List String) : IO Unit := do
-  let [root, current, legacy] := args | throw (IO.userError "expected root and two producer selections")
+  let [root, mode] := args | throw (IO.userError "expected root and producer selection")
   let mut rows := #[]
-  for (release, version, mode) in [("2.22.0", HairyCairoChecker.V1.Upstream.cairo222, current),
-      ("2.19.6", .cairo219, legacy)] do
-    unless mode == "both" || mode == "native" do throw (IO.userError "expected both or native")
-    for bits in [8, 16, 32, 64, 128] do
-      rows := rows ++ (← AddDriver.exercise root release version bits (mode == "both")).toArray
+  unless mode == "both" || mode == "native" do throw (IO.userError "expected both or native")
+  for bits in [8, 16, 32, 64, 128] do
+    rows := rows ++ (← AddDriver.exercise root "2.22.0" .cairo222 bits (mode == "both")).toArray
   IO.println (Lean.Json.arr rows).compress

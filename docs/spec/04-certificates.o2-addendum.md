@@ -76,7 +76,7 @@ The certificate's `assumptions` now also state the O2-RANGE type assumption and 
 call whose callee has no fixed ap change, upstream's code reads nothing pushed before the call
 ap-relatively (O2-RANGE checks it for the code it moves).
 
-The certificate still writes `"status": "UNCHECKED"` per obligation (hc-o2 is not changed on
+The certificate still writes `"status": "UNCHECKED"` per obligation (O2 is not changed on
 this branch); `hc-check casm-o2` checks them together, not one by one (O2C.5).
 
 ## O2C.5 `hc-check casm-o2 <old> <new> <cert>` (translation validation)

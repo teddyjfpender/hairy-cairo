@@ -171,7 +171,7 @@ def main():
     parser.add_argument("--oracle", type=Path, default=ROOT / "rs/target/release/hc-oracle")
     parser.add_argument("--check", type=Path, default=ROOT / "checker/.lake/build/bin/hc-check")
     parser.add_argument("--hc", type=Path, default=ROOT / "rs/target/release/hc")
-    parser.add_argument("--superopt", type=Path, default=os.environ.get("HC_SUPEROPT"))
+    parser.add_argument("--opt", type=Path, default=os.environ.get("HC_OPT"))
     parser.add_argument("--stock-only", action="store_true", help="validate only fixture expectations and class bindings")
     short = parser.add_mutually_exclusive_group()
     short.add_argument("--compact-arithmetic", action="store_true",
@@ -186,8 +186,8 @@ def main():
     parser.add_argument("--only", action="append")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
-    if not args.stock_only and not args.superopt:
-        parser.error("provide HC_SUPEROPT or --superopt")
+    if not args.stock_only and not args.opt:
+        parser.error("provide HC_OPT or --opt")
     if args.out.exists():
         parser.error("choose a fresh --out path")
     args.fixtures = select(args, parser)

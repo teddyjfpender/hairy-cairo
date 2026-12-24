@@ -1,8 +1,7 @@
 //! The upstream oracle.
 //!
-//! The pinned upstream crates make all compilation decisions. The current and
-//! comparison builds use `rs/Cargo.lock` and `rs/oracle-219/Cargo.lock` respectively.
-//! Both label artifacts with the release linked into that binary.
+//! The upstream crates pinned by `rs/Cargo.lock` make all compilation decisions.
+//! Artifacts are labelled with the release linked into the binary.
 //!
 //! Upstream entry points used (paths relative to the crate root in the cargo registry):
 //! - `cairo-lang-compiler-2.22.0/src/lib.rs` `compile_prepared_db_program`
@@ -16,9 +15,11 @@ pub mod census;
 pub mod certificate;
 pub mod compile;
 pub mod corelib;
+pub mod declarations;
 pub mod gas_costs;
 pub mod libfuncs;
 pub mod lowered;
+pub mod operations;
 pub mod run;
 pub mod sierra;
 pub mod simulation;

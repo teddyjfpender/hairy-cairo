@@ -2,7 +2,7 @@ import HairyCairoSpec.Refine.Exec
 
 /-! # `function_call` and `return`
 
-Upstream: `cairo-lang-sierra-to-casm-2.19.6/src/invocations/function_call.rs` and
+Upstream: `cairo-lang-sierra-to-casm-2.22.0/src/invocations/function_call.rs` and
 `compiler.rs` (`return`). `function_call<f>` is `call rel k` with the arguments already on the
 stack at `[ap - n] .. [ap - 1]`; `return` is `ret` with the results at `[ap - m] .. [ap - 1]`.
 

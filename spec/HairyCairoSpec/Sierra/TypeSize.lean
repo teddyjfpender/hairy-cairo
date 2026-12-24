@@ -1,7 +1,7 @@
 /-! # Type sizes
 
 How many cells a value of each Sierra type occupies, as upstream computes it:
-`cairo-lang-sierra-type-size-2.19.6/src/lib.rs` (`get_type_size_map`). The map is built in
+`cairo-lang-sierra-type-size-2.22.0/src/lib.rs` (`get_type_size_map`). The map is built in
 declaration order, so a type's size depends only on the sizes of types declared before it, as
 upstream's does; a type upstream gives no size (`Const`, the circuit gate types, a struct with a
 non-storable member) has none here either, and neither does a type this table does not know.

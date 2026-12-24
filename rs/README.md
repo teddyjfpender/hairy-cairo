@@ -9,7 +9,7 @@ The Rust compiler driver, independent Sierra backend and pinned upstream oracle.
 | `hc-casm` | instruction model and encoding (mirrors `spec/HairyCairoSpec/Casm`); assembly-level instructions, operands and hints with upstream's renderings | no |
 | `hc-compile` | Sierra→CASM lowering, gas and AP metadata, structured CASM and `hc-cert/sierra-casm/v1` certificates | no |
 | `hc-cli` | `hc` drives `compile-cairo`, `compile`, `optimize`, `verify` and `assemble-ir` | no |
-| `hc-oracle` | wraps cairo-lang `=2.19.6`: Cairo → Sierra, Sierra → CASM, run with resources, libfunc ids, the oracle's Sierra→CASM certificate | yes |
+| `hc-oracle` | wraps cairo-lang `=2.22.0`: Cairo → Sierra, Sierra → CASM, run with resources, libfunc ids, the oracle's Sierra→CASM certificate | yes |
 | `hc-conform` | pin/verify corpus, staged differential tests, forgery generation and rejection | yes (via `hc-oracle`) |
 | `hc-bench` | benchmark harness and scoreboard (`hc-scoreboard/v0`) | yes (via `hc-oracle`) |
 
@@ -49,12 +49,12 @@ See `conformance/README.md` for the differential stages and PENDING semantics, a
 `conformance/forgeries/README.md` for the recipe format.
 
 Upstream is depended on, never vendored. The crates.io packages do not ship `corelib/`;
-`make setup` extracts it from the v2.19.6 source archive (SHA-256 pinned in
+`make setup` extracts it from the v2.22.0 source archive (SHA-256 pinned in
 `hc-oracle/src/corelib.rs` and `tools/fetch_corelib.py`) into `~/.cache/hairy-cairo/`
 (override with `HC_CORELIB=<path>/corelib/src`).
 
 Version skew: the installed `scarb` is 2.18.0 (cairo 2.18.0, Sierra 1.8.0); the oracle is the
-2.19.6 crates. Scarb is not used by any target.
+2.22.0 crates. Scarb is not used by any target.
 
 Pins worth knowing: `serde_json` stays below 1.0.150 because `cairo-vm` 3.2.0 (pulled in by
 `cairo-lang-runner`) calls an API that 1.0.157 moved; see the comment in `Cargo.toml`.

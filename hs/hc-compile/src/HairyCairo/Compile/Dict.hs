@@ -1,16 +1,12 @@
--- | The @Felt252Dict@ libfuncs: @felt252_dict_new@, @felt252_dict_entry_get@,
--- @felt252_dict_entry_finalize@ and @felt252_dict_squash@.
+-- | @felt252_dict_squash@. The other dictionary libfuncs need no code of their own.
 --
--- Follows @cairo-lang-sierra-to-casm-2.19.6/src/invocations/felt252_dict.rs@ (cited, not copied)
+-- Follows @cairo-lang-sierra-to-casm-2.22.0/src/invocations/felt252_dict.rs@ (cited, not copied)
 -- statement for statement: the squash is upstream's three nested functions (@DestructDict@,
 -- @SquashDict@, @SquashDictInner@ with its inner loop and @validate_felt252_le@), built with
 -- @call@, @ret@ and @rescope@ inside one libfunc body. Its hints are the dict manager's, which
 -- write memory outside the builder's model; no registry entry certifies these statements.
 module HairyCairo.Compile.Dict
-  ( dictNew
-  , dictSquash
-  , dictEntryGet
-  , dictEntryFinalize
+  ( dictSquash
   ) where
 
 import Control.Monad (void)
@@ -64,55 +60,6 @@ callWith :: String -> Int -> Casm [Var]
 callWith lbl n = do
   call lbl
   traverse (\i -> addVar (EDeref (CellRef Ap (fromIntegral (i - n))))) [0 .. n - 1]
-
--- | Upstream @build_felt252_dict_new@.
-dictNew :: Ctx -> Result
-dictNew ctx = do
-  cells <- singleCells 1 ctx
-  buildFromCasm ctx $ do
-    ptr <- inputBuffer 2 (head cells)
-    addHint "AllocFelt252Dict" [("segment_arena_ptr", ptr)] []
-    infosStart <- doubleDeref ptr (-3) >>= tempvarOf
-    nSegments <- doubleDeref ptr (-2) >>= tempvarOf
-    nFinalized <- doubleDeref ptr (-1) >>= tempvarOf
-    bufferWriteAndInc ptr infosStart
-    imm1 <- constVar 1
-    newNSegments <- tempOp nSegments CAdd imm1
-    bufferWriteAndInc ptr newNSegments
-    bufferWriteAndInc ptr nFinalized
-    imm3 <- constVar 3
-    offset <- tempOp nSegments CMul imm3
-    newDictEndPtr <- tempOp infosStart CAdd offset
-    newDictEnd <- doubleDeref newDictEndPtr 0
-    pure [("Fallthrough", [[ptr], [newDictEnd]], Nothing)]
-
--- | Upstream @build_felt252_dict_entry_get@.
-dictEntryGet :: Ctx -> Result
-dictEntryGet ctx = do
-  cells <- singleCells 2 ctx
-  case cells of
-    [dictPtr0, key0] -> buildFromCasm ctx $ do
-      dictPtr <- inputBuffer 2 dictPtr0
-      key <- inputDeref key0
-      addHint "Felt252DictEntryInit" [("dict_ptr", dictPtr), ("key", key)] []
-      bufferWriteAndInc dictPtr key
-      prevValue <- getRefAndInc dictPtr
-      void (getRefAndInc dictPtr)
-      pure [("Fallthrough", [[dictPtr], [prevValue]], Nothing)]
-    _ -> Left (Internal "argument count")
-
--- | Upstream @build_felt252_dict_entry_finalize@.
-dictEntryFinalize :: Ctx -> Result
-dictEntryFinalize ctx = do
-  cells <- singleCells 2 ctx
-  case cells of
-    [entry0, value0] -> buildFromCasm ctx $ do
-      entry <- inputBuffer 0 entry0
-      value <- inputDeref value0
-      addHint "Felt252DictEntryUpdate" [("dict_ptr", entry), ("value", value)] []
-      assertAt value entry (-1)
-      pure [("Fallthrough", [[entry]], Nothing)]
-    _ -> Left (Internal "argument count")
 
 -- | Upstream @build_felt252_dict_squash@. Upstream builds the result with @builder.build@, not
 -- @build_from_casm_builder@: the libfunc's ap change is unknown, so nothing is validated.

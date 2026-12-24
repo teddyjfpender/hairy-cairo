@@ -33,7 +33,7 @@ to the certificate; the programs are still separate inputs, never embedded or ha
 ```json
 {
   "format": "hc-cert/sierra-casm/v1",
-  "upstream": "cairo-lang-2.19.6",
+  "upstream": "cairo-lang-2.22.0",
   "scope": "complete" | "partial",
   "code_size": 25,
   "inputs": { "sierra": "program.sierra.json", "casm": "program.casm.json" },
@@ -61,7 +61,7 @@ to the certificate; the programs are still separate inputs, never embedded or ha
 A `RefExpr` is a list of cells: `{"deref": {"reg": "ap"|"fp", "off": n}}`,
 `{"double_deref": [cell, k]}`, `{"imm": "<decimal>"}`,
 `{"binop": {"op": "add"|"sub"|"mul"|"div", "a": cell, "b": {"deref": cell} | {"imm": "<decimal>"}}}`
-(the shape of upstream `CellExpression`, `cairo-lang-sierra-to-casm-2.19.6/src/references.rs`).
+(the shape of upstream `CellExpression`, `cairo-lang-sierra-to-casm-2.22.0/src/references.rs`).
 
 What the M1 checker does per program:
 
@@ -84,7 +84,7 @@ What the M1 checker does per program:
    statement's own words (the `exitsOutside` hypothesis of `Compiled.Setting`).
 3. **Entries, calls and returns (OBL-GLUE-ENTRY, -STACK).** Sizes are upstream's
    (`HairyCairoSpec.Sierra.typeSizes`, a restatement of `get_type_size_map`,
-   `cairo-lang-sierra-type-size-2.19.6/src/lib.rs`; `make conform` compares it with upstream on
+   `cairo-lang-sierra-type-size-2.22.0/src/lib.rs`; `make conform` compares it with upstream on
    every corpus program). A function's parameters are `[fp - n - 2] .. [fp - 3]` split by the
    parameter sizes. `function_call` must be `call rel k` with `k` the callee's entry offset, the
    arguments at `[ap - n] .. [ap - 1]` split by the callee's parameter sizes, and the results at

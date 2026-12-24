@@ -1,9 +1,7 @@
 # Automatic semantic typing and execution
 
 > **Supported target.** Cairo 2.22.0 is the only supported target and the only profile in the
-> release gate (`make check`, `make production-preflight`). Cairo 2.19.6 is legacy: it is no longer
-> part of the release gate and is pending removal. Its 2.19.6-only checks run only under the opt-in
-> `make legacy-2.19.6`. 2.19.6 rows below are legacy measurements.
+> release gate (`make check`, `make production-preflight`).
 
 [Generated proofs](automatic-proofs.md) build on the checks here to construct executions for whole input domains.
 
@@ -663,6 +661,9 @@ signature. [`Consistent.sound`](../../spec/HairyCairoSpec/Refine/AutomaticSafe.l
 turns a consistent table into `SafeTypedReturns`.
 [The rules](../../spec/HairyCairoSpec/Refine/AutomaticSafeRules.lean) cover
 arrays, boxes, nullables, snapshots, enums, panics, dictionaries and circuits.
+[More rules](../../spec/HairyCairoSpec/Refine/AutomaticSafeCalls.lean) cover system
+calls, storage bases, gas reserves, 32-bit guarantees and curve points. Results
+that only a handler or a builtin bounds stay raw cells.
 `drop` and `dup` recheck the type's flags only for types that the deterministic
 checker also knows. For other types they rely on the backend check.
 
@@ -670,6 +671,37 @@ checker also knows. For other types they rely on the backend check.
 from the two stronger levels, and it fails if a reviewed program is lost.
 [What the other programs need](semantic-needs.md#safe-typed-returns) lists the
 blockers.
+
+### Goals from the operation descriptions
+
+The [shared descriptions](../adr/0055-one-description-per-operation.md) state the
+parameter and result types of every operation. `make described-goals` turns 277 of
+the 288 signatures into [Lean goals](../../checker/HairyCairoChecker/SierraCasm/DescribedGoals.lean).
+A goal says that every relation of the registry for that operation accepts operands
+of the described types and returns results of the described types. The generator only
+writes statements. The kernel checks [the proofs](../../checker/HairyCairoChecker/SierraCasm/DescribedRules.lean),
+and `covered` shows that the goals speak about the implementations that
+`Sierra.implFor` selects. It leaves out three cases: families whose signature depends on a
+range (`ranged`), the product verifier for off-chain use (`compactMul`) and a match on an enum in
+a box.
+
+The goals do not say everything that the descriptions say. Integers, `felt252`, pointers,
+addresses and structs or enums of these keep their meaning. Every type without a cell
+domain is translated to its number of cells: arrays, boxes, nullables, dictionaries,
+curve points, hash states, `qm31` values and most guarantees. For a result of such a type,
+a proved goal says how many cells it has and nothing about their contents.
+
+| Result | Operations |
+|---|---|
+| Proved, with every result described by more than its number of cells | 149 |
+| Proved, but the goal itself gives some result only as a number of cells, e.g. `array_append`, `into_box`, `ec_neg` | 54 |
+| Proved, but only the number of cells of each result, less than the goal says | 48 |
+| Open | 26 |
+| No goal, because the signature depends on a range, a constant or another function | 11 |
+
+`tools/check_described.lean` prints these counts and the open goals with their reasons. It fails if a
+goal is neither proved nor listed as open. `make test-lean` runs it. A proved goal is
+not yet a rule of the safe checker: the checker uses only the rules listed above.
 
 ## Byte arithmetic with a bitwise segment
 
@@ -788,14 +820,14 @@ gate from the repository root after `make hs rs lean`.
 ```sh
 hc_hs="$(cd hs && cabal list-bin --offline hc-hs)"
 python3 -I tools/check_open_add.py "$hc_hs" checker/.lake/build/bin/hc-check rs/target/release/hc \
-  --oracle rs/target/release/hc-oracle --legacy-oracle rs/oracle-219/target/release/hc-oracle-219
+  --oracle rs/target/release/hc-oracle
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_range_prefix.lean)
 ```
 
 [Open addition](../../tools/check_open_add.py) compiles all five unsigned
-widths with both producers for 2.22.0, and with the native compiler for 2.19.6. The [Lean controls](../../tools/check_open_add.lean)
+widths with both producers. The [Lean controls](../../tools/check_open_add.lean)
 compare independent mathematical answers with typed evaluation and stack
-values. Across 15 images, 60 valid runs pass and 45 incomplete or incorrect
+values. Across 10 images, 40 valid runs pass and 30 incomplete or incorrect
 witnesses fail. Both wrong branches still execute every CPU step through
 RET and change the value and carry. Omitting a zero range cell can even
 give the correct answer. All three fail range validation. Another 21
@@ -1345,13 +1377,10 @@ at entry 0. The diagnostic keeps every parameter and all gas obligations intact.
 
 To reproduce the [measurement](../../tools/check_automatic_coverage.py)
 with the built release oracles and checker, run `make corpus` to materialize
-2.22.0, then the first command for the release report. The second adds the
-legacy 2.19.6 profile; its report is not a release report and
-`make production-preflight` refuses it.
+the artifacts, then the first command.
 
 ```sh
 python3 -I tools/check_automatic_coverage.py --report build/automatic/metered-coverage.json
-python3 -I tools/check_automatic_coverage.py --legacy --report build/automatic/legacy.json
 make assurance-coverage
 ```
 

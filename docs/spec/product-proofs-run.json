@@ -1,61 +1,11 @@
 {
   "seed": 3521,
-  "checker": "43a5200dd80640781e0b9485a2352141cb74d62c505ad2173bec7b929ea11365",
+  "checker": "ed4d3eed67c8d9963975b1704e17e818d62b492cdcb98a47cb89d088952312a8",
   "cases": {
     "factor": {
       "original": "fn main(x: felt252, y: felt252, z: felt252) -> felt252 { y * x + z * y }",
       "proposal": "fn main(hc0_0: felt252, hc0_1: felt252, hc0_2: felt252) -> felt252 { (hc0_1 * (hc0_0 + hc0_2)) }\n",
       "proofs": {
-        "2.19.6": {
-          "haskell-to-new-haskell": [
-            {
-              "baseline": {
-                "max_steps": 4,
-                "min_steps": 4,
-                "search_nodes": 4
-              },
-              "candidate": {
-                "max_steps": 3,
-                "min_steps": 3,
-                "search_nodes": 3
-              },
-              "entry": "main",
-              "function_id": 0
-            }
-          ],
-          "haskell-to-rust": [
-            {
-              "baseline": {
-                "max_steps": 4,
-                "min_steps": 4,
-                "search_nodes": 4
-              },
-              "candidate": {
-                "max_steps": 4,
-                "min_steps": 4,
-                "search_nodes": 4
-              },
-              "entry": "main",
-              "function_id": 0
-            }
-          ],
-          "rust-to-new-rust": [
-            {
-              "baseline": {
-                "max_steps": 4,
-                "min_steps": 4,
-                "search_nodes": 4
-              },
-              "candidate": {
-                "max_steps": 3,
-                "min_steps": 3,
-                "search_nodes": 3
-              },
-              "entry": "main",
-              "function_id": 0
-            }
-          ]
-        },
         "2.22.0": {
           "haskell-to-new-haskell": [
             {
@@ -112,56 +62,6 @@
       "original": "fn main(x: felt252, y: felt252, z: felt252) -> felt252 { if x == 0 { y * x + z * y } else { x * y - z * y } }",
       "proposal": "fn main(hc0_0: felt252, hc0_1: felt252, hc0_2: felt252) -> felt252 { (if hc0_0 == 0 { (hc0_1 * (hc0_0 + hc0_2)) } else { (hc0_1 * (hc0_0 - hc0_2)) }) }\n",
       "proofs": {
-        "2.19.6": {
-          "haskell-to-new-haskell": [
-            {
-              "baseline": {
-                "max_steps": 5,
-                "min_steps": 5,
-                "search_nodes": 9
-              },
-              "candidate": {
-                "max_steps": 4,
-                "min_steps": 4,
-                "search_nodes": 7
-              },
-              "entry": "main",
-              "function_id": 0
-            }
-          ],
-          "haskell-to-rust": [
-            {
-              "baseline": {
-                "max_steps": 5,
-                "min_steps": 5,
-                "search_nodes": 9
-              },
-              "candidate": {
-                "max_steps": 5,
-                "min_steps": 5,
-                "search_nodes": 9
-              },
-              "entry": "main",
-              "function_id": 0
-            }
-          ],
-          "rust-to-new-rust": [
-            {
-              "baseline": {
-                "max_steps": 5,
-                "min_steps": 5,
-                "search_nodes": 9
-              },
-              "candidate": {
-                "max_steps": 4,
-                "min_steps": 4,
-                "search_nodes": 7
-              },
-              "entry": "main",
-              "function_id": 0
-            }
-          ]
-        },
         "2.22.0": {
           "haskell-to-new-haskell": [
             {
@@ -218,56 +118,6 @@
       "original": "fn main(x: felt252, y: felt252, z: felt252) -> felt252 { if z == 0 { y * x + z * y } else { y * x + z * y } }",
       "proposal": "fn main(hc0_0: felt252, hc0_1: felt252, hc0_2: felt252) -> felt252 { (hc0_1 * (hc0_0 + hc0_2)) }\n",
       "proofs": {
-        "2.19.6": {
-          "haskell-to-new-haskell": [
-            {
-              "baseline": {
-                "max_steps": 5,
-                "min_steps": 5,
-                "search_nodes": 9
-              },
-              "candidate": {
-                "max_steps": 3,
-                "min_steps": 3,
-                "search_nodes": 3
-              },
-              "entry": "main",
-              "function_id": 0
-            }
-          ],
-          "haskell-to-rust": [
-            {
-              "baseline": {
-                "max_steps": 5,
-                "min_steps": 5,
-                "search_nodes": 9
-              },
-              "candidate": {
-                "max_steps": 5,
-                "min_steps": 5,
-                "search_nodes": 9
-              },
-              "entry": "main",
-              "function_id": 0
-            }
-          ],
-          "rust-to-new-rust": [
-            {
-              "baseline": {
-                "max_steps": 5,
-                "min_steps": 5,
-                "search_nodes": 9
-              },
-              "candidate": {
-                "max_steps": 3,
-                "min_steps": 3,
-                "search_nodes": 3
-              },
-              "entry": "main",
-              "function_id": 0
-            }
-          ]
-        },
         "2.22.0": {
           "haskell-to-new-haskell": [
             {
@@ -324,56 +174,6 @@
       "original": "fn main(x: felt252, y: felt252, z: felt252) -> felt252 { if x != y { x * y + z * x } else { x * y + z * x + z + z + z } }",
       "proposal": "fn main(x: felt252, y: felt252, z: felt252) -> felt252 { if y == x { x * (y + z) + z + z + z } else { x * (y + z) } }",
       "proofs": {
-        "2.19.6": {
-          "haskell-to-new-haskell": [
-            {
-              "baseline": {
-                "max_steps": 9,
-                "min_steps": 7,
-                "search_nodes": 14
-              },
-              "candidate": {
-                "max_steps": 8,
-                "min_steps": 6,
-                "search_nodes": 12
-              },
-              "entry": "main",
-              "function_id": 0
-            }
-          ],
-          "haskell-to-rust": [
-            {
-              "baseline": {
-                "max_steps": 9,
-                "min_steps": 7,
-                "search_nodes": 14
-              },
-              "candidate": {
-                "max_steps": 9,
-                "min_steps": 7,
-                "search_nodes": 14
-              },
-              "entry": "main",
-              "function_id": 0
-            }
-          ],
-          "rust-to-new-rust": [
-            {
-              "baseline": {
-                "max_steps": 9,
-                "min_steps": 7,
-                "search_nodes": 14
-              },
-              "candidate": {
-                "max_steps": 8,
-                "min_steps": 6,
-                "search_nodes": 12
-              },
-              "entry": "main",
-              "function_id": 0
-            }
-          ]
-        },
         "2.22.0": {
           "haskell-to-new-haskell": [
             {
@@ -430,98 +230,6 @@
       "original": "#[inline(never)]\nfn sum89536145(x: felt252, y: felt252, z: felt252) -> felt252 { y * x + z * y }\nfn main(x: felt252, y: felt252, z: felt252) -> felt252 { sum89536145(x, y, z) + x }",
       "proposal": "fn sum89536145(hc0_0: felt252, hc0_1: felt252, hc0_2: felt252) -> felt252 { (hc0_1 * (hc0_0 + hc0_2)) }\nfn main(hc0_0: felt252, hc0_1: felt252, hc0_2: felt252) -> felt252 { ((hc0_1 * (hc0_0 + hc0_2)) + hc0_0) }\n",
       "proofs": {
-        "2.19.6": {
-          "haskell-to-new-haskell": [
-            {
-              "baseline": {
-                "max_steps": 4,
-                "min_steps": 4,
-                "search_nodes": 4
-              },
-              "candidate": {
-                "max_steps": 3,
-                "min_steps": 3,
-                "search_nodes": 3
-              },
-              "entry": "sum89536145",
-              "function_id": 0
-            },
-            {
-              "baseline": {
-                "max_steps": 10,
-                "min_steps": 10,
-                "search_nodes": 10
-              },
-              "candidate": {
-                "max_steps": 4,
-                "min_steps": 4,
-                "search_nodes": 4
-              },
-              "entry": "main",
-              "function_id": 1
-            }
-          ],
-          "haskell-to-rust": [
-            {
-              "baseline": {
-                "max_steps": 4,
-                "min_steps": 4,
-                "search_nodes": 4
-              },
-              "candidate": {
-                "max_steps": 4,
-                "min_steps": 4,
-                "search_nodes": 4
-              },
-              "entry": "sum89536145",
-              "function_id": 0
-            },
-            {
-              "baseline": {
-                "max_steps": 10,
-                "min_steps": 10,
-                "search_nodes": 10
-              },
-              "candidate": {
-                "max_steps": 10,
-                "min_steps": 10,
-                "search_nodes": 10
-              },
-              "entry": "main",
-              "function_id": 1
-            }
-          ],
-          "rust-to-new-rust": [
-            {
-              "baseline": {
-                "max_steps": 4,
-                "min_steps": 4,
-                "search_nodes": 4
-              },
-              "candidate": {
-                "max_steps": 3,
-                "min_steps": 3,
-                "search_nodes": 3
-              },
-              "entry": "sum89536145",
-              "function_id": 0
-            },
-            {
-              "baseline": {
-                "max_steps": 10,
-                "min_steps": 10,
-                "search_nodes": 10
-              },
-              "candidate": {
-                "max_steps": 4,
-                "min_steps": 4,
-                "search_nodes": 4
-              },
-              "entry": "main",
-              "function_id": 1
-            }
-          ]
-        },
         "2.22.0": {
           "haskell-to-new-haskell": [
             {
@@ -619,61 +327,6 @@
   },
   "refusals": [
     [
-      "2.19.6",
-      "tie on one path",
-      "main (id 0): unproved per-input step policy, baseline (7, 9), candidate (7, 8)"
-    ],
-    [
-      "2.19.6",
-      "strict tie",
-      "main (id 0): unproved per-input step policy, baseline (4, 4), candidate (4, 4)"
-    ],
-    [
-      "2.19.6",
-      "regression",
-      "main (id 0): unproved per-input step policy, baseline (3, 3), candidate (4, 4)"
-    ],
-    [
-      "2.19.6",
-      "unrecognized policy",
-      "unknown step policy"
-    ],
-    [
-      "2.19.6",
-      "target profile",
-      "candidate: profile mismatch"
-    ],
-    [
-      "2.19.6",
-      "common wrong result",
-      "main (id 0): baseline statement 0: source result disagrees with return cell"
-    ],
-    [
-      "2.19.6",
-      "sign flip on result",
-      "main (id 0): baseline statement 0: source result disagrees with return cell"
-    ],
-    [
-      "2.19.6",
-      "wrong candidate",
-      "main (id 0): candidate statement 0: source result disagrees with return cell"
-    ],
-    [
-      "2.19.6",
-      "omitted function",
-      "source and target function counts differ at declaration 1"
-    ],
-    [
-      "2.19.6",
-      "stale LIR",
-      "candidate: LIR: artifact digest mismatch"
-    ],
-    [
-      "2.19.6",
-      "wrong unused helper",
-      "extra (id 0): baseline statement 0: source result disagrees with return cell"
-    ],
-    [
       "2.22.0",
       "tie on one path",
       "main (id 0): unproved per-input step policy, baseline (7, 9), candidate (7, 8)"
@@ -696,7 +349,7 @@
     [
       "2.22.0",
       "target profile",
-      "candidate: profile mismatch"
+      "candidate: OBL-CERT-SHAPE: unsupported upstream cairo-lang-2.21.0"
     ],
     [
       "2.22.0",
@@ -734,88 +387,6 @@
     "source_sha256": "648cc8b914496b685fa0c1f340289b459fbbc65f809cca3dbd14a9148c57630d",
     "candidate_sha256": "43332107960460c4d467b105ef980d53dd58b7a3ca21431440087c158954f5f1",
     "profiles": {
-      "2.19.6": {
-        "haskell": {
-          "declarations": 97,
-          "baseline_casm_sha256": "db844d313f27861e131824651c8af31d79dd42c8c74291826fd17656e3106329",
-          "candidate_casm_sha256": "2b7674bf343741254e2f32608b21e0cb32bb6518e06c85f0c91e7b84ae09fb07",
-          "bounds": [
-            {
-              "before": [
-                4,
-                4
-              ],
-              "after": [
-                3,
-                3
-              ],
-              "count": 64
-            },
-            {
-              "before": [
-                6,
-                6
-              ],
-              "after": [
-                5,
-                5
-              ],
-              "count": 32
-            },
-            {
-              "before": [
-                8,
-                8
-              ],
-              "after": [
-                5,
-                5
-              ],
-              "count": 1
-            }
-          ]
-        },
-        "rust": {
-          "declarations": 97,
-          "baseline_casm_sha256": "f40ee520f7aa6c9aa3c7b1a59b735bee2709917efa1529a639d37146bed81ba0",
-          "candidate_casm_sha256": "1e7b6068ece276293fa1069d2c948956ec820cae3a5463d7c7e46a13602367bc",
-          "bounds": [
-            {
-              "before": [
-                4,
-                4
-              ],
-              "after": [
-                3,
-                3
-              ],
-              "count": 64
-            },
-            {
-              "before": [
-                6,
-                6
-              ],
-              "after": [
-                5,
-                5
-              ],
-              "count": 32
-            },
-            {
-              "before": [
-                8,
-                8
-              ],
-              "after": [
-                5,
-                5
-              ],
-              "count": 1
-            }
-          ]
-        }
-      },
       "2.22.0": {
         "haskell": {
           "declarations": 97,

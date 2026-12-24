@@ -8,7 +8,8 @@ use num_bigint::{BigInt, Sign};
 use serde_json::{Value, json};
 
 use crate::CompiledProgram;
-use crate::registry::{CircuitOp, Kind, Registry};
+use crate::describe::{Code, Native};
+use crate::registry::Registry;
 
 mod assemble;
 pub use assemble::assemble_o2;
@@ -91,14 +92,14 @@ fn placed(pc: usize, i: &CasmInstr) -> Result<Value, String> {
 fn check_constants(p: &SierraProgram, reg: &Registry, mut tail: &[BigInt]) -> Result<(), String> {
     let mut segments: Vec<Vec<TypeId>> = Vec::new();
     for d in &p.libfuncs {
-        match reg.libfunc(d.id).map(|lf| &lf.kind) {
-            Some(Kind::ConstAsBox(seg, ty)) => {
+        match reg.libfunc(d.id).map(|lf| &lf.code) {
+            Some(Code::Native(Native::ConstBox(seg, ty))) => {
                 if *seg == segments.len() {
                     segments.push(Vec::new());
                 }
                 segments.get_mut(*seg).ok_or("invalid constant segment order")?.push(*ty);
             }
-            Some(Kind::Circuit(CircuitOp::Descriptor(..))) => {
+            Some(Code::Native(Native::CircuitDescriptor { .. })) => {
                 return Err("o2-casm/v0 cannot represent circuit segments".into());
             }
             _ => {}

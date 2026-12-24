@@ -1,7 +1,7 @@
 {
  "seed": 21,
  "class": "ok",
- "checker": "accepted",
+ "checker": "rejected",
  "upstream": {
   "0": {
    "status": "success",

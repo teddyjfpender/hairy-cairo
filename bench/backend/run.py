@@ -18,8 +18,8 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
-from _common import LEGACY_VERSION, UPSTREAM_VERSION  # noqa: E402
-from release_corpus import CORPUS, HISTORICAL  # noqa: E402
+from _common import UPSTREAM_VERSION  # noqa: E402
+from release_corpus import CORPUS  # noqa: E402
 
 BIN = ROOT / "rs/target/release"
 KEYS = ("sierra_sha256", "entry_statements", "field_sha256", "statements", "words", "hint_pcs")
@@ -92,7 +92,7 @@ def summarize(rows, verbose=False):
 
 def upstream_fixtures(version):
     """Use the exact crates.io artifact already selected by the lock file."""
-    workspace = ROOT / "rs" if version == UPSTREAM_VERSION else ROOT / "rs/oracle-219"
+    workspace = ROOT / "rs"
     data = subprocess.check_output(["cargo", "metadata", "--locked", "--offline",
                                     "--format-version", "1"], cwd=workspace)
     [manifest] = [p["manifest_path"] for p in json.loads(data)["packages"]
@@ -101,7 +101,7 @@ def upstream_fixtures(version):
 
 
 def fixtures(root, oracle):
-    """All matching-version pairs, omitting unpaired inputs and legacy outputs."""
+    """All matching-version pairs, omitting unpaired inputs and outputs of other releases."""
     for compiled in sorted(root.glob("*.compiled_contract_class.json")):
         if json.loads(compiled.read_bytes())["compiler_version"] != oracle:
             continue
@@ -129,7 +129,7 @@ def measure(args, tmp):
             subprocess.run([args.oracle, "compile", source, "-o", file], check=True)
             inputs[name] = file
     else:
-        home = args.corpus or (CORPUS if args.target_cairo == UPSTREAM_VERSION else HISTORICAL)
+        home = args.corpus or CORPUS
         for file in sorted(home.glob("*/program.sierra.json")):
             inputs[file.parent.name] = file
     if not inputs:
@@ -155,7 +155,7 @@ def main():
     group.add_argument("--upstream-fixtures", action="store_true", help="pinned Starknet class pairs from Cargo")
     group.add_argument("--read", type=Path, help="recompute statistics from a previous JSONL run")
     parser.add_argument("--pins", type=Path, help="require the full pinned inventory and matching artifact digests")
-    parser.add_argument("--target-cairo", choices=[UPSTREAM_VERSION, LEGACY_VERSION],
+    parser.add_argument("--target-cairo", choices=[UPSTREAM_VERSION],
                         help="select compiler, corpus and built-in class pins")
     parser.add_argument("--binary", type=Path)
     parser.add_argument("--oracle", type=Path)
@@ -169,18 +169,12 @@ def main():
     if not args.read:
         args.rounds = args.rounds or 20
         args.target_cairo = args.target_cairo or UPSTREAM_VERSION
-        legacy = args.target_cairo == LEGACY_VERSION
-        folder = ROOT / "rs/oracle-219/target/release" if legacy else BIN
-        suffix = "-219" if legacy else ""
-        args.binary = args.binary or folder / ("hc-backend-bench" + suffix)
-        args.oracle = args.oracle or folder / ("hc-oracle" + suffix)
+        args.binary = args.binary or BIN / "hc-backend-bench"
+        args.oracle = args.oracle or BIN / "hc-oracle"
     if args.upstream_fixtures:
         if args.pins:
             parser.error("--upstream-fixtures includes its own pins")
-        folder = Path(__file__).resolve().parent
-        if args.target_cairo != LEGACY_VERSION:
-            folder = folder / "profiles" / args.target_cairo
-        args.pins = folder / "starknet.json"
+        args.pins = Path(__file__).resolve().parent / "profiles" / args.target_cairo / "starknet.json"
     if args.export_dir and not (args.classes or args.upstream_fixtures):
         parser.error("--export-dir requires --classes or --upstream-fixtures")
     if args.read and args.out:

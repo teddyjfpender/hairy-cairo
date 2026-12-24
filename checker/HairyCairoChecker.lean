@@ -11,6 +11,9 @@ import HairyCairoChecker.Source.IntDerived
 HairyCairoChecker: validates certificates against HairyCairoSpec.
 -/
 import HairyCairoChecker.SierraCasm
+import HairyCairoChecker.Improve.Verdict
+import HairyCairoChecker.Optimization
+import HairyCairoChecker.Improve.Run
 import HairyCairoChecker.EndToEnd.AdditionControls
 import HairyCairoChecker.EndToEnd.FieldControls
 import HairyCairoChecker.TokenMachine
@@ -37,6 +40,8 @@ import HairyCairoChecker.Trust.HostTests
 import HairyCairoChecker.SierraCasm.OutcomeRun
 import HairyCairoChecker.SierraCasm.Semantic
 import HairyCairoChecker.SierraCasm.AutomaticSafe
+import HairyCairoChecker.SierraCasm.DescribedChoice
+import HairyCairoChecker.SierraCasm.DescribedRules
 import HairyCairoChecker.SierraCasm.TypedRuns
 import HairyCairoChecker.SierraCasm.CallControls
 import HairyCairoChecker.SierraCasm.CallReceipt

@@ -15,7 +15,7 @@ import typed_runs as runs  # noqa: E402
 
 class TestTypedRuns(TestCase):
     def setUp(self):
-        self.version = "2.19.6"
+        self.version = "2.22.0"
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.base, self.work = Path(temp.name) / "base", Path(temp.name) / "scratch"

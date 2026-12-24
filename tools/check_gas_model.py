@@ -13,17 +13,19 @@ ROOT = Path(__file__).resolve().parents[1]
 HERE = ROOT / "conformance/gas-model"
 MODEL = HERE / "gas.qnt"
 QUINT, SEED = "0.35.0", 17
-ORACLE = "cairo-lang 2.19.6"
+ORACLE = "cairo-lang 2.22.0"
 # Each tuple binds the original Sierra bytes, local costs and comparison metadata.
 PINS = {
     "gas_balance": (
-        "56d20dd27f877e20465b1b305ef2e1a57cdcf6f37df7354ca16cffb71962b5f5",
-        "efe04ba279b7e7d74ff6f23348f924a809d57fde0fe33fad9f078f69f66e451f",
-        "82eb85b01e8cf829b1820841f66546f64dac22a4b9081adefbcf77c010790c19"),
+        "55873bf259dfd7c15fd1cdb6ae91955d35df00384f2edc809a35f1131a1c19ba",
+        "e4a3ab0b45a4d80644a81490c4d19f731140cef5c92ce65b7b3ba4070ed03eae",
+        "a8b847845bcf322ae2d179d84018bc90ba7abfc267016b513d8aaed46f36563d",
+    ),
     "felt_div": (
-        "ba66a685e19994fca73fe012f90dcf14ad14ccba304ba5f6761125138ac57273",
-        "47b506e98bba496a5e1154feb9b664e7950dff2a85dfc6df70f9dd5116c67896",
-        "fea0a5e8e32bf94ee7d66c26bdf791a7c5816cd898e9c396298fdd3db1e906e8"),
+        "f12aca17e606a87b826bed15be96780f005b8fc7dca53069de2590c9737e15dc",
+        "e39e4783acee033281b26a473fcd855c53135d7bc9493fb6d4a7209072e64a85",
+        "677fa749bf28963fc1d631972464e94beb83830a0eca4ae4ae6eac8b3b7fcdee",
+    ),
 }
 
 
@@ -82,7 +84,7 @@ def program(name, data, oracle, tmp):
     costs, meta = HERE / f"{name}.costs.json", HERE / f"{name}.meta.json"
     digest, table, baseline = PINS[name]
     sierra, local, comparison = load(path, digest), load(costs, table), load(meta, baseline)
-    require(comparison["sierra_sha256"] == digest and comparison["upstream"] == "cairo-lang-2.19.6"
+    require(comparison["sierra_sha256"] == digest and comparison["upstream"] == "cairo-lang-2.22.0"
             and comparison["format"] == "hc-meta/gas/v1", "gas metadata binding")
     if oracle:
         for command, pin in (("gas-costs", costs), ("gas-meta", meta)):
@@ -97,7 +99,7 @@ def program(name, data, oracle, tmp):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--quint", type=Path, help="regenerate and compare the pinned ITF projections")
-    parser.add_argument("--oracle", type=Path, help="also reproduce cost and metadata bytes with hc-oracle-219")
+    parser.add_argument("--oracle", type=Path, help="also reproduce cost and metadata bytes with hc-oracle")
     args = parser.parse_args()
     data = load(HERE / "traces.json", "0045c2f9269e98f8ed067584016ed71f79ae21cf934069cbf87ef70a4ea095f4")
     coverage(data)

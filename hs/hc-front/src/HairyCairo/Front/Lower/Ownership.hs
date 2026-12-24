@@ -735,6 +735,44 @@ shareDeferred signatures fn
       let add s@(Invoke _ args outs) = s : stores (filter (`notElem` args) outs)
       in LBlock (stores (Map.findWithDefault [] bid incoming) <> concatMap add ss) end
 
+-- A call that duplicates a deferred argument stores it and binds the name
+-- to the new cell. If only one arm of a match has such a call, the arms
+-- would disagree about the reference at their join. As upstream, store each
+-- of these values before a match with several arms. The result gives, for
+-- each block, the values that are stored on entry and those to store at its
+-- match. Other duplicates are stored at their definition by shareDeferred.
+beforeSplits :: Map LVar Ref -> LFunction -> Map BlockId (Set LVar, [LVar])
+beforeSplits forms fn
+  | Set.null repeated = Map.empty
+  | otherwise = snd (foldl' visit (Map.empty,Map.empty) (blockOrder fn))
+  where
+    demand = demandOf fn
+    blocks = lfnBlocks fn
+    computed (Pending kind) = kind /= R.DConst
+    computed _ = False
+    copies (LBlock ss end) =
+      let stmt s@(Invoke (Op name _) args outs) (after,found) =
+            let kept = after Set.\\ Set.fromList outs
+                twice v = Set.member v kept || length (filter (== v) args) > 1
+            in (before s after,if isCall name then Set.fromList (filter twice args) <> found else found)
+      in snd (foldr stmt (endLive demand end,Set.empty) ss)
+    local = Map.map copies blocks
+    repeated = foldMap id local `Set.intersection` Map.keysSet (Map.filter computed forms)
+    visit (known,plan) bid = case Map.lookup bid blocks of
+      Nothing -> (known,plan)
+      Just (LBlock _ end) ->
+        let ready = Map.findWithDefault Set.empty bid known
+            stored = ready <> (Map.findWithDefault Set.empty bid local `Set.intersection` repeated)
+            (targets,late) = case end of
+              EndMatch _ _ arms ->
+                ( [to | MatchArmL to _ <- arms]
+                , if length arms < 2 then Set.empty
+                  else (survivors demand arms `Set.intersection` repeated) Set.\\ stored )
+              EndGoto to _ -> ([to],Set.empty)
+              EndReturn _ -> ([],Set.empty)
+            next = foldl' (\m to -> Map.insertWith Set.intersection to (stored <> late) m) known targets
+        in (next,Map.insert bid (ready,Set.toAscList late) plan)
+
 prepare :: Map LVar Ref -> Live -> Op -> [LVar] -> [LVar] -> Check [LStatement]
 prepare forms shared (Op name _) original args = do
   stores <- forM (zip3 [0 :: Int ..] original args) $ \(index,src,v) -> do
@@ -943,6 +981,7 @@ lineariseFn metered prog signatures fn = do
       dropIndices = Map.map (Map.fromList . flip zip [0 :: Int ..]) (fst (demandOrder (const False) stackRank fn))
       stackRank = transferRank fn
       direct = Map.keysSet (Map.filter (`elem` [Direct,Members]) forms)
+      splits = beforeSplits forms fn
       immediate = Map.keysSet (Map.filter (== Pending R.DConst) forms)
       incoming = Map.fromList ((lfnEntry fn, (Set.empty, Set.fromList (lfnParams fn))) :
         [(to, (Set.fromList outs, survivors d arms))
@@ -951,6 +990,8 @@ lineariseFn metered prog signatures fn = do
         let required = live d bid
             (outputs,carried) = Map.findWithDefault (Set.empty,required) bid incoming
             afters = drop 1 (scanr before (endLive d end) ss)
+            (settled,late) = Map.findWithDefault (Set.empty,[]) bid splits
+            formsHere = Map.fromSet (const Direct) settled <> forms
         dead <- case end of
           EndMatch (Op "unsafe_panic" _) _ [] -> pure []
           _ -> do
@@ -984,7 +1025,7 @@ lineariseFn metered prog signatures fn = do
               | isCall name, isCall previousOp || previousOp `elem` ["into_box","const_as_box"]
               , take (length returned) values == returned ->
                   let rest = drop (length returned) values in pack (zip rest rest)
-            _ -> prepare forms sharedBoxes op args values
+            _ -> prepare formsHere sharedBoxes op args values
           case (op, args, outs) of
             -- A Copy receiver with other uses can lend a duplicate.
             -- Assign the unused receiver its own SSA name in both
@@ -1018,8 +1059,9 @@ lineariseFn metered prog signatures fn = do
             pure (dups <> stores, EndReturn values)
           EndMatch op args arms -> do
             (dups, values) <- consume prog (survivors d arms) args
-            stores <- prepare forms Set.empty op args values
-            pure (dups <> stores, EndMatch op values arms)
+            stores <- prepare formsHere Set.empty op args values
+            kept <- pack (zip late late)
+            pure (dups <> stores <> kept, EndMatch op values arms)
           EndGoto to pairs -> do
             let (unchanged, pending) = foldl' split (Set.empty, []) (bindings d to pairs)
                 changed = case Map.lookup to joins of
@@ -1040,7 +1082,7 @@ lineariseFn metered prog signatures fn = do
             let stores = aliases <> pushes
             pure (dups <> stores, EndGoto to [])
         let (pre,rest) = span (\(Invoke (Op key _) _ _) -> key == "disable_ap_tracking") body
-            generated = pre <> dead <> pushCopies direct immediate rest <> suffix
+            generated = pre <> dead <> pushCopies (direct <> settled) immediate rest <> suffix
         pure (LBlock (atDuplicate (postponeLocals generated)) end')
   (bs, vs) <- runStateT (Map.traverseWithKey block (lfnBlocks fn)) (lfnVars fn)
   pure fn {lfnBlocks = bs, lfnVars = vs}

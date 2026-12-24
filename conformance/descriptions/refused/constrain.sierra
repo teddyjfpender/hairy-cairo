@@ -1,0 +1,25 @@
+// One side of the split is wider than a range check.
+type RangeCheck = RangeCheck [storable: true, drop: false, dup: false, zero_sized: false];
+type W = BoundedInt<0, 3618502788666131213697322783095070105623107215331596699973092056135872020478> [storable: true, drop: true, dup: true, zero_sized: false];
+type L = BoundedInt<0, 4> [storable: true, drop: true, dup: true, zero_sized: false];
+type H = BoundedInt<5, 3618502788666131213697322783095070105623107215331596699973092056135872020478> [storable: true, drop: true, dup: true, zero_sized: false];
+
+libfunc split = bounded_int_constrain<W, 5>;
+libfunc branch_align = branch_align;
+libfunc drop_l = drop<L>;
+libfunc drop_h = drop<H>;
+libfunc store_rc = store_temp<RangeCheck>;
+
+start:
+split(rc, v) { fallthrough(rc, l) over(rc, h) };
+branch_align() -> ();
+drop_l(l) -> ();
+store_rc(rc) -> (rc);
+return(rc);
+over:
+branch_align() -> ();
+drop_h(h) -> ();
+store_rc(rc) -> (rc);
+return(rc);
+
+demo::main@start(rc: RangeCheck, v: W) -> (RangeCheck);

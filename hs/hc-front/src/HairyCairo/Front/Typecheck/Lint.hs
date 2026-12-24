@@ -25,7 +25,6 @@ import HairyCairo.Front.Typecheck.Infer (Env (..), TC, genericArgs, walk)
 import HairyCairo.Front.Typecheck.Nopanic qualified as Nopanic
 import HairyCairo.Front.Types (lastName, nameOf, tyName, typedArgs)
 import HairyCairo.Front.Types qualified as Types
-import HairyCairo.Sierra.Target (CairoTarget (..))
 
 -- Array indexing requires a nonzero stride. This is a semantic restriction
 -- on the source type, including closure environments and nested products.
@@ -130,11 +129,8 @@ validateUser :: Index -> Either FrontError ()
 validateUser table = do
   validateImports table
   forM_ (Map.elems (items table)) $ \(Definition ns item _) -> withinSource table ns $ do
-    let external sp attrs = case indexTarget table of
-          Cairo219 -> when (allows "extern_outside_corelib" attrs) $
-            semError sp "E2153: unsupported allow attribute extern_outside_corelib"
-          Cairo222 -> unless (any permitsExtern (attrs <> inheritedAttributes table ns)) $
-            semError sp "E2201: extern types and functions outside core require #[allow(extern_outside_corelib)]"
+    let external sp attrs = unless (any permitsExtern (attrs <> inheritedAttributes table ns)) $
+          semError sp "E2201: extern types and functions outside core require #[allow(extern_outside_corelib)]"
         permitsExtern attr@(S.Attribute _ _ (Just [_])) = allows "extern_outside_corelib" [attr]
         permitsExtern _ = False
         check attrs fn body = do

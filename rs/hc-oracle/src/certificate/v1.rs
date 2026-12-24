@@ -860,13 +860,10 @@ pub fn sierra_casm_with(program: &Program, claims: Claims) -> Result<Value> {
     sierra_casm_config(program, claims, MetadataComputationConfig::default())
 }
 
-/// Reject the older profile and baseline claims even for an unused extension declaration.
+/// Reject baseline claims even for an unused extension declaration.
 fn check_profile(program: &Program, claims: Claims) -> Result<()> {
     if program.libfunc_declarations.iter().any(|d| d.long_id.generic_id.0 == "enum_match_v2") {
-        ensure!(
-            crate::UPSTREAM_VERSION == "2.22.0" && claims == Claims::Registry,
-            "enum_match_v2 requires Cairo 2.22.0 registry claims"
-        );
+        ensure!(claims == Claims::Registry, "enum_match_v2 requires Cairo 2.22.0 registry claims");
     }
     Ok(())
 }
@@ -1010,12 +1007,16 @@ mod tests {
 
     #[test]
     fn registry_claims_give_every_entry_pc() {
+        // Baseline claims exist only for a program without enum_match_v2.
+        let program =
+            crate::sierra::read_json(&corpus().join("felt_arith/program.sierra.json")).unwrap();
+        let baseline = sierra_casm(&program).unwrap();
+        assert!(baseline["functions"][0].get("entry_pc").is_none());
         let program =
             crate::sierra::read_json(&corpus().join("mutual_recursion/program.sierra.json"))
                 .unwrap();
-        let baseline = sierra_casm(&program).unwrap();
+        assert!(sierra_casm(&program).is_err());
         let registry = sierra_casm_with(&program, Claims::Registry).unwrap();
-        assert!(baseline["functions"][0].get("entry_pc").is_none());
         let functions = registry["functions"].as_array().unwrap();
         assert_eq!(functions.len(), program.funcs.len());
         for (function, sierra) in functions.iter().zip(&program.funcs) {

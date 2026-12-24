@@ -9,7 +9,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_fold import ROOT, casm, mutations, run  # noqa: E402
+from check_fold import ROOT, casm, fold, mutations, run  # noqa: E402
 
 EXAMPLE = (ROOT / "bench/parity/dict_transfers/program.cairo").read_text()
 EXAMPLE = EXAMPLE[EXAMPLE.index("use core::"):]
@@ -89,7 +89,7 @@ def controls(check, oracle, root):
 
 
 def exercise(bins, root, rate, fee, rotate):
-    hc, oracle, vm, check, fold = bins
+    hc, oracle, vm, check, _ = bins
     loc = root / str(rate)
     loc.mkdir()
     src = loc / "private.cairo"
@@ -98,7 +98,7 @@ def exercise(bins, root, rate, fee, rotate):
     s, old, new, proof = docs
     run(oracle, "compile", src, "-o", s, "--no-gas")
     run(vm, "casm", s, "-o", old)
-    run(fold, s, old, "-o", new, "--cert", proof, "--checker", check)
+    fold(bins, s, old, new, proof)
     run(check, "casm-fold", *docs)
     plan = json.loads(proof.read_bytes())
     if (plan["kind"], plan["rate"], plan["fee"]) != ("ledger", rate, fee):
@@ -149,7 +149,7 @@ def exercise(bins, root, rate, fee, rotate):
 
 def main():
     if len(sys.argv) != 6:
-        sys.exit("check_ledger.py HC ORACLE O2_RUN CHECK FOLD")
+        sys.exit("check_ledger.py HC ORACLE O2_RUN CHECK OPT")
     bins = [Path(p).resolve() for p in sys.argv[1:]]
     tests = [(7, 1, True), (35, 2, False), (12345, 37, True), (1, 0, False),
              (0, 2, True), (65539, 1, False), (2**32-1, 2**32-1, True)]

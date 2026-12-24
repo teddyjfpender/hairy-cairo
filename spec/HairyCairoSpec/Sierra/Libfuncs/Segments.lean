@@ -51,7 +51,7 @@ theorem intoBox_unbox {H : Heap} {n b b' : Nat} {vs box ws : List Value}
   cases hys
   exact ⟨rfl, rfl, rfl⟩
 
-/-- The simple write-then-read builtin records of 2.19.6. -/
+/-- The simple write-then-read builtin records of 2.22.0. -/
 inductive Builtin where
   /-- Two integers, then their AND, XOR, OR. -/
   | bitwise

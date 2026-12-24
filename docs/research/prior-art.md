@@ -1,5 +1,8 @@
 # Prior art: the starknet-innovation Cairo optimisation campaign
 
+> **History.** This page was written for Cairo 2.19.6, which is no longer supported. Its numbers,
+> commands and paths describe the tree of that time. Commit c04fae98 is the last one that builds it.
+
 Status: research note for branch `eff/cairo0`. Owner: hairy-cairo maintainers.
 Purpose: catalogue every optimisation technique found by the starknet-innovation
 Cairo fork and the cairo-compiler-challenge, record what was measured and proved,

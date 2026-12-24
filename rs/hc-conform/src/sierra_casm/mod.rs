@@ -11,10 +11,10 @@
 //! ranges, hint outputs: `hc_oracle::certificate::sierra_casm`, the *facts*), which is richer
 //! than the certificate and never part of a triple.
 //!
-//! Against the Cairo 2.22.0 release the genuine certificate makes registry claims (the only
+//! The genuine certificate makes registry claims (the only
 //! claims a 2.22.0 program with `enum_match_v2` may carry), and the checker receives upstream's
 //! gas metadata for the Sierra under check as a verifier input ([`META_FILE`]), never from the
-//! triple. The legacy 2.19.6 build keeps baseline claims and no metadata.
+//! triple.
 
 pub mod checker;
 pub mod edits;
@@ -44,20 +44,6 @@ pub const TRIPLE_FILES: [&str; 3] = ["sierra.json", "casm.json", "cert.json"];
 /// triple and passed to the checker as `--meta`. Computed from the Sierra under check, so it is
 /// a verifier input and not part of the forgery or its digests.
 pub const META_FILE: &str = "meta.json";
-
-/// Whether genuine certificates make registry claims: on the Cairo 2.22.0 release.
-pub fn registry_claims() -> bool {
-    hc_oracle::UPSTREAM_VERSION == "2.22.0"
-}
-
-/// The oracle's claim set for genuine certificates of this build.
-pub fn claims() -> certificate::v1::Claims {
-    if registry_claims() {
-        certificate::v1::Claims::Registry
-    } else {
-        certificate::v1::Claims::Baseline
-    }
-}
 
 /// A Sierra program, its CASM and a certificate relating them.
 #[derive(Debug, Clone)]
@@ -98,7 +84,7 @@ impl Triple {
     pub fn genuine(case_dir: &Path) -> Result<Self> {
         let (sierra, casm) = Self::programs(case_dir)?;
         let program = sierra::read_json(&case_dir.join(SIERRA_JSON))?;
-        let cert = certificate::v1::sierra_casm_with(&program, claims())?;
+        let cert = certificate::v1::sierra_casm_with(&program, certificate::v1::Claims::Registry)?;
         Ok(Self { sierra, casm, cert })
     }
 
@@ -126,7 +112,7 @@ impl Triple {
         })
     }
 
-    /// Writes the triple into `dir`, and under registry claims upstream's gas metadata for its
+    /// Writes the triple into `dir`, and upstream's gas metadata for its
     /// Sierra file ([`META_FILE`]).
     pub fn write(&self, dir: &Path) -> Result<()> {
         std::fs::create_dir_all(dir)?;
@@ -135,12 +121,8 @@ impl Triple {
                 .with_context(|| format!("writing {}", dir.join(name).display()))?;
         }
         let meta = dir.join(META_FILE);
-        if registry_claims() {
-            std::fs::write(&meta, gas_meta(&self.sierra)?)
-                .with_context(|| format!("writing {}", meta.display()))?;
-        } else if meta.exists() {
-            std::fs::remove_file(&meta)?;
-        }
+        std::fs::write(&meta, gas_meta(&self.sierra)?)
+            .with_context(|| format!("writing {}", meta.display()))?;
         Ok(())
     }
 }

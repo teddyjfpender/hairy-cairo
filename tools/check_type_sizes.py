@@ -1,7 +1,7 @@
 """Compare the checker's type sizes with upstream's on every corpus program.
 
 The checker restates upstream's `get_type_size_map` in `spec/HairyCairoSpec/Sierra/TypeSize.lean`;
-this runs `hc-check type-sizes` and `hc-oracle type-sizes` (cairo-lang 2.19.6) on each
+this runs `hc-check type-sizes` and `hc-oracle type-sizes` (cairo-lang 2.22.0) on each
 `build/targets/VERSION/corpus/*/program.sierra.json` and requires the two maps to be equal: the same types
 sized, with the same sizes.
 

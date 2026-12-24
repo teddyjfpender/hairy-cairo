@@ -3,7 +3,7 @@
   "type_declarations": [
     {
       "id": {
-        "id": 1052673,
+        "id": 732929,
         "debug_name": "GasBuiltin"
       },
       "long_id": {
@@ -19,7 +19,7 @@
     },
     {
       "id": {
-        "id": 1052674,
+        "id": 732930,
         "debug_name": "u128"
       },
       "long_id": {
@@ -35,7 +35,7 @@
     },
     {
       "id": {
-        "id": 1052675,
+        "id": 732931,
         "debug_name": "Tuple<u128, u128>"
       },
       "long_id": {
@@ -58,13 +58,13 @@
           },
           {
             "Type": {
-              "id": 1052674,
+              "id": 732930,
               "debug_name": "u128"
             }
           },
           {
             "Type": {
-              "id": 1052674,
+              "id": 732930,
               "debug_name": "u128"
             }
           }
@@ -81,7 +81,7 @@
   "libfunc_declarations": [
     {
       "id": {
-        "id": 1054723,
+        "id": 733187,
         "debug_name": "get_available_gas"
       },
       "long_id": {
@@ -91,7 +91,7 @@
     },
     {
       "id": {
-        "id": 1054722,
+        "id": 733186,
         "debug_name": "get_unspent_gas"
       },
       "long_id": {
@@ -101,7 +101,7 @@
     },
     {
       "id": {
-        "id": 1054721,
+        "id": 733185,
         "debug_name": "struct_construct<Tuple<u128, u128>>"
       },
       "long_id": {
@@ -109,7 +109,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1052675,
+              "id": 732931,
               "debug_name": "Tuple<u128, u128>"
             }
           }
@@ -118,7 +118,7 @@
     },
     {
       "id": {
-        "id": 1054725,
+        "id": 733189,
         "debug_name": "store_temp<GasBuiltin>"
       },
       "long_id": {
@@ -126,7 +126,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1052673,
+              "id": 732929,
               "debug_name": "GasBuiltin"
             }
           }
@@ -135,7 +135,7 @@
     },
     {
       "id": {
-        "id": 1054726,
+        "id": 733190,
         "debug_name": "store_temp<Tuple<u128, u128>>"
       },
       "long_id": {
@@ -143,7 +143,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1052675,
+              "id": 732931,
               "debug_name": "Tuple<u128, u128>"
             }
           }
@@ -155,7 +155,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1054723,
+          "id": 733187,
           "debug_name": "get_available_gas"
         },
         "args": [
@@ -184,7 +184,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1054722,
+          "id": 733186,
           "debug_name": "get_unspent_gas"
         },
         "args": [
@@ -213,7 +213,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1054721,
+          "id": 733185,
           "debug_name": "struct_construct<Tuple<u128, u128>>"
         },
         "args": [
@@ -242,7 +242,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1054725,
+          "id": 733189,
           "debug_name": "store_temp<GasBuiltin>"
         },
         "args": [
@@ -267,7 +267,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1054726,
+          "id": 733190,
           "debug_name": "store_temp<Tuple<u128, u128>>"
         },
         "args": [
@@ -305,23 +305,23 @@
   "funcs": [
     {
       "id": {
-        "id": 980689,
+        "id": 708285,
         "debug_name": "program::program::main"
       },
       "signature": {
         "param_types": [
           {
-            "id": 1052673,
+            "id": 732929,
             "debug_name": "GasBuiltin"
           }
         ],
         "ret_types": [
           {
-            "id": 1052673,
+            "id": 732929,
             "debug_name": "GasBuiltin"
           },
           {
-            "id": 1052675,
+            "id": 732931,
             "debug_name": "Tuple<u128, u128>"
           }
         ]
@@ -333,7 +333,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1052673,
+            "id": 732929,
             "debug_name": "GasBuiltin"
           }
         }

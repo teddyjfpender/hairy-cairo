@@ -7,7 +7,7 @@ import HairyCairoSpec.Sierra.Libfuncs.Arith
 
 /-! # `felt252_div`, `uN_wide_mul`, `downcast`
 
-Upstream: `cairo-lang-sierra-to-casm-2.19.6/src/invocations/felt252.rs` (`bin_op_helper`, the
+Upstream: `cairo-lang-sierra-to-casm-2.22.0/src/invocations/felt252.rs` (`bin_op_helper`, the
 `Div` case), `int/mod.rs` (`build_small_wide_mul`) and `casts.rs` (`build_downcast`,
 `add_directional_downcast::<true>`, `validate_lt`, `validate_ge`).
 

@@ -1,5 +1,8 @@
 # The Cairo 0 gap: what separates modern Cairo from Cairo 0, and what closes it
 
+> **History.** This page was written for Cairo 2.19.6, which is no longer supported. Its numbers,
+> commands and paths describe the tree of that time. Commit c04fae98 is the last one that builds it.
+
 Status: research note, 2026-12-17, branch `eff/cairo0`. Inputs:
 
 - the Cairo 0 baseline suite, `bench/cairo0/` (commit `7cbaa43`): eleven workloads in modern

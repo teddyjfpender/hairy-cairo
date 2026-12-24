@@ -4,7 +4,7 @@ import HairyCairoSpec.Sierra.Libfuncs.Divmod
 
 /-! # `u8/u16/u32/u64_safe_divmod`
 
-Upstream: `cairo-lang-sierra-to-casm-2.19.6/src/invocations/int/unsigned.rs` (`Divmod`) calls
+Upstream: `cairo-lang-sierra-to-casm-2.22.0/src/invocations/int/unsigned.rs` (`Divmod`) calls
 `bounded::build_div_rem` with the `KnownSmallRhs` algorithm for every width up to 64 bits
 (`rhs.upper * 2**128 ≤ prime`). With `range_check = [[rc] + k]`, `a`, `b` single cells and the
 tempvars `r_plus_1 = [ap + 0]`, `b_minus_r_minus_1 = [ap + 1]`, `bq = [ap + 2]`, `q = [ap + 3]`,

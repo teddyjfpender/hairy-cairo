@@ -3,7 +3,7 @@ import HairyCairoSpec.Felt
 
 /-! # Instruction encoding
 
-Layout of an instruction word `w < 2^65`, as upstream `cairo-lang-casm-2.19.6/src/encoder.rs`
+Layout of an instruction word `w < 2^65`, as upstream `cairo-lang-casm-2.22.0/src/encoder.rs`
 (`InstructionRepr::encode`) produces it:
 
 | bits   | field                        |

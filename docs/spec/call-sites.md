@@ -230,5 +230,4 @@ belong to paired programs and 1,394 stay open.
 `tools/test_release_coverage.py` runs the gate on forged counts (no typing, only the weakest typing level,
 another policy, a statement that is no call, an unresolved call, a source claim) and requires a refusal.
 `tools/check_math_mutations.py` changes 29 parts of the statements and the receipts, and each change breaks
-the named proof. In the full coverage run, the field lists all 993 reference and 987 native calls of 2.22.0 and
-the same numbers for 2.19.6.
+the named proof. In the full coverage run, the field lists all 993 reference and 987 native calls.

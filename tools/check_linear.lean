@@ -39,7 +39,7 @@ private def isolation (x : Felt) : IO Unit := do
   let s : Registers := ⟨1,6,5⟩
   let some ⟨z,_⟩ := Automatic.hop mem s | throw (IO.userError "expected a real append")
   demand (Automatic.hop (Payload.mask mem) s).isNone "erased word"
-  let t : Cert := ⟨.cairo219,true,0,[],[],#[]⟩
+  let t : Cert := ⟨.cairo222,true,0,[],[],#[]⟩
   let check := Payload.certify (exampleProgram [0,1]) ⟨none,#[],[]⟩ t {} image a
   demand (!(check none 1 s z).isOk && !(check (some x) 1 s z).isOk) "unpaired access"
   demand ((check none 0 s s).isOk && !(check (some x) 0 s s).isOk) "unused payload"

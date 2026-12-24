@@ -144,12 +144,12 @@ invoke env sp style op args = case (O.kind op, args) of
             -- underlying type supplies a separate ne override.
             -- Preserve the outer permission check even when the underlying
             -- implementation itself declares a const method.
-            when (checkConstantArguments env) (requireConstEquality sp [GType carrier])
+            when (inConstant env) (requireConstEquality sp [GType carrier])
             let strip e = case exprKind e of
                   ESnapshot x' -> x'
                   _ -> Expr carrier sp (EDesnap e)
                 eq = fromMaybe op (O.binary S.BEqEq)
-            same <- invoke forwardedEnv sp (Explicit []) eq (map strip borrowed)
+            same <- invoke env sp (Explicit []) eq (map strip borrowed)
             pure (if O.method op == "ne" then intrinsic sp "not" bool [same] else same)
           _ -> apply [carrier] bool borrowed args
       Ordering | TySnapshot item <- t -> do
@@ -162,9 +162,6 @@ invoke env sp style op args = case (O.kind op, args) of
         apply [t] (if k == Ordering then bool else t) args args
   _ -> semError sp "incorrect operator argument count"
   where
-    -- An expansion introduced by a core forwarder did not appear as a
-    -- direct source call. Only 2.22 checks its inner arguments as well.
-    forwardedEnv = env {inConstant = checkConstantArguments env}
     reference value
       | Projection.isReference value = pure value
       | otherwise = Projection.mutableRef env value
@@ -183,7 +180,7 @@ invoke env sp style op args = case (O.kind op, args) of
           | Just (Definition _ (S.ItemFunction _ _ _ fn _) _) <-
               Map.lookup (QualName (ns <> [O.method op])) (items (index env))
           , S.fnConst fn -> pure ()
-        _ | O.kind op == Equality && checkConstantArguments env ->
+        _ | O.kind op == Equality ->
               requireConstEquality sp (map GType types <> maybeToList selected)
         Just (GImpl (QualName ns) _) | take 1 ns /= ["core"] -> nonConstant sp
         _ -> pure ()
@@ -198,7 +195,7 @@ invoke env sp style op args = case (O.kind op, args) of
                 , let program = Traits.programFor env
                 , not (derivedTrait program "PartialEq" carrier) -> do
           let eq = fromMaybe op (O.binary S.BEqEq)
-              child x y = invoke forwardedEnv sp (Explicit []) eq [x,y]
+              child x y = invoke env sp (Explicit []) eq [x,y]
           same <- DerivedEq.compareAggregate program sp carrier a b child
           pure (if O.method op == "ne" then intrinsic sp "not" bool [same] else same)
         Nothing -> pure (intrinsic sp (O.intrinsic op) output primitive)

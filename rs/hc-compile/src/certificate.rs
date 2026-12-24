@@ -30,11 +30,10 @@ fn uses_extensions(prog: &SierraProgram) -> bool {
 /// Produce the compiler's own constants for comparison with the upstream or checked solver.
 /// The digest binds them to the exact input bytes. The verifier chooses which input to trust.
 pub fn gas_meta(prog: &SierraProgram, compiled: &CompiledProgram, source: &[u8]) -> Value {
-    gas_meta_for(CairoTarget::infer(uses_extensions(prog)), prog, compiled, source)
+    gas_meta_for(CairoTarget::DEFAULT, prog, compiled, source)
 }
 
-/// Produce gas metadata for the given profile. A source using an extension always
-/// carries its actual minimum version, even if a caller bypasses CLI validation.
+/// Produce gas metadata for the given profile.
 pub fn gas_meta_for(
     target: CairoTarget,
     prog: &SierraProgram,
@@ -58,7 +57,7 @@ pub fn gas_meta_for(
             }
         }
     }
-    let upstream = if uses_extensions(prog) { CairoTarget::V2_22_0 } else { target }.upstream();
+    let upstream = target.upstream();
     let mut meta = json!({
         "format": "hc-meta/gas/v1", "upstream": upstream,
         "sierra_sha256": hc_core::digest::sha256_hex(source), "gas": rows
@@ -824,7 +823,7 @@ pub fn v1_with(
     compiled: &CompiledProgram,
     claims: Claims,
 ) -> Result<Value, String> {
-    v1_for(CairoTarget::infer(uses_extensions(prog)), prog, compiled, claims)
+    v1_for(CairoTarget::DEFAULT, prog, compiled, claims)
 }
 
 /// The v1 certificate bound to an explicit compiler profile, even on inputs
@@ -835,7 +834,7 @@ pub fn v1_for(
     compiled: &CompiledProgram,
     claims: Claims,
 ) -> Result<Value, String> {
-    if uses_extensions(prog) && (target != CairoTarget::V2_22_0 || claims != Claims::Registry) {
+    if uses_extensions(prog) && claims != Claims::Registry {
         return Err("enum_match_v2 requires Cairo 2.22.0 registry claims".into());
     }
     let reg = Registry::new(prog).map_err(|e| e.to_string())?;

@@ -1,5 +1,8 @@
 # O1 status: Cairo 0 parity pilot (hc-opt, path S)
 
+> **History.** This page was written for Cairo 2.19.6, which is no longer supported. Its numbers,
+> commands and paths describe the tree of that time. Commit c04fae98 is the last one that builds it.
+
 This report covers `o1/pilot` as merged into `main`. Measurements were taken on macOS aarch64
 (Apple M5 Max) on 2026-12-18. Every number comes from a command listed in
 [Commands](#commands).

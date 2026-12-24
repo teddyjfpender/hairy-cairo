@@ -1,7 +1,9 @@
 {
+  "v1-alloc-local-slot.json": "fixtures/gas-meta/recursion_fib.json",
   "v1-closures-claimed.json": "fixtures/gas-meta/closures.json",
   "v1-loop_sum-claimed.json": "fixtures/gas-meta/loop_sum.json",
   "v1-meta-other-program.json": "fixtures/gas-meta/closures.json",
   "v1-panic_message-claimed.json": "fixtures/gas-meta/panic_message.json",
-  "v1-recursion_fib-claimed.json": "fixtures/gas-meta/recursion_fib.json"
+  "v1-recursion_fib-claimed.json": "fixtures/gas-meta/recursion_fib.json",
+  "v1-withdraw-gas-refs.json": "fixtures/gas-meta/loop_sum.json"
 }

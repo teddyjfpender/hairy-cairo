@@ -4,11 +4,11 @@
 //! uses for differential testing. `compile` exits 3 when the program lies outside the supported
 //! subset (conformance reports it as UNSUPPORTED, not as a failure), 1 on any other error.
 
-mod bundle;
 mod checked;
 mod closed;
 mod compare;
 mod derive;
+mod engine;
 mod lir;
 mod output;
 mod project;
@@ -99,9 +99,7 @@ enum Command {
         #[command(flatten)]
         options: Backend,
     },
-    /// Remove redundant Sierra jumps, with a new cost schedule and explicit replay.
-    OptimizeSierra(bundle::traces::Options),
-    /// Build off-chain CASM with replayable evidence for every rewrite.
+    /// Optimize a contract (Sierra) or an off-chain program (CASM), with evidence for each rewrite.
     Optimize {
         /// Cairo file, project, or versioned Sierra JSON with --sierra.
         source: PathBuf,
@@ -109,7 +107,7 @@ enum Command {
         #[arg(short = 'o')]
         out: PathBuf,
         #[command(flatten)]
-        options: bundle::Options,
+        options: engine::Options,
     },
     /// Check an optimization bundle against an independently supplied source.
     Verify {
@@ -119,7 +117,7 @@ enum Command {
         #[arg(long)]
         against: PathBuf,
         #[command(flatten)]
-        options: bundle::Options,
+        options: engine::Options,
     },
     /// Assemble structured CASM into bytecode and rendered hints. This does not verify optimizations.
     AssembleIr {
@@ -165,7 +163,7 @@ struct SourceOptions {
 
 #[derive(Debug, clap::Args)]
 struct Backend {
-    /// Cairo lowering and metadata profile (2.22.0 or 2.19.6).
+    /// Cairo lowering and metadata profile (2.22.0).
     #[arg(long, value_name = "VERSION")]
     target_cairo: Option<CairoTarget>,
     /// Compile unmetered Sierra (also disables automatic withdrawals in Cairo).
@@ -225,43 +223,8 @@ fn tool(var: &str, command: &str) -> PathBuf {
     )
 }
 
-fn oracle(target: CairoTarget) -> PathBuf {
-    // Respect an explicit oracle path even when it is invalid. The version
-    // check below prevents silently mixing two toolchains.
-    if let Some(path) = std::env::var_os("HC_ORACLE") {
-        return path.into();
-    }
-    if target == CairoTarget::V2_19_6 {
-        let name = "hc-oracle-219";
-        if let Ok(exe) = std::env::current_exe() {
-            let sibling = exe.with_file_name(name);
-            if sibling.is_file() {
-                return sibling;
-            }
-            if let Some(root) = exe.ancestors().nth(3) {
-                let local = root.join("oracle-219/target/release").join(name);
-                if local.is_file() {
-                    return local;
-                }
-            }
-        }
-        if target != CairoTarget::DEFAULT {
-            return name.into();
-        }
-    }
+fn oracle() -> PathBuf {
     tool("HC_ORACLE", "hc-oracle")
-}
-
-fn program_target(
-    program: &hc_sierra::SierraProgram,
-    requested: Option<CairoTarget>,
-) -> Result<CairoTarget, Failure> {
-    let extensions = program.libfuncs.iter().any(|d| d.long.generic == "enum_match_v2");
-    let target = requested.unwrap_or_else(|| CairoTarget::infer(extensions));
-    if extensions && target == CairoTarget::V2_19_6 {
-        return Err(Failure::Unsupported("enum_match_v2 requires --target-cairo 2.22.0".into()));
-    }
-    Ok(target)
 }
 
 /// Invoke only the requested front end. Neither the oracle nor hc-hs is linked into hc.
@@ -292,7 +255,7 @@ fn frontend_with_metadata(
             compare::require_match(&native.bytes, &upstream.bytes).with_context(|| {
                 format!("OBL-FRONTEND: native and Cairo {target} Sierra comparison failed")
             })?;
-            for path in [tool("HC_HS", "hc-hs"), oracle(target)] {
+            for path in [tool("HC_HS", "hc-hs"), oracle()] {
                 if path.is_file() {
                     native.sources.push(path);
                 }
@@ -300,7 +263,7 @@ fn frontend_with_metadata(
             return Ok(native);
         }
     };
-    let exe = if matches!(mode, Frontend::Upstream) { oracle(target) } else { tool(var, command) };
+    let exe = if matches!(mode, Frontend::Upstream) { oracle() } else { tool(var, command) };
     if matches!(mode, Frontend::Upstream) {
         let version = Process::new(&exe)
             .arg("version")
@@ -383,13 +346,12 @@ fn compile_cairo(
     sources.extend(source_options.entry_costs.iter().cloned());
     options.policy.protect(&mut sources);
     if matches!(frontend, Frontend::Upstream) && options.policy.require_complete {
-        let oracle = oracle(target);
+        let oracle = oracle();
         if oracle.is_file() {
             sources.push(oracle);
         }
     }
     let program = hc_sierra::parse_json(&bytes).map_err(|e| anyhow!("{e}"))?;
-    program_target(&program, Some(target))?;
     let mut files = match casm {
         Some(dst) => compile(
             &bytes,
@@ -439,7 +401,7 @@ fn compile(
     entry_costs: Option<&Path>,
 ) -> Result<Vec<output::Artifact>, Failure> {
     let strict = options.policy.require_complete;
-    let target = program_target(program, options.target_cairo)?;
+    let target = options.target_cairo.unwrap_or(CairoTarget::DEFAULT);
     let claims =
         options.claims.unwrap_or(if strict { ClaimsArg::Registry } else { default_claims });
     if matches!(claims, ClaimsArg::Baseline)
@@ -578,10 +540,9 @@ fn run(command: Command) -> Result<(), Failure> {
         Command::CompileCairo { source, out, frontend, source_options, options } => {
             compile_cairo(&source, &out, frontend, &source_options, &options)?;
         }
-        Command::OptimizeSierra(options) => bundle::traces::run(&options)?,
-        Command::Optimize { source, out, options } => bundle::run(&source, &out, &options, false)?,
+        Command::Optimize { source, out, options } => engine::run(&source, &out, &options, false)?,
         Command::Verify { bundle, against, options } => {
-            bundle::run(&against, &bundle, &options, true)?;
+            engine::run(&against, &bundle, &options, true)?;
         }
         Command::AssembleIr { path, out } => {
             let bytes =
@@ -616,7 +577,7 @@ fn run(command: Command) -> Result<(), Failure> {
         }
         Command::Version => {
             println!(
-                "hc 0.0.0 (experimental Sierra->CASM compiler, Sierra v1, upstream cairo-lang {}, targets 2.22.0 and 2.19.6)",
+                "hc 0.0.0 (experimental Sierra->CASM compiler, Sierra v1, upstream cairo-lang {}, target 2.22.0)",
                 CairoTarget::DEFAULT
             );
         }

@@ -2,6 +2,8 @@
 
 Accepted on 18 December 2026.
 
+The driver, bundle format and command names are now those of [ADR 0056](0056-one-optimizer.md).
+
 ## Context
 
 The earlier loop superoptimizer checkpoint contained a relocator, flow
@@ -12,7 +14,7 @@ reservations also occur outside of loops, including in straight-line code.
 
 ## Decision
 
-Build `hc-superopt` in the existing `hc-opt` package. Require the original
+Build the rules `superopt` and `compact` in the existing `hc-opt` package. Require the original
 unmetered Sierra, the incoming CASM document and an independent checker.
 At most 24 candidates can succeed and at most 24 can be refused in the
 loop search. Compare each cumulative candidate against the input. No
@@ -55,7 +57,6 @@ change of a loop. Neither the search nor its bounds prove optimality.
 
 The default unmetered pipeline tries this step after ordinary loop
 optimization. Specialized entry folds and product substitutions retain
-their separate replay paths. `--through product` reproduces the previous
-ceiling. The board records the costs before and after each accepted
+their separate replay paths. `--rules` can leave the step out. The board records the costs before and after each accepted
 pass. The v1 certificate contains neither filesystem paths nor performance
 claims.

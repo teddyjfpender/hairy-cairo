@@ -125,12 +125,10 @@ run_cmd do
       unless [``propext,``Classical.choice,``Quot.sound].contains ax do
         throwError "{decl} depends on {ax}"
 
-/-- Require both pinned references when requested and optionally check native pairs. -/
+/-- Check the pinned reference and optionally a native program. -/
 def main (args : List String) : IO Unit := do
   program "../conformance/corpus/felt_arith/program.sierra.json"
-  let latest := "../build/targets/2.22.0/corpus/felt_arith/program.sierra.json"
-  if !args.isEmpty || (← System.FilePath.pathExists latest) then program latest
   match args with
-  | [] | ["--require-latest"] => pure ()
-  | ["--require-latest","--native",legacy,current] => program legacy; program current
+  | [] => pure ()
+  | ["--native", file] => program file
   | _ => throw (failure "invalid options")

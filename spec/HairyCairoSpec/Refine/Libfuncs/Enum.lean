@@ -3,7 +3,7 @@ import HairyCairoSpec.Sierra.Libfuncs.Enum
 
 /-! # Enums with at most two variants
 
-Upstream: `cairo-lang-sierra-to-casm-2.19.6/src/invocations/enm.rs` (`build_enum_init`,
+Upstream: `cairo-lang-sierra-to-casm-2.22.0/src/invocations/enm.rs` (`build_enum_init`,
 `build_enum_match_short`). `enum_init` emits no code: the output reference is the selector
 immediate, zero padding and the payload. `enum_match` on two variants is one
 `jmp rel T if [selector] != 0`; each branch gets the last cells of the inner value.

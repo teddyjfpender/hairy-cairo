@@ -4,7 +4,7 @@ import HairyCairoSpec.Sierra.Libfuncs.Slice
 
 /-! # Bounds-checked array access and slices
 
-Upstream array.rs, cairo-lang-sierra-to-casm 2.19.6. Each success and
+Upstream array.rs, cairo-lang-sierra-to-casm 2.22.0. Each success and
 failure path range-checks one difference. They use opposite subtractions,
 with one side shifted by one so no array can satisfy both arms. The branch
 test is arbitrary. Array elements can occupy any positive number of cells.

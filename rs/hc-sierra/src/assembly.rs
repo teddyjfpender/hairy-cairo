@@ -1,5 +1,5 @@
 //! Read Sierra assembly directly into the compiler's program model.
-//! Grammar and textual ID conventions: cairo-lang-sierra 2.19.6,
+//! Grammar and textual ID conventions: cairo-lang-sierra 2.22.0,
 //! src/parser.lalrpop and src/ids.rs. Groups keep their original spelling:
 //! monomorphised loop names can contain arbitrary nested token trees.
 use num_bigint::{BigInt, BigUint};

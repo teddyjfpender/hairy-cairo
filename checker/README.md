@@ -73,7 +73,7 @@ Self-tests (`tools/run_checker_tests.py`, `make test-lean`):
 - `test/accept/v1-<program>.json`: partial certificates for every program in
   `conformance/corpus/`; `v1-u128_add_call.json` is a complete certificate for
   `test/fixtures/u128_add_call/` (a two-function Sierra program written for this test and
-  compiled by cairo-lang 2.19.6).
+  compiled by cairo-lang 2.22.0).
 - `test/reject/v1-*.json`: forgeries. `v1-dropped-range-check` removes the range check that
   constrains the `TestLessThan` hint of `u128_overflowing_add`; `v1-hint-unconstrained` adds a
   hint the certificate does not account for; `v1-hint-uncited`, `v1-hint-wrong-lemma`,
@@ -90,8 +90,10 @@ Self-tests (`tools/run_checker_tests.py`, `make test-lean`):
 
 Provenance of the v1 fixtures: the certificates were produced from upstream's own compilation
 data (statement offsets, reference expressions and `ap` changes from
-`cairo-lang-sierra-to-casm 2.19.6` debug info) by a scratch tool outside the repository; per
-DEP-6 only `rs/hc-oracle` may link upstream, so a committed producer belongs there (open item).
+`cairo-lang-sierra-to-casm 2.22.0` debug info) with `rs/target/release/hc-oracle cert --claims
+registry`. The fixtures without `-claimed` in their name then mark some statements as
+`uncertified`, to test partial certificates. `test/reasons.json` gives the text that each refusal
+must contain, so a case never passes because an unrelated check refused it first.
 The checker does not trust the certificates: everything except the fields listed as unverified
 in §4.2 is recomputed.
 

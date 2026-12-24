@@ -1,6 +1,6 @@
 //! A reader for upstream's versioned Sierra JSON (`VersionedProgram`, version 1), the format
 //! `hc-oracle` pins as `program.sierra.json`. The layout follows
-//! `cairo-lang-sierra-2.19.6/src/program.rs` (cited, not copied). Identifiers compare by number;
+//! `cairo-lang-sierra-2.22.0/src/program.rs` (cited, not copied). Identifiers compare by number;
 //! debug names are kept only for messages.
 
 use std::collections::BTreeMap;
@@ -287,7 +287,8 @@ fn generic_arg(v: &Value) -> Parsed<GenericArg> {
     })
 }
 
-fn long_id(v: &Value) -> Parsed<LongId> {
+/// Decodes a generic id with its arguments.
+pub fn long_id(v: &Value) -> Parsed<LongId> {
     let o = object(v, "LongId")?;
     let generic = field(o, "generic_id")?
         .as_str()

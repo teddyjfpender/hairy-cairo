@@ -29,8 +29,6 @@ SCOPES = {
     "recursion_fib": (6, 2),
 }
 PINS = {
-    "2.19.6": {"reference": "61142065b5544876a2c5a2002bb5a3d0875028601fd4d17288d8519752473b60",
-               "native": "5c7b4bf9d70fed169fc32c51743b15d27f5fd7967229ef366d3aecff3d908bdf"},
     "2.22.0": {"reference": "8b5c52af2c7a39070fefac4b68fa276c4f669d721024282ec719b68eeffdea68",
                "native": "55de2cfbe7d7ef9faafe5a2bfd4ac8a99d654bcd6b15076b114e8b32cfee2e33"},
 }
@@ -141,7 +139,7 @@ def review(version, rows, paired):
 
 def verify(version, base, scratch, rows, paired):
     """Run after building metered artifacts and before deleting their scratch files."""
-    require(version in ("2.19.6", "2.22.0") and type(paired) is bool and
+    require(version == "2.22.0" and type(paired) is bool and
             FLOOR.keys() == image.PAID.keys() == image.INPUTS.keys() == image.HELPERS.keys() ==
             image.BOUND.keys() == SCOPES.keys() and FLOOR.keys() <= WALLETS.keys(),
             "unreviewed recursive proof selection")

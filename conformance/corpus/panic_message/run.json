@@ -8,11 +8,11 @@
     "29"
   ],
   "resources": {
-    "steps": 481,
-    "memory_holes": 81,
+    "steps": 486,
+    "memory_holes": 91,
     "builtins": {
       "range_check_builtin": 43
     },
-    "bytecode_len": 1907
+    "bytecode_len": 2286
   }
 }

@@ -1,10 +1,7 @@
 """Replay gas forgeries against complete, metered claims for the Cairo 2.22.0 release.
 
 Run python3 -I tools/check_registry_forgeries.py ORACLE CHECKER [--report PATH]
-after materializing the release corpus. --legacy ORACLE_219 also replays the
-legacy 2.19.6 profile and its historical recipes (make legacy-2.19.6, not the
-release gate). No historical fixture is
-rewritten. The oracle generates a fresh registry certificate, local cost table
+after materializing the release corpus. The oracle generates a fresh registry certificate, local cost table
 and gas metadata separately. Both hc-check modes must first accept the untouched
 artifacts. Never count a parser error, a different obligation, or an unchecked
 partial site as a successful semantic rejection.
@@ -21,17 +18,15 @@ from copy import deepcopy
 from hashlib import sha256
 import json
 from pathlib import Path
-import re
 import subprocess
 import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _common import LEGACY_VERSION, REPO, UPSTREAM_VERSION, sha256_file  # noqa: E402
-from release_corpus import CORPUS, HISTORICAL, PROFILE  # noqa: E402
+from _common import OTHER_VERSION, REPO, UPSTREAM_VERSION, sha256_file  # noqa: E402
+from release_corpus import CORPUS, PROFILE  # noqa: E402
 
 FORGERIES = REPO / "conformance/forgeries"
-RECIPES = FORGERIES / "sierra-casm-2.19.6"  # legacy 2.19.6 recipes, inventoried with --legacy
 MODES = ("registry", "strict")
 PRICED = {"hash_mix", "poseidon_hash"}
 DEBITS = {"withdraw_gas", "withdraw_gas_all"}
@@ -114,26 +109,6 @@ def precursor(checker, work, rows):
     reason = "unsupported format_version 1"
     invoke([checker, bad], 1, "rejected: " + reason)
     record(rows, None, "M0", "ret", "F-CERT", "version", reason)
-
-
-def inventory():
-    """Count definitions, not results, including the old unclaimed sites (legacy 2.19.6)."""
-    by_class = defaultdict(Counter)
-    gas = {}
-    for path in sorted(RECIPES.glob("*/*.json")):
-        r = read(path)
-        cls, name = r["class"], r["case"]
-        require(cls in CLASSES and type(r["claimed"]) is bool and path.parent.name == cls.lower()
-                and r["format"] == "hc-forgery/sierra-casm/v1", f"unknown recipe {path}")
-        by_class[cls]["claimed" if r["claimed"] else "unclaimed"] += 1
-        if cls == "F-GAS":
-            require(name not in gas and path.name == f"{name}.perturb-gas-constant.json"
-                    and r["operator"] == "perturb-gas-constant" and not r["claimed"]
-                    and r["reject"] == "OBL-GLUE-INSTANCE" and len(r["edits"]) == 1,
-                    f"review new gas recipe {path}")
-            gas[name] = r
-    require(len(gas) == 45 and PRICED.issubset(gas), "review changed historical F-GAS inventory")
-    return dict(by_class), gas
 
 
 def generic_ids(program):
@@ -268,90 +243,17 @@ def price_pc(trial, i):
     return pc
 
 
-def partial_replay(t, recipe, i, edited, observations):
-    """Two historical failures were outside the original claimed scope."""
-    path = t.work / "baseline.json"
-    invoke([t.oracle, "cert", t.paths["sierra"], "-o", path])
-    cert = read(path)
-    require(cert["scope"] == "partial" and cert["statements"][i]["impl"] == "uncertified"
-            and sha256_file(path) == recipe["base_sha256"]["cert"], "historical certificate drift")
-    base = dict(t.paths, certificate=path)
-    priced = t.command("registry", base)
-    plain = priced[:-4]
-    for args in (plain, priced):
-        require("accepted: sierra-casm v1 (partial)" in invoke(args), "expected partial baseline")
-    mutated = t.work / "historical.casm.json"
-    mutated.write_bytes(encode(edited))
-    plain[3] = priced[3] = mutated
-    # A future strengthening may reject this even without metering. An
-    # acceptance must explicitly name the unchecked withdrawal, never cost
-    # us a rejection in either of the metered registry scores.
-    result = subprocess.run(plain, capture_output=True, text=True)
-    if result.returncode == 0:
-        warning = re.search(r"unchecked gas at statements (\[[^\]]+\])", result.stdout)
-        require(warning and i in json.loads(warning[1]) and "(partial)" in result.stdout
-                and "check_sound applies" not in result.stdout,
-                f"{t.name}: historical gas edit accepted without its scope warning")
-        outcome = "accepted-unclaimed"
-    else:
-        require(result.returncode == 1 and not result.stdout
-                and re.search(r"rejected: (OBL-LF-COST|OBL-GLUE-INSTANCE):", result.stderr),
-                f"{t.name}: unexpected historical result {result.stderr}")
-        outcome = "rejected"
-    observations.append({"upstream": t.version, "mode": "baseline-no-prices", "case": t.name,
-                         "class": "F-GAS", "statement": i, "outcome": outcome})
-    reason = "OBL-LF-COST: inconsistent builtin withdrawal constant at pc " + str(recipe["edits"][0]["pc"] - 1)
-    invoke(priced, 1, "rejected: " + reason)
-    record(t.rows, t.version, "baseline-metered", t.name, "F-GAS", "priced-unclaimed", reason)
-
-
-def replay(t, recipe, observations):
-    """Historical bytes on 2.19, fresh typed statement ranges on 2.22.
-
-    Exercise all withdrawals in the affected programs. Seven legacy edits
-    actually hit a price-table relocation. Preserve those edits and mutate
-    each real debit as a separate check, even if the charge is zero.
-    """
-    historical = t.version == LEGACY_VERSION
-    exact = None
-    if historical and recipe:
-        edit, = recipe["edits"]
-        match = re.match(r"statement (\d+) \((withdraw_gas(?:_all)?)\): gas constant at pc (\d+) ",
-                         recipe["description"])
-        require(match and edit["op"] == "set-word" and int(match[3]) + 1 == edit["pc"]
-                and int(edit["from"]) > 0 and int(edit["to"]) == int(edit["from"]) - 1,
-                f"{t.name}: stale recipe")
-        i, exact = int(match[1]), edit["pc"]
-        require(t.ids[i] == match[2] and t.stmts[i]["pc"] < exact < t.stmts[i + 1]["pc"]
-                and all(t.digests[k + "_sha256"] == recipe["base_sha256"][k] for k in ("sierra", "casm")),
-                f"{t.name}: mismatched source, body or artifact")
-        edited = t.change_word(exact, edit["to"], original=edit["from"])
-        require(sha256(encode(edited)).hexdigest() == recipe["forged_sha256"]["casm"],
-                f"{t.name}: historical byte-for-byte replay failed")
-        if t.name in PRICED:
-            require(match[2] == "withdraw_gas_all" and edit["from"] == "2970",
-                    f"{t.name}: changed legacy unclaimed price")
-            partial_replay(t, recipe, i, edited, observations)
-        if exact == price_pc(t, i):
-            cls = "F-GAS"
-        else:
-            require(t.stmts[i]["impl"] == "withdraw_gas_priced" and exact == t.stmts[i]["pc"] + 3,
-                    f"{t.name}: recipe word {exact} is neither a price nor its relocation")
-            cls = "F-RELOC"
-        t.reject(cls, f"historical-word-{exact}", t.instance(i), casm=edited)
-
+def withdrawals(t):
+    """Mutate each debit, even if the charge is zero, and each credit or query."""
     for i in t.debits:
         pc = price_pc(t, i)
         amount = t.amounts[i]
-        if pc != exact:
-            t.reject("F-GAS", f"withdraw-{i}-word-{pc}", t.instance(i),
-                     casm=t.change_word(pc, amount - 1 if amount else 1))
+        t.reject("F-GAS", f"withdraw-{i}-word-{pc}", t.instance(i),
+                 casm=t.change_word(pc, amount - 1 if amount else 1))
         if t.stmts[i]["impl"] == "withdraw_gas_priced":
             loc = t.stmts[i]["pc"] + 3
-            if loc != exact:
-                t.reject("F-RELOC", f"price-table-{i}-word-{loc}", t.instance(i),
-                         casm=t.change_word(loc, int(t.casm["bytecode"][loc]) - 1))
-    require(not recipe or t.debits, f"{t.name}: no counterpart to the historical withdrawal")
+            t.reject("F-RELOC", f"price-table-{i}-word-{loc}", t.instance(i),
+                     casm=t.change_word(loc, int(t.casm["bytecode"][loc]) - 1))
 
     # Some credits compile to no instructions at all. Never pretend there is
     # an immediate to corrupt. Raise each refund or query separately against
@@ -399,9 +301,8 @@ def prices(t):
              meta=dict(t.meta, sierra_sha256="0" * 64))
     t.reject("F-BIND", "foreign-prices", "OBL-META-SOLVE: the gas cost table is for the Sierra file",
              costs=dict(t.costs, sierra_sha256="0" * 64))
-    other = LEGACY_VERSION if t.version == UPSTREAM_VERSION else UPSTREAM_VERSION
-    t.reject("F-BIND", "cross-profile-prices", f"OBL-META-SOLVE: upstream cairo-lang-{other} differs",
-             costs=dict(t.costs, upstream="cairo-lang-" + other))
+    t.reject("F-BIND", "cross-profile-prices", "OBL-META-SOLVE: missing or unsupported upstream, expected cairo-lang-2.22.0",
+             costs=dict(t.costs, upstream="cairo-lang-" + OTHER_VERSION))
     for key in ("meta", "costs"):
         cert = deepcopy(t.cert)
         cert["inputs"][key] = "untrusted.json"
@@ -627,14 +528,12 @@ def check_composed(composed):
     return sum(composed.values())
 
 
-def summarize(rows, controls, recipes, observations, versions, composed):
+def summarize(rows, controls, versions, composed):
     """Only reached after every individual exit code and diagnostic agreed."""
     counts = defaultdict(Counter)
     for row in rows:
         counts[row["upstream"], row["mode"], row["class"]][row["reason"].split(":")[0]] += 1
     expected = {(None, "M0", "F-ENCODE"): 3, (None, "M0", "F-CERT"): 4}
-    if LEGACY_VERSION in versions:
-        expected[LEGACY_VERSION, "baseline-metered", "F-GAS"] = 2
     sites = {}
     for version in versions:
         cases = [c for c in controls if c["upstream"] == version]
@@ -653,17 +552,9 @@ def summarize(rows, controls, recipes, observations, versions, composed):
             require(set(plan) == CLASSES | {FRAME}, "missing class in the mutation plan")
             expected.update({(version, mode, k): n for k, n in plan.items()})
             withdrawals = [r for r in rows if r["mode"] == mode and r["upstream"] == version
-                           and r["class"] == "F-GAS" and r["test"].startswith(("withdraw-", "historical-word-"))]
+                           and r["class"] == "F-GAS" and r["test"].startswith("withdraw-")]
             require(len(withdrawals) == debits, f"{version}/{mode}: missing debit tests")
-            if version == LEGACY_VERSION:
-                exact = [r for r in rows if r["mode"] == mode and r["test"].startswith("historical-word-")]
-                require(len(exact) == 45 and sum(r["class"] == "F-RELOC" for r in exact) == 7,
-                        "expected all 45 historical edits, including seven table relocations")
     expected[(UPSTREAM_VERSION, COMPOSE_MODE, COMPOSE)] = check_composed(composed)
-    if LEGACY_VERSION in versions:
-        require({r["case"] for r in observations} == PRICED, "missing historical unclaimed case")
-    else:
-        require(not observations, "historical observations outside the legacy profile")
     actual = {key: sum(c.values()) for key, c in counts.items()}
     require(actual == expected, f"test counts differ from the plan: {set(actual.items()) ^ set(expected.items())}")
     scores = [{"upstream": version, "mode": mode, "class": cls, "applicable": expected[version, mode, cls],
@@ -672,16 +563,14 @@ def summarize(rows, controls, recipes, observations, versions, composed):
     return {
         "format": "hc-conform/registry-forgeries/v1",
         "measured": {"classes": scores, "controls": controls, "rejections": rows,
-                     "sites": sites, "conditional_observations": observations},
+                     "sites": sites},
         "inventory_only": {
-            "historical_recipes": recipes,
             "other_suites": [dict(mode=m, suite=s, checker=c, classes=f, expected=d)
                              for m, s, c, f, d in OTHER_SUITES],
         },
         "limits": [
             "Class counts cover the declared mutations in this run only. A class is not all specializations.",
             "Withdrawals change CASM debits. Credits and queries change metadata against unchanged verifier costs.",
-            "The two unpriced partial observations are excluded from the rejection totals.",
             "M0 generated mutants, other baseline recipes and optimizer certificates run in separate suites.",
             "Malformed JSON, duplicate keys and closed certificate schemas require independent parser tests.",
             "Local prices and builtin usage tables are verifier inputs. Agreement does not establish their authority.",
@@ -694,17 +583,10 @@ def main():
     args = argparse.ArgumentParser(description=__doc__)
     for name in ("oracle", "checker"):
         args.add_argument(name, type=Path)
-    args.add_argument("--legacy", type=Path,
-                      help="also replay the legacy 2.19.6 profile and its historical recipes (not a release check)")
     args.add_argument("--report", type=Path)
     options = args.parse_args()
-    # The historical recipes belong to the legacy 2.19.6 corpus. The release
-    # profile's withdrawals are all mutated below from fresh statement ranges.
-    recipes, gas = inventory() if options.legacy else ({}, {})
     profiles = [(UPSTREAM_VERSION, options.oracle, CORPUS, PROFILE)]
-    if options.legacy:
-        profiles.insert(0, (LEGACY_VERSION, options.legacy, HISTORICAL, HISTORICAL))
-    rows, controls, observations = [], [], []
+    rows, controls = [], []
     composed = {}
     with tempfile.TemporaryDirectory(prefix="hc-registry-forgeries-") as directory:
         work = Path(directory)
@@ -714,37 +596,35 @@ def main():
                         (pins / "MANIFEST.sha256").read_text().splitlines())}
             names = {p.partition("/")[0] for p in manifest if p.endswith("/program.sierra.json")}
             require(names == {p.parent.name for p in root.glob("*/program.sierra.json")}
-                    and set(gas) <= names and len(names) >= 100, f"{version}: incomplete program inventory")
+                    and len(names) >= 100, f"{version}: incomplete program inventory")
             debits = credits = 0
             # Run every distinct obligation before the remaining word edits.
             focus = ["hash_mix", "poseidon_hash", "loop_sum", "generics_traits",
                      "circuit_modmul", "erc20_transfer", "sn_storage", "boxed_enum_gas", "keccak_u256", "dict_felt"]
             for name in focus + sorted(names.difference(focus)):
                 t = Trial(oracle, options.checker, version, root, manifest, name, work, rows, controls)
-                replay(t, gas.get(name), observations)
+                withdrawals(t)
                 debits += len(t.debits)
                 credits += len(t.credits)
                 if name in PRICED:
                     prices(t)
                 if name == "hash_mix":
                     glue(t)
-                    if version == UPSTREAM_VERSION:
-                        # Runtime-priced: withdraw_gas_all with Pedersen and Poseidon tokens.
-                        composed[name] = composition(t)
+                    # Runtime-priced: withdraw_gas_all with Pedersen and Poseidon tokens.
+                    composed[name] = composition(t)
                 elif name == "loop_sum":
                     wallet(t)
-                    if version == UPSTREAM_VERSION:
-                        composed[name] = composition(t)
-                elif name == "boxed_enum_gas" and version == UPSTREAM_VERSION:
+                    composed[name] = composition(t)
+                elif name == "boxed_enum_gas":
                     # Gas reserves: the ledger's second account (create, utilize).
                     composed[name] = composition(t)
-                elif name == "sn_storage" and version == UPSTREAM_VERSION:
+                elif name == "sn_storage":
                     # Syscalls: the receipt is conditional on STARKNET-SYSCALL-GAS-HOST.
                     composed[name] = composition(t, host=True)
-                elif name == "keccak_u256" and version == UPSTREAM_VERSION:
+                elif name == "keccak_u256":
                     # u128_byte_reverse: four Bitwise records per invocation, and keccak_syscall.
                     composed[name] = composition(t, host=True)
-                elif name == "dict_felt" and version == UPSTREAM_VERSION:
+                elif name == "dict_felt":
                     # Dictionaries: the deposit at an access, the allowance at an allocation and
                     # the squash's fixed cost. Conditional on SEGMENT-ARENA-VALIDATED.
                     composed[name] = composition(t, arena=True)
@@ -758,14 +638,13 @@ def main():
                              casm=read(root / "hash_mix/program.casm.json"))
             print(f"Cairo {version}: {len(names)} programs, {debits} withdrawals and "
                   f"{credits} credits/queries checked in each metered mode", flush=True)
-    report = summarize(rows, controls, recipes, observations, [version for version, *_ in profiles], composed)
+    report = summarize(rows, controls, [version for version, *_ in profiles], composed)
     if options.report:
         options.report.parent.mkdir(parents=True, exist_ok=True)
         options.report.write_bytes(encode(report))
     print(f"registry forgeries ({', '.join(v for v, *_ in profiles)}): "
           f"{len(controls)} complete metered controls in both modes, "
-          f"{len(rows)} expected rejections including M0 and metered baseline; "
-          f"{len(observations)} historical unpriced observations recorded separately")
+          f"{len(rows)} expected rejections including M0")
 
 
 if __name__ == "__main__":

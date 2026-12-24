@@ -6,7 +6,6 @@ module HairyCairo.Front.Parser.Stream
   , runParser
   , runParserFor
   , runPrefixFor
-  , parserTarget
   , current
   , peek
   , lookahead
@@ -84,9 +83,6 @@ current = Parser $ \s@(Cursor _ n _ ts) ->
         [] -> Token TEndOfFile "" (Span n n)
         next : _ -> next
    in Right (t, s)
-
-parserTarget :: Parser CairoTarget
-parserTarget = Parser $ \s@(Cursor target _ _ _) -> Right (target,s)
 
 peek :: Parser TokenKind
 peek = tokKind <$> current

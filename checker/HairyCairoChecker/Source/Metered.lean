@@ -75,8 +75,8 @@ def Kind.name : Kind → String
 def Kind.text (v : Upstream) : Kind → ByteArray
   | .field => FieldMix.text
   | .boolean => FiniteSource.boolean.text
-  | .bounded => (FiniteSource.bounded (v == .cairo222)).text
-  | .guarantees => GuaranteeSource.text (v == .cairo222)
+  | .bounded => FiniteSource.bounded.text
+  | .guarantees => GuaranteeSource.text
   | .constants => Constants.text v
   | .ap => ScalarPrograms.Keep.text v
   | .integers => ScalarPrograms.Integers.text v
@@ -302,7 +302,7 @@ def Kind.specification (version : Upstream) :
     (k : Kind) → Semantics ByteArray k.Input (List Sierra.Value)
   | .field => CompiledField.model
   | .boolean => FiniteTranslation.model FiniteSource.boolean
-  | .bounded => FiniteTranslation.model (FiniteSource.bounded (version == .cairo222))
+  | .bounded => FiniteTranslation.model FiniteSource.bounded
   | .guarantees => GuaranteeProof.model version
   | .constants => Constants.model version
   | .ap => ScalarPrograms.Keep.model version
@@ -314,10 +314,10 @@ def Kind.specification (version : Upstream) :
   | .derived .int src => Core.Int.model src
 
 /-- The source verifier fixes the argument cells before seeing either translation. -/
-def Kind.arguments (version : Upstream) : (k : Kind) → k.Input → List Sierra.Value
+def Kind.arguments : (k : Kind) → k.Input → List Sierra.Value
   | .field => CompiledField.Case.args
   | .boolean => FiniteTranslation.args FiniteSource.boolean
-  | .bounded => FiniteTranslation.args (FiniteSource.bounded (version == .cairo222))
+  | .bounded => FiniteTranslation.args FiniteSource.bounded
   | .guarantees => GuaranteeProof.args
   | .constants => Constants.args
   | .ap => ScalarPrograms.Keep.args
@@ -329,10 +329,10 @@ def Kind.arguments (version : Upstream) : (k : Kind) → k.Input → List Sierra
   | .derived .int src => Core.Int.args src
 
 /-- Complete result in declaration order, including the implicit cells. -/
-def Kind.expected (version : Upstream) : (k : Kind) → k.Input → List Sierra.Value
+def Kind.expected : (k : Kind) → k.Input → List Sierra.Value
   | .field => CompiledField.answer
   | .boolean => FiniteTranslation.result FiniteSource.boolean
-  | .bounded => FiniteTranslation.result (FiniteSource.bounded (version == .cairo222))
+  | .bounded => FiniteTranslation.result FiniteSource.bounded
   | .guarantees => GuaranteeProof.result
   | .constants => Constants.result
   | .ap => ScalarPrograms.Keep.answer
@@ -383,8 +383,8 @@ theorem policy_source (r : Report) (k : Kind) :
 
 /-- No translation may replace the verifier's arguments or choose a result projection. -/
 theorem policy_abi (r : Report) (k : Kind) :
-    (policy v p c t md r k).args = k.arguments v ∧
-    (policy v p c t md r k).result = k.expected v := by
+    (policy v p c t md r k).args = k.arguments ∧
+    (policy v p c t md r k).result = k.expected := by
   cases k <;> try (rename_i m _; cases m)
   all_goals exact ⟨rfl, rfl⟩
 
@@ -548,7 +548,7 @@ theorem distinct (b : Checked v bytes p c t md) (x y : b.kind.Input)
     (entry : let d := policy v p c t md (report b.kind b.binding) b.kind
              let l := layout b.kind b.binding
              (d.function l x).entry = (d.function l y).entry)
-    (eq : (b.kind.arguments v x).flatten = (b.kind.arguments v y).flatten) : x = y := by
+    (eq : (b.kind.arguments x).flatten = (b.kind.arguments y).flatten) : x = y := by
   cases b with
   | mk k _ _ h _ =>
     cases k with
@@ -607,7 +607,7 @@ abbrev Checked.machine (b : Checked v bytes p c t md) :=
   (policy v p c t md r b.kind).machine p c t md r
 
 theorem Kind.specification_iff (k : Kind) (i : k.Input) (vs : List Sierra.Value) :
-    (k.specification v).possible bytes i vs ↔ vs = k.expected v i := by
+    (k.specification v).possible bytes i vs ↔ vs = k.expected i := by
   cases k with
   | field => exact FieldTranslation.possible_iff (bytes := bytes) i vs
   | boolean | bounded | guarantees | constants => exact Iff.rfl
@@ -620,14 +620,14 @@ theorem Kind.specification_iff (k : Kind) (i : k.Input) (vs : List Sierra.Value)
 
 /-- Every returning image has the complete independent answer. -/
 theorem exact_return (b : Checked v bytes p c t md) (i : b.kind.Input) (vs : List Sierra.Value) :
-    b.machine.possible (layout b.kind b.binding) i vs ↔ vs = b.kind.expected v i :=
+    b.machine.possible (layout b.kind b.binding) i vs ↔ vs = b.kind.expected i :=
   ((sound b).2.possible_iff i vs).trans (b.kind.specification_iff i vs)
 
 /-- The expected execution exists through RET. An honest execution can
 neither get stuck nor return a different result. -/
 theorem exact_execution (b : Checked v bytes p c t md) (i : b.kind.Input)
     (o : Option (List Sierra.Value)) :
-    b.machine.honest (layout b.kind b.binding) i o ↔ o = some (b.kind.expected v i) := by
+    b.machine.honest (layout b.kind b.binding) i o ↔ o = some (b.kind.expected i) := by
   rw [(sound b).2.honest_iff]
   simp only [Kind.specification_iff, exists_eq_right]
 

@@ -18,7 +18,7 @@ import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Library (helpers, helperName)
 import HairyCairo.Front.Parser qualified as Parser
 import HairyCairo.Front.Resolve
-import HairyCairo.Front.Resolve.Source (generatedLoopPaths, loopLabel)
+import HairyCairo.Front.Resolve.Source (generatedLoopPaths)
 import HairyCairo.Front.Syntax (Span)
 import HairyCairo.Front.Syntax qualified as S
 import HairyCairo.Front.Syntax.Literal (decodeString)
@@ -44,7 +44,6 @@ import HairyCairo.Front.Typecheck.Range qualified as Range
 import HairyCairo.Front.Typecheck.Storage qualified as Storage
 import HairyCairo.Front.Typecheck.Traits qualified as Traits
 import HairyCairo.Front.Types
-import HairyCairo.Sierra.Target (CairoTarget (..))
 
 checkFunction :: Index -> Program -> QualName -> [GenericArgC] -> Either FrontError FnDecl
 checkFunction table prog q args = fst <$> checkInstance table prog q args
@@ -82,12 +81,7 @@ checkInstance table prog q args = runTC $ do
       ps' <- traverse (\(Param v t r) -> Param v <$> close sp t <*> pure r) ps
       checkLayout prog sp ret'
       forM_ ps' $ \(Param _ t _) -> checkLayout prog sp t
-      let label s = case indexTarget table of
-            Cairo222 -> Map.lookup s paths
-            Cairo219 -> do
-              location <- loopLabel (sourceRanges table) (scope env) sp s
-              pure (nameText name <> "[" <> location <> "]")
-          labels = Map.fromList [(s,path) | Expr _ s (ELoop _) <- descendants closed, Just path <- [label s]]
+      let labels = Map.fromList [(s,path) | Expr _ s (ELoop _) <- descendants closed, Just path <- [Map.lookup s paths]]
       pure (FnDecl name [] [] ps' [] labels ret' [] noPanic policy closed)
 
 -- Check what the declaration itself guarantees, independently of any
@@ -109,10 +103,10 @@ validateGenericBodies table prog = forM_ (Map.toList (items table)) $ \case
       unless (null (typeParamNames params)) $ case check of
         Left err | unsupported err -> pure ()
         _ -> check
-  -- Module constants must satisfy the profile's static rules even if no
+  -- Module constants must satisfy the static rules even if no
   -- reachable function reads them. Impl members have a separate generic scope.
   (q, Definition ns (S.ItemConst sp attrs _ _ ann raw) _)
-      | indexTarget table == Cairo222, take 1 ns /= ["core"], itemScope q == ns ->
+      | take 1 ns /= ["core"], itemScope q == ns ->
     withinSource table ns $ runTC $ do
       let env = (initial table) {scope = ns, declarations = progTypes prog, expanding = [q],
                                  activeFeatures = enabledFeatures table ns attrs}
@@ -146,15 +140,14 @@ checkBody prog base fn body = do
   Clone.constrainViews nodes
   resolveDeferred
   defaultNumbers
-  -- The 2.22 corelib adds +Felt252DictValue<T> to Felt252DictDefault.
+  -- The corelib requires +Felt252DictValue<T> for Felt252DictDefault.
   -- The destination of Default::default() is usually inferred from its
   -- enclosing expression. Check the witness after unification, including
   -- in an unused generic body or a dictionary returned without cleanup.
-  when (indexTarget (index env') == Cairo222) $
-    forM_ [(s,ty) | Expr ty s (EIntrinsic "default" [] []) <- nodes] $ \(s,ty) ->
-      walk ty >>= \case
-        App "Felt252Dict" value -> require s "Felt252DictValue" [value]
-        _ -> pure ()
+  forM_ [(s,ty) | Expr ty s (EIntrinsic "default" [] []) <- nodes] $ \(s,ty) ->
+    walk ty >>= \case
+      App "Felt252Dict" value -> require s "Felt252DictValue" [value]
+      _ -> pure ()
   mapM_ (Ownership.validateCaptures env' prog called) nested
   checkObligations prog env'
   pure (ps, ret, e)

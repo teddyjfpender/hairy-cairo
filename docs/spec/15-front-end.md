@@ -9,9 +9,9 @@ It refines [03 §3.1-3.3](03-pipeline-and-IRs.md): where the two disagree on the
 this chapter wins (03 §3.2 placed linearity and panics in Core; here they move to Lowered,
 §15.4, mirroring upstream, where `cairo-lang-lowering` makes them explicit).
 
-Select the target with `--target-cairo 2.22.0` or `--target-cairo 2.19.6`. It controls
-syntax, feature checks and Sierra generation, including the use of `enum_match_v2`
-on the newer target. Differential tests compare each version with its own oracle.
+The target is Cairo 2.22.0, and `--target-cairo` accepts no other value. It fixes the
+syntax, feature checks and Sierra generation, including the use of `enum_match_v2`.
+Differential tests compare the output with the pinned oracle.
 The front end itself is **not certified**. Unsupported constructs should produce
 a diagnostic (`FE-SYN-n`, `FE-SEM-n` or `FE-LOW-n`).
 
@@ -120,7 +120,7 @@ whether a contract can be deployed.
 ## 15.2 Syntax (`HairyCairo.Front.Syntax`, fe-syntax)
 
 An abstract syntax tree that keeps every distinction upstream's green tree makes
-(`cairo-lang-syntax-2.19.6/src/node/ast.rs`, cited, not copied) and drops trivia and
+(`cairo-lang-syntax-2.22.0/src/node/ast.rs`, cited, not copied) and drops trivia and
 separators. Every node carries an annotation `a`; the parser produces `a = Span`
 (`Span { spanStart, spanEnd }`, byte offsets into the file, as upstream's `TextOffset`).
 All node types derive `Functor`, so `() <$ t` erases spans and `parse (pretty t) == t`
@@ -207,7 +207,47 @@ Generates `HairyCairo.Sierra.Program.Program` (the type `hc-compile` already con
 type and libfunc declarations with upstream's long ids, statements, function signatures,
 debug names. The target is upstream's own Sierra for the same source, so that the
 byte-identity ladder of §15.7 is reachable (store/rename/drop placement as
-`cairo-lang-sierra-generator-2.19.6` does it, cited, not copied).
+`cairo-lang-sierra-generator-2.22.0` does it, cited, not copied).
+
+### Optional passes
+
+The default output aims to follow upstream, including its gas. The corpus shows it for its
+own programs. Other programs can cost more or less than with upstream, and
+`check_front_passes.py` counts the calls that cost more. `--passes` takes a
+comma-separated list and runs these passes in the given order, after
+specialization and before copies, drops and stores are placed:
+
+| Name | Pass |
+|------|------|
+| `cse` | reuse the result of an identical total operation on every path to it |
+| `dedup` | keep one copy of code that several blocks end with |
+| `params` | drop parameters that no execution reads, through recursion too |
+
+`params` never changes an ordinary free function. The front end treats every free
+function without generic parameters as an entry point, and an entry point keeps its
+signature. Only instances of generic functions and functions of an `impl` can lose a
+parameter, unless a coupon refers to them.
+
+The passes live in `HairyCairo.Front.Lower.Passes`. A pass only proposes sites.
+The driver compiles the program with and without them and reads the final gas
+tables. In each function the two versions are walked together. A site is
+refused if any path is charged more at any block, counting entry costs,
+withdrawals and refunds, or if a comparison is not possible. Sites are also
+refused if they bring no gain. Passes therefore need gas metering and are not
+available with `--no-gas`. The final blocks go through the same ownership and
+type checks as the default output.
+
+This selection is untrusted, and the output may be called proved only if a
+checker with a soundness theorem accepts it. `--facts FILE` writes [value
+ranges and recursion limits](19-facts.md) for the result.
+
+```sh
+python3 -I tools/check_front_passes.py HC_ORACLE HC_HS O2_RUN --report passes.json
+```
+
+The script compares each pass alone and all together with the reference
+compiler and the default output, on results, panics, gas and tight budgets.
+`make front-passes` runs it on the corpus and the O1 workloads.
 
 ## 15.6 Differential testing of the syntax stage
 

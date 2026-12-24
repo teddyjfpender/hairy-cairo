@@ -1,12 +1,8 @@
 """End-to-end nominal equality, version policy and publication regressions.
 
 This suite runs actual compilers. It never derives the candidate's expected
-answer from the reference compiler. For a known divergence it reuses the
-wrong Sierra as input to both native backends, checks the complete receipts
-and the VM executions, then requires both source verdicts to reject it.
-
-The release gate runs the Cairo 2.22.0 profile. --legacy ORACLE_219 also runs
-the legacy 2.19.6 profile and its known divergences (make legacy-2.19.6).
+answer from the reference compiler. Where both producers give the same wrong
+answer to a changed source, their agreement must not make it acceptable.
 """
 
 from __future__ import annotations
@@ -26,10 +22,9 @@ ROOT = Path(__file__).resolve().parents[1]
 CASES = ROOT / "conformance" / "probes" / "equality"
 sys.path.insert(0, str(ROOT / "tools"))
 import ocaml_execution  # noqa: E402
+from _common import OTHER_VERSION, UPSTREAM_VERSION  # noqa: E402
 
-LEGACY = "2.19.6"
-CURRENT = "2.22.0"
-ALLOW = "--allow=snapshot-constant-2.19.6"
+CURRENT = UPSTREAM_VERSION
 SIERRA, CASM, CERT, RUN = "program.sierra.json", "program.casm.json", "program.cert.json", "execution.json"
 LIR, PROOF, RECEIPT = "program.lir.json", "program.lir-cert.json", "source-receipt.json"
 LOG = {"accepted": 0, "rejected": 0, "shared": 0, "ocaml": 0}
@@ -176,54 +171,23 @@ class Suite:
                     f"{src}: register traces differ")
         return answer
 
-    def wrong_translation(self, src, width):
-        # Two real CASM producers, the same wrong Sierra. The typed backend
-        # result and execution must succeed before the source judgement fails.
-        a, b = (self.where / f"{src.stem}-{s}-wrong" for s in ["reference", "candidate"])
-        a.mkdir()
-        b.mkdir()
-        self.run(self.oracle, "compile", src, "--no-gas", "-o", a / SIERRA)
-        self.run(self.oracle, "casm", a / SIERRA, "--no-gas", "-o", a / CASM)
-        self.run(self.oracle, "cert", a / SIERRA, "--claims", "registry", "-o", a / CERT)
-        shutil.copyfile(a / SIERRA, b / SIERRA)
-        self.run(self.hc, "compile", b / SIERRA, "--target-cairo", self.version, "--no-gas",
-                 "--require-complete", "--require-typed", "--receipt", b / "typed.json",
-                 "--cert-v1", b / CERT, "-o", b / CASM)
-        require(data(b / "typed.json")["production"] is False, "typed receipt promoted")
-        require(data(a / CASM)["bytecode"] == data(b / CASM)["bytecode"], "expected identical words")
-        results = []
-        for folder in (a, b):
-            self.run(self.hc, "closed-witness", folder / CASM, "-o", folder / RUN)
-            result = json.loads(self.run(self.check, "sierra-casm-run", folder / SIERRA, folder / CASM,
-                                          folder / CERT, folder / RUN, "--no-gas", "--json"))
-            require(result["scope"] == "closed-backend" and result["production"] is False, "bad replay")
-            vm = self.run_vm(src, folder, width, error="OBL-SRC-VALUE")
-            require(result["values"] == vm["values"], "wrong translation must really execute")
-            self.validate(src, folder, error="OBL-SRC-VALUE")
-            results.append(vm)
-        for mode, options in [("strict-compatible", []), ("corrected", [ALLOW])]:
-            verdict = self.compare(src, mode, *results, False, "OBL-SRC-VALUE", *options)
-            require(verdict["agree"] and not verdict["candidate_correct"]
-                    and not verdict["reference_correct"], "common wrong answer misclassified")
+    def common_error(self, changed, values):
+        """Two producers agree on a wrong answer. Agreement alone authorizes nothing."""
+        wrong = observations(values)
+        verdict = self.compare(changed, "strict-compatible", wrong, wrong, False, "OBL-SRC-VALUE")
+        require(verdict["agree"] and not verdict["candidate_correct"]
+                and not verdict["reference_correct"], "common wrong answer misclassified")
         LOG["shared"] += 1
-        return results[0]
 
-    def case(self, src, expected, divergent=False):
+    def case(self, src, expected):
         evaluation = json.loads(self.run(self.check, "source-eval", self.version, src))
         require(evaluation["expected"] == expected and not evaluation["production"], f"wrong math: {src}")
         native = self.build(src, "native")
         require(data(native / RECEIPT)["result"] == expected, f"wrong native result: {src}")
         first = self.run_vm(src, native, len(expected))
-        if divergent:
-            self.build(src, "upstream", error="OBL-SRC-VALUE")
-            second = self.wrong_translation(src, len(expected))
-            self.compare(src, "strict-compatible", first, second, False, "OBL-SRC-COMPAT")
-            report = self.compare(src, "corrected", first, second, True, ALLOW.split("=")[1], ALLOW)
-            require(report["candidate_correct"] and not report["reference_correct"], "bad exception scope")
-        else:
-            reference = self.build(src, "upstream")
-            second = self.run_vm(src, reference, len(expected))
-            self.compare(src, "strict-compatible", first, second, True, "match")
+        reference = self.build(src, "upstream")
+        second = self.run_vm(src, reference, len(expected))
+        self.compare(src, "strict-compatible", first, second, True, "match")
         return native
 
     def static(self, src):
@@ -295,7 +259,8 @@ class Suite:
         shutil.copytree(native, bad)
         fresh = (bad / RECEIPT).read_bytes()
         for field, value in (("production", True), ("compatibility", "strict-compatible"),
-                             ("producer_provenance", "attested")):
+                             ("producer_provenance", "attested"),
+                             ("upstream", f"cairo-lang-{OTHER_VERSION}")):
             save(bad / RECEIPT, {**data(native / RECEIPT), field: value})
             self.run(self.hc, "verify-closed", bad, "--against", src, "--target-cairo", self.version,
                      error="missing or different", replay=True)
@@ -337,21 +302,28 @@ class Suite:
                        "stack": -1, "word": 1, "noncanonical": 0}[mutation]
                 doc["memory"][idx] = "00" if mutation == "noncanonical" else str(int(doc["memory"][idx]) + 1)
             self.validate(src, bad, execution=save(self.where / "bad-memory.json", doc), error="OBL-AUTO-RUN")
-        self.run(self.hc, "verify-closed", native, "--against", src, "--target-cairo", CURRENT,
-                 error="OBL-SRC-STATIC", replay=True)
+        # No tool accepts another release, for a new verdict or for this evidence.
+        result = subprocess.run([self.hc, "verify-closed", native, "--against", src, "--target-cairo", OTHER_VERSION],
+                                capture_output=True, timeout=20, text=True, env=self.env)
+        require(result.returncode == 2 and not result.stdout and f"invalid value '{OTHER_VERSION}'" in result.stderr,
+                f"accepted another release: {result.stderr}")
+        LOG["rejected"] += 1
+        self.run(self.check, "source-eval", OTHER_VERSION, src, error="OBL-SRC-PROFILE")
+        self.run(self.check, "source-check", OTHER_VERSION, src, native / SIERRA, native / CASM, native / CERT,
+                 native / RUN, "--lir", native / LIR, native / PROOF, "--no-gas", "--json", error="OBL-SRC-PROFILE")
         # Preserve the ABI, types and all target evidence. Only the source projection changes.
         altered = self.where / "change.cairo"
         altered.write_text(src.read_text().replace("lhs.id == rhs.id", "lhs.edition == rhs.edition"))
         self.validate(altered, native, error="OBL-SRC-VALUE")
-        right = observations([True, True])
-        ignored = observations([True, False])
-        self.compare(src, "corrected", right, ignored, False, "OBL-SRC-COMPAT", ALLOW)
+        right = observations([True, False])
+        ignored = observations([True, True])
+        self.compare(src, "strict-compatible", right, ignored, False, "OBL-SRC-COMPAT")
         self.compare(src, "optimised-repriced", right, right, False, "OBL-SRC-RESOURCES")
-        self.run(self.check, "source-compare", LEGACY, "corrected", src, self.where / "candidate.json",
+        self.run(self.check, "source-compare", self.version, "corrected", src, self.where / "candidate.json",
                  self.where / "reference.json", error="OBL-SRC-POLICY")
         for doc, tag in [({"status": "panic", "values": []}, "OBL-SRC-RETURN"),
                          ({"status": "success", "values": ["01", "1"]}, "OBL-SRC-ABI")]:
-            self.run(self.check, "source-compare", LEGACY, "strict-compatible", src,
+            self.run(self.check, "source-compare", self.version, "strict-compatible", src,
                      save(self.where / "input.json", doc), self.where / "reference.json", error=tag)
         # Fingerprint-free negative cases using new syntax, names and widths.
         raw = src.read_bytes()
@@ -359,42 +331,27 @@ class Suite:
                      raw.replace(b"7,", b"256,"), raw.replace(b"edition:", b"id:"),
                      raw.replace(b"bool, bool", b"bool"), raw.replace(b"@Book", b"@Wrong")]:
             altered.write_bytes(blob)
-            self.run(self.check, "source-eval", LEGACY, altered, error="OBL-SRC-FRAGMENT")
+            self.run(self.check, "source-eval", self.version, altered, error="OBL-SRC-FRAGMENT")
 
     def full_regression(self):
         # The oracle turns the file stem into a Cairo module name. Preserve
-        # every source byte while using a valid identifier on both profiles.
+        # every source byte while using a valid identifier for the reference compiler.
         original = ROOT / "conformance/regressions/cairo-10394.cairo"
         src = self.where / "issue_10394.cairo"
         shutil.copyfile(original, src)
         require(digest(src) == digest(original), "changed #10394 input")
-        if self.version == CURRENT:
-            self.static(src)
-            out = self.where / "forbidden.sierra.json"
-            self.run(self.oracle, "compile", src, "--no-gas", "-o", out, error="E2127")
-            require(not out.exists(), "reference published a rejected program")
-            return
-        expected = [True, True, True, True, False, False]
-        spec = json.loads(self.run(self.check, "source-eval", self.version, src))
-        require(spec["expected"] == expected and spec["production"] is False, "wrong #10394 dispatch")
-        native = self.build(src, "native")
-        require(data(native / RECEIPT)["result"] == expected, "incorrect native #10394 return")
-        correct = self.run_vm(src, native, len(expected))
-        require(correct["values"] == observations(expected)["values"], "wrong native #10394 execution")
-        self.build(src, "upstream", error="OBL-SRC-VALUE")
-        result = self.wrong_translation(src, len(expected))
-        require(result["values"] == ["0", "1", "0", "1", "1", "0"], "changed #10394 regression")
-        # The legacy override for a single snapshot cannot authorize tuple
-        # or Option divergence, even with a mathematically correct candidate.
-        self.compare(src, "strict-compatible", correct, result, False, "OBL-SRC-COMPAT")
-        self.compare(src, "corrected", correct, result, False, "OBL-SRC-COMPAT", ALLOW)
+        self.static(src)
+        out = self.where / "forbidden.sierra.json"
+        self.run(self.oracle, "compile", src, "--no-gas", "-o", out, error="E2127")
+        require(not out.exists(), "reference published a rejected program")
 
     def exercise(self):
         self.full_regression()
         self.declarations()
         self.typed_driver()
         self.case(CASES / "builtin.cairo", [True, False, True, False])
-        self.case(CASES / "runtime.cairo", [True, False])
+        runtime = CASES / "runtime.cairo"
+        self.mutated(runtime, self.case(runtime, [True, False]))
         self.case(CASES / "declared.cairo", [True, False])
         for name in ("direct", "default_ne"):
             self.static(CASES / f"{name}.cairo")
@@ -404,19 +361,13 @@ class Suite:
         alt.write_text(src.read_text().replace("Book", "Parcel").replace("edition", "code")
                        .replace("7,", "65535,").replace("u8", "u16").replace("== @", "!= @"))
         variants.append(alt)
-        if self.version == LEGACY:
-            for variant in variants:
-                folder = self.case(variant, [variant != alt] * 2, divergent=True)
-                if variant == src:
-                    self.mutated(src, folder)
-        else:
-            for variant in variants:
-                self.static(variant)
-            for variant in [src.read_text().replace("fn eq", "const fn eq"),
-                            src.read_text().replace("(SAME_BOOK,", "(3_u8 == 3_u8,")]:
-                unused = self.where / "unused.cairo"
-                unused.write_text(variant)
-                self.static(unused)
+        for variant in variants:
+            self.static(variant)
+        for variant in [src.read_text().replace("fn eq", "const fn eq"),
+                        src.read_text().replace("(SAME_BOOK,", "(3_u8 == 3_u8,")]:
+            unused = self.where / "unused.cairo"
+            unused.write_text(variant)
+            self.static(unused)
         for width in (8, 16, 32, 64, 128):
             limit = 2**width - 1
             scalar = self.where / f"scalar_{width}.cairo"
@@ -433,12 +384,13 @@ class Suite:
                 changed.write_text(source.replace("lhs.tail", "lhs.head"))
                 for folder in (native, self.where / f"{sample.stem}-upstream"):
                     self.validate(changed, folder, error="OBL-SRC-VALUE")
+                self.common_error(changed, expected)
 
 
 def parse_tools(argv):
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("checker", "rust", "hs", "legacy", "current", "ocaml"):
-        parser.add_argument("--" + name, type=Path, required=name not in ("ocaml", "legacy"))
+    for name in ("checker", "rust", "hs", "current", "ocaml"):
+        parser.add_argument("--" + name, type=Path, required=name != "ocaml")
     args = parser.parse_args(argv)
     for key, value in vars(args).items():
         if value is not None:
@@ -452,7 +404,7 @@ def main(argv=None, *, lean_vm=None):
     LOG.pop("cairo-vm-lean", None)
     manifest = data(CASES / "obligations.json")
     require(manifest["specification"] == "hc-check/source-closed/v1", "unknown source specification")
-    required = {"snapshot-constant", "projection-identity", "snapshot-permission",
+    required = {"snapshot-projection", "projection-identity", "snapshot-permission",
                 "direct-nonconstant", "default-inequality"}
     require({row["name"] for row in manifest["cases"]} == required and len(manifest["cases"]) == len(required),
             "changed obligation inventory")
@@ -460,19 +412,12 @@ def main(argv=None, *, lean_vm=None):
         require((CASES / row["source"]).is_file() and row["compiler_profiles"]
                 and row["property"] and row["theorem"] and row["obligation"] and row["stage"], "incomplete case")
     with tempfile.TemporaryDirectory(prefix="hc-closed-") as tmp:
-        # Each profile has 18 ordinary sources and two producers. Legacy
-        # also has four corrected images and four pairs of wrong lowerings.
-        profiles = [(CURRENT, args.current, 36, 0, 36)]
-        if args.legacy:
-            profiles.insert(0, (LEGACY, args.legacy, 40, 4, 48))
-        for version, oracle, accepted, shared, runs in profiles:
-            before = LOG.copy()
-            Suite(args, version, oracle, Path(tmp), lean_vm).exercise()
-            counts = {"accepted": accepted, "shared": shared, "ocaml": runs if args.ocaml else 0,
-                      "cairo-vm-lean": runs if lean_vm else 0}
-            for key, expected in counts.items():
-                actual = LOG.get(key, 0) - before.get(key, 0)
-                require(actual == expected, f"{version} {key}: expected {expected}, observed {actual}")
+        # There are 18 ordinary sources and two producers.
+        Suite(args, CURRENT, args.current, Path(tmp), lean_vm).exercise()
+        counts = {"accepted": 36, "shared": 10, "ocaml": 36 if args.ocaml else 0,
+                  "cairo-vm-lean": 36 if lean_vm else 0}
+        for key, expected in counts.items():
+            require(LOG.get(key, 0) == expected, f"{key}: expected {expected}, observed {LOG.get(key, 0)}")
     print("Closed comparison gates passed", LOG)
 
 

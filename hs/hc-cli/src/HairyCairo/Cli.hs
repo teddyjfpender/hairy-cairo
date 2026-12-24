@@ -15,10 +15,12 @@ module HairyCairo.Cli
   ) where
 
 import Control.Monad (guard, unless, when)
-import Data.Aeson (FromJSON (..), Value, eitherDecodeFileStrict, encode, object, withObject, (.:), (.=))
+import Data.Aeson (FromJSON (..), Value, eitherDecodeFileStrict, eitherDecodeStrict', encode, object, withObject, (.:), (.=))
 import Data.List (mapAccumL, nub)
 import Data.Maybe (catMaybes, fromMaybe)
+import Data.Foldable (toList)
 import Data.Map.Strict (Map)
+import qualified Data.Map.Strict as Map
 import qualified Data.ByteString.Lazy as LBS
 import Data.Bifunctor (first)
 import qualified Data.ByteString.Lazy.Char8 as LBS8
@@ -36,9 +38,12 @@ import HairyCairo.Compile (CompileError (..), CompiledProgram (..), StatementInf
 import HairyCairo.Core.Output (ArtifactFile, writeArtifacts)
 import HairyCairo.Cli.Upstream (compileUpstream)
 import HairyCairo.Cli.EntryCosts (parseEntryCosts)
-import HairyCairo.Front (Recorded, compileCairoRecordedFor, lirDocuments, renderFrontError, unsupported)
+import HairyCairo.Compile.ApChange (Metadata (..))
+import HairyCairo.Compile.Gas (GasInfo (..), Token (TConst), gasValue, precostTokens)
+import HairyCairo.Front (Costs (..), Options (..), Pass, Recorded, compileCairoRecordedFor, defaultOptions, exportedFunctions, lirDocuments, passNames, renderFrontError, unsupported)
 import HairyCairo.Front.Resolve.Project (loadProjectFor, projectSources)
 import HairyCairo.Sierra.Assembly (readSierra)
+import HairyCairo.Sierra.Facts (checkFacts, factsDocument, inferFacts, readFacts)
 import HairyCairo.Sierra.Json (decodeProgram, encodeProgram)
 import HairyCairo.Sierra.Render (renderProgram)
 import qualified HairyCairo.Sierra.Registry as Registry
@@ -46,7 +51,7 @@ import qualified Data.ByteString as BS
 import HairyCairo.Sierra.Sections (Sections (..))
 import HairyCairo.Sierra.Target (CairoTarget (..), defaultCairoTarget, parseTarget, targetVersion)
 import HairyCairo.Sierra.Text (parseSections)
-import HairyCairo.Sierra.Program (Program, fnEntry, progFunctions)
+import HairyCairo.Sierra.Program (Function (..), Invocation (..), LibfuncDecl (..), LongId (..), Program (..), Statement (..))
 import System.IO (stderr)
 import System.IO.Error (tryIOError)
 import Text.Read (readMaybe)
@@ -59,6 +64,10 @@ data Command
   -- ^ Cairo source input, Sierra output, the optional outputs.
   | CertCasm FilePath FilePath FilePath (Maybe CairoTarget)
   -- ^ Sierra JSON input, CASM artifact, certificate output.
+  | CheckFacts FilePath FilePath
+  -- ^ Sierra JSON input and the facts claimed for it.
+  | Declarations FilePath
+  -- ^ Sierra JSON programs, one per line.
   | SierraText FilePath
   | SierraSections FilePath
   | Version
@@ -81,6 +90,12 @@ data CairoOptions = CairoOptions
   , cairoTarget :: Maybe CairoTarget
   , lirOutput :: Maybe FilePath
   , lirCertOutput :: Maybe FilePath
+  , passes :: [Pass]
+  -- ^ Optional native passes in the order given (@--passes cse,dedup,params@).
+  , factsOutput :: Maybe FilePath
+  -- ^ Untrusted value ranges and recursion limits of the emitted Sierra.
+  , inlineLimit :: Maybe Int
+  -- ^ Native only: inline functions with fewer words than this.
   }
   deriving stock (Eq, Show)
 
@@ -111,13 +126,18 @@ usage =
     [ "usage: hc-hs compile-sierra <program.sierra|program.sierra.json> -o <casm.json> [--cert <m0.json>] [--cert-v1 <cert.json>]"
     , "         [--claims baseline|registry] [--gas-meta <gas-meta.json> | --no-gas] [--o2-ir <ir.json>]"
     , "         [--entry-costs <costs.json> (metered, v1 requires --claims registry and --gas-meta)]"
-    , "         [--target-cairo 2.22.0|2.19.6]"
+    , "         [--target-cairo 2.22.0]"
     , "       hc-hs compile-cairo <path> -o <sierra.json> [--text <sierra>] [--casm <casm.json> [--cert-v1 <cert.json>]]"
     , "         [--frontend native|upstream] [--gas-meta <gas-meta.json> | --no-gas] [--o2-ir <ir.json>]"
     , "         [--lir <lir.json> --lir-cert <lir-sierra.json> (native only)]"
-    , "         [--target-cairo 2.22.0|2.19.6]"
-    , "       hc-hs compile-cairo <path> -o - [--no-gas] [--with-sources] [--target-cairo 2.22.0|2.19.6]"
-    , "       hc-hs cert-casm <sierra.json> <casm.json> -o <certificate.json> [--target-cairo 2.22.0|2.19.6]"
+    , "         [--passes cse,dedup,params] [--facts <facts.json>]"
+    , "           (native only and off by default, passes require gas metering)"
+    , "         [--inline-below <words> (native only, 120 by default as in the reference compiler)]"
+    , "         [--target-cairo 2.22.0]"
+    , "       hc-hs compile-cairo <path> -o - [--no-gas] [--with-sources] [--target-cairo 2.22.0]"
+    , "       hc-hs cert-casm <sierra.json> <casm.json> -o <certificate.json> [--target-cairo 2.22.0]"
+    , "       hc-hs check-facts <sierra.json> <facts.json>"
+    , "       hc-hs declarations <programs.jsonl> (accepts or refuses the declarations of each line's program)"
     , "       hc-hs sierra-text <program.sierra|program.sierra.json>"
     , "       hc-hs sierra-sections <program.sierra>"
     , "       hc-hs version"
@@ -127,12 +147,15 @@ usage =
 parseCommand :: [String] -> Maybe Command
 parseCommand = \case
   ("compile-cairo" : src : "-o" : out : rest) -> do
-    opts <- cairoOptions (CairoOptions Native True Nothing Nothing Nothing Nothing Nothing False Nothing Nothing Nothing) False rest
+    opts <- cairoOptions (CairoOptions Native True Nothing Nothing Nothing Nothing Nothing False Nothing Nothing Nothing [] Nothing Nothing) False rest
     let paths = cairoPaths src out opts
     guard (length (nub paths) == length paths)
     guard (casmOutput opts /= Nothing || (certificateOutput opts == Nothing && cairoGasMeta opts == Nothing && cairoIR opts == Nothing))
     guard (metered opts || cairoGasMeta opts == Nothing)
     guard (out /= "-" || (textOutput opts == Nothing && casmOutput opts == Nothing))
+    guard ((null (passes opts) && factsOutput opts == Nothing && inlineLimit opts == Nothing) || frontend opts == Native)
+    guard (null (passes opts) || metered opts)
+    guard (factsOutput opts /= Just "-")
     guard (not (withSources opts) || (out == "-" && frontend opts == Native))
     guard $ case (lirOutput opts,lirCertOutput opts) of
       (Nothing,Nothing) -> True
@@ -140,6 +163,8 @@ parseCommand = \case
       _ -> False
     pure (CompileCairo src out opts)
   ("compile-sierra" : args) -> parseCommand ("compile" : args)
+  ["check-facts", sierra, facts] -> Just (CheckFacts sierra facts)
+  ["declarations", path] -> Just (Declarations path)
   ["sierra-text", path] -> Just (SierraText path)
   ("compile" : sierra : "-o" : out : rest) -> do
     opts <- compileOptions False (CompileOutputs Nothing Nothing Baseline Nothing True Nothing Nothing Nothing) rest
@@ -165,6 +190,13 @@ cairoOptions opts selected = \case
   ("--frontend" : name : rest) | not selected -> do
     mode <- lookup name [("native", Native), ("upstream", Upstream)]
     cairoOptions opts {frontend = mode} True rest
+  ("--passes" : names : rest) | null (passes opts) -> do
+    selected' <- traverse (`lookup` passNames) (splitOn names)
+    guard (length (nub selected') == length selected')
+    cairoOptions opts {passes = selected'} selected rest
+  ("--facts" : dst : rest) | Nothing <- factsOutput opts -> cairoOptions opts {factsOutput = Just dst} selected rest
+  ("--inline-below" : words' : rest) | Nothing <- inlineLimit opts, Just n <- readMaybe words', n >= 0 ->
+    cairoOptions opts {inlineLimit = Just n} selected rest
   ("--no-gas" : rest) | metered opts -> cairoOptions opts {metered = False} selected rest
   ("--text" : dst : rest) | Nothing <- textOutput opts -> cairoOptions opts {textOutput = Just dst} selected rest
   ("--lir" : dst : rest) | Nothing <- lirOutput opts -> cairoOptions opts {lirOutput = Just dst} selected rest
@@ -174,6 +206,8 @@ cairoOptions opts selected = \case
   ("--casm" : dst : rest) | Nothing <- casmOutput opts -> cairoOptions opts {casmOutput = Just dst} selected rest
   ("--cert-v1" : dst : rest) | Nothing <- certificateOutput opts -> cairoOptions opts {certificateOutput = Just dst} selected rest
   _ -> Nothing
+  where
+    splitOn = map Text.unpack . Text.splitOn "," . Text.pack
 
 -- Entry prices are extra verifier inputs. When requesting v1, publish
 -- registry claims and the constrained metadata as one staged artifact set.
@@ -231,7 +265,7 @@ runCommand command = do
 
 cairoPaths :: FilePath -> FilePath -> CairoOptions -> [FilePath]
 cairoPaths src out opts = src : out : catMaybes
-  [textOutput opts, casmOutput opts, certificateOutput opts, cairoGasMeta opts, cairoIR opts, lirOutput opts, lirCertOutput opts]
+  [textOutput opts, casmOutput opts, certificateOutput opts, cairoGasMeta opts, cairoIR opts, lirOutput opts, lirCertOutput opts, factsOutput opts]
 
 lirArtifacts :: CairoOptions -> BS.ByteString -> Maybe Recorded -> Either Failure [ArtifactFile]
 lirArtifacts opts bytes recorded = case (lirOutput opts,lirCertOutput opts,recorded) of
@@ -243,24 +277,24 @@ lirArtifacts opts bytes recorded = case (lirOutput opts,lirCertOutput opts,recor
     pure [(lp,raw),(cp,canonicalJson witness <> "\n")]
   _ -> Left (Failure "both --lir and --lir-cert require the native frontend")
 
+-- | Facts are published only after a pass over the emitted program
+-- accepts them. The same package has both, so this is no second opinion. A program that defeats the analysis gets an error.
+factsArtifact :: CairoOptions -> BS.ByteString -> Program -> Recorded -> Either Failure [ArtifactFile]
+factsArtifact opts bytes prog emission = case factsOutput opts of
+  Nothing -> pure []
+  Just path -> do
+    facts <- first (Failure . ("facts: " <>)) (inferFacts (exportedFunctions emission) prog)
+    pure [(path,canonicalJson (factsDocument (digestBytes (LBS.fromStrict bytes)) facts) <> "\n")]
+
 sierraPaths :: FilePath -> FilePath -> CompileOutputs -> [FilePath]
 sierraPaths src out opts = src : out : catMaybes [coM0 opts, coV1 opts, coGasMeta opts, coIR opts, coEntryCosts opts]
-
--- Sierra JSON itself carries no format version. Select a compatible default
--- for an already compiled program, never override an explicit target.
-programTarget :: Maybe CairoTarget -> Program -> Either Failure CairoTarget
-programTarget requested prog
-  | Registry.usesSierraExtensions prog = case requested of
-      Just Cairo219 -> Left (Unsupported "enum_match_v2 requires --target-cairo 2.22.0")
-      _ -> Right Cairo222
-  | otherwise = Right (fromMaybe defaultCairoTarget requested)
 
 -- | Build every requested representation in memory first. In particular
 -- a refusal by the optional optimizer exporter cannot leave a Sierra file or
 -- partially overwrite an existing set of artifacts.
 compiledArtifacts :: BS.ByteString -> Program -> FilePath -> Maybe (Map Int Int) -> CompileOutputs -> Either Failure [ArtifactFile]
 compiledArtifacts bytes prog out entries opts@(CompileOutputs cert v1 claims metaOut useGas irOut _ requested) = do
-  target <- programTarget requested prog
+  let target = fromMaybe defaultCairoTarget requested
   when (entries /= Nothing && not (entryMode opts))
     (Left (Failure "entry costs require metering and any v1 request requires registry claims and gas metadata"))
   when (Registry.usesSierraExtensions prog && (cert /= Nothing || (v1 /= Nothing && claims /= RegistryClaims)))
@@ -294,30 +328,47 @@ writeResult sources = either (pure . Left) (fmap Right . writeArtifacts sources)
 -- Keep the Sierra gas operations. Per-function statement boundaries
 -- exclude both the data segment and the driver wrapper.
 functionSizes :: Program -> Maybe [Int]
-functionSizes program = do
-  compiled <- either (const Nothing) Just (compileProgramWithGas False program)
+functionSizes program = bodySizes program <$> either (const Nothing) Just (compileProgramWithGas False program)
+
+-- | The final gas tables of a candidate, for passes that must not raise any
+-- charge. Without metering there are no such tables and no passes.
+programCosts :: Program -> Maybe Costs
+programCosts program = do
+  compiled <- either (const Nothing) Just (compileProgramWithGas True program)
+  let gasInfo = mdGas (cpMetadata compiled)
+      vector amount = [toInteger (amount t) | t <- TConst : precostTokens]
+      charged = [longId | (longId,name) <- [(ldId d,longGeneric (ldLong d)) | d <- progLibfuncs program]
+                        , name `elem` ["withdraw_gas","withdraw_gas_all","redeposit_gas"]]
+      entry f = vector (\t -> Map.findWithDefault 0 t (Map.findWithDefault Map.empty (fnId f) (giFunctionCosts gasInfo)))
+  pure $ Costs (bodySizes program compiled) (map entry (progFunctions program)) $ Map.fromList
+    [(pc,vector (gasValue gasInfo pc)) | (pc,Invoke i) <- zip [0..] (toList (progStatements program)), invLibfunc i `elem` charged]
+
+bodySizes :: Program -> CompiledProgram -> [Int]
+bodySizes program compiled =
   let infos = cpStatements compiled
       starts = map fnEntry (progFunctions program)
       counts = zipWith (-) (drop 1 starts <> [length infos]) starts
       measure remaining count =
         let (body,rest) = splitAt count remaining
         in (rest,sum [siEnd s - siStart s | s <- body])
-  pure (snd (mapAccumL measure infos counts))
+  in snd (mapAccumL measure infos counts)
 
 execute :: Command -> IO (Either Failure ())
 execute = \case
   Version -> Right () <$ putStrLn ("hc-hs 0.0.0 (Cairo subset, Sierra v1, upstream cairo-lang "
-                                  <> targetVersion defaultCairoTarget <> ", targets 2.22.0 and 2.19.6)")
+                                  <> targetVersion defaultCairoTarget <> ", target 2.22.0)")
   CompileCairo src out opts -> do
     let target = fromMaybe defaultCairoTarget (cairoTarget opts)
     input <- case frontend opts of
       Native -> do
-        parsed <- compileCairoRecordedFor target (Just functionSizes) src (metered opts)
+        parsed <- compileCairoRecordedFor target (Just functionSizes)
+          (Options (passes opts) (Just programCosts) (fromMaybe (optInline defaultOptions) (inlineLimit opts)))
+          src (metered opts)
         pure $ case parsed of
           Left err -> Left ((if unsupported err then Unsupported else Failure) (src <> ": " <> renderFrontError err))
           Right (paths,p,emission) -> do
             let bytes = encodeProgram p
-            evidence <- lirArtifacts opts bytes (Just emission)
+            evidence <- (<>) <$> factsArtifact opts bytes p emission <*> lirArtifacts opts bytes (Just emission)
             pure (paths,bytes,p,evidence)
       Upstream -> do
         result <- compileUpstream target src (metered opts)
@@ -331,7 +382,6 @@ execute = \case
     case input of
       Left err -> pure (Left err)
       Right (sources,bytes,prog,evidence)
-        | Left err <- programTarget (Just target) prog -> pure (Left err)
         | out == "-" -> do
             unless (null evidence) (writeArtifacts (src : sources) evidence)
             BS.putStr bytes
@@ -353,6 +403,20 @@ execute = \case
       entries <- first (Failure . ("invalid entry costs: " <>)) (traverse parseEntryCosts entryBytes)
       prog <- first Failure (readSierra bytes)
       compiledArtifacts bytes prog out entries opts
+  CheckFacts sierra path -> do
+    bytes <- BS.readFile sierra
+    claimed <- BS.readFile path
+    pure $ first (Failure . ("facts refused: " <>)) $ do
+      (named,facts) <- eitherDecodeStrict' claimed >>= readFacts
+      unless (named == digestBytes (LBS.fromStrict bytes)) (Left "they describe other Sierra bytes")
+      prog <- decodeProgram bytes
+      checkFacts prog facts
+  Declarations path -> do
+    programs <- LBS8.lines <$> LBS.readFile path
+    let verdict bytes = case decodeProgram (LBS.toStrict bytes) of
+          Left err -> "refused: " <> err
+          Right p -> either (("refused: " <>) . renderCompileError . RegistryFailure) (const "accepted") (Registry.buildRegistry p)
+    Right () <$ mapM_ (putStrLn . verdict) programs
   SierraText path -> do
     parsed <- readSierra <$> BS.readFile path
     case parsed of
@@ -370,12 +434,11 @@ execute = \case
             , "statements" .= length (sectionStatements p)
             , "functions" .= length (sectionFunctions p)
             ]))
-  CertCasm sierra casm out requested -> do
+  CertCasm sierra casm out _ -> do
     bytes <- BS.readFile sierra
     parsed <- eitherDecodeFileStrict casm
     case (readSierra bytes, parsed) of
       (Left err, _) -> pure (Left (Failure err))
-      (Right p, _) | Left err <- programTarget requested p -> pure (Left err)
       (Right p, _) | Registry.usesSierraExtensions p ->
         pure (Left (Unsupported "cert-casm produces M0 certificates, unavailable for enum_match_v2"))
       (_, Left err) -> pure (Left (Failure err))

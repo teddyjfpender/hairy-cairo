@@ -3,7 +3,7 @@
   "type_declarations": [
     {
       "id": {
-        "id": 1057793,
+        "id": 733825,
         "debug_name": "felt252"
       },
       "long_id": {
@@ -19,7 +19,7 @@
     },
     {
       "id": {
-        "id": 1057803,
+        "id": 733833,
         "debug_name": "core::panics::Panic"
       },
       "long_id": {
@@ -51,7 +51,7 @@
     },
     {
       "id": {
-        "id": 1057804,
+        "id": 733834,
         "debug_name": "Array<felt252>"
       },
       "long_id": {
@@ -59,7 +59,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057793,
+              "id": 733825,
               "debug_name": "felt252"
             }
           }
@@ -74,7 +74,7 @@
     },
     {
       "id": {
-        "id": 1057807,
+        "id": 733837,
         "debug_name": "Const<felt252, 375233589013918064796019>"
       },
       "long_id": {
@@ -82,7 +82,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057793,
+              "id": 733825,
               "debug_name": "felt252"
             }
           },
@@ -107,7 +107,7 @@
     },
     {
       "id": {
-        "id": 1057798,
+        "id": 733839,
         "debug_name": "Const<felt252, 1>"
       },
       "long_id": {
@@ -115,7 +115,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057793,
+              "id": 733825,
               "debug_name": "felt252"
             }
           },
@@ -138,7 +138,7 @@
     },
     {
       "id": {
-        "id": 1057794,
+        "id": 733826,
         "debug_name": "NonZero<felt252>"
       },
       "long_id": {
@@ -146,7 +146,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057793,
+              "id": 733825,
               "debug_name": "felt252"
             }
           }
@@ -161,7 +161,7 @@
     },
     {
       "id": {
-        "id": 1057797,
+        "id": 733838,
         "debug_name": "Const<felt252, 8>"
       },
       "long_id": {
@@ -169,7 +169,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057793,
+              "id": 733825,
               "debug_name": "felt252"
             }
           },
@@ -192,7 +192,7 @@
     },
     {
       "id": {
-        "id": 1057809,
+        "id": 733841,
         "debug_name": "Tuple<felt252>"
       },
       "long_id": {
@@ -215,7 +215,7 @@
           },
           {
             "Type": {
-              "id": 1057793,
+              "id": 733825,
               "debug_name": "felt252"
             }
           }
@@ -230,7 +230,7 @@
     },
     {
       "id": {
-        "id": 1057805,
+        "id": 733835,
         "debug_name": "Tuple<core::panics::Panic, Array<felt252>>"
       },
       "long_id": {
@@ -253,13 +253,13 @@
           },
           {
             "Type": {
-              "id": 1057803,
+              "id": 733833,
               "debug_name": "core::panics::Panic"
             }
           },
           {
             "Type": {
-              "id": 1057804,
+              "id": 733834,
               "debug_name": "Array<felt252>"
             }
           }
@@ -274,7 +274,7 @@
     },
     {
       "id": {
-        "id": 1057810,
+        "id": 733842,
         "debug_name": "core::panics::PanicResult::<(core::felt252,)>"
       },
       "long_id": {
@@ -297,13 +297,13 @@
           },
           {
             "Type": {
-              "id": 1057809,
+              "id": 733841,
               "debug_name": "Tuple<felt252>"
             }
           },
           {
             "Type": {
-              "id": 1057805,
+              "id": 733835,
               "debug_name": "Tuple<core::panics::Panic, Array<felt252>>"
             }
           }
@@ -318,7 +318,7 @@
     },
     {
       "id": {
-        "id": 1057795,
+        "id": 733827,
         "debug_name": "Unit"
       },
       "long_id": {
@@ -350,7 +350,7 @@
     },
     {
       "id": {
-        "id": 1057802,
+        "id": 733832,
         "debug_name": "Tuple<felt252, felt252, Unit>"
       },
       "long_id": {
@@ -373,19 +373,19 @@
           },
           {
             "Type": {
-              "id": 1057793,
+              "id": 733825,
               "debug_name": "felt252"
             }
           },
           {
             "Type": {
-              "id": 1057793,
+              "id": 733825,
               "debug_name": "felt252"
             }
           },
           {
             "Type": {
-              "id": 1057795,
+              "id": 733827,
               "debug_name": "Unit"
             }
           }
@@ -400,7 +400,7 @@
     },
     {
       "id": {
-        "id": 1057806,
+        "id": 733836,
         "debug_name": "core::panics::PanicResult::<(core::felt252, core::felt252, ())>"
       },
       "long_id": {
@@ -423,13 +423,13 @@
           },
           {
             "Type": {
-              "id": 1057802,
+              "id": 733832,
               "debug_name": "Tuple<felt252, felt252, Unit>"
             }
           },
           {
             "Type": {
-              "id": 1057805,
+              "id": 733835,
               "debug_name": "Tuple<core::panics::Panic, Array<felt252>>"
             }
           }
@@ -444,7 +444,7 @@
     },
     {
       "id": {
-        "id": 1057801,
+        "id": 733831,
         "debug_name": "Pedersen"
       },
       "long_id": {
@@ -460,7 +460,7 @@
     },
     {
       "id": {
-        "id": 1057800,
+        "id": 733830,
         "debug_name": "GasBuiltin"
       },
       "long_id": {
@@ -476,7 +476,7 @@
     },
     {
       "id": {
-        "id": 1057799,
+        "id": 733829,
         "debug_name": "RangeCheck"
       },
       "long_id": {
@@ -492,7 +492,7 @@
     },
     {
       "id": {
-        "id": 1057808,
+        "id": 733840,
         "debug_name": "Const<felt252, 0>"
       },
       "long_id": {
@@ -500,7 +500,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057793,
+              "id": 733825,
               "debug_name": "felt252"
             }
           },
@@ -523,7 +523,7 @@
   "libfunc_declarations": [
     {
       "id": {
-        "id": 1060896,
+        "id": 734238,
         "debug_name": "disable_ap_tracking"
       },
       "long_id": {
@@ -533,7 +533,7 @@
     },
     {
       "id": {
-        "id": 1060904,
+        "id": 734248,
         "debug_name": "const_as_immediate<Const<felt252, 0>>"
       },
       "long_id": {
@@ -541,7 +541,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057808,
+              "id": 733840,
               "debug_name": "Const<felt252, 0>"
             }
           }
@@ -550,7 +550,7 @@
     },
     {
       "id": {
-        "id": 1060899,
+        "id": 734243,
         "debug_name": "store_temp<RangeCheck>"
       },
       "long_id": {
@@ -558,7 +558,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057799,
+              "id": 733829,
               "debug_name": "RangeCheck"
             }
           }
@@ -567,7 +567,7 @@
     },
     {
       "id": {
-        "id": 1060900,
+        "id": 734244,
         "debug_name": "store_temp<GasBuiltin>"
       },
       "long_id": {
@@ -575,7 +575,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057800,
+              "id": 733830,
               "debug_name": "GasBuiltin"
             }
           }
@@ -584,7 +584,7 @@
     },
     {
       "id": {
-        "id": 1060901,
+        "id": 734245,
         "debug_name": "store_temp<Pedersen>"
       },
       "long_id": {
@@ -592,7 +592,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057801,
+              "id": 733831,
               "debug_name": "Pedersen"
             }
           }
@@ -601,7 +601,7 @@
     },
     {
       "id": {
-        "id": 1060897,
+        "id": 734240,
         "debug_name": "dup<felt252>"
       },
       "long_id": {
@@ -609,7 +609,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057793,
+              "id": 733825,
               "debug_name": "felt252"
             }
           }
@@ -618,7 +618,7 @@
     },
     {
       "id": {
-        "id": 1060875,
+        "id": 734219,
         "debug_name": "store_temp<felt252>"
       },
       "long_id": {
@@ -626,7 +626,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057793,
+              "id": 733825,
               "debug_name": "felt252"
             }
           }
@@ -635,16 +635,16 @@
     },
     {
       "id": {
-        "id": 1060890,
-        "debug_name": "function_call<user@program::program::main[80-149]>"
+        "id": 734232,
+        "debug_name": "function_call<user@program::program::main::{loop#0}>"
       },
       "long_id": {
         "generic_id": "function_call",
         "generic_args": [
           {
             "UserFunc": {
-              "id": 980662,
-              "debug_name": "program::program::main[80-149]"
+              "id": 708258,
+              "debug_name": "program::program::main::{loop#0}"
             }
           }
         ]
@@ -652,15 +652,15 @@
     },
     {
       "id": {
-        "id": 1060910,
-        "debug_name": "enum_match<core::panics::PanicResult::<(core::felt252, core::felt252, ())>>"
+        "id": 734254,
+        "debug_name": "enum_match_v2<core::panics::PanicResult::<(core::felt252, core::felt252, ())>>"
       },
       "long_id": {
-        "generic_id": "enum_match",
+        "generic_id": "enum_match_v2",
         "generic_args": [
           {
             "Type": {
-              "id": 1057806,
+              "id": 733836,
               "debug_name": "core::panics::PanicResult::<(core::felt252, core::felt252, ())>"
             }
           }
@@ -669,7 +669,7 @@
     },
     {
       "id": {
-        "id": 1060872,
+        "id": 734216,
         "debug_name": "branch_align"
       },
       "long_id": {
@@ -679,7 +679,7 @@
     },
     {
       "id": {
-        "id": 1060892,
+        "id": 734234,
         "debug_name": "redeposit_gas"
       },
       "long_id": {
@@ -689,7 +689,7 @@
     },
     {
       "id": {
-        "id": 1060909,
+        "id": 734253,
         "debug_name": "struct_deconstruct<Tuple<felt252, felt252, Unit>>"
       },
       "long_id": {
@@ -697,7 +697,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057802,
+              "id": 733832,
               "debug_name": "Tuple<felt252, felt252, Unit>"
             }
           }
@@ -706,7 +706,7 @@
     },
     {
       "id": {
-        "id": 1060898,
+        "id": 734242,
         "debug_name": "drop<felt252>"
       },
       "long_id": {
@@ -714,7 +714,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057793,
+              "id": 733825,
               "debug_name": "felt252"
             }
           }
@@ -723,7 +723,7 @@
     },
     {
       "id": {
-        "id": 1060911,
+        "id": 734255,
         "debug_name": "drop<Unit>"
       },
       "long_id": {
@@ -731,7 +731,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057795,
+              "id": 733827,
               "debug_name": "Unit"
             }
           }
@@ -740,7 +740,7 @@
     },
     {
       "id": {
-        "id": 1060908,
+        "id": 734252,
         "debug_name": "struct_construct<Tuple<felt252>>"
       },
       "long_id": {
@@ -748,7 +748,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057809,
+              "id": 733841,
               "debug_name": "Tuple<felt252>"
             }
           }
@@ -757,7 +757,7 @@
     },
     {
       "id": {
-        "id": 1060907,
+        "id": 734251,
         "debug_name": "enum_init<core::panics::PanicResult::<(core::felt252,)>, 0>"
       },
       "long_id": {
@@ -765,7 +765,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057810,
+              "id": 733842,
               "debug_name": "core::panics::PanicResult::<(core::felt252,)>"
             }
           },
@@ -780,7 +780,7 @@
     },
     {
       "id": {
-        "id": 1060912,
+        "id": 734256,
         "debug_name": "store_temp<core::panics::PanicResult::<(core::felt252,)>>"
       },
       "long_id": {
@@ -788,7 +788,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057810,
+              "id": 733842,
               "debug_name": "core::panics::PanicResult::<(core::felt252,)>"
             }
           }
@@ -797,7 +797,7 @@
     },
     {
       "id": {
-        "id": 1060906,
+        "id": 734250,
         "debug_name": "enum_init<core::panics::PanicResult::<(core::felt252,)>, 1>"
       },
       "long_id": {
@@ -805,7 +805,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057810,
+              "id": 733842,
               "debug_name": "core::panics::PanicResult::<(core::felt252,)>"
             }
           },
@@ -822,7 +822,7 @@
     },
     {
       "id": {
-        "id": 1060895,
+        "id": 734237,
         "debug_name": "withdraw_gas"
       },
       "long_id": {
@@ -832,7 +832,7 @@
     },
     {
       "id": {
-        "id": 1060877,
+        "id": 734239,
         "debug_name": "const_as_immediate<Const<felt252, 8>>"
       },
       "long_id": {
@@ -840,7 +840,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057797,
+              "id": 733838,
               "debug_name": "Const<felt252, 8>"
             }
           }
@@ -849,7 +849,7 @@
     },
     {
       "id": {
-        "id": 1060870,
+        "id": 734214,
         "debug_name": "felt252_sub"
       },
       "long_id": {
@@ -859,7 +859,7 @@
     },
     {
       "id": {
-        "id": 1060869,
+        "id": 734213,
         "debug_name": "felt252_is_zero"
       },
       "long_id": {
@@ -869,7 +869,7 @@
     },
     {
       "id": {
-        "id": 1060867,
+        "id": 734211,
         "debug_name": "struct_construct<Unit>"
       },
       "long_id": {
@@ -877,7 +877,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057795,
+              "id": 733827,
               "debug_name": "Unit"
             }
           }
@@ -886,7 +886,7 @@
     },
     {
       "id": {
-        "id": 1060894,
+        "id": 734236,
         "debug_name": "struct_construct<Tuple<felt252, felt252, Unit>>"
       },
       "long_id": {
@@ -894,7 +894,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057802,
+              "id": 733832,
               "debug_name": "Tuple<felt252, felt252, Unit>"
             }
           }
@@ -903,7 +903,7 @@
     },
     {
       "id": {
-        "id": 1060893,
+        "id": 734235,
         "debug_name": "enum_init<core::panics::PanicResult::<(core::felt252, core::felt252, ())>, 0>"
       },
       "long_id": {
@@ -911,7 +911,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057806,
+              "id": 733836,
               "debug_name": "core::panics::PanicResult::<(core::felt252, core::felt252, ())>"
             }
           },
@@ -926,7 +926,7 @@
     },
     {
       "id": {
-        "id": 1060902,
+        "id": 734246,
         "debug_name": "store_temp<core::panics::PanicResult::<(core::felt252, core::felt252, ())>>"
       },
       "long_id": {
@@ -934,7 +934,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057806,
+              "id": 733836,
               "debug_name": "core::panics::PanicResult::<(core::felt252, core::felt252, ())>"
             }
           }
@@ -943,7 +943,7 @@
     },
     {
       "id": {
-        "id": 1060874,
+        "id": 734218,
         "debug_name": "drop<NonZero<felt252>>"
       },
       "long_id": {
@@ -951,7 +951,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057794,
+              "id": 733826,
               "debug_name": "NonZero<felt252>"
             }
           }
@@ -960,7 +960,7 @@
     },
     {
       "id": {
-        "id": 1060891,
+        "id": 734233,
         "debug_name": "pedersen"
       },
       "long_id": {
@@ -970,7 +970,7 @@
     },
     {
       "id": {
-        "id": 1060880,
+        "id": 734241,
         "debug_name": "const_as_immediate<Const<felt252, 1>>"
       },
       "long_id": {
@@ -978,7 +978,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057798,
+              "id": 733839,
               "debug_name": "Const<felt252, 1>"
             }
           }
@@ -987,7 +987,7 @@
     },
     {
       "id": {
-        "id": 1060878,
+        "id": 734221,
         "debug_name": "felt252_add"
       },
       "long_id": {
@@ -997,7 +997,7 @@
     },
     {
       "id": {
-        "id": 1060882,
+        "id": 734224,
         "debug_name": "function_call<user@core::panic_with_const_felt252::<375233589013918064796019>>"
       },
       "long_id": {
@@ -1005,7 +1005,7 @@
         "generic_args": [
           {
             "UserFunc": {
-              "id": 980689,
+              "id": 708285,
               "debug_name": "core::panic_with_const_felt252::<375233589013918064796019>"
             }
           }
@@ -1014,7 +1014,7 @@
     },
     {
       "id": {
-        "id": 1060881,
+        "id": 734223,
         "debug_name": "enum_init<core::panics::PanicResult::<(core::felt252, core::felt252, ())>, 1>"
       },
       "long_id": {
@@ -1022,7 +1022,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057806,
+              "id": 733836,
               "debug_name": "core::panics::PanicResult::<(core::felt252, core::felt252, ())>"
             }
           },
@@ -1039,7 +1039,7 @@
     },
     {
       "id": {
-        "id": 1060889,
+        "id": 734231,
         "debug_name": "const_as_immediate<Const<felt252, 375233589013918064796019>>"
       },
       "long_id": {
@@ -1047,7 +1047,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057807,
+              "id": 733837,
               "debug_name": "Const<felt252, 375233589013918064796019>"
             }
           }
@@ -1056,7 +1056,7 @@
     },
     {
       "id": {
-        "id": 1060883,
+        "id": 734225,
         "debug_name": "function_call<user@core::panic_with_felt252>"
       },
       "long_id": {
@@ -1064,7 +1064,7 @@
         "generic_args": [
           {
             "UserFunc": {
-              "id": 939036,
+              "id": 614556,
               "debug_name": "core::panic_with_felt252"
             }
           }
@@ -1073,7 +1073,7 @@
     },
     {
       "id": {
-        "id": 1060887,
+        "id": 734229,
         "debug_name": "array_new<felt252>"
       },
       "long_id": {
@@ -1081,7 +1081,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057793,
+              "id": 733825,
               "debug_name": "felt252"
             }
           }
@@ -1090,7 +1090,7 @@
     },
     {
       "id": {
-        "id": 1060886,
+        "id": 734228,
         "debug_name": "array_append<felt252>"
       },
       "long_id": {
@@ -1098,7 +1098,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057793,
+              "id": 733825,
               "debug_name": "felt252"
             }
           }
@@ -1107,7 +1107,7 @@
     },
     {
       "id": {
-        "id": 1060885,
+        "id": 734227,
         "debug_name": "struct_construct<core::panics::Panic>"
       },
       "long_id": {
@@ -1115,7 +1115,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057803,
+              "id": 733833,
               "debug_name": "core::panics::Panic"
             }
           }
@@ -1124,7 +1124,7 @@
     },
     {
       "id": {
-        "id": 1060884,
+        "id": 734226,
         "debug_name": "struct_construct<Tuple<core::panics::Panic, Array<felt252>>>"
       },
       "long_id": {
@@ -1132,7 +1132,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057805,
+              "id": 733835,
               "debug_name": "Tuple<core::panics::Panic, Array<felt252>>"
             }
           }
@@ -1141,7 +1141,7 @@
     },
     {
       "id": {
-        "id": 1060888,
+        "id": 734230,
         "debug_name": "store_temp<Tuple<core::panics::Panic, Array<felt252>>>"
       },
       "long_id": {
@@ -1149,7 +1149,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1057805,
+              "id": 733835,
               "debug_name": "Tuple<core::panics::Panic, Array<felt252>>"
             }
           }
@@ -1161,7 +1161,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060896,
+          "id": 734238,
           "debug_name": "disable_ap_tracking"
         },
         "args": [],
@@ -1176,7 +1176,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060904,
+          "id": 734248,
           "debug_name": "const_as_immediate<Const<felt252, 0>>"
         },
         "args": [],
@@ -1196,7 +1196,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060899,
+          "id": 734243,
           "debug_name": "store_temp<RangeCheck>"
         },
         "args": [
@@ -1221,7 +1221,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060900,
+          "id": 734244,
           "debug_name": "store_temp<GasBuiltin>"
         },
         "args": [
@@ -1246,7 +1246,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060901,
+          "id": 734245,
           "debug_name": "store_temp<Pedersen>"
         },
         "args": [
@@ -1271,7 +1271,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060897,
+          "id": 734240,
           "debug_name": "dup<felt252>"
         },
         "args": [
@@ -1300,7 +1300,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060875,
+          "id": 734219,
           "debug_name": "store_temp<felt252>"
         },
         "args": [
@@ -1325,7 +1325,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060875,
+          "id": 734219,
           "debug_name": "store_temp<felt252>"
         },
         "args": [
@@ -1350,8 +1350,8 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060890,
-          "debug_name": "function_call<user@program::program::main[80-149]>"
+          "id": 734232,
+          "debug_name": "function_call<user@program::program::main::{loop#0}>"
         },
         "args": [
           {
@@ -1403,8 +1403,8 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060910,
-          "debug_name": "enum_match<core::panics::PanicResult::<(core::felt252, core::felt252, ())>>"
+          "id": 734254,
+          "debug_name": "enum_match_v2<core::panics::PanicResult::<(core::felt252, core::felt252, ())>>"
         },
         "args": [
           {
@@ -1439,7 +1439,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060872,
+          "id": 734216,
           "debug_name": "branch_align"
         },
         "args": [],
@@ -1454,7 +1454,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060892,
+          "id": 734234,
           "debug_name": "redeposit_gas"
         },
         "args": [
@@ -1479,7 +1479,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060909,
+          "id": 734253,
           "debug_name": "struct_deconstruct<Tuple<felt252, felt252, Unit>>"
         },
         "args": [
@@ -1512,7 +1512,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060898,
+          "id": 734242,
           "debug_name": "drop<felt252>"
         },
         "args": [
@@ -1532,7 +1532,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060911,
+          "id": 734255,
           "debug_name": "drop<Unit>"
         },
         "args": [
@@ -1552,7 +1552,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060908,
+          "id": 734252,
           "debug_name": "struct_construct<Tuple<felt252>>"
         },
         "args": [
@@ -1577,7 +1577,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060907,
+          "id": 734251,
           "debug_name": "enum_init<core::panics::PanicResult::<(core::felt252,)>, 0>"
         },
         "args": [
@@ -1602,7 +1602,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060899,
+          "id": 734243,
           "debug_name": "store_temp<RangeCheck>"
         },
         "args": [
@@ -1627,7 +1627,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060900,
+          "id": 734244,
           "debug_name": "store_temp<GasBuiltin>"
         },
         "args": [
@@ -1652,7 +1652,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060901,
+          "id": 734245,
           "debug_name": "store_temp<Pedersen>"
         },
         "args": [
@@ -1677,7 +1677,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060912,
+          "id": 734256,
           "debug_name": "store_temp<core::panics::PanicResult::<(core::felt252,)>>"
         },
         "args": [
@@ -1722,7 +1722,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060872,
+          "id": 734216,
           "debug_name": "branch_align"
         },
         "args": [],
@@ -1737,7 +1737,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060906,
+          "id": 734250,
           "debug_name": "enum_init<core::panics::PanicResult::<(core::felt252,)>, 1>"
         },
         "args": [
@@ -1762,7 +1762,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060899,
+          "id": 734243,
           "debug_name": "store_temp<RangeCheck>"
         },
         "args": [
@@ -1787,7 +1787,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060900,
+          "id": 734244,
           "debug_name": "store_temp<GasBuiltin>"
         },
         "args": [
@@ -1812,7 +1812,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060901,
+          "id": 734245,
           "debug_name": "store_temp<Pedersen>"
         },
         "args": [
@@ -1837,7 +1837,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060912,
+          "id": 734256,
           "debug_name": "store_temp<core::panics::PanicResult::<(core::felt252,)>>"
         },
         "args": [
@@ -1882,7 +1882,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060896,
+          "id": 734238,
           "debug_name": "disable_ap_tracking"
         },
         "args": [],
@@ -1897,7 +1897,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060895,
+          "id": 734237,
           "debug_name": "withdraw_gas"
         },
         "args": [
@@ -1945,7 +1945,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060872,
+          "id": 734216,
           "debug_name": "branch_align"
         },
         "args": [],
@@ -1960,7 +1960,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060877,
+          "id": 734239,
           "debug_name": "const_as_immediate<Const<felt252, 8>>"
         },
         "args": [],
@@ -1980,7 +1980,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060897,
+          "id": 734240,
           "debug_name": "dup<felt252>"
         },
         "args": [
@@ -2009,7 +2009,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060870,
+          "id": 734214,
           "debug_name": "felt252_sub"
         },
         "args": [
@@ -2038,7 +2038,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060875,
+          "id": 734219,
           "debug_name": "store_temp<felt252>"
         },
         "args": [
@@ -2063,7 +2063,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060869,
+          "id": 734213,
           "debug_name": "felt252_is_zero"
         },
         "args": [
@@ -2094,7 +2094,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060872,
+          "id": 734216,
           "debug_name": "branch_align"
         },
         "args": [],
@@ -2109,7 +2109,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060892,
+          "id": 734234,
           "debug_name": "redeposit_gas"
         },
         "args": [
@@ -2134,7 +2134,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060867,
+          "id": 734211,
           "debug_name": "struct_construct<Unit>"
         },
         "args": [],
@@ -2154,7 +2154,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060894,
+          "id": 734236,
           "debug_name": "struct_construct<Tuple<felt252, felt252, Unit>>"
         },
         "args": [
@@ -2187,7 +2187,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060893,
+          "id": 734235,
           "debug_name": "enum_init<core::panics::PanicResult::<(core::felt252, core::felt252, ())>, 0>"
         },
         "args": [
@@ -2212,7 +2212,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060899,
+          "id": 734243,
           "debug_name": "store_temp<RangeCheck>"
         },
         "args": [
@@ -2237,7 +2237,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060900,
+          "id": 734244,
           "debug_name": "store_temp<GasBuiltin>"
         },
         "args": [
@@ -2262,7 +2262,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060901,
+          "id": 734245,
           "debug_name": "store_temp<Pedersen>"
         },
         "args": [
@@ -2287,7 +2287,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060902,
+          "id": 734246,
           "debug_name": "store_temp<core::panics::PanicResult::<(core::felt252, core::felt252, ())>>"
         },
         "args": [
@@ -2332,7 +2332,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060872,
+          "id": 734216,
           "debug_name": "branch_align"
         },
         "args": [],
@@ -2347,7 +2347,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060874,
+          "id": 734218,
           "debug_name": "drop<NonZero<felt252>>"
         },
         "args": [
@@ -2367,7 +2367,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060892,
+          "id": 734234,
           "debug_name": "redeposit_gas"
         },
         "args": [
@@ -2392,7 +2392,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060897,
+          "id": 734240,
           "debug_name": "dup<felt252>"
         },
         "args": [
@@ -2421,7 +2421,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060891,
+          "id": 734233,
           "debug_name": "pedersen"
         },
         "args": [
@@ -2458,7 +2458,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060880,
+          "id": 734241,
           "debug_name": "const_as_immediate<Const<felt252, 1>>"
         },
         "args": [],
@@ -2478,7 +2478,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060878,
+          "id": 734221,
           "debug_name": "felt252_add"
         },
         "args": [
@@ -2507,7 +2507,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060899,
+          "id": 734243,
           "debug_name": "store_temp<RangeCheck>"
         },
         "args": [
@@ -2532,7 +2532,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060900,
+          "id": 734244,
           "debug_name": "store_temp<GasBuiltin>"
         },
         "args": [
@@ -2557,7 +2557,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060901,
+          "id": 734245,
           "debug_name": "store_temp<Pedersen>"
         },
         "args": [
@@ -2582,7 +2582,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060875,
+          "id": 734219,
           "debug_name": "store_temp<felt252>"
         },
         "args": [
@@ -2607,7 +2607,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060875,
+          "id": 734219,
           "debug_name": "store_temp<felt252>"
         },
         "args": [
@@ -2632,8 +2632,8 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060890,
-          "debug_name": "function_call<user@program::program::main[80-149]>"
+          "id": 734232,
+          "debug_name": "function_call<user@program::program::main::{loop#0}>"
         },
         "args": [
           {
@@ -2705,7 +2705,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060872,
+          "id": 734216,
           "debug_name": "branch_align"
         },
         "args": [],
@@ -2720,7 +2720,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060898,
+          "id": 734242,
           "debug_name": "drop<felt252>"
         },
         "args": [
@@ -2740,7 +2740,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060898,
+          "id": 734242,
           "debug_name": "drop<felt252>"
         },
         "args": [
@@ -2760,7 +2760,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060882,
+          "id": 734224,
           "debug_name": "function_call<user@core::panic_with_const_felt252::<375233589013918064796019>>"
         },
         "args": [],
@@ -2780,7 +2780,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060881,
+          "id": 734223,
           "debug_name": "enum_init<core::panics::PanicResult::<(core::felt252, core::felt252, ())>, 1>"
         },
         "args": [
@@ -2805,7 +2805,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060899,
+          "id": 734243,
           "debug_name": "store_temp<RangeCheck>"
         },
         "args": [
@@ -2830,7 +2830,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060900,
+          "id": 734244,
           "debug_name": "store_temp<GasBuiltin>"
         },
         "args": [
@@ -2855,7 +2855,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060901,
+          "id": 734245,
           "debug_name": "store_temp<Pedersen>"
         },
         "args": [
@@ -2880,7 +2880,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060902,
+          "id": 734246,
           "debug_name": "store_temp<core::panics::PanicResult::<(core::felt252, core::felt252, ())>>"
         },
         "args": [
@@ -2925,7 +2925,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060889,
+          "id": 734231,
           "debug_name": "const_as_immediate<Const<felt252, 375233589013918064796019>>"
         },
         "args": [],
@@ -2945,7 +2945,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060875,
+          "id": 734219,
           "debug_name": "store_temp<felt252>"
         },
         "args": [
@@ -2970,7 +2970,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060883,
+          "id": 734225,
           "debug_name": "function_call<user@core::panic_with_felt252>"
         },
         "args": [
@@ -3003,7 +3003,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060887,
+          "id": 734229,
           "debug_name": "array_new<felt252>"
         },
         "args": [],
@@ -3023,7 +3023,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060886,
+          "id": 734228,
           "debug_name": "array_append<felt252>"
         },
         "args": [
@@ -3052,7 +3052,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060885,
+          "id": 734227,
           "debug_name": "struct_construct<core::panics::Panic>"
         },
         "args": [],
@@ -3072,7 +3072,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060884,
+          "id": 734226,
           "debug_name": "struct_construct<Tuple<core::panics::Panic, Array<felt252>>>"
         },
         "args": [
@@ -3101,7 +3101,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1060888,
+          "id": 734230,
           "debug_name": "store_temp<Tuple<core::panics::Panic, Array<felt252>>>"
         },
         "args": [
@@ -3135,39 +3135,39 @@
   "funcs": [
     {
       "id": {
-        "id": 980696,
+        "id": 708290,
         "debug_name": "program::program::main"
       },
       "signature": {
         "param_types": [
           {
-            "id": 1057799,
+            "id": 733829,
             "debug_name": "RangeCheck"
           },
           {
-            "id": 1057800,
+            "id": 733830,
             "debug_name": "GasBuiltin"
           },
           {
-            "id": 1057801,
+            "id": 733831,
             "debug_name": "Pedersen"
           }
         ],
         "ret_types": [
           {
-            "id": 1057799,
+            "id": 733829,
             "debug_name": "RangeCheck"
           },
           {
-            "id": 1057800,
+            "id": 733830,
             "debug_name": "GasBuiltin"
           },
           {
-            "id": 1057801,
+            "id": 733831,
             "debug_name": "Pedersen"
           },
           {
-            "id": 1057810,
+            "id": 733842,
             "debug_name": "core::panics::PanicResult::<(core::felt252,)>"
           }
         ]
@@ -3179,7 +3179,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1057799,
+            "id": 733829,
             "debug_name": "RangeCheck"
           }
         },
@@ -3189,7 +3189,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1057800,
+            "id": 733830,
             "debug_name": "GasBuiltin"
           }
         },
@@ -3199,7 +3199,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1057801,
+            "id": 733831,
             "debug_name": "Pedersen"
           }
         }
@@ -3208,47 +3208,47 @@
     },
     {
       "id": {
-        "id": 980662,
-        "debug_name": "program::program::main[80-149]"
+        "id": 708258,
+        "debug_name": "program::program::main::{loop#0}"
       },
       "signature": {
         "param_types": [
           {
-            "id": 1057799,
+            "id": 733829,
             "debug_name": "RangeCheck"
           },
           {
-            "id": 1057800,
+            "id": 733830,
             "debug_name": "GasBuiltin"
           },
           {
-            "id": 1057801,
+            "id": 733831,
             "debug_name": "Pedersen"
           },
           {
-            "id": 1057793,
+            "id": 733825,
             "debug_name": "felt252"
           },
           {
-            "id": 1057793,
+            "id": 733825,
             "debug_name": "felt252"
           }
         ],
         "ret_types": [
           {
-            "id": 1057799,
+            "id": 733829,
             "debug_name": "RangeCheck"
           },
           {
-            "id": 1057800,
+            "id": 733830,
             "debug_name": "GasBuiltin"
           },
           {
-            "id": 1057801,
+            "id": 733831,
             "debug_name": "Pedersen"
           },
           {
-            "id": 1057806,
+            "id": 733836,
             "debug_name": "core::panics::PanicResult::<(core::felt252, core::felt252, ())>"
           }
         ]
@@ -3260,7 +3260,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1057799,
+            "id": 733829,
             "debug_name": "RangeCheck"
           }
         },
@@ -3270,7 +3270,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1057800,
+            "id": 733830,
             "debug_name": "GasBuiltin"
           }
         },
@@ -3280,7 +3280,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1057801,
+            "id": 733831,
             "debug_name": "Pedersen"
           }
         },
@@ -3290,7 +3290,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1057793,
+            "id": 733825,
             "debug_name": "felt252"
           }
         },
@@ -3300,7 +3300,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1057793,
+            "id": 733825,
             "debug_name": "felt252"
           }
         }
@@ -3309,14 +3309,14 @@
     },
     {
       "id": {
-        "id": 980689,
+        "id": 708285,
         "debug_name": "core::panic_with_const_felt252::<375233589013918064796019>"
       },
       "signature": {
         "param_types": [],
         "ret_types": [
           {
-            "id": 1057805,
+            "id": 733835,
             "debug_name": "Tuple<core::panics::Panic, Array<felt252>>"
           }
         ]
@@ -3326,19 +3326,19 @@
     },
     {
       "id": {
-        "id": 939036,
+        "id": 614556,
         "debug_name": "core::panic_with_felt252"
       },
       "signature": {
         "param_types": [
           {
-            "id": 1057793,
+            "id": 733825,
             "debug_name": "felt252"
           }
         ],
         "ret_types": [
           {
-            "id": 1057805,
+            "id": 733835,
             "debug_name": "Tuple<core::panics::Panic, Array<felt252>>"
           }
         ]
@@ -3350,7 +3350,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1057793,
+            "id": 733825,
             "debug_name": "felt252"
           }
         }

@@ -2,7 +2,7 @@ import HairyCairoSpec.Casm.Encoding
 
 /-! # CASM assembly syntax
 
-The instruction syntax the compiler emits, mirroring upstream `cairo-lang-casm-2.19.6`:
+The instruction syntax the compiler emits, mirroring upstream `cairo-lang-casm-2.22.0`:
 `operand.rs` (`CellRef`, `DerefOrImmediate`, `ResOperand`, `BinOpOperand`) and `instructions.rs`
 (`InstructionBody`, `Instruction`). `Instr.assemble` mirrors `assembler.rs`
 (`Instruction::assemble` and `ResOperand::to_res_description`) field for field, so that

@@ -11,7 +11,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_fold import ROOT, casm, mutations, run  # noqa: E402
+from check_fold import ROOT, casm, fold, mutations, run  # noqa: E402
 
 EXAMPLE = (ROOT / "bench/parity/array_sort/program.cairo").read_text()
 
@@ -98,7 +98,7 @@ def corrupt(check, loc, docs):
 
 
 def test_width(bins, root, bits, count):
-    hc, oracle, vm, check, fold = bins
+    hc, oracle, vm, check, _ = bins
     loc = root / f"u{bits}"
     loc.mkdir()
     src = loc / "unseen.cairo"
@@ -107,7 +107,7 @@ def test_width(bins, root, bits, count):
     s, old, new, proof = docs
     run(oracle, "compile", src, "-o", s, "--no-gas")
     run(vm, "casm", s, "-o", old)
-    run(fold, s, old, "-o", new, "--cert", proof, "--checker", check)
+    fold(bins, s, old, new, proof)
     run(check, "casm-fold", *docs)
     plan = json.loads(proof.read_bytes())
     if plan["kind"] != "merge" or plan["element"] != f"u{bits}":
@@ -130,7 +130,7 @@ def test_width(bins, root, bits, count):
 
 def main():
     if len(sys.argv) != 6:
-        sys.exit("check_sort.py HC ORACLE O2_RUN CHECK FOLD")
+        sys.exit("check_sort.py HC ORACLE O2_RUN CHECK OPT")
     bins = [Path(p).resolve() for p in sys.argv[1:]]
     with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(int(os.getenv("HC_CHECK_JOBS", "3"))) as pool:
         root = Path(tmp)

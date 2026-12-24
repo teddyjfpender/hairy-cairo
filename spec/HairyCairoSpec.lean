@@ -182,6 +182,7 @@ import HairyCairoSpec.Gas.Path
 import HairyCairoSpec.Refine.AutomaticRelational
 import HairyCairoSpec.Refine.AutomaticSafe
 import HairyCairoSpec.Refine.AutomaticSafeRules
+import HairyCairoSpec.Refine.AutomaticSafeCalls
 import HairyCairoSpec.SourceSierra.CutPoint
 import HairyCairoSpec.SourceSierra.Execute
 import HairyCairoSpec.SourceSierra.Length
@@ -226,3 +227,6 @@ import HairyCairoSpec.Air.Controls
 import HairyCairoSpec.Air.Run
 import HairyCairoSpec.Air.Code
 import HairyCairoSpec.EndToEnd.Field
+import HairyCairoSpec.Improve.Controls
+import HairyCairoSpec.Improve.GraphSound
+import HairyCairoSpec.Improve.Laws

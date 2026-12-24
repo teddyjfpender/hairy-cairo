@@ -145,6 +145,10 @@ def main : IO Unit := do
       ("conversions", [8,32,64].map Cell.word)] do
     let raw ← IO.FS.readFile s!"../conformance/corpus/{name}/program.sierra.json"
     let p ← IO.ofExcept (Lean.Json.parse raw >>= V1.Sierra.parse)
+    -- Cairo 2.22.0 writes `enum_match_v2`. Start from the older name, so the
+    -- controls below use both.
+    let p := {p with libfuncs := p.libfuncs.map fun (id, d) =>
+      (id, if d.generic == "enum_match_v2" then {d with generic := "enum_match"} else d)}
     let enums := p.types.filter (fun (_,d) => d.generic == "Enum")
     let domains ← IO.ofExcept (enums.mapM fun (n,d) => probe p n d)
     unless domains.length == expected.length + (if name == "sint_ops" then 1 else 0) &&

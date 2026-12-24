@@ -23,7 +23,7 @@ per workload, the Cairo 0 reference (cheapest variant by steps) and three arms, 
 | Arm | What runs |
 |-----|-----------|
 | `hairy-cairo` | the off-chain arm: Sierra compiled without gas, lowered by `hc-compile`; scored only where the CASM equals the oracle's byte for byte and `hc-check` accepts the certificate (its costs are then the `upstream-nogas` run's), otherwise the row says why not |
-| `upstream-nogas` | the same Sierra lowered and run by upstream 2.19.6 without gas (as `cairo-run` without `--available-gas`) |
+| `upstream-nogas` | the same Sierra lowered and run by upstream 2.22.0 without gas (as `cairo-run` without `--available-gas`) |
 | `upstream-gas` | the contract arm: automatic `withdraw_gas`, run with 2^40 gas; `gas_share_steps` is its steps minus the no-gas steps |
 
 Headlines: geomean of per-workload ratios per metric and arm (over rows where both sides are

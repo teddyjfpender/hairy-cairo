@@ -13,7 +13,7 @@ namespace HairyCairoSpec.Source.Addresses
 
 open HairyCairoSpec.Math.Address HairyCairoSpec.Math.Field
 
-/-- Entire source bytes in both releases. -/
+/-- Entire source bytes. -/
 def text : ByteArray := r#"// ContractAddress and ClassHash: constants, checked conversions from felt252 and back.
 #[feature("deprecated-starknet-consts")]
 use starknet::class_hash::class_hash_const;

@@ -16,6 +16,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_release_coverage as gate  # noqa: E402
+from _common import OTHER_VERSION  # noqa: E402
 
 
 def ownership(writes=(), fresh=(), verified=True, contract=False, sites=(), appends=(), append=False,
@@ -70,15 +71,19 @@ class Qualification(unittest.TestCase):
         hashes = dict(common, observation="f" * 64)
         native = dict(common, lir="b" * 64, lir_certificate="c" * 64)
         self.rules = {"bool_xor_impl": frozenset(["hc-math/bool/v1"])}
-        # The release report holds the single 2.22.0 profile. Build the legacy
-        # one too, only so tests can show that it is refused.
+        # The release report holds the single 2.22.0 profile. Build one for an
+        # unsupported release too, only so tests can show that it is refused.
         self.profiles = {}
-        for version, (manifest, _) in gate.auto.MANIFESTS.items():
+        [(release, pin)] = gate.auto.MANIFESTS.items()
+        policy = dict(gate.auto.SOURCE_VERSIONS, boolean_ops=(OTHER_VERSION, release))
+        for version, manifest in ((OTHER_VERSION, "e" * 64), (release, pin[0])):
             report = dict(format="hc-test/source-boolean/v1", upstream="cairo-lang-" + version,
                           production=False, replays=5, refused=123, sha256=hashes.copy(),
                           native=dict(sha256=native.copy(), replays=5, refused=123, detached_lir_refused=2))
-            receipts = dict(reference=gate.auto.expected_metered(version, case, hashes, False),
-                            native=gate.auto.expected_metered(version, case, native, True))
+            with patch.dict(gate.auto.MANIFESTS, {version: (manifest, 0)}), \
+                 patch.object(gate.auto, "SOURCE_VERSIONS", policy):
+                receipts = dict(reference=gate.auto.expected_metered(version, case, hashes, False),
+                                native=gate.auto.expected_metered(version, case, native, True))
             operations = {
                 route: dict(format="hc-check/operation-coverage/v5", scope="standalone-specializations",
                             upstream="cairo-lang-" + version, production=False, statements=28,
@@ -1488,7 +1493,7 @@ class Qualification(unittest.TestCase):
                     elif edit == "production":
                         proof["production"] = 0
                     elif edit == "profile":
-                        proof["upstream"] = "cairo-lang-2.19.6"
+                        proof["upstream"] = f"cairo-lang-{OTHER_VERSION}"
                     elif edit == "partial":
                         proof["backend"]["scope"] = "partial"
                     elif edit == "detached":
@@ -1764,17 +1769,18 @@ class Qualification(unittest.TestCase):
         self.report["checker_sha256"] = "f" * 64
         self.assertEqual(self.gaps(), [])
         with patch.dict(gate.auto.SOURCE_VERSIONS, {"boolean_ops": ("2.22.0",)}):
-            # The release report has no 2.19.6 rows, so ask for the legacy row directly.
+            # The release report has no rows of another release, so ask for one directly.
             row = self.report["profiles"]["2.22.0"]["cases"][0]
-            legacy, paired = gate.paired_gap_items("2.19.6", gate.auto.LEGACY, row)
+            foreign, paired = gate.paired_gap_items(OTHER_VERSION, gate.auto.CURRENT, row)
             self.assertEqual(self.gaps(), [])
         self.assertFalse(paired)
-        self.assertEqual([gap.text for gap in legacy],
-                         ["2.19.6/boolean_ops: missing paired source proof (no registered source proof)"])
-        with patch.dict(gate.auto.SOURCE_VERSIONS, {"boolean_ops": ("2.19.6",)}):
+        self.assertEqual([gap.text for gap in foreign],
+                         [f"{OTHER_VERSION}/boolean_ops: missing paired source proof (no registered source proof)"])
+        with patch.dict(gate.auto.SOURCE_VERSIONS, {"boolean_ops": (OTHER_VERSION,)}), \
+             patch.dict(gate.auto.MANIFESTS, {OTHER_VERSION: ("e" * 64, 0)}):
             issues = self.gaps()
         self.assertIn("2.22.0/boolean_ops: missing paired source proof (no registered source proof)", issues)
-        self.assertFalse(any(x.startswith("2.19.6/") for x in issues), issues)
+        self.assertFalse(any(x.startswith(f"{OTHER_VERSION}/") for x in issues), issues)
         with patch.dict(gate.auto.SOURCE_VERSIONS, {"boolean_ops": ("2.22.1",)}), \
              self.assertRaisesRegex(ValueError, "releases"):
             self.gaps()
@@ -1793,20 +1799,21 @@ class Qualification(unittest.TestCase):
         self.assertEqual(gate.auto.RELEASE, "2.22.0")
         self.assertEqual(gate.readiness.UPSTREAM_VERSION, gate.auto.RELEASE)
         self.assertEqual(self.gaps(), [])
-        release, legacy = self.profiles["2.22.0"], self.profiles["2.19.6"]
+        release, foreign = self.profiles["2.22.0"], self.profiles[OTHER_VERSION]
         refused = {
             # Claims to be the release report but omits or mislabels 2.22.0.
             "omitted": (dict(release="2.22.0", profiles={}), "exactly the 2.22.0 profile"),
-            "legacy only": (dict(release="2.22.0", profiles={"2.19.6": legacy}), "exactly the 2.22.0 profile"),
-            "legacy data as 2.22.0": (dict(release="2.22.0", profiles={"2.22.0": legacy}), "mislabelled"),
-            "2.22.0 data as legacy": (dict(release="2.22.0", profiles={"2.19.6": release}),
-                                      "exactly the 2.22.0 profile"),
+            "other release only": (dict(release="2.22.0", profiles={OTHER_VERSION: foreign}),
+                                   "exactly the 2.22.0 profile"),
+            "other data as 2.22.0": (dict(release="2.22.0", profiles={"2.22.0": foreign}), "mislabelled"),
+            "2.22.0 data as other": (dict(release="2.22.0", profiles={OTHER_VERSION: release}),
+                                     "exactly the 2.22.0 profile"),
             "other version key": (dict(release="2.22.0", profiles={"2.22.1": release}),
                                   "exactly the 2.22.0 profile"),
             # Fewer or more profiles are never accepted in general.
-            "both profiles": (dict(release="2.22.0", profiles={"2.19.6": legacy, "2.22.0": release}),
+            "both profiles": (dict(release="2.22.0", profiles={OTHER_VERSION: foreign, "2.22.0": release}),
                               "exactly the 2.22.0 profile"),
-            "legacy release label": (dict(release="2.19.6"), "not a release coverage report"),
+            "other release label": (dict(release=OTHER_VERSION), "not a release coverage report"),
             "non-release report": (dict(release=None), "not a release coverage report"),
             "unlabelled report": (dict(release=gate.auto.ensure), "not a release coverage report"),
         }
@@ -1832,9 +1839,7 @@ class Qualification(unittest.TestCase):
     def test_release_shape_of_the_producer(self):
         shape = gate.auto.release_shape
         self.assertEqual(shape(["2.22.0"])["release"], "2.22.0")
-        self.assertIsNone(shape(["2.19.6", "2.22.0"])["release"])
-        self.assertIsNone(shape(["2.19.6"])["release"])
-        for versions in ([], ["2.22.0", "2.22.0"], ["2.22.1"]):
+        for versions in ([], ["2.22.0", "2.22.0"], ["2.22.1"], [OTHER_VERSION], [OTHER_VERSION, "2.22.0"]):
             with self.subTest(versions=versions), self.assertRaises(ValueError):
                 shape(versions)
 
@@ -2278,11 +2283,11 @@ class ContractViews(unittest.TestCase):
         policy = self.model_policy(evidence=[self.pin])
         self.assertEqual(gate.qualified_policy(policy, report), air)
         self.assertEqual(gate.qualified_policy(policy, None), frozenset())
-        for version in ("2.19.6", None):
+        for version in (OTHER_VERSION, None):
             self.assertEqual(gate.qualified_policy(policy, dict(report, version=version)), frozenset())
         # An independent proof route is not tied to the version that ran.
         derived = self.edited("air.bitwise", route="air-derived", evidence=[self.pin])
-        self.assertEqual(gate.qualified_policy(derived, dict(report, version="2.19.6")), frozenset({"air.bitwise"}))
+        self.assertEqual(gate.qualified_policy(derived, dict(report, version=OTHER_VERSION)), frozenset({"air.bitwise"}))
 
     def test_each_view_closes_its_own_rows_and_no_typing_row(self):
         """The real command: four views, one selected, and no view enables typed-family."""

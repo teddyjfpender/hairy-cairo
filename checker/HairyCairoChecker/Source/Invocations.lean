@@ -82,18 +82,18 @@ def move (shift : Nat) (vs : List Sierra.Value) : List Sierra.Value :=
   | _ => vs
 
 /-- The child arguments use the same independent source ABI as a direct entry. -/
-def Site.args {k : Kind} (e : Site k) (v : Upstream) : List Sierra.Value :=
-  move e.shift (k.arguments v e.input)
+def Site.args {k : Kind} (e : Site k) : List Sierra.Value :=
+  move e.shift (k.arguments e.input)
 
 /-- The verified child result is the independently specified result at the
 caller location, including every implicit cell. -/
-def Site.outs {k : Kind} (e : Site k) (v : Upstream) : List Sierra.Value :=
-  move e.shift (k.expected v e.input)
+def Site.outs {k : Kind} (e : Site k) : List Sierra.Value :=
+  move e.shift (k.expected e.input)
 
 /-- A closed specification of the range positions and input word, independent
 of both producers and of the machine memory used for replay. -/
-theorem split_positions (v : Upstream) :
-    (plan .guarantees).map (fun e => (e.index, e.args v, e.outs v)) =
+theorem split_positions :
+    (plan .guarantees).map (fun e => (e.index, e.args, e.outs)) =
     [(20, [[118], [Felt.ofNat' GuaranteeSource.sample.val]], [[126]]),
      (23, [[126], [0]], [[134]]), (26, [[0]], [[1000]]),
      (29, [[Felt.ofInt (-3)]], [[Felt.ofInt (-3)]]), (32, [[4]], [[4]])] := by rfl
@@ -101,20 +101,20 @@ theorem split_positions (v : Upstream) :
 /-- The field-only clients select exactly these calls, in source order.
 This pins the arguments to the independent source constants and makes
 the result of each child observable in the exact return of the parent. -/
-theorem scalar_positions (v : Upstream) :
-    (plan .ap).map (fun e => (e.index, e.args v, e.outs v)) =
+theorem scalar_positions :
+    (plan .ap).map (fun e => (e.index, e.args, e.outs)) =
       [(12, [[Felt.ofNat' PlainField.operands.1], [Felt.ofNat' PlainField.operands.2]],
-        Kind.ap.expected v (parent .ap))] ∧
-    (plan .integers).map (fun e => (e.index, e.args v)) =
+        Kind.ap.expected (parent .ap))] ∧
+    (plan .integers).map (fun e => (e.index, e.args)) =
       [(54, []), (55, []), (58, [[Felt.ofNat' PlainField.argument]])] ∧
-    Kind.integers.expected v (parent .integers) =
-      [((plan .integers).flatMap (fun e => (e.outs v).flatten))] := by
+    Kind.integers.expected (parent .integers) =
+      [((plan .integers).flatMap (fun e => e.outs.flatten))] := by
   exact ⟨rfl,rfl,rfl⟩
 
 /-- A zero relocation still requires all three physical range checks.
 Neither the helper's result tag nor any of its seven cells may be dropped. -/
-theorem conversion_position (v : Upstream) :
-    (plan .conversions).map (fun e => (e.index, e.args v, e.outs v)) =
+theorem conversion_position :
+    (plan .conversions).map (fun e => (e.index, e.args, e.outs)) =
       [(44, [[147], [Felt.ofNat' HairyCairoSpec.Source.Conversions.sample.val]],
         [[150], (HairyCairoSpec.Source.Conversions.narrow
           HairyCairoSpec.Source.Conversions.sample).cells.map Felt.ofNat'])] := by
@@ -122,8 +122,8 @@ theorem conversion_position (v : Upstream) :
 
 /-- The sixth child is nullary and uses no range cells. The other
 five consume disjoint triples of cells and cover both exit arms. -/
-theorem address_positions (v : Upstream) :
-    (plan .addresses).map (fun e => (e.index, e.args v, e.outs v)) =
+theorem address_positions :
+    (plan .addresses).map (fun e => (e.index, e.args, e.outs)) =
     [(33, [[179],[0x123]], [[182],[0x123]]),
      (37, [[182],[Felt.ofInt (-1)]], [[185],[1]]),
      (41, [[185],[Felt.ofNat' (2^251)]], [[188],[1]]),
@@ -205,7 +205,7 @@ def Nested (b : Metered.Checked v raw p c t md) (e : Site b.kind) : Prop :=
   let r := report b.kind b.binding
   let l := layout b.kind b.binding
   let d := policy v p c t md r b.kind
-  DirectCall.Checked d p c t md r l (caller b e) e.index (d.function l e.input) (e.args v) (e.outs v)
+  DirectCall.Checked d p c t md r l (caller b e) e.index (d.function l e.input) e.args e.outs
 
 /-- A source input for the closed caller and every nested entry. The
 list may repeat functions but must reach every declared entry. -/
@@ -241,7 +241,7 @@ def verify (b : Metered.Checked v raw p c t md) : Except String (PLift (Complete
   let d := policy v p c t md r b.kind
   let ⟨children⟩ ← ProgramProof.each (Nested b) (fun e =>
     DirectCall.verify d p c t md r l (caller b e) ((evidence b).execution _)
-      e.index (d.function l e.input) (e.args v) (e.outs v)) (sites b)
+      e.index (d.function l e.input) e.args e.outs) (sites b)
   return ⟨exact,children,entries,locals⟩
 
 /-- Every declared function is covered by an actual, admissible source
@@ -314,8 +314,8 @@ theorem Nested.all_returns {b : Metered.Checked v raw p c t md} {e : Site b.kind
     let d := policy v p c t md r b.kind
     let l := layout b.kind b.binding
     let child := d.function l e.input
-    ∀ mem base s u, Automatic.Run p c t md r child (e.args v) mem base s u →
-      (Refine.stackRef (e.outs v).flatten.length).eval mem u = some (e.outs v).flatten := by
+    ∀ mem base s u, Automatic.Run p c t md r child e.args mem base s u →
+      (Refine.stackRef e.outs.flatten.length).eval mem u = some e.outs.flatten := by
   obtain ⟨_,_,outer,localRun,_,_⟩ := h
   exact fun _ _ _ _ run => (Automatic.check_evaluated_sound outer.accepted localRun.result run).1
 

@@ -3,7 +3,7 @@ import HairyCairoChecker.SierraCasm.Kernel
 /-! # `hc-cert/sierra-casm/v1`
 
 Checks a Sierra→CASM certificate against the Sierra program (`VersionedProgram` JSON as
-`cairo-lang 2.19.6` writes it) and the CASM program (`bytecode` and per-instruction `hints`).
+`cairo-lang 2.22.0` writes it) and the CASM program (`bytecode` and per-instruction `hints`).
 The format and the obligations are in `docs/spec/04-certificates.md` §4.2–§4.4.
 
 * `SierraCasm.Json`: JSON readers and reference expressions;

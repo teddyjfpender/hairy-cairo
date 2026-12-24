@@ -1,9 +1,13 @@
+#[allow(extern_outside_corelib)]
 extern type BoundedIntGuarantee<const MIN: felt252, const MAX: felt252>;
 type Word = BoundedIntGuarantee<0, 0xffffffff>;
 type Block = Box<[Word; 16]>;
 type State = Box<[u32; 8]>;
+#[allow(extern_outside_corelib)]
 extern fn u128_to_u32_guarantees(value: u128) -> (Word, Word, Word, Word) nopanic;
+#[allow(extern_outside_corelib)]
 extern fn blake2s_compress_guarantees(state: State, count: u32, msg: Block) -> State nopanic;
+#[allow(extern_outside_corelib)]
 extern fn blake2s_finalize_guarantees(state: State, count: u32, msg: Block) -> State nopanic;
 
 #[inline(never)]

@@ -20,8 +20,8 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _common import LEGACY_VERSION, UPSTREAM_VERSION, upstream_crate  # noqa: E402
-from release_corpus import HISTORICAL, PROFILE, sources  # noqa: E402
+from _common import OTHER_VERSION, UPSTREAM_VERSION, upstream_crate  # noqa: E402
+from release_corpus import PROFILE, sources  # noqa: E402
 
 
 FOCUS = ("field_add", "felt_arith", "match_enum", "loop_sum", "recursion_fib",
@@ -68,15 +68,10 @@ def data(doc):
     return json.dumps(doc, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode() + b"\n"
 
 
-def inventory(target):
+def inventory():
     """Exercise the pinned source bytes even without a pre-existing build directory."""
-    if target == LEGACY_VERSION:
-        files = {x.parent.name: x.read_bytes() for x in HISTORICAL.glob("*/program.cairo")}
-        root = HISTORICAL
-    else:
-        files = dict(sources())
-        root = PROFILE
-    manifest = dict(line.split("  ", 1)[::-1] for line in (root / "MANIFEST.sha256").read_text().splitlines())
+    files = dict(sources())
+    manifest = dict(line.split("  ", 1)[::-1] for line in (PROFILE / "MANIFEST.sha256").read_text().splitlines())
     require(len(files) == sum(x.endswith("/program.cairo") for x in manifest), "wrong source inventory")
     for name, raw in files.items():
         require(sha(raw) == manifest[f"{name}/program.cairo"], f"{name}: changed source")
@@ -179,8 +174,7 @@ def mutations(case, l, s, c):
     if case == "field_add":
         yield "digest-lir", 2, ("lir_sha256",), "0" * 64
         yield "digest-sierra", 2, ("sierra_sha256",), "0" * 64
-        yield "target", 2, ("upstream",), "cairo-lang-" + (
-            LEGACY_VERSION if c["upstream"].endswith(UPSTREAM_VERSION) else UPSTREAM_VERSION)
+        yield "target", 2, ("upstream",), "cairo-lang-" + OTHER_VERSION
         yield "mode", 2, ("metered",), not c["metered"]
         yield "duplicate-slot", 2, ("functions", 0, "variables", 1, 1), 0
         yield "duplicate-source", 0, ("functions", 0, "variables", 1, "id"), 0
@@ -478,7 +472,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for binary in ("hs", "oracle", "checker"):
         parser.add_argument("--" + binary, required=True, type=Path)
-    parser.add_argument("--target-cairo", choices=[UPSTREAM_VERSION, LEGACY_VERSION], default=UPSTREAM_VERSION)
+    parser.add_argument("--target-cairo", choices=[UPSTREAM_VERSION], default=UPSTREAM_VERSION)
     parser.add_argument("--suite", choices=["add", "focused", "corpus"], default="focused")
     parser.add_argument("--mode", choices=["both", "metered", "unmetered"], default="both")
     parser.add_argument("--only", action="append", metavar="PROGRAM")
@@ -489,7 +483,7 @@ def main():
     crate = upstream_crate("cairo-lang-starknet-classes", args.target_cairo)
     allow_path = crate / "src/allowed_libfuncs_lists/all.json"
     allowed = set(json.loads(allow_path.read_bytes())["allowed_libfuncs"])
-    inventory_map = inventory(args.target_cairo)
+    inventory_map = inventory()
     names = args.only or {"add": FOCUS[:1], "focused": FOCUS,
                           "corpus": (*FOCUS, *sorted(inventory_map.keys() - set(FOCUS)))}[args.suite]
     require(len(set(names)) == len(names) and set(names) <= inventory_map.keys(), "unknown or repeated case")

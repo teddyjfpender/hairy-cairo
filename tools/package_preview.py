@@ -26,8 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from release_corpus import CORPUS  # noqa: E402
 from _common import REPO, UPSTREAM_VERSION, sha256_file  # noqa: E402
 
-BINARIES = {"hc", "hc-hs", "hc-check", "hc-opt", "hc-o2", "hc-power",
-            "hc-unroll", "hc-fold", "hc-product", "hc-superopt"}
+BINARIES = {"hc", "hc-hs", "hc-check", "hc-opt"}
 DOCUMENTS = {"README.md": "docs/preview.md", "examples/felt_loop.cairo": "bench/o1/workloads/felt_loop.cairo"}
 PAYLOAD = {f"bin/{name}" for name in BINARIES} | set(DOCUMENTS)
 LOCKS = ("rs/Cargo.lock", "hs/cabal.project.freeze", "rs/rust-toolchain.toml",

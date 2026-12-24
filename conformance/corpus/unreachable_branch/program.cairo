@@ -1,3 +1,4 @@
+#[allow(extern_outside_corelib)]
 extern fn unsafe_panic() -> core::never nopanic;
 
 #[inline(never)]

@@ -2978,8 +2978,6 @@ def main (args : List String) : IO Unit := do
   fixtures program
   scalarCases program
   immediateCorpus "../conformance/corpus/int_consts/program.sierra.json"
-  let latest := "../build/targets/2.22.0/corpus/int_consts/program.sierra.json"
-  if ← System.FilePath.pathExists latest then immediateCorpus latest
   let count := (← boundaryCases program) + (← immediateCases program)
   IO.println (s!"{version}, {signedVersion} and {fieldVersion} passed " ++
     s!"{namedRows.length} registry entries plus {scalars.length} scalar literal families, {count} boundary replays, " ++

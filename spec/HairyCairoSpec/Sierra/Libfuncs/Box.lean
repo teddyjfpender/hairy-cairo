@@ -2,7 +2,7 @@ import HairyCairoSpec.Sierra.Libfunc
 
 /-! # Boxes
 
-Upstream: `cairo-lang-sierra-2.19.6/src/extensions/modules/boxing.rs`. A `Box<T>` value is one
+Upstream: `cairo-lang-sierra-2.22.0/src/extensions/modules/boxing.rs`. A `Box<T>` value is one
 cell, a pointer to `T`'s cells in the heap. `unbox<T>` is the one libfunc here that reads the
 heap: its output is the `n` cells (`n` = the size of `T`) the pointer addresses, as the heap holds
 them (`Sierra.Heap`, write-once). Which cells a box points to is fixed when the box is made

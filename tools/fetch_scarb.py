@@ -15,11 +15,11 @@ import tempfile
 from urllib.request import urlopen
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _common import UPSTREAM_VERSION, LEGACY_VERSION, sha256_file  # noqa: E402
+from _common import UPSTREAM_VERSION, sha256_file  # noqa: E402
 from fetch_corelib import CACHE  # noqa: E402
 
 PINS = json.loads(Path(__file__).with_name("scarb-pins.json").read_bytes())
-VERSIONS = (LEGACY_VERSION, UPSTREAM_VERSION)
+VERSIONS = (UPSTREAM_VERSION,)
 
 
 def host():
