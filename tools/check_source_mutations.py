@@ -43,6 +43,7 @@ RUNS = OBLIGATIONS.with_name("EntryRuns.lean")
 MEMO = OBLIGATIONS.with_name("AutomaticOutcome.lean")
 OBL_KERNEL = OBLIGATIONS.with_name("Kernel.lean")
 INVOCATIONS = TRANSLATION.with_name("Invocations.lean")
+PAIRING = TRANSLATION.with_name("Pairing.lean")
 DIRECT_CALL = TRANSLATION.with_name("DirectCall.lean")
 PAYLOAD = TRANSLATION.with_name("CompiledPayload.lean")
 SPLIT = TRANSLATION.with_name("CompiledSplit.lean")
@@ -431,6 +432,7 @@ open HairyCairoSpec.Source.Addition
     MEMO: "",
     OBL_KERNEL: "",
     INVOCATIONS: "",
+    PAIRING: "",
     DIRECT_CALL: "",
     CONSTANTS: "",
     MIX: "",
@@ -1019,6 +1021,11 @@ MUTANTS = [
     (ADDR_SPEC, "#sum", "(residue .add a b) c", "(residue .add b b) c"),
     (METERED, "Kind.scopes_exact", "| .addresses => [(0,.range_check), (11,.range_check)]",
      "| .addresses => [(2,.range_check), (11,.range_check)]"),
+    # Each function of a source file is the one Sierra function with its full name.
+    (PAIRING, "Pairing.unique", "named : ks.map (debug[·]?) = d.functions.map (some <| path home ·)",
+     "named : ks.map (debug[·+1]?) = d.functions.map (some <| path home ·)"),
+    (PAIRING, "Pairing.unique", "once : ∀ x ∈ d.functions, debug.count (path home x) = 1",
+     "once : ∀ x ∈ d.functions, debug.count (path home x) ≥ 1"),
     (INVOCATIONS, "address_positions", "let first := 179 - 118", "let first := 180 - 118"),
     (INVOCATIONS, "address_positions", "⟨41,cast .address (raw (2^251))", "⟨41,cast .hash (raw (2^251))"),
     (INVOCATIONS, "address_positions", "⟨45,cast .hash (raw 0x456),first+9⟩",
@@ -1849,7 +1856,8 @@ PROOFS = {
           "append_stored", "append_at", "Op.effect", "payload_valid", "Op.step", "Plan.contents",
           "demo_runs", "refuse_width",
           "append_placed", "annot_placed", "panicWord_told", "MakePayload.speaks", "payload_one", "spoken_told",
-          "wrapped_core", "placed_runs", "PanicWords.last", "Validated.exactWords", "withWords_blur", "panic_told"}
+          "wrapped_core", "placed_runs", "PanicWords.last", "Validated.exactWords", "withWords_blur", "panic_told",
+          "Pairing.unique"}
 
 
 def trial(path, original, obligation, before, after):
