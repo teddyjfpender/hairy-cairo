@@ -25,6 +25,7 @@ Python 3 (standard library only). Always run isolated: `python3 -I tools/<script
 | `package_preview.py` | prepare and independently inspect an unsigned host package, then exercise relocated tools during creation |
 | `test_package.py` | reject altered, absent, repeated, linked and unexpected archive members |
 | `check_target.lean`, `check_target.py` | `make test-target`: decide the [target classes](../docs/spec/21-target-progress.md) for the corpus and the artifacts on which the reference prover completes, refuse changed artifacts and plans, replay honest and dishonest memories, run the reference prover against the 2.22.0 runner, compile every program of a class again under another name and with one more function, and classify programs of one line on every integer type. `make test-target` compares the result with `target_classes.json` |
+| `test_operation_workbench.py` | `make check-operations`: `hc op` on its samples and proofs, and on seeded mistakes that must fail at the right line |
 | `check_type_sizes.py` | `make conform`: `hc-check type-sizes` equals `hc-oracle type-sizes` (upstream) on every corpus program |
 | `gen_libfuncs.py` | (re)generates `libfuncs/<id>/` from the upstream libfunc id list |
 | `fetch_corelib.py` | downloads and verifies the v2.22.0 corelib into `~/.cache/hairy-cairo/` and checks every cached file with `--verify-only` |

@@ -318,6 +318,13 @@ all three range checks, with six instructions per eligible division.
 The [contract suite](bench/contracts/README.md) compares step counts,
 builtin use and VM effects on real class entry points.
 
+## Try a new Sierra operation
+
+`hc op FILE` checks a new operation or a changed template from one description. It compares both
+backends, checks the price, runs edge cases on the VM, searches for wrong results that a dishonest
+prover could get accepted, and states what must be proved in Lean. See the
+[operation workbench](docs/operation-workbench.md).
+
 ## What verification covers
 
 Use `hc-check sierra-casm-complete` with the same arguments as

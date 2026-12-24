@@ -63,7 +63,7 @@ CERTS      := $(SCRATCH)/certs
 
 .PHONY: help setup check-corelib lean audit-axioms hs rs lint lint-rs lint-hs lint-structure test test-rs \
         test-hs front-passes test-lean test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-vm-agreement test-host test-publication assurance-coverage \
-        test-target obligation-frontier corpus described-goals check-descriptions conform bench check ci readiness proof-gaps call-ready package libfuncs pin-corpus forge clean runners fuzz-o2
+        test-target obligation-frontier corpus described-goals check-descriptions check-operations conform bench check ci readiness proof-gaps call-ready package libfuncs pin-corpus forge clean runners fuzz-o2
 
 help:
 	@echo "targets: setup lean audit-axioms hs rs lint test test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-vm-agreement test-host test-publication assurance-coverage contract-qualification obligation-frontier described-goals conform bench check ci readiness call-ready package libfuncs pin-corpus forge clean runners fuzz-o2"
@@ -296,6 +296,12 @@ check-descriptions: rs hs corpus
 	  $(foreach f,$(wildcard conformance/descriptions/refused/*.sierra),--refused $(f)) \
 	  --haskell "$(HC_HS)" --scratch $(SCRATCH) $(DESCRIPTION_ARGS)
 
+## check-operations: the operation workbench `hc op` on its samples, and on seeded mistakes that it
+## must find. OPERATION_ARGS=--every also tries the Lean goals of the shipped operations.
+check-operations: rs hs lean
+	$(PYTHON) tools/test_operation_workbench.py --hc $(HC) --hc-hs "$(HC_HS)" --hc-oracle $(HC_ORACLE) \
+	  --lean spec $(OPERATION_ARGS)
+
 ## conform: oracle byte-equality; the checker's type sizes against upstream's; differential (each implementation's CASM against the oracle's,
 ## its v1 certificate against the oracle's byte for byte, and through hc-check); M0 envelopes;
 ## forgeries (every claimed one must be rejected); the fixed review counterexamples (review 2-4;
@@ -304,6 +310,7 @@ check-descriptions: rs hs corpus
 conform: rs hs lean runners check-corelib corpus
 	$(PYTHON) tools/check_type_sizes.py $(HC_CHECK) $(HC_ORACLE)
 	$(MAKE) check-descriptions
+	$(MAKE) check-operations
 	$(PYTHON) tools/check_sierra.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK)
 	$(PYTHON) tools/test_proof_gaps.py
 	$(PYTHON) tools/test_external_proofs.py

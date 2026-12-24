@@ -9,6 +9,7 @@ pub mod json;
 pub mod program;
 pub mod render;
 pub mod text;
+pub mod write;
 
 pub use assembly::{parse_text, read_program};
 pub use json::{
@@ -19,3 +20,4 @@ pub use json::{
 pub use program::{FunctionDecl, LibfuncDecl, Program, TypeDecl};
 pub use render::render;
 pub use text::{ParseError, parse};
+pub use write::to_json;

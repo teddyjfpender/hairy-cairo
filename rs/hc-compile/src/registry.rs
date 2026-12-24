@@ -8,6 +8,7 @@ mod circuit;
 mod types;
 pub(crate) use circuit::Layout;
 
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -452,10 +453,38 @@ impl Registry {
 
     /// As [`Registry::new`], with other descriptions.
     pub fn described(p: &SierraProgram, ds: &Descriptions) -> Result<Self, RegistryError> {
+        Self::located(p, ds).map_err(|(_, e)| e)
+    }
+
+    /// As [`Registry::described`]. An error in an operation has the line of its description.
+    pub fn located(
+        p: &SierraProgram,
+        ds: &Descriptions,
+    ) -> Result<Self, (Option<usize>, RegistryError)> {
         let unknown = |g: &str| !ds.operations.contains_key(g);
         if let Some(d) = p.libfuncs.iter().find(|d| unknown(&d.long.generic)) {
-            return Err(RegistryError::Unsupported(d.long.generic.clone(), p.libfunc_name(d.id)));
+            let e = RegistryError::Unsupported(d.long.generic.clone(), p.libfunc_name(d.id));
+            return Err((None, e));
         }
+        let mut registry = Self::typed(p, ds).map_err(|e| (None, e))?;
+        let specializer = Specializer {
+            descriptions: ds,
+            registry: &registry,
+            functions: p.functions.iter().map(|f| (f.id, f)).collect(),
+            line: Cell::new(0),
+        };
+        let libfuncs = p
+            .libfuncs
+            .iter()
+            .map(|d| Ok((d.id, specializer.libfunc(&p.libfunc_name(d.id), &d.long)?)))
+            .collect::<Result<_, RegistryError>>()
+            .map_err(|e| (Some(specializer.line.get()), e))?;
+        registry.libfuncs = libfuncs;
+        Ok(registry)
+    }
+
+    /// The types alone.
+    fn typed(p: &SierraProgram, ds: &Descriptions) -> Result<Self, RegistryError> {
         let mut types = BTreeMap::new();
         let mut by_long = BTreeMap::new();
         let declared = types::Declared::new(p, ds);
@@ -475,25 +504,22 @@ impl Registry {
             }
         }
         let entries = p.functions.iter().map(|f| (f.id, f.entry)).collect();
-        let mut registry = Self {
+        Ok(Self {
             types,
             by_long,
             circuits: circuit::layouts(p, ds.tags.get("tuple"))?,
             libfuncs: BTreeMap::new(),
             entries,
-        };
-        let specializer = Specializer {
-            descriptions: ds,
-            registry: &registry,
-            functions: p.functions.iter().map(|f| (f.id, f)).collect(),
-        };
-        let libfuncs = p
-            .libfuncs
-            .iter()
-            .map(|d| Ok((d.id, specializer.libfunc(&p.libfunc_name(d.id), &d.long)?)))
-            .collect::<Result<_, RegistryError>>()?;
-        registry.libfuncs = libfuncs;
-        Ok(registry)
+        })
+    }
+
+    /// The properties of a type with this long id, given the types that a program declares.
+    pub fn type_properties(
+        p: &SierraProgram,
+        ds: &Descriptions,
+        long: &LongId,
+    ) -> Result<TypeInfo, &'static str> {
+        types::Declared::new(p, ds).properties(long)
     }
 
     /// Replaces the lowering of every libfunc that has one for an off-chain profile. Prices

@@ -20,6 +20,8 @@ Everything hairy-cairo emits is compared against something it does not control.
   reaches, and `descriptions/refused/` holds programs that upstream and both backends refuse. `make check-descriptions`
   uses them to compare the [shared descriptions](../libfuncs/README.md) with upstream. It also generates
   declarations of every operation and type and compares which of them each side accepts.
+* `operations/` holds the samples and hand-written proofs of the
+  [operation workbench](../docs/operation-workbench.md). `make check-operations` runs them.
 * `forgeries/` — inputs the checker must reject; see `forgeries/README.md`.
 * [Memory probes](probes/memory/README.md) preserve exploratory inputs outside the pinned corpus.
 * `dishonest-memory/` holds the sources of the executions with a dishonest allocator in the

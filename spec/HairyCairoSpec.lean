@@ -38,6 +38,7 @@ import HairyCairoSpec.Source.Policy
 import HairyCairoSpec.Source.Core.IntProgram
 import HairyCairoSpec.Refine.CallSite
 import HairyCairoSpec.Refine.ExecutionTree
+import HairyCairoSpec.Refine.Operation
 import HairyCairoSpec.Refine.Prefix
 import HairyCairoSpec.Gas.Ledger
 import HairyCairoSpec.Gas.Trace

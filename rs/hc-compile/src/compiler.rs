@@ -232,10 +232,20 @@ pub fn compile_with_gas(prog: &SierraProgram, gas: bool) -> Compiling<CompiledPr
     compile_with(prog, shipped(prog)?, gas, None, &BTreeMap::new(), &[])
 }
 
-/// Compile metered Sierra whose libfuncs were specialised from other descriptions. This tests
-/// the descriptions and is not reachable from the command line.
+/// Compile metered Sierra whose libfuncs were specialised from other descriptions. No
+/// certificate covers the result.
 pub fn compile_registry(prog: &SierraProgram, reg: Registry) -> Compiling<CompiledProgram> {
-    compile_with(prog, reg, true, None, &BTreeMap::new(), &[])
+    compile_registry_with_costs(prog, reg, &BTreeMap::new())
+}
+
+/// The same with required Const costs by function entry statement.
+pub fn compile_registry_with_costs(
+    prog: &SierraProgram,
+    reg: Registry,
+    costs: &BTreeMap<usize, i64>,
+) -> Compiling<CompiledProgram> {
+    check_costs(prog, costs)?;
+    compile_with(prog, reg, true, None, costs, &[])
 }
 
 /// Compile metered Sierra with required Const costs by function entry statement.
@@ -286,11 +296,16 @@ fn compile_metered(
     costs: &BTreeMap<usize, i64>,
     profiles: &[&str],
 ) -> Compiling<CompiledProgram> {
+    check_costs(prog, costs)?;
+    compile_with(prog, shipped(prog)?, true, None, costs, profiles)
+}
+
+fn check_costs(prog: &SierraProgram, costs: &BTreeMap<usize, i64>) -> Compiling<()> {
     let starts: BTreeSet<_> = prog.functions.iter().map(|f| f.entry).collect();
     if costs.iter().any(|(k, v)| !starts.contains(k) || !(0..=i64::from(i32::MAX)).contains(v)) {
         return Err(CompileError::Metadata("invalid entry cost or statement".into()));
     }
-    compile_with(prog, shipped(prog)?, true, None, costs, profiles)
+    Ok(())
 }
 
 fn shipped(prog: &SierraProgram) -> Compiling<Registry> {

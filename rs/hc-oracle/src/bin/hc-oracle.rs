@@ -94,6 +94,9 @@ enum Command {
         #[arg(long, default_value = "::main")]
         entry: String,
     },
+    /// Run the CASM of one function on the upstream VM, honestly or with the memory of a dishonest
+    /// prover, and print the outcomes. For the operation workbench `hc op`.
+    CodeRun { input: PathBuf },
     /// Run a CASM artifact on the upstream VM and write its memory, trace and segments before
     /// relocation (`hc-test/vm-run/v1`), for `tools/check_vm_contracts.py`.
     VmRun {
@@ -367,6 +370,10 @@ fn main() -> Result<()> {
                 run::Observations { available_gas, trace },
             )?;
             println!("{}", serde_json::to_string_pretty(&report)?);
+        }
+        Command::CodeRun { input } => {
+            let input = serde_json::from_slice(&std::fs::read(&input)?)?;
+            println!("{}", serde_json::to_string(&hc_oracle::code_run::run(&input)?)?);
         }
         Command::VmRun { sierra, casm, executable, output, entry } => {
             record(&sierra, &casm, &output, &entry, executable)?;

@@ -13,6 +13,7 @@ pub mod backend;
 pub mod casm;
 pub mod census;
 pub mod certificate;
+pub mod code_run;
 pub mod compile;
 pub mod corelib;
 pub mod declarations;

@@ -10,6 +10,7 @@ mod compare;
 mod derive;
 mod engine;
 mod lir;
+mod op;
 mod output;
 mod project;
 mod scratch;
@@ -77,6 +78,11 @@ enum Command {
         /// Strict verification requires a corresponding v2 cost table.
         #[arg(long, conflicts_with = "no_gas")]
         entry_costs: Option<PathBuf>,
+        /// Add or change operations (docs/operation-workbench.md). The result is not Cairo, and no
+        /// certificate can cover it.
+        #[arg(long, value_name = "FILE", conflicts_with_all =
+            ["no_gas", "cert_v1", "gas_meta", "claims", "require_complete"])]
+        operations: Option<PathBuf>,
         /// Output CASM artifact.
         #[arg(short = 'o')]
         out: PathBuf,
@@ -129,6 +135,8 @@ enum Command {
     },
     /// Read versioned Sierra JSON or text and print canonical Sierra assembly.
     SierraText { path: PathBuf },
+    /// Check a new or changed Sierra operation: price, runs, dishonest runs and a Lean goal.
+    Op(op::Options),
     /// Print section sizes of a textual Sierra program as compact JSON.
     SierraSections { path: PathBuf },
     /// Decode one instruction word (decimal) and print it.
@@ -514,7 +522,10 @@ fn run(command: Command) -> Result<(), Failure> {
             let witness = hc_compile::execution::closed(&input).map_err(anyhow::Error::msg)?;
             output::write(&[casm], vec![(out, canonical(&witness)?)], None)?;
         }
-        Command::Compile { sierra, out, entry_costs, options } => {
+        Command::Compile { sierra, out, entry_costs, operations: Some(file), options } => {
+            op::compile(&sierra, &file, entry_costs.as_deref(), &out, options.o2_ir)?;
+        }
+        Command::Compile { sierra, out, entry_costs, operations: None, options } => {
             options.policy.validate(&options)?;
             let bytes =
                 std::fs::read(&sierra).with_context(|| format!("reading {}", sierra.display()))?;
@@ -569,6 +580,11 @@ fn run(command: Command) -> Result<(), Failure> {
                 ("types", program.types.len()),
             ]);
             println!("{}", serde_json::to_string(&sections).map_err(anyhow::Error::from)?);
+        }
+        Command::Op(options) => {
+            if !op::run(&options)? {
+                return Err(anyhow!("a check of the operation failed").into());
+            }
         }
         Command::Decode { word } => {
             let word: u128 = word.parse().with_context(|| format!("`{word}` is not a word"))?;
