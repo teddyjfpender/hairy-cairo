@@ -11,6 +11,7 @@ Usage: python3 -I tools/test_operation_workbench.py --hc HC --hc-hs HS --hc-orac
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import subprocess
@@ -164,6 +165,44 @@ def mistakes(runs: Runs, scratch: Path) -> None:
         runs.expect(f"finds: {m.name}", done.returncode == 1 and bool(found), done.stdout + done.stderr)
 
 
+def programs(runs: Runs, scratch: Path) -> None:
+    """`hc compile --operations` leaves other code alone, and never comes with a certificate."""
+    program = REPO / "conformance" / "corpus" / "loop_sum" / "program.sierra.json"
+    file = ["--operations", str(SAMPLES / "recreated.sierra-ops")]
+
+    def compiled(name: str, *more: str) -> tuple[Path, subprocess.CompletedProcess[str]]:
+        out = scratch / f"{name}.casm.json"
+        command = [str(runs.args.hc), "compile", str(program), "-o", str(out), *more]
+        return out, subprocess.run(command, env=runs.env, cwd=REPO, capture_output=True, text=True, check=False)
+
+    (plain, _), (other, done) = compiled("plain"), compiled("other", *file)
+    same = done.returncode == 0 and "proved nothing" in done.stderr
+    if same:
+        plain, other = (json.loads(f.read_text()) for f in (plain, other))
+        same = plain["bytecode"] == other["bytecode"] and plain["producer"] != other["producer"]
+    runs.expect("a program without the operations compiles to the same code", same, done.stderr)
+    for more in (["--require-complete"], ["--cert-v1", str(scratch / "cert.json")]):
+        out, done = compiled("refused", *file, *more)
+        runs.expect(f"--operations refuses {more[0]}", done.returncode != 0 and not out.exists(), done.stderr)
+
+
+def measurement(runs: Runs) -> None:
+    """The recorded measurement is about the sample as it is now, and its page has its totals."""
+    folder = REPO / "bench" / "operations"
+    data = json.loads((folder / "checked-mul.json").read_text())
+    text = (SAMPLES / f"{data['operation']}.sierra-ops").read_bytes()
+    runs.expect("the measurement is about this description",
+                data["description_sha256"] == hashlib.sha256(text).hexdigest() and not data["part_of_cairo"], "")
+    page = (folder / "README.md").read_text()
+    missing = [
+        cell
+        for row in data["contracts"].values()
+        for key in ("steps", "range_checks", "gas_consumed")
+        if (cell := f"{row[key][0]:,} to {row[key][1]:,}") not in page
+    ]
+    runs.expect("its page has its numbers", not missing, ", ".join(missing))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--hc", type=Path, required=True)
@@ -175,6 +214,8 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as name:
         samples(runs, Path(name))
         mistakes(runs, Path(name))
+        programs(runs, Path(name))
+    measurement(runs)
     for failure in runs.failures:
         print(f"\n{failure}")
     return 1 if runs.failures else 0

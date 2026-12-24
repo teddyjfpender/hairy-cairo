@@ -373,6 +373,7 @@ impl Contract {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn run(
     path: PathBuf,
     class: PathBuf,
@@ -381,6 +382,7 @@ pub(super) fn run(
     scenario: PathBuf,
     casm: Option<PathBuf>,
     compact_products: bool,
+    separate: bool,
 ) -> Result<()> {
     let program = load(&path)?;
     let c = Contract::new(
@@ -395,6 +397,7 @@ pub(super) fn run(
     let mut base = StarknetState::default();
     let mut other = StarknetState::default();
     let mut rows = vec![];
+    let mut candidates = vec![];
     let fixture = read(&scenario)?;
     for (index, step) in fixture["calls"]
         .as_array()
@@ -410,6 +413,11 @@ pub(super) fn run(
             .remove("reference_pcs");
         if let Some(img) = &image {
             let mut new = c.call(step, &mut other, Some(img)).with_context(label)?;
+            if separate {
+                candidates.push(new);
+                rows.push(old);
+                continue;
+            }
             if compact_products {
                 let rc = "range_check_builtin";
                 let used = |r: &Value| -> Result<usize> {
@@ -455,10 +463,12 @@ pub(super) fn run(
         rows.push(old);
     }
     ensure!(!rows.is_empty(), "no calls");
-    println!(
-        "{}",
-        json!({"stock_words":c.words,"candidate_words":image.map(|i|i.words),"calls":rows})
-    );
+    let mut report =
+        json!({"stock_words":c.words,"candidate_words":image.map(|i|i.words),"calls":rows});
+    if separate {
+        report["candidate_calls"] = json!(candidates);
+    }
+    println!("{report}");
     Ok(())
 }
 

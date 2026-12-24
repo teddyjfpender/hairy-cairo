@@ -154,7 +154,8 @@ The three recreated operations agree with the official ones on all runs, and Lea
 checks and 1,010 gas, where the official one uses four and 1,180.
 
 The new operation multiplies two `u256` values and leaves by a second branch on overflow. Lean proves
-it. [The measurement](../bench/operations/README.md) replays recorded contract calls with it.
+it. On [377 recorded contract calls](../bench/operations/README.md), it would save 8.36% of the gas of
+the official compiler's code, and 3.22% on top of `hc optimize --contract`.
 
 `make check-operations` runs the samples and 15 seeded mistakes, such as a missing range check, a wrong
 `ap` change, a wrong price and swapped branches. Each must fail at the right line.
