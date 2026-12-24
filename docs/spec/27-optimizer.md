@@ -20,6 +20,7 @@ compiler. They run in the order of the table.
 
 | Rule | What it does | Own checker | Default |
 | --- | --- | --- | --- |
+| `front` | [Another version from the front end](../adr/0059-front-versions.md), for a program from Cairo source | no | yes |
 | `products` | Wide products in the field where ranges allow it | no | yes |
 | `narrow` | Two-limb products with a zero or small limb | `sierra-narrow` | yes |
 | `divisions` | [Division by a constant](../adr/0053-constant-divisions.md) | no | yes |
@@ -29,6 +30,7 @@ compiler. They run in the order of the table.
 | `inline` | Straight-line functions with one call | `sierra-inline` | no |
 | `branches` | Functions with branches and one call | `sierra-branches` | no |
 | `reuse` | [Equal hashes and addresses once](../adr/0054-reuse-hashes.md) | no | yes |
+| `joins` | [A copy of the code after a join for each way into it](../adr/0058-joins.md) | no | yes |
 | `refund` | [Gas that a branch did not use](../adr/0052-refund-branches.md) | no | yes |
 
 After the rules, a step without a name of its own orders the blocks so that jumps fall through
@@ -102,6 +104,19 @@ run of the improvement checker on these two programs, so
 [the theorem of chapter 25](25-improvement.md) applies. It is stated only for the comparison. What
 the other steps show is stated by their own checkers, some of which match a fixed shape and have no
 semantic theorem. The lowering to CASM is not part of the certificate.
+
+`hc-check` marks this in the second line of its output, which is JSON, and `hc optimize` copies it into
+its report. Each entry of `steps` has these fields:
+
+| Field | Content |
+| --- | --- |
+| `rule`, `checker` | As in the certificate |
+| `theorem` | `null` for each step today: no theorem starts from the acceptance of a step |
+| `core` | A theorem about the main check inside that checker, or `null`. The reader around it is trusted |
+
+`core` is set for `o1-loop`, `casm-o2` (both `checkLoop_sound`) and `casm-power` (`power_sound`).
+For contracts the report has `never_dearer` next to `steps`. It names the theorem for the whole chain, its
+entry points and where the claim ends ([chapter 25](25-improvement.md)).
 
 ## 27.5 Refusals
 

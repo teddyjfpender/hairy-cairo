@@ -62,3 +62,5 @@ except to mark them superseded. What older ADRs say about Cairo 2.19.6 is histor
 | [0055](0055-one-description-per-operation.md) | One description per Sierra operation | Accepted |
 | [0056](0056-one-optimizer.md) | One optimizer with one rule library, search, certificate and command | Accepted for experimental use |
 | [0057](0057-one-cairo-release.md) | One Cairo release | Accepted |
+| [0058](0058-joins.md) | Give each way into a join its own copy of the code after it | Accepted for experimental use |
+| [0059](0059-front-versions.md) | Search over versions of the front end | Accepted for experimental use |

@@ -237,6 +237,11 @@ refused if they bring no gain. Passes therefore need gas metering and are not
 available with `--no-gas`. The final blocks go through the same ownership and
 type checks as the default output.
 
+`--inline-below N` inlines functions of fewer than N words. The default is 120. Longer
+inlining can save gas or cost it. `hc optimize SOURCE --contract` tries several limits with several orders of
+the passes and keeps the cheapest version that the improvement checker accepts
+([ADR 0059](../adr/0059-front-versions.md)).
+
 This selection is untrusted, and the output may be called proved only if a
 checker with a soundness theorem accepts it. `--facts FILE` writes [value
 ranges and recursion limits](19-facts.md) for the result.

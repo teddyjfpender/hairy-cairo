@@ -18,6 +18,10 @@ it. A consumer has two sound options:
 * replay the claims it uses with a checker that has a soundness theorem;
 * use a claim only as a hint for a proof that is checked independently.
 
+`hc optimize SOURCE --contract` reads the recursion limits in the second way: they say how often a
+loop runs in the estimate that ranks versions, and the improvement checker decides without them. No tool
+reads the value ranges yet.
+
 No Lean theorem covers `hc-hs check-facts`. The command and the compiler
 share their operation rules, so its acceptance is a test and not evidence for
 a certificate. The compiler runs the same check before publishing the file.
