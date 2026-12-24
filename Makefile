@@ -6,6 +6,7 @@
 #   make check    lint + every build + axiom audit + every test + conformance  (the gate)
 #   make ci       check and qualify a relocatable host preview in a clean checkout
 #   make package  build and validate the local preview only
+#   make dist     build and test the archive for people who do not want to build (publishes nothing)
 #   make bench    scoreboard in bench/results/
 #   make forge    regenerate the 2.22.0 Sierra->CASM forgery recipes (review the diff)
 #
@@ -66,12 +67,12 @@ RECIPES    := $(FORGERIES)/sierra-casm
 SCRATCH    := build/conform
 CERTS      := $(SCRATCH)/certs
 
-.PHONY: help install doctor need-python setup check-corelib lean audit-axioms hs rs lint lint-rs lint-hs lint-structure test test-rs \
+.PHONY: help install doctor dist need-python setup check-corelib lean audit-axioms hs rs lint lint-rs lint-hs lint-structure test test-rs \
         test-hs front-passes test-lean test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-vm-agreement test-host test-contract-class test-publication test-docs write-docs assurance-coverage \
         test-target test-source-sierra source-report obligation-frontier corpus described-goals check-descriptions conform bench check ci readiness proof-gaps call-ready package libfuncs pin-corpus forge clean runners fuzz-o2
 
 help:
-	@echo "targets: install doctor setup lean audit-axioms hs rs lint test test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-vm-agreement test-host test-contract-class test-publication test-docs write-docs assurance-coverage contract-qualification obligation-frontier described-goals source-report conform bench check ci readiness call-ready package libfuncs pin-corpus forge clean runners fuzz-o2"
+	@echo "targets: install doctor dist setup lean audit-axioms hs rs lint test test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-vm-agreement test-host test-contract-class test-publication test-docs write-docs assurance-coverage contract-qualification obligation-frontier described-goals source-report conform bench check ci readiness call-ready package libfuncs pin-corpus forge clean runners fuzz-o2"
 
 ## install: check the prerequisites, then build and install the tools in PREFIX/bin (default build/bin).
 ## No test suite is built. JOBS=N limits parallel work, OFFLINE=1 forbids downloads (docs/guide/install.md).
@@ -84,6 +85,11 @@ need-python:
 ## doctor: report missing or wrong prerequisites, and how to get them. Builds nothing.
 doctor: need-python
 	@$(PYTHON) tools/install.py --check-only
+
+## dist: build an archive for the download page in build/dist and test it with an empty HOME. Needs a clean
+## checkout. Publishes nothing. JOBS=N and OFFLINE=1 as for install; OFFLINE=1 also skips the tests with Scarb.
+dist: need-python
+	@$(PYTHON) tools/dist.py $(if $(JOBS),--jobs $(JOBS)) $(if $(OFFLINE),--offline)
 
 ## setup: warm the caches for the offline gate. Resolve the 2.22.0 compiler under
 ## rs/rust-toolchain.toml, including the independent VM runners.
@@ -130,6 +136,7 @@ lint-structure:
 	$(PYTHON) tools/test_lint_structure.py
 	$(PYTHON) tools/test_package.py
 	$(PYTHON) tools/test_install.py
+	$(PYTHON) tools/test_dist.py
 	$(PYTHON) tools/test_lean_policy.py
 	$(PYTHON) tools/test_docs.py
 

@@ -47,7 +47,8 @@ claims that all targets have.
 
 [examples/certify.yml](examples/certify.yml) is a complete workflow. Copy it to
 `.github/workflows/certify.yml` in your own repository, and set `HAIRY_CAIRO` to the commit that you
-want to use. It installs the toolchains, builds hairy-cairo once and keeps the result in the cache.
+want to use. It installs the toolchains, builds hairy-cairo once and keeps the result in the cache. Once there is
+a release, the [download](download.md) can replace the build. We have not tried that in CI.
 
 What we have tested: our own tests run the commands of the step `Certify` on
 [examples/library](examples/library/src/lib.cairo). **We have not run the whole file on GitHub.** The first

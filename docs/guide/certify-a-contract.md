@@ -10,8 +10,8 @@ about the Cairo source of the contract, about a whole transaction, or that the c
 
 ## Prepare
 
-Run these commands from the root of the hairy-cairo checkout. The last one downloads Scarb 2.22.0 on the
-first run and names it for `hc`. Your own `scarb` stays as it is.
+Run these commands from the root of the hairy-cairo checkout or of the unpacked [download](download.md). The
+second one downloads Scarb 2.22.0 on the first run and names it for `hc`. Your own `scarb` stays as it is.
 
 ```sh
 export PATH="$PWD/build/bin:$PATH"

@@ -48,6 +48,8 @@ USER_PAGES = GUIDE + ["docs/README.md", "docs/how-it-works.md", "docs/assumption
                       "CHANGELOG.md", "CONTRIBUTING.md"]
 NOT_RUN = {
     "tools/test_install.py tests this command",
+    "tools/check_dist.py tests this command",
+    "it needs a published release",
     "it names a file of yours",
     "it changes your toolchains",
 }
@@ -305,16 +307,28 @@ def checkout(root: Path, tools: list[Path]) -> None:
             shutil.copy2(tool, root / "build/bin" / tool.name)
 
 
-def session(root: Path, steps: list[Block]) -> list[tuple[int, str]]:
+def session(root: Path, steps: list[Block], env: dict[str, str] | None = None, cwd: Path | None = None,
+            prefix: tuple[str, ...] = ()) -> list[tuple[int, str]]:
     """Run blocks in one shell. Each one starts with the variables and directory of the one before."""
-    env = {k: v for k, v in os.environ.items() if not k.startswith("HC_")}
+    env = env or {k: v for k, v in os.environ.items() if not k.startswith("HC_")}
     script = root / "session.sh"
     done = [root / f"out.{n}" for n in range(len(steps))]
     script.write_text("".join(f"{{ {step.body}}} > {file} 2>&1 < /dev/null\necho $? > {file}.code\n"
                               for step, file in zip(steps, done)))
-    subprocess.run(["bash", script], cwd=root, env=env, check=False, stdout=subprocess.DEVNULL)
+    subprocess.run([*prefix, "bash", script], cwd=cwd or root, env=env, check=False, stdout=subprocess.DEVNULL)
     return [(int(code.read_text()) if (code := Path(f"{f}.code")).exists() else -1,
              f.read_text(errors="replace") if f.exists() else "the session ended before this block") for f in done]
+
+
+def wrong(block: Block, code: int, printed: str, quiet: bool = True) -> str | None:
+    """What is wrong with the result of a block. With quiet, a block without a `text` block prints nothing."""
+    if code:
+        return f"exit code {code}:\n{printed[-1500:]}"
+    if block.expected is None:
+        return f"no `text` block shows this output:\n{printed[-1500:]}" if printed and quiet else None
+    if not matches(block.expected, printed):
+        return f"the page shows another output than this one:\n{printed[-6000:]}"
+    return None
 
 
 def has(root: Path, option: str) -> bool:
@@ -344,16 +358,11 @@ def run_page(page: str, tools: list[Path], write: bool) -> int:
         text = read(page)
         for block, (code, printed) in reversed(list(zip(steps, session(root, steps)))):
             printed = printed.replace(str(root), "/path/to/hairy-cairo")
-            if code:
-                fail(block.where, f"exit code {code}:\n{printed[-1500:]}")
-            elif block.expected is None:
-                if printed and page not in REFERENCE:
-                    fail(block.where, f"no `text` block shows this output:\n{printed[-1500:]}")
-            elif not matches(block.expected, printed):
-                if write and "...\n" not in block.expected:
-                    text = text[:block.span[0]] + printed + text[block.span[1]:]
-                else:
-                    fail(block.where, f"the page shows another output than this one:\n{printed[-6000:]}")
+            problem = wrong(block, code, printed, quiet=page not in REFERENCE)
+            if write and not code and problem and block.expected is not None and "...\n" not in block.expected:
+                text = text[:block.span[0]] + printed + text[block.span[1]:]
+            elif problem:
+                fail(block.where, problem)
         if write:
             (REPO / page).write_text(text, encoding="utf-8")
         return len(steps)

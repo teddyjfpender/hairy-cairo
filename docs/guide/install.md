@@ -1,7 +1,7 @@
 # Install hairy-cairo
 
-You build hairy-cairo from source. There is no download. This page is for people
-who want to use the tools. To change them, also read [Contributing](../../CONTRIBUTING.md).
+This page builds hairy-cairo from source. A [download](download.md) without a build is
+prepared but not released yet. To change the tools, also read [Contributing](../../CONTRIBUTING.md).
 
 hairy-cairo is experimental. [The README](../../README.md#what-hairy-cairo-is-and-is-not)
 says what its proofs cover.

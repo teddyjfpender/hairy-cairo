@@ -100,6 +100,13 @@ hairy-cairo/
 The dependency rules between these trees are in
 [chapter 11](docs/spec/11-layout-and-dependency-rules.md) and are enforced by `tools/`.
 
+## Build the download
+
+`make dist` builds and tests the archive that [the download page](docs/guide/download.md) describes, in a
+clean checkout. It compiles the Rust programs again, with neutral names for the directories of your machine, so the
+first run takes long. The result is in `build/dist/`. `make dist` publishes nothing.
+[The release checklist](docs/release-checklist.md) has the other steps.
+
 ## Qualify a local preview
 
 Run `make setup` and then `make -j3 ci` in a clean checkout. The second

@@ -17,7 +17,7 @@ lower a transaction fee. [Contracts](#contracts-and-never-dearer) have their own
 
 ## A program without gas
 
-Run these commands from the root of the hairy-cairo checkout:
+Run these commands from the root of the hairy-cairo checkout or of the unpacked [download](download.md):
 
 ```sh
 export PATH="$PWD/build/bin:$PATH"

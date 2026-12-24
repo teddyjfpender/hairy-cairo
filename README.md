@@ -6,7 +6,7 @@ It supports Cairo 2.22.0. It is experimental, nobody has audited it, and no resu
 
 ## Start
 
-The tools are built from source. From the root of this repository, run
+There is no [download](docs/guide/download.md) yet, so build the tools from source. From the root of this repository, run
 
 <!-- not run: tools/test_install.py tests this command -->
 ```sh
@@ -110,7 +110,7 @@ columns. These are different claims, so do not add them up.
 
 ## Documentation
 
-- **Use it:** [install](docs/guide/install.md), [first program](docs/guide/first-program.md),
+- **Use it:** [install](docs/guide/install.md), [download](docs/guide/download.md), [first program](docs/guide/first-program.md),
   [certify a contract](docs/guide/certify-a-contract.md), [read a report](docs/guide/read-a-report.md),
   [optimize for gas](docs/guide/optimize.md), [use it in CI](docs/guide/ci.md),
   [troubleshooting](docs/guide/troubleshooting.md)

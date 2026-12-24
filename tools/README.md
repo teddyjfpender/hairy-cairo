@@ -28,6 +28,11 @@ Python 3 (standard library only). Always run isolated: `python3 -I tools/<script
 | `check_scarb.py` | build a workspace from the 19 pinned Cairo examples and a local consumer through both backends, then verify and execute |
 | `install.py` | `make install` and `make doctor`: check the exact toolchain versions, then build and [install](../docs/guide/install.md) the tools a user needs, without test suites |
 | `test_install.py` | with fake toolchains, check that missing and wrong versions are reported before any build |
+| `dist.py` | `make dist`: build the archive of [the download page](../docs/guide/download.md) with all licences and digests, refuse paths of the build machine, and run `check_dist.py` |
+| `check_dist.py` | check the files of such an archive, then follow the download page and the guide with an empty HOME and without toolchains, from the installation to the removal |
+| `test_dist.py` | with small files, check that a private path, an unknown licence, a missing licence text and a changed archive are refused |
+| `_notices.py` | collect the licences of the Rust crates, the Haskell packages and the Lean runtime in the programs |
+| `dist_linux.sh` | `make dist` for Linux in containers. **Nobody has run it yet** |
 | `package_preview.py` | prepare and independently inspect an unsigned host package, then exercise relocated tools during creation |
 | `test_package.py` | reject altered, absent, repeated, linked and unexpected archive members |
 | `check_target.lean`, `check_target.py` | `make test-target`: decide the [target classes](../docs/spec/21-target-progress.md) for the corpus and the artifacts on which the reference prover completes, refuse changed artifacts and plans, replay honest and dishonest memories, run the reference prover against the 2.22.0 runner, compile every program of a class again under another name and with one more function, classify programs of one line on every integer type, and refuse wrong, missing, additional and exchanged panic words in code and in accepted memories. `make test-target` compares the result with `target_classes.json` |
