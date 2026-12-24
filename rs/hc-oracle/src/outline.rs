@@ -29,7 +29,7 @@ struct Item {
     /// Where the declaration begins after its attributes.
     start: usize,
     parent: Option<String>,
-    /// The function that contains this local variable.
+    /// The function that contains this parameter or local variable.
     scope: Option<Lines>,
 }
 
@@ -194,6 +194,8 @@ impl<'a> Walk<'a> {
             K::ItemTypeAlias => self.item("type", node, at),
             K::ItemImpl => self.item("impl", node, at),
             K::ItemTrait => self.item("trait", node, at),
+            K::ItemModule => self.item("module", node, at),
+            K::Param => self.item("param", node, at),
             K::StatementLet => self.variables(node, at),
             K::ExprIf | K::ExprWhile | K::ExprFor | K::ExprMatch => self.choice(node),
             _ => {}
@@ -274,13 +276,15 @@ struct Pool {
             items,
             [
                 ("function", "pay", (2, 11), 3),
+                ("param", "x", (3, 3), 3),
                 ("let", "fee", (4, 5), 4),
                 ("struct", "Pool", (12, 15), 12),
                 ("member", "owner", (13, 14), 14),
             ]
         );
         assert_eq!(out.items[1].scope, Some((2, 11)));
-        assert_eq!(out.items[3].parent.as_deref(), Some("Pool"));
+        assert_eq!(out.items[2].scope, Some((2, 11)));
+        assert_eq!(out.items[4].parent.as_deref(), Some("Pool"));
         assert_eq!(out.choices.len(), 1);
         assert_eq!((out.choices[0].head, out.choices[0].body), ((6, 6), (6, 10)));
         assert!(out.units.contains(&(4, 5)));

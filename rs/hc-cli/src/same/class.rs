@@ -13,11 +13,8 @@ use sha3::{Digest, Keccak256};
 
 use crate::process;
 
-/// Annotation that Scarb writes with the setting in [`SETTING`].
+/// Annotation that Scarb writes with the setting in `crate::places`.
 const PLACES: &str = "/sierra_program_debug_info/annotations/github.com~1software-mansion~1cairo-coverage/statements_code_locations";
-/// The Scarb setting that puts source places into a class.
-pub(super) const SETTING: &str =
-    "[profile.dev.cairo]\nunstable-add-statements-code-locations-debug-info = true";
 const KINDS: [(&str, &str); 3] =
     [("CONSTRUCTOR", "constructor"), ("EXTERNAL", "external"), ("L1_HANDLER", "l1_handler")];
 /// Decoding a class takes seconds. A longer run is a fault.

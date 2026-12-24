@@ -15,6 +15,9 @@ use serde_json::Value;
 use crate::scratch::Scratch;
 use crate::{EDITIONS, certify, oracle, problem, process};
 
+/// Changes when a field is removed or gets another meaning. New fields can appear without that.
+const FORMAT: &str = "hc-run/v1";
+
 pub(crate) const ERROR: u8 = 2;
 
 #[derive(Debug, clap::Args)]
@@ -175,8 +178,10 @@ fn execute(options: &Options) -> Result<(Value, bool)> {
 
 pub(crate) fn run(options: &Options) -> ExitCode {
     match execute(options) {
-        Ok((answer, certified)) => {
+        Ok((mut answer, certified)) => {
             if options.json {
+                answer["format"] = FORMAT.into();
+                answer["certified"] = certified.into();
                 println!("{answer}");
             } else {
                 print!("{}", text(&answer, options, certified));

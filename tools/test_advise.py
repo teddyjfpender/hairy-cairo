@@ -148,6 +148,7 @@ def check_together(t: Tests, report: dict) -> None:
         require(row["overlaps"] == clash, f"{row['number']} names {row['overlaps']} and not {clash}")
     parts = [row["saving"]["all_calls"] for row in rows if row["number"] in together["numbers"]]
     require(together["saving"]["all_calls"] == sum(parts), "the parts do not add up")
+    require("together.patch" in report["next"], f"next step: {report['next']}")
     recorded = t.saved["together"]
     require(together["patch"] == recorded["patch"], "this patch for all was not measured")
     measured = recorded["measured"]
@@ -159,8 +160,11 @@ def check_together(t: Tests, report: dict) -> None:
 def check_patches(t: Tests) -> None:
     root = t.fresh()
     out = t.scratch / "patches"
-    t.run(root, *ALL, "--patches", str(out))
+    text = t.run(root, *ALL, "--patches", str(out), says=f"next: apply {out}/together.patch")
     patches = sorted(out.iterdir())
+    # The text names each file and does not repeat it.
+    require("   | " not in text and all(str(patch) in text for patch in patches), f"files: {text}")
+    require("   | " in t.run(root, *ALL), "no patch in the text without --patches")
     require(len(patches) == len(SUGGESTED) + 1, "one file for each suggestion, and one for all")
     require(patches[-1].name == "together.patch", f"no patch for all: {patches}")
     original = (root / "src/lib.cairo").read_text()
@@ -174,7 +178,8 @@ def check_patches(t: Tests) -> None:
         require(done.returncode == 0, f"{patch.name}: {done.stdout}{done.stderr}")
         require((root / "src/lib.cairo").read_text() != original, f"{patch.name}: no change")
         (root / "src/lib.cairo").write_text(original)
-    t.run(root, "--patches", str(out), code=ERROR)
+    # The patches changed the time of the source, so this needs other traces.
+    t.run(t.fresh(), "--patches", str(out), code=ERROR, says="patches")
     print("test_advise: every patch file applies")
 
 
@@ -220,7 +225,7 @@ def check_damage(t: Tests) -> None:
     source = root / "src/lib.cairo"
     source.write_text("// one more line\n" + source.read_text())
     os.utime(source, (2**32, 2**32))
-    t.run(root, says="is newer than the gas report")
+    t.run(root, code=ERROR, says="stale-traces")
     print("test_advise: damaged input is unknown or an error")
 
 

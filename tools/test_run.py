@@ -124,10 +124,11 @@ class Tests:
         return answer
 
 
-def calls(t: Tests, path: Path, *options) -> None:
+def calls(t: Tests, path: Path, *options, certified: bool = False) -> None:
     for name, args, code, text in CALLS:
         answer = t.run(path, *options, "--entry", name, *args, code=code)
         require(answer["text"] == text, f"{name}{args}: {answer['text']}, not {text}")
+        require((answer["format"], answer["certified"]) == ("hc-run/v1", certified), f"{name}{args}: {answer}")
         require(answer["status"] == ("panicked" if code else "returned"), f"{name}{args}: {answer['status']}")
         # A function that neither loops nor calls another one has no gas counter.
         if name in ("span", "number"):
@@ -143,7 +144,7 @@ def certified(t: Tests, source: Path) -> None:
     out = t.work / "out"
     done = t.call("certify", source, "-o", out)
     require(done.returncode == 0, f"hc certify: {done.stdout}{done.stderr}")
-    calls(t, out)
+    calls(t, out, certified=True)
     done = t.call("run", out, "--entry", "say", "3")
     lines = done.stdout.splitlines()
     require(done.returncode == 0 and lines[0] == "say 3" and lines[1].endswith("::say(3) = 3")

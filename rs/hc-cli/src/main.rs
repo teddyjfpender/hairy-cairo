@@ -15,12 +15,14 @@ mod gas;
 mod lir;
 mod op;
 mod output;
+mod places;
 mod problem;
 mod process;
 mod project;
 mod run;
 mod same;
 mod scratch;
+mod summary;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

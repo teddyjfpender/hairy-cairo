@@ -38,7 +38,8 @@ pub(crate) struct Stale {
     allow_stale: bool,
 }
 
-/// Where Scarb wrote a file: `<root>/<target directory>/<profile>/<name>`.
+/// Where Scarb wrote a file: `<root>/target/<profile>/<name>`. A copy in another directory was made on
+/// purpose, for example to compare with it, so nobody expects the source as it is now in it.
 struct Place {
     root: PathBuf,
     output: PathBuf,
@@ -54,7 +55,8 @@ impl Place {
         let directory = file.parent()?;
         let output = directory.parent()?;
         let root = output.parent()?;
-        root.join("Scarb.toml").is_file().then(|| Self {
+        let made = output.file_name() == Some(OsStr::new("target"));
+        (made && root.join("Scarb.toml").is_file()).then(|| Self {
             root: root.to_path_buf(),
             output: output.to_path_buf(),
             profile: directory.file_name().and_then(OsStr::to_str).unwrap_or("dev").to_owned(),
@@ -315,6 +317,10 @@ mod tests {
         let loose = scratch.path("loose/a/b/x.contract_class.json");
         let check = Check::new(&Stale::default()).file(&loose)?;
         assert_eq!(check["result"], "unknown");
+        // Neither has a copy that was kept to compare with.
+        let kept = root.join("before/dev/app_C.contract_class.json");
+        write(&kept, "{}", 60)?;
+        assert_eq!(Check::new(&Stale::default()).file(&kept)?["result"], "unknown");
         Ok(())
     }
 

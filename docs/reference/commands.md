@@ -68,8 +68,9 @@ Write a value as in Cairo. A struct is written as a tuple of its members in orde
 of a struct has no names of members, and an enum that is not of the core library shows the number of its variant, because
 Sierra has no such names. `hc run` does not call contracts.
 
-With `--json` the answer has the fields `function`, `status` (`returned`, `panicked` or `stopped`), `text`, `values` (the
-cells of the result), `steps` and `gas`. `gas` is `null` if the function has no gas counter. What the program prints goes
+With `--json` the answer has the fields `format` (`hc-run/v1`), `function`, `status` (`returned`, `panicked` or
+`stopped`), `text`, `values` (the cells of the result), `steps`, `gas` and `certified`. `gas` is `null` if the function has
+no gas counter. `certified` is `true` if the code came from a directory of `hc certify -o`. What the program prints goes
 to standard error then. An error has the [form of all commands](../errors.md).
 
 ## Warnings and editions

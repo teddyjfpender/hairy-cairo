@@ -22,6 +22,10 @@ pub(super) struct Item {
     pub(super) lines: Lines,
     /// Where the declaration begins after its attributes.
     pub(super) start: u32,
+    /// The struct or enum of a member.
+    #[serde(default)]
+    pub(super) parent: Option<String>,
+    /// The function of a parameter or a local variable.
     pub(super) scope: Option<Lines>,
 }
 
@@ -34,7 +38,9 @@ pub(super) struct Choice {
 /// One file as `hc-oracle outline` describes it.
 #[derive(Debug, Default, Deserialize)]
 pub(super) struct Outline {
-    code: BTreeMap<u32, Vec<String>>,
+    /// Tokens of each line.
+    pub(super) code: BTreeMap<u32, Vec<String>>,
+    /// Identifiers of each line.
     pub(super) names: BTreeMap<u32, Vec<String>>,
     pub(super) items: Vec<Item>,
     pub(super) choices: Vec<Choice>,
@@ -304,6 +310,7 @@ mod tests {
             name: name.into(),
             lines: (1, 3),
             start: 1,
+            parent: None,
             scope,
         };
         let version = |lines: &[&str], name: &str| {
