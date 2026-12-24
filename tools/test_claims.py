@@ -12,6 +12,7 @@ no build. It reads the text in their source code, and the words that the pages o
   * code in the first column that no command prints any more fails too
   * the files, functions and theorems in the third column exist
   * the table of the exit codes has a code exactly if the source of the command uses it
+  * each command that writes a report in the common form has a table
   * an option in a printed text is one of `hc` or of FOREIGN, and one in a row is one of the command
 
 `…` stands for a value in a sentence. The text of an error is not checked: it comes in place of a report.
@@ -308,6 +309,14 @@ def exits(page: str) -> None:
                 fail(PAGE, f"{title} {'uses' if used else 'does not use'} the exit code {number}, and the table says otherwise")
 
 
+def every_command() -> None:
+    """A new command with a report needs a table. The report type of all these commands is `Sink`."""
+    known = {file for patterns in COMMANDS.values() for pattern in patterns for file in SOURCE.glob(pattern)}
+    for file in sorted(SOURCE.rglob("*.rs")):
+        if file not in known and re.search(r"= Sink \{", tested(file.read_text())):
+            fail("tools/test_claims.py", f"COMMANDS lacks the command of {file.relative_to(REPO)}")
+
+
 def own_test() -> None:
     """The check must see a new claim."""
     source = """
@@ -361,6 +370,7 @@ def main() -> int:
                 print("  " if not rest(text, known) else "? ", text, sep="")
         return 0
     own_test()
+    every_command()
     count = check(page, found)
     exits(page)
     named_options(page, found)

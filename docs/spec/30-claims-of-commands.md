@@ -1,14 +1,19 @@
 # 30. What each command claims
 
 This chapter lists each text, word and JSON field of `hc gas`, `hc advise`, `hc bound`, `hc op`, `hc rule`,
-`hc same`, `hc diff`, `hc optimize` and `hc verify` that states a proof, a limit, a measurement or a saving. It says what is behind it, and what it does not
-say. `hc certify` has the same in [Read a report](../guide/read-a-report.md).
+`hc same`, `hc diff`, `hc optimize` and `hc verify` that states a proof, a limit, a measurement or a saving. It says what
+is behind it, and what it does not say. `hc certify` has the same in [Read a report](../guide/read-a-report.md).
 
 The list comes from the source code. `tools/test_claims.py` is a part of `make lint`. It reads the texts in the code
-again, and fails if one has a claim word that no row here explains, if a report has a field that is neither in a table
-nor in the [list of plain fields](#fields-without-a-claim), if a row explains a text that nothing prints, or if
-a row names an option, file, function or theorem that does not exist. It cannot judge whether a row is right. A reviewer has
-to compare the row with what it names.
+again, and fails
+
+- if one has a claim word that no row here explains,
+- if a report has a field that is neither in a table nor in the [list of plain fields](#fields-without-a-claim),
+- if a row explains a text that nothing prints,
+- if a row names an option, file, function or theorem that does not exist, or
+- if a new command writes a report and has no table.
+
+It cannot judge whether a row is right. A reviewer has to compare the row with what it names. In the tables:
 
 - `…` stands for a value.
 - The basis is a word of the [conventions](../reference/conventions.md#how-a-part-is-known). `-` stands where a text is
@@ -16,7 +21,7 @@ to compare the row with what it names.
 - A single word in small letters is a field or a value of the JSON report.
 - Paths in the third column start at the root of the repository or at `rs/hc-cli/src`.
 - A text that stops the command with an error is not listed.
-- `hc bound`, `hc rule` and `hc same` run `hc-check` and read its answer. They trust the program that `HC_CHECK` names.
+- `hc bound`, `hc rule`, `hc same`, `hc optimize` and `hc verify` run `hc-check` and read its answer. They trust the program that `HC_CHECK` names.
 
 ## All commands
 
