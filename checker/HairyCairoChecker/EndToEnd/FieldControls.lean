@@ -72,7 +72,7 @@ theorem loop_covered : loopLayout.check loop = true ∧
     rwa [Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)] at e
   exact ⟨ok, _, _, run, rfl, (loopLayout.covers (saved := 36) (o := 0) ok (placed _ _ (by decide) (by decide))
     (loaded (by decide +kernel)) ⟨by decide +kernel, by decide +kernel⟩ (by decide) (.nil rfl)
-    (by decide) run).1⟩
+    (by decide) (by decide +kernel) run).1⟩
 
 /-! ## A pointer that the prover chooses -/
 

@@ -107,6 +107,7 @@ theorem jnz_sum : (∀ b, Step (cell jnzSum.toNat 0) (.of here) b ↔ b = ⟨101
       subst eq
       exact State.ext next.1.symm next.2.1.symm next.2.2.1.symm
     | ext dec => cases none.symm.trans dec
+    | wide dec => cases none.symm.trans dec
   · rintro rfl
     exact .cpu jnzSum (by decide) ⟨by decide, by decide, by decide, trivial⟩
   · rintro ⟨t, st⟩
@@ -235,14 +236,14 @@ theorem applies : ∃ t, Casm.Step (cell (encode assign) 0).lower here t ∧
     State.of t = ⟨101, 10, 10⟩ :=
   Step.to_casm (i := assign)
     (.cpu (.of assign) (by decide) ⟨by decide, by decide, by decide, by decide⟩)
-    (by decide) (by decide) ⟨by decide, by decide, by decide⟩
+    (by decide) (by decide) ⟨by decide, by decide, by decide⟩ (by decide)
 
 /-- A false equality has no next state. -/
 theorem refuted (b : State) :
     ¬ Step (fun a => if a = 10 then 1 else cell (encode assign) 0 a) (.of here) b := by
   intro st
   obtain ⟨t, st, -⟩ := st.to_casm (i := assign) (by decide) (by decide)
-    ⟨by decide, by decide, by decide⟩
+    ⟨by decide, by decide, by decide⟩ (by decide)
   cases st with
   | @mk w i o dstA op0A op1A fetch dec ext dstAddr op0Addr dstVal op0Val op1Addr op1Val resDef
       asserts pc ap fp =>
@@ -269,6 +270,9 @@ theorem no_instruction (b : State) : ¬ Step (cell (2 ^ 65) 0) (.of here) b := b
   | ext dec =>
     have none : decode (cell (2 ^ 65) 0 (State.of here).pc).val = none := by decide
     cases none.symm.trans dec
+  | wide dec =>
+    have none : decode (cell (2 ^ 65) 0 (State.of here).pc).val = none := by decide
+    cases none.symm.trans dec
 
 /-- `[fp] = [fp] + [ap + 1]` over packed elements. -/
 def packed : Instruction :=
@@ -279,9 +283,45 @@ theorem packed_applies : ∃ t, Casm.Step (cell (encode packed) 0).lower here t 
     State.of t = ⟨101, 10, 10⟩ := by
   have dec : decode (cell (encode packed) 0 (State.of here).pc).val = some packed := by decide
   refine Step.to_casm (i := packed) ?_ dec (by decide) ⟨by decide, by decide, by decide⟩
+    (by decide)
   exact .ext dec ⟨rfl, .inl rfl⟩
     ⟨rfl, by decide, ⟨⟨0, 0⟩, ⟨0, 0⟩⟩, ⟨⟨0, 0⟩, ⟨0, 0⟩⟩, by decide, by decide, by
       show (_ : Felt) = _
       decide⟩
+
+/-! ## Wide registers at an extended instruction -/
+
+/-- `packed` in a memory whose other cells hold no packed element. -/
+def wideMemory : Memory := cell (encode packed) (Felt.ofNat' (2 ^ 200))
+
+/-- `fp` is six below the modulus of S-two. -/
+def wideState : Registers := ⟨100, 10, 2 ^ 31 - 6⟩
+
+/-- **`Near` is necessary.** The word decodes, is determined, and no operand lies below zero. The model
+allows every next state, and `Casm.Step` has none. A row of S-two can really read other cells there: see
+`wrapped_row` in tools/vm_agreement. -/
+theorem wide (b : State) : Step wideMemory (.of wideState) b ∧
+    decode (wideMemory (State.of wideState).pc).val = some packed ∧ Determined packed ∧
+    Above wideMemory packed wideState ∧ ¬ Near packed wideState ∧
+    ¬ ∃ t, Casm.Step wideMemory.lower wideState t := by
+  have dec : decode (wideMemory (State.of wideState).pc).val = some packed := by decide
+  refine ⟨.wide dec (by decide) (by decide), dec, by decide, ⟨by decide, by decide, by decide⟩,
+    by decide, ?_⟩
+  rintro ⟨t, st⟩
+  cases st with
+  | @mk w i o dstA op0A op1A fetch dec' ext dstAddr op0Addr dstVal op0Val op1Addr op1Val =>
+    cases (show _ = w from Option.some.inj fetch)
+    cases dec.symm.trans dec'
+    obtain ⟨e0, e1, e2, -⟩ := operands_eq dstAddr op0Addr dstVal op0Val op1Addr op1Val
+    obtain ⟨-, -, -, a, b, ha, -⟩ := (extension_iff (by decide) e0 e1 e2).mp ext
+    have big : (wideMemory.at ((State.of wideState).base packed.op0Register) packed.off1).val =
+        2 ^ 200 := by decide
+    have small : a.pack.val < 2 ^ 144 := by
+      have := a.x.a.isLt; have := a.x.b.isLt; have := a.y.a.isLt; have := a.y.b.isLt
+      refine Nat.lt_of_le_of_lt (Nat.mod_le _ _) ?_
+      simp only [Casm.Packed.modulus] at *
+      omega
+    rw [ha] at big
+    omega
 
 end HairyCairoSpec.Air.Controls

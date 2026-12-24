@@ -10,8 +10,10 @@ import HairyCairoSpec.Casm.Deterministic
 
 * `Step.of_casm`: every step of `Casm.Step` is a step of `Air.Step`, without conditions.
 * `Step.to_casm`: the converse, if the word decodes (`Casm.decode`), the instruction gives every
-  register a value (`Determined`) and no operand lies below address zero (`Above`).
-* `Step.casm_iff`: these conditions are also necessary.
+  register a value (`Determined`), no operand lies below address zero (`Above`), and the registers are
+  `Narrow` at an extended instruction (`Near`).
+* `Step.casm_iff`: the first three conditions are also necessary. Without the last one, some allowed steps
+  come from `Casm.Step` and others do not.
 
 A sum that passes `PRIME` needs no condition, because the lowered memory repeats. It matters only if
 the registers of `Casm.Step` must be canonical (`Step.to_casm_canonical`). `Air/Controls.lean`
@@ -295,6 +297,19 @@ def Determined (i : Instruction) : Prop :=
 
 instance (i : Instruction) : Decidable (Determined i) := by unfold Determined; infer_instance
 
+/-- At an extended instruction the registers are `Narrow`. Nothing is asked of the original ones. -/
+def Near (i : Instruction) (s : Registers) : Prop := i.opcodeExtension ≠ .stone → (State.of s).Narrow
+
+instance (i : Instruction) (s : Registers) : Decidable (Near i s) := by unfold Near; infer_instance
+
+theorem Near.of_lt {i : Instruction} {s : Registers} (ap : s.ap < 2 ^ 29) (fp : s.fp < 2 ^ 29) :
+    Near i s := by
+  have big : (2 : Nat) ^ 29 < PRIME := by rw [PRIME_eq]; decide
+  intro _
+  simp only [State.Narrow, State.of, Felt.val_ofNat']
+  rw [Nat.mod_eq_of_lt (Nat.lt_trans ap big), Nat.mod_eq_of_lt (Nat.lt_trans fp big)]
+  exact ⟨ap, fp⟩
+
 /-- No operand address lies below zero. The last clause matters for `[[ap + a] + b]` with a pointer that
 the prover may choose. -/
 structure Above (m : Memory) (i : Instruction) (s : Registers) : Prop where
@@ -462,10 +477,11 @@ theorem Step.of_casm {m : Memory} {mem : Casm.Memory} (le : mem.Le m.lower) {s t
   (of_lower (h.mono le)).1
 
 /-- **The converse.** From registers `s`, every allowed next state is the reduction of a successor in
-`Casm.Step`, if the word decodes, the instruction is determined, and no operand lies below zero. -/
+`Casm.Step`, if the word decodes, the instruction is determined, no operand lies below zero, and the
+registers are narrow at an extended instruction. -/
 theorem Step.to_casm {m : Memory} {s : Registers} {b : State} (h : Step m (.of s) b)
     {i : Instruction} (dec : decode (m (State.of s).pc).val = some i) (det : Determined i)
-    (above : Above m i s) : ∃ t, Casm.Step m.lower s t ∧ State.of t = b := by
+    (above : Above m i s) (near : Near i s) : ∃ t, Casm.Step m.lower s t ∧ State.of t = b := by
   have wf := (Casm.encode_decode dec).2
   obtain ⟨op1A, op1Addr, op1Val⟩ := above.op1Address
   have dstAddr := Casm.addr_eq above.dst
@@ -521,29 +537,35 @@ theorem Step.to_casm {m : Memory} {s : Registers} {b : State} (h : Step m (.of s
     · simp [Casm.opcodeHolds, holds.1]
     · simp [Casm.opcodeHolds, holds.1]
     · simp [Casm.opcodeHolds, holds.1, o, Casm.vmRes, hx]
+  | wide dec' extended far =>
+    cases dec.symm.trans dec'
+    exact (far (near extended)).elim
 
-/-- The conditions are exact: an allowed step comes from `Casm.Step` if and only if they hold. -/
-theorem Step.casm_iff {m : Memory} {s : Registers} {b : State} (h : Step m (.of s) b) :
+/-- With `Near`, the other conditions are exact: an allowed step comes from `Casm.Step` if and only if they
+hold. -/
+theorem Step.casm_iff {m : Memory} {s : Registers} {b : State} (h : Step m (.of s) b)
+    (near : ∀ i, decode (m (State.of s).pc).val = some i → Near i s) :
     (∃ t, Casm.Step m.lower s t ∧ State.of t = b) ↔
       ∃ i, decode (m (State.of s).pc).val = some i ∧ Determined i ∧ Above m i s :=
-  ⟨fun ⟨_, st, _⟩ => (of_lower st).2, fun ⟨_, dec, det, above⟩ => h.to_casm dec det above⟩
+  ⟨fun ⟨_, st, _⟩ => (of_lower st).2, fun ⟨_, dec, det, above⟩ => h.to_casm dec det above (near _ dec)⟩
 
 /-- Under the same conditions there is at most one next state. -/
 theorem Step.det {m : Memory} {s : Registers} {b c : State} (h : Step m (.of s) b)
     (h' : Step m (.of s) c) {i : Instruction} (dec : decode (m (State.of s).pc).val = some i)
-    (det : Determined i) (above : Above m i s) : b = c := by
-  obtain ⟨t, st, rfl⟩ := h.to_casm dec det above
-  obtain ⟨t', st', rfl⟩ := h'.to_casm dec det above
+    (det : Determined i) (above : Above m i s) (near : Near i s) : b = c := by
+  obtain ⟨t, st, rfl⟩ := h.to_casm dec det above near
+  obtain ⟨t', st', rfl⟩ := h'.to_casm dec det above near
   rw [st.det st']
 
 /-- The converse between canonical registers. It also needs that no register of the successor
 reaches `PRIME`. -/
 theorem Step.to_casm_canonical {m : Memory} {a b : State} (h : Step m a b) {i : Instruction}
     (dec : decode (m a.pc).val = some i) (det : Determined i) (above : Above m i a.regs)
+    (near : Near i a.regs)
     (small : ∀ t, Casm.Step m.lower a.regs t → t.pc < PRIME ∧ t.ap < PRIME ∧ t.fp < PRIME) :
     Casm.Step m.lower a.regs b.regs := by
   rw [← State.of_regs a] at h dec
-  obtain ⟨t, st, rfl⟩ := h.to_casm dec det above
+  obtain ⟨t, st, rfl⟩ := h.to_casm dec det above near
   obtain ⟨h1, h2, h3⟩ := small t st
   have : (State.of t).regs = t := by
     cases t

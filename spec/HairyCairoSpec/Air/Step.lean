@@ -219,11 +219,20 @@ two more components. They accept fixed combinations of flags, which `Casm.decode
 `Casm.extUpdates`, `Casm.Packed.Holds` and `Casm.Blake.compress`. An error in one of them is on both
 sides, and no theorem of `Air/Bridge` can show it. `Step.cpu` shares only the field arithmetic of `Felt`.
 
-Two differences from the components are deliberate and need review:
+Two differences from the components:
 * They also bound pointers by `2^29` and fix the offset of an immediate. Leaving this out allows more.
-* They compute with registers modulo `2^31 - 1`, not in the Cairo field. For the other opcodes,
-  `trace_sound` shows that this makes no difference, given at most `2^29` steps and bounded initial
-  registers. For the extensions the same is **assumed** here. -/
+* They compute addresses and registers modulo `2^31 - 1`, not in the Cairo field. With a register close to
+  that modulus an address wraps, and the row reads a cell that `ext` does not. Therefore `ext` alone
+  allows too little. `wide` allows every next state if a register is `2^29` or more.
+
+`make test-vm-agreement` proves, outside the main build and under the premises listed in
+docs/spec/23-machine-models.md, section 23.6, that every accepted row of the two components is a `Step`. -/
+
+/-- Both registers are addresses that a memory table of S-two can supply. No sum of one of them and an
+instruction offset passes `2^31 - 1`. `[S-two]`, the shape of `memory_address_to_id.rs` -/
+def State.Narrow (s : State) : Prop := s.ap.val < 2 ^ 29 ∧ s.fp.val < 2 ^ 29
+
+instance (s : State) : Decidable s.Narrow := by unfold State.Narrow; infer_instance
 
 section
 
@@ -286,5 +295,9 @@ inductive Step (m : Memory) (s : State) : State → Prop where
   /-- An extended instruction. `[S-two]` -/
   | ext {i : Casm.Instruction} (dec : Casm.decode (m s.pc).val = some i)
       (upd : Casm.extUpdates i) (holds : Extension m i s) : Step m s (extended i s)
+  /-- An extended instruction with a register that is not `Narrow`. Its row may read other cells than `ext`
+  and wrap a register, so nothing is claimed about the next state. `[S-two]` -/
+  | wide {i : Casm.Instruction} {t : State} (dec : Casm.decode (m s.pc).val = some i)
+      (extended : i.opcodeExtension ≠ .stone) (far : ¬ s.Narrow) : Step m s t
 
 end HairyCairoSpec.Air

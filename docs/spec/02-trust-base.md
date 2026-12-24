@@ -452,7 +452,9 @@ Such a claim also needs a premise about the machine ([chapter 19](19-end-to-end.
   derived from constraints and needs independent review. For code that passes `Air.Layout.check`,
   `Layout.covers` proves that every run of the model is a run of `Casm.Step`. For code with calls or loops
   it assumes a trace of at most `2^64` steps. For a pointer from memory at a negative offset it has the
-  premise `Deep`.
+  premise `Deep`. For code with Blake2s or packed instructions it needs the arithmetic condition `Fits` on
+  the entry `fp` and the trace length, because `Air.Step` allows any next state there once `ap` or `fp`
+  reaches `2^29`.
 
 `Air.Step` is not a second opinion on the opcode extensions. `Step.ext` takes `Casm.decode`,
 `Casm.extUpdates`, `Packed.Holds` and `Blake.compress` from the machine model, so an error in one of them is
@@ -460,6 +462,15 @@ on both sides and no theorem of `Air/Bridge` can find it. Only `Step.cpu`, the o
 written separately. The optional `make test-vm-agreement` ([chapter 23](23-machine-models.md)) compares
 all of them with definitions from other projects. It also proves that every step of cairo-vm-lean is a step of
 `Casm.Step`, except that `fp` can differ after a `ret`. The converse is false, so `Casm.Step` allows more. No gate depends on it.
+
+The same optional build proves that an accepted row of the S-two components for packed arithmetic and Blake2s is
+a step of `Air.Step` ([23.6](23-machine-models.md#236-airstepext-and-the-s-two-rows)). For these instructions the
+following stays assumed:
+
+- each lookup of the row finds its tuple in the table,
+- for Blake2s, the ten rounds are linked and correct, and the output words are their XOR with the state,
+- the Lean form of the constraints equals the Rust source, and a deployed verifier uses that version,
+- a trace that mixes these rows with the original instructions is a run of `Air.Step`.
 
 `Addition.fieldCorrect` has the second form. No receipt field, trust policy or release gate reads either
 premise, so neither can reduce a count.

@@ -46,6 +46,7 @@ private def verdict (ws : List Int) (entries : List Nat) : Lean.Json :=
   let c := propose ws entries
   Lean.Json.mkObj [("accepted", c.check ws && entries.all c.starts.contains),
     ("low", c.low), ("deep", c.deep.length), ("starts", c.starts.length),
+    ("plain", c.plain ws), ("rise", c.rise ws),
     ("refused", Lean.toJson (c.starts.filter fun o => !c.ok ws o))]
 
 private def program (j : Lean.Json) : Except String Lean.Json := do

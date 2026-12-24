@@ -294,9 +294,11 @@ def plan (wide : Bool) : Air.Layout :=
   ⟨if wide then [0, 1, 3, 5, 6, 8, 9, 11, 13, 14, 16, 17, 19, 20, 22]
     else [0, 2, 3, 5, 6, 8, 9, 11, 12, 14, 15, 17, 18, 20, 21, 23], 5, []⟩
 
-/-- The code check accepts the words of all five widths. -/
-theorem planned : ∀ bits ∈ [8, 16, 32, 64, 128], (plan (decide (bits = 128))).check
-    (CompiledAdd.words (2 ^ bits) (decide (bits = 128))) = true := by decide +kernel
+/-- The code check accepts the words of all five widths, and no instruction is an extended one. -/
+theorem planned : ∀ bits ∈ [8, 16, 32, 64, 128],
+    (plan (decide (bits = 128))).check (CompiledAdd.words (2 ^ bits) (decide (bits = 128))) = true ∧
+    (plan (decide (bits = 128))).plain (CompiledAdd.words (2 ^ bits) (decide (bits = 128))) = true := by
+  decide +kernel
 
 /-- **From source bytes to the model of the AIR.** `endToEnd` is about runs of `Casm.Step`. This claim is
 about every run that `Air.Step` allows, over field elements, so it does not assume that `Casm.Step` has
@@ -311,8 +313,8 @@ theorem fieldCorrect (A : Interface (Input bits) Request Reply)
   have offset : (artifact c cert).offset 0 = 0 := by
     simp [artifact, Artifact.offset, Artifact.entry, v.function.2.2.1]
   refine EndToEnd.field (u := use bits v.f) (k := plan (decide (bits = 128)))
-    (endToEnd A v extra).correct (fun i _ => fit v extra i) (code ▸ planned bits v.legal.1) rfl
-    ?_ ?_ ?_ ?_
+    (endToEnd A v extra).correct (fun i _ => fit v extra i) (code ▸ (planned bits v.legal.1).1) rfl
+    (code ▸ (planned bits v.legal.1).2) ?_ ?_ ?_ ?_
   · intro i _
     simp only [entry, offset]
     cases decide (bits = 128) <;> decide
@@ -348,7 +350,8 @@ theorem fieldRuns (v : AddTranslation.Verified version bits bytes p c cert) (ext
   obtain ⟨⟨mem, n, t, acc⟩, every⟩ := runs v extra i legal
   refine ⟨⟨_, _, _, (acc.field legal (f := (use bits v.f i).bounds) (len ▸ f.size.2) f.room ?_ f.flow.2
     ?_ ?_).1⟩, fun mem n t acc => every _ _ _ (acc.casm_forward (c := plan (decide (bits = 128)))
-      legal (words ▸ planned bits v.legal.1) ?_ ?_ (.nil rfl) (f := (use bits v.f i).bounds)
+      legal (words ▸ (planned bits v.legal.1).1) (words ▸ (planned bits v.legal.1).2) ?_ ?_ (.nil rfl)
+      (f := (use bits v.f i).bounds)
       (len ▸ f.size.2) f.room f.flow.1 f.flow.2)⟩
   · refine Nat.le_trans ?_ (Nat.le_trans (Nat.le_add_left 5 _) above)
     simp only [use]
