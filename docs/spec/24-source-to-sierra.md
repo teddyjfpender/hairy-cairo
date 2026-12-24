@@ -66,8 +66,8 @@ accepted runs of the machine. Read the following with it.
 
 `Link` gives the Sierra call of each source call. `table` lists positions of functions in both files,
 and the arguments must be exactly the cells of the source arguments. `Link.only` proves that the table
-leaves no choice. The report prints the table. It is found through debug names of functions, which prove nothing, so
-**the reader of a claim compares the printed table with the names in the files.**
+leaves no choice. The report prints the table. **The theorem does not say that the table fits the names of the
+functions.** A separate check does (24.2.1).
 
 `Follows` says, for every call, every memory and every finished Sierra run: the results have the declared
 sizes, and the source has an outcome that they show (`Reads`).
@@ -116,6 +116,27 @@ proves that the claim is false for `x - y` and a function that only calls itself
   returns. `main` of each accepted program was run once (24.6). [Chapter 21](21-target-progress.md) proves
   progress for the composed claims, except `SoundOnly`. So with gas nothing excludes a program
   without accepted runs.
+
+### 24.2.1 The names of the functions
+
+Every theorem about a source file counts its functions. Sierra has names only as debug names, and no semantics reads
+them. So a front end that exchanges two functions of one type could get a true theorem about the wrong names.
+[Pairing.lean](../../checker/HairyCairoChecker/Source/Pairing.lean) compares the names in the checker. It reads the
+declarations in the bytes of the source with a reader of its own, which knows brackets, words, strings and comments
+and no types. It accepts only if all of this holds:
+
+- Each function with a body and without generic parameters has exactly one Sierra function with its full name, `module::name`. Without
+  `--module`, the module is the one that the names themselves show, and it must be the same for all.
+- No other Sierra function has a name in this module that the file does not explain. Loops and copies of a function,
+  instances of its generic functions, and methods of its `impl` blocks are explained. They are called parts.
+- No two functions of the file have one name, and no name of the file belongs to two Sierra functions.
+- The file has no `mod`, no macro of its own and no attribute outside a short list, because these can add functions.
+
+`source-names` prints the pairs. Each command from source bytes to Sierra or CASM runs the same check and refuses with
+`OBL-SRC-NAMES`. The theorems of `source-check` and the metered and open forms go by position, so there the order must
+be the same and parts are not allowed. This is a decided check on names, and no theorem gives it a meaning.
+`unit-compare` and `entry-compare` take the identifiers from the consumer and do not compare names. `hc certify` does
+not use them.
 
 **The range-check pointer that comes back is not compared**, and neither is the gas counter (24.5). `Follows`
 leaves both out of the results. So the check accepts a Sierra program that computes the right value and returns

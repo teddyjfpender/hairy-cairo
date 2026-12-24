@@ -7,6 +7,7 @@ only; the compilers never link it, they only emit the JSON it reads.
 hc-check lir-sierra <placed.json> <program.sierra.json> <witness.json> [--json]
 hc-check sierra-casm <program.sierra.json> <program.casm.json> <cert.json>
 hc-check sierra-casm-typed SIERRA CASM CERT --no-gas --json
+hc-check source-names SOURCE SIERRA [--module PATH] --json
 hc-check source-sierra SOURCE SIERRA --no-gas --json
 hc-check source-casm SOURCE SIERRA CASM CERT COSTS --no-gas --json
 hc-check sierra-casm-run SIERRA CASM CERT EXECUTION --no-gas --json

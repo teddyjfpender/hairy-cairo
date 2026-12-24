@@ -1,12 +1,13 @@
+import HairyCairoChecker.Source.Pairing
 import HairyCairoChecker.SourceSierra.Check
 import HairyCairoChecker.Target.Artifact
 
 /-!
 # The report of `hc-check source-sierra`
 
-Finds the Sierra function of each source function by its debug name, runs `check`, and describes the
-result. The names only suggest a table. `Validated` holds for the printed table, so a reader
-compares the names there. See docs/spec/24-source-to-sierra.md.
+Pairs each source function with the Sierra function of its full name (`Source.Pairing`), runs `check`, and
+describes the result. `Validated` holds for the printed table. That the table fits the names is a check of its
+own, and the theorem does not contain it. See docs/spec/24-source-to-sierra.md.
 -/
 
 namespace HairyCairoChecker.V1.SourceSierra
@@ -14,25 +15,11 @@ namespace HairyCairoChecker.V1.SourceSierra
 open HairyCairoSpec
 open Lean (Json)
 
-/-- The debug names of the declared functions, in the order of `Sierra.funcs`. -/
-def debugNames (j : Json) : Except String (List String) := do
-  let fs ← j.getObjVal? "funcs"
-  let fs ← fs.getArr?
-  fs.toList.mapM fun f => do
-    return ((← f.getObjVal? "id").getObjVal? "debug_name" >>= (·.getStr?)).toOption.getD ""
-
 /-- The last part of a path, for a function outside the corelib. -/
 def shortName (path : String) : Option String :=
   match path.splitOn "::" with
   | "core" :: _ => none
   | parts => parts.getLast?
-
-/-- The Sierra function of each source function: the only one with its name. -/
-def tableOf (names debug : List String) : List (Nat × Nat) :=
-  names.zipIdx.filterMap fun (x, e) =>
-    match debug.zipIdx.filter fun d => shortName d.1 == some x with
-    | [(_, k)] => some (e, k)
-    | _ => none
 
 /-- What the debug name of a Sierra function says. The compiler names a loop `f::{loop#0}`, and a
 copy with some arguments built in `f{15, }`. -/
@@ -71,14 +58,16 @@ def coverage (src : ByteArray) : Json :=
   .str (if (Cairo.read src).toOption.any (·.halts .unmetered) then "every run stops"
     else "only runs that end")
 
-/-- The table and the roles that the names suggest. -/
+/-- The table of the paired functions, and the roles that the names suggest. -/
 def suggested (src : ByteArray) (sierra : Json) :
     Except String (List (Nat × Nat) × List (Nat × Role)) := do
   let (names, _) ← match Cairo.readFile src with
     | .ok r => .ok r
     | .error e => .error s!"the source reader refuses the file: {repr e}"
-  let debug ← debugNames sierra
-  return (tableOf names debug, rolesOf names debug)
+  let t ← (Source.Pairing.pair src sierra).mapError (Source.Pairing.refusal ++ ·)
+  unless names == t.declared.functions do
+    throw s!"{Source.Pairing.refusal}two readers of the source found other functions"
+  return (t.positions.zipIdx.map fun (k, e) => (e, k), rolesOf names t.debug)
 
 /-- Checks a file against an unmetered Sierra program. The exact policy is tried first. A program
 that can panic needs the one for panic results. -/

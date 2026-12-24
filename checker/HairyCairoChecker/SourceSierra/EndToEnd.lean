@@ -464,8 +464,8 @@ theorem Validated.runs (h : Passes p costs A mode ns) {L : Link p src table}
   obtain ⟨o, possible, same⟩ := (follows False).simulates h.covered plain j run
   exact ⟨o, possible, G, vs, run, same⟩
 
-/-- **From source bytes to every accepted CASM run, with exact results.** For programs whose Sierra
-types have no panic. -/
+/-- **From source bytes to every accepted CASM run at an honest placement of memory, with exact results.** For
+programs whose Sierra types have no panic. A verifier accepts other placements too, and this does not cover them. -/
 theorem Validated.endToEnd (h : Passes p costs A .deterministic ns)
     (v : Validated p A.md .deterministic src table) (H : Interface (Call src) Q R) :
     ∃ L : Link p src table, EndToEnd H atMost EndToEnd.Outcome.Settled
@@ -488,7 +488,8 @@ theorem Validated.endToEnd (h : Passes p costs A .deterministic ns)
   obtain ⟨_, ⟨_, _, rfl, _⟩, rfl⟩ := shape j o run
   trivial
 
-/-- **From source bytes to every accepted CASM run, with exact results and the words of each panic.**
+/-- **From source bytes to every accepted CASM run at an honest placement of memory, with exact results and the
+words of each panic.** A verifier accepts other placements too, and this does not cover them.
 The words are read from the memory of the accepted run, between the two pointers that the panic result
 returns (`spoken`). `placed` is a check on the artifact. -/
 theorem Validated.exactWords (h : Passes p costs A mode ns)

@@ -39,13 +39,17 @@ certificate chose its own semantics). Every v1 verdict names the metadata file i
 * `hc-check casm-so <old.casm.json> <so.casm.json> <certificate.json>`: an
   `hc-cert/casm-superopt/v0` certificate (rules `superopt`, `compact`) for a superoptimiser rewrite of CASM
   another pass produced (`HairyCairoChecker/Opt/So.lean`).
+* `hc-check source-names <program.cairo> <program.sierra.json> [--module <path>] --json`: pairs the functions of a
+  file with the Sierra functions by their full names (`HairyCairoChecker/Source/Pairing.lean`). Every other
+  `source-*` command that takes a Sierra program refuses if this fails.
 * `hc-check source-sierra <program.cairo> <program.sierra.json> --no-gas --json`: proves that every
   Sierra run shows the behaviour of the source text (`HairyCairoChecker/SourceSierra/Check.lean`).
 * `hc-check source-casm <program.cairo> <program.sierra.json> <casm.json> <cert.json> <costs.json>
-  --no-gas --json`: the same down to the CASM (`HairyCairoChecker/SourceSierra/Whole.lean`).
+  --no-gas --json`: the same down to the CASM, but only for runs at an honest placement of memory. This holds
+  for its policies `exact`, `exact-words` and `panic-results` (`HairyCairoChecker/SourceSierra/Whole.lean`).
 * `hc-check source-sierra <program.cairo> <program.sierra.json> --costs <costs.json> --json` and
-  `source-casm` without `--no-gas`: the claims for a program with a gas counter, which are weaker
-  (`HairyCairoChecker/SourceSierra/ClaimMetered.lean`, `WholeMetered.lean`).
+  `source-casm` without `--no-gas`: the claims for a program with a gas counter. They are weaker, and they hold
+  at every placement of memory (`HairyCairoChecker/SourceSierra/ClaimMetered.lean`, `WholeMetered.lean`).
 * `hc-check cyclic-convolution [--full] TARGET N ARTIFACT CERT` checks a benchmark NTT.
 * `hc-check type-sizes <program.sierra.json>`: the checker's size of every sized type, as a JSON
   object from type id to cells (compared with upstream's by `tools/check_type_sizes.py`).
@@ -425,6 +429,17 @@ private def readProduct (version fid sierra casm cert : String)
       ("execution",.str "constructed-through-ret"),("soundness",.str "Automatic.Run"),
       ("backend",receiptJson sh cb tb none none r false false)])
 
+/-- Pairs the functions of a file with the functions of a Sierra program. This is a check of names only. -/
+private def checkNames (source sierra : String) (home : Option String) : IO UInt32 := do
+  let src ← IO.FS.readBinFile source
+  let (bytes, j) ← captureJson sierra
+  match Source.Pairing.pair src j home with
+  | .ok t =>
+    IO.println (t.json.mergeObj (Json.mkObj [("source_sha256", .str (Sha256.hexDigest src)),
+      ("sierra_sha256", .str (Sha256.hexDigest bytes))])).compress
+    return 0
+  | .error e => IO.eprintln s!"rejected: {Source.Pairing.refusal}{e}"; return 1
+
 /-- Checks a Cairo file against a Sierra program. One with a gas counter needs its costs. -/
 private def checkSourceSierra (source sierra : String) (costs : Option String) : IO UInt32 := do
   let src ← IO.FS.readBinFile source
@@ -470,6 +485,7 @@ private def checkDerived (version fid sierra casm cert : String) (source : Optio
     (lowered : Option (String × String)) : IO UInt32 := do
   let src ← source.mapM fun (path,name) => do pure (← IO.FS.readBinFile path,name)
   let product ← readProduct version fid sierra casm cert lowered
+  let sj ← readJson sierra
   let result : Except String Json := do
     let (a,extra) ← product
     let f := a.f
@@ -484,6 +500,9 @@ private def checkDerived (version fid sierra casm cert : String) (source : Optio
         return (proof.val,[("scope",.str "all-source-field-inputs"),("entry",.str name),
           ("source_sha256",.str (Sha256.hexDigest bytes))])
     let (nodes,fields) ← scope.mapError fun e => s!"statement {f.entry}: {e}"
+    if let some (bytes,name) := src then
+      Source.Pairing.selects bytes sj ((← HairyCairoSpec.Source.FieldProgram.readAll bytes).map Prod.fst) name
+        (a.p.funcs.findIdx (·.id == f.id))
     return Json.mkObj (fields ++ extra ++ [
       ("format",.str "hc-check/derived/v1"),("search_nodes",.num nodes),("production",.bool false)])
   match result with
@@ -568,6 +587,7 @@ private def checkExactSource (version source sierra casm cert : String)
     let some (m, k) := gas | do
       let bits ← Source.AddTranslation.width bytes
       let openAdd := fun (p : V1.Sierra) (a : Source.AddTranslation.Verified v bits bytes p c t) => do
+        Source.Pairing.inOrder bytes sj
         unless t.complete && a.r.kernel && a.r.uncertified.isEmpty &&
             a.r.uses == [(a.f.entry, V1.ProofScope.range_check)] do
           throw "OBL-SRC-SCOPE: incomplete proof or unexpected addition proof scopes"
@@ -587,6 +607,12 @@ private def checkExactSource (version source sierra casm cert : String)
     let metered := fun (p : V1.Sierra) (proof : Source.Metered.Receipt v bytes p c t sj m.2 k.2 sh) => do
       let b := proof.checked
       let ⟨calls,_⟩ ← (Source.Invocations.certify b).mapError fun e => s!"OBL-SRC-INVOCATION: {e}"
+      -- The theorem numbers the functions as the file does. A stored file has no reader that lists them.
+      let names ← match b.kind with
+        | .derived .felt _ => (HairyCairoSpec.Source.Core.read bytes).map fun ds => some (ds.map Prod.fst)
+        | .derived .int _ => (HairyCairoSpec.Source.Core.Int.read bytes).map fun ds => some (ds.map Prod.fst)
+        | _ => pure none
+      Source.Pairing.inOrder bytes sj names
       return render p (Source.Metered.report b.kind b.binding) ([
         ("format", .str "hc-check/source-metered/v2"), ("program", .str b.kind.name),
         ("direct_calls", .arr (calls.map fun (i,j) => Json.arr #[.num i, .num j]).toArray),
@@ -655,6 +681,7 @@ private def checkExecution (sierra casm cert execution : String)
         pure (report, tag ++ [("values", Lean.toJson (vs.flatten.map (toString ·.val)))])
       | some (version, bytes) => do
         let e ← Source.Translation.complete (← profile version) bytes p c t image steps
+        Source.Pairing.inOrder bytes sj
         pure (e.report, [("format", Json.str "hc-check/source-closed/v1"),
           ("scope", Json.str "closed-comparisons"), ("source_sha256", Json.str (Sha256.hexDigest bytes)),
           ("compatibility", Json.str "not-assessed"), ("producer_provenance", Json.str "not-attested"),
@@ -1177,6 +1204,7 @@ def main (args : List String) : IO UInt32 := do
         | hc-check sierra-casm-prove <target> <id> <sierra> <casm> <cert> --no-gas --json \
         | hc-check source-eval <target> <source> \
         | hc-check source-compare <target> <policy> <source> <candidate-run> <reference-run> \
+        | hc-check source-names <source> <sierra> [--module <path>] --json \
         | hc-check source-sierra <source> <sierra> (--no-gas | --costs <costs>) --json \
         | hc-check source-casm <source> <sierra> <casm> <cert> <costs> [--no-gas] --json \
         | hc-check source-check <target> <source> <sierra> <casm> <cert> <execution> [--lir <lir> <lir-cert>] --no-gas --json \
@@ -1233,6 +1261,8 @@ def main (args : List String) : IO UInt32 := do
     | ["source-check", v, file, s, c, t, w, "--lir", l, k, "--no-gas", "--json"] =>
       checkExecution s c t w (some (v,file)) (some (l,k))
     | ["sierra-casm-run", s, c, t, w, "--no-gas", "--json"] => checkExecution s c t w none none
+    | ["source-names", file, s, "--json"] => checkNames file s none
+    | ["source-names", file, s, "--module", m, "--json"] => checkNames file s (some m)
     | ["source-sierra", file, s, "--no-gas", "--json"] => checkSourceSierra file s none
     | ["source-sierra", file, s, "--costs", k, "--json"] => checkSourceSierra file s (some k)
     | ["source-casm", file, s, c, t, k, "--no-gas", "--json"] => checkSourceCasm false file s c t k

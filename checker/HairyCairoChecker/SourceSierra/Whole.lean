@@ -35,7 +35,8 @@ structure Whole (src : ByteArray) (p : V1.Sierra) (costs : Gas.Costs) (casm : V1
 
 variable {Q R : Type} {src : ByteArray} {p : V1.Sierra} {costs : Gas.Costs} {casm : V1.Casm}
 
-/-- **What an accepted file means when its Sierra types have no panic.** -/
+/-- **What an accepted file means when its Sierra types have no panic**, at an honest placement of memory
+(`Abi.honestly`). It says nothing about other placements, which a verifier accepts too. -/
 theorem Whole.exact (w : Whole src p costs casm) (plain : w.mode = .deterministic)
     (H : Interface (Call src) Q R) :
     ∃ L : Link p src w.table, EndToEnd H atMost EndToEnd.Outcome.Settled
@@ -43,9 +44,9 @@ theorem Whole.exact (w : Whole src p costs casm) (plain : w.mode = .deterministi
       (platform (calls p L) (fun j => exactView p (L.place j)) (calls p L).honestly) src w.A :=
   Validated.endToEnd (plain ▸ w.passes) (plain ▸ w.valid) H
 
-/-- **What an accepted file means when it can panic.** Every accepted run of the machine gives the
-outcome of the source, and a panic has exactly the words of the source, read from the memory of that
-run. `placed` is a check on the code (`appendsPlaced`). -/
+/-- **What an accepted file means when it can panic.** Every accepted run of the machine at an honest placement of
+memory (`Abi.honestly`) gives the outcome of the source, and a panic has exactly the words of the source, read
+from the memory of that run. `placed` is a check on the code (`appendsPlaced`). -/
 theorem Whole.exactWords (w : Whole src p costs casm)
     (placed : appendsPlaced p w.A.md w.A.report.envs = true) (H : Interface (Call src) Q R) :
     ∃ L : Link p src w.table, EndToEnd H atMost EndToEnd.Outcome.Settled
@@ -53,7 +54,8 @@ theorem Whole.exactWords (w : Whole src p costs casm)
       (platformWith (calls p L) (fun j => spoken p w.mode (L.place j)) (calls p L).honestly) src w.A :=
   Validated.exactWords w.passes placed w.valid H
 
-/-- **What every accepted file means.** The data of a panic is not compared here. -/
+/-- **What every accepted file means**, at an honest placement of memory (`Abi.honestly`). The data of a panic is
+not compared here. -/
 theorem Whole.upToPanicData (w : Whole src p costs casm) (H : Interface (Call src) Q R) :
     ∃ L : Link p src w.table, UpToPanicData H atMost
       (tariff ((source src).map blur) fun j _ => price p w.A w.ns (L.place j))

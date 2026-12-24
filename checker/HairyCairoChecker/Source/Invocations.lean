@@ -307,6 +307,17 @@ theorem sound {b : Metered.Checked v raw p c t md} (h : Complete b) :
   ⟨(Metered.sound b).1, (Metered.sound b).2, b.obligations.1, h.executions, h.children,
     fun _ _ _ _ inv => h.invocation inv⟩
 
+/-- **Every input of every function has a returning run of the CASM.** So the claim of `sound` about returning runs
+is never empty. -/
+theorem runs (b : Metered.Checked v raw p c t md) (i : b.kind.Input) :
+    let r := report b.kind b.binding
+    let d := policy v p c t md r b.kind
+    let l := layout b.kind b.binding
+    ∃ mem base s u, Automatic.Run p c t md r (d.function l i) (d.args i) mem base s u ∧
+      (Refine.stackRef (d.result i).flatten.length).eval mem u = some (d.result i).flatten := by
+  obtain ⟨_, ran⟩ := (evidence b).execution i
+  exact ⟨_, _, _, _, ran.machine, ran.result⟩
+
 /-- A caller may change the entire machine witness. Every qualifying returning
 child still delivers the same stack as the independent source expression. -/
 theorem Nested.all_returns {b : Metered.Checked v raw p c t md} {e : Site b.kind} (h : Nested b e) :
