@@ -18,14 +18,24 @@ command only reads files. It sends no transaction and needs no network.
 | `same` | proved | A checker proved in Lean 4 accepts a proof for this entry point: for all arguments and all states, both versions make the same system calls with the same data in the same order, end in the same way and return the same data |
 | `different` | measured | The official Cairo runner showed other behaviour on the input in the report |
 | `not decided` | none | There is no proof, and the search found no difference. This says nothing about the behaviour |
-| `no counterpart` | compared | Only one version has the entry point |
+| `no counterpart` | compared | Only one version has the entry point, or the whole class |
 
 The exit code is 0 if all entry points are the same, 1 if a difference was shown, 2 if something is
 not decided or has no counterpart, and 3 on an error.
 
 **Gas is not compared.** One version can run out of gas where the other does not. The proof is about the
 Sierra programs in the classes, not about the machine code that the network makes of them.
-[Chapter 29](spec/29-same-behaviour.md) has the exact claim and what you have to trust.
+The end of the report says what a proof rests on, and [chapter 29](spec/29-same-behaviour.md) has the exact claim.
+
+## Which files
+
+The report starts with the class hash and the SHA-256 digest of each file, and ends with the digests of the three
+programs that made it. Keep them with your notes: with other digests it is another comparison. The class hash
+covers the ABI as `sncast` writes it.
+
+A name such as `set_limit` is only shown for a selector that is the hash of this name. A class file can give a function any
+name. If the name does not fit, the report shows the selector and a line `WARNING:`. It also warns if the ABI names an
+entry point that does not exist, or leaves one out.
 
 ## A difference
 
@@ -40,10 +50,11 @@ Sierra programs in the classes, not about the machine code that the network make
       The search chose the storage. Check that the contract can come into this state.
 ```
 
-The runs see the same arguments, storage, caller, block and answers of other contracts. The search
-chooses all of them and then makes the input as simple as it can. All storage that the report does
-not list is 0. If a state cannot occur in your contract, neither can the difference. Contract calls get
-an answer from the search too, so other contracts do not have to exist.
+The runs see the same arguments, storage, caller, account, block, transaction and answers of the network. The search
+chooses all of them and then makes the input as simple as it can. The report lists the caller and every field that does not
+have its usual value. All storage that it does not list is 0. If a state cannot occur in your contract, neither can the
+difference. Contract calls, deployments and class replacements get an answer from the search too, so other contracts
+do not have to exist.
 
 These things count as a difference: the returned data, the panic data, the storage after the call, the events,
 the messages to L1 and the calls in their order, and the storage at the time of a call, which the called
@@ -52,15 +63,13 @@ contract can see.
 ## Not decided
 
 ```
-  not decided    -         external    settle
-      The proof stopped: different operations: withdraw_gas and a return
-      old: src/vault.cairo:41 (statement 1530)
-      new: src/vault.cairo:44 (statement 1498)
-      measured: no difference on 2000 of 2000 inputs (official runner)
+EXAMPLE
 ```
 
 The two places are the first ones that the proof could not match. The cause is often there or shortly
-before. Common causes are:
+before. If the operation is in a library, the report has the last line of your code before it, with the word `after`, and
+the function of the library. An `operand` is the storage address, selector or other constant that the operation got.
+Common causes are:
 
 - system calls, storage accesses or events in another order. A check that moves over a storage read is
   one of them. The claim fixes the order, so there can be no proof;
@@ -68,6 +77,21 @@ before. Common causes are:
 - two multiplications in another order.
 
 If you make a refactoring in small steps and compare after each one, the obstacle points at the step.
+
+### What a search without a difference is worth
+
+**It is not a proof, and a large number of inputs does not make it one.** A change behind a rare condition, such as one
+caller or a hash, passes any number of inputs. So the report says what the inputs did:
+
+- how many calls returned, and the most frequent panics of the others. If nearly all fail with the same message, the
+  search did not find the state or the argument that this check asks for;
+- how much of the entry point ran, the lines of your code that no input ran, and the lines with a check that always went
+  the same way. **Read those lines yourself**;
+- how many inputs came to the two places where the proof stopped.
+
+It prints `WARNING:` if no input returned, or if none came to one of the two places. The last lines of the report list
+what the search chose, what it kept fixed, and a command that tries more inputs. Statements without machine code are in no
+count.
 
 To see source lines instead of function names, add this to `Scarb.toml` at the root of the workspace and build
 both versions again. It changes only debug data:
@@ -106,11 +130,19 @@ The JSON has the format `hc/same/v1`:
 | Field | Content |
 | --- | --- |
 | `result` | `same`, `different` or `not decided` for all classes together |
-| `counts` | Number of entry points for each answer |
+| `counts` | Number of entry points for each answer, with those of a class that only one side has |
+| `class_counts` | How many classes were compared, and how many have no counterpart |
+| `programs`, `trusted` | The programs of this run with their digests, and what a proof rests on |
+| `classes[].identity` | `class_hash` and `file_sha256` of each version |
 | `classes[].abi` | Whether the two ABIs are equal (compared) |
+| `classes[].abi_gaps` | For each version, entry points that the ABI names and the class does not have, and the other way round |
 | `classes[].entry_points[]` | `kind`, `selector`, `name`, `result` and `evidence` |
-| `...obstacle` | The `reason`, and for each version `statement`, `function`, `file` and `line` |
-| `...search` | How many inputs were tried, how many `agreed`, and why others showed nothing |
+| `...false_name` | A name that the class file gives the entry point although its hash is another selector, or null |
+| `...obstacle` | The `reason`, and for each version `statement`, `function`, `file` and `line`. The line belongs to the statement `line_statement`. `operands` has a different constant of each version, or null |
+| `...search` | `inputs` that were tried, how many `agreed`, how many of those `returned`, the most frequent `panics`, and in `unknown` why others showed nothing |
+| `...search.reached` | For each version, how many of the inputs that agreed came to the obstacle. Null if a run cannot show it |
+| `...search.statements` | For each version, how many statements any input `ran`, of `all` that the entry point can reach, `lines_not_run`, and `lines_one_way` for the lines with a branch that no input took |
+| `...search.chosen`, `fixed` | What the inputs varied, and what they did not |
 | `...difference` | `what` differs, the whole `input`, and what the `old` and the `new` version did |
 
 A field can be added within a version. The meaning of a field does not change within a version.

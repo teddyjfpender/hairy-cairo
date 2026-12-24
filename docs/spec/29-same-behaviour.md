@@ -129,17 +129,33 @@ These harmless changes are not proved today:
 its use. It adds three things to `hc-check sierra-same`.
 
 **Pairing.** The official library decodes both classes. Entry points belong together if kind and selector
-are equal. An entry point of one class only gets the answer `no counterpart`. `same` is printed only for
+are equal. An entry point of one class only gets the answer `no counterpart`. A name is shown only if its hash is the
+selector, and `false_name` has a name of the class file that fails this test. `same` is printed only for
 an answer of `hc-check` with the evidence `proved` for exactly the two functions that were asked for. If
 the checker fails, answers for other functions or has another format, the command stops with exit code 3.
 A checker that crashes or runs out of time leaves the entry point undecided.
 
 **A search for a difference.** For each entry point without a proof, `hc-oracle class-differ` runs both
-classes on the official runner (`cairo-lang-runner` 2.22.0) with the same inputs. Storage, answers of called
-contracts, the caller, the block and the signature are part of the input. The official hint processor executes
-all other system calls. Inputs come from the types in the ABI, the borders of these types, constants of the two
-programs, and earlier inputs that ran new statements or came to the obstacle of the proof. The seed fixes them.
-The time limit can cut the list short.
+classes on the official runner (`cairo-lang-runner` 2.22.0) with the same inputs. Storage, answers of the network to
+calls, deployments, class replacements and questions about blocks and classes, and all fields of the execution info but
+the selector are part of the input. The official hint processor executes all other system calls. The seed fixes
+the inputs. The time limit can cut the list short. The inputs come from these places:
+
+- the types in the ABI of both versions, and the borders of these types. The ABI is only a hint, because nothing proves
+  it, so some inputs are plain felts of any number. If no input came to the obstacle of the proof, half of the inputs are;
+- the constants that the two entry points can reach. Those that only one of them has are tried for each argument, for
+  the caller, the other fields and the storage;
+- earlier inputs that ran new statements or came to the obstacle.
+
+The answer has the counts that a reader needs to judge a search without a difference: how many inputs agreed, on how many
+both versions returned, the most frequent panics, how many inputs came to the statement of each version where the proof
+stopped, and which of the reachable statements ran. A statement without machine code, such as `branch_align`, leaves no
+trace, so it is in no count, and an obstacle at such a statement has no number. A line of the source is in
+`lines_not_run` if it has reachable statements and none of them ran, and in `lines_one_way` if it has an operation that ran
+and has a branch that no input took. The second list leaves out the failures of the gas counter, of storage, of events, of
+messages and of the execution info, which never fail in a search. It can lack a line, because two branches can lead to the
+same statement. The lists `chosen` and `fixed` say what the inputs could vary. **A search in which no input came to the
+obstacle says nothing about the change**, and the report has a warning then, as it has if no input returned.
 
 **The answer `different`** needs an input on which both runs end and show something else: the returned data
 or the panic data, the changed storage, the events, messages, calls and other changes of state in their order, or the
@@ -159,7 +175,7 @@ writes in another order do not count, but there is no proof for them either. So 
 Two samples, both with Cairo 2.22.0 classes. They say how often the command gives an answer, and are no part
 of the claim.
 
-**Edits of two contracts.** 23 harmless edits, such as a new helper, an inlined function or a match for an
+**Edits of two contracts, with an earlier state of the search.** 23 harmless edits, such as a new helper, an inlined function or a match for an
 assertion, change 29 entry points: 21 are proved, 8 are not decided and none is called different. 11 edits
 change the behaviour of 22 entry points: none is proved. With 2000 inputs for each, the search shows a
 difference for 12 of them and for 8 of the 11 edits. It misses edits behind checks that such inputs seldom pass.
