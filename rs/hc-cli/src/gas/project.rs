@@ -25,6 +25,9 @@ pub(super) struct Filter {
     /// Run the tests first with Starknet Foundry, and save the traces and the gas report.
     #[arg(long)]
     pub(super) run: bool,
+    /// Keep the columns of source places.
+    #[arg(skip)]
+    pub(super) exact: bool,
 }
 
 impl Filter {
@@ -143,6 +146,7 @@ impl Project {
             untraced: Vec::new(),
             warnings: Vec::new(),
         };
+        project.sources.exact = filter.exact;
         let mut walkers = Walkers::new();
         for test in report.tests.keys() {
             if filter.test.as_ref().is_some_and(|text| !test.contains(text)) {
@@ -290,6 +294,11 @@ impl Project {
             }
         }
         self.raw.iter().map(|raw| self.price(raw, prices)).collect()
+    }
+
+    /// The walks of the measured calls, in the order of [`Self::calls`].
+    pub(super) fn walks(&self) -> impl Iterator<Item = Option<&Walked>> {
+        self.raw.iter().map(|raw| raw.walked.as_ref().ok())
     }
 
     fn price(&self, raw: &Raw, prices: &Prices) -> Result<Call> {

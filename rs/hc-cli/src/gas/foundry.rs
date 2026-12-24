@@ -267,7 +267,7 @@ pub(super) struct Report {
     pub(super) tests: BTreeMap<String, Table>,
 }
 
-fn plain(text: &str) -> String {
+pub(super) fn plain(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars();
     while let Some(c) = chars.next() {

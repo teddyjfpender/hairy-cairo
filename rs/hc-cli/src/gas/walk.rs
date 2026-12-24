@@ -88,6 +88,21 @@ pub(super) struct Walked {
     /// What the contract withdrew and did not give back, with the entry charge.
     pub(super) total: i64,
     pub(super) sites: Vec<Site>,
+    /// How often the code of a chain ran. Only `hc advise` asks for it.
+    pub(super) runs: HashMap<Chain, u32>,
+    /// What each choice of a cheaper way burned. Only `hc advise` asks for it.
+    pub(super) gaps: Vec<Gap>,
+}
+
+/// Gas that a call paid at one choice for a dearer way.
+#[derive(Clone, Debug)]
+pub(super) struct Gap {
+    /// The place of the choice.
+    pub(super) site: Chain,
+    /// Gas that the call never got back.
+    pub(super) burned: i64,
+    /// What makes the other way dearer. The sum is the gap before any gas was given back.
+    pub(super) lines: Vec<(Chain, i64)>,
 }
 
 /// Gas on lines, with a minus sign where the way taken is dearer on that line.
@@ -112,6 +127,14 @@ struct Frame {
     back: usize,
     base: Chain,
     pools: Vec<Pool>,
+    gaps: Vec<Vec<Gap>>,
+}
+
+/// A redeposit takes the same share from each gap as from each line.
+fn scale(gaps: &mut [Gap], pool: i64, returned: i64) {
+    for gap in gaps.iter_mut().filter(|_| pool > 0) {
+        gap.burned -= gap.burned * returned / pool;
+    }
 }
 
 impl Walker {
@@ -258,9 +281,11 @@ impl Walker {
         let class = Rc::clone(&self.class);
         let mut out = Walked { total: class.entry_gas, ..Walked::default() };
         let mut steps = Steps { trace, at: 0, code_end: class.code_end };
+        let mut visits: HashMap<(usize, Chain), u32> = HashMap::new();
         let mut frames: Vec<Frame> = Vec::new();
         let mut base = NOWHERE;
         let mut pools = vec![Pool::new(); self.tokens.len()];
+        let mut gaps: Vec<Vec<Gap>> = vec![Vec::new(); self.tokens.len()];
         for (t, pool) in pools.iter_mut().enumerate() {
             let paid = if self.tokens[t] == 0 { class.entry_gas } else { 0 };
             let spare = paid - self.need(entry, t)?.0;
@@ -276,14 +301,18 @@ impl Walker {
             steps.pass(row.pc, end);
             if row.role == Role::Return {
                 self.burn(&pools, &mut out.gas);
+                self.close(&mut gaps, &mut out.gaps);
                 let Some(frame) = frames.pop() else { break };
-                (at, base, pools) = (frame.back, frame.base, frame.pools);
+                (at, base, pools, gaps) = (frame.back, frame.base, frame.pools, frame.gaps);
                 continue;
             }
             let operation = class.operation(at);
             let branch = steps.branch(&class, at)?;
             let chain = sources.join(base, row.chain);
             let kind = Kind::of(operation);
+            if sources.exact {
+                *visits.entry((at, chain)).or_default() += 1;
+            }
             for (t, pool) in pools.iter_mut().enumerate() {
                 let token = self.tokens[t];
                 let own = class.cost(at, branch, token);
@@ -304,11 +333,18 @@ impl Walker {
                     }
                     Role::Redeposit => {
                         out.total -= amount * class.prices[token];
+                        scale(&mut gaps[t], pool.values().sum(), amount);
                         shrink(pool, amount, operation)?;
                     }
                     Role::Plain if row.targets.len() > 1 && self.need(at, t)?.0 != way => {
-                        for (chain, gas) in self.dearer(at, branch, t, sources)? {
-                            *pool.entry(sources.join(base, chain)).or_default() += gas;
+                        let mut lines = self.dearer(at, branch, t, sources)?;
+                        for (inner, gas) in &mut lines {
+                            *inner = sources.join(base, *inner);
+                            *pool.entry(*inner).or_default() += *gas;
+                        }
+                        if sources.exact {
+                            let burned = lines.iter().map(|(_, gas)| gas).sum();
+                            gaps[t].push(Gap { site: chain, burned, lines });
                         }
                     }
                     _ => {}
@@ -322,18 +358,35 @@ impl Walker {
             }
             if let Role::Call(callee) = row.role {
                 let fresh = vec![Pool::new(); self.tokens.len()];
-                let pools_here = std::mem::replace(&mut pools, fresh);
-                frames.push(Frame { back: row.targets[branch], base, pools: pools_here });
+                let pools = std::mem::replace(&mut pools, fresh);
+                let gaps = std::mem::replace(&mut gaps, vec![Vec::new(); self.tokens.len()]);
+                frames.push(Frame { back: row.targets[branch], base, pools, gaps });
                 (at, base) = (callee, chain);
             } else {
                 at = row.targets[branch];
             }
+        }
+        for ((_, chain), count) in visits {
+            let runs = out.runs.entry(chain).or_default();
+            *runs = count.max(*runs);
         }
         ensure!(steps.done(), "the trace goes on after the entry point returned");
         out.gas.retain(|_, gas| *gas != 0);
         let sum: i64 = out.gas.values().sum();
         ensure!(sum == out.total, "the lines add up to {sum} gas, and the call paid {}", out.total);
         Ok(out)
+    }
+
+    /// Keep the gaps of a function that returned, in gas.
+    fn close(&self, gaps: &mut [Vec<Gap>], out: &mut Vec<Gap>) {
+        for (gaps, &token) in gaps.iter_mut().zip(&self.tokens) {
+            let price = self.class.prices[token];
+            for mut gap in gaps.drain(..) {
+                gap.burned *= price;
+                gap.lines.iter_mut().for_each(|(_, gas)| *gas *= price);
+                out.push(gap);
+            }
+        }
     }
 
     fn burn(&self, pools: &[Pool], out: &mut Gas) {
@@ -428,7 +481,8 @@ mod tests {
         let mut sources = Sources::new("/w".into());
         for line in 1..8 {
             let file = sources.file("/w/a.cairo").expect("a file");
-            sources.intern(vec![super::super::source::Place { file, line }]);
+            let span = super::super::source::Span::default();
+            sources.intern(vec![super::super::source::Place { file, line, span }]);
         }
         let mut walker = Walker::new(class);
         let cheap = walker.walk(0, &steps(&[0, 2, 4, 6, 8]), &mut sources)?;

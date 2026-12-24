@@ -24,6 +24,7 @@ pub mod outline;
 pub mod run;
 pub mod sierra;
 pub mod simulation;
+pub mod syntax;
 pub mod vm_run;
 pub mod wrapper;
 

@@ -16,6 +16,16 @@ pub(super) struct Place {
     pub(super) file: u32,
     /// Lines start at 1.
     pub(super) line: u32,
+    /// Only `hc advise` asks for it. Otherwise it is empty, so a place is a line.
+    pub(super) span: Span,
+}
+
+/// The rest of a place: the first column, and the line and column after the last character.
+/// Columns start at 0 and count characters.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(super) struct Span {
+    pub(super) column: u32,
+    pub(super) end: (u32, u32),
 }
 
 /// A chain of places, the outermost first. Index into [`Sources::chains`].
@@ -38,6 +48,8 @@ pub(super) struct File {
 #[derive(Debug)]
 pub(super) struct Sources {
     root: PathBuf,
+    /// Keep the columns of places.
+    pub(super) exact: bool,
     pub(super) files: Vec<File>,
     chains: Vec<Vec<Place>>,
     by_path: HashMap<String, Option<u32>>,
@@ -52,6 +64,7 @@ impl Sources {
     pub(super) fn new(root: PathBuf) -> Self {
         Self {
             root,
+            exact: false,
             files: Vec::new(),
             chains: vec![Vec::new()],
             by_path: HashMap::new(),
@@ -250,7 +263,7 @@ mod tests {
     fn joins_without_repetition() {
         let mut sources = Sources::new("/work/app".into());
         let file = sources.file("/work/app/src/lib.cairo[macro]").expect("a project file");
-        let at = |line| Place { file, line };
+        let at = |line| Place { file, line, span: Span::default() };
         let outer = sources.intern(vec![at(1), at(2)]);
         let inner = sources.intern(vec![at(2), at(3)]);
         let joined = sources.join(outer, inner);

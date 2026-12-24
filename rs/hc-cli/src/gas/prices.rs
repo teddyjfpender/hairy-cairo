@@ -25,6 +25,8 @@ pub(super) struct Prices {
     pub(super) max_class_felts: u64,
     pub(super) event_data_felt: i64,
     pub(super) event_key_felt: i64,
+    /// A transaction pays this for each storage slot that was empty before. No call pays it.
+    pub(super) new_slot: i64,
     pub(super) builtins: BTreeMap<String, i64>,
     syscalls: BTreeMap<String, Syscall>,
 }

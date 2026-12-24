@@ -71,6 +71,8 @@ def table(root: Path, crate: str, starknet: str) -> dict:
         "max_class_felts": constants["gateway"]["max_contract_bytecode_size"],
         "event_data_felt": data,
         "event_key_felt": data * whole(archive["event_key_factor"]),
+        # A transaction pays this for each storage slot that was empty before it.
+        "new_slot": constants["allocation_cost"]["blob_cost"]["l2_gas"],
         "builtins": {ours: system["builtin_gas_costs"][theirs] for ours, theirs in BUILTINS.items()
                      if theirs in system["builtin_gas_costs"]},
         "syscalls": calls,

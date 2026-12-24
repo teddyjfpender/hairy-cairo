@@ -10,7 +10,7 @@ use hc_core::CairoTarget;
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::source::{Chain, NOWHERE, Place, SETTING, Sources};
+use super::source::{Chain, NOWHERE, Place, SETTING, Sources, Span};
 use crate::{process, scratch::Scratch};
 
 const FORMAT: &str = "hc-meta/class-gas/v1";
@@ -227,12 +227,21 @@ fn chain(list: &Value, sources: &mut Sources) -> Chain {
         let line = entry.pointer("/1/start/line").and_then(Value::as_u64);
         let (Some(path), Some(line)) = (entry[0].as_str(), line) else { continue };
         let Some(file) = sources.file(path) else { continue };
-        let place = Place { file, line: u32::try_from(line + 1).unwrap_or(u32::MAX) };
+        let span = if sources.exact { span(&entry[1]) } else { Span::default() };
+        let place = Place { file, line: u32::try_from(line + 1).unwrap_or(u32::MAX), span };
         if !places.contains(&place) {
             places.push(place);
         }
     }
     sources.intern(places)
+}
+
+fn span(location: &Value) -> Span {
+    let number = |path: &str| {
+        let value = location.pointer(path).and_then(Value::as_u64);
+        value.and_then(|value| u32::try_from(value).ok()).unwrap_or(0)
+    };
+    Span { column: number("/start/col"), end: (number("/end/line") + 1, number("/end/col")) }
 }
 
 fn facts(path: &Path) -> Result<Facts> {

@@ -4,6 +4,7 @@
 //! unit of gas to a source line, and stops if the sum differs from Foundry's own report. Exit code
 //! 0 means that all calls were measured, 1 a finding, 2 that something is unknown, 3 an error.
 
+pub(crate) mod advise;
 mod cause;
 mod class;
 mod diff;
@@ -83,7 +84,7 @@ impl Verdict {
 
 /// Usage errors of this command have its exit code for errors. Help is not an error.
 pub(crate) fn usage(error: &clap::Error) -> Option<ExitCode> {
-    let here = std::env::args_os().nth(1).is_some_and(|arg| arg == "gas");
+    let here = std::env::args_os().nth(1).is_some_and(|arg| arg == "gas" || arg == "advise");
     if !here || !error.use_stderr() {
         return None;
     }

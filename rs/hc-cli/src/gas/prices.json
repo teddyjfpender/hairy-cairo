@@ -8,6 +8,7 @@
    "max_class_felts": 81920,
    "event_data_felt": 5120,
    "event_key_felt": 10240,
+   "new_slot": 0,
    "builtins": {
     "pedersen": 4050,
     "poseidon": 491,
@@ -126,6 +127,7 @@
    "max_class_felts": 81920,
    "event_data_felt": 5120,
    "event_key_felt": 10240,
+   "new_slot": 402000,
    "builtins": {
     "pedersen": 4050,
     "poseidon": 491,
@@ -245,6 +247,7 @@
    "max_class_felts": 81920,
    "event_data_felt": 5120,
    "event_key_felt": 10240,
+   "new_slot": 402000,
    "builtins": {
     "pedersen": 4050,
     "poseidon": 491,
@@ -368,6 +371,7 @@
    "max_class_felts": 81920,
    "event_data_felt": 5120,
    "event_key_felt": 10240,
+   "new_slot": 402000,
    "builtins": {
     "pedersen": 4050,
     "poseidon": 491,
@@ -491,6 +495,7 @@
    "max_class_felts": 81920,
    "event_data_felt": 5120,
    "event_key_felt": 10240,
+   "new_slot": 402000,
    "builtins": {
     "pedersen": 4050,
     "poseidon": 491,

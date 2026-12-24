@@ -195,6 +195,13 @@ enum Command {
         #[arg(short, long)]
         output: PathBuf,
     },
+    /// Write the syntax trees of Cairo files (`hc-meta/syntax/v1`), for `hc advise`.
+    Syntax {
+        /// JSON list of source files.
+        list: PathBuf,
+        #[arg(short, long)]
+        output: PathBuf,
+    },
     /// Print upstream's size of every sized type of a Sierra JSON program, as a JSON object
     /// from type id to cells (types upstream gives no size are absent).
     TypeSizes { sierra: PathBuf },
@@ -343,6 +350,11 @@ fn write_outline(list: &Path, output: &Path) -> Result<()> {
     write_json(output, &hc_oracle::outline::outlines(&paths)?)
 }
 
+fn write_syntax(list: &Path, output: &Path) -> Result<()> {
+    let paths: Vec<PathBuf> = serde_json::from_slice(&std::fs::read(list)?)?;
+    write_json(output, &hc_oracle::syntax::syntax(&paths)?)
+}
+
 fn main() -> Result<()> {
     match Cli::parse().command {
         Command::Compile { source, output, text, corelib, no_gas } => {
@@ -427,6 +439,7 @@ fn main() -> Result<()> {
         }
         Command::ClassGas { source, output } => write_class_gas(&source, &output)?,
         Command::Outline { list, output } => write_outline(&list, &output)?,
+        Command::Syntax { list, output } => write_syntax(&list, &output)?,
         Command::TypeSizes { sierra: input } => {
             let program = sierra::read_json(&input)?;
             let sizes = certificate::v1::type_sizes(&program)?;
