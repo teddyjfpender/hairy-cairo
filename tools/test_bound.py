@@ -52,6 +52,8 @@ CLOSE = ("fixed_events", "fixed_while", "fixed_keccak", "fixed_range", "fixed_ev
 # Entry points without a loop and without a system call that has another price for other arguments. The
 # theorem covers the program, and the rest are constants of the Starknet version.
 SURE = {"fixed_read", "fixed_curve", "fixed_pair", "constructor"}
+# A message to L1 has a price for each felt from Starknet 0.14.4 on.
+SURE_BEFORE = SURE | {"fixed_message"}
 
 # Why `hc-check gas-limit` refuses a forged proposal.
 TOO_LOW = "OBL-GAS-LIMIT: statement "
@@ -342,9 +344,11 @@ def check_command(t: Tests, root: Path) -> None:
     # More runs than allowed give a parameter, and never a wrong number.
     row = t.json(path, "--entry", "fixed_while", "--runs", "5", code=UNKNOWN)["entries"][0]
     require([each["unit"] for each in row["parameters"]] == ["times"], "a loop that was cut")
-    rows = t.json(path, *prices, "--allow-unknown")["entries"]
-    sure = {row["entry"] for row in rows if row["limit_basis"] == "reported"}
-    require(sure == SURE and not any(row["counted"] or row["parameters"] for row in rows if row["entry"] in SURE), str(sure))
+    for version, want in ((FOUNDRY, SURE_BEFORE), ("0.14.4", SURE)):
+        rows = t.json(path, "--prices", version, "--allow-unknown")["entries"]
+        rows = [row for row in rows if row["limit_basis"] == "reported"]
+        sure = {row["entry"] for row in rows}
+        require(sure == want and not any(row["counted"] or row["parameters"] for row in rows), f"{version}: {sure}")
     says = "for all inputs, if the call returns (proved, if the prices are right)"
     t.run(path, "--entry", "fixed_read", *prices, code=FINE, says=says)
     rows = t.json(path, *prices, "--allow-unknown", "--no-check")["entries"]
