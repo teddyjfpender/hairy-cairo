@@ -402,9 +402,9 @@ impl Search<'_> {
         {
             self.change(&mut input, name, kind);
         }
-        let last = self.forms.len() - 1;
-        let bare = last == 0 || self.random.chance(if lost { 50 } else { 10 });
-        input.form = if bare { last } else { self.random.below(last) };
+        let untyped = self.forms.len() - 1;
+        let bare = untyped == 0 || self.random.chance(if lost { 50 } else { 10 });
+        input.form = if bare { untyped } else { self.random.below(untyped) };
         if !bare {
             self.typed(input.form, &mut input);
             if self.random.chance(5) {
@@ -415,9 +415,9 @@ impl Search<'_> {
                     input.args.pop();
                 }
             }
-        } else if last > 0 && self.random.chance(50) {
+        } else if untyped > 0 && self.random.chance(50) {
             // One false type in an ABI gives one felt too many or too few.
-            let form = self.random.below(last);
+            let form = self.random.below(untyped);
             self.typed(form, &mut input);
             input.args = input.args.concat().into_iter().map(|felt| vec![felt]).collect();
             self.resize(&mut input);

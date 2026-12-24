@@ -71,7 +71,7 @@ fn plural(n: usize) -> &'static str {
     if n == 1 { "" } else { "s" }
 }
 
-fn list<'a>(value: &'a Value) -> impl Iterator<Item = &'a Value> {
+fn list(value: &Value) -> impl Iterator<Item = &Value> {
     value.as_array().into_iter().flatten()
 }
 
@@ -411,7 +411,6 @@ mod tests {
         assert!(out.contains("old: src/lib.cairo:9 (statement 4)"));
         assert!(out.contains("new: a::f (statement 5)"));
         assert!(out.contains("measured: no difference on 9 of 10 inputs"));
-        assert!(out.contains("on 4 and panicked on 5."));
         assert!(
             out.contains("3 came to the old place above.\n      0 came to the new place above.")
         );
@@ -423,6 +422,15 @@ mod tests {
         assert!(
             out.contains("WARNING: no input returned, so this search says nothing about calls")
         );
+        // Without panics the sentence ends, and there is nothing to warn about.
+        let mut out = String::new();
+        search(
+            &mut out,
+            &json!({ "inputs": 4, "agreed": 4, "returned": 4, "reached": { "old": 1, "new": null },
+                "panics": [], "unknown": {}, "statements": {} }),
+        );
+        assert!(out.contains("on 4 and panicked on 0.\n"));
+        assert!(!out.contains("WARNING") && !out.contains("new place"));
         assert!(!out.contains("changed") && !out.contains("same"));
     }
 

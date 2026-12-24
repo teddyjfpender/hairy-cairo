@@ -655,15 +655,17 @@ fn run(command: Command) -> Result<(), Failure> {
             let instruction = hc_casm::decode(word).map_err(|err| anyhow!("{err}"))?;
             println!("{instruction:?}");
         }
-        Command::Version => {
-            println!(
-                "hc 0.0.0 (experimental Sierra->CASM compiler, Sierra v1, upstream cairo-lang {}, target 2.22.0)\ncommit {}",
-                CairoTarget::DEFAULT,
-                identity::commit()
-            );
-        }
+        Command::Version => version(),
     }
     Ok(())
+}
+
+fn version() {
+    println!(
+        "hc 0.0.0 (experimental Sierra->CASM compiler, Sierra v1, upstream cairo-lang {}, target 2.22.0)\ncommit {}",
+        CairoTarget::DEFAULT,
+        identity::commit()
+    );
 }
 
 /// A usage error of a command with exit codes of its own has its code for errors. Help is not an error.

@@ -45,7 +45,7 @@ pub(super) struct Class {
     functions: Vec<(usize, String)>,
     /// Name by position.
     by_position: Vec<String>,
-    places: BTreeMap<usize, Line>,
+    places: BTreeMap<usize, Place>,
 }
 
 impl Class {
@@ -111,7 +111,7 @@ impl Class {
             }
         }
         let names = interface(&abi);
-        let places: BTreeMap<usize, Line> = class
+        let places: BTreeMap<usize, Place> = class
             .pointer(PLACES)
             .and_then(Value::as_object)
             .into_iter()
@@ -221,7 +221,7 @@ fn plain(name: &str) -> String {
 
 /// A line of the source.
 #[derive(Debug, PartialEq, Eq)]
-struct Line {
+struct Place {
     file: String,
     line: u64,
     /// Code that a macro or an attribute made. Its line is that of the attribute.
@@ -230,13 +230,13 @@ struct Line {
 
 /// The innermost place outside the core library, if possible in code that somebody wrote. The compiler
 /// lists the places from the inside out.
-fn innermost(list: &Value) -> Option<Line> {
+fn innermost(list: &Value) -> Option<Place> {
     let mut places = list.as_array()?.iter().filter_map(|entry| {
         // Code from a macro has the path of its file, and the macro in brackets.
         let path = entry[0].as_str()?.split('[').next()?;
         let library = ["/registry/std/", "/corelib/src/"].iter().any(|part| path.contains(part));
         let line = entry.pointer("/1/start/line")?.as_u64()? + 1;
-        (!library).then(|| Line { file: short(path), line, generated: entry[2] == true })
+        (!library).then(|| Place { file: short(path), line, generated: entry[2] == true })
     });
     let first = places.next()?;
     if first.generated {
@@ -279,7 +279,7 @@ mod tests {
             ["/c/registry/src/index/token-1.0.0/src/lib.cairo[storage]", { "start": { "line": 4 } }],
             ["/w/src/lib.cairo", { "start": { "line": 1 } }]
         ]);
-        let line = |file: &str, line, generated| Some(Line { file: file.into(), line, generated });
+        let line = |file: &str, line, generated| Some(Place { file: file.into(), line, generated });
         assert_eq!(innermost(&list), line("token-1.0.0/src/lib.cairo", 5, false));
         // The code of an attribute has a place of its own only if nobody wrote the code around it.
         let wrapper = json!(["/w/src/lib.cairo", { "start": { "line": 1 } }, true]);

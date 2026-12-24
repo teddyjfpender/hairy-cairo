@@ -62,8 +62,23 @@ contract can see.
 
 ## Not decided
 
+The new version of this example has a hidden door. Line 94 puts the check of the owner into
+`if c * c != 0x1a3a3c8c663564bd7433549f9404 { ... }`, where `c` is the caller as a felt:
+
 ```
-EXAMPLE
+  not decided    -         external    set_fee
+      The proof stopped: different operations: storage_read_syscall and storage_write_syscall
+      old: old/src/lib.cairo:92 (statement 2448)
+      new: new/src/lib.cairo:98 (statement 2503)
+      measured: no difference on 2000 of 2000 inputs (official runner). Both versions returned
+        on 60 and panicked on 1940, most often with:
+        1030 times: 0x4e4f545f4f574e4552 ('NOT_OWNER')
+        ...
+      They ran 113 of 146 statements of the old version and 119 of 158 of the new one.
+      No input took one of the branches at these lines of the new version:
+        new/src/lib.cairo:94
+      1193 came to the old place above.
+      60 came to the new place above.
 ```
 
 The two places are the first ones that the proof could not match. The cause is often there or shortly

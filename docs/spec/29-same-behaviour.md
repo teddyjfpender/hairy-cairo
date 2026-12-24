@@ -177,11 +177,11 @@ of the claim. **They are not a forecast for other contracts:** the rules of the 
 developed with the edits below and with many of the class pairs, so both are likely to do better here than on
 new code.
 
-**Edits of two contracts, with an earlier state of the search.** 23 harmless edits, such as a new helper, an inlined function or a match for an
-assertion, change 29 entry points: 21 are proved, 8 are not decided and none is called different. 11 edits
-change the behaviour of 22 entry points: none is proved. With up to 2000 inputs and 30 seconds for each, the
-search shows a difference for 12 of them and for 8 of the 11 edits. It misses edits behind checks that such
-inputs seldom pass, and a busy computer tries fewer inputs in the same time.
+**Edits of two contracts, with an earlier state of the search.** 23 harmless edits, such as a new helper, an
+inlined function or a match for an assertion, change 29 entry points: 21 are proved, 8 are not decided and none
+is called different. 11 edits change the behaviour of 22 entry points: none is proved. With up to 2000 inputs and
+30 seconds for each, the search shows a difference for 12 of them and for 8 of the 11 edits. It misses edits
+behind checks that such inputs seldom pass, and a busy computer tries fewer inputs in the same time.
 
 **Debug against release builds.** Classes of public projects, each compiled with the `dev` and the `release`
 profile of Scarb:

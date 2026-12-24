@@ -1,5 +1,6 @@
 //! Which files a report is about, and which programs made it. A reader who signs a report needs both.
 
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::thread::JoinHandle;
@@ -74,7 +75,7 @@ pub(crate) fn text(tools: &Value) -> String {
             format!(" (version {version}, commit {})", row["commit"].as_str().unwrap_or("unknown"))
         });
         let version = version.unwrap_or_default();
-        out.push_str(&format!("  {name:<9} sha256 {digest}{version}\n"));
+        let _ = writeln!(out, "  {name:<9} sha256 {digest}{version}");
     }
     out
 }
