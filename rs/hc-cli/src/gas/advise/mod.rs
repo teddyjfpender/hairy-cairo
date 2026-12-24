@@ -19,7 +19,6 @@ mod tree;
 mod types;
 mod what_if;
 
-use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
 
@@ -31,8 +30,9 @@ use self::suggest::{Here, Skipped, Suggestion};
 use self::together::Together;
 use self::tree::Tree;
 use self::types::Types;
+use super::Verdict;
 use super::project::{Filter, Project};
-use super::{UNKNOWN, Verdict};
+use crate::report::Sink;
 
 /// A new variable cannot have one of these names.
 const KEYWORDS: [&str; 12] =
@@ -57,12 +57,15 @@ pub(crate) struct Options {
     measure: bool,
     /// Write a patch file for each shown suggestion into this new directory, and one for those that go
     /// together.
-    #[arg(long, value_name = "DIRECTORY")]
+    #[arg(long, value_name = "DIR")]
     patches: Option<PathBuf>,
-    /// Print the report as JSON.
+    /// Print the full report as JSON.
     #[arg(long)]
     json: bool,
-    /// Do not fail when some calls or tests cannot be measured. The report still names them.
+    /// Also write the JSON report to a file.
+    #[arg(long, value_name = "FILE")]
+    report: Option<PathBuf>,
+    /// Exit with 0 and not with 3 if something is unknown. The report still names it.
     #[arg(long)]
     allow_unknown: bool,
 }
@@ -96,8 +99,7 @@ struct Advised<'a> {
 
 pub(crate) fn run(options: &Options) -> ExitCode {
     match advise(options) {
-        Ok(Verdict::Unknown) if !options.allow_unknown => ExitCode::from(UNKNOWN),
-        Ok(_) => ExitCode::SUCCESS,
+        Ok(code) => code,
         Err(error) => super::failed("advise", options.json, &error),
     }
 }
@@ -218,7 +220,7 @@ fn compare(good: &mut [Advice]) {
     }
 }
 
-fn advise(options: &Options) -> Result<Verdict> {
+fn advise(options: &Options) -> Result<ExitCode> {
     let filter = Filter { exact: true, ..options.filter.clone() };
     let mut project = Project::read(&options.path, &filter)?;
     project.sources.add_packages()?;
@@ -285,8 +287,6 @@ fn advise(options: &Options) -> Result<Verdict> {
     let unknown = calls.iter().any(|call| call.gas.is_err()) || !project.untraced.is_empty();
     let verdict = if unknown || calls.is_empty() { Verdict::Unknown } else { Verdict::Complete };
     let report = advised.report(verdict, &base, table);
-    let text =
-        if options.json { serde_json::to_string(&report)? + "\n" } else { report::text(&report) };
-    std::io::stdout().lock().write_all(text.as_bytes()).context("writing the report")?;
-    Ok(verdict)
+    let sink = Sink { json: options.json, file: options.report.as_ref(), inputs: &[&options.path] };
+    sink.finish(report, verdict.code(options.allow_unknown), report::text)
 }

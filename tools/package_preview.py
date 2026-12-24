@@ -175,7 +175,7 @@ def smoke(root: Path, runner: Path, oracle: Path) -> dict:
     if (work / "receipt").read_text().strip() != replay:
         raise ValueError("unmetered receipt disagrees with the installed checker")
     flags = ["--no-gas", "--require-rewrite", "--require-complete"]
-    result = json.loads(call(hc, "optimize", example, "-o", "bundle", *flags))
+    result = json.loads(call(hc, "optimize", "--json", example, "-o", "bundle", *flags))
     verify_command = [hc, "verify", "bundle", "--against", example, *flags]
     if (json.loads(call(*verify_command)) != result or not result["rewrites"]
             or result["gas"] is not False or set(result["lowering"].values()) != {"complete"}):
@@ -203,7 +203,7 @@ def smoke(root: Path, runner: Path, oracle: Path) -> dict:
     metered_source = CORPUS / "amm_swap/program.sierra.json"
     call(oracle, "gas-costs", metered_source, "-o", "amm-costs")
     flags = ["--sierra", "--preserve-gas", "--costs", "amm-costs", "--require-rewrite"]
-    checked = json.loads(call(hc, "optimize", metered_source, "-o", "amm", *flags))
+    checked = json.loads(call(hc, "optimize", "--json", metered_source, "-o", "amm", *flags))
     if (checked["gas"] is not True or checked["rewrites"] != ["superopt"]
             or checked != json.loads(call(hc, "verify", "amm", "--against", metered_source, *flags))):
         raise ValueError("relocated metered optimizer did not reproduce its checked output")

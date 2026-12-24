@@ -15,7 +15,7 @@ use crate::gas::Verdict;
 use crate::gas::prices::Prices;
 
 /// Changes when a field is removed or gets another meaning. New fields can appear without that.
-const FORMAT: &str = "hc-advice/v1";
+const FORMAT: &str = "hc-advise/v1";
 
 fn safety(safety: Safety) -> &'static str {
     match safety {
@@ -27,10 +27,10 @@ fn safety(safety: Safety) -> &'static str {
 
 fn basis() -> Value {
     json!({
-        "place": "inferred: rules on the source text found it. Nothing is proved",
+        "place": "estimated: rules on the source text found it. Nothing is proved",
         "saving": "estimated: from the measured gas of the lines that the edit removes",
         "measured": "measured: the edit was built, and the project's tests ran on a copy",
-        "new_slot": "known: the price of the protocol for each slot that was empty",
+        "new_slot": "reported: the price of the protocol for each slot that was empty",
         "total": "compared: equal to the gas report of Starknet Foundry",
     })
 }
@@ -184,7 +184,7 @@ impl Advised<'_> {
             .filter_map(|call| Some((call.key.entry(), call.gas.as_ref().err()?)))
             .collect();
         json!({
-            "format": FORMAT, "status": verdict.name(), "basis": basis(),
+            "format": FORMAT, "result": verdict.name(), "basis": basis(),
             "tests": self.project.tests, "prices": crate::gas::report::prices(prices),
             "patch_directory": base,
             "suggestions": self.good.iter().enumerate().map(|(i, one)| self.row(i + 1, one)).collect::<Vec<_>>(),
@@ -365,9 +365,9 @@ fn suggestion(out: &mut String, row: &Value) {
 pub(super) fn text(report: &Value) -> String {
     let mut out = format!(
         "hc advise: {}, {} tests\n\
-         inferred: rules on the source text found these places. Nothing is proved, and no file was changed\n\
-         estimated: each saving comes from the measured gas of the lines (prices of Starknet {})\n",
-        word(&report["status"]),
+         estimated: rules on the source text found the places, and each saving comes from the\n\
+         measured gas of the lines (prices of Starknet {}). Nothing is proved, and no file was changed\n",
+        word(&report["result"]),
         report["tests"],
         word(&report["prices"]["starknet"])
     );

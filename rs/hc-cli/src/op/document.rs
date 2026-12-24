@@ -6,10 +6,10 @@ use std::path::Path;
 
 use anyhow::Result;
 use hc_compile::gas::Token;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::Bench;
-use super::check::{Basis, Report};
+use super::check::Report;
 
 /// A file name from the name of a specialisation.
 pub(super) fn stem(name: &str) -> String {
@@ -86,7 +86,7 @@ fn page(bench: &Bench, report: &Report, lean: Option<&str>) -> String {
     }
     let _ = writeln!(out, "\n## Checks\n\n| Basis | Check | Result |\n| --- | --- | --- |");
     for (basis, what, text) in &report.checks {
-        let basis = if *basis == Basis::Compared { "compared" } else { "measured" };
+        let basis = basis.word();
         let _ = writeln!(out, "| {basis} | {what} | {text} |");
     }
     let _ = writeln!(out, "| proved | meaning | {} |", report.proved());
@@ -116,7 +116,17 @@ fn page(bench: &Bench, report: &Report, lean: Option<&str>) -> String {
     out
 }
 
-pub(super) fn write(dir: &Path, bench: &Bench, reports: &[Report]) -> Result<()> {
+/// The operations in the report.
+pub(super) fn rows(bench: &Bench, reports: &[Report]) -> Vec<Value> {
+    let row = |r: &Report| {
+        let mut row = r.json();
+        row["origin"] = json!(bench.origin(&r.operation).word());
+        row
+    };
+    reports.iter().map(row).collect()
+}
+
+pub(super) fn write(dir: &Path, bench: &Bench, reports: &[Report], report: &Value) -> Result<()> {
     std::fs::create_dir_all(dir)?;
     for r in reports {
         let stem = stem(&r.name);
@@ -126,15 +136,6 @@ pub(super) fn write(dir: &Path, bench: &Bench, reports: &[Report]) -> Result<()>
         }
         std::fs::write(dir.join(format!("{stem}.md")), page(bench, r, lean.as_deref()))?;
     }
-    let rows: Vec<_> = reports
-        .iter()
-        .map(|r| {
-            let mut row = r.json();
-            row["origin"] = json!(bench.origin(&r.operation).word());
-            row
-        })
-        .collect();
-    let text = serde_json::to_string_pretty(&json!({"file": bench.name(), "operations": rows}))?;
-    std::fs::write(dir.join("report.json"), text + "\n")?;
+    std::fs::write(dir.join("report.json"), serde_json::to_string_pretty(report)? + "\n")?;
     Ok(())
 }

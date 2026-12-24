@@ -8,6 +8,8 @@ use std::process::ExitCode;
 use anyhow::Error;
 use serde_json::{Value, json};
 
+use crate::exit::{FINDING, No, UNKNOWN};
+
 /// Changes when a field is removed or gets another meaning. New fields can appear without that.
 const FORMAT: &str = "hc-error/v1";
 
@@ -28,6 +30,8 @@ pub(crate) enum Code {
     BuildFailed,
     /// A program that this command starts is not there.
     MissingProgram,
+    /// A check refused the bundle or the program. This is an answer and not a fault.
+    Refused,
     /// The input is well formed, and this command does not support it.
     Unsupported,
     /// Everything else.
@@ -44,6 +48,7 @@ impl Code {
             Self::OtherInput => "other-input",
             Self::BuildFailed => "build-failed",
             Self::MissingProgram => "missing-program",
+            Self::Refused => "refused",
             Self::Unsupported => "unsupported",
             Self::Other => "other",
         }
@@ -80,6 +85,9 @@ pub(crate) fn code(error: &Error) -> (Code, Option<String>) {
     if let Some(problem) = error.downcast_ref::<Problem>() {
         return (problem.code, problem.next.clone());
     }
+    if let Some(no) = error.downcast_ref::<No>() {
+        return (no.code, no.next.clone());
+    }
     let missing = error.downcast_ref::<std::io::Error>().map(std::io::Error::kind)
         == Some(ErrorKind::NotFound);
     if missing && error.chain().any(|cause| cause.to_string().starts_with(START)) {
@@ -89,17 +97,29 @@ pub(crate) fn code(error: &Error) -> (Code, Option<String>) {
     (Code::Other, None)
 }
 
+/// The word for an exit code without a report.
+const fn word(exit: u8) -> &'static str {
+    match exit {
+        UNKNOWN => "unknown",
+        FINDING => "refused",
+        _ => "error",
+    }
+}
+
 /// The error as JSON.
 pub(crate) fn json(command: &str, exit: u8, error: &Error) -> Value {
     let (code, next) = code(error);
     json!({
-        "format": FORMAT, "command": command, "result": "error", "exit_code": exit,
+        "format": FORMAT, "command": command, "result": word(exit), "exit_code": exit,
         "code": code.name(), "reason": format!("{error:#}"), "next": next,
     })
 }
 
-/// Print an error of `hc COMMAND` in the form that the caller asked for.
+/// Print an error of `hc COMMAND` in the form that the caller asked for. The answer no has an exit
+/// code of its own.
 pub(crate) fn print(command: &str, as_json: bool, exit: u8, error: &Error) -> ExitCode {
+    let no = error.is::<No>();
+    let exit = if no { FINDING } else { exit };
     let (code, next) = code(error);
     if as_json {
         let text = format!("{}\n", json(command, exit, error));
@@ -107,11 +127,12 @@ pub(crate) fn print(command: &str, as_json: bool, exit: u8, error: &Error) -> Ex
             return ExitCode::from(exit);
         }
     }
-    eprintln!("error: {error:#}");
+    // A single step has 1 for every error.
+    eprintln!("{}: {error:#}", if exit == FINDING && !no { "error" } else { word(exit) });
     if let Some(next) = next {
         eprintln!("next: {next}");
     }
-    if code != Code::Other {
+    if !matches!(code, Code::Other | Code::Refused) {
         eprintln!("code: {}", code.name());
     }
     ExitCode::from(exit)
@@ -126,13 +147,15 @@ mod tests {
     #[test]
     fn an_error_keeps_its_code_below_other_context() {
         let problem = Problem::new(Code::StaleClass, "a is older than b", "run scarb build");
-        let value = json("same", 3, &Error::new(problem).context("reading a"));
+        let value = json("same", 2, &Error::new(problem).context("reading a"));
         assert_eq!(value["code"], "stale-class");
         assert_eq!(value["reason"], "reading a: a is older than b");
         assert_eq!(value["next"], "run scarb build");
-        assert_eq!(value["exit_code"], 3);
-        assert_eq!(json("same", 3, &anyhow!("x"))["code"], "other");
-        assert_eq!(json("same", 3, &anyhow!("x"))["next"], Value::Null);
+        assert_eq!(value["exit_code"], 2);
+        assert_eq!(value["result"], "error");
+        assert_eq!(json("gas", 3, &anyhow!("x"))["result"], "unknown");
+        assert_eq!(json("same", 2, &anyhow!("x"))["code"], "other");
+        assert_eq!(json("same", 2, &anyhow!("x"))["next"], Value::Null);
     }
 
     #[test]

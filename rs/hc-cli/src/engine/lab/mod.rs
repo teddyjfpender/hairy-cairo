@@ -7,7 +7,7 @@
 //!
 //! Nothing here extends what the checker trusts. Each line of the report starts with its basis:
 //! `proved` is a verdict of `hc-check` for all inputs, `measured` comes from runs of the pinned
-//! compiler's code, and `compared` from the text of the programs or from solved prices.
+//! compiler's code, `estimated` from solved prices, and `reported` from the text of the programs.
 
 mod fragment;
 mod mine;
@@ -15,7 +15,7 @@ mod mine;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, ExitCode};
 
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
@@ -29,6 +29,9 @@ use super::pattern::{self, Rule, Types, Use};
 use super::price;
 use super::rules::Contract;
 use super::store::{Store, encode};
+use crate::exit::{ERROR, FINDING};
+use crate::problem;
+use crate::report::{self, Basis, Sink, say};
 use crate::scratch::Scratch;
 use crate::tool;
 use fragment::{Fragment, Sample};
@@ -46,15 +49,18 @@ pub(crate) struct Options {
     /// Look for operations that a rule could save, instead of trying one.
     #[arg(long)]
     mine: bool,
-    /// How many candidates or kinds of use to show.
-    #[arg(long, default_value_t = 10)]
-    top: usize,
+    /// Show at most this many candidates or kinds of use.
+    #[arg(long, value_name = "COUNT", default_value_t = 10)]
+    limit: usize,
     /// Try all uses together on this many programs, those with the most recorded runs first.
-    #[arg(long, default_value_t = 3)]
+    #[arg(long, value_name = "COUNT", default_value_t = 3)]
     judge: usize,
-    /// Write the report as JSON as well.
+    /// Print the full report as JSON.
+    #[arg(long)]
+    json: bool,
+    /// Also write the JSON report to a file.
     #[arg(long, value_name = "FILE")]
-    json: Option<PathBuf>,
+    report: Option<PathBuf>,
 }
 
 /// The rules of these files, for `hc optimize --pattern`.
@@ -175,24 +181,6 @@ impl Source {
     }
 }
 
-/// How a line of a report is known.
-#[derive(Clone, Copy)]
-enum Basis {
-    Proved,
-    Compared,
-    Measured,
-}
-
-impl Basis {
-    fn word(self) -> &'static str {
-        match self {
-            Self::Proved => "proved",
-            Self::Compared => "compared",
-            Self::Measured => "measured",
-        }
-    }
-}
-
 /// Lines for a reader, and the same facts as JSON.
 #[derive(Default)]
 struct Notes(Vec<(&'static str, String)>);
@@ -208,7 +196,7 @@ impl Notes {
 
     fn print(&self, indent: &str) {
         for (word, text) in &self.0 {
-            println!("{indent}{word:<9} {text}");
+            say(format!("{indent}{word:<9} {text}"));
         }
     }
 
@@ -540,7 +528,7 @@ fn whole(rule: &Contract, program: &Program) -> Result<Notes> {
     }
     let [old, new] = trial.prices;
     notes.add(
-        Basis::Compared,
+        Basis::Estimated,
         format!(
             "solved price {} -> {} gas, {} -> {} words",
             old.cost, new.cost, old.words, new.words
@@ -564,7 +552,7 @@ fn whole(rule: &Contract, program: &Program) -> Result<Notes> {
     let with = optimized(program, Some(&all), &extra)?;
     let ([start, b], [_, c]) = (gas(&without)?, gas(&with)?);
     notes.add(
-        Basis::Compared,
+        Basis::Estimated,
         format!(
             "saved by the solved price: this rule {}, the other rules {}, all together {}",
             old.cost - new.cost,
@@ -575,7 +563,7 @@ fn whole(rule: &Contract, program: &Program) -> Result<Notes> {
     let used = with["rewrites"][rule.name].as_u64().unwrap_or(0);
     let used = usize::try_from(used)?;
     notes.add(
-        Basis::Proved,
+        Basis::Estimated,
         format!("the cheapest program with all rules has {} of this one", count(used, "use")),
     );
     Ok(notes)
@@ -591,9 +579,9 @@ fn chosen(options: &Options) -> Result<Vec<Rule>> {
 
 /// Try one rule. Whether no run speaks against it.
 fn attempt(rule: &Rule, all: &[Source], options: &Options) -> Result<(bool, Value)> {
-    println!("rule {}", rule.name);
+    say(format!("rule {}", rule.name));
     for line in rule.says.lines() {
-        println!("  {line}");
+        say(format!("  {line}"));
     }
     let found = survey(rule, all);
     let uses: usize = found.programs.values().map(|p| p.0).sum();
@@ -601,7 +589,7 @@ fn attempt(rule: &Rule, all: &[Source], options: &Options) -> Result<(bool, Valu
     let runs: u64 = found.programs.values().map(|p| p.2).sum();
     let mut places = Notes::default();
     places.add(
-        Basis::Compared,
+        Basis::Reported,
         format!(
             "{} in {}, in {} of {}",
             count(uses, "use"),
@@ -619,25 +607,25 @@ fn attempt(rule: &Rule, all: &[Source], options: &Options) -> Result<(bool, Valu
     for (i, why) in found.unread.iter().take(3) {
         places.say("not read", format!("{}: {why}", all[*i].name));
     }
-    println!("\nplaces");
+    say("\nplaces");
     places.print("  ");
     let mut fine = true;
     let (mut kinds, mut estimate) = (Vec::new(), (0i128, 0i128));
-    let shown = found.shapes.len().min(options.top);
+    let shown = found.shapes.len().min(options.limit);
     if shown > 0 {
-        println!(
+        say(format!(
             "\nkinds of use ({shown} of {}, by recorded runs, then by uses)",
             found.shapes.len()
-        );
+        ));
     }
-    for shape in found.shapes.iter().take(options.top) {
-        println!("\n  {}", shape.lines.join("\n  "));
+    for shape in found.shapes.iter().take(options.limit) {
+        say(format!("\n  {}", shape.lines.join("\n  ")));
         let program = all[shape.first.0].read()?;
         let mut v = judge(rule, &program, &shape.first.1)?;
         fine &= !v.wrong && !v.dearer;
         let where_ =
             format!("{} in {}", count(shape.uses, "use"), count(shape.programs.len(), "program"));
-        v.notes.0.insert(0, (Basis::Compared.word(), where_));
+        v.notes.0.insert(0, (Basis::Reported.word(), where_));
         if let Some((lo, hi)) = v.saves {
             estimate.0 += i128::from(lo) * i128::from(shape.runs);
             estimate.1 += i128::from(hi) * i128::from(shape.runs);
@@ -650,10 +638,10 @@ fn attempt(rule: &Rule, all: &[Source], options: &Options) -> Result<(bool, Valu
         }));
     }
     if runs > 0 {
-        println!("\nrecorded calls");
+        say("\nrecorded calls");
         let mut notes = Notes::default();
         notes.add(
-            Basis::Compared,
+            Basis::Estimated,
             format!(
                 "the kinds above save {} to {} gas: runs of each use times what it saves by itself",
                 estimate.0, estimate.1
@@ -666,7 +654,7 @@ fn attempt(rule: &Rule, all: &[Source], options: &Options) -> Result<(bool, Valu
     order.sort_by_key(|(_, p)| std::cmp::Reverse((p.2, p.0)));
     let mut wholes = Vec::new();
     for (&i, _) in order.into_iter().take(options.judge) {
-        println!("\nprogram {}", all[i].name);
+        say(format!("\nprogram {}", all[i].name));
         let notes = all[i].read().and_then(|p| whole(&row, &p)).unwrap_or_else(|why| {
             let mut notes = Notes::default();
             notes.say("not run", format!("{why:#}"));
@@ -684,12 +672,17 @@ fn attempt(rule: &Rule, all: &[Source], options: &Options) -> Result<(bool, Valu
     Ok((fine, report))
 }
 
-/// Whether no run speaks against a rule.
-pub(crate) fn run(options: &Options) -> Result<bool> {
+pub(crate) fn run(options: &Options) -> ExitCode {
+    test(options).unwrap_or_else(|error| problem::print("rule", options.json, ERROR, &error))
+}
+
+/// Try the rules. The answer is no if a run speaks against one.
+fn test(options: &Options) -> Result<ExitCode> {
+    report::live(!options.json);
     let all = sources(&options.programs)?;
     let (mut fine, mut reports) = (true, Vec::new());
     if options.mine {
-        reports.push(mine::run(&all, options.top)?);
+        reports.push(mine::run(&all, options.limit)?);
     } else {
         let rules = chosen(options)?;
         if rules.is_empty() {
@@ -697,17 +690,17 @@ pub(crate) fn run(options: &Options) -> Result<bool> {
         }
         for (i, rule) in rules.iter().enumerate() {
             if i > 0 {
-                println!();
+                say("");
             }
             let (ok, report) = attempt(rule, &all, options)?;
             fine &= ok;
             reports.push(report);
         }
     }
-    if let Some(file) = &options.json {
-        let doc = json!({"format": "hc-rule-report/v1", "reports": reports});
-        fs::write(file, serde_json::to_string_pretty(&doc)? + "\n")
-            .with_context(|| format!("writing {}", file.display()))?;
-    }
-    Ok(fine)
+    let (result, code) = if fine { ("complete", 0) } else { ("finding", FINDING) };
+    let mut read: Vec<&Path> = options.programs.iter().map(PathBuf::as_path).collect();
+    read.extend(options.rule.as_deref().map(Path::new));
+    let sink = Sink { json: options.json, file: options.report.as_ref(), inputs: &read };
+    let doc = json!({"format": "hc-rule/v1", "result": result, "reports": reports});
+    sink.finish(doc, code, |_| String::new())
 }
