@@ -1,6 +1,6 @@
 //! The proof and the search for all entry points of two classes.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::process::Command;
@@ -289,6 +289,12 @@ fn differences(
     Ok(())
 }
 
+/// External entry points that the user did not ask for. No answer says anything about them.
+pub(super) fn left_out(old: &Class, new: &Class, options: &Options) -> usize {
+    let keys: BTreeSet<&Key> = old.entries.keys().chain(new.entries.keys()).collect();
+    keys.into_iter().filter(|key| key.kind == "external" && !wanted(key, options)).count()
+}
+
 /// The rows of the report for two classes, in the order of kind and name.
 pub(super) fn entry_points(
     old: &Class,
@@ -367,6 +373,7 @@ fn label(row: &mut Value, new: &Class, old: &Class, key: &Key) {
     row["kind"] = json!(key.kind);
     row["selector"] = json!(key.selector);
     row["name"] = json!(name(new, old, key));
+    row["calls_out"] = json!(new.calls_out(key) || old.calls_out(key));
     // Somebody who reads the class file sees this name.
     row["false_name"] = json!(new.false_name(key).or_else(|| old.false_name(key)));
 }

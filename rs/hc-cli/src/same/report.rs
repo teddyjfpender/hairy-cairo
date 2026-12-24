@@ -5,6 +5,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
+use super::callbacks;
 use crate::places::setting;
 use crate::{fresh, identity};
 
@@ -358,6 +359,7 @@ pub(super) fn text(report: &Value) -> String {
                 searched = Some(&entry_point["search"]);
             }
         }
+        out += &callbacks::text(row);
         out.push('\n');
     }
     let count = |key: &str| report["counts"][key].as_u64().unwrap_or(0);
@@ -387,6 +389,7 @@ pub(super) fn text(report: &Value) -> String {
     if let Some(command) = longer(report) {
         let _ = writeln!(out, "To try more inputs:\n  {command}");
     }
+    out += &callbacks::elsewhere(report);
     let _ = writeln!(out, "{}\n{}", text_of(&report["claim"]), text_of(&report["gas"]));
     if count("same") > 0 {
         let _ = writeln!(out, "What a proof rests on besides Lean:");

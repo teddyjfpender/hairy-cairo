@@ -4,6 +4,7 @@
 //! comes with an input on which the official runner shows it, or `not decided`. With `--expect` the
 //! exit codes 0, 1 and 3 tell only about entry points that are not in the list.
 
+mod callbacks;
 mod class;
 mod compare;
 mod expected;
@@ -26,8 +27,9 @@ use crate::{fresh, identity, scratch::Scratch};
 const FORMAT: &str = "hc-same/v1";
 const SUFFIX: &str = ".contract_class.json";
 const CLAIM: &str = "Same means: the two Sierra programs make the same system calls with the same \
-    data in the same order, end in the same way and return the same data, for all arguments and \
-    all states. The proof is about Sierra, not about the machine code.";
+    data in the same order, end in the same way and return the same data, for all arguments, all \
+    states and all answers of other contracts, if both programs get the same ones. The proof is about \
+    Sierra, not about the machine code.";
 const GAS: &str = "Gas is not compared. One version can run out of gas where the other does not, and it \
     can give the contracts that it calls another amount.";
 /// What a proof rests on besides Lean.
@@ -283,6 +285,9 @@ fn compare_classes(
     let old = class::Class::read(old, &scratch.path("old"))?;
     let new = class::Class::read(new, &scratch.path("new"))?;
     let rows = compare::entry_points(&old, &new, &scratch, options)?;
+    // Nothing in the same file has changed.
+    let one = old.identity["file_sha256"] == new.identity["file_sha256"];
+    let left_out = if one { 0 } else { compare::left_out(&old, &new, options) };
     Ok(json!({
         "name": name, "result": overall(rows.iter()), "old": old.path, "new": new.path,
         "abi": { "result": if old.abi == new.abi { "equal" } else { "not equal" }, "basis": Basis::Compared.word() },
@@ -290,6 +295,7 @@ fn compare_classes(
         "identity": { "old": old.identity, "new": new.identity },
         "abi_gaps": { "old": gaps(&old), "new": gaps(&new) },
         "source_check": { "old": sources[0], "new": sources[1] },
+        "callbacks": callbacks::of(&rows, left_out),
         "entry_points": rows,
     }))
 }

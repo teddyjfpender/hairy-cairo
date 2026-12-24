@@ -9,6 +9,7 @@ use std::time::Duration;
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
+use super::callbacks::outgoing;
 use crate::names::{false_name, from_debug, interface, normal};
 use crate::{identity, process};
 
@@ -38,6 +39,8 @@ pub(super) struct Class {
     /// The class hash and the digest of the file.
     pub(super) identity: Value,
     names: BTreeMap<String, String>,
+    /// Functions that can run code of another contract.
+    outgoing: BTreeSet<usize>,
     /// First statement and name of each function, in the order of the statements.
     functions: Vec<(usize, String)>,
     /// Name by position.
@@ -123,10 +126,16 @@ impl Class {
             has_places: !places.is_empty(),
             identity,
             names,
+            outgoing: outgoing(&program),
             functions,
             by_position,
             places,
         })
+    }
+
+    /// Whether an entry point can run code of another contract.
+    pub(super) fn calls_out(&self, key: &Key) -> bool {
+        self.entries.get(key).is_some_and(|function| self.outgoing.contains(function))
     }
 
     /// The name whose hash is the selector, from the ABI or the debug information.

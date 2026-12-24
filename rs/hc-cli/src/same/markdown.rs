@@ -4,6 +4,7 @@ use std::fmt::Write;
 
 use serde_json::Value;
 
+use super::callbacks;
 use crate::summary::{code, plain, table};
 
 fn list(value: &Value) -> impl Iterator<Item = &Value> {
@@ -121,6 +122,7 @@ pub(super) fn markdown(report: &Value) -> String {
             code(text_of(&line["text"]))
         );
     }
+    out += &callbacks::markdown(report);
     if count("not decided") > 0 {
         out += "Not decided says nothing about the behaviour. ";
     }

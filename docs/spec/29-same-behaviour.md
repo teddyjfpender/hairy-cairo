@@ -26,6 +26,12 @@ some run of the other function fails the matching withdrawal. In a real call one
 out of gas and the other not. `Alike.agree` reads the claim for two such calls: if both end, neither
 runs out of gas, and the replies of the host do not depend on gas, then they show the same.
 
+**Other contracts.** The replies of a contract that is called are a part of the run, and the claim is about runs with equal
+replies. It does not say that the replies stay equal when the class of a live contract is replaced. A called contract
+can call the replaced one back, and its reply then depends on another entry point of the new class. So a statement about
+what a user sees needs `same` for each entry point that can be called back during the call. `hc same` lists the entry points
+that are the same, reach an operation that runs code of another contract, and stand next to one that is not the same.
+
 The amounts of gas that a program hands to a contract it calls, gets back and leaves are not compared
 either. [Chapter 25](25-improvement.md) is about gas.
 

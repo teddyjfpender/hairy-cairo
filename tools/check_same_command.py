@@ -408,6 +408,37 @@ def check_report(tools, base):
     require("1 class without a counterpart: app_Old (only old)" in out, f"a lost class is not in the text:\n{out}")
 
 
+def check_callbacks(tools, base):
+    """An entry point that is the same can still give another result: a contract that it calls can call a changed one."""
+    new, summary = tools.pack("new", edited(CHANGED["a border"][2])), tools.tmp / "callbacks.md"
+    brief = lambda rows: [(row["name"], row["result"]) for row in rows]  # noqa: E731
+    report, rows = tools.report(base, new, expect=FINDING)
+    require([name for name, row in rows.items() if row["calls_out"]] == ["pay"], f"calls of other contracts: {rows}")
+    found = report["classes"][0]["callbacks"]
+    require(brief(found["callers"]) == [("pay", "same")] and brief(found["changed"]) == [("set_limit", "different")]
+            and found["left_out"] == 0, f"callbacks: {found}")
+    _, out, _ = tools.same(base, new, "--markdown", summary)
+    require("Callbacks: these are the same, but they call other contracts" in out
+            and "      pay\n" in out and "      set_limit (different)\n" in out, f"no callbacks in the text:\n{out}")
+    require("`pay` is the same, but call" in summary.read_text() and "`set_limit` (different)" in summary.read_text(),
+            f"no callbacks in the summary:\n{summary.read_text()}")
+    # The other entry points can have changed too, unless it is the same file.
+    found = tools.report(base, new, "--entry", "pay", expect=FINE)[0]["classes"][0]["callbacks"]
+    require(found["changed"] == [] and found["left_out"] == len(ENTRIES) - 1, f"callbacks with --entry: {found}")
+    for args in ([base, base], [base, base, "--entry", "pay"], [base, new, "--entry", "limit"]):
+        report, _ = tools.report(*args, expect=FINE)
+        _, out, _ = tools.same(*args, "--markdown", summary)
+        require(report["classes"][0]["callbacks"] is None and "allback" not in out + summary.read_text(), f"callbacks for {args}")
+    # Another contract of the same comparison can be the one that is called.
+    for side, text in ("calls/old", BASE), ("calls/new", edited(CHANGED["a border"][2])):
+        tools.pack(f"{side}/app_Changed", text, entries=("set_limit",))
+        tools.pack(f"{side}/app_Same", BASE)
+    report, _ = tools.report(tools.tmp / "calls/old", tools.tmp / "calls/new", expect=FINDING)
+    require([c["callbacks"] for c in report["classes"]] == [None, None], "a callback without a call or a change")
+    _, out, _ = tools.same(tools.tmp / "calls/old", tools.tmp / "calls/new")
+    require("1 entry point is the same but can call a contract of another class" in out, f"no word about calls:\n{out}")
+
+
 def check_expected(tools, base):
     """A list of the changes that the author means to make, and the files for a pull request."""
     old, new = tools.tmp / "before", tools.tmp / "after"
@@ -474,10 +505,16 @@ def check_expected(tools, base):
     for args in (["--report", base], ["--markdown", base], ["--report", report, "--markdown", report], ["--report", tools.tmp / "no/such/directory"]):
         code, out, err = tools.same(base, base, *args)
         require(code == ERROR and err and not out and base.read_bytes() == before, f"exit code {code} for {args}")
-    for text in ("Limit.sum = same", "Limit sum", "a.b.c", ".sum"):
-        listed.write_text(f"# a comment\n{text}\n")
-        code, out, err = tools.same(old, new, "--expect", listed)
-        require(code == ERROR and "expected.txt:2" in err and not out, f"exit code {code} for {text!r}: {err}")
+    # A mistake in the list is an error like any other: nobody may read the files of an earlier run.
+    for text in ("Limit.sum = same", "Limit sum", "a.b.c", ".sum", None):
+        report.write_text("an earlier run")
+        summary.write_text("an earlier run")
+        listed.unlink() if text is None else listed.write_text(f"# a comment\n{text}\n")
+        code, out, err = tools.same(old, new, "--expect", listed, "--report", report, "--markdown", summary)
+        reason = "expected.txt" if text is None else "expected.txt:2"
+        require(code == ERROR and reason in err and not out, f"exit code {code} for {text!r}: {err}")
+        require(reason in json.loads(report.read_text())["reason"] and "no report" in summary.read_text()
+                and "earlier" not in summary.read_text(), f"the files of an earlier run for {text!r}")
 
 
 def check_errors(tools, base):
@@ -591,6 +628,7 @@ def main():
         check_report(tools, base)
         check_names(tools, base)
         check_identity(tools, base)
+        check_callbacks(tools, base)
         check_expected(tools, base)
         check_errors(tools, base)
         check_stale(tools, base)

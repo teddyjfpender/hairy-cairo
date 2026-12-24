@@ -19,7 +19,7 @@ the same class. [Errors with a code](errors.md#a-class-file-that-is-older-than-i
 
 | Answer | Basis | Meaning |
 | --- | --- | --- |
-| `same` | proved | A checker proved in Lean 4 accepts a proof for this entry point: for all arguments and all states, both versions make the same system calls with the same data in the same order, end in the same way and return the same data |
+| `same` | proved | A checker proved in Lean 4 accepts a proof for this entry point: for all arguments, all states and all answers of other contracts, both versions make the same system calls with the same data in the same order, end in the same way and return the same data, [if both get the same answers](#calls-of-other-contracts) |
 | `different` | measured | The official Cairo runner showed other behaviour on the input in the report |
 | `not decided` | none | There is no proof, and the search found no difference. This says nothing about the behaviour |
 | `no counterpart` | compared | Only one version has the entry point, or the whole class |
@@ -31,6 +31,29 @@ if something is not decided or has no counterpart.
 it calls another amount. The proof is about the
 Sierra programs in the classes, not about the machine code that the network makes of them.
 The end of the report says what a proof rests on, and [chapter 29](spec/29-same-behaviour.md) has the exact claim.
+
+## Calls of other contracts
+
+A proof is about one entry point. If it calls another contract, the proof takes the answer as given, and equal for both
+versions. But the other contract can call yours back. If it calls an entry point that changed, its answer can change, and
+then the result of an entry point that is `same` changes too. This is common for contracts that lock a core contract
+and do their work in a callback, such as extensions of an AMM:
+
+```
+  different      measured  external    locked
+      ...
+  same           proved    external    run
+  Callbacks: these are the same, but they call other contracts, and a proof takes the answers as given:
+      run
+    If a called contract calls this one back, their results can change too. It can call:
+      locked (different)
+```
+
+**For these entry points, `same` does not mean that a user sees no change.** Read `locked` as if it were a part of `run`, and test
+both together in Starknet Foundry. The report has these lines if an entry point calls a contract, runs or deploys
+a class, and another external entry point of the class is not `same` or was left out with `--entry`. It cannot know
+which contract calls back, or whether it does. If you compare several classes, a line at the end counts the entry points that
+can call a contract of another class that changed.
 
 ## Which files
 
@@ -195,7 +218,9 @@ The JSON has the format `hc-same/v1`:
 | `classes[].abi` | Whether the two ABIs are equal (compared) |
 | `classes[].abi_gaps` | For each version, entry points that the ABI names and the class does not have, and the other way round |
 | `classes[].source_check` | For `old` and `new`, [whether the file still belongs to its source](errors.md#a-class-file-that-is-older-than-its-source) |
+| `classes[].callbacks` | Null, or [what a called contract can call back](#calls-of-other-contracts): the `callers` that are the same, the `changed` external entry points, and how many `--entry` `left_out` |
 | `classes[].entry_points[]` | `kind`, `selector`, `name`, `result` and `basis` |
+| `...calls_out` | Whether the program of either version can call a contract, run a class or deploy one from here |
 | `...false_name` | A name that the class file gives the entry point although its hash is another selector, or null |
 | `...obstacle` | The `reason`, and for each version `statement`, `function`, `file` and `line`. The line belongs to the statement `line_statement`. `operands` has a different constant of each version, or null |
 | `...search` | `inputs` that were tried, how many `agreed`, how many of those `returned`, the most frequent `panics`, and in `unknown` why others showed nothing. It was `ended_by` its number of `inputs`, by `time` or by a `difference` |
