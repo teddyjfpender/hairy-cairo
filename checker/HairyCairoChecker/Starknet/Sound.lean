@@ -368,6 +368,24 @@ theorem Ran.same {b b' : Class Artifact} {i : Frame cap} (h : Ran F p b i) (same
   obtain ⟨shown, fits⟩ := platform_same same.symm shown fits
   exact ⟨by rw [same.2]; exact enters, s, m, t, o, c, conforms, fits, shown⟩
 
+/-- **What the class theorem says about one frame**: whatever hash functions, placement and memory are chosen, if
+the platform accepts the memory and its replies keep the host contract, then the Sierra class shows the same
+calls and the same outcome. It does not say that such a memory exists. -/
+def Sound (p : Sierra) (a : Class Gas.Costs) (b : Class Artifact) (i : Frame cap) : Prop :=
+  ∀ (F : Trust.AirFns) (s : Seat) (m : Memory) (t : Trace Request Reply) (o : Outcome) (c : Nat),
+    (starknet cap).Conforms i [] t → (platform F p cap).fits b i s →
+    EndToEnd.Shows (platform F p cap) b i s m t o c → o.Settled ∧ Accepted F p a i t o ∧ c ≤ 2 ^ 48
+
+/-- **A certificate for some entry points speaks about the real class**, for the frames that both treat alike. -/
+theorem Certified.within (h : Certified p a b) {a' : Class Gas.Costs} {b' : Class Artifact} {i : Frame cap}
+    (same : a.Same a' i) (same' : b.Same b' i) : Sound p a' b' i := by
+  intro F s m t o c conforms fits shown
+  obtain ⟨shown, fits⟩ := platform_same same' shown fits
+  obtain ⟨good, runs, le⟩ := h.sound conforms fits shown
+  refine ⟨good, ?_, le⟩
+  unfold Accepted at runs ⊢
+  rw [same.1, same.2]; exact runs
+
 /-- **The class theorem for a class with more entry points than the certified ones.** `a` and `b` have the
 certified rows only, and `a'` and `b'` are the real classes. The claim covers the frames that both treat
 alike, and says nothing about the others. -/
@@ -375,20 +393,14 @@ theorem Certified.soundWithin (h : Certified p a b) {a' : Class Gas.Costs} {b' :
     (one : ∃ i : Frame cap, a.Same a' i ∧ b.Same b' i ∧ Ran F p b' i) :
     SoundOnly (starknet cap) atMost Outcome.Settled (steps F p cap) (platform F p cap)
       (fun i => a.Same a' i ∧ b.Same b' i ∧ Answerable F p a' i) a' b' := by
-  have back : ∀ {i : Frame cap} {t o}, a.Same a' i → Accepted F p a i t o → Accepted F p a' i t o := by
-    intro i t o same acc
-    unfold Accepted at acc ⊢
-    rw [same.1, same.2]; exact acc
   obtain ⟨i, same, same', _, s, m, t, o, c, conforms, fits, shown⟩ := one
   refine ⟨⟨⟨_, ?_, h.modelled, h.definite⟩, ?_, i, same, same', ?_⟩, fun d => d.2.2, ?_⟩
   · rw [same.1]; exact h.priced
   · change (callAbi p).legal b'.code
     rw [same'.1]; exact ⟨h.enclosed.checked, h.enclosed.complete⟩
-  · obtain ⟨shown, fits⟩ := platform_same same' shown fits
-    exact ⟨t, o, conforms, back same (h.sound conforms fits shown).2.1⟩
+  · exact ⟨t, o, conforms, (h.within same same' F s m t o c conforms fits shown).2.1⟩
   · intro i s m t o c ⟨same, same', _⟩ conforms fits shown
-    obtain ⟨shown, fits⟩ := platform_same same' shown fits
-    obtain ⟨good, runs, le⟩ := h.sound conforms fits shown
-    exact ⟨good, _, ⟨back same runs, rfl⟩, le⟩
+    obtain ⟨good, runs, le⟩ := h.within same same' F s m t o c conforms fits shown
+    exact ⟨good, _, ⟨runs, rfl⟩, le⟩
 
 end HairyCairoChecker.V1.Starknet

@@ -10,7 +10,8 @@ deployments, gas and rollback, as in the testing host of `cairo-lang-runner` 2.2
 runner on all recorded and generated runs of section 26.5, apart from one pinned difference. A checker relates compiled contract classes to it (section 26.8). It
 accepts `transfer` and 15 more of the 19 entry points of an OpenZeppelin ERC20 class, and refuses the other
 three for a stated reason (section 26.9). The claim starts at Sierra and says nothing about Cairo source.
-No receipt or release count uses the host. It models the test host, not a sequencer.
+`hc-check contract-class` gives a receipt for this theorem, which `hc certify` reports. No release count uses it.
+The host models the test host, not a sequencer.
 
 ## 26.1 Definitions
 
@@ -190,6 +191,7 @@ Nothing in the proof is about one contract. The code is in
 | `Typing` | `typed_door`: no calldata, gas amount or reply makes an invocation ill-typed. Addresses and class hashes promise no range here, because the host writes them and no libfunc asks for the range. |
 | `Class`, `Sound` | Contract classes, the platform that runs them, and the theorem. `signed` checks the declared types of an entry point: the builtins in the order of the operating system, gas, System, a span, and the panic result of the corelib. `Certified.soundOnly` is the form for `linked_sound`, and `Certified.soundWithin` that for a class of which only some entry points are certified. |
 | `Check` | The decision, with a printed reason for each refusal. |
+| `Report` | `survey`: the answer about each entry point, first for all together and then one by one. An accepted one comes with a proof of `Covers`: for every frame that enters there, `Sound` holds in the class with all its entry points (`Certified.within`). |
 | `Witness` | `answered`: a finished run, checked against every rule of the platform. It gives the Sierra execution. `claimed` adds the claim about the real class with all its entry points, with the run as evidence. |
 
 ### What it relies on
@@ -272,7 +274,20 @@ operations and builtin prices. The test
 inside Lean: wrong selector, address, gas, event data and end pointer, the failure flag 2, wrong
 hashes, bits and prices, and result types that only look like a panic result.
 
-To check contract class artifacts, entry point by entry point, or finished runs of one:
+The answer for each entry point of a contract class comes from the checker. `hc certify` compiles the class, makes the
+table of entry points and accepts only the receipt that fits these files ([the claims](../certify.md#calls-of-a-contract)):
+
+```sh
+hc certify token.contract_class.json --json
+hc-check contract-class sierra.json casm.json cert.json costs.json class-entries.json --json
+```
+
+The receipt has the digests of the five files, and for each entry point the premises of its theorem or the reason
+against it. The scope `every-entry-point` means that one certificate covers all of them. `tools/test_certify.py` forges
+the receipt in every field, and gives the checker files of two classes, exchanged offsets, an offset inside a
+function, an internal function and one selector for two functions.
+
+To replay finished runs of a class as well:
 
 ```sh
 python3 -I tools/check_contract_class.py --hs HC_HS --class a.contract_class.json b.contract_class.json
@@ -307,6 +322,23 @@ code does not read.
 
 What the claim says about tokens is what the Sierra program does. That `transfer` conserves the supply, for
 example, is a property of that program, and nobody has proved it here.
+
+### The example classes of the compiler
+
+These are the 17 pinned classes of `cairo-lang-starknet` 2.22.0. `tools/certify_coverage.py` runs `hc certify` on each,
+and [`certify-coverage.json`](../../conformance/certify-coverage.json) has the answer for every entry point. `make check`
+compares it.
+
+| Result | Classes | Entry points |
+| --- | ---: | ---: |
+| `contract-class`: every entry point accepted in one certificate | 11 | 92 of 92 |
+| `contract-entry-points`: some accepted | 2 | 7 of 12 |
+| Refused as a whole | 4 | 0 of 12 |
+
+`token_bridge` is accepted but for its L1 handler. Of `account`, only the constructor is accepted: three others
+compare a `u32` whose range is not known, and `__execute__` withdraws gas on a counter without a known bound. The four refused classes are
+`circuit_contract`, `libfuncs_coverage`, `max_entrypoint` and `test_contract`. For all of them the control-flow check
+has no rule for something in the code. No run is replayed for any of these classes.
 
 ### The release classes
 

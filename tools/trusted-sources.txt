@@ -308,9 +308,11 @@ checker/HairyCairoChecker/Source AddTranslation AddressCaller AddressChecks Addr
 # (PriceTable in Given: the exact prices of the 2.22.0 runner, so more than runtime.builtin_costs), RET
 # after the code (as starknet_os.program_tail) and a trace below the bound of Accepts.short. A class passes
 # only if its entry points have the types of upstream's rule (`signed`), with the panic result known by the
-# hash of its name. See docs/spec/26-starknet-host.md, section 26.8. No receipt and no release gate reads
-# Certified.sound, so the opt-in policies keep their defaults. ClassControls is test data.
-checker/HairyCairoChecker/Starknet Bounded Builtins Check Choice Class ClassControls Events Given Sound Tail Thread Typing Witness
+# hash of its name. See docs/spec/26-starknet-host.md, section 26.8. The receipt of
+# hc-check contract-class reads Certified.within through Report (definitions Sound, Enters, Covers and the names in
+# premises, to be reviewed). No release gate reads it, so the opt-in policies keep their defaults. ClassControls is
+# test data.
+checker/HairyCairoChecker/Starknet Bounded Builtins Check Choice Class ClassControls Events Given Report Sound Tail Thread Typing Witness
 
 # Excluded from the headline size only. These modules remain in the axiom
 # review and in the unrestricted total, including embedded implementation code.

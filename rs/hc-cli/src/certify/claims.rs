@@ -23,8 +23,10 @@ pub(crate) enum Claim {
     SourceToCasm,
     /// The CASM follows the Cairo source in every accepted run, with exact results.
     SourceToCasmExact,
-    /// Every entry point of a contract class is accepted.
+    /// In every call of the class that ends, the CASM follows the Sierra.
     ContractClass,
+    /// The same for the entry points that the report lists, and for no others.
+    ContractEntryPoints,
 }
 
 impl Claim {
@@ -40,6 +42,7 @@ impl Claim {
             Self::SourceToCasm => "source-to-casm",
             Self::SourceToCasmExact => "source-to-casm-exact",
             Self::ContractClass => "contract-class",
+            Self::ContractEntryPoints => "contract-entry-points",
         }
     }
 
@@ -240,14 +243,91 @@ pub(super) const CASM_SOUND: Grant = Grant {
 };
 
 pub(super) const CLASS: Grant = Grant {
-    claims: &[Claim::ContractClass],
-    strength: "conditional",
-    proved: "The checker accepts every entry point of the class, alone and together, against its \
-             model of a Starknet call.",
-    limits: "The claim starts at Sierra, so it does not cover the Cairo source. The replies of the \
-             network are an assumption. The answer of this check names no digest. This command \
-             compares only its entry points and its number of statements with the class.",
+    claims: &[Claim::ContractClass, Claim::ContractEntryPoints],
+    strength: "whole call",
+    proved: "Take any call of the class, with any entry point, calldata, caller and gas, and any CASM run \
+             of it that ends and meets the assumptions. The Sierra program has a run with the same \
+             system calls in the same order, with the same gas, arguments and replies, and with the \
+             same result or panic.",
+    limits: "It does not say that a call ends or succeeds. Code that never returns would satisfy it \
+             too, and this command runs nothing. It starts at Sierra, so it does not cover the Cairo \
+             source. The replies of Starknet are an assumption. We wrote the model of a call. Tests \
+             compare it with the official test runner on examples, and not with the network.",
 };
+
+pub(super) const ENTRY_POINTS: Grant = Grant {
+    claims: &[Claim::ContractEntryPoints],
+    proved: "Take any call of an entry point that is listed here, with any calldata, caller and gas, and \
+             any CASM run of it that ends and meets the assumptions. The Sierra program has a run with \
+             the same system calls in the same order, with the same gas, arguments and replies, and \
+             with the same result or panic.",
+    limits: "It says NOTHING about the other entry points of the class. It does not say that a call \
+             ends or succeeds. Code that never returns would satisfy it too, and this command runs \
+             nothing. It starts at Sierra, so it does not cover the Cairo source. The replies of \
+             Starknet are an assumption. We wrote the model of a call. Tests compare it with the \
+             official test runner on examples, and not with the network.",
+    ..CLASS
+};
+
+/// The premises that the check of a class can name, in its order. The ones with a dot are contracts of the
+/// trust base. The first four belong to every entry point.
+pub(super) const PREMISES: [(&str, &str); 13] = [
+    (
+        "class_start",
+        "Only for the claims about calls. Starknet starts the entry point with the code, the \
+         arguments, the calldata and the gas in place, after it took 10000 gas, and it turns away an \
+         unknown selector. For each step of the run there is room for 65536 cells below the address \
+         2^64.",
+    ),
+    ("class_addresses", "Only for the claims about calls. Every address is a number of the field."),
+    (
+        "class_replies",
+        "Only for the claims about calls. Each reply of Starknet fits its system call: it has the \
+         right number of values, it returns no more gas than the call gave, and the execution \
+         information is that of the call.",
+    ),
+    (
+        "starknet_os.program_tail",
+        "Only for the claims about calls. The word after the code is a return instruction.",
+    ),
+    (
+        "air.range_check",
+        "Only for the claims about calls. The range check builtin holds only numbers below 2^128 in \
+         the part of its memory that the call uses. Starknet joins the parts of all calls, and nobody \
+         has reviewed our argument for that yet.",
+    ),
+    ("air.pedersen", "Only for the claims about calls. The Pedersen builtin computes that hash."),
+    ("air.poseidon", "Only for the claims about calls. The Poseidon builtin computes that hash."),
+    (
+        "air.bitwise",
+        "Only for the claims about calls. The bitwise builtin computes correct results.",
+    ),
+    (
+        "air.ec_op",
+        "Only for the claims about calls. The elliptic curve builtin computes correct results.",
+    ),
+    (
+        "air.range_check96",
+        "Only for the claims about calls. The range check for 96-bit numbers is valid.",
+    ),
+    (
+        "air.add_mod",
+        "Only for the claims about calls. The builtin for modular addition is correct.",
+    ),
+    (
+        "air.mul_mod",
+        "Only for the claims about calls. The builtin for modular multiplication is correct.",
+    ),
+    (
+        "class_prices",
+        "Only for the claims about calls. The table of builtin prices has exactly the prices of the \
+         official runner 2.22.0. With other prices this proof does not apply.",
+    ),
+];
+
+/// The premises of every entry point.
+pub(super) const ALWAYS: [&str; 4] =
+    ["class_start", "class_addresses", "class_replies", "starknet_os.program_tail"];
 
 /// An assumption with its name in the trust base, a count of the places that use it, and its text.
 pub(super) struct Assumption {
@@ -264,10 +344,6 @@ impl Assumption {
 
     fn fixed(name: &str, text: &str) -> Self {
         Self { name: name.to_owned(), count: None, text: text.to_owned() }
-    }
-
-    pub(super) fn premise(name: &str) -> Self {
-        Self::fixed(name, "Named by the check for contract classes.")
     }
 }
 
@@ -328,7 +404,10 @@ pub(super) fn special(name: &str) -> Assumption {
             "Only for the claim source-to-casm. When a function starts, its gas counter plus the \
              gas headroom that the report lists for it is below 2^64."
         }
-        _ => "This version of hc has no text for this premise.",
+        _ => PREMISES
+            .iter()
+            .find(|(known, _)| *known == name)
+            .map_or("This version of hc has no text for this premise.", |(_, text)| *text),
     };
     Assumption::fixed(name, text)
 }
@@ -412,7 +491,16 @@ pub(super) fn explain(reason: &str) -> Option<&'static str> {
         ("incorrect inputs for", "The checker could not follow the types of these values."),
         ("incomplete instruction list", "This check does not read all instructions in this CASM."),
         ("unsupported charged program", "The gas proof does not support this program yet."),
-        ("no known bound", "The checker found no limit for the gas counter at this point."),
+        (
+            "no known bound",
+            "The checker found no limit for the gas counter at this point. In a contract this happens \
+             in a loop with a system call, because the gas comes back from outside.",
+        ),
+        ("HOST-TYPE", "The checker cannot show that every value there has the right type."),
+        (
+            "HOST-CLASS",
+            "The model of a Starknet call does not cover this code. It is not a fault in your contract.",
+        ),
         (
             "OBL-SIERRA-FORMAT",
             "This check cannot read this form of Sierra. A contract class has no names for its \

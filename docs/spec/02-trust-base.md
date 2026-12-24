@@ -525,8 +525,9 @@ platform states field addresses, `air.range_check` and `starknet_os.program_tail
 uses them, it also states the segment contracts `air.pedersen`, `air.poseidon`, `air.bitwise`, `air.ec_op`
 and `air.range_check96` for each entry point, and the price table. The table rule names the exact prices of
 the 2.22.0 runner. This is more than `runtime.builtin_costs`, which only bounds them. The theorem takes the
-host contract `starknet cap` as a premise (section 26.8). The opt-in policies keep their defaults, and
-no receipt reads this theorem.
+host contract `starknet cap` as a premise (section 26.8). The receipt of `hc-check contract-class` names these
+premises for each entry point, and `hc certify` repeats them in its report. The opt-in policies keep their
+defaults, and no release gate reads this theorem.
 
 The end-to-end platform `direct` states clause (1) again as
 [`EndToEnd.RangeRule`](../../spec/HairyCairoSpec/EndToEnd/Direct.lean), on the pointer cells named by

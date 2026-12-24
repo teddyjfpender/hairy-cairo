@@ -5,8 +5,8 @@ import Lean.Data.Json
 /-! Run `HairyCairoChecker.V1.Starknet.certify` and `answered` on the jobs of
 `tools/check_contract_class.py`. One JSON line is printed for each job.
 
-A job names the files of a class. With `each` every entry point is checked alone, and then all that
-were accepted are checked together. With `run` a job also has a finished run of one entry point. Then
+A job names the files of a class. `hc-check contract-class` gives the answers entry point by entry point. With `run`
+a job also has a finished run of one entry point. Then
 `answered` must accept the memory and show the recorded calls and result. After that cells are changed
 in turn. A run with another system call record must be refused or show other calls. A run with another
 builtin record or price must be refused. -/
@@ -213,52 +213,11 @@ private def replay (f : Files) (external constructor : List Point) (j : Json) : 
     ("poisoned", poisoned), ("prices", priced.length), ("lies", lied), ("pedersen", count .pedersen),
     ("poseidon", count .poseidon), ("bitwise", count .bitwise)]
 
-/-- Premises that every entry point has. -/
-private def always : List String :=
-  ["field addresses", "starknet_os.program_tail", "a trace below 2^64", "replies keep the host contract"]
-
-/-- The premises that depend on the entry point. The price table is that of the class, and exact: this is
-more than the named contract `runtime.builtin_costs`. -/
-private def premises (p : V1.Sierra) (md : Meta) (kinds : List Trust.Kind) (k : Nat) : List String :=
-  match p.funcs[k]? with
-  | none => []
-  | some f =>
-    (if (rcAbi p f).isSome then ["air.range_check"] else []) ++
-    (kinds.filter fun K => (slot p K (f.params.map Prod.snd)).isSome).map (s!"air.{air ·}") ++
-    (if charged p md then ["the exact builtin prices of the 2.22.0 runner"] else [])
-where
-  air : Trust.Kind → String
-    | .pedersen => "pedersen" | .poseidon => "poseidon" | .bitwise => "bitwise" | .ecOp => "ec_op"
-    | .rc96 => "range_check96" | .addMod => "add_mod" | .mulMod => "mul_mod"
-
-/-- Check every entry point alone, and all accepted ones together. -/
-private def survey (f : Files) (external constructor : List Point) : Except String Json := do
-  let ⟨A, whole, _⟩ ← certifyCode f.sierra f.casm f.cert f.costs
-  let kinds := used f.sierra A.md
-  let one := fun (make : Bool) (x : Point) =>
-    match certifyEntries whole (if make then [] else [x]) (if make then [x] else []) kinds with
-    | .ok _ => (x, "")
-    | .error why => (x, why)
-  let calls := external.map (one false)
-  let make := constructor.map (one true)
-  let good := fun (xs : List (Point × String)) => (xs.filter (·.2 == "")).map (·.1)
-  let together := match certifyEntries whole (good calls) (good make) kinds with
-    | .ok _ => ""
-    | .error why => why
-  let row := fun (kind : String) (x : Point × String) =>
-    Json.mkObj [("selector", toString x.1.1.val), ("kind", kind), ("reason", x.2),
-      ("premises", Lean.toJson (premises f.sierra A.md kinds.val x.1.2.1))]
-  return Json.mkObj [("ok", true), ("statements", f.sierra.stmts.size), ("together", together),
-    ("charged", charged f.sierra A.md), ("always", Lean.toJson always),
-    ("segments", Lean.toJson (kinds.val.map (·.typeName))),
-    ("entries", Json.arr ((calls.map (row "external") ++ make.map (row "constructor")).toArray))]
-
 private def job (f : Files) (j : Json) : Except String Json := do
   let (external, constructor) := (← key (list point) j "external", ← key (list point) j "constructor")
   match j.getObjVal? "run" with
   | .ok r => replay f external constructor r
   | .error _ =>
-    if (j.getObjVal? "each").isOk then return ← survey f external constructor
     let ⟨pair, _⟩ ← certify f.sierra f.casm f.cert f.costs external constructor
     return Json.mkObj [("ok", true), ("statements", f.sierra.stmts.size),
       ("entries", pair.target.external.length + pair.target.constructor.length)]

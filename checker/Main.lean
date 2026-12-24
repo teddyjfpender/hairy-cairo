@@ -50,6 +50,9 @@ certificate chose its own semantics). Every v1 verdict names the metadata file i
 * `hc-check source-sierra <program.cairo> <program.sierra.json> --costs <costs.json> --json` and
   `source-casm` without `--no-gas`: the claims for a program with a gas counter. They are weaker, and they hold
   at every placement of memory (`HairyCairoChecker/SourceSierra/ClaimMetered.lean`, `WholeMetered.lean`).
+* `hc-check contract-class <program.sierra.json> <casm.json> <cert.json> <costs.json> <entries.json> --json`: which
+  entry points of a contract class are covered by the theorem about calls (`HairyCairoChecker/Starknet/Report.lean`).
+  `entries.json` has the rows `[selector, function, offset]` of the lists `external` and `constructor`.
 * `hc-check cyclic-convolution [--full] TARGET N ARTIFACT CERT` checks a benchmark NTT.
 * `hc-check type-sizes <program.sierra.json>`: the checker's size of every sized type, as a JSON
   object from type id to cells (compared with upstream's by `tools/check_type_sizes.py`).
@@ -481,6 +484,35 @@ private def checkSourceCasm (metered : Bool) (source sierra casm cert costs : St
   | .error e =>
     IO.println (Json.mkObj ([("result", .str "refused"), ("reason", .str e)] ++ digests)).compress
     return 1
+
+/-- Checks every entry point of a contract class. The answer has one row for each, with the premises of its
+theorem or the reason against it. It is accepted if one row is. -/
+private def checkClass (sierra casm cert costs entries : String) : IO UInt32 := do
+  let (sb, s) ← captureJson sierra
+  let (cb, c) ← captureJson casm
+  let (tb, t) ← captureJson cert
+  let (kb, k) ← captureJson costs
+  let (eb, e) ← captureJson entries
+  let digest := Sha256.hexDigest sb
+  let result : Except String (Nat × Bool × Json) := do
+    let p ← V1.Sierra.parse s
+    let cert ← V1.Cert.parse t
+    let table ← Gas.Costs.parse k cert.upstream
+    unless table.sierraSha256 == digest do throw "OBL-COST-BIND: the gas costs belong to another Sierra program"
+    let (external, constructor) ← V1.Starknet.tables e
+    V1.Starknet.answer p (← V1.Casm.parse c) cert table external constructor
+  let (accepted, whole, rows, reason) := match result with
+    | .ok (n, whole, rows) => (n != 0, whole, rows, if n != 0 then [] else ["no entry point is accepted"])
+    | .error why => (false, false, .arr #[], [why])
+  IO.println (Json.mkObj (reason.map (("reason", .str ·)) ++ [
+    ("format", .str "hc-check/contract-class/v1"), ("upstream", .str V1.Upstream.cairo222.marker),
+    ("result", .str (if accepted then "accepted" else "refused")),
+    ("scope", .str (if whole then "every-entry-point" else "accepted-entry-points")), ("entries", rows),
+    ("theorem", .str "HairyCairoChecker.V1.Starknet.Certified.within"), ("production", .bool false),
+    ("sierra_sha256", .str digest), ("casm_sha256", .str (Sha256.hexDigest cb)),
+    ("certificate_sha256", .str (Sha256.hexDigest tb)), ("costs_sha256", .str (Sha256.hexDigest kb)),
+    ("entries_sha256", .str (Sha256.hexDigest eb))])).compress
+  return if accepted then 0 else 1
 
 private def checkDerived (version fid sierra casm cert : String) (source : Option (String × String))
     (lowered : Option (String × String)) : IO UInt32 := do
@@ -1207,6 +1239,7 @@ def main (args : List String) : IO UInt32 := do
         | hc-check source-names <source> <sierra> [--module <path>] --json \
         | hc-check source-sierra <source> <sierra> (--no-gas | --costs <costs>) --json \
         | hc-check source-casm <source> <sierra> <casm> <cert> <costs> [--no-gas] --json \
+        | hc-check contract-class <sierra> <casm> <cert> <costs> <entries> --json \
         | hc-check source-check <target> <source> <sierra> <casm> <cert> <execution> [--lir <lir> <lir-cert>] --no-gas --json \
         | hc-check source-check-open <target> <source> <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --no-gas --json \
         | hc-check source-check-metered <target> <source> <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --meta <m> --costs <k> --json \
@@ -1267,6 +1300,7 @@ def main (args : List String) : IO UInt32 := do
     | ["source-sierra", file, s, "--costs", k, "--json"] => checkSourceSierra file s (some k)
     | ["source-casm", file, s, c, t, k, "--no-gas", "--json"] => checkSourceCasm false file s c t k
     | ["source-casm", file, s, c, t, k, "--json"] => checkSourceCasm true file s c t k
+    | ["contract-class", s, c, t, k, e, "--json"] => checkClass s c t k e
     | ["qualify", c, w, g, "--json"] => qualifyRun c w g
     | "source-compare" :: v :: mode :: file :: a :: b :: opts =>
       sourceProbe v file (some (mode, opts, ← readJson a, ← readJson b))

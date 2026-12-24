@@ -1,21 +1,14 @@
-//! Checks with receipts in a format of their own.
-//!
-//! `source-sierra` and `source-casm` are commands of `hc-check` that read the Cairo source. The
-//! check for contract classes is a separate program that this repository does not have yet: the
-//! file named by `HC_CLASS_CHECK`, or `hc-class-check` next to `hc`. A `.py` file runs with
-//! `python3 -I`.
+//! The checks `source-sierra` and `source-casm`. They have receipts in a format of their own.
 
-use std::path::PathBuf;
 use std::process::Command;
 
 use anyhow::{Context, Result, ensure};
-use num_bigint::BigUint;
 use serde_json::{Value, json};
 
 use super::checks::{Answer, Check, Session, Status, merge, read};
-use super::claims::{self, Assumption, Grant};
-use super::unit::{CASM, CERT, CLASS, COSTS, SIERRA, SOURCE, Unit};
-use crate::{oracle, process, tool};
+use super::claims::{self, Grant};
+use super::unit::{CASM, CERT, COSTS, SIERRA, SOURCE, Unit};
+use crate::process;
 
 /// A row of the last part of the claim name, policy, whether the program has gas, and what the claim gives.
 type Row = (&'static str, &'static str, bool, Grant);
@@ -151,138 +144,4 @@ fn bind(unit: &Unit, verdict: &Value, digests: &Value, rows: &[Row]) -> Result<(
         expected["headroom"] = verdict["headroom"].clone();
     }
     Ok((grant, expected))
-}
-
-fn class_program() -> Option<Command> {
-    let program: PathBuf = if let Some(path) = std::env::var_os("HC_CLASS_CHECK") {
-        path.into()
-    } else {
-        let sibling = std::env::current_exe().ok()?.with_file_name("hc-class-check");
-        sibling.is_file().then_some(sibling)?
-    };
-    if program.extension().is_some_and(|x| x == "py") {
-        let mut command = Command::new("python3");
-        command.arg("-I").arg(program);
-        return Some(command);
-    }
-    Some(Command::new(program))
-}
-
-/// The answer has one JSON line for the class. It names no digest, so compare its entry points
-/// and its size with the class that was given to it.
-pub(super) fn contract_class(unit: &Unit) -> Check {
-    let check = Check::new("contract-class", claims::CLASS.claims);
-    let Some(mut command) = class_program() else {
-        return check.says(Status::NotAvailable, "this build has no check for contract classes");
-    };
-    let Ok(hc) = std::env::current_exe() else {
-        return check.says(Status::Failed, "cannot find the path of hc");
-    };
-    command.arg("--hs").arg(tool("HC_HS", "hc-hs")).arg("--hc").arg(hc);
-    command.arg("--oracle").arg(oracle());
-    command.arg("--runner").arg(tool("HC_HOST_RUN", "host-run"));
-    command.arg("--class").arg(unit.path(CLASS));
-    let output = match process::output(&mut command) {
-        Ok(output) => output,
-        Err(e) => return check.says(Status::Failed, format!("the class check: {e}")),
-    };
-    let error = String::from_utf8_lossy(&output.stderr);
-    if !matches!(output.status.code(), Some(0 | 1)) || error.contains("PANIC") {
-        let last = error.trim().lines().last().unwrap_or_default().to_owned();
-        return check.says(Status::Failed, format!("{} {last}", output.status));
-    }
-    match class_answer(unit, &output.stdout) {
-        Err(e) => check.says(Status::Untrusted, format!("{e:#}")),
-        Ok((verdict, None)) if output.status.success() => check.accepts(claims::CLASS, verdict),
-        Ok((_, None)) => {
-            check.says(Status::Untrusted, "the check accepted the class but ended with an error")
-        }
-        Ok((verdict, Some(why))) => {
-            Check { receipt: Some(verdict), ..check.says(Status::Refused, why) }
-        }
-    }
-}
-
-fn selector(text: &str) -> Option<BigUint> {
-    text.strip_prefix("0x").map_or_else(
-        || BigUint::parse_bytes(text.as_bytes(), 10),
-        |hex| BigUint::parse_bytes(hex.as_bytes(), 16),
-    )
-}
-
-/// The verdict, and the reason if it is a refusal.
-fn class_answer(unit: &Unit, stdout: &[u8]) -> Result<(Value, Option<String>)> {
-    let text = std::str::from_utf8(stdout).context("the answer is not text")?;
-    let mut lines = text.lines().filter(|line| line.starts_with('{'));
-    let line = lines.next().context("the check gave no answer")?;
-    ensure!(lines.next().is_none(), "the check gave more than one answer");
-    let mut verdict: Value = serde_json::from_str(line).context("the answer is not JSON")?;
-    if let Some(answer) = verdict.as_object_mut() {
-        // This is the path of a private copy.
-        answer.remove("name");
-    }
-    match verdict["ok"].as_bool() {
-        Some(true) => {}
-        Some(false) => {
-            let why = verdict["reason"].as_str().context("the refusal has no reason")?.to_owned();
-            return Ok((verdict, Some(why)));
-        }
-        None => anyhow::bail!("the answer has no verdict"),
-    }
-    ensure!(
-        verdict["statements"].as_u64() == Some(unit.program.statements.len() as u64),
-        "the answer is about a program of another size"
-    );
-    let rows = verdict["entries"].as_array().context("the answer has no entry points")?;
-    let mut wanted: Vec<(&str, BigUint, &super::unit::Entry)> = Vec::new();
-    for entry in &unit.entries {
-        let number = selector(&entry.selector).context("the class has a wrong selector")?;
-        wanted.push((entry.kind, number, entry));
-    }
-    let mut refused = Vec::new();
-    for row in rows {
-        let number = row["selector"].as_str().and_then(selector);
-        let found = wanted
-            .iter()
-            .position(|(kind, id, _)| row["kind"] == *kind && number.as_ref() == Some(id))
-            .context(
-                "the answer names an entry point that is not in the class, or names it twice",
-            )?;
-        let (kind, _, entry) = wanted.swap_remove(found);
-        let why = row["reason"].as_str().context("an entry point has no verdict")?;
-        if !why.is_empty() {
-            let name = entry.name.as_deref().unwrap_or(&entry.selector);
-            refused.push(format!("{kind} {name}: {why}"));
-        }
-    }
-    for (kind, _, entry) in &wanted {
-        let name = entry.name.as_deref().unwrap_or(&entry.selector);
-        refused.push(format!("{kind} {name}: not covered by this check"));
-    }
-    let together =
-        verdict["together"].as_str().context("the answer has no verdict for the class")?;
-    if !together.is_empty() {
-        refused.push(format!("all entry points together: {together}"));
-    }
-    if refused.is_empty() {
-        ensure!(!rows.is_empty(), "the answer covers no entry point");
-        return Ok((verdict, None));
-    }
-    let count = unit.entries.len();
-    let why =
-        format!("{} of {count} entry points accepted. {}", accepted(rows), refused.join("; "));
-    Ok((verdict, Some(why)))
-}
-
-fn accepted(rows: &[Value]) -> usize {
-    rows.iter().filter(|row| row["reason"] == "").count()
-}
-
-/// The premises that the class check names. They are strings of that check.
-pub(super) fn premises(receipt: &Value) -> Vec<Assumption> {
-    let entries = receipt["entries"].as_array().into_iter().flatten();
-    let lists = entries.map(|row| &row["premises"]).chain([&receipt["always"]]);
-    let names: std::collections::BTreeSet<&str> =
-        lists.filter_map(Value::as_array).flatten().filter_map(Value::as_str).collect();
-    names.into_iter().map(Assumption::premise).collect()
 }

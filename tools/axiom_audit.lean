@@ -199,6 +199,9 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoSpec.Starknet.linked_sound
 #print axioms HairyCairoSpec.Starknet.record_read
 #print axioms HairyCairoChecker.V1.Starknet.Certified.sound
+#print axioms HairyCairoChecker.V1.Starknet.Certified.within
+#print axioms HairyCairoChecker.V1.Starknet.survey
+#print axioms HairyCairoChecker.V1.Starknet.answer
 #print axioms HairyCairoChecker.V1.Starknet.Certified.soundOnly
 #print axioms HairyCairoChecker.V1.Starknet.Certified.soundWithin
 #print axioms HairyCairoChecker.V1.Starknet.typed_door

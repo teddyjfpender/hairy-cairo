@@ -1,11 +1,9 @@
 """Check that `hc certify` never reports more than the checker said.
 
 Usage: python3 -I tools/test_certify.py HC_ORACLE HC HC_HS HC_CHECK
-       [--class-check SCRIPT --class-file CLASS --host-run HOST_RUN]
 
 A stand-in replaces one tool at a time. It gives forged, stale and truncated answers, crashes or
-hangs. The options test the adapter for contract classes with a real program, which this repository
-does not have yet.
+hangs. The check of contract classes also gets files that do not belong together.
 """
 
 from __future__ import annotations
@@ -41,7 +39,8 @@ UNIT = {"name", "metered", "refusal", "functions", "statements", "entry_points",
         "proved", "assumptions", "checks"}
 CHECK = {"id", "status", "reason", "help", "place", "receipt", "claims", "offers"}
 PROVED = {"claim", "strength", "checked_by", "proved", "limits", "functions", "parts", "headroom", "runs", "theorem",
-          "premises"}
+          "premises", "entry_points"}
+ENTRY = {"kind", "selector", "name", "function", "offset", "accepted", "reason"}
 PLACE = {"file", "line", "column", "function", "inside"}
 CODES = {"certified": 0, "not-certified": 1, "error": 2}
 # Facts that only the checker knows. A checker that lies about them is outside this test.
@@ -95,6 +94,14 @@ def stand_in(plan_file: str, args: list[str]) -> int:
         return done
     if mode.startswith("other "):
         args = [args[0], mode.removeprefix("other "), *args[2:]]
+    if mode.startswith("keep "):
+        for path in filter(os.path.isfile, args[1:]):
+            shutil.copy2(path, mode.removeprefix("keep "))
+    if mode.startswith("swap "):
+        # The honest checker on files of which some belong to another program.
+        folder = Path(mode.split(" ", 2)[2])
+        names = mode.split(" ", 2)[1].split(",")
+        args = [str(folder / Path(a).name) if Path(a).name in names else a for a in args]
     real = subprocess.run([plan["real"], *args], capture_output=True)
     output = real.stdout
     if mode.startswith("file "):
@@ -118,8 +125,17 @@ def stand_in(plan_file: str, args: list[str]) -> int:
         else:
             value[key] = altered(value[key])
         target.write_text(json.dumps(value, separators=(",", ":")))
-    elif mode.startswith("other "):
+    elif mode.startswith(("other ", "keep ", "swap ")):
         pass
+    elif mode.startswith("set "):
+        # Put values into the answer. A path to nowhere is an error of the test.
+        value = json.loads(output)
+        for (*path, last), new in json.loads(mode.removeprefix("set ")):
+            place = value
+            for key in path:
+                place = place[key]
+            place[last] = new
+        output = (json.dumps(value, separators=(",", ":"), sort_keys=True) + "\n").encode()
     elif mode.startswith("replace "):
         old, new = mode.split()[1:]
         require(old.encode() in output, f"the output has no {old}")
@@ -211,7 +227,6 @@ class Tests:
         self.jobs: list = []
 
     def tools(self, **changes) -> dict[str, str]:
-        # No test finds the class check of another build by accident.
         base = {k: v for k, v in os.environ.items() if not k.startswith("HC_") or k == "HC_CORELIB"}
         return base | {"HC_HS": self.args.hs, "HC_CHECK": self.args.checker,
                        "HC_ORACLE": self.args.oracle} | changes
@@ -252,12 +267,14 @@ class Tests:
                 places.append(check)
             require(all(p["place"] is None or set(p["place"]) == PLACE for p in places), f"{where}place")
             require(all(set(p) == PROVED for p in unit["proved"]), f"{where}proof fields")
+            require(all(set(e) == ENTRY for e in unit["entry_points"]), f"{where}entry point fields")
             given = {claim for check in unit["checks"] for claim in check["claims"]}
             require({row["claim"] for row in unit["proved"]} <= given, f"{where}text without a check")
             require(set(report["claims"]) <= given, f"{where}a claim without a check")
         if result == "error":
             empty = not report["claims"] and not any(
-                u["proved"] or any(c["claims"] or c["receipt"] for c in u["checks"]) for u in report["units"])
+                u["proved"] or any(c["claims"] or c["receipt"] for c in u["checks"])
+                or any(e["accepted"] for e in u["entry_points"]) for u in report["units"])
             require(empty and report["reasons"], f"{where}an error must prove nothing")
         return report
 
@@ -972,9 +989,9 @@ def file_names(t: Tests) -> None:
 def overrides(t: Tests, class_file: Path) -> None:
     """A reader of the report sees which programs did not come from the installation."""
     path = program(t.work, "override.cairo", "fn main(x: felt252) -> felt252 { x + 1 }\n")
-    more = {"HC_SCARB": "/bin/echo", "HC_CLASS_CHECK": "/nonexistent/class-check", "HC_CHECK_JOBS": "1"}
+    more = {"HC_SCARB": "/bin/echo", "HC_CHECK_JOBS": "1"}
     for file, names in ((path, {"HC_HS", "HC_CHECK", "HC_ORACLE"}),
-                        (class_file, {"HC_HS", "HC_CHECK", "HC_ORACLE", "HC_CLASS_CHECK"})):
+                        (class_file, {"HC_HS", "HC_CHECK", "HC_ORACLE"})):
         env = t.tools(**more)
         env.pop("HC_CORELIB", None)
         report = t.certify(file, result="certified", env=env)
@@ -1033,51 +1050,164 @@ def lying_reader(t, class_file, mode, env) -> None:
         raise ValueError(f"class-inputs with {mode}: {e}") from e
 
 
-def class_adapter(t: Tests, class_file: Path) -> None:
-    plain = t.certify(class_file, result="certified")
-    require(row(plain, "contract-class")["status"] == "not available", "class check without a program")
-    require(not plain["source_covered"], "a class has no source")
-    t.certify(class_file, "--require", "contract-class", result="not-certified")
-    unit = plain["units"][0]
-    entries = [{"kind": e["kind"], "selector": str(int(e["selector"], 16)), "reason": "", "premises": ["p"]}
-               for e in unit["entry_points"]]
-    good = {"ok": True, "name": "x", "entries": entries, "together": "", "statements": unit["statements"],
-            "always": ["q"], "charged": True}
+# --- calls of a contract --------------------------------------------------------------------------
 
-    def played(value, code=0, extra=""):
-        script = t.work / f"class{next(t.numbers)}.py"
-        text = "".join(json.dumps(v) + "\n" for v in (value if isinstance(value, list) else [value]))
-        script.write_text(f"import sys\nprint('Build completed')\nprint({text!r}, end='')\n"
-                          f"print({extra!r}, file=sys.stderr)\nsys.exit({code})\n")
-        return t.tools(HC_CLASS_CHECK=str(script))
-
-    wanted = ["--require", "contract-class"]
-    report = t.certify(class_file, *wanted, result="certified", env=played(good))
-    names = {a["name"] for a in report["units"][0]["assumptions"]}
-    require({"p", "q"} <= names, "premises of the class check")
-    refused = [{**e, "reason": "HOST: no"} if n == 0 else e for n, e in enumerate(entries)]
-    for value in ({**good, "entries": refused}, {**good, "together": "no"}, {"ok": False, "reason": "no"},
-                  {**good, "entries": entries[1:]}):
-        t.later(t.certify, class_file, *wanted, result="not-certified", env=played(value))
-    extra = {"kind": "external", "selector": "5", "reason": ""}
-    for value in ([], [good, good], {**good, "statements": 1}, {**good, "entries": [*entries, extra]},
-                  {**good, "entries": [*entries, entries[0]]}, {k: v for k, v in good.items() if k != "together"},
-                  {k: v for k, v in good.items() if k != "ok"}, {**good, "entries": [{**entries[0], "reason": None}]}):
-        t.later(t.certify, class_file, result="error", env=played(value))
-    t.later(t.certify, class_file, result="error", env=played(good, code=1))
-    for env in (played(good, code=3), played(good, extra="PANIC at x")):
-        t.later(t.certify, class_file, *wanted, result="error", env=env)
+CALLS = "contract-class"
+WHOLE, SOME = ["contract-class", "contract-entry-points"], ["contract-entry-points"]
+# The files that the check of a class reads, in the order of its arguments.
+PARTS = ("sierra.json", "casm.json", "cert.json", "costs.json", "class-entries.json")
 
 
-def real_adapters(t: Tests) -> None:
-    """The adapter for contract classes with a real program. It is not part of `make check`."""
-    if t.args.class_check:
-        env = t.tools(HC_CLASS_CHECK=t.args.class_check, HC_HOST_RUN=t.args.host_run)
-        command = [t.args.hc, "certify", t.args.class_file, "--json"]
-        done = subprocess.run(command, env=env, capture_output=True, text=True)
-        check = row(json.loads(done.stdout), "contract-class")
-        require(check["status"] in ("accepted", "refused"), f"class check: {check}")
-        print(f"real class adapter: {check['status']}: {check['reason']}")
+def contracts(t: Tests, folder: Path) -> None:
+    """Calls of a contract: what the report claims, forged answers, and files that do not belong together."""
+    def named(name):
+        return folder / f"{name}.contract_class.json"
+
+    whole, other = named("hello_starknet__hello_starknet"), named("minimal_contract__minimal_contract")
+    report = t.certify(whole, "--require", CALLS, result="certified")
+    check, unit = row(report, CALLS), report["units"][0]
+    require(check["claims"] == WHOLE and check["reason"] is None, f"a whole class: {check}")
+    require(not report["source_covered"], "a class has no source")
+    require(all(e["accepted"] is True and e["reason"] is None for e in unit["entry_points"]), "entry points of a whole class")
+    (proof,) = [p for p in unit["proved"] if p["checked_by"] == CALLS]
+    require(proof["claim"] == CALLS and len(proof["entry_points"]) == len(unit["entry_points"]), f"the claim: {proof}")
+    premises = {name for answer in check["receipt"]["entries"] for name in answer["premises"]}
+    require(set(proof["premises"]) == premises <= {a["name"] for a in unit["assumptions"]}, "the premises of a call")
+    require(any("Whether a call ends or succeeds" in text for text in report["not_covered"]), "the limits of a call")
+    partly(t, named)
+    forged_calls(t, whole, check["receipt"])
+    mixed_calls(t, whole, other)
+
+
+def partly(t: Tests, named) -> None:
+    """A class of which only some entry points are covered gets the weaker claim, and the report names them."""
+    bridge = named("token_bridge__token_bridge")
+    for path, refused in ((bridge, {"l1-handler": "no messages from L1"}),
+                          (named("account__account"), {"external": "HOST-TYPE"})):
+        report = t.certify(path, "--require", SOME[0], result="certified")
+        check, unit = row(report, CALLS), report["units"][0]
+        require(check["claims"] == SOME and check["reason"], f"a class in part: {check}")
+        require("external" not in refused or check["help"], f"no help for {check['reason']}")
+        good = [e for e in unit["entry_points"] if e["accepted"]]
+        bad = [e for e in unit["entry_points"] if not e["accepted"]]
+        require(good and {e["kind"] for e in bad} == set(refused), f"{path}: refused {bad}")
+        require(all(refused[e["kind"]] in e["reason"] for e in bad), f"{path}: reasons {bad}")
+        (proof,) = [p for p in unit["proved"] if p["checked_by"] == CALLS]
+        require(proof["claim"] == SOME[0] and "NOTHING about the other entry points" in proof["limits"], f"{proof}")
+        require(proof["entry_points"] == [f"{e['kind']} {e['name']}" for e in good], f"{path}: the covered entry points")
+        require(any("does not list" in text for text in report["not_covered"]), f"{path}: the gap is not named")
+        require(f"{len(good)} of {len(good) + len(bad)} entry points accepted" in check["reason"], check["reason"])
+        t.later(t.certify, path, "--require", CALLS, result="not-certified")
+        # The checker sees no L1 handler, so its answer about the others can say "every".
+        scope = check["receipt"]["scope"]
+        require(scope == ("every-entry-point" if path == bridge else "accepted-entry-points"), f"{path}: {scope}")
+    mode = "set " + json.dumps([[["scope"], "every-entry-point"]])
+    t.later(untrusted, t, named("account__account"), [], CALLS, mode, t.fake(t.args.checker, contract_class=mode))
+    report = t.certify(named("circuit_contract__circuit_contract"), result="certified")
+    check, unit = row(report, CALLS), report["units"][0]
+    require(check["status"] == "refused" and not check["claims"] and "HOST-CLASS" in check["reason"], f"a refused class: {check}")
+    require(all(e["accepted"] is False and e["reason"] == check["reason"] for e in unit["entry_points"]), "refused as a whole")
+    require(any("The rules of a Starknet call" in text for text in report["not_covered"]), "the gap of a refused class")
+    # Without an entry point that the model has, nothing is claimed about calls.
+    value = json.loads(bridge.read_text())
+    value["entry_points_by_type"] |= {"EXTERNAL": [], "CONSTRUCTOR": []}
+    report = t.certify(program(t.work, "handler.contract_class.json", json.dumps(value)), result="certified")
+    check = row(report, CALLS)
+    require(check["status"] == "not applicable" and not check["claims"], f"only an L1 handler: {check}")
+
+
+def forged_calls(t: Tests, path: Path, receipt) -> None:
+    """Answers about calls that the files do not support."""
+    first, second = receipt["entries"]
+    changes = [[["result"], "refused"], [["theorem"], "HairyCairoChecker.V1.Starknet.Certified.sound"],
+               [["entries"], [second, first]], [["entries"], [first, first]], [["entries"], [*receipt["entries"], second]],
+               [["entries"], []], [["entries"], None], [["reason"], "no entry point is accepted"],
+               [["entries", 0], {**first, "reason": "no"}], [["entries", 0, "reason"], ""],
+               [["entries", 0], {k: v for k, v in first.items() if k != "premises"}],
+               [["entries", 0], {**{k: v for k, v in first.items() if k != "premises"}, "reason": "no"}],
+               [["entries", 0, "selector"], second["selector"]], [["entries", 0, "kind"], "constructor"],
+               [["entries", 0, "function"], second["function"]], [["entries", 0, "offset"], second["offset"]],
+               [["entries", 0, "premises"], [*first["premises"], "air.unknown"]],
+               [["entries", 0, "premises"], first["premises"][::-1]], [["entries", 0, "premises"], []]]
+    changes += [[["entries", 0, "premises"], [x for x in first["premises"] if x != name]] for name in first["premises"][:4]]
+    for change in changes:
+        mode = "set " + json.dumps([change])
+        t.later(untrusted, t, path, [], CALLS, mode, t.fake(t.args.checker, contract_class=mode))
+    for mode in ("crash", "hang", "exit 1", "exit 2", "error Segmentation fault", "error PANIC: rejected: OBL-X: no"):
+        limit = ["--timeout", "4"] if mode == "hang" else []
+        t.later(silent, t, path, limit, t.tools(HC_CHECK=t.fake(t.args.checker, contract_class=mode)))
+
+
+def silent(t, path, limit, env) -> None:
+    """Without an answer about calls the other claims stay, and no entry point has a verdict."""
+    report = t.certify(path, *limit, result="certified", env=env)
+    check = row(report, CALLS)
+    require(check["status"] == "failed" and check["receipt"] is None, f"{check}")
+    require(all(e["accepted"] is None for e in report["units"][0]["entry_points"]), "a verdict without an answer")
+    t.certify(path, *limit, "--require", SOME[0], result="error", env=env)
+
+
+def mixed_calls(t: Tests, path: Path, other: Path) -> None:
+    """Files of two classes. `hc` must not take the answer, and the checker must not accept a mixture."""
+    folders = []
+    for source in (path, other):
+        folder = own_folder(t)
+        t.certify(source, result="certified", env=t.tools(HC_CHECK=t.fake(t.args.checker, contract_class=f"keep {folder}")))
+        require(all((folder / name).is_file() for name in PARTS), f"kept files: {sorted(folder.iterdir())}")
+        folders.append(folder)
+    mine, foreign = folders
+    for names in (*PARTS, ",".join(PARTS)):
+        env = t.tools(HC_CHECK=t.fake(t.args.checker, contract_class=f"swap {names} {foreign}"))
+        t.later(t.certify, path, "--require", SOME[0], result="error", env=env)
+
+    def ask(**changes):
+        """The answer of the real checker, with some files replaced."""
+        files = {name: mine / name for name in PARTS}
+        for name, new in changes.items():
+            name = {"sierra": PARTS[0], "casm": PARTS[1], "cert": PARTS[2], "costs": PARTS[3], "entries": PARTS[4]}[name]
+            files[name] = new if isinstance(new, Path) else program(own_folder(t), name, new if isinstance(new, str) else json.dumps(new))
+        done = subprocess.run([t.args.checker, CALLS, *files.values(), "--json"], capture_output=True, text=True, timeout=600)
+        answer = json.loads(done.stdout)
+        require(not done.stderr and done.returncode == (answer["result"] != "accepted"), f"{changes}: {done}")
+        require([answer[f"{key}_sha256"] for key in ("sierra", "casm", "certificate", "costs", "entries")]
+                == [hashlib.sha256(files[name].read_bytes()).hexdigest() for name in PARTS], "digests of the files")
+        return answer
+
+    require(ask()["scope"] == "every-entry-point", "the honest files")
+    # Another table of entry points makes another class, so the answer can be yes. It has the digest of
+    # that table, and then hc does not take it.
+    for name, file in zip(("sierra", "casm", "cert", "costs"), PARTS):
+        answer = ask(**{name: foreign / file})
+        require(answer["result"] == "refused" and answer["reason"], f"{name} of another class: {answer}")
+    # The same program in other bytes is another file, and the costs name the file.
+    answer = ask(sierra=(mine / PARTS[0]).read_text() + "\n")
+    require("OBL-COST-BIND" in answer["reason"], f"costs of another file: {answer}")
+    cert = json.loads((mine / PARTS[2]).read_text())
+    tables = json.loads((mine / PARTS[4]).read_text())
+    a, b = tables["external"]
+    inner = next(k for k in range(len(cert["functions"])) if k not in (a[1], b[1]))
+    signature, offset, twice = "does not have the signature", "HOST-CLASS: offset", "same selector comes first"
+    for name, rows, wanted in (
+            ("offsets of each other", [[a[0], a[1], b[2]], [b[0], b[1], a[2]]], [offset, offset]),
+            ("the function of another selector", [[a[0], b[1], a[2]], b], [offset, None]),
+            ("an offset inside the function", [[a[0], a[1], a[2] + 2], b], [offset, None]),
+            ("an offset after the code", [[a[0], a[1], 10**6], b], [offset, None]),
+            ("an internal function", [[a[0], inner, cert["functions"][inner]["entry_pc"]], b], [signature, None]),
+            ("no such function", [[a[0], 10**6, a[2]], b], ["HOST-CLASS", None]),
+            ("one selector for two functions", [a, [a[0], *b[1:]]], [None, twice])):
+        answer = ask(entries={**tables, "external": rows})
+        reasons = [x.get("reason") for x in answer["entries"]]
+        require(len(reasons) == 2 and all(r is None if w is None else r and w in r for r, w in zip(reasons, wanted)),
+                f"{name}: {reasons}")
+        require(answer["scope"] == "accepted-entry-points", f"{name}: scope")
+        require(all(("premises" in x) != ("reason" in x) for x in answer["entries"]), f"{name}: rows")
+    for name, bad in (("an unknown table", {**tables, "l1_handler": []}), ("a missing table", {"external": [a, b]}),
+                      ("a selector in hex", {**tables, "external": [["0x5", *a[1:]]]}),
+                      ("a selector outside the field", {**tables, "external": [[str(2**251 + 17 * 2**192 + 1), *a[1:]]]}),
+                      ("a short row", {**tables, "external": [a[:2]]}), ("a long row", {**tables, "external": [[*a, 0]]}),
+                      ("a negative offset", {**tables, "external": [[a[0], a[1], -1]]}), ("no table", [])):
+        answer = ask(entries=bad)
+        require(answer["result"] == "refused" and answer["reason"] and not answer["entries"], f"{name}: {answer}")
 
 
 def main() -> None:
@@ -1086,11 +1216,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("oracle", "hc", "hs", "checker"):
         parser.add_argument(name, type=lambda p: str(Path(p).resolve(strict=True)))
-    for name in ("--class-check", "--class-file", "--host-run"):
-        parser.add_argument(name, type=lambda p: str(Path(p).resolve(strict=True)))
     args = parser.parse_args()
-    if args.class_check and not (args.class_file and args.host_run):
-        parser.error("--class-check needs --class-file and --host-run")
     class_file = fixture_root(UPSTREAM_VERSION) / "hello_starknet__hello_starknet.contract_class.json"
     with tempfile.TemporaryDirectory(prefix="hc-certify-test-") as folder:
         work = Path(folder).resolve()
@@ -1118,7 +1244,7 @@ def main() -> None:
         odd_inputs(t)
         overrides(t, class_file)
         class_reader(t, class_file)
-        class_adapter(t, class_file)
+        contracts(t, class_file.parent)
         no_answers(t, loop)
         mismatches(t, loop)
         forgeries(t, [
@@ -1126,6 +1252,7 @@ def main() -> None:
                         "source-check-metered"]),
             ((loop,), ["sierra-casm-semantic", "source-names", "source-sierra", "source-casm"]),
             ((CORPUS / "felt_compare/program.cairo",), ["sierra-casm-safe"]),
+            ((class_file,), [CALLS]),
             ((field, "--no-gas"), ["sierra-casm-typed", "source-names", "source-prove"]),
             ((add, "--no-gas"), ["source-check-open"]),
             ((closed, "--no-gas"), ["source-check"]),
@@ -1133,7 +1260,6 @@ def main() -> None:
             ((CORPUS / "div_rem/program.cairo", "--no-gas"), ["source-sierra", "source-casm"]),
         ])
         count = t.finish()
-        real_adapters(t)
         require(not list(work.glob(".hc-*")), "leaked working files")
     print(f"hc certify: ok ({count} forged, failed or refused answers)")
 

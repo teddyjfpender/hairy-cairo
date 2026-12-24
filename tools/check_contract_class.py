@@ -6,8 +6,8 @@ with both backends. tools/check_contract_class.lean then runs `Starknet.certify`
 the class and refuse every changed one. It also replays finished runs of the testing host of
 cairo-lang-runner 2.22.0, so that the premises of the theorem are met at frames with gas.
 
-With `--class` the check reports on contract class artifacts instead, entry point by entry point. A
-refusal is then a result and not an error. `--scenario` also replays finished runs of a class, and says
+With `--class` the tool prints what `hc-check contract-class` says about each entry point of contract class
+artifacts instead. A refusal is then a result and not an error. `--scenario` also replays finished runs of a class, and says
 for which entry points a run was shown. `--erc20` does this for the pinned OpenZeppelin ERC20 class and
 compares with conformance/contract-class/erc20.json: which entry points are accepted, why the others
 are refused, and a successful run of each accepted one.
@@ -224,14 +224,13 @@ def report(args, work):
         except ValueError as error:
             print(json.dumps(dict(name=str(path), ok=False, reason=str(error))), flush=True)
             continue
-        jobs.append((str(path), dict(job, each=True)))
+        jobs.append((str(path), job))
         artifacts.append(artifact)
-    rows = lean(jobs, work, "each")
+    rows = survey(jobs)
     for (_, job), (name, row) in zip(jobs, rows, strict=True):
         print(json.dumps(dict(row, name=name, upstream_code=job["upstream_code"])), flush=True)
     if args.scenario:
-        show(args, artifacts[0], {k: v for k, v in jobs[0][1].items() if k != "each"}, work, rows[0][1],
-             json.loads(args.scenario.read_text()))
+        show(args, artifacts[0], jobs[0][1], work, rows[0][1], json.loads(args.scenario.read_text()))
 
 
 def show(args, artifact, job, work, row, scenario):
@@ -270,8 +269,8 @@ def token(args, work):
     require(sha256(args.erc20.read_bytes()).hexdigest() == pin["artifact"], "this is not the pinned class")
     job, artifact = compile_class(args, args.erc20, work / "erc20")
     require(job["upstream_code"], "the code is not that of upstream")
-    (_, row), = lean([("erc20", dict(job, each=True))], work, "erc20")
-    require(row["ok"] and not row["together"], f"the class is refused: {row.get('reason') or row['together']}")
+    (_, row), = survey([("erc20", job)])
+    require(row["ok"], f"the class is refused: {row.get('reason')}")
     names = [*pin["accepted"], *pin["refused"]]
     selectors = dict(zip(names, json.loads(call(args.runner, "selectors", *names)), strict=True))
     found = {e["selector"]: re.sub(r"statement \d+", "statement", e["reason"]) for e in row["entries"]}
@@ -281,6 +280,25 @@ def token(args, work):
     for name in pin["accepted"]:
         require("returned" in shown.get(("external", selectors[name]), (name, []))[1], f"no successful run of {name}")
     print(f"certified: {len(pin['accepted'])} of {len(names)} entry points of the pinned ERC20 class, each with a run that returns")
+
+
+def survey(jobs):
+    """What `hc-check contract-class` says about every entry point of each class, in the order of the jobs."""
+    def one(job):
+        files = [job[k] for k in ("sierra", "casm", "cert", "costs")]
+        with tempfile.TemporaryDirectory() as folder:
+            entries = put(Path(folder) / "entries.json", {k: job[k] for k in ("external", "constructor")})
+            done = subprocess.run([os.environ["HC_CHECK"], "contract-class", *files, entries, "--json"],
+                                  text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        require(done.returncode in (0, 1) and not done.stderr, f"hc-check contract-class failed: {done.stderr[-800:]}")
+        answer = json.loads(done.stdout)
+        require((answer["result"] == "accepted") == (done.returncode == 0), "the exit code does not fit the answer")
+        if not answer["entries"]:
+            return dict(ok=False, reason=answer["reason"])
+        rows = [dict(e, reason=e.get("reason", ""), premises=e.get("premises", [])) for e in answer["entries"]]
+        return dict(ok=True, whole=answer["scope"] == "every-entry-point", entries=rows)
+    with ThreadPoolExecutor(int(os.environ.get("HC_CHECK_JOBS", 2))) as pool:
+        return [(n, r) for (n, _), r in zip(jobs, pool.map(one, (j for _, j in jobs)), strict=True)]
 
 
 def lean(jobs, work, name):
@@ -308,12 +326,13 @@ def hashed(args, work):
     """The class with maps and hashes. Its runs must meet the rules for builtins and prices, and a lie
     about a hash that the code cannot see must be refused by the rule for the segment."""
     job, artifact = compile_class(args, FOLDER / "balances.cairo", work / "balances")
-    (_, row), = lean([("balances", dict(job, each=True))], work, "balances")
+    (_, row), = survey([("balances", job)])
     require(row["ok"], f"balances is refused: {row.get('reason')}")
     bad = [e for e in row["entries"] if e["reason"]]
-    require(not bad and not row["together"] and len(row["entries"]) == len(MOVES) + 1, f"balances: {bad} {row['together']}")
-    require(row["charged"] and set(row["segments"]) == {"Pedersen", "Poseidon", "Bitwise"}, f"balances does not test the rules: {row}")
-    print(f"certified: balances, {len(row['entries'])} entry points, segments {', '.join(row['segments'])}", flush=True)
+    require(not bad and row["whole"] and len(row["entries"]) == len(MOVES) + 1, f"balances: {bad}")
+    premises = {name for e in row["entries"] for name in e["premises"]}
+    require(premises >= {"class_prices", "air.pedersen", "air.poseidon", "air.bitwise"}, f"balances does not test the rules: {row}")
+    print(f"certified: balances, {len(row['entries'])} entry points, premises {', '.join(sorted(premises))}", flush=True)
     owner, other = 12, 99
     plan = [("constructor", [1000, 0, owner], GAS), ("transfer", [other, 30, 0], GAS), ("balance_of", [other], GAS),
             ("balance_of", [owner], GAS), ("transfer", [other, 5000, 0], GAS), ("digest", [3, 4], GAS), ("mask", [12, 10], GAS)]

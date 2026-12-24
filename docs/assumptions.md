@@ -24,7 +24,7 @@ A name in `code` appears in reports or in the [policy file](../tools/trust-polic
 | `checker` | The program `hc-check` does what its Lean source says. This includes the Lean compiler, the C compiler, the operating system and your computer. | It could accept a wrong program |
 | Our definitions | Our Lean text says correctly what Sierra and CASM mean. For a claim about the source, also what Cairo means. Tests compare these definitions with the official tools on examples. There is no proof, and nobody compares the meaning of your own source. The specification of a stored file is our text too. | The proof is right, but about another language |
 | The machine | Every run that the proof system accepts is a run of our machine model, for the code that was checked. For ordinary instructions, we connect the model to published CPU rules. For the newer Blake2s and QM31 instructions we have only our own rules. No deployed verifier was compared. | A prover could show a run that our proofs do not cover, with a wrong result |
-| The programs of `hc` | `hc` starts other programs: `hc-hs`, `hc-check`, `hc-oracle`, Scarb, and any program that a variable such as `HC_CLASS_CHECK` names. They run with your rights, and nothing isolates them. They must not change `hc`, the programs that it starts, or the private files of a run. `hc` compares the private files after the checks, but not the programs. | One of them could replace `hc-check`, and then no report is worth anything |
+| The programs of `hc` | `hc` starts other programs: `hc-hs`, `hc-check`, `hc-oracle`, Scarb, and any program that a variable such as `HC_CHECK` names. They run with your rights, and nothing isolates them. They must not change `hc`, the programs that it starts, or the private files of a run. `hc` compares the private files after the checks, but not the programs. | One of them could replace `hc-check`, and then no report is worth anything |
 | `run` | The code in memory is exactly this CASM. The function starts at its entry with its arguments in place, and it returns. Addresses and the length of the run stay below the limits in the theorem. | The claim says nothing about that run |
 
 Programs with these common features also depend on:
@@ -36,6 +36,27 @@ Programs with these common features also depend on:
 | `class` | Contract classes | `hc` reads the Sierra program and the entry points from the class file correctly. `hc-oracle` reads the file too, and a difference is an error. | The proof is about another Sierra program than the one in your class |
 | `gas_metadata` | Programs with a gas counter | The charges agree with the gas model. System calls and dictionaries add two rules, which are listed below. | The gas counter could show a wrong amount |
 | `range_check` (`air.range_check`) | Almost every use of integers, arrays or gas | Each cell of the range check builtin holds a number below 2^128, and the program gets the right part of that memory. For a contract, the second half depends on the Starknet operating system, and nobody has reviewed that part yet. | Integers could overflow without notice, and checks of a length or of gas could be passed wrongly |
+
+### Calls of a contract
+
+The claims `contract-class` and `contract-entry-points` need these in addition. The report lists the ones that an
+accepted entry point uses. A name with a dot is the name in the policy file. The proof in Lean states each of them
+as a premise of the theorem, so none of them is hidden, and none of them is proved.
+
+| Name | In plain words | If it is false |
+| --- | --- | --- |
+| `class_start` | Starknet starts the entry point with the code, the arguments, the calldata and the gas in place, after it took 10000 gas. It turns away a selector that the class does not have. For each step of the run there is room for 65536 cells below the address 2^64. | The claim says nothing about that call |
+| `class_addresses` | Every address is a number of the field | The same |
+| `class_replies` | Each reply of Starknet fits its system call. It has the right number of values and returns no more gas than the call gave, and the execution information is that of the call. | A contract could read a caller, an amount of gas or a result that no call can give |
+| `starknet_os.program_tail` | The word after the code is a return instruction | The program could continue in unknown code |
+| `air.range_check` | Each cell of the range check builtin holds a number below 2^128, in the part of its memory that the call uses. The Starknet operating system joins the parts of all calls. **We have only an informal argument for that, and nobody has reviewed it.** | Integers could overflow without notice |
+| `air.pedersen`, `air.poseidon`, `air.bitwise`, `air.ec_op`, `air.range_check96` | The builtin computes the right results in the part of its memory that the call uses. The argument for the parts is the same one. | A prover could choose a hash, and so the address of an entry in storage |
+| `class_prices` | The table of builtin prices has exactly the prices of the official runner 2.22.0 | The proof does not apply. Other prices need another proof. |
+
+The model of a call is our text too, like the other definitions above. The tests compare it with the official test
+runner on examples. Nobody has compared it with a sequencer or with the Starknet operating system.
+
+### Names and files
 
 For a claim about the source, one more small part of `hc` counts. The theorems number the functions of a file and do
 not know their names, so `hc-check` compares the names of the source with those of the Sierra program (the check

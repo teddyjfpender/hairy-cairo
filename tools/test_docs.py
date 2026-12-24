@@ -158,6 +158,10 @@ def table() -> str:
     note = f"All inputs are for Cairo {record['cairo']}."
     if refused:
         note += f" The compiler refuses {len(refused)} of them without a gas counter, because the program needs one."
+    calls = [row["entry_points"].values() for row in record["classes"].values()]
+    covered = [sum(answer == "accepted" for answer in answers) for answers in calls]
+    note += (f" In the example contracts, whole calls are covered for {sum(covered)} of {sum(map(len, calls))} entry points:"
+             f" all of them in {sum(n == len(c) for n, c in zip(covered, calls))} contracts, and none in {covered.count(0)}.")
     out += ["", note]
     return "\n".join(out)
 
@@ -212,6 +216,11 @@ def words() -> None:
 
     scopes = set(re.findall(r'^        "([a-z0-9_]+)" => ', claims, re.M))
     fixed = set(re.findall(r'Assumption::fixed\(\s*"(\w+)"', claims)) | set(re.findall(r'const \w+: &str = "(\w+)";', claims))
+    # The premises of the claims about calls. Some of them have the name of the policy.
+    premises = set(re.findall(r'^\s+\(?\s*"([a-z0-9_.]+)",', re.search(r"const PREMISES.*?\n\];", claims, re.S)[0], re.M))
+    if not {"class_start", "class_replies", "starknet_os.program_tail", "air.range_check"} <= premises:
+        fail("tools/test_docs.py", "cannot read the premises of a call from claims.rs")
+    fixed |= premises
     if not {"run", "checker", "costs", "class", "honest_placement", "gas_headroom"} <= fixed:
         fail("tools/test_docs.py", "cannot read the fixed assumptions from claims.rs")
     scopes |= fixed
@@ -229,7 +238,8 @@ def words() -> None:
     record = json.loads(RECORD.read_text())
     for group in ("with-gas", "without-gas", "classes"):
         for row in record[group].values():
-            for text in [*row["refused"].values(), *([row["compiler"]] if "compiler" in row else [])]:
+            calls = [answer for answer in row.get("entry_points", {}).values() if answer != "accepted"]
+            for text in [*row["refused"].values(), *calls, *([row["compiler"]] if "compiler" in row else [])]:
                 reasons.update(text.removeprefix("OBL-SEMANTIC: ").split(" / "))
     listed = subprocess.run(["git", "ls-files", "checker", "rs/hc-cli/src", "hs"], cwd=REPO, capture_output=True,
                             text=True, check=True).stdout.splitlines()

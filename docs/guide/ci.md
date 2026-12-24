@@ -70,4 +70,5 @@ Build the contract first and check the class file:
 hc certify target/dev/my_contract.contract_class.json
 ```
 
-[Certify a contract](certify-a-contract.md) says what this covers.
+Add `--require contract-class` if whole calls of every entry point must be covered. Many contracts reach that only for
+some entry points. [Certify a contract](certify-a-contract.md) says what this covers.

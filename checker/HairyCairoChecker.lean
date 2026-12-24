@@ -163,3 +163,4 @@ import HairyCairoChecker.SourceSierra.Whole
 import HairyCairoChecker.SourceSierra.WholeMetered
 import HairyCairoChecker.Target.Words
 import HairyCairoChecker.Starknet.ClassControls
+import HairyCairoChecker.Starknet.Report

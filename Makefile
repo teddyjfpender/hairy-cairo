@@ -498,7 +498,7 @@ call-ready:
 	  --output $(SCRATCH)/call-ready-programs.json $(CALL_READY_ARGS)
 
 ## check: the gate
-check: lint lean audit-axioms hs rs test conform assurance-coverage test-target test-source-sierra
+check: lint lean audit-axioms hs rs test conform assurance-coverage test-target test-source-sierra test-contract-class
 	@echo "make check: all green"
 
 ## obligation-frontier: rank the blockers behind production-preflight from an

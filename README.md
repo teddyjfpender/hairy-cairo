@@ -98,7 +98,7 @@ not only [the runs of an honest virtual machine](docs/honest-runs.md).
 | The same programs, without a gas counter | 100 | 99 | 34 | 0 | 10 | 0 | 0 |
 | Starknet example contracts | 17 | 17 | 0 | - | - | - | - |
 
-All inputs are for Cairo 2.22.0. The compiler refuses 1 of them without a gas counter, because the program needs one.
+All inputs are for Cairo 2.22.0. The compiler refuses 1 of them without a gas counter, because the program needs one. In the example contracts, whole calls are covered for 99 of 116 entry points: all of them in 11 contracts, and none in 4.
 <!-- end of coverage -->
 
 We chose these programs, so they say little about yours. Each program counts in at most one of the last four
