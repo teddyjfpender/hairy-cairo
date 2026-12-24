@@ -282,7 +282,8 @@ Four things stay with the reader of a claim.
   `WholeMetered.soundOnly` hide the words. For a claim about Sierra alone, the words hold for runs that record their appends.
 - Every claim down to CASM holds for every accepted run at every placement (`anywhere`). `EveryRun` and `WholeMetered` do not
   say that a run exists. `Whole` does, at honest placements only (`Abi.honestly`).
-- With a gas counter no claim says when a run is out of gas, or that a run exists. A user panic with the
+- With a gas counter no claim says that a run exists. A run is out of gas only below a bound that charges each gas site
+  the greatest withdrawal of the program (24.5). A user panic with the
   word `Out of gas` is not told apart from it. If the source has a loop or recursion, no claim about Sierra
   says that a run ends.
 

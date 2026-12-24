@@ -175,9 +175,10 @@ pub(super) const SIERRA_SOUND: Grant = Grant {
     proved: "If a listed Sierra function returns without a panic, its result is the result of the \
              source function.",
     limits: "A panic can stand for any panic of the source, or for a run that has no gas left, \
-             also where the source returns a value. The claim does not say whether there was \
-             enough gas. The meaning of the source is the model of Cairo in this checker. This \
-             claim ends at Sierra.",
+             also where the source returns a value. A run can only be out of gas if it started \
+             with less than `gas_per_site` units, which the checker lists, for each place of the \
+             source that asks for gas. The meaning of the source is the model of Cairo in this \
+             checker. This claim ends at Sierra.",
     ..SIERRA_EXACT
 };
 
@@ -249,9 +250,11 @@ pub(super) const CASM_SOUND_WORDS: Grant = Grant {
     strength: "sound-only-words",
     proved: "If the CASM of a listed function returns without a panic, its result is the result of \
              the source function. If it panics, the source function panics with the same words, or \
-             the words are `Out of gas` and the source function reaches a place that asks for gas.",
-    limits: "The claim stops at that place: a run may then panic with `Out of gas` also if there \
-             was enough gas, or if the source returns a value. It does not say that a run exists. \
+             the words are `Out of gas`, the source function reaches a place that asks for gas, \
+             and the run had less than `gas_per_site` units for each such place up to this one.",
+    limits: "The checker lists `gas_per_site`, the most that one of these places takes. A run that \
+             started with less than that for each place may panic with `Out of gas` although it \
+             had enough, because the places take different amounts. It does not say that a run exists. \
              It holds for runs that meet the assumptions below and the premises of its theorem. \
              The gas counter must have the headroom that the checker lists. The meaning of the \
              source is the model of Cairo in this checker.",
@@ -261,8 +264,10 @@ pub(super) const CASM_SOUND: Grant = Grant {
     strength: "sound-only",
     proved: "If the CASM of a listed function returns without a panic, its result is the result of \
              the source function.",
-    limits: "A panic can stand for any panic of the source, or for a run that has no gas left, \
-             also where the source returns a value. The claim does not say that a run exists. It \
+    limits: "A panic can stand for any panic of the source, or for a run that started with less \
+             than `gas_per_site` units for each place of the source that asks for gas, also where \
+             the source returns a value. The checker lists `gas_per_site`. The claim does not say that \
+             a run exists. It \
              holds for runs that meet the assumptions below and the premises of its theorem. The \
              gas counter must have the headroom that the checker lists. The meaning of the source \
              is the model of Cairo in this checker.",

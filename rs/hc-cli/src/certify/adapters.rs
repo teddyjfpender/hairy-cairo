@@ -148,7 +148,19 @@ fn bind(unit: &Unit, verdict: &Value, digests: &Value, rows: &[Row]) -> Result<(
             "the answer does not say which runs it covers"
         );
         expected["runs"] = verdict["runs"].clone();
-    } else if unit.counter() {
+    }
+    if unit.counter() {
+        // Zero would claim that no run is ever out of gas.
+        ensure!(
+            verdict["gas_per_site"].as_u64().is_some_and(|n| n > 0),
+            "the answer does not say how much gas one gas site takes"
+        );
+        expected["gas_per_site"] = verdict["gas_per_site"].clone();
+    }
+    if digests.get("casm_sha256").is_none() {
+        return Ok((grant, expected));
+    }
+    if unit.counter() {
         let room = verdict["headroom"].as_object().context("the answer has no headroom")?;
         ensure!(room.values().all(Value::is_u64), "the answer has a wrong headroom");
         expected["headroom"] = verdict["headroom"].clone();

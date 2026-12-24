@@ -47,7 +47,7 @@ CERTIFIED: Sierra to CASM
 *Sierra* is the form of a program between Cairo and machine code. *CASM* is the machine code that the
 Cairo virtual machine (VM) runs. So the main proof is about the second half of the compilation. This program is
 simple, so there is also a proof about the first half: `source-to-sierra`. No theorem joins the two here, and with
-a gas counter the first one stops where the program can run out of gas. For most programs the report says that the
+a gas counter the first one needs a run that starts with enough gas. For most programs the report says that the
 Cairo source is not covered.
 
 The other parts are:

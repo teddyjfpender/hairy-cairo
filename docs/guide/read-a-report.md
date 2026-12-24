@@ -71,13 +71,14 @@ The word in brackets after a claim is its strength.
 | `exact, no run shown` | Every run that a verifier accepts gives the result of the source. The proof does not say that such a run exists, because the checker does not know how a prover finds all values. | Trusting a result that somebody proved. Run the program once to see that it can be proved. |
 | `exact-words, no run shown` | The same, for a program that can panic. A panic has the same words as in the source. | The same |
 | `panic-results, no run shown` | The same, but the panic data is not compared | The same, if nobody reads the panic data |
-| `sound-only-words` | For a program with a gas counter. A result without a panic is the result of the source. A panic has the words of the source's panic, or the words `Out of gas` if the source reaches a place that asks for gas. | Trusting a result, and the words of a panic except `Out of gas` |
+| `sound-only-words` | For a program with a gas counter. A result without a panic is the result of the source. A panic has the words of the source's panic, or the words `Out of gas` if the run started with too little gas for the places of the source that ask for gas. | Trusting a result and the words of a panic. With enough gas, also `Out of gas` |
 | `sound-only` | A result without a panic is the result of the source. A panic can stand for any panic of the source, or for a run that has no gas left. | Trusting a successful result, and nothing about a failed one |
 
-**Both `sound-only` strengths stop where the source can run out of gas.** From there on, a run may panic with
-`Out of gas` although it had enough, or although the source returns a value. The claim does not compare the gas
-with the prices. The report prints the `Gas headroom` of each function: the claim holds only if the gas counter
-stays that far below its limit. This is the assumption [`gas_headroom`](../assumptions.md#always).
+**How much gas is enough.** The source has no gas prices, so both `sound-only` strengths use one bound. The
+report prints it as `Gas for one gas site`. Each turn of a loop and each recursive call is a gas site. A run that starts
+with this amount for each site that the source passes ends as the source does. With less, it may panic with
+`Out of gas`, and the claim does not say if it really needed more. The report also prints the `Gas headroom`
+of each function: the claim holds only if the gas counter stays that far below its limit. This is the assumption [`gas_headroom`](../assumptions.md#always).
 
 The line `Also assumes:` under a claim names an assumption that only this claim needs.
 

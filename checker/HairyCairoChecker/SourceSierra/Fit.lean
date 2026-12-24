@@ -80,11 +80,25 @@ arguments of the cut point. -/
 def seenBy (n : Nat) (vals : List Term) : Nat → Term :=
   fun i => if i < n then .var i else vals.getD (i - n) (.num 0)
 
+/-- The account of the assumed ending follows from the one that was found. -/
+def Alt.pays (a c : Alt) : Bool :=
+  match c.purse with
+  | none => true
+  | some (i, rise) => a.purse.any fun x => x.1 == i && decide (x.2 ≤ rise)
+
+theorem Alt.pays_owes {price : Nat} {a c : Alt} {vs : List Refine.Value} {r : Cairo.Res Cairo.Opd}
+    {v least : Nat} {most : Int} (ok : a.pays c = true) (h : a.Owes price vs r v least most) :
+    c.Owes price vs r v least most := by
+  intro i rise e
+  simp only [Alt.pays, e, Option.any_eq_true, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at ok
+  obtain ⟨⟨j, less⟩, found, rfl, le⟩ := ok
+  exact (h _ _ found).weaken le
+
 /-- **The found ending `a` is an instance of the assumed ending `c`**, with these values of the new
 variables of `c`. -/
 def Alt.fits (n : Nat) (a c : Alt) (vals : List Term) : Bool :=
   let g := seenBy n vals
-  a.outs.length == c.outs.length &&
+  a.outs.length == c.outs.length && a.pays c &&
   sameValues a.facts a.outs (c.outs.map fun x => x.map (Term.subst g)) &&
     agreeEnd a.facts a.ending (c.ending.subst g) &&
     (c.facts.all fun f => shows a.facts (f.subst g)) &&
@@ -93,14 +107,14 @@ def Alt.fits (n : Nat) (a c : Alt) (vals : List Term) : Bool :=
 
 variable {full : Prop} {H : RunContext}
 
-theorem Alt.fits_of {n : Nat} {a c : Alt} {vals : List Term} (ok : a.fits n c vals = true)
-    {w : World} {vs : List Refine.Value} {r : Cairo.Res Cairo.Opd} (h : a.Of full H n w vs r) :
-    c.Of full H n w vs r := by
-  obtain ⟨w', v, old, ⟨facts, heap⟩, rfl, rfl⟩ := h
+theorem Alt.fits_of {price least n : Nat} {most : Int} {a c : Alt} {vals : List Term}
+    (ok : a.fits n c vals = true) {w : World} {vs : List Refine.Value} {r : Cairo.Res Cairo.Opd}
+    (h : a.Of price full H n w least most vs r) : c.Of price full H n w least most vs r := by
+  obtain ⟨w', v, old, ⟨facts, heap⟩, rfl, rfl, owes⟩ := h
   simp only [Alt.fits, Bool.and_eq_true] at ok
-  obtain ⟨⟨⟨⟨_, outs⟩, ending⟩, more⟩, stored⟩ := ok
+  obtain ⟨⟨⟨⟨⟨_, pays⟩, outs⟩, ending⟩, more⟩, stored⟩ := ok
   refine ⟨fun i => (seenBy n vals i).eval w', v, fun i lt => ?_, ⟨fun f m => ?_, fun h m => ?_⟩,
-    ?_, ?_⟩
+    ?_, ?_, Alt.pays_owes pays owes⟩
   · simp only [seenBy, lt, ite_true, Term.eval]; exact old i lt
   · exact Fact.holds_subst.mp (shows_sound facts (List.all_eq_true.mp more f m))
   · obtain ⟨k, km, e⟩ := List.any_eq_true.mp (List.all_eq_true.mp stored h m)
@@ -128,7 +142,7 @@ variable {cx : Context}
 /-- The endings of the cut point are complete, for all runs in all contexts. -/
 def Point.Right (cx : Context) (c : Point) : Prop :=
   ∀ (full : Prop) (H : RunContext) (n : Nat),
-    (c.goal cx.P full H).Upto (recorded full cx.p cx.md) H n
+    (c.goal cx.P cx.price full H).Upto (recorded full cx.p cx.md) H n
 
 /-- An exploration with this table finds only endings that the cut point has. -/
 def Point.Closed (cx : Context) (T : List Point) (c : Point) : Prop :=

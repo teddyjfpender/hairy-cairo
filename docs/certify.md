@@ -88,8 +88,8 @@ The claims about the source have these strengths:
 | `exact, no run shown` | Every accepted run has the result of the source, but the proof does not say that a run exists. |
 | `exact-words, no run shown` | The same, for a program that can panic. The words of the panic are the same too. |
 | `panic-results, no run shown` | The same, but the data of a panic is not compared. |
-| `sound-only-words` | For a program with a gas counter. A result without a panic is the result of the source. A panic has the words of the source, or `Out of gas` where the source can run out of gas. From there on the claim does not say if the gas was really too low. |
-| `sound-only` | The same, but any panic can stand there, with any words. |
+| `sound-only-words` | For a program with a gas counter. A result without a panic is the result of the source. A panic has the words of the source, or `Out of gas` where the source can run out of gas. Then the run started with less gas than the report's `gas_per_site` for each gas site up to there: each turn of a loop and each recursive call is one. A run with more gas has the result of the source. |
+| `sound-only` | The same, but the words of a panic are not compared. |
 
 Under each claim about the source, the line `Functions` lists the functions that it covers, by their full names in
 the Sierra program. The check `source-names` found them: it reads the source and the Sierra, and each function of the
@@ -187,7 +187,7 @@ Each entry of `units` has these fields:
 | `functions`, `statements` | The size of the Sierra program |
 | `entry_points` | For a class: `kind`, `selector` and `name`. The name is debug information that nothing checks. |
 | `sources`, `sha256` | SHA-256 digests of the source files and of the compiled files. The source files are all that the `mod` lines lead to, also a file that `#[cfg(test)]` leaves out. |
-| `proved` | For each accepted check: `claim`, `strength`, `checked_by`, `proved`, `limits`, `premises`, `functions`, `headroom`, `runs`, `theorem`. `premises` names the assumptions that only this claim needs. |
+| `proved` | For each accepted check: `claim`, `strength`, `checked_by`, `proved`, `limits`, `premises`, `functions`, `headroom`, `gas_per_site`, `runs`, `theorem`. `premises` names the assumptions that only this claim needs. |
 | `assumptions` | For each assumption: `name`, `count`, `external`, `text` |
 | `checks` | For each check: `id`, `status`, `reason`, `help`, `place`, `claims`, `offers`, `receipt` |
 

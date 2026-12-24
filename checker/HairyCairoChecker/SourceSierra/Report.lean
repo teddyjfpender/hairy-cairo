@@ -114,7 +114,7 @@ def acceptMetered (src : ByteArray) (sierra : Json) (costs : Gas.Costs) (digest 
   let ⟨_⟩ ← checkMetered p md src table roles
   return Json.mkObj [("result", .str "accepted"),
     ("claim", .str "HairyCairoChecker.V1.SourceSierra.ValidatedMetered"),
-    ("policy", .str "sound-only"), ("runs", coverage src),
+    ("policy", .str "sound-only"), ("gas_per_site", .num (priceOf p md)), ("runs", coverage src),
     ("table", .arr (table.map fun (e, k) => Json.arr #[.num e, .num k]).toArray)]
 
 end HairyCairoChecker.V1.SourceSierra

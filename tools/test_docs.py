@@ -146,7 +146,7 @@ def table() -> str:
     out = ["| Input | Total | Certified (Sierra to CASM) | Also a proof about the possible results | "
            "Source to CASM: same results in every accepted run that returns | "
            "Source to CASM: the same, but the proof does not show that a run exists | "
-           "Source to CASM: open after `Out of gas` | Source to CASM: only for this exact file |",
+           "Source to CASM: the same if the run starts with enough gas | Source to CASM: only for this exact file |",
            "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
     for title, group in rows:
         has = Counter(claim for row in group.values() for claim in row["claims"])

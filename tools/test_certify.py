@@ -38,7 +38,7 @@ TOP = {"format", "hc", "cairo", "input", "result", "exit_code", "reasons", "clai
 UNIT = {"name", "metered", "refusal", "functions", "statements", "entry_points", "sources", "sha256",
         "proved", "assumptions", "checks"}
 CHECK = {"id", "status", "reason", "help", "place", "receipt", "claims", "offers"}
-PROVED = {"claim", "strength", "checked_by", "proved", "limits", "functions", "parts", "headroom", "runs", "theorem",
+PROVED = {"claim", "strength", "checked_by", "proved", "limits", "functions", "parts", "headroom", "gas_per_site", "runs", "theorem",
           "premises"}
 PLACE = {"file", "line", "column", "function", "inside"}
 CODES = {"certified": 0, "not-certified": 1, "error": 2}
@@ -592,6 +592,8 @@ def source_adapters(t: Tests) -> None:
             t.later(t.certify, CORPUS / name / "program.cairo", *flags, "--require", claim, result="not-certified")
         require(found["source-sierra"]["runs"] in ("every run stops", "only runs that end"), f"{name}: runs")
         require((found["source-casm"]["headroom"] is not None) == counter, f"{name}: headroom")
+        for check in ("source-sierra", "source-casm"):
+            require((found[check]["gas_per_site"] is not None) == counter, f"{name}: gas for one gas site")
         shown = "It does not say that a run exists" not in found["source-casm"]["limits"]
         require(shown == exact, f"{name}: the limits do not say whether a run exists")
     stand_ins(t, path, plain, True)
@@ -607,11 +609,14 @@ def stand_ins(t: Tests, path: Path, plain: dict, counter: bool) -> None:
     sierra = {"result": "accepted", "claim": PREFIX + kind, "policy": policy,
               "runs": "only runs that end" if counter else "every run stops", "table": [[0, 0]],
               "source_sha256": digests["program.cairo"], "sierra_sha256": digests["sierra.json"]}
+    if counter:
+        sierra["gas_per_site"] = 100
     casm = {"result": "accepted", "table": [[0, 0]], "source_sha256": digests["program.cairo"],
             "sierra_sha256": digests["sierra.json"], "casm_sha256": digests["casm.json"]}
     # The end of the claim, the policy, the further fields, and the strength in the report.
-    metered = [("WholeMetered.soundOnly", "sound-only", {"headroom": {"main": 7}}, "sound-only"),
-               ("WholeMetered.wordsSoundOnly", "sound-only-words", {"headroom": {"main": 7}}, "sound-only-words")]
+    limits = {"headroom": {"main": 7}, "gas_per_site": 100}
+    metered = [("WholeMetered.soundOnly", "sound-only", limits, "sound-only"),
+               ("WholeMetered.wordsSoundOnly", "sound-only-words", limits, "sound-only-words")]
     open_ = {"no_run": "OBL-TARGET: no advice"}
     others = [("Whole.exact", "exact", {}, "exact"), ("Whole.exactWords", "exact-words", {}, "exact-words"),
               ("Whole.upToPanicData", "panic-results", {}, "panic-results"),
@@ -644,12 +649,14 @@ def stand_ins(t: Tests, path: Path, plain: dict, counter: bool) -> None:
         found = [p["claim"] for p in report["units"][0]["proved"] if p["checked_by"] == "source-casm"]
         require(found == ([] if name == "source_sierra" else ["source-to-casm-exact" if exact else "source-to-casm"]),
                 f"{good['claim']}: {found}")
-        bad = [{**good, key: altered(value)} for key, value in good.items()]
+        # Another positive amount is a fact that only the checker knows, like the numbers of the headroom.
+        bad = [{**good, key: altered(value)} for key, value in good.items() if key != "gas_per_site"]
         bad += [{**good, "table": table} for table in ([], [[0, 9]], [[0, 0], [1, 0]], [[0]], [["0", 0]])]
         bad += foreign + [{**good, "claim": x["claim"]} for x, _ in own + wrong_kind if x["claim"] != good["claim"]]
         bad += [{**good, "policy": x["policy"]} for x, _ in own + wrong_kind if (good["claim"], x["policy"]) not in real]
         bad += [{**good, "no_run": 1}, {**good, "extra": "x"}, "", "{", {}]
-        bad += [{k: v for k, v in good.items() if k != key} for key in good if key in ("table", "no_run", "headroom", "runs")]
+        bad += [{k: v for k, v in good.items() if k != key} for key in good if key in ("table", "no_run", "headroom", "gas_per_site", "runs")]
+        bad += [{**good, "gas_per_site": gas} for gas in (0, -1, "100")]
         for value in bad:
             t.later(t.certify, path, result="error", env=played(value, name))
         refused = {k: v for k, v in good.items() if k.endswith("sha256")}

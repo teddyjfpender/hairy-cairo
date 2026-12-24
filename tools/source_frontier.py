@@ -53,7 +53,8 @@ PIECES = cairo.PIECES | {
 # The claims that the ranking aims at. They have different strengths, so nothing adds them up.
 GOALS = {
     "with-gas": "Compiled with gas. Every accepted run follows the source, at every placement of memory. "
-                "With a gas counter, a run that ends with `Out of gas` stays open.",
+                "With a gas counter, a run may end with `Out of gas` if it started with too little gas for "
+                "the gas sites of the source, at the price of the dearest one.",
     "without-gas": "Compiled without gas. Every accepted run follows the source, at every placement of memory.",
     "without-gas-run": "Compiled without gas. The same, and a run exists for each call.",
 }

@@ -17,7 +17,7 @@ The claims have different strengths, so each one has a ranking of its own, and n
 
 | Goal | Programs | What it says | What stays open |
 | --- | --- | --- | --- |
-| With gas | compiled with gas | Every accepted run follows the source, at every placement of memory | For a program with a gas counter: a run that ends with `Out of gas`, and that a run exists. For one without a counter: the same as in the next row |
+| With gas | compiled with gas | Every accepted run follows the source, at every placement of memory | For a program with a gas counter: that a run exists, and between the real need and a bound for each gas site, whether the run is out of gas. For one without a counter: the same as in the next row |
 | Without gas | compiled without gas | The same | For some programs, that a run exists |
 | Without gas, with a run | compiled without gas | The same, and each call has an accepted run at an honest placement of memory | Nothing of the above |
 

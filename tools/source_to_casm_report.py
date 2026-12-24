@@ -34,13 +34,13 @@ STRENGTHS = {
     "every-run-panic-results": ("EveryRun.upToPanicData", "the same, but the words of a panic are not compared", NO_COUNTER),
     "sound-only-words": ("WholeMetered.wordsSoundOnly", "every accepted run returns what the source returns, or it panics "
                          "with the words of the source's panic, or it panics with `Out of gas` where the source reaches a "
-                         "gas site, also if the source returns a value. It does not say that a run exists, or that the "
-                         "gas was too low", f"the Sierra has a gas counter; the counter at the entry has the printed headroom; "
+                         "gas site and the run started with less than `gas_per_site` for each site up to this one. It does "
+                         "not say that a run exists", f"the Sierra has a gas counter; the counter at the entry has the printed headroom; "
                          f"{PLATFORM}. The CASM class has closed lists of panic result types, and for a single loop of "
                          "panic words"),
     "sound-only": ("WholeMetered.soundOnly", "every accepted run returns what the source returns, or it panics. A "
-                   "panic with **any words** is allowed if the source panics or reaches a gas site, also where the "
-                   "source returns a value. It does not say that a run exists, or that the gas was too low",
+                   "panic with **any words** is allowed if the source panics, or reaches a gas site with so little gas. "
+                   "It does not say that a run exists",
                    f"the Sierra has a gas counter; the counter at the entry has the printed headroom; {PLATFORM}. "
                    "The CASM class has closed lists of panic result types, and for a single loop of panic words"),
 }
@@ -136,7 +136,7 @@ def markdown(report):
     out += ["", "The rows are different claims and have no total. The exact rows compare every outcome, with the words of a "
             "panic where the program can panic. `panic-results`, `every-run-panic-results` and `sound-only` hide the "
             "words. They are for code whose appends fail the check `appendsPlaced`. The `every-run` and sound-only claims "
-            "do not say that a run exists. A program that always runs out of gas at a gas site satisfies the sound-only ones. Their programs pass a CASM class with closed lists, and many "
+            "do not say that a run exists. The programs of the sound-only ones pass a CASM class with closed lists, and many "
             "ordinary loops do not (chapter 24, 24.7).", "",
             "## Source to Sierra only, on some route", "", "| Program | Routes and cause |", "| --- | --- |"]
     out += [f"| `{n}` | " + "; ".join(f"{r}: {why}" for r, why in row.items()) + " |"

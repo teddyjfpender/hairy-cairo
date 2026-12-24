@@ -33,6 +33,10 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 - `hc certify` checks that the compiled functions are the functions of the source with the same names, and lists them
   under each claim about the source. Before, a faulty front end could exchange or drop functions and still get such
   a claim. The check is `source-names`.
+- For a program with a gas counter, `hc certify` prints how much gas is enough. A run that starts with
+  `gas_per_site` for each turn of a loop and each recursive call gives the result of the source. Before, the proof allowed such a run to
+  panic with `Out of gas`, whatever it started with.
+- `hc certify` can prove programs that divide felts with `felt252_div`.
 - The report of `hc optimize --contract` names the entry points that it did not compare, in `not_compared`.
 - `hc-hs` reads, moves and assigns the members of a tuple, as in `q.0`.
 
@@ -58,8 +62,8 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 ### Known limits
 
 - For most programs, the proof starts at Sierra and does not cover the Cairo source.
-- With a gas counter, a proof from the source allows a run to panic with `Out of gas` wherever the source can run
-  out of gas, also if there was enough.
+- With a gas counter, a proof from the source says when a run has enough gas, but the bound is not tight: a run that
+  starts with less may still panic with `Out of gas` although it had enough.
 - A contract gets only the claim `sierra-to-casm`. No check covers a whole Starknet call.
 - The promise "never dearer" of `hc optimize --contract` stops where the old program runs out of gas. It is about
   the meaning of the Sierra, and no theorem connects it with the CASM yet.

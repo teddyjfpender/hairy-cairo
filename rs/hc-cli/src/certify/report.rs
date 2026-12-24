@@ -51,7 +51,8 @@ fn proved(unit: &Unit, checks: &[Check]) -> Vec<Value> {
             json!({
                 "premises": premises, "functions": source.map(|(functions, _)| functions),
                 "parts": source.map(|(_, parts)| parts),
-                "headroom": receipt["headroom"], "runs": receipt["runs"],
+                "headroom": receipt["headroom"], "gas_per_site": receipt["gas_per_site"],
+                "runs": receipt["runs"],
                 "theorem": receipt.get("theorem").or_else(|| receipt.get("claim")),
                 "claim": grant.claims[0].name(), "strength": grant.strength,
                 "checked_by": check.id, "proved": grant.proved, "limits": grant.limits,
@@ -250,6 +251,9 @@ fn unit_text(out: &mut String, unit: &Value) {
         if let Some(rooms) = row["headroom"].as_object() {
             let rooms: Vec<String> = rooms.iter().map(|(f, n)| format!("{f} {n}")).collect();
             paragraph(out, "      Gas headroom: ", 6, &rooms.join(", "));
+        }
+        if let Some(gas) = row["gas_per_site"].as_u64() {
+            paragraph(out, "      Gas for one gas site: ", 6, &format!("at most {gas}"));
         }
         match row["runs"].as_str() {
             Some("only runs that end") => paragraph(

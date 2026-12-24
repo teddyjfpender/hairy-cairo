@@ -195,9 +195,9 @@ def assumed (ends : List (Int × Int)) : Bool :=
   | .error _ => false
   | .ok P =>
     let alts := ends.map fun (a, b) =>
-      (⟨1, [], [], [[.num a]], ⟨.give (.val (.felt (.num b))), [.felt (.var 0)]⟩, []⟩ : Alt)
-    let c : Point := ⟨1, [], 0, [0], [[.var 0]], some (.fn 0, [.felt (.var 0)]), alts⟩
-    (closeEach guess ⟨down 7, {}, P, [(0, .fn 0 false)], [(0, 0)], false⟩ 200 [c] [c]).isOk
+      (⟨1, [], [], [[.num a]], ⟨.give (.val (.felt (.num b))), [.felt (.var 0)]⟩, [], none⟩ : Alt)
+    let c : Point := ⟨1, [], 0, [0], [[.var 0]], some (.fn 0, [.felt (.var 0)]), alts, none⟩
+    (closeEach guess ⟨down 7, {}, P, [(0, .fn 0 false)], [(0, 0)], false, 0⟩ 200 [c] [c]).isOk
 
 /-- **A false invariant does not close.** The recursive call alone supports every ending, because it
 assumes what is claimed. The base case refutes a wrong result, and an empty list of endings. -/
@@ -209,22 +209,29 @@ theorem false_invariant_refused : assumed [(7, 7)] = true ∧ assumed [(7, 8)] =
 /-- The program of a file. -/
 def program (text : String) : Cairo.Program := (Cairo.read (bytes text)).toOption.getD []
 
+/-- `down(2)` passes three gas sites. -/
+theorem down_passes (g : Nat) : EndsAfter (program downText) ⟨0, [.felt 2], [], g⟩ 3 :=
+  ⟨60, show (Cairo.exec (program downText) none 60 ⟨0, [.felt 2], [], 0⟩).visits = some 3 by decide +kernel⟩
+
 /-- **The endings with a gas counter.** `down(2)` passes three gas sites, so it can end with 7 or run
-out of gas. If the fourth withdrawal is the one to fail, it still ends with 7. `less(0, 1)` passes no
-gas site, so it cannot run out of gas. -/
+out of gas. If the fourth withdrawal is the one to fail, it still ends with 7. With at most 100 for a
+gas site it runs out of gas only if it starts with less than 300. `less(0, 1)` passes no gas site, so it
+cannot run out of gas. -/
 theorem metered_ends :
-    EndsMetered (program downText) ⟨0, [.felt 2], [], 0⟩ (.returned (.felt 7) []) ∧
-    EndsMetered (program downText) ⟨0, [.felt 2], [], 0⟩ .outOfGas ∧
+    EndsMetered (program downText) 100 ⟨0, [.felt 2], [], 0⟩ (.returned (.felt 7) []) ∧
+    EndsMetered (program downText) 100 ⟨0, [.felt 2], [], 299⟩ .outOfGas ∧
+    ¬ EndsMetered (program downText) 100 ⟨0, [.felt 2], [], 300⟩ .outOfGas ∧
     ¬ Cairo.Behaves (program downText) (stopAt 3) ⟨0, [.felt 2], [], 0⟩ (some .outOfGas) ∧
-    ¬ EndsMetered (program lessText) ⟨0, [.felt 0, .felt 1], [], 0⟩ .outOfGas := by
+    ¬ EndsMetered (program lessText) 100 ⟨0, [.felt 0, .felt 1], [], 0⟩ .outOfGas := by
   have less : ∀ τ : Cairo.Tariff, τ.refuses ⟨0, [.felt 0, .felt 1], [], 0⟩ = false →
       Cairo.Behaves (program lessText) τ ⟨0, [.felt 0, .felt 1], [], 0⟩
         (some (.returned (.felt (0 - 1)) [])) := fun τ no => .done 20 _ no rfl
   refine ⟨.inl ⟨.done 60 _ rfl (by decide +kernel), nofun⟩,
-    .inr ⟨rfl, 2, .done 60 _ rfl (by decide +kernel)⟩, fun h => ?_, fun h => ?_⟩
+    .inr ⟨rfl, 2, .done 60 _ rfl (by decide +kernel), by decide⟩,
+    fun h => (h.funded (down_passes 300) (by decide)).free.2 rfl, fun h => ?_, fun h => ?_⟩
   · have := h.unique (.done 60 (some (.returned (.felt 7) [])) rfl (by decide +kernel))
     cases this
-  · rcases h with ⟨h, _⟩ | ⟨_, k, h⟩
+  · rcases h with ⟨h, _⟩ | ⟨_, k, h, _⟩
     · cases h.unique (less .free rfl)
     · cases h.unique (less (stopAt k) rfl)
 
@@ -232,10 +239,10 @@ private theorem reads {text : String} {P : Cairo.Program} (r : Cairo.read (bytes
     P = program text := by
   simp only [program, r, Except.toOption, Option.getD_some]
 
-/-- **A wrong message is wrong for the claim with words.** `down(2)` returns 7 and reaches a gas site. The
-source side of `WholeMetered.wordsSoundOnly` allows a panic for it with the words "Out of gas" only. -/
+/-- **A wrong message is wrong for the claim with words.** `down(2)` returns 7 and reaches a gas site. Without
+gas the source side of `WholeMetered.wordsSoundOnly` allows a panic for it with the words "Out of gas" only. -/
 theorem only_gas_words {j : MeteredCall (bytes downText)} (two : j.1.1 = ⟨0, [.felt 2], [], 0⟩)
-    (words : List Felt) (g : Nat) : (sourceMetered (bytes downText)).possible (bytes downText) j
+    (words : List Felt) (g : Nat) : (sourceMetered (bytes downText) 100).possible (bytes downText) j
       ⟨.panicked words, g⟩ ↔ words = Cairo.gasMessage := by
   obtain ⟨P, r, _⟩ := j.1.2
   rw [panic_told r, two, reads r]
@@ -243,22 +250,32 @@ theorem only_gas_words {j : MeteredCall (bytes downText)} (two : j.1.1 = ⟨0, [
   · rintro (h | ⟨h, _⟩)
     · cases h.unique (.done 60 (some (.returned (.felt 7) [])) rfl (by decide +kernel))
     · exact h
-  · exact fun h => .inr ⟨h, 2, .done 60 _ rfl (by decide +kernel)⟩
+  · exact fun h => .inr ⟨h, 2, .done 60 _ rfl (by decide +kernel), by decide⟩
 
-/-- **The limit of the claim without words.** `down(2)` returns 7, and the source side of
+/-- **With enough gas every panic is wrong for it.** Three gas sites need at most 300. -/
+theorem enough_gas {j : MeteredCall (bytes downText)} (two : j.1.1 = ⟨0, [.felt 2], [], 300⟩)
+    (words : List Felt) (g : Nat) : ¬ (sourceMetered (bytes downText) 100).possible (bytes downText) j
+      ⟨.panicked words, g⟩ := by
+  obtain ⟨P, r, _⟩ := j.1.2
+  rw [panic_funded (n := 3) r (by rw [two, reads r]; exact down_passes 300) (by rw [two]; decide), two, reads r]
+  intro h
+  cases h.unique (.done 60 (some (.returned (.felt 7) [])) rfl
+    (show (Cairo.exec (program downText) none 60 ⟨0, [.felt 2], [], 0⟩).ending? = _ by decide +kernel))
+
+/-- **The limit of the claim without words.** `down(2)` returns 7. Without gas the source side of
 `WholeMetered.soundOnly` allows a panic with any words for it, because it reaches a gas site. -/
 theorem any_panic {j : MeteredCall (bytes downText)} (two : j.1.1 = ⟨0, [.felt 2], [], 0⟩)
-    (words : List Felt) : ((sourceMetered (bytes downText)).map Target.blur).possible (bytes downText) j
+    (words : List Felt) : ((sourceMetered (bytes downText) 100).map Target.blur).possible (bytes downText) j
       (Target.blur ⟨.panicked words, 0⟩) := by
   obtain ⟨P, r, _⟩ := j.1.2
   refine (panic_allowed r words 0).mpr (.inr ?_)
   rw [two, reads r]
-  exact ⟨2, .done 60 _ rfl (by decide +kernel)⟩
+  exact ⟨2, .done 60 _ rfl (by decide +kernel), by decide⟩
 
 /-- `less(0, 1)` reaches no gas site and does not panic, so every panic is wrong for it. -/
 theorem no_panic {j : MeteredCall (bytes lessText)}
     (one : j.1.1 = ⟨0, [.felt 0, .felt 1], [], 0⟩) (words : List Felt) :
-    ¬ ((sourceMetered (bytes lessText)).map Target.blur).possible (bytes lessText) j
+    ¬ ((sourceMetered (bytes lessText) 100).map Target.blur).possible (bytes lessText) j
       (Target.blur ⟨.panicked words, 0⟩) := by
   obtain ⟨P, r, _⟩ := j.1.2
   intro h
@@ -267,7 +284,7 @@ theorem no_panic {j : MeteredCall (bytes lessText)}
         (some (.returned (.felt (0 - 1)) [])) := fun τ no => .done 20 _ no rfl
   have h := (panic_allowed r words 0).mp h
   rw [one, reads r] at h
-  rcases h with ⟨_, h⟩ | ⟨k, h⟩
+  rcases h with ⟨_, h⟩ | ⟨k, h, _⟩
   · cases h.unique (ends .free rfl)
   · cases h.unique (ends (stopAt k) rfl)
 
@@ -291,15 +308,24 @@ def paying (exits : Nat × Nat) : V1.Sierra where
 with gas. With one it has those of `WholeMetered.lean`. The compiler decides this, not the command line. -/
 theorem counter_decides : counted (paying (1, 4)) = true ∧ counted (down 7) = false := by decide
 
+/-- The endings of `paying` for the function with this body, where a withdrawal may take `price`. It takes
+1070, and the counter is the second parameter. -/
+def endings (exits : Nat × Nat) (text : String) (price : Nat) : Option (List Alt) :=
+  let c : Point := ⟨2, [], 0, [0, 1, 2], [[.var 0], [.var 1], [.num 0]],
+    some (.fn 0, [.felt (.num 0)]), [], some 1⟩
+  (explore guess ⟨paying exits, { gas := [(0, 1070)] }, program text, [], [], true, price⟩ [] 100
+    c.start).toOption
+
+/-- **A withdrawal above the stated amount is not accepted.** With the right amount the exploration follows the
+counter to both ends. With less it loses the counter, and then no run may end out of gas. -/
+theorem price_checked :
+    (endings (1, 4) downText 1070).map (·.map (·.purse)) = some [some (1, 0), some (1, 0)] ∧
+    (endings (1, 4) downText 1069).map (·.map (·.purse)) = some [none, none] := by decide +kernel
+
 /-- The endings that the exploration of `paying` lists for the function with this body: the last
 result of Sierra, and the value of the source. `none` is a source without gas. -/
 def paths (exits : Nat × Nat) (text : String := downText) : Option (List (Option Int × Option Int)) :=
-  let c : Point := ⟨2, [], 0, [0, 1, 2], [[.var 0], [.var 1], [.num 0]],
-    some (.fn 0, [.felt (.num 0)]), []⟩
-  match explore guess ⟨paying exits, { gas := [(0, 1070)] }, program text, [], [], true⟩ [] 100
-      c.start with
-  | .error _ => none
-  | .ok alts => some (alts.map fun a =>
+  (endings exits text 1070).map fun alts => (alts.map fun a =>
       (match a.outs.getLast? with
         | some [.num n] => some n
         | _ => none,

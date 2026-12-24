@@ -15,9 +15,9 @@ The same runs again on the default compilation, with gas. A program without a ga
 under `with-gas`. If its Sierra is the one from above, its mutants are not repeated.
 
 A program with a gas counter is under `metered`. Its result for Sierra is `sound-only`: every finished Sierra run ends as the source does without a
-gas limit, or out of gas at a gas site of the source. For CASM `sound-only-words` says the same about every
-accepted run, with the words of its panic. `sound-only` hides them, so there the second case is a panic with
-any words.
+gas limit, or out of gas at a gas site of the source after a start with too little gas for the sites up to there
+(`gas_per_site`). For CASM `sound-only-words` says the same about every accepted run, with the words of its panic.
+`sound-only` hides them, so there the second case is a panic with any words.
 
 `tools/check_source_runs.lean` takes the programs without a gas counter whose claim reaches CASM. The Cairo VM runs
 `main` of each different CASM, and Lean decides at three placements of that memory that it is an accepted run with

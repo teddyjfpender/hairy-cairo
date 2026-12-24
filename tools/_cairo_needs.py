@@ -40,7 +40,6 @@ PIECES = {
     "options": "more methods of `Option` and `Result`",
     "integers": "more integer functions of the corelib",
     "bounded": "`BoundedInt` and its helper traits",
-    "felt-division": "division of `felt252`",
     "gas": "functions that read or change the gas counter",
     "boxes": "`Box` and `Nullable`",
     "dictionaries": "`Felt252Dict`",
@@ -124,7 +123,6 @@ ITEMS = {
             "u256_guarantee_inv_mod_n u256_overflowing_sub u256_checked_add u256_is_zero u256_wide_mul u256_wide_sqr "
             "u256_overflowing_mul u256_mul_inv_mod_n",
     "u512": "u512_safe_div_rem_by_u256 u512_safe_divmod_by_u256 u512",
-    "felt-division": "felt252_div",
     "gas": "get_available_gas get_unspent_gas withdraw_gas withdraw_gas_all redeposit_gas get_builtin_costs gas_reserve_create "
            "gas_reserve_utilize require_implicit",
     "bounded": "bounded_int constrain trim_min trim_max AddHelper SubHelper MulHelper DivRemHelper ConstrainHelper "
@@ -663,9 +661,6 @@ class File:
             if name in self.own or name in INTS | {"felt252", "bool", "usize", "Option", "Result"}:
                 return
             if name == "NonZero":
-                inner = dug(t, "GenericArgs")[0].kids[0].kids[-1] if dug(t, "GenericArgs") else None
-                if inner is not None and names_of(inner)[-1:] == ["felt252"]:
-                    self.need("felt-division", "`NonZero` of another type than an integer")
                 return
             full = self.uses.get(words[0], words)
             if full is not words:
@@ -1079,6 +1074,8 @@ class File:
             self.named(words, "function")
         if words in (["assert"], ["DivRem", "div_rem"]):
             return ("()",) + tuple(found[:1] * 2) if name == "div_rem" else ("()",)
+        if words in (["felt252_div"], ["core", "felt252_div"]):
+            return ("felt252",)
         if words == ["panic"]:
             self.need("arrays", "`panic` with an array that is not written there")
             return None
