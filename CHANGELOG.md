@@ -50,6 +50,11 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
   data says so in its name.
 - `hc advise` names the entries of a map that several functions of one call read.
 - `hc bound` has a second name for each parameter that stays the same when lines move, and `conditional` in the JSON.
+- [What stands behind each claim](docs/spec/30-claims-of-commands.md) of `hc gas`, `advise`, `bound`, `op`, `rule` and
+  `same`. A test fails if one of them prints a claim that the table does not explain.
+- `hc bound` says how strong each limit is: `limit_basis` in the JSON, and the first line of each entry point.
+- The JSON of `hc advise --measure` has the measured L2 gas alone, as `l2_gas_saving`, and the tests that passed without
+  gas to compare, as `passed_without_gas`.
 
 ### Changed
 
@@ -69,7 +74,11 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 - An error about a missing tool or core library names what is missing.
 - `hc same`, `hc bound` and `hc certify` refuse a class file if its source changed after the build. Before, they gave an
   answer about the old code without a warning. `--allow-stale` accepts it.
-- `hc bound` no longer says `for all inputs` about a limit that depends on a value of `--set`.
+- `hc bound` no longer says `for all inputs` about a limit that depends on a value of `--set`. A limit with loops, events
+  or calls of other contracts is called `estimated`, and the limits say `if the call returns`.
+- `hc advise --measure` no longer adds estimated storage gas to the line `measured`.
+- `hc op` calls the cost of a branch `estimated`, names what it did not compare, and says `unknown` if it did not search
+  for dishonest runs. `hc rule` says that `never more gas` is about Sierra and ends where the old code runs out of gas.
 - `hc same` proves that every entry point that it supports is the same as itself, and as one with equal code in another
   class. Before, a function with several ways to return could stay undecided.
 - `hc gas --run` and `hc advise --run` show the error of the compiler if the project does not build. Before, they
