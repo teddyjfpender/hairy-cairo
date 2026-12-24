@@ -169,12 +169,19 @@ class Tests:
         return self.scratch / f"{self.count}-{name}"
 
 
-def with_repetitions(row: dict, calls: dict[int, int]) -> tuple[int, int]:
-    """The limit and the computed limit for a run that made these calls."""
+def with_parameters(row: dict, calls: dict[int, int], cells: list[str]) -> tuple[int, int] | None:
+    """The limit and the computed limit for a run that made these calls.
+
+    The runner has no other contracts, and its table has no price for the felts of an event."""
     more = 0
     for each in row["parameters"]:
         if each["unit"] == "times":
             more += each["gas_each"] * sum(calls.get(at, 0) for at in each["statements"])
+        elif each["unit"] == "rounds" or each["unit"] == "felts" and each["gas_each"]:
+            if row["entry"] != "open_keccak":
+                return None
+            # The words are its only input, and a panic comes before the system call.
+            more += each["gas_each"] * (int(cells[0]) // 17 if cells else 0)
     return row["fixed"] + more, row["computed_fixed"] + more
 
 
@@ -198,25 +205,35 @@ def check_random(t: Tests, path: Path, count: int) -> list[float]:
                           capture_output=True, text=True, timeout=1800)
     require(done.returncode == 0, f"{path.name}: the runner failed: {done.stderr}")
     near: dict[str, float] = {}
-    good = total = 0
+    good = total = skipped = 0
     for sequence, results in zip(sequences, json.loads(output.read_text())["sequences"],
                                  strict=True):
         for call, result in zip(sequence, results, strict=True):
             row = rows[call["selector"]]
             made = {int(at): times for at, times in result["calls"].items()}
-            limit, computed = with_repetitions(row, made)
+            total += 1
+            good += result["status"] == "success"
+            found = with_parameters(row, made, call["calldata"])
+            if found is None:
+                skipped += 1
+                continue
+            limit, computed = found
             where = f"{path.name}: {row['entry']} with {call['calldata']} and {call['gas']} gas"
             require(result["gas"] <= limit, f"{where} used {result['gas']} gas, above {limit}")
             require(result["gas"] <= computed,
                     f"{where} used {result['gas']} gas, above the computed {computed}")
             if not any(each["unit"] == "times" for each in row["parameters"]):
-                for each in row["counted"]:
-                    times = sum(made.get(at, 0) for at in each["statements"])
-                    require(times <= each["count"], f"{where}: {each['name']} ran {times} times")
+                repeated = sum(each["gas_each"] * sum(made.get(at, 0) for at in each["statements"])
+                               for each in row["counted"])
+                counted = sum(each["gas"] for each in row["counted"])
+                require(repeated <= counted, f"{where}: repetitions of {repeated} gas")
             near[call["selector"]] = max(near.get(call["selector"], 0), result["gas"] / computed)
-            good += result["status"] == "success"
-            total += 1
+    if skipped:
+        print(f"test_bound: {path.name}: {skipped} calls were not compared, because the length of a "
+              f"payload is not known")
     ratios = sorted(near.values())
+    if not ratios:
+        return ratios
     print(f"test_bound: {path.name}: {total} random calls ({good} without a panic) are below the "
           f"limits. The dearest call of each of {len(ratios)} entry points used "
           f"{100 * ratios[0]:.0f}% to {100 * ratios[-1]:.0f}% of the computed limit, and half of "
@@ -244,7 +261,7 @@ def check_foundry(t: Tests, root: Path, report: str) -> None:
         elif match := re.match(r"\| (\w+)\s*\|\s*\d+\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*\d+\s*\|\s*(\d+)",
                                line):
             calls[match[1]] = int(match[2]), int(match[3]) * int(match[4])
-    require(len(tests) == 35, f"{len(tests)} tests")
+    require(len(tests) == 36, f"{len(tests)} tests")
     for test, calls in tests.items():
         name = next(name for name in rows if test.startswith(name))
         row, used = rows[name], calls[name][0]

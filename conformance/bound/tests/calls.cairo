@@ -133,6 +133,11 @@ fn fixed_signed() {
 }
 
 #[test]
+fn fixed_casts() {
+    deploy().fixed_casts();
+}
+
+#[test]
 fn open_count_12() {
     deploy().open_count(12);
 }

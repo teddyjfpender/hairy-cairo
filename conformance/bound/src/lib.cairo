@@ -24,6 +24,7 @@ pub trait ILimits<T> {
     fn fixed_pair(self: @T, key: felt252) -> u128;
     fn fixed_message(ref self: T, value: felt252);
     fn fixed_signed(self: @T, value: i32) -> i32;
+    fn fixed_casts(ref self: T);
     fn open_count(ref self: T, count: u32);
     fn open_nested(self: @T, rows: u32) -> u32;
     fn open_words(self: @T, words: Span<felt252>) -> felt252;
@@ -50,6 +51,8 @@ const ROUNDS: u32 = 7;
 #[starknet::contract]
 mod Limits {
     use core::dict::Felt252Dict;
+    #[feature("bounded-int-utils")]
+    use core::internal::bounded_int::{downcast, upcast};
     use core::sha256::compute_sha256_u32_array;
     use starknet::secp256_trait::{Secp256PointTrait, Secp256Trait};
     use starknet::secp256k1::Secp256k1Point;
@@ -250,6 +253,23 @@ mod Limits {
                 i += 1;
             }
             out
+        }
+
+        /// A negative number is a large felt: the first cast must fail, and the second must not.
+        fn fixed_casts(ref self: ContractState) {
+            let mut i: i8 = 1;
+            while i != 4 {
+                let felt: felt252 = upcast(1 - i);
+                let small: Option<u32> = felt.try_into();
+                if small.is_none() {
+                    self.slots.write(1, 7);
+                }
+                let back: Option<i8> = downcast(felt);
+                if back.is_some() {
+                    self.slots.write(2, 9);
+                }
+                i += 1;
+            }
         }
 
         fn open_count(ref self: ContractState, count: u32) {
