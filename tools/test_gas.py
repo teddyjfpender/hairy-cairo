@@ -67,6 +67,23 @@ class Tests:
         require(code != ERROR or not done.stdout, f"an error printed a report. {where}")
         return done.stdout
 
+    def changed_oracle(self, old: str, new: str) -> str:
+        """An hc-oracle whose output has another text."""
+        self.count += 1
+        script = self.scratch / f"oracle-{self.count}.py"
+        script.write_text(
+            "import subprocess, sys\n"
+            f"done = subprocess.run([{self.oracle!r}, *sys.argv[1:]]).returncode\n"
+            "path = sys.argv[sys.argv.index('-o') + 1]\n"
+            "text = open(path).read()\n"
+            f"assert {old!r} in text\n"
+            f"open(path, 'w').write(text.replace({old!r}, {new!r}))\n"
+            "sys.exit(done)\n")
+        wrapper = script.with_suffix("")
+        wrapper.write_text(f'#!/bin/sh\nexec {sys.executable} -I {script} "$@"\n')
+        wrapper.chmod(0o755)
+        return str(wrapper)
+
     def json(self, *args: object, code: int = FINE) -> dict:
         return json.loads(self.run(*args, "--json", code=code))
 
@@ -178,19 +195,11 @@ def check_damage(t: Tests) -> None:
     require(t.json(root, code=UNKNOWN)["untraced"][0]["test"].endswith("repeats"), "untraced")
 
     # An operation that this version does not know.
-    script = t.scratch / "oracle.py"
-    script.write_text(
-        "import subprocess, sys\n"
-        f"done = subprocess.run([{t.oracle!r}, *sys.argv[1:]]).returncode\n"
-        "path = sys.argv[sys.argv.index('-o') + 1]\n"
-        "text = open(path).read().replace('storage_read_syscall', 'unheard_syscall')\n"
-        "open(path, 'w').write(text)\n"
-        "sys.exit(done)\n")
-    wrapper = t.scratch / "oracle"
-    wrapper.write_text(f'#!/bin/sh\nexec {sys.executable} -I {script} "$@"\n')
-    wrapper.chmod(0o755)
     t.run(t.fresh(), code=UNKNOWN, says="operation unheard_syscall is not known",
-          oracle=str(wrapper))
+          oracle=t.changed_oracle("storage_read_syscall", "unheard_syscall"))
+    # A dictionary gives gas back for repeated keys. A wrong amount does not go unseen.
+    t.run(t.fresh(), code=ERROR, says="Till.count, call 1: the lines add up to",
+          oracle=t.changed_oracle('"refunds":[[', '"refunds":[],"other":[['))
     for args in (["--lines", "x"], ["--unheard"], [t.scratch / "nowhere"], ["diff", "."]):
         t.run(*args, code=ERROR)
     t.run("--help", code=FINE, says="--run")
@@ -220,6 +229,10 @@ def check_diff(t: Tests) -> None:
     require(entries["fee"]["causes"][0]["gas"]["not_run"] > 0, "the small fee pays for the edit")
     require(first("relay") == ("measured", "ITillDispatcher { contract_address: to }.pay(amount);"),
             f"relay: {first('relay')}")
+    require(entries["relay"]["causes"][0]["name"] == "Till.pay", "the called entry point")
+    through = entries["relay"]["causes"][0]["through"]
+    require(through["entry"] == "Till.pay" and through["edit"]["new"]["text"].startswith("assert("),
+            "the cause in the called contract")
     require(not entries["hash"]["causes"], "hash did not change")
     sizes = report["classes"][0]
     require(sizes["old"]["casm_felts"] < sizes["new"]["casm_felts"], "class size")
@@ -231,6 +244,17 @@ def check_diff(t: Tests) -> None:
     t.run("diff", old, old, code=ERROR, says="same directory")
     same = t.json("diff", old, t.fresh())
     require(not any(row["causes"] for row in same["entries"]), "equal versions have no cause")
+    require(not same["warnings"], "equal versions have no warning")
+    # Two equal payments, and only one in the other version.
+    fewer = t.fresh()
+    edit(fewer / "snfoundry_trace/till_integrationtest_calls_pays.json",
+         lambda value: value["nested_calls"].pop())
+    saved = fewer / "snfoundry_trace/gas-report.txt"
+    rows = saved.read_text().split("\n")
+    at = next(i for i, row in enumerate(rows) if row.startswith("| pay ") and "| 2 " in row)
+    rows[at] = rows[at].replace("| 2 ", "| 1 ")
+    saved.write_text("\n".join(rows))
+    t.run("diff", old, fewer, code=FINE, says="(2 calls before and 1 after)")
     # A finding is more than an unknown part, and an unknown part is never a pass.
     (new / "snfoundry_trace/till_integrationtest_calls_repeats.json").unlink()
     t.run("diff", old, new, code=UNKNOWN)

@@ -85,6 +85,10 @@ price table that gives every total of your gas report.
 Some gas has no certain line. A trace counts the words of calldata only as a sum, so if two calls
 on different lines share it, the report says `(no single line)`.
 
+Each access to a dictionary pays as if its key were new. The end of the dictionary gives gas back
+for every repeated key. The trace shows how often, and the report subtracts this gas on the line
+where the dictionary ends. That line can have a negative number.
+
 ## Compare two versions
 
 ```sh
@@ -93,14 +97,15 @@ hc gas diff ../before . --run --max-increase 1%
 ```
 
 The two versions must be two directories. Calls are matched by test, contract, entry point and
-position. New and removed calls are listed and not compared.
+position. New and removed calls are listed and not compared. If a test makes another number of
+calls than before, a pair can be two different calls, and the report has a warning.
 
 Each change has a cause:
 
 | Label | Meaning |
 | --- | --- |
 | `measured: on the edited lines` | The gas is on lines that you edited, or in functions that these lines call. |
-| `measured: the called contract costs another amount` | See the entry of that contract. |
+| `measured: the called contract costs another amount` | The report names the entry points that changed, and the largest cause in the first of them, over all its calls. |
 | `inferred: an edited condition decides about this line` | The line is the same and an edited `if`, `match` or loop decides if it runs. |
 | `inferred by name: this line uses an edited declaration` | The line is the same and it names a constant, type, field or function whose declaration was edited. |
 | `inferred: this line chooses between branches with an edit` | The compiler makes branches equally dear, and this gas is on the line of the condition. |
@@ -153,7 +158,7 @@ over all calls of the entry point.
 | --- | --- |
 | `status` | `complete`, `finding` or `unknown` |
 | `entries[].calls[]` | `test`, `number`, `old`, `new`, `change`, `over_limit`, `unknown` |
-| `entries[].causes[]` | `basis`, `inferred`, `known`, `change`, `gas` by kind, `calls`, `edit` (`old` and `new` lines), `name`, `line` (the line that did not change) |
+| `entries[].causes[]` | `basis`, `inferred`, `known`, `change`, `gas` by kind, `calls`, `edit` (`old` and `new` lines), `name` (the edited declaration or the called entry points), `line` (the line that did not change), `through` (the largest cause in the called contract) |
 | `classes[]` | `contract` with the `old` and `new` size in felts |
 | `new_calls[]`, `removed_calls[]` | Calls that exist in only one version |
 
@@ -165,6 +170,7 @@ over all calls of the entry point.
   that you declare.
 * Mocked calls and classes from a fork have no trace. A mocked call is missing in Foundry's report
   too.
-* The operations `coupon_buy`, `coupon_refund` and `coupon_call` are refused by name, like every
-  operation and system call that this version does not know.
+* The operations `coupon_buy`, `coupon_refund`, `coupon_call`, `gas_reserve_create` and
+  `gas_reserve_utilize` keep gas for later. They are refused by name, like every operation and
+  system call that this version does not know.
 * Prices are known for Starknet 0.14.0 to 0.14.5. `tools/gen_gas_prices.py` writes the table.

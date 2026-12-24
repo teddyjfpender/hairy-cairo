@@ -300,7 +300,8 @@ impl Walker {
         let mut at = entry;
         loop {
             let row = &class.statements[at];
-            steps.pass(row.pc, class.end(at));
+            let refund = class.refund(at);
+            let passed = steps.pass(row.pc, class.end(at), refund.map(|(pc, _)| pc));
             if row.role == Role::Return {
                 self.burn(&pools, &mut out.gas);
                 self.close(&mut gaps, &mut out.gaps);
@@ -356,6 +357,11 @@ impl Walker {
                     }
                     _ => {}
                 }
+            }
+            if let Some((_, gas)) = refund.filter(|_| passed > 0) {
+                // Nothing pays in advance for this gas, so it is no part of a pool.
+                *out.gas.entry((chain, kind)).or_default() -= passed * gas;
+                out.total -= passed * gas;
             }
             if operation.ends_with("_syscall") {
                 let Some(name) = syscall_name(operation) else {
@@ -455,11 +461,16 @@ impl Steps<'_> {
         self.trace.get(self.at).map(|step| step.pc.wrapping_sub(1))
     }
 
-    /// Skip the steps of one statement, and steps outside of the code.
-    fn pass(&mut self, start: usize, end: usize) {
-        while self.pc().is_some_and(|pc| (start..end).contains(&pc) || pc >= self.code_end) {
+    /// Skip the steps of one statement, and steps outside of the code. Count those at `watched`.
+    fn pass(&mut self, start: usize, end: usize, watched: Option<usize>) -> i64 {
+        let mut count = 0;
+        while let Some(pc) =
+            self.pc().filter(|pc| (start..end).contains(pc) || *pc >= self.code_end)
+        {
+            count += i64::from(watched == Some(pc));
             self.at += 1;
         }
+        count
     }
 
     fn done(&self) -> bool {
@@ -520,6 +531,10 @@ mod tests {
         assert_eq!((cheap.failed, dear.failed), (false, true));
         assert_eq!(of(&dear, 5, Kind::Computation), 700 + 4050);
         assert_eq!(of(&dear, 5, Kind::NotRun), 0);
+        // The dear operation gives 40 gas back each time it passes offset 10.
+        let back = walker.walk(0, &steps(&[0, 2, 4, 9, 10, 9, 10, 12]), &mut sources)?;
+        assert_eq!(back.total, dear.total - 80);
+        assert_eq!(of(&back, 5, Kind::Computation), 700 + 4050 - 80);
         Ok(())
     }
 

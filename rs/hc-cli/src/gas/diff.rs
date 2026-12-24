@@ -12,7 +12,7 @@ use super::class::{Class, Unsupported};
 use super::prices::Prices;
 use super::project::{Call, Filter, Key, Project};
 use super::report::{gaps, kinds, list, number, place, prices, untraced};
-use super::walk::{Gas, Kind};
+use super::walk::Kind;
 use super::{Made, Output, Verdict};
 
 /// Changes when a field is removed or gets another meaning. New fields can appear without that.
@@ -91,7 +91,13 @@ impl Sides {
         let project = if old { &self.old } else { &self.new };
         let (Some(first), Some(last)) = (lines.first(), lines.last()) else { return Value::Null };
         let name = &self.edits.files[file].name;
-        json!({"file": name, "line": first, "last": last, "text": text_at(project, name, *first)})
+        // An edit can start with the closing brace of the block before it.
+        let words = |text: &String| text.contains(|c: char| c.is_alphanumeric());
+        let mut texts = lines.iter().map(|&line| (line, text_at(project, name, line)));
+        let (line, text) = texts
+            .find(|(_, text)| text.as_ref().is_some_and(words))
+            .unwrap_or_else(|| (*first, text_at(project, name, *first)));
+        json!({"file": name, "line": line, "last": last, "text": text})
     }
 
     fn cause(&self, cause: &Cause, sums: &BTreeMap<Kind, i64>, calls: usize) -> Value {
@@ -128,14 +134,11 @@ impl Sides {
     }
 
     fn entry(&self, name: &str, pairs: &[(&Call, &Call)], limit: Option<Limit>) -> Value {
-        let mut causes: BTreeMap<Cause, (BTreeMap<Kind, i64>, usize)> = BTreeMap::new();
+        let mut causes = Causes::new();
         let mut rows = Vec::new();
         for (old, new) in pairs {
-            let mut unknown = None;
-            match (&old.gas, &new.gas) {
-                (Ok(before), Ok(after)) => self.add(before, after, &mut causes),
-                (Err(why), _) | (_, Err(why)) => unknown = Some(why),
-            }
+            let unknown = old.gas.as_ref().err().or(new.gas.as_ref().err());
+            self.add((old, new), &mut causes);
             rows.push(json!({
                 "test": new.key.test, "number": new.key.number, "old": old.total, "new": new.total,
                 "change": new.total - old.total, "unknown": unknown,
@@ -149,14 +152,26 @@ impl Sides {
         json!({"entry": name, "calls": rows, "causes": causes})
     }
 
-    fn add(
-        &self,
-        before: &Gas,
-        after: &Gas,
-        causes: &mut BTreeMap<Cause, (BTreeMap<Kind, i64>, usize)>,
-    ) {
+    /// Add the causes of one call. A changed inner call names its entry points, because their own
+    /// rows say more.
+    fn add(&self, (old, new): (&Call, &Call), causes: &mut Causes) {
+        let (Ok(before), Ok(after)) = (&old.gas, &new.gas) else { return };
         let found = self.edits.causes((&self.old.sources, before), (&self.new.sources, after));
-        for (cause, sums) in found {
+        let total = |call: &Call, name: &String| call.callees.get(name).copied().unwrap_or(0);
+        let names: BTreeSet<&String> = old.callees.keys().chain(new.callees.keys()).collect();
+        let mut changed: Vec<&str> = names
+            .into_iter()
+            .filter(|name| total(old, name) != total(new, name))
+            .map(String::as_str)
+            .collect();
+        changed.sort_by_key(|name| {
+            let name = (*name).to_owned();
+            -(total(new, &name) - total(old, &name)).abs()
+        });
+        for (mut cause, sums) in found {
+            if cause.basis == Basis::Called && !changed.is_empty() {
+                cause.name = Some(changed.join(", "));
+            }
             let row = causes.entry(cause).or_default();
             row.1 += 1;
             for (kind, amount) in sums {
@@ -165,6 +180,9 @@ impl Sides {
         }
     }
 }
+
+/// Gas by kind for each cause, and the number of calls.
+type Causes = BTreeMap<Cause, (BTreeMap<Kind, i64>, usize)>;
 
 fn size(class: &Class) -> Value {
     json!({"sierra_felts": class.sierra_felts, "casm_felts": class.casm_felts,
@@ -184,6 +202,53 @@ fn keys(calls: &[Call], other: &BTreeMap<&Key, &Call>) -> Value {
                "total": call.total})
     })
     .collect()
+}
+
+/// The largest cause inside a called contract. `follow` leaves a row that only says that a call
+/// costs another amount, and goes to the row of that entry point.
+fn follow(entries: &[Value], cause: &Value) -> Option<Value> {
+    let mut at = cause;
+    // Calls can be in a circle.
+    for _ in 0..entries.len() {
+        if at["basis"] != Basis::Called.text() {
+            return None;
+        }
+        let name = at["name"].as_str()?.split(", ").next()?;
+        let entry = entries.iter().find(|entry| entry["entry"] == name)?;
+        at = list(entry, "causes").first().filter(|cause| int(&cause["change"]) != 0)?;
+        if at["basis"] != Basis::Called.text() {
+            return Some(json!({"entry": name, "basis": at["basis"], "inferred": at["inferred"],
+                               "known": at["known"], "edit": at["edit"], "line": at["line"],
+                               "name": at["name"]}));
+        }
+    }
+    None
+}
+
+/// Calls are paired by position. If a test makes another number of calls to an entry point, a pair
+/// can be two different calls.
+fn shifted(old: &[Call], new: &[Call]) -> Option<String> {
+    let count = |calls: &[Call]| {
+        let mut counts: BTreeMap<(String, String), usize> = BTreeMap::new();
+        for call in calls {
+            *counts.entry((call.key.entry(), call.key.test.clone())).or_default() += 1;
+        }
+        counts
+    };
+    let (old, new) = (count(old), count(new));
+    let mut found = old.iter().filter_map(|(key @ (entry, test), before)| {
+        let after = new.get(key).filter(|after| *after != before)?;
+        Some(format!("{entry} in {test} ({before} calls before and {after} after)"))
+    });
+    let first = found.next()?;
+    let more = match found.count() {
+        0 => String::new(),
+        more => format!(" and {more} more"),
+    };
+    Some(format!(
+        "a test makes another number of calls, so the pairs of old and new calls can be wrong: \
+         {first}{more}"
+    ))
 }
 
 pub(super) fn run(options: &Options) -> Made {
@@ -207,10 +272,19 @@ pub(super) fn run(options: &Options) -> Made {
             entries.entry(key.entry()).or_default().push((old, call));
         }
     }
-    let entries: Vec<Value> = entries
+    let mut entries: Vec<Value> = entries
         .iter()
         .map(|(name, pairs)| sides.entry(name, pairs, options.max_increase))
         .collect();
+    let through: Vec<Vec<Option<Value>>> = entries
+        .iter()
+        .map(|entry| list(entry, "causes").iter().map(|cause| follow(&entries, cause)).collect())
+        .collect();
+    for (entry, through) in entries.iter_mut().zip(through) {
+        for (i, found) in through.into_iter().enumerate() {
+            entry["causes"][i]["through"] = found.unwrap_or(Value::Null);
+        }
+    }
     let rows = || entries.iter().flat_map(|entry| list(entry, "calls"));
     let mut warnings = Vec::new();
     for (side, project) in [("old", &sides.old), ("new", &sides.new)] {
@@ -220,6 +294,7 @@ pub(super) fn run(options: &Options) -> Made {
         warnings
             .push(format!("the parser reports errors in {file}, so its edits can be incomplete"));
     }
+    warnings.extend(shifted(&calls.0, &calls.1));
     let versions = |project: &Project| -> BTreeSet<String> {
         project.classes.values().map(|class| class.compiler.clone()).collect()
     };
@@ -273,33 +348,47 @@ fn percent(old: i64, new: i64) -> String {
     format!("{sign}{}.{:02}%", share / 100, share % 100)
 }
 
+/// The line of a cause, with its text.
+fn shown(row: &Value) -> String {
+    let edit = &row["edit"];
+    let (at, removed) = match (&row["line"], &edit["new"]) {
+        (Value::Null, Value::Null) if edit["old"].is_object() => (&edit["old"], "removed: "),
+        (Value::Null, new) => (new, ""),
+        (line, _) => (line, ""),
+    };
+    format!("{}  {removed}{}", place(at), at["text"].as_str().unwrap_or(""))
+}
+
 fn cause(row: &Value, out: &mut String) {
     let edit = &row["edit"];
     let basis = row["basis"].as_str().unwrap_or("?");
-    let mut at = row["line"].clone();
-    if at.is_null() {
-        at = if edit["new"].is_null() { edit["old"].clone() } else { edit["new"].clone() };
-    }
-    let removed = if row["line"].is_null() && edit["new"].is_null() && edit["old"].is_object() {
-        "removed: "
-    } else {
-        ""
-    };
     let not_run = int(&row["gas"]["not_run"]);
     let _ = write!(
         out,
-        "  {:>13}  {}  {removed}{}\n                 {basis}",
+        "  {:>13}  {}\n                 {basis}",
         signed(int(&row["change"])),
-        place(&at),
-        at["text"].as_str().unwrap_or("")
+        shown(row)
     );
     if row["line"].is_object() && edit.is_object() {
         let source = if edit["new"].is_null() { &edit["old"] } else { &edit["new"] };
         let name = row["name"].as_str().map(|name| format!("`{name}` ")).unwrap_or_default();
         let _ = write!(out, " ({name}{})", place(source));
     }
+    if let (Some(name), true) = (row["name"].as_str(), edit.is_null()) {
+        let _ = write!(out, " ({name})");
+    }
     if not_run != 0 {
         let _ = write!(out, "; {} of it for lines that did not run", signed(not_run));
+    }
+    let through = &row["through"];
+    if through.is_object() {
+        let _ = write!(
+            out,
+            "\n                 the largest cause in {}: {}\n                 {}",
+            through["entry"].as_str().unwrap_or("?"),
+            shown(through),
+            through["basis"].as_str().unwrap_or("?")
+        );
     }
     out.push('\n');
 }

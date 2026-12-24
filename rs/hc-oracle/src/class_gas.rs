@@ -10,6 +10,10 @@
 //! the amounts that the gas solver chose. Those amounts are in `amounts`. `results` has
 //! `[statement, variant]` for each statement that makes the result of an entry point: variant 0
 //! is a value and variant 1 a panic.
+//!
+//! Every access to a dictionary pays for a new key, and the squash gives back the difference for
+//! each repeated one. One row `[statement, pc, gas]` of `refunds` says that the squash gives back
+//! `gas` each time the machine passes `pc`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -20,7 +24,8 @@ use cairo_lang_sierra::extensions::gas::CostTokenType;
 use cairo_lang_sierra::ids::ConcreteTypeId;
 use cairo_lang_sierra::program::{BranchTarget, GenericArg, Program, Statement, StatementIdx};
 use cairo_lang_sierra_gas::core_libfunc_cost::{
-    InvocationCostInfoProvider, SYSTEM_CALL_COST, core_libfunc_cost,
+    DICT_SQUASH_REPEATED_ACCESS_COST, DICT_SQUASH_UNIQUE_KEY_COST, InvocationCostInfoProvider,
+    SYSTEM_CALL_COST, core_libfunc_cost,
 };
 use cairo_lang_sierra_gas::gas_info::GasInfo;
 use cairo_lang_sierra_to_casm::circuit::CircuitsInfo;
@@ -29,13 +34,15 @@ use cairo_lang_sierra_type_size::ProgramRegistryInfo;
 use cairo_lang_starknet_classes::casm_contract_class::{CasmContractClass, ENTRY_POINT_COST};
 use cairo_lang_starknet_classes::contract_class::{ContractClass, ContractEntryPoint};
 use cairo_lang_starknet_classes::keccak::starknet_keccak;
+use cairo_lang_utils::bigint::BigUintAsHex;
 use serde_json::{Value, json};
 
 /// Format tag of [`class_gas`].
 pub const CLASS_GAS_FORMAT: &str = "hc-meta/class-gas/v1";
 
-/// Operations whose payment `hc gas` cannot follow. They move gas between calls.
-const REFUSED: [&str; 3] = ["coupon_buy", "coupon_refund", "coupon_call"];
+/// Operations whose payment `hc gas` cannot follow. They keep gas for later.
+const REFUSED: [&str; 5] =
+    ["coupon_buy", "coupon_refund", "coupon_call", "gas_reserve_create", "gas_reserve_utilize"];
 
 /// Operations with an amount that the gas solver chose.
 const SOLVED: [&str; 3] = ["withdraw_gas", "withdraw_gas_all", "redeposit_gas"];
@@ -98,7 +105,11 @@ struct Statements {
     amounts: Vec<Value>,
 }
 
-fn statements(program: &Program, metadata: &Metadata, offsets: &[usize]) -> Result<Statements> {
+fn statements(
+    program: &Program,
+    metadata: &Metadata,
+    offsets: &[(usize, usize)],
+) -> Result<Statements> {
     let info = ProgramRegistryInfo::new(program).map_err(|e| anyhow!("registry: {e}"))?;
     let circuits =
         CircuitsInfo::new(&info.registry, program.type_declarations.iter().map(|t| &t.id))
@@ -112,7 +123,7 @@ fn statements(program: &Program, metadata: &Metadata, offsets: &[usize]) -> Resu
     let (mut operations, mut costs) = (Table::default(), Table::default());
     let (mut rows, mut amounts) = (Vec::new(), Vec::new());
     for (i, statement) in program.statements.iter().enumerate() {
-        let pc = offsets.get(i).context("a Sierra statement has no code offset")?;
+        let (pc, _) = offsets.get(i).context("a Sierra statement has no code offset")?;
         let Statement::Invocation(call) = statement else {
             rows.push(json!([pc, null, null, null, []]));
             continue;
@@ -207,6 +218,49 @@ fn names(source: &[u8]) -> Result<BTreeMap<String, String>> {
     Ok(out)
 }
 
+/// Offset of the only conditional jump backwards in the code from `start` to `end`.
+///
+/// In the squash of a dictionary this is the end of the loop over the repeated accesses to one key.
+fn loop_end(code: &[BigUintAsHex], start: usize, end: usize) -> Result<usize> {
+    let mut found = Vec::new();
+    let mut pc = start;
+    while pc < end {
+        let word = &code.get(pc).context("no instruction")?.value;
+        let word = u64::try_from(word).context("not an instruction")?;
+        let flag = |bit: u32| word >> (48 + bit) & 1 == 1;
+        let immediate = flag(2);
+        if flag(9) && immediate {
+            let jump = &code.get(pc + 1).context("a jump has no target")?.value;
+            // Negative numbers are above every offset.
+            if jump.bits() > 64 {
+                found.push(pc);
+            }
+        }
+        pc += if immediate { 2 } else { 1 };
+    }
+    match found[..] {
+        [pc] => Ok(pc),
+        _ => bail!("the squash of a dictionary has {} loops and not one", found.len()),
+    }
+}
+
+fn refunds(
+    statements: &Statements,
+    code: &[BigUintAsHex],
+    offsets: &[(usize, usize)],
+) -> Result<Vec<Value>> {
+    let gas = DICT_SQUASH_UNIQUE_KEY_COST.cost() - DICT_SQUASH_REPEATED_ACCESS_COST.cost();
+    let squash = statements.operations.iter().position(|name| name == "felt252_dict_squash");
+    let mut rows = Vec::new();
+    for (i, row) in statements.rows.iter().enumerate() {
+        if squash.is_some_and(|squash| row[1] == json!(squash)) {
+            let (start, end) = offsets[i];
+            rows.push(json!([i, loop_end(code, start, end)?, gas]));
+        }
+    }
+    Ok(rows)
+}
+
 /// The costs of one Starknet contract class.
 pub fn class_gas(source: &[u8]) -> Result<Value> {
     let class: ContractClass = serde_json::from_slice(source).context("not a contract class")?;
@@ -226,10 +280,12 @@ pub fn class_gas(source: &[u8]) -> Result<Value> {
     )?;
     let info = ProgramRegistryInfo::new(&program).map_err(|e| anyhow!("registry: {e}"))?;
     let metadata = calc_metadata(&program, &info, config)?;
-    let offsets: Vec<usize> = debug.sierra_statement_info.iter().map(|s| s.start_offset).collect();
-    let code_end = debug.sierra_statement_info.iter().map(|s| s.end_offset).max().unwrap_or(0);
-    let Statements { rows, operations, costs, amounts } =
-        statements(&program, &metadata, &offsets)?;
+    let offsets: Vec<(usize, usize)> =
+        debug.sierra_statement_info.iter().map(|s| (s.start_offset, s.end_offset)).collect();
+    let code_end = offsets.iter().map(|&(_, end)| end).max().unwrap_or(0);
+    let statements = statements(&program, &metadata, &offsets)?;
+    let refunds = refunds(&statements, &casm.bytecode, &offsets)?;
+    let Statements { rows, operations, costs, amounts } = statements;
     let names = names(source)?;
     let entry = |kind: &str, points: &[ContractEntryPoint]| -> Result<Vec<Value>> {
         points
@@ -272,5 +328,6 @@ pub fn class_gas(source: &[u8]) -> Result<Value> {
         "statements": rows,
         "amounts": amounts,
         "results": results,
+        "refunds": refunds,
     }))
 }

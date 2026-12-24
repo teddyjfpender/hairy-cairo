@@ -335,54 +335,71 @@ impl Report {
         Ok(report)
     }
 
-    /// The first row that does not follow from the trace of `test` with these prices.
+    /// The first row that does not follow from the trace of `test` with these prices, after the
+    /// number of rows that do.
     pub(super) fn difference(
         &self,
         test: &str,
         trace: &Trace,
         prices: &Prices,
-    ) -> Result<Option<String>> {
+    ) -> Result<Option<(usize, String)>> {
         let mut gas: BTreeMap<(String, String), Vec<i64>> = BTreeMap::new();
         for call in trace.calls() {
             let total = call.bill().total(prices)?;
             gas.entry((call.contract(), call.function())).or_default().push(total);
         }
         let table = self.tests.get(test).with_context(|| format!("no report of test {test}"))?;
-        for ((contract, function), amounts) in &gas {
+        for (rows, ((contract, function), amounts)) in gas.iter().enumerate() {
             let ours = Row::of(amounts);
-            // Foundry shortens the hash of a class that it does not know.
             let found = table.get(&(contract.clone(), function.clone())).or_else(|| {
-                let forked = contract.starts_with("class ");
-                let mut rows = table.iter().filter(|((name, entry), _)| {
-                    forked && name.contains("class") && entry == function
-                });
+                let mut rows = table
+                    .iter()
+                    .filter(|((title, entry), _)| entry == function && shortens(title, contract));
                 rows.next().filter(|_| rows.next().is_none()).map(|(_, row)| row)
             });
             match found {
                 Some(row) if row.agrees(&ours) => {}
                 Some(row) => {
-                    return Ok(Some(format!(
-                        "test {test}, {contract}.{function}: the trace gives {}..{} gas in {} calls, \
+                    return Ok(Some((
+                        rows,
+                        format!(
+                            "test {test}, {contract}.{function}: the trace gives {}..{} gas in {} calls, \
                          and the gas report says {}..{} in {}",
-                        ours.min, ours.max, ours.calls, row.min, row.max, row.calls
+                            ours.min, ours.max, ours.calls, row.min, row.max, row.calls
+                        ),
                     )));
                 }
                 None => {
-                    return Ok(Some(format!(
-                        "test {test}: the gas report has no row for {contract}.{function}"
+                    return Ok(Some((
+                        rows,
+                        format!("test {test}: the gas report has no row for {contract}.{function}"),
                     )));
                 }
             }
         }
         if table.len() != gas.len() {
-            return Ok(Some(format!(
-                "test {test}: the gas report has {} functions and the trace has {}",
-                table.len(),
-                gas.len()
+            return Ok(Some((
+                gas.len(),
+                format!(
+                    "test {test}: the gas report has {} functions and the trace has {}",
+                    table.len(),
+                    gas.len()
+                ),
             )));
         }
         Ok(None)
     }
+}
+
+/// Does Foundry's title name this class? It writes the hash with all zeros and leaves out the
+/// middle: `class 0x04ad…6e4b`.
+fn shortens(title: &str, contract: &str) -> bool {
+    let parts = title.strip_prefix("class 0x").and_then(|hash| hash.split_once('…'));
+    let (Some((first, last)), Some(hash)) = (parts, contract.strip_prefix("class 0x")) else {
+        return false;
+    };
+    let hash = format!("{hash:0>64}");
+    hash.starts_with(first) && hash.ends_with(last)
 }
 
 fn row(cells: &[&str]) -> Option<Row> {
@@ -426,6 +443,15 @@ mod tests {
         assert_eq!(report.tests.len(), 1);
         assert_eq!(table[&("Multi".into(), "grant".into())], Row::of(&[10, 30]));
         Ok(())
+    }
+
+    #[test]
+    fn finds_a_class_by_its_short_hash() {
+        let class = "class 0x4ad3c1dc8413453db314497945b6903e1c766495a1e60492d44da9c2a986e4b";
+        assert!(shortens("class 0x04ad…6e4b", class));
+        for title in ["class 0x4ad3…6e4b", "class 0x0767…206a", "Token", "class 0x04ad"] {
+            assert!(!shortens(title, class), "{title}");
+        }
     }
 
     #[test]
