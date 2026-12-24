@@ -23,7 +23,8 @@ It never changes a file of your project. Review each patch before you apply it.
 | `measured` | With `--measure`: a copy with the patch was built, your tests ran, and their gas was compared |
 
 Nothing in this report is proved. A saving holds for the calls that your tests make. A path that no
-test runs has no gas, so `hc advise` only counts such places.
+test runs has no gas, so `hc advise` only counts such places. A saving in a call that fails does not
+count either.
 
 `--measure` builds the project and runs all its tests once for each suggestion shown. Use `--test`
 and `--limit` for a large project. Suggestions are measured one at a time. Patches of the same lines

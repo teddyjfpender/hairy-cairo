@@ -191,6 +191,12 @@ impl Project {
         filter: &Filter,
         walkers: &mut Walkers,
     ) -> Result<()> {
+        if trace.is_lost() {
+            let why = "Foundry saved a call that failed in place of the test";
+            self.untraced.push((test.to_owned(), why.to_owned()));
+            self.tests -= 1;
+            return Ok(());
+        }
         if !trace.is_test() {
             bail!("test {test}: the trace does not begin with the test");
         }

@@ -168,6 +168,14 @@ def check_damage(t: Tests) -> None:
     next((root / "snfoundry_trace").glob("*values.json")).unlink()
     t.run(root, code=UNKNOWN)
     t.run(root, "--allow-unknown")
+    # Foundry leaves this if the last call of a test goes to an address without a contract.
+    root = t.fresh()
+    trace = next((root / "snfoundry_trace").glob("*values.json"))
+    value = json.loads(trace.read_text())
+    value["nested_calls"], value["cairo_execution_info"] = [], None
+    value["entry_point"].update(contract_name=None, class_hash=None, function_name=None)
+    trace.write_text(json.dumps(value))
+    t.run(root, code=UNKNOWN, says="in place of the test")
     root = t.fresh()
     trace = next((root / "snfoundry_trace").glob("*values.json"))
     trace.write_text(trace.read_text()[:-20])

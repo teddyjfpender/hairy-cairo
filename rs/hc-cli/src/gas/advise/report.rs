@@ -47,10 +47,11 @@ fn numbers([saving, estimate, slots, data]: [i64; 4]) -> Value {
 }
 
 impl Advised<'_> {
-    /// The mean over the calls of an entry point that get cheaper.
+    /// The mean over the calls of an entry point that get cheaper and do not fail.
     fn entries(&self, saving: &PerCall) -> Vec<Value> {
         let mut entries: BTreeMap<String, (i64, i64, i64)> = BTreeMap::new();
-        for (&at, &gas) in saving.iter().filter(|&(_, &gas)| gas > 0) {
+        let good = |&(at, &gas): &(&usize, &i64)| gas > 0 && !self.costs.failed.contains(at);
+        for (&at, &gas) in saving.iter().filter(good) {
             let call = &self.costs.calls[at];
             let entry = entries.entry(call.key.entry()).or_default();
             *entry = (entry.0 + 1, entry.1 + gas, entry.2 + call.total);
@@ -114,16 +115,21 @@ impl Advised<'_> {
         let one = &advice.suggestion;
         let file = &self.project.sources.files[one.file];
         let text = self.trees[one.file].text.lines().nth(one.line - 1).unwrap_or_default().trim();
+        let failing = |at: &usize| self.costs.failed.contains(at);
+        let good = advice.saving.iter().filter(|(at, _)| !failing(at));
+        let dearer: Vec<i64> = good.map(|(_, &gas)| -gas).filter(|&gas| gas > 0).collect();
+        let count = i64::try_from(dearer.len()).unwrap_or(1).max(1);
         json!({
             "number": number, "kind": one.kind, "safety": safety(one.safety),
             "file": file.name, "line": one.line, "text": text, "function": one.function,
             "title": one.title, "reason": one.reason, "assumes": one.assumes,
             "saving": {
-                "best_call": super::best(&advice.saving),
+                "best_call": self.costs.best(&advice.saving),
                 "all_calls": advice.saving.values().sum::<i64>(),
-                "dearer_calls": advice.saving.values().filter(|&&gas| gas < 0).count(),
+                "dearer_calls": dearer.len(),
+                "dearer_by": dearer.iter().sum::<i64>() / count,
+                "failing_calls": advice.saving.keys().filter(|at| failing(at)).count(),
                 "new_slot": one.rule.slots() * self.new_slot,
-                "all_calls": advice.saving.values().sum::<i64>(),
                 "entries": self.entries(&advice.saving),
             },
             "measured": self.outcome(advice), "overlaps": advice.overlaps,
@@ -239,14 +245,23 @@ fn suggestion(out: &mut String, row: &Value) {
     for entry in list(&row["saving"]["entries"]).iter().take(3) {
         let _ = writeln!(
             out,
-            "   estimated: {} of {} gas in a call of {}",
+            "   estimated: {} of {} gas in a call of {}{}",
             gas(&entry["saving"]),
             gas(&entry["total"]),
-            word(&entry["entry"])
+            word(&entry["entry"]),
+            match entry["calls"].as_i64() {
+                Some(1) | None => String::new(),
+                Some(calls) => format!(" (mean of {calls} calls)"),
+            }
         );
     }
     if row["saving"]["dearer_calls"] != json!(0) {
-        let _ = writeln!(out, "   {} of the calls get dearer", row["saving"]["dearer_calls"]);
+        let _ = writeln!(
+            out,
+            "   estimated: {} of the calls get dearer, by {} gas",
+            row["saving"]["dearer_calls"],
+            gas(&row["saving"]["dearer_by"])
+        );
     }
     measured(out, &row["measured"]);
     if row["saving"]["new_slot"] != json!(0) {

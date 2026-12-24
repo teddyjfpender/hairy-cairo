@@ -48,6 +48,8 @@ struct Facts {
     costs: Vec<Vec<Vec<i64>>>,
     statements: Vec<Row>,
     amounts: Vec<(usize, Vec<i64>)>,
+    #[serde(default)]
+    results: Vec<(usize, u64)>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -98,6 +100,8 @@ pub(super) struct Class {
     costs: Vec<Vec<Vec<i64>>>,
     amounts: BTreeMap<usize, Vec<i64>>,
     entries: BTreeMap<String, usize>,
+    /// Statements that make the result of an entry point, and whether it is a panic.
+    results: BTreeMap<usize, bool>,
 }
 
 impl Class {
@@ -187,6 +191,7 @@ impl Class {
             costs: facts.costs,
             amounts: facts.amounts.into_iter().collect(),
             entries: facts.entries.into_iter().map(|e| (e.selector, e.statement)).collect(),
+            results: facts.results.into_iter().map(|(at, variant)| (at, variant != 0)).collect(),
         })
     }
 
@@ -200,6 +205,11 @@ impl Class {
             Role::Return => "return",
             _ => &self.operations[self.statements[statement].operation],
         }
+    }
+
+    /// Whether this statement makes a result of an entry point that is a panic.
+    pub(super) fn panics(&self, statement: usize) -> Option<bool> {
+        self.results.get(&statement).copied()
     }
 
     /// What a branch costs itself, without a called function and without solved amounts.
@@ -288,7 +298,7 @@ pub(super) mod tests {
                 [12, null, null, null, []],
                 [13, null, null, null, []]
             ],
-            "amounts": [[0, [900, 1]]],
+            "amounts": [[0, [900, 1]]], "results": [[2, 0], [4, 1]],
         });
         Class::build(serde_json::from_value(facts)?, |i| Chain(u32::try_from(i).unwrap_or(0) + 1))
     }

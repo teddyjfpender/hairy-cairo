@@ -66,12 +66,16 @@ pub(super) fn repeated(
             }
         }
     }
-    sites.into_iter().filter_map(|((_, what), sites)| best(what, &sites)).collect()
+    sites.into_iter().filter_map(|((_, what), sites)| best(costs, what, &sites)).collect()
 }
 
-fn best(what: String, sites: &[(usize, Site)]) -> Option<(Skipped, i64)> {
-    let calls: BTreeSet<usize> =
-        sites.iter().flat_map(|(_, site)| site.gas.keys()).copied().collect();
+fn best(costs: &Costs, what: String, sites: &[(usize, Site)]) -> Option<(Skipped, i64)> {
+    let calls: BTreeSet<usize> = sites
+        .iter()
+        .flat_map(|(_, site)| site.gas.keys())
+        .copied()
+        .filter(|call| !costs.failed.contains(call))
+        .collect();
     let in_call = |call: usize| {
         // The dearest read of each function. `flow` finds the others.
         let mut most: BTreeMap<usize, (i64, &(usize, Site))> = BTreeMap::new();

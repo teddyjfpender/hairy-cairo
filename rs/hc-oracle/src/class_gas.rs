@@ -7,9 +7,11 @@
 //! One row of `statements` is `[pc, operation, cost, callee, targets]`. `operation` indexes
 //! `operations` and `cost` indexes `costs`. A return has the operation `null`. `costs` holds, for
 //! each branch, one number for each token of `tokens`. A cost leaves out the called function and
-//! the amounts that the gas solver chose. Those amounts are in `amounts`.
+//! the amounts that the gas solver chose. Those amounts are in `amounts`. `results` has
+//! `[statement, variant]` for each statement that makes the result of an entry point: variant 0
+//! is a value and variant 1 a panic.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use anyhow::{Context, Result, anyhow, bail};
 use cairo_lang_runner::token_gas_cost;
@@ -158,6 +160,29 @@ fn statements(program: &Program, metadata: &Metadata, offsets: &[usize]) -> Resu
     Ok(Statements { rows, operations: operations.rows, costs: costs.rows, amounts })
 }
 
+/// Statements that make the last value that an entry point returns, with the variant of the enum.
+fn results(program: &Program, entries: &[&ContractEntryPoint]) -> Vec<(usize, u64)> {
+    let functions = entries.iter().filter_map(|point| program.funcs.get(point.function_idx));
+    let types: BTreeSet<u64> =
+        functions.filter_map(|f| f.signature.ret_types.last()).map(|ty| ty.id).collect();
+    let variants: BTreeMap<u64, u64> = program
+        .libfunc_declarations
+        .iter()
+        .filter(|declared| declared.long_id.generic_id.0 == "enum_init")
+        .filter_map(|declared| match declared.long_id.generic_args.as_slice() {
+            [GenericArg::Type(ty), GenericArg::Value(variant)] if types.contains(&ty.id) => {
+                Some((declared.id.id, u64::try_from(variant).ok()?))
+            }
+            _ => None,
+        })
+        .collect();
+    let calls = program.statements.iter().enumerate().filter_map(|(i, statement)| {
+        let Statement::Invocation(call) = statement else { return None };
+        Some((i, *variants.get(&call.libfunc_id.id)?))
+    });
+    calls.collect()
+}
+
 /// The costs of one Starknet contract class.
 pub fn class_gas(source: &[u8]) -> Result<Value> {
     let class: ContractClass = serde_json::from_slice(source).context("not a contract class")?;
@@ -198,6 +223,9 @@ pub fn class_gas(source: &[u8]) -> Result<Value> {
     let mut entries = entry("EXTERNAL", &points.external)?;
     entries.extend(entry("L1_HANDLER", &points.l1_handler)?);
     entries.extend(entry("CONSTRUCTOR", &points.constructor)?);
+    let all: Vec<_> =
+        points.external.iter().chain(&points.l1_handler).chain(&points.constructor).collect();
+    let results = results(&program, &all);
     Ok(json!({
         "format": CLASS_GAS_FORMAT,
         "upstream": format!("cairo-lang-{}", crate::UPSTREAM_VERSION),
@@ -216,5 +244,6 @@ pub fn class_gas(source: &[u8]) -> Result<Value> {
         "costs": costs,
         "statements": rows,
         "amounts": amounts,
+        "results": results,
     }))
 }

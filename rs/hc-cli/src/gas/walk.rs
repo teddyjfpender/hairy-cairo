@@ -88,6 +88,8 @@ pub(super) struct Walked {
     /// What the contract withdrew and did not give back, with the entry charge.
     pub(super) total: i64,
     pub(super) sites: Vec<Site>,
+    /// The entry point returned a panic.
+    pub(super) failed: bool,
     /// How often the code of a chain ran. Only `hc advise` asks for it.
     pub(super) runs: HashMap<Chain, u32>,
     /// What each choice of a cheaper way burned. Only `hc advise` asks for it.
@@ -306,6 +308,8 @@ impl Walker {
                 (at, base, pools, gaps) = (frame.back, frame.base, frame.pools, frame.gaps);
                 continue;
             }
+            // The last result is the one that the entry point returns.
+            out.failed = class.panics(at).unwrap_or(out.failed);
             let operation = class.operation(at);
             let branch = steps.branch(&class, at)?;
             let chain = sources.join(base, row.chain);
@@ -430,6 +434,19 @@ struct Steps<'a> {
     code_end: usize,
 }
 
+/// Nothing can run this branch: it matches a value of an enum without variants. Such a branch has
+/// no code, so the next branch starts at the same place.
+fn impossible(class: &Class, mut at: usize) -> bool {
+    let start = class.statements[at].pc;
+    while let &[next] = class.statements[at].targets.as_slice() {
+        if class.statements[next].pc != start || next <= at {
+            return false;
+        }
+        at = next;
+    }
+    class.statements[at].targets.is_empty() && class.statements[at].role != Role::Return
+}
+
 impl Steps<'_> {
     /// Foundry counts offsets from 1.
     fn pc(&self) -> Option<usize> {
@@ -454,8 +471,9 @@ impl Steps<'_> {
             return Ok(0);
         }
         let next = self.pc();
-        let mut found =
-            (0..targets.len()).filter(|&b| Some(class.statements[targets[b]].pc) == next);
+        let mut found = (0..targets.len()).filter(|&b| {
+            Some(class.statements[targets[b]].pc) == next && !impossible(class, targets[b])
+        });
         match (found.next(), found.next()) {
             (Some(branch), None) => Ok(branch),
             _ => bail!(
@@ -497,6 +515,7 @@ mod tests {
         assert_eq!(of(&cheap, 3, Kind::NotRun), -100);
         let dear = walker.walk(0, &steps(&[0, 2, 4, 9, 12]), &mut sources)?;
         assert_eq!(dear.total, cheap.total);
+        assert_eq!((cheap.failed, dear.failed), (false, true));
         assert_eq!(of(&dear, 5, Kind::Computation), 700 + 4050);
         assert_eq!(of(&dear, 5, Kind::NotRun), 0);
         Ok(())
@@ -510,6 +529,15 @@ mod tests {
         for pcs in [&[0, 2, 5][..], &[0, 2, 4, 6, 8, 3], &[]] {
             assert!(walker.walk(0, &steps(pcs), &mut sources).is_err());
         }
+        Ok(())
+    }
+
+    #[test]
+    fn a_match_without_variants_is_not_a_way() -> Result<()> {
+        let mut class = two_branches()?;
+        assert!(!impossible(&class, 2));
+        (class.statements[3].pc, class.statements[3].role) = (6, Role::Plain);
+        assert!(impossible(&class, 2));
         Ok(())
     }
 

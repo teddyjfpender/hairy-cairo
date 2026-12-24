@@ -44,6 +44,8 @@ impl Rule {
 #[derive(Debug)]
 pub(super) struct Costs<'a> {
     pub(super) calls: &'a [Call],
+    /// Calls that returned a panic. A saving in one of them is rarely worth an edit.
+    pub(super) failed: HashSet<usize>,
     /// Chains that touch a file, with the ranges of their places in it.
     chains: Vec<Vec<(Range, Chain)>>,
     gas: HashMap<Chain, Vec<(usize, Kind, i64)>>,
@@ -67,6 +69,7 @@ impl<'a> Costs<'a> {
     pub(super) fn new(project: &Project, calls: &'a [Call], trees: &[Tree]) -> Self {
         let mut costs = Self {
             calls,
+            failed: HashSet::new(),
             chains: vec![Vec::new(); trees.len()],
             gas: HashMap::new(),
             runs: HashMap::new(),
@@ -78,6 +81,9 @@ impl<'a> Costs<'a> {
             }
         }
         for (at, walked) in project.walks().enumerate() {
+            if walked.is_some_and(|walked| walked.failed) {
+                costs.failed.insert(at);
+            }
             let gaps = walked.iter().flat_map(|walked| &walked.gaps);
             costs.gaps.extend(gaps.filter(|gap| gap.burned > 0).map(|gap| (at, gap.clone())));
             for (&chain, &count) in walked.iter().flat_map(|walked| &walked.runs) {
@@ -234,6 +240,16 @@ impl<'a> Costs<'a> {
             }
         }
         sums
+    }
+
+    /// The largest saving of one call that does not fail. A change that costs more than it saves
+    /// in these calls has none.
+    pub(super) fn best(&self, saving: &PerCall) -> i64 {
+        let good = || saving.iter().filter(|(call, _)| !self.failed.contains(call));
+        if good().map(|(_, gas)| gas).sum::<i64>() <= 0 {
+            return 0;
+        }
+        good().map(|(_, &gas)| gas).max().unwrap_or(0)
     }
 
     /// A chosen suggestion takes its gas, so that no other suggestion counts it again.

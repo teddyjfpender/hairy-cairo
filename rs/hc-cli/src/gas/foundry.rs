@@ -197,6 +197,13 @@ impl Trace {
         all
     }
 
+    /// A test that ends with a call of an address without a contract has only that call.
+    pub(super) fn is_lost(&self) -> bool {
+        self.entry_point.contract_name.is_none()
+            && self.entry_point.class_hash.is_none()
+            && self.cairo_execution_info.is_none()
+    }
+
     pub(super) fn is_test(&self) -> bool {
         self.entry_point.contract_name.as_deref() == Some(TEST_CODE)
     }

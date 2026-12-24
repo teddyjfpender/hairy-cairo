@@ -173,14 +173,6 @@ fn find(
     (good, skipped)
 }
 
-/// The largest saving of one call. A change that costs more than it saves has none.
-fn best(saving: &PerCall) -> i64 {
-    if saving.values().sum::<i64>() <= 0 {
-        return 0;
-    }
-    saving.values().copied().max().unwrap_or(0)
-}
-
 /// Take the best suggestion first. Its gas does not count again for a later one.
 fn choose(
     costs: &mut Costs,
@@ -193,7 +185,7 @@ fn choose(
         .into_iter()
         .map(|one| {
             let saving = costs.saving(project, one.file, &trees[one.file], &one.rule);
-            (best(&saving), saving, one)
+            (costs.best(&saving), saving, one)
         })
         .filter(|&(gas, ..)| gas >= least.max(1))
         .collect();
@@ -203,7 +195,7 @@ fn choose(
         open.sort_by(|a, b| (a.0, b.2.file, b.2.line).cmp(&(b.0, a.2.file, a.2.line)));
         let Some((gas, _, one)) = open.pop() else { break };
         let saving = costs.saving(project, one.file, &trees[one.file], &one.rule);
-        let now = best(&saving);
+        let now = costs.best(&saving);
         if now < least.max(1) {
             continue;
         }
@@ -244,7 +236,7 @@ fn advise(options: &Options) -> Result<Verdict> {
         .into_iter()
         .filter_map(|one| {
             let rule = cost::Rule::All(one.ranges.clone());
-            let gas = best(&costs.saving(&project, one.file, &trees[one.file], &rule));
+            let gas = costs.best(&costs.saving(&project, one.file, &trees[one.file], &rule));
             (gas >= options.min_saving.max(1)).then_some((one, gas))
         })
         .collect();
