@@ -274,6 +274,20 @@ impl Walker {
         Ok(lines)
     }
 
+    /// What the charge of the entry point pays above its need, by token.
+    fn prepaid(&mut self, entry: usize) -> Result<Vec<Pool>> {
+        let mut pools = vec![Pool::new(); self.tokens.len()];
+        for (t, pool) in pools.iter_mut().enumerate() {
+            let paid = if self.tokens[t] == 0 { self.class.entry_gas } else { 0 };
+            let spare = paid - self.need(entry, t)?.0;
+            ensure!(spare >= 0, "the entry charge does not cover the entry point");
+            if spare > 0 {
+                pool.insert(NOWHERE, spare);
+            }
+        }
+        Ok(pools)
+    }
+
     /// Follow the trace of a call from the entry point.
     pub(super) fn walk(
         &mut self,
@@ -287,16 +301,8 @@ impl Walker {
         let mut visits: HashMap<(usize, Chain), u32> = HashMap::new();
         let mut frames: Vec<Frame> = Vec::new();
         let mut base = NOWHERE;
-        let mut pools = vec![Pool::new(); self.tokens.len()];
+        let mut pools = self.prepaid(entry)?;
         let mut gaps: Vec<Vec<Gap>> = vec![Vec::new(); self.tokens.len()];
-        for (t, pool) in pools.iter_mut().enumerate() {
-            let paid = if self.tokens[t] == 0 { class.entry_gas } else { 0 };
-            let spare = paid - self.need(entry, t)?.0;
-            ensure!(spare >= 0, "the entry charge does not cover the entry point");
-            if spare > 0 {
-                pool.insert(NOWHERE, spare);
-            }
-        }
         let mut at = entry;
         loop {
             let row = &class.statements[at];
