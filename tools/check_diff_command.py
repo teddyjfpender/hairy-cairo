@@ -20,6 +20,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _common import ERROR, FINDING, FINE, REPO, UNKNOWN, envelope  # noqa: E402
+from _groups import Pool, Selection  # noqa: E402
 from check_same_command import BASE, ENTRIES, Tools, run  # noqa: E402
 from check_sierra_traces import require  # noqa: E402
 
@@ -61,7 +62,7 @@ EDITS = {
     "the values of an operation": ([("(*order.size).into() * (*order.price).into()", "(*order.size).into() * (*order.size).into()")],
                                    {"limit"}, None),
     "a shared function": ([("    storage_read_syscall(0, key", "    storage_read_syscall(0, (key + 1)")],
-                          {"limit", "set_limit", "pay", "sum"}, None),
+                          {"limit", "set_limit", "pay", "sum", "upgrade"}, None),
     "another type": ([("fn left(", "fn wide(x: u128) -> u256 { x.into() }\nfn left("),
                       ("fn small(key: felt252) -> u64 { load(key).try_into().expect('StoreU64 - non u64') }",
                        "fn small(key: felt252) -> u64 { let x: u32 = load(key).try_into().expect('StoreU64 - non u64'); "
@@ -171,6 +172,9 @@ ABIS = {
 
 
 class Diff(Tools):
+    def part(self, name):
+        return Diff(self.args, self.tmp / name)
+
     def report(self, *args, expect, more=(), env=()):
         file = self.tmp / "report.json"
         code, out, err = self.command("diff", *args, *more, "--json", "--report", file, env=env)
@@ -402,11 +406,10 @@ def before(program):
     return out, {at for at, call in calls if call and call["libfunc_id"]["id"] in renamed}
 
 
-def check_programs(tools, count):
-    program = json.loads((tools.tmp / "base.json").read_text())
-    base = tools.sierra("plain", program)
-    program = program.get("program", program)
-    whole = json.loads((tools.tmp / "base.json").read_text())
+def check_programs(tools, _):
+    tools.pack("base", WITH_SHAPES)
+    whole = json.loads((tools.tmp / "c.json").read_text())
+    base, program = tools.sierra("plain", whole), whole.get("program", whole)
 
     def packed(name, changed):
         value = {**whole, "program": changed} if "program" in whole else changed
@@ -429,7 +432,7 @@ def check_programs(tools, count):
         want_names = {("enum_match", "enum_match_v2"), ("enum_snapshot_match", "enum_match_v2")}
         require(names in (want_names, {(b, a) for a, b in want_names}), f"other names: {names}")
     everything = sorted(set().union(*users.values()))
-    for number in range(count):
+    for number in range(tools.args.mutants):
         way = WAYS[number % len(WAYS)]
         changed, at = copy.deepcopy(program), dice.choice(everything)
         while not mutate(changed, at, way, dice):
@@ -437,7 +440,7 @@ def check_programs(tools, count):
         _, rows = tools.report(base, packed("mutant", changed), expect=FINDING)
         want = {entry: "changed" if at in users[entry] else "equal" for entry in ENTRIES}
         require(results(rows) == want, f"statement {at}, {way}: {results(rows)} and not {want}")
-    check_declarations(tools, base, program, packed, users, dice, count // 3)
+    check_declarations(tools, base, program, packed, users, dice, tools.args.mutants // 3)
 
 
 def with_abi(tools, base, name, abi):
@@ -554,7 +557,7 @@ def check_text(tools, base):
     require("The class is removed." in summary.read_text(), f"unexpected:\n{summary.read_text()}")
 
 
-def check_builds(tools):
+def check_builds(tools, _):
     """Two versions of a package that Scarb built, with places in the source and a size in CASM."""
     saved = json.loads(gzip.decompress((REPO / "conformance/gas/saved.json.gz").read_bytes()))
     pair = []
@@ -642,28 +645,28 @@ def check_errors(tools, base):
                      "unknown-entry-point" if "absent" in args else "other")
 
 
+GROUPS = {"programs": check_programs, "edits": check_edits, "abi": check_abis, "text": check_text, "builds": check_builds,
+          "causes": check_causes, "errors": check_errors}
+
+
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    selection = Selection(parser, list(GROUPS))
     parser.add_argument("hc", type=Path)
     parser.add_argument("oracle", type=Path)
     parser.add_argument("--mutants", type=int, default=60, help="single statements to change")
     args = parser.parse_args()
+    selection.read(args.only)
     args.hc, args.oracle = args.hc.resolve(), args.oracle.resolve()
     args.hc_check = Path("/nowhere/hc-check")  # hc diff must not need it
     with tempfile.TemporaryDirectory(prefix="hc-diff-") as tmp:
-        tools = Diff(args, Path(tmp).resolve())
+        tools, pool = Diff(args, Path(tmp).resolve()), Pool()
         base = tools.pack("base", WITH_SHAPES)
-        (tools.tmp / "c.json").rename(tools.tmp / "base.json")
-        check_builds(tools)
-        check_causes(tools, base)
-        check_errors(tools, base)
-        check_text(tools, base)
-        check_abis(tools, base)
-        check_edits(tools, base)
-        check_programs(tools, args.mutants)
-    print(f"hc diff: {len(EDITS) + 3} edits of the source and {args.mutants} of single statements found where they are, "
-          f"with {args.mutants // 3} of numbers in declarations, "
-          f"{len(ABIS)} edits of the ABI judged")
+        for group in selection.chosen:
+            pool.submit(group, GROUPS[group], tools.part(group), base)
+        pool.finish()
+    selection.summary(f"hc diff: {len(EDITS) + 3} edits of the source, {args.mutants} of single statements and "
+                      f"{args.mutants // 3} of numbers in declarations found where they are, {len(ABIS)} edits of the ABI judged")
 
 
 if __name__ == "__main__":
