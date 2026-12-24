@@ -44,6 +44,7 @@ certificate chose its own semantics). Every v1 verdict names the metadata file i
   first program with function `j` of the second one. `same` is proved (`Same.same_sound`): the same
   system calls, replies, ending and data, apart from gas. The exit code is 0 if all are the same, 2
   if one is not decided and 3 on an error.
+* `hc-check sierra-declarations <program.sierra.json>`: what `sierra-same` takes each libfunc to do.
 * `hc-check type-sizes <program.sierra.json>`: the checker's size of every sized type, as a JSON
   object from type id to cells (compared with upstream's by `tools/check_type_sizes.py`).
 
@@ -1169,6 +1170,7 @@ def main (args : List String) : IO UInt32 := do
         | hc-check optimization <cert> [--costs <source-costs> <result-costs>] \
         | hc-check sierra-improves <source> <candidate> <costs> <candidate-costs> \
         | hc-check sierra-same <old sierra> <new sierra> <position>:<position>... \
+        | hc-check sierra-declarations <sierra> \
         | hc-check sierra-casm-funded <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --meta <m> --costs <c> --json \
         | hc-check sierra-casm-safe <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --meta <m> --costs <c> --json \
         | hc-check sierra-casm-semantic <sierra> <casm> <cert> [--lir <lir> <lir-cert>] [--runs <batch>] --meta <m> --costs <c> --json \
@@ -1259,6 +1261,9 @@ def main (args : List String) : IO UInt32 := do
     | ["optimization", cert] => checkOptimization cert none
     | ["optimization", cert, "--costs", old, new] => checkOptimization cert (some (old, new))
     | "sierra-same" :: old :: new :: pairs => checkSame old new pairs
+    | ["sierra-declarations", path] =>
+      IO.println (Same.declarations (← IO.ofExcept (V1.Sierra.parse (← readJson path)))).compress
+      return 0
     | ["sierra-improves", old, new, costs, costs'] => checkImproves old new costs costs'
     | ["casm-o2", old, new, cert] =>
       match ← checkCasmO2 old new cert with
