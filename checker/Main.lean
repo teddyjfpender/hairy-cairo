@@ -398,13 +398,13 @@ private def executionLayout (j : Json) (c : V1.Casm) (signedImmediates := false)
 -- Debug names, path names and artifact digests never select a proof.
 private def readProduct (version fid sierra casm cert : String)
     (lowered : Option (String × String)) :
-    IO (Except String (Source.Infer.Product × List (String × Json))) := do
+    IO (Json × Except String (Source.Infer.Product × List (String × Json))) := do
   let (sb,sj) ← captureJson sierra
   let (cb,cj) ← captureJson casm
   let (tb,tj) ← captureJson cert
   let lir ← lowered.mapM fun (l,w) => do pure (← captureJson l, ← captureJson w)
   let sh := Sha256.hexDigest sb
-  return do
+  return (sj, do
     let v := Source.Translation.target (← profile version)
     let some id := fid.toNat? | throw "expected numeric Sierra function id"
     checkVersion sj
@@ -427,7 +427,7 @@ private def readProduct (version fid sierra casm cert : String)
     return (⟨p,c,t,md,r,f,h⟩,extra ++ [
       ("upstream",.str v.marker),("function_id",.num id),
       ("execution",.str "constructed-through-ret"),("soundness",.str "Automatic.Run"),
-      ("backend",receiptJson sh cb tb none none r false false)])
+      ("backend",receiptJson sh cb tb none none r false false)]))
 
 /-- Pairs the functions of a file with the functions of a Sierra program. This is a check of names only. -/
 private def checkNames (source sierra : String) (home : Option String) : IO UInt32 := do
@@ -484,8 +484,7 @@ private def checkSourceCasm (metered : Bool) (source sierra casm cert costs : St
 private def checkDerived (version fid sierra casm cert : String) (source : Option (String × String))
     (lowered : Option (String × String)) : IO UInt32 := do
   let src ← source.mapM fun (path,name) => do pure (← IO.FS.readBinFile path,name)
-  let product ← readProduct version fid sierra casm cert lowered
-  let sj ← readJson sierra
+  let (sj,product) ← readProduct version fid sierra casm cert lowered
   let result : Except String Json := do
     let (a,extra) ← product
     let f := a.f
@@ -515,7 +514,7 @@ private def checkDerived (version fid sierra casm cert : String) (source : Optio
 private def compareSourceProducts (whole : Bool) (version path entry policy lhs left rhs right : String) :
     IO UInt32 := do
   let bytes ← IO.FS.readBinFile path
-  let load := fun id (dir : String) => readProduct version id (dir ++ "/sierra.json")
+  let load := fun id (dir : String) => Prod.snd <$> readProduct version id (dir ++ "/sierra.json")
     (dir ++ "/casm.json") (dir ++ "/cert.json") (some (dir ++ "/lir.json",dir ++ "/lir-cert.json"))
   let baseline ← load lhs left
   let candidate ← load rhs right

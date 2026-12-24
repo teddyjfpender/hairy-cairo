@@ -11,9 +11,11 @@ declarations of the source text and the debug names of the Sierra program, and i
 * every other Sierra function is a part: a loop or a copy of a function of the file, an instance of a generic
   function, a method of an `impl`, or library code.
 
-So a compiler that exchanges, drops, renames, repeats or adds a function gets a refusal. This is a check of
-names. The theorems do not contain it, and it says nothing about what a function does. Every command that makes
-a claim about a source file runs it. See docs/spec/24-source-to-sierra.md.
+So a compiler that exchanges, drops, renames or repeats a function gets a refusal. One that adds a function gets
+a refusal only if its name is not the name of a part: this file does not check that the source has such a loop or
+copy, or that the library has such a function. No claim is about a part, and the receipt lists all of them. This is
+a check of names. The theorems do not contain it, and it says nothing about what a function does. Every command that
+makes a claim about a source file runs it. See docs/spec/24-source-to-sierra.md.
 -/
 
 namespace HairyCairoChecker.Source.Pairing

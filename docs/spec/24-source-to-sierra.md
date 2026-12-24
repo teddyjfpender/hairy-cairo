@@ -127,8 +127,10 @@ and no types. It accepts only if all of this holds:
 
 - Each function with a body and without generic parameters has exactly one Sierra function with its full name, `module::name`. Without
   `--module`, the module is the one that the names themselves show, and it must be the same for all.
-- No other Sierra function has a name in this module that the file does not explain. Loops and copies of a function,
-  instances of its generic functions, and methods of its `impl` blocks are explained. They are called parts.
+- No other Sierra function has a name that the file does not explain. Names of loops and copies of a function, of
+  instances of its generic functions, of methods of its `impl` blocks, and of the core library are explained. These
+  functions are called parts. Only the form of the name is checked: an added function `f::{loop#0}` passes although `f`
+  has no loop. No claim is about a part, and `hc certify` prints the names of all parts.
 - No two functions of the file have one name, and no name of the file belongs to two Sierra functions.
 - The file has no `mod`, no macro of its own and no attribute outside a short list, because these can add functions.
 
