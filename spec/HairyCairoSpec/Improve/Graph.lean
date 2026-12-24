@@ -228,38 +228,43 @@ def regains (decl : Nat → Option Decl) (p : Listing) (i : Nat) (held : Opened)
     then some (site, ⟨t, ps.bind args xs cs, [], [], held⟩) else none
   | _ => none
 
-/-- One fact gives another, where `μ` renames the classes of the second. -/
-def Fact.gives (μ : List (Nat × Nat)) : Fact → Fact → Bool
+/-- One fact gives another, where `μ` says what the classes of the second stand for. -/
+def Fact.gives (μ : List (Nat × Ex)) : Fact → Fact → Bool
   | .low a b, .low a' b' | .high a b, .high a' b' => a' ≤ a ∧ b ≤ b'
-  | .settles c m, .settles c' m' => μ.lookup c' = some c ∧ m ≤ m'
+  | .settles c m, .settles c' m' => μ.lookup c' = some (.cls c) ∧ m ≤ m'
   | _, _ => false
 
-/-- The class of a state that a class of a node stands for. Names give the classes that no
-variable has. Nothing depends on how this is found. -/
-def Node.match (n : Node) (old new : Places) (names : Names) : List (Nat × Nat) :=
-  let μ := n.old.filterMap (fun t => (old.lookup t.1).map (t.2, ·)) ++
-    n.new.filterMap fun t => (new.lookup t.1).map (t.2, ·)
-  n.names.foldr (init := μ) fun x μ => match μ.lookup x.1 with
+/-- What the classes of a node stand for in a state. Names give the classes that no variable has: a
+class with a known name, or a part of a known struct or variant. Nothing depends on how this is
+found. -/
+def Node.match (n : Node) (old new : Places) (names : Names) : List (Nat × Ex) :=
+  let μ := n.old.filterMap (fun t => (old.lookup t.1).map fun c => (t.2, .cls c)) ++
+    n.new.filterMap fun t => (new.lookup t.1).map fun c => (t.2, .cls c)
+  let μ := n.names.foldr (init := μ) fun x μ => match μ.lookup x.1 with
     | some _ => μ
-    | none => match x.2.rename (μ.lookup ·) with
+    | none => match x.2.subst (μ.lookup ·) with
       | some e => match names.find? (·.2 = e) with
-        | some y => (x.1, y.1) :: μ
+        | some y => (x.1, .cls y.1) :: μ
         | none => μ
       | none => μ
+  n.names.foldl (init := μ) fun μ x =>
+    if (x.2.subst (μ.lookup ·)).isSome then μ else match μ.lookup x.1 with
+      | some (.cls c) => names.foldl (init := μ) fun μ y => if y.1 = c then x.2.unify μ y.2 else μ
+      | _ => μ
 
 /-- The places, facts and names of a state give those that node `n` claims. -/
 def Node.fits (n : Node) (old new : Places) (held held' : Opened) (facts : Facts) (names : Names) :
     Bool :=
   let μ := n.match old new names
   let places (ts ss : Places) := ts.all fun t => match μ.lookup t.2 with
-    | some c => ss.contains (t.1, c)
-    | none => false
+    | some (.cls c) => ss.any fun s => s.1 = t.1 ∧ names.equal s.2 c
+    | _ => false
   n.held = held ∧ n.held' = held' ∧ places n.old old ∧ places n.new new ∧
     (n.facts.all fun t => match μ.lookup t.1 with
-      | some c => facts.any fun s => s.1 = c ∧ s.2.gives μ t.2
-      | none => false) ∧
-    n.names.all fun t => match μ.lookup t.1, t.2.rename (μ.lookup ·) with
-      | some c, some e => names.gives c e
+      | some (.cls c) => facts.any fun s => names.equal s.1 c ∧ s.2.gives μ t.2
+      | _ => false) ∧
+    n.names.all fun t => match μ.lookup t.1, t.2.subst (μ.lookup ·) with
+      | some (.cls c), some e => names.tells c e
       | _, _ => false
 
 /-- The places at the start of a function. -/

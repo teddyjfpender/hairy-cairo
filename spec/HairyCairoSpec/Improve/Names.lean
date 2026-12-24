@@ -198,6 +198,57 @@ theorem Ex.rename_eval {o : Others} {φ ψ : Nat → Val} {f : Nat → Option Na
     obtain ⟨a, ha, rfl⟩ := Option.map_eq_some_iff.mp h
     simp only [eval, rename_eval same ha]
 
+/-- An application, where a variant of a constant stays one constant. -/
+def Ex.apply (h : Head) (n j : Nat) (x : Ex) : Ex :=
+  match h, n, j, x with
+  | .known (.init i), 1, 0, .lit (.cons v .nil) => .lit (.variant i v)
+  | h, n, j, x => .app h n j x
+
+/-- Put expressions for the classes. -/
+def Ex.subst (f : Nat → Option Ex) : Ex → Option Ex
+  | .cls c => f c
+  | .cons x y => (x.subst f).bind fun a => (y.subst f).map a.pair
+  | .app h n j x => (x.subst f).map (.apply h n j)
+  | e => some e
+
+theorem Ex.apply_eval {o : Others} {φ : Nat → Val} {h : Head} {n j : Nat} {x : Ex} :
+    (Ex.apply h n j x).eval o φ = (Ex.app h n j x).eval o φ := by
+  unfold apply; split
+  · rfl
+  · rfl
+
+/-- If the result has a value, so has every expression that was put in, and the classes may stand for
+these values. -/
+theorem Ex.subst_eval {o : Others} {φ ψ : Nat → Val} {f : Nat → Option Ex}
+    (same : ∀ c d v, f c = some d → d.eval o φ = some v → ψ c = v) :
+    ∀ {e e' : Ex} {v : Val}, e.subst f = some e' → e'.eval o φ = some v → e.eval o ψ = some v
+  | .cls c, _, _, h, ev => by simp only [eval, same c _ _ h ev]
+  | .lit _, _, _, h, ev | .nil, _, _, h, ev => by cases h; exact ev
+  | .cons x y, _, _, h, ev => by
+    obtain ⟨a, ha, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨b, hb, rfl⟩ := Option.map_eq_some_iff.mp h
+    rw [pair_eval] at ev
+    obtain ⟨u, hu, ev⟩ := Option.bind_eq_some_iff.mp ev
+    obtain ⟨w, hw, rfl⟩ := Option.map_eq_some_iff.mp ev
+    simp [eval, subst_eval same ha hu, subst_eval same hb hw]
+  | .app .., _, _, h, ev => by
+    obtain ⟨a, ha, rfl⟩ := Option.map_eq_some_iff.mp h
+    rw [apply_eval] at ev
+    obtain ⟨u, hu, ev⟩ := Option.bind_eq_some_iff.mp ev
+    simp only [eval, subst_eval same ha hu]
+    exact ev
+
+/-- Bind the free classes of the first expression so that it becomes the second one. This is only a
+proposal: the result is checked. -/
+def Ex.unify (μ : List (Nat × Ex)) : Ex → Ex → List (Nat × Ex)
+  | .cls c, e => if (μ.lookup c).isSome then μ else (c, e) :: μ
+  | .cons x y, .cons a b => y.unify (x.unify μ a) b
+  | .cons x y, .lit (.cons a b) => y.unify (x.unify μ (.lit a)) (.lit b)
+  | .app (.known (.init i)) _ _ (.cons x _), .lit (.variant k v) =>
+    if i = k then x.unify μ (.lit v) else μ
+  | .app h _ _ x, .app k _ _ y => if h = k then x.unify μ y else μ
+  | _, _ => μ
+
 /-- It contains the application of `h` to `args`. -/
 def Ex.knows (h : Head) (n : Nat) : Ex → Ex → Bool
   | .cons x y, args => x.knows h n args || y.knows h n args
@@ -284,6 +335,33 @@ theorem Names.gives_eval {o : Others} {φ : Nat → Val} {ns : Names} (h : ns.Ho
   · exact h x m
   · rw [← Ex.expand_eval h e, ← eq, h x m]
   · rw [← Ex.expand_eval h e, ← eq, Ex.expand_eval h, h x m]
+
+/-- Both classes have the same value, because they are one class or share a name. -/
+def Names.equal (ns : Names) (c d : Nat) : Bool :=
+  c = d ∨ ns.any fun x => x.1 = c ∧ ns.gives d x.2
+
+theorem Names.equal_eq {o : Others} {φ : Nat → Val} {ns : Names} (h : ns.Hold o φ) {c d : Nat}
+    (e : ns.equal c d = true) : φ c = φ d := by
+  simp only [equal, decide_eq_true_eq] at e
+  rcases e with rfl | e
+  · rfl
+  · obtain ⟨x, m, ok⟩ := List.any_eq_true.mp e
+    simp only [decide_eq_true_eq] at ok
+    obtain ⟨rfl, g⟩ := ok
+    exact Option.some.inj ((h x m).symm.trans (Names.gives_eval h g))
+
+/-- Class `c`, or a class with the same value, has the name `e`. -/
+def Names.tells (ns : Names) (c : Nat) (e : Ex) : Bool :=
+  ns.gives c e || ns.any fun x => ns.equal x.1 c && ns.gives x.1 e
+
+theorem Names.tells_eval {o : Others} {φ : Nat → Val} {ns : Names} (h : ns.Hold o φ) {c : Nat} {e : Ex}
+    (g : ns.tells c e = true) : e.eval o φ = some (φ c) := by
+  simp only [tells, Bool.or_eq_true] at g
+  rcases g with g | g
+  · exact gives_eval h g
+  · obtain ⟨x, _, ok⟩ := List.any_eq_true.mp g
+    simp only [Bool.and_eq_true] at ok
+    rw [gives_eval h ok.2, equal_eq h ok.1]
 
 theorem Names.list_eval {o : Others} {φ : Nat → Val} {ns : Names} (h : ns.Hold o φ) :
     ∀ cs : List Nat, (Ex.list (cs.map ns.of)).eval o φ = some (.list (cs.map φ))

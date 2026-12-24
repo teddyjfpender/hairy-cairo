@@ -285,17 +285,26 @@ theorem regains_sound {i site : Nat} {held : Opened} {ps : Places} {a : Alone}
 
 /-! ## Common moves -/
 
-private theorem lookup_getD {μ : List (Nat × Nat)} {a b : Nat} (h : μ.lookup a = some b) :
-    (μ.lookup a).getD 0 = b := by rw [h]; rfl
+/-- The value that a class of a node stands for. -/
+def stands (o : Others) (μ : List (Nat × Ex)) (φ : Nat → Val) (c : Nat) : Val :=
+  ((μ.lookup c).bind (·.eval o φ)).getD .nil
 
-private theorem gives_sound {φ : Nat → Val} {μ : List (Nat × Nat)} {v : Val} : ∀ {f g : Fact},
-    f.gives μ g = true → f.Holds φ v → g.Holds (fun c => φ ((μ.lookup c).getD 0)) v
+private theorem stands_eq {μ : List (Nat × Ex)} {φ : Nat → Val} {a : Nat} {e : Ex} {v : Val}
+    (h : μ.lookup a = some e) (ev : e.eval o φ = some v) : stands o μ φ a = v := by
+  simp [stands, h, ev]
+
+private theorem stands_cls {μ : List (Nat × Ex)} {φ : Nat → Val} {a b : Nat}
+    (h : μ.lookup a = some (.cls b)) : stands o μ φ a = φ b := stands_eq h rfl
+
+private theorem gives_sound {φ ψ : Nat → Val} {μ : List (Nat × Ex)} {v : Val}
+    (same : ∀ {a b}, μ.lookup a = some (.cls b) → ψ a = φ b) : ∀ {f g : Fact},
+    f.gives μ g = true → f.Holds φ v → g.Holds ψ v
   | .low .., .low .., h, a | .high .., .high .., h, a => fun n e => by
     simp only [Fact.gives, decide_eq_true_eq] at h
     have := a n e; omega
   | .settles c m, .settles c' m', h, a => fun x y hi lo e ok lt n g => by
     simp only [Fact.gives, decide_eq_true_eq] at h
-    simp only [lookup_getD h.1] at g
+    simp only [same h.1] at g
     exact Nat.le_trans (a x y hi lo e ok lt n g) h.2
   | .low .., .high .., h, _ | .low .., .settles .., h, _ | .high .., .low .., h, _
   | .high .., .settles .., h, _ | .settles .., .low .., h, _ | .settles .., .high .., h, _ => by
@@ -321,35 +330,36 @@ theorem fits_sound {nodes : Array Node} {c : Nat} {n : Node} {old new : Places} 
   simp only [decide_eq_true_eq] at h
   obtain ⟨rfl, rfl, ho, hw, hf, hm⟩ := h
   have places {ts ss : Places} {es : List (Refine.Env Val)} (h : (ts.all fun t => match μ.lookup t.2 with
-      | some c => ss.contains (t.1, c)
-      | none => false) = true) (v : Valued φ ss es) :
-      Valued (fun c => φ ((μ.lookup c).getD 0)) ts es := by
+      | some (.cls c) => ss.any fun s => s.1 = t.1 ∧ names.equal s.2 c
+      | _ => false) = true) (v : Valued φ ss es) : Valued (stands o μ φ) ts es := by
     intro x m
     have := List.all_eq_true.mp h x m
     split at this
     · rename_i d hd
-      simp only [lookup_getD hd]
-      exact v _ (List.contains_iff_mem.mp this)
+      simp only [stands_cls hd]
+      obtain ⟨y, my, ok⟩ := List.any_eq_true.mp this
+      simp only [decide_eq_true_eq] at ok
+      rw [← ok.1, ← Names.equal_eq hn ok.2]
+      exact v _ my
     · cases this
-  refine ⟨n, fun c => φ ((μ.lookup c).getD 0), es, es', at_, rfl, rfl, s, s', ?_, ?_, places ho v,
-    places hw v'⟩
+  refine ⟨n, stands o μ φ, es, es', at_, rfl, rfl, s, s', ?_, ?_, places ho v, places hw v'⟩
   · intro x m
     have := List.all_eq_true.mp hf x m
     split at this
     · rename_i d hd
       obtain ⟨y, my, ok⟩ := List.any_eq_true.mp this
       simp only [decide_eq_true_eq] at ok
-      obtain ⟨rfl, gives⟩ := ok
-      have := gives_sound gives (hold y my)
-      simpa only [lookup_getD hd] using this
+      obtain ⟨eq, gives⟩ := ok
+      have := gives_sound (φ := φ) (ψ := stands o μ φ) stands_cls gives (hold y my)
+      rw [Names.equal_eq hn eq] at this
+      simpa only [stands_cls hd] using this
     · cases this
   · intro x m
     have := List.all_eq_true.mp hm x m
     split at this
     · rename_i d y hd hy
-      rw [Ex.rename_eval (φ := φ) (fun a b h => by simp only [lookup_getD h]) hy]
-      simp only [lookup_getD hd]
-      exact Names.gives_eval hn this
+      rw [stands_cls hd]
+      exact Ex.subst_eval (fun a b v h ev => stands_eq h ev) hy (Names.tells_eval hn this)
     · cases this
 
 theorem below_sound {n : Node} (h : n.below n.fresh = true) :
@@ -661,7 +671,7 @@ private theorem has_sound {s : Sv} {f : Fact} (h : s.has n.facts.caps n.facts f 
     obtain ⟨rfl, gives⟩ := ok
     have lt := ((below_sound below).2.2.1 _ my).1
     simp only [Sv.eval, actuals_at lt]
-    have := gives_sound gives (hold y my)
+    have := gives_sound (ψ := fun _ => φ 0) (fun h => by cases h) gives (hold y my)
     revert this gives
     cases f with
     | settles a b => intro gives; cases y with | mk _ f => cases f <;> simp [Fact.gives] at gives
@@ -905,7 +915,7 @@ theorem accepted {t t' : Tariff} {laws : Array Law} {swaps : Array Swap} {nodes 
                 obtain ⟨rfl, gives⟩ := ok
                 have value : Actuals.at (cs.map φ) x.1 = φ y.1 := by simp [Actuals.at, hc]
                 rw [value]
-                have := gives_sound gives (hold y my)
+                have := gives_sound (ψ := fun _ => φ 0) (fun h => by cases h) gives (hold y my)
                 revert this gives
                 cases x.2 with
                 | settles a b => intro gives; cases y with | mk _ f => cases f <;> simp [Fact.gives] at gives

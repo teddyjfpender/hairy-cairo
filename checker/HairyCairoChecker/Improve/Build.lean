@@ -20,10 +20,15 @@ private structure Key where
   held' : Opened
 deriving BEq, Hashable, Inhabited
 
-private structure Know where
+/-- What is known at a pair of places. -/
+structure Know where
+  /-- Variables of the old program. -/
   old : Places
+  /-- Variables of the new program. -/
   new : Places
+  /-- Ranges. -/
   facts : Facts
+  /-- How values came about. -/
   names : Names
 deriving Inhabited
 
@@ -514,6 +519,9 @@ def plan : Except String Plan := do
       | .left n | .right n | .line _ _ n => [(n, d)]
       | .regain n => [(n, d.add <| match x.new.listing.rows[s.key.tgt]? with
         | some (.op _ site _ _) => x.new.tariff.cost site
+        | _ => [])]
+      | .forgo n => [(n, d.sub <| match x.old.listing.rows[s.key.src]? with
+        | some (.op _ site _ _) => x.old.tariff.cost site
         | _ => [])]
       | .ret => []
     if s.tag == .ret && lowers d gains[s.key.root]! then

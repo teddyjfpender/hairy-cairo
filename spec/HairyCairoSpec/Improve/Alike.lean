@@ -332,4 +332,84 @@ theorem accepted_alike {o : Others} {decl : Nat → Option Decl} {p q : Listing}
     Alike decode ⟨model o decl, p, f.1, f.2⟩ ⟨model o decl, q, f'.1, f'.2⟩ :=
   (accepted h shaped (fun _ => 0) decode).alike hf hf'
 
+/-! ## Other numbers for the declarations -/
+
+/-- The statement with other numbers for the declarations. -/
+def renumber (f : Nat → Nat) : Row → Row
+  | .op lib site args brs => .op (f lib) site args brs
+  | r => r
+
+/-- The same for a program. -/
+def Listing.renumber (f : Nat → Nat) (p : Listing) : Listing :=
+  { p with rows := p.rows.map (Improve.renumber f) }
+
+/-- Only what the declarations do counts, not their numbers, and the table of functions does not
+matter. -/
+theorem values_renumber {M M' : Model V} {f : Nat → Nat} (same : ∀ lib, M lib = M' (f lib))
+    {m : Mode} {host : EndToEnd.Env Request Reply} {price : Nat → Nat} {p q : Listing}
+    (rows : q.rows = p.rows.map (renumber f)) :
+    values M decode m host price p = values M' decode m host price q := by
+  have at_ (i : Nat) : q.rows[i]? = (p.rows[i]?).map (renumber f) := by simp [rows]
+  have stepped (s : State V) (e : List Mark) (t : State V) : Step M m host price p s e t ↔
+      Step M' m host price q s e t := by
+    constructor
+    · intro h
+      cases h with
+      | op row act get does br len =>
+        exact .op (by rw [at_, row]; rfl) (same _ ▸ act) get does br len
+      | call row get len => exact .call (by rw [at_, row]; rfl) get len
+      | ret row get top len => exact .ret (by rw [at_, row]; rfl) get top len
+      | skip row => exact .skip (by rw [at_, row]; rfl)
+    · intro h
+      cases h with
+      | op row act get does br len =>
+        rw [at_] at row
+        obtain ⟨r, hr, eq⟩ := Option.map_eq_some_iff.mp row
+        cases r <;> cases eq
+        exact .op hr (same _ ▸ act) get does br len
+      | call row get len =>
+        rw [at_] at row
+        obtain ⟨r, hr, eq⟩ := Option.map_eq_some_iff.mp row
+        cases r <;> cases eq
+        exact .call hr get len
+      | ret row get top len =>
+        rw [at_] at row
+        obtain ⟨r, hr, eq⟩ := Option.map_eq_some_iff.mp row
+        cases r <;> cases eq
+        exact .ret hr get top len
+      | skip row =>
+        rw [at_] at row
+        obtain ⟨r, hr, eq⟩ := Option.map_eq_some_iff.mp row
+        cases r <;> cases eq
+        exact .skip hr
+  have ended (s : State V) (o : Outcome) : (values M decode m host price p).final s o ↔
+      (values M' decode m host price q).final s o := by
+    constructor
+    · rintro ⟨args, vs, row, rest⟩
+      exact ⟨args, vs, by rw [at_, row]; rfl, rest⟩
+    · rintro ⟨args, vs, row, rest⟩
+      rw [at_] at row
+      obtain ⟨r, hr, eq⟩ := Option.map_eq_some_iff.mp row
+      cases r <;> cases eq
+      exact ⟨_, vs, hr, rest⟩
+  have eq (L L' : Lts (State V) Mark Outcome) (a : L.step = L'.step) (b : L.final = L'.final) :
+      L = L' := by
+    cases L; cases L'; cases a; cases b; rfl
+  exact eq _ _ (by funext s e t; exact propext (stepped s e t))
+    (by funext s o; exact propext (ended s o))
+
+/-- The claim carries over to programs with the same machines. -/
+theorem Alike.carry {a b a' b' : Entry V} (h : Alike decode a' b') (sa : a.start = a'.start)
+    (pa : a.params = a'.params) (la : ∀ m host price, a.lts decode m host price = a'.lts decode m host price)
+    (sb : b.start = b'.start) (pb : b.params = b'.params)
+    (lb : ∀ m host price, b.lts decode m host price = b'.lts decode m host price) :
+    Alike decode a b := by
+  have ia : a.init = a'.init := by funext x y; simp only [Entry.init, sa, pa]
+  have ib : b.init = b'.init := by funext x y; simp only [Entry.init, sb, pb]
+  constructor
+  · rw [pa, pb]; exact h.arity
+  · simpa only [Entry.Acts, ia, ib, la, lb, pa] using h.there
+  · simpa only [Entry.Acts, ia, ib, la, lb, pa] using h.back
+  · simpa only [Entry.Goes, ia, ib, la, lb, pa] using h.goes
+
 end HairyCairoSpec.Improve
