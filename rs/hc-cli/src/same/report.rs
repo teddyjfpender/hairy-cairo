@@ -1,11 +1,12 @@
 //! The report for a reader. Everything comes from the JSON form.
 
 use std::fmt::Write;
+use std::path::Path;
 
 use serde_json::Value;
 
-use super::class::SETTING;
 use crate::fresh;
+use crate::places::setting;
 
 fn text_of(value: &Value) -> &str {
     value.as_str().unwrap_or_default()
@@ -125,13 +126,20 @@ fn entry(out: &mut String, row: &Value) {
                 out,
                 "      This is not evidence of equal behaviour: many inputs can end before the new code."
             );
+            if search["ended_by"] == "time" {
+                let _ = writeln!(
+                    out,
+                    "      The time limit ended this search, so another run can try another number of \
+                     inputs\n      (--inputs, --timeout)."
+                );
+            }
         }
     }
 }
 
 pub(super) fn text(report: &Value) -> String {
     let mut out = String::new();
-    let mut without_places = false;
+    let mut without_places = None;
     for class in report["classes"].as_array().into_iter().flatten() {
         let _ = writeln!(out, "{}", text_of(&class["name"]));
         if class["result"] == "no counterpart" {
@@ -152,9 +160,12 @@ pub(super) fn text(report: &Value) -> String {
         }
         for row in class["entry_points"].as_array().into_iter().flatten() {
             entry(&mut out, row);
-            without_places |= row["result"] == "not decided"
+            if row["result"] == "not decided"
                 && class["source_places"]["old"] != Value::Bool(true)
-                && class["source_places"]["new"] != Value::Bool(true);
+                && class["source_places"]["new"] != Value::Bool(true)
+            {
+                without_places.get_or_insert_with(|| setting(Path::new(text_of(&class["new"]))));
+            }
         }
         out.push('\n');
     }
@@ -171,10 +182,10 @@ pub(super) fn text(report: &Value) -> String {
         let _ = writeln!(out, "Not decided says nothing about the behaviour.");
     }
     let _ = writeln!(out, "{}\n{}", text_of(&report["claim"]), text_of(&report["gas"]));
-    if without_places {
+    if let Some(setting) = without_places {
         let _ = writeln!(
             out,
-            "To see source lines, add this to Scarb.toml and build again:\n{SETTING}"
+            "To see source lines, add this to Scarb.toml and build again:\n{setting}"
         );
     }
     out

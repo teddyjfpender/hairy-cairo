@@ -2,13 +2,13 @@
 //! the compiler or its settings are not the same. The answers are guesses from what the classes show.
 
 use std::collections::BTreeSet;
-use std::path::Path;
 
 use hc_sierra::{SierraProgram, Statement};
 use serde_json::{Value, json};
 
 use super::class::Class;
 use super::report::{difference, list};
+use crate::places::profile;
 use crate::report::Basis;
 
 fn cause(name: &str, evidence: &str, next: &str) -> Value {
@@ -26,14 +26,6 @@ fn uses(program: &SierraProgram, operation: &str) -> usize {
     calls.count()
 }
 
-/// The directory that Scarb names after the build profile.
-fn profile(path: &Path) -> Option<String> {
-    let directory = path.canonicalize().ok()?;
-    let directory = directory.parent()?;
-    let target = directory.parent()?.file_name()?.to_string_lossy().contains("target");
-    target.then(|| directory.file_name().map(|name| name.to_string_lossy().into_owned()))?
-}
-
 /// Reasons that lie in the build and not in the source.
 fn build(old: &Class, new: &Class) -> Vec<Value> {
     let mut out = vec![];
@@ -47,7 +39,8 @@ fn build(old: &Class, new: &Class) -> Vec<Value> {
     }
     let count = |class: &Class| class.program.sierra.functions.len();
     let (few, many) = (count(old).min(count(new)), count(old).max(count(new)));
-    let profiles = (profile(&old.path), profile(&new.path));
+    let profile = |class: &Class| profile(&class.path.canonicalize().ok()?);
+    let profiles = (profile(old), profile(new));
     let other = profiles.0.is_some() && profiles.1.is_some() && profiles.0 != profiles.1;
     // Release builds put the code of most functions into their callers. Edits rarely do that.
     if other || (many >= 20 && many * 2 >= few * 3) {

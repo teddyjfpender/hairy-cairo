@@ -9,11 +9,12 @@ use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::source::{Chain, NOWHERE, Place, SETTING, Sources, Span};
+use super::source::{Chain, NOWHERE, Place, Sources, Span};
+use crate::places::setting;
 use crate::{process, scratch::Scratch};
 
 const FORMAT: &str = "hc-meta/class-gas/v1";
-/// Annotation that Scarb writes with the setting in [`SETTING`].
+/// Annotation that Scarb writes with the setting in [`setting`].
 const PLACES: &str = "/sierra_program_debug_info/annotations/github.com~1software-mansion~1cairo-coverage/statements_code_locations";
 /// Foundry counts gas only for classes from this version on.
 const OLDEST: [u64; 3] = [1, 7, 0];
@@ -118,8 +119,9 @@ impl Class {
             .with_context(|| format!("class {} is not valid JSON", path.display()))?;
         if !class.pointer(PLACES).is_some_and(Value::is_object) {
             return Err(Unsupported(format!(
-                "class {} has no source places. Add this to Scarb.toml and run the tests again:\n{SETTING}",
-                path.display()
+                "class {} has no source places. Add this to Scarb.toml and run the tests again:\n{}",
+                path.display(),
+                setting(path)
             ))
             .into());
         }

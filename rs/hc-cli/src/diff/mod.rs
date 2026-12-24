@@ -18,7 +18,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use anyhow::{Context, Result, anyhow, bail, ensure};
+use anyhow::{Result, anyhow, bail};
 use serde_json::{Value, json};
 
 use self::class::{Class, Key};
@@ -27,8 +27,8 @@ use self::shape::Effect;
 use crate::exit::{ERROR, FINDING, UNKNOWN};
 use crate::names;
 use crate::problem::{self, Code, Problem};
-use crate::report::{Basis, Sink};
-use crate::{fresh, gas, same};
+use crate::report::Basis;
+use crate::{fresh, gas, same, summary};
 
 /// Format of the JSON report.
 const FORMAT: &str = "hc-diff/v1";
@@ -47,12 +47,8 @@ pub(crate) struct Options {
     /// Print the full report as JSON.
     #[arg(long)]
     json: bool,
-    /// Also write the JSON report to a file.
-    #[arg(long, value_name = "FILE")]
-    report: Option<PathBuf>,
-    /// Also write a short summary in Markdown to this file, for a pull request.
-    #[arg(long, value_name = "FILE")]
-    markdown: Option<PathBuf>,
+    #[command(flatten)]
+    files: summary::Options,
     /// Rows to print for each list. The JSON has all of them.
     #[arg(long, value_name = "COUNT", default_value_t = 20)]
     limit: usize,
@@ -63,35 +59,24 @@ pub(crate) struct Options {
     fresh: fresh::Stale,
 }
 
-pub(crate) fn run(options: &Options) -> ExitCode {
-    let sink = Sink {
-        json: options.json,
-        file: options.report.as_ref(),
-        inputs: &[&options.old, &options.new],
+/// Give the report in all forms, and the exit code.
+fn answer(options: &Options) -> Result<ExitCode> {
+    let mut inputs = same::class_files(&options.old)?;
+    inputs.extend(same::class_files(&options.new)?);
+    let files = options.files.open(&inputs)?;
+    let value = files.or_failed(report(options), |error| problem::json("diff", ERROR, error))?;
+    let code = match value["result"].as_str() {
+        Some("equal" | "renamed") => 0,
+        Some("changed") => FINDING,
+        _ if options.allow_unknown => 0,
+        _ => UNKNOWN,
     };
-    let done = report(options).and_then(|value| {
-        let code = match value["result"].as_str() {
-            Some("equal" | "renamed") => 0,
-            Some("changed") => FINDING,
-            _ if options.allow_unknown => 0,
-            _ => UNKNOWN,
-        };
-        if let Some(path) = &options.markdown {
-            save(path, &markdown::markdown(&value), options)?;
-        }
-        sink.finish(value, code, |value| report::text(value, options.limit))
-    });
-    done.unwrap_or_else(|error| problem::print("diff", options.json, ERROR, &error))
+    let text = |value: &Value| report::text(value, options.limit);
+    files.finish(value, code, options.json, text, markdown::markdown)
 }
 
-/// Write the summary, but never over a file that was compared.
-fn save(path: &Path, text: &str, options: &Options) -> Result<()> {
-    ensure!(options.report.as_deref() != Some(path), "--report and --markdown need two files");
-    let sides = [&options.old, &options.new];
-    let files: Vec<PathBuf> = sides.iter().filter(|p| p.is_file()).map(|p| (*p).clone()).collect();
-    let root = sides.iter().find(|p| p.is_dir()).map(|p| p.as_path());
-    crate::output::write(&files, vec![(path.to_owned(), text.as_bytes().to_vec())], root)
-        .context("writing the summary")
+pub(crate) fn run(options: &Options) -> ExitCode {
+    answer(options).unwrap_or_else(|error| problem::print("diff", options.json, ERROR, &error))
 }
 
 /// What a whole report or a whole class says, from what its parts say.

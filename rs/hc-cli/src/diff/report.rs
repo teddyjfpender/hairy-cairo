@@ -2,12 +2,13 @@
 
 use std::collections::BTreeMap;
 use std::fmt::Write;
+use std::path::Path;
 
 use serde_json::Value;
 
 use super::abi::simple;
 use crate::fresh;
-use crate::lines::SETTING;
+use crate::places::setting;
 
 pub(super) fn text_of(value: &Value) -> &str {
     value.as_str().unwrap_or_default()
@@ -430,10 +431,11 @@ pub(super) fn text(report: &Value, limit: usize) -> String {
             && row["source_places"]["new"] == false
             && count(&row["entry_points"]) > 0
     };
-    if all.iter().any(blind) {
+    if let Some(row) = all.iter().copied().find(blind) {
+        let setting = setting(Path::new(text_of(&row["new"])));
         let _ = writeln!(
             out,
-            "To see source lines, add this to Scarb.toml and build again:\n{SETTING}"
+            "To see source lines, add this to Scarb.toml and build again:\n{setting}"
         );
     }
     out

@@ -6,12 +6,8 @@ use std::path::Path;
 
 use serde_json::Value;
 
-/// Annotation that Scarb writes with the setting in [`SETTING`].
+/// Annotation that Scarb writes with the setting in `places.rs`.
 const PLACES: &str = "/sierra_program_debug_info/annotations/github.com~1software-mansion~1cairo-coverage/statements_code_locations";
-/// The Scarb setting that puts source places into a class.
-pub(crate) const SETTING: &str =
-    "[profile.dev.cairo]\nunstable-add-statements-code-locations-debug-info = true";
-
 /// How many statements after a statement still belong to the same line in most cases.
 const AHEAD: usize = 5;
 

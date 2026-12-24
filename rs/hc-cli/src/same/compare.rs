@@ -264,6 +264,7 @@ fn differences(
         answer["search"] = json!({
             "basis": Basis::Measured.word(), "runner": row["runner"], "seed": options.seed,
             "inputs": row["inputs"], "agreed": row["agreed"], "unknown": row["unknown"],
+            "ended_by": row["ended_by"],
         });
         if !difference.is_null() {
             answer["result"] = json!("different");
