@@ -233,7 +233,7 @@ def check_filters(t: Tests) -> None:
             t.run(*args, "--entry", entry, "--allow-unknown", code=ERROR, says=f"`{entry}`")
             t.run(*args, "--entry", entry, code=ERROR, says="code: unknown-entry-point")
         t.run(*args, "--entry", "pay", "--entry", "pya", code=ERROR, says="`pya`")
-        t.run(*args, "--test", "no_such_test", code=ERROR, says="no test has this name")
+        t.run(*args, "--test", "no_such_test", code=ERROR, says="no test has a name with `no_such_test` in it")
     two = t.json(old, "--entry", "pay", "--entry", "Till.fee")["entries"]
     require([row["entry"] for row in two] == ["Till.fee", "Till.pay"], "two entry points")
 
@@ -590,7 +590,7 @@ def check_failed(t: Tests) -> None:
     print("test_gas: a test that fails is a finding")
 
 
-def check_run(t: Tests) -> None:
+def check_filtered_run(t: Tests) -> None:
     """`--run` gives the filter to Foundry, and keeps the saved run if the new one is not complete."""
     root = t.fresh()
     path = root / "snfoundry_trace/gas-report.txt"
@@ -635,7 +635,7 @@ def main() -> None:
         check_gate(tests)
         check_diff(tests)
         check_failed(tests)
-        check_run(tests)
+        check_filtered_run(tests)
 
 
 if __name__ == "__main__":
