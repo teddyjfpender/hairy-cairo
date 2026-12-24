@@ -3,8 +3,9 @@
 An error of `hc` has a reason and, if the cause is known, a code and one next step:
 
 ```
-error[stale-class]: target/dev/app_Vault.contract_class.json is older than src/lib.cairo, and `scarb build` makes another class now. An answer about this file would not be about your source
+error: target/dev/app_Vault.contract_class.json is older than src/lib.cairo, and `scarb build` makes another class now. An answer about this file would not be about your source
 next: run `scarb build` in /work/app and then this command again. To use the old file on purpose, add --allow-stale
+code: stale-class
 ```
 
 | Code | Meaning | What to do |
@@ -14,9 +15,10 @@ next: run `scarb build` in /work/app and then this command again. To use the old
 | `unknown-entry-point` | The class has no entry point with this name or selector. | Use a name from the message or from the report without `--entry`. |
 | `unknown-parameter` | `hc bound` has no parameter with the name that `--set` gives. | Use one of the names in the message. |
 | `other-input` | `hc verify` got another source or other options than the ones that made the bundle. | The message says which. |
+| `build-failed` | `hc gas --run` or `hc advise --run` could not build your project. | The reason has the first error of the compiler. |
 | `missing-program` | A program that `hc` starts is not there. | Run `make install`, and do not move `hc` alone. |
 | `unsupported` | The input is valid, and this command does not support it. | The reason names the part. It is not an error of the input. |
-| `other` | Everything else. The text form has no code then. | Read the reason. |
+| `other` | Everything else. The text form has no line `code:` then. | Read the reason. |
 
 A code keeps its meaning. New codes can appear.
 
@@ -27,7 +29,7 @@ output, where the report would be, and nothing on the error output:
 
 | Field | Content |
 | --- | --- |
-| `format` | `hc/error/v1` |
+| `format` | `hc-error/v1` |
 | `command`, `exit_code` | The command and its exit code, which each command explains on its own page |
 | `result` | Always `error` |
 | `code`, `reason` | The code from the table, and the reason as text |
@@ -55,6 +57,6 @@ says what is known:
 | --- | --- |
 | `result` | `current`, or `unknown` with `--allow-stale` or for a file outside of a Scarb project |
 | `newer` | The source files that are newer than the class |
-| `evidence` | How the result is known, as text |
+| `reason` | How the result is known, as text |
 
 `current` compares files on your disk. It does not say that the class on the network has this source.

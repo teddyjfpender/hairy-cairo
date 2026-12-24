@@ -199,7 +199,7 @@ impl Check {
         let Some(place) = Place::of(file) else {
             return Ok(json!({
                 "result": "unknown", "newer": [],
-                "evidence": "the file is not in the target directory of a Scarb project",
+                "reason": "the file is not in the target directory of a Scarb project",
             }));
         };
         let since = changed(file).with_context(|| format!("reading {}", file.display()))?;
@@ -209,13 +209,13 @@ impl Check {
             .collect();
         if newer.is_empty() {
             return Ok(json!({
-                "result": "current", "newer": newer, "evidence": "no source file is newer",
+                "result": "current", "newer": newer, "reason": "no source file is newer",
             }));
         }
         if self.allow_stale {
             return Ok(json!({
                 "result": "unknown", "newer": newer,
-                "evidence": "--allow-stale: nothing compared the file with its source",
+                "reason": "--allow-stale: nothing compared the file with its source",
             }));
         }
         let bytes = fs::read(file).with_context(|| format!("reading {}", file.display()))?;
@@ -227,7 +227,7 @@ impl Check {
         let Some(why) = made.differs(&place, &bytes) else {
             return Ok(json!({
                 "result": "current", "newer": newer,
-                "evidence": "scarb build makes the same class of the source as it is now",
+                "reason": "scarb build makes the same class of the source as it is now",
             }));
         };
         let sure = if matches!(made, Build::Unknown(_)) { "might" } else { "would" };
@@ -301,7 +301,7 @@ mod tests {
         }
         let check = Check::new(&Stale::default()).file(&class)?;
         assert_eq!(check["result"], "current");
-        assert_eq!(check["evidence"], "no source file is newer");
+        assert_eq!(check["reason"], "no source file is newer");
         let built = changed(&class).context("a time")?;
         let list = |root: &Path| newer(root, &root.join("target"), built).len();
         let root = root.canonicalize()?;

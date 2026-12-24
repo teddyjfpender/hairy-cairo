@@ -680,7 +680,7 @@ def check_causes(args, work, env):
         done = subprocess.run([args.hc, "verify", folder, "--against", against, *target, *flags], env=env,
                               capture_output=True, text=True, timeout=120)
         if done.returncode != 1 or not all(
-                part in done.stderr for part in ("error[other-input]: ", reason, "\nnext: ", step)):
+                part in done.stderr for part in ("error: ", reason, "\nnext: ", step, "\ncode: other-input\n")):
             raise ValueError(f"no cause for {folder.name} against {against.name} with {flags}: {done}")
 
 

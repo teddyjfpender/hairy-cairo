@@ -77,6 +77,7 @@ fn left(mut data: Span<felt252>) -> Span<felt252> {
     array![left.low.into(), left.high.into()].span()
 }
 """
+FINE, FINDING, UNKNOWN, ERROR, CERTIFY_ERROR = 0, 1, 2, 3, 2
 ENTRIES = ("limit", "set_limit", "pay", "sum", "left")
 ABI = [{"type": "interface", "name": "ILimit", "items": [
     {"type": "function", "name": "limit", "inputs": [], "outputs": [], "state_mutability": "view"},
@@ -164,7 +165,7 @@ class Tools:
                               env={**self.env, **dict(env)}, timeout=600, check=False)
         return done.returncode, done.stdout, done.stderr
 
-    def failed(self, *args, code, exit_code=3, env=()):
+    def failed(self, *args, code, exit_code=ERROR, env=()):
         """An error has the same code in both forms, a reason, and a next step."""
         status, out, err = self.command(*args, "--json", env=env)
         report = json.loads(out)
@@ -329,7 +330,7 @@ mkdir -p "$2/dev" && cp {new} "$2/dev/app_C.contract_class.json"
     new.write_text(json.dumps(data))
     checks(("current", ["src/lib.cairo"]), env=env)
     # Another program, a source with an error, and no Scarb.
-    commands = {"same": ([base, built], 3), "bound": ([built], 3), "certify": ([built], 2)}
+    commands = {"same": ([base, built], ERROR), "bound": ([built], ERROR), "certify": ([built], CERTIFY_ERROR)}
     tools.pack("new", edited(CHANGED["a border"][2]))
     log = (tools.tmp / "scarb.log").read_text()
     for reason in ("makes another class", "error: no such trait", "cannot run scarb"):
@@ -343,6 +344,7 @@ mkdir -p "$2/dev" && cp {new} "$2/dev/app_C.contract_class.json"
             require(reason in text and "src/lib.cairo" in text and "scarb build" in report["next"], f"{report}")
             _, out, err = tools.command(command, *args, env=env)
             require("scarb build" in " ".join((out + err).split()), f"{command}: no next step: {out}{err}")
+            require(command == "certify" or "\ncode: stale-class\n" in err, f"{command}: no code: {err}")
     require(len((tools.tmp / "scarb.log").read_text()) > len(log), "no build")
     # The option skips the build, and both forms of the report say so.
     log = (tools.tmp / "scarb.log").read_text()

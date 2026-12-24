@@ -9,7 +9,7 @@ use anyhow::Error;
 use serde_json::{Value, json};
 
 /// Changes when a field is removed or gets another meaning. New fields can appear without that.
-const FORMAT: &str = "hc/error/v1";
+const FORMAT: &str = "hc-error/v1";
 
 /// What went wrong, in one word for programs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,6 +24,8 @@ pub(crate) enum Code {
     UnknownParameter,
     /// A bundle was made from another source or with other options.
     OtherInput,
+    /// The project of the user does not build.
+    BuildFailed,
     /// A program that this command starts is not there.
     MissingProgram,
     /// The input is well formed, and this command does not support it.
@@ -40,6 +42,7 @@ impl Code {
             Self::UnknownEntryPoint => "unknown-entry-point",
             Self::UnknownParameter => "unknown-parameter",
             Self::OtherInput => "other-input",
+            Self::BuildFailed => "build-failed",
             Self::MissingProgram => "missing-program",
             Self::Unsupported => "unsupported",
             Self::Other => "other",
@@ -104,12 +107,12 @@ pub(crate) fn print(command: &str, as_json: bool, exit: u8, error: &Error) -> Ex
             return ExitCode::from(exit);
         }
     }
-    match code {
-        Code::Other => eprintln!("error: {error:#}"),
-        _ => eprintln!("error[{}]: {error:#}", code.name()),
-    }
+    eprintln!("error: {error:#}");
     if let Some(next) = next {
         eprintln!("next: {next}");
+    }
+    if code != Code::Other {
+        eprintln!("code: {}", code.name());
     }
     ExitCode::from(exit)
 }
