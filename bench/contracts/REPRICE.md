@@ -101,9 +101,10 @@ probes at tight budgets, none succeeds only in the old program.
 
 ### All passes together
 
-Three more passes work with the check: `products` computes wide products in the field where
-ranges allow it, `divisions` ([ADR 0053](../../docs/adr/0053-constant-divisions.md)) and
-`reuse` ([ADR 0054](../../docs/adr/0054-reuse-hashes.md)). `refund` now leaves
+Four more passes work with the check: `products` computes wide products in the field where
+ranges allow it, `divisions` ([ADR 0053](../../docs/adr/0053-constant-divisions.md)),
+`reuse` ([ADR 0054](../../docs/adr/0054-reuse-hashes.md)) and `joins`
+([ADR 0058](../../docs/adr/0058-joins.md)). `refund` now leaves
 out sites that do not pay for their code. Each row is a run of the 377 calls with
 the check on. No call costs more in any of them.
 
@@ -126,41 +127,41 @@ checker. No theorem connects them yet, so the savings are measured, not proved f
 | `share` | 177,660,524 | 0.01% | 397,639 |
 | `refund` | 171,841,328 | 3.28% | 406,421 |
 | `narrow`, `refund` | 127,473,527 | 28.25% | 409,127 |
-| All but `hash` | 115,299,527 | 35.11% | 399,865 |
+| All but `hash` and `joins` | 115,299,527 | 35.11% | 399,865 |
+| All but `hash` | 113,179,563 | 36.30% | 409,717 |
 
-`share` finds little to do. There is no pass yet that changes the layout of locals.
+`share` finds little to do. `joins` removes pushes and jumps where paths meet.
 `reuse` covers what `hash` finds and more.
 
 | Class | Original | All passes | Saved | CASM words |
 | --- | ---: | ---: | ---: | ---: |
-| Ekubo Core | 91,243,238 | 52,453,701 | 42.51% | 45,740 to 45,189 |
-| Clober BookManager | 43,868,010 | 36,381,430 | 17.07% | 65,871 to 64,768 |
-| Clober Controller | 29,791,536 | 13,847,596 | 53.52% | 29,646 to 28,233 |
-| Death Mountain renderer | 2,349,643 | 2,333,083 | 0.70% | 15,167 to 15,105 |
-| Number Guess | 2,015,488 | 2,015,488 | 0.00% | 35,777 to 36,151 |
-| OpenZeppelin ERC721 | 2,001,704 | 1,974,064 | 1.38% | 13,866 to 13,794 |
-| OpenZeppelin multisig | 1,750,370 | 1,744,710 | 0.32% | 10,787 to 10,689 |
-| OpenZeppelin ERC20 | 1,195,932 | 1,168,262 | 2.31% | 8,604 to 8,514 |
-| Golden Token | 1,137,103 | 1,086,753 | 4.43% | 32,648 to 33,099 |
-| Vesu V2 | 1,083,080 | 1,083,080 | 0.00% | 62,881 to 64,593 |
-| Vesu | 998,410 | 973,850 | 2.46% | 70,551 to 73,657 |
-| OpenZeppelin account | 237,510 | 237,510 | 0.00% | 6,118 to 6,073 |
+| Ekubo Core | 91,243,238 | 50,991,697 | 44.11% | 45,740 to 47,737 |
+| Clober BookManager | 43,868,010 | 36,185,740 | 17.51% | 65,871 to 65,512 |
+| Clober Controller | 29,791,536 | 13,555,746 | 54.50% | 29,646 to 29,371 |
+| Death Mountain renderer | 2,349,643 | 2,242,573 | 4.56% | 15,167 to 15,333 |
+| Number Guess | 2,015,488 | 2,010,238 | 0.26% | 35,777 to 36,517 |
+| OpenZeppelin ERC721 | 2,001,704 | 1,937,804 | 3.19% | 13,866 to 13,859 |
+| OpenZeppelin multisig | 1,750,370 | 1,729,130 | 1.21% | 10,787 to 10,870 |
+| OpenZeppelin ERC20 | 1,195,932 | 1,166,042 | 2.50% | 8,604 to 8,617 |
+| Golden Token | 1,137,103 | 1,085,733 | 4.52% | 32,648 to 33,476 |
+| Vesu V2 | 1,083,080 | 1,072,620 | 0.97% | 62,881 to 66,507 |
+| Vesu | 998,410 | 965,030 | 3.34% | 70,551 to 75,729 |
+| OpenZeppelin account | 237,510 | 237,210 | 0.13% | 6,118 to 6,189 |
 
-- Gas falls on 170 calls and ties on 207. Nine calls take more steps for less gas.
+- Gas falls on 297 calls and ties on 80. Eight calls take more steps for less gas.
 - The earlier refund pass added 6% to 10% of code to classes that gained nothing. The largest growth
-  is now 4.4%, in Vesu. The thresholds were set after looking at these classes: a stricter rule for
+  is now 7.3%, in Vesu, of which `joins` adds 2.9 points. The thresholds were set after looking at these classes: a stricter rule for
   branches that panic gave up 5.4 million gas on the failing Ekubo calls.
-- All 12 replays with `--verify` pass, in 1.1 to 12.5 seconds. The improvement checker itself takes
-  0.3 to 4.2 seconds. The machine was loaded.
+- All 12 replays with `hc verify` pass, in 1.4 to 16.9 seconds. The improvement checker itself takes
+  0.4 to 5.2 seconds. The machine was loaded.
 - The claim stops where the old program runs out of gas. After that the new one may run on and cost
-  more. In 155 isolated low-budget probes, 64 succeed only in the new program and none only in the old
-  one. No probe that succeeds in both costs more, but some that fail in both do: 11 of 41 on the two
-  order-book classes, for example 703,707 gas in place of 10,000, and nine of those also differ in
-  their effects on the host. In 11 joint panics the error data differs.
+  more. In 350 isolated low-budget probes, 108 succeed only in the new program and none only in the old
+  one. No probe that succeeds in both costs more, but some that fail in both do: nine of 75 on the two
+  order-book classes, for example 702,217 gas in place of 10,000, and seven of those also differ in
+  their effects on the host.
 - The [documentation](https://docs.starknet.io/learn/cheatsheets/chain-info) of Starknet 0.14.4 allows
   81,920 felts of bytecode and 4,089,446 bytes for the Sierra class (read on 23 December 2026). The
-  largest class here has 73,657 words, and the largest Sierra class file has 1,691,608 bytes as
-  compact JSON.
+  largest class here has 75,729 words, which leaves 7.6% of the limit.
 
 ### Contracts that no setting was chosen on
 
@@ -222,18 +223,18 @@ The same probes on the checked classes show where [the improvement
 claim](../../docs/spec/25-improvement.md) ends. No probe that finished with the old program failed or
 cost more with the new one. Some that failed in both used more gas in the new one, since it ran on
 after the point where the old one had stopped. The largest case is `claim` on the order book with
-a budget of 2,298,668, where the old program stopped after 10,000 gas and the new one after 703,707.
+a budget of 2,295,523, where the old program stopped after 10,000 gas and the new one after 702,217.
 
 | Suite | Probes | Both panic | Both succeed | Only rewritten succeeds | Both panic, rewritten used more | With other effects |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| [Contracts](contracts-never-dearer-budgets.json) | 80 | 46 | 1 | 33 | 9 | 9 |
-| [Order book](clob-never-dearer-budgets.json) | 75 | 41 | 3 | 31 | 11 | 9 |
+| [Contracts](contracts-never-dearer-budgets.json) | 240 | 156 | 8 | 76 | 19 | 17 |
+| [Order book](clob-never-dearer-budgets.json) | 110 | 75 | 3 | 32 | 9 | 7 |
 
 ## Evidence and scope
 
 [The optimizer](../../docs/adr/0045-repriced-sierra.md) uses type,
 value and control-flow facts. Most passes have a Lean structural replay.
-Field products, constant divisions, reused hashes and refunds have none:
+Field products, constant divisions, reused hashes, split joins and refunds have none:
 only the comparison of the final program with the original checks them. [The harness](reprice.py) also runs `hc verify`,
 checks the class ABI and entry table, round-trips the final Sierra
 through the stock serializer and compiler, then checks an independent
