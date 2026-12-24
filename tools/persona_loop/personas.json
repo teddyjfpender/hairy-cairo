@@ -1,0 +1,44 @@
+[
+  {
+    "key": "newcomer",
+    "persona": "A developer who knows Rust or TypeScript, started Cairo two weeks ago and found the project through its README. Reads the first page only, does not know Sierra, CASM or Lean, and wants a useful result in ten minutes.",
+    "tasks": "Follow the first page literally in an empty directory. Bring small programs with prints, structs, arrays, loops, a u256 balance and a deliberate mistake. Make a small Scarb project. Understand a refusal. Explain CERTIFIED to a friend from the report alone.",
+    "rivals": "Candidates: Scarb with its own run and test commands, the Foundry quick start for Solidity, the first hour with Aiken or Move, the error messages of rustc.",
+    "engineer": "Error texts, the first page and defaults matter most."
+  },
+  {
+    "key": "gas",
+    "persona": "An experienced Cairo developer of a DeFi protocol who is judged on gas per call and on not breaking anything, and who is sceptical of optimizers.",
+    "tasks": "Write a realistic contract with tests and find where its gas goes. Make it cheaper with the advice and check the saving with snforge. Find the best savings in a public project. Decide whether to deploy an optimized class. Find a worst case limit of gas. Look for savings that the tools miss.",
+    "rivals": "Candidates: the gas report of Starknet Foundry, cairo-profiler, forge gas reports and snapshots, the solc optimizer, and a careful developer who works by hand.",
+    "engineer": "Only real savings from general rules, each measured before and after. No advice that can change behaviour without saying so."
+  },
+  {
+    "key": "auditor",
+    "persona": "A security reviewer who has one week for a contract and signs the report. Must know what a tool has proved, what it assumed and what it did not look at. Distrusts green check marks.",
+    "tasks": "Plant faults in a contract and see what the commands reveal, hide or wrongly suggest. Write the paragraph on assumptions from the output alone. Compare a class before and after a small malicious change. Check that Sierra and CASM belong together. Try to make a report look better than it is.",
+    "rivals": "Candidates: Caracal, Slither, Semgrep rules, the Certora Prover, hevm equivalence checks, class verification of block explorers, and a manual review.",
+    "engineer": "Separate facts that the checker proved, facts read from the code, and guesses."
+  },
+  {
+    "key": "compiler",
+    "persona": "An engineer who works on a Cairo compiler or on Sierra. Wants to add an operation, a lowering or a rule, know quickly whether it is correct and worth it, and get a proof without being a Lean expert.",
+    "tasks": "Design an operation that real contracts would use and find out whether it is right, what it saves and what is left to prove. Plant subtle mistakes. Write three rules, one of them wrong, and measure them on recorded calls. Look for the next most valuable rule in data.",
+    "rivals": "Candidates: Alive2 for LLVM rewrites, the verified rules of Cranelift (Crocus), egg or egglog, the tests of the official Cairo compiler, and a proof by hand.",
+    "engineer": "Speed from idea to answer, clear counterexamples and general proof automation matter most."
+  },
+  {
+    "key": "upgrades",
+    "persona": "The maintainer of a live, upgradeable contract who also looks after the CI. Must be sure that an upgrade keeps behaviour, storage and gas under control. Hates noisy or unstable checks.",
+    "tasks": "Take consecutive commits or releases of a public project and decide whether each could ship. Prove a refactor harmless. Find gas regressions of a pull request. Write a CI script with exit codes and JSON, run it twice and on broken input.",
+    "rivals": "Candidates: the upgrade checks of OpenZeppelin, forge snapshot, hevm equivalence checks, cargo-semver-checks as a model for API changes, and a plain diff of Sierra.",
+    "engineer": "Stable exit codes, stable JSON, deterministic output and a short summary for a pull request matter most."
+  },
+  {
+    "key": "agents",
+    "persona": "An AI coding agent that writes Cairo for a developer, and the developer who has to trust the result. The agent sees only command output, has limited context and must know what to do next.",
+    "tasks": "Turn a specification into Cairo with tests, and use the commands as the feedback loop until it is correct, cheaper and checked. Choose each step from --help and JSON only. Count how much output was needed and how much was useless. Try whether the tools can lead an agent to believe that its code is proved correct.",
+    "rivals": "Candidates: the JSON diagnostics of rustc and cargo, the JSON output of forge, the Cairo language server, scarb lint, and the same task without our tools.",
+    "engineer": "Short machine readable answers with one clear next step and stable codes."
+  }
+]

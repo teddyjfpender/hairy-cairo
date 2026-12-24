@@ -108,6 +108,30 @@ The entry point pays for a panic too, so a call that ends with a panic is below 
 Foundry measured, and with random calls on the Cairo runner. The runner says how often each loop
 repeated, so limits with parameters are tested too. A run above a limit fails the gate.
 
+Measured on 2026-12-24 with class files of public contracts, for Cairo 2.22.0. The first column has
+classes as the Cairo compiler wrote them. The second has variants of about 30 contracts, from
+experiments that change Sierra, so many of them are alike.
+
+| Result | 27 classes | 242 variants |
+| --- | --- | --- |
+| Classes for which `hc-check` accepted the proved part | 27 | 242 |
+| Entry points | 490 | 7,709 |
+| Entry points with a limit and no parameter | 280 | 4,322 |
+| Entry points that need a value only for called contracts | 99 | 747 |
+| Random calls | 11,220 | 99,660 |
+| Random calls that did not panic | 4,288 | 43,257 |
+| Random calls above a limit | 0 | 0 |
+
+How loose the limits are: take for each entry point the random call that came nearest to
+`computed_limit`. In the median class of the first column, half of the entry points came to 97% of
+it or more, and in the worst class to 35%. For the variants this is 95% and 9%. Random input often
+misses the dearest path, so the limits can be nearer than that. `limit` and `computed_limit` differ
+by less than 0.1% in 19 of 20 entry points without a parameter. Where a loop costs less at its end
+than in the middle, `limit` can be twice as high.
+
+These runs had no other contract to call, and used the prices of the runner, which charges nothing
+for the felts of an event. They do not prove a limit.
+
 ## Use it in CI
 
 | Exit code | Meaning |
@@ -141,6 +165,7 @@ gives a new version. All amounts are integers in units of L2 gas. An error has t
 | Field | Meaning |
 | --- | --- |
 | `status` | `complete`, `finding` or `unknown` |
+| `next` | What to do with the report, with the names of the parameters that it is about, or `null` |
 | `conditional`, `entries[].conditional` | True if a limit depends on a value of `--set`. It is then not a limit for all inputs. |
 | `class.source_check` | [Whether the class file still belongs to its source](errors.md#a-class-file-that-is-older-than-its-source) |
 | `proof` | `status` is `proved`, `refused` or `not_run`, with the `reason`, or with the `theorem`, the `assumptions` and the `receipt` |

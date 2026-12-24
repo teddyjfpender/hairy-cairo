@@ -84,10 +84,33 @@ CHANGED = {
     "a check on another value": [("assert(cost != 0, 'empty')", "assert(order.price != 0, 'empty')")],
     "a rounding step": [("price * rate / 1000", "price / 1000 * rate")],
 }
+# A function that calls itself, and a caller that hands on its result. Another compiler version can take
+# the result apart and put it together again. That needs the ways in which the function returns.
+SEARCH = """
+#[derive(Drop)]
+struct Mark {}
+type Found = Result<u128, (Mark, felt252)>;
+#[inline(never)]
+fn find(n: u128, key: felt252) -> Found {
+    if n == 0 { return Result::Err((Mark {}, key)); }
+    if n % 7 == 3 { return Result::Ok(n); }
+    find(n - 1, key + 1)
+}
+#[inline(never)]
+fn pass(key: felt252) -> felt252 { key }
+fn main(n: u128, key: felt252) -> Found { find(n, key) }
+"""
+REBUILT = ("{ match find(n, key) { Result::Ok(x) => Result::Ok(x),"
+           " Result::Err((_, e)) => Result::Err((Mark {}, pass(e))) } }")
+REBUILDS = {
+    "the same result, rebuilt": (True, REBUILT),
+    "a rebuilt result with another number": (False, REBUILT.replace("Result::Ok(x),", "Result::Ok(x + 1),")),
+    "a rebuilt result with another error": (False, REBUILT.replace("pass(e)", "pass(e + 1)")),
+    "a rebuilt result of another search": (False, REBUILT.replace("find(n, key)", "find(n, key + 1)")),
+}
 
 
-def compile_(args, work, edits):
-    source = BASE
+def compile_(args, work, edits, source=BASE):
     for old, new in edits:
         require(old in source, f"no text {old!r}")
         source = source.replace(old, new)
@@ -283,6 +306,11 @@ def main():
             judge(args, work, new, base, True, label + ", backwards")
         for label, edits in CHANGED.items():
             judge(args, work, base, compile_(args, work, edits), False, label)
+        search = compile_(args, work, [], SEARCH)
+        for label, (same, body) in REBUILDS.items():
+            new = compile_(args, work, [("{ find(n, key) }", body)], SEARCH)
+            judge(args, work, search, new, same, label)
+            judge(args, work, new, search, same, label + ", backwards")
         judge(args, work, base, renumbered(base), True, "other numbers")
         forged = forgeries(args, work, base)
         run([args.checker, "sierra-same", work / "old.json", work / "new.json", "0:9999"], 3, "no function 9999")
@@ -293,7 +321,9 @@ def main():
             declarations(args, path, seen)
     require(len(programs) > 1, f"no programs in {args.corpus}")
     libs = sum(map(len, seen.values()))
-    print(f"same behaviour: {2 * len(HARMLESS) + 1} harmless changes proved, {len(CHANGED)} changed programs and "
+    harmless = 2 * len(HARMLESS) + 1 + 2 * sum(same for same, _ in REBUILDS.values())
+    changed = len(CHANGED) + 2 * sum(not same for same, _ in REBUILDS.values())
+    print(f"same behaviour: {harmless} harmless changes proved, {changed} changed programs and "
           f"{forged - 1} forgeries not decided, {libs} libfuncs of {len(programs)} programs have the form that "
           "Cairo gives them")
 

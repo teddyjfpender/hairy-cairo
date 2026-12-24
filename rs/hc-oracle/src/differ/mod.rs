@@ -571,7 +571,14 @@ impl Search<'_> {
             }
             *found.unknown.entry("a difference that did not come back".into()).or_default() += 1;
         }
-        found.report(runs, &shown)
+        let ended_by = match () {
+            () if !shown.is_null() => "difference",
+            () if runs >= end => "inputs",
+            () => "time",
+        };
+        let mut report = found.report(runs, &shown);
+        report["ended_by"] = json!(ended_by);
+        report
     }
 
     fn show(&self, input: &Input) -> Value {

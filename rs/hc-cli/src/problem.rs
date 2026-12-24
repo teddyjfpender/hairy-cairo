@@ -8,6 +8,8 @@ use std::process::ExitCode;
 use anyhow::Error;
 use serde_json::{Value, json};
 
+use crate::process;
+
 /// Changes when a field is removed or gets another meaning. New fields can appear without that.
 const FORMAT: &str = "hc-error/v1";
 
@@ -18,6 +20,8 @@ pub(crate) enum Code {
     Usage,
     /// A file that was built is older than its source, and a new build gives something else.
     StaleClass,
+    /// The source changed after the tests ran, so their traces belong to another program.
+    StaleTraces,
     /// The class has no entry point with this name.
     UnknownEntryPoint,
     /// The report has no parameter with this name.
@@ -26,6 +30,8 @@ pub(crate) enum Code {
     OtherInput,
     /// The project of the user does not build.
     BuildFailed,
+    /// A check of `hc certify` crashed, ran out of time, or gave an answer that does not fit.
+    CheckFailed,
     /// A program that this command starts is not there.
     MissingProgram,
     /// The input is well formed, and this command does not support it.
@@ -39,10 +45,12 @@ impl Code {
         match self {
             Self::Usage => "usage",
             Self::StaleClass => "stale-class",
+            Self::StaleTraces => "stale-traces",
             Self::UnknownEntryPoint => "unknown-entry-point",
             Self::UnknownParameter => "unknown-parameter",
             Self::OtherInput => "other-input",
             Self::BuildFailed => "build-failed",
+            Self::CheckFailed => "check-failed",
             Self::MissingProgram => "missing-program",
             Self::Unsupported => "unsupported",
             Self::Other => "other",
@@ -72,8 +80,21 @@ impl std::fmt::Display for Problem {
 
 impl std::error::Error for Problem {}
 
-/// The context that says that a program could not be started ends like this.
+/// The context that says that a program could not be started begins like this.
 const START: &str = "cannot run ";
+const INSTALL: &str = "install all programs of hairy-cairo in one directory with `make install`";
+
+/// The code and the next step for a failed check of `hc certify`, of which only the text is left.
+pub(crate) fn check(reasons: &[String]) -> (Code, &'static str) {
+    let has = |text: &str| reasons.iter().any(|reason| reason.contains(text));
+    if has(START) {
+        (Code::MissingProgram, INSTALL)
+    } else if has(process::LATE) {
+        (Code::CheckFailed, "give more time with --timeout SECONDS")
+    } else {
+        (Code::CheckFailed, "the table on docs/guide/troubleshooting.md explains `reasons`")
+    }
+}
 
 /// The code and the next step of any error.
 pub(crate) fn code(error: &Error) -> (Code, Option<String>) {
@@ -83,8 +104,7 @@ pub(crate) fn code(error: &Error) -> (Code, Option<String>) {
     let missing = error.downcast_ref::<std::io::Error>().map(std::io::Error::kind)
         == Some(ErrorKind::NotFound);
     if missing && error.chain().any(|cause| cause.to_string().starts_with(START)) {
-        let next = "install all programs of hairy-cairo in one directory with `make install`";
-        return (Code::MissingProgram, Some(next.into()));
+        return (Code::MissingProgram, Some(INSTALL.into()));
     }
     (Code::Other, None)
 }
