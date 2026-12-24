@@ -40,7 +40,7 @@ import HairyCairo.Cli.Upstream (compileUpstream)
 import HairyCairo.Cli.EntryCosts (parseEntryCosts)
 import HairyCairo.Compile.ApChange (Metadata (..))
 import HairyCairo.Compile.Gas (GasInfo (..), Token (TConst), gasValue, precostTokens)
-import HairyCairo.Front (Costs (..), Options (..), Pass, Recorded, compileCairoRecordedFor, defaultOptions, exportedFunctions, lirDocuments, passNames, renderFrontError, unsupported)
+import HairyCairo.Front (Costs (..), Options (..), Pass, Reading (..), Recorded, compileCairoRecordedFor, defaultOptions, exportedFunctions, lirDocuments, passNames, renderFrontError, unsupported)
 import HairyCairo.Front.Resolve.Project (loadProjectFor, projectSources)
 import HairyCairo.Sierra.Assembly (readSierra)
 import HairyCairo.Sierra.Facts (checkFacts, factsDocument, inferFacts, readFacts)
@@ -52,7 +52,7 @@ import HairyCairo.Sierra.Sections (Sections (..))
 import HairyCairo.Sierra.Target (CairoTarget (..), defaultCairoTarget, parseTarget, targetVersion)
 import HairyCairo.Sierra.Text (parseSections)
 import HairyCairo.Sierra.Program (Function (..), Invocation (..), LibfuncDecl (..), LongId (..), Program (..), Statement (..))
-import System.IO (stderr)
+import System.IO (hPutStrLn, stderr)
 import System.IO.Error (tryIOError)
 import Text.Read (readMaybe)
 
@@ -96,6 +96,10 @@ data CairoOptions = CairoOptions
   -- ^ Untrusted value ranges and recursion limits of the emitted Sierra.
   , inlineLimit :: Maybe Int
   -- ^ Native only: inline functions with fewer words than this.
+  , warningsAllowed :: Bool
+  -- ^ Compile a program with warnings, and print them.
+  , cairoEdition :: Maybe Text.Text
+  -- ^ Native only: the edition of a file without a manifest.
   }
   deriving stock (Eq, Show)
 
@@ -133,6 +137,7 @@ usage =
     , "         [--passes cse,dedup,params] [--facts <facts.json>]"
     , "           (native only and off by default, passes require gas metering)"
     , "         [--inline-below <words> (native only, 120 by default as in the reference compiler)]"
+    , "         [--allow-warnings] [--edition 2025_12 (native only, for a file without a manifest, 2023_01 by default)]"
     , "         [--target-cairo 2.22.0]"
     , "       hc-hs compile-cairo <path> -o - [--no-gas] [--with-sources] [--target-cairo 2.22.0]"
     , "       hc-hs cert-casm <sierra.json> <casm.json> -o <certificate.json> [--target-cairo 2.22.0]"
@@ -147,13 +152,13 @@ usage =
 parseCommand :: [String] -> Maybe Command
 parseCommand = \case
   ("compile-cairo" : src : "-o" : out : rest) -> do
-    opts <- cairoOptions (CairoOptions Native True Nothing Nothing Nothing Nothing Nothing False Nothing Nothing Nothing [] Nothing Nothing) False rest
+    opts <- cairoOptions (CairoOptions Native True Nothing Nothing Nothing Nothing Nothing False Nothing Nothing Nothing [] Nothing Nothing False Nothing) False rest
     let paths = cairoPaths src out opts
     guard (length (nub paths) == length paths)
     guard (casmOutput opts /= Nothing || (certificateOutput opts == Nothing && cairoGasMeta opts == Nothing && cairoIR opts == Nothing))
     guard (metered opts || cairoGasMeta opts == Nothing)
     guard (out /= "-" || (textOutput opts == Nothing && casmOutput opts == Nothing))
-    guard ((null (passes opts) && factsOutput opts == Nothing && inlineLimit opts == Nothing) || frontend opts == Native)
+    guard ((null (passes opts) && factsOutput opts == Nothing && inlineLimit opts == Nothing && cairoEdition opts == Nothing) || frontend opts == Native)
     guard (null (passes opts) || metered opts)
     guard (factsOutput opts /= Just "-")
     guard (not (withSources opts) || (out == "-" && frontend opts == Native))
@@ -197,6 +202,8 @@ cairoOptions opts selected = \case
   ("--facts" : dst : rest) | Nothing <- factsOutput opts -> cairoOptions opts {factsOutput = Just dst} selected rest
   ("--inline-below" : words' : rest) | Nothing <- inlineLimit opts, Just n <- readMaybe words', n >= 0 ->
     cairoOptions opts {inlineLimit = Just n} selected rest
+  ("--allow-warnings" : rest) | not (warningsAllowed opts) -> cairoOptions opts {warningsAllowed = True} selected rest
+  ("--edition" : name : rest) | Nothing <- cairoEdition opts -> cairoOptions opts {cairoEdition = Just (Text.pack name)} selected rest
   ("--no-gas" : rest) | metered opts -> cairoOptions opts {metered = False} selected rest
   ("--text" : dst : rest) | Nothing <- textOutput opts -> cairoOptions opts {textOutput = Just dst} selected rest
   ("--lir" : dst : rest) | Nothing <- lirOutput opts -> cairoOptions opts {lirOutput = Just dst} selected rest
@@ -363,15 +370,18 @@ execute = \case
       Native -> do
         parsed <- compileCairoRecordedFor target (Just functionSizes)
           (Options (passes opts) (Just programCosts) (fromMaybe (optInline defaultOptions) (inlineLimit opts)))
+          (Reading (warningsAllowed opts) (cairoEdition opts))
           src (metered opts)
+        let shown err = src <> ": " <> renderFrontError err
+        either (const (pure ())) (\(_,_,_,found) -> mapM_ (hPutStrLn stderr . ("warning: " <>) . shown) found) parsed
         pure $ case parsed of
-          Left err -> Left ((if unsupported err then Unsupported else Failure) (src <> ": " <> renderFrontError err))
-          Right (paths,p,emission) -> do
+          Left err -> Left ((if unsupported err then Unsupported else Failure) (shown err))
+          Right (paths,p,emission,_) -> do
             let bytes = encodeProgram p
             evidence <- (<>) <$> factsArtifact opts bytes p emission <*> lirArtifacts opts bytes (Just emission)
             pure (paths,bytes,p,evidence)
       Upstream -> do
-        result <- compileUpstream target src (metered opts)
+        result <- compileUpstream target src (metered opts) (warningsAllowed opts)
         tree <- loadProjectFor target (metered opts) src
         let paths = either (const []) projectSources tree
         pure $ do

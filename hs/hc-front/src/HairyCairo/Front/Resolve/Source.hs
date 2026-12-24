@@ -1,12 +1,15 @@
 -- | Source positions, and the names of generated functions, which Cairo 2.22
 -- derives from their lexical positions in the syntax tree.
-module HairyCairo.Front.Resolve.Source (SourceFile (..), generatedLoopPaths, sourceLocation) where
+module HairyCairo.Front.Resolve.Source (SourceFile (..), generatedLoopPaths, sourceLocation, sourceName) where
 
+import Data.ByteString qualified as BS
+import Data.Char (isAlphaNum)
 import Data.List (inits)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Text (Text)
 import Data.Text qualified as T
+import Data.Text.Encoding (decodeUtf8', encodeUtf8)
 import HairyCairo.Front.Syntax qualified as S
 import HairyCairo.Front.Syntax.Crate (sourcePosition)
 import HairyCairo.Front.Syntax.Token (Span (..))
@@ -27,6 +30,14 @@ sourceLocation :: Map [Text] SourceFile -> [Text] -> Span -> Maybe Text
 sourceLocation sources scope sp = do
   SourceFile path text <- enclosingFile sources scope
   pure (sourcePosition path text sp)
+
+-- | The variable at a place, for a message. Generated code has other text there.
+sourceName :: Map [Text] SourceFile -> [Text] -> Span -> Maybe Text
+sourceName sources scope (Span start end) = do
+  SourceFile _ text <- enclosingFile sources scope
+  let bytes = BS.take (end - start) (BS.drop start (encodeUtf8 text))
+  name <- either (const Nothing) Just (decodeUtf8' bytes)
+  if start >= 0 && not (T.null name) && T.all (\c -> isAlphaNum c || c == '_') name then Just name else Nothing
 
 -- Cairo 2.22 names each generated function by its lexical position within
 -- its owner. Collect the sites before elaboration can reorder arguments,

@@ -43,13 +43,14 @@ formatting source prefix a name arguments = do
         EString s word : rest -> do
           text <- either (invalid s) Right (decodeString word)
           pure (text, rest)
+        [] | newline -> pure ("", [])
         _ -> invalid a "expected a literal format string"
-      let newline = operation == "println" || operation == "writeln"
       parts <- pieces a (length args) (if newline then formatText <> "\n" else formatText)
       case (operation, parts) of
         ("panic", []) -> pure (panicLiteral a prefix "")
         ("panic", [Bytes text]) -> pure (panicLiteral a prefix text)
         _ -> pure (render a prefix operation target args parts)
+      where newline = operation == "println" || operation == "writeln"
 
 -- The default assertion payload includes the exact spelling between the first
 -- and last tokens. Reprinting the expression would change observable panics.
