@@ -1311,6 +1311,46 @@ def generate(seed: int, target=UPSTREAM_VERSION):
             let x = mix(3, 5, step(seed, 2));
             (step(step(x, 1), 11), mix(7, x, step(seed, 3)))
         }""", unary(0, 1, 32, 2**32 - 32, 2**32 - 1))
+    # A tuple reads its places after all members have run. Calls, operators,
+    # struct literals and array! read each operand at once.
+    order = """
+        #[derive(Copy, Drop)]
+        struct S { a: felt252, b: felt252 }
+        #[inline(always)]
+        fn g(ref y: felt252) -> felt252 { y += 1; y }
+        #[inline(never)]
+        fn h(ref y: felt252) -> felt252 { y *= 2; y }
+        fn digits(a: felt252, b: felt252, c: felt252) -> felt252 { a * 100 + b * 10 + c }
+        """
+    for name, result, body in (
+        ("tuple", "(felt252, (felt252, (felt252, felt252)), felt252)",
+         "(x, ({ x += 1; x }, (x + 0, { x *= 3; x })), { x += 5; x })"),
+        ("inlined", "(felt252, felt252, felt252, felt252, felt252)", "(g(ref x), x, g(ref x), h(ref x), x)"),
+        ("fixed_array", "([felt252; 3], [felt252; 2])", "([x, { x += 7; x }, x + 1], [x; 2])"),
+        ("array", "(felt252, felt252, felt252)",
+         "let v = array![x, { x += 7; x }, x]; (*v[0], *v[1], *v[2])"),
+        ("struct", "(S, S, S, felt252)",
+         "let mut s = S { b: { x += 7; x }, a: x };"
+         " (s, S { a: x, b: { x += 1; x } }, S { a: { s.b = 9; 1 }, ..s }, { s.a = x; s.b })"),
+        ("arguments", "(felt252, felt252, bool)",
+         "(digits(x, { x += 7; x }, x), x - { x *= 2; x }, x == { x += 1; x })"),
+        ("snapshots", "(felt252, felt252, felt252, felt252)",
+         "let mut s = S { a: x, b: 2 };"
+         " let (p, q, r, t) = (@s.a, *@s.a, @*@x, { s.a += 9; x += 3; s.a }); (*p, q, *r, t)"),
+        ("copies", "(felt252, felt252, felt252, felt252)",
+         "(x.clone(), x.into(), if x == 0 { x } else { x }, { x += 7; x })"),
+        ("loop", "(felt252, felt252, felt252)",
+         "(x, loop { x += 1; if x != 4 { break x; } }, { while x != 9 { x = 9; } x })"),
+        ("panic", "(felt252, u8)",
+         "let mut k: u8 = x.try_into().unwrap(); (x, { x += 1; k += 200; k })"),
+        ("moves", "(felt252, u32, u32, u32)",
+         "let mut v = array![x]; let (w, n) = (v, v.len());"
+         " let mut l = array![x]; let (u, _k) = (l, { l.append(2); x }); (*w[0], w.len(), n, u.len())"),
+        ("let_else", "(felt252, felt252)",
+         "let mut o = Some(x); ({ let Some(z) = o else { panic!(\"none\") }; z }, { o = None; o.unwrap_or(5) })"),
+    ):
+        yield Case(f"order_{name}", f"{order}fn f(mut x: felt252) -> {result} {{ {body} }}\n"
+                   f"        fn main(x: felt252) -> {result} {{ f(x) }}", unary(0, 1, 3, 100))
     # The pinned compiler denies this deprecation warning at its CLI.
     # Only one arm passes the deferred result of the first mask to a call.
     # The other arm has to hold it in the same cell when they join.

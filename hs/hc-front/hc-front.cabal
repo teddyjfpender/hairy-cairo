@@ -82,6 +82,7 @@ library
     HairyCairo.Front.Typecheck.Iterator.Protocol
     HairyCairo.Front.Typecheck.Iterator.Consume
     HairyCairo.Front.Typecheck.Match
+    HairyCairo.Front.Typecheck.Order
     HairyCairo.Front.Typecheck.Ownership
     HairyCairo.Front.Typecheck.Fields
     HairyCairo.Front.Typecheck.Closure

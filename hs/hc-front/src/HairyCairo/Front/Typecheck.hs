@@ -38,6 +38,7 @@ import HairyCairo.Front.Typecheck.Lint (checkField, checkIgnored, checkLayout)
 import HairyCairo.Front.Typecheck.Match qualified as Match
 import HairyCairo.Front.Typecheck.Nopanic qualified as Nopanic
 import HairyCairo.Front.Typecheck.Operator qualified as Operator
+import HairyCairo.Front.Typecheck.Order qualified as Order
 import HairyCairo.Front.Typecheck.Pattern
 import HairyCairo.Front.Typecheck.Projection qualified as Projection
 import HairyCairo.Front.Typecheck.Range qualified as Range
@@ -434,7 +435,7 @@ expression env raw = case raw of
       _ -> Operator.binary env s op a b
   S.ETuple _ xs -> do
     es <- traverse rec xs
-    pure (Expr (TyTuple (map exprTy es)) s (ETuple es))
+    Order.product env s (TyTuple (map exprTy es)) xs es
   S.EFunctionCall _ path args -> call env s Nothing path args
   S.EStructCtor _ path args -> construct env s path args
   S.EBlock body -> block env body
@@ -477,7 +478,7 @@ expression env raw = case raw of
     case (es, count) of
       (_, Nothing) -> do
         t <- if null es then freshType else common s es
-        pure (Expr (TyFixedArray t (toInteger (length es))) s (ETuple es))
+        Order.product env s (TyFixedArray t (toInteger (length es))) xs es
       ([one], Just size) -> do
         n <- constInteger env size
         when (n <= 0) (semError s "E3013: repeated element size must be greater than zero")
