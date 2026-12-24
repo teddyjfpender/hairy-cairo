@@ -496,7 +496,7 @@ def check_text(tools, base):
     new = with_abi(tools, tools.pack("new", edited(EDITS["a constant"][0])), "new", evil)
     file, summary = tools.tmp / "r.json", tools.tmp / "s.md"
     code, out, _ = tools.command("diff", old, new, "--report", file, "--markdown", summary)
-    for text in ("5 entry points: 4 equal, 1 changed", "changed: limit", "the constant 5 is now 6", "breaking: function f",
+    for text in (f"{len(ENTRIES)} entry points: {len(ENTRIES) - 1} equal, 1 changed", "changed: limit", "the constant 5 is now 6", "breaking: function f",
                  "struct a::Point: x: u64 is now u128", "hc same ", " --entry limit", "This is a comparison and not a proof",
                  "Scarb.toml", "Size in felts: Sierra "):
         require(code == FINDING and text in out, f"no `{text}` in:\n{out}")
@@ -578,12 +578,16 @@ def check_builds(tools):
             require(start < place["line"] <= end + 1, f"{name}: line {place['line']} is not in {start + 1} to {end + 1}")
     size = report["classes"][0]["size"]
     require(size["casm_felts"]["new"] > size["casm_felts"]["old"] > size["sierra_felts"]["old"] > 100, f"{size}")
+    hashes = [report["classes"][0]["identity"][side]["class_hash"] for side in ("old", "new")]
+    require(all(text.startswith("0x") for text in hashes) and hashes[0] != hashes[1], f"{hashes}")
     _, out, _ = tools.command("diff", *pair)
-    require("ABI: equal" in out and ", CASM " in out, f"unexpected text:\n{out}")
+    require("ABI: equal" in out and ", CASM " in out and f"new: class hash {hashes[1]}" in out, f"unexpected text:\n{out}")
     # Without the official compiler everything else still works.
     report, again = tools.report(*pair, expect=FINDING, env={"HC_ORACLE": "/nowhere/hc-oracle"}.items())
     size = report["classes"][0]["size"]["casm_felts"]
     require(again == rows and size["old"] is None and "hc-oracle" in size["reason"], f"{size}")
+    whole = report["classes"][0]["identity"]["old"]
+    require(whole["class_hash"] is None and len(whole["file_sha256"]) == 64 and whole["reason"], f"{whole}")
 
 
 def check_causes(tools, base):

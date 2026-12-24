@@ -363,6 +363,11 @@ fn class(out: &mut String, class: &Value, limit: usize, last: &str) {
         let _ = writeln!(out, "  equal: both files have the same program, entry points and ABI");
         return;
     }
+    for side in ["old", "new"] {
+        if let Some(hash) = class["identity"][side]["class_hash"].as_str() {
+            let _ = writeln!(out, "  {side}: class hash {hash}");
+        }
+    }
     let versions = |side: &str| text_of(&class["versions"][side]["cairo"]);
     if versions("old") != versions("new") {
         let text = "The classes name Cairo";

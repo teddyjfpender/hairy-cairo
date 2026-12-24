@@ -27,8 +27,8 @@ use self::shape::Effect;
 use crate::exit::{ERROR, FINDING, UNKNOWN};
 use crate::names;
 use crate::problem::{self, Code, Problem};
-use crate::report::Basis;
-use crate::{fresh, gas, same, summary};
+use crate::report::{Basis, Sink};
+use crate::{fresh, gas, same};
 
 /// Format of the JSON report.
 const FORMAT: &str = "hc-diff/v1";
@@ -47,8 +47,12 @@ pub(crate) struct Options {
     /// Print the full report as JSON.
     #[arg(long)]
     json: bool,
-    #[command(flatten)]
-    files: summary::Options,
+    /// Also write the JSON report to a file.
+    #[arg(long, value_name = "FILE")]
+    report: Option<PathBuf>,
+    /// Also write a short summary in Markdown to a file, for a pull request.
+    #[arg(long, value_name = "FILE")]
+    markdown: Option<PathBuf>,
     /// Rows to print for each list. The JSON has all of them.
     #[arg(long, value_name = "COUNT", default_value_t = 20)]
     limit: usize,
@@ -59,24 +63,33 @@ pub(crate) struct Options {
     fresh: fresh::Stale,
 }
 
-/// Give the report in all forms, and the exit code.
-fn answer(options: &Options) -> Result<ExitCode> {
-    let mut inputs = same::class_files(&options.old)?;
-    inputs.extend(same::class_files(&options.new)?);
-    let files = options.files.open(&inputs)?;
-    let value = files.or_failed(report(options), |error| problem::json("diff", ERROR, error))?;
+/// The report with its exit code.
+fn answer(options: &Options) -> Result<(Value, u8)> {
+    let value = report(options)?;
     let code = match value["result"].as_str() {
         Some("equal" | "renamed") => 0,
         Some("changed") => FINDING,
         _ if options.allow_unknown => 0,
         _ => UNKNOWN,
     };
-    let text = |value: &Value| report::text(value, options.limit);
-    files.finish(value, code, options.json, text, markdown::markdown)
+    Ok((value, code))
 }
 
 pub(crate) fn run(options: &Options) -> ExitCode {
-    answer(options).unwrap_or_else(|error| problem::print("diff", options.json, ERROR, &error))
+    // A directory without classes is an error of the comparison.
+    let read = [&options.old, &options.new].map(|side| same::classes(side).unwrap_or_default());
+    let mut inputs = vec![options.old.as_path(), &options.new];
+    inputs.extend(read.iter().flat_map(BTreeMap::values).map(PathBuf::as_path));
+    let sink = Sink {
+        command: "diff",
+        json: options.json,
+        report: options.report.as_ref(),
+        markdown: options.markdown.as_ref(),
+        inputs,
+    };
+    let text = |value: &Value| report::text(value, options.limit);
+    sink.run(|| answer(options), text, markdown::markdown)
+        .unwrap_or_else(|error| problem::print("diff", options.json, ERROR, &error))
 }
 
 /// What a whole report or a whole class says, from what its parts say.
@@ -369,6 +382,7 @@ fn classes(
         "name": name, "result": overall(parts), "basis": Basis::Compared.word(),
         "old": old.path, "new": new.path,
         "identical": old.seen == new.seen,
+        "identity": { "old": old.identity, "new": new.identity },
         "versions": { "old": versions(&old), "new": versions(&new), "basis": Basis::Reported.word() },
         "source_places": { "old": !old.places.is_empty(), "new": !new.places.is_empty() },
         "source_check": { "old": sources[0], "new": sources[1] },

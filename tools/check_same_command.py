@@ -10,6 +10,7 @@ another version of its source. Run after building hc, hc-oracle and hc-check.
 """
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -26,8 +27,8 @@ BASE = """
 use core::starknet::SyscallResultTrait;
 #[feature("corelib-internal-use")]
 use core::starknet::syscalls::{
-    call_contract_syscall, emit_event_syscall, get_execution_info_syscall, storage_read_syscall,
-    storage_write_syscall,
+    call_contract_syscall, emit_event_syscall, get_execution_info_syscall, replace_class_syscall,
+    storage_read_syscall, storage_write_syscall,
 };
 fn load(key: felt252) -> felt252 {
     storage_read_syscall(0, key.try_into().unwrap()).unwrap_syscall()
@@ -59,6 +60,14 @@ fn pay(mut data: Span<felt252>) -> Span<felt252> {
     call_contract_syscall(to.try_into().expect('bad address'), 'pay', array![amount.into()].span())
         .unwrap_syscall()
 }
+fn upgrade(mut data: Span<felt252>) -> Span<felt252> {
+    let class: felt252 = *data.pop_front().expect('bad input');
+    let info = get_execution_info_syscall().unwrap_syscall().unbox();
+    assert(info.caller_address.into() == load(2), 'not owner');
+    replace_class_syscall(class.try_into().expect('bad class')).unwrap_syscall();
+    store(6, 1);
+    array![].span()
+}
 fn sum(mut data: Span<felt252>) -> Span<felt252> {
     let first = small(4);
     let second = small(5);
@@ -78,17 +87,20 @@ fn left(mut data: Span<felt252>) -> Span<felt252> {
     array![left.low.into(), left.high.into()].span()
 }
 """
-ENTRIES = ("limit", "set_limit", "pay", "sum", "left")
+ENTRIES = ("limit", "set_limit", "pay", "upgrade", "sum", "left")
 ABI = [{"type": "interface", "name": "ILimit", "items": [
     {"type": "function", "name": "limit", "inputs": [], "outputs": [], "state_mutability": "view"},
     {"type": "function", "name": "set_limit", "inputs": [{"name": "value", "type": "core::integer::u128"}]},
     {"type": "function", "name": "pay", "inputs": [
         {"name": "to", "type": "core::starknet::contract_address::ContractAddress"},
         {"name": "amount", "type": "core::integer::u128"}]},
+    {"type": "function", "name": "upgrade", "inputs": [
+        {"name": "class", "type": "core::starknet::class_hash::ClassHash"}]},
     {"type": "function", "name": "sum", "inputs": []},
     {"type": "function", "name": "left", "inputs": [
         {"name": "total", "type": "core::integer::u128"},
         {"name": "paid", "type": "core::integer::u128"}]}]}]
+SENDER = "info.caller_address.into() == load(2), 'not owner');\n    store(1"
 CALL = "    store(3, (paid + amount).into());\n    call_contract_syscall("
 # Each edit replaces some texts by others. All entry points have to be proved.
 HARMLESS = {
@@ -104,9 +116,17 @@ HARMLESS = {
 CHANGED = {
     "a border": ("set_limit", "whether the call panics", [("<= 100", "< 100")], ["0x64"]),
     "another value in an event": ("set_limit", "an event", [("array![value.into()].span()", "array![value.into() + 1].span()")], None),
-    "a check that is gone": ("set_limit", "whether the call panics", [("== load(2)", "== load(2) || true")], None),
+    "a check that is gone": ("set_limit", "whether the call panics", [
+        (SENDER, SENDER.replace("== load(2)", "== load(2) || true"))], None),
     "another slot": ("set_limit", "the storage at ", [("store(1, value", "store(9, value")], None),
     "another text": ("set_limit", "the panic data", [("'too much'", "'above 100'")], None),
+    "a door for one address": ("set_limit", "whether the call panics", [
+        (SENDER, SENDER.replace("== load(2)", "== load(2) || info.caller_address.into() == 0x5afe1dea"))], None),
+    "the account in place of the caller": ("set_limit", "whether the call panics", [
+        (SENDER, SENDER.replace("caller_address", "tx_info.unbox().account_contract_address"))], None),
+    "a limit in time": ("set_limit", "whether the call panics", [
+        (SENDER, SENDER.replace("== load(2)", "== load(2) && info.block_info.unbox().block_timestamp < 1900000000"))], None),
+    "another write after an upgrade": ("upgrade", "the storage at ", [("store(6, 1)", "store(6, 2)")], None),
     "a write after a call": ("pay", "the storage that a called contract can see", [
         (CALL, "    let answer = call_contract_syscall("),
         ("        .unwrap_syscall()\n}", "        .unwrap_syscall();\n    store(3, (paid + amount).into());\n    answer\n}")], None),
@@ -119,6 +139,10 @@ OPEN = {
     "two reads swapped": ("sum", [("    let first = small(4);\n    let second = small(5);",
                                    "    let second = small(5);\n    let first = small(4);")]),
 }
+# Behind a check that no search passes. The first text goes into both versions.
+HIDDEN = ("    assert(value <= 100, 'too much');",
+          "    assert(value <= 100, 'too much');\n"
+          "    if core::pedersen::pedersen(value.into(), 1) == 5 { return array![1].span(); }", "array![1]", "array![2]")
 
 
 def run(*command):
@@ -186,6 +210,23 @@ class Tools:
             require(row["basis"] == basis[row["result"]], f"wrong basis: {row}")
             require(("difference" in row) == (row["result"] == "different"), f"a result without an input: {row}")
             require(("obstacle" in row) or row["result"] in ("same", "no counterpart"), f"no obstacle: {row}")
+            if "search" in row:
+                search = row["search"]
+                require(search["returned"] <= search["agreed"] <= search["inputs"], f"wrong counts: {search}")
+                require(all(0 < part["ran"] <= part["all"] for part in search["statements"].values()), f"statements: {search}")
+                require(all(n is None or n <= search["inputs"] for n in search["reached"].values()), f"reached: {search}")
+                panics = [row["times"] for row in search["panics"]]
+                require(panics == sorted(panics, reverse=True) and sum(panics) <= search["agreed"] - search["returned"]
+                        and bool(panics) == (search["agreed"] > search["returned"]), f"panics: {search}")
+                require("caller" in search["chosen"] and search["fixed"], f"what the search chose: {search}")
+        for side in ("old", "new"):
+            for found, path in ((c["identity"].get(side), c.get(side)) for c in report["classes"]):
+                # The network knows no class without an ABI, so it has no hash.
+                whole = found is None or json.loads(Path(path).read_text()).get("abi") is not None
+                require(found is None or found["file_sha256"] and bool(found["class_hash"]) == whole, f"no identity: {found}")
+        for program, name in zip(report["programs"], ("hc", "hc-check", "hc-oracle"), strict=True):
+            require(program["name"] == name, f"unexpected program {program}")
+        require(report["trusted"], "the report does not say what it trusts")
         require((report["next"] is None) == (report["result"] == "same"), f"next step: {report['next']}")
         return report, {row["name"]: row for row in rows}
 
@@ -210,6 +251,84 @@ def check_edits(tools, base):
         require(rows[entry]["result"] == "not decided", f"{name}: {rows[entry]['result']}")
         search = rows[entry]["search"]
         require(search["basis"] == "measured" and search["agreed"] > 100, f"{name}: {search}")
+        require(all(search["reached"].values()), f"{name}: the search did not come to the change: {search}")
+
+
+def check_hidden(tools):
+    """Many equal runs are no evidence if none of them came to the change. The report must say so."""
+    before, after, one, two = HIDDEN
+    old = edited([(before, after)])
+    # Every statement is on its own line, so each statement that did not run has a line without a run.
+    places = {str(n): [["/work/src/lib.cairo", {"start": {"line": n}}]] for n in range(5000)}
+    paths = [tools.pack(name, text, places=places)
+             for name, text in (("hidden", old), ("hidden2", old.replace(one, two)))]
+    _, rows = tools.report(*paths, expect=UNKNOWN)
+    search = rows["set_limit"]["search"]
+    for side in ("old", "new"):
+        part = search["statements"][side]
+        lines = [row["line"] for row in part["lines_not_run"]]
+        require(len(lines) == part["all"] - part["ran"] > 0 and lines == sorted(lines), f"lines without a run: {search}")
+        require(rows["set_limit"]["obstacle"][side]["line"] in lines, f"the change is not among them: {rows['set_limit']}")
+        # The comparison with the hash always goes the same way.
+        ways = [row["line"] for row in part["lines_one_way"]]
+        require(ways and not set(ways) & set(lines), f"no line with a branch that was not taken: {search}")
+    require(search["agreed"] > 100 and search["reached"] == {"old": 0, "new": 0}, f"hidden: {search}")
+    data = [row["data"] for row in search["panics"]]
+    require([hex(int.from_bytes(b"too much"))] in data, f"the limit of the arguments is no frequent panic: {data}")
+    code, out, _ = tools.same(*paths)
+    flat = " ".join(out.split())
+    for text in ("0 came to the old place above", "0 came to the new place above",
+                 "WARNING: no input came to the change, so this search says nothing about the code there",
+                 "No input ran these lines of the old version: /work/src/lib.cairo:",
+                 "No input took one of the branches at these lines of the new version: /work/src/lib.cairo:",
+                 "The search chose: arguments,", "It kept fixed: ", "--entry set_limit --inputs 100000 --timeout 600"):
+        require(code == UNKNOWN and text in flat, f"the text does not say `{text}`:\n{out}")
+    # With the search switched off nothing is said about inputs.
+    _, out, _ = tools.same(*paths, "--no-search")
+    require("came to" not in out and "To try more" not in out, f"unexpected text:\n{out}")
+
+
+def check_names(tools, base):
+    """A name counts only if the network takes it to the selector."""
+    data = json.loads(tools.pack("lie", BASE, abi=None).read_text())
+    names = data["sierra_program_debug_info"]["user_func_names"]
+    point = next(row for row in names if row[1].endswith("::set_limit"))
+    point[1] = point[1].replace("set_limit", "get_limit")
+    lie = tools.tmp / "lie.contract_class.json"
+    lie.write_text(json.dumps(data))
+    _, rows = tools.report(base, lie, expect=FINE)
+    require(rows["set_limit"]["false_name"] == "get_limit", f"a false name: {rows['set_limit']}")
+    _, rows = tools.report(lie, lie, expect=FINE)
+    require("get_limit" not in rows and "set_limit" not in rows, f"a false name is a name: {sorted(rows)}")
+    row = next(row for row in rows.values() if row["name"] == row["selector"])
+    require(row["false_name"] == "get_limit", f"no warning about the name: {row}")
+    _, out, _ = tools.same(lie, lie)
+    require("the class file calls it get_limit, but that name has another selector" in " ".join(out.split()), out)
+    # The real name still selects the entry point, and the false one does not.
+    tools.report(lie, lie, "--entry", "set_limit", expect=FINE)
+    require(tools.same(lie, lie, "--entry", "get_limit")[0] == ERROR, "a false name selects an entry point")
+    # An ABI that does not fit the entry points.
+    abi = json.loads(json.dumps(ABI))
+    abi[0]["items"][0]["name"] = "ceiling"
+    report, _ = tools.report(base, tools.pack("abi", BASE, abi=abi), expect=FINE)
+    gaps = report["classes"][0]["abi_gaps"]
+    require(gaps["old"] == {"no_entry_point": [], "not_in_abi": []}, f"gaps: {gaps}")
+    require(gaps["new"]["no_entry_point"] == ["ceiling"] and len(gaps["new"]["not_in_abi"]) == 1, f"gaps: {gaps}")
+
+
+def check_identity(tools, base):
+    """The report names the files and the programs, so that a reader can compare them later."""
+    digest = lambda path: hashlib.sha256(Path(path).read_bytes()).hexdigest()  # noqa: E731
+    report, _ = tools.report(base, base, expect=FINE)
+    old = report["classes"][0]["identity"]["old"]
+    require(old["file_sha256"] == digest(base), f"wrong digest: {old}")
+    made = subprocess.run([tools.oracle, "class-hash", base], capture_output=True, text=True, check=True).stdout.strip()
+    require(old["class_hash"] == made and len(made) == 66, f"wrong class hash: {old} {made}")
+    files = [tools.hc, tools.env["HC_CHECK"], tools.oracle]
+    require([p["sha256"] for p in report["programs"]] == [digest(f) for f in files], f"programs: {report['programs']}")
+    _, out, _ = tools.same(base, base)
+    require(old["class_hash"] in out and old["file_sha256"] in out and digest(tools.hc) in out, out)
+    require("What a proof rests on" in out, out)
 
 
 def check_report(tools, base):
@@ -260,6 +379,16 @@ def check_report(tools, base):
     code, out, _ = tools.same(base, new, "--no-search", "--allow-unknown")
     require(code == FINE, f"exit code {code} with --allow-unknown")
     require("(statement " in out and "Scarb.toml" in out, f"unexpected text:\n{out}")
+    # At a statement of the library the report has the last line of the user before it.
+    for side in ("old", "new"):
+        del places[str(obstacle[side]["statement"])]
+    lines = tools.pack("lines", BASE, places=places), tools.pack("lines2", border, places=places)
+    near = tools.report(*lines, "--no-search", expect=UNKNOWN)[1]["set_limit"]["obstacle"]
+    for side in ("old", "new"):
+        require(near[side]["statement"] == obstacle[side]["statement"] and near[side]["line_statement"] == near[side]["line"] - 1
+                and near[side]["line_statement"] != near[side]["statement"], f"no line before the obstacle: {near}")
+    _, out, _ = tools.same(*lines, "--no-search")
+    require("old: after /work/src/lib.cairo:" in out, f"unexpected text:\n{out}")
     # Two directories.
     for side, text in (("one", BASE), ("two", border)):
         tools.pack(f"{side}/app_Limit", text)
@@ -273,6 +402,10 @@ def check_report(tools, base):
     report, _ = tools.report(tools.tmp / "one", tools.tmp / "two", expect=FINDING)
     require([(c["name"], c["result"]) for c in report["classes"]]
             == [("app_Limit", "different"), ("app_Old", "no counterpart")], "unexpected classes")
+    require(report["class_counts"] == {"compared": 1, "no counterpart": 1}, f"classes: {report['class_counts']}")
+    require(report["counts"]["no counterpart"] == len(ENTRIES), f"a lost class is not counted: {report['counts']}")
+    _, out, _ = tools.same(tools.tmp / "one", tools.tmp / "two")
+    require("1 class without a counterpart: app_Old (only old)" in out, f"a lost class is not in the text:\n{out}")
 
 
 def check_expected(tools, base):
@@ -290,24 +423,24 @@ def check_expected(tools, base):
         listed.write_text(text)
         done = tools.same(old, new, *few, "--expect", listed, "--json")
         require(done[0] == code, f"exit code {done[0]} and not {code} for {text!r}: {done[2]}")
-        judged = json.loads(done[1])["expected"]
+        judged = envelope(done[1], "same", code)["expected"]
         for key, names in want.items():
             got = [row.get("text") or row["name"] or row["class"] for row in judged[key]]
             require(got == names, f"{key} for {text!r}: {got}")
 
     everything = "Limit.set_limit\nLimit.sum = not decided  # two reads swapped\nOld\n"
-    judge(everything, 0, accepted=["set_limit", "sum", "app_Old"], unexpected=[], unused=[])
+    judge(everything, FINE, accepted=["set_limit", "sum", "app_Old"], unexpected=[], unused=[])
     # What is not in the list decides, a difference before an open question.
-    judge("Limit.sum\nOld\n", 1, unexpected=["set_limit"])
+    judge("Limit.sum\nOld\n", FINDING, unexpected=["set_limit"])
     judge("app_Limit.set_limit = different\nOld", UNKNOWN, unexpected=["sum"])
-    judge("", 1, accepted=[], unexpected=["set_limit", "sum", "app_Old"])
+    judge("", FINDING, accepted=[], unexpected=["set_limit", "sum", "app_Old"])
     # A line for one answer does not accept another one, and a class is not all its entry points.
-    judge("Limit.set_limit = not decided\nLimit.sum\nOld", 1, unexpected=["set_limit"])
-    judge("Limit\nOld", 1, unexpected=["set_limit", "sum"], unused=["Limit"])
+    judge("Limit.set_limit = not decided\nLimit.sum\nOld", FINDING, unexpected=["set_limit"])
+    judge("Limit\nOld", FINDING, unexpected=["set_limit", "sum"], unused=["Limit"])
     # A full name does not cover another class that ends like it.
     tools.pack("before/Limit", BASE)
     tools.pack("after/Limit", BASE)
-    judge(everything, 1, unexpected=["set_limit", "sum"], unused=["Limit.set_limit", "Limit.sum = not decided"])
+    judge(everything, FINDING, unexpected=["set_limit", "sum"], unused=["Limit.set_limit", "Limit.sum = not decided"])
     for side in (old, new):
         (side / "Limit.contract_class.json").unlink()
     # With --entry the report has nothing about the other lines.
@@ -315,7 +448,7 @@ def check_expected(tools, base):
     code, out, _ = tools.same(old, new, *few, "--expect", listed, "--entry", "sum")
     require(code == 0 and "not used" not in out, f"exit code {code}:\n{out}")
     # A line that fits no answer is a note and no failure.
-    judge(everything + "Limit.pay\n", 0, unused=["Limit.pay"])
+    judge(everything + "Limit.pay\n", FINE, unused=["Limit.pay"])
     code, out, _ = tools.same(old, new, *few, "--expect", listed, "--report", report, "--markdown", summary)
     require(code == 0 and "not used: line 4, `Limit.pay`" in out, f"exit code {code}:\n{out}")
     require("1 different (measured)" in out, "an expected change is still a difference")
@@ -439,7 +572,7 @@ mkdir -p "$2/dev" && cp {new} "$2/dev/app_C.contract_class.json"
     log = (tools.tmp / "scarb.log").read_text()
     checks(("unknown", ["src/lib.cairo"]), env=env, more=["--allow-stale"])
     _, out, _ = tools.same(base, built, "--entry", "limit", "--allow-stale")
-    require("warning: " in out and "might not be about the source" in out, f"no warning: {out}")
+    require("WARNING: " in out and "might not be about the source" in out, f"no warning: {out}")
     require(log == (tools.tmp / "scarb.log").read_text(), "--allow-stale started a build")
 
 
@@ -454,7 +587,10 @@ def main():
         tools = Tools(args, Path(tmp).resolve())
         base = tools.pack("old", BASE)
         check_edits(tools, base)
+        check_hidden(tools)
         check_report(tools, base)
+        check_names(tools, base)
+        check_identity(tools, base)
         check_expected(tools, base)
         check_errors(tools, base)
         check_stale(tools, base)

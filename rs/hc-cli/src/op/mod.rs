@@ -24,7 +24,7 @@ use anyhow::{Context, Result, anyhow, ensure};
 use hc_compile::describe::meaning::{Instance, Workbench, read, split};
 use hc_compile::describe::{Descriptions, TEXT};
 use hc_compile::registry::Registry;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::canonical;
 use crate::exit::{ERROR, FINDING};
@@ -194,7 +194,7 @@ pub(crate) fn compile(
     }
     let mut sources = vec![sierra.to_owned(), file.to_owned()];
     sources.extend(entry_costs.map(Path::to_owned));
-    crate::output::write(&sources, files, None)?;
+    crate::output::write(&sources, files, &[])?;
     eprintln!(
         "proved nothing: {} changes the operations, so no certificate covers this",
         file.display()
@@ -241,12 +241,21 @@ impl Origin {
 const FORMAT: &str = "hc-op/v1";
 
 pub(crate) fn run(options: &Options) -> ExitCode {
-    test(options).unwrap_or_else(|error| problem::print("op", options.json, ERROR, &error))
+    report::live(!options.json);
+    let sink = Sink {
+        command: "op",
+        json: options.json,
+        report: options.report.as_ref(),
+        markdown: None,
+        inputs: vec![&options.file],
+    };
+    // The text was printed on the way.
+    sink.run(|| test(options), |_| String::new(), |_| String::new())
+        .unwrap_or_else(|error| problem::print("op", options.json, ERROR, &error))
 }
 
 /// Runs the workbench. The answer is no if a check failed.
-fn test(options: &Options) -> Result<ExitCode> {
-    report::live(!options.json);
+fn test(options: &Options) -> Result<(Value, u8)> {
     let bench = Bench::read(&options.file)?;
     let scratch = Scratch::new(&std::env::temp_dir())?;
     let dir = scratch.path(".");
@@ -266,6 +275,5 @@ fn test(options: &Options) -> Result<ExitCode> {
         document::write(dir, &bench, &reports, &doc)?;
         say(format!("wrote {}", dir.display()));
     }
-    let sink = Sink { json: options.json, file: options.report.as_ref(), inputs: &[&options.file] };
-    sink.finish(doc, code, |_| String::new())
+    Ok((doc, code))
 }

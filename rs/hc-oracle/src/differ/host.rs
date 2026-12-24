@@ -1,9 +1,10 @@
 //! The network that a run of an entry point sees, and what the run does to it.
 //!
 //! The official hint processor executes everything except the system calls that depend on other
-//! state: storage, calls of other contracts and the execution info. Their answers are part of the
-//! input, so that two classes run in the same state. An answer that the input does not have yet is
-//! drawn from a hash of the question and of the seed, and written into the input.
+//! state: storage, the execution info, block hashes and everything about other contracts and classes.
+//! Their answers are part of the input, so that two classes run in the same state. An answer that the
+//! input does not have yet is drawn from a hash of the question and of the seed, and written into the
+//! input.
 
 use std::any::Any;
 use std::collections::{BTreeMap, HashMap};
@@ -26,25 +27,71 @@ use cairo_vm::vm::vm_core::VirtualMachine;
 
 use super::draw::Draw;
 
-/// A call of another contract, by which its answer is looked up.
+/// The values that a field of the execution info can have.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Kind {
+    /// Any felt.
+    Felt,
+    /// An address.
+    Address,
+    /// A number below this power of two.
+    Bits(u32),
+    /// Any number of felts.
+    List,
+    /// Resource, amount and price, any number of times.
+    Bounds,
+}
+
+/// Fields of the block, in the order of the execution info.
+const BLOCK: [(&str, Kind); 3] = [
+    ("block_number", Kind::Bits(64)),
+    ("block_timestamp", Kind::Bits(64)),
+    ("sequencer", Kind::Address),
+];
+
+/// Fields of the transaction, in the order of the newest execution info.
+const TRANSACTION: [(&str, Kind); 14] = [
+    ("transaction_version", Kind::Felt),
+    ("account", Kind::Address),
+    ("max_fee", Kind::Bits(128)),
+    ("signature", Kind::List),
+    ("transaction_hash", Kind::Felt),
+    ("chain_id", Kind::Felt),
+    ("nonce", Kind::Felt),
+    ("resource_bounds", Kind::Bounds),
+    ("tip", Kind::Bits(128)),
+    ("paymaster_data", Kind::List),
+    ("nonce_data_availability_mode", Kind::Bits(32)),
+    ("fee_data_availability_mode", Kind::Bits(32)),
+    ("account_deployment_data", Kind::List),
+    ("proof_facts", Kind::List),
+];
+
+/// All fields that the search can choose. Only the selector is missing, which belongs to the call.
+pub(super) fn fields() -> impl Iterator<Item = (&'static str, Kind)> {
+    let call = [("caller", Kind::Address), ("contract", Kind::Address)];
+    call.into_iter().chain(BLOCK).chain(TRANSACTION)
+}
+
+/// A question to the network, by which its answer is looked up.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Call {
-    /// `call` or `library call`.
+    /// `call`, `library call`, `deployment`, `class replacement`, `block hash` or `class hash`.
     pub kind: &'static str,
-    /// Contract address or class hash.
+    /// Contract address, class hash or block number.
     pub target: Felt252,
-    /// Entry point selector.
+    /// Entry point selector, or 0.
     pub selector: Felt252,
     /// Arguments.
     pub calldata: Vec<Felt252>,
 }
 
-/// What another contract answers.
+/// What the network or another contract answers.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Answer {
     /// The call fails, and `data` is the reason.
     pub fails: bool,
-    /// Returned data.
+    /// Returned data. For a deployment the new address comes first.
     pub data: Vec<Felt252>,
 }
 
@@ -53,22 +100,41 @@ pub struct Answer {
 pub struct Input {
     /// Arguments by position. Their felts one after the other are the calldata.
     pub args: Vec<Vec<Felt252>>,
+    /// Position of the list of parameters that the arguments follow.
+    pub form: usize,
     /// Storage before the run, for all addresses that a run asked for.
     pub storage: BTreeMap<Felt252, Felt252>,
-    /// Answers of other contracts, for all calls that a run made.
+    /// Answers of the network, for all calls that a run made.
     pub answers: BTreeMap<Call, Answer>,
-    /// Caller of the entry point.
-    pub caller: Felt252,
-    /// Address of the contract.
-    pub contract: Felt252,
-    /// Block number.
-    pub block: Felt252,
-    /// Block timestamp.
-    pub time: Felt252,
-    /// Transaction version.
-    pub version: Felt252,
-    /// Transaction signature.
-    pub signature: Vec<Felt252>,
+    /// Fields of the execution info that do not have their usual value.
+    pub info: BTreeMap<&'static str, Vec<Felt252>>,
+}
+
+impl Input {
+    /// A field of the execution info.
+    pub(super) fn field(&self, name: &str) -> Vec<Felt252> {
+        if let Some(value) = self.info.get(name) {
+            return value.clone();
+        }
+        let usual: u64 = match name {
+            "caller" => 0xca11,
+            // Most calls come straight from the account.
+            "account" => return self.field("caller"),
+            "contract" => 0xc0de,
+            "block_number" => 1000,
+            "block_timestamp" => 1_700_000_000,
+            "sequencer" => 0x5e9,
+            "transaction_version" => 3,
+            "transaction_hash" => 0x7a5,
+            // The text SN_MAIN.
+            "chain_id" => 0x0053_4e5f_4d41_494e,
+            _ => match fields().find(|(field, _)| *field == name) {
+                Some((_, Kind::List | Kind::Bounds)) => return vec![],
+                _ => 0,
+            },
+        };
+        vec![Felt252::from(usual)]
+    }
 }
 
 /// Something that others can see, in the order in which it happens.
@@ -78,10 +144,9 @@ pub enum Effect {
     Event(Vec<Felt252>, Vec<Felt252>),
     /// A message to the address on L1.
     Message(Felt252, Vec<Felt252>),
-    /// A call, with the storage that the run had changed by then. The called contract can see it.
+    /// A call, a deployment or a class replacement, with the storage that the run had changed by then.
+    /// The called contract can see it.
     Call(Call, BTreeMap<Felt252, Felt252>),
-    /// Any other system call that changes the state, by name and operands.
-    Other(String, Vec<Felt252>),
 }
 
 /// The hint processor of one run.
@@ -111,20 +176,33 @@ impl Host<'_> {
         *self.input.storage.entry(key).or_insert_with(|| draw.stored(&key))
     }
 
+    /// The answer to a question. Others can see one that has an `effect`, with the storage by then.
+    fn ask(&mut self, call: Call, effect: bool) -> Answer {
+        let draw = &self.draw;
+        let answer = self.input.answers.entry(call.clone()).or_insert_with(|| draw.answer(&call));
+        let answer = answer.clone();
+        if effect {
+            self.effects.push(Effect::Call(call, self.changed()));
+        }
+        answer
+    }
+
     /// Whether this system call was answered here.
     fn answer(&mut self, vm: &mut VirtualMachine, at: Relocatable) -> Result<bool, HintError> {
         let mut buffer = MemBuffer::new(vm, at);
         let name = name(&*buffer.next_felt252()?);
         let gas = *buffer.next_felt252()?;
+        // Only one address domain exists. The official processor refuses the others.
+        if name.starts_with("Storage") && *buffer.next_felt252()? != Felt252::ZERO {
+            return Ok(false);
+        }
         match name.as_str() {
             "StorageRead" => {
-                buffer.next_felt252()?;
                 let key = *buffer.next_felt252()?;
                 let value = self.read(key);
                 buffer.write_data([gas, Felt252::ZERO, value].into_iter())?;
             }
             "StorageWrite" => {
-                buffer.next_felt252()?;
                 let key = *buffer.next_felt252()?;
                 let value = *buffer.next_felt252()?;
                 // The old value is part of the input, because a change is relative to it.
@@ -137,14 +215,40 @@ impl Host<'_> {
                 let selector = *buffer.next_felt252()?;
                 let calldata = buffer.next_arr()?;
                 let kind = if name == "CallContract" { "call" } else { "library call" };
-                let call = Call { kind, target, selector, calldata };
-                let draw = &self.draw;
-                let answer =
-                    self.input.answers.entry(call.clone()).or_insert_with(|| draw.answer(&call));
-                let (fails, data) = (answer.fails, answer.data.clone());
-                self.effects.push(Effect::Call(call, self.changed()));
-                buffer.write_data([gas, Felt252::from(fails)].into_iter())?;
-                buffer.write_arr(data.into_iter())?;
+                let answer = self.ask(Call { kind, target, selector, calldata }, true);
+                buffer.write_data([gas, Felt252::from(answer.fails)].into_iter())?;
+                buffer.write_arr(answer.data.into_iter())?;
+            }
+            "Deploy" => {
+                let target = *buffer.next_felt252()?;
+                let mut calldata = vec![*buffer.next_felt252()?];
+                calldata.extend(buffer.next_arr()?);
+                calldata.push(*buffer.next_felt252()?);
+                let call = Call { kind: "deployment", target, selector: Felt252::ZERO, calldata };
+                let mut answer = self.ask(call, true);
+                buffer.write_data([gas, Felt252::from(answer.fails)].into_iter())?;
+                if !answer.fails {
+                    let address = answer.data.first().copied().unwrap_or_default();
+                    buffer.write(address)?;
+                    answer.data = answer.data.split_off(1.min(answer.data.len()));
+                }
+                buffer.write_arr(answer.data.into_iter())?;
+            }
+            "ReplaceClass" | "GetBlockHash" | "GetClassHashAt" => {
+                let target = *buffer.next_felt252()?;
+                let kind = match name.as_str() {
+                    "ReplaceClass" => "class replacement",
+                    "GetBlockHash" => "block hash",
+                    _ => "class hash",
+                };
+                let call = Call { kind, target, selector: Felt252::ZERO, calldata: vec![] };
+                let answer = self.ask(call, name == "ReplaceClass");
+                buffer.write_data([gas, Felt252::from(answer.fails)].into_iter())?;
+                if answer.fails {
+                    buffer.write_arr(answer.data.into_iter())?;
+                } else if name != "ReplaceClass" {
+                    buffer.write(answer.data.first().copied().unwrap_or_default())?;
+                }
             }
             "GetExecutionInfo" => {
                 let info = self.info(buffer_vm(&mut buffer))?;
@@ -160,35 +264,34 @@ impl Host<'_> {
     fn info(&self, vm: &mut VirtualMachine) -> Result<Relocatable, HintError> {
         let input = &self.input;
         let mut out = MemBuffer::new_segment(vm);
-        let start = out.ptr;
-        out.write_data(input.signature.iter().copied())?;
-        let end = out.ptr;
+        // The lists come first. The transaction has the two ends of each one.
+        let mut lists = BTreeMap::new();
+        for (name, kind) in TRANSACTION {
+            if matches!(kind, Kind::List | Kind::Bounds) {
+                let start = out.ptr;
+                out.write_data(input.field(name).into_iter())?;
+                lists.insert(name, (start, out.ptr));
+            }
+        }
         let tx = out.ptr;
-        out.write_data([input.version, input.caller, Felt252::ZERO].into_iter())?;
-        out.write(start)?;
-        out.write(end)?;
-        // Hash, chain and nonce.
-        out.write_data([0x7a5_u64, 0x0053_4e5f_4d41_494e, 0].map(Felt252::from).into_iter())?;
-        // Resource bounds.
-        out.write(end)?;
-        out.write(end)?;
-        // Tip.
-        out.write(Felt252::ZERO)?;
-        // Paymaster data.
-        out.write(end)?;
-        out.write(end)?;
-        // Data availability modes.
-        out.write_data([Felt252::ZERO, Felt252::ZERO].into_iter())?;
-        // Account deployment data and proof facts.
-        for _ in 0..4 {
-            out.write(end)?;
+        for (name, _) in TRANSACTION {
+            if let Some((start, end)) = lists.get(name) {
+                out.write(*start)?;
+                out.write(*end)?;
+            } else {
+                out.write_data(input.field(name).into_iter())?;
+            }
         }
         let block = out.ptr;
-        out.write_data([input.block, input.time, Felt252::from(0x5e9)].into_iter())?;
+        for (name, _) in BLOCK {
+            out.write_data(input.field(name).into_iter())?;
+        }
         let info = out.ptr;
         out.write(block)?;
         out.write(tx)?;
-        out.write_data([input.caller, input.contract, self.selector].into_iter())?;
+        out.write_data(input.field("caller").into_iter())?;
+        out.write_data(input.field("contract").into_iter())?;
+        out.write(self.selector)?;
         Ok(info)
     }
 
@@ -202,13 +305,6 @@ impl Host<'_> {
             "SendMessageToL1" => {
                 let to = *buffer.next_felt252()?;
                 Effect::Message(to, buffer.next_arr()?)
-            }
-            "ReplaceClass" => Effect::Other(name, vec![*buffer.next_felt252()?]),
-            "Deploy" => {
-                let mut data = vec![*buffer.next_felt252()?, *buffer.next_felt252()?];
-                data.extend(buffer.next_arr()?);
-                data.push(*buffer.next_felt252()?);
-                Effect::Other(name, data)
             }
             _ => return Ok(()),
         };

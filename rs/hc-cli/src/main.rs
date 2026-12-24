@@ -7,6 +7,7 @@
 
 mod certify;
 mod checked;
+mod class;
 mod closed;
 mod compare;
 mod derive;
@@ -16,6 +17,7 @@ mod exit;
 mod fresh;
 mod gas;
 mod help;
+mod identity;
 mod lines;
 mod lir;
 mod names;
@@ -37,6 +39,8 @@ use std::process::{Command as Process, ExitCode};
 use anyhow::{Context, Result, anyhow};
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use hc_core::CairoTarget;
+
+use problem::{Code, Problem};
 
 /// Exit status for a program outside the supported subset.
 const EXIT_UNSUPPORTED: u8 = exit::UNKNOWN;
@@ -145,9 +149,14 @@ enum Command {
     Verify {
         /// Directory written by hc optimize.
         bundle: PathBuf,
-        /// Trusted Cairo file, project, or versioned Sierra JSON with --sierra.
+        /// The original, which you trust: a Cairo file or project, versioned Sierra JSON with --sierra,
+        /// or with --contract a contract class.
         #[arg(long, value_name = "SOURCE")]
         against: PathBuf,
+        /// Also compare the class file that you will declare with the verified program. Everything
+        /// else in it must be as in the original class, which --against has to name.
+        #[arg(long, value_name = "FILE", requires = "contract")]
+        class: Option<PathBuf>,
         #[command(flatten)]
         options: engine::Options,
     },
@@ -235,6 +244,18 @@ enum ClaimsArg {
 enum Failure {
     Unsupported(String),
     Other(anyhow::Error),
+}
+
+impl Failure {
+    /// The same for a command with a report. What it does not support has the exit code for unknown.
+    fn error(self) -> anyhow::Error {
+        match self {
+            Self::Unsupported(reason) => {
+                Problem { code: Code::Unsupported, reason, next: None }.into()
+            }
+            Self::Other(error) => error,
+        }
+    }
 }
 
 impl From<anyhow::Error> for Failure {
@@ -575,7 +596,9 @@ fn run(command: Command) -> Result<(), Failure> {
         | Command::Diff(_)
         | Command::Same(_)
         | Command::Op(_)
-        | Command::Rule(_) => {}
+        | Command::Rule(_)
+        | Command::Optimize { .. }
+        | Command::Verify { .. } => {}
         Command::Build(options) => project::run(&options)?,
         Command::CompileClosed { source, out, target_cairo, pipeline } => {
             closed::process(&source, &out, target_cairo, pipeline, false)?;
@@ -586,7 +609,7 @@ fn run(command: Command) -> Result<(), Failure> {
         Command::ClosedWitness { casm, out } => {
             let input = std::fs::read(&casm).context("reading closed CASM")?;
             let witness = hc_compile::execution::closed(&input).map_err(anyhow::Error::msg)?;
-            output::write(&[casm], vec![(out, canonical(&witness)?)], None)?;
+            output::write(&[casm], vec![(out, canonical(&witness)?)], &[])?;
         }
         Command::Compile { sierra, out, entry_costs, operations: Some(file), options } => {
             op::compile(&sierra, &file, entry_costs.as_deref(), &out, options.o2_ir)?;
@@ -617,17 +640,13 @@ fn run(command: Command) -> Result<(), Failure> {
         Command::CompileCairo { source, out, frontend, source_options, options } => {
             compile_cairo(&source, &out, frontend, &source_options, &options)?;
         }
-        Command::Optimize { source, out, options } => engine::run(&source, &out, &options, false)?,
-        Command::Verify { bundle, against, options } => {
-            engine::run(&against, &bundle, &options, true)?;
-        }
         Command::AssembleIr { path, out } => {
             let bytes =
                 std::fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
             let ir = serde_json::from_slice(&bytes).context("invalid CASM JSON")?;
             let casm = hc_compile::ir::assemble_o2(&ir, "hc 0.0.0").map_err(|e| anyhow!("{e}"))?;
             let data = serde_json::to_string(&casm).map_err(anyhow::Error::from)? + "\n";
-            output::write(&[path], vec![(out, data.into_bytes())], None)?;
+            output::write(&[path], vec![(out, data.into_bytes())], &[])?;
         }
         Command::SierraText { path } => {
             let bytes =
@@ -652,14 +671,17 @@ fn run(command: Command) -> Result<(), Failure> {
             let instruction = hc_casm::decode(word).map_err(|err| anyhow!("{err}"))?;
             println!("{instruction:?}");
         }
-        Command::Version => {
-            println!(
-                "hc 0.0.0 (experimental Sierra->CASM compiler, Sierra v1, upstream cairo-lang {}, target 2.22.0)",
-                CairoTarget::DEFAULT
-            );
-        }
+        Command::Version => version(),
     }
     Ok(())
+}
+
+fn version() {
+    println!(
+        "hc 0.0.0 (experimental Sierra->CASM compiler, Sierra v1, upstream cairo-lang {}, target 2.22.0)\ncommit {}",
+        CairoTarget::DEFAULT,
+        identity::commit()
+    );
 }
 
 /// Print an error in the arguments. It is JSON if the caller wants JSON, and help is not an error.
@@ -676,7 +698,7 @@ fn usage(error: &clap::Error) -> ExitCode {
         text.lines().take_while(|line| !line.is_empty()).map(str::trim).collect();
     let reason = reason.join(" ").trim_start_matches("error: ").to_owned();
     let next = format!("`hc {command} --help` lists the arguments");
-    let problem = problem::Problem::new(problem::Code::Usage, reason, next);
+    let problem = Problem::new(Code::Usage, reason, next);
     problem::print(&command, true, exit::ERROR, &problem.into())
 }
 
@@ -695,21 +717,22 @@ fn main() -> ExitCode {
         Command::Same(options) => return same::run(options),
         Command::Op(options) => return op::run(options),
         Command::Rule(options) => return engine::lab::run(options),
+        Command::Optimize { source, out, options } => {
+            return engine::run(source, out, options, engine::Mode::Build);
+        }
+        Command::Verify { bundle, against, class, options } => {
+            return engine::run(against, bundle, options, engine::Mode::Verify(class.as_deref()));
+        }
         _ => {}
     }
     // The single steps have the codes of their twin hc-hs.
-    let (name, error, as_json) = match &command {
-        Command::Optimize { options, .. } => ("optimize", exit::ERROR, options.json),
-        Command::Verify { options, .. } => ("verify", exit::ERROR, options.json),
-        _ => ("", 1, false),
-    };
     match run(command) {
         Ok(()) => ExitCode::SUCCESS,
         Err(Failure::Unsupported(why)) => {
             eprintln!("{why}");
             ExitCode::from(EXIT_UNSUPPORTED)
         }
-        Err(Failure::Other(e)) => problem::print(name, as_json, error, &e),
+        Err(Failure::Other(e)) => problem::print("", false, 1, &e),
     }
 }
 

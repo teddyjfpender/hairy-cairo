@@ -689,12 +689,23 @@ fn attempt(rule: &Rule, all: &[Source], options: &Options) -> Result<(bool, Valu
 }
 
 pub(crate) fn run(options: &Options) -> ExitCode {
-    test(options).unwrap_or_else(|error| problem::print("rule", options.json, ERROR, &error))
+    report::live(!options.json);
+    let mut inputs: Vec<&Path> = options.programs.iter().map(PathBuf::as_path).collect();
+    inputs.extend(options.rule.as_deref().map(Path::new));
+    let sink = Sink {
+        command: "rule",
+        json: options.json,
+        report: options.report.as_ref(),
+        markdown: None,
+        inputs,
+    };
+    // The text was printed on the way.
+    sink.run(|| test(options), |_| String::new(), |_| String::new())
+        .unwrap_or_else(|error| problem::print("rule", options.json, ERROR, &error))
 }
 
 /// Try the rules. The answer is no if a run speaks against one.
-fn test(options: &Options) -> Result<ExitCode> {
-    report::live(!options.json);
+fn test(options: &Options) -> Result<(Value, u8)> {
     let all = sources(&options.programs)?;
     let (mut fine, mut reports) = (true, Vec::new());
     if options.mine {
@@ -714,12 +725,9 @@ fn test(options: &Options) -> Result<ExitCode> {
         }
     }
     let (result, code) = if fine { ("complete", 0) } else { ("finding", FINDING) };
-    let mut read: Vec<&Path> = options.programs.iter().map(PathBuf::as_path).collect();
-    read.extend(options.rule.as_deref().map(Path::new));
-    let sink = Sink { json: options.json, file: options.report.as_ref(), inputs: &read };
     let next = (!fine).then_some(
         "correct the rule with the smallest input that is wrong or dearer, or exclude it with `when`",
     );
     let doc = json!({"format": "hc-rule/v1", "result": result, "next": next, "reports": reports});
-    sink.finish(doc, code, |_| String::new())
+    Ok((doc, code))
 }

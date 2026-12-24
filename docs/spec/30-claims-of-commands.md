@@ -198,17 +198,24 @@ program could be read, or that anything is proved. The report has a line for eac
 | `Gas is not compared. One version can run out of gas where the other does not, and it can give the contracts that it calls another amount`, `gas` | - | The exception in the theorem | - |
 | `different`, `… different (measured)`, `What differs: …. The input:`, `difference` | measured | `rs/hc-oracle/src/differ/mod.rs`: both classes ran on the official runner of Cairo with this input, and showed something else | That a contract can come into the state that the search chose. The runner is not the one of Starknet. |
 | `not decided`, `… not decided, … without a counterpart`, `The proof stopped:`, `the proof stopped`, `Not decided says nothing about the behaviour`, `obstacle` | unknown | The place where the search for a proof stopped, and the reason. Exit code 3 | That the behaviour changed |
-| `no counterpart`, `only_in` | compared | A class or an entry point that only one version has. Exit code 3 | What it does |
-| `counts` | - | The number of entry points with each answer | - |
+| `no counterpart`, `no counterpart: only in the … version. Nothing of this class was compared`, `only_in` | compared | A class or an entry point that only one version has. Exit code 3 | What it does |
+| `counts`, `class_counts` | - | The number of entry points and of classes with each answer | - |
 | `source_places` | - | Whether the classes have the places of their source | - |
+| `What a proof rests on besides Lean:`, `hc-check does what its Lean source says. The theorem same_sound is proved in Lean. The binary, the Lean compiler and your computer are not`, `trusted` | - | [The trust base](02-trust-base.md). The other lines name the meaning of Sierra and the reader of the class. | That one of them was checked |
+| `identity` | compared | `identity.rs class`: the SHA-256 of the file, and the class hash that `hc-oracle` calculates | That this class is on a network, or that the source makes it |
+| `abi_gaps`, `no_entry_point`, `not_in_abi` | compared | The names in the ABI and the selectors of the entry points | That the ABI is right about the types |
 | `… expects … of the … answers that are not same`, `accepted`, `unexpected` | - | `same/expected.rs judge`: the lines of `--expect` that fit an answer. The exit code is then about the others. | That an accepted change is right. The answers do not change. |
-| `not used: line …, …. No answer that is not same fits it`, `unused` | - | `same/expected.rs judge`. With `--entry` no line is listed. | Why. The entry point can be the same now, have another answer, or be gone. |
+| `not used: line …, …. No answer that is not same fits it`, `remove or correct the lines of --expect that fit no answer, because they can hide a later change`, `unused` | - | `same/expected.rs judge`. With `--entry` no line is listed. | Why. The entry point can be the same now, have another answer, or be gone. |
 | `The time limit ended this search, so another run can try another number of inputs`, `ended_by` | measured | `rs/hc-oracle/src/differ/mod.rs`: `inputs`, `time` or `difference` | - |
-| `measured: no difference on … of … inputs (official runner)`, `agreed`, `This is not evidence of equal behaviour: many inputs can end before the new code`, `inputs`, `runner`, `seed` | measured | The number of runs that both ended in the same way. `unknown` has the others. | That they are the same |
+| `measured: no difference on … of … inputs (official runner). Both versions returned on … and panicked on …`, `, most often with:`, `… more showed nothing: …`, `agreed`, `returned`, `panics`, `This is not evidence of equal behaviour: many inputs can end before the new code`, `inputs`, `runner`, `seed` | measured | The number of runs that both ended in the same way. `unknown` has the others. | That they are the same |
+| `They ran … statements of the old version and … of the new one`, `ran`, `all`, `lines_not_run`, `lines_one_way` | measured | `rs/hc-oracle/src/differ/mod.rs`: the statements with machine code that some input ran, and the branches that none took | That a line which ran was tried with the values that matter |
+| `WARNING: no input returned, so this search says nothing about calls that succeed`, `WARNING: no input came to …, so this search says nothing about the code there`, `reached` | measured | The runs that came to the place of the obstacle. `reached` is null if there is no such place or no machine code for it. | With a number above zero, that these runs had the right values |
+| `chosen`, `fixed` | - | What the search varies, and what stays the same in each input | That nothing else can matter |
+| `hc same … … … --inputs 100000 --timeout 600` | - | A command that tries more inputs for the entry points that are not decided | That it will find an answer |
 | `equal`, `not equal`, `The ABIs are not equal (compared)`, `abi` | compared | The ABI of both class files as JSON | That a caller notices it. It changes no exit code. |
 | `nothing` | - | An empty list of felts | - |
 | `Compare the behaviour of two versions of a contract`, `Do not run entry points that are not proved to look for a difference`, `New version, of the same kind`, `Inputs to try for each entry point that is not proved`, `Programs that run at the same time`, `Time limit for each entry point, once for the proof and once for the search` | - | What the command or an option does | - |
-| `look at difference of each different entry point. If the change is not meant, undo it. If it is, add a test for it`, `nothing is known about the entry points that are not decided. Read the code at obstacle and test it, or compare after each small edit` | - | The result and the exit code choose this text. It is advice and no result. `rs/hc-cli/src/report.rs` prints it as `next`. | That a test decides what the proof did not |
+| `look at difference of each different entry point. If the change is not meant, undo it. If it is, add a test for it`, `nothing is known about the entry points that are not decided. Read the code at obstacle and the lines in search that no input ran, and test it, or compare after each small edit` | - | The result and the exit code choose this text. It is advice and no result. `rs/hc-cli/src/report.rs` prints it as `next`. | That a test decides what the proof did not |
 
 ## `hc diff`
 
@@ -227,6 +234,7 @@ program could be read, or that anything is proved. The report has a line for eac
 | `casm_felts`, `the size of the CASM is unknown`, `sierra_felts`, `size` | compared | The length of both programs. The official compiler 2.22.0 in `hc-oracle` makes the CASM, and `diff/class.rs compiled` gives its reason if it does not. | That a network uses this compiler version |
 | `casm_limit` | reported | `gas/prices.rs`: the limit of the newest Starknet version there | That the network uses this version now |
 | `versions` | reported | The versions that a class names | That this compiler made the class |
+| `identity`, `class_hash`, `file_sha256` | compared | `identity.rs class`: the official library in `hc-oracle` computes the class hash. It is null without this library. | That this class is declared or deployed |
 | `source_places` | - | Whether the classes have the places of their source | - |
 | `counts` | - | The number of entry points with each answer | - |
 | `nothing` | - | A type that writes no value, such as `()` | - |
@@ -241,11 +249,11 @@ These fields name things, or stand around the fields of the tables. `basis` has 
 
 `basis`, `branches`, `cairo`, `calls`, `candidate`, `candidates`, `check`, `checks`, `class`, `classes`, `compiler`,
 `contract`, `edit`, `entries`, `entry`, `entry_points`, `error`, `exit_code`, `felts`, `file`, `format`, `function`,
-`functions`, `interfaces`, `item`, `kind`, `kinds`, `label`, `last`, `left_out`, `line`, `lines`, `name`, `new`,
-`next`, `number`, `numbers`, `old`, `only_new`, `only_old`, `operation`, `operations`, `package`, `parts`, `patch`,
-`patch_directory`, `patch_file`, `profiles`, `program`, `programs`, `reason`, `reports`, `result`, `rule`, `selector`,
-`sierra`, `statement`, `statements`, `status`, `steady_names`, `suggestions`, `test`, `tests`, `text`, `title`,
-`together`, `warnings`, `what`, `why`.
+`functions`, `interfaces`, `item`, `kind`, `kinds`, `label`, `last`, `left_out`, `line`, `line_statement`, `lines`,
+`name`, `new`, `next`, `number`, `numbers`, `old`, `only_new`, `only_old`, `operands`, `operation`, `operations`,
+`package`, `parts`, `patch`, `patch_directory`, `patch_file`, `profiles`, `program`, `programs`, `reason`, `reports`,
+`result`, `rule`, `selector`, `sierra`, `statement`, `statements`, `status`, `steady_names`, `suggestions`, `test`,
+`tests`, `text`, `title`, `together`, `warnings`, `what`, `why`.
 
 `hc op` sends these to the official runner, and `hc rule` writes the last ones into the programs that it tries. `hc gas --run` saves `files` and `report` next to the traces. No report
 has them:

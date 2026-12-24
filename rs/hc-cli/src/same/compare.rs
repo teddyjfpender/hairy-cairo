@@ -12,8 +12,8 @@ use anyhow::{Context, Result, anyhow, bail};
 use serde_json::{Value, json};
 
 use super::Options;
-use super::class::{self, Class, Key};
-use crate::{process, report::Basis, scratch::Scratch, tool};
+use super::class::{Class, Key};
+use crate::{names, process, report::Basis, scratch::Scratch, tool};
 
 /// What the checker prints and what the search writes.
 const PROOF: &str = "hc-check/same/v1";
@@ -127,13 +127,22 @@ fn prove(old: &Class, new: &Class, pairs: &[Pair], seconds: u64) -> Result<Proof
 
 fn undecided(old: &Class, new: &Class, row: &Value) -> Value {
     let obstacle = &row["obstacle"];
-    let at = |class: &Class, key: &str| {
-        obstacle[key].as_u64().and_then(|n| usize::try_from(n).ok()).map(|n| class.place(n))
+    let number = |value: &Value| value.as_u64().and_then(|n| usize::try_from(n).ok());
+    let at = |class: &Class, side: &str| {
+        let path = obstacle[format!("{side}_path")].as_array().into_iter().flatten();
+        let mut path: Vec<usize> = path.filter_map(number).collect();
+        // Without a path the statement alone has to do.
+        let last = number(&obstacle[format!("{side}_statement")])?;
+        if path.first() != Some(&last) {
+            path = vec![last];
+        }
+        class.place(&path)
     };
+    let operand = |side: &str| obstacle.get(format!("{side}_operand")).cloned().unwrap_or_default();
     json!({
         "result": "not decided", "basis": null,
-        "obstacle": { "reason": obstacle["reason"], "old": at(old, "old_statement"),
-            "new": at(new, "new_statement") },
+        "obstacle": { "reason": obstacle["reason"], "old": at(old, "old"), "new": at(new, "new"),
+            "operands": { "old": operand("old"), "new": operand("new") } },
     })
 }
 
@@ -168,7 +177,8 @@ fn search(
             answer["format"]
         );
     }
-    let runner = answer["runner"].take();
+    let facts =
+        json!({ "runner": answer["runner"], "chosen": answer["chosen"], "fixed": answer["fixed"] });
     let Value::Array(mut rows) = answer["entry_points"].take() else {
         bail!("hc-oracle wrote no entry points");
     };
@@ -176,7 +186,7 @@ fn search(
         bail!("hc-oracle left out some entry points");
     }
     for row in &mut rows {
-        row["runner"] = runner.clone();
+        row["facts"] = facts.clone();
     }
     Ok(Some(rows))
 }
@@ -262,8 +272,12 @@ fn differences(
         let Some(answer) = answers.get_mut(&key) else { continue };
         let difference = row["difference"].take();
         answer["search"] = json!({
-            "basis": Basis::Measured.word(), "runner": row["runner"], "seed": options.seed,
-            "inputs": row["inputs"], "agreed": row["agreed"], "unknown": row["unknown"],
+            "basis": Basis::Measured.word(), "runner": row["facts"]["runner"], "seed": options.seed,
+            "inputs": row["inputs"], "agreed": row["agreed"], "returned": row["returned"],
+            "panics": row["panics"], "unknown": row["unknown"], "reached": row["reached"],
+            "statements": { "old": coverage(old, &row["statements"]["old"]),
+                "new": coverage(new, &row["statements"]["new"]) },
+            "chosen": row["facts"]["chosen"], "fixed": row["facts"]["fixed"],
             "ended_by": row["ended_by"],
         });
         if !difference.is_null() {
@@ -282,16 +296,9 @@ pub(super) fn entry_points(
     scratch: &Scratch,
     options: &Options,
 ) -> Result<Vec<Value>> {
-    let name = |key: &Key| {
-        let name = new.name(key).or_else(|| old.name(key));
-        name.unwrap_or_else(|| key.selector.clone())
-    };
     let mut keys: Vec<Key> = old.entries.keys().chain(new.entries.keys()).cloned().collect();
-    keys.retain(|key| {
-        let wanted = |want: &String| *want == name(key) || class::normal(want) == key.selector;
-        options.entry.is_empty() || options.entry.iter().any(wanted)
-    });
-    keys.sort_by_key(|key| (key.kind, name(key), key.selector.clone()));
+    keys.retain(|key| wanted(key, options));
+    keys.sort_by_key(|key| (key.kind, name(new, old, key), key.selector.clone()));
     keys.dedup();
     let pair = |key: &Key| {
         let (old, new) = (*old.entries.get(key)?, *new.entries.get(key)?);
@@ -303,16 +310,65 @@ pub(super) fn entry_points(
         differences(old, new, &pairs, scratch, options, &mut answers)?;
     }
     let row = |key: &Key| {
-        let mut row = answers.remove(key).unwrap_or_else(|| {
-            let side = if old.entries.contains_key(key) { "old" } else { "new" };
-            json!({ "result": "no counterpart", "basis": Basis::Compared.word(), "only_in": side })
-        });
-        row["kind"] = json!(key.kind);
-        row["selector"] = json!(key.selector);
-        row["name"] = json!(name(key));
+        let mut row = answers
+            .remove(key)
+            .unwrap_or_else(|| lonely(if old.entries.contains_key(key) { "old" } else { "new" }));
+        label(&mut row, new, old, key);
         row
     };
     Ok(keys.iter().map(row).collect())
+}
+
+/// The rows of a class that only one version has.
+pub(super) fn alone(class: &Class, side: &str, options: &Options) -> Vec<Value> {
+    let mut keys: Vec<&Key> = class.entries.keys().filter(|key| wanted(key, options)).collect();
+    keys.sort_by_key(|key| (key.kind, name(class, class, key)));
+    let row = |key: &&Key| {
+        let mut row = lonely(side);
+        label(&mut row, class, class, key);
+        row
+    };
+    keys.iter().map(row).collect()
+}
+
+/// How much of an entry point the inputs ran, the lines of the source that none of them ran, and
+/// the lines with a branch that none of them took.
+fn coverage(class: &Class, statements: &Value) -> Value {
+    let list = |name: &str| -> Vec<usize> {
+        let rows = statements[name].as_array().into_iter().flatten();
+        rows.filter_map(|n| usize::try_from(n.as_u64()?).ok()).collect()
+    };
+    let (ran, missed) = (list("ran"), list("missed"));
+    let lines =
+        |some: &[usize], without: &[usize]| class.has_places.then(|| class.lines(some, without));
+    json!({ "ran": ran.len(), "all": ran.len() + missed.len(), "lines_not_run": lines(&missed, &ran),
+        "lines_one_way": lines(&list("open"), &[]) })
+}
+
+fn lonely(side: &str) -> Value {
+    json!({ "result": "no counterpart", "basis": Basis::Compared.word(), "only_in": side })
+}
+
+/// Whether the user asked for this entry point, by its name or its selector.
+fn wanted(key: &Key, options: &Options) -> bool {
+    let fits = |want: &String| {
+        names::fits(want, &key.selector)
+            || (want.starts_with("0x") && names::normal(want) == key.selector)
+    };
+    options.entry.is_empty() || options.entry.iter().any(fits)
+}
+
+/// The name that has this selector, or the selector.
+fn name(new: &Class, old: &Class, key: &Key) -> String {
+    new.name(key).or_else(|| old.name(key)).unwrap_or_else(|| key.selector.clone())
+}
+
+fn label(row: &mut Value, new: &Class, old: &Class, key: &Key) {
+    row["kind"] = json!(key.kind);
+    row["selector"] = json!(key.selector);
+    row["name"] = json!(name(new, old, key));
+    // Somebody who reads the class file sees this name.
+    row["false_name"] = json!(new.false_name(key).or_else(|| old.false_name(key)));
 }
 
 #[cfg(test)]

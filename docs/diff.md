@@ -81,6 +81,11 @@ writes the types:
 - A type with a `Serde` of its own can write other values than the ABI says. The command cannot see that.
 - The command does not compare the storage variables of the contract. They are not in the ABI.
 
+## Which classes
+
+The report has the class hash of both versions, by which Starknet knows a class, and the JSON also has the SHA-256 of each file.
+Compare the hash with the one that you declare. The class hash covers the ABI, so it is another one after a change of a name there.
+
 ## If most entry points changed
 
 The two files are often not from the same kind of build. The report then has likely causes. They are estimated:
@@ -125,6 +130,7 @@ The format is `hc-diff/v1`. It has the [common fields](reference/conventions.md#
 | `classes[].entry_points[].definitions` | Types with the same name and other parts |
 | `classes[].abi` | `result`, `effect` (the worst one), `changes`, `types` and `interfaces` |
 | `classes[].functions` | Changed, added and removed functions by name, or `null` if a class has no names |
+| `classes[].identity` | `class_hash` and `file_sha256` of each version |
 | `classes[].size` | `sierra_felts`, `statements`, `functions` and `casm_felts` for both versions, and `casm_limit` |
 | `classes[].causes` | The likely causes, with `evidence` and `next` |
 | `classes[].next` | The `hc same` command for the changed entry points |

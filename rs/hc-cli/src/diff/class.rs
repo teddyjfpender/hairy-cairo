@@ -7,12 +7,13 @@ use std::process::Command;
 use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow, bail};
+use hc_core::sha256_hex;
 use serde_json::{Value, json};
 
 use super::program::{Names, Program};
 use super::titles;
 use crate::lines::Places;
-use crate::{process, scratch::Scratch};
+use crate::{identity, process, scratch::Scratch};
 
 const KINDS: [(&str, &str); 3] =
     [("CONSTRUCTOR", "constructor"), ("EXTERNAL", "external"), ("L1_HANDLER", "l1_handler")];
@@ -37,6 +38,8 @@ pub(super) struct Class {
     pub(super) program: Program,
     pub(super) entries: BTreeMap<Key, usize>,
     pub(super) places: Places,
+    /// The class hash and the digest of the file. The hash is null if nobody could compute it.
+    pub(super) identity: Value,
     /// The versions of Sierra and of the compiler that the class names.
     pub(super) versions: [String; 2],
 }
@@ -47,8 +50,8 @@ impl Class {
     }
 
     fn decode(path: &Path) -> Result<Self> {
-        let mut class: Value =
-            serde_json::from_slice(&std::fs::read(path)?).context("this is not valid JSON")?;
+        let bytes = std::fs::read(path)?;
+        let mut class: Value = serde_json::from_slice(&bytes).context("this is not valid JSON")?;
         let words = &class["sierra_program"];
         if !words.is_array() || !class["entry_points_by_type"].is_object() {
             bail!(
@@ -59,10 +62,7 @@ impl Class {
         let versions = hc_sierra::class_versions(words).map_err(|e| anyhow!(e))?;
         let sierra = hc_sierra::class_sierra(words).map_err(|e| anyhow!(e))?;
         let sierra = hc_sierra::parse_json(&serde_json::to_vec(&sierra)?)?;
-        if let Value::String(text) = &class["abi"] {
-            // The network gives the ABI as text. A broken text stays text, which is no ABI.
-            class["abi"] = serde_json::from_str(text).unwrap_or_else(|_| text.as_str().into());
-        }
+        class["abi"] = crate::class::abi(&class);
         let labels = |key: &str| {
             let rows = class["sierra_program_debug_info"][key].as_array().into_iter().flatten();
             rows.filter_map(|row| Some((row[0].as_u64()?, row[1].as_str()?.to_owned())))
@@ -86,10 +86,15 @@ impl Class {
             }
         }
         let places = Places::of(&class);
+        // The comparison does not need the hash, so it goes on without the official library.
+        let identity = identity::class(path, &bytes).unwrap_or_else(|error| {
+            json!({ "class_hash": null, "file_sha256": sha256_hex(&bytes), "reason": format!("{error:#}") })
+        });
         let seen = PROGRAM.iter().map(|key| ((*key).to_owned(), class[*key].take())).collect();
         Ok(Self {
             path: path.to_owned(),
             seen: Value::Object(seen),
+            identity,
             program,
             entries,
             places,

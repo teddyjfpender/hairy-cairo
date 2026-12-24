@@ -48,6 +48,8 @@ cairo-lang-syntax = "=2.22.0"
 cairo-lang-utils = "=2.22.0"
 # Upstream's VM, at the version cairo-lang-runner 2.22.0 uses: step limits for running forged CASM.
 cairo-vm = "=3.2.0"
+# The field of `cairo-vm`, for its Poseidon hash.
+starknet-types-core = { version = "=0.2.4", default-features = false, features = ["hash"] }
 # The integer type of Sierra generic arguments (`GenericArg::Value`), at upstream's version.
 num-bigint = "0.4"
 # Arithmetic on Sierra and CASM values in the production compiler (same versions as upstream's).
