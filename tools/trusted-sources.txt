@@ -256,9 +256,10 @@ checker/HairyCairoChecker/SierraCasm Casm Cert Closed Executable Glue Guarantees
 checker/HairyCairoChecker/EndToEnd Addition AdditionControls AdditionRun Receipt FieldControls
 checker/HairyCairoChecker/Trust ContractTests Host HostTests Lift Provenance Qualify QualifyTests
 # SourceSierra checks Sierra against the bytes of a Cairo file. To review: every definition in Claim
-# (Call, declOf, userArgs, shown, source, Link, panics, panicResult, valueSize, results, selector,
-# PanicWords, Reads, Follows, implicitsFirst, readable, Straight, Stops and Validated), every definition in ClaimMetered, and
-# recorded in Recorded. The other modules are the checker and its proof. The table of functions is
+# (Call, declOf, userArgs, shown, source, Link, panics, panicForm, panicResult, valueSize, results, selector,
+# PanicWords, Reads, Follows, implicitsFirst, panicsRead, readable, Straight, Stops and Validated), every definition in
+# ClaimMetered, recorded in Recorded, Roomy and meteredCalls in WholeMetered, and acomap and calls in EndToEnd.
+# The other definitions are the checker and its proof, appendsPlaced too. The table of functions is
 # part of the claim, and debug names only propose it. Nothing here is assumed.
 checker/HairyCairoChecker/SourceSierra Check Claim ClaimMetered Complete Controls EndToEnd Entry Explore Fit Recorded Report Rule Solve Stops Whole WholeMetered Widen
 checker/HairyCairoChecker/Target Advise Artifact Contain ContainControls Joined Length Metered Pass Readout Realize Reflect Replay Sierra Typing Words

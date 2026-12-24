@@ -237,22 +237,52 @@ semantics. The check of [chapter 24](24-source-to-sierra.md) does.
 
 ### From source bytes to Sierra (specification surface)
 
-[Chapter 24](24-source-to-sierra.md) relates the bytes of a Cairo file to a Sierra program. Its claim
-`Validated` adds no axiom, trusted assumption or opt-in policy. These definitions are trusted
-**specification**, because an error in them changes the claim: `Call`, `declOf`, `userArgs`, `shown`,
-`source`, `Link`, `selector`, `PanicWords`, `Reads`, `Follows`, `readable`, `Straight` and `Stops` in
-[Claim.lean](../../checker/HairyCairoChecker/SourceSierra/Claim.lean), and `recorded` in
-[Recorded.lean](../../checker/HairyCairoChecker/SourceSierra/Recorded.lean). `Stops` uses `Runs` in
-[Length.lean](../../spec/HairyCairoSpec/SourceSierra/Length.lean). The claim also uses the
-source semantics above and the accepted Sierra meaning (`strictMeaning`). For programs with a gas counter
-every definition in [ClaimMetered.lean](../../checker/HairyCairoChecker/SourceSierra/ClaimMetered.lean) is
-specification too, first of all `EndsMetered`. That claim does not say when a run is out of gas. If the
-source has a loop or recursion, neither claim says that a Sierra run ends.
+[Chapter 24](24-source-to-sierra.md) relates the bytes of a Cairo file to a Sierra program, and to the CASM compiled from it.
+Its claims add no axiom, trusted assumption or opt-in policy. The definitions below are trusted **specification**,
+because an error in them changes a claim. For the claims down to CASM, the lists were compared with the definitions that
+the conclusions of the five theorems of 24.4 reach in these modules. The rows marked *Sierra only* are not among
+those: in the claims down to CASM they are steps of the proof.
 
-Two things stay with the reader of a claim. The table says which Sierra function belongs to which
-source function, and the debug names that suggest it prove nothing. The exact words of a panic hold for
-runs that record their array appends. [Section 21.13](21-target-progress.md) proves that compiled code does, for
-its class, but no theorem composes the two yet. The composed claims down to CASM hide the words.
+| File | Definitions | For |
+| --- | --- | --- |
+| [Claim.lean](../../checker/HairyCairoChecker/SourceSierra/Claim.lean) | `Call`, `declOf`, `userArgs`, `shown`, `source`, `Link` | Which calls there are, and the Sierra call of each |
+| | `panics`, `panicResult`, `valueSize`, `results`, `selector` | Which results are panic results, and how their cells are read |
+| | `panicForm`, `implicitsFirst`, `panicsRead`, `readable`, `PanicWords`, `Reads`, `Follows`, `Straight`, `Stops`, `Validated` | *Sierra only.* The relation, the results it can read, the words of a panic, and which runs stop |
+| [Recorded.lean](../../checker/HairyCairoChecker/SourceSierra/Recorded.lean) | `recorded`, with `recordSem`, `recordStmt` and `isAppend` | *Sierra only.* The runs of the claim |
+| [Length.lean](../../spec/HairyCairoSpec/SourceSierra/Length.lean) | `Runs` | *Sierra only.* The beginning of a run, for `Stops` |
+| [ClaimMetered.lean](../../checker/HairyCairoChecker/SourceSierra/ClaimMetered.lean) | `MeteredCall`, `stopAt`, `EndsMetered`, `sourceMetered`, `MeteredLink` | The calls and endings with a gas counter |
+| | `FollowsMetered`, `ValidatedMetered` | *Sierra only.* The relation with a gas counter |
+| | `meteredLook`, `meteredView` | How a CASM run with gas is read, with and without the words |
+| [WholeMetered.lean](../../checker/HairyCairoChecker/SourceSierra/WholeMetered.lean) | `Roomy`, `meteredCalls` | The headroom premise, and the calls of the claim down to CASM |
+| [EndToEnd.lean](../../checker/HairyCairoChecker/SourceSierra/EndToEnd.lean) | `acomap`, `calls` | The machine calls of the source calls |
+
+The claims down to CASM also use these definitions of [chapter 21](21-target-progress.md).
+
+| File | Definitions |
+| --- | --- |
+| [Target/Artifact.lean](../../checker/HairyCairoChecker/Target/Artifact.lean) | `Artifact`, `Input`, `isRc`, `widths`, `abi` |
+| [Target/Pass.lean](../../checker/HairyCairoChecker/Target/Pass.lean) | `isGas`, `wrapped`, `unwrap`, `returned`, `gasLeft`, `price`, `exactly`, `blurred`, `exactView`, `blurredView` |
+| [Target/Words.lean](../../checker/HairyCairoChecker/Target/Words.lean) | `spoken` |
+| [Target/Readout.lean](../../checker/HairyCairoChecker/Target/Readout.lean) | `readout` and what it uses: `Seen`, `group`, `admits`, `candidates`, `address`, `explains`, `decode` |
+| [Target/Metered.lean](../../checker/HairyCairoChecker/Target/Metered.lean), [Target/Length.lean](../../checker/HairyCairoChecker/Target/Length.lean) | `headroom` with `goalOf`, and `stepBound` |
+| [spec Target/Words.lean](../../spec/HairyCairoSpec/Target/Words.lean) | `Look`, `payload`, `lastWords`, `platformWith` |
+| [spec Target/EndToEnd.lean](../../spec/HairyCairoSpec/Target/EndToEnd.lean) | `Blurred`, `blur`, `UpToPanicData`, `SoundOnly`, `honestly`, `anywhere`, `atMost` |
+| [spec Target/Platform.lean](../../spec/HairyCairoSpec/Target/Platform.lean), [Semantics.lean](../../spec/HairyCairoSpec/Target/Semantics.lean) | `platform`, `Loading`, `Legal`, and the rules of an accepted run |
+
+All of them rest on the source semantics above, the approved statement of [chapter 19](19-end-to-end.md), and the CASM step.
+The claims without the CASM part rest on the accepted Sierra meaning (`strictMeaning`). `appendsPlaced`, `Whole`, `WholeMetered`
+and the exploration are **not** trusted: they are checks, and theorems derive the claims from them. The same holds
+for `withWords` and `wordsIn`, which only proofs use.
+
+Three things stay with the reader of a claim.
+
+- The table says which Sierra function belongs to which source function. The debug names that suggest it prove nothing.
+- The words of a panic are compared in `Whole.exactWords` and `WholeMetered.wordsSoundOnly`. That compiled code writes
+  them to memory is proved from the decided check `appendsPlaced`, and no claim assumes it. `Whole.upToPanicData` and
+  `WholeMetered.soundOnly` hide the words. For a claim about Sierra alone, the words hold for runs that record their appends.
+- With a gas counter no claim says when a run is out of gas, or that a run exists. A user panic with the
+  word `Out of gas` is not told apart from it. If the source has a loop or recursion, no claim about Sierra
+  says that a run ends.
 
 ## 2.3 Source review inventory
 

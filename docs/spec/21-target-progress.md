@@ -681,6 +681,8 @@ every accepted run gives one (`Contained.returns_placed`).
 - **Loops, recursion and several allocations.** The [book of all functions](automatic-typing.md#loops-and-recursive-functions)
   types these programs, and its proof does not follow the words. They keep `UpToPanicData` or `SoundOnly`.
 - **Gas.** A panic next to other results keeps them, and `spoken` reports the returned gas counter with the words.
+- **From the source.** The claims of [chapter 24](24-source-to-sierra.md) take the words from the source and not from
+  `wordOf`. They need `fixedAppends` and not `wordsKnown`, also with a gas counter, for loops and for recursion.
 - **Without advice.** `Covered.wordsSoundOnly` gives soundness with panic words to a program for which the reference
   prover has no advice. Then nothing shows that a recorded execution exists. So its source is the outcome
   of `meaning` with the word that `wordOf` computes from the program, and not `sierraWith`. `Covered.recorded`
