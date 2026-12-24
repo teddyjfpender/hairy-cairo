@@ -185,7 +185,7 @@ For an operation that compares two `u256` values with one range check, for 670 o
   compared  places     84 uses of the code in `replaces`, in 54 functions, in 10 of 12 programs
   measured  recorded   the first of these lines runs 371 times in 377 recorded calls
   estimate  worth      345350 -> 248570 to 322770 gas, 3023 -> 2226 to 2968 steps, 615 -> 371 range checks for
-            these lines. That saves 22580 to 96780 gas, 0.01% to 0.08% of the gas of all recorded lines. ...
+            these lines. That saves 22580 to 96780 gas, 0.02% to 0.08% of the gas of all recorded lines. ...
 ```
 
 On these calls the operation is hardly worth a proof. This is an estimate, and it needs seconds. The gas
