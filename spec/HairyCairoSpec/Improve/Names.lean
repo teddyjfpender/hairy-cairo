@@ -308,33 +308,63 @@ theorem Names.of_eval {o : Others} {φ : Nat → Val} {ns : Names} (h : ns.Hold 
     rw [h _ (List.mem_of_find?_eq_some hx), this.1]
   · rfl
 
-/-- Put the names of the classes in. -/
-def Ex.expand (ns : Names) : Ex → Ex
-  | .cls c => ns.of c
-  | .cons x y => (x.expand ns).pair (y.expand ns)
-  | .app h n j x => .apply h n j (x.expand ns)
+/-- Put expressions in place of the classes. -/
+def Ex.put (g : Nat → Ex) : Ex → Ex
+  | .cls c => g c
+  | .cons x y => (x.put g).pair (y.put g)
+  | .app h n j x => .apply h n j (x.put g)
   | e => e
 
-theorem Ex.expand_eval {o : Others} {φ : Nat → Val} {ns : Names} (h : ns.Hold o φ) :
-    ∀ e : Ex, (e.expand ns).eval o φ = e.eval o φ
-  | .cls c => Names.of_eval h c
+theorem Ex.put_eval {o : Others} {φ : Nat → Val} {g : Nat → Ex}
+    (h : ∀ c, (g c).eval o φ = some (φ c)) : ∀ e : Ex, (e.put g).eval o φ = e.eval o φ
+  | .cls c => h c
   | .lit _ | .nil => rfl
-  | .cons x y => by simp only [expand, Ex.pair_eval, eval, expand_eval h x, expand_eval h y]
-  | .app _ _ _ x => by rw [expand, Ex.apply_eval]; simp only [eval, expand_eval h x]
+  | .cons x y => by simp only [put, Ex.pair_eval, eval, put_eval h x, put_eval h y]
+  | .app _ _ _ x => by rw [put, Ex.apply_eval]; simp only [eval, put_eval h x]
+
+/-- Put the names of the classes in. -/
+def Ex.expand (ns : Names) : Ex → Ex := .put ns.of
+
+theorem Ex.expand_eval {o : Others} {φ : Nat → Val} {ns : Names} (h : ns.Hold o φ) (e : Ex) :
+    (e.expand ns).eval o φ = e.eval o φ := put_eval (Names.of_eval h) e
+
+/-- It is a struct, a variant or a constant. -/
+def Ex.shaped : Ex → Bool
+  | .lit _ | .cons .. | .app (.known (.init _)) .. => true
+  | _ => false
+
+/-- The struct or variant that a class is, whose parts may be described by the class itself. -/
+def Names.shape (ns : Names) (c : Nat) : Ex :=
+  match ns.find? (fun x => x.1 = c ∧ x.2.shaped) with
+  | some x => x.2
+  | none => .cls c
+
+theorem Names.shape_eval {o : Others} {φ : Nat → Val} {ns : Names} (h : ns.Hold o φ) (c : Nat) :
+    (ns.shape c).eval o φ = some (φ c) := by
+  unfold shape; split
+  · rename_i x hx
+    have := List.find?_some hx
+    simp only [decide_eq_true_eq] at this
+    rw [h _ (List.mem_of_find?_eq_some hx), this.1]
+  · rfl
+
+/-- Put the shapes of the classes in. -/
+def Ex.reveal (ns : Names) : Ex → Ex := .put ns.shape
 
 /-- Class `c` has the name `e`, perhaps in another form. -/
 def Names.gives (ns : Names) (c : Nat) (e : Ex) : Bool :=
-  ns.any fun x => x.1 = c ∧ (x.2 = e ∨ x.2 = e.expand ns ∨ x.2.expand ns = e.expand ns)
+  ns.any fun x => x.1 = c ∧ (x.2 = e ∨ x.2 = e.expand ns ∨ x.2.expand ns = e.expand ns ∨ x.2.reveal ns = e)
 
 theorem Names.gives_eval {o : Others} {φ : Nat → Val} {ns : Names} (h : ns.Hold o φ) {c : Nat} {e : Ex}
     (g : ns.gives c e = true) : e.eval o φ = some (φ c) := by
   obtain ⟨x, m, ok⟩ := List.any_eq_true.mp g
   simp only [decide_eq_true_eq] at ok
   obtain ⟨rfl, eq⟩ := ok
-  rcases eq with rfl | eq | eq
+  rcases eq with rfl | eq | eq | rfl
   · exact h x m
   · rw [← Ex.expand_eval h e, ← eq, h x m]
   · rw [← Ex.expand_eval h e, ← eq, Ex.expand_eval h, h x m]
+  · rw [Ex.reveal, Ex.put_eval (shape_eval h), h x m]
 
 /-- Both classes have the same value, because they are one class or share a name. -/
 def Names.equal (ns : Names) (c d : Nat) : Bool :=

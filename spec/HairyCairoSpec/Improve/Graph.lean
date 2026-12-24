@@ -249,7 +249,8 @@ def Node.match (n : Node) (old new : Places) (names : Names) : List (Nat × Ex) 
       | none => μ
   n.names.foldl (init := μ) fun μ x =>
     if (x.2.subst (μ.lookup ·)).isSome then μ else match μ.lookup x.1 with
-      | some (.cls c) => names.foldl (init := μ) fun μ y => if y.1 = c then x.2.unify μ y.2 else μ
+      | some (.cls c) => names.foldl (init := μ) fun μ y =>
+        if y.1 = c then x.2.unify (x.2.unify μ y.2) (y.2.reveal names) else μ
       | _ => μ
 
 /-- The places, facts and names of a state give those that node `n` claims. -/

@@ -71,6 +71,10 @@ private partial def carry (names : Names) (ids : Nat → Option Nat) (top : Bool
     | some y => some (y, n)
     | none =>
       if top then none else
+      -- A value that is gone may have a known shape.
+      match e, names.find? fun a => .cls a.1 == e && a.2.shaped with
+      | .cls c, some a => carry (names.filter (·.1 != c)) ids false a.2 n
+      | _, _ =>
       match (names.filter (·.2 = e)).findSome? fun a => ids a.1 with
       | some c => some (.cls c, n)
       | none =>
