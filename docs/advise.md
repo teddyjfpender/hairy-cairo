@@ -58,6 +58,16 @@ With `--patches`, the text report names the files and does not repeat their cont
 
 If two suggestions declare a variable with one name, the second gets another name in the common patch.
 
+Tests can miss a change of behaviour. So keep the old class, build again, and compare the two with
+[`hc same`](same.md):
+
+```sh
+hc same old.contract_class.json target/dev/shop_Shop.contract_class.json
+```
+
+It proves that an entry point is the same, or runs both versions with many inputs to find a difference. A patch that
+removes a read can end in `not decided`, which says nothing about the behaviour.
+
 ## What it finds
 
 | Kind | Edit | Safe if | No edit if |
