@@ -17,6 +17,9 @@ from clob_cases import workloads as order_books  # noqa: E402
 from workloads import step, text  # noqa: E402
 from budgets import plan  # noqa: E402
 
+# The default rules of `hc optimize --contract` for Sierra, in their order.
+RULES = ("products", "narrow", "divisions", "share", "reuse", "joins", "refund")
+
 
 def reference(call):
     out = {k: v for k, v in call.items() if k != "range_checks"}
@@ -183,7 +186,13 @@ class Repriced(unittest.TestCase):
             for key in ("module", "fixture_sha256", "sierra_sha256", "entries_sha256"):
                 self.assertEqual(row[key], old[key])
             self.assertEqual(row["class_id"][0], old["class_id"][0])
-            self.assertEqual(report["never_dearer"], "value-level Sierra")
+            claim = dict(report["never_dearer"])
+            self.assertTrue(claim.pop("entries"))
+            self.assertEqual(claim, {"claim": "never costs more", "semantics": "value-level Sierra",
+                                     "until": "the old program runs out of gas",
+                                     "theorem": "HairyCairoChecker.Improve.improves_sound"})
+            self.assertEqual([s["rule"] for s in report["steps"][:-1]],
+                             [r for r in RULES if r in report["rewrites"]])
             self.assertEqual((receipt["kernel"], receipt["scope"], receipt["mode"]), (True, "complete", "metered"))
             self.assertEqual(receipt["sierra_sha256"], report["sha256"]["program.sierra.json"])
             for new, ref in zip(row["calls"], old["calls"], strict=True):
@@ -193,12 +202,12 @@ class Repriced(unittest.TestCase):
                 self.assertLessEqual(new["gas_consumed"][1], new["gas_consumed"][0])
         calls = [c for row in rows.values() for c in row["calls"]]
         self.assertEqual(len(calls), 377)
-        self.assertEqual(totals(calls, "gas_consumed"), (177672024, 115299527))
-        self.assertEqual(totals([r["report"] for r in rows.values()], "words"), (397656, 399865))
+        self.assertEqual(totals(calls, "gas_consumed"), (177672024, 113179563))
+        self.assertEqual(totals([r["report"] for r in rows.values()], "words"), (397656, 409717))
 
     def test_heldout(self):
         """Classes that no setting was chosen on, with synthetic calls. None costs more."""
-        expected = {"ekubo": (10, 0, (237, 9115187, 8362097, 1), (342, 57875044, 32456762, 56), (148623, 149918)),
+        expected = {"ekubo": (10, 0, (237, 9115187, 8205642, 69), (342, 57875044, 32856634, 180), (148623, 154486)),
                     "others": (21, 7, (753, 74695021, 74631251, 22), (254, 122642075, 89379411, 76), (232843, 235157))}
         for group, wanted in expected.items():
             rows = read(HERE / f"heldout-{group}.json")["contracts"].values()
@@ -208,6 +217,17 @@ class Repriced(unittest.TestCase):
                 self.assertTrue(all(new <= old for old, new in pairs))
                 found.append((len(pairs), *map(sum, zip(*pairs, strict=True)), sum(new < old for old, new in pairs)))
             self.assertEqual((*found, totals(rows, "words")), wanted)
+
+    def test_front_versions(self):
+        """Cairo programs with the search over front-end versions. No call costs more."""
+        rows = read(HERE.parent / "front/versions.json")["programs"]
+        self.assertEqual(len(rows), 108)
+        for kind, wanted in (("front", (139, 28977789, 28735139, 8)), ("all", (139, 28977789, 28462299, 24))):
+            pairs = [c["gas"] for r in rows.values() for c in r[kind].get("calls", ())]
+            self.assertTrue(all(new <= old for old, new in pairs))
+            self.assertEqual((len(pairs), *map(sum, zip(*pairs, strict=True)),
+                              sum(new < old for old, new in pairs)), wanted)
+            self.assertEqual(sum("error" in r[kind] for r in rows.values()), 19)
 
     def test_never_dearer_probes(self):
         """The claim ends where the old program runs out of gas. After that the new one can use more."""
@@ -239,7 +259,7 @@ class Repriced(unittest.TestCase):
             found[suite] = tuple(count)
         # Probes, both fail, both finish, only the new one finishes, then those of the failures
         # where the new one used more gas, and those of them with other effects on the host.
-        self.assertEqual(found, {"contracts": (80, 46, 1, 33, 9, 9), "clob": (75, 41, 3, 31, 11, 9)})
+        self.assertEqual(found, {"contracts": (240, 156, 8, 76, 19, 17), "clob": (110, 75, 3, 32, 9, 7)})
 
     def test_budget_probes(self):
         sizes = {"ekubo": (20, 5), "clob": (45, 9), "ecosystem": (65, 22)}

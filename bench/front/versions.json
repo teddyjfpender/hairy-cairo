@@ -1,0 +1,6896 @@
+{
+ "cairo": "2.22.0",
+ "format": "hc-versions/v1",
+ "programs": {
+  "corpus/account_multisig": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       192430,
+       188930
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       1668,
+       1633
+      ]
+     }
+    ],
+    "entries": 1,
+    "estimated_gas": [
+     26604,
+     26058
+    ],
+    "refused": 0,
+    "rewrites": {
+     "joins": 1
+    },
+    "search": "12 settings, 2 different programs, 0 cheaper",
+    "words": [
+     1086,
+     1102
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       192430,
+       192430
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       1668,
+       1668
+      ]
+     }
+    ],
+    "entries": 1,
+    "estimated_gas": [
+     26604,
+     26604
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "12 settings, 2 different programs, 0 cheaper",
+    "words": [
+     1086,
+     1086
+    ]
+   }
+  },
+  "corpus/amm_swap": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       384120,
+       309180
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       3116,
+       2546
+      ]
+     }
+    ],
+    "entries": 3,
+    "estimated_gas": [
+     231856,
+     183264
+    ],
+    "refused": 0,
+    "rewrites": {
+     "joins": 3,
+     "narrow": 2
+    },
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     1031,
+     1154
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       384120,
+       384120
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       3116,
+       3116
+      ]
+     }
+    ],
+    "entries": 3,
+    "estimated_gas": [
+     231856,
+     231856
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     1031,
+     1031
+    ]
+   }
+  },
+  "corpus/ap_revocation": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       7,
+       7
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     800,
+     800
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     10,
+     10
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       7,
+       7
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     800,
+     800
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     10,
+     10
+    ]
+   }
+  },
+  "corpus/array_ops": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       138100,
+       138100
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       1291,
+       1291
+      ]
+     }
+    ],
+    "entries": 1,
+    "estimated_gas": [
+     11070,
+     11070
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     378,
+     378
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       138100,
+       138100
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       1291,
+       1291
+      ]
+     }
+    ],
+    "entries": 1,
+    "estimated_gas": [
+     11070,
+     11070
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     378,
+     378
+    ]
+   }
+  },
+  "corpus/bitwise_ops": {
+   "all": {
+    "error": "exit status 1: front: not compared: program::program::mix uses a builtin before it withdraws gas front: not compared: program::program::main uses a builtin before it withdraws gas error: each entry point uses a builtin before it withdraws gas"
+   },
+   "front": {
+    "error": "exit status 1: front: not compared: program::program::mix uses a builtin before it withdraws gas front: not compared: program::program::main uses a builtin before it withdraws gas error: each entry point uses a builtin before it withdraws gas"
+   }
+  },
+  "corpus/bitwise_u256": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       75982,
+       75982
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       439,
+       439
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     18071,
+     18071
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     263,
+     263
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       75982,
+       75982
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       439,
+       439
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     18071,
+     18071
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     263,
+     263
+    ]
+   }
+  },
+  "corpus/blake_blocks": {
+   "all": {
+    "error": "exit status 1: front: not compared: program::program::blocks uses a builtin before it withdraws gas front: not compared: program::program::main uses a builtin before it withdraws gas error: each entry point uses a builtin before it withdraws gas"
+   },
+   "front": {
+    "error": "exit status 1: front: not compared: program::program::blocks uses a builtin before it withdraws gas front: not compared: program::program::main uses a builtin before it withdraws gas error: each entry point uses a builtin before it withdraws gas"
+   }
+  },
+  "corpus/blake_guarantees": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       116,
+       116
+      ]
+     }
+    ],
+    "entries": 1,
+    "estimated_gas": [
+     4800,
+     4800
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     101,
+     101
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       116,
+       116
+      ]
+     }
+    ],
+    "entries": 1,
+    "estimated_gas": [
+     4800,
+     4800
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     101,
+     101
+    ]
+   }
+  },
+  "corpus/boolean_ops": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       27,
+       27
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     3200,
+     3200
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     24,
+     24
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       27,
+       27
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     3200,
+     3200
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     24,
+     24
+    ]
+   }
+  },
+  "corpus/bounded_guarantees": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       67,
+       67
+      ]
+     }
+    ],
+    "entries": 3,
+    "estimated_gas": [
+     10480,
+     10480
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     63,
+     63
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       67,
+       67
+      ]
+     }
+    ],
+    "entries": 3,
+    "estimated_gas": [
+     10480,
+     10480
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     63,
+     63
+    ]
+   }
+  },
+  "corpus/bounded_nonzero": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       5,
+       5
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     500,
+     500
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     7,
+     7
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       5,
+       5
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     500,
+     500
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     7,
+     7
+    ]
+   }
+  },
+  "corpus/boxed_enum_gas": {
+   "all": {
+    "error": "exit status 1: error: explicit gas observation or unsupported gas operation gas_reserve_create"
+   },
+   "front": {
+    "error": "exit status 1: error: explicit gas observation or unsupported gas operation gas_reserve_create"
+   }
+  },
+  "corpus/boxes_spans": {
+   "all": {
+    "error": "exit status 1: error: explicit gas observation or unsupported gas operation get_unspent_gas"
+   },
+   "front": {
+    "error": "exit status 1: error: explicit gas observation or unsupported gas operation get_unspent_gas"
+   }
+  },
+  "corpus/byte_array": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       204540,
+       204540
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       1862,
+       1862
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     26449,
+     26449
+    ],
+    "refused": 0,
+    "rewrites": {
+     "front": 1
+    },
+    "search": "27 settings, 8 different programs, 1 cheaper",
+    "words": [
+     1134,
+     1120
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       204540,
+       204540
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       1862,
+       1862
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     26449,
+     26449
+    ],
+    "refused": 0,
+    "rewrites": {
+     "front": 1
+    },
+    "search": "27 settings, 8 different programs, 1 cheaper",
+    "words": [
+     1134,
+     1120
+    ]
+   }
+  },
+  "corpus/bytes31_ops": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       316770,
+       300960
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       2779,
+       2609
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     25395,
+     24441
+    ],
+    "refused": 0,
+    "rewrites": {
+     "joins": 2
+    },
+    "search": "15 settings, 3 different programs, 0 cheaper",
+    "words": [
+     589,
+     704
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       316770,
+       316770
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       2779,
+       2779
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     25395,
+     25395
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "15 settings, 3 different programs, 0 cheaper",
+    "words": [
+     589,
+     589
+    ]
+   }
+  },
+  "corpus/circuit_failure": {
+   "all": {
+    "error": "exit status 1: front: not compared: program::program::eval uses a builtin before it withdraws gas front: not compared: program::program::main uses a builtin before it withdraws gas error: each entry point uses a builtin before it withdraws gas"
+   },
+   "front": {
+    "error": "exit status 1: front: not compared: program::program::eval uses a builtin before it withdraws gas front: not compared: program::program::main uses a builtin before it withdraws gas error: each entry point uses a builtin before it withdraws gas"
+   }
+  },
+  "corpus/circuit_inverse": {
+   "all": {
+    "error": "exit status 1: front: not compared: program::program::eval uses a builtin before it withdraws gas front: not compared: program::program::main uses a builtin before it withdraws gas error: each entry point uses a builtin before it withdraws gas"
+   },
+   "front": {
+    "error": "exit status 1: front: not compared: program::program::eval uses a builtin before it withdraws gas front: not compared: program::program::main uses a builtin before it withdraws gas error: each entry point uses a builtin before it withdraws gas"
+   }
+  },
+  "corpus/circuit_modmul": {
+   "all": {
+    "error": "exit status 1: front: not compared: program::program::eval uses a builtin before it withdraws gas front: not compared: program::program::main uses a builtin before it withdraws gas error: each entry point uses a builtin before it withdraws gas"
+   },
+   "front": {
+    "error": "exit status 1: front: not compared: program::program::eval uses a builtin before it withdraws gas front: not compared: program::program::main uses a builtin before it withdraws gas error: each entry point uses a builtin before it withdraws gas"
+   }
+  },
+  "corpus/circuit_shared": {
+   "all": {
+    "error": "exit status 1: front: not compared: program::program::eval uses a builtin before it withdraws gas front: not compared: program::program::main uses a builtin before it withdraws gas error: each entry point uses a builtin before it withdraws gas"
+   },
+   "front": {
+    "error": "exit status 1: front: not compared: program::program::eval uses a builtin before it withdraws gas front: not compared: program::program::main uses a builtin before it withdraws gas error: each entry point uses a builtin before it withdraws gas"
+   }
+  },
+  "corpus/closures": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       69230,
+       69230
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       638,
+       638
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     10308,
+     10308
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "15 settings, 3 different programs, 0 cheaper",
+    "words": [
+     256,
+     256
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       69230,
+       69230
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       638,
+       638
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     10308,
+     10308
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "15 settings, 3 different programs, 0 cheaper",
+    "words": [
+     256,
+     256
+    ]
+   }
+  },
+  "corpus/conversions": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       46,
+       35
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     7920,
+     6120
+    ],
+    "refused": 0,
+    "rewrites": {
+     "joins": 3
+    },
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     109,
+     217
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       46,
+       46
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     7920,
+     7920
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     109,
+     109
+    ]
+   }
+  },
+  "corpus/debug_branch": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       7,
+       7
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     1900,
+     1900
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     25,
+     25
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       7,
+       7
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     1900,
+     1900
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     25,
+     25
+    ]
+   }
+  },
+  "corpus/dict_entries": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       21520,
+       21520
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       152,
+       152
+      ]
+     }
+    ],
+    "entries": 1,
+    "estimated_gas": [
+     25570,
+     25570
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     235,
+     235
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       21520,
+       21520
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       152,
+       152
+      ]
+     }
+    ],
+    "entries": 1,
+    "estimated_gas": [
+     25570,
+     25570
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     235,
+     235
+    ]
+   }
+  },
+  "corpus/dict_entry": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       108550,
+       108550
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       906,
+       906
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     75966,
+     75966
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     581,
+     581
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       108550,
+       108550
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       906,
+       906
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     75966,
+     75966
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     581,
+     581
+    ]
+   }
+  },
+  "corpus/dict_felt": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       281210,
+       200610
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       2407,
+       1747
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     98139,
+     90439
+    ],
+    "refused": 0,
+    "rewrites": {
+     "divisions": 1,
+     "joins": 1
+    },
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     526,
+     485
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       281210,
+       281210
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       2407,
+       2407
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     98139,
+     98139
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     526,
+     526
+    ]
+   }
+  },
+  "corpus/div_rem": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       54,
+       54
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     14700,
+     14700
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     150,
+     150
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       54,
+       54
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     14700,
+     14700
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     150,
+     150
+    ]
+   }
+  },
+  "corpus/ec_ops": {
+   "all": {
+    "error": "exit status 1: front: not compared: program::program::combine uses a builtin before it withdraws gas front: not compared: program::program::main uses a builtin before it withdraws gas error: each entry point uses a builtin before it withdraws gas"
+   },
+   "front": {
+    "error": "exit status 1: front: not compared: program::program::combine uses a builtin before it withdraws gas front: not compared: program::program::main uses a builtin before it withdraws gas error: each entry point uses a builtin before it withdraws gas"
+   }
+  },
+  "corpus/ec_points": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       115,
+       112
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     22820,
+     22220
+    ],
+    "refused": 0,
+    "rewrites": {
+     "joins": 1
+    },
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     211,
+     295
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       115,
+       115
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     22820,
+     22820
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     211,
+     211
+    ]
+   }
+  },
+  "corpus/enum_payloads": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       24850,
+       20500
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       241,
+       199
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     14645,
+     13293
+    ],
+    "refused": 0,
+    "rewrites": {
+     "joins": 4
+    },
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     489,
+     495
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       24850,
+       24850
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       241,
+       241
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     14645,
+     14645
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     489,
+     489
+    ]
+   }
+  },
+  "corpus/erc20_allowance": {
+   "all": {
+    "error": ":program::allowance_key uses a builtin before it withdraws gas front: not compared: program::program::transfer_from uses a builtin before it withdraws gas front: not compared: program::program::main uses a builtin before it withdraws gas error: each entry point uses a builtin before it withdraws gas"
+   },
+   "front": {
+    "error": ":program::allowance_key uses a builtin before it withdraws gas front: not compared: program::program::transfer_from uses a builtin before it withdraws gas front: not compared: program::program::main uses a builtin before it withdraws gas error: each entry point uses a builtin before it withdraws gas"
+   }
+  },
+  "corpus/erc20_event_serde": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       44570,
+       44570
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       432,
+       432
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     22267,
+     22267
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "12 settings, 2 different programs, 0 cheaper",
+    "words": [
+     336,
+     336
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       44570,
+       44570
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       432,
+       432
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     22267,
+     22267
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "12 settings, 2 different programs, 0 cheaper",
+    "words": [
+     336,
+     336
+    ]
+   }
+  },
+  "corpus/erc20_supply_u256": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       52890,
+       47260
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       454,
+       404
+      ]
+     }
+    ],
+    "entries": 3,
+    "estimated_gas": [
+     43109,
+     38939
+    ],
+    "refused": 0,
+    "rewrites": {
+     "joins": 5
+    },
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     526,
+     605
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       52890,
+       52890
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       454,
+       454
+      ]
+     }
+    ],
+    "entries": 3,
+    "estimated_gas": [
+     43109,
+     43109
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     526,
+     526
+    ]
+   }
+  },
+  "corpus/erc20_transfer": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       78610,
+       77180
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       675,
+       661
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     78903,
+     78400
+    ],
+    "refused": 0,
+    "rewrites": {
+     "joins": 2
+    },
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     669,
+     674
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       78610,
+       78610
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       675,
+       675
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     78903,
+     78903
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     669,
+     669
+    ]
+   }
+  },
+  "corpus/felt_arith": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       14,
+       14
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     3000,
+     3000
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     21,
+     21
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       14,
+       14
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     3000,
+     3000
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     21,
+     21
+    ]
+   }
+  },
+  "corpus/felt_compare": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       31490,
+       29990
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       294,
+       281
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     18225,
+     16811
+    ],
+    "refused": 0,
+    "rewrites": {
+     "joins": 2
+    },
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     278,
+     351
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       31490,
+       31490
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       294,
+       294
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     18225,
+     18225
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     278,
+     278
+    ]
+   }
+  },
+  "corpus/felt_div": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       24540,
+       24540
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       194,
+       194
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     9187,
+     9187
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     107,
+     107
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       24540,
+       24540
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       194,
+       194
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     9187,
+     9187
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     107,
+     107
+    ]
+   }
+  },
+  "corpus/forward_snapshots": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       38,
+       38
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     5800,
+     5800
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     72,
+     72
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       38,
+       38
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     5800,
+     5800
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     72,
+     72
+    ]
+   }
+  },
+  "corpus/gas_balance": {
+   "all": {
+    "error": "exit status 1: error: explicit gas observation or unsupported gas operation get_available_gas"
+   },
+   "front": {
+    "error": "exit status 1: error: explicit gas observation or unsupported gas operation get_available_gas"
+   }
+  },
+  "corpus/gas_with_builtins": {
+   "all": {
+    "error": "exit status 1: front: not compared: program::program::measure uses a builtin before it withdraws gas front: not compared: program::program::main uses a builtin before it withdraws gas error: each entry point uses a builtin before it withdraws gas"
+   },
+   "front": {
+    "error": "exit status 1: front: not compared: program::program::measure uses a builtin before it withdraws gas front: not compared: program::program::main uses a builtin before it withdraws gas error: each entry point uses a builtin before it withdraws gas"
+   }
+  },
+  "corpus/generics_traits": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       14900,
+       14900
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       143,
+       143
+      ]
+     }
+    ],
+    "entries": 1,
+    "estimated_gas": [
+     12983,
+     12983
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "12 settings, 2 different programs, 0 cheaper",
+    "words": [
+     490,
+     490
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       14900,
+       14900
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       143,
+       143
+      ]
+     }
+    ],
+    "entries": 1,
+    "estimated_gas": [
+     12983,
+     12983
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "12 settings, 2 different programs, 0 cheaper",
+    "words": [
+     490,
+     490
+    ]
+   }
+  },
+  "corpus/hash_mix": {
+   "all": {
+    "error": "exit status 1: front: not compared: program::program::mix uses a builtin before it withdraws gas front: not compared: program::program::main uses a builtin before it withdraws gas error: each entry point uses a builtin before it withdraws gas"
+   },
+   "front": {
+    "error": "exit status 1: front: not compared: program::program::mix uses a builtin before it withdraws gas front: not compared: program::program::main uses a builtin before it withdraws gas error: each entry point uses a builtin before it withdraws gas"
+   }
+  },
+  "corpus/i128_math": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       470,
+       470
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     84060,
+     84060
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     865,
+     865
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       470,
+       470
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     84060,
+     84060
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     865,
+     865
+    ]
+   }
+  },
+  "corpus/i128_ops": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       238,
+       233
+      ]
+     }
+    ],
+    "entries": 3,
+    "estimated_gas": [
+     34550,
+     33750
+    ],
+    "refused": 0,
+    "rewrites": {
+     "front": 1,
+     "joins": 1
+    },
+    "search": "11 settings, 2 different programs, 1 cheaper",
+    "words": [
+     253,
+     254
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       238,
+       238
+      ]
+     }
+    ],
+    "entries": 3,
+    "estimated_gas": [
+     34550,
+     34550
+    ],
+    "refused": 0,
+    "rewrites": {
+     "front": 1
+    },
+    "search": "11 settings, 2 different programs, 1 cheaper",
+    "words": [
+     253,
+     249
+    ]
+   }
+  },
+  "corpus/i8_math": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       136,
+       136
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     38420,
+     38420
+    ],
+    "refused": 0,
+    "rewrites": {
+     "front": 1
+    },
+    "search": "11 settings, 2 different programs, 1 cheaper",
+    "words": [
+     532,
+     512
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       136,
+       136
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     38420,
+     38420
+    ],
+    "refused": 0,
+    "rewrites": {
+     "front": 1
+    },
+    "search": "11 settings, 2 different programs, 1 cheaper",
+    "words": [
+     532,
+     512
+    ]
+   }
+  },
+  "corpus/insertion_sort": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       183830,
+       151450
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       1764,
+       1448
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     28110,
+     26261
+    ],
+    "refused": 0,
+    "rewrites": {
+     "joins": 3
+    },
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     448,
+     456
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       183830,
+       183830
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       1764,
+       1764
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     28110,
+     28110
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     448,
+     448
+    ]
+   }
+  },
+  "corpus/int_consts": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       28,
+       28
+      ]
+     }
+    ],
+    "entries": 4,
+    "estimated_gas": [
+     5200,
+     5200
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     49,
+     49
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       28,
+       28
+      ]
+     }
+    ],
+    "entries": 4,
+    "estimated_gas": [
+     5200,
+     5200
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     49,
+     49
+    ]
+   }
+  },
+  "corpus/integer_sqrt": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       67,
+       67
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     17280,
+     17280
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     129,
+     129
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       67,
+       67
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     17280,
+     17280
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     129,
+     129
+    ]
+   }
+  },
+  "corpus/keccak_u256": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       265482,
+       258232
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       566,
+       509
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     119610,
+     105705
+    ],
+    "refused": 0,
+    "rewrites": {
+     "joins": 2,
+     "narrow": 1,
+     "share": 1
+    },
+    "search": "15 settings, 3 different programs, 0 cheaper",
+    "words": [
+     691,
+     842
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       265482,
+       265482
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       566,
+       566
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     119610,
+     119610
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "15 settings, 3 different programs, 0 cheaper",
+    "words": [
+     691,
+     691
+    ]
+   }
+  },
+  "corpus/legacy_constants": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       3,
+       3
+      ]
+     }
+    ],
+    "entries": 1,
+    "estimated_gas": [
+     200,
+     200
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     5,
+     5
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       3,
+       3
+      ]
+     }
+    ],
+    "entries": 1,
+    "estimated_gas": [
+     200,
+     200
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     5,
+     5
+    ]
+   }
+  },
+  "corpus/loop_break": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       1600780,
+       1600780
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       14627,
+       14627
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     1422587,
+     1421843
+    ],
+    "refused": 0,
+    "rewrites": {
+     "joins": 1
+    },
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     551,
+     554
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       1600780,
+       1600780
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       14627,
+       14627
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     1422587,
+     1422587
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     551,
+     551
+    ]
+   }
+  },
+  "corpus/loop_sum": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       462260,
+       462260
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       4205,
+       4205
+      ]
+     }
+    ],
+    "entries": 1,
+    "estimated_gas": [
+     5019,
+     5019
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     251,
+     251
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       462260,
+       462260
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       4205,
+       4205
+      ]
+     }
+    ],
+    "entries": 1,
+    "estimated_gas": [
+     5019,
+     5019
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     251,
+     251
+    ]
+   }
+  },
+  "corpus/match_enum": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       69,
+       69
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     14160,
+     14160
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     207,
+     207
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       69,
+       69
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     14160,
+     14160
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     207,
+     207
+    ]
+   }
+  },
+  "corpus/merkle_claim": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       134490,
+       134490
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       563,
+       563
+      ]
+     }
+    ],
+    "entries": 1,
+    "estimated_gas": [
+     12182,
+     12182
+    ],
+    "refused": 4,
+    "rewrites": {},
+    "search": "19 settings, 5 different programs, 4 cheaper",
+    "words": [
+     402,
+     402
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       134490,
+       134490
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       563,
+       563
+      ]
+     }
+    ],
+    "entries": 1,
+    "estimated_gas": [
+     12182,
+     12182
+    ],
+    "refused": 4,
+    "rewrites": {},
+    "search": "19 settings, 5 different programs, 4 cheaper",
+    "words": [
+     402,
+     402
+    ]
+   }
+  },
+  "corpus/multicall_calldata": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       54820,
+       54820
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       516,
+       516
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     27556,
+     27555
+    ],
+    "refused": 0,
+    "rewrites": {
+     "front": 1
+    },
+    "search": "26 settings, 8 different programs, 1 cheaper",
+    "words": [
+     669,
+     669
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       54820,
+       54820
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       516,
+       516
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     27556,
+     27555
+    ],
+    "refused": 0,
+    "rewrites": {
+     "front": 1
+    },
+    "search": "26 settings, 8 different programs, 1 cheaper",
+    "words": [
+     669,
+     669
+    ]
+   }
+  },
+  "corpus/mutual_recursion": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       492050,
+       486250
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       4722,
+       4664
+      ]
+     }
+    ],
+    "entries": 3,
+    "estimated_gas": [
+     13495,
+     13157
+    ],
+    "refused": 0,
+    "rewrites": {
+     "joins": 2
+    },
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     282,
+     299
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       492050,
+       492050
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       4722,
+       4722
+      ]
+     }
+    ],
+    "entries": 3,
+    "estimated_gas": [
+     13495,
+     13495
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     282,
+     282
+    ]
+   }
+  },
+  "corpus/nested_arrays": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       75070,
+       75070
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       709,
+       709
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     28963,
+     28963
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     809,
+     809
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       75070,
+       75070
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       709,
+       709
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     28963,
+     28963
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     809,
+     809
+    ]
+   }
+  },
+  "corpus/nullable_box": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       10220,
+       10020
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       99,
+       97
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     10558,
+     10301
+    ],
+    "refused": 0,
+    "rewrites": {
+     "joins": 1
+    },
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     207,
+     210
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       10220,
+       10220
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       99,
+       99
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     10558,
+     10558
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     207,
+     207
+    ]
+   }
+  },
+  "corpus/option_result": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       35090,
+       35090
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       282,
+       282
+      ]
+     }
+    ],
+    "entries": 3,
+    "estimated_gas": [
+     24747,
+     24747
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     491,
+     491
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       35090,
+       35090
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       282,
+       282
+      ]
+     }
+    ],
+    "entries": 3,
+    "estimated_gas": [
+     24747,
+     24747
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     491,
+     491
+    ]
+   }
+  },
+  "corpus/panic_message": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       59630,
+       59630
+      ],
+      "inputs": [],
+      "status": "panic",
+      "steps": [
+       486,
+       486
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     10394,
+     10394
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "30 settings, 9 different programs, 0 cheaper",
+    "words": [
+     2286,
+     2286
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       59630,
+       59630
+      ],
+      "inputs": [],
+      "status": "panic",
+      "steps": [
+       486,
+       486
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     10394,
+     10394
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "30 settings, 9 different programs, 0 cheaper",
+    "words": [
+     2286,
+     2286
+    ]
+   }
+  },
+  "corpus/panic_path": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "panic",
+      "steps": [
+       19,
+       19
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     5220,
+     5220
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "12 settings, 2 different programs, 0 cheaper",
+    "words": [
+     139,
+     139
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "panic",
+      "steps": [
+       19,
+       19
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     5220,
+     5220
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "12 settings, 2 different programs, 0 cheaper",
+    "words": [
+     139,
+     139
+    ]
+   }
+  },
+  "corpus/pedersen_hash": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       52730,
+       52730
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       198,
+       198
+      ]
+     }
+    ],
+    "entries": 1,
+    "estimated_gas": [
+     5846,
+     5846
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     103,
+     103
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       52730,
+       52730
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       198,
+       198
+      ]
+     }
+    ],
+    "entries": 1,
+    "estimated_gas": [
+     5846,
+     5846
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     103,
+     103
+    ]
+   }
+  },
+  "corpus/poseidon_hash": {
+   "all": {
+    "error": "exit status 1: front: not compared: program::program::main uses a builtin before it withdraws gas error: each entry point uses a builtin before it withdraws gas"
+   },
+   "front": {
+    "error": "exit status 1: front: not compared: program::program::main uses a builtin before it withdraws gas error: each entry point uses a builtin before it withdraws gas"
+   }
+  },
+  "corpus/qm31_ops": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       58,
+       58
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     12300,
+     12300
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     103,
+     103
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       58,
+       58
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     12300,
+     12300
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     103,
+     103
+    ]
+   }
+  },
+  "corpus/range_iterator": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       26990,
+       26790
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       259,
+       257
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     20517,
+     20320
+    ],
+    "refused": 0,
+    "rewrites": {
+     "joins": 1
+    },
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     170,
+     189
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       26990,
+       26990
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       259,
+       259
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     20517,
+     20517
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     170,
+     170
+    ]
+   }
+  },
+  "corpus/range_signed": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       34750,
+       34750
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       331,
+       331
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     14955,
+     14955
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     144,
+     144
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       34750,
+       34750
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       331,
+       331
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     14955,
+     14955
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     144,
+     144
+    ]
+   }
+  },
+  "corpus/recursion_fib": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       3722080,
+       3722080
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       35742,
+       35742
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     11976,
+     11976
+    ],
+    "refused": 0,
+    "rewrites": {
+     "front": 1
+    },
+    "search": "11 settings, 2 different programs, 1 cheaper",
+    "words": [
+     169,
+     168
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       3722080,
+       3722080
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       35742,
+       35742
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     11976,
+     11976
+    ],
+    "refused": 0,
+    "rewrites": {
+     "front": 1
+    },
+    "search": "11 settings, 2 different programs, 1 cheaper",
+    "words": [
+     169,
+     168
+    ]
+   }
+  },
+  "corpus/serde_roundtrip": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       57400,
+       57400
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       554,
+       554
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     33980,
+     33980
+    ],
+    "refused": 0,
+    "rewrites": {
+     "front": 1
+    },
+    "search": "26 settings, 8 different programs, 1 cheaper",
+    "words": [
+     1022,
+     1017
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       57400,
+       57400
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       554,
+       554
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     33980,
+     33980
+    ],
+    "refused": 0,
+    "rewrites": {
+     "front": 1
+    },
+    "search": "26 settings, 8 different programs, 1 cheaper",
+    "words": [
+     1022,
+     1017
+    ]
+   }
+  },
+  "corpus/sha256_words": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       1788786,
+       1788786
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       586,
+       586
+      ]
+     }
+    ],
+    "entries": 1,
+    "estimated_gas": [
+     27996,
+     27996
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "15 settings, 3 different programs, 0 cheaper",
+    "words": [
+     610,
+     610
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       1788786,
+       1788786
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       586,
+       586
+      ]
+     }
+    ],
+    "entries": 1,
+    "estimated_gas": [
+     27996,
+     27996
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "15 settings, 3 different programs, 0 cheaper",
+    "words": [
+     610,
+     610
+    ]
+   }
+  },
+  "corpus/sha512_block": {
+   "all": {
+    "error": "exit status 1: front: not compared: program::program::digest uses a builtin before it withdraws gas front: not compared: program::program::main uses a builtin before it withdraws gas error: each entry point uses a builtin before it withdraws gas"
+   },
+   "front": {
+    "error": "exit status 1: front: not compared: program::program::digest uses a builtin before it withdraws gas front: not compared: program::program::main uses a builtin before it withdraws gas error: each entry point uses a builtin before it withdraws gas"
+   }
+  },
+  "corpus/shifts_pow2": {
+   "all": {
+    "error": "exit status 1: front: not compared: program::program::rotate uses a builtin before it withdraws gas front: not compared: program::program::main uses a builtin before it withdraws gas error: each entry point uses a builtin before it withdraws gas"
+   },
+   "front": {
+    "error": "exit status 1: front: not compared: program::program::rotate uses a builtin before it withdraws gas front: not compared: program::program::main uses a builtin before it withdraws gas error: each entry point uses a builtin before it withdraws gas"
+   }
+  },
+  "corpus/sint_ops": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       767,
+       764
+      ]
+     }
+    ],
+    "entries": 6,
+    "estimated_gas": [
+     116300,
+     114970
+    ],
+    "refused": 0,
+    "rewrites": {
+     "front": 4,
+     "joins": 2
+    },
+    "search": "11 settings, 2 different programs, 1 cheaper",
+    "words": [
+     850,
+     863
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       767,
+       767
+      ]
+     }
+    ],
+    "entries": 6,
+    "estimated_gas": [
+     116300,
+     116300
+    ],
+    "refused": 0,
+    "rewrites": {
+     "front": 4
+    },
+    "search": "11 settings, 2 different programs, 1 cheaper",
+    "words": [
+     850,
+     834
+    ]
+   }
+  },
+  "corpus/small_checks": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       46,
+       46
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     8810,
+     8810
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     145,
+     145
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       46,
+       46
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     8810,
+     8810
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     145,
+     145
+    ]
+   }
+  },
+  "corpus/sn_addresses": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       84,
+       84
+      ]
+     }
+    ],
+    "entries": 4,
+    "estimated_gas": [
+     12370,
+     12370
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     105,
+     105
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       84,
+       84
+      ]
+     }
+    ],
+    "entries": 4,
+    "estimated_gas": [
+     12370,
+     12370
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     105,
+     105
+    ]
+   }
+  },
+  "corpus/sn_calls": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       295770,
+       295770
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       328,
+       328
+      ]
+     }
+    ],
+    "entries": 8,
+    "estimated_gas": [
+     169544,
+     169544
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "12 settings, 2 different programs, 0 cheaper",
+    "words": [
+     723,
+     723
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       295770,
+       295770
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       328,
+       328
+      ]
+     }
+    ],
+    "entries": 8,
+    "estimated_gas": [
+     169544,
+     169544
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "12 settings, 2 different programs, 0 cheaper",
+    "words": [
+     723,
+     723
+    ]
+   }
+  },
+  "corpus/sn_cheatcode": {
+   "all": {
+    "error": "exit status 1: front: 9 settings, 1 different programs, 0 cheaper refund: refused the call at row 98: OBL-IMPROVE: cheatcode can observe the remaining gas base.sierra.json: 17120 gas, 119 words error: hc-check refuses the optimization: OBL-IMPROVE: cheatcode can observe the remaining gas"
+   },
+   "front": {
+    "error": "exit status 1: front: 9 settings, 1 different programs, 0 cheaper base.sierra.json: 17120 gas, 119 words error: hc-check refuses the optimization: OBL-IMPROVE: cheatcode can observe the remaining gas"
+   }
+  },
+  "corpus/sn_events": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       47400,
+       47400
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       105,
+       105
+      ]
+     }
+    ],
+    "entries": 3,
+    "estimated_gas": [
+     65402,
+     65402
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     157,
+     157
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       47400,
+       47400
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       105,
+       105
+      ]
+     }
+    ],
+    "entries": 3,
+    "estimated_gas": [
+     65402,
+     65402
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     157,
+     157
+    ]
+   }
+  },
+  "corpus/sn_exec_info": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       69470,
+       69170
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       105,
+       102
+      ]
+     }
+    ],
+    "entries": 5,
+    "estimated_gas": [
+     117741,
+     117237
+    ],
+    "refused": 0,
+    "rewrites": {
+     "joins": 1
+    },
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     250,
+     256
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       69470,
+       69470
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       105,
+       105
+      ]
+     }
+    ],
+    "entries": 5,
+    "estimated_gas": [
+     117741,
+     117741
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     250,
+     250
+    ]
+   }
+  },
+  "corpus/sn_secp256k1": {
+   "all": {
+    "error": "exit status 1: front: not compared: program::program::run uses a builtin before it withdraws gas front: not compared: program::program::main uses a builtin before it withdraws gas error: each entry point uses a builtin before it withdraws gas"
+   },
+   "front": {
+    "error": "exit status 1: front: not compared: program::program::run uses a builtin before it withdraws gas front: not compared: program::program::main uses a builtin before it withdraws gas error: each entry point uses a builtin before it withdraws gas"
+   }
+  },
+  "corpus/sn_secp256r1": {
+   "all": {
+    "error": "exit status 1: front: not compared: program::program::run uses a builtin before it withdraws gas front: not compared: program::program::main uses a builtin before it withdraws gas error: each entry point uses a builtin before it withdraws gas"
+   },
+   "front": {
+    "error": "exit status 1: front: not compared: program::program::run uses a builtin before it withdraws gas front: not compared: program::program::main uses a builtin before it withdraws gas error: each entry point uses a builtin before it withdraws gas"
+   }
+  },
+  "corpus/sn_storage": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       223430,
+       223330
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       273,
+       272
+      ]
+     }
+    ],
+    "entries": 4,
+    "estimated_gas": [
+     230489,
+     230389
+    ],
+    "refused": 0,
+    "rewrites": {
+     "front": 1
+    },
+    "search": "11 settings, 2 different programs, 1 cheaper",
+    "words": [
+     412,
+     412
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       223430,
+       223330
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       273,
+       272
+      ]
+     }
+    ],
+    "entries": 4,
+    "estimated_gas": [
+     230489,
+     230389
+    ],
+    "refused": 0,
+    "rewrites": {
+     "front": 1
+    },
+    "search": "11 settings, 2 different programs, 1 cheaper",
+    "words": [
+     412,
+     412
+    ]
+   }
+  },
+  "corpus/snapshots_bytes31": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       49,
+       49
+      ]
+     }
+    ],
+    "entries": 6,
+    "estimated_gas": [
+     6800,
+     6800
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     93,
+     93
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       49,
+       49
+      ]
+     }
+    ],
+    "entries": 6,
+    "estimated_gas": [
+     6800,
+     6800
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     93,
+     93
+    ]
+   }
+  },
+  "corpus/span_slice": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       23120,
+       19920
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       221,
+       189
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     16091,
+     14529
+    ],
+    "refused": 0,
+    "rewrites": {
+     "joins": 4
+    },
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     399,
+     460
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       23120,
+       23120
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       221,
+       221
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     16091,
+     16091
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     399,
+     399
+    ]
+   }
+  },
+  "corpus/storage_roundtrip": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       17,
+       17
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     5220,
+     5220
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     59,
+     59
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       17,
+       17
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     5220,
+     5220
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     59,
+     59
+    ]
+   }
+  },
+  "corpus/struct_option": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       108,
+       108
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     22780,
+     22780
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     362,
+     362
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       108,
+       108
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     22780,
+     22780
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     362,
+     362
+    ]
+   }
+  },
+  "corpus/tuple_struct": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       56,
+       54
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     11360,
+     11320
+    ],
+    "refused": 0,
+    "rewrites": {
+     "joins": 2
+    },
+    "search": "12 settings, 2 different programs, 0 cheaper",
+    "words": [
+     315,
+     322
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       56,
+       56
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     11360,
+     11360
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "12 settings, 2 different programs, 0 cheaper",
+    "words": [
+     315,
+     315
+    ]
+   }
+  },
+  "corpus/tx_nonce_hash": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       140741,
+       140741
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       1228,
+       1228
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     59446,
+     59225
+    ],
+    "refused": 0,
+    "rewrites": {
+     "joins": 1
+    },
+    "search": "12 settings, 2 different programs, 0 cheaper",
+    "words": [
+     1634,
+     1638
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       140741,
+       140741
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       1228,
+       1228
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     59446,
+     59446
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "12 settings, 2 different programs, 0 cheaper",
+    "words": [
+     1634,
+     1634
+    ]
+   }
+  },
+  "corpus/u128_math": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       65,
+       63
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     16960,
+     16540
+    ],
+    "refused": 0,
+    "rewrites": {
+     "joins": 1
+    },
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     191,
+     320
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       65,
+       65
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     16960,
+     16960
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     191,
+     191
+    ]
+   }
+  },
+  "corpus/u16_math": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       420720,
+       330720
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       3721,
+       2968
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     12458,
+     11110
+    ],
+    "refused": 0,
+    "rewrites": {
+     "front": 1,
+     "joins": 1
+    },
+    "search": "11 settings, 2 different programs, 1 cheaper",
+    "words": [
+     179,
+     182
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       420720,
+       350020
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       3721,
+       3161
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     12458,
+     11494
+    ],
+    "refused": 0,
+    "rewrites": {
+     "front": 1
+    },
+    "search": "11 settings, 2 different programs, 1 cheaper",
+    "words": [
+     179,
+     169
+    ]
+   }
+  },
+  "corpus/u256_checked_math": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       203850,
+       203400
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       1474,
+       1473
+      ]
+     }
+    ],
+    "entries": 1,
+    "estimated_gas": [
+     66100,
+     65944
+    ],
+    "refused": 0,
+    "rewrites": {
+     "joins": 1
+    },
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     903,
+     918
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       203850,
+       203850
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       1474,
+       1474
+      ]
+     }
+    ],
+    "entries": 1,
+    "estimated_gas": [
+     66100,
+     66100
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     903,
+     903
+    ]
+   }
+  },
+  "corpus/u256_divmod": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       488150,
+       488150
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       4111,
+       4111
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     44799,
+     44480
+    ],
+    "refused": 0,
+    "rewrites": {
+     "joins": 1
+    },
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     249,
+     384
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       488150,
+       488150
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       4111,
+       4111
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     44799,
+     44799
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     249,
+     249
+    ]
+   }
+  },
+  "corpus/u256_inv_mod": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       1210,
+       1209
+      ]
+     }
+    ],
+    "entries": 3,
+    "estimated_gas": [
+     217210,
+     216910
+    ],
+    "refused": 0,
+    "rewrites": {
+     "front": 1,
+     "joins": 1
+    },
+    "search": "11 settings, 2 different programs, 1 cheaper",
+    "words": [
+     1575,
+     1516
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       1210,
+       1210
+      ]
+     }
+    ],
+    "entries": 3,
+    "estimated_gas": [
+     217210,
+     217210
+    ],
+    "refused": 0,
+    "rewrites": {
+     "front": 1
+    },
+    "search": "11 settings, 2 different programs, 1 cheaper",
+    "words": [
+     1575,
+     1515
+    ]
+   }
+  },
+  "corpus/u256_math": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       262,
+       137
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     64860,
+     33940
+    ],
+    "refused": 0,
+    "rewrites": {
+     "divisions": 2,
+     "joins": 2,
+     "narrow": 1
+    },
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     564,
+     582
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       262,
+       262
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     64860,
+     64860
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     564,
+     564
+    ]
+   }
+  },
+  "corpus/u256_muldiv": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       1001,
+       999
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     165260,
+     165060
+    ],
+    "refused": 0,
+    "rewrites": {
+     "joins": 3
+    },
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     728,
+     742
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       1001,
+       1001
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     165260,
+     165260
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     728,
+     728
+    ]
+   }
+  },
+  "corpus/u32_math": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       38,
+       30
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     9960,
+     7940
+    ],
+    "refused": 0,
+    "rewrites": {
+     "front": 1
+    },
+    "search": "11 settings, 2 different programs, 1 cheaper",
+    "words": [
+     124,
+     114
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       38,
+       30
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     9960,
+     7940
+    ],
+    "refused": 0,
+    "rewrites": {
+     "front": 1
+    },
+    "search": "11 settings, 2 different programs, 1 cheaper",
+    "words": [
+     124,
+     114
+    ]
+   }
+  },
+  "corpus/u512_divmod": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       324,
+       317
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     77880,
+     76840
+    ],
+    "refused": 0,
+    "rewrites": {
+     "joins": 2
+    },
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     543,
+     1225
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       324,
+       324
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     77880,
+     77880
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     543,
+     543
+    ]
+   }
+  },
+  "corpus/u64_math": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       30,
+       28
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     8280,
+     7880
+    ],
+    "refused": 0,
+    "rewrites": {
+     "joins": 1
+    },
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     132,
+     181
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       30,
+       30
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     8280,
+     8280
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     132,
+     132
+    ]
+   }
+  },
+  "corpus/u8_math": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       70,
+       70
+      ]
+     }
+    ],
+    "entries": 1,
+    "estimated_gas": [
+     6750,
+     6750
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     154,
+     154
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       70,
+       70
+      ]
+     }
+    ],
+    "entries": 1,
+    "estimated_gas": [
+     6750,
+     6750
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     154,
+     154
+    ]
+   }
+  },
+  "corpus/uint_narrow": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       335,
+       334
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     11280,
+     11190
+    ],
+    "refused": 0,
+    "rewrites": {
+     "joins": 1
+    },
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     290,
+     298
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       335,
+       335
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     11280,
+     11280
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     290,
+     290
+    ]
+   }
+  },
+  "corpus/unreachable_branch": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       6,
+       6
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     700,
+     700
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     11,
+     11
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       6,
+       6
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     700,
+     700
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     11,
+     11
+    ]
+   }
+  },
+  "corpus/wide_mul": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       58,
+       58
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     14060,
+     14060
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     133,
+     133
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       0,
+       0
+      ],
+      "inputs": [],
+      "status": "success",
+      "steps": [
+       58,
+       58
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     14060,
+     14060
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     133,
+     133
+    ]
+   }
+  },
+  "curve": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       2770,
+       2770
+      ],
+      "inputs": [
+       "0",
+       "3",
+       "5"
+      ],
+      "status": "success",
+      "steps": [
+       28,
+       28
+      ]
+     },
+     {
+      "gas": [
+       39460,
+       36960
+      ],
+      "inputs": [
+       "1",
+       "0",
+       "0"
+      ],
+      "status": "success",
+      "steps": [
+       304,
+       290
+      ]
+     },
+     {
+      "gas": [
+       76150,
+       71150
+      ],
+      "inputs": [
+       "2",
+       "3",
+       "5"
+      ],
+      "status": "success",
+      "steps": [
+       580,
+       552
+      ]
+     },
+     {
+      "gas": [
+       336880,
+       311020
+      ],
+      "inputs": [
+       "9",
+       "7",
+       "1234"
+      ],
+      "status": "success",
+      "steps": [
+       2542,
+       2390
+      ]
+     },
+     {
+      "gas": [
+       1507420,
+       1375500
+      ],
+      "inputs": [
+       "40",
+       "999",
+       "123455"
+      ],
+      "status": "success",
+      "steps": [
+       11353,
+       10546
+      ]
+     },
+     {
+      "gas": [
+       115490,
+       99600
+      ],
+      "inputs": [
+       "7",
+       "170141183460469231731687303715884105728",
+       "1"
+      ],
+      "status": "panic",
+      "steps": [
+       598,
+       547
+      ]
+     },
+     {
+      "gas": [
+       78800,
+       72120
+      ],
+      "inputs": [
+       "3",
+       "1",
+       "340282366920938463463374607431768211455"
+      ],
+      "status": "panic",
+      "steps": [
+       369,
+       341
+      ]
+     }
+    ],
+    "entries": 3,
+    "estimated_gas": [
+     95530,
+     80945
+    ],
+    "refused": 0,
+    "rewrites": {
+     "front": 3,
+     "joins": 1,
+     "share": 2
+    },
+    "search": "33 settings, 12 different programs, 7 cheaper",
+    "words": [
+     755,
+     976
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       2770,
+       2770
+      ],
+      "inputs": [
+       "0",
+       "3",
+       "5"
+      ],
+      "status": "success",
+      "steps": [
+       28,
+       28
+      ]
+     },
+     {
+      "gas": [
+       39460,
+       37160
+      ],
+      "inputs": [
+       "1",
+       "0",
+       "0"
+      ],
+      "status": "success",
+      "steps": [
+       304,
+       292
+      ]
+     },
+     {
+      "gas": [
+       76150,
+       71550
+      ],
+      "inputs": [
+       "2",
+       "3",
+       "5"
+      ],
+      "status": "success",
+      "steps": [
+       580,
+       556
+      ]
+     },
+     {
+      "gas": [
+       336880,
+       313220
+      ],
+      "inputs": [
+       "9",
+       "7",
+       "1234"
+      ],
+      "status": "success",
+      "steps": [
+       2542,
+       2412
+      ]
+     },
+     {
+      "gas": [
+       1507420,
+       1387300
+      ],
+      "inputs": [
+       "40",
+       "999",
+       "123455"
+      ],
+      "status": "success",
+      "steps": [
+       11353,
+       10664
+      ]
+     },
+     {
+      "gas": [
+       115490,
+       100400
+      ],
+      "inputs": [
+       "7",
+       "170141183460469231731687303715884105728",
+       "1"
+      ],
+      "status": "panic",
+      "steps": [
+       598,
+       551
+      ]
+     },
+     {
+      "gas": [
+       78800,
+       72720
+      ],
+      "inputs": [
+       "3",
+       "1",
+       "340282366920938463463374607431768211455"
+      ],
+      "status": "panic",
+      "steps": [
+       369,
+       343
+      ]
+     }
+    ],
+    "entries": 3,
+    "estimated_gas": [
+     95530,
+     81534
+    ],
+    "refused": 0,
+    "rewrites": {
+     "front": 3
+    },
+    "search": "33 settings, 12 different programs, 7 cheaper",
+    "words": [
+     755,
+     961
+    ]
+   }
+  },
+  "o1/div12289": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       3040,
+       3040
+      ],
+      "inputs": [
+       "0"
+      ],
+      "status": "success",
+      "steps": [
+       30,
+       30
+      ]
+     },
+     {
+      "gas": [
+       7260,
+       7260
+      ],
+      "inputs": [
+       "1"
+      ],
+      "status": "success",
+      "steps": [
+       68,
+       68
+      ]
+     },
+     {
+      "gas": [
+       12420,
+       12420
+      ],
+      "inputs": [
+       "2"
+      ],
+      "status": "success",
+      "steps": [
+       114,
+       114
+      ]
+     },
+     {
+      "gas": [
+       38220,
+       38220
+      ],
+      "inputs": [
+       "7"
+      ],
+      "status": "success",
+      "steps": [
+       344,
+       344
+      ]
+     },
+     {
+      "gas": [
+       110460,
+       110460
+      ],
+      "inputs": [
+       "21"
+      ],
+      "status": "success",
+      "steps": [
+       988,
+       988
+      ]
+     },
+     {
+      "gas": [
+       327180,
+       327180
+      ],
+      "inputs": [
+       "63"
+      ],
+      "status": "success",
+      "steps": [
+       2920,
+       2920
+      ]
+     },
+     {
+      "gas": [
+       1323060,
+       1323060
+      ],
+      "inputs": [
+       "256"
+      ],
+      "status": "success",
+      "steps": [
+       11798,
+       11798
+      ]
+     },
+     {
+      "gas": [
+       1317900,
+       1317900
+      ],
+      "inputs": [
+       "255"
+      ],
+      "status": "success",
+      "steps": [
+       11752,
+       11752
+      ]
+     },
+     {
+      "gas": [
+       1325400,
+       1325400
+      ],
+      "inputs": [
+       "257"
+      ],
+      "status": "panic",
+      "steps": [
+       11820,
+       11820
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     8833,
+     8833
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     337,
+     337
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       3040,
+       3040
+      ],
+      "inputs": [
+       "0"
+      ],
+      "status": "success",
+      "steps": [
+       30,
+       30
+      ]
+     },
+     {
+      "gas": [
+       7260,
+       7260
+      ],
+      "inputs": [
+       "1"
+      ],
+      "status": "success",
+      "steps": [
+       68,
+       68
+      ]
+     },
+     {
+      "gas": [
+       12420,
+       12420
+      ],
+      "inputs": [
+       "2"
+      ],
+      "status": "success",
+      "steps": [
+       114,
+       114
+      ]
+     },
+     {
+      "gas": [
+       38220,
+       38220
+      ],
+      "inputs": [
+       "7"
+      ],
+      "status": "success",
+      "steps": [
+       344,
+       344
+      ]
+     },
+     {
+      "gas": [
+       110460,
+       110460
+      ],
+      "inputs": [
+       "21"
+      ],
+      "status": "success",
+      "steps": [
+       988,
+       988
+      ]
+     },
+     {
+      "gas": [
+       327180,
+       327180
+      ],
+      "inputs": [
+       "63"
+      ],
+      "status": "success",
+      "steps": [
+       2920,
+       2920
+      ]
+     },
+     {
+      "gas": [
+       1323060,
+       1323060
+      ],
+      "inputs": [
+       "256"
+      ],
+      "status": "success",
+      "steps": [
+       11798,
+       11798
+      ]
+     },
+     {
+      "gas": [
+       1317900,
+       1317900
+      ],
+      "inputs": [
+       "255"
+      ],
+      "status": "success",
+      "steps": [
+       11752,
+       11752
+      ]
+     },
+     {
+      "gas": [
+       1325400,
+       1325400
+      ],
+      "inputs": [
+       "257"
+      ],
+      "status": "panic",
+      "steps": [
+       11820,
+       11820
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     8833,
+     8833
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     337,
+     337
+    ]
+   }
+  },
+  "o1/felt_loop": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       2370,
+       2370
+      ],
+      "inputs": [
+       "0"
+      ],
+      "status": "success",
+      "steps": [
+       24,
+       24
+      ]
+     },
+     {
+      "gas": [
+       3740,
+       3740
+      ],
+      "inputs": [
+       "1"
+      ],
+      "status": "success",
+      "steps": [
+       37,
+       37
+      ]
+     },
+     {
+      "gas": [
+       5110,
+       5110
+      ],
+      "inputs": [
+       "2"
+      ],
+      "status": "success",
+      "steps": [
+       50,
+       50
+      ]
+     },
+     {
+      "gas": [
+       11960,
+       11960
+      ],
+      "inputs": [
+       "7"
+      ],
+      "status": "success",
+      "steps": [
+       115,
+       115
+      ]
+     },
+     {
+      "gas": [
+       31140,
+       31140
+      ],
+      "inputs": [
+       "21"
+      ],
+      "status": "success",
+      "steps": [
+       297,
+       297
+      ]
+     },
+     {
+      "gas": [
+       88680,
+       88680
+      ],
+      "inputs": [
+       "63"
+      ],
+      "status": "success",
+      "steps": [
+       843,
+       843
+      ]
+     },
+     {
+      "gas": [
+       1372370,
+       1372370
+      ],
+      "inputs": [
+       "1000"
+      ],
+      "status": "success",
+      "steps": [
+       13024,
+       13024
+      ]
+     }
+    ],
+    "entries": 1,
+    "estimated_gas": [
+     3769,
+     3769
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     82,
+     82
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       2370,
+       2370
+      ],
+      "inputs": [
+       "0"
+      ],
+      "status": "success",
+      "steps": [
+       24,
+       24
+      ]
+     },
+     {
+      "gas": [
+       3740,
+       3740
+      ],
+      "inputs": [
+       "1"
+      ],
+      "status": "success",
+      "steps": [
+       37,
+       37
+      ]
+     },
+     {
+      "gas": [
+       5110,
+       5110
+      ],
+      "inputs": [
+       "2"
+      ],
+      "status": "success",
+      "steps": [
+       50,
+       50
+      ]
+     },
+     {
+      "gas": [
+       11960,
+       11960
+      ],
+      "inputs": [
+       "7"
+      ],
+      "status": "success",
+      "steps": [
+       115,
+       115
+      ]
+     },
+     {
+      "gas": [
+       31140,
+       31140
+      ],
+      "inputs": [
+       "21"
+      ],
+      "status": "success",
+      "steps": [
+       297,
+       297
+      ]
+     },
+     {
+      "gas": [
+       88680,
+       88680
+      ],
+      "inputs": [
+       "63"
+      ],
+      "status": "success",
+      "steps": [
+       843,
+       843
+      ]
+     },
+     {
+      "gas": [
+       1372370,
+       1372370
+      ],
+      "inputs": [
+       "1000"
+      ],
+      "status": "success",
+      "steps": [
+       13024,
+       13024
+      ]
+     }
+    ],
+    "entries": 1,
+    "estimated_gas": [
+     3769,
+     3769
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     82,
+     82
+    ]
+   }
+  },
+  "o1/fib": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       3240,
+       3240
+      ],
+      "inputs": [
+       "0"
+      ],
+      "status": "success",
+      "steps": [
+       32,
+       32
+      ]
+     },
+     {
+      "gas": [
+       4610,
+       4610
+      ],
+      "inputs": [
+       "1"
+      ],
+      "status": "success",
+      "steps": [
+       45,
+       45
+      ]
+     },
+     {
+      "gas": [
+       5980,
+       5980
+      ],
+      "inputs": [
+       "2"
+      ],
+      "status": "success",
+      "steps": [
+       58,
+       58
+      ]
+     },
+     {
+      "gas": [
+       12830,
+       12830
+      ],
+      "inputs": [
+       "7"
+      ],
+      "status": "success",
+      "steps": [
+       123,
+       123
+      ]
+     },
+     {
+      "gas": [
+       32010,
+       32010
+      ],
+      "inputs": [
+       "21"
+      ],
+      "status": "success",
+      "steps": [
+       305,
+       305
+      ]
+     },
+     {
+      "gas": [
+       89550,
+       89550
+      ],
+      "inputs": [
+       "63"
+      ],
+      "status": "success",
+      "steps": [
+       851,
+       851
+      ]
+     },
+     {
+      "gas": [
+       1373240,
+       1373240
+      ],
+      "inputs": [
+       "1000"
+      ],
+      "status": "success",
+      "steps": [
+       13032,
+       13032
+      ]
+     }
+    ],
+    "entries": 1,
+    "estimated_gas": [
+     4689,
+     4689
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     108,
+     108
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       3240,
+       3240
+      ],
+      "inputs": [
+       "0"
+      ],
+      "status": "success",
+      "steps": [
+       32,
+       32
+      ]
+     },
+     {
+      "gas": [
+       4610,
+       4610
+      ],
+      "inputs": [
+       "1"
+      ],
+      "status": "success",
+      "steps": [
+       45,
+       45
+      ]
+     },
+     {
+      "gas": [
+       5980,
+       5980
+      ],
+      "inputs": [
+       "2"
+      ],
+      "status": "success",
+      "steps": [
+       58,
+       58
+      ]
+     },
+     {
+      "gas": [
+       12830,
+       12830
+      ],
+      "inputs": [
+       "7"
+      ],
+      "status": "success",
+      "steps": [
+       123,
+       123
+      ]
+     },
+     {
+      "gas": [
+       32010,
+       32010
+      ],
+      "inputs": [
+       "21"
+      ],
+      "status": "success",
+      "steps": [
+       305,
+       305
+      ]
+     },
+     {
+      "gas": [
+       89550,
+       89550
+      ],
+      "inputs": [
+       "63"
+      ],
+      "status": "success",
+      "steps": [
+       851,
+       851
+      ]
+     },
+     {
+      "gas": [
+       1373240,
+       1373240
+      ],
+      "inputs": [
+       "1000"
+      ],
+      "status": "success",
+      "steps": [
+       13032,
+       13032
+      ]
+     }
+    ],
+    "entries": 1,
+    "estimated_gas": [
+     4689,
+     4689
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     108,
+     108
+    ]
+   }
+  },
+  "o1/pedersen_chain": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       3870,
+       3870
+      ],
+      "inputs": [
+       "0"
+      ],
+      "status": "success",
+      "steps": [
+       39,
+       39
+      ]
+     },
+     {
+      "gas": [
+       10090,
+       10090
+      ],
+      "inputs": [
+       "1"
+      ],
+      "status": "success",
+      "steps": [
+       60,
+       60
+      ]
+     },
+     {
+      "gas": [
+       16310,
+       16310
+      ],
+      "inputs": [
+       "2"
+      ],
+      "status": "success",
+      "steps": [
+       81,
+       81
+      ]
+     },
+     {
+      "gas": [
+       47410,
+       47410
+      ],
+      "inputs": [
+       "7"
+      ],
+      "status": "success",
+      "steps": [
+       186,
+       186
+      ]
+     },
+     {
+      "gas": [
+       134490,
+       134490
+      ],
+      "inputs": [
+       "21"
+      ],
+      "status": "success",
+      "steps": [
+       480,
+       480
+      ]
+     },
+     {
+      "gas": [
+       395730,
+       395730
+      ],
+      "inputs": [
+       "63"
+      ],
+      "status": "success",
+      "steps": [
+       1362,
+       1362
+      ]
+     },
+     {
+      "gas": [
+       401950,
+       401950
+      ],
+      "inputs": [
+       "64"
+      ],
+      "status": "success",
+      "steps": [
+       1383,
+       1383
+      ]
+     }
+    ],
+    "entries": 1,
+    "estimated_gas": [
+     6045,
+     6045
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     104,
+     104
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       3870,
+       3870
+      ],
+      "inputs": [
+       "0"
+      ],
+      "status": "success",
+      "steps": [
+       39,
+       39
+      ]
+     },
+     {
+      "gas": [
+       10090,
+       10090
+      ],
+      "inputs": [
+       "1"
+      ],
+      "status": "success",
+      "steps": [
+       60,
+       60
+      ]
+     },
+     {
+      "gas": [
+       16310,
+       16310
+      ],
+      "inputs": [
+       "2"
+      ],
+      "status": "success",
+      "steps": [
+       81,
+       81
+      ]
+     },
+     {
+      "gas": [
+       47410,
+       47410
+      ],
+      "inputs": [
+       "7"
+      ],
+      "status": "success",
+      "steps": [
+       186,
+       186
+      ]
+     },
+     {
+      "gas": [
+       134490,
+       134490
+      ],
+      "inputs": [
+       "21"
+      ],
+      "status": "success",
+      "steps": [
+       480,
+       480
+      ]
+     },
+     {
+      "gas": [
+       395730,
+       395730
+      ],
+      "inputs": [
+       "63"
+      ],
+      "status": "success",
+      "steps": [
+       1362,
+       1362
+      ]
+     },
+     {
+      "gas": [
+       401950,
+       401950
+      ],
+      "inputs": [
+       "64"
+      ],
+      "status": "success",
+      "steps": [
+       1383,
+       1383
+      ]
+     }
+    ],
+    "entries": 1,
+    "estimated_gas": [
+     6045,
+     6045
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     104,
+     104
+    ]
+   }
+  },
+  "o1/poseidon_chain": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       3870,
+       3870
+      ],
+      "inputs": [
+       "0"
+      ],
+      "status": "success",
+      "steps": [
+       39,
+       39
+      ]
+     },
+     {
+      "gas": [
+       6731,
+       6731
+      ],
+      "inputs": [
+       "1"
+      ],
+      "status": "success",
+      "steps": [
+       62,
+       62
+      ]
+     },
+     {
+      "gas": [
+       9592,
+       9592
+      ],
+      "inputs": [
+       "2"
+      ],
+      "status": "success",
+      "steps": [
+       85,
+       85
+      ]
+     },
+     {
+      "gas": [
+       23897,
+       23897
+      ],
+      "inputs": [
+       "7"
+      ],
+      "status": "success",
+      "steps": [
+       200,
+       200
+      ]
+     },
+     {
+      "gas": [
+       63951,
+       63951
+      ],
+      "inputs": [
+       "21"
+      ],
+      "status": "success",
+      "steps": [
+       522,
+       522
+      ]
+     },
+     {
+      "gas": [
+       184113,
+       184113
+      ],
+      "inputs": [
+       "63"
+      ],
+      "status": "success",
+      "steps": [
+       1488,
+       1488
+      ]
+     },
+     {
+      "gas": [
+       186974,
+       186974
+      ],
+      "inputs": [
+       "64"
+      ],
+      "status": "success",
+      "steps": [
+       1511,
+       1511
+      ]
+     }
+    ],
+    "entries": 1,
+    "estimated_gas": [
+     6245,
+     6245
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     107,
+     107
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       3870,
+       3870
+      ],
+      "inputs": [
+       "0"
+      ],
+      "status": "success",
+      "steps": [
+       39,
+       39
+      ]
+     },
+     {
+      "gas": [
+       6731,
+       6731
+      ],
+      "inputs": [
+       "1"
+      ],
+      "status": "success",
+      "steps": [
+       62,
+       62
+      ]
+     },
+     {
+      "gas": [
+       9592,
+       9592
+      ],
+      "inputs": [
+       "2"
+      ],
+      "status": "success",
+      "steps": [
+       85,
+       85
+      ]
+     },
+     {
+      "gas": [
+       23897,
+       23897
+      ],
+      "inputs": [
+       "7"
+      ],
+      "status": "success",
+      "steps": [
+       200,
+       200
+      ]
+     },
+     {
+      "gas": [
+       63951,
+       63951
+      ],
+      "inputs": [
+       "21"
+      ],
+      "status": "success",
+      "steps": [
+       522,
+       522
+      ]
+     },
+     {
+      "gas": [
+       184113,
+       184113
+      ],
+      "inputs": [
+       "63"
+      ],
+      "status": "success",
+      "steps": [
+       1488,
+       1488
+      ]
+     },
+     {
+      "gas": [
+       186974,
+       186974
+      ],
+      "inputs": [
+       "64"
+      ],
+      "status": "success",
+      "steps": [
+       1511,
+       1511
+      ]
+     }
+    ],
+    "entries": 1,
+    "estimated_gas": [
+     6245,
+     6245
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     107,
+     107
+    ]
+   }
+  },
+  "o1/recurrence": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       2940,
+       2940
+      ],
+      "inputs": [
+       "0"
+      ],
+      "status": "success",
+      "steps": [
+       29,
+       29
+      ]
+     },
+     {
+      "gas": [
+       4210,
+       4210
+      ],
+      "inputs": [
+       "1"
+      ],
+      "status": "success",
+      "steps": [
+       41,
+       41
+      ]
+     },
+     {
+      "gas": [
+       7530,
+       7530
+      ],
+      "inputs": [
+       "2"
+      ],
+      "status": "success",
+      "steps": [
+       70,
+       70
+      ]
+     },
+     {
+      "gas": [
+       24130,
+       24130
+      ],
+      "inputs": [
+       "7"
+      ],
+      "status": "success",
+      "steps": [
+       215,
+       215
+      ]
+     },
+     {
+      "gas": [
+       70610,
+       70610
+      ],
+      "inputs": [
+       "21"
+      ],
+      "status": "success",
+      "steps": [
+       621,
+       621
+      ]
+     },
+     {
+      "gas": [
+       210050,
+       210050
+      ],
+      "inputs": [
+       "63"
+      ],
+      "status": "success",
+      "steps": [
+       1839,
+       1839
+      ]
+     },
+     {
+      "gas": [
+       850810,
+       850810
+      ],
+      "inputs": [
+       "256"
+      ],
+      "status": "success",
+      "steps": [
+       7436,
+       7436
+      ]
+     }
+    ],
+    "entries": 1,
+    "estimated_gas": [
+     5244,
+     5244
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     217,
+     217
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       2940,
+       2940
+      ],
+      "inputs": [
+       "0"
+      ],
+      "status": "success",
+      "steps": [
+       29,
+       29
+      ]
+     },
+     {
+      "gas": [
+       4210,
+       4210
+      ],
+      "inputs": [
+       "1"
+      ],
+      "status": "success",
+      "steps": [
+       41,
+       41
+      ]
+     },
+     {
+      "gas": [
+       7530,
+       7530
+      ],
+      "inputs": [
+       "2"
+      ],
+      "status": "success",
+      "steps": [
+       70,
+       70
+      ]
+     },
+     {
+      "gas": [
+       24130,
+       24130
+      ],
+      "inputs": [
+       "7"
+      ],
+      "status": "success",
+      "steps": [
+       215,
+       215
+      ]
+     },
+     {
+      "gas": [
+       70610,
+       70610
+      ],
+      "inputs": [
+       "21"
+      ],
+      "status": "success",
+      "steps": [
+       621,
+       621
+      ]
+     },
+     {
+      "gas": [
+       210050,
+       210050
+      ],
+      "inputs": [
+       "63"
+      ],
+      "status": "success",
+      "steps": [
+       1839,
+       1839
+      ]
+     },
+     {
+      "gas": [
+       850810,
+       850810
+      ],
+      "inputs": [
+       "256"
+      ],
+      "status": "success",
+      "steps": [
+       7436,
+       7436
+      ]
+     }
+    ],
+    "entries": 1,
+    "estimated_gas": [
+     5244,
+     5244
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     217,
+     217
+    ]
+   }
+  },
+  "o1/u128_checked": {
+   "all": {
+    "calls": [
+     {
+      "gas": [
+       3040,
+       3040
+      ],
+      "inputs": [
+       "0"
+      ],
+      "status": "success",
+      "steps": [
+       30,
+       30
+      ]
+     },
+     {
+      "gas": [
+       12190,
+       12190
+      ],
+      "inputs": [
+       "1"
+      ],
+      "status": "success",
+      "steps": [
+       101,
+       101
+      ]
+     },
+     {
+      "gas": [
+       21340,
+       21340
+      ],
+      "inputs": [
+       "2"
+      ],
+      "status": "success",
+      "steps": [
+       172,
+       172
+      ]
+     },
+     {
+      "gas": [
+       67090,
+       67090
+      ],
+      "inputs": [
+       "7"
+      ],
+      "status": "success",
+      "steps": [
+       527,
+       527
+      ]
+     },
+     {
+      "gas": [
+       195190,
+       195190
+      ],
+      "inputs": [
+       "21"
+      ],
+      "status": "success",
+      "steps": [
+       1521,
+       1521
+      ]
+     },
+     {
+      "gas": [
+       579490,
+       579490
+      ],
+      "inputs": [
+       "63"
+      ],
+      "status": "success",
+      "steps": [
+       4503,
+       4503
+      ]
+     },
+     {
+      "gas": [
+       2748040,
+       2748040
+      ],
+      "inputs": [
+       "300"
+      ],
+      "status": "success",
+      "steps": [
+       21330,
+       21330
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     17954,
+     17954
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     311,
+     311
+    ]
+   },
+   "front": {
+    "calls": [
+     {
+      "gas": [
+       3040,
+       3040
+      ],
+      "inputs": [
+       "0"
+      ],
+      "status": "success",
+      "steps": [
+       30,
+       30
+      ]
+     },
+     {
+      "gas": [
+       12190,
+       12190
+      ],
+      "inputs": [
+       "1"
+      ],
+      "status": "success",
+      "steps": [
+       101,
+       101
+      ]
+     },
+     {
+      "gas": [
+       21340,
+       21340
+      ],
+      "inputs": [
+       "2"
+      ],
+      "status": "success",
+      "steps": [
+       172,
+       172
+      ]
+     },
+     {
+      "gas": [
+       67090,
+       67090
+      ],
+      "inputs": [
+       "7"
+      ],
+      "status": "success",
+      "steps": [
+       527,
+       527
+      ]
+     },
+     {
+      "gas": [
+       195190,
+       195190
+      ],
+      "inputs": [
+       "21"
+      ],
+      "status": "success",
+      "steps": [
+       1521,
+       1521
+      ]
+     },
+     {
+      "gas": [
+       579490,
+       579490
+      ],
+      "inputs": [
+       "63"
+      ],
+      "status": "success",
+      "steps": [
+       4503,
+       4503
+      ]
+     },
+     {
+      "gas": [
+       2748040,
+       2748040
+      ],
+      "inputs": [
+       "300"
+      ],
+      "status": "success",
+      "steps": [
+       21330,
+       21330
+      ]
+     }
+    ],
+    "entries": 2,
+    "estimated_gas": [
+     17954,
+     17954
+    ],
+    "refused": 0,
+    "rewrites": {},
+    "search": "9 settings, 1 different programs, 0 cheaper",
+    "words": [
+     311,
+     311
+    ]
+   }
+  }
+ }
+}
