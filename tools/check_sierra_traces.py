@@ -12,8 +12,11 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _common import ANSWER  # noqa: E402
 
 CORPUS = Path(__file__).resolve().parents[1] / "build/targets/2.22.0/corpus"
 STAGES = ("tail", "share", "hash", "inline", "branches")
@@ -294,7 +297,8 @@ def split_return(original):
 
 def run(cmd, status=0, reason="", **kwargs):
     proc = subprocess.run(cmd, text=True, capture_output=True, timeout=120, **kwargs)
-    require(proc.returncode == status and reason in proc.stderr and "panicked at" not in proc.stderr,
+    # With --json, a command of hc prints the reason on the standard output.
+    require(proc.returncode == status and reason in proc.stderr + proc.stdout and "panicked at" not in proc.stderr,
             f"{cmd}: expected exit {status} and {reason!r}, got {proc.returncode}\n"
             f"{proc.stdout[:500]}\n{proc.stderr[:1000]}")
     return proc
@@ -494,7 +498,8 @@ def check_bundle(args, work, name, source, *, stage=None, split=None, expected=N
         flags += ["--require-rewrite"]
     verify = [args.hc, "verify", "--json", out, "--against", source, *flags]
     report = json.loads(run([args.hc, "optimize", "--json", source, "-o", out, *flags]).stdout)
-    require(report == read(out / "manifest.json") == json.loads(run(verify).stdout),
+    require(report == json.loads(run(verify).stdout), f"{name}: replay gives another report")
+    require({key: value for key, value in report.items() if key not in ANSWER} == read(out / "manifest.json"),
             f"{name}: replay did not reproduce the manifest")
     require(report["format"] == "hc-optimization/contract/v1" and report["gas"] == "repriced",
             f"{name}: missing explicit gas repricing")

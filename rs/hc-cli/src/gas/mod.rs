@@ -16,7 +16,7 @@ mod report;
 mod source;
 mod walk;
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 use anyhow::{Context, Result};
@@ -100,18 +100,14 @@ pub(crate) fn largest_class() -> Result<Value> {
 }
 
 pub(crate) fn run(options: &Options) -> ExitCode {
-    let output = match &options.command {
-        Some(Sub::Diff(diff)) => &diff.output,
-        None => &options.output,
+    let (output, inputs, made) = match &options.command {
+        Some(Sub::Diff(diff)) => (&diff.output, diff.packages().to_vec(), diff::run(diff)),
+        None => {
+            let made = report::run(&options.path, &options.filter);
+            (&options.output, vec![options.path.as_path()], made)
+        }
     };
-    let made = match &options.command {
-        Some(Sub::Diff(diff)) => diff::run(diff),
-        None => report::run(&options.path, &options.filter),
-    };
-    let (inputs, text): (Vec<&Path>, fn(&Value, usize) -> String) = match &options.command {
-        Some(Sub::Diff(diff)) => (diff.packages().to_vec(), diff::text),
-        None => (vec![&options.path], report::text),
-    };
+    let text = if options.command.is_some() { diff::text } else { report::text };
     let sink = Sink { json: output.json, file: output.report.as_ref(), inputs: &inputs };
     let printed = made.and_then(|(verdict, value)| {
         sink.finish(value, verdict.code(output.allow_unknown), |value| text(value, output.lines))

@@ -333,6 +333,12 @@ fn shared(program: &Program, costs: &[(&Entry, Cost)]) -> BTreeSet<String> {
     names.into_iter().filter(|(_, places)| places.len() > 1).map(|(name, _)| name).collect()
 }
 
+/// The name of a parameter that stays when lines move, if the report's own name does not.
+fn other_name(parameter: &Value) -> Option<&str> {
+    let steady = parameter["steady_names"][0].as_str()?;
+    (parameter["name"] != steady).then_some(steady)
+}
+
 /// Every value of --set needs a parameter, so that a name that went out of use is noticed.
 fn require_names(options: &Options, rows: &[Value]) -> Result<()> {
     let parameters = || rows.iter().flat_map(|row| list(row, "parameters"));
@@ -346,9 +352,8 @@ fn require_names(options: &Options, rows: &[Value]) -> Result<()> {
     let kind = name.split('@').next().unwrap_or_default();
     let mut names: Vec<String> = parameters()
         .map(|one| {
-            let steady = list(one, "steady_names").first().and_then(Value::as_str);
-            let steady = steady.map(|name| format!(" or {name}")).unwrap_or_default();
-            format!("{}{steady}", word(one, "name"))
+            let other = other_name(one).map(|name| format!(" or {name}")).unwrap_or_default();
+            format!("{}{other}", word(one, "name"))
         })
         .collect();
     // The likely ones first.
@@ -421,9 +426,10 @@ pub(super) fn run(options: &Options) -> Made {
             super::super::source::SETTING
         ));
     }
+    let conditional = rows.iter().any(|row| row["conditional"] == true);
     let report = json!({
         "format": FORMAT, "result": verdict.name(), "basis": basis(),
-        "conditional": rows.iter().any(|row| row["conditional"] == true),
+        "next": next(verdict, conditional, &rows), "conditional": conditional,
         "class": {
             "file": options.class.display().to_string(), "sha256": program.digest,
             "compiler": program.class.compiler, "statements": program.class.statements.len(),
@@ -433,6 +439,40 @@ pub(super) fn run(options: &Options) -> Made {
         "proof": proof.report(), "entries": rows, "warnings": warnings,
     });
     Ok((verdict, report))
+}
+
+/// The names of the parameters with or without a value, for a message.
+fn names(rows: &[Value], set: bool) -> String {
+    let mut names = Vec::new();
+    for each in rows.iter().flat_map(|row| list(row, "parameters")) {
+        let name = each["steady_names"][0].as_str().unwrap_or(word(each, "name"));
+        if each["value"].is_null() != set && !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    names.join(", ")
+}
+
+/// What to do with the report, or nothing if there is a limit for all inputs.
+fn next(verdict: Verdict, conditional: bool, rows: &[Value]) -> Option<String> {
+    match verdict {
+        Verdict::Finding => Some(
+            "make the lines in `path` cheaper, for example with `hc advise`, or accept the limit \
+             with a higher --max"
+                .into(),
+        ),
+        Verdict::Unknown => Some(format!(
+            "add --set 'NAME=VALUE' for each of these, with the most that you know to be possible, for \
+             example because the contract checks it: {}",
+            names(rows, false)
+        )),
+        Verdict::Complete if conditional => Some(format!(
+            "make sure that no call goes above the values of --set, because nothing checked them: \
+             {}",
+            names(rows, true)
+        )),
+        Verdict::Complete => None,
+    }
 }
 
 fn int(value: &Value) -> i64 {
@@ -507,7 +547,7 @@ fn entry(row: &Value, limit: usize, out: &mut String) {
     }
     for item in list(row, "parameters") {
         let each = number(int(&item["gas_each"]));
-        let steady = list(item, "steady_names").first().and_then(Value::as_str);
+        let steady = other_name(item);
         let (name, unit) = (word(item, "name"), word(item, "unit"));
         if let Some(value) = item["value"].as_i64() {
             let gas = number(int(&item["gas"]));

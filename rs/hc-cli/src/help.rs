@@ -113,7 +113,7 @@ mod tests {
                 let help = arg.get_help().map(ToString::to_string).unwrap_or_default();
                 let shape = |arg: &Arg| {
                     let names = arg.get_value_names().unwrap_or_default();
-                    let names: Vec<&str> = names.iter().map(|name| name.as_str()).collect();
+                    let names: Vec<&str> = names.iter().map(clap::builder::Str::as_str).collect();
                     let value = if arg.get_action().takes_values() {
                         names.join(" ")
                     } else {

@@ -29,7 +29,7 @@ def call(*cmd, env=None, reject=False):
     if (proc.returncode not in ((1, 2, 3) if reject else (0,)) or b"panicked at" in proc.stderr
             or (reject and b"accepted:" in proc.stdout)):
         raise RuntimeError(f"{cmd!r} exited {proc.returncode}: {proc.stderr.decode(errors='replace')[:800]}")
-    return proc.stderr if reject else proc.stdout
+    return proc.stderr + proc.stdout if reject else proc.stdout
 
 
 def read(path):

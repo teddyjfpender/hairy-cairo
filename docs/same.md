@@ -61,7 +61,7 @@ contract can see.
       old: src/vault.cairo:41 (statement 1530)
       new: src/vault.cairo:44 (statement 1498)
       measured: no difference on 2000 of 2000 inputs (official runner)
-      This is not evidence that they are the same: many inputs can fail before the change.
+      This is not evidence of equal behaviour: many inputs can end before the new code.
 ```
 
 The two places are the first ones that the proof could not match. The cause is often there or shortly
@@ -113,6 +113,7 @@ The JSON has the format `hc-same/v1`:
 | Field | Content |
 | --- | --- |
 | `result` | `same`, `different` or `not decided` for all classes together |
+| `next` | What to do with the answer, or `null` if all are the same |
 | `counts` | Number of entry points for each answer |
 | `classes[].abi` | Whether the two ABIs are equal (compared) |
 | `classes[].source_check` | For `old` and `new`, [whether the file still belongs to its source](errors.md#a-class-file-that-is-older-than-its-source) |

@@ -615,7 +615,7 @@ pub(super) fn run(store: &mut Store, origin: &Origin<'_>, options: &Options<'_>)
         sites.insert("traces", removed);
     }
     if options.require_rewrite && sites.is_empty() {
-        return Err(No::new("no supported Sierra rewrite"));
+        return Err(No::because("no supported Sierra rewrite"));
     }
     let mut report = json!({
         "format": "hc-optimization/contract/v1", "gas": "repriced",

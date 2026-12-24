@@ -42,7 +42,8 @@ No command says that a contract is safe or does what you want.
 
 ## I write a script, a CI job or an agent
 
-Use `--json`, or `--report FILE` to get the text and the JSON. Exit codes, options, JSON fields and words are the
+[Use hc from a script or a coding agent](agents.md) says how to act on each answer. Use `--json`, or `--report FILE`
+to get the text and the JSON. Exit codes, options, JSON fields and words are the
 same in all commands: [Conventions](../reference/conventions.md). [Use hc certify in CI](ci.md) has a workflow.
 
 ## I work on a compiler

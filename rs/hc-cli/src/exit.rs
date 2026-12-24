@@ -21,19 +21,21 @@ pub(crate) struct No {
 }
 
 impl No {
-    pub(crate) fn new(reason: impl Into<String>) -> anyhow::Error {
+    pub(crate) fn because(reason: impl Into<String>) -> anyhow::Error {
         anyhow::Error::new(Self { reason: reason.into(), code: Code::Refused, next: None })
     }
 
-    /// Read an error of a check as the answer no, unless a file or a program could not be used.
+    /// Read an error of a check as the answer no, unless a file, a program or an option could not
+    /// be used.
     pub(crate) fn from_check(error: anyhow::Error) -> anyhow::Error {
-        if error.chain().any(|cause| cause.is::<std::io::Error>() || cause.is::<Self>()) {
+        let usage = error.downcast_ref::<Problem>().is_some_and(|p| p.code == Code::Usage);
+        if usage || error.chain().any(|cause| cause.is::<std::io::Error>() || cause.is::<Self>()) {
             return error;
         }
         let reason = format!("{error:#}");
         match error.downcast::<Problem>() {
             Ok(Problem { code, next, .. }) => Self { reason, code, next }.into(),
-            Err(_) => Self::new(reason),
+            Err(_) => Self::because(reason),
         }
     }
 }
@@ -58,11 +60,13 @@ mod tests {
         let gone = Err::<(), _>(std::io::Error::from(std::io::ErrorKind::NotFound));
         let gone = gone.context("cannot run hc-check (set HC_CHECK)").expect_err("gone");
         assert!(!No::from_check(gone).is::<No>());
+        let wrong = Problem::new(Code::Usage, "unknown rule o3", "correct the names");
+        assert!(!No::from_check(wrong.into()).is::<No>());
     }
 
     #[test]
     fn a_reason_keeps_its_context_once() {
-        let inner = No::new("no supported rewrite").context("optimizing a.json");
+        let inner = No::because("no supported rewrite").context("optimizing a.json");
         assert_eq!(
             format!("{:#}", No::from_check(inner)),
             "optimizing a.json: no supported rewrite"
