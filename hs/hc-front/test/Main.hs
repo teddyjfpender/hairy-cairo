@@ -6,7 +6,6 @@ import Data.Foldable (toList)
 import Data.Text (Text)
 import Data.Text qualified as T
 import HairyCairo.Front (CairoTarget (..), compileSource, compileSourceFor, defaultCairoTarget, parseCairoFor)
-import HairyCairo.Front.Diagnostic (unsupported)
 import HairyCairo.Sierra.Program (Program (..), fnId, functionName, ldLong, longGeneric)
 import HairyCairo.Sierra.Program qualified as S
 import HairyCairo.Sierra.Registry (primeP)
@@ -223,22 +222,6 @@ main = runTests $ CoreLint.tests <> LowerLint.tests <>
        in accepts Cairo219 declaration && not (accepts Cairo222 declaration)
           && not (accepts Cairo219 (attr <> declaration)) && accepts Cairo222 (attr <> declaration)
           && accepts Cairo222 (attr <> "mod nested { extern type X; } fn main()->u32 {1}"))
-  , unit "an extern call with an enum result runs when the tuple is needed" (case compileSource
-      "fn main() -> (Option<core::gas::GasReserve>, u128) { (core::gas::gas_reserve_create(9), core::testing::get_available_gas()) }" True of
-        Left _ -> False
-        Right p ->
-          let names = [(S.ldId d,longGeneric (ldLong d)) | d <- progLibfuncs p]
-              called = [n | S.Invoke call <- toList (progStatements p), Just n <- [lookup (S.invLibfunc call) names]]
-          in filter (`elem` ["gas_reserve_create","get_available_gas"]) called == ["get_available_gas","gas_reserve_create"])
-  , unit "a tuple member can be borrowed before the tuple moves it" (isRight (compileSource
-      "fn main() -> u32 { let v = array![1_u8]; let (w, n) = (v, v.len()); w.len() + n }" True))
-  , rejects "a member that moves a value at once leaves nothing to borrow"
-      "fn id(v: Array<u8>) -> Array<u8> { v } fn main() -> u32 { let v = array![1_u8]; let (w, n) = (id(v), v.len()); w.len() + n }"
-  -- Upstream reads x after the write. Refuse the form instead of reading it early.
-  , unit "a place after let-else is refused if a later member writes it" (case compileSource
-      "fn main(o: Option<u8>) -> (u8, u8) { let mut x = 1_u8; ({ let Some(_) = o else { return (0, 0); }; x }, { x = 7; x }) }" True of
-        Left e -> unsupported e
-        Right _ -> False)
   , unit "explicit boxed dispatch keeps the declared operation in either release"
       (let source target = "#[derive(Drop)] enum E { A: felt252, B, C } "
                         <> "enum EB { A: Box<felt252>, B: Box<()>, C: Box<()> } "
@@ -261,6 +244,22 @@ main = runTests $ CoreLint.tests <> LowerLint.tests <>
       "fn main(x: felt252) -> u32 { array![x, 2, 3].len() }" True of
         Right p -> all (`notElem` operations p) ["array_new","array_append","array_len"]
         Left _ -> False)
+  , unit "an extern call with an enum result runs when the tuple is needed" (case compileSource
+      "fn main() -> (Option<core::gas::GasReserve>, u128) { (core::gas::gas_reserve_create(9), core::testing::get_available_gas()) }" True of
+        Left _ -> False
+        Right p ->
+          let names = [(S.ldId d,longGeneric (ldLong d)) | d <- progLibfuncs p]
+              called = [n | S.Invoke call <- toList (progStatements p), Just n <- [lookup (S.invLibfunc call) names]]
+          in filter (`elem` ["gas_reserve_create","get_available_gas"]) called == ["get_available_gas","gas_reserve_create"])
+  , unit "a tuple member can be borrowed before the tuple moves it" (isRight (compileSource
+      "fn main() -> u32 { let v = array![1_u8]; let (w, n) = (v, v.len()); w.len() + n }" True))
+  , rejects "a member that moves a value at once leaves nothing to borrow"
+      "fn id(v: Array<u8>) -> Array<u8> { v } fn main() -> u32 { let v = array![1_u8]; let (w, n) = (id(v), v.len()); w.len() + n }"
+  -- Upstream reads x after the write. Refuse the form instead of reading it early.
+  , unit "a place after let-else is refused if a later member writes it" (case compileSource
+      "fn main(o: Option<u8>) -> (u8, u8) { let mut x = 1_u8; ({ let Some(_) = o else { return (0, 0); }; x }, { x = 7; x }) }" True of
+        Left e -> "FE-SEM-0" `T.isInfixOf` T.pack (show e)
+        Right _ -> False)
   , unit "procedures elide the unwrapped Unit return" (case compileSource "fn main() {}" True of
       Right p -> null (operations p)
       Left _ -> False)
