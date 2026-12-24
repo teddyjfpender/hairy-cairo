@@ -521,7 +521,7 @@ def check_errors(tools, base, pool):
                  [base, base, "--entry", "absent"]):
         code, out, err = tools.same(*args)
         require(code == ERROR and err and not out, f"exit code {code} for {args}: {out}{err}")
-        tools.failed("same", *args, code="usage" if args in ([base], [base, base, "--timeout", "0"])
+        tools.failed("same", *args, code="usage" if args in ([base], [base, base, "--timeout", "0"]) or empty in args
                      else "unknown-entry-point" if "absent" in args else "other")
     report = tools.failed("same", base, base, code="missing-program", env={"HC_CHECK": "/nowhere/hc-check"}.items())
     require("hc-check" in report["reason"], f"another program: {report}")
