@@ -274,6 +274,7 @@ fn differences(
         answer["search"] = json!({
             "evidence": "measured", "runner": row["facts"]["runner"], "seed": options.seed,
             "inputs": row["inputs"], "agreed": row["agreed"], "returned": row["returned"],
+            "made": row["made"],
             "panics": row["panics"], "unknown": row["unknown"], "reached": row["reached"],
             "statements": { "old": coverage(old, &row["statements"]["old"]),
                 "new": coverage(new, &row["statements"]["new"]) },

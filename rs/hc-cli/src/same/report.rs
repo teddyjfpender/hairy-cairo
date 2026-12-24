@@ -97,8 +97,12 @@ fn difference(out: &mut String, value: &Value) {
         let shown = if field.is_array() { felts(field) } else { text_of(field).to_owned() };
         let _ = writeln!(out, "        {} = {shown}", name.replace('_', " "));
     }
-    for pair in list(&input["storage"]) {
-        let _ = writeln!(out, "        storage at {} = {}", text_of(&pair[0]), text_of(&pair[1]));
+    let made = input["state"] == "made by calls";
+    if !made {
+        for pair in list(&input["storage"]) {
+            let _ =
+                writeln!(out, "        storage at {} = {}", text_of(&pair[0]), text_of(&pair[1]));
+        }
     }
     for answer in list(&input["answers"]) {
         let verb = if answer["fails"] == true { "fails with" } else { "returns" };
@@ -108,11 +112,40 @@ fn difference(out: &mut String, value: &Value) {
     for side in ["old", "new"] {
         let _ = writeln!(out, "      {side}: {}", ending(&value[side]));
     }
-    if list(&input["storage"]).next().is_some() {
+    if made {
+        before(out, &input["calls"]);
+    } else if list(&input["storage"]).next().is_some() {
         let _ = writeln!(
             out,
             "      The search chose the storage. Check that the contract can come into this state."
         );
+    }
+}
+
+/// The calls that bring the contract into the state of an input.
+fn before(out: &mut String, calls: &Value) {
+    if list(calls).next().is_none() {
+        let _ = writeln!(out, "      This is the first call of a new contract.");
+        return;
+    }
+    let _ = writeln!(out, "      These calls of the old version make the state before it:");
+    for (at, call) in list(calls).enumerate() {
+        let arguments = list(&call["arguments"])
+            .map(|argument| format!("{} = {}", text_of(&argument["name"]), felts(&argument["felts"])));
+        let _ = writeln!(
+            out,
+            "        {}. {}({}), caller {}, block timestamp {}",
+            at + 1,
+            text_of(&call["name"]),
+            arguments.collect::<Vec<_>>().join(", "),
+            text_of(&call["caller"]),
+            text_of(&call["block_timestamp"])
+        );
+        for answer in list(&call["answers"]) {
+            let verb = if answer["fails"] == true { "fails with" } else { "returns" };
+            let (kind, target) = (text_of(&answer["kind"]), text_of(&answer["target"]));
+            let _ = writeln!(out, "           {kind} of {target} {verb} {}", felts(&answer["data"]));
+        }
     }
 }
 
@@ -164,6 +197,12 @@ fn search(out: &mut String, search: &Value) {
     }
     for (why, times) in search["unknown"].as_object().into_iter().flatten() {
         let _ = writeln!(out, "      {times} more showed nothing: {why}.");
+    }
+    if let Some(made) = search["made"].as_u64() {
+        let _ = writeln!(
+            out,
+            "      {made} of these inputs began in a state that calls of the old version make."
+        );
     }
     let _ = writeln!(
         out,
