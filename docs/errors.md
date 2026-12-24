@@ -46,7 +46,7 @@ the same.
 
 ## A class file that is older than its source
 
-`hc same`, `hc bound` and `hc certify` read a class file that `scarb build` made. After an edit, that file still has the
+`hc diff`, `hc same`, `hc bound` and `hc certify` read a class file that `scarb build` made. After an edit, that file still has the
 old code. `snforge test` and an editor do not renew it. An answer about it is easy to take for an answer about the
 edit.
 

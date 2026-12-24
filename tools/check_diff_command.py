@@ -222,6 +222,7 @@ def check_edits(tools, base):
         functions = report["classes"][0]["functions"]
         require(bool(functions["changed"] or functions["only_new"]) == bool(edits), f"{name}: {functions}")
         next_step = report["classes"][0]["next"]
+        require(next_step is None or report["next"].endswith(next_step), f"{name}: {report['next']}")
         require(bool(next_step) == bool(changed), f"{name}: {next_step}")
         require(next_step is None or all(f"--entry {entry}" in next_step for entry in changed), f"{name}: {next_step}")
     _, rows = tools.report(base, tools.pack("new", edited(EDITS["a constant"][0])), expect=FINDING)

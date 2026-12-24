@@ -24,6 +24,8 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
   [Limit the gas of an entry point](docs/bound.md), which says what is proved.
 - `hc same` tells for each entry point of two contract classes whether the behaviour is the same. See
   [the guide](docs/same.md).
+- `hc diff` lists what changed between two versions of a contract: the entry points that reach other code, the ABI with
+  the effect on callers, and the size. It is a comparison and not a proof. See [the guide](docs/diff.md).
 - `hc op` tests a new Sierra operation, and `hc rule` a rewrite rule. See the
   [operation workbench](docs/operation-workbench.md) and the [optimization lab](docs/optimization-lab.md).
   `hc optimize --contract` has two new rules for operations on constants and repeated operations, and takes your own

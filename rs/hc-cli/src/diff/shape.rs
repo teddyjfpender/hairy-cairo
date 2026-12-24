@@ -10,6 +10,7 @@ use num_bigint::BigInt;
 use serde_json::Value;
 
 use super::program::{last, short};
+use super::report::plural;
 
 /// Longer arrays of a fixed length are not looked at.
 const LONGEST: usize = 1024;
@@ -329,7 +330,8 @@ pub(super) fn fit(given: &Shape, wanted: &Shape, path: &str) -> Fit {
                         at("the number of values is not known".into()),
                     );
                 }
-                return no(format!("{} values are written, {} are read", a.len(), b.len()));
+                let written = plural(a.len(), "value is written", "values are written");
+                return no(format!("{written}, and the reader expects {}", b.len()));
             }
             a.iter()
                 .zip(&b)

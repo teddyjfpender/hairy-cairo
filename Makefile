@@ -406,6 +406,7 @@ conform: rs hs lean runners check-corelib corpus
 	$(PYTHON) tools/check_same.py $(HC_ORACLE) $(HC_CHECK) --corpus $(CORPUS)
 	$(PYTHON) tools/check_same_values.py $(HC_ORACLE) $(HC_CHECK)
 	$(PYTHON) tools/check_same_command.py $(HC) $(HC_ORACLE) $(HC_CHECK)
+	$(PYTHON) tools/check_diff_command.py $(HC) $(HC_ORACLE)
 	$(PYTHON) tools/check_metered.py $(HC) $(HC_ORACLE) $(HC_CHECK) $(RUNNERS)/release/o2-run $(HC_OPT)
 	$(PYTHON) tools/check_optimized.py $(HC) $(HC_ORACLE) $(HC_HS) $(HC_CHECK) $(RUNNERS)/release/o2-run \
 	  $(HC_OPT) --report $(SCRATCH)/optimized.json

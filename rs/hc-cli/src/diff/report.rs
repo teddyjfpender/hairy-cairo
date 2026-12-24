@@ -345,7 +345,8 @@ fn functions(out: &mut String, value: &Value, limit: usize) {
     more(out, changed, limit);
 }
 
-fn class(out: &mut String, class: &Value, limit: usize) {
+/// One class. `last` is the next step of the whole report, which stands at the end of it.
+fn class(out: &mut String, class: &Value, limit: usize, last: &str) {
     let _ = writeln!(out, "{}", text_of(&class["name"]));
     if matches!(text_of(&class["result"]), "added" | "removed") {
         let side = if class["result"] == "added" { "new" } else { "old" };
@@ -380,7 +381,7 @@ fn class(out: &mut String, class: &Value, limit: usize) {
         functions(out, &class["functions"], if count(&class["causes"]) > 0 { 0 } else { limit });
     }
     wrapped(out, 2, &size(&class["size"]));
-    if let Some(next) = class["next"].as_str() {
+    if let Some(next) = class["next"].as_str().filter(|next| !last.ends_with(next)) {
         let _ = writeln!(out, "  To test the behaviour of the changed entry points:\n    {next}");
     }
 }
@@ -409,7 +410,7 @@ pub(super) fn text(report: &Value, limit: usize) -> String {
         vec![]
     };
     for row in all.iter().filter(|row| !equal.contains(&text_of(&row["name"]))) {
-        class(&mut out, row, limit);
+        class(&mut out, row, limit, text_of(&report["next"]));
         out.push('\n');
     }
     if !equal.is_empty() {

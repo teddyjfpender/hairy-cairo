@@ -22,6 +22,7 @@ Do not take silence or exit code 0 of another tool for an answer. If the field `
 | Question | Command |
 | --- | --- |
 | Is the compiled code right for its Sierra? | [`hc certify`](../certify.md) |
+| Which entry points did the edit reach, and does it break callers? | [`hc diff`](../diff.md) |
 | Did the behaviour change? | [`hc same`](../same.md) with the class from before the edit |
 | Where does the gas go, and why is a version dearer? | [`hc gas`](../gas.md), `hc gas diff` |
 | What can be cheaper? | [`hc advise`](../advise.md), then apply `together.patch` |

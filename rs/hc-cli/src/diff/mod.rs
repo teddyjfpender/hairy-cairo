@@ -154,7 +154,7 @@ fn report(options: &Options) -> Result<Value> {
     }
     let result = overall(rows.iter().map(results).collect::<Vec<_>>().iter().map(String::as_str));
     Ok(json!({
-        "format": FORMAT, "result": result, "claim": CLAIM, "old": old, "new": new,
+        "format": FORMAT, "result": result, "next": step(result, &rows, old, new), "claim": CLAIM, "old": old, "new": new,
         "counts": counts, "classes": rows,
     }))
 }
@@ -338,6 +338,27 @@ fn next(old: &Path, new: &Path, rows: &[Value]) -> Option<String> {
     (!changed.is_empty()).then_some(command)
 }
 
+/// One step for the whole report.
+fn step(result: &str, rows: &[Value], old: &Path, new: &Path) -> Option<String> {
+    if result == "unknown" {
+        return Some("compare classes with a readable ABI, as `scarb build` writes them".into());
+    }
+    if result != "changed" {
+        return None;
+    }
+    let cause = rows.iter().find_map(|row| row["causes"][0]["next"].as_str());
+    let commands: Vec<&str> = rows.iter().filter_map(|row| row["next"].as_str()).collect();
+    Some(match (cause, &commands[..]) {
+        (Some(cause), _) => cause.to_owned(),
+        (None, []) => "check that somebody wants each of these changes".into(),
+        (None, [command]) => format!("test the behaviour of the changed entry points: {command}"),
+        (None, _) => {
+            let (old, new) = (word(&old.to_string_lossy()), word(&new.to_string_lossy()));
+            format!("test the behaviour of the changed entry points: hc same {old} {new}")
+        }
+    })
+}
+
 fn classes(
     name: &str,
     old: &Path,
@@ -389,5 +410,24 @@ mod tests {
         assert_eq!(next(&rows).as_deref(), Some("hc same 'a b/x.json' y.json --entry a"));
         assert_eq!(next(&rows[..1]).as_deref(), Some("hc same 'a b/x.json' y.json"));
         assert_eq!(next(&rows[1..]), None);
+    }
+
+    #[test]
+    fn every_change_has_a_next_step() {
+        let step = |result, rows: &[Value]| step(result, rows, Path::new("a"), Path::new("b"));
+        let row = |next: Value, causes: Value| json!({ "next": next, "causes": causes });
+        let one = row("hc same x y".into(), json!([]));
+        let built = row("hc same x y".into(), json!([{ "next": "use one compiler" }]));
+        assert_eq!(step("equal", &[]), None);
+        assert!(step("unknown", &[]).is_some_and(|text| text.contains("scarb build")));
+        assert!(step("changed", &[row(Value::Null, json!([]))]).is_some());
+        assert!(
+            step("changed", std::slice::from_ref(&one))
+                .is_some_and(|text| text.ends_with("hc same x y"))
+        );
+        assert!(
+            step("changed", &[one.clone(), one.clone()]).is_some_and(|t| t.ends_with("same a b"))
+        );
+        assert_eq!(step("changed", &[one, built]).as_deref(), Some("use one compiler"));
     }
 }
