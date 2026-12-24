@@ -47,7 +47,7 @@ private theorem plain_carries {R : RunContext} {g : Nat} : ∀ {ss : List Shape}
 private theorem closed_plain {s : Shape} (h : s.closed = true) : plain s = true := by
   cases s <;> first | rfl | (simp [Shape.closed] at h)
 
-private theorem closedAll_plain : ∀ {ss : List Shape}, Shape.closedAll ss = true → ss.all plain = true
+theorem closedAll_plain : ∀ {ss : List Shape}, Shape.closedAll ss = true → ss.all plain = true
   | [], _ => rfl
   | _ :: _, h => by
     simp only [Shape.closedAll, Bool.and_eq_true] at h
@@ -56,7 +56,7 @@ private theorem closedAll_plain : ∀ {ss : List Shape}, Shape.closedAll ss = tr
 private theorem number_plain {s : Shape} (h : Join.number s = true) : plain s = true := by
   cases s <;> first | rfl | cases h
 
-private theorem plain_no_gas {ss : List Shape} (h : ss.all plain = true) : Shape.gas ∉ ss :=
+theorem plain_no_gas {ss : List Shape} (h : ss.all plain = true) : Shape.gas ∉ ss :=
   fun mem => by cases List.all_eq_true.mp h _ mem
 
 variable (J : Join) (R : RunContext)
@@ -73,7 +73,7 @@ def Join.Helds (g : Nat) : List Nat → List Value → List Val → Prop
 
 variable {J R}
 
-private theorem shapesOf_cons {t : Nat} {ts : List Nat} {ss : List Shape} (h : J.shapesOf (t :: ts) = some ss) :
+theorem shapesOf_cons {t : Nat} {ts : List Nat} {ss : List Shape} (h : J.shapesOf (t :: ts) = some ss) :
     ∃ s rest, J.shapes[t]? = some s ∧ J.shapesOf ts = some rest ∧ ss = s :: rest := by
   simp only [Join.shapesOf, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
     Option.some.injEq] at h
@@ -117,14 +117,14 @@ variable (J R) in
 def Join.Holds (g : Nat) (live : Refine.Env Nat) (V : Refine.Env Value) (E : Refine.Env Val) : Prop :=
   ∀ v ty, live.find? v = some ty → ∃ w x, V.find? v = some w ∧ E.find? v = some x ∧ J.Held R g ty w x
 
-private theorem get_cons {α : Type} {e : Refine.Env α} {x : Nat} {xs : List Nat} {ys : List α}
+theorem get_cons {α : Type} {e : Refine.Env α} {x : Nat} {xs : List Nat} {ys : List α}
     (h : e.get (x :: xs) = some ys) : ∃ y rest, e.find? x = some y ∧ e.get xs = some rest ∧ ys = y :: rest := by
   simp only [Refine.Env.get, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
     Option.some.injEq] at h
   obtain ⟨s, a, rest, b, rfl⟩ := h
   exact ⟨s, rest, a, b, rfl⟩
 
-private theorem get_of {α : Type} {e : Refine.Env α} {x : Nat} {xs : List Nat} {y : α} {ys : List α}
+theorem get_of {α : Type} {e : Refine.Env α} {x : Nat} {xs : List Nat} {y : α} {ys : List α}
     (h : e.find? x = some y) (t : e.get xs = some ys) : e.get (x :: xs) = some (y :: ys) := by
   simp only [Refine.Env.get] at t ⊢
   simp [h, t]
@@ -182,7 +182,7 @@ private theorem beq_gas (s : Option Shape) : (s == some .gas) = true ↔ s = som
 private theorem count_mem {ts : List Nat} {t : Nat} (mem : t ∈ ts) (gas : J.shapes[t]? = some .gas) : 0 < J.counters ts :=
   List.length_pos_of_mem (List.mem_filter.mpr ⟨mem, (beq_gas _).mpr gas⟩)
 
-private theorem count_two : ∀ {live : Refine.Env Nat} {a b : Nat}, a ≠ b → J.Metered live a → J.Metered live b →
+theorem count_two : ∀ {live : Refine.Env Nat} {a b : Nat}, a ≠ b → J.Metered live a → J.Metered live b →
     2 ≤ J.counters (List.map (·.2) live)
   | [], _, _, _, ⟨_, h, _⟩, _ => by cases h
   | (y, t) :: live, a, b, ne, ⟨ta, ha, ga⟩, ⟨tb, hb, gb⟩ => by
@@ -293,7 +293,7 @@ private theorem results_plain {site : Nat} {i : Impl} {ss : List Shape} {tss : L
       | simp
 
 /-- An operation on values keeps what a counter and a pointer to prices hold, and makes no new one. -/
-private theorem flow {site b g : Nat} {i : Impl} {ss ts : List Shape} {tss : List (List Shape)} {op : Op}
+theorem flow {site b g : Nat} {i : Impl} {ss ts : List Shape} {tss : List (List Shape)} {op : Op}
     {ins outs : List Value} (h : J.agrees site i ss tss op = true) (pure : Pure op = true)
     (at_ : tss[b]? = some ts) (rel : (strictSem i R).rel b ins outs) (len : ss.length = ins.length)
     (carry : Carries R g ss ins) : Carries R g ts outs ∧ (.gas ∈ ts → .gas ∈ ss) := by
@@ -353,10 +353,11 @@ private theorem strict_table (exported : Bool) (k : Impl) : k ≠ .wordWitness �
   intro split
   cases k <;> first | exact (split rfl).elim | rfl
 
-/-- Away from a word split the raw meaning of a statement is the strict relation of its implementation. -/
-private theorem raw_strict {lib site : Nat} {sem : Sierra.ExecSem} {i : Impl} (raw : J.raw lib site = some sem)
+/-- Away from a word split the raw meaning of a statement is the strict relation of its implementation,
+with the same precondition. -/
+theorem raw_strict {lib site : Nat} {sem : Sierra.ExecSem} {i : Impl} (raw : J.raw lib site = some sem)
     (impl : J.impl lib site = some i) (split : i ≠ .wordWitness) {b : Nat} {ins outs : List Value} :
-    ((sem R).pre ins → (strictSem i R).pre ins) ∧ ((sem R).rel b ins outs → (strictSem i R).rel b ins outs) := by
+    ((sem R).pre ins ↔ (strictSem i R).pre ins) ∧ ((sem R).rel b ins outs → (strictSem i R).rel b ins outs) := by
   simp only [Join.raw, Matching.Declarations.operation, Option.map_eq_some_iff, Option.bind_eq_some_iff] at raw
   obtain ⟨s, ⟨d, look, k, found, rfl⟩, rfl⟩ := raw
   have same : k = i := by
@@ -365,7 +366,8 @@ private theorem raw_strict {lib site : Nat} {sem : Sierra.ExecSem} {i : Impl} (r
     cases (look : J.code.libfuncs.lookup lib = some d).symm.trans look'
     exact Option.some.inj ((found : J.code.implFor d (V1.metaCtx J.md site) = some k).symm.trans found')
   subst same
-  exact ⟨fun h => Eq.mp (congrArg (fun f => (f R).pre ins) (strict_table ((Matching.sitesOf J.code J.md).exported site) _ split)) (Eq.mp (congrFun recorded_pre _) h),
+  have table := congrArg (fun f => (f R).pre ins) (strict_table ((Matching.sitesOf J.code J.md).exported site) _ split)
+  exact ⟨(iff_of_eq (congrFun recorded_pre _)).trans (iff_of_eq table),
     fun h => Eq.mp (congrArg (fun f => (f R).rel b ins outs) (strict_table ((Matching.sitesOf J.code J.md).exported site) _ split)) (recorded_rel h)⟩
 
 /-! ## System calls -/
@@ -422,7 +424,7 @@ private theorem gas_step {s : Shape} {ss : List Shape} {w : Value} {ws : List Va
     gasIn (s :: ss) (w :: ws) = gasIn ss ws := by
   cases s <;> first | exact (h rfl).elim | simp [gasIn]
 
-private theorem gas_in {g : Nat} : ∀ {ss : List Shape} {ws : List Value}, Carries R g ss ws →
+theorem gas_in {g : Nat} : ∀ {ss : List Shape} {ws : List Value}, Carries R g ss ws →
     ss.length = ws.length → .gas ∈ ss → gasIn ss ws = g
   | [], _, _, _, mem => by cases mem
   | _ :: _, [], _, len, _ => by cases len
@@ -446,7 +448,7 @@ private theorem gas_gas : (Shape.gas == Shape.gas) = true := by
   simp [Shape.beq]
 
 /-- Values of these types hold what they should, if no pointer to prices and at most one counter is there. -/
-private theorem carry_self : ∀ {ts : List Shape} {ws : List Value}, AllFit ts ws → .prices ∉ ts →
+theorem carry_self : ∀ {ts : List Shape} {ws : List Value}, AllFit ts ws → .prices ∉ ts →
     (ts.filter (· == .gas)).length ≤ 1 → Carries R (gasIn ts ws) ts ws
   | [], _, _, _, _ | _ :: _, [], _, _, _ => trivial
   | t :: ts, w :: ws, fit, no, one => by
@@ -472,7 +474,7 @@ private theorem carry_self : ∀ {ts : List Shape} {ws : List Value}, AllFit ts 
       rw [List.filter_cons]
       split <;> simp
 
-private theorem carries_tabled {g : Nat} : ∀ {ss : List Shape} {ws : List Value}, Carries R g ss ws → Tabled R ss ws
+theorem carries_tabled {g : Nat} : ∀ {ss : List Shape} {ws : List Value}, Carries R g ss ws → Tabled R ss ws
   | [], _, _, _, mem | _ :: _, [], _, _, mem => by simp at mem
   | _ :: _, _ :: _, carry, p, mem => by
     rcases List.mem_cons.mp (by simpa using mem) with rfl | mem
@@ -481,7 +483,7 @@ private theorem carries_tabled {g : Nat} : ∀ {ss : List Shape} {ws : List Valu
 
 /-! ## One operation -/
 
-private theorem refusal_none {lib site : Nat} (h : J.refusal lib site = none) : ∃ d i ss g tss,
+theorem refusal_none {lib site : Nat} (h : J.refusal lib site = none) : ∃ d i ss g tss,
     J.pair.decl lib = some d ∧ J.impl lib site = some i ∧ J.takes lib = some ss ∧ J.signature[lib]? = some g ∧
       g.results.mapM J.shapesOf = some tss ∧ J.joinable lib site d i ss tss = true := by
   unfold Join.refusal at h
@@ -497,7 +499,7 @@ private theorem refusal_none {lib site : Nat} (h : J.refusal lib site = none) : 
       exact ⟨d, i, ss, g, tss, a, b, c, one, two, by assumption⟩
     · cases h
 
-private theorem mapM_at {α β : Type} {f : α → Option β} : ∀ {xs : List α} {ys : List β}, xs.mapM f = some ys →
+theorem mapM_at {α β : Type} {f : α → Option β} : ∀ {xs : List α} {ys : List β}, xs.mapM f = some ys →
     ∀ (n : Nat) {x : α}, xs[n]? = some x → ys[n]? = f x
   | [], _, _, _, _, h => by simp at h
   | x :: xs, ys, h, n, y, at_ => by
@@ -507,26 +509,26 @@ private theorem mapM_at {α β : Type} {f : α → Option β} : ∀ {xs : List �
     | zero => cases at_; simp [one]
     | succ n => simpa using mapM_at more n (by simpa using at_)
 
-private theorem branch_at {lib b : Nat} {g : Signature} {tss : List (List Shape)} {ts : List Shape}
+theorem branch_at {lib b : Nat} {g : Signature} {tss : List (List Shape)} {ts : List Shape}
     (sig : J.signature[lib]? = some g) (all : g.results.mapM J.shapesOf = some tss)
     (gives : J.gives lib b = some ts) : tss[b]? = some ts := by
   simp only [Join.gives, sig, Option.bind_eq_bind, Option.bind_some, Option.bind_eq_some_iff] at gives
   obtain ⟨r, at_, eq⟩ := gives
   rw [mapM_at all b at_, eq]
 
-private theorem no_split {site : Nat} {ss : List Shape} {tss : List (List Shape)} {op : Op} {i : Impl}
+theorem no_split {site : Nat} {ss : List Shape} {tss : List (List Shape)} {op : Op} {i : Impl}
     (h : J.agrees site i ss tss op = true) : i ≠ .wordWitness := by
   rintro rfl
   cases op <;> unfold Join.agrees at h <;> dsimp only at h <;>
     first | exact Bool.false_ne_true h | (split at h <;> first | exact Bool.false_ne_true h | (simp at h; done) | contradiction)
 
-private theorem no_split' {d : V1.Decl} {ss : List Shape} {tss : List (List Shape)} {i : Impl}
+theorem no_split' {d : V1.Decl} {ss : List Shape} {tss : List (List Shape)} {i : Impl}
     (h : Join.computes d i ss tss = true) : i ≠ .wordWitness := by
   rintro rfl
   unfold Join.computes at h
   split at h <;> first | exact Bool.false_ne_true h | contradiction
 
-private theorem function_plain {d : V1.Decl} {ss : List Shape} {tss : List (List Shape)} {i : Impl}
+theorem function_plain {d : V1.Decl} {ss : List Shape} {tss : List (List Shape)} {i : Impl}
     (h : Join.computes d i ss tss = true) : ∀ ts ∈ tss, ts.all plain = true := by
   unfold Join.computes at h
   split at h <;> first
@@ -535,13 +537,13 @@ private theorem function_plain {d : V1.Decl} {ss : List Shape} {tss : List (List
        simp [h, number_plain])
     | simp [h, number_plain]
 
-private theorem withdraw_shapes {site : Nat} {i : Impl} {ss : List Shape} {tss : List (List Shape)}
+theorem withdraw_shapes {site : Nat} {i : Impl} {ss : List Shape} {tss : List (List Shape)}
     (h : J.agrees site i ss tss .withdraw = true) : .gas ∈ ss ∧ ∀ ts ∈ tss, ts = [.blank 1, .gas] := by
   unfold Join.agrees at h
   dsimp only at h
   split at h <;> first | exact (Bool.false_ne_true h).elim | simp
 
-private theorem refund_shapes {site : Nat} {i : Impl} {ss : List Shape} {tss : List (List Shape)}
+theorem refund_shapes {site : Nat} {i : Impl} {ss : List Shape} {tss : List (List Shape)}
     (h : J.agrees site i ss tss .refund = true) : ss = [.gas] ∧ ∀ ts ∈ tss, ts = [.gas] := by
   unfold Join.agrees at h
   dsimp only at h
@@ -763,7 +765,7 @@ private theorem operation {F : Trust.AirFns} {refund : Nat → List Val → Nat}
   cases d with
   | known op =>
     have strict := raw_strict (R := R) (b := b) (ins := ins) (outs := outs) raw impl (no_split join)
-    exact does_known named decl join at_ (strict.1 pre) (strict.2 rel) fit fits carry costs post
+    exact does_known named decl join at_ (strict.1.mp pre) (strict.2 rel) fit fits carry costs post
   | function n =>
     have nw : k ≠ .wordWitness := by
       simp only [Join.joinable, Bool.and_eq_true, Option.any_eq_true] at join
@@ -791,12 +793,12 @@ private theorem row_op {p : V1.Sierra} {i lib site : Nat} {st : V1.SStmt} {args 
     · split at h <;> split at h <;> cases h <;> exact ⟨_, rfl, rfl⟩
 
 /-- An invocation of the raw program is an operation of the listing or a silent move. -/
-private theorem program_invoke (same : J.pair.new.listing.rows = (Matching.listing J.code).rows) {i : Nat}
+theorem program_invoke (same : J.pair.new.listing.rows = (Matching.listing J.code).rows) {i : Nat}
     {sem : Sierra.ExecSem} {args : List Nat} {brs : List (Nat × List Nat)}
     (h : J.program i = some (.invoke sem args brs)) :
     (∃ lib, J.pair.new.listing.rows[i]? = some (.op lib i args brs) ∧ J.raw lib i = some sem) ∨
       ∃ to, J.pair.new.listing.rows[i]? = some (.skip to) ∧ args = [] ∧ brs = [(to, [])] ∧
-        ∀ b ins outs, (sem R).rel b ins outs → b = 0 ∧ outs = [] := by
+        (∀ b ins outs, (sem R).rel b ins outs → b = 0 ∧ outs = []) ∧ (sem R).pre [] := by
   simp only [Join.program, V1.recordedStrict, recordedProgram, ← Matching.listing_code, Simulation.Listing.code,
     ← same] at h
   obtain ⟨st, code, eq⟩ := Option.map_eq_some_iff.mp h
@@ -819,11 +821,11 @@ private theorem program_invoke (same : J.pair.new.listing.rows = (Matching.listi
     cases code
     simp only [PStmt.recorded, PStmt.invoke.injEq] at eq
     obtain ⟨rfl, rfl, rfl⟩ := eq
-    refine .inr ⟨to, at_, rfl, rfl, fun b ins outs rel => ?_⟩
+    refine .inr ⟨to, at_, rfl, rfl, fun b ins outs rel => ?_, (iff_of_eq (congrFun recorded_pre _)).mpr rfl⟩
     have := recorded_rel rel
     exact ⟨this.1, this.2.2⟩
 
-private theorem program_call (same : J.pair.new.listing.rows = (Matching.listing J.code).rows) {i entry : Nat}
+theorem program_call (same : J.pair.new.listing.rows = (Matching.listing J.code).rows) {i entry : Nat}
     {ps args xs : List Nat} (h : J.program i = some (.call entry ps args xs)) :
     J.pair.new.listing.rows[i]? = some (.call entry ps args xs) := by
   simp only [Join.program, V1.recordedStrict, recordedProgram, ← Matching.listing_code, Simulation.Listing.code,
@@ -836,7 +838,7 @@ private theorem program_call (same : J.pair.new.listing.rows = (Matching.listing
   | ret => cases code; cases eq
   | skip => cases code; cases eq
 
-private theorem program_ret (same : J.pair.new.listing.rows = (Matching.listing J.code).rows) {i : Nat}
+theorem program_ret (same : J.pair.new.listing.rows = (Matching.listing J.code).rows) {i : Nat}
     {args : List Nat} (h : J.program i = some (.ret args)) : J.pair.new.listing.rows[i]? = some (.ret args) := by
   simp only [Join.program, V1.recordedStrict, recordedProgram, ← Matching.listing_code, Simulation.Listing.code,
     ← same] at h
@@ -863,7 +865,7 @@ private theorem follows_append {Q A : Type} {e : EndToEnd.Env Q A} : ∀ {a b h 
     have := follows_append (a := a) (b := b) rest
     exact ⟨⟨one, this.1⟩, by simpa using this.2⟩
 
-private theorem lands_to {T : Array (Option Join.Typing)} {fn t : Nat} {have_ : Refine.Env Nat}
+theorem lands_to {T : Array (Option Join.Typing)} {fn t : Nat} {have_ : Refine.Env Nat}
     (h : J.lands T fn have_ t = true) : ∃ live, T[t]? = some (some (fn, live)) ∧
       (live.all fun (v, ty) => have_.find? v == some ty) = true ∧ J.counters (List.map (·.2) live) ≤ 1 := by
   unfold Join.lands at h
@@ -874,7 +876,7 @@ private theorem lands_to {T : Array (Option Join.Typing)} {fn t : Nat} {have_ : 
     exact ⟨live, eq, sub, one⟩
   · cases h
 
-private theorem metered_get {live : Refine.Env Nat} : ∀ {args tys : List Nat}, live.get args = some tys →
+theorem metered_get {live : Refine.Env Nat} : ∀ {args tys : List Nat}, live.get args = some tys →
     (∃ t ∈ tys, J.shapes[t]? = some .gas) → ∃ a ∈ args, J.Metered live a
   | [], tys, h, ⟨t, mem, _⟩ => by
     cases (show tys = [] by simpa [Refine.Env.get] using h.symm)
@@ -886,7 +888,7 @@ private theorem metered_get {live : Refine.Env Nat} : ∀ {args tys : List Nat},
     · obtain ⟨a', m, met⟩ := metered_get more ⟨t, mem, gas⟩
       exact ⟨a', by simp [m], met⟩
 
-private theorem metered_set {v : Nat} : ∀ {xs tys : List Nat} {live : Refine.Env Nat}, J.Metered (live.setAll xs tys) v →
+theorem metered_set {v : Nat} : ∀ {xs tys : List Nat} {live : Refine.Env Nat}, J.Metered (live.setAll xs tys) v →
     J.Metered live v ∨ ∃ t ∈ tys, J.shapes[t]? = some .gas
   | [], _, _, h | _ :: _, [], _, h => .inl h
   | x :: xs, ty :: tys, live, h => by
@@ -897,7 +899,7 @@ private theorem metered_set {v : Nat} : ∀ {xs tys : List Nat} {live : Refine.E
       · exact .inl ⟨t, look, gas⟩
     · exact .inr ⟨t, by simp [mem], gas⟩
 
-private theorem metered_drop {live : Refine.Env Nat} {args : List Nat} {v : Nat} (h : J.Metered (live.drop args) v) :
+theorem metered_drop {live : Refine.Env Nat} {args : List Nat} {v : Nat} (h : J.Metered (live.drop args) v) :
     J.Metered live v := by
   obtain ⟨t, look, gas⟩ := h
   rw [Refine.Env.find?_drop] at look
@@ -905,12 +907,12 @@ private theorem metered_drop {live : Refine.Env Nat} {args : List Nat} {v : Nat}
   · cases look
   · exact ⟨t, look, gas⟩
 
-private theorem metered_sub {live have_ : Refine.Env Nat} {v : Nat}
+theorem metered_sub {live have_ : Refine.Env Nat} {v : Nat}
     (sub : (live.all fun (v, ty) => have_.find? v == some ty) = true) (h : J.Metered live v) : J.Metered have_ v := by
   obtain ⟨t, look, gas⟩ := h
   exact ⟨t, by simpa using List.all_eq_true.mp sub (v, t) (Refine.Env.mem_of_find? look), gas⟩
 
-private theorem gas_types : ∀ {ts : List Nat} {ss : List Shape}, J.shapesOf ts = some ss →
+theorem gas_types : ∀ {ts : List Nat} {ss : List Shape}, J.shapesOf ts = some ss →
     (.gas ∈ ss ↔ ∃ t ∈ ts, J.shapes[t]? = some .gas)
   | [], ss, h => by
     cases (show ss = [] by simpa [Join.shapesOf] using h.symm)
@@ -921,7 +923,7 @@ private theorem gas_types : ∀ {ts : List Nat} {ss : List Shape}, J.shapesOf ts
     simp only [List.mem_cons, this, exists_eq_or_imp, a, Option.some.injEq]
     exact or_congr eq_comm Iff.rfl
 
-private theorem shape_type : ∀ {ts : List Nat} {ss : List Shape} {s : Shape}, J.shapesOf ts = some ss → s ∈ ss →
+theorem shape_type : ∀ {ts : List Nat} {ss : List Shape} {s : Shape}, J.shapesOf ts = some ss → s ∈ ss →
     ∃ t ∈ ts, J.shapes[t]? = some s
   | [], ss, _, h, mem => by
     cases (show ss = [] by simpa [Join.shapesOf] using h.symm)
@@ -933,11 +935,11 @@ private theorem shape_type : ∀ {ts : List Nat} {ss : List Shape} {s : Shape}, 
     · obtain ⟨t', m, is⟩ := shape_type b mem
       exact ⟨t', by simp [m], is⟩
 
-private theorem counters_zero {ts : List Nat} : J.counters ts = 0 ↔ ¬ ∃ t ∈ ts, J.shapes[t]? = some .gas := by
+theorem counters_zero {ts : List Nat} : J.counters ts = 0 ↔ ¬ ∃ t ∈ ts, J.shapes[t]? = some .gas := by
   simp only [Join.counters, List.length_eq_zero_iff, List.filter_eq_nil_iff, beq_gas]
   simp
 
-private theorem mapM_some {α β : Type} {f : α → Option β} {xs : List α} {ys : List β} (h : xs.mapM f = some ys)
+theorem mapM_some {α β : Type} {f : α → Option β} {xs : List α} {ys : List β} (h : xs.mapM f = some ys)
     {n : Nat} {x : α} (at_ : xs[n]? = some x) : ∃ y, f x = some y ∧ ys[n]? = some y := by
   have len := HairyCairoSpec.Refine.mapM_length h
   have eq := mapM_at h n at_
@@ -957,10 +959,14 @@ private def Clean (F : Trust.AirFns) (refund : Nat → List Val → Nat) (L : Li
 
 variable (J) in
 /-- What `Join.ok` says about the types `T`. -/
-private structure Checked (T : Array (Option Join.Typing)) : Prop where
+structure Checked (T : Array (Option Join.Typing)) : Prop where
+  /-- The compared rows are those of the program that the CASM checker accepted. -/
   rows : J.pair.new.listing.rows = (Matching.listing J.code).rows
+  /-- Each function starts with its parameters. -/
   starts : J.starts T = true
+  /-- Each statement gets and leaves variables of the types in `T`. -/
   types : ∀ i < J.pair.new.listing.rows.size, J.types T i = true
+  /-- Each interpreted operation agrees with its raw relation. -/
   joins : ∀ i < J.pair.new.listing.rows.size, J.joins T i = true
 
 variable (J R) in
@@ -1000,7 +1006,7 @@ private theorem lifted {T : Array (Option Join.Typing)} (ok : Checked J T) (fiel
       simp [Join.marks]
     rw [marks, asks_append] at host
     obtain ⟨now, after⟩ := follows_append host
-    rcases program_invoke (R := R) ok.rows stmt with ⟨lib, row, raw⟩ | ⟨to, row, rfl, rfl, silent⟩
+    rcases program_invoke (R := R) ok.rows stmt with ⟨lib, row, raw⟩ | ⟨to, row, rfl, rfl, silent, -⟩
     · have lt := (Array.getElem?_eq_some_iff.mp row).1
       have named : J.libAt i = some lib := by simp [Join.libAt, row]
       have refused : J.refusal lib i = none := by
@@ -1129,13 +1135,13 @@ private theorem lifted {T : Array (Option Join.Typing)} (ok : Checked J T) (fiel
         · exact counters_zero.mp (balance ▸ counters_zero.mpr no) gas
     · cases typed
 
-private theorem checked (ok : J.ok = true) : Checked J J.typing := by
+theorem checked (ok : J.ok = true) : Checked J J.typing := by
   simp only [Join.ok, Bool.and_eq_true, beq_iff_eq] at ok
   have each : ∀ i < J.pair.new.listing.rows.size, _ ∧ _ := fun i lt => by
     simpa using List.all_eq_true.mp ok.2 i (List.mem_range.mpr lt)
   exact ⟨ok.1.1, ok.1.2, fun i lt => (each i lt).1, fun i lt => (each i lt).2⟩
 
-private theorem counters_shapes : ∀ {ts : List Nat} {ss : List Shape}, J.shapesOf ts = some ss →
+theorem counters_shapes : ∀ {ts : List Nat} {ss : List Shape}, J.shapesOf ts = some ss →
     J.counters ts = (ss.filter (· == .gas)).length
   | [], ss, h => by
     cases (show ss = [] by simpa [Join.shapesOf] using h.symm)
@@ -1147,6 +1153,31 @@ private theorem counters_shapes : ∀ {ts : List Nat} {ss : List Shape}, J.shape
     simp only [Join.counters, List.filter_cons, a, same] at this ⊢
     split <;> simp [this]
 
+/-- A function has at most one gas counter among its parameters. -/
+theorem entry_counters (ok : Checked J J.typing) {f : V1.SFunc} {k : Nat} (inside : J.code.funcs[k]? = some f) :
+    J.counters (f.params.map (·.2)) ≤ 1 := by
+  have begins := ok.starts
+  simp only [Join.starts, Bool.and_eq_true] at begins
+  have begins := List.all_eq_true.mp begins.2 (f, k) (List.mem_zipIdx_iff_getElem?.mpr inside)
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at begins
+  exact begins.1.1.2
+
+/-- An entry point takes no pointer to prices. -/
+theorem entry_prices (ok : Checked J J.typing) {f : V1.SFunc} {j : Nat} {ss : List Shape} (member : f ∈ J.code.funcs)
+    (named : J.pair.new.listing.funcs[j]? = some (f.entry, f.params.map (·.1)))
+    (takes : J.shapesOf (f.params.map (·.2)) = some ss) : .prices ∉ ss := fun mem => by
+  have begins := ok.starts
+  simp only [Join.starts, Bool.and_eq_true] at begins
+  have open_ := List.all_eq_true.mp begins.1 f member
+  have listed : J.pair.new.listing.funcs.contains (f.entry, f.params.map (·.1)) = true :=
+    Array.contains_iff_mem.mpr (Array.mem_of_getElem? named)
+  simp only [Join.entrance, listed, Bool.not_true, Bool.false_or, List.all_eq_true] at open_
+  obtain ⟨t, mem, is⟩ := shape_type takes mem
+  obtain ⟨x, param, rfl⟩ := List.mem_map.mp mem
+  have := open_ x param
+  rw [is] at this
+  exact absurd this (by decide)
+
 /-- **A raw run is a run on contents.** -/
 theorem Join.lifts (J : Join) (ok : J.ok = true) : J.Lifts := by
   intro R F refund e f j ss ts args vs L decode member named takes gives fit field traced honest
@@ -1154,21 +1185,11 @@ theorem Join.lifts (J : Join) (ok : J.ok = true) : J.Lifts := by
   obtain ⟨k, inside⟩ := List.getElem?_of_mem member
   have begins := good.starts
   simp only [Join.starts, Bool.and_eq_true] at begins
-  have open_ := List.all_eq_true.mp begins.1 f member
   have begins := List.all_eq_true.mp begins.2 (f, k) (List.mem_zipIdx_iff_getElem?.mpr inside)
   simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at begins
   obtain ⟨⟨⟨enter, few⟩, -⟩, balance⟩ := begins
   obtain ⟨live, at_, sub, one⟩ := lands_to enter
-  have prices : .prices ∉ ss := fun mem => by
-    have listed : J.pair.new.listing.funcs.contains (f.entry, f.params.map (·.1)) = true :=
-      Array.contains_iff_mem.mpr (Array.mem_of_getElem? named)
-    simp only [Join.entrance, listed, Bool.not_true, Bool.false_or, List.all_eq_true] at open_
-    obtain ⟨t, mem, is⟩ := shape_type takes mem
-    obtain ⟨x, param, rfl⟩ := List.mem_map.mp mem
-    have := open_ x param
-    rw [is] at this
-    exact absurd this (by decide)
-  have carry := carry_self (R := R) fit prices (counters_shapes takes ▸ few)
+  have carry := carry_self (R := R) fit (entry_prices good member named takes) (counters_shapes takes ▸ few)
   have nil : J.Holds R (gasIn ss args) [] [] [] := fun v ty look => by cases look
   have start := holds_sub (holds_set (xs := f.params.map (·.1)) nil (helds_of takes fit carry) (by simp)) sub
   obtain ⟨n, pc, env, w, as, xs, steps, ret, get, out, -, still⟩ :=

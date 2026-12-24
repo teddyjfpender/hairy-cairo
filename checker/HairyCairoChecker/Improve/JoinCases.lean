@@ -307,7 +307,7 @@ private theorem bits {a b x y z : Shape} (ha : Join.small a = true) (hb : Join.s
 /-! ## Constants, structs and enums -/
 
 mutual
-private theorem fits_size : ∀ {s : Shape} {v : Sierra.Value}, s.Fits v → v.length = s.size
+theorem fits_size : ∀ {s : Shape} {v : Sierra.Value}, s.Fits v → v.length = s.size
   | .word none, v, h | .due, v, h | .cells _, v, h | .array _, v, h | .box _, v, h | .system, v, h
   | .prices, v, h | .blank _, v, h => by simpa [Shape.Fits, Shape.size] using h
   | .word (some n), v, h | .gas, v, h => by
@@ -426,7 +426,7 @@ private theorem not_ : Agrees .boolNot [.enum [.struct [], .struct []]] [[.enum 
 
 /-- The match on an enum, whichever of the three raw relations it uses: the selector is the one of the
 branch, and the result is the end of the payload. -/
-private theorem match_view {sizes : List Nat} {H : Sierra.Heap} {b : Nat} {ins outs : List Sierra.Value}
+theorem match_view {sizes : List Nat} {H : Sierra.Heap} {b : Nat} {ins outs : List Sierra.Value}
     (p : (Sierra.enumMatchV2 false sizes H).pre ins) (h : (Sierra.enumMatchV2 false sizes H).rel b ins outs) :
     ∃ inner, ins = [Shape.selector sizes.length b :: inner] ∧ b < sizes.length ∧
       outs = [inner.drop (inner.length - sizes.getD b 0)] := by
@@ -611,25 +611,35 @@ private theorem sum_small (π : Nat → Nat) : ∀ (us : List Nat) (n : Nat),
     simp only [List.zipIdx_cons, List.map_cons, List.sum_cons, Nat.add_mul]
     omega
 
+/-- The amount in terms of the prices of the comparison. -/
+private theorem charge_eq {R : RunContext} {k : Nat} {counts : List Nat}
+    (len : counts.length ≤ Sierra.Price.slots.length) :
+    R.charge k counts = k + ((counts.zipIdx 0).map fun x => x.1 * Join.pricesOf R x.2).sum :=
+  total_eq R.heap R.priceTable counts 0 k (by omega)
+
+/-- The amount that the CASM charges is small if the counts are. -/
+theorem charge_small {R : RunContext} {k : Nat} {counts : List Nat}
+    (len : counts.length ≤ Sierra.Price.slots.length) (small : k + counts.sum * Sierra.Price.cap < 2 ^ 128)
+    (costs : Trust.BuiltinCosts R) : R.charge k counts < 2 ^ 128 := by
+  have := sum_small (Join.pricesOf R) counts 0 fun i lt => by
+    have mem : Sierra.Price.slots.getD i 0 ∈ Sierra.Price.slots := by
+      have lt : i < Sierra.Price.slots.length := by omega
+      simp [List.getD, List.getElem?_eq_getElem lt]
+    exact Nat.le_of_lt (costs.read mem).2
+  rw [charge_eq len]
+  omega
+
 /-- **The amount that the CASM charges is the price of the comparison**, and it is small. -/
 theorem Join.charge_price (J : Join) {R : RunContext} {site k : Nat} {counts : List Nat}
     (h : J.priced site k counts = true) (costs : Trust.BuiltinCosts R) :
     R.charge k counts = J.pair.new.tariff.price (Join.pricesOf R) site ∧ R.charge k counts < 2 ^ 128 := by
   simp only [Join.priced, Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq] at h
   obtain ⟨⟨⟨amount, tokens⟩, len⟩, small⟩ := h
-  have eq : R.charge k counts = k + ((counts.zipIdx 0).map fun x => x.1 * Join.pricesOf R x.2).sum := by
-    exact total_eq R.heap R.priceTable counts 0 k (by omega)
-  refine ⟨?_, ?_⟩
-  · rw [eq, Tariff.price, amount]
-    rcases tokens with same | ⟨none, zero⟩
-    · rw [same]
-    · rw [sum_zero _ _ _ zero, List.isEmpty_iff.mp none]; rfl
-  · have := sum_small (Join.pricesOf R) counts 0 fun i lt => by
-      have mem : Sierra.Price.slots.getD i 0 ∈ Sierra.Price.slots := by
-        have lt : i < Sierra.Price.slots.length := by omega
-        simp [List.getD, List.getElem?_eq_getElem lt]
-      exact Nat.le_of_lt (costs.read mem).2
-    omega
+  refine ⟨?_, charge_small len small costs⟩
+  rw [charge_eq len, Tariff.price, amount]
+  rcases tokens with same | ⟨none, zero⟩
+  · rw [same]
+  · rw [sum_zero _ _ _ zero, List.isEmpty_iff.mp none]; rfl
 
 /-- With one operand for the prices, it is the table of the runner. Only `get_builtin_costs` makes such
 a value, and no entry point gets one (`Join.entrance`). -/

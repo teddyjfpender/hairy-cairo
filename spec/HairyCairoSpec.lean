@@ -121,6 +121,7 @@ import HairyCairoSpec.Refine.DictFlow
 import HairyCairoSpec.Refine.DictRun
 import HairyCairoSpec.Refine.Sized
 import HairyCairoSpec.Refine.Recorded
+import HairyCairoSpec.Refine.Watched
 import HairyCairoSpec.Refine.ArrayFlow
 import HairyCairoSpec.Refine.MathLocalStore
 import HairyCairoSpec.Refine.MathLocalBox
@@ -231,3 +232,4 @@ import HairyCairoSpec.Improve.Cells
 import HairyCairoSpec.Improve.Controls
 import HairyCairoSpec.Improve.GraphSound
 import HairyCairoSpec.Improve.Laws
+import HairyCairoSpec.Improve.Types
