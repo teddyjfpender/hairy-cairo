@@ -130,6 +130,7 @@ products of unknown cells. Of the 64 shipped specialisations in
 [official.sierra-ops](../conformance/operations/official.sierra-ops), it proves 36. For the rest, the
 file ends with a start for a proof by hand. Put a finished one into a directory as `NAME.lean` and
 pass it with `--proofs DIR`. The proof is then checked against the code of today.
+`sorry` and new axioms are refused.
 
 The limits of such a proof:
 
