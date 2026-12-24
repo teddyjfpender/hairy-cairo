@@ -5,7 +5,6 @@ use std::process::Command;
 use std::rc::Rc;
 
 use anyhow::{Context, Result, ensure};
-use hc_core::CairoTarget;
 use serde::Deserialize;
 
 use crate::{process, scratch::Scratch};
@@ -297,7 +296,7 @@ pub(super) fn parse(paths: &[PathBuf]) -> Result<Vec<Tree>> {
     let scratch = Scratch::new(&std::env::temp_dir())?;
     let (list, output) = (scratch.path("files.json"), scratch.path("syntax.json"));
     std::fs::write(&list, serde_json::to_vec(paths)?)?;
-    let mut command = Command::new(crate::oracle(CairoTarget::DEFAULT));
+    let mut command = Command::new(crate::oracle());
     command.arg("syntax").arg(&list).arg("-o").arg(&output);
     let run = process::output(&mut command).context("cannot run hc-oracle (set HC_ORACLE)")?;
     ensure!(

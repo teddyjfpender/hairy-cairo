@@ -8,7 +8,6 @@ use std::path::PathBuf;
 use std::process::Command;
 
 use anyhow::{Context, Result, bail, ensure};
-use hc_core::CairoTarget;
 use serde::Deserialize;
 
 use crate::{process, scratch::Scratch};
@@ -55,7 +54,7 @@ pub(super) fn outlines(paths: &[PathBuf]) -> Result<Vec<Outline>> {
     let (list, output) = (scratch.path("list.json"), scratch.path("outline.json"));
     std::fs::write(&list, serde_json::to_vec(&present)?)?;
     let run = process::output(
-        Command::new(crate::oracle(CairoTarget::DEFAULT))
+        Command::new(crate::oracle())
             .arg("outline")
             .arg(&list)
             .arg("-o")

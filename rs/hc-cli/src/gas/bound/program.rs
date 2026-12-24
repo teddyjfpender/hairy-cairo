@@ -8,7 +8,6 @@ use std::path::Path;
 use std::process::Command;
 
 use anyhow::{Context, Result, bail, ensure};
-use hc_core::CairoTarget;
 use hc_sierra::{FunctionId, LibfuncId, LongId, SierraProgram, Statement, next_statement};
 use serde_json::Value;
 
@@ -89,7 +88,7 @@ impl Program {
                 *price = network;
             }
         }
-        let oracle = crate::oracle(CairoTarget::DEFAULT);
+        let oracle = crate::oracle();
         tool(
             Command::new(&oracle).arg("class-inputs").arg(&copy).arg("-o").arg(work.path("class")),
         )?;

@@ -6,7 +6,6 @@ use std::path::Path;
 use std::process::Command;
 
 use anyhow::{Context, Result, bail};
-use hc_core::CairoTarget;
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -296,7 +295,7 @@ fn facts(path: &Path) -> Result<Facts> {
     let scratch = Scratch::new(&std::env::temp_dir())?;
     let output = scratch.path("class-gas.json");
     let run = process::output(
-        Command::new(crate::oracle(CairoTarget::DEFAULT))
+        Command::new(crate::oracle())
             .arg("class-gas")
             .arg(path)
             .arg("-o")
