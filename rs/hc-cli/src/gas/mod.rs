@@ -9,8 +9,12 @@ pub(crate) mod bound;
 mod cause;
 mod class;
 mod diff;
+mod digests;
 mod edits;
 mod foundry;
+mod limit;
+mod markdown;
+mod names;
 mod prices;
 mod project;
 mod report;
@@ -27,6 +31,7 @@ use serde_json::Value;
 use self::class::Unsupported;
 use self::project::Filter;
 use crate::problem::{self, Code, Problem};
+use crate::summary;
 
 const FINDING: u8 = 1;
 const UNKNOWN: u8 = 2;
@@ -64,6 +69,8 @@ struct Output {
     /// Do not fail when some calls or tests cannot be measured. The report still names them.
     #[arg(long)]
     allow_unknown: bool,
+    #[command(flatten)]
+    files: summary::Options,
 }
 
 /// What a report means for the exit code.
@@ -89,19 +96,22 @@ pub(crate) fn run(options: &Options) -> ExitCode {
         Some(Sub::Diff(diff)) => &diff.output,
         None => &options.output,
     };
-    let made = match &options.command {
-        Some(Sub::Diff(diff)) => diff::run(diff),
-        None => report::run(&options.path, &options.filter),
-    };
-    let printed = made.and_then(|(verdict, value)| {
-        let text = if output.json {
-            (serde_json::to_string(&value)? + "\n").into_bytes()
-        } else if matches!(options.command, Some(Sub::Diff(_))) {
-            diff::text(&value, output.lines).into_bytes()
-        } else {
-            report::text(&value, output.lines).into_bytes()
+    let printed = output.files.open(&[]).and_then(|files| {
+        let made = match &options.command {
+            Some(Sub::Diff(diff)) => diff::run(diff),
+            None => report::run(&options.path, &options.filter),
         };
-        std::io::stdout().lock().write_all(&text).context("writing the report")?;
+        let (verdict, value) = files.or_failed(made, |error| described("gas", error))?;
+        let is_diff = options.command.is_some();
+        let text = match (output.json, is_diff) {
+            (true, _) => serde_json::to_string(&value)? + "\n",
+            (false, true) => diff::text(&value, output.lines),
+            (false, false) => report::text(&value, output.lines),
+        };
+        std::io::stdout().lock().write_all(text.as_bytes()).context("writing the report")?;
+        files.save(&value, || {
+            if is_diff { markdown::diff(&value) } else { markdown::report(&value) }
+        })?;
         Ok(verdict)
     });
     match printed {
@@ -113,17 +123,28 @@ pub(crate) fn run(options: &Options) -> ExitCode {
     }
 }
 
-/// Print an error. What a command does not support is not a fault, and has the code for unknown.
+/// An error as JSON. What a command does not support is not a fault, and has the code for unknown.
+fn described(command: &str, error: &anyhow::Error) -> Value {
+    let Some(why) = error.downcast_ref::<Unsupported>() else {
+        return problem::json(command, ERROR, error);
+    };
+    let problem = Problem { code: Code::Unsupported, reason: why.to_string(), next: None };
+    problem::json(command, UNKNOWN, &problem.into())
+}
+
+/// Print an error, and give its exit code.
 fn failed(command: &str, json: bool, error: &anyhow::Error) -> ExitCode {
-    if let Some(why) = error.downcast_ref::<Unsupported>() {
-        if !json {
-            eprintln!("unknown: {why}");
-            return ExitCode::from(UNKNOWN);
+    match error.downcast_ref::<Unsupported>() {
+        Some(_) if json => {
+            println!("{}", described(command, error));
+            ExitCode::from(UNKNOWN)
         }
-        let problem = Problem { code: Code::Unsupported, reason: why.to_string(), next: None };
-        return problem::print(command, true, UNKNOWN, &problem.into());
+        Some(why) => {
+            eprintln!("unknown: {why}");
+            ExitCode::from(UNKNOWN)
+        }
+        None => problem::print(command, json, ERROR, error),
     }
-    problem::print(command, json, ERROR, error)
 }
 
 /// A made report: what it means, and its JSON form.

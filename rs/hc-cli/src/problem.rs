@@ -20,6 +20,8 @@ pub(crate) enum Code {
     Usage,
     /// A file that was built is older than its source, and a new build gives something else.
     StaleClass,
+    /// The source changed after the tests ran, so their traces belong to another program.
+    StaleTraces,
     /// The class has no entry point with this name.
     UnknownEntryPoint,
     /// The report has no parameter with this name.
@@ -43,6 +45,7 @@ impl Code {
         match self {
             Self::Usage => "usage",
             Self::StaleClass => "stale-class",
+            Self::StaleTraces => "stale-traces",
             Self::UnknownEntryPoint => "unknown-entry-point",
             Self::UnknownParameter => "unknown-parameter",
             Self::OtherInput => "other-input",

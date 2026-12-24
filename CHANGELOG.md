@@ -55,6 +55,13 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 - `hc advise` has one patch for all suggestions that go together, `together.patch`. The file of a patch that breaks stored
   data says so in its name.
 - `hc advise` names the entries of a map that several functions of one call read.
+- `hc same --expect FILE` reads which entry points a pull request changes on purpose. The exit code tells about the
+  others. `hc gas diff --max-increase` can be given again for one entry point, as in `Token.transfer=20000`.
+- `hc same` and `hc gas` write their JSON report and a short Markdown table to files with `--report` and `--markdown`. See
+  [Check what a pull request changes](docs/guide/ci.md#check-what-a-pull-request-changes).
+- `hc gas --run --release` measures the release build, and the report names the Scarb profile.
+- `hc same` proves callers of a recursive function that take its result apart and build it again, where compiler
+  versions differ. See the [measurement](docs/spec/29-same-behaviour.md#296-measurements) with Cairo 2.18 and 2.22.
 - `hc bound` has a second name for each parameter that stays the same when lines move, and `conditional` in the JSON.
 
 ### Changed
@@ -63,6 +70,10 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
   any name. A name that does not fit is now a warning.
 - The counts of `hc same` include the entry points of a class that only one version has.
 - `hc certify` and the other commands for classes accept a class from the network, whose ABI is text.
+- `hc gas` and `hc advise` stop with exit code 3 if the source changed after the tests ran. Before, they gave the gas of
+  the old program to the lines of the new one, with a warning. An `--entry` that no call has is an error, too.
+- A test call of an entry point that does not exist costs 0 gas in `hc gas`, and no longer makes the report `unknown`.
+- `hc gas diff` names the declaration that was edited. Before, it could name another one with the same name.
 - Most programs without a gas counter no longer get `source-to-casm` or `source-to-casm-exact`. **A script that uses
   `--require` with one of them has to ask for `source-to-casm-honest`**, which is a weaker claim.
 

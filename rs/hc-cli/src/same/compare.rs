@@ -278,6 +278,7 @@ fn differences(
             "statements": { "old": coverage(old, &row["statements"]["old"]),
                 "new": coverage(new, &row["statements"]["new"]) },
             "chosen": row["facts"]["chosen"], "fixed": row["facts"]["fixed"],
+            "ended_by": row["ended_by"],
         });
         if !difference.is_null() {
             answer["result"] = json!("different");

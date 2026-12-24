@@ -118,4 +118,4 @@ that price and rounds.
 | --- | --- |
 | 0 | The report is complete. It can have suggestions. |
 | 2 | Unknown: some calls or tests could not be measured. `--allow-unknown` turns this into 0. |
-| 3 | An error, without a report |
+| 3 | An error, without a report. One is that the source changed after the tests ran: the patches would not fit |

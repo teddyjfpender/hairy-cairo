@@ -1,10 +1,11 @@
 //! The report for a reader. Everything comes from the JSON form.
 
 use std::fmt::Write;
+use std::path::Path;
 
 use serde_json::Value;
 
-use super::class::SETTING;
+use crate::places::setting;
 use crate::{fresh, identity};
 
 fn text_of(value: &Value) -> &str {
@@ -163,6 +164,17 @@ fn search(out: &mut String, search: &Value) {
     }
     for (why, times) in search["unknown"].as_object().into_iter().flatten() {
         let _ = writeln!(out, "      {times} more showed nothing: {why}.");
+    }
+    let _ = writeln!(
+        out,
+        "      This is not evidence of equal behaviour: many inputs can end before the new code."
+    );
+    if search["ended_by"] == "time" {
+        let _ = writeln!(
+            out,
+            "      The time limit ended this search, so another run can try another number of \
+             inputs\n      (--inputs, --seconds)."
+        );
     }
     let ran = |side: &str| {
         let part = &search["statements"][side];
@@ -329,17 +341,20 @@ fn longer(report: &Value) -> Option<String> {
 
 pub(super) fn text(report: &Value) -> String {
     let mut out = String::new();
-    let mut without_places = false;
+    let mut without_places = None;
     let mut searched = None;
     for row in list(&report["classes"]) {
         class(&mut out, row);
         for entry_point in list(&row["entry_points"]) {
             entry(&mut out, entry_point);
-            let open = entry_point["result"] == "not decided";
-            without_places |= open
-                && row["source_places"]["old"] != Value::Bool(true)
-                && row["source_places"]["new"] != Value::Bool(true);
-            if open && !entry_point["search"].is_null() {
+            if entry_point["result"] != "not decided" {
+                continue;
+            }
+            let places = &row["source_places"];
+            if places["old"] != Value::Bool(true) && places["new"] != Value::Bool(true) {
+                without_places.get_or_insert_with(|| setting(Path::new(text_of(&row["new"]))));
+            }
+            if !entry_point["search"].is_null() {
                 searched = Some(&entry_point["search"]);
             }
         }
@@ -379,10 +394,10 @@ pub(super) fn text(report: &Value) -> String {
             let _ = writeln!(out, "  * {}", text_of(item));
         }
     }
-    if without_places {
+    if let Some(setting) = without_places {
         let _ = writeln!(
             out,
-            "To see source lines, add this to Scarb.toml and build again:\n{SETTING}"
+            "To see source lines, add this to Scarb.toml and build again:\n{setting}"
         );
     }
     if let Some(next) = report["next"].as_str() {

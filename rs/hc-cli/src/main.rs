@@ -18,11 +18,13 @@ mod lir;
 mod names;
 mod op;
 mod output;
+mod places;
 mod problem;
 mod process;
 mod project;
 mod same;
 mod scratch;
+mod summary;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

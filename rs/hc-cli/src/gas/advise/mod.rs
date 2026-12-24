@@ -222,8 +222,8 @@ fn compare(good: &mut [Advice]) {
 
 fn advise(options: &Options) -> Result<Verdict> {
     let filter = Filter { exact: true, ..options.filter.clone() };
-    let mut project = Project::read(&options.path, &filter)?;
-    project.sources.add_packages()?;
+    let project = Project::read(&options.path, &filter)?;
+    filter.require_used(&project)?;
     let table = project.prices.first().context("no price table")?;
     let calls = project.calls(table)?;
     let paths: Vec<PathBuf> = project.sources.files.iter().map(|file| file.path.clone()).collect();
@@ -260,7 +260,10 @@ fn advise(options: &Options) -> Result<Verdict> {
     skipped.sort_by_key(|&(_, gas)| std::cmp::Reverse(gas));
     let (base, names) = base(&project);
     if options.measure && !good.is_empty() {
-        let bench = measure::Bench::new(&base, &project.root, options.filter.test.as_deref())?;
+        // The patches must be measured on the code that the traces are about.
+        let profile = project.profiles().into_iter().next();
+        let only = options.filter.test.as_deref();
+        let bench = measure::Bench::new(&base, &project.root, only, profile)?;
         for one in &mut good {
             one.measured = Some(bench.run(&one.suggestion.edits, &names, &trees)?);
         }
