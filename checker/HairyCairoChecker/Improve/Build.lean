@@ -297,6 +297,23 @@ private def lines (n : Node) : Option (Nat × Nat × Nat × Nat × Know) := do
         return (k, k', l.pc, l'.pc, landing n l.env l'.env)
     none
 
+/-- A move that computes nothing. -/
+private def light : Option Row → Bool
+  | some (.op lib ..) => match x.decl lib with
+    | some (.known op) => [.keep, .store, .nothing, .drop, .dup].contains op || (op matches .const _)
+    | _ => false
+  | _ => false
+
+/-- The old program comes to a refund or a branch without computing anything before it. -/
+private def nears : Nat → Nat → Bool
+  | 0, _ => false
+  | k + 1, pc => match x.old.listing.rows[pc]? with
+    | some (.skip t) => nears k t
+    | some (.op _ _ _ (_ :: _ :: _)) => true
+    | some (.op lib _ _ [(t, _)]) =>
+      x.decl lib == some (.known .refund) || (light x x.old.listing.rows[pc]? && nears k t)
+    | _ => false
+
 private def step (partner : Std.HashMap Nat Nat) (i : Nat) : M Unit := do
   let some s := (← get).spots[i]? | throw "unreachable"
   modify fun w => { w with spots := w.spots.set! i { s with visits := s.visits + 1 } }
@@ -320,8 +337,8 @@ private def step (partner : Std.HashMap Nat Nat) (i : Nat) : M Unit := do
   if idle row then discard moveOld; return
   if idle row' then discard moveNew; return
   if refunds row' && !refunds row then
-    -- After a branch that is known, the old program may come to the same refund.
-    if let some (.op _ _ _ (_ :: _ :: _)) := row then if ← moveOld then return
+    -- Past a branch that is known, the old program may come to the same refund.
+    if nears x span src then if ← moveOld then return
     if let some (_, a) := regains x.decl x.new.listing tgt held' n.new then
       settle (.regain (← arrive ⟨root, src, a.to, held, a.held⟩ ⟨n.old, a.places, n.facts, n.names⟩))
       return
@@ -367,13 +384,8 @@ private def step (partner : Std.HashMap Nat Nat) (i : Nat) : M Unit := do
   -- Values that only one side moves. Open a call only when the other side is not at one.
   let opens : Option Row → Bool | some (.call ..) => true | _ => false
   -- Prefer moves that compute nothing, so that both sides meet at the same operations.
-  let light : Option Row → Bool
-    | some (.op lib ..) => match x.decl lib with
-      | some (.known op) => [.keep, .store, .nothing, .drop, .dup].contains op || (op matches .const _)
-      | _ => false
-    | _ => false
-  if light row then if ← moveOld then return
-  if light row' then if ← moveNew then return
+  if light x row then if ← moveOld then return
+  if light x row' then if ← moveNew then return
   let line : M Bool := do
     let some (k, k', pc, pc', know) := lines x n | return false
     settle (.line k k' (← arrive ⟨root, pc, pc', held, held'⟩ know))
