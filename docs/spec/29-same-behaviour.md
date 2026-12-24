@@ -51,6 +51,9 @@ what a libfunc computes.
 A function that can read the gas that is left, for example with `get_unspent_gas`, is not decided.
 Neither is one that uses a coupon or a cheatcode.
 
+Arguments are values, and the claim does not compare the declared types of the parameters. For entry
+points of a contract these are fixed, apart from the builtins.
+
 Types count by their contents: a renamed struct is the same type, and two structs with the same
 members in the same order are too. Sierra has no operation that depends on the name.
 
@@ -87,4 +90,6 @@ These harmless changes are not proved today:
   The claim itself says that the order is the same, so this is a limit of the claim, too;
 - a loop in another form, such as `while` for `for`, or a recursive function whose state changed;
 - taking apart an unknown struct in one program only;
+- another set or order of builtins in the signature of the function. The parameters are compared by
+  position, so both functions need the same number of them;
 - arithmetic identities, such as another order of the operands of an addition.
