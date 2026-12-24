@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Test the join of the improvement checker with the CASM checker on runs of the Cairo VM.
 
-`Improve.Join.Lifts` (checker/HairyCairoChecker/Improve/Join.lean) says that a raw run of Sierra,
-whose values are cells, is a run of the machine that compares gas, whose values are contents. This
-test looks for a counterexample. It runs the Cairo 2.22.0 corpus in the official VM, reads every
+`Improve.Join.lifts` (checker/HairyCairoChecker/Improve/JoinRun.lean) proves that a raw run of Sierra,
+whose values are cells, is a run of the machine that compares gas, whose values are contents, under
+premises about the run (`Join.Honest`). This test looks for runs that break a premise or the claim.
+It runs the Cairo 2.22.0 corpus in the official VM, reads every
 invocation off the references of the certified code, and walks the machine along them. The machine
 has to compute the cells, the results, the marks and the gas that the VM had. It then changes one
 thing at a time, which has to be noticed.

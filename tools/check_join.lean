@@ -2,10 +2,10 @@ import HairyCairoChecker.Improve.Join
 import HairyCairoChecker.SierraCasm.VmRecording
 import HairyCairoChecker.Sha256
 
-/-! Test `Improve.Join.Lifts` on runs of the Cairo VM, and measure its premises.
+/-! Test `Improve.Join.lifts` on runs of the Cairo VM, and measure the premises of `Joined`.
 
-`Join.Lifts` says that a raw run of Sierra is a run on contents. `runs` tests it before anybody
-proves it. It takes a recorded run (`hc-oracle vm-run`), reads the cells of every variable off the
+`Join.lifts` proves that a raw run of Sierra is a run on contents, under premises about the run. `runs`
+tests the claim and these premises on runs that the VM made. It takes a recorded run (`hc-oracle vm-run`), reads the cells of every variable off the
 references that the checker derived, and so gets the raw run as a list of invocations. Then it
 walks the machine of the comparison along the list. At each statement it computes what that machine
 does with the operands and compares the result with the cells that the VM had. At the end it
@@ -264,13 +264,14 @@ private def tamper (J : Join) (which : Improve.Decl → Bool) (run : Run) (n : F
   let (i, b, ins, outs) ← run.log[k]?
   return { run with log := run.log.set k (i, b, ins, (bump n outs.reverse).reverse) }
 
-/-- The libfuncs that the run used and the comparison interprets. -/
+/-- The libfuncs that the run used and the comparison interprets. They come from the Sierra statements,
+since a silent move is not an operation of the rows. -/
 private def used (J : Join) (run : Run) : List String :=
-  (run.log.foldl (init := []) fun out (i, _) => match J.libAt i with
-    | some lib => match J.pair.decl lib, J.code.libfuncs.lookup lib with
+  (run.log.foldl (init := []) fun out (i, _) => match J.code.stmts[i]? with
+    | some (.invoke lib _ _) => match J.pair.decl lib, J.code.libfuncs.lookup lib with
       | some .other, _ | none, _ | _, none => out
       | _, some d => if out.contains d.generic then out else d.generic :: out
-    | none => out).mergeSort
+    | _ => out).mergeSort
 
 private def isError {α : Type} : Except String α → Bool
   | .error _ => true
