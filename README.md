@@ -107,6 +107,16 @@ parameter and never a guess. Lean checks the gas that the program itself takes.
 How often a loop runs is computed and not proved.
 [Limit the gas of an entry point](docs/bound.md) says exactly which part is which.
 
+## Compare two versions of a contract
+
+```sh
+hc same old/target/dev new/target/dev
+```
+
+`hc same` tells for each entry point of two contract classes whether the behaviour is the same.
+`same` is proved, `different` comes with an input on which the official runner shows it, and everything
+else is `not decided`. Gas is not compared. [The guide](docs/same.md) explains the answers.
+
 ## Change the compiler
 
 ```sh

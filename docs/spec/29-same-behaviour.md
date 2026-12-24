@@ -1,0 +1,170 @@
+# 29. Programs that do the same
+
+`hc-check sierra-same OLD NEW I:J...` compares function `I` of one Sierra program with function `J`
+of another, for example after a refactoring, a Cairo upgrade or a new compiler pass. The two
+programs may come from separate compilations. The answer for each pair is one of two:
+
+- `same`, with the evidence `proved`: the Lean theorem `HairyCairoChecker.Same.same_sound` covers it;
+- `not decided`, with the statement of each program where the search stopped and the reason. This
+  does not mean that the behaviour changed.
+
+The exit code is 0 if all pairs are the same, 2 if one is not decided and 3 on an error. The JSON has the format
+`hc-check/same/v1`. With the word `explain` after the pairs, it also has what both programs hold at the
+obstacle. This command works on Sierra files. `hc same` compares contract classes (29.5).
+
+## 29.1 The claim
+
+[`Alike`](../../spec/HairyCairoSpec/Improve/Alike.lean) says that whatever one function can show, the
+other can show too, in both directions: the same system calls with the same data, the same replies in
+the same order, the same ending (return or panic) and the same data. It holds for all arguments,
+all hosts, all prices and budgets, for the runs of the reference prover and for every run that a
+verifier accepts. The reference prover gets stuck in both functions or in neither.
+
+**The exception.** Gas is not compared. A withdrawal of gas may succeed or fail whatever the wallet
+holds, so no price occurs in the claim or in the input of the checker. If one run fails a withdrawal,
+some run of the other function fails the matching withdrawal. In a real call one program may run
+out of gas and the other not. `Alike.agree` reads the claim for two such calls: if both end, neither
+runs out of gas, and the replies of the host do not depend on gas, then they show the same.
+
+The amounts of gas that a program hands to a contract it calls, gets back and leaves are not compared
+either. [Chapter 25](25-improvement.md) is about gas.
+
+## 29.2 What the claim is about
+
+As in chapter 25 the subject is Sierra on values. The claim does not reach CASM.
+What a reader has to trust besides Lean:
+
+- [`Improve/Values.lean`](../../spec/HairyCairoSpec/Improve/Values.lean) and
+  [`Improve/Operations.lean`](../../spec/HairyCairoSpec/Improve/Operations.lean), the meaning of
+  Sierra on values;
+- [`Same/Functions.lean`](../../spec/HairyCairoSpec/Same/Functions.lean), the functions that the checker
+  computes: arithmetic, comparisons, conversions between integer types, structs, enums and arrays;
+- [`Same/Meaning.lean`](../../checker/HairyCairoChecker/Same/Meaning.lean), which says what each
+  libfunc does. Both programs live in one `World`, which gives a meaning to every libfunc that these
+  files leave open. The theorem holds in all worlds. `Same/Meaning.functions` lists those that are
+  assumed to have a result for all operands of their types that depends on the operands alone;
+- the premise `World.Shaped`: a system call can read every reply that is not garbled, and binds as many
+  results as its declaration says;
+- the reader of the Sierra file.
+
+`tools/check_same.py` compares the number of operands, cursors and results that `Same/Meaning.lean` gives each
+libfunc with the signatures of the pinned compiler, on all programs of the corpus.
+`tools/check_same_values.py` tests what the checker computes: for each kind of function it runs small
+programs on the official runner, at the borders of the types, and the checker has to prove the result of
+the run and must not prove another one.
+
+A function that can read the gas that is left, for example with `get_unspent_gas`, is not decided.
+Neither is one that uses a coupon or a cheatcode.
+
+Arguments are values, and the claim does not compare the declared types of the parameters. For entry
+points of a contract these are fixed, apart from the builtins.
+
+Types count by their contents: a renamed struct is the same type, and two structs with the same
+members in the same order are too. Sierra has no operation that depends on the name.
+
+## 29.3 How it is checked
+
+[`Same/Renumber.lean`](../../checker/HairyCairoChecker/Same/Renumber.lean) spells every type and libfunc
+out, so that no number is left in it, and gives equal ones a common number. `merge_sound` proves
+that both programs keep their meaning. Statements, variables and functions need no common numbers,
+because the graph pairs any with any. Only the function in question is an entry point. Unused
+functions play no part.
+
+The search ([`Same/Build.lean`](../../checker/HairyCairoChecker/Same/Build.lean) and
+[`Same/Join.lean`](../../checker/HairyCairoChecker/Same/Join.lean)) is not trusted. It proposes a graph,
+and `accepts` in [`Same/Graph.lean`](../../spec/HairyCairoSpec/Same/Graph.lean) checks it. `same_sound` rests on
+the proof in [`Same/GraphSound.lean`](../../spec/HairyCairoSpec/Same/GraphSound.lean).
+
+A node of the graph pairs a statement of one program with a statement of the other. It gives every
+variable an expression over names for unknown values, which both programs share, and it lists what the
+branches that were taken say about these expressions. Three kinds of steps lead on:
+
+- One program moves alone. It may run any function of known values, also one that can fail or branch, jump,
+  enter or leave a function, and take a refund of gas. For a branch the graph has a node for each
+  outcome, or only one if the outcome is known. Each program may only make a limited number
+  of such moves before both move, so neither can run for ever while the other waits.
+- Both make the same operation with equal operands: a system call, a withdrawal of gas, a squash of a
+  dictionary, or an operation whose result a prover can choose, such as `u128_guarantee_mul`.
+- Both call functions that the graph pairs. The pair has a list of ways to return, each with the results
+  of both functions and with what is known then. This works for recursive functions too.
+
+Because pure operations happen alone, their order does not matter. Neither does the order of checks that
+fail in the same way. Two expressions are equal if they have the same form after these laws, which
+[`Same/Expressions.lean`](../../spec/HairyCairoSpec/Same/Expressions.lean) proves:
+
+- operations on constants are computed. This covers storage addresses that one of the two compilations
+  computed;
+- sums and products do not depend on the order of the operands. Adding 0 and multiplying by 1 change nothing;
+- `x - y` is zero if `x = y`, `x < 1` if `x = 0`, and nothing is below 0;
+- a check for the last number of a type is the check that adding 1 overflows;
+- after a comparison, the result of a checked addition, subtraction or conversion is the plain one;
+- a struct, an enum value or an array that is built and taken apart gives its parts, and the other
+  way round.
+
+`enum_match`, `enum_match_v2` and `enum_snapshot_match` have one meaning. The kernel tests in
+[`Same/Controls.lean`](../../spec/HairyCairoSpec/Same/Controls.lean) accept each rule once and refuse a wrong
+use next to it: other operands, the other branch, a bound that is off by one, two different failures in
+another order, a system call moved before a check, and forged facts, results and ranks in the graph.
+
+The search gives up on an entry point after 300,000 nodes and names the place that it reached.
+
+## 29.4 What is not decided
+
+These harmless changes are not proved today:
+
+- another order of system calls, storage accesses or events. The claim itself says that the order is the
+  same, so this is a limit of the claim, too. A check that moves over a storage read is an example, because
+  a run that fails then shows another list of system calls;
+- a loop in another form, such as `while` for `for`, or a loop that one compilation unrolled. The number of
+  withdrawals of gas differs, and with little gas one program can stop where the other goes on;
+- another order of operations whose result a prover can choose, such as two multiplications of `u128`;
+- another set or order of builtins in the signature of the function. The parameters are compared by
+  position, so both functions need the same number of them;
+- arithmetic identities other than those above, such as another way to bracket a product;
+- some pairs of functions where the search does not find how the results belong together.
+
+## 29.5 Contract classes: `hc same`
+
+`hc same OLD NEW` compares all entry points of two contract classes. The [guide](../same.md) describes
+its use. It adds three things to `hc-check sierra-same`.
+
+**Pairing.** The official library decodes both classes. Entry points belong together if kind and selector
+are equal. An entry point of one class only gets the answer `no counterpart`. `same` is printed only for
+an answer of `hc-check` with the evidence `proved` for exactly the two functions that were asked for. If
+the checker fails, answers for other functions or has another format, the command stops with exit code 3.
+A checker that crashes or runs out of time leaves the entry point undecided.
+
+**A search for a difference.** For each entry point without a proof, `hc-oracle class-differ` runs both
+classes on the official runner (`cairo-lang-runner` 2.22.0) with the same inputs. Storage, answers of called
+contracts, the caller, the block and the signature are part of the input. The official hint processor executes
+all other system calls. Inputs come from the types in the ABI, the borders of these types, constants of the two
+programs, and earlier inputs that ran new statements or came to the obstacle of the proof. The seed fixes them.
+The time limit can cut the list short.
+
+**The answer `different`** needs an input on which both runs end and show something else: the returned data
+or the panic data, the changed storage, the events, messages, calls and other changes of state in their order, or the
+storage at the time of a call. A panic undoes everything but its data. The input is made simpler and then run
+once more, with all answers fixed, before it is reported. These runs show nothing:
+
+- a run that runs out of gas, takes more than 1,000,000 steps or stops the machine;
+- two runs that both panic, one of them because a stored value does not fit its type.
+
+`different` is a measurement, not a theorem. The search chooses the state, and nothing shows that the contract
+can come into it. What counts as a difference here is less than the claim of 29.1 fixes: two storage
+writes in another order do not count, but there is no proof for them either. So the answers `same` and
+`different` exclude each other, up to gas, and `tools/check_same_command.py` tests both.
+
+## 29.6 Measurements
+
+Two samples, both with Cairo 2.22.0 classes. They say how often the command gives an answer, and are no part
+of the claim.
+
+**Edits of two contracts.** 23 harmless edits, such as a new helper, an inlined function or a match for an
+assertion, change 29 entry points: 21 are proved, 8 are not decided and none is called different. 11 edits
+change the behaviour of 22 entry points: none is proved. With 2000 inputs for each, the search shows a
+difference for 12 of them and for 8 of the 11 edits. It misses edits behind checks that such inputs seldom pass.
+
+**Debug against release builds.** 6 contracts of public projects, each compiled with the `dev` and the `release` profile of
+Scarb: of 128 entry points 118 are proved and 10 are not decided. The search found no difference in them. As a
+test of the proofs it also ran the 118 proved entry points: they agreed on all 17,570 inputs that both runs
+ended on.

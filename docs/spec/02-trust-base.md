@@ -590,6 +590,15 @@ others it is an assumption about the builtins and about libfuncs that do not hin
 base address to an address, as copies of the value. The 2.22.0 compiler lowers each of them to no
 instruction (`build_identity`).
 
+### The same behaviour (`hc-check sierra-same` and `hc same`)
+
+[This comparison](29-same-behaviour.md) of two Sierra programs trusts `Improve/Values.lean`,
+`Improve/Operations.lean`, `Same/Functions.lean` and `Same/Meaning.lean` for the meaning of Sierra, and takes the premise
+`World.Shaped` about replies to system calls. It needs no prices and not the premise `Lossless`. It
+says nothing about gas or CASM. A user has to ask for it, and no receipt or release obligation counts it.
+For contract classes, `hc same` also trusts the official library that decodes a class, and its own pairing of
+entry points by kind and selector. Its answer `different` is a measurement and rests on no theorem.
+
 ### Contract entry points receive a mid-segment pointer
 
 > **Pending human review.** This argument is informal. No Lean theorem

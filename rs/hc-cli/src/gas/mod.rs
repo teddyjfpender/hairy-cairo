@@ -29,7 +29,7 @@ use self::project::Filter;
 
 const FINDING: u8 = 1;
 const UNKNOWN: u8 = 2;
-const ERROR: u8 = 3;
+pub(crate) const ERROR: u8 = 3;
 
 #[derive(Debug, clap::Args)]
 #[command(args_conflicts_with_subcommands = true)]
@@ -81,18 +81,6 @@ impl Verdict {
             Self::Unknown => "unknown",
         }
     }
-}
-
-/// Usage errors of this command have its exit code for errors. Help is not an error.
-pub(crate) fn usage(error: &clap::Error) -> Option<ExitCode> {
-    let here = std::env::args_os()
-        .nth(1)
-        .is_some_and(|arg| arg == "gas" || arg == "advise" || arg == "bound");
-    if !here || !error.use_stderr() {
-        return None;
-    }
-    let _ = error.print();
-    Some(ExitCode::from(ERROR))
 }
 
 pub(crate) fn run(options: &Options) -> ExitCode {

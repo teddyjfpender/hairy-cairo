@@ -1369,6 +1369,7 @@ dependencies = [
  "num-traits",
  "serde",
  "serde_json",
+ "sha3 0.10.9",
 ]
 
 [[package]]

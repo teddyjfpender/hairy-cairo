@@ -108,12 +108,13 @@ One program may step alone in these cases (`Improve/Names.lean`):
   other integer types) or a bitwise operation. So the new program may drop the second one on equal
   operands, but not the first. A wide product cannot be dropped this way, since its result counts only after
   a later check.
-- It takes a struct apart that was built before, or matches on a variant that was built before. The
-  match has one way out then, and the other ways are not compared.
+- It takes a struct apart that was built before, or it matches on or negates a variant that a name describes
+  (`Improve/Shapes.lean`). The match has one way out then, and the other ways are not compared.
 
 The builder first compares equal matches with each other. If that fails it tries again and lets
 each program pass its known matches alone. Classes with the same name count as one class, so it does
 not matter which of them a node uses (`Node.fits`).
+[Chapter 29](29-same-behaviour.md) uses the same graph to compare behaviour without gas.
 
 A line is a short straight piece of each program (`Improve/Line.lean`). The checker runs both on
 symbols and requires equal values and equal conditions: if one can finish, so can the other. It

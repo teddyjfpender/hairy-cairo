@@ -106,6 +106,7 @@ Honest expectations, so nobody is surprised later.
 | [25-improvement](docs/spec/25-improvement.md) | The claim that a rewritten contract never costs more gas, its limits and its checker. |
 | [27-optimizer](docs/spec/27-optimizer.md) | The one optimizer: rules, search, prices, certificate and refusals. |
 | [28-results](docs/spec/28-results.md) | Measured gas, dearer calls, low budgets, code lines, checking time and what is open. |
+| [29-same-behaviour](docs/spec/29-same-behaviour.md) | The claim that two programs do the same without regard to gas, its checker and `hc same`. |
 
 Decisions with lasting consequences are recorded as ADRs in [docs/adr/](docs/adr/).
 

@@ -16,6 +16,7 @@ mod op;
 mod output;
 mod process;
 mod project;
+mod same;
 mod scratch;
 
 use std::collections::BTreeMap;
@@ -137,6 +138,8 @@ enum Command {
         #[command(flatten)]
         options: engine::Options,
     },
+    /// Compare the behaviour of two versions of a contract, entry point by entry point.
+    Same(same::Options),
     /// Assemble structured CASM into bytecode and rendered hints. This does not verify optimizations.
     AssembleIr {
         /// Structured o2-casm/v0 document.
@@ -550,7 +553,11 @@ fn compile(
 fn run(command: Command) -> Result<(), Failure> {
     match command {
         // `main` runs these commands, because they have exit codes of their own.
-        Command::Certify(_) | Command::Gas(_) | Command::Advise(_) | Command::Bound(_) => {}
+        Command::Certify(_)
+        | Command::Gas(_)
+        | Command::Advise(_)
+        | Command::Bound(_)
+        | Command::Same(_) => {}
         Command::Build(options) => project::run(&options)?,
         Command::CompileClosed { source, out, target_cairo, pipeline } => {
             closed::process(&source, &out, target_cairo, pipeline, false)?;
@@ -647,16 +654,31 @@ fn run(command: Command) -> Result<(), Failure> {
     Ok(())
 }
 
+/// A usage error of a command with exit codes of its own has its code for errors. Help is not an error.
+fn usage(error: &clap::Error) -> Option<ExitCode> {
+    let code = match std::env::args_os().nth(1)?.to_str()? {
+        "gas" | "advise" | "bound" => gas::ERROR,
+        "same" => same::ERROR,
+        _ => return None,
+    };
+    if !error.use_stderr() {
+        return None;
+    }
+    let _ = error.print();
+    Some(ExitCode::from(code))
+}
+
 fn main() -> ExitCode {
     let command = match Cli::try_parse() {
         Ok(cli) => cli.command,
-        Err(error) => return gas::usage(&error).unwrap_or_else(|| error.exit()),
+        Err(error) => return usage(&error).unwrap_or_else(|| error.exit()),
     };
     match &command {
         Command::Certify(options) => return certify::run(options),
         Command::Gas(options) => return gas::run(options),
         Command::Advise(options) => return gas::advise::run(options),
         Command::Bound(options) => return gas::bound::run(options),
+        Command::Same(options) => return same::run(options),
         _ => {}
     }
     match run(command) {

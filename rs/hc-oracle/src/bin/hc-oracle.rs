@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use cairo_lang_sierra::program::Program;
 use cairo_lang_sierra_to_casm::metadata::MetadataComputationConfig;
 use clap::{Parser, Subcommand};
@@ -61,6 +61,10 @@ enum Command {
         #[arg(short, long)]
         output: PathBuf,
     },
+    /// Make a contract class from a Sierra program, for tests of tools that read classes.
+    ClassPack(Pack),
+    /// Run entry points of two contract classes on the same inputs, and look for a difference.
+    ClassDiffer(Differ),
     /// Repackage a versioned Sierra program with the original class ABI and entry points.
     ClassRepack(Repack),
     /// Lower Sierra JSON to the CASM artifact (JSON).
@@ -261,6 +265,82 @@ fn write(path: &Path, contents: &str) -> Result<()> {
 }
 
 #[derive(clap::Args, Debug)]
+struct Pack {
+    sierra: PathBuf,
+    /// Kind and function of an entry point, such as `external:contract::transfer`.
+    #[arg(long = "entry", required = true)]
+    entries: Vec<String>,
+    /// The ABI (JSON).
+    #[arg(long)]
+    abi: Option<PathBuf>,
+    #[arg(short, long)]
+    output: PathBuf,
+}
+
+fn class_pack(args: &Pack) -> Result<()> {
+    let split = |entry: &String| {
+        let (kind, name) = entry.split_once(':').context("an entry is KIND:FUNCTION")?;
+        Ok((kind.to_owned(), name.to_owned()))
+    };
+    let entries = args.entries.iter().map(split).collect::<Result<Vec<_>>>()?;
+    let abi = match &args.abi {
+        Some(path) => Some(serde_json::from_slice(&std::fs::read(path)?)?),
+        None => None,
+    };
+    let class = hc_oracle::backend::pack_class(&sierra::read_json(&args.sierra)?, &entries, abi)?;
+    std::fs::write(&args.output, class)
+        .with_context(|| format!("writing {}", args.output.display()))
+}
+
+#[derive(clap::Args, Debug)]
+struct Differ {
+    old: PathBuf,
+    new: PathBuf,
+    /// Kind and selector of an entry point, such as `external:0x123`. The kinds are `external`,
+    /// `constructor` and `l1_handler`. A statement of each class can follow, as in
+    /// `external:0x123:40:42`.
+    /// The search prefers inputs that reach it.
+    #[arg(long = "entry", required = true)]
+    entries: Vec<String>,
+    /// Inputs for each entry point.
+    #[arg(long, default_value_t = 2000)]
+    inputs: usize,
+    /// Seconds for each entry point.
+    #[arg(long, default_value_t = 20)]
+    seconds: u64,
+    /// The same seed gives the same inputs.
+    #[arg(long, default_value_t = 1)]
+    seed: u64,
+    #[arg(short, long)]
+    output: PathBuf,
+}
+
+fn class_differ(args: &Differ) -> Result<()> {
+    let read =
+        |path: &Path| std::fs::read(path).with_context(|| format!("reading {}", path.display()));
+    let targets = args.entries.iter().map(|entry| {
+        let parts: Vec<&str> = entry.split(':').collect();
+        let (kind, selector, near) = match parts[..] {
+            [kind, selector] => (kind, selector, (usize::MAX, usize::MAX)),
+            [kind, selector, old, new] => (kind, selector, (old.parse()?, new.parse()?)),
+            _ => bail!("an entry is KIND:SELECTOR or KIND:SELECTOR:STATEMENT:STATEMENT"),
+        };
+        Ok(hc_oracle::differ::Target { kind: kind.into(), selector: selector.into(), near })
+    });
+    let targets = targets.collect::<Result<Vec<_>>>()?;
+    let limits = hc_oracle::differ::Limits {
+        inputs: args.inputs,
+        time: std::time::Duration::from_secs(args.seconds),
+        seed: args.seed,
+    };
+    // A program can make the runner panic. That is one input without an answer.
+    std::panic::set_hook(Box::new(|_| {}));
+    let found = hc_oracle::differ::search(&read(&args.old)?, &read(&args.new)?, &targets, limits);
+    let _ = std::panic::take_hook();
+    write(&args.output, &(serde_json::to_string(&found?)? + "\n"))
+}
+
+#[derive(clap::Args, Debug)]
 struct Repack {
     source: PathBuf,
     sierra: PathBuf,
@@ -406,6 +486,8 @@ fn main() -> Result<()> {
         Command::ClassCasm { source, output } => {
             write(&output, &hc_oracle::backend::recompile_class(&std::fs::read(source)?)?)?;
         }
+        Command::ClassPack(args) => class_pack(&args)?,
+        Command::ClassDiffer(args) => class_differ(&args)?,
         Command::ClassRepack(args) => repack(&args)?,
         Command::Casm { sierra: input, output, no_gas, entry_costs } => {
             let program = sierra::read_json(&input)?;

@@ -20,10 +20,15 @@ private structure Key where
   held' : Opened
 deriving BEq, Hashable, Inhabited
 
-private structure Know where
+/-- What is known at a pair of places. -/
+structure Know where
+  /-- Variables of the old program. -/
   old : Places
+  /-- Variables of the new program. -/
   new : Places
+  /-- Ranges. -/
   facts : Facts
+  /-- How values came about. -/
   names : Names
 deriving Inhabited
 
@@ -53,6 +58,13 @@ private def refold (names : Names) (ids : Nat → Option Nat) : Ex → Option Ex
     | some y => some (.app h n j y)
     | none => names.findSome? fun a => if a.2 = e then (ids a.1).map .cls else none
   | e => e.rename ids
+
+/-- Classes at the same places. -/
+private def pairs : Ex → Ex → List (Nat × Nat)
+  | .cls a, .cls b => [(a, b)]
+  | .cons x y, .cons x' y' => pairs x x' ++ pairs y y'
+  | .app _ _ _ x, .app _ _ _ y => pairs x y
+  | _, _ => []
 
 private def classes : Ex → List Nat
   | .cls c => [c]
@@ -133,7 +145,7 @@ private def Know.meet (x y : Know) (widen : Bool) : Know := Id.run do
     if e.variant.isSome then
       for (d, g) in y.names do
         if ids.contains (c, d) && g.variant.isSome then
-          for p in e.pairs g do ids := ids.insertIfNew p ids.size
+          for p in pairs e g do ids := ids.insertIfNew p ids.size
   let mut facts := #[]
   let mut names := #[]
   for ((c, d), n) in ids.toList do
@@ -570,6 +582,9 @@ private def walk (apart : Bool) : Except String Plan := do
       | .left n | .right n | .line _ _ n => [(n, d)]
       | .regain n => [(n, d.add <| match x.new.listing.rows[s.key.tgt]? with
         | some (.op _ site _ _) => x.new.tariff.cost site
+        | _ => [])]
+      | .forgo n => [(n, d.sub <| match x.old.listing.rows[s.key.src]? with
+        | some (.op _ site _ _) => x.old.tariff.cost site
         | _ => [])]
       | .ret => []
     if s.tag == .ret && lowers d gains[s.key.root]! then
