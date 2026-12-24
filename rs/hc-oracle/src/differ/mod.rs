@@ -9,28 +9,30 @@
 mod abi;
 mod draw;
 mod host;
+mod reach;
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail, ensure};
+use cairo_lang_runnable_utils::builder::RunnableBuilder;
 use cairo_lang_runner::{
     Arg, CairoHintProcessor, PreparedStarknetContext, ProfilingInfoCollectionConfig,
     RunResultValue, SierraCasmRunner, StarknetExecutionResources, StarknetState,
 };
 use cairo_lang_sierra::program::{Function, GenericArg, Program};
 use cairo_lang_sierra_to_casm::metadata::MetadataComputationConfig;
-use cairo_lang_starknet_classes::contract_class::ContractClass;
 use cairo_lang_utils::ordered_hash_map::OrderedHashMap;
 use cairo_vm::Felt252;
 use cairo_vm::vm::runners::cairo_runner::RunResources;
 use serde_json::{Value, json};
 
 use self::abi::{Abi, Param};
-use self::draw::{Draw, Pool, Random};
-use self::host::{Answer, Effect, Host, Input};
+use self::draw::{Draw, Pool, Random, fit};
+use self::host::{Answer, Call, Effect, Host, Input, Kind, fields};
+use self::reach::Reach;
 use crate::run::AVAILABLE_GAS;
 
 /// Format of the report.
@@ -43,6 +45,27 @@ const PANIC: &str = "the panic data";
 const LARGER: usize = 500;
 /// Runs that may be spent on a simpler input.
 const SIMPLER: usize = 200;
+/// Inputs for which all places get the constants that only one class has.
+const SPECIAL: usize = 3;
+/// How many of these constants, and of the places of one sort, are used.
+const CONSTANTS: usize = 24;
+
+/// Most frequent panics in the report.
+const PANICS: usize = 3;
+
+/// What an input consists of besides the execution info, for the report.
+const CHOSEN: [&str; 4] = [
+    "arguments",
+    "storage",
+    "answers of calls, library calls, deployments and class replacements",
+    "block hashes and class hashes of other contracts",
+];
+/// What no input changes.
+const FIXED: [&str; 3] = [
+    "gas: every call gets more than it needs",
+    "state that other contracts change during a call",
+    "meta transactions, which always fail",
+];
 
 /// Bounds of a search.
 #[derive(Clone, Copy, Debug)]
@@ -70,6 +93,8 @@ enum Outcome {
 struct Side {
     program: Program,
     runner: SierraCasmRunner,
+    /// Whether each statement has machine code.
+    code: Vec<bool>,
     entries: BTreeMap<(&'static str, Felt252), usize>,
     abi: Abi,
 }
@@ -78,17 +103,15 @@ struct Side {
 struct Entry<'a> {
     side: &'a Side,
     function: &'a Function,
+    reach: Reach,
     processor: CairoHintProcessor<'a>,
     context: PreparedStarknetContext,
 }
 
 impl Side {
     fn read(bytes: &[u8]) -> Result<Self> {
-        let mut raw: Value = serde_json::from_slice(bytes).context("not a contract class")?;
-        let abi = Abi::read(&raw);
-        // The network gives the ABI as text, which the official reader does not take.
-        raw["abi"] = Value::Null;
-        let class: ContractClass = serde_json::from_value(raw).context("not a contract class")?;
+        let abi = Abi::read(&serde_json::from_slice(bytes).context("not a contract class")?);
+        let class = crate::backend::read_class(bytes)?;
         let mut program = class.extract_sierra_program(false)?.program;
         let points = &class.entry_points_by_type;
         let mut entries = BTreeMap::new();
@@ -103,6 +126,10 @@ impl Side {
             }
         }
         name_results(&mut program, entries.values().copied());
+        let built =
+            RunnableBuilder::new(program.clone(), Some(MetadataComputationConfig::default()))?;
+        let places = &built.casm_program().debug_info.sierra_statement_info;
+        let code = places.iter().map(|place| place.start_offset < place.end_offset).collect();
         let runner = SierraCasmRunner::new(
             program.clone(),
             Some(MetadataComputationConfig::default()),
@@ -113,7 +140,7 @@ impl Side {
                 collect_scoped_sierra_statement_weights: false,
             }),
         )?;
-        Ok(Self { program, runner, entries, abi })
+        Ok(Self { program, runner, code, entries, abi })
     }
 
     fn entry(&self, kind: &str, selector: &Felt252) -> Result<Entry<'_>> {
@@ -126,18 +153,8 @@ impl Side {
             Some(AVAILABLE_GAS),
             StarknetState::default(),
         )?;
-        Ok(Entry { side: self, function, processor, context })
-    }
-
-    fn constants(&self) -> BTreeSet<Felt252> {
-        let types = self.program.type_declarations.iter().map(|d| &d.long_id.generic_args);
-        let libfuncs = self.program.libfunc_declarations.iter().map(|d| &d.long_id.generic_args);
-        let values = types.chain(libfuncs).flatten();
-        values
-            .filter_map(
-                |arg| if let GenericArg::Value(n) = arg { Some(Felt252::from(n)) } else { None },
-            )
-            .collect()
+        let reach = Reach::of(&self.program, *index, &self.code);
+        Ok(Entry { side: self, function, reach, processor, context })
     }
 }
 
@@ -278,16 +295,12 @@ fn in_effects(old: &[Effect], new: &[Effect]) -> &'static str {
     }
 }
 
-/// The simplest input.
-fn plain() -> Input {
-    Input {
-        caller: Felt252::from(0xca11),
-        contract: Felt252::from(0xc0de),
-        block: Felt252::from(1000),
-        time: Felt252::from(1_700_000_000),
-        version: Felt252::from(3),
-        ..Input::default()
-    }
+/// How the arguments of an input are made.
+struct Form<'a> {
+    /// Where the types come from, for the report.
+    from: &'static str,
+    /// The types. Without them the arguments are single felts.
+    params: Option<(&'a Abi, Vec<Param>)>,
 }
 
 /// What a search has seen so far.
@@ -299,15 +312,17 @@ struct Found {
     kept: Vec<Input>,
     /// Those that came to the obstacle of the proof.
     near: Vec<Input>,
+    /// Inputs with a constant that only one class has, to try next.
+    special: VecDeque<Input>,
+    /// Inputs on which both classes did the same.
     agreed: usize,
+    /// Those on which both returned.
+    returned: usize,
+    /// How often both panicked with the same data.
+    panics: BTreeMap<Vec<Felt252>, usize>,
+    /// Those that came to the obstacle in the old and in the new class.
+    reached: (usize, usize),
     unknown: BTreeMap<String, usize>,
-}
-
-impl Found {
-    fn report(&self, inputs: usize, difference: &Value) -> Value {
-        json!({ "inputs": inputs, "agreed": self.agreed, "unknown": self.unknown,
-            "reached_obstacle": !self.near.is_empty(), "difference": difference })
-    }
 }
 
 /// The search for one entry point.
@@ -316,17 +331,18 @@ struct Search<'a> {
     new: Entry<'a>,
     kind: &'a str,
     selector: Felt252,
-    near: (usize, usize),
-    abi: &'a Abi,
-    /// Nothing if the ABI does not have the entry point.
-    params: Option<Vec<Param>>,
+    /// A statement of each class that is worth reaching.
+    near: (Option<usize>, Option<usize>),
+    /// The last one has no types, because nothing checks an ABI against the code.
+    forms: Vec<Form<'a>>,
     pool: Arc<Pool>,
     random: Random,
 }
 
 impl Search<'_> {
     fn draw(&self, input: &Input, seed: u64, wild: bool) -> Draw {
-        let mut used = vec![input.caller, input.contract];
+        let mut used = [input.field("caller"), input.field("contract")].concat();
+        used.extend(input.info.get("account").into_iter().flatten());
         used.extend(input.args.iter().flatten().take(64));
         used.extend(input.storage.values().take(64));
         Draw { seed, wild, used, pool: Arc::clone(&self.pool) }
@@ -339,34 +355,76 @@ impl Search<'_> {
         (old, new)
     }
 
-    fn fresh(&mut self) -> Input {
-        let mut input = plain();
-        input.block += Felt252::from(self.random.below(1_000_000));
-        input.time += Felt252::from(self.random.below(100_000_000));
+    /// Arguments that follow the types of an ABI.
+    fn typed(&mut self, form: usize, input: &mut Input) {
+        while let Some((abi, params)) = &self.forms[form].params
+            && let Some(param) = params.get(input.args.len())
+        {
+            let draw = self.draw(input, 0, true);
+            input.args.push(abi.value(&param.ty, &draw, &mut self.random));
+        }
+    }
+
+    /// Adds or removes a felt.
+    fn resize(&mut self, input: &mut Input) {
+        let at = self.random.below(input.args.len() + 1);
+        if at < input.args.len() && self.random.chance(50) {
+            input.args.remove(at);
+        } else {
+            let draw = self.draw(input, 0, true);
+            input.args.insert(at, vec![draw.value(&mut self.random)]);
+        }
+    }
+
+    /// Gives a field of the execution info another value.
+    fn change(&mut self, input: &mut Input, name: &'static str, kind: Kind) {
+        let draw = self.draw(input, 0, true);
+        let value = draw.field(kind, &mut self.random);
+        input.info.insert(name, value);
+    }
+
+    /// `lost` says that no input came to the obstacle so far. Then the ABI may be wrong.
+    fn fresh(&mut self, lost: bool) -> Input {
+        let mut input = Input::default();
+        for (name, range) in [("block_number", 1_000_000), ("block_timestamp", 100_000_000)] {
+            let usual = input.field(name)[0];
+            input.info.insert(name, vec![usual + Felt252::from(self.random.below(range))]);
+        }
         if self.random.chance(10) {
-            input.caller = Felt252::ZERO;
+            input.info.insert("caller", vec![Felt252::ZERO]);
         }
         if self.random.chance(20) {
-            let draw = self.draw(&input, 0, true);
-            input.signature = (0..3).map(|_| draw.value(&mut self.random)).collect();
+            self.change(&mut input, "signature", Kind::List);
         }
-        let Some(params) = &self.params else {
+        let fields: Vec<_> = fields().collect();
+        if self.random.chance(35)
+            && let Some((name, kind)) = self.random.pick(&fields)
+        {
+            self.change(&mut input, name, kind);
+        }
+        let last = self.forms.len() - 1;
+        let bare = last == 0 || self.random.chance(if lost { 50 } else { 10 });
+        input.form = if bare { last } else { self.random.below(last) };
+        if !bare {
+            self.typed(input.form, &mut input);
+            if self.random.chance(5) {
+                // Calldata of the wrong length.
+                if self.random.chance(50) || input.args.is_empty() {
+                    input.args.push(vec![Felt252::ONE]);
+                } else {
+                    input.args.pop();
+                }
+            }
+        } else if last > 0 && self.random.chance(50) {
+            // One false type in an ABI gives one felt too many or too few.
+            let form = self.random.below(last);
+            self.typed(form, &mut input);
+            input.args = input.args.concat().into_iter().map(|felt| vec![felt]).collect();
+            self.resize(&mut input);
+        } else {
             for _ in 0..self.random.below(6) {
                 let draw = self.draw(&input, 0, true);
                 input.args.push(vec![draw.value(&mut self.random)]);
-            }
-            return input;
-        };
-        for param in params {
-            let draw = self.draw(&input, 0, true);
-            input.args.push(self.abi.value(&param.ty, &draw, &mut self.random));
-        }
-        if self.random.chance(5) {
-            // Calldata of the wrong length.
-            if self.random.chance(50) || input.args.is_empty() {
-                input.args.push(vec![Felt252::ONE]);
-            } else {
-                input.args.pop();
             }
         }
         input
@@ -376,30 +434,31 @@ impl Search<'_> {
     fn mutate(&mut self, input: &mut Input) {
         for _ in 0..=self.random.below(2) {
             let draw = self.draw(input, 0, true);
-            let random = &mut self.random;
-            let params = self.params.as_deref().unwrap_or_default();
-            match random.below(8) {
-                0 | 1 if !params.is_empty() => {
-                    let i = random.below(params.len());
-                    let value = self.abi.value(&params[i].ty, &draw, random);
-                    if let Some(arg) = input.args.get_mut(i) {
-                        *arg = value;
+            match self.random.below(8) {
+                0 | 1 => match &self.forms[input.form].params {
+                    Some((abi, params)) => {
+                        let i = self.random.below(params.len());
+                        if let (Some(param), Some(arg)) = (params.get(i), input.args.get_mut(i)) {
+                            *arg = abi.value(&param.ty, &draw, &mut self.random);
+                        }
                     }
-                }
+                    None => self.resize(input),
+                },
                 2 => {
                     let felts: usize = input.args.iter().map(Vec::len).sum();
-                    let at = random.below(felts);
+                    let at = self.random.below(felts);
                     if let Some(felt) = input.args.iter_mut().flatten().nth(at) {
-                        *felt = draw.value(random);
+                        *felt = draw.value(&mut self.random);
                     }
                 }
                 3..6 if !input.storage.is_empty() => {
-                    let at = random.below(input.storage.len());
+                    let at = self.random.below(input.storage.len());
                     if let Some(value) = input.storage.values_mut().nth(at) {
-                        *value = draw.value(random);
+                        *value = draw.value(&mut self.random);
                     }
                 }
                 6 if !input.answers.is_empty() => {
+                    let random = &mut self.random;
                     let at = random.below(input.answers.len());
                     if let Some(answer) = input.answers.values_mut().nth(at) {
                         let fails = random.chance(10);
@@ -409,15 +468,27 @@ impl Search<'_> {
                     }
                 }
                 7 => {
+                    // A value that the entry point compares with may be an argument or in storage.
                     let stored = input.storage.values();
                     let values: Vec<_> =
                         stored.chain(input.args.iter().flatten()).copied().collect();
-                    let value = random.pick(&values).unwrap_or_default().to_biguint();
-                    let number = Felt252::from(&value % draw::power(64) + random.below(3));
-                    match random.below(3) {
-                        0 => input.caller = Felt252::from(value % draw::power(251)),
-                        1 => input.time = number,
-                        _ => input.block = number,
+                    let value = self.random.pick(&values).unwrap_or_default();
+                    let fields: Vec<_> = fields().collect();
+                    let usual = ["caller", "block_timestamp", "block_number"][self.random.below(3)];
+                    let named = fields.iter().find(|(name, _)| *name == usual).copied();
+                    let any = if self.random.chance(60) { named } else { None };
+                    let Some((name, kind)) = any.or_else(|| self.random.pick(&fields)) else {
+                        continue;
+                    };
+                    match kind {
+                        Kind::List | Kind::Bounds => self.change(input, name, kind),
+                        Kind::Bits(64) => {
+                            let near = value + Felt252::from(self.random.below(3));
+                            input.info.insert(name, vec![fit(kind, near)]);
+                        }
+                        _ => {
+                            input.info.insert(name, vec![fit(kind, value)]);
+                        }
                     }
                 }
                 _ => {}
@@ -426,6 +497,56 @@ impl Search<'_> {
         if self.kind == "constructor" {
             input.storage.clear();
         }
+    }
+
+    /// The input with a constant that only one class has at each place in turn. Code for one caller,
+    /// amount or time needs exactly that value.
+    fn special(&self, input: &Input) -> Vec<Input> {
+        let constants = self.pool.changed.iter().take(CONSTANTS);
+        let mut out = Vec::new();
+        let mut add = |change: &dyn Fn(&mut Input, Felt252)| {
+            for value in constants.clone() {
+                let mut other = input.clone();
+                change(&mut other, *value);
+                if other != *input {
+                    out.push(other);
+                }
+            }
+        };
+        let single = |kind: &Kind| !matches!(kind, Kind::List | Kind::Bounds);
+        let fields: Vec<_> = fields().filter(|(_, kind)| single(kind)).collect();
+        let (call, rest) = fields.split_at(1);
+        for (name, kind) in call {
+            add(&|input, value| {
+                input.info.insert(name, vec![fit(*kind, value)]);
+            });
+        }
+        for at in 0..input.args.iter().map(Vec::len).sum::<usize>().min(CONSTANTS) {
+            add(&|input, value| {
+                if let Some(felt) = input.args.iter_mut().flatten().nth(at) {
+                    *felt = value;
+                }
+            });
+        }
+        if self.kind != "constructor" {
+            for key in input.storage.keys().take(CONSTANTS) {
+                add(&|input, value| {
+                    input.storage.insert(*key, value);
+                });
+            }
+        }
+        for (name, kind) in rest {
+            add(&|input, value| {
+                input.info.insert(name, vec![fit(*kind, value)]);
+            });
+        }
+        for call in input.answers.keys().take(CONSTANTS) {
+            add(&|input: &mut Input, value| {
+                let answer = Answer { fails: false, data: vec![value] };
+                input.answers.insert(Call::clone(call), answer);
+            });
+        }
+        out
     }
 
     /// A simpler input with a difference of the same kind.
@@ -459,17 +580,20 @@ impl Search<'_> {
                 i.answers.remove(&call);
             });
         }
-        attempt(&mut input, &|i| i.signature.clear());
-        attempt(&mut input, &|i| i.caller = plain().caller);
-        attempt(&mut input, &|i| i.block = plain().block);
-        attempt(&mut input, &|i| i.time = plain().time);
-        for (at, param) in self.params.iter().flatten().enumerate() {
-            let simplest = self.abi.simplest(&param.ty);
+        for name in input.info.keys().copied().collect::<Vec<_>>() {
             attempt(&mut input, &|i| {
-                if let Some(arg) = i.args.get_mut(at) {
-                    arg.clone_from(&simplest);
-                }
+                i.info.remove(name);
             });
+        }
+        if let Some((abi, params)) = &self.forms[input.form].params {
+            for (at, param) in params.iter().enumerate() {
+                let simplest = abi.simplest(&param.ty);
+                attempt(&mut input, &|i| {
+                    if let Some(arg) = i.args.get_mut(at) {
+                        arg.clone_from(&simplest);
+                    }
+                });
+            }
         }
         for at in 0..input.args.iter().map(Vec::len).sum() {
             for small in [0, 1] {
@@ -489,25 +613,21 @@ impl Search<'_> {
     fn attempt(&mut self, input: &mut Input, draw: &Draw, found: &mut Found) -> Option<String> {
         let (old, ran) = self.old.run(input, self.selector, draw);
         let (new, ran_new) = self.new.run(input, self.selector, draw);
-        if let Some(what) = difference(&old, &new) {
-            return Some(what);
-        }
-        for outcome in [&old, &new] {
-            if let Outcome::Unknown(why) = outcome {
-                *found.unknown.entry(why.clone()).or_default() += 1;
-                return None;
-            }
-        }
-        if old != new {
-            *found
-                .unknown
-                .entry("a stored value that does not fit its type".into())
-                .or_default() += 1;
+        let what = difference(&old, &new);
+        let nothing = match (&old, &new) {
+            (Outcome::Unknown(why), _) | (_, Outcome::Unknown(why)) => Some(why.clone()),
+            _ if what.is_some() || old == new => None,
+            _ => Some("a stored value that does not fit its type".to_owned()),
+        };
+        if let Some(why) = nothing {
+            *found.unknown.entry(why).or_default() += 1;
             return None;
         }
-        found.agreed += 1;
         // The obstacle of the proof is where a difference is most likely.
-        let near = ran.contains(&self.near.0) || ran_new.contains(&self.near.1);
+        let near = (
+            self.near.0.is_some_and(|at| ran.contains(&at)),
+            self.near.1.is_some_and(|at| ran_new.contains(&at)),
+        );
         let mut fresh = false;
         for statement in ran {
             fresh |= found.seen.0.insert(statement);
@@ -515,8 +635,23 @@ impl Search<'_> {
         for statement in ran_new {
             fresh |= found.seen.1.insert(statement);
         }
+        if what.is_some() {
+            return what;
+        }
+        found.agreed += 1;
+        match old {
+            Outcome::Panicked(data) => *found.panics.entry(data).or_default() += 1,
+            _ => found.returned += 1,
+        }
+        found.reached.0 += usize::from(near.0);
+        found.reached.1 += usize::from(near.1);
+        let near = near.0 || near.1;
         if fresh || (near && found.near.len() < 20) {
-            if near { &mut found.near } else { &mut found.kept }.push(input.clone());
+            let list = if near { &mut found.near } else { &mut found.kept };
+            list.push(input.clone());
+            if list.len() <= SPECIAL {
+                found.special.extend(self.special(input));
+            }
         }
         None
     }
@@ -533,8 +668,11 @@ impl Search<'_> {
                 4..8 => &found.kept,
                 _ => &vec![],
             };
-            let mut input = if kept.is_empty() {
-                self.fresh()
+            let special = if runs % 2 == 0 { found.special.pop_front() } else { None };
+            let mut input = if let Some(input) = special {
+                input
+            } else if kept.is_empty() {
+                self.fresh(self.near != (None, None) && found.near.is_empty() && runs >= 100)
             } else {
                 // The newest inputs reach furthest.
                 let n = kept.len();
@@ -571,11 +709,40 @@ impl Search<'_> {
             }
             *found.unknown.entry("a difference that did not come back".into()).or_default() += 1;
         }
-        found.report(runs, &shown)
+        self.report(runs, &found, &shown)
+    }
+
+    fn report(&self, inputs: usize, found: &Found, difference: &Value) -> Value {
+        let reached = |near: Option<usize>, times: usize| near.map(|_| times);
+        let part = |reach: &Reach, seen: &HashSet<usize>| {
+            let (ran, missed): (Vec<usize>, Vec<usize>) =
+                reach.statements.iter().partition(|at| seen.contains(at));
+            // Two branches can lead to the same statement, so this list can lack some.
+            let open = reach.branches.iter().filter(|(at, ways)| {
+                seen.contains(at) && ways.iter().any(|first| !seen.contains(first))
+            });
+            json!({ "ran": ran, "missed": missed, "open": open.map(|(at, _)| at).collect::<Vec<_>>() })
+        };
+        // The most frequent ones say which state or argument the search did not find.
+        let mut panics: Vec<_> = found.panics.iter().collect();
+        panics.sort_by_key(|(_, times)| std::cmp::Reverse(**times));
+        let panics: Vec<_> = panics
+            .iter()
+            .take(PANICS)
+            .map(|(data, times)| json!({ "data": felts(data), "times": times }))
+            .collect();
+        json!({ "inputs": inputs, "agreed": found.agreed, "returned": found.returned,
+            "panics": panics, "unknown": found.unknown,
+            "reached": { "old": reached(self.near.0, found.reached.0),
+                "new": reached(self.near.1, found.reached.1) },
+            "statements": { "old": part(&self.old.reach, &found.seen.0),
+                "new": part(&self.new.reach, &found.seen.1) },
+            "difference": difference })
     }
 
     fn show(&self, input: &Input) -> Value {
-        let params = self.params.as_deref().unwrap_or_default();
+        let form = &self.forms[input.form];
+        let params = form.params.as_ref().map_or(&[][..], |(_, params)| params);
         let args = input.args.iter().enumerate().map(|(i, value)| match params.get(i) {
             Some(param) => json!({ "name": param.name, "type": param.ty, "felts": felts(value) }),
             None => json!({ "name": null, "type": null, "felts": felts(value) }),
@@ -585,15 +752,23 @@ impl Search<'_> {
                 "calldata": felts(&call.calldata), "fails": answer.fails, "data": felts(&answer.data) })
         });
         let used = input.storage.iter().filter(|(_, value)| **value != Felt252::ZERO);
-        json!({
+        let mut row = json!({
+            "types": form.from,
             "arguments": args.collect::<Vec<_>>(),
             "calldata": input.args.iter().flatten().map(hex).collect::<Vec<_>>(),
             "storage": pairs(used),
             "answers": answers.collect::<Vec<_>>(),
-            "caller": hex(&input.caller), "contract": hex(&input.contract),
-            "block_number": hex(&input.block), "block_timestamp": hex(&input.time),
-            "transaction_version": hex(&input.version), "signature": felts(&input.signature),
-        })
+            // The difference needs these. The others have their usual value.
+            "unusual": input.info.keys().collect::<Vec<_>>(),
+        });
+        for (name, kind) in fields() {
+            let value = input.field(name);
+            row[name] = match kind {
+                Kind::List | Kind::Bounds => json!(felts(&value)),
+                _ => json!(value.first().map(hex)),
+            };
+        }
+        row
     }
 }
 
@@ -624,7 +799,6 @@ fn outcome(outcome: &Outcome) -> Value {
                 Effect::Call(call, storage) => json!({ "kind": call.kind,
                     "target": hex(&call.target), "selector": hex(&call.selector),
                     "calldata": felts(&call.calldata), "storage": pairs(storage.iter()) }),
-                Effect::Other(name, data) => json!({ "kind": name, "data": felts(data) }),
             });
             json!({ "ending": "return", "data": felts(data), "storage": pairs(storage.iter()),
                 "effects": effects.collect::<Vec<_>>() })
@@ -640,30 +814,48 @@ pub struct Target {
     /// The selector in hexadecimal.
     pub selector: String,
     /// A statement of each class that is worth reaching.
-    pub near: (usize, usize),
+    pub near: Option<(usize, usize)>,
 }
 
 /// Search for inputs on which two classes differ.
 pub fn search(old: &[u8], new: &[u8], targets: &[Target], limits: Limits) -> Result<Value> {
     let (old, new) = (Side::read(old).context("old class")?, Side::read(new).context("new class")?);
-    let (a, b) = (old.constants(), new.constants());
-    let pool = Arc::new(Pool {
-        constants: a.union(&b).copied().collect(),
-        changed: a.symmetric_difference(&b).copied().collect(),
-    });
     let mut rows = Vec::new();
     for Target { kind, selector: text, near } in targets {
         let Ok(selector) = Felt252::from_hex(text) else { bail!("{text} is not a selector") };
-        let abi = if new.abi.function(&selector).is_some() { &new.abi } else { &old.abi };
+        let old_entry =
+            old.entry(kind, &selector).with_context(|| format!("old class, {kind} {text}"))?;
+        let new_entry =
+            new.entry(kind, &selector).with_context(|| format!("new class, {kind} {text}"))?;
+        // A statement without machine code leaves no trace, so nothing can tell that a run came to it.
+        let near = near.map_or((None, None), |(old, new)| {
+            let seen =
+                |entry: &Entry<'_>, at| Some(at).filter(|at| entry.reach.statements.contains(at));
+            (seen(&old_entry, old), seen(&new_entry, new))
+        });
+        let (a, b) = (&old_entry.reach.constants, &new_entry.reach.constants);
+        let pool = Arc::new(Pool {
+            constants: a.union(b).copied().collect(),
+            changed: a.symmetric_difference(b).copied().collect(),
+        });
+        let params = |abi: &'_ Abi| abi.function(&selector).map(|(_, params)| params.clone());
+        let mut forms = Vec::new();
+        for (from, abi) in [("the new ABI", &new.abi), ("the old ABI", &old.abi)] {
+            if (forms.is_empty() || old.abi != new.abi)
+                && let Some(params) = params(abi)
+            {
+                forms.push(Form { from, params: Some((abi, params)) });
+            }
+        }
+        forms.push(Form { from: "no ABI", params: None });
         let search = Search {
-            old: old.entry(kind, &selector).with_context(|| format!("old class, {kind} {text}"))?,
-            new: new.entry(kind, &selector).with_context(|| format!("new class, {kind} {text}"))?,
+            old: old_entry,
+            new: new_entry,
             kind,
             selector,
-            near: *near,
-            abi,
-            params: abi.function(&selector).map(|(_, params)| params.clone()),
-            pool: Arc::clone(&pool),
+            near,
+            forms,
+            pool,
             random: Random(limits.seed),
         };
         let mut row = search.run(limits);
@@ -671,8 +863,9 @@ pub fn search(old: &[u8], new: &[u8], targets: &[Target], limits: Limits) -> Res
         row["selector"] = json!(text);
         rows.push(row);
     }
+    let chosen: Vec<_> = CHOSEN.into_iter().chain(fields().map(|(name, _)| name)).collect();
     Ok(
         json!({ "format": FORMAT, "runner": format!("cairo-lang-runner {}", crate::UPSTREAM_VERSION),
-        "seed": limits.seed, "entry_points": rows }),
+        "seed": limits.seed, "chosen": chosen, "fixed": FIXED, "entry_points": rows }),
     )
 }

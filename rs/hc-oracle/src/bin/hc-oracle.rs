@@ -323,8 +323,8 @@ fn class_differ(args: &Differ) -> Result<()> {
     let targets = args.entries.iter().map(|entry| {
         let parts: Vec<&str> = entry.split(':').collect();
         let (kind, selector, near) = match parts[..] {
-            [kind, selector] => (kind, selector, (usize::MAX, usize::MAX)),
-            [kind, selector, old, new] => (kind, selector, (old.parse()?, new.parse()?)),
+            [kind, selector] => (kind, selector, None),
+            [kind, selector, old, new] => (kind, selector, Some((old.parse()?, new.parse()?))),
             _ => bail!("an entry is KIND:SELECTOR or KIND:SELECTOR:STATEMENT:STATEMENT"),
         };
         Ok(hc_oracle::differ::Target { kind: kind.into(), selector: selector.into(), near })
