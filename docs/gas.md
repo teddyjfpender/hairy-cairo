@@ -97,7 +97,7 @@ Each change has a cause:
 | Label | Meaning |
 | --- | --- |
 | `measured: on the edited lines` | The gas is on lines that you edited, or in functions that these lines call. |
-| `measured: the called contract costs another amount` | See the entry of that contract. |
+| `measured: the called contract costs another amount` | The report names the entry points that changed. Their own causes say more. |
 | `inferred: an edited condition decides about this line` | The line is the same and an edited `if`, `match` or loop decides if it runs. |
 | `inferred by name: this line uses an edited declaration` | The line is the same and it names a constant, type, field or function whose declaration was edited. |
 | `inferred: this line chooses between branches with an edit` | The compiler makes branches equally dear, and this gas is on the line of the condition. |
@@ -150,7 +150,7 @@ over all calls of the entry point.
 | --- | --- |
 | `status` | `complete`, `finding` or `unknown` |
 | `entries[].calls[]` | `test`, `number`, `old`, `new`, `change`, `over_limit`, `unknown` |
-| `entries[].causes[]` | `basis`, `inferred`, `known`, `change`, `gas` by kind, `calls`, `edit` (`old` and `new` lines), `name`, `line` (the line that did not change) |
+| `entries[].causes[]` | `basis`, `inferred`, `known`, `change`, `gas` by kind, `calls`, `edit` (`old` and `new` lines), `name` (the edited declaration or the called entry points), `line` (the line that did not change) |
 | `classes[]` | `contract` with the `old` and `new` size in felts |
 | `new_calls[]`, `removed_calls[]` | Calls that exist in only one version |
 

@@ -12,7 +12,7 @@ use super::class::{Class, Unsupported};
 use super::prices::Prices;
 use super::project::{Call, Filter, Key, Project};
 use super::report::{gaps, kinds, list, number, place, prices, untraced};
-use super::walk::{Gas, Kind};
+use super::walk::Kind;
 use super::{Made, Output, Verdict};
 
 /// Changes when a field is removed or gets another meaning. New fields can appear without that.
@@ -128,14 +128,11 @@ impl Sides {
     }
 
     fn entry(&self, name: &str, pairs: &[(&Call, &Call)], limit: Option<Limit>) -> Value {
-        let mut causes: BTreeMap<Cause, (BTreeMap<Kind, i64>, usize)> = BTreeMap::new();
+        let mut causes = Causes::new();
         let mut rows = Vec::new();
         for (old, new) in pairs {
-            let mut unknown = None;
-            match (&old.gas, &new.gas) {
-                (Ok(before), Ok(after)) => self.add(before, after, &mut causes),
-                (Err(why), _) | (_, Err(why)) => unknown = Some(why),
-            }
+            let unknown = old.gas.as_ref().err().or(new.gas.as_ref().err());
+            self.add((old, new), &mut causes);
             rows.push(json!({
                 "test": new.key.test, "number": new.key.number, "old": old.total, "new": new.total,
                 "change": new.total - old.total, "unknown": unknown,
@@ -149,14 +146,22 @@ impl Sides {
         json!({"entry": name, "calls": rows, "causes": causes})
     }
 
-    fn add(
-        &self,
-        before: &Gas,
-        after: &Gas,
-        causes: &mut BTreeMap<Cause, (BTreeMap<Kind, i64>, usize)>,
-    ) {
+    /// Add the causes of one call. A changed inner call names its entry points, because their own
+    /// rows say more.
+    fn add(&self, (old, new): (&Call, &Call), causes: &mut Causes) {
+        let (Ok(before), Ok(after)) = (&old.gas, &new.gas) else { return };
         let found = self.edits.causes((&self.old.sources, before), (&self.new.sources, after));
-        for (cause, sums) in found {
+        let total = |call: &Call, name: &String| call.callees.get(name).copied().unwrap_or(0);
+        let names: BTreeSet<&String> = old.callees.keys().chain(new.callees.keys()).collect();
+        let changed: Vec<&str> = names
+            .into_iter()
+            .filter(|name| total(old, name) != total(new, name))
+            .map(String::as_str)
+            .collect();
+        for (mut cause, sums) in found {
+            if cause.basis == Basis::Called && !changed.is_empty() {
+                cause.name = Some(changed.join(", "));
+            }
             let row = causes.entry(cause).or_default();
             row.1 += 1;
             for (kind, amount) in sums {
@@ -165,6 +170,9 @@ impl Sides {
         }
     }
 }
+
+/// Gas by kind for each cause, and the number of calls.
+type Causes = BTreeMap<Cause, (BTreeMap<Kind, i64>, usize)>;
 
 fn size(class: &Class) -> Value {
     json!({"sierra_felts": class.sierra_felts, "casm_felts": class.casm_felts,
@@ -297,6 +305,9 @@ fn cause(row: &Value, out: &mut String) {
         let source = if edit["new"].is_null() { &edit["old"] } else { &edit["new"] };
         let name = row["name"].as_str().map(|name| format!("`{name}` ")).unwrap_or_default();
         let _ = write!(out, " ({name}{})", place(source));
+    }
+    if let (Some(name), true) = (row["name"].as_str(), edit.is_null()) {
+        let _ = write!(out, " ({name})");
     }
     if not_run != 0 {
         let _ = write!(out, "; {} of it for lines that did not run", signed(not_run));

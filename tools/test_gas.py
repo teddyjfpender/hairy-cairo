@@ -220,6 +220,7 @@ def check_diff(t: Tests) -> None:
     require(entries["fee"]["causes"][0]["gas"]["not_run"] > 0, "the small fee pays for the edit")
     require(first("relay") == ("measured", "ITillDispatcher { contract_address: to }.pay(amount);"),
             f"relay: {first('relay')}")
+    require(entries["relay"]["causes"][0]["name"] == "Till.pay", "the called entry point")
     require(not entries["hash"]["causes"], "hash did not change")
     sizes = report["classes"][0]
     require(sizes["old"]["casm_felts"] < sizes["new"]["casm_felts"], "class size")

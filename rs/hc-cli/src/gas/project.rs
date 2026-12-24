@@ -44,8 +44,9 @@ struct Raw {
     walked: Result<Walked, String>,
     own: BTreeMap<String, Usage>,
     events: Vec<Event>,
-    /// Calls that this one made, by index. A deployment without a constructor has none.
-    inner: Vec<Option<Bill>>,
+    /// Calls that this one made, with their entry points. A deployment without a constructor has
+    /// none.
+    inner: Vec<Option<(String, Bill)>>,
 }
 
 /// The same call in two versions of a project has the same key.
@@ -70,6 +71,8 @@ pub(super) struct Call {
     pub(super) class: Option<PathBuf>,
     /// Foundry's total, with the calls that this one made.
     pub(super) total: i64,
+    /// Totals of the calls that this one made, by entry point.
+    pub(super) callees: BTreeMap<String, i64>,
     /// The gas by lines, or the reason why it is not known. It adds up to `total`.
     pub(super) gas: Result<Gas, String>,
 }
@@ -234,7 +237,14 @@ impl Project {
                 walked,
                 own: call.own_syscalls().into_iter().map(|(k, v)| (k.to_owned(), v)).collect(),
                 events: call.events().to_vec(),
-                inner: call.inner().map(|inner| inner.map(Trace::bill)).collect(),
+                inner: call
+                    .inner()
+                    .map(|inner| {
+                        let entry =
+                            |call: &Trace| format!("{}.{}", call.contract(), call.function());
+                        inner.map(|call| (entry(call), call.bill()))
+                    })
+                    .collect(),
             });
         }
         Ok(())
@@ -311,7 +321,11 @@ impl Project {
             (Err(reason), _) => Err(reason.clone()),
             (Ok(_), None) => Err("the call has no class".into()),
         };
-        Ok(Call { key: raw.key.clone(), class: raw.class.clone(), total, gas })
+        let mut callees = BTreeMap::new();
+        for (entry, bill) in raw.inner.iter().flatten() {
+            *callees.entry(entry.clone()).or_default() += bill.total(prices)?;
+        }
+        Ok(Call { key: raw.key.clone(), class: raw.class.clone(), total, callees, gas })
     }
 }
 
@@ -350,7 +364,7 @@ impl Raw {
         let amounts = self
             .inner
             .iter()
-            .map(|bill| bill.as_ref().map_or(Ok(0), |bill| bill.total(prices)))
+            .map(|call| call.as_ref().map_or(Ok(0), |(_, bill)| bill.total(prices)))
             .collect::<Result<Vec<_>>>()?;
         assign(&mut gas, &callers, Kind::Calls, amounts);
         gas.retain(|_, amount| *amount != 0);

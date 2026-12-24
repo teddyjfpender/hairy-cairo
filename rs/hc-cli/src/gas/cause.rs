@@ -53,7 +53,7 @@ pub(super) struct EditId {
 pub(super) struct Cause {
     pub(super) basis: Basis,
     pub(super) edit: Option<EditId>,
-    /// The edited declaration.
+    /// The edited declaration, or the entry points of the called contract.
     pub(super) name: Option<String>,
     /// The unedited line that changed.
     pub(super) line: Option<(usize, u32)>,
