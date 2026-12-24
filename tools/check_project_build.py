@@ -16,7 +16,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _common import LEGACY_VERSION, UPSTREAM_VERSION, sha256_file  # noqa: E402
+from _common import UPSTREAM_VERSION, sha256_file  # noqa: E402
 from check_native import canonical  # noqa: E402
 from fetch_corelib import RELEASES  # noqa: E402
 from fetch_scarb import executable  # noqa: E402
@@ -309,7 +309,9 @@ regmath = {{ version = "0.1.0", registry = "{index.as_uri()}" }}
         self.build("initial", verify=True, code=1, reason="different")
         self.build("other", "--package", "missing", code=1, reason="missing requested package")
         self.build("other", "--target-name", "absent", code=1, reason="no matching")
-        other = executable(LEGACY_VERSION if self.target == UPSTREAM_VERSION else UPSTREAM_VERSION)
+        other = self.root / "other-scarb"
+        other.write_text("#!/bin/sh\nprintf 'scarb 2.21.0 (0000000 2026-01-01)\\ncairo: 2.21.0\\nsierra: 1.10.0\\n'\n")
+        other.chmod(0o700)
         self.build("other", "--scarb", other, code=1, reason="expected Scarb")
         self.strict(out, *both)
         one = self.build("single", "-p", "client", "--target-kind", "lib", *both)
@@ -341,22 +343,18 @@ regmath = {{ version = "0.1.0", registry = "{index.as_uri()}" }}
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for key in ["oracle", "legacy", "rust", "hs", "checker"]:
+    for key in ["oracle", "rust", "hs", "checker"]:
         parser.add_argument(key, type=lambda p: Path(p).resolve())
-    parser.add_argument("--target-cairo", choices=[LEGACY_VERSION, UPSTREAM_VERSION])
     parser.add_argument("--report", type=Path)
     parser.add_argument("--work", type=Path)
     args = parser.parse_args()
     results = []
     with tempfile.TemporaryDirectory(prefix="hc-project-build-") as temp:
-        for target, oracle in ((UPSTREAM_VERSION, args.oracle), (LEGACY_VERSION, args.legacy)):
-            if args.target_cairo and target != args.target_cairo:
-                continue
-            directory = (args.work or Path(temp)).resolve() / target
-            directory.mkdir(parents=True)
-            result = Build(args, target, oracle, directory).exercise()
-            results.append(result)
-            print(f"{target} project build and replay passed, {result['rejections']} refusals", flush=True)
+        directory = (args.work or Path(temp)).resolve() / UPSTREAM_VERSION
+        directory.mkdir(parents=True)
+        result = Build(args, UPSTREAM_VERSION, args.oracle, directory).exercise()
+        results.append(result)
+        print(f"{UPSTREAM_VERSION} project build and replay passed, {result['rejections']} refusals", flush=True)
     if args.report:
         args.report.parent.mkdir(parents=True, exist_ok=True)
         args.report.write_text(json.dumps({"format": "hc-project-tests/v1", "profiles": results}, indent=2) + "\n")

@@ -20,7 +20,7 @@ cat "$d/result/candidate.cairo"
 python3 -I tools/prove_products.py "$d/input.cairo" --replay "$d/result" --policy strict
 ```
 
-The first command compiles privately and publishes a new directory only if all required proofs pass. The last command needs the checker and the original file, with no compiler invocation. It rechecks both versions, every declaration, the lowering certificates and the actual machine images. It compares the reconstructed receipts with `proofs.json`. A changed original, weaker policy, missing comparison, different checker binary or stale artifact fails. To evaluate a bundle under a different checker build, invoke the low-level commands below and keep the new receipts separate.
+The first command compiles privately and publishes a new directory only if all required proofs pass. The last command needs the checker and the original file, with no compiler invocation. It rechecks every declaration, the lowering certificates and the actual machine images. It compares the reconstructed receipts with `proofs.json`. A changed original, weaker policy, missing comparison, different checker binary or stale artifact fails. To evaluate a bundle under a different checker build, invoke the low-level commands below and keep the new receipts separate.
 
 | Proposed change | Options to use with `--out` | Policy for replay |
 | --- | --- | --- |
@@ -31,7 +31,7 @@ The first command compiles privately and publishes a new directory only if all r
 
 Unset candidate binaries reuse the baseline paths. A replacement Haskell binary is also the frontend for the candidate Rust driver. When proposing a change, the policy must hold separately for both old-to-new comparisons. A strictly improved Rust backend with an unchanged Haskell backend can use the weak policy for the bundle and a separate strict comparison of the Rust pair. The native Haskell-to-Rust baseline comparison always requires functional equivalence. No producer or candidate may provide the expected return value.
 
-Use `--target-cairo 2.19.6` or `--target-cairo 2.22.0` to check just that release. Use `--entry main --id 0` for a single method instead of the default whole unit. Supply the same choices for replay. The whole-unit policy checks a nonempty file and consumes both complete function tables in declaration order with IDs starting at zero. It rejects additional, dropped or reordered IDs. A change that intentionally removes helpers needs the narrower entry claim.
+Use `--entry main --id 0` for a single method instead of the default whole unit. Supply the same choices for replay. The whole-unit policy checks a nonempty file and consumes both complete function tables in declaration order with IDs starting at zero. It rejects additional, dropped or reordered IDs. A change that intentionally removes helpers needs the narrower entry claim.
 
 ## What the proof means
 
@@ -59,7 +59,7 @@ p="$d/result/2.22.0"
 
 ## Regression coverage
 
-`make test-products` is part of `make test-assurance`. [The recorded run](product-proofs-run.json) contains the inputs, proposals, per-function bounds and unit refusals. Four programs use automatic rewrites. A fifth supplies a separate candidate with the direction of a comparison reversed. Both products and both versions yielded the same bounds.
+`make test-products` is part of `make test-assurance`. [The recorded run](product-proofs-run.json) contains the inputs, proposals, per-function bounds and unit refusals. Four programs use automatic rewrites. A fifth supplies a separate candidate with the direction of a comparison reversed. Both products yielded the same bounds.
 
 | Example | Baseline steps | Candidate steps |
 | --- | ---: | ---: |
@@ -72,7 +72,7 @@ p="$d/result/2.22.0"
 
 The last comparison needs a proof relating the branch predicates because the bounds overlap. A separate mutation improves only the longer branch. It passes `non-increasing` and fails `strict`. Changing a helper that the selected entry never calls passes the entry claim but fails whole-unit verification. Other controls exercise shared wrong results, sign reversal of the output, stale LIR, version mismatches, altered policies, forged receipts and refusal before publication.
 
-A larger generated unit uses seed 78591. It contains 96 generated declarations plus a caller. Both native compiler paths passed the strict policy for all 97 on both versions. Of those declarations, 64 went from 4 steps to 3, 32 went from 6 to 5, and the caller went from 8 to 5. The batch report records the source hash, proposed source hash, CASM hashes and the distribution of proved bounds. These are small synthetic field programs. The figures do not predict a speedup on a deployed contract.
+A larger generated unit uses seed 78591. It contains 96 generated declarations plus a caller. Both native compiler paths passed the strict policy for all 97. Of those declarations, 64 went from 4 steps to 3, 32 went from 6 to 5, and the caller went from 8 to 5. The batch report records the source hash, proposed source hash, CASM hashes and the distribution of proved bounds. These are small synthetic field programs. The figures do not predict a speedup on a deployed contract.
 
 To repeat with new identifiers, coefficients and operands after building the checker, choose new seeds.
 

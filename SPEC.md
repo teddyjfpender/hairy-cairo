@@ -6,9 +6,7 @@ UNMEASURED. Claims about Starknet protocol behaviour, security or regulation are
 marked NEEDS-VERIFICATION until checked against a primary source.
 
 > **Supported target.** Cairo 2.22.0 is the only supported target and the only profile in the
-> release gate (`make check`, `make production-preflight`). Cairo 2.19.6 is legacy: it is no longer
-> part of the release gate and is pending removal. Its 2.19.6-only checks run only under the opt-in
-> `make legacy-2.19.6`. References to 2.19.6 below record the original M0 oracle.
+> release gate (`make check`, `make production-preflight`).
 
 ## 1. Purpose
 
@@ -32,7 +30,7 @@ Two implementations exist and are kept honest by each other, not by hand-syncing
 - `hs/` (Haskell): reference compiler, cost-driven optimiser, independent certificate
   producer. Optimisation research happens here first.
 - `rs/` (Rust): production compiler for Scarb and the language server, and the wrapper
-  around the upstream oracle (`cairo-lang` 2.19.6 crates).
+  around the upstream oracle (`cairo-lang` 2.22.0 crates).
 
 Both must produce byte-identical CASM and certificates on the conformance corpus.
 Improvements move between them through the spec, the per-libfunc data in `libfuncs/`
@@ -44,7 +42,7 @@ Each goal is measurable; the requirement IDs are in [REQUIREMENTS.md](REQUIREMEN
 
 | # | Goal | Measure | Milestone |
 |---|------|---------|-----------|
-| G1 | Reproduce upstream Sierra→CASM byte for byte on the corpus | `hc-conform` diff count = 0 against cairo-lang 2.19.6 | M1 |
+| G1 | Reproduce upstream Sierra→CASM byte for byte on the corpus | `hc-conform` diff count = 0 against cairo-lang 2.22.0 | M1 |
 | G2 | Every emitted CASM program is certified | `hc-check` accepts 100 % of corpus outputs; rejects 100 % of forgeries | M1 (subset), M2 (all libfuncs) |
 | G3 | No unconstrained prover-supplied value survives | Forgery class F-HINT has full coverage, all rejected | M2 |
 | G4 | Lower generated-code cost, measured | Scoreboard metrics (steps, holes, range checks, builtins, estimated stwo-cairo cells) per program vs upstream | M3 |
@@ -66,7 +64,7 @@ Each goal is measurable; the requirement IDs are in [REQUIREMENTS.md](REQUIREMEN
   (stwo-cairo proving, bootloader programs, Cairo executables) unless upstreamed.
 - **Faster compile times as a headline.** Upstream is already native Rust.
 - **Vendoring upstream.** cairo-lang is Apache-2.0; we depend on it and cite paths.
-- **A new Cairo dialect.** Source language is whatever cairo-lang 2.19.6 accepts.
+- **A new Cairo dialect.** Source language is whatever cairo-lang 2.22.0 accepts.
 
 ## 4. Where large gains are realistic, and where they are not
 
@@ -83,7 +81,7 @@ Honest expectations, so nobody is surprised later.
 | Chapter | Summary |
 |---------|---------|
 | [00-overview](docs/spec/00-overview.md) | Architecture in one page; data flow; who produces and who checks what. |
-| [01-compat](docs/spec/01-compat.md) | Pinned upstream (2.19.6), version skew with installed Scarb 2.18.0, Starknet deployment model, allowed-libfunc lists, measured upstream facts. |
+| [01-compat](docs/spec/01-compat.md) | Pinned upstream (2.22.0), version skew with installed Scarb 2.18.0, Starknet deployment model, allowed-libfunc lists, measured upstream facts. |
 | [02-trust-base](docs/spec/02-trust-base.md) | What is trusted, what is checked, what is merely tested. The soundness theorem we owe. |
 | [03-pipeline-and-IRs](docs/spec/03-pipeline-and-IRs.md) | Each IR: definition, invariants, who checks them. Cairo AST, Core, LIR, Sierra, CASM-IR, CASM bytes. |
 | [04-certificates](docs/spec/04-certificates.md) | Certificate formats per stage, starting with Sierra→CASM: per-libfunc proof references plus per-program glue obligations. |
@@ -101,8 +99,13 @@ Honest expectations, so nobody is surprised later.
 | [16-feature-completeness](docs/spec/16-feature-completeness.md) | Remaining work, dependencies and acceptance criteria for Haskell, Rust and Lean, with a reproducible baseline. |
 | [17-source-assurance](docs/spec/17-source-assurance.md) | Source legality, semantic preservation, constant evaluation, executable Lean controls and conditions for a source-level claim. |
 | [19-end-to-end](docs/spec/19-end-to-end.md) | One claim from source to the Cairo machine: observations, refinement order, resources, admissible inputs, the host contract and their controls. |
+| [20-cairo-source-semantics](docs/spec/20-cairo-source-semantics.md) | A reader and an executable semantics for a Cairo fragment: from source bytes to a core program, values, corelib operations, evaluation order, outcomes, soundness of the checker, termination, gas and the comparison with upstream. |
 | [21-target-progress](docs/spec/21-target-progress.md) | Whole programs from Sierra to CASM: accepted runs of any prover, honest runs that must return, the view of the result, the classes with proved soundness for every accepted memory, and what is open. |
 | [22-simulation](docs/spec/22-simulation.md) | Transition systems with adversarial choices, measured matching, the evidence each pass supplies to obtain semantic preservation, and the shared witness format with its local checks. |
+| [24-source-to-sierra](docs/spec/24-source-to-sierra.md) | One proved checker from Cairo source bytes to the Sierra of any front end: the statement, the symbolic exploration, loops and recursion, exact panic words, gas counters, the composition down to accepted CASM runs, measurements and limits. |
+| [25-improvement](docs/spec/25-improvement.md) | The claim that a rewritten contract never costs more gas, its limits and its checker. |
+| [27-optimizer](docs/spec/27-optimizer.md) | The one optimizer: rules, search, prices, certificate and refusals. |
+| [28-results](docs/spec/28-results.md) | Measured gas, dearer calls, low budgets, code lines, checking time and what is open. |
 
 Decisions with lasting consequences are recorded as ADRs in [docs/adr/](docs/adr/).
 
@@ -126,18 +129,18 @@ rules here:
 
 | Term | Meaning |
 |------|---------|
-| **Cairo** | The high-level language accepted by cairo-lang 2.19.6. |
+| **Cairo** | The high-level language accepted by cairo-lang 2.22.0. |
 | **Core** | hairy-cairo's typed, monomorphic, linearity-explicit core calculus produced by the front end. |
 | **LIR** | Lowered IR: SSA blocks with explicit implicits, panics, and per-value representations. Modelled on upstream `cairo-lang-lowering` `Lowered`. |
 | **Sierra** | Safe Intermediate Representation; the program format in `cairo-lang-sierra` `program.rs`. Declared on Starknet. |
 | **CASM** | Cairo assembly; instructions in `cairo-lang-casm` `instructions.rs`, encoded to field elements by `encoder.rs`. |
-| **Libfunc** | A Sierra library function: a generic id (for example `u128_overflowing_add`) specialised by generic arguments. 287 generic ids in 2.19.6. |
+| **Libfunc** | A Sierra library function: a generic id (for example `u128_overflowing_add`) specialised by generic arguments. 288 generic ids in 2.22.0. |
 | **Invocation** | The CASM implementation of one libfunc call; upstream code in `cairo-lang-sierra-to-casm/src/invocations/`. |
 | **Glue** | Everything in a CASM program that is not a libfunc body: the stack layout between statements, ap tracking, gas wallet, branch targets, relocations, function prologues. |
 | **Hint** | Non-deterministic prover-side code attached to a CASM instruction (`cairo-lang-casm/src/hints/mod.rs`). Its outputs are untrusted. |
 | **Constrained** | A memory cell is constrained if every accepting execution determines it up to the libfunc's declared nondeterminism. |
 | **Certificate** | Data emitted by a compiler stage that lets `hc-check` validate that stage's output without trusting the compiler. |
-| **Oracle** | The upstream cairo-lang 2.19.6 crates, wrapped by `rs/hc-oracle`. |
+| **Oracle** | The upstream cairo-lang 2.22.0 crates, wrapped by `rs/hc-oracle`. |
 | **Forgery** | A deliberately wrong CASM program or certificate that `hc-check` must reject. |
 | **Cost table** | A versioned mapping from CASM/resource events to estimated prover cost, with provenance. |
 | **Lower bound** | A recorded, justified minimum cost for implementing a libfunc or kernel. |

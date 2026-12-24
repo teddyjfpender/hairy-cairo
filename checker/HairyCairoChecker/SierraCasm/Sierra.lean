@@ -4,7 +4,7 @@ import HairyCairoSpec.Sierra.TypeSize
 
 /-! # The Sierra program, as the `sierra-casm` checker reads it
 
-A `VersionedProgram` (version 1) as `cairo-lang 2.19.6` writes it: declarations, statements and
+A `VersionedProgram` (version 1) as `cairo-lang 2.22.0` writes it: declarations, statements and
 functions. Type sizes are upstream's (`HairyCairoSpec.Sierra.typeSizes`), computed once per
 program; the registry implementation of each libfunc is re-derived from its declaration here
 (`Sierra.implFor`), never read from the certificate. -/
@@ -283,7 +283,7 @@ def Sierra.matchV2Sizes (p : Sierra) (d : Decl) : Option (Bool × List Nat) := d
   return (boxed, sizes)
 
 /-- The value range `[lo, hi)` of an integer type: signed and unsigned integers and `BoundedInt<lo, hi - 1>`
-(upstream `Range::from_type_info`, `cairo-lang-sierra-2.19.6/src/extensions/modules/utils.rs`);
+(upstream `Range::from_type_info`, `cairo-lang-sierra-2.22.0/src/extensions/modules/utils.rs`);
 `none` for any other type. -/
 def Sierra.rangeOf (p : Sierra) (ty : Nat) : Option (Int × Int) := do
   let d ← p.types.lookup ty
@@ -318,7 +318,7 @@ def Sierra.constValue (p : Sierra) : Nat → Nat → Option (Nat × Int)
     | _ => none
 
 /-- The cells of a constant type, as upstream lays them out (`extract_const_value` in
-`cairo-lang-sierra-to-casm-2.19.6/src/invocations/const_type.rs`): `Const<T, c>` for `T` of one
+`cairo-lang-sierra-to-casm-2.22.0/src/invocations/const_type.rs`): `Const<T, c>` for `T` of one
 cell is `[c]`; `Const<NonZero<T>, C>` is `C`'s cells; `Const<S, C₀, .., Cₖ>` for a struct `S` is
 the members' cells in order. Enum payloads are right-aligned after a selector and zero
 padding. The cells must add up to the type's size. -/

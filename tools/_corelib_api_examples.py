@@ -14,7 +14,7 @@ from itertools import chain
 import json
 from math import isqrt
 
-from _common import REPO, UPSTREAM_VERSION
+from _common import REPO
 import check_bytearrays as examples
 import check_projects as projects
 
@@ -224,16 +224,12 @@ def target_examples(target):
                | dictionary("get insert") | names("extern-type", "dict::Felt252Dict"))
     sample = (examples.Sample((0, 17)),)
     yield examples.Case("dict_default", ctor, sample), default, None
-    # The earlier Default impl also permits the unbounded generic body.
+    # The Default impl requires Felt252DictValue, so the unbounded generic body is refused.
     free = examples.Case("dict_unbounded", ctor.replace(", +Felt252DictValue<T>", ""), sample)
     view = examples.Case("span_view", "fn main()->u32 {array![1_u32].span().span().len()}", (examples.Sample((1,)),))
-    if target == UPSTREAM_VERSION:
-        yield replace(free, samples=()), methods("traits::Default", "dict::Felt252DictDefault", "default"), (
-            "E2311", "Felt252DictValue")
-        yield view, methods("array::ToSpanTrait", "array::SpanToSpan", "span"), None
-    else:
-        yield free, default, None
-        yield replace(view, samples=()), trait("array::ToSpanTrait", "span"), ("E0002", "E0002")
+    yield replace(free, samples=()), methods("traits::Default", "dict::Felt252DictDefault", "default"), (
+        "E2311", "Felt252DictValue")
+    yield view, methods("array::ToSpanTrait", "array::SpanToSpan", "span"), None
 
 
 def lanes(value, width):

@@ -3,7 +3,7 @@ import HairyCairoSpec.Sierra.Libfuncs.Array
 
 /-! # `array_new`
 
-Upstream: `cairo-lang-sierra-to-casm-2.19.6/src/invocations/array.rs`, `build_array_new`:
+Upstream: `cairo-lang-sierra-to-casm-2.22.0/src/invocations/array.rs`, `build_array_new`:
 
 ```
 %{ memory[ap + 0] = segments.add() %}
@@ -65,7 +65,7 @@ end HairyCairoSpec.Refine
 
 /-! # `array_append`
 
-Upstream: `cairo-lang-sierra-to-casm-2.19.6/src/invocations/array.rs`, `build_array_append`:
+Upstream: `cairo-lang-sierra-to-casm-2.22.0/src/invocations/array.rs`, `build_array_append`:
 with the array `[start, end]` given as buffers (`[c]` or `[c] + k`) and the element's cells
 `[e_0] .. [e_{n-1}]`,
 

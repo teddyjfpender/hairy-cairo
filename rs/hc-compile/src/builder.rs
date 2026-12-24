@@ -1,6 +1,6 @@
 //! A builder for straight-line and branching CASM with symbolic variables, labels, automatic
 //! `ap++` and per-branch final states. It behaves as upstream `CasmBuilder`
-//! (`cairo-lang-casm-2.19.6/src/builder.rs`, cited, not copied): byte equality with upstream
+//! (`cairo-lang-casm-2.22.0/src/builder.rs`, cited, not copied): byte equality with upstream
 //! depends on matching it exactly, including when an instruction gets `ap++` and how branch
 //! states are intersected. Upstream panics are [`BuildError`]s: compiler bugs, never user errors.
 
@@ -497,13 +497,6 @@ impl CasmBuilder {
     pub fn double_deref(&mut self, v: Var, off: i16) -> Built<Var> {
         let (c, k) = self.cell_ref_plus_const(v, off)?;
         Ok(self.add_var(CellExpr::DoubleDeref(c, k)))
-    }
-
-    /// Emit a contradiction for a path excluded by the circuit relation.
-    pub fn contradict(&mut self, one: Var, zero: Var) -> Built<()> {
-        self.assert_eq(one, zero)?;
-        self.reachable = false;
-        Ok(())
     }
 
     /// `fail;`: an unsatisfiable `[fp - 1] = [fp - 1] + 1`, then unreachable.

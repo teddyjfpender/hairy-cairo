@@ -16,7 +16,7 @@ import tempfile
 
 
 CORPUS = Path(__file__).resolve().parents[1] / "build/targets/2.22.0/corpus"
-SWITCH = {"tail": "--tail-loops", "share": "--share-stores", "hash": "--reuse-addresses", "inline": "--inline", "branches": "--inline-branches"}
+STAGES = ("tail", "share", "hash", "inline", "branches")
 
 
 def require(condition, message):
@@ -483,21 +483,20 @@ def check_bundle(args, work, name, source, *, stage=None, split=None, expected=N
     """Build and replay from the original source before attempting any mutations."""
     out = work / name
     old = read(source)
-    cmd = [args.hc, "optimize-sierra", source, "-o", out, "--reprice-gas"]
+    flags = ["--contract", "--allow-dearer", "--rules", stage or "none"]
     fixed = {}
-    if stage == "narrow":
-        cmd += ["--specialize-products"]
-    elif stage:
+    if stage and stage != "narrow":
         prices = work / f"{stage}-prices.json"
         fixed = {str(old["funcs"][-1]["entry_point"]): 100}
         save(prices, fixed)
-        cmd += [SWITCH[stage], "--entry-costs", prices]
+        flags += ["--entry-costs", prices]
     if split is not None or stage:
-        cmd += ["--require-rewrite"]
-    report = json.loads(run(cmd).stdout)
-    require(report == read(out / "manifest.json") == json.loads(run(cmd + ["--verify"]).stdout),
+        flags += ["--require-rewrite"]
+    verify = [args.hc, "verify", out, "--against", source, *flags]
+    report = json.loads(run([args.hc, "optimize", source, "-o", out, *flags]).stdout)
+    require(report == read(out / "manifest.json") == json.loads(run(verify).stdout),
             f"{name}: replay did not reproduce the manifest")
-    require(report["format"] == "hc-sierra-traces/v1" and report["gas"] == "repriced",
+    require(report["format"] == "hc-optimization/contract/v1" and report["gas"] == "repriced",
             f"{name}: missing explicit gas repricing")
     digests = {p.name: sha256(p.read_bytes()).hexdigest() for p in out.iterdir()
                if p.name != "manifest.json"}
@@ -514,7 +513,7 @@ def check_bundle(args, work, name, source, *, stage=None, split=None, expected=N
         count = 4 if name == "widths" else 1
         require(report["rewrites"].get(stage) == count, f"{name}: optional pass did not fire")
         if stage == "narrow":
-            require(report["specialize_products"] and not read(out / "program.entries.json"),
+            require(not read(out / "program.entries.json"),
                     f"{name}: internal helper received an entry price")
         else:
             moved = {str(output["funcs"][-1]["entry_point"]): 100}
@@ -531,7 +530,7 @@ def check_bundle(args, work, name, source, *, stage=None, split=None, expected=N
     if name == "pinned":
         require(not report["rewrites"], "pinned identity case unexpectedly changed")
         refuse(args, work, source, "no supported Sierra rewrite", "--require-rewrite")
-        refuse(args, work, source, "--reprice-gas", status=2, reprice=False)
+        refuse(args, work, source, "the comparison of gas needs --entry-costs", dearer=False)
     elif name == "inline":
         # These are CLI binding checks, separate from structural Lean replay.
         # Even a rehashed manifest must not redirect or change a trusted price.
@@ -539,7 +538,7 @@ def check_bundle(args, work, name, source, *, stage=None, split=None, expected=N
         save(prices_file, fixed)
         report["sha256"][prices_file.name] = sha256(prices_file.read_bytes()).hexdigest()
         save(out / "manifest.json", report)
-        run(cmd + ["--verify"], 1, "missing or different program.entries.json")
+        run(verify, 1, "program.entries.json")
         prices.write_text('{"0":100,"0":100}\n', encoding="utf-8")
         refuse(args, work, source, "duplicate entry statement", "--entry-costs", prices)
         save(prices, {"1": 100})
@@ -547,12 +546,12 @@ def check_bundle(args, work, name, source, *, stage=None, split=None, expected=N
     return rejected
 
 
-def refuse(args, work, source, reason, *flags, status=1, reprice=True):
+def refuse(args, work, source, reason, *flags, dearer=True):
     out = work / "refused"
-    cmd = [args.hc, "optimize-sierra", source, "-o", out, *flags]
-    if reprice:
-        cmd.append("--reprice-gas")
-    run(cmd, status, reason)
+    cmd = [args.hc, "optimize", source, "-o", out, "--contract", "--rules", "none", *flags]
+    if dearer:
+        cmd.append("--allow-dearer")
+    run(cmd, 1, reason)
     require(not out.exists(), "failed optimization published a bundle")
 
 
@@ -567,11 +566,12 @@ def pinned(corpus, case):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("hc", type=Path)
+    parser.add_argument("oracle", type=Path)
     parser.add_argument("checker", type=Path)
     parser.add_argument("--corpus", type=Path, default=CORPUS)
     args = parser.parse_args()
     args.hc, args.checker = args.hc.resolve(strict=True), args.checker.resolve(strict=True)
-    os.environ["HC_CHECK"] = str(args.checker)
+    os.environ.update(HC_CHECK=str(args.checker), HC_ORACLE=str(args.oracle.resolve(strict=True)))
     with tempfile.TemporaryDirectory(prefix="hc-sierra-traces-") as temp:
         work = Path(temp)
         original = pinned(args.corpus, "option_result")
@@ -583,7 +583,7 @@ def main():
         path = work / "split.json"
         save(path, modified)
         rejected = check_bundle(args, work, "split", path, split=site, expected=expected)
-        for stage in SWITCH:
+        for stage in STAGES:
             path = work / f"{stage}.json"
             generators = {"hash": address_pair, "share": divisors, "tail": paid_loop}
             save(path, generators[stage]() if stage in generators else helper(stage == "branches"))

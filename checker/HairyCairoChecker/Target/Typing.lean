@@ -35,7 +35,7 @@ inductive Accepted (p : V1.Sierra) (c : V1.Casm) (t : Cert) (md : Meta) (r : Rep
   /-- Raw results are unique. -/
   | deterministic (ok : Automatic.check p c t md = .ok r) : Accepted p c t md r .deterministic
   /-- The outcome is unique. The address of a panic payload is free. -/
-  | family (ok : AutomaticOutcome.check p c t md = .ok r) (names : named p = true) :
+  | family (ok : AutomaticOutcome.check p c t md true = .ok r) (names : named p = true) :
     Accepted p c t md r .family
 
 /-- Type every function. Acceptance carries the proof. -/
@@ -44,7 +44,7 @@ def check (p : V1.Sierra) (c : V1.Casm) (t : Cert) (md : Meta) :
   match unique : Automatic.check p c t md with
   | .ok r => .ok ⟨(.deterministic, r), .deterministic unique⟩
   | .error first =>
-    match family : AutomaticOutcome.check p c t md with
+    match family : AutomaticOutcome.check p c t md true with
     | .ok r =>
       if names : named p = true then .ok ⟨(.family, r), .family family names⟩
       else .error s!"OBL-TARGET-TYPE: {first} / a type without its own name, or declared twice"

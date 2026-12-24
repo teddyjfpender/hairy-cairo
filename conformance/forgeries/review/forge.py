@@ -1,7 +1,7 @@
 """Review counterexamples for `hc-check sierra-casm` (M1 adversarial review, branch review/m1).
 
 Each case directory holds a genuine triple (program.sierra.json and program.casm.json from
-cairo-lang 2.19.6 via `hc-oracle`, cert.json from `hc-oracle cert` or a checker fixture) and this
+cairo-lang 2.22.0 via `hc-oracle`, cert.json from `hc-oracle cert` or a checker fixture) and this
 script derives `forged.casm.json` + `forged.cert.json`: CASM that does NOT implement the Sierra
 (or is otherwise outside what the certificate claims), with a certificate that says it does.
 

@@ -4,10 +4,11 @@
 module HairyCairo.Front.Lower
   ( module HairyCairo.Front.Lower.IR
   , lower, lowerWithEstimator, lowerFor
+  , Pass, passNames, Costs (..), Options (..), defaultOptions
   ) where
 
 import Control.Monad (forM, unless, when, zipWithM_)
-import Data.List (find)
+import Data.List (find, foldl')
 import Data.Map.Strict qualified as Map
 import Data.Maybe (fromMaybe, isJust)
 import Data.Set qualified as Set
@@ -21,16 +22,18 @@ import HairyCairo.Front.Lower.Builder
 import HairyCairo.Front.Lower.Circuit (circuit)
 import HairyCairo.Front.Lower.Effects (arrayFront, inferEffects, redeposit, withdrawalArms)
 import HairyCairo.Front.Lower.IR
-import HairyCairo.Front.Lower.Inline (inlineCalls, reachable)
+import HairyCairo.Front.Lower.Inline (inlineCalls, reachable, referenceLimit)
 import HairyCairo.Front.Lower.Lint (lintLowered)
 import HairyCairo.Front.Lower.Numeric
+import HairyCairo.Front.Lower.Passes
 import HairyCairo.Front.Lower.Placement (joinTails, threadEnums, threadProducts)
 import HairyCairo.Front.Lower.Specialize (foldBounded, foldByteFields, foldScalars, specializeCalls)
 import HairyCairo.Front.Lower.Ownership (linearise)
 import HairyCairo.Front.Mono (calls, liftLoops)
+import HairyCairo.Front.Sierra (generateRecorded)
 import HairyCairo.Front.Typecheck.Pattern (irrefutable)
 import HairyCairo.Front.Types
-import HairyCairo.Sierra.Target (CairoTarget (..), defaultCairoTarget)
+import HairyCairo.Sierra.Program qualified as S
 
 lower :: Bool -> Program -> Either FrontError LProgram
 lower = lowerWithEstimator Nothing
@@ -38,26 +41,37 @@ lower = lowerWithEstimator Nothing
 -- The frontend depends only on hc-sierra. An outer driver may supply a
 -- backend size measurement to enable profitable call specialization.
 lowerWithEstimator :: Maybe (LProgram -> Maybe [Int]) -> Bool -> Program -> Either FrontError LProgram
-lowerWithEstimator = lowerFor defaultCairoTarget
+lowerWithEstimator estimate = lowerFor estimate defaultOptions
 
-lowerFor :: CairoTarget -> Maybe (LProgram -> Maybe [Int]) -> Bool -> Program -> Either FrontError LProgram
-lowerFor target estimate metered core = do
+-- | Optional passes in the order they run, and the driver's prices for a
+-- complete program. A pass never applies without prices.
+data Options = Options
+  { optPasses :: [Pass]
+  , optPrices :: Maybe (S.Program -> Maybe Costs)
+  , optInline :: Int -- ^ size in words from which a function stays a call
+  }
+
+defaultOptions :: Options
+defaultOptions = Options [] Nothing referenceLimit
+
+lowerFor :: Maybe (LProgram -> Maybe [Int]) -> Options -> Bool -> Program -> Either FrontError LProgram
+lowerFor estimate options metered core = do
   typedProgram <- derive core
   let lifted = liftLoops typedProgram
   p <- inferEffects metered lifted {progFns = map foldBounded (progFns lifted)}
   let compile fn = do
-        (lowered,panics) <- lowerFnFor target metered p fn (tailExpression (fnBody fn))
+        (lowered,panics) <- lowerFn metered p fn (tailExpression (fnBody fn))
         let shared = joinTails (threadEnums (threadProducts p lowered))
             panicOnly = fnReturn fn == never && not (fnNoPanic fn)
         pure (if metered && gas `elem` fnImplicits fn then redeposit panicOnly shared else shared, panics)
-      assemble pairs = do
+      types = LProgram (progTypes p)
+      assemble pairs = types <$> (select pairs >>= linearise metered p)
+      select pairs = do
         let (fns,requests) = unzip pairs
         helpers <- lowerPanicHelpers metered p (concat requests)
         validators <- squashHelpers metered p fns
         products <- multiplicationHelpers metered p fns
-        selected <- traverse (selectEnums target)
-          (fns <> helpers <> validators <> map (threadProducts p) products)
-        LProgram (progTypes p) <$> linearise metered p selected
+        traverse selectEnums (fns <> helpers <> validators <> map (threadProducts p) products)
       price body = estimate >>= (\measure -> measure body)
   -- The original functions must be linear even when an expansion would
   -- remove their only use of an argument. Inlining an empty function must
@@ -76,7 +90,7 @@ lowerFor target estimate metered core = do
       called = Set.fromList [q | f <- declarations, q <- calls (fnBody f), q /= fnName f]
       reprice f next = fnInline f == InlineDefault && Set.member (fnName f) called && f /= next
       expand remaining sizes old bodies =
-        let next = map foldByteFields (inlineCalls foldScalars (fromMaybe [] sizes) declarations)
+        let next = map foldByteFields (inlineCalls (optInline options) foldScalars (fromMaybe [] sizes) declarations)
             buildOne prior loweredBody f = if f == prior then pure loweredBody else compile f
         in if next == old then pure (old,bodies) else do
           updated <- sequence (zipWith3 buildOne old bodies next)
@@ -89,24 +103,36 @@ lowerFor target estimate metered core = do
   let specialized = case estimate of
         Nothing -> Nothing
         Just _ -> specializeCalls p measured compile expanded ordinary
-  final <- case specialized of
-    Just bodies -> assemble bodies
-    Nothing | expanded == progFns p -> pure checked
-            | otherwise -> assemble ordinary
+      chosen = fromMaybe ordinary specialized
+      quote fns = either (const Nothing) id $ do
+        placed <- linearise metered p fns
+        (program,layout) <- generateRecorded (types placed)
+        pure (priced placed layout <$> (optPrices options >>= ($ program)))
+      apply fns pass = improve quote (transform pass) fns
+      transform = \case
+        Expressions -> shareExpressions p
+        Blocks -> mergeBlocks
+        Parameters -> trimParameters p
+  (declared,final) <- if null (optPasses options)
+    then (p,) <$> if isJust specialized || expanded /= progFns p then assemble chosen else pure checked
+    else do
+      LProgram _ before <- select chosen >>= reachable (progRoots p) . types
+      let after = foldl' apply before (optPasses options)
+      placed <- linearise metered p after
+      pure (trimmedDeclarations before after p,types placed)
   live <- reachable (progRoots p) final
-  lintLowered p live
+  lintLowered declared live
   pure live
 
 -- Replace only implicit value and snapshot matches. An explicit extern
 -- such as enum_boxed_match must retain the libfunc named in the source.
 -- Sierra 1.10 also supports boxed dispatch via enum_match_v2. Its type
--- is the actual input (including the Box or Snapshot), whereas legacy
+-- is the actual input (including the Box or Snapshot), whereas the earlier
 -- libfuncs take the inner enum. Select after enum forwarding and before
 -- reference specialization so the registry and every size trial see the
 -- same operation that will be emitted.
-selectEnums :: CairoTarget -> LFunction -> Either FrontError LFunction
-selectEnums Cairo219 fn = pure fn
-selectEnums Cairo222 fn = do
+selectEnums :: LFunction -> Either FrontError LFunction
+selectEnums fn = do
   updated <- traverse rewrite (lfnBlocks fn)
   pure fn {lfnBlocks = updated}
   where

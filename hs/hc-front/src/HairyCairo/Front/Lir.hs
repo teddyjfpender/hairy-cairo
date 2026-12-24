@@ -2,7 +2,7 @@
 -- block's statements and terminator come from 'LProgram', never from
 -- splitting the emitted Sierra. Only the companion certificate contains
 -- placement ranges and the map from lowered names to Sierra slots.
-module HairyCairo.Front.Lir (Recorded (..), lirDocuments) where
+module HairyCairo.Front.Lir (Recorded (..), lirDocuments, exportedFunctions) where
 
 import Control.Monad (forM, unless)
 import Data.Aeson (Value, object, (.=))
@@ -10,6 +10,8 @@ import Data.List (find)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (mapMaybe)
+import Data.Set (Set)
+import Data.Set qualified as Set
 import Data.Text (Text)
 import HairyCairo.Front.Core (QualName, Ty)
 import HairyCairo.Front.Diagnostic (FrontError, lowError)
@@ -23,7 +25,12 @@ import HairyCairo.Sierra.Target (CairoTarget, targetVersion)
 
 -- | Both artifacts are generated lazily only on request. The CLI adds
 -- digests after serializing the exact bytes it is about to publish.
-data Recorded = Recorded CairoTarget Bool LProgram Emission S.Program
+data Recorded = Recorded CairoTarget Bool [QualName] LProgram Emission S.Program
+
+-- | The functions that the source makes callable from outside the program.
+exportedFunctions :: Recorded -> Set S.FunctionId
+exportedFunctions (Recorded _ _ roots (LProgram _ fns) _ program) =
+  Set.fromList [S.fnId f | (l,f) <- zip fns (S.progFunctions program), lfnName l `elem` roots]
 
 type Checked a = Either FrontError a
 
@@ -157,7 +164,7 @@ function types functions index fn layout = do
                 "blocks" .= map snd blocks])
 
 lirDocuments :: Recorded -> Checked (Value, Text -> Text -> Value)
-lirDocuments (Recorded target gas (LProgram _ fns) emission program) = do
+lirDocuments (Recorded target gas _ (LProgram _ fns) emission program) = do
   let layouts = functionLayouts emission
       ids = Map.fromList [(lfnName f,i) | (i,f) <- zip [0..] fns]
       header = ["upstream" .= ("cairo-lang-" <> targetVersion target),"metered" .= gas]

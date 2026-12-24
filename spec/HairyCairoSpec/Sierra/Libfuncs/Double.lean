@@ -2,7 +2,7 @@ import HairyCairoSpec.Sierra.Libfunc
 
 /-! # Zero test on a pair of limbs
 
-See cairo-lang-sierra 2.19.6, extensions/modules/int/unsigned256.rs.
+See cairo-lang-sierra 2.22.0, extensions/modules/int/unsigned256.rs.
 The zero branch consumes both limbs. The nonzero branch keeps the pair.
 No bound on the limbs is needed for this test.
 -/

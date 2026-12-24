@@ -20,7 +20,7 @@ import tempfile
 import textwrap
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _common import UPSTREAM_VERSION, LEGACY_VERSION, sha256_file  # noqa: E402
+from _common import UPSTREAM_VERSION, sha256_file  # noqa: E402
 import generated_evidence as evidence  # noqa: E402
 import native_evidence  # noqa: E402
 from check_sierra import casm  # noqa: E402
@@ -1311,7 +1311,90 @@ def generate(seed: int, target=UPSTREAM_VERSION):
             let x = mix(3, 5, step(seed, 2));
             (step(step(x, 1), 11), mix(7, x, step(seed, 3)))
         }""", unary(0, 1, 32, 2**32 - 32, 2**32 - 1))
+    # A tuple reads its places after all members have run. Calls, operators,
+    # struct literals and array! read each operand at once.
+    order = """
+        #[derive(Copy, Drop)]
+        struct S { a: felt252, b: felt252 }
+        #[inline(always)]
+        fn g(ref y: felt252) -> felt252 { y += 1; y }
+        #[inline(never)]
+        fn h(ref y: felt252) -> felt252 { y *= 2; y }
+        fn digits(a: felt252, b: felt252, c: felt252) -> felt252 { a * 100 + b * 10 + c }
+        """
+    for name, result, body in (
+        ("tuple", "(felt252, (felt252, (felt252, felt252)), felt252)",
+         "(x, ({ x += 1; x }, (x + 0, { x *= 3; x })), { x += 5; x })"),
+        ("inlined", "(felt252, felt252, felt252, felt252, felt252)", "(g(ref x), x, g(ref x), h(ref x), x)"),
+        ("fixed_array", "([felt252; 3], [felt252; 2])", "([x, { x += 7; x }, x + 1], [x; 2])"),
+        ("array", "(felt252, felt252, felt252)",
+         "let v = array![x, { x += 7; x }, x]; (*v[0], *v[1], *v[2])"),
+        ("struct", "(S, S, S, felt252)",
+         "let mut s = S { b: { x += 7; x }, a: x };"
+         " (s, S { a: x, b: { x += 1; x } }, S { a: { s.b = 9; 1 }, ..s }, { s.a = x; s.b })"),
+        ("arguments", "(felt252, felt252, bool)",
+         "(digits(x, { x += 7; x }, x), x - { x *= 2; x }, x == { x += 1; x })"),
+        ("snapshots", "(felt252, felt252, felt252, felt252)",
+         "let mut s = S { a: x, b: 2 };"
+         " let (p, q, r, t) = (@s.a, *@s.a, @*@x, { s.a += 9; x += 3; s.a }); (*p, q, *r, t)"),
+        ("copies", "(felt252, felt252, felt252, felt252)",
+         "(x.clone(), x.into(), if x == 0 { x } else { x }, { x += 7; x })"),
+        ("loop", "(felt252, felt252, felt252)",
+         "(x, loop { x += 1; if x != 4 { break x; } }, { while x != 9 { x = 9; } x })"),
+        ("panic", "(felt252, u8)",
+         "let mut k: u8 = x.try_into().unwrap(); (x, { x += 1; k += 200; k })"),
+        ("moves", "(felt252, u32, u32, u32)",
+         "let mut v = array![x]; let (w, n) = (v, v.len());"
+         " let mut l = array![x]; let (u, _k) = (l, { l.append(2); x }); (*w[0], w.len(), n, u.len())"),
+        ("let_else", "(felt252, felt252)",
+         "let mut o = Some(x); ({ let Some(z) = o else { panic!(\"none\") }; z }, { o = None; o.unwrap_or(5) })"),
+    ):
+        yield Case(f"order_{name}", f"{order}fn f(mut x: felt252) -> {result} {{ {body} }}\n"
+                   f"        fn main(x: felt252) -> {result} {{ f(x) }}", unary(0, 1, 3, 100))
+    # The members of a tuple are fields with their positions as names.
+    member = """
+        #[derive(Drop)]
+        struct S { t: (Array<felt252>, felt252), v: felt252 }
+        #[inline(never)]
+        fn step(ref y: felt252) { y = y * 3 + 1; }
+        #[inline(never)]
+        fn view(q: @(felt252, (u32, felt252))) -> felt252 { *q.0 + *q.1.1 }
+        fn first<T, U, +Drop<T>, +Drop<U>>(q: (T, U)) -> T { q.0 }
+        fn pair(a: felt252) -> (felt252, felt252) { (a + 1, a + 2) }
+        """
+    for name, body in (
+        ("read", "let q = (x, (x + 1, 7)); q.0 + q.1.0 * q.1.1 + pair(x).1"),
+        ("snapshot", "let q = (x, (3_u32, 5)); view(@q) + (@q.1).0.clone().into() + q.0"),
+        ("box", "let q = BoxTrait::new((x, 9_felt252)); q.0 - q.1"),
+        ("generic", "first((x, 2)) + first((4, array![x]))"),
+        ("closure", "let q = (x, 4); let f = |y: felt252| y * q.0 + q.1; f(3) + q.0"),
+        ("moves", "let q = (array![x, 2], (array![3], x)); let a = q.0; let b = q.1.0; *a[0] + *a[1] + *b[0] + q.1.1"),
+        ("nested_moves", "let q = (S { t: (array![x, 2], 5), v: 6 }, array![7]);"
+         " let a = q.0.t.0; let b = q.1; *a[0] + q.0.t.1 + q.0.v + *b[0]"),
+        ("branches", "let q = (array![x], array![x + 8]); if x == 3 { let a = q.0; *a[0] } else { let b = q.1; *b[0] }"),
+        ("store", "let mut q = (x, (x, 1)); q.0 = q.1.0 * 2; q.1.1 += q.0; q.1 = (q.1.1, 5); q.0 * 100 + q.1.0 + q.1.1"),
+        ("in_struct", "let mut s = S { t: (array![x], 1), v: x }; s.t.1 = s.v + 2; s.t.0.append(s.t.1);"
+         " s.v *= 2; *s.t.0[1] + s.t.0.len().into() + s.v"),
+        ("ref", "let mut q = (x, (x, 6)); step(ref q.0); step(ref q.1.1); q.0 * 1000 + q.1.0 + q.1.1"),
+        ("order", "let mut q = (x, 2); let t = (q.0, { q = (5, 6); 1 }, q.1);"
+         " t.0 * 100 + t.1 * 10 + t.2 + q.0 + { q.0 = 9; q.1 } * q.0"),
+        ("loop", "let mut q = (0_u8, x); while q.0 != 5 { q.1 = q.1 * 2 + 1; q.0 += 1; } q.1"),
+    ):
+        yield Case(f"member_{name}", f"{member}fn main(x: felt252) -> felt252 {{ {body} }}", unary(0, 1, 3, 100))
     # The pinned compiler denies this deprecation warning at its CLI.
+    # Only one arm passes the deferred result of the first mask to a call.
+    # The other arm has to hold it in the same cell when they join.
+    yield Case("deferred_before_split", """
+        #[inline(never)]
+        fn mix(a: u64, b: u64) -> u64 { a ^ b }
+        fn main(a: u64, m: u64) -> u64 {
+            let v = (m / 3) & a;
+            if m % 2 == 1 {
+                if m % 4 == 0 { let _x = mix(mix(m, v), (a * a) % 9); }
+                let _y = mix(mix(m, v), (a * a) % 9);
+            }
+            a + m + ((m / 3) & a)
+        }""", ((5, 8), (5, 7), (6, 3), (2**32, 1), (2**64 - 1, 2)))
     yield Case("legacy_deprecated", "fn main() -> u32 { core::integer::u32_wrapping_add(1, 2) }",
                (), False, "warning[E2066]")
     negatives = {
@@ -1349,6 +1432,14 @@ def generate(seed: int, target=UPSTREAM_VERSION):
         "invalid_downcast": "fn main(x: u64) -> u32 { x.into() }",
         "bad_match": "fn main(x: Option<u8>) -> u8 { match x { Some(n) => n } }",
         "bad_field": "#[derive(Drop)] struct A { x: u8 } fn main(x: A) -> u8 { x.y }",
+        "bad_member": "fn main(x: felt252) -> felt252 { let q = (x, 1); q.2 }",
+        "bad_member_zeros": "fn main(x: felt252) -> felt252 { let q = (x, 1); q.00 }",
+        "bad_member_suffix": "fn main(x: felt252) -> felt252 { let q = (x, 1); q.0_u8 }",
+        "member_of_array": "fn main(x: felt252) -> felt252 { let q = [x, 1]; q.0 }",
+        "member_of_struct": "#[derive(Drop)] struct A { x: u8 } fn main(x: A) -> u8 { x.0 }",
+        "member_moved": "fn main() -> u32 { let q = (array![1], 2); let a = q.0; let b = q.0; a.len() + b.len() }",
+        "member_immutable": "fn main() -> u8 { let q = (1, 2); q.0 = 3; q.0 }",
+        "member_of_snapshot": "fn main() -> u8 { let q = (1, 2); let s = @q; s.0 = 3; q.0 }",
         "missing_drop": "struct A { x: u8 } fn main() { let _ = A { x: 1 }; }",
         "missing_copy": "fn main() -> (Array<u8>, Array<u8>) { let a = array![1]; (a, a) }",
         "moved_array": "fn take(x: Array<u8>) {} fn main() -> u32 { let a = array![1]; take(a); a.len() }",
@@ -1453,7 +1544,7 @@ def main():
     parser.add_argument("--oracle", type=Path, required=True)
     parser.add_argument("--hs", type=Path, required=True)
     parser.add_argument("--rust", type=Path, help="also verify Rust CASM on each native program")
-    parser.add_argument("--target-cairo", choices=[LEGACY_VERSION, UPSTREAM_VERSION], default=UPSTREAM_VERSION)
+    parser.add_argument("--target-cairo", choices=[UPSTREAM_VERSION], default=UPSTREAM_VERSION)
     parser.add_argument("--checker", type=Path, help="also replay each placed Lowered witness")
     parser.add_argument("--report", type=Path)
     parser.add_argument("--floor", type=Path)

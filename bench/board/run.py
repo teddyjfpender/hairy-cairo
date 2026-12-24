@@ -8,12 +8,12 @@ cairo-compiler-challenge workloads (bench/board/programs). Each runs in two gas 
   fork       starknet-innovation/cairo 953a81e (o1-run-fork)
   o1         hc-opt (O1) on upstream's Sierra, lowered by upstream (falls back to upstream's Sierra
              when hc-opt refuses or upstream cannot lower or run its output)
-  hairy      o1, then hc-o2 (O2) with certified-or-refuse: hc-o2's output is checked by
-             `hc-check casm-o2`; a rejected function is added to `--skip` and hc-o2 re-runs until the
-             checker accepts (or nothing is rewritten). Only accepted output is scored.
+  hairy      o1, then the rule o2 of hc-opt with certified-or-refuse: `hc-check casm-o2` checks its
+             output; a rejected function is left out and the rule runs again until the checker accepts
+             (or nothing is rewritten). Only accepted output is scored.
   hairy_strict  use only checker-accepted O1, retrying without range elimination when needed
   On untouched metered inputs the strict arm also tries checked gas-preserving stack compaction.
-  Both pipelines first try hc-fold or hc-product on the original unmetered program. Otherwise they try hc-power and hc-unroll on unmetered O2 results, then hc-superopt, replaying each accepted change.
+  Both pipelines first try the rules fold and product on the original unmetered program. Otherwise they try power and unroll on unmetered O2 results, then superopt and compact, replaying each accepted change. Each of these goes through `hc optimize --rules`.
   cairo0     the strongest Cairo 0 variant where one exists (bench/o1/cairo0, bench/cairo0/cairo0),
              output I/O excluded (bench/o1/c0_run.py)
 
@@ -22,7 +22,7 @@ of its differential set, or the script aborts. In the metered mode, the O2 step 
 consumed equal to O1's (gas-exact, measured), and each row records the composed gas relation.
 
 Usage (repository root):  python3 -I bench/board/run.py [--only SUBSTR]... [--jobs N] [--mode M]
-Environment: as bench/o2/run.py (O1_RUN, O1_RUN_FORK, O2_RUN, HC_OPT, HC_O2, HC_FOLD, HC_POWER, HC_UNROLL, HC_CHECK, C0_PYTHON,
+Environment: as bench/o2/run.py (O1_RUN, O1_RUN_FORK, O2_RUN, HC, HC_OPT, HC_CHECK, C0_PYTHON,
 UPSTREAM_CORELIB, FORK_CORELIB) and BOARD_WORK (scratch directory).
 Writes results.json and BOARD.md under --output-dir (default bench/board).
 --release checks both external baselines, complete coverage and resource floors before writing.
@@ -45,6 +45,7 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 sys.path.insert(0, str(REPO / "tools"))
 from fetch_corelib import CURRENT, verify_tree  # noqa: E402
+from _optimizer import Declined, casm_loops, rewrite, sierra_rules  # noqa: E402
 from release_corpus import CORPUS, verify as verify_corpus  # noqa: E402
 
 RUNNERS = REPO / "build/runners/release"
@@ -63,17 +64,17 @@ GAS = 1 << 40
 MODES = ("unmetered", "metered")
 FORK_REVISION = "953a81ec181d48684dd4ba1b85e6357a47274213"
 CAIRO0_VERSION = "0.14.0.1"
-# hc-o2 configurations tried in order; within each, rejected functions are skipped one by one.
+# Variants of the rule o2 tried in order; within each, rejected functions are skipped one by one.
 O2_LADDER = {
-    "o2": [],
-    "o2_checked": ["--no-inline", "--no-dead-ret"],
+    "o2": "",
+    "o2_checked": "no-inline,no-dead-ret",
     # review 3's rewrite set (every r4 rewrite off), the last resort before no O2 at all
-    "o2_r3": ["--no-exit-dup", "--no-bound", "--no-inline", "--no-mid-copies", "--no-ptr", "--no-dead-ret"],
+    "o2_r3": "no-exit-dup,no-bound,no-inline,no-mid-copies,no-ptr,no-dead-ret",
 }
 SKIP_ROUNDS = 12
 O1_LADDER = {
-    "unmetered": [["--range", "on", "--loop", "stores"], ["--range", "off", "--loop", "stores"], ["--range", "on", "--loop", "peel"], ["--range", "off", "--loop", "peel"]],
-    "metered": [["--range", "on", "--loop", "peel"], ["--range", "off", "--loop", "peel"]],
+    "unmetered": [(True, "stores"), (False, "stores"), (True, "peel"), (False, "peel")],
+    "metered": [(True, "peel"), (False, "peel")],
 }
 
 # bench/o1 workloads: reference n, differential inputs, Cairo 0 variants (as bench/o2/run.py)
@@ -143,7 +144,7 @@ def show(cmd):
     # Record portable commands even when the binaries were copied aside
     # while testing another build. Preserve arguments relative to the repo.
     text = " ".join(map(str, cmd)).replace(str(WORK), "$BOARD_WORK")
-    for key in ("O1_RUN_FORK", "O1_RUN", "O2_RUN", "UPSTREAM_CORELIB", "HC_CHECK", "HC_OPT", "HC_O2", "HC_FOLD", "HC_PRODUCT", "HC_POWER", "HC_UNROLL", "HC_SUPEROPT", "FORK_CORELIB"):
+    for key in ("O1_RUN_FORK", "O1_RUN", "O2_RUN", "UPSTREAM_CORELIB", "HC_CHECK", "HC_OPT", "HC", "FORK_CORELIB"):
         if path := os.environ.get(key):
             text = text.replace(path, "$" + key)
     if C0_PYTHON:
@@ -297,28 +298,29 @@ def one(name, prog, mode, tools):
     o1_cmd = None
     validation = "--no-gas" if mode == "unmetered" else "--allow-metered"
     for cfg in O1_LADDER[mode]:
-        cand = w / f"o1.{cfg[3]}.{cfg[1]}.sierra.json"
-        cmd = [tools["opt"], base, "-o", cand, "--cert", w / f"o1.{cfg[3]}.{cfg[1]}.cert.json", *cfg, validation]
+        ranges, entry = cfg
+        label = f"{'range, ' if ranges else ''}loop {entry}"
+        cand = w / f"o1.{entry}.{'on' if ranges else 'off'}.sierra.json"
         try:
-            rep = jline(sh(cmd))
+            rep = sierra_rules(tools["opt"], base, cand, ranges, entry, validation)
             if not any(lp.get("applied") for lp in rep.get("loops", [])) and not any(r.get("rewrites") for r in rep.get("ranges", [])):
-                row["notes"].append(f"o1 {' '.join(cfg)}: nothing rewritten")
+                row["notes"].append(f"o1 {label}: nothing rewritten")
                 continue
             sh([O2_RUN, "casm", *gas, cand, "-o", w / "o1.casm.json"])
             bad = agrees(cand)
             if bad:
                 raise Failed(f"O1 output differs from upstream: {bad}")
-        except Failed as e:
-            row["notes"].append(f"o1 {' '.join(cfg)} not used: {e}")
+        except (Failed, Declined) as e:
+            row["notes"].append(f"o1 {label} not used: {e}")
             continue
-        o1, o1_report, o1_cmd = cand, rep, cmd
+        o1, o1_report, o1_cmd = cand, rep, cfg
         break
     o1_applied = o1 != base
     row["o1"] = {
         "applied": o1_applied,
         "gas_relation": (o1_report or {}).get("gas_relation") if o1_applied else "identity",
         "loops": (o1_report or {}).get("loops", []),
-        "config": o1_cmd and show(o1_cmd),
+        "config": o1_cmd and commands(o1_report),
     }
     # O1 can still be measured even when the IR exporter refuses a program.
     arms["o1"] = shape(jline(sh([O2_RUN, "run", o1, *argv(prog["ref"]), *gas_args(mode)])))
@@ -342,23 +344,34 @@ def one(name, prog, mode, tools):
 
     def checked_pass(stage, sierra, casm, record, tag, before, *, preserve_gas=False):
         if preserve_gas:
-            if mode != "metered" or stage != "superopt" or sierra != base or casm != w / "base.casm.json":
+            if mode != "metered" or stage != "compact" or sierra != base or casm != w / "base.casm.json":
                 raise SystemExit("metered compaction requires the original metered lowering")
         elif mode != "unmetered":
             return casm, before
         output, cert = w / f"{tag}.{stage}.casm.json", w / f"{tag}.{stage}.cert.json"
-        cmd = [tools[stage], sierra, casm, "-o", output, "--cert", cert, "--checker", HC_CHECK]
+        cmd = ["hc", "optimize", sierra, "--sierra", "--ir", casm, "--no-gas", "--rules", stage]
         if preserve_gas:
-            cmd.append("--preserve-gas")
-        candidate = sh(cmd, ok=(0, 3))
-        if candidate.returncode == 3:
-            reason = candidate.stderr.strip()
-            if ": rejected: " in reason:
-                reason = "rejected: " + reason.split(": rejected: ", 1)[-1]
-            record[stage] = {"status": "declined", "reason": show([reason])[-220:]}
+            # The engine takes metered code only from its own checked lowering.
+            cmd = [tools["opt"], "make", stage, sierra, casm]
+            made = sh([*cmd, "--sites", '{"program":""}'], ok=(0, 3))
+            changed = made.returncode == 0
+            if changed:
+                proposal = json.loads(made.stdout)
+                output.write_text(json.dumps(proposal["program"]))
+                cert.write_text(json.dumps(proposal["witness"]))
+                check = sh([HC_CHECK, "casm-superopt", sierra, casm, output, cert], ok=(0, 1))
+                answer = verdict(check, cert, "casm-superopt")
+                if not answer.startswith("accepted"):
+                    record[stage] = {"status": "declined", "reason": answer[-220:]}
+                    return casm, before
+        else:
+            changed = rewrite(tools["hc"], tools["opt"], HC_CHECK, stage, sierra, casm, output, cert)
+        if not changed:
+            record[stage] = {"status": "declined", "reason": "no accepted rewrite"}
             return casm, before
-        replay = [HC_CHECK, f"casm-{stage}", sierra, casm, output, cert]
-        if not verdict(sh(replay), cert, f"casm-{stage}").startswith("accepted"):
+        checker = "casm-superopt" if stage == "compact" else f"casm-{stage}"
+        replay = [HC_CHECK, checker, sierra, casm, output, cert]
+        if not verdict(sh(replay), cert, checker).startswith("accepted"):
             raise SystemExit(f"{name}: {stage} rewrite lacks replayable evidence")
         # The metered loop below compares the entire record with the
         # reference input. Avoid launching the VM twice per output.
@@ -397,31 +410,28 @@ def one(name, prog, mode, tools):
                            "before": before, "samples": samples}
         if stage == "fold":
             record[stage]["kind"] = json.loads(cert.read_bytes())["kind"]
-        if stage == "superopt":
+        if stage in ("superopt", "compact"):
             if any(r["after"]["steps"] > r["before_steps"] for r in samples):
-                raise SystemExit(f"{name}: superoptimizer increased VM steps")
+                raise SystemExit(f"{name}: {stage} increased VM steps")
             if samples[0]["after"]["bytecode_len"] > before["bytecode_len"]:
-                raise SystemExit(f"{name}: superoptimizer increased bytecode size")
+                raise SystemExit(f"{name}: {stage} increased bytecode size")
         if zero_range:
             record[stage]["zero_range"] = True
         return output, samples[0]["after"]
 
     def o2_arm(sierra, casm_in, tag):
-        """hc-o2 with certified-or-refuse; returns the result, record and executed code."""
+        """The rule o2 with certified-or-refuse; returns the result, record and executed code."""
         rec = {"attempts": []}
-        for label, flags in O2_LADDER.items():
+        for label, variant in O2_LADDER.items():
             skip = []
             for _ in range(SKIP_ROUNDS):
                 out_casm = w / f"{tag}.{label}.casm.json"
                 cert = w / f"{tag}.{label}.cert.json"
                 # The board checks each raw candidate itself before scoring it.
-                cmd = [tools["o2"], "--unchecked", casm_in, "-o", out_casm, "--cert", cert, "--sierra", sierra, *flags]
-                for f in skip:
-                    cmd += ["--skip", f]
                 try:
-                    rep = jline(sh(cmd, ok=(0,)))
-                except Failed as e:
-                    rec["attempts"].append({"config": label, "skip": list(skip), "result": f"hc-o2 refused: {e}"})
+                    rep = casm_loops(tools["opt"], sierra, casm_in, out_casm, cert, variant, skip)
+                except Declined as e:
+                    rec["attempts"].append({"config": label, "skip": list(skip), "result": f"o2 declined: {e}"})
                     break
                 applied = [lp["function"] for lp in rep["loops"] if lp["applied"]]
                 callers = sorted({i["caller"] for i in rep["inlined"]})
@@ -436,10 +446,10 @@ def one(name, prog, mode, tools):
                     bad = agrees(sierra, out_casm, preserve_gas=True)
                     if bad:
                         # the checker accepted an output that disagrees: never score it, abort loudly
-                        raise SystemExit(f"{name}/{mode}/{tag}: casm-o2 ACCEPTED a miscompile ({bad}); {show(cmd)}")
+                        raise SystemExit(f"{name}/{mode}/{tag}: casm-o2 ACCEPTED a miscompile ({bad}); {commands(rep)}")
                     res = shape(jline(sh([O2_RUN, "run", sierra, "--casm", out_casm, *argv(prog["ref"]), *gas_args(mode)])))
-                    rec.update(status="certified", config=label, skipped=list(skip), rewritten=sorted(set(applied) | set(callers)), command=show(cmd), check=show([HC_CHECK, "casm-o2", casm_in, out_casm, cert]))
-                    for stage in ("power", "unroll", "superopt"):
+                    rec.update(status="certified", config=label, skipped=list(skip), rewritten=sorted(set(applied) | set(callers)), command=commands(rep), check=show([HC_CHECK, "casm-o2", casm_in, out_casm, cert]))
+                    for stage in ("power", "unroll", "superopt", "compact"):
                         out_casm, res = checked_pass(stage, sierra, out_casm, rec, tag, res)
                     return res, rec, out_casm
                 m = re.search(r"rejected: (.+?)(?: \((?:old|new|base)\))?: ", v)
@@ -447,13 +457,14 @@ def one(name, prog, mode, tools):
                     rec["attempts"][-1]["result"] = "rejected, no function to drop"
                     break
                 skip.append(m.group(1))
-        nothing = all(a.get("result") == "nothing rewritten" or str(a.get("result", "")).startswith("hc-o2 refused") for a in rec["attempts"])
+        nothing = all(a.get("result") == "nothing rewritten" or str(a.get("result", "")).startswith("o2 declined") for a in rec["attempts"])
         rec["status"] = "no-rewrite" if nothing else "refused"
         # Stack compaction also applies to straight-line functions. Keep
         # the pre-pass output even when every O2 candidate was refused.
         if mode == "unmetered":
             before = shape(jline(sh([O2_RUN, "run", sierra, "--casm", casm_in, *argv(prog["ref"])])))
             after, result = checked_pass("superopt", sierra, casm_in, rec, tag, before)
+            after, result = checked_pass("compact", sierra, after, rec, tag, result)
             if after != casm_in:
                 return result, rec, after
         return None, rec, casm_in
@@ -476,7 +487,7 @@ def one(name, prog, mode, tools):
                 profile(base, target)
                 row["arms"] = arms
                 return finish(row, prog, mode, ref)
-            row[stage + "_declined"] = record[stage]["reason"].split("declined: ")[-1]
+            row[stage + "_declined"] = record[stage]["reason"]
 
     res, rec, target = o2_arm(o1, o1_casm, "o2")
     row["o2"] = rec
@@ -488,28 +499,26 @@ def one(name, prog, mode, tools):
         strict_source, strict_casm = base, w / "base.casm.json"
         # A refused O1-RANGE may hide a checkable O1-LOOP in the same program.
         for idx, cfg in enumerate(O1_LADDER[mode]):
-            if cfg[1] != "off" or cfg == o1_cmd[-5:-1]:
+            if cfg[0] or cfg == o1_cmd:
                 continue
             cand = w / f"o1-strict-{idx}.sierra.json"
             c = w / f"o1-strict-{idx}.casm.json"
-            cmd = [tools["opt"], base, "-o", cand, "--cert", w / f"o1-strict-{idx}.cert.json",
-                   *cfg, validation]
             try:
-                report = jline(sh(cmd))
+                report = sierra_rules(tools["opt"], base, cand, *cfg, validation)
                 if not any(lp["applied"] for lp in report.get("loops", [])):
                     continue
                 sh([O2_RUN, "casm", *gas, cand, "-o", c])
                 check = [HC_CHECK, "o1-loop", w / "base.casm.json", c]
                 if not verdict(sh(check, ok=(0, 1)), c, "o1-loop").startswith("accepted"):
                     continue
-            except Failed as err:
+            except (Failed, Declined) as err:
                 row["notes"].append(f"strict O1 retry: {err}")
                 continue
             bad = agrees(cand)
             if bad:
                 raise SystemExit(f"{name}: checker accepted a strict O1 miscompile ({bad})")
             strict_source, strict_casm = cand, c
-            row["o1_strict"] = {"config": show(cmd), "check": show(check),
+            row["o1_strict"] = {"config": commands(report), "check": show(check),
                                 "gas_relation": report.get("gas_relation")}
             break
         res_s, rec_s, target = o2_arm(strict_source, strict_casm, "o2s")
@@ -523,11 +532,15 @@ def one(name, prog, mode, tools):
         strict_source = o1
     if mode == "metered" and strict_source == base and target == w / "base.casm.json":
         target, arms["hairy_strict"] = checked_pass(
-            "superopt", base, target, row.get("o2_strict", row["o2"]), "metered",
+            "compact", base, target, row.get("o2_strict", row["o2"]), "metered",
             arms["hairy_strict"], preserve_gas=True)
     profile(strict_source, target)
     row["arms"] = arms
     return finish(row, prog, mode, ref)
+
+
+def commands(report):
+    return " && ".join(map(show, report["commands"]))
 
 
 def verdict(proc, path, stage):
@@ -657,7 +670,7 @@ def summarise(rows):
             "strict_at_or_below_cairo0": sum(r["arms"]["hairy_strict"]["steps"] <= r["arms"]["cairo0"]["steps"] for r in c0rows),
             **{"strict_" + stage: [r["program"] for r in rs if
                                     r.get("o2_strict", r.get("o2", {})).get(stage, {}).get("status") == "checked"]
-               for stage in ("fold", "product", "power", "unroll", "superopt")},
+               for stage in ("fold", "product", "power", "unroll", "superopt", "compact")},
             "distinct_geomean_steps_vs_cairo0": comparison(distinct),
             "strict_faster_than_upstream": sum(r["arms"]["hairy_strict"]["steps"] < r["arms"]["upstream"]["steps"] for r in rs),
             "strict_slower_than_upstream": [r["program"] for r in rs if r["arms"]["hairy_strict"]["steps"] > r["arms"]["upstream"]["steps"]],
@@ -807,7 +820,7 @@ def md(doc):
             c = lambda k: f"{a[k]['steps']}/{a[k]['range_check']}/{a[k]['memory_holes']}" if k in a else "-"  # noqa: E731
             o2 = r.get("o2", {})
             tag = o2.get("status", "?") + (f" ({o2.get('config')}, skip {len(o2.get('skipped', []))})" if o2.get("status") == "certified" else "")
-            for stage in ("fold", "product", "power", "unroll", "superopt"):
+            for stage in ("fold", "product", "power", "unroll", "superopt", "compact"):
                 if o2.get(stage, {}).get("status") == "checked":
                     tag = stage if tag in ("no-rewrite", "refused") else tag + " + " + stage
             gas = ""
@@ -927,12 +940,8 @@ def main():
     for program, expected in ((O1_RUN, "o1-run"), (O2_RUN, "o2-run")):
         if sh([program, "--version"]).stdout.strip() != f"{expected} 2.22.0":
             raise Failed(f"expected the Cairo 2.22.0 {expected} binary from make runners")
-    tools = {"opt": os.environ.get("HC_OPT") or cabal_bin("hc-opt:exe:hc-opt"), "o2": os.environ.get("HC_O2") or cabal_bin("hc-opt:exe:hc-o2"),
-             "superopt": os.environ.get("HC_SUPEROPT") or cabal_bin("hc-opt:exe:hc-superopt"),
-             "product": os.environ.get("HC_PRODUCT") or cabal_bin("hc-opt:exe:hc-product"),
-             "fold": os.environ.get("HC_FOLD") or cabal_bin("hc-opt:exe:hc-fold"),
-             "power": os.environ.get("HC_POWER") or cabal_bin("hc-opt:exe:hc-power"),
-             "unroll": os.environ.get("HC_UNROLL") or cabal_bin("hc-opt:exe:hc-unroll")}
+    tools = {"opt": os.environ.get("HC_OPT") or cabal_bin("hc-opt:exe:hc-opt"),
+             "hc": os.environ.get("HC") or str(REPO / "rs/target/release/hc")}
     progs = discover()
     if args.only:
         progs = {k: v for k, v in progs.items() if any(s in k for s in args.only)}

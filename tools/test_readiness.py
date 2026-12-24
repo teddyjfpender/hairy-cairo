@@ -45,7 +45,7 @@ class Readiness(TestCase):
             with self.assertRaisesRegex(ValueError, "Lowered receipt"):
                 check("substituted")
             for k, v in [("sierra_sha256", "stale"), ("lir_sha256", "stale"), ("certificate_sha256", "stale"),
-                         ("theorem", ""), ("composition", ""), ("upstream", "cairo-lang-2.19.6"),
+                         ("theorem", ""), ("composition", ""), ("upstream", "cairo-lang-2.21.0"),
                          ("functions", 2), ("blocks", True), ("statements", 1.0), ("metered", 1), ("extra", 0)]:
                 artifact(path, {**receipt, k: v})
                 with self.subTest(key=k), self.assertRaisesRegex(ValueError, "Lowered receipt"):

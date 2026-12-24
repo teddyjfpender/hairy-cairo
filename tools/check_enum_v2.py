@@ -1,8 +1,8 @@
 """Offline enum_match_v2 parity plus optional direct Cairo 2.22.0 replay.
 
-Either oracle can assemble the Sierra source. With --checker, check the
-registry proofs and attempt forged selector trees. A 2.22.0 oracle also
-enables three-way certificate comparison and metered receipts. The digests
+The oracle assembles the Sierra source. With --checker, check the registry
+proofs, attempt forged selector trees, compare the certificates of all three
+compilers and check metered receipts. The digests
 cover instructions, hint inputs and outputs, signed words and gas variables
 from an isolated 2.22.0 compiler. Pass --replay to rebuild that compiler.
 External contracts are read in place and never added to the reference file.
@@ -184,19 +184,17 @@ def verify_registry(args, work, src, casm, cert, gas):
         h["constrained_by"]["lemma"] != "HairyCairoSpec.Refine.enumV2Impl_sound" for h in match["hints"]
     ):
         raise ValueError(f"missing selector constraints for {src}")
-    mode = ["--no-gas", "--json"]
-    if args.oracle222:
-        oracle, meta, costs = work / "upstream.cert", work / "upstream.meta", work / "upstream.costs"
-        run(args.oracle222, "cert", src, "--claims", "registry", "-o", oracle)
-        run(args.oracle222, "gas-meta", src, "-o", meta)
-        run(args.oracle222, "gas-costs", src, "-o", costs)
-        if oracle.read_bytes() != cert.read_bytes() or meta.read_bytes() != gas.read_bytes():
-            raise ValueError(f"compiler registry or gas metadata differs from Cairo 2.22.0 on {src}")
-        mode = ["--meta", meta, "--costs", costs, "--json"]
+    oracle, meta, costs = work / "upstream.cert", work / "upstream.meta", work / "upstream.costs"
+    run(args.oracle, "cert", src, "--claims", "registry", "-o", oracle)
+    run(args.oracle, "gas-meta", src, "-o", meta)
+    run(args.oracle, "gas-costs", src, "-o", costs)
+    if oracle.read_bytes() != cert.read_bytes() or meta.read_bytes() != gas.read_bytes():
+        raise ValueError(f"compiler registry or gas metadata differs from Cairo 2.22.0 on {src}")
+    mode = ["--meta", meta, "--costs", costs, "--json"]
     if args.checker:
         receipt = json.loads(run(args.checker, "sierra-casm-complete", src, casm, cert, *mode))
         if (receipt["kernel"] is not True or receipt["scope"] != "complete"
-                or receipt["mode"] != ("metered" if args.oracle222 else "unmetered")):
+                or receipt["mode"] != "metered"):
             raise ValueError(f"missing complete receipt for {src}")
         if n in (0, 1, 2, 3, 5, 127):
             forgeries(args.checker, work, src, casm, cert, match)
@@ -221,7 +219,7 @@ def forgeries(checker, work, src, casm, cert, match):
         bad.write_text(json.dumps(data))
         run(*verify, bad, cert, "--no-gas", refuse=True)
 
-    reject_cert(lambda c, _: c.update(upstream="cairo-lang-2.19.6"))
+    reject_cert(lambda c, _: c.update(upstream="cairo-lang-2.21.0"))
     reject_cert(lambda _, s: s.update(impl="enum_match"))
     start, n = match["pc"], len(match["branches"])
     if n == 0:
@@ -277,8 +275,8 @@ def refusals(args, work, src):
     for compiler in (args.hs, args.rust):
         base = [compiler, "compile-sierra", src, "-o", out, "--cert-v1", cert]
         run(*base, "--claims", "baseline", "--target-cairo", "2.22.0", refuse=True)
-        run(*base, "--claims", "registry", "--target-cairo", "2.19.6", refuse=True)
-        run(*base, "--claims", "registry", "--target-cairo", "2.19.6",
+        run(*base, "--claims", "registry", "--target-cairo", "2.21.0", refuse=True)
+        run(*base, "--claims", "registry", "--target-cairo", "2.21.0",
             "--entry-costs", entries, "--gas-meta", meta, refuse=True)
     run(args.hs, "compile-sierra", src, "-o", out, "--cert", cert, refuse=True)
     run(args.hs, "cert-casm", src, work / "result.json", "-o", cert, refuse=True)
@@ -318,13 +316,11 @@ def profile_checks(oracle, checker, work):
     run(oracle, "gas-costs", src, "-o", costs)
     check = [checker, "sierra-casm-complete", src, casm, cert, "--meta", meta, "--costs", costs, "--json"]
     run(*check)
-    markers = {"cairo-lang-2.19.6": "cairo-lang-2.22.0", "cairo-lang-2.22.0": "cairo-lang-2.19.6"}
-    wrong = markers[read(cert)["upstream"]]
     for path in paths:
         original = path.read_bytes()
         data = read(path)
         field = "producer" if path == casm else "upstream"
-        for label in (wrong, "cairo-lang-2.22.1", None):
+        for label in ("cairo-lang-2.21.0", "cairo-lang-2.22.1", None):
             if label is None:
                 del data[field]
             else:
@@ -360,16 +356,14 @@ def synthetic(args, work):
     if errors:
         raise ValueError(f"enum_match_v2 reference digest mismatch: {errors}")
     print(f"Matched all {len(results)} Cairo 2.22.0 enum_match_v2 configurations and registry certificates.")
-    if args.oracle222:
-        # Cross the legacy 127-variant table boundary using a live 2.22 oracle.
-        text, src = work / "large.sierra", work / "large.sierra.json"
-        text.write_text(source(128, boxed=True, snapshot=True))
-        run(args.oracle222, "assemble", text, "-o", src)
-        compare(args, work, src)
-        print("Checked a 128-way boxed snapshot beyond the legacy table limit.")
+    # Cross the 127-variant table boundary of enum_match.
+    text, src = work / "large.sierra", work / "large.sierra.json"
+    text.write_text(source(128, boxed=True, snapshot=True))
+    run(args.oracle, "assemble", text, "-o", src)
+    compare(args, work, src)
+    print("Checked a 128-way boxed snapshot beyond the enum_match table limit.")
     if args.checker:
-        mode = "metered" if args.oracle222 else "unmetered"
-        print(f"Lean accepted all {mode} proofs and rejected the selector-tree forgeries.")
+        print("Lean accepted all metered proofs and rejected the selector-tree forgeries.")
 
 
 def contracts(args, work):
@@ -393,7 +387,6 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("oracle", "hs", "rust"):
         parser.add_argument("--" + name, required=True, type=Path)
-    parser.add_argument("--oracle222", type=Path, help="Cairo 2.22.0 oracle if --oracle is the legacy version")
     parser.add_argument("--checker", type=Path, help="verify complete receipts and reject mixed compiler profiles")
     direct = parser.add_mutually_exclusive_group()
     direct.add_argument("--replay", action="store_true", help="build the separate 2.22.0 reference with Cargo")
@@ -402,10 +395,8 @@ def main():
     parser.add_argument("--contracts", type=Path, help="directory of Sierra and entry cost pairs")
     parser.add_argument("--stock", type=Path, help="directory of Scarb 2.22.0 compiled contract classes")
     args = parser.parse_args()
-    if run(args.oracle, "version").strip() == b"cairo-lang 2.22.0":
-        args.oracle222 = args.oracle
-    if args.oracle222 and run(args.oracle222, "version").strip() != b"cairo-lang 2.22.0":
-        parser.error("--oracle222 must be a 2.22.0 oracle")
+    if run(args.oracle, "version").strip() != b"cairo-lang 2.22.0":
+        parser.error("--oracle must be the 2.22.0 oracle")
     if bool(args.contracts) != bool(args.stock):
         parser.error("--contracts and --stock are required together")
     if args.propose and args.propose.resolve() == GOLDEN.resolve():
@@ -416,8 +407,6 @@ def main():
             args.adapter = build(work)
         if args.checker:
             profile_checks(args.oracle, args.checker, work)
-            if args.oracle222 and args.oracle222 != args.oracle:
-                profile_checks(args.oracle222, args.checker, work)
         synthetic(args, work)
         if args.contracts:
             contracts(args, work)

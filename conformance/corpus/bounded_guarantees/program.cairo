@@ -4,11 +4,14 @@
 use core::internal::bounded_int::{BoundedInt, is_zero, upcast};
 use core::zeroable::IsZeroResult;
 
+#[allow(extern_outside_corelib)]
 extern type BoundedIntGuarantee<const MIN: felt252, const MAX: felt252>;
 type U32Guarantee = BoundedIntGuarantee<0, 0xffffffff>;
+#[allow(extern_outside_corelib)]
 extern fn u128_to_u32_guarantees(
     value: u128,
 ) -> (U32Guarantee, U32Guarantee, U32Guarantee, U32Guarantee) nopanic;
+#[allow(extern_outside_corelib)]
 extern fn bounded_int_guarantee_verify<const MIN: felt252, const MAX: felt252>(
     guarantee: BoundedIntGuarantee<MIN, MAX>,
 ) implicits(RangeCheck) nopanic;

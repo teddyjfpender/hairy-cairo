@@ -1,0 +1,72 @@
+# Copy this file to .github/workflows/certify.yml in your repository.
+# https://github.com/teddyjfpender/hairy-cairo/blob/main/docs/guide/ci.md explains it.
+name: certify
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  # The full commit of hairy-cairo to use. Read the changes before you move it.
+  HAIRY_CAIRO: "0000000000000000000000000000000000000000"
+
+jobs:
+  certify:
+    # Apple silicon. hairy-cairo is not tested on another platform.
+    runs-on: macos-15
+    timeout-minutes: 240
+    steps:
+      - name: Get your project
+        uses: actions/checkout@v4
+        with:
+          path: project
+
+      - name: Get hairy-cairo
+        uses: actions/checkout@v4
+        with:
+          repository: teddyjfpender/hairy-cairo
+          ref: ${{ env.HAIRY_CAIRO }}
+          path: hairy-cairo
+
+      - name: Get Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Reuse the tools of an earlier run
+        id: tools
+        uses: actions/cache@v4
+        with:
+          path: |
+            hairy-cairo/build/bin
+            ~/.cache/hairy-cairo
+          key: hairy-cairo-${{ runner.os }}-${{ runner.arch }}-${{ env.HAIRY_CAIRO }}
+
+      - name: Build the tools
+        if: steps.tools.outputs.cache-hit != 'true'
+        run: |
+          brew install ghcup elan-init
+          export PATH="$HOME/.ghcup/bin:$HOME/.elan/bin:$HOME/.cargo/bin:$PATH"
+          rustup toolchain install 1.96.0 --profile minimal --component clippy,rustfmt
+          ghcup install ghc 9.6.6
+          ghcup install cabal 3.16.1.0 --set
+          elan toolchain install leanprover/lean4:v4.37.1
+          make -C hairy-cairo install
+
+      - name: Certify
+        run: |
+          export PATH="$PWD/hairy-cairo/build/bin:$PATH"
+          export HC_SCARB="$(python3 -I hairy-cairo/tools/fetch_scarb.py --target-cairo 2.22.0)"
+          hc certify project --require typed-family --report certify.json
+
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: certify
+          path: certify.json
+          if-no-files-found: ignore

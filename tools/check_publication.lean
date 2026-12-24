@@ -30,10 +30,11 @@ private structure Observation where
   deriving FromJson
 
 private def sourceValues (o : Observation) : Except String (Option (List Bool)) := do
-  let profile ← match o.expected.request.profile with
-    | 219 => pure Profile.cairo219
-    | 222 => pure Profile.cairo222
-    | _ => throw "unknown target"
+  -- Only the probe for a foreign release may name one. Its source is still read with the
+  -- supported profile, so the refusal is due to the target alone.
+  let profile ← match o.expected.request.profile, o.expected.actionName with
+    | 222, _ | 221, "wrongProfile" => pure Profile.cairo222
+    | _, _ => throw "unknown target"
   return (admitSource profile o.sourceText.toUTF8).toOption.map Program.result
 
 private def check (ok : Bool) (reason : String) : Except String Unit :=

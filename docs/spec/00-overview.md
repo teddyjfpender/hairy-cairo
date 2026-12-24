@@ -23,7 +23,7 @@
   answers accept or reject with a reason.
 - **The spec** (`spec/`) defines what the programs mean. The checker's soundness theorem
   is stated in terms of it.
-- **The oracle** (`rs/hc-oracle`, wrapping cairo-lang 2.19.6) is the reference for
+- **The oracle** (`rs/hc-oracle`, wrapping cairo-lang 2.22.0) is the reference for
   fidelity: "do we produce what upstream produces?". It is not part of the trusted base
   for soundness; it is the yardstick for compatibility.
 

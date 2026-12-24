@@ -3,7 +3,7 @@
   "type_declarations": [
     {
       "id": {
-        "id": 1054721,
+        "id": 733442,
         "debug_name": "u32"
       },
       "long_id": {
@@ -19,7 +19,7 @@
     },
     {
       "id": {
-        "id": 1054733,
+        "id": 733445,
         "debug_name": "Tuple<u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32>"
       },
       "long_id": {
@@ -42,97 +42,97 @@
           },
           {
             "Type": {
-              "id": 1054721,
+              "id": 733442,
               "debug_name": "u32"
             }
           },
           {
             "Type": {
-              "id": 1054721,
+              "id": 733442,
               "debug_name": "u32"
             }
           },
           {
             "Type": {
-              "id": 1054721,
+              "id": 733442,
               "debug_name": "u32"
             }
           },
           {
             "Type": {
-              "id": 1054721,
+              "id": 733442,
               "debug_name": "u32"
             }
           },
           {
             "Type": {
-              "id": 1054721,
+              "id": 733442,
               "debug_name": "u32"
             }
           },
           {
             "Type": {
-              "id": 1054721,
+              "id": 733442,
               "debug_name": "u32"
             }
           },
           {
             "Type": {
-              "id": 1054721,
+              "id": 733442,
               "debug_name": "u32"
             }
           },
           {
             "Type": {
-              "id": 1054721,
+              "id": 733442,
               "debug_name": "u32"
             }
           },
           {
             "Type": {
-              "id": 1054721,
+              "id": 733442,
               "debug_name": "u32"
             }
           },
           {
             "Type": {
-              "id": 1054721,
+              "id": 733442,
               "debug_name": "u32"
             }
           },
           {
             "Type": {
-              "id": 1054721,
+              "id": 733442,
               "debug_name": "u32"
             }
           },
           {
             "Type": {
-              "id": 1054721,
+              "id": 733442,
               "debug_name": "u32"
             }
           },
           {
             "Type": {
-              "id": 1054721,
+              "id": 733442,
               "debug_name": "u32"
             }
           },
           {
             "Type": {
-              "id": 1054721,
+              "id": 733442,
               "debug_name": "u32"
             }
           },
           {
             "Type": {
-              "id": 1054721,
+              "id": 733442,
               "debug_name": "u32"
             }
           },
           {
             "Type": {
-              "id": 1054721,
+              "id": 733442,
               "debug_name": "u32"
             }
           }
@@ -147,7 +147,7 @@
     },
     {
       "id": {
-        "id": 1054737,
+        "id": 733456,
         "debug_name": "Uninitialized<Tuple<u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32>>"
       },
       "long_id": {
@@ -155,7 +155,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1054733,
+              "id": 733445,
               "debug_name": "Tuple<u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32>"
             }
           }
@@ -170,7 +170,7 @@
     },
     {
       "id": {
-        "id": 1054738,
+        "id": 733458,
         "debug_name": "Const<u32, 42>"
       },
       "long_id": {
@@ -178,7 +178,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1054721,
+              "id": 733442,
               "debug_name": "u32"
             }
           },
@@ -201,7 +201,7 @@
     },
     {
       "id": {
-        "id": 1054732,
+        "id": 733441,
         "debug_name": "Bitwise"
       },
       "long_id": {
@@ -217,7 +217,7 @@
     },
     {
       "id": {
-        "id": 1054736,
+        "id": 733455,
         "debug_name": "Const<u32, 128>"
       },
       "long_id": {
@@ -225,7 +225,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1054721,
+              "id": 733442,
               "debug_name": "u32"
             }
           },
@@ -248,7 +248,7 @@
     },
     {
       "id": {
-        "id": 1054735,
+        "id": 733454,
         "debug_name": "Const<u32, 64>"
       },
       "long_id": {
@@ -256,7 +256,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1054721,
+              "id": 733442,
               "debug_name": "u32"
             }
           },
@@ -279,7 +279,7 @@
     },
     {
       "id": {
-        "id": 1054734,
+        "id": 733446,
         "debug_name": "Box<Tuple<u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32>>"
       },
       "long_id": {
@@ -287,7 +287,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1054733,
+              "id": 733445,
               "debug_name": "Tuple<u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32>"
             }
           }
@@ -302,7 +302,7 @@
     },
     {
       "id": {
-        "id": 1054723,
+        "id": 733444,
         "debug_name": "Box<Tuple<u32, u32, u32, u32, u32, u32, u32, u32>>"
       },
       "long_id": {
@@ -310,7 +310,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1054722,
+              "id": 733443,
               "debug_name": "Tuple<u32, u32, u32, u32, u32, u32, u32, u32>"
             }
           }
@@ -325,7 +325,7 @@
     },
     {
       "id": {
-        "id": 1054730,
+        "id": 733453,
         "debug_name": "Const<u32, 8>"
       },
       "long_id": {
@@ -333,7 +333,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1054721,
+              "id": 733442,
               "debug_name": "u32"
             }
           },
@@ -356,7 +356,7 @@
     },
     {
       "id": {
-        "id": 1054729,
+        "id": 733452,
         "debug_name": "Const<u32, 7>"
       },
       "long_id": {
@@ -364,7 +364,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1054721,
+              "id": 733442,
               "debug_name": "u32"
             }
           },
@@ -387,7 +387,7 @@
     },
     {
       "id": {
-        "id": 1054728,
+        "id": 733451,
         "debug_name": "Const<u32, 6>"
       },
       "long_id": {
@@ -395,7 +395,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1054721,
+              "id": 733442,
               "debug_name": "u32"
             }
           },
@@ -418,7 +418,7 @@
     },
     {
       "id": {
-        "id": 1054727,
+        "id": 733450,
         "debug_name": "Const<u32, 5>"
       },
       "long_id": {
@@ -426,7 +426,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1054721,
+              "id": 733442,
               "debug_name": "u32"
             }
           },
@@ -449,7 +449,7 @@
     },
     {
       "id": {
-        "id": 1054726,
+        "id": 733449,
         "debug_name": "Const<u32, 4>"
       },
       "long_id": {
@@ -457,7 +457,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1054721,
+              "id": 733442,
               "debug_name": "u32"
             }
           },
@@ -480,7 +480,7 @@
     },
     {
       "id": {
-        "id": 1054725,
+        "id": 733448,
         "debug_name": "Const<u32, 3>"
       },
       "long_id": {
@@ -488,7 +488,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1054721,
+              "id": 733442,
               "debug_name": "u32"
             }
           },
@@ -511,7 +511,7 @@
     },
     {
       "id": {
-        "id": 1054724,
+        "id": 733447,
         "debug_name": "Const<u32, 2>"
       },
       "long_id": {
@@ -519,7 +519,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1054721,
+              "id": 733442,
               "debug_name": "u32"
             }
           },
@@ -542,7 +542,7 @@
     },
     {
       "id": {
-        "id": 1054722,
+        "id": 733443,
         "debug_name": "Tuple<u32, u32, u32, u32, u32, u32, u32, u32>"
       },
       "long_id": {
@@ -565,49 +565,49 @@
           },
           {
             "Type": {
-              "id": 1054721,
+              "id": 733442,
               "debug_name": "u32"
             }
           },
           {
             "Type": {
-              "id": 1054721,
+              "id": 733442,
               "debug_name": "u32"
             }
           },
           {
             "Type": {
-              "id": 1054721,
+              "id": 733442,
               "debug_name": "u32"
             }
           },
           {
             "Type": {
-              "id": 1054721,
+              "id": 733442,
               "debug_name": "u32"
             }
           },
           {
             "Type": {
-              "id": 1054721,
+              "id": 733442,
               "debug_name": "u32"
             }
           },
           {
             "Type": {
-              "id": 1054721,
+              "id": 733442,
               "debug_name": "u32"
             }
           },
           {
             "Type": {
-              "id": 1054721,
+              "id": 733442,
               "debug_name": "u32"
             }
           },
           {
             "Type": {
-              "id": 1054721,
+              "id": 733442,
               "debug_name": "u32"
             }
           }
@@ -622,7 +622,7 @@
     },
     {
       "id": {
-        "id": 1054731,
+        "id": 733457,
         "debug_name": "Uninitialized<Tuple<u32, u32, u32, u32, u32, u32, u32, u32>>"
       },
       "long_id": {
@@ -630,7 +630,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1054722,
+              "id": 733443,
               "debug_name": "Tuple<u32, u32, u32, u32, u32, u32, u32, u32>"
             }
           }
@@ -647,7 +647,7 @@
   "libfunc_declarations": [
     {
       "id": {
-        "id": 1057811,
+        "id": 733703,
         "debug_name": "alloc_local<Tuple<u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32>>"
       },
       "long_id": {
@@ -655,7 +655,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1054733,
+              "id": 733445,
               "debug_name": "Tuple<u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32>"
             }
           }
@@ -664,7 +664,7 @@
     },
     {
       "id": {
-        "id": 1057796,
+        "id": 733704,
         "debug_name": "alloc_local<Tuple<u32, u32, u32, u32, u32, u32, u32, u32>>"
       },
       "long_id": {
@@ -672,7 +672,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1054722,
+              "id": 733443,
               "debug_name": "Tuple<u32, u32, u32, u32, u32, u32, u32, u32>"
             }
           }
@@ -681,7 +681,7 @@
     },
     {
       "id": {
-        "id": 1057797,
+        "id": 733705,
         "debug_name": "finalize_locals"
       },
       "long_id": {
@@ -691,7 +691,7 @@
     },
     {
       "id": {
-        "id": 1057798,
+        "id": 733706,
         "debug_name": "const_as_immediate<Const<u32, 2>>"
       },
       "long_id": {
@@ -699,7 +699,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1054724,
+              "id": 733447,
               "debug_name": "Const<u32, 2>"
             }
           }
@@ -708,7 +708,7 @@
     },
     {
       "id": {
-        "id": 1057799,
+        "id": 733707,
         "debug_name": "const_as_immediate<Const<u32, 3>>"
       },
       "long_id": {
@@ -716,7 +716,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1054725,
+              "id": 733448,
               "debug_name": "Const<u32, 3>"
             }
           }
@@ -725,7 +725,7 @@
     },
     {
       "id": {
-        "id": 1057800,
+        "id": 733708,
         "debug_name": "const_as_immediate<Const<u32, 4>>"
       },
       "long_id": {
@@ -733,7 +733,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1054726,
+              "id": 733449,
               "debug_name": "Const<u32, 4>"
             }
           }
@@ -742,7 +742,7 @@
     },
     {
       "id": {
-        "id": 1057801,
+        "id": 733709,
         "debug_name": "const_as_immediate<Const<u32, 5>>"
       },
       "long_id": {
@@ -750,7 +750,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1054727,
+              "id": 733450,
               "debug_name": "Const<u32, 5>"
             }
           }
@@ -759,7 +759,7 @@
     },
     {
       "id": {
-        "id": 1057802,
+        "id": 733710,
         "debug_name": "const_as_immediate<Const<u32, 6>>"
       },
       "long_id": {
@@ -767,7 +767,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1054728,
+              "id": 733451,
               "debug_name": "Const<u32, 6>"
             }
           }
@@ -776,7 +776,7 @@
     },
     {
       "id": {
-        "id": 1057803,
+        "id": 733711,
         "debug_name": "const_as_immediate<Const<u32, 7>>"
       },
       "long_id": {
@@ -784,7 +784,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1054729,
+              "id": 733452,
               "debug_name": "Const<u32, 7>"
             }
           }
@@ -793,7 +793,7 @@
     },
     {
       "id": {
-        "id": 1057804,
+        "id": 733712,
         "debug_name": "const_as_immediate<Const<u32, 8>>"
       },
       "long_id": {
@@ -801,7 +801,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1054730,
+              "id": 733453,
               "debug_name": "Const<u32, 8>"
             }
           }
@@ -810,7 +810,7 @@
     },
     {
       "id": {
-        "id": 1057812,
+        "id": 733713,
         "debug_name": "dup<u32>"
       },
       "long_id": {
@@ -818,7 +818,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1054721,
+              "id": 733442,
               "debug_name": "u32"
             }
           }
@@ -827,7 +827,7 @@
     },
     {
       "id": {
-        "id": 1057795,
+        "id": 733702,
         "debug_name": "struct_construct<Tuple<u32, u32, u32, u32, u32, u32, u32, u32>>"
       },
       "long_id": {
@@ -835,7 +835,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1054722,
+              "id": 733443,
               "debug_name": "Tuple<u32, u32, u32, u32, u32, u32, u32, u32>"
             }
           }
@@ -844,7 +844,7 @@
     },
     {
       "id": {
-        "id": 1057805,
+        "id": 733721,
         "debug_name": "store_local<Tuple<u32, u32, u32, u32, u32, u32, u32, u32>>"
       },
       "long_id": {
@@ -852,7 +852,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1054722,
+              "id": 733443,
               "debug_name": "Tuple<u32, u32, u32, u32, u32, u32, u32, u32>"
             }
           }
@@ -861,7 +861,7 @@
     },
     {
       "id": {
-        "id": 1057793,
+        "id": 733714,
         "debug_name": "local_into_box<Tuple<u32, u32, u32, u32, u32, u32, u32, u32>>"
       },
       "long_id": {
@@ -869,7 +869,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1054722,
+              "id": 733443,
               "debug_name": "Tuple<u32, u32, u32, u32, u32, u32, u32, u32>"
             }
           }
@@ -878,7 +878,7 @@
     },
     {
       "id": {
-        "id": 1057810,
+        "id": 733701,
         "debug_name": "struct_construct<Tuple<u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32>>"
       },
       "long_id": {
@@ -886,7 +886,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1054733,
+              "id": 733445,
               "debug_name": "Tuple<u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32>"
             }
           }
@@ -895,7 +895,7 @@
     },
     {
       "id": {
-        "id": 1057819,
+        "id": 733722,
         "debug_name": "store_local<Tuple<u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32>>"
       },
       "long_id": {
@@ -903,7 +903,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1054733,
+              "id": 733445,
               "debug_name": "Tuple<u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32>"
             }
           }
@@ -912,7 +912,7 @@
     },
     {
       "id": {
-        "id": 1057813,
+        "id": 733715,
         "debug_name": "local_into_box<Tuple<u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32>>"
       },
       "long_id": {
@@ -920,7 +920,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1054733,
+              "id": 733445,
               "debug_name": "Tuple<u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32>"
             }
           }
@@ -929,7 +929,7 @@
     },
     {
       "id": {
-        "id": 1057814,
+        "id": 733716,
         "debug_name": "const_as_immediate<Const<u32, 64>>"
       },
       "long_id": {
@@ -937,7 +937,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1054735,
+              "id": 733454,
               "debug_name": "Const<u32, 64>"
             }
           }
@@ -946,7 +946,7 @@
     },
     {
       "id": {
-        "id": 1057820,
+        "id": 733723,
         "debug_name": "store_temp<Box<Tuple<u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32>>>"
       },
       "long_id": {
@@ -954,7 +954,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1054734,
+              "id": 733446,
               "debug_name": "Box<Tuple<u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32>>"
             }
           }
@@ -963,7 +963,7 @@
     },
     {
       "id": {
-        "id": 1057815,
+        "id": 733717,
         "debug_name": "dup<Box<Tuple<u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32>>>"
       },
       "long_id": {
@@ -971,7 +971,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1054734,
+              "id": 733446,
               "debug_name": "Box<Tuple<u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32>>"
             }
           }
@@ -980,7 +980,7 @@
     },
     {
       "id": {
-        "id": 1057794,
+        "id": 733724,
         "debug_name": "store_temp<Box<Tuple<u32, u32, u32, u32, u32, u32, u32, u32>>>"
       },
       "long_id": {
@@ -988,7 +988,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1054723,
+              "id": 733444,
               "debug_name": "Box<Tuple<u32, u32, u32, u32, u32, u32, u32, u32>>"
             }
           }
@@ -997,7 +997,7 @@
     },
     {
       "id": {
-        "id": 1057821,
+        "id": 733725,
         "debug_name": "store_temp<u32>"
       },
       "long_id": {
@@ -1005,7 +1005,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1054721,
+              "id": 733442,
               "debug_name": "u32"
             }
           }
@@ -1014,7 +1014,7 @@
     },
     {
       "id": {
-        "id": 1057809,
+        "id": 733700,
         "debug_name": "blake2s_compress"
       },
       "long_id": {
@@ -1024,7 +1024,7 @@
     },
     {
       "id": {
-        "id": 1057816,
+        "id": 733718,
         "debug_name": "const_as_immediate<Const<u32, 128>>"
       },
       "long_id": {
@@ -1032,7 +1032,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1054736,
+              "id": 733455,
               "debug_name": "Const<u32, 128>"
             }
           }
@@ -1041,7 +1041,7 @@
     },
     {
       "id": {
-        "id": 1057808,
+        "id": 733699,
         "debug_name": "blake2s_finalize"
       },
       "long_id": {
@@ -1051,7 +1051,7 @@
     },
     {
       "id": {
-        "id": 1057817,
+        "id": 733719,
         "debug_name": "unbox<Tuple<u32, u32, u32, u32, u32, u32, u32, u32>>"
       },
       "long_id": {
@@ -1059,7 +1059,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1054722,
+              "id": 733443,
               "debug_name": "Tuple<u32, u32, u32, u32, u32, u32, u32, u32>"
             }
           }
@@ -1068,7 +1068,7 @@
     },
     {
       "id": {
-        "id": 1057807,
+        "id": 733698,
         "debug_name": "struct_deconstruct<Tuple<u32, u32, u32, u32, u32, u32, u32, u32>>"
       },
       "long_id": {
@@ -1076,7 +1076,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1054722,
+              "id": 733443,
               "debug_name": "Tuple<u32, u32, u32, u32, u32, u32, u32, u32>"
             }
           }
@@ -1085,7 +1085,7 @@
     },
     {
       "id": {
-        "id": 1057818,
+        "id": 733720,
         "debug_name": "drop<u32>"
       },
       "long_id": {
@@ -1093,7 +1093,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1054721,
+              "id": 733442,
               "debug_name": "u32"
             }
           }
@@ -1102,7 +1102,7 @@
     },
     {
       "id": {
-        "id": 1057806,
+        "id": 733697,
         "debug_name": "u32_bitwise"
       },
       "long_id": {
@@ -1112,7 +1112,7 @@
     },
     {
       "id": {
-        "id": 1057822,
+        "id": 733726,
         "debug_name": "store_temp<Bitwise>"
       },
       "long_id": {
@@ -1120,7 +1120,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1054732,
+              "id": 733441,
               "debug_name": "Bitwise"
             }
           }
@@ -1129,7 +1129,7 @@
     },
     {
       "id": {
-        "id": 1057824,
+        "id": 733728,
         "debug_name": "const_as_immediate<Const<u32, 42>>"
       },
       "long_id": {
@@ -1137,7 +1137,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1054738,
+              "id": 733458,
               "debug_name": "Const<u32, 42>"
             }
           }
@@ -1146,7 +1146,7 @@
     },
     {
       "id": {
-        "id": 1057823,
+        "id": 733727,
         "debug_name": "function_call<user@program::program::blocks>"
       },
       "long_id": {
@@ -1154,7 +1154,7 @@
         "generic_args": [
           {
             "UserFunc": {
-              "id": 980666,
+              "id": 708262,
               "debug_name": "program::program::blocks"
             }
           }
@@ -1166,7 +1166,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057811,
+          "id": 733703,
           "debug_name": "alloc_local<Tuple<u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32>>"
         },
         "args": [],
@@ -1186,7 +1186,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057796,
+          "id": 733704,
           "debug_name": "alloc_local<Tuple<u32, u32, u32, u32, u32, u32, u32, u32>>"
         },
         "args": [],
@@ -1206,7 +1206,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057797,
+          "id": 733705,
           "debug_name": "finalize_locals"
         },
         "args": [],
@@ -1221,7 +1221,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057798,
+          "id": 733706,
           "debug_name": "const_as_immediate<Const<u32, 2>>"
         },
         "args": [],
@@ -1241,7 +1241,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057799,
+          "id": 733707,
           "debug_name": "const_as_immediate<Const<u32, 3>>"
         },
         "args": [],
@@ -1261,7 +1261,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057800,
+          "id": 733708,
           "debug_name": "const_as_immediate<Const<u32, 4>>"
         },
         "args": [],
@@ -1281,7 +1281,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057801,
+          "id": 733709,
           "debug_name": "const_as_immediate<Const<u32, 5>>"
         },
         "args": [],
@@ -1301,7 +1301,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057802,
+          "id": 733710,
           "debug_name": "const_as_immediate<Const<u32, 6>>"
         },
         "args": [],
@@ -1321,7 +1321,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057803,
+          "id": 733711,
           "debug_name": "const_as_immediate<Const<u32, 7>>"
         },
         "args": [],
@@ -1341,7 +1341,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057804,
+          "id": 733712,
           "debug_name": "const_as_immediate<Const<u32, 8>>"
         },
         "args": [],
@@ -1361,7 +1361,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057812,
+          "id": 733713,
           "debug_name": "dup<u32>"
         },
         "args": [
@@ -1390,7 +1390,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057795,
+          "id": 733702,
           "debug_name": "struct_construct<Tuple<u32, u32, u32, u32, u32, u32, u32, u32>>"
         },
         "args": [
@@ -1443,7 +1443,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057805,
+          "id": 733721,
           "debug_name": "store_local<Tuple<u32, u32, u32, u32, u32, u32, u32, u32>>"
         },
         "args": [
@@ -1472,7 +1472,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057793,
+          "id": 733714,
           "debug_name": "local_into_box<Tuple<u32, u32, u32, u32, u32, u32, u32, u32>>"
         },
         "args": [
@@ -1497,7 +1497,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057812,
+          "id": 733713,
           "debug_name": "dup<u32>"
         },
         "args": [
@@ -1526,7 +1526,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057812,
+          "id": 733713,
           "debug_name": "dup<u32>"
         },
         "args": [
@@ -1555,7 +1555,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057812,
+          "id": 733713,
           "debug_name": "dup<u32>"
         },
         "args": [
@@ -1584,7 +1584,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057812,
+          "id": 733713,
           "debug_name": "dup<u32>"
         },
         "args": [
@@ -1613,7 +1613,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057812,
+          "id": 733713,
           "debug_name": "dup<u32>"
         },
         "args": [
@@ -1642,7 +1642,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057812,
+          "id": 733713,
           "debug_name": "dup<u32>"
         },
         "args": [
@@ -1671,7 +1671,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057812,
+          "id": 733713,
           "debug_name": "dup<u32>"
         },
         "args": [
@@ -1700,7 +1700,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057812,
+          "id": 733713,
           "debug_name": "dup<u32>"
         },
         "args": [
@@ -1729,7 +1729,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057812,
+          "id": 733713,
           "debug_name": "dup<u32>"
         },
         "args": [
@@ -1758,7 +1758,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057812,
+          "id": 733713,
           "debug_name": "dup<u32>"
         },
         "args": [
@@ -1787,7 +1787,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057812,
+          "id": 733713,
           "debug_name": "dup<u32>"
         },
         "args": [
@@ -1816,7 +1816,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057812,
+          "id": 733713,
           "debug_name": "dup<u32>"
         },
         "args": [
@@ -1845,7 +1845,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057812,
+          "id": 733713,
           "debug_name": "dup<u32>"
         },
         "args": [
@@ -1874,7 +1874,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057812,
+          "id": 733713,
           "debug_name": "dup<u32>"
         },
         "args": [
@@ -1903,7 +1903,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057812,
+          "id": 733713,
           "debug_name": "dup<u32>"
         },
         "args": [
@@ -1932,7 +1932,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057810,
+          "id": 733701,
           "debug_name": "struct_construct<Tuple<u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32>>"
         },
         "args": [
@@ -2017,7 +2017,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057819,
+          "id": 733722,
           "debug_name": "store_local<Tuple<u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32>>"
         },
         "args": [
@@ -2046,7 +2046,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057813,
+          "id": 733715,
           "debug_name": "local_into_box<Tuple<u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32>>"
         },
         "args": [
@@ -2071,7 +2071,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057814,
+          "id": 733716,
           "debug_name": "const_as_immediate<Const<u32, 64>>"
         },
         "args": [],
@@ -2091,7 +2091,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057820,
+          "id": 733723,
           "debug_name": "store_temp<Box<Tuple<u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32>>>"
         },
         "args": [
@@ -2116,7 +2116,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057815,
+          "id": 733717,
           "debug_name": "dup<Box<Tuple<u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32>>>"
         },
         "args": [
@@ -2145,7 +2145,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057794,
+          "id": 733724,
           "debug_name": "store_temp<Box<Tuple<u32, u32, u32, u32, u32, u32, u32, u32>>>"
         },
         "args": [
@@ -2170,7 +2170,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057821,
+          "id": 733725,
           "debug_name": "store_temp<u32>"
         },
         "args": [
@@ -2195,7 +2195,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057809,
+          "id": 733700,
           "debug_name": "blake2s_compress"
         },
         "args": [
@@ -2228,7 +2228,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057816,
+          "id": 733718,
           "debug_name": "const_as_immediate<Const<u32, 128>>"
         },
         "args": [],
@@ -2248,7 +2248,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057821,
+          "id": 733725,
           "debug_name": "store_temp<u32>"
         },
         "args": [
@@ -2273,7 +2273,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057808,
+          "id": 733699,
           "debug_name": "blake2s_finalize"
         },
         "args": [
@@ -2306,7 +2306,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057817,
+          "id": 733719,
           "debug_name": "unbox<Tuple<u32, u32, u32, u32, u32, u32, u32, u32>>"
         },
         "args": [
@@ -2331,7 +2331,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057807,
+          "id": 733698,
           "debug_name": "struct_deconstruct<Tuple<u32, u32, u32, u32, u32, u32, u32, u32>>"
         },
         "args": [
@@ -2384,7 +2384,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057818,
+          "id": 733720,
           "debug_name": "drop<u32>"
         },
         "args": [
@@ -2404,7 +2404,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057818,
+          "id": 733720,
           "debug_name": "drop<u32>"
         },
         "args": [
@@ -2424,7 +2424,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057818,
+          "id": 733720,
           "debug_name": "drop<u32>"
         },
         "args": [
@@ -2444,7 +2444,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057818,
+          "id": 733720,
           "debug_name": "drop<u32>"
         },
         "args": [
@@ -2464,7 +2464,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057818,
+          "id": 733720,
           "debug_name": "drop<u32>"
         },
         "args": [
@@ -2484,7 +2484,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057818,
+          "id": 733720,
           "debug_name": "drop<u32>"
         },
         "args": [
@@ -2504,7 +2504,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057821,
+          "id": 733725,
           "debug_name": "store_temp<u32>"
         },
         "args": [
@@ -2529,7 +2529,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057821,
+          "id": 733725,
           "debug_name": "store_temp<u32>"
         },
         "args": [
@@ -2554,7 +2554,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057806,
+          "id": 733697,
           "debug_name": "u32_bitwise"
         },
         "args": [
@@ -2599,7 +2599,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057818,
+          "id": 733720,
           "debug_name": "drop<u32>"
         },
         "args": [
@@ -2619,7 +2619,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057818,
+          "id": 733720,
           "debug_name": "drop<u32>"
         },
         "args": [
@@ -2639,7 +2639,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057822,
+          "id": 733726,
           "debug_name": "store_temp<Bitwise>"
         },
         "args": [
@@ -2664,7 +2664,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057821,
+          "id": 733725,
           "debug_name": "store_temp<u32>"
         },
         "args": [
@@ -2701,7 +2701,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057824,
+          "id": 733728,
           "debug_name": "const_as_immediate<Const<u32, 42>>"
         },
         "args": [],
@@ -2721,7 +2721,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057822,
+          "id": 733726,
           "debug_name": "store_temp<Bitwise>"
         },
         "args": [
@@ -2746,7 +2746,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057821,
+          "id": 733725,
           "debug_name": "store_temp<u32>"
         },
         "args": [
@@ -2771,7 +2771,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1057823,
+          "id": 733727,
           "debug_name": "function_call<user@program::program::blocks>"
         },
         "args": [
@@ -2817,27 +2817,27 @@
   "funcs": [
     {
       "id": {
-        "id": 980666,
+        "id": 708262,
         "debug_name": "program::program::blocks"
       },
       "signature": {
         "param_types": [
           {
-            "id": 1054732,
+            "id": 733441,
             "debug_name": "Bitwise"
           },
           {
-            "id": 1054721,
+            "id": 733442,
             "debug_name": "u32"
           }
         ],
         "ret_types": [
           {
-            "id": 1054732,
+            "id": 733441,
             "debug_name": "Bitwise"
           },
           {
-            "id": 1054721,
+            "id": 733442,
             "debug_name": "u32"
           }
         ]
@@ -2849,7 +2849,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1054732,
+            "id": 733441,
             "debug_name": "Bitwise"
           }
         },
@@ -2859,7 +2859,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1054721,
+            "id": 733442,
             "debug_name": "u32"
           }
         }
@@ -2868,23 +2868,23 @@
     },
     {
       "id": {
-        "id": 980693,
+        "id": 708288,
         "debug_name": "program::program::main"
       },
       "signature": {
         "param_types": [
           {
-            "id": 1054732,
+            "id": 733441,
             "debug_name": "Bitwise"
           }
         ],
         "ret_types": [
           {
-            "id": 1054732,
+            "id": 733441,
             "debug_name": "Bitwise"
           },
           {
-            "id": 1054721,
+            "id": 733442,
             "debug_name": "u32"
           }
         ]
@@ -2896,7 +2896,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1054732,
+            "id": 733441,
             "debug_name": "Bitwise"
           }
         }

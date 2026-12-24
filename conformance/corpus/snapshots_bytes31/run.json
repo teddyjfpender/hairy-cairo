@@ -5,9 +5,9 @@
     "448378203254"
   ],
   "resources": {
-    "steps": 47,
-    "memory_holes": 1,
+    "steps": 49,
+    "memory_holes": 2,
     "builtins": {},
-    "bytecode_len": 82
+    "bytecode_len": 93
   }
 }

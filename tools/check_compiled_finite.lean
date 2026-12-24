@@ -35,12 +35,9 @@ private def artifacts (b : Bound d v bytes p c cert md) (again : Recheck I) : IO
   for raw in [bytes.push 0, bytes.extract 0 (bytes.size - 1), bytes.set! 0 32] do
     refused (again d raw c cert) "source bytes"
     count := count + 1
-  let other := if v == .cairo219 then Upstream.cairo222 else Upstream.cairo219
   let switched := if c.upstream.isSome then none else some v
-  for (code, receipt) in [({c with upstream := switched}, cert), ({c with upstream := some other}, cert),
-      (c, {cert with upstream := other})] do
-    refused (again d bytes code receipt) "artifact profile"
-    count := count + 1
+  refused (again d bytes {c with upstream := switched} cert) "artifact profile"
+  count := count + 1
   for wrong in [[some d.callerPc, some 0], [some 0], [some 0, none]] do
     refused (again d bytes c {cert with entries := wrong}) "entry points"
     count := count + 1

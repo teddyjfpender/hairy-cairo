@@ -1,5 +1,8 @@
 # Overhead census: why modern Cairo costs more than Cairo 0
 
+> **History.** This page was written for Cairo 2.19.6, which is no longer supported. Its numbers,
+> commands and paths describe the tree of that time. Commit c04fae98 is the last one that builds it.
+
 Status: research note, measured 2026-12-17 on branch `eff/cairo0`. Every number below was produced
 by `docs/research/overhead-census/run.sh` and is stored in
 `docs/research/overhead-census/census.json` (machine-readable, schema

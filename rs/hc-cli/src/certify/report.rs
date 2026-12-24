@@ -1,0 +1,396 @@
+//! The report as JSON, and the text for people. The text is made only from the JSON, so it cannot
+//! say more. `docs/certify.md` describes the fields.
+
+use std::fmt::Write;
+
+use serde_json::{Value, json};
+
+use super::adapters;
+use super::checks::{Check, Status};
+use super::claims::{self, Claim};
+use super::names;
+use super::place::Place;
+use super::unit::{CLASS, Refusal, TARGET, Unit};
+
+/// Changes when a field is removed or gets another meaning. New fields can appear without that.
+pub(super) const FORMAT: &str = "hc-certify/v1";
+
+fn place(place: Option<&Place>) -> Value {
+    place.map_or(Value::Null, Place::json)
+}
+
+pub(super) fn refusal(refusal: &Refusal) -> Value {
+    json!({"stage": refusal.stage, "reason": refusal.reason, "help": refusal.help,
+           "place": place(refusal.place.as_ref())})
+}
+
+fn check(check: &Check, trusted: bool) -> Value {
+    let grant = check.grant.filter(|_| trusted);
+    let help = (check.status == Status::Refused)
+        .then(|| check.reason.as_deref().and_then(claims::explain))
+        .flatten();
+    json!({
+        "id": check.id, "status": check.status.name(), "reason": check.reason, "help": help,
+        "place": place(check.place.as_ref()), "receipt": check.receipt.as_ref().filter(|_| trusted),
+        "claims": grant.iter().flat_map(|g| g.claims).map(|c| c.name()).collect::<Vec<_>>(),
+        "offers": check.offers.iter().map(|c| c.name()).collect::<Vec<_>>(),
+    })
+}
+
+/// One accepted check can give a claim and its weaker forms. Show the strongest one in words.
+/// A claim about the source names its functions, and with gas the counter that each one needs.
+fn proved(unit: &Unit, checks: &[Check]) -> Vec<Value> {
+    let listed = names::listed(unit, checks);
+    checks
+        .iter()
+        .filter_map(|check| check.grant.map(|grant| (check, grant)))
+        .map(|(check, grant)| {
+            let receipt = check.receipt.as_ref().unwrap_or(&Value::Null);
+            let source = listed.as_ref().filter(|_| grant.claims[0].covers_source());
+            let premises = special(check);
+            json!({
+                "premises": premises, "functions": source.map(|(functions, _)| functions),
+                "parts": source.map(|(_, parts)| parts),
+                "headroom": receipt["headroom"], "runs": receipt["runs"],
+                "theorem": receipt.get("theorem").or_else(|| receipt.get("claim")),
+                "claim": grant.claims[0].name(), "strength": grant.strength,
+                "checked_by": check.id, "proved": grant.proved, "limits": grant.limits,
+            })
+        })
+        .collect()
+}
+
+/// The premises that belong to the claim of this check and not to the others.
+fn special(check: &Check) -> Vec<&'static str> {
+    let honest = check.grant.is_some_and(|g| g.claims.contains(&Claim::SourceToCasmHonest));
+    let room = check.receipt.as_ref().is_some_and(|r| r["headroom"].is_object());
+    [(honest, claims::PLACEMENT), (room, claims::HEADROOM)]
+        .into_iter()
+        .filter_map(|(needed, name)| needed.then_some(name))
+        .collect()
+}
+
+fn assumed(unit: &Unit, checks: &[Check]) -> Vec<Value> {
+    let receipt = |id: &str| {
+        let row = checks.iter().find(|c| c.id == id && c.status == Status::Accepted);
+        row.and_then(|c| c.receipt.as_ref())
+    };
+    let Some(base) = receipt("sierra-casm-complete") else { return Vec::new() };
+    let mut rows =
+        claims::assumptions(&base["proof_scopes"], unit.metered, unit.bytes(CLASS).is_some());
+    let own: std::collections::BTreeSet<_> =
+        checks.iter().filter(|c| c.status == Status::Accepted).flat_map(special).collect();
+    rows.extend(own.into_iter().map(claims::special));
+    rows.extend(receipt("contract-class").map(adapters::premises).into_iter().flatten());
+    rows.iter().map(claims::Assumption::json).collect()
+}
+
+/// `trusted` is false when one answer cannot be trusted or a needed one is absent. Then no answer
+/// of this run counts.
+pub(super) fn unit(unit: &Unit, checks: &[Check], trusted: bool) -> Value {
+    let (proved, assumed) = if trusted {
+        (proved(unit, checks), assumed(unit, checks))
+    } else {
+        (Vec::new(), Vec::new())
+    };
+    let digests: serde_json::Map<String, Value> =
+        unit.files().keys().map(|name| ((*name).to_owned(), unit.digest(name))).collect();
+    let entries: Vec<Value> = unit
+        .entries
+        .iter()
+        .map(|e| json!({"kind": e.kind, "selector": e.selector, "name": e.name}))
+        .collect();
+    json!({
+        "name": unit.name, "metered": unit.metered, "refusal": null,
+        "functions": unit.program.functions.len(), "statements": unit.program.statements.len(),
+        "entry_points": entries, "sources": unit.sources, "sha256": digests,
+        "proved": proved, "assumptions": assumed,
+        "checks": checks.iter().map(|c| check(c, trusted)).collect::<Vec<_>>(),
+    })
+}
+
+/// A unit that the compiler refused has the same fields, and they are empty.
+pub(super) fn refused(name: &str, why: &Refusal) -> Value {
+    json!({
+        "name": name, "metered": null, "refusal": refusal(why), "functions": null,
+        "statements": null, "entry_points": [], "sources": {}, "sha256": {}, "proved": [],
+        "assumptions": [], "checks": [],
+    })
+}
+
+/// What nobody should read into the report.
+pub(super) fn gaps(reached: &[Claim], class: bool) -> Vec<&'static str> {
+    let mut rows = Vec::new();
+    if !reached.iter().any(|claim| claim.covers_source()) {
+        rows.push(if class {
+            "The Cairo source. A contract class does not contain it."
+        } else {
+            "The step from the Cairo source to Sierra. The report starts at Sierra."
+        });
+    } else if reached.contains(&Claim::SourceToCasmHonest)
+        && !reached.contains(&Claim::SourceToCasm)
+    {
+        rows.push(
+            "The Cairo source, for runs with another placement of memory than the assumption \
+             honest_placement describes. A verifier accepts such runs too, and no theorem joins the \
+             Cairo source and the CASM for them.",
+        );
+    } else if !reached.iter().any(|claim| claim.reaches_casm()) {
+        rows.push(
+            "One proof from the Cairo source to CASM. There are two proofs that meet at Sierra, and \
+             no theorem joins them.",
+        );
+    }
+    if class && !reached.contains(&Claim::ContractClass) {
+        rows.push("The rules of a Starknet call. The claims are about functions, not about calls.");
+    }
+    rows.push("Whether the program does what you want. This is not an audit.");
+    if !class {
+        rows.push(
+            "Generic functions that nothing in the program calls with concrete types. The compiler \
+             leaves them out without a message.",
+        );
+    }
+    rows.push(
+        "The official compiler. Its output for the same source can differ from the CASM that was \
+         checked here.",
+    );
+    rows.push("Anything outside the program, such as the network, fees and other contracts.");
+    rows
+}
+
+fn string<'a>(value: &'a Value, key: &str) -> &'a str {
+    value[key].as_str().unwrap_or_default()
+}
+
+fn list<'a>(value: &'a Value, key: &str) -> &'a [Value] {
+    value[key].as_array().map(Vec::as_slice).unwrap_or_default()
+}
+
+/// Checker output and paths are data, so control characters are not printed.
+fn clean(text: &str) -> String {
+    text.replace(char::is_control, " ")
+}
+
+/// Add a paragraph.
+fn paragraph(out: &mut String, first: &str, indent: usize, text: &str) {
+    const WIDTH: usize = 92;
+    let clean = clean(text);
+    let mut line = first.to_owned();
+    let mut empty = true;
+    for word in clean.split_whitespace() {
+        if !empty && line.chars().count() + word.chars().count() + 1 > WIDTH {
+            out.push_str(line.trim_end());
+            out.push('\n');
+            line = " ".repeat(indent);
+            empty = true;
+        }
+        if !empty {
+            line.push(' ');
+        }
+        line.push_str(word);
+        empty = false;
+    }
+    out.push_str(line.trim_end());
+    out.push('\n');
+}
+
+fn location(place: &Value) -> Option<String> {
+    let mut text = String::new();
+    if let Some(file) = place["file"].as_str() {
+        let _ = write!(text, "at {file}:{}:{}", place["line"], place["column"]);
+    }
+    if let Some(function) = place["function"].as_str() {
+        let _ = write!(text, " in {function}");
+    }
+    if let Some(inside) = place["inside"].as_str() {
+        let _ = write!(text, " (inside the library function {inside})");
+    }
+    (!text.is_empty()).then(|| text.trim_start().to_owned())
+}
+
+fn explained(out: &mut String, value: &Value) {
+    if let Some(at) = location(&value["place"]) {
+        paragraph(out, "      ", 6, &at);
+    }
+    if let Some(help) = value["help"].as_str() {
+        paragraph(out, "      ", 6, help);
+    }
+}
+
+fn unit_text(out: &mut String, unit: &Value) {
+    let gas = match unit["metered"].as_bool() {
+        Some(true) => ", with gas",
+        Some(false) => ", without gas",
+        None => "",
+    };
+    let _ = writeln!(out, "\nProgram: {}{gas}", clean(string(unit, "name")));
+    if !unit["refusal"].is_null() {
+        let why = &unit["refusal"];
+        paragraph(
+            out,
+            "  Refused at ",
+            6,
+            &format!("{}: {}", string(why, "stage"), string(why, "reason")),
+        );
+        explained(out, why);
+        return;
+    }
+    if !list(unit, "proved").is_empty() {
+        out.push_str("\n  What is proved\n");
+    }
+    for row in list(unit, "proved") {
+        let (claim, strength) = (string(row, "claim"), string(row, "strength"));
+        paragraph(
+            out,
+            "  * ",
+            4,
+            &format!("{claim} ({strength}), by {}", string(row, "checked_by")),
+        );
+        paragraph(out, "      ", 6, string(row, "proved"));
+        let functions: Vec<&str> =
+            list(row, "functions").iter().filter_map(Value::as_str).collect();
+        if !functions.is_empty() {
+            paragraph(out, "      Functions: ", 6, &functions.join(", "));
+        }
+        // Such a name can have a comma of its own.
+        let parts: Vec<&str> = list(row, "parts").iter().filter_map(Value::as_str).collect();
+        if !parts.is_empty() {
+            let text = format!("{}. The claim gives no result for them alone.", parts.join("; "));
+            paragraph(out, "      Other functions: ", 6, &text);
+        }
+        if let Some(rooms) = row["headroom"].as_object() {
+            let rooms: Vec<String> = rooms.iter().map(|(f, n)| format!("{f} {n}")).collect();
+            paragraph(out, "      Gas headroom: ", 6, &rooms.join(", "));
+        }
+        match row["runs"].as_str() {
+            Some("only runs that end") => paragraph(
+                out,
+                "      Runs: ",
+                6,
+                "only runs that end. Sierra that never returns would also satisfy the claim.",
+            ),
+            Some(runs) => paragraph(out, "      Runs: ", 6, &format!("{runs}.")),
+            None => {}
+        }
+        let premises: Vec<&str> = list(row, "premises").iter().filter_map(Value::as_str).collect();
+        if !premises.is_empty() {
+            paragraph(out, "      Also assumes: ", 6, &premises.join(", "));
+        }
+        paragraph(out, "      Limits: ", 6, string(row, "limits"));
+    }
+    if !list(unit, "assumptions").is_empty() {
+        out.push_str("\n  What the proofs assume\n");
+    }
+    for row in list(unit, "assumptions") {
+        let count = row["count"].as_u64().map_or(String::new(), |n| format!(" ({n}x)"));
+        let external = if row["external"] == true { ", external" } else { "" };
+        let name = string(row, "name");
+        paragraph(out, "  * ", 4, &format!("{name}{count}{external}: {}", string(row, "text")));
+    }
+    out.push_str("\n  Checks\n");
+    for row in list(unit, "checks") {
+        paragraph(out, &format!("  {:<17}", string(row, "status")), 0, string(row, "id"));
+        if let Some(reason) = row["reason"].as_str() {
+            paragraph(out, "      ", 6, reason);
+        }
+        explained(out, row);
+    }
+}
+
+/// Whether every program has one proof from its Cairo source to CASM.
+fn to_casm(report: &Value) -> bool {
+    let claims = list(report, "claims").iter().filter_map(Value::as_str);
+    claims.into_iter().any(|name| name.starts_with("source-to-casm"))
+}
+
+/// The range of a certified report. A proof from the source is shown with every strength that
+/// occurs, because the programs of a project can differ.
+fn range(report: &Value) -> String {
+    if !to_casm(report) {
+        return "Sierra to CASM".to_owned();
+    }
+    let rows = list(report, "units").iter().flat_map(|unit| list(unit, "proved"));
+    let mut strengths: Vec<&str> = rows
+        .filter(|row| string(row, "claim").starts_with("source-to-casm"))
+        .map(|row| string(row, "strength"))
+        .collect();
+    strengths.sort_unstable();
+    strengths.dedup();
+    format!("Cairo source to CASM ({})", strengths.join("; "))
+}
+
+pub(super) fn text(report: &Value) -> String {
+    let mut out = String::new();
+    let names = |key: &str| {
+        list(report, key).iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", ")
+    };
+    match string(report, "result") {
+        "certified" => {
+            let _ = writeln!(out, "CERTIFIED: {}", range(report));
+        }
+        "not-certified" => out.push_str("NOT CERTIFIED\n"),
+        _ => out.push_str("ERROR: this run proves nothing\n"),
+    }
+    for reason in list(report, "reasons") {
+        paragraph(&mut out, "  ", 2, reason.as_str().unwrap_or_default());
+    }
+    if report["result"] == "certified" {
+        paragraph(&mut out, "  Claims: ", 4, &names("claims"));
+        if !report["source_covered"].as_bool().unwrap_or(false) {
+            paragraph(&mut out, "  ", 2, "The Cairo source is NOT covered.");
+        } else if !to_casm(report) {
+            let text = "The Cairo source is covered only up to Sierra, by a proof of its own.";
+            paragraph(&mut out, "  ", 2, text);
+        }
+    }
+    let input = &report["input"];
+    let _ = write!(out, "  Input: {} ({})", clean(string(input, "path")), string(input, "kind"));
+    let cairo = TARGET.version();
+    if let Some(versions) = input["versions"].as_object() {
+        let [sierra, compiler] =
+            ["sierra", "compiler"].map(|key| versions[key].as_str().unwrap_or_default());
+        let text = format!(
+            "the class names Sierra {sierra} and compiler {compiler}. The checks use the rules of \
+             Cairo {cairo}."
+        );
+        out.push('\n');
+        paragraph(&mut out, "  Versions: ", 4, &text);
+    } else {
+        let _ = writeln!(out, ", Cairo {cairo}");
+    }
+    for row in list(report, "overrides") {
+        let text = format!("{}={}", string(row, "name"), string(row, "value"));
+        paragraph(&mut out, "  Set in the environment: ", 4, &text);
+    }
+    for unit in list(report, "units") {
+        unit_text(&mut out, unit);
+    }
+    if !list(report, "not_covered").is_empty() {
+        out.push_str("\nWhat this report does not cover\n");
+    }
+    for row in list(report, "not_covered") {
+        paragraph(&mut out, "  * ", 4, row.as_str().unwrap_or_default());
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn text_has_no_control_characters_from_a_tool() {
+        let mut out = String::new();
+        paragraph(&mut out, "  ", 2, "a\u{1b}[31mb\nCERTIFIED c");
+        assert_eq!(out, "  a [31mb CERTIFIED c\n");
+    }
+
+    #[test]
+    fn long_text_is_wrapped() {
+        let mut out = String::new();
+        paragraph(&mut out, "* ", 2, &"word ".repeat(40));
+        assert!(out.lines().count() > 2 && out.lines().all(|l| l.chars().count() <= 92));
+        assert!(out.lines().skip(1).all(|l| l.starts_with("  word")));
+    }
+}

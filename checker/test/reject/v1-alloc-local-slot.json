@@ -3,6 +3,7 @@
  "format": "hc-cert/sierra-casm/v1",
  "functions": [
   {
+   "entry_pc": 0,
    "params": [
     [
      {
@@ -31,6 +32,7 @@
    ]
   },
   {
+   "entry_pc": 90,
    "params": [
     [
      {
@@ -51,9 +53,11 @@
    ]
   },
   {
+   "entry_pc": 95,
    "params": []
   },
   {
+   "entry_pc": 100,
    "params": [
     [
      {
@@ -74,6 +78,7 @@
    ]
   },
   {
+   "entry_pc": 162,
    "params": [
     [
      {
@@ -1020,7 +1025,7 @@
     }
    ],
    "hints": [],
-   "impl": "enum_match",
+   "impl": "enum_match_v2",
    "pc": 47
   },
   {
@@ -1242,7 +1247,7 @@
     }
    ],
    "hints": [],
-   "impl": "enum_match",
+   "impl": "enum_match_v2",
    "pc": 56
   },
   {
@@ -2383,7 +2388,7 @@
     }
    ],
    "hints": [],
-   "impl": "enum_match",
+   "impl": "enum_match_v2",
    "pc": 119
   },
   {
@@ -2579,7 +2584,7 @@
     }
    ],
    "hints": [],
-   "impl": "enum_match",
+   "impl": "enum_match_v2",
    "pc": 128
   },
   {
@@ -3263,8 +3268,15 @@
      ]
     }
    ],
-   "hints": [],
-   "impl": "uncertified",
+   "hints": [
+    {
+     "constrained_by": {
+      "lemma": "HairyCairoSpec.Refine.arrayNewImpl_sound"
+     },
+     "pc": 162
+    }
+   ],
+   "impl": "array_new",
    "pc": 162
   },
   {
@@ -3296,7 +3308,7 @@
     }
    ],
    "hints": [],
-   "impl": "uncertified",
+   "impl": "array_append",
    "pc": 164
   },
   {
@@ -3377,5 +3389,5 @@
    "pc": 168
   }
  ],
- "upstream": "cairo-lang-2.19.6"
+ "upstream": "cairo-lang-2.22.0"
 }

@@ -14,7 +14,7 @@ evidence, not proof.
 
 ## O1.1 What is being certified
 
-`hc-opt` maps a Sierra program `P` (upstream 2.19.6 output for a Cairo source) to a Sierra
+`hc-opt` maps a Sierra program `P` (upstream 2.22.0 output for a Cairo source) to a Sierra
 program `P'`. `P'` is then lowered by the **unmodified** upstream Sierra->CASM compiler, the
 oracle (ADR 0002). That lowering is either re-certified by `hc-cert/sierra-casm/v1` (§4.2) or, in
 the pilot, trusted as upstream's output. ADR 0010 calls this "path S". The new obligation is the
@@ -158,7 +158,7 @@ Until 1 to 3 exist, no output of `hc-opt` may be described as certified.
 ## O1.7 Protocol notes
 
 Whether Starknet accepts Sierra with backward `jump`s in declared contract classes, and whether
-the sequencer's Sierra->CASM produces the same CASM as upstream 2.19.6 for such programs, is
+the sequencer's Sierra->CASM produces the same CASM as upstream 2.22.0 for such programs, is
 **NEEDS-VERIFICATION**. The pilot only runs off-chain (`SierraCasmRunner`), where upstream
 accepts both. Whether `BoundedInt` libfuncs used this way are in the allowed libfunc list of a
 given Starknet version is also **NEEDS-VERIFICATION**.

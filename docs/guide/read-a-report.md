@@ -1,0 +1,183 @@
+# Read a report
+
+This page explains every word that a report of `hc certify` can use: the claims, their strengths, the
+states of a check, and the refusals with what to do about each. [Assumptions](../assumptions.md) explains the
+names under "What the proofs assume".
+
+## Start at the first line
+
+| First line | Exit code | What to do |
+| --- | --- | --- |
+| `CERTIFIED: Sierra to CASM` | 0 | The machine code follows the Sierra. The Cairo source is not covered, or a line below says that a proof of its own covers it up to Sierra. Read the claims and the assumptions. |
+| `CERTIFIED: Cairo source to CASM (...)` | 0 | The proof starts at your source. The words in brackets are the [strength](#strengths). |
+| `NOT CERTIFIED` | 1 | The compiler or the checker refused, or a claim that you required is missing. Go to [Refusals](#refusals). |
+| `ERROR: this run proves nothing` | 2 | Something broke. Go to [Troubleshooting](troubleshooting.md). |
+
+*Sierra* is the form of a program between Cairo and machine code. *CASM* is the machine code that the
+Cairo virtual machine (VM) runs.
+
+## Claims
+
+A claim is one fact that a check has proved.
+
+| Claim | In plain words |
+| --- | --- |
+| `sierra-to-casm` | If the CASM returns, its result is one that the Sierra allows. One other case stays open: the Sierra reaches an operation with a value of the wrong type. Every certified program has this claim. |
+| `typed-family` | That other case cannot happen for [admissible inputs](#admissible-inputs). The possible results of each function are known exactly, and they differ only in the addresses of new memory. |
+| `typed` | The same, and there is exactly one result. It includes `typed-family`. |
+| `safe-typing` | No value has the wrong type. It does not say that a result exists, or that there is only one. |
+| `lowered-to-sierra` | The Sierra matches the last form of the program inside the compiler. That form is not compared with your source. |
+| `source-to-sierra` | The Sierra follows the Cairo source. The line `Runs:` says if this includes that every run stops, or only speaks about runs that end. |
+| `source-to-casm` | The CASM follows the Cairo source, at the strength that the report prints. It covers every run that a verifier accepts and that meets the assumptions. |
+| `source-to-casm-exact` | The same, with exact results |
+| `source-to-casm-honest` | The CASM follows the Cairo source, but **only in runs with an [honest placement of memory](#honest-placement)**. It is not a form of the two claims above, and `--require source-to-casm` does not accept it. |
+| `contract-class` | Every entry point of a contract class is accepted against a model of a Starknet call |
+
+This build has no check that can give `contract-class`.
+
+<a id="admissible-inputs"></a>An *admissible input* is a list of arguments that fit the parameter types of the
+function. For example, an argument for a `u8` is a number below 256. The claims say nothing about other
+arguments. CASM does not check the arguments that a caller puts in place.
+
+<a id="honest-placement"></a>An *honest placement* of memory keeps the code, the stack and the memory for range
+checks apart, with much room for the last two. The official runner starts like this. Before a proof it packs the
+memory closer together, and a verifier accepts that and other placements. So `source-to-casm-honest` does not cover
+the run that somebody really proves. For such a run you have the claims from Sierra to CASM, and `source-to-sierra`
+if the report lists it, but no theorem joins them.
+
+A claim about the source has the line `Functions:`. **Check that your functions are there.** The claim covers these
+and says nothing about others. The checker found them by reading your source and comparing the full names with the
+compiled program. If the names do not fit, the report has no claim about the source.
+
+Under each claim, the line `Limits:` says what it leaves out. The limit that is easiest to miss: except where
+the report says otherwise, **no claim says that a run exists or ends**. A proof about results says nothing
+about a program that loops forever.
+
+## Strengths
+
+The word in brackets after a claim is its strength.
+
+| Strength | Meaning | Good enough for |
+| --- | --- | --- |
+| `conditional` | It holds for each run that returns and meets the assumptions, with the open case about types | Trusting the step to machine code |
+| `safe-typed-returns` | Values keep their types. Nothing about how many results there are. | Ruling out the open case |
+| `exact-up-to-allocation` | All possible results are known. Only addresses of new memory can differ. The contents of panic data can be left out. | Most programs that use panics, loops or arrays |
+| `deterministic` | Exactly one result for each admissible input | Programs whose result must be unique |
+| `exact` | For a claim about the source: a run exists for each input, and every run that returns gives the result of the source. For `source-to-sierra`, see the line `Runs:`. For `lowered-to-sierra`: the two forms match. | The best that this tool gives |
+| `exact, stored file` | As the line above, but for a program that the checker knows: the same results as a specification that we wrote by hand for this one file. The checker knows a few files by their exact text. It did not work out the meaning of your source. | Examples of ours. After any change of the file, also of a comment, this proof is gone. |
+| `exact, one run` | The program has no input. Its only run was replayed and has the result of the source. | Programs without input |
+| `exact, honest placement` | A run exists for each input, and every run gives the result of the source, but only for an [honest placement of memory](#honest-placement) | Tests with an honest runner. **Not** enough for a run that somebody else proves. |
+| `exact-words, honest placement` | The same, for a program that can panic. A panic has the same words as in the source. | The same |
+| `panic-results, honest placement` | The same, but if one panics, the other one panics, and the panic data is not compared | The same, if nobody reads the panic data |
+| `panic-results` | For `source-to-sierra`: the same results as the source. If one panics, the other one panics, but the panic data is not compared. | Programs whose callers do not read panic data |
+| `sound-only-words` | For a program with a gas counter. A result without a panic is the result of the source. A panic has the words of the source's panic, or the words `Out of gas` if the source reaches a place that asks for gas. | Trusting a result, and the words of a panic except `Out of gas` |
+| `sound-only` | A result without a panic is the result of the source. A panic can stand for any panic of the source, or for a run that has no gas left. | Trusting a successful result, and nothing about a failed one |
+
+**Both `sound-only` strengths stop where the source can run out of gas.** From there on, a run may panic with
+`Out of gas` although it had enough, or although the source returns a value. The claim does not compare the gas
+with the prices. The report prints the `Gas headroom` of each function: the claim holds only if the gas counter
+stays that far below its limit. This is the assumption [`gas_headroom`](../assumptions.md#always).
+
+The line `Also assumes:` under a claim names an assumption that only this claim needs.
+
+"The source" means the model of Cairo inside the checker, or for a stored file the specification of that file.
+We wrote both. Tests compare the model with the official compiler on examples. Nothing compares them for your
+program.
+
+## Versions and replaced programs
+
+For a contract class, the line `Versions:` repeats the versions of Sierra and of the compiler that the class names.
+Anybody can write them there, and nothing checks them. The checks always use the rules of Cairo 2.22.0.
+
+A line `Set in the environment: HC_...` says that a variable replaced one of the installed programs, or the core
+library. If you got the report from somebody else, ask what that program was. `HC_SCARB` is normal for a Scarb project.
+
+## States of a check
+
+| State | Meaning | What to do |
+| --- | --- | --- |
+| `accepted` | The check proved its claim | Nothing |
+| `refused` | The check looked at the program and could not prove its claim | See [Refusals](#refusals). It matters only if you need the claim. |
+| `not applicable` | The check is for another kind of input, such as one single source file | Nothing |
+| `not available` | This build has no such check | Nothing. A later version can have it. |
+| `not run` | An earlier check already decided the result | Look at the first refusal |
+| `failed` | The check gave no answer: it crashed, took too long or could not start | See [Troubleshooting](troubleshooting.md) |
+| `untrusted answer` | The answer does not belong to these files | Do not use the result. See [Troubleshooting](troubleshooting.md). |
+
+## Refusals
+
+**A refusal is not a verdict on your program.** Most refusals say that the checker has no rule yet. Find the
+text of your report in the first column. A place such as `at total.cairo:3:5` comes from the compiler and
+helps you to look. It is not proved.
+
+### The compiler refused
+
+These stop the run. There is no CASM and no claim.
+
+| Text | Why | What to do |
+| --- | --- | --- |
+| `FE-SYN-*` | The text is not valid Cairo, or a module file is missing (`FE-SYN-6`) | Correct the place that the report names |
+| `FE-SEM-1` | A name, type or ownership rule is broken | Correct the program. If the official compiler accepts it, report a fault in ours. |
+| `FE-SEM-0: no non-generic free function` | There is nothing to compile: the program is empty, or it has only types, traits or generic functions. The compiler compiles a generic function only where another function calls it. | Add a function without generic parameters that calls your code with concrete types |
+| `FE-SEM-0`, `FE-LOW-0` | Our compiler does not support this part of Cairo yet | Write it in another way, or build with Scarb and check a contract class |
+| `FE-LOW-1` | Our compiler accepted the types and then could not go on | This is most often a fault in our compiler. Please report it, with the program. |
+| `extern types and functions outside core` | The program declares an `extern` function, which Cairo reserves for its core library | Use the public function of the core library |
+| `OBL-PROJECT-PLUGIN` | The Scarb target needs a plugin, for example a Starknet contract | [Build it and check the class file](certify-a-contract.md) |
+| `OBL-PROJECT-TARGET` | The Scarb target is not a library, for example an executable | Move the code to a `[lib]` target, or choose another package with `-p` |
+
+### The step from Sierra to CASM was refused
+
+Without this step the program is not certified.
+
+| Text | Why | What to do |
+| --- | --- | --- |
+| `OBL-COMPLETE` | The compiler has no proof rule for one or more operations. The report lists the first ones. | Avoid the operation, or wait for a rule |
+| `OBL-GLUE-*`, `OBL-LF-*`, `OBL-CERT-SHAPE`, `OBL-SOUND` | The CASM or the certificate does not fit the Sierra | This is a fault in our compiler. The checker caught it. Please report it, with the program. |
+| `OBL-META-*`, `OBL-ENTRY` | The amounts of gas do not fit the program or the table of costs | The same. If you gave your own table of costs, make it again from this exact Sierra. |
+| `OBL-SIERRA-*` | The checker cannot read this form of Sierra | For a contract class this is expected, but only from the checks `sierra-casm-typed` and `sierra-casm-outcomes` |
+
+### A claim about results or types was refused
+
+The program can still be certified. You lose only the claims `typed`, `typed-family` or `safe-typing`.
+The check of the strongest claim runs first, so a report can show one refusal for `typed` and then
+`accepted` for `typed-family`.
+
+| Text | Why | What to do |
+| --- | --- | --- |
+| `no typing rule`, `unknown libfunc or unresolved call` | The checker has no rule for this operation of Sierra. The text names it. | Nothing is wrong. If you need the claim, move the operation out of the program that you check. |
+| `unsupported parameter or return type`, `unsupported signature` | The checker has no rule for a type in the signature of a function | Try simpler types in the signature: `felt252`, integers, `bool`, tuples |
+| `callee return type` | An inner function returns a type that the strongest check does not know. Often it is a function that can panic. | See if the report also has `typed-family`. It is the claim for such programs. |
+| `unsupported result layout`, `only a terminal error wrap or a direct return is allowed` | The check for `typed-family` follows only some ways to return a panic | Nothing is wrong. Handling the error close to where it happens can help. |
+| `incorrect inputs for`, `incorrect call arguments`, `incorrect return types` | An earlier value has no known type, so the checker cannot go on from here | Look at how the program makes that value. An array, a dictionary or a system call is a common reason. |
+| `recursive call: needs gas measure` | The program has a loop, and the check needs a limit for it. The limit comes from the gas counter. | Leave out `--no-gas` |
+| `OBL-SEMANTIC`, `OBL-AUTO-*` | The names of these checks. The text after them is the reason. The report joins two reasons by `/` if both the check for `typed` and the one for `typed-family` refused. | Find the text in this table |
+
+### A claim about the Cairo source was refused
+
+Few programs pass these checks today, and most reports have such a line. Several checks can try, and one that
+accepts is enough. The program can still be certified without any of them.
+
+| Text | Why | What to do |
+| --- | --- | --- |
+| `OBL-SRC-SCOPE`, `OBL-SRC-FRAGMENT` | The checker can read only a small part of Cairo, and it knows a few stored files by their exact text. Your program is neither. | Nothing is wrong. Functions on `felt252` without loops have the best chance. |
+| `cannot list the functions of the source` | The file has a form that hides which functions it makes, such as a module of its own, a macro or an attribute like `#[test]`. Then nothing can compare the names, and no claim about the source is given. | Move the functions to a file without that form, if you need the claim |
+| `OBL-SRC-NAMES` | The compiled program does not have exactly the functions of your source under their names | If your file is named `core.cairo`, give it another name. Otherwise your program is not at fault. Look for a line `Set in the environment: HC_HS`. Without one, report it. |
+| `OBL-SRC-*` | The source and the compiled program do not fit the narrow form that the check expects | The same. If the check accepted an earlier build of the same source, report it. |
+| `the source reader refuses the file` | The checker reads only a part of Cairo. The text ends with the first thing that it cannot read, such as a `for` loop, a string or a function of the core library. | Nothing is wrong. If you need the claim, move the logic into a file that avoids it. |
+| `do not match the source arguments` | The check cannot compare a parameter of a function, such as an enum with several forms | The same. Types such as integers, `felt252`, `bool` and tuples have the best chance. |
+| `OBL-TARGET*`, `OBL-CHARGED`, `OBL-NETWORK` | `source-casm` read the source, but one of its checks of the CASM or of the gas does not support the program. The report can still have `source-to-sierra`. | Nothing is wrong |
+| `unsupported character`, `expected fn, found`, `expected inline, found` | The reader of the check without gas knows only simple functions, without `use`, types in angle brackets or strings | The same |
+| `noncanonical word`, `incomplete instruction list` | The check does not read all instructions in this CASM | The same |
+| `hints are outside the closed fragment`, `unable to construct a closed execution witness` | This check replays only programs without input whose run needs no help from the runner | The same |
+| `unsupported charged program` | The gas proof of `source-casm` does not support this program | Nothing is wrong |
+| `no known bound` | The same check found no limit for the gas counter | Nothing is wrong |
+
+## Reasons that you asked for
+
+| Text | Why | What to do |
+| --- | --- | --- |
+| `the required claim ... was not reached` | You used `--require` and the program does not have the claim | Find the check of that claim in the report, and read its reason |
+| `--reject-external refuses the assumption` | The proof uses an assumption whose name starts with `external_` | Read about it in [Assumptions](../assumptions.md). Leave the option out if you accept it. |
+| `the checker did not accept the step from Sierra to CASM` | See [above](#the-step-from-sierra-to-casm-was-refused) | |
+
+[Check a program with `hc certify`](../certify.md) is the reference for all options and for the JSON report.

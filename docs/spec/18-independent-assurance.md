@@ -1,8 +1,7 @@
 # 18 Independent assurance for Cairo
 
 **Status on 19 December 2026**. Experimental, for Cairo 2.22.0, the only supported
-target. Cairo 2.19.6 is legacy, no longer part of the release gate and pending
-removal; 2.19.6 results below are legacy measurements from `make legacy-2.19.6`.
+target.
 A small closed language, five exact open addition templates and ten
 metered programs have a checked path from original source bytes
 through an actual VM return.
@@ -104,7 +103,7 @@ s="$out/native/program.sierra.json"
 ## Constant pair
 
 [Constants.lean](../../checker/HairyCairoChecker/Source/Constants.lean)
-recognizes the exact `legacy_constants` file for each release. There is
+recognizes the exact `legacy_constants` file. There is
 one entry with no arguments. Its result is the ordered tuple of the Cairo
 prime minus 11 and the unsigned bytes31 value `0x89abcdef`. The proof
 checks the nominal field types and requires the unique entry at offset zero,
@@ -113,19 +112,18 @@ reads its data from the machine words. The source result comes from the
 two mathematical literals.
 
 The [paired test](../../tools/check_compiled_constants.lean) checks each
-producer separately and rejects 20 changes per translation. These include
+producer separately and rejects 22 changes per translation. These include
 reordering the tuple, replacing a signed word with a congruent residue,
 changing a saved pointer and stopping at the wrong instruction.
 The coverage gate also requires standalone proofs for all four invocations
 on both routes. This closed example exercises the full set of checks for
 one fixed file with an empty gas ledger.
 The [external VM suite](cairo-vm-lean.md#plain-executions) checks the entire
-image and all three CPU steps on 2.22.0, and on 2.19.6 if the legacy oracle
-is given, with 26 additional rejections per release and producer.
+image and all three CPU steps, with 26 additional rejections per producer.
 
 ## Direct metered source check
 
-`hc-check source-check-metered` recognizes the exact release-specific
+`hc-check source-check-metered` recognizes the exact
 files for [field arithmetic](#field-arithmetic-and-a-nested-call),
 [Boolean operations and positive bounded values](#finite-input-domains),
 [the constant pair](#constant-pair), [deferred guarantees](#deferred-guarantees),
@@ -136,17 +134,17 @@ internally. The verifier supplies the original file, version, metadata
 and local costs. Neither a producer's observation nor a test report is an
 input to the command.
 
-To check the pinned 2.19.6 caller and both of its open functions, use the
+To check the pinned caller and both of its open functions, use the
 following commands after the build above.
 
 ```sh
-oracle=rs/oracle-219/target/release/hc-oracle-219
+oracle=rs/target/release/hc-oracle
 base=conformance/corpus/bounded_guarantees
 s="$base/program.sierra.json"
 "$oracle" cert "$s" --claims registry -o "$out/ref-cert.json"
 "$oracle" gas-meta "$s" -o "$out/ref-meta.json"
 "$oracle" gas-costs "$s" -o "$out/ref-costs.json"
-"$HC_CHECK" source-check-metered 2.19.6 "$base/program.cairo" "$s" \
+"$HC_CHECK" source-check-metered 2.22.0 "$base/program.cairo" "$s" \
   "$base/program.casm.json" "$out/ref-cert.json" \
   --meta "$out/ref-meta.json" --costs "$out/ref-costs.json" --json
 ```
@@ -184,8 +182,7 @@ parity, general parsing, compiler provenance or production readiness.
 on both pipelines for the 2.22.0 release profile. Look for `source_receipts` and
 `source_proof` in each supported row of `build/conform/metered-coverage.json`.
 That file is the release report: it is labelled `"release": "2.22.0"` and holds
-exactly the 2.22.0 profile. `make legacy-2.19.6` writes the legacy profile to a
-separate, unlabelled report.
+exactly the 2.22.0 profile.
 
 `make production-preflight` requires a fresh run, refuses a report that omits,
 mislabels or adds to the 2.22.0 profile, and checks each registered
@@ -308,7 +305,7 @@ programs must establish their own input, call and resource obligations.
 ## Retained fields and integer constants
 
 The [independent field programs](../../spec/HairyCairoSpec/Source/PlainField.lean)
-fix the exact spelling on each release. The source interpreter checks
+fix the exact spelling. The source interpreter checks
 literal widths, reduces signed integers to canonical field residues
 and specifies division by its mathematical equation. The
 [open trace proof](../../checker/HairyCairoChecker/Source/CompiledScalar.lean)
@@ -332,7 +329,7 @@ intermediate returns and range-check cells. The two
 [`all_inputs` theorems](../../checker/HairyCairoChecker/Source/ScalarPrograms.lean)
 also recover a source invocation from every admissible target input
 at every declared entry. The [independent driver](../../tools/check_scalar_programs.lean)
-adds 10 and 13 concrete executions and requires 147 and 322 refusals,
+adds 10 and 13 concrete executions and requires 149 and 324 refusals,
 respectively, per producer.
 
 ## Unsigned narrowing
@@ -359,7 +356,7 @@ fixes the value of each cell at statements 1, 13 and 25, including
 on failure.
 
 The [control driver](../../tools/check_compiled_conversions.lean)
-checks 14 replays and 453 refusals per producer and release. The native
+checks 14 replays and 453 refusals per producer. The native
 binding also rejects two detached LIR artifacts.
 
 ## Starknet address conversions
@@ -385,7 +382,7 @@ the caller. The canonical caller uses the interval [179,194).
 in the same execution.
 
 The [driver](../../tools/check_compiled_addresses.lean) checks 32 images
-and 674 refusals per route and release. Its second pass admits nine
+and 674 refusals per route. Its second pass admits nine
 alternative valid witnesses and rejects nine invalid ones after verifying
 that **all eighteen pass raw CPU execution through RET**. For example,
 changing one column of the caller's second split to exceed the 128-bit
@@ -411,7 +408,7 @@ cost graph and wallet, seven zero builtin usages and both variable chains.
 Only this file admits the `gas_metadata` premise at that statement.
 The [driver](../../tools/check_gas_balance.lean) includes zero, the maximum
 counter and cases around the 64-bit boundary of the wider result. Nine
-concrete executions and 200 refusals are required per producer and release.
+concrete executions and 202 refusals are required per producer.
 Changing compensating prices while keeping their sum fixed is also refused.
 Runtime-priced reads need a separate proof.
 
@@ -514,7 +511,7 @@ hints determine execution. This proof does not certify an external prover.
 The [source model](../../spec/HairyCairoSpec/Source/Addition.lean)
 admits exactly five files. Here is the full 8-bit file, including a final
 newline. The other four use `u16`, `u32`, `u64` or `u128` at all three type
-positions. Both pinned profiles use the same mathematical contract.
+positions. The contract is mathematical and does not depend on the compiler.
 
 ```cairo
 use core::num::traits::OverflowingAdd;
@@ -575,13 +572,12 @@ range-check pointer, advanced from 128 to 129.
    same source bytes, profile and width.
 
 Run [the arithmetic gate](automatic-typing.md#regression-checks) or
-`make test-assurance`. It accepts 15 translations: ten for 2.22.0, from both
-producers, and five that the native compiler makes for 2.19.6. Ten of them
-include a native LIR validation. The harness checks
-60 concrete images and rejects 537 layout changes, 135 changes to source,
-profile or interface, and 20 incorrect LIR bindings. Separate exhaustive
-execution checks all 196,608 input and artifact combinations at 8 bits.
-The installed command also rejects 60 changed inputs across the 15
+`make test-assurance`. It accepts ten translations, five from each producer. The
+five native ones include an LIR validation. The harness checks
+40 concrete images and rejects 358 layout changes, 90 changes to source,
+profile or interface, and 10 incorrect LIR bindings. Separate exhaustive
+execution checks all 131,072 input and artifact combinations at 8 bits.
+The installed command also rejects changed inputs for each of the ten
 translations, including a different legal width and a missing native replay.
 The external [cairo-vm-lean comparison](cairo-vm-lean.md#range-check-builtin)
 is a separate test on selected inputs.
@@ -654,8 +650,7 @@ source model and machine proof. Each must break its named proof obligation.
 The [external VM test](cairo-vm-lean.md#plain-executions) feeds
 `cairo-vm-lean` only program words, an entry and a step limit. It checks
 the resulting images against the same typed theorem, with 10 executions
-and 873 altered traces on 2.22.0, and as many on 2.19.6 if the legacy oracle
-is given. The optional OCaml VM
+and 873 altered traces on 2.22.0. The optional OCaml VM
 must agree on every populated cell and pre-instruction register triple.
 
 ## Finite input domains
@@ -704,8 +699,7 @@ of the declared external function and general source parsing remain
 outside these proofs.
 
 The [external VM suite](cairo-vm-lean.md#plain-executions) also executes
-all 48 Boolean and bounded calls on 2.22.0, and again on 2.19.6 if the
-legacy oracle is given. Both metered
+all 48 Boolean and bounded calls. Both metered
 proofs must accept the same CPU trace and relocated memory for each input.
 [Lean](../../tools/FiniteVm.lean) checks completeness against the source
 enumeration and proves that each input determines exactly one accepted
@@ -757,21 +751,16 @@ compares IDs. Structural equality of the records changes the first answer.
 
 | Profile | Mathematical judgment | Observed reference | Decision |
 | --- | --- | --- | --- |
-| 2.19.6 | Legal, `true, true` | `false, true` | Reject that translation. A corrected native result can receive a separate, explicit divergence decision. |
 | 2.22.0 | Ineligible initializer, `E2127` | `E2127` | Reject both candidate values before evaluation or publication. |
-| Both profiles, runtime control | Legal, `true, false` | `true, false` | Require separate proof for each artifact. |
+| 2.22.0, [runtime control](../../conformance/probes/equality/runtime.cairo) | Legal, `true, false` | `true, false` | Require separate proof for each artifact. |
 
 This is the [reported constant evaluation issue](https://github.com/starkware-libs/cairo/issues/10394).
 It occurs before backend verification. The test does not identify any
 separate, unspecified Sierra incident.
 
-[check_closed.py](../../tools/check_closed.py) preserves the incorrect
-upstream Sierra as input to both native backends. The real upstream lowering
-and native pair emit identical bytecode. Both pass automatic typing and VM
-replay. Both fail the source check for the wrong result. The test repeats
-the experiment with different fields, widths, order, projections and
-inequality. The defect is reproduced by sharing the faulty intermediate
-program. The current native frontend itself returns the corrected result.
+Cairo 2.19.6, which is no longer supported, gave the structural answer. Cairo
+2.22.0 refuses the initializer. [check_closed.py](../../tools/check_closed.py)
+requires that refusal, and the user's projection at run time, from both producers.
 The generated controls use all five unsigned widths and two method bodies.
 They compare fields from different positions so that two identical records
 can compare unequal. Each program tests ten results including explicit
@@ -779,13 +768,10 @@ method calls, direct comparisons, and comparisons of snapshots. Replacing
 one projection in the source must invalidate both original translations
 at `OBL-SRC-VALUE`, even though the ABI is unchanged.
 
-The full six-result fixture also goes through both pipelines. For 2.19.6
-the native execution returns `1 1 1 1 0 0`. Both lowerings of the faulty
-upstream Sierra return `0 1 0 1 1 0`. The source check rejects both
-with `OBL-SRC-VALUE`. Comparing the correct execution with the faulty
-execution still yields `OBL-SRC-COMPAT` under the narrow snapshot exception.
-The 2.22.0 profile requires static refusal and no published artifact.
-This is a closed, unmetered test.
+If both producers agree on a wrong answer, their agreement must not help. The test
+gives the checker two equal observations of the old program and the changed source,
+and requires `OBL-SRC-VALUE`. The full six-result fixture of the issue requires static
+refusal and no published artifact. This is a closed, unmetered test.
 
 The [obligation inventory](../../conformance/probes/equality/obligations.json)
 records version, property, phase, expected rejection and theorem.
@@ -796,22 +782,21 @@ resource summary do not determine the result. Use `source-check` or
 `verify-closed` on the original inputs for artifact validation.
 
 ```sh
-legacy=conformance/probes/equality/constant.cairo
-printf '%s\n' '{"status":"success","values":["1","1"]}' > "$out/native.json"
-printf '%s\n' '{"status":"success","values":["0","1"]}' > "$out/legacy.json"
-"$HC_CHECK" source-compare 2.19.6 corrected "$legacy" \
-  "$out/native.json" "$out/legacy.json" --allow=snapshot-constant-2.19.6
+src=conformance/probes/equality/runtime.cairo
+printf '%s\n' '{"status":"success","values":["1","0"]}' > "$out/native.json"
+printf '%s\n' '{"status":"success","values":["1","1"]}' > "$out/other.json"
+"$HC_CHECK" source-compare 2.22.0 strict-compatible "$src" "$out/native.json" "$out/other.json"
 ```
+
+The command refuses with `OBL-SRC-COMPAT`, because the reference is wrong.
 
 | Requested policy | Acceptance condition in [Policy.lean](../../spec/HairyCairoSpec/Source/Policy.lean) |
 | --- | --- |
 | `strict-compatible` | Both full observations independently equal the mathematical result of the legal program. |
-| `corrected` | Explicit flag, 2.19.6 only. The candidate must be correct. The reference must be correct or equal the complete historical vector computed by applying structural equality only to forwarded constant uses. |
 | `optimised-repriced` | Always refused by this unmetered comparison. A changed resource policy requires separate evidence. |
 
 `Policy.reject_shared` proves that an identical wrong answer fails every
-policy. `Policy.correction_bound` limits the exception to the historical
-observation. No policy changes the candidate's semantics or the artifact
+policy. No policy changes the candidate's semantics or the artifact
 checker. Review each intentional divergence against affected contracts.
 
 ## Terminal certificate rows
@@ -854,8 +839,8 @@ The separately pinned Lean VM also exercises its range-check builtin.
 | --- | --- | --- |
 | [Mathematical operations](mathematical-operations.md) | 284 of 288 generic 2.22.0 IDs have at least one proved specialization with an exact result or result family and a constructive standalone VM run. Both signed and unsigned byte pairs are exhausted, with 5,189 boundary replays. | 4 lack this bridge. Other specializations, composition in whole programs and independent mathematical review remain open. |
 | [Whole-program ownership](automatic-typing.md#ownership-at-every-reachable-statement) | Every complete backend acceptance checks linear Sierra frames. The semantic checker proves operand preconditions for every reachable invocation on 39 programs per route. Entry construction covers 415 calls across both routes, including 233 payloads checked in the same CPU execution. | The frame invariant alone gives no guarantee about an operation’s domain or about heap separation. Physical payload isolation applies to the checked runs. |
-| [Open VM replay](automatic-typing.md#cli-and-witness-format) | 60 runs from 15 native and upstream images. All 45 wrong-arm or incomplete witnesses pass raw steps but fail range validation. All 65,536 ordered inputs pass for each of three compiled `u8` programs. | Unmetered addition at a fixed initial range-check pointer. The universal backend theorem still requires `Automatic.Run` for other images. |
-| [Independent range validation](cairo-vm-lean.md#range-check-builtin) | The external Lean VM executes 1,305 CPU instructions in 90 runs, accepts 60 and rejects 30 wrong branches at the builtin. Of these, 60 runs are for 2.22.0 and 30 for native 2.19.6. Another 16 malformed requests or VM errors must fail separately. | One untrusted hint bit and one standard range-check cell. The two VM models are not equivalent. [Chapter 23](23-machine-models.md) proves one direction. |
+| [Open VM replay](automatic-typing.md#cli-and-witness-format) | 40 runs from 10 native and upstream images. All 30 wrong-arm or incomplete witnesses pass raw steps but fail range validation. All 65,536 ordered inputs pass for both compiled `u8` programs. | Unmetered addition at a fixed initial range-check pointer. The universal backend theorem still requires `Automatic.Run` for other images. |
+| [Independent range validation](cairo-vm-lean.md#range-check-builtin) | The external Lean VM executes 870 CPU instructions in 60 runs, accepts 40 and rejects 20 wrong branches at the builtin. Another 16 malformed requests or VM errors must fail separately. | One untrusted hint bit and one standard range-check cell. The two VM models are not equivalent. [Chapter 23](23-machine-models.md) proves one direction. |
 | [Control flow](control-flow.md) | Two compiler outputs, 32 typed paths, 496 Sierra steps per compiler, 264 upstream instruction PCs and 798 negative checks. External replay verifies 656 register rows and adds 736 negative checks. | One unmetered acyclic program with one suspended Sierra caller. The test caller is outside its Sierra certificate. |
 | [Common semantic contract](automatic-typing.md#common-semantic-contract-on-both-routes) | 200 backend checks across both producers. Each group of 100 proves semantic typing for the same 39 programs. The native theorem also covers placed LIR. | 61 still require proofs on each route. Machine existence, source preservation and allocation remain separate obligations. |
 | [Charged programs](automatic-typing.md#explicit-counter-domains-for-charged-calls) | Eight programs have a checked counter domain and guarded return theorem at all 62 entries on each route. There are 148 admitted executions and six first-excluded controls per route. | The same eight programs also have an unrestricted proof. The funded receipt never stands in for it. Enforcement of the external budget by a deployed runner remains open. |
@@ -986,8 +971,7 @@ and always prints the policy-off view as well. See the
 | P2 | Prove byte decoding, ABI and entry dispatch, class identity and deployment binding against the actual consumer. Relate the tariff to executed resources, failure thresholds and refunds. Require a separate proof for a changed pricing policy. |
 | P2 | Isolate the optimization producer from the verifier, gate all proposed rewrites and artifacts, calibrate performance objectives and commission independent release review. No score can override a rejected obligation. |
 
-For changes to a rule, rerun the 2.22.0 gate (and `make legacy-2.19.6` while the
-legacy profile remains), check the [trusted inventory](../../tools/trusted-sources.txt)
+For changes to a rule, rerun the gate, check the [trusted inventory](../../tools/trusted-sources.txt)
 and axiom audit, regenerate the affected traces with new seeds, inspect
 every altered assumption and keep the old counterexamples. A changed
 meaning or observation scope needs a new version and an explicit migration.

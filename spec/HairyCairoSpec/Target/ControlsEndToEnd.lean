@@ -1,5 +1,6 @@
 import HairyCairoSpec.Target.Controls
 import HairyCairoSpec.Target.EndToEnd
+import HairyCairoSpec.Target.Words
 
 /-! # Controls for the end-to-end pass
 
@@ -97,5 +98,40 @@ theorem blur_keeps : blur ⟨.returned [], 0⟩ ≠ blur ⟨.panicked [], 0⟩ �
     blur ⟨.returned [1], 0⟩ ≠ blur ⟨.returned [2], 0⟩ ∧
     blur ⟨.panicked [], 0⟩ ≠ blur ⟨.panicked [], 1⟩ ∧ blur ⟨.exhausted, 0⟩ ≠ blur ⟨.panicked [], 0⟩ := by
   decide
+
+/-- Reads the returned cell as a pointer to the one word of a panic. -/
+def pointed : Look Felt Outcome := fun _ m cells =>
+  ⟨.panicked ((cells.bind fun c => payload m (c.headD 0) (c.headD 0 + 1)).getD []), 0⟩
+
+/-- **A wrong message refutes the claim of a reader that sees memory.** On the input that is its own
+load address, `copy` returns a pointer to its first instruction. A source with any other data (another
+word, no word or two words) is refuted, already by soundness alone. -/
+theorem wrong_words_refused {fine : Outcome → Prop} {ws : List Felt}
+    (wrong : ws ≠ [Felt.ofInt ((wordsOf copy)[0]'(by decide))]) :
+    ¬ SoundOnly A atMost fine
+      (tariff (sierra identityCode fun _ _ => (⟨.panicked ws, 0⟩ : Outcome)) fun _ _ => 2 ^ 48)
+      (platformWith plain pointed anywhere) (fun _ => True) () copy := by
+  intro h
+  obtain ⟨l, honest⟩ := honest_placement
+  have base : (Felt.ofNat' l.base).val = l.base := small (by have := honest.ok; have := this.region; omega)
+  obtain ⟨n, σ, cells, run, acc, tight, read, eq⟩ :=
+    writer_completes (ins := move) (g := id) (x := Felt.ofNat' l.base) rfl (by decide) rfl raw
+      (fun m s _ arg three => (read_fp (k := 3) three).trans arg) honest
+  cases eq
+  have full := acc.fill fun q hq => by
+    obtain ⟨Q, own, _⟩ := tight q hq
+    simp [own]
+  have stored : σ.mem.fill l.base = some (Felt.ofInt ((wordsOf copy)[0]'(by decide))) :=
+    full.loaded 0 (by decide)
+  have shows : result plain (Felt.ofNat' l.base) σ.mem.fill σ.reg = some [Felt.ofNat' l.base] :=
+    stackRef_mono σ.mem.fill_le read
+  obtain ⟨fits, accepted⟩ := (accepts_iff (Q := Q) (R := R) (view := raw) (place := anywhere)
+    (s := ⟨l, 0⟩)).mpr ⟨⟨σ.mem.fill_total, rfl, full⟩, trivial⟩
+  obtain ⟨_, _, ⟨⟨_, _, _, _, same⟩, _⟩, _⟩ := h.sound (tr := []) trivial trivial (l := ⟨l, 0⟩) fits
+    (.ran rfl ⟨accepted.total, accepted.loaded, accepted.run, accepted.halted, accepted.rules⟩ rfl)
+  simp only [shows, pointed, Option.bind_some, List.headD_cons] at same
+  rw [payload_one (base ▸ stored)] at same
+  simp only [Option.getD_some, Outcome.mk.injEq, Ending.panicked.injEq, and_true] at same
+  exact wrong same.symm
 
 end HairyCairoSpec.Target.Controls

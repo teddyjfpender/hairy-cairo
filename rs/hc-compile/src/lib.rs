@@ -1,7 +1,7 @@
 //! The production Sierra -> CASM compiler.
 //!
 //! An independent implementation (it never links upstream, DEP-6) of upstream
-//! `cairo-lang-sierra-to-casm` 2.19.6 on the M1 libfunc subset: the same subset the Haskell
+//! `cairo-lang-sierra-to-casm` 2.22.0 on the M1 libfunc subset: the same subset the Haskell
 //! reference compiler (`hs/hc-compile`) supports. On every program in the subset its CASM is
 //! byte-identical to the oracle's and to Haskell's, and it emits the same
 //! `hc-cert/sierra-casm/v1` certificate, byte for byte; `hc-conform differential` checks all
@@ -19,6 +19,7 @@ pub mod builder;
 pub mod certificate;
 pub mod compiler;
 mod decl_cache;
+pub mod describe;
 pub mod dict;
 mod edges;
 pub mod execution;
@@ -31,5 +32,5 @@ pub mod registry;
 
 pub use compiler::{
     CompileError, CompiledProgram, Perturbation, compile, compile_perturbed, compile_sierra_json,
-    compile_with_entry_costs, compile_with_gas,
+    compile_with_entry_costs, compile_with_gas, faults,
 };

@@ -11,6 +11,7 @@ import System.IO (hClose, openTempFile, readFile')
 import System.Posix.Files (createLink, createSymbolicLink)
 #endif
 import Test.QuickCheck (ioProperty)
+import HairyCairo.Front (passNames)
 import HairyCairo.Cli (Failure (..), runCommand, CairoOptions (..), Frontend (..), CairoTarget (..), Claims (..), Command (..), CompileOutputs (..), parseCommand)
 import TestKit (runTests, unit)
 
@@ -23,17 +24,17 @@ main =
     [ unit "parses cert-casm" (parseCommand ["cert-casm", "a.sierra.json", "a.casm.json", "-o", "c.json"] == Just (CertCasm "a.sierra.json" "a.casm.json" "c.json" Nothing))
     , unit "parses compile" (parseCommand ["compile", "p.sierra.json", "-o", "p.casm.json"] == Just (Compile "p.sierra.json" "p.casm.json" none))
     , unit "selects explicit compiler releases across frontend and backend" $
-        let check (version,target) =
+        let check version target =
               let flags = ["--target-cairo",version]
-                  opts = CairoOptions Native True Nothing Nothing Nothing Nothing Nothing False (Just target) Nothing Nothing
+                  opts = CairoOptions Native True Nothing Nothing Nothing Nothing Nothing False (Just target) Nothing Nothing [] Nothing Nothing
               in parseCommand (["compile-cairo","p","-o","-"] <> flags) == Just (CompileCairo "p" "-" opts)
               && parseCommand (["cert-casm","p","c","-o","v"] <> flags) == Just (CertCasm "p" "c" "v" (Just target))
               && all (\cmd -> parseCommand ([cmd,"p","-o","out"] <> flags) == Just (Compile "p" "out" none {coTarget = Just target}))
                      ["compile","compile-sierra"]
-        in all check [("2.19.6",Cairo219),("2.22.0",Cairo222)]
+        in check "2.22.0" Cairo222
     , unit "rejects unknown, incomplete and duplicate Cairo targets" $
         let bad cmd flags = parseCommand ([cmd,"p","-o","out","--target-cairo"] <> flags) == Nothing
-        in all (\cmd -> all (bad cmd) [[], ["2.22"], ["2.20.0"], ["2.22.0","--target-cairo","2.19.6"]])
+        in all (\cmd -> all (bad cmd) [[], ["2.22"], ["2.19.6"], ["2.20.0"], ["2.22.0","--target-cairo","2.22.0"]])
                ["compile","compile-sierra","compile-cairo"]
     , unit "parses compile with both certificates" $
         parseCommand ["compile", "p.sierra.json", "-o", "p.casm.json", "--cert", "c.json", "--cert-v1", "d.json"]
@@ -101,31 +102,53 @@ main =
     , unit "rejects a repeated certificate flag" (parseCommand ["compile", "p", "-o", "o", "--cert", "a", "--cert", "b"] == Nothing)
     , unit "native Cairo is the default" $
         parseCommand ["compile-cairo", "p", "-o", "o"] ==
-          Just (CompileCairo "p" "o" (CairoOptions Native True Nothing Nothing Nothing Nothing Nothing False Nothing Nothing Nothing))
+          Just (CompileCairo "p" "o" (CairoOptions Native True Nothing Nothing Nothing Nothing Nothing False Nothing Nothing Nothing [] Nothing Nothing))
     , unit "Sierra JSON to stdout" $
         parseCommand ["compile-cairo", "p", "-o", "-", "--no-gas"] ==
-          Just (CompileCairo "p" "-" (CairoOptions Native False Nothing Nothing Nothing Nothing Nothing False Nothing Nothing Nothing))
+          Just (CompileCairo "p" "-" (CairoOptions Native False Nothing Nothing Nothing Nothing Nothing False Nothing Nothing Nothing [] Nothing Nothing))
     , unit "source list accompanies only native Sierra stdout" $
         parseCommand ["compile-cairo", "p", "-o", "-", "--with-sources"] ==
-          Just (CompileCairo "p" "-" (CairoOptions Native True Nothing Nothing Nothing Nothing Nothing True Nothing Nothing Nothing))
+          Just (CompileCairo "p" "-" (CairoOptions Native True Nothing Nothing Nothing Nothing Nothing True Nothing Nothing Nothing [] Nothing Nothing))
         && all (\args -> parseCommand (["compile-cairo","p","-o"] <> args) == Nothing)
             [["out","--with-sources"],["-","--frontend","upstream","--with-sources"],["-","--with-sources","--with-sources"]]
     , unit "explicit upstream with outputs" $
         parseCommand ["compile-cairo", "p", "-o", "o", "--frontend", "upstream", "--casm", "c", "--text", "t", "--cert-v1", "v", "--gas-meta", "g"] ==
-          Just (CompileCairo "p" "o" (CairoOptions Upstream True (Just "t") (Just "c") (Just "v") (Just "g") Nothing False Nothing Nothing Nothing))
+          Just (CompileCairo "p" "o" (CairoOptions Upstream True (Just "t") (Just "c") (Just "v") (Just "g") Nothing False Nothing Nothing Nothing [] Nothing Nothing))
     , unit "unmetered Sierra" $
         parseCommand ["compile-sierra", "p", "-o", "o", "--no-gas"] == Just (Compile "p" "o" none {coMetered = False})
     , unit "unmetered Cairo" $
         parseCommand ["compile-cairo", "p", "-o", "o", "--no-gas"] ==
-          Just (CompileCairo "p" "o" (CairoOptions Native False Nothing Nothing Nothing Nothing Nothing False Nothing Nothing Nothing))
+          Just (CompileCairo "p" "o" (CairoOptions Native False Nothing Nothing Nothing Nothing Nothing False Nothing Nothing Nothing [] Nothing Nothing))
     , unit "native LIR and certificate are a paired output" $
         parseCommand ["compile-cairo","p","-o","-","--with-sources","--lir-cert","c","--lir","l"] ==
-          Just (CompileCairo "p" "-" (CairoOptions Native True Nothing Nothing Nothing Nothing Nothing True Nothing (Just "l") (Just "c")))
+          Just (CompileCairo "p" "-" (CairoOptions Native True Nothing Nothing Nothing Nothing Nothing True Nothing (Just "l") (Just "c") [] Nothing Nothing))
         && all (\args -> parseCommand (["compile-cairo","p","-o","o"] <> args) == Nothing)
           [ ["--lir","l"], ["--lir-cert","c"], ["--lir","l","--lir-cert","l"]
           , ["--lir","l","--lir-cert","c","--frontend","upstream"], ["--lir","o","--lir-cert","c"]
           , ["--lir","l","--lir-cert","p"], ["--lir","-","--lir-cert","c"]
           , ["--lir","l","--lir-cert","c","--lir","l2"], ["--lir","l","--lir-cert","c","--lir-cert","c2"] ]
+    , unit "optional passes and facts need the native frontend, passes also gas" $
+        parseCommand ["compile-cairo","p","-o","o","--passes","params,cse","--facts","f"] ==
+          Just (CompileCairo "p" "o" (CairoOptions Native True Nothing Nothing Nothing Nothing Nothing False Nothing Nothing Nothing
+            [pass | name <- ["params","cse"], Just pass <- [lookup name passNames]] (Just "f") Nothing))
+        && all (\args -> parseCommand (["compile-cairo","p","-o","o"] <> args) == Nothing)
+          [ ["--passes",""], ["--passes","cse,cse"], ["--passes","fold"], ["--passes","cse","--passes","dedup"]
+          , ["--passes","cse","--no-gas"], ["--passes","cse","--frontend","upstream"]
+          , ["--facts","f","--frontend","upstream"], ["--facts","o"], ["--facts","p"], ["--facts","-"]
+          , ["--inline-below","9","--frontend","upstream"], ["--inline-below","-1"], ["--inline-below","x"]
+          , ["--inline-below","9","--inline-below","9"] ]
+    , unit "passes shrink a program, facts bind to its exact bytes" $ ioProperty $ sandbox $ \dir -> do
+        let src = dir </> "main.cairo"
+            file = (dir </>)
+            build out opts = run (["compile-cairo",src,"-o",file out,"--facts",file (out <> ".facts")] <> opts)
+        writeFile src ("#[inline(never)] fn f(a:u128,b:u128)->felt252 { let x:felt252 = a.into(); let y:felt252 = b.into(); "
+          <> "let s = x*y + 1; let t = x*y + 1; s*t } fn main(a:u128,b:u128)->felt252 { f(a,b) }")
+        built <- sequence [build "plain" [], build "again" [], build "small" ["--passes","cse"]]
+        [plain,again,small] <- traverse (readFile' . file) ["plain","again","small"]
+        kept <- traverse (\n -> run ["check-facts",file n,file (n <> ".facts")]) ["plain","small"]
+        moved <- run ["check-facts",file "small",file "plain.facts"]
+        pure (built == [Right (),Right (),Right ()] && plain == again && length small < length plain
+              && kept == [Right (),Right ()] && moved /= Right ())
     , unit "rejects conflicting Cairo outputs and options" $
         all (\args -> parseCommand (["compile-cairo", "p", "-o", "o"] <> args) == Nothing)
           [ ["--frontend", "other"], ["--frontend", "native", "--frontend", "upstream"]
@@ -136,7 +159,7 @@ main =
     , unit "rejects unmetered gas metadata" $
         parseCommand ["compile-sierra", "p", "-o", "o", "--gas-meta", "g", "--no-gas"] == Nothing
     , unit "rejects unknown commands" (parseCommand ["frobnicate"] == Nothing)
-    , unit "target identity is retained even without version-specific operations" $ ioProperty $ sandbox $ \dir -> do
+    , unit "target identity is retained even without release-specific operations" $ ioProperty $ sandbox $ \dir -> do
         let src = dir </> "plain.cairo"
             check version = do
               let prefix = dir </> version
@@ -149,22 +172,16 @@ main =
                 Left _ -> pure False
                 Right () -> all (isInfixOf expected) <$> traverse readFile [metadata,proof]
         writeFile src "fn main(a:felt252)->felt252 { a + 3 }"
-        and <$> traverse check ["2.19.6","2.22.0"]
-    , unit "explicit legacy target refuses a v2 enum before writing CASM" $ ioProperty $ sandbox $ \dir -> do
+        check "2.22.0"
+    , unit "a snapshot match is emitted as a v2 enum" $ ioProperty $ sandbox $ \dir -> do
         let src = dir </> "view.cairo"
-            asm = dir </> "out.casm"
             ir = dir </> "view.json"
             listing = dir </> "view.sierra"
         writeFile src ("#[derive(Drop)] enum E { A:Array<u8>, B } "
           <> "fn main(x:@E)->bool { match x { E::A(_) => true, E::B => false } }")
         native <- run ["compile-cairo",src,"-o",ir,"--target-cairo","2.22.0","--text",listing]
-        writeFile asm "previous"
-        rejected <- run ["compile-sierra",ir,"-o",asm,"--target-cairo","2.19.6"]
-        case (native,rejected) of
-          (Right (),Left (Unsupported msg)) -> do
-            text <- readFile listing
-            prior <- readFile asm
-            pure ("enum_match_v2<Snapshot<" `isInfixOf` text && "2.22.0" `isInfixOf` msg && prior == "previous")
+        case native of
+          Right () -> isInfixOf "enum_match_v2<Snapshot<" <$> readFile listing
           _ -> pure False
     , unit "Sierra 1.10 enum certificates require v1 registry claims" $ ioProperty $ sandbox $ \dir -> do
         let src = dir </> "owned.cairo"

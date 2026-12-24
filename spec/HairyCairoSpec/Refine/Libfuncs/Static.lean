@@ -3,7 +3,7 @@ import HairyCairoSpec.Sierra.Libfuncs.Static
 
 /-! # CALLs that recover a local or a constant pointer
 
-See cairo-lang-sierra-to-casm 2.19.6, invocations/boxing.rs and
+See cairo-lang-sierra-to-casm 2.22.0, invocations/boxing.rs and
 invocations/const_type.rs. The local pointer uses the saved fp and a
 signed offset. The constant pointer uses the saved pc and points into
 the loaded bytecode. No allocator or segment freshness is assumed.

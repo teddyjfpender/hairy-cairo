@@ -31,9 +31,13 @@ import TestKit (runTests, unit)
 corpusDir :: FilePath
 corpusDir = "../../conformance/corpus"
 
--- | The corpus programs inside the M1 subset.
+-- | Corpus programs inside the M1 subset that the M0 and baseline certificates can describe.
 subset :: [String]
-subset = ["felt_arith", "match_enum", "panic_path", "u128_math", "u32_math", "u64_math"]
+subset = ["div_rem", "felt_arith", "int_consts", "panic_path", "u32_math", "u64_math"]
+
+-- | The other programs of the M1 subset. They use @enum_match_v2@, so only registry claims apply.
+extended :: [String]
+extended = ["match_enum", "u128_math"]
 
 placeholderSha :: Text.Text
 placeholderSha = Text.replicate 64 "0"
@@ -95,6 +99,16 @@ acceptedByChecker = do
           (c1, o1, e1) <- readProcessWithExitCode bin ["sierra-casm", corpusDir </> name </> "program.sierra.json", casmPath, v1Path] ""
           putStr (o0 <> e0 <> o1 <> e1)
           pure (c0 == ExitSuccess && c1 == ExitSuccess)
+
+-- | M0 and baseline certificates refuse a program with @enum_match_v2@.
+refusesExtensions :: String -> IO Bool
+refusesExtensions name = do
+  bytes <- BS.readFile (corpusDir </> name </> "program.sierra.json")
+  pure $ case (decodeProgram bytes, compileSierraJson bytes) of
+    (Right prog, Right c) ->
+      encodingCertificate placeholderSha placeholderSha c == Left "M0 encoding certificates unavailable for Sierra extensions such as enum_match_v2"
+        && v1Certificate prog c == Left "enum_match_v2 requires Cairo 2.22.0 registry claims"
+    _ -> False
 
 -- | What @hc-check@ reads of a CASM artifact: the bytecode, and each instruction's hints in
 -- upstream's rendering (the checker compares their text, not only their positions).
@@ -184,19 +198,20 @@ registryClaims =
 
 -- | The v1 certificate has one statement per Sierra statement, starting at pc 0 in order, and
 -- its code size is the program's code.
-v1CoversCode :: String -> IO Bool
-v1CoversCode name =
-  compiled name >>= \case
-    Left _ -> pure False
-    Right (_, Object o, c) ->
+v1CoversCode :: Claims -> String -> IO Bool
+v1CoversCode claims name = do
+  bytes <- BS.readFile (corpusDir </> name </> "program.sierra.json")
+  pure $ case (decodeProgram bytes, compileSierraJson bytes) of
+    (Right prog, Right c)
+      | Right (Object o) <- v1CertificateWith claims prog c ->
       let pcs = [siStart s | s <- cpStatements c]
-       in pure
+       in
             ( KeyMap.lookup "format" o == Just (String v1Format)
                 && fmap length (statementsOf o) == Just (length pcs)
                 && take 1 pcs == [0]
                 && and (zipWith (<=) pcs (drop 1 pcs))
             )
-    Right _ -> pure False
+    _ -> False
   where
     statementsOf o = case KeyMap.lookup "statements" o of
       Just (Array a) -> Just (foldr (:) [] a)
@@ -235,6 +250,9 @@ main =
     , unit "hc-check accepts every subset program's certificates" (ioProperty acceptedByChecker)
     , unit "registry claims: every supported corpus program accepted, nothing certifiable left unclaimed" (ioProperty registryClaims)
     ]
-      <> [ unit ("v1 certificate covers " <> n) (ioProperty (counterexample n . property <$> v1CoversCode n))
-         | n <- subset
+      <> [ unit ("v1 certificate covers " <> n) (ioProperty (counterexample n . property <$> v1CoversCode claims n))
+         | (claims, names) <- [(Baseline, subset), (RegistryClaims, extended)], n <- names
+         ]
+      <> [ unit ("M0 and baseline certificates refuse " <> n) (ioProperty (counterexample n . property <$> refusesExtensions n))
+         | n <- extended
          ]

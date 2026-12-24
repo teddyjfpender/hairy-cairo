@@ -1,0 +1,3208 @@
+{
+ "cairo": "2.22.0",
+ "classes": {
+  "account__account": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "entry_points": 5,
+   "refused": {
+    "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
+    "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
+   },
+   "result": "certified"
+  },
+  "circuit_contract__circuit_contract": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "entry_points": 1,
+   "refused": {
+    "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
+    "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
+   },
+   "result": "certified"
+  },
+  "erc20__erc_20": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "entry_points": 12,
+   "refused": {
+    "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
+    "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
+   },
+   "result": "certified"
+  },
+  "hello_starknet__hello_starknet": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "entry_points": 2,
+   "refused": {
+    "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
+    "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
+   },
+   "result": "certified"
+  },
+  "libfuncs_coverage__libfuncs_coverage": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "entry_points": 1,
+   "refused": {
+    "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
+    "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
+   },
+   "result": "certified"
+  },
+  "max_entrypoint__max_entrypoint_contract": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "entry_points": 1,
+   "refused": {
+    "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
+    "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
+   },
+   "result": "certified"
+  },
+  "minimal_contract__minimal_contract": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "entry_points": 1,
+   "refused": {
+    "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
+    "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
+   },
+   "result": "certified"
+  },
+  "mintable__mintable_erc20_ownable": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "entry_points": 16,
+   "refused": {
+    "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
+    "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
+   },
+   "result": "certified"
+  },
+  "multi_component__contract_with_4_components": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "entry_points": 17,
+   "refused": {
+    "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
+    "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
+   },
+   "result": "certified"
+  },
+  "new_syntax_test_contract__counter_contract": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "entry_points": 4,
+   "refused": {
+    "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
+    "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
+   },
+   "result": "certified"
+  },
+  "ownable_erc20__ownable_erc20_contract": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "entry_points": 14,
+   "refused": {
+    "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
+    "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
+   },
+   "result": "certified"
+  },
+  "proxy__proxy": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "entry_points": 4,
+   "refused": {
+    "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
+    "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
+   },
+   "result": "certified"
+  },
+  "test_contract__test_contract": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "entry_points": 9,
+   "refused": {
+    "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
+    "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
+   },
+   "result": "certified"
+  },
+  "token_bridge__token_bridge": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "entry_points": 7,
+   "refused": {
+    "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
+    "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
+   },
+   "result": "certified"
+  },
+  "upgradable_counter__counter_contract": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "entry_points": 5,
+   "refused": {
+    "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
+    "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
+   },
+   "result": "certified"
+  },
+  "with_erc20__erc20_contract": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "entry_points": 12,
+   "refused": {
+    "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
+    "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
+   },
+   "result": "certified"
+  },
+  "with_ownable__ownable_balance": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "entry_points": 5,
+   "refused": {
+    "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
+    "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
+   },
+   "result": "certified"
+  }
+ },
+ "format": "hc-certify-coverage/v3",
+ "with-gas": {
+  "account_multisig": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-TYPE: statement 503: no typing rule for withdraw_gas_all or its arguments (operands: raw 1; gas+0; raw 1)",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 1: no typing rule for get_builtin_costs or its arguments / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+   },
+   "result": "certified"
+  },
+  "amm_swap": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family"
+   ],
+   "refused": {
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\""
+   },
+   "result": "certified"
+  },
+  "ap_revocation": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed",
+    "typed-family",
+    "source-to-casm",
+    "source-to-casm-exact"
+   ],
+   "refused": {
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\"",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+   },
+   "result": "certified",
+   "source": [
+    "exact, stored file"
+   ]
+  },
+  "array_ops": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-SAFE: statement 34: incorrect inputs for u32_overflowing_add (operands: raw 1; typed 1; raw 1)",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 0: no typing rule for alloc_local or its arguments / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+   },
+   "result": "certified"
+  },
+  "bitwise_ops": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-SAFE: statement 21: incorrect return types: raw 1; raw 1",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 2: no typing rule for bitwise or its arguments / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "OBL-CHARGED: entry at 0: unsupported charged program / OBL-NETWORK: entry at 0: unsupported charged program",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "function 0: the parameters do not match the source arguments"
+   },
+   "result": "certified"
+  },
+  "bitwise_u256": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-TYPE: statement 43: no typing rule for withdraw_gas or its arguments (operands: raw 1; gas+0)",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 43: no typing rule for withdraw_gas or its arguments / OBL-AUTO-OUTCOME: statement 43: no typing rule for withdraw_gas or its arguments",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\""
+   },
+   "result": "certified"
+  },
+  "blake_blocks": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-SAFE: statement 42: incorrect inputs for struct_deconstruct (operands: raw 8)",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 13: no typing rule for local_into_box or its arguments / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"fixed-size array\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"fixed-size array\""
+   },
+   "result": "certified"
+  },
+  "blake_guarantees": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-TYPE: statement 3: no typing rule for u128_to_u32_guarantees or its arguments (operands: typed 1)",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 0: unsupported parameter or return type / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\"",
+    "source-check-metered": "OBL-AUTO-CASM: incomplete instruction list",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+   },
+   "result": "certified"
+  },
+  "boolean_ops": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed",
+    "typed-family",
+    "source-to-sierra",
+    "source-to-casm",
+    "source-to-casm-exact"
+   ],
+   "refused": {
+    "source-casm": "OBL-CHARGED: entry at 0: unsupported charged program / OBL-NETWORK: entry at 0: unsupported charged program"
+   },
+   "result": "certified",
+   "source": [
+    "exact, stored file"
+   ]
+  },
+  "bounded_guarantees": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed",
+    "typed-family",
+    "source-to-casm",
+    "source-to-casm-exact"
+   ],
+   "refused": {
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\"",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\""
+   },
+   "result": "certified",
+   "source": [
+    "exact, stored file"
+   ]
+  },
+  "bounded_nonzero": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed",
+    "typed-family",
+    "source-to-casm",
+    "source-to-casm-exact"
+   ],
+   "refused": {
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\"",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\""
+   },
+   "result": "certified",
+   "source": [
+    "exact, stored file"
+   ]
+  },
+  "boxed_enum_gas": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-TYPE: statement 0: no typing rule for enum_boxed_match or its arguments (operands: raw 1)",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 0: unsupported parameter or return type / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\"",
+    "source-check-metered": "OBL-AUTO-CASM: incomplete instruction list",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+   },
+   "result": "certified"
+  },
+  "boxes_spans": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-TYPE: statement 50: no typing rule for array_snapshot_multi_pop_back or its arguments (operands: raw 1; raw 2)",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 8: no typing rule for local_into_box or its arguments / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\"",
+    "source-check-metered": "OBL-AUTO-CASM: incomplete instruction list",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+   },
+   "result": "certified"
+  },
+  "byte_array": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-SAFE: statement 42: incorrect inputs for bounded_int_mul (operands: raw 1; typed 1)",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 0: unsupported parameter or return type / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\""
+   },
+   "result": "certified"
+  },
+  "bytes31_ops": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "safe-typing"
+   ],
+   "refused": {
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 217: no typing rule for enum_from_bounded_int or its arguments / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `bytes31`\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `bytes31`\""
+   },
+   "result": "certified"
+  },
+  "circuit_failure": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-SAFE: statement 55: incorrect inputs for struct_construct (operands: raw 4)",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 8: no typing rule for try_into_circuit_modulus or its arguments / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\"",
+    "source-check-metered": "OBL-AUTO-CASM: incomplete instruction list",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+   },
+   "result": "certified"
+  },
+  "circuit_inverse": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-SAFE: statement 52: incorrect inputs for struct_construct (operands: raw 4)",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 8: no typing rule for try_into_circuit_modulus or its arguments / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\"",
+    "source-check-metered": "OBL-AUTO-CASM: incomplete instruction list",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+   },
+   "result": "certified"
+  },
+  "circuit_modmul": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-SAFE: statement 52: incorrect inputs for struct_construct (operands: raw 4)",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 8: no typing rule for try_into_circuit_modulus or its arguments / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\"",
+    "source-check-metered": "OBL-AUTO-CASM: incomplete instruction list",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+   },
+   "result": "certified"
+  },
+  "circuit_shared": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-SAFE: statement 52: incorrect inputs for struct_construct (operands: raw 4)",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 8: no typing rule for try_into_circuit_modulus or its arguments / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\"",
+    "source-check-metered": "OBL-AUTO-CASM: incomplete instruction list",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+   },
+   "result": "certified"
+  },
+  "closures": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family"
+   ],
+   "refused": {
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"closure\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"closure\""
+   },
+   "result": "certified"
+  },
+  "conversions": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed",
+    "typed-family",
+    "source-to-sierra",
+    "source-to-casm",
+    "source-to-casm-exact"
+   ],
+   "refused": {
+    "source-casm": "OBL-CHARGED: entry at 0: unsupported charged program / OBL-NETWORK: entry at 0: unsupported charged program"
+   },
+   "result": "certified",
+   "source": [
+    "exact, stored file"
+   ]
+  },
+  "debug_branch": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "safe-typing"
+   ],
+   "refused": {
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 3: no typing rule for trace or its arguments / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+   },
+   "result": "certified"
+  },
+  "dict_entries": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-SAFE: statement 37: incorrect return types: raw 1; raw 1; gas+0; raw 1",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 1: no typing rule for felt252_dict_new or its arguments / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::dict::Felt252Dict`\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::dict::Felt252Dict`\""
+   },
+   "result": "certified"
+  },
+  "dict_entry": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-SAFE: statement 33: incorrect inputs for u64_wide_mul (operands: raw 1; typed 1)",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 0: no typing rule for alloc_local or its arguments / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::dict::Felt252DictEntryTrait`\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::dict::Felt252DictEntryTrait`\""
+   },
+   "result": "certified"
+  },
+  "dict_felt": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-SAFE: statement 245: incorrect return types: raw 1; raw 1; raw 1; raw 2",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 5: no typing rule for felt252_dict_new or its arguments / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `Felt252Dict` with arguments\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `Felt252Dict` with arguments\""
+   },
+   "result": "certified"
+  },
+  "div_rem": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family",
+    "source-to-sierra"
+   ],
+   "refused": {
+    "source-casm": "OBL-CHARGED: entry at 0: unsupported charged program / OBL-NETWORK: entry at 0: unsupported charged program",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release"
+   },
+   "result": "certified"
+  },
+  "ec_ops": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-TYPE: statement 13: no typing rule for ec_state_try_finalize_nz or its arguments (operands: raw 3)",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 4: no typing rule for ec_point_try_new_nz or its arguments / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::ec::EcPointTrait`\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::ec::EcPointTrait`\""
+   },
+   "result": "certified"
+  },
+  "ec_points": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-TYPE: statement 8: no typing rule for ec_state_add or its arguments (operands: raw 3; raw 2)",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 0: no typing rule for ec_point_from_x_nz or its arguments / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+   },
+   "result": "certified"
+  },
+  "enum_payloads": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-TYPE: statement 75: no typing rule for enum_match_v2 or its arguments (operands: raw 2)",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 0: unsupported parameter or return type / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+   },
+   "result": "certified"
+  },
+  "erc20_allowance": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-SAFE: statement 44: incorrect inputs for u128_overflowing_sub (operands: raw 1; raw 1; typed 1)",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 2: no typing rule for hades_permutation or its arguments / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+   },
+   "result": "certified"
+  },
+  "erc20_event_serde": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-SAFE: statement 115: incorrect inputs for struct_construct (operands: raw 1; raw 1; raw 1)",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 0: unsupported parameter or return type / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`ref`\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`ref`\""
+   },
+   "result": "certified"
+  },
+  "erc20_supply_u256": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-SAFE: statement 290: incorrect inputs for struct_deconstruct (operands: raw 3)",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 232: no typing rule for array_new or its arguments / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+   },
+   "result": "certified"
+  },
+  "erc20_transfer": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-SAFE: statement 12: incorrect inputs for u128_overflowing_sub (operands: raw 1; raw 1; typed 1)",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 0: unsupported parameter or return type / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+   },
+   "result": "certified"
+  },
+  "felt_arith": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed",
+    "typed-family",
+    "source-to-casm",
+    "source-to-casm-exact"
+   ],
+   "refused": {
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"function `felt252_div`\"",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"function `felt252_div`\""
+   },
+   "result": "certified",
+   "source": [
+    "exact, stored file"
+   ]
+  },
+  "felt_compare": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "safe-typing"
+   ],
+   "refused": {
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 0: unsupported parameter or return type / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+   },
+   "result": "certified"
+  },
+  "felt_div": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family"
+   ],
+   "refused": {
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"function `core::felt252_div`\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"function `core::felt252_div`\""
+   },
+   "result": "certified"
+  },
+  "forward_snapshots": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-SAFE: statement 16: incorrect inputs for struct_construct (operands: raw 1; raw 1)",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 0: unsupported parameter or return type / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"snapshot type\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"snapshot type\""
+   },
+   "result": "certified"
+  },
+  "gas_balance": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed",
+    "typed-family",
+    "source-to-casm",
+    "source-to-casm-exact"
+   ],
+   "refused": {
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::testing::get_available_gas`\"",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::testing::get_available_gas`\""
+   },
+   "result": "certified",
+   "source": [
+    "exact, stored file"
+   ]
+  },
+  "gas_with_builtins": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-TYPE: statement 1: no typing rule for get_unspent_gas or its arguments (operands: gas+1900)",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 1: no typing rule for get_unspent_gas or its arguments / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::pedersen::pedersen`\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::pedersen::pedersen`\""
+   },
+   "result": "certified"
+  },
+  "generics_traits": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-SAFE: statement 126: incorrect inputs for struct_deconstruct (operands: raw 2)",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 3: no typing rule for array_new or its arguments / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`trait` declaration\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`trait` declaration\""
+   },
+   "result": "certified"
+  },
+  "hash_mix": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-TYPE: statement 94: no typing rule for withdraw_gas_all or its arguments (operands: raw 1; gas+0; raw 1)",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 1: no typing rule for get_builtin_costs or its arguments / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::hash::HashStateTrait`\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::hash::HashStateTrait`\""
+   },
+   "result": "certified"
+  },
+  "i128_math": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family",
+    "source-to-sierra"
+   ],
+   "refused": {
+    "source-casm": "OBL-CHARGED: entry at 0: unsupported charged program / OBL-NETWORK: entry at 0: unsupported charged program",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release"
+   },
+   "result": "certified"
+  },
+  "i128_ops": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed",
+    "typed-family",
+    "source-to-sierra",
+    "source-to-casm",
+    "source-to-casm-exact"
+   ],
+   "refused": {
+    "source-casm": "OBL-CHARGED: entry at 0: unsupported charged program / OBL-NETWORK: entry at 0: unsupported charged program"
+   },
+   "result": "certified",
+   "source": [
+    "exact"
+   ]
+  },
+  "i8_math": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family",
+    "source-to-sierra"
+   ],
+   "refused": {
+    "source-casm": "OBL-CHARGED: entry at 0: unsupported charged program / OBL-NETWORK: entry at 0: unsupported charged program",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release"
+   },
+   "result": "certified"
+  },
+  "insertion_sort": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-SAFE: statement 87: incorrect inputs for u32_wide_mul (operands: raw 1; typed 1)",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 0: unsupported parameter or return type / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+   },
+   "result": "certified"
+  },
+  "int_consts": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed",
+    "typed-family",
+    "source-to-casm",
+    "source-to-casm-exact"
+   ],
+   "refused": {
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\"",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+   },
+   "result": "certified",
+   "source": [
+    "exact, stored file"
+   ]
+  },
+  "integer_sqrt": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family"
+   ],
+   "refused": {
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::num::traits::Sqrt`\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::num::traits::Sqrt`\""
+   },
+   "result": "certified"
+  },
+  "keccak_u256": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-SAFE: statement 225: incorrect inputs for u32_safe_divmod (operands: raw 1; raw 1; typed 1)",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 1: no typing rule for array_new or its arguments / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\""
+   },
+   "result": "certified"
+  },
+  "legacy_constants": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed",
+    "typed-family",
+    "source-to-casm",
+    "source-to-casm-exact"
+   ],
+   "refused": {
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\"",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+   },
+   "result": "certified",
+   "source": [
+    "exact, stored file"
+   ]
+  },
+  "loop_break": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family",
+    "source-to-sierra",
+    "source-to-casm"
+   ],
+   "refused": {
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release"
+   },
+   "result": "certified",
+   "source": [
+    "sound-only-words"
+   ]
+  },
+  "loop_sum": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family",
+    "source-to-sierra",
+    "source-to-casm"
+   ],
+   "refused": {
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release"
+   },
+   "result": "certified",
+   "source": [
+    "sound-only-words"
+   ]
+  },
+  "match_enum": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family",
+    "source-to-sierra"
+   ],
+   "refused": {
+    "source-casm": "OBL-CHARGED: entry at 0: unsupported charged program / OBL-NETWORK: entry at 0: unsupported charged program",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release"
+   },
+   "result": "certified"
+  },
+  "merkle_claim": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-TYPE: statement 252: no typing rule for withdraw_gas or its arguments (operands: raw 1; gas+0)",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 60: no typing rule for pedersen or its arguments / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+   },
+   "result": "certified"
+  },
+  "multicall_calldata": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-SAFE: statement 249: incorrect call arguments: raw 1; gas+5050; raw 2; typed 1; raw 1; raw 1",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 0: unsupported parameter or return type / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+   },
+   "result": "certified"
+  },
+  "mutual_recursion": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family",
+    "source-to-sierra",
+    "source-to-casm"
+   ],
+   "refused": {
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release"
+   },
+   "result": "certified",
+   "source": [
+    "sound-only-words"
+   ]
+  },
+  "nested_arrays": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-SAFE: statement 428: incorrect inputs for u32_wide_mul (operands: raw 1; raw 1)",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 0: unsupported parameter or return type / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"snapshot type\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"snapshot type\""
+   },
+   "result": "certified"
+  },
+  "nullable_box": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-SAFE: statement 73: incorrect call arguments: raw 1; gas+1670; raw 2; raw 1",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 0: unsupported parameter or return type / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\"",
+    "source-check-metered": "OBL-AUTO-CASM: incomplete instruction list",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+   },
+   "result": "certified"
+  },
+  "option_result": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-SAFE: statement 199: incorrect call arguments: raw 1; raw 1",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 0: unsupported parameter or return type / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+   },
+   "result": "certified"
+  },
+  "panic_message": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "safe-typing"
+   ],
+   "refused": {
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 8: no typing rule for redeposit_gas or its arguments / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\""
+   },
+   "result": "certified"
+  },
+  "panic_path": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family",
+    "source-to-sierra"
+   ],
+   "refused": {
+    "source-casm": "OBL-CHARGED: entry at 0: unsupported charged program / OBL-NETWORK: entry at 0: unsupported charged program",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release"
+   },
+   "result": "certified"
+  },
+  "pedersen_hash": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-TYPE: statement 30: no typing rule for withdraw_gas or its arguments (operands: raw 1; gas+0)",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 30: no typing rule for withdraw_gas or its arguments / OBL-AUTO-OUTCOME: statement 8: recursive call: needs gas measure",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::pedersen::pedersen`\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::pedersen::pedersen`\""
+   },
+   "result": "certified"
+  },
+  "poseidon_hash": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-TYPE: statement 77: no typing rule for withdraw_gas_all or its arguments (operands: raw 1; gas+0; raw 1)",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 1: no typing rule for get_builtin_costs or its arguments / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::poseidon::poseidon_hash_span`\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::poseidon::poseidon_hash_span`\""
+   },
+   "result": "certified"
+  },
+  "qm31_ops": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-SAFE: statement 0: unsupported parameter or return type",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 0: unsupported parameter or return type / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"fixed-size array type\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"fixed-size array type\""
+   },
+   "result": "certified"
+  },
+  "range_iterator": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "safe-typing"
+   ],
+   "refused": {
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 2: no typing rule for int_range_try_new or its arguments / OBL-AUTO-OUTCOME: statement 0: unsupported signature",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+   },
+   "result": "certified"
+  },
+  "range_signed": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "safe-typing"
+   ],
+   "refused": {
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 2: no typing rule for int_range_try_new or its arguments / OBL-AUTO-OUTCOME: statement 0: unsupported signature",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+   },
+   "result": "certified"
+  },
+  "recursion_fib": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family",
+    "source-to-sierra",
+    "source-to-casm"
+   ],
+   "refused": {
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release"
+   },
+   "result": "certified",
+   "source": [
+    "sound-only-words"
+   ]
+  },
+  "serde_roundtrip": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-SAFE: statement 209: incorrect inputs for u32_eq (operands: raw 1; raw 1)",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 0: unsupported parameter or return type / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"snapshot type\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"snapshot type\""
+   },
+   "result": "certified"
+  },
+  "sha256_words": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-SAFE: statement 50: incorrect inputs for struct_construct (operands: raw 1)",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 6: callee return type / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"fixed-size array type\"",
+    "source-check-metered": "OBL-AUTO-CASM: incomplete instruction list",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"fixed-size array type\""
+   },
+   "result": "certified"
+  },
+  "sha512_block": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-SAFE: statement 15: incorrect inputs for struct_deconstruct (operands: raw 8)",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 102: no typing rule for array_new or its arguments / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\"",
+    "source-check-metered": "OBL-AUTO-CASM: incomplete instruction list",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\""
+   },
+   "result": "certified"
+  },
+  "shifts_pow2": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-SAFE: statement 36: incorrect inputs for struct_construct (operands: raw 1)",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 98: no typing rule for redeposit_gas or its arguments / OBL-AUTO-OUTCOME: statement 33: no typing rule for u64_bitwise or its arguments",
+    "source-casm": "OBL-CHARGED: detached metadata or nonconstant charges",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "function 0: the parameters do not match the source arguments"
+   },
+   "result": "certified"
+  },
+  "sint_ops": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed",
+    "typed-family",
+    "source-to-sierra",
+    "source-to-casm",
+    "source-to-casm-exact"
+   ],
+   "refused": {
+    "source-casm": "OBL-CHARGED: entry at 0: unsupported charged program / OBL-NETWORK: entry at 0: unsupported charged program"
+   },
+   "result": "certified",
+   "source": [
+    "exact"
+   ]
+  },
+  "small_checks": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family",
+    "source-to-sierra"
+   ],
+   "refused": {
+    "source-casm": "OBL-CHARGED: entry at 0: unsupported charged program / OBL-NETWORK: entry at 0: unsupported charged program",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release"
+   },
+   "result": "certified"
+  },
+  "sn_addresses": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed",
+    "typed-family",
+    "source-to-casm",
+    "source-to-casm-exact"
+   ],
+   "refused": {
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\"",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\""
+   },
+   "result": "certified",
+   "source": [
+    "exact, stored file"
+   ]
+  },
+  "sn_calls": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-TYPE: statement 51: no typing rule for redeposit_gas or its arguments (operands: raw 1)",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 0: unsupported parameter or return type / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\""
+   },
+   "result": "certified"
+  },
+  "sn_cheatcode": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-SAFE: statement 55: incorrect inputs for redeposit_gas (operands: raw 1)",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 5: no typing rule for into_box or its arguments / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use starknet::testing::set_block_number`\"",
+    "source-check-metered": "OBL-AUTO-CASM: incomplete instruction list",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use starknet::testing::set_block_number`\""
+   },
+   "result": "certified"
+  },
+  "sn_events": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-TYPE: statement 32: no typing rule for redeposit_gas or its arguments (operands: raw 1)",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 0: no typing rule for array_new or its arguments / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`const` declaration\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`const` declaration\""
+   },
+   "result": "certified"
+  },
+  "sn_exec_info": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-SAFE: statement 3: incorrect inputs for redeposit_gas (operands: raw 1)",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 0: no typing rule for get_execution_info_syscall or its arguments / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`*` on a snapshot\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`*` on a snapshot\""
+   },
+   "result": "certified"
+  },
+  "sn_secp256k1": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-TYPE: statement 7: no typing rule for enum_match_v2 or its arguments (operands: raw 2)",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 4: no typing rule for secp256k1_new_syscall or its arguments / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+   },
+   "result": "certified"
+  },
+  "sn_secp256r1": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-TYPE: statement 7: no typing rule for enum_match_v2 or its arguments (operands: raw 2)",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 4: no typing rule for secp256r1_new_syscall or its arguments / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+   },
+   "result": "certified"
+  },
+  "sn_storage": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-TYPE: statement 1: no typing rule for storage_address_from_base_and_offset or its arguments (operands: raw 1; typed 1)",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 0: no typing rule for storage_base_address_from_felt252 or its arguments / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+   },
+   "result": "certified"
+  },
+  "snapshots_bytes31": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-SAFE: statement 34: incorrect inputs for enum_match_v2 (operands: raw 2)",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 0: unsupported parameter or return type / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"snapshot type\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"snapshot type\""
+   },
+   "result": "certified"
+  },
+  "span_slice": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-SAFE: statement 99: incorrect inputs for enum_init (operands: raw 1)",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 0: unsupported parameter or return type / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`*` on a snapshot\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`*` on a snapshot\""
+   },
+   "result": "certified"
+  },
+  "storage_roundtrip": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family"
+   ],
+   "refused": {
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use starknet::StorageAddress`\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use starknet::StorageAddress`\""
+   },
+   "result": "certified"
+  },
+  "struct_option": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family",
+    "source-to-sierra"
+   ],
+   "refused": {
+    "source-casm": "OBL-CHARGED: entry at 0: unsupported charged program / OBL-NETWORK: entry at 0: unsupported charged program",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release"
+   },
+   "result": "certified"
+  },
+  "tuple_struct": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family",
+    "source-to-sierra"
+   ],
+   "refused": {
+    "source-casm": "OBL-CHARGED: entry at 0: unsupported charged program / OBL-NETWORK: entry at 0: unsupported charged program",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release"
+   },
+   "result": "certified"
+  },
+  "tx_nonce_hash": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-TYPE: statement 159: no typing rule for withdraw_gas_all or its arguments (operands: raw 1; gas+0; raw 1)",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 4: no typing rule for get_builtin_costs or its arguments / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+   },
+   "result": "certified"
+  },
+  "u128_math": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family",
+    "source-to-sierra"
+   ],
+   "refused": {
+    "source-casm": "OBL-CHARGED: entry at 0: unsupported charged program / OBL-NETWORK: entry at 0: unsupported charged program",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release"
+   },
+   "result": "certified"
+  },
+  "u16_math": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family",
+    "source-to-sierra",
+    "source-to-casm"
+   ],
+   "refused": {
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release"
+   },
+   "result": "certified",
+   "source": [
+    "sound-only-words"
+   ]
+  },
+  "u256_checked_math": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-SAFE: statement 225: incorrect inputs for struct_construct (operands: raw 1; raw 1)",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 165: callee return type / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+   },
+   "result": "certified"
+  },
+  "u256_divmod": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family"
+   ],
+   "refused": {
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\""
+   },
+   "result": "certified"
+  },
+  "u256_inv_mod": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family"
+   ],
+   "refused": {
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::math::u256_inv_mod`\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::math::u256_inv_mod`\""
+   },
+   "result": "certified"
+  },
+  "u256_math": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family"
+   ],
+   "refused": {
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\""
+   },
+   "result": "certified"
+  },
+  "u256_muldiv": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family"
+   ],
+   "refused": {
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::integer::u512_safe_div_rem_by_u256`\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::integer::u512_safe_div_rem_by_u256`\""
+   },
+   "result": "certified"
+  },
+  "u32_math": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family",
+    "source-to-sierra"
+   ],
+   "refused": {
+    "source-casm": "OBL-CHARGED: entry at 0: unsupported charged program / OBL-NETWORK: entry at 0: unsupported charged program",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release"
+   },
+   "result": "certified"
+  },
+  "u512_divmod": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family"
+   ],
+   "refused": {
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::integer::u512_safe_div_rem_by_u256`\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::integer::u512_safe_div_rem_by_u256`\""
+   },
+   "result": "certified"
+  },
+  "u64_math": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family",
+    "source-to-sierra"
+   ],
+   "refused": {
+    "source-casm": "OBL-CHARGED: entry at 0: unsupported charged program / OBL-NETWORK: entry at 0: unsupported charged program",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release"
+   },
+   "result": "certified"
+  },
+  "u8_math": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-safe": "OBL-AUTO-SAFE: statement 76: incorrect inputs for struct_construct (operands: raw 1)",
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 50: callee return type / OBL-AUTO-OUTCOME: statement 55: unsupported signature",
+    "source-casm": "OBL-CHARGED: entry at 0: unsupported charged program / OBL-NETWORK: entry at 0: unsupported charged program",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "function 1: the parameters do not match the source arguments"
+   },
+   "result": "certified"
+  },
+  "uint_narrow": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "safe-typing"
+   ],
+   "refused": {
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 112: no typing rule for u16_bitwise or its arguments / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::num::traits::Sqrt`\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::num::traits::Sqrt`\""
+   },
+   "result": "certified"
+  },
+  "unreachable_branch": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "safe-typing"
+   ],
+   "refused": {
+    "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 3: no typing rule for unsafe_panic or its arguments / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+   },
+   "result": "certified"
+  },
+  "wide_mul": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family"
+   ],
+   "refused": {
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\"",
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\""
+   },
+   "result": "certified"
+  }
+ },
+ "without-gas": {
+  "account_multisig": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 2: no typing rule for array_new or its arguments",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 2: no typing rule for array_new or its arguments",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+   },
+   "result": "certified"
+  },
+  "amm_swap": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 294: callee return type",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 294: callee return type",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\""
+   },
+   "result": "certified"
+  },
+  "ap_revocation": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed",
+    "typed-family"
+   ],
+   "refused": {
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\"",
+    "source-check": "OBL-AUTO-RUN: unable to construct a closed execution witness",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "statement 0: expected inline, found allow",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+   },
+   "result": "certified"
+  },
+  "array_ops": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: no typing rule for alloc_local or its arguments",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 0: no typing rule for alloc_local or its arguments",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+   },
+   "result": "certified"
+  },
+  "bitwise_ops": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 2: no typing rule for bitwise or its arguments",
+    "source-casm": "OBL-TARGET-TYPE: OBL-AUTO-TYPE: statement 2: no typing rule for bitwise or its arguments / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "source-check": "OBL-AUTO-RUN: unable to construct a closed execution witness",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 2: no typing rule for bitwise or its arguments",
+    "source-sierra": "function 0: the parameters do not match the source arguments (other policy: function 0: the parameters do not match the source arguments)"
+   },
+   "result": "certified"
+  },
+  "bitwise_u256": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 53: no typing rule for bitwise or its arguments",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 53: no typing rule for bitwise or its arguments",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\""
+   },
+   "result": "certified"
+  },
+  "blake_blocks": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 13: no typing rule for local_into_box or its arguments",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"fixed-size array\"",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 13: no typing rule for local_into_box or its arguments",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"fixed-size array\""
+   },
+   "result": "certified"
+  },
+  "blake_guarantees": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\"",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+   },
+   "result": "certified"
+  },
+  "boolean_ops": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed",
+    "typed-family",
+    "source-to-sierra",
+    "source-to-casm-honest"
+   ],
+   "refused": {
+    "source-check": "OBL-AUTO-RUN: unable to construct a closed execution witness",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "statement 0: unsupported character &"
+   },
+   "result": "certified",
+   "source": [
+    "exact, honest placement"
+   ]
+  },
+  "bounded_guarantees": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed",
+    "typed-family"
+   ],
+   "refused": {
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\"",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "statement 0: unsupported character \"",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\""
+   },
+   "result": "certified"
+  },
+  "bounded_nonzero": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed",
+    "typed-family"
+   ],
+   "refused": {
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\"",
+    "source-check": "OBL-AUTO-RUN: unable to construct a closed execution witness",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "statement 0: unsupported character \"",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\""
+   },
+   "result": "certified"
+  },
+  "boxed_enum_gas": {
+   "claims": [],
+   "compiler": "FE-SEM-1: gas_reserve_create is unavailable with gas disabled",
+   "refused": {},
+   "result": "not-certified"
+  },
+  "boxes_spans": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 8: no typing rule for local_into_box or its arguments",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 8: no typing rule for local_into_box or its arguments",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+   },
+   "result": "certified"
+  },
+  "byte_array": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\""
+   },
+   "result": "certified"
+  },
+  "bytes31_ops": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 184: no typing rule for enum_from_bounded_int or its arguments",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 184: no typing rule for enum_from_bounded_int or its arguments",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `bytes31`\""
+   },
+   "result": "certified"
+  },
+  "circuit_failure": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 8: no typing rule for try_into_circuit_modulus or its arguments",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\"",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 8: no typing rule for try_into_circuit_modulus or its arguments",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+   },
+   "result": "certified"
+  },
+  "circuit_inverse": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 8: no typing rule for try_into_circuit_modulus or its arguments",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\"",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 8: no typing rule for try_into_circuit_modulus or its arguments",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+   },
+   "result": "certified"
+  },
+  "circuit_modmul": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 8: no typing rule for try_into_circuit_modulus or its arguments",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\"",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 8: no typing rule for try_into_circuit_modulus or its arguments",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+   },
+   "result": "certified"
+  },
+  "circuit_shared": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 8: no typing rule for try_into_circuit_modulus or its arguments",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\"",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 8: no typing rule for try_into_circuit_modulus or its arguments",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+   },
+   "result": "certified"
+  },
+  "closures": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 145: callee return type",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 145: callee return type",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"closure\""
+   },
+   "result": "certified"
+  },
+  "conversions": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed",
+    "typed-family",
+    "source-to-sierra",
+    "source-to-casm-honest"
+   ],
+   "refused": {
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "statement 0: unsupported character <"
+   },
+   "result": "certified",
+   "source": [
+    "exact, honest placement"
+   ]
+  },
+  "debug_branch": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 3: no typing rule for trace or its arguments",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\"",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 3: no typing rule for trace or its arguments",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+   },
+   "result": "certified"
+  },
+  "dict_entries": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 1: no typing rule for felt252_dict_new or its arguments",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::dict::Felt252Dict`\"",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 1: no typing rule for felt252_dict_new or its arguments",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::dict::Felt252Dict`\""
+   },
+   "result": "certified"
+  },
+  "dict_entry": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: no typing rule for alloc_local or its arguments",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 0: no typing rule for alloc_local or its arguments",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::dict::Felt252DictEntryTrait`\""
+   },
+   "result": "certified"
+  },
+  "dict_felt": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 5: no typing rule for felt252_dict_new or its arguments",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 5: no typing rule for felt252_dict_new or its arguments",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `Felt252Dict` with arguments\""
+   },
+   "result": "certified"
+  },
+  "div_rem": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family",
+    "source-to-sierra",
+    "source-to-casm-honest"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 57: callee return type",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 57: callee return type"
+   },
+   "result": "certified",
+   "source": [
+    "exact-words, honest placement"
+   ]
+  },
+  "ec_ops": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 4: no typing rule for ec_point_try_new_nz or its arguments",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::ec::EcPointTrait`\"",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 4: no typing rule for ec_point_try_new_nz or its arguments",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::ec::EcPointTrait`\""
+   },
+   "result": "certified"
+  },
+  "ec_points": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: no typing rule for ec_point_from_x_nz or its arguments",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\"",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 0: no typing rule for ec_point_from_x_nz or its arguments",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+   },
+   "result": "certified"
+  },
+  "enum_payloads": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+   },
+   "result": "certified"
+  },
+  "erc20_allowance": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 2: no typing rule for hades_permutation or its arguments",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 2: no typing rule for hades_permutation or its arguments",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+   },
+   "result": "certified"
+  },
+  "erc20_event_serde": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`ref`\""
+   },
+   "result": "certified"
+  },
+  "erc20_supply_u256": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 208: no typing rule for array_new or its arguments",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 208: no typing rule for array_new or its arguments",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+   },
+   "result": "certified"
+  },
+  "erc20_transfer": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+   },
+   "result": "certified"
+  },
+  "felt_arith": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed",
+    "typed-family"
+   ],
+   "refused": {
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"function `felt252_div`\"",
+    "source-check": "OBL-AUTO-RUN: unable to construct a closed execution witness",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "statement 0: unsupported character .",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"function `felt252_div`\""
+   },
+   "result": "certified"
+  },
+  "felt_compare": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+   },
+   "result": "certified"
+  },
+  "felt_div": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 72: callee return type",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 72: callee return type",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"function `core::felt252_div`\""
+   },
+   "result": "certified"
+  },
+  "forward_snapshots": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"snapshot type\"",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"snapshot type\""
+   },
+   "result": "certified"
+  },
+  "gas_balance": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed",
+    "typed-family"
+   ],
+   "refused": {
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::testing::get_available_gas`\"",
+    "source-check": "OBL-AUTO-RUN: unable to construct a closed execution witness",
+    "source-check-open": "OBL-SRC-SCOPE: expected an exact unsigned addition source",
+    "source-prove": "statement 0: expected fn, found use",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::testing::get_available_gas`\""
+   },
+   "result": "certified"
+  },
+  "gas_with_builtins": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 4: no typing rule for pedersen or its arguments",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::pedersen::pedersen`\"",
+    "source-check": "OBL-AUTO-RUN: unable to construct a closed execution witness",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 4: no typing rule for pedersen or its arguments",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::pedersen::pedersen`\""
+   },
+   "result": "certified"
+  },
+  "generics_traits": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 3: no typing rule for array_new or its arguments",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 3: no typing rule for array_new or its arguments",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`trait` declaration\""
+   },
+   "result": "certified"
+  },
+  "hash_mix": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 2: no typing rule for array_new or its arguments",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 2: no typing rule for array_new or its arguments",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::hash::HashStateTrait`\""
+   },
+   "result": "certified"
+  },
+  "i128_math": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family",
+    "source-to-sierra"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 372: callee return type",
+    "source-casm": "OBL-TARGET: no advice",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 372: callee return type"
+   },
+   "result": "certified"
+  },
+  "i128_ops": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed",
+    "typed-family",
+    "source-to-sierra"
+   ],
+   "refused": {
+    "source-casm": "OBL-TARGET: no advice",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "statement 0: unsupported character <"
+   },
+   "result": "certified"
+  },
+  "i8_math": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family",
+    "source-to-sierra"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 21: callee return type",
+    "source-casm": "OBL-TARGET: no advice",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 21: callee return type"
+   },
+   "result": "certified"
+  },
+  "insertion_sort": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+   },
+   "result": "certified"
+  },
+  "int_consts": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed",
+    "typed-family"
+   ],
+   "refused": {
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\"",
+    "source-check": "OBL-AUTO-RUN: unable to construct a closed execution witness",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "statement 0: unsupported character <",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+   },
+   "result": "certified"
+  },
+  "integer_sqrt": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 22: callee return type",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::num::traits::Sqrt`\"",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 22: callee return type",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::num::traits::Sqrt`\""
+   },
+   "result": "certified"
+  },
+  "keccak_u256": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 1: no typing rule for array_new or its arguments",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 1: no typing rule for array_new or its arguments",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\""
+   },
+   "result": "certified"
+  },
+  "legacy_constants": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed",
+    "typed-family"
+   ],
+   "refused": {
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\"",
+    "source-check": "OBL-AUTO-RUN: unable to construct a closed execution witness",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "statement 0: unsupported character <",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+   },
+   "result": "certified"
+  },
+  "loop_break": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family",
+    "source-to-sierra"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 222: callee return type",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 222: callee return type"
+   },
+   "result": "certified"
+  },
+  "loop_sum": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family",
+    "source-to-sierra"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 38: callee return type",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 38: callee return type"
+   },
+   "result": "certified"
+  },
+  "match_enum": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family",
+    "source-to-sierra",
+    "source-to-casm-honest"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 28: callee return type",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 28: callee return type"
+   },
+   "result": "certified",
+   "source": [
+    "exact-words, honest placement"
+   ]
+  },
+  "merkle_claim": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 60: no typing rule for pedersen or its arguments",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 60: no typing rule for pedersen or its arguments",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+   },
+   "result": "certified"
+  },
+  "multicall_calldata": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+   },
+   "result": "certified"
+  },
+  "mutual_recursion": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family",
+    "source-to-sierra"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 15: callee return type",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 15: callee return type"
+   },
+   "result": "certified"
+  },
+  "nested_arrays": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"snapshot type\""
+   },
+   "result": "certified"
+  },
+  "nullable_box": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+   },
+   "result": "certified"
+  },
+  "option_result": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+   },
+   "result": "certified"
+  },
+  "panic_message": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 18: callee return type",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 18: callee return type",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\""
+   },
+   "result": "certified"
+  },
+  "panic_path": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family",
+    "source-to-sierra",
+    "source-to-casm-honest"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 5: callee return type",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-SRC-SCOPE: expected an exact unsigned addition source",
+    "source-prove": "OBL-AUTO-TYPE: statement 5: callee return type"
+   },
+   "result": "certified",
+   "source": [
+    "exact-words, honest placement"
+   ]
+  },
+  "pedersen_hash": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 12: no typing rule for pedersen or its arguments",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 12: no typing rule for pedersen or its arguments",
+    "source-check": "OBL-AUTO-RUN: unable to construct a closed execution witness",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 12: no typing rule for pedersen or its arguments",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::pedersen::pedersen`\""
+   },
+   "result": "certified"
+  },
+  "poseidon_hash": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 2: no typing rule for array_new or its arguments",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 2: no typing rule for array_new or its arguments",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::poseidon::poseidon_hash_span`\""
+   },
+   "result": "certified"
+  },
+  "qm31_ops": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"fixed-size array type\"",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"fixed-size array type\""
+   },
+   "result": "certified"
+  },
+  "range_iterator": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported signature",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 4: no typing rule for int_range_try_new or its arguments",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 4: no typing rule for int_range_try_new or its arguments",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+   },
+   "result": "certified"
+  },
+  "range_signed": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported signature",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 4: no typing rule for int_range_try_new or its arguments",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 4: no typing rule for int_range_try_new or its arguments",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+   },
+   "result": "certified"
+  },
+  "recursion_fib": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "source-to-sierra"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 29: recursive call: needs gas measure",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 29: recursive call: needs gas measure",
+    "source-check": "OBL-AUTO-RUN: unable to construct a closed execution witness",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 29: recursive call: needs gas measure"
+   },
+   "result": "certified"
+  },
+  "serde_roundtrip": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"snapshot type\""
+   },
+   "result": "certified"
+  },
+  "sha256_words": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 5: callee return type",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 5: callee return type",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"fixed-size array type\""
+   },
+   "result": "certified"
+  },
+  "sha512_block": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 100: no typing rule for array_new or its arguments",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 100: no typing rule for array_new or its arguments",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\""
+   },
+   "result": "certified"
+  },
+  "shifts_pow2": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 31: no typing rule for u64_bitwise or its arguments",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 126: callee return type",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 126: callee return type",
+    "source-sierra": "function 0: the parameters do not match the source arguments (other policy: function 0: the parameters do not match the source arguments)"
+   },
+   "result": "certified"
+  },
+  "sint_ops": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed",
+    "typed-family",
+    "source-to-sierra"
+   ],
+   "refused": {
+    "source-casm": "OBL-TARGET: no advice",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "statement 0: unsupported character ."
+   },
+   "result": "certified"
+  },
+  "small_checks": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family",
+    "source-to-sierra",
+    "source-to-casm-honest"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 44: callee return type",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 44: callee return type"
+   },
+   "result": "certified",
+   "source": [
+    "exact-words, honest placement"
+   ]
+  },
+  "sn_addresses": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed",
+    "typed-family"
+   ],
+   "refused": {
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\"",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "statement 0: unsupported character \"",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\""
+   },
+   "result": "certified"
+  },
+  "sn_calls": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\""
+   },
+   "result": "certified"
+  },
+  "sn_cheatcode": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 5: no typing rule for into_box or its arguments",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use starknet::testing::set_block_number`\"",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 5: no typing rule for into_box or its arguments",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use starknet::testing::set_block_number`\""
+   },
+   "result": "certified"
+  },
+  "sn_events": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: no typing rule for array_new or its arguments",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`const` declaration\"",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 0: no typing rule for array_new or its arguments",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`const` declaration\""
+   },
+   "result": "certified"
+  },
+  "sn_exec_info": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: no typing rule for get_execution_info_syscall or its arguments",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`*` on a snapshot\"",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 0: no typing rule for get_execution_info_syscall or its arguments",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`*` on a snapshot\""
+   },
+   "result": "certified"
+  },
+  "sn_secp256k1": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 4: no typing rule for secp256k1_new_syscall or its arguments",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\"",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 4: no typing rule for secp256k1_new_syscall or its arguments",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+   },
+   "result": "certified"
+  },
+  "sn_secp256r1": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 4: no typing rule for secp256r1_new_syscall or its arguments",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\"",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 4: no typing rule for secp256r1_new_syscall or its arguments",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+   },
+   "result": "certified"
+  },
+  "sn_storage": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: no typing rule for storage_base_address_from_felt252 or its arguments",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\"",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 0: no typing rule for storage_base_address_from_felt252 or its arguments",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+   },
+   "result": "certified"
+  },
+  "snapshots_bytes31": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"snapshot type\"",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"snapshot type\""
+   },
+   "result": "certified"
+  },
+  "span_slice": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`*` on a snapshot\""
+   },
+   "result": "certified"
+  },
+  "storage_roundtrip": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 9: callee return type",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use starknet::StorageAddress`\"",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 9: callee return type",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use starknet::StorageAddress`\""
+   },
+   "result": "certified"
+  },
+  "struct_option": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family",
+    "source-to-sierra"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 67: callee return type",
+    "source-casm": "OBL-TARGET: no advice",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 67: callee return type"
+   },
+   "result": "certified"
+  },
+  "tuple_struct": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family",
+    "source-to-sierra",
+    "source-to-casm-honest"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 116: callee return type",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 116: callee return type"
+   },
+   "result": "certified",
+   "source": [
+    "exact-words, honest placement"
+   ]
+  },
+  "tx_nonce_hash": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 5: no typing rule for array_new or its arguments",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 5: no typing rule for array_new or its arguments",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+   },
+   "result": "certified"
+  },
+  "u128_math": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family",
+    "source-to-sierra",
+    "source-to-casm-honest"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 71: callee return type",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 71: callee return type"
+   },
+   "result": "certified",
+   "source": [
+    "exact-words, honest placement"
+   ]
+  },
+  "u16_math": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family",
+    "source-to-sierra"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 70: callee return type",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 70: callee return type"
+   },
+   "result": "certified"
+  },
+  "u256_checked_math": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 234: callee return type",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 234: callee return type",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+   },
+   "result": "certified"
+  },
+  "u256_divmod": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 67: recursive call: needs gas measure",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 67: recursive call: needs gas measure",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 67: recursive call: needs gas measure",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\""
+   },
+   "result": "certified"
+  },
+  "u256_inv_mod": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 3: callee return type",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::math::u256_inv_mod`\"",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 3: callee return type",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::math::u256_inv_mod`\""
+   },
+   "result": "certified"
+  },
+  "u256_math": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 138: only a terminal error wrap or a direct return is allowed",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 138: callee return type",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\"",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 138: callee return type",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\""
+   },
+   "result": "certified"
+  },
+  "u256_muldiv": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 144: callee return type",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::integer::u512_safe_div_rem_by_u256`\"",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 144: callee return type",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::integer::u512_safe_div_rem_by_u256`\""
+   },
+   "result": "certified"
+  },
+  "u32_math": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family",
+    "source-to-sierra",
+    "source-to-casm-honest"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 25: callee return type",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 25: callee return type"
+   },
+   "result": "certified",
+   "source": [
+    "exact-words, honest placement"
+   ]
+  },
+  "u512_divmod": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 105: callee return type",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::integer::u512_safe_div_rem_by_u256`\"",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 105: callee return type",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::integer::u512_safe_div_rem_by_u256`\""
+   },
+   "result": "certified"
+  },
+  "u64_math": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm",
+    "typed-family",
+    "source-to-sierra",
+    "source-to-casm-honest"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 43: callee return type",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 43: callee return type"
+   },
+   "result": "certified",
+   "source": [
+    "exact-words, honest placement"
+   ]
+  },
+  "u8_math": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 55: unsupported signature",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 50: callee return type",
+    "source-casm": "OBL-TARGET-TYPE: OBL-AUTO-TYPE: statement 50: callee return type / OBL-AUTO-OUTCOME: statement 55: unsupported signature",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 50: callee return type",
+    "source-sierra": "function 1: the parameters do not match the source arguments (other policy: function 1: the parameters do not match the source arguments)"
+   },
+   "result": "certified"
+  },
+  "uint_narrow": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 112: no typing rule for u16_bitwise or its arguments",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::num::traits::Sqrt`\"",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 112: no typing rule for u16_bitwise or its arguments",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::num::traits::Sqrt`\""
+   },
+   "result": "certified"
+  },
+  "unreachable_branch": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 3: no typing rule for unsafe_panic or its arguments",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\"",
+    "source-check": "OBL-AUTO-RUN: unable to construct a closed execution witness",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 3: no typing rule for unsafe_panic or its arguments",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+   },
+   "result": "certified"
+  },
+  "wide_mul": {
+   "claims": [
+    "lowered-to-sierra",
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 28: only a terminal error wrap or a direct return is allowed",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 28: callee return type",
+    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\"",
+    "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
+    "source-check-open": "OBL-AUTO-CASM: noncanonical word",
+    "source-prove": "OBL-AUTO-TYPE: statement 28: callee return type",
+    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\""
+   },
+   "result": "certified"
+  }
+ }
+}

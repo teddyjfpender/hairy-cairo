@@ -1,0 +1,288 @@
+//! Checks with receipts in a format of their own.
+//!
+//! `source-sierra` and `source-casm` are commands of `hc-check` that read the Cairo source. The
+//! check for contract classes is a separate program that this repository does not have yet: the
+//! file named by `HC_CLASS_CHECK`, or `hc-class-check` next to `hc`. A `.py` file runs with
+//! `python3 -I`.
+
+use std::path::PathBuf;
+use std::process::Command;
+
+use anyhow::{Context, Result, ensure};
+use num_bigint::BigUint;
+use serde_json::{Value, json};
+
+use super::checks::{Answer, Check, Session, Status, merge, read};
+use super::claims::{self, Assumption, Grant};
+use super::unit::{CASM, CERT, CLASS, COSTS, SIERRA, SOURCE, Unit};
+use crate::{oracle, process, tool};
+
+/// A row of the last part of the claim name, policy, whether the program has gas, and what the claim gives.
+type Row = (&'static str, &'static str, bool, Grant);
+
+const TO_SIERRA: &[Row] = &[
+    ("Validated", "exact", false, claims::SIERRA_EXACT),
+    ("Validated", "panic-results", false, claims::SIERRA_PANIC),
+    ("ValidatedMetered", "sound-only", true, claims::SIERRA_SOUND),
+];
+
+const TO_CASM: &[Row] = &[
+    ("Whole.exact", "exact", false, claims::CASM_EXACT),
+    ("Whole.exactWords", "exact-words", false, claims::CASM_WORDS),
+    ("Whole.upToPanicData", "panic-results", false, claims::CASM_PANIC),
+    ("WholeMetered.wordsSoundOnly", "sound-only-words", true, claims::CASM_SOUND_WORDS),
+    ("WholeMetered.soundOnly", "sound-only", true, claims::CASM_SOUND),
+];
+
+pub(super) fn source_sierra(session: &mut Session<'_>) -> Check {
+    let check = Check::new("source-sierra", claims::SIERRA_EXACT.claims);
+    if let Some((status, why)) = blocked(session, check.id) {
+        return check.says(status, why);
+    }
+    let unit = &*session.unit;
+    let mut command = session.checker.run(check.id);
+    command.arg(unit.path(SOURCE)).arg(unit.path(SIERRA));
+    if unit.metered {
+        command.arg("--costs").arg(unit.path(COSTS));
+    } else {
+        command.arg("--no-gas");
+    }
+    let digests = json!({
+        "source_sha256": unit.digest(SOURCE), "sierra_sha256": unit.digest(SIERRA),
+    });
+    finish(unit, check, &mut command, &digests, TO_SIERRA)
+}
+
+pub(super) fn source_casm(session: &mut Session<'_>) -> Check {
+    let check = Check::new("source-casm", claims::SOURCE_CASM);
+    if let Some((status, why)) = blocked(session, check.id) {
+        return check.says(status, why);
+    }
+    // This command wants a cost table for every program, also for one without gas.
+    if let Err(e) = session.unit.costs() {
+        let why = format!("{e:#}");
+        // The words of the official compiler. Nothing withdraws gas in a program without a counter.
+        if !session.unit.metered && why.contains("found an unexpected cycle") {
+            return check.says(
+                Status::NotApplicable,
+                "the program has a loop or a recursion and no gas counter, so it has no table of \
+                 costs, and this check needs one",
+            );
+        }
+        return check.says(Status::Failed, why);
+    }
+    let unit = &*session.unit;
+    let mut command = session.checker.run(check.id);
+    for name in [SOURCE, SIERRA, CASM, CERT, COSTS] {
+        command.arg(unit.path(name));
+    }
+    if !unit.metered {
+        command.arg("--no-gas");
+    }
+    let digests = json!({
+        "source_sha256": unit.digest(SOURCE), "sierra_sha256": unit.digest(SIERRA),
+        "casm_sha256": unit.digest(CASM),
+    });
+    finish(unit, check, &mut command, &digests, TO_CASM)
+}
+
+fn blocked(session: &Session<'_>, id: &str) -> Option<(Status, String)> {
+    let more = "this check reads one source file, and the program has more";
+    session.checker.missing(id).or_else(|| {
+        session.unit.bytes(SOURCE).is_none().then(|| (Status::NotApplicable, more.to_owned()))
+    })
+}
+
+/// These commands print their refusals as JSON too, with the digests of what they read.
+fn finish(
+    unit: &Unit,
+    check: Check,
+    command: &mut Command,
+    digests: &Value,
+    rows: &[Row],
+) -> Check {
+    let answer = match process::output(command.arg("--json")) {
+        Ok(output) if output.status.code() == Some(1) && !output.stdout.is_empty() => {
+            match refused(&output.stdout, &output.stderr, digests) {
+                Ok(reason) => Answer::Refused(reason),
+                Err(e) => Answer::Failed(format!("{e:#}")),
+            }
+        }
+        Ok(output) => read(output),
+        Err(e) => Answer::Failed(e.to_string()),
+    };
+    check.judge(unit, answer, |verdict| bind(unit, verdict, digests, rows))
+}
+
+fn refused(stdout: &[u8], stderr: &[u8], digests: &Value) -> Result<String> {
+    ensure!(stderr.is_empty(), "the check failed: {}", String::from_utf8_lossy(stderr).trim());
+    let verdict: Value = serde_json::from_slice(stdout).context("the refusal is not JSON")?;
+    let mut expected = json!({"result": "refused", "reason": verdict["reason"]});
+    merge(&mut expected, digests.clone());
+    ensure!(verdict == expected, "the refusal belongs to other files");
+    verdict["reason"].as_str().map(str::to_owned).context("the refusal has no reason")
+}
+
+fn bind(unit: &Unit, verdict: &Value, digests: &Value, rows: &[Row]) -> Result<(Grant, Value)> {
+    let grant = rows
+        .iter()
+        .find(|(claim, policy, metered, _)| {
+            verdict["claim"].as_str().is_some_and(|name| name.ends_with(&format!(".{claim}")))
+                && verdict["policy"] == *policy
+                && *metered == unit.metered
+        })
+        .map(|(_, _, _, grant)| *grant)
+        .context("the answer names a claim that this version of hc does not know")?;
+    // `names::bound` compares the table.
+    let mut expected = json!({
+        "result": "accepted", "claim": verdict["claim"], "policy": verdict["policy"],
+        "table": verdict["table"],
+    });
+    merge(&mut expected, digests.clone());
+    if digests.get("casm_sha256").is_none() {
+        ensure!(
+            matches!(verdict["runs"].as_str(), Some("every run stops" | "only runs that end")),
+            "the answer does not say which runs it covers"
+        );
+        expected["runs"] = verdict["runs"].clone();
+    } else if unit.metered {
+        let room = verdict["headroom"].as_object().context("the answer has no headroom")?;
+        ensure!(room.values().all(Value::is_u64), "the answer has a wrong headroom");
+        expected["headroom"] = verdict["headroom"].clone();
+    }
+    Ok((grant, expected))
+}
+
+fn class_program() -> Option<Command> {
+    let program: PathBuf = if let Some(path) = std::env::var_os("HC_CLASS_CHECK") {
+        path.into()
+    } else {
+        let sibling = std::env::current_exe().ok()?.with_file_name("hc-class-check");
+        sibling.is_file().then_some(sibling)?
+    };
+    if program.extension().is_some_and(|x| x == "py") {
+        let mut command = Command::new("python3");
+        command.arg("-I").arg(program);
+        return Some(command);
+    }
+    Some(Command::new(program))
+}
+
+/// The answer has one JSON line for the class. It names no digest, so compare its entry points
+/// and its size with the class that was given to it.
+pub(super) fn contract_class(unit: &Unit) -> Check {
+    let check = Check::new("contract-class", claims::CLASS.claims);
+    let Some(mut command) = class_program() else {
+        return check.says(Status::NotAvailable, "this build has no check for contract classes");
+    };
+    let Ok(hc) = std::env::current_exe() else {
+        return check.says(Status::Failed, "cannot find the path of hc");
+    };
+    command.arg("--hs").arg(tool("HC_HS", "hc-hs")).arg("--hc").arg(hc);
+    command.arg("--oracle").arg(oracle());
+    command.arg("--runner").arg(tool("HC_HOST_RUN", "host-run"));
+    command.arg("--class").arg(unit.path(CLASS));
+    let output = match process::output(&mut command) {
+        Ok(output) => output,
+        Err(e) => return check.says(Status::Failed, format!("the class check: {e}")),
+    };
+    let error = String::from_utf8_lossy(&output.stderr);
+    if !matches!(output.status.code(), Some(0 | 1)) || error.contains("PANIC") {
+        let last = error.trim().lines().last().unwrap_or_default().to_owned();
+        return check.says(Status::Failed, format!("{} {last}", output.status));
+    }
+    match class_answer(unit, &output.stdout) {
+        Err(e) => check.says(Status::Untrusted, format!("{e:#}")),
+        Ok((verdict, None)) if output.status.success() => check.accepts(claims::CLASS, verdict),
+        Ok((_, None)) => {
+            check.says(Status::Untrusted, "the check accepted the class but ended with an error")
+        }
+        Ok((verdict, Some(why))) => {
+            Check { receipt: Some(verdict), ..check.says(Status::Refused, why) }
+        }
+    }
+}
+
+fn selector(text: &str) -> Option<BigUint> {
+    text.strip_prefix("0x").map_or_else(
+        || BigUint::parse_bytes(text.as_bytes(), 10),
+        |hex| BigUint::parse_bytes(hex.as_bytes(), 16),
+    )
+}
+
+/// The verdict, and the reason if it is a refusal.
+fn class_answer(unit: &Unit, stdout: &[u8]) -> Result<(Value, Option<String>)> {
+    let text = std::str::from_utf8(stdout).context("the answer is not text")?;
+    let mut lines = text.lines().filter(|line| line.starts_with('{'));
+    let line = lines.next().context("the check gave no answer")?;
+    ensure!(lines.next().is_none(), "the check gave more than one answer");
+    let mut verdict: Value = serde_json::from_str(line).context("the answer is not JSON")?;
+    if let Some(answer) = verdict.as_object_mut() {
+        // This is the path of a private copy.
+        answer.remove("name");
+    }
+    match verdict["ok"].as_bool() {
+        Some(true) => {}
+        Some(false) => {
+            let why = verdict["reason"].as_str().context("the refusal has no reason")?.to_owned();
+            return Ok((verdict, Some(why)));
+        }
+        None => anyhow::bail!("the answer has no verdict"),
+    }
+    ensure!(
+        verdict["statements"].as_u64() == Some(unit.program.statements.len() as u64),
+        "the answer is about a program of another size"
+    );
+    let rows = verdict["entries"].as_array().context("the answer has no entry points")?;
+    let mut wanted: Vec<(&str, BigUint, &super::unit::Entry)> = Vec::new();
+    for entry in &unit.entries {
+        let number = selector(&entry.selector).context("the class has a wrong selector")?;
+        wanted.push((entry.kind, number, entry));
+    }
+    let mut refused = Vec::new();
+    for row in rows {
+        let number = row["selector"].as_str().and_then(selector);
+        let found = wanted
+            .iter()
+            .position(|(kind, id, _)| row["kind"] == *kind && number.as_ref() == Some(id))
+            .context(
+                "the answer names an entry point that is not in the class, or names it twice",
+            )?;
+        let (kind, _, entry) = wanted.swap_remove(found);
+        let why = row["reason"].as_str().context("an entry point has no verdict")?;
+        if !why.is_empty() {
+            let name = entry.name.as_deref().unwrap_or(&entry.selector);
+            refused.push(format!("{kind} {name}: {why}"));
+        }
+    }
+    for (kind, _, entry) in &wanted {
+        let name = entry.name.as_deref().unwrap_or(&entry.selector);
+        refused.push(format!("{kind} {name}: not covered by this check"));
+    }
+    let together =
+        verdict["together"].as_str().context("the answer has no verdict for the class")?;
+    if !together.is_empty() {
+        refused.push(format!("all entry points together: {together}"));
+    }
+    if refused.is_empty() {
+        ensure!(!rows.is_empty(), "the answer covers no entry point");
+        return Ok((verdict, None));
+    }
+    let count = unit.entries.len();
+    let why =
+        format!("{} of {count} entry points accepted. {}", accepted(rows), refused.join("; "));
+    Ok((verdict, Some(why)))
+}
+
+fn accepted(rows: &[Value]) -> usize {
+    rows.iter().filter(|row| row["reason"] == "").count()
+}
+
+/// The premises that the class check names. They are strings of that check.
+pub(super) fn premises(receipt: &Value) -> Vec<Assumption> {
+    let entries = receipt["entries"].as_array().into_iter().flatten();
+    let lists = entries.map(|row| &row["premises"]).chain([&receipt["always"]]);
+    let names: std::collections::BTreeSet<&str> =
+        lists.filter_map(Value::as_array).flatten().filter_map(Value::as_str).collect();
+    names.into_iter().map(Assumption::premise).collect()
+}

@@ -34,8 +34,9 @@ python3 -I tools/check_publication.py \
 
 The [Quint model](../../conformance/publication/publication.qnt) chooses the
 source, target profile, producer, refusal order and subsequent probe order.
-The [recorded seed 5 traces](../../conformance/publication/traces.json)
-exercise native Cairo 2.19.6, native Cairo 2.22.0 and upstream Cairo 2.22.0.
+The [recorded seed 2 traces](../../conformance/publication/traces.json)
+exercise the native and the upstream pipeline. The probe for a wrong target asks for
+2.21.0, which no tool supports. The command line refuses it with exit code 2.
 The driver binds the model and trace hashes, checks coverage and rejects
 unexpected exit codes or mismatched diagnostics.
 

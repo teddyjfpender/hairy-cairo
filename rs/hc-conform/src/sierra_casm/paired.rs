@@ -107,12 +107,8 @@ fn render(
     let artifact = hc_compile::certificate::casm_artifact(compiled, "").ok()?;
     let casm: CasmArtifact = serde_json::from_value(artifact).ok()?;
     let target = hc_oracle::UPSTREAM_VERSION.parse().ok()?;
-    // The genuine triple's claim set (registry claims on the 2.22.0 release).
-    let claims = if super::registry_claims() {
-        hc_compile::certificate::Claims::Registry
-    } else {
-        hc_compile::certificate::Claims::Baseline
-    };
+    // The genuine triple's claim set.
+    let claims = hc_compile::certificate::Claims::Registry;
     let cert = hc_compile::certificate::v1_for(target, program, compiled, claims).ok()?;
     Some((casm, cert))
 }

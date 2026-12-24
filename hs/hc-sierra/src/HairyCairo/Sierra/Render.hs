@@ -1,5 +1,5 @@
 -- | Canonical Sierra text, including function-local branch labels. Format
--- reference: cairo-lang-sierra 2.19.6, src/fmt.rs.
+-- reference: cairo-lang-sierra 2.22.0, src/fmt.rs.
 module HairyCairo.Sierra.Render (renderProgram) where
 
 import Data.Foldable (toList)

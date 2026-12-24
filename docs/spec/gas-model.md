@@ -19,12 +19,12 @@ python3 -I tools/check_gas_model.py
 To typecheck the Quint specification, regenerate and compare the ITF
 projections, and independently reproduce both cost and metadata tables,
 use the [pinned Quint installation](host-assurance.md#reproduce) and the
-Cairo 2.19.6 oracle.
+Cairo 2.22.0 oracle.
 
 ```sh
 python3 -I tools/check_gas_model.py \
   --quint build/host-assurance/node_modules/.bin/quint \
-  --oracle rs/oracle-219/target/release/hc-oracle-219
+  --oracle rs/target/release/hc-oracle
 ```
 
 The two optional flags work independently. The [driver](../../tools/check_gas_model.py)
@@ -158,6 +158,6 @@ certificate digests, and the reference Sierra digest. The readiness checks
 recompute those bindings from the conformance artifacts. Editing the saved
 readiness summary cannot substitute a different run.
 
-Only the current profile has this matched-budget conformance evidence.
-Both profiles still require mathematical, typing and paired source proofs.
+The profile has this matched-budget conformance evidence. It still
+requires mathematical, typing and paired source proofs.
 This check cannot authorize deployment.

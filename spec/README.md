@@ -8,7 +8,7 @@ other package in this repository). Every certificate claim is stated against the
 | `Felt` | the STARK prime and `Felt := Fin PRIME` |
 | `Casm/Instruction` | decoded instruction: offsets, registers, operand source, result, updates, opcode, extension |
 | `Casm/Encoding` | `encode` / `decode` of instruction words; `decode_encode` and `encode_decode` proved for every well-formed instruction |
-| `Casm/Ast` | assembly-level instructions (`CellRef`, `ResOperand`, `Instr`) and `Instr.repr`/`words`, mirroring `cairo-lang-casm 2.19.6` `assemble` |
+| `Casm/Ast` | assembly-level instructions (`CellRef`, `ResOperand`, `Instr`) and `Instr.repr`/`words`, mirroring `cairo-lang-casm 2.22.0` `assemble` |
 | `Casm/Memory` | write-once memory as a fixed partial map, registers, address arithmetic, `Loaded` |
 | `Casm/Step` | one VM step (`Step`) and runs (`Run`) for the stone opcode extension |
 | `Casm/Semantics` | `Instr.Sem` per instruction kind and the bridge `Instr.sem_of_step` from encoded words to it |
@@ -21,6 +21,10 @@ other package in this repository). Every certificate claim is stated against the
 | `Source/{Contract,Equality,Closed,Reader,Policy}` | observational preservation, a resolved example, closed source interpretation, typed Core, folding and compatibility |
 | `Target/*` | [Sierra and CASM as instances of the source contract](../docs/spec/21-target-progress.md): accepted runs on any memory, the reference prover, its possible failures, the proofs that these are machines of `Simulation` and a platform of `EndToEnd`, whole programs as passes of that statement, and controls on real instructions |
 | `Simulation/*` | [transition systems, measured matching, pass evidence and checked witnesses](../docs/spec/22-simulation.md) that give `Preserves` for whole programs with loops, calls and recursion; CASM, Sierra and Lowered instances; a checked relocation pass; controls |
+| `Cairo/{Value,Primitive,Core,Eval,Laws,Meaning,Examples}` | [semantics of a Cairo source fragment](../docs/spec/20-cairo-source-semantics.md): typed values, the corelib operation table, an evaluator and its behaviours |
+| `Cairo/{Surface,Lexer,Parser,Elaborate,Check,Reader,Equal,SourceExamples}` | reader for that fragment: from the bytes of a file to a core program, or a refusal with a reason |
+| `Cairo/{Sound,Halts,Gas,Cells,LoopExamples}` | theorems for every accepted file: no stuck run, termination, sufficient gas, and the cells that a runner sees |
+| `SourceSierra/*` | [symbolic runs of the source semantics](../docs/spec/24-source-to-sierra.md): terms and facts, a machine for the evaluator, all shapes of the arguments, induction over finished Sierra runs, and a bound on the length of every run |
 | `Math/Unsigned`, `Math/Signed`, `Refine/MathUnsigned`, `Refine/MathSigned` | [integer laws and exact Sierra bridges](../docs/spec/mathematical-operations.md) |
 | `Refine/LocalWitness` | a disjoint frame, code and range-check layout for constructive CASM executions |
 | `Refine/Automatic*` | [automatic typing](../docs/spec/automatic-typing.md), total evaluation and uniqueness for admitted functions |

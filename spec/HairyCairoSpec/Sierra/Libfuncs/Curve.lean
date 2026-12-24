@@ -9,7 +9,7 @@ each update. The VM uses the secant formula only for distinct abscissae.
 
 namespace HairyCairoSpec.Sierra.Curve
 
-/-- EcPointType.BETA in cairo-lang-sierra 2.19.6. -/
+/-- EcPointType.BETA in cairo-lang-sierra 2.22.0. -/
 def beta : Int :=
   3141592653589793238462643383279502884197169399375105820974944592307816406665
 

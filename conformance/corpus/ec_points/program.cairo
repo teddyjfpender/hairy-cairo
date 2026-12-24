@@ -1,5 +1,6 @@
 use core::ec::{EcPoint, EcPointTrait, EcStateTrait};
 
+#[allow(extern_outside_corelib)]
 extern fn ec_neg_nz(p: NonZero<EcPoint>) -> NonZero<EcPoint> nopanic;
 
 #[inline(never)]

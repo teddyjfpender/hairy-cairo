@@ -20,10 +20,9 @@ open HairyCairoSpec.Source HairyCairoSpec.Source.Closed
 
 /-- The caller supplies the profile independently of the certificate. -/
 def target : Profile → Upstream
-  | .cairo219 => .cairo219
   | .cairo222 => .cairo222
 
--- Protocol inputs for the two pinned releases. These are little-endian u32
+-- Protocol inputs for the pinned release. These are little-endian u32
 -- limbs of the nominal user type IDs. Debug text is never type evidence.
 private def tupleId := [1380714691,777545161,640624565,3564344830,2506258596,2515665124,462026948,49159723]
 private def boolId := [813480306,3301943960,3129481326,2959812592,2420049613,1538456759,1268401617,52989273]

@@ -187,7 +187,7 @@ def replay (p : Sierra) (source target cert : Json) (lirHash sierraHash : String
   unless (← cert.getObjValAs? Bool "metered") == gas do throw "LIR: gas profile mismatch"
   unless (← cert.getObjValAs? String "lir_sha256") == lirHash &&
       (← cert.getObjValAs? String "sierra_sha256") == sierraHash do throw "LIR: artifact digest mismatch"
-  let tab ← declarations p source target profile
+  let tab ← declarations p source target
   verifyIntervals tab
   verifyRegistry p
   let src ← getList source "functions"

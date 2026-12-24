@@ -4,7 +4,8 @@ Python 3 (standard library only). Always run isolated: `python3 -I tools/<script
 
 | Script | Purpose |
 |--------|---------|
-| `lint_structure.py` | `make lint-structure`: rules LAYOUT, DEP-1 to DEP-10, MANIFEST, FORGERIES, COST-TABLE, PYTHON (docs/spec/11 §11.3), and REQ-SND-1 (README states the trust base is a target while `check_sound` is unproved) |
+| `lint_structure.py` | `make lint-structure`: rules LAYOUT, DEP-1 to DEP-10, MANIFEST, FORGERIES, COST-TABLE, PYTHON, TRACKED (docs/spec/11 §11.3), and REQ-SND-1 (README states the trust base is a target while `check_sound` is unproved) |
+| `test_lint_structure.py` | build output, a compiled program, a very large file and a private path are refused when git tracks them |
 | `lean-allowlist.txt` | reviewed exceptions to the Lean trust rule (empty) |
 | `axiom_audit.lean` | `make audit-axioms`: every theorem and definition in spec/ and checker/ depends only on `propext`, `Classical.choice`, `Quot.sound`; no `opaque` constants |
 | `run_checker_tests.py` | `hc-check` accepts `checker/test/accept`, rejects `checker/test/reject` |
@@ -15,17 +16,23 @@ Python 3 (standard library only). Always run isolated: `python3 -I tools/<script
 | `check_contracts.py` | `make contract-qualification`: run every 2.22.0 corpus execution once, check the [opt-in contracts](../docs/spec/02-trust-base.md) on it and write `contract-qualification.json`; evidence for the tested runs, not a proof for all runs |
 | `cairo_vm_lean_contracts.lean` | the separately pinned cairo-vm-lean judging the same builtin segments and hint-free images for `check_contracts.py` |
 | `test_contract_report.py` | refuse forged segment tables and memories, and reports that do not match their coverage file |
+| `check_front_passes.py` | `make front-passes`: compare the [optional front-end passes](../docs/spec/15-front-end.md#optional-passes), alone and together, with the pinned compiler and the default output on results, panics, gas and budgets, and check the [facts](../docs/spec/19-facts.md) of every program |
 | `check_matching.py`, `check_matching.lean` | [Relocation witnesses](../docs/spec/22-simulation.md#229-lowered-blocks-against-sierra) for native Lowered blocks: produce, check and forge them on the focused programs or the whole corpus, and certify those that the semantic gate accepts. Not part of `make check` |
 | `check_gas.py` | compare metered registry claims and all gas amounts against the pinned oracle and Lean, add `--check-driver` for strict publication checks |
 | `check_strict.py` | replay complete builds from both front ends and reject stale receipts, disagreement and overlapping outputs |
+| `test_certify.py` | `make conform`: replace each tool of [`hc certify`](../docs/certify.md) by one that forges, truncates, crashes or hangs, and check that the report claims nothing more. An option tests its adapter for contract classes with a real program |
+| `certify_coverage.py` | `make conform`: run `hc certify` on the corpus and on the pinned Starknet classes, and compare the claims and refusals with `conformance/certify-coverage.json`. `--write` replaces the file |
+| `test_docs.py` | `make lint-structure`: check every link, the coverage table of the README and that the guide explains every word of a report. `make conform` and `make test-docs`: run the commands of the guide and compare what they print. `--write` replaces the table and the output |
 | `check_budgets.py` | locate witnessed gas transitions near the ordinary output for native and pinned Sierra, then compare both at identical budgets |
 | `test_budgets.py` | exercise transition search and reject losses of individual gas or outcome matches |
 | `check_scarb.py` | build a workspace from the 19 pinned Cairo examples and a local consumer through both backends, then verify and execute |
+| `install.py` | `make install` and `make doctor`: check the exact toolchain versions, then build and [install](../docs/guide/install.md) the tools a user needs, without test suites |
+| `test_install.py` | with fake toolchains, check that missing and wrong versions are reported before any build |
 | `package_preview.py` | prepare and independently inspect an unsigned host package, then exercise relocated tools during creation |
 | `test_package.py` | reject altered, absent, repeated, linked and unexpected archive members |
-| `check_target.lean`, `check_target.py` | `make test-target`: decide the [target classes](../docs/spec/21-target-progress.md) for the corpus and the artifacts on which the reference prover completes, refuse changed artifacts and plans, replay honest and dishonest memories, run the reference prover against the 2.22.0 runner, compile every program of a class again under another name and with one more function, and classify programs of one line on every integer type. `make test-target` compares the result with `target_classes.json` |
+| `check_target.lean`, `check_target.py` | `make test-target`: decide the [target classes](../docs/spec/21-target-progress.md) for the corpus and the artifacts on which the reference prover completes, refuse changed artifacts and plans, replay honest and dishonest memories, run the reference prover against the 2.22.0 runner, compile every program of a class again under another name and with one more function, classify programs of one line on every integer type, and refuse wrong, missing, additional and exchanged panic words in code and in accepted memories. `make test-target` compares the result with `target_classes.json` |
 | `check_type_sizes.py` | `make conform`: `hc-check type-sizes` equals `hc-oracle type-sizes` (upstream) on every corpus program |
 | `gen_libfuncs.py` | (re)generates `libfuncs/<id>/` from the upstream libfunc id list |
-| `fetch_corelib.py` | downloads and verifies the v2.19.6 corelib into `~/.cache/hairy-cairo/` and checks every cached file with `--verify-only` |
+| `fetch_corelib.py` | downloads and verifies the v2.22.0 corelib into `~/.cache/hairy-cairo/` and checks every cached file with `--verify-only` |
 | `check_corelib.py` | extracts the pinned archive in a temporary directory and tests missing, altered, extra and linked files offline |
 | `_common.py` | shared helpers |

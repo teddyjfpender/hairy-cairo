@@ -21,7 +21,7 @@ The metadata fixes what the gas libfuncs *mean* (`meaning p md`), so only the ve
 it: a certificate that names one (`inputs.meta`) is rejected (review 3 finding 2: the
 certificate chose its own semantics). Every v1 verdict names the metadata file it used.
 * `hc-check casm-o2 <upstream.casm.json> <o2.casm.json> <certificate.json>`: an
-  `hc-cert/casm-o2/v0` certificate (`hc-o2`) for the O2 rewrite of upstream's CASM
+  `hc-cert/casm-o2/v0` certificate (rule `o2`) for the O2 rewrite of upstream's CASM
   (`HairyCairoChecker/Opt/O2.lean`). In the certificate form above, its `inputs.casm` and
   `inputs.optimised` are read relative to the certificate.
 * `hc-check plan-product <sierra> <old>` locates a narrow multiplication and its verifier.
@@ -37,8 +37,19 @@ certificate chose its own semantics). Every v1 verdict names the metadata file i
   unmetered loop rewrites and exact stack compaction, including hints.
   The metered format permits only stack compaction on gas-marked CASM.
 * `hc-check casm-so <old.casm.json> <so.casm.json> <certificate.json>`: an
-  `hc-cert/casm-superopt/v0` certificate (`hc-superopt`) for a superoptimiser rewrite of CASM
+  `hc-cert/casm-superopt/v0` certificate (rules `superopt`, `compact`) for a superoptimiser rewrite of CASM
   another pass produced (`HairyCairoChecker/Opt/So.lean`).
+* `hc-check source-names <program.cairo> <program.sierra.json> [--module <path>] --json`: pairs the functions of a
+  file with the Sierra functions by their full names (`HairyCairoChecker/Source/Pairing.lean`). Every other
+  `source-*` command that takes a Sierra program refuses if this fails.
+* `hc-check source-sierra <program.cairo> <program.sierra.json> --no-gas --json`: proves that every
+  Sierra run shows the behaviour of the source text (`HairyCairoChecker/SourceSierra/Check.lean`).
+* `hc-check source-casm <program.cairo> <program.sierra.json> <casm.json> <cert.json> <costs.json>
+  --no-gas --json`: the same down to the CASM, but only for runs at an honest placement of memory. This holds
+  for its policies `exact`, `exact-words` and `panic-results` (`HairyCairoChecker/SourceSierra/Whole.lean`).
+* `hc-check source-sierra <program.cairo> <program.sierra.json> --costs <costs.json> --json` and
+  `source-casm` without `--no-gas`: the claims for a program with a gas counter. They are weaker, and they hold
+  at every placement of memory (`HairyCairoChecker/SourceSierra/ClaimMetered.lean`, `WholeMetered.lean`).
 * `hc-check cyclic-convolution [--full] TARGET N ARTIFACT CERT` checks a benchmark NTT.
 * `hc-check type-sizes <program.sierra.json>`: the checker's size of every sized type, as a JSON
   object from type id to cells (compared with upstream's by `tools/check_type_sizes.py`).
@@ -103,9 +114,8 @@ private def captureJson (path : System.FilePath) : IO (ByteArray × Json) := do
   return (bytes, ← parseBytes path bytes)
 
 private def profile : String → Except String Profile
-  | "2.19.6" => .ok .cairo219
   | "2.22.0" => .ok .cairo222
-  | _ => .error "OBL-SRC-PROFILE: expected 2.19.6 or 2.22.0"
+  | _ => .error "OBL-SRC-PROFILE: expected 2.22.0"
 
 private def checkVersion (j : Json) : Except String Unit := do
   V1.certFields j "Sierra" ["version","type_declarations","libfunc_declarations","statements","funcs"]
@@ -133,16 +143,15 @@ private def sourceProbe (version file : String)
       | return (true, Json.mkObj (("format", .str "hc-check/source-eval/v1") :: base))
     let mode ← match label, options with
       | "strict-compatible", [] => pure Policy.strict
-      | "corrected", ["--allow=snapshot-constant-2.19.6"] => pure .correctedSnapshot219
       | "optimised-repriced", [] => pure .repriced
-      | _, _ => throw "OBL-SRC-POLICY: unknown policy or missing explicit correction"
+      | _, _ => throw "OBL-SRC-POLICY: unknown policy"
     let a ← (observation first).mapError ("candidate: " ++ ·)
     let b ← (observation second).mapError ("reference: " ++ ·)
     let ok := mode.accept v p a b
     let reason := if a != p.result then "OBL-SRC-VALUE"
       else if label == "optimised-repriced" then "OBL-SRC-RESOURCES"
       else if !ok then "OBL-SRC-COMPAT"
-      else if a != b then "snapshot-constant-2.19.6" else "match"
+      else "match"
     return (ok, Json.mkObj (base ++ [("format", .str "hc-check/source-compare/v1"),
       ("scope", .str "observations-only"), ("policy", .str label), ("accepted", .bool ok),
       ("reason", .str reason), ("candidate_correct", .bool (a == p.result)),
@@ -389,13 +398,13 @@ private def executionLayout (j : Json) (c : V1.Casm) (signedImmediates := false)
 -- Debug names, path names and artifact digests never select a proof.
 private def readProduct (version fid sierra casm cert : String)
     (lowered : Option (String × String)) :
-    IO (Except String (Source.Infer.Product × List (String × Json))) := do
+    IO (Json × Except String (Source.Infer.Product × List (String × Json))) := do
   let (sb,sj) ← captureJson sierra
   let (cb,cj) ← captureJson casm
   let (tb,tj) ← captureJson cert
   let lir ← lowered.mapM fun (l,w) => do pure (← captureJson l, ← captureJson w)
   let sh := Sha256.hexDigest sb
-  return do
+  return (sj, do
     let v := Source.Translation.target (← profile version)
     let some id := fid.toNat? | throw "expected numeric Sierra function id"
     checkVersion sj
@@ -418,12 +427,64 @@ private def readProduct (version fid sierra casm cert : String)
     return (⟨p,c,t,md,r,f,h⟩,extra ++ [
       ("upstream",.str v.marker),("function_id",.num id),
       ("execution",.str "constructed-through-ret"),("soundness",.str "Automatic.Run"),
-      ("backend",receiptJson sh cb tb none none r false false)])
+      ("backend",receiptJson sh cb tb none none r false false)]))
+
+/-- Pairs the functions of a file with the functions of a Sierra program. This is a check of names only. -/
+private def checkNames (source sierra : String) (home : Option String) : IO UInt32 := do
+  let src ← IO.FS.readBinFile source
+  let (bytes, j) ← captureJson sierra
+  match Source.Pairing.pair src j home with
+  | .ok t =>
+    IO.println (t.json.mergeObj (Json.mkObj [("source_sha256", .str (Sha256.hexDigest src)),
+      ("sierra_sha256", .str (Sha256.hexDigest bytes))])).compress
+    return 0
+  | .error e => IO.eprintln s!"rejected: {Source.Pairing.refusal}{e}"; return 1
+
+/-- Checks a Cairo file against a Sierra program. One with a gas counter needs its costs. -/
+private def checkSourceSierra (source sierra : String) (costs : Option String) : IO UInt32 := do
+  let src ← IO.FS.readBinFile source
+  let bytes ← IO.FS.readBinFile sierra
+  let digests := [("source_sha256", Json.str (Sha256.hexDigest src)),
+    ("sierra_sha256", Json.str (Sha256.hexDigest bytes))]
+  let costs ← costs.mapM readJson
+  let sierra ← readJson sierra
+  let result : Except String Json := match costs with
+    | none => (V1.SourceSierra.accept src sierra).map (·.json)
+    | some k => do
+      V1.SourceSierra.acceptMetered src sierra (← Gas.Costs.parse k .cairo222) (Sha256.hexDigest bytes)
+  match result with
+  | .ok j => IO.println (j.mergeObj (Json.mkObj digests)).compress; return 0
+  | .error e =>
+    IO.println (Json.mkObj ([("result", .str "refused"), ("reason", .str e)] ++ digests)).compress
+    return 1
+
+/-- Checks a Cairo file against a compiled program down to its CASM. -/
+private def checkSourceCasm (metered : Bool) (source sierra casm cert costs : String) :
+    IO UInt32 := do
+  let src ← IO.FS.readBinFile source
+  let digests ← [("source_sha256", source), ("sierra_sha256", sierra), ("casm_sha256", casm)].mapM
+    fun (name, path) => do return (name, Json.str (Sha256.hexDigest (← IO.FS.readBinFile path)))
+  let digest := Sha256.hexDigest (← IO.FS.readBinFile sierra)
+  let (s, c, t, k) := (← readJson sierra, ← readJson casm, ← readJson cert, ← readJson costs)
+  let result : Except String Json := do
+    let p ← V1.Sierra.parse s
+    let cert ← V1.Cert.parse t
+    let (table, roles) ← V1.SourceSierra.suggested src s
+    let costs ← Gas.Costs.parse k cert.upstream
+    if metered then
+      return (← V1.SourceSierra.acceptWholeMetered src p costs (← V1.Casm.parse c) cert digest
+        table roles).json
+    return (← V1.SourceSierra.acceptWhole src p costs (← V1.Casm.parse c) cert table roles).json
+  match result with
+  | .ok j => IO.println (j.mergeObj (Json.mkObj digests)).compress; return 0
+  | .error e =>
+    IO.println (Json.mkObj ([("result", .str "refused"), ("reason", .str e)] ++ digests)).compress
+    return 1
 
 private def checkDerived (version fid sierra casm cert : String) (source : Option (String × String))
     (lowered : Option (String × String)) : IO UInt32 := do
   let src ← source.mapM fun (path,name) => do pure (← IO.FS.readBinFile path,name)
-  let product ← readProduct version fid sierra casm cert lowered
+  let (sj,product) ← readProduct version fid sierra casm cert lowered
   let result : Except String Json := do
     let (a,extra) ← product
     let f := a.f
@@ -438,6 +499,9 @@ private def checkDerived (version fid sierra casm cert : String) (source : Optio
         return (proof.val,[("scope",.str "all-source-field-inputs"),("entry",.str name),
           ("source_sha256",.str (Sha256.hexDigest bytes))])
     let (nodes,fields) ← scope.mapError fun e => s!"statement {f.entry}: {e}"
+    if let some (bytes,name) := src then
+      Source.Pairing.selects bytes sj ((← HairyCairoSpec.Source.FieldProgram.readAll bytes).map Prod.fst) name
+        (a.p.funcs.findIdx (·.id == f.id))
     return Json.mkObj (fields ++ extra ++ [
       ("format",.str "hc-check/derived/v1"),("search_nodes",.num nodes),("production",.bool false)])
   match result with
@@ -450,7 +514,7 @@ private def checkDerived (version fid sierra casm cert : String) (source : Optio
 private def compareSourceProducts (whole : Bool) (version path entry policy lhs left rhs right : String) :
     IO UInt32 := do
   let bytes ← IO.FS.readBinFile path
-  let load := fun id (dir : String) => readProduct version id (dir ++ "/sierra.json")
+  let load := fun id (dir : String) => Prod.snd <$> readProduct version id (dir ++ "/sierra.json")
     (dir ++ "/casm.json") (dir ++ "/cert.json") (some (dir ++ "/lir.json",dir ++ "/lir-cert.json"))
   let baseline ← load lhs left
   let candidate ← load rhs right
@@ -522,6 +586,7 @@ private def checkExactSource (version source sierra casm cert : String)
     let some (m, k) := gas | do
       let bits ← Source.AddTranslation.width bytes
       let openAdd := fun (p : V1.Sierra) (a : Source.AddTranslation.Verified v bits bytes p c t) => do
+        Source.Pairing.inOrder bytes sj
         unless t.complete && a.r.kernel && a.r.uncertified.isEmpty &&
             a.r.uses == [(a.f.entry, V1.ProofScope.range_check)] do
           throw "OBL-SRC-SCOPE: incomplete proof or unexpected addition proof scopes"
@@ -541,6 +606,12 @@ private def checkExactSource (version source sierra casm cert : String)
     let metered := fun (p : V1.Sierra) (proof : Source.Metered.Receipt v bytes p c t sj m.2 k.2 sh) => do
       let b := proof.checked
       let ⟨calls,_⟩ ← (Source.Invocations.certify b).mapError fun e => s!"OBL-SRC-INVOCATION: {e}"
+      -- The theorem numbers the functions as the file does. A stored file has no reader that lists them.
+      let names ← match b.kind with
+        | .derived .felt _ => (HairyCairoSpec.Source.Core.read bytes).map fun ds => some (ds.map Prod.fst)
+        | .derived .int _ => (HairyCairoSpec.Source.Core.Int.read bytes).map fun ds => some (ds.map Prod.fst)
+        | _ => pure none
+      Source.Pairing.inOrder bytes sj names
       return render p (Source.Metered.report b.kind b.binding) ([
         ("format", .str "hc-check/source-metered/v2"), ("program", .str b.kind.name),
         ("direct_calls", .arr (calls.map fun (i,j) => Json.arr #[.num i, .num j]).toArray),
@@ -609,6 +680,7 @@ private def checkExecution (sierra casm cert execution : String)
         pure (report, tag ++ [("values", Lean.toJson (vs.flatten.map (toString ·.val)))])
       | some (version, bytes) => do
         let e ← Source.Translation.complete (← profile version) bytes p c t image steps
+        Source.Pairing.inOrder bytes sj
         pure (e.report, [("format", Json.str "hc-check/source-closed/v1"),
           ("scope", Json.str "closed-comparisons"), ("source_sha256", Json.str (Sha256.hexDigest bytes)),
           ("compatibility", Json.str "not-assessed"), ("producer_provenance", Json.str "not-attested"),
@@ -993,6 +1065,66 @@ private def checkRewrite (old new cert : String) (check : Json → Json → Json
   | .ok summary => IO.println s!"{cert}: {summary}"; return 0
   | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
 
+-- The new program never costs more than the old one, up to the point where the old one runs out of
+-- gas, by `Improve.improves_sound`. The verdict is
+-- about the meaning of Sierra on values, not about the CASM that the class compiler emits.
+private def checkImproves (old new costs costs' : String) : IO UInt32 := do
+  let (ob, oj) ← captureJson old
+  let (nb, nj) ← captureJson new
+  let k ← readJson costs
+  let k' ← readJson costs'
+  let result : Except String Improve.Summary := do
+    let x ← Improve.Pair.read (← V1.Sierra.parse oj) (← V1.Sierra.parse nj)
+      (← Gas.Costs.parse k .cairo222) (← Gas.Costs.parse k' .cairo222) (Sha256.hexDigest ob)
+      (Sha256.hexDigest nb)
+    Improve.improves x
+  match result with
+  | .ok r =>
+    IO.println s!"{new}: {r.text}"
+    IO.println r.toJson.compress
+    return 0
+  | .error reason => IO.eprintln s!"{new}: rejected: {reason}"; return 1
+
+-- One certificate for all the rewrites of `hc optimize`. The files are in the folder of the
+-- certificate. The prices are the verifier's input.
+private def checkOptimization (cert : String) (costs : Option (String × String)) : IO UInt32 := do
+  let dir := (System.FilePath.mk cert).parent.getD "."
+  let j ← readJson cert
+  let names := match j.getObjVal? "steps" with
+    | .ok (.arr steps) => steps.toList.flatMap fun s =>
+        ["old", "new", "witness", "sierra"].filterMap fun k => (s.getObjVal? k).toOption
+    | _ => []
+  let ends := ["program", "sierra"].filterMap fun k =>
+    ((j.getObjVal? "source").bind (·.getObjVal? k)).toOption
+  let result := (j.getObjVal? "result").toOption.toList
+  let mut files : List (String × ByteArray) := []
+  for f in names ++ ends ++ result do
+    let .ok name := f.getObjValAs? String "file" | continue
+    if (System.FilePath.mk name).components != [name] then
+      throw (IO.userError s!"{cert}: unexpected path {name}")
+    unless files.any (·.1 == name) do
+      files := (name, ← IO.FS.readBinFile (dir / name)) :: files
+  let prices ← costs.mapM fun (a, b) => return (← readJson a, ← readJson b)
+  match Optimization.check (fun name => files.lookup name) j prices with
+  | .ok v =>
+    let gas := match v.improved with
+      | none => ""
+      | some r => s!", {r.text}"
+    IO.println s!"{cert}: accepted: optimization, {v.steps} steps{gas}"
+    IO.println (v.toJson j).compress
+    return 0
+  | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
+
+-- Test data only: the value-level reference machine on u128 arguments.
+private def runValues (sierra index : String) (args : List String) : IO UInt32 := do
+  let p ← readJson sierra
+  match (do
+    let some i := index.toNat? | throw "expected a function index"
+    let some xs := args.mapM String.toNat? | throw "expected decimal words"
+    Improve.runWords (← V1.Sierra.parse p) i xs : Except String (List Nat)) with
+  | .ok out => IO.println (toString out); return 0
+  | .error reason => IO.eprintln s!"{sierra}: rejected: {reason}"; return 1
+
 -- Contract qualification of one execution (issue #44). The memory image and
 -- the declared builtin segments are bound by sha256; the verdict is the
 -- proved `segmentValidB` (`HairyCairoChecker.V1.Qualify.segmentValidB_sound`).
@@ -1070,7 +1202,10 @@ def main (args : List String) : IO UInt32 := do
         | hc-check source-prove <target> <source> <entry> <id> <sierra> <casm> <cert> [--lir <l> <w>] --no-gas --json \
         | hc-check sierra-casm-prove <target> <id> <sierra> <casm> <cert> --no-gas --json \
         | hc-check source-eval <target> <source> \
-        | hc-check source-compare <target> <policy> <source> <candidate-run> <reference-run> [--allow=snapshot-constant-2.19.6] \
+        | hc-check source-compare <target> <policy> <source> <candidate-run> <reference-run> \
+        | hc-check source-names <source> <sierra> [--module <path>] --json \
+        | hc-check source-sierra <source> <sierra> (--no-gas | --costs <costs>) --json \
+        | hc-check source-casm <source> <sierra> <casm> <cert> <costs> [--no-gas] --json \
         | hc-check source-check <target> <source> <sierra> <casm> <cert> <execution> [--lir <lir> <lir-cert>] --no-gas --json \
         | hc-check source-check-open <target> <source> <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --no-gas --json \
         | hc-check source-check-metered <target> <source> <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --meta <m> --costs <k> --json \
@@ -1086,6 +1221,9 @@ def main (args : List String) : IO UInt32 := do
         | hc-check sierra-branches <source> <candidate> <cert> \
         | hc-check sierra-hash <source> <candidate> <cert> \
         | hc-check sierra-traces <source> <candidate> <cert> \
+        | hc-check sierra-values <sierra> <function index> <word>... \
+        | hc-check optimization <cert> [--costs <source-costs> <result-costs>] \
+        | hc-check sierra-improves <source> <candidate> <costs> <candidate-costs> \
         | hc-check sierra-casm-funded <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --meta <m> --costs <c> --json \
         | hc-check sierra-casm-safe <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --meta <m> --costs <c> --json \
         | hc-check sierra-casm-semantic <sierra> <casm> <cert> [--lir <lir> <lir-cert>] [--runs <batch>] --meta <m> --costs <c> --json \
@@ -1122,6 +1260,12 @@ def main (args : List String) : IO UInt32 := do
     | ["source-check", v, file, s, c, t, w, "--lir", l, k, "--no-gas", "--json"] =>
       checkExecution s c t w (some (v,file)) (some (l,k))
     | ["sierra-casm-run", s, c, t, w, "--no-gas", "--json"] => checkExecution s c t w none none
+    | ["source-names", file, s, "--json"] => checkNames file s none
+    | ["source-names", file, s, "--module", m, "--json"] => checkNames file s (some m)
+    | ["source-sierra", file, s, "--no-gas", "--json"] => checkSourceSierra file s none
+    | ["source-sierra", file, s, "--costs", k, "--json"] => checkSourceSierra file s (some k)
+    | ["source-casm", file, s, c, t, k, "--no-gas", "--json"] => checkSourceCasm false file s c t k
+    | ["source-casm", file, s, c, t, k, "--json"] => checkSourceCasm true file s c t k
     | ["qualify", c, w, g, "--json"] => qualifyRun c w g
     | "source-compare" :: v :: mode :: file :: a :: b :: opts =>
       sourceProbe v file (some (mode, opts, ← readJson a, ← readJson b))
@@ -1172,6 +1316,10 @@ def main (args : List String) : IO UInt32 := do
     | ["sierra-branches", old, new, cert] => checkRewrite old new cert Opt.SierraBranches.check
     | ["sierra-hash", old, new, cert] => checkRewrite old new cert Opt.SierraHash.check
     | ["sierra-traces", old, new, cert] => checkRewrite old new cert Opt.SierraTraces.check
+    | "sierra-values" :: sierra :: index :: args => runValues sierra index args
+    | ["optimization", cert] => checkOptimization cert none
+    | ["optimization", cert, "--costs", old, new] => checkOptimization cert (some (old, new))
+    | ["sierra-improves", old, new, costs, costs'] => checkImproves old new costs costs'
     | ["casm-o2", old, new, cert] =>
       match ← checkCasmO2 old new cert with
       | .ok summary => IO.println s!"{cert}: {summary}"; return 0

@@ -3,7 +3,7 @@ import HairyCairoSpec.Sierra.Libfuncs.Gas
 
 /-! # `withdraw_gas`
 
-Upstream: `cairo-lang-sierra-to-casm-2.19.6/src/invocations/gas.rs` (`build_withdraw_gas`, the
+Upstream: `cairo-lang-sierra-to-casm-2.22.0/src/invocations/gas.rs` (`build_withdraw_gas`, the
 branch without a cost-table fetch). With `k` the statement's constant cost:
 ```
 %{ memory[ap + 0] = k <= memory[gas] %}

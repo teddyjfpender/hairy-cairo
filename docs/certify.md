@@ -1,0 +1,219 @@
+# Check a program with `hc certify`
+
+`hc certify` compiles a Cairo program, runs every check that this build has, and says in
+plain words what is proved and what is not. It works on three kinds of input:
+
+<!-- not run: it names a file of yours -->
+```sh
+hc certify program.cairo
+hc certify path/to/scarb/project
+hc certify target/dev/my_contract.contract_class.json
+```
+
+[Install hairy-cairo](guide/install.md) first. A Scarb project also needs
+[Scarb 2.22.0](guide/install.md#build-a-scarb-project). Only Cairo 2.22.0 is supported.
+
+This page is the reference: every option, check and field. [Certify your first
+program](guide/first-program.md) is a shorter start, and [Read a report](guide/read-a-report.md) explains
+each strength and refusal.
+
+hairy-cairo is experimental. A certified program is not audited, and the report does not say
+that it is safe to use.
+
+## Words used here
+
+| Word | Meaning |
+| --- | --- |
+| Sierra | The form of a program between Cairo source and machine code. |
+| CASM | The machine code that the Cairo virtual machine (VM) runs. |
+| checker | The program `hc-check`. It is written in Lean, and its rules are proved in Lean. |
+| claim | One fact that a check can prove. Each claim has a name. |
+| strength | How much an accepted check says about its claim. |
+| assumption | A fact that a proof uses and does not prove. |
+| admissible input | Arguments that fit the parameter types of a function, such as a number below 256 for a `u8`. A claim about them says nothing about other arguments. |
+| stored file | One of a few source files that the checker knows by their exact text. We wrote a specification by hand for each one. |
+| receipt | The answer of the checker, with the digests of the files that it read. |
+
+## The answer
+
+The first line is one of three results. Each has its own exit code.
+
+| First line | Exit code | Meaning |
+| --- | --- | --- |
+| `CERTIFIED: ...` | 0 | The checker accepted the step from Sierra to CASM, and every claim that you required. |
+| `NOT CERTIFIED` | 1 | The compiler or the checker refused the program, or a required claim was not reached. |
+| `ERROR: this run proves nothing` | 2 | A tool is missing, crashed or ran out of time, or an answer did not fit the files. |
+
+A refusal is a normal answer. Often the program is correct and the checker has no rule for it yet.
+The report gives the reason, and the file, line and column if they are known:
+
+```
+Program: type.cairo
+  Refused at Cairo to Sierra: FE-SEM-1: expected core::integer::u32, found core::felt252
+      at type.cairo:2:18
+```
+
+The first line also names the range of the proof. `Sierra to CASM` means that **the Cairo source
+is not covered**. Most programs have this range today. `Cairo source to CASM` is followed by the
+strength of the proof. If two checks reached it, the line has both strengths, separated by a semicolon.
+
+Places in the source help you to read a refusal. They come from the compiler. Nothing proves them.
+
+## The claims
+
+Every certified program has `sierra-to-casm`. The other claims are extra.
+
+| Claim | What it says | What it does not say |
+| --- | --- | --- |
+| `sierra-to-casm` | If a run of the CASM returns and meets the assumptions, its result is one that the Sierra function allows. The proof leaves one other case open: the Sierra run reaches an operation with a value of the wrong type. | That a run exists or ends |
+| `lowered-to-sierra` | The Sierra matches the last form of the program inside the compiler | That this form matches the source |
+| `typed` | Each Sierra function has exactly one result for each admissible input, and no value has the wrong type | That a run of the CASM exists |
+| `typed-family` | The same, but addresses of new memory can differ. `typed` includes it. | Which addresses are used |
+| `safe-typing` | Every value has the type that the Sierra program declares | That a result exists, or that there is only one |
+| `source-to-sierra` | The Sierra follows the Cairo source | Anything about the CASM |
+| `source-to-casm` | The CASM follows the Cairo source in every accepted run, at the strength that the report prints | More than that strength |
+| `source-to-casm-exact` | The same, with exact results | That the model of Cairo in the checker matches the official compiler |
+| `source-to-casm-honest` | The CASM follows the Cairo source in runs with an honest placement of memory (assumption `honest_placement`) | **Anything about other runs that a verifier accepts**, such as the packed runs of the official prover. It does not count as `source-to-casm`. |
+| `contract-class` | The checker accepts every entry point of a contract class against its model of a Starknet call | Anything about the Cairo source |
+
+The claims about the source have these strengths:
+
+| Strength | Meaning |
+| --- | --- |
+| `exact` | The results are the same. For a claim down to CASM, a run exists for each input, and any other run that returns has the same result. |
+| `exact, one run` | The same, for a program without input, whose only run was replayed. |
+| `exact, stored file` | The same, but only because the file is a stored file. The meaning comes from its specification and not from a general reader. Any change of the file ends this proof. |
+| `exact, honest placement` | A run exists for each input and the results are the same, but only for an honest placement of memory. |
+| `exact-words, honest placement` | The same, for a program that can panic. The words of the panic are the same too. |
+| `panic-results, honest placement` | The same, but the data of a panic is not compared. |
+| `panic-results` | From source to Sierra: the results are the same, but the data of a panic is not compared. |
+| `sound-only-words` | For a program with a gas counter. A result without a panic is the result of the source. A panic has the words of the source, or `Out of gas` where the source can run out of gas. From there on the claim does not say if the gas was really too low. |
+| `sound-only` | The same, but any panic can stand there, with any words. |
+
+Under each claim about the source, the line `Functions` lists the functions that it covers, by their full names in
+the Sierra program. The check `source-names` found them: it reads the source and the Sierra, and each function of the
+file must have exactly one Sierra function with its full name, and no other function of the file may be there. The
+line `Other functions` names the rest of the Sierra program: loops, instances of generic functions, methods and
+library code. They are told apart by their names alone, and the claim gives no result for them. In the JSON report these are the fields `functions` and
+`parts`. For `source-to-sierra` the line `Runs`
+says if the check also proved that every run stops. If not, the claim is only about runs that end.
+
+## Which checks run
+
+| Check | Runs for | Claim |
+| --- | --- | --- |
+| `second-backend` | every program | None. The Rust and the Haskell compiler must produce the same CASM. |
+| `sierra-casm-complete` | every program | `sierra-to-casm` |
+| `lir-sierra` | Cairo source | `lowered-to-sierra` |
+| `sierra-casm-semantic` | Cairo source with gas | `typed` or `typed-family` |
+| `sierra-casm-safe` | Cairo source with gas, if the check above refuses | `safe-typing` |
+| `sierra-casm-typed` | programs without gas, and contract classes | `typed` |
+| `sierra-casm-outcomes` | the same, if the check above refuses | `typed-family` |
+| `source-names` | one source file, without a module or a dependency | None. Without it, or if it names other functions, no claim about the source counts. |
+| `source-check-metered` | one source file, with gas: a few simple forms, or a stored file | `source-to-casm-exact` |
+| `source-check-open`, `source-prove`, `source-check` | one source file, without gas | `source-to-casm-exact` |
+| `source-sierra` | one source file | `source-to-sierra` |
+| `source-casm` | one source file | `source-to-casm` with gas, `source-to-casm-honest` without |
+| `contract-class` | contract classes | `contract-class` |
+
+Each check has one of these states: `accepted`, `refused`, `not applicable`, `not available`,
+`not run`, `failed` or `untrusted answer`.
+
+`not available` means that this build has no such check. Today that holds only for `contract-class`. It is
+a separate program, which switches on when a program named `hc-class-check` is next to `hc`, or when
+`HC_CLASS_CHECK` names one.
+
+The command does not run `sierra-casm-funded` or the optimizer. It also does not compare an optimized contract
+with the original: [`hc verify`](guide/optimize.md#contracts-and-never-dearer) does that. Give the new class to
+`hc certify` to check its step from Sierra to CASM.
+
+## Use it in CI
+
+Name the claims that you need. The exit code is 1 when one of them is not reached:
+
+<!-- not run: it names a file of yours -->
+```sh
+hc certify . --require typed-family --report certify.json
+```
+
+[Use hc certify in CI](guide/ci.md) has a complete example file.
+
+| Option | Effect |
+| --- | --- |
+| `--require CLAIM` | Fail when the claim is not reached. Repeat it, or separate names by commas. |
+| `--reject-external` | Fail when the proof uses an assumption named `external_*`, such as the replies of system calls. |
+| `--no-gas` | Compile without a gas counter. This is another program. More checks can accept it. |
+| `--json` | Print the report as JSON. |
+| `--report FILE` | Also write the JSON report to a file. |
+| `-o DIR` | Write the compiled files, the certificates and the report to a new directory. Nothing is written if the program is not certified. |
+| `--timeout SECONDS` | Stop each tool after this time. The default is 600. |
+| `-p PACKAGE`, `--profile NAME` | Choose packages and the profile of a Scarb project. |
+
+A Scarb project can have several targets. All of them must be certified, and the claims of the report
+are the ones that every target has. Only library targets without compiler plugins are supported. To
+check a Starknet contract, build it with Scarb and give the class file to this command.
+
+A failed extra check does not change the result unless you require its claim. The report still shows
+it as `failed`.
+
+## The JSON report
+
+The field `format` is `hc-certify/v1`. The name changes when a field is removed or gets another
+meaning. New fields can appear without a new name, so ignore the ones you do not know. Absent facts
+are `null`.
+
+| Field | Content |
+| --- | --- |
+| `format`, `hc`, `cairo` | The version of this format, of `hc` and of Cairo |
+| `input` | `path` and `kind`. For a class, `versions` has the versions of `sierra` and `compiler` that the class names. Nothing checks them. |
+| `overrides` | The variables such as `HC_CHECK` that replaced a program or the core library in this run, each with `name` and `value` |
+| `result`, `exit_code` | `certified` and 0, `not-certified` and 1, or `error` and 2 |
+| `reasons` | Why the program is not certified, as text |
+| `claims` | The claims that every program in the input has |
+| `required` | Each required `claim`, and whether it was `reached` |
+| `reject_external` | Whether that option was used |
+| `source_covered` | True when one of the claims is about the Cairo source |
+| `production` | Always false. No result of this command is meant for production. |
+| `units` | One entry for each program |
+| `not_covered` | What the report does not say, as text |
+
+Each entry of `units` has these fields:
+
+| Field | Content |
+| --- | --- |
+| `name`, `metered` | The program, and whether it has a gas counter |
+| `refusal` | `null`, or the `stage`, `reason`, `help` and `place` of a refusal by the compiler |
+| `functions`, `statements` | The size of the Sierra program |
+| `entry_points` | For a class: `kind`, `selector` and `name`. The name is debug information that nothing checks. |
+| `sources`, `sha256` | SHA-256 digests of the source files and of the compiled files. The source files are all that the `mod` lines lead to, also a file that `#[cfg(test)]` leaves out. |
+| `proved` | For each accepted check: `claim`, `strength`, `checked_by`, `proved`, `limits`, `premises`, `functions`, `headroom`, `runs`, `theorem`. `premises` names the assumptions that only this claim needs. |
+| `assumptions` | For each assumption: `name`, `count`, `external`, `text` |
+| `checks` | For each check: `id`, `status`, `reason`, `help`, `place`, `claims`, `offers`, `receipt` |
+
+A `place` has `file`, `line`, `column`, `function` and `inside`. Lines and columns start at 1.
+`inside` names a library function when the place is a call to it.
+
+A wrong option also ends with exit code 2, but it prints a usage message in place of a report.
+
+## What you trust
+
+The report repeats a claim only if the receipt is, byte for byte, the one that the checked files must
+give. A forged, old or incomplete receipt gives an error. So does an acceptance with any warning next
+to it. [The tests](../tools/test_certify.py) replace each tool with one that lies, crashes or hangs.
+
+These limits remain:
+
+* You trust the program `hc-check`. A changed `hc-check` can lie. Use programs that you built, and unset
+  the variables whose names start with `HC_`, because they replace the installed programs. The report names each
+  one that was set, but it cannot say what the other program does.
+* Some facts in a receipt cannot be compared with anything, because only the checker knows them. The
+  counts of the assumptions and the names of the theorems are examples.
+* For a contract class, you trust that `hc` reads the Sierra program and the entry points correctly.
+  `hc-oracle` reads the class too, with the code of the official compiler. If the two differ, the run is an
+  error. The checker sees only the Sierra that `hc` read, so its receipt has the digest of that Sierra and not of
+  the class. The report has both digests, and names this assumption `class`.
+* The gas costs come from `hc-oracle`, which contains the official compiler. Nothing proves them.
+* The answer of the check for contract classes has no digests. `hc certify` compares its entry points
+  and its number of statements with the class.
+* The report lists the assumptions of the proof by name. [Assumptions](assumptions.md) explains each
+  one. The [trust base](spec/02-trust-base.md#runtime-and-host-contracts) has the exact definitions.

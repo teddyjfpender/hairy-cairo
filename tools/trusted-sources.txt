@@ -89,6 +89,18 @@
 # name. See the exactness section of docs/spec/02-trust-base.md.
 spec HairyCairoSpec
 spec/HairyCairoSpec Felt
+# Cairo is the source semantics: values, the corelib operation table, the core
+# syntax, the evaluator and the behaviours are specification. Laws holds only
+# theorems, and the Examples files only controls; they add no assumption.
+# Surface, Lexer, Elaborate and Reader say what a source text means and are
+# specification too. Parser is listed for review, but its tree counts only if it
+# writes back the tokens of the file. Check retypes the elaborated program, and
+# Equal decides equality with a proof. Sound and Halts prove what Check gives.
+# Gas states what enough gas means. Cells is the layout of values that a runner
+# sees, which is specification. See docs/spec/20-cairo-source-semantics.md.
+spec/HairyCairoSpec/Cairo Value Primitive Core Eval Laws Meaning Examples
+spec/HairyCairoSpec/Cairo Surface Lexer Parser Elaborate Check Reader Equal SourceExamples
+spec/HairyCairoSpec/Cairo Sound Halts Gas Cells LoopExamples
 # Air/Step is a model of the transitions of a Cairo AIR, written from cited sources. It is not
 # derived from constraints and needs independent review. No release gate reads it.
 # For Step.ext and Step.wide (Blake2s, packed arithmetic) the optional make test-vm-agreement proves that
@@ -144,9 +156,14 @@ spec/HairyCairoSpec/EndToEnd Arrival Closed Controls Direct DirectControls Enabl
 spec/HairyCairoSpec/Gas Arena Cost Credit Deltas Host Ledger Path Reserve Squash Tokens Trace
 spec/HairyCairoSpec/Host Batch Cells ERC20 Footprint Pool Semantics Settlement Supply Token
 spec/HairyCairoSpec/Math Address Align Array Boolean Bounded BoundedArithmetic Cast Charged Composite Enumeration Field Frame GasRead Jump LocalBox LocalStore Area Manhattan Movement Narrowing PairConstant Redeposit ScalarConstant Signed SignedMix Store StoreCursor Struct Structural Tracking Unsigned WordWitness
+# Improve/Relation states what a gas improvement is, Improve/Values and Improve/Operations give the
+# value-level meaning of Sierra that the claim is about, and Improve/Graph is the checker. The rest
+# is proof. The premise Improve/Reserve.Lossless (a called contract returns any extra gas that it
+# got) is an argument of the theorems and off by default.
+spec/HairyCairoSpec/Improve Controls Facts Graph GraphSound Laws Lead Line Lockstep Names Operations Region Relation Reserve Values
 spec/HairyCairoSpec/Opt Bounds Compact Convolution Direct Division DivisionCost DivisorSharing Fold Ledger Lift Limbs Loop MergeCost PaidTail Poly
 spec/HairyCairoSpec/Opt Power Product Recurrence Rules Schedule SecondOrder Sort SquareCost Unroll Wide WideFold WideLower ZeroRange
-spec/HairyCairoSpec/Refine AllPaths Automatic AutomaticVariant AutomaticOption AutomaticOutcome AutomaticByte AutomaticOutcomeMatch AutomaticRules AutomaticSigned AutomaticTrim AutomaticWide AutomaticDomain AutomaticRecursion AutomaticRelational Area Charged ChargedCalls ChargedLocal ChargedLocalSteps ChargedNetwork ChargedNetworkCalls ChargedNetworkSteps ChargedRanges ChargedSteps ChargedWidths ExecutionTree Manhattan MathAddress MathComposite MathDowncast MathNarrowing OutcomeSteps SignedMix LocalWitness MathAlign MathArray MathArrayTrace Ownership OwnershipCode OwnershipRun OwnershipFresh MathBoolean MathBounded MathBoundedArithmetic MathCast MathPacked MathReinterpret MathEnumeration MathField MathFrame MathGasRead MathJump MathLocalBox MathLocalStore MathPairConstant MathRedeposit MathScalarConstant MathSigned MathStore MathStoreCursor MathStoreResult MathStruct MathStructural MathTracking MathUnsigned MathWordWitness OwnershipCell OwnershipToken OwnershipShape OwnershipArray OwnershipComposed OwnershipAbstract WriteOnce OwnershipRegion OwnershipFrame OwnershipFrameSound ArenaCheck ArenaLog DictFlow DictRun Sized Recorded ArrayFlow AutomaticInterval AutomaticInverse AutomaticBook AutomaticBookCalls AutomaticBookMoves AutomaticSafe AutomaticSafeRules CallSite
+spec/HairyCairoSpec/Refine AllPaths Automatic AutomaticVariant AutomaticOption AutomaticOutcome AutomaticByte AutomaticOutcomeMatch AutomaticRules AutomaticSigned AutomaticTrim AutomaticWide Area Charged ChargedCalls ChargedLocal ChargedLocalSteps ChargedNetwork ChargedNetworkCalls ChargedNetworkSteps ChargedRanges ChargedSteps ChargedWidths ExecutionTree Manhattan MathAddress MathComposite MathDowncast MathNarrowing OutcomeSteps SignedMix LocalWitness MathAlign MathArray MathArrayTrace Ownership OwnershipCode OwnershipRun OwnershipFresh OwnershipCell OwnershipToken OwnershipShape OwnershipArray OwnershipComposed OwnershipAbstract OwnershipRegion OwnershipFrame OwnershipFrameSound WriteOnce ArenaCheck ArenaLog DictFlow DictRun Sized Recorded ArrayFlow MathBoolean MathBounded MathBoundedArithmetic MathCast MathPacked MathReinterpret MathEnumeration MathField MathFrame MathGasRead MathJump MathLocalBox MathLocalStore MathPairConstant MathRedeposit MathScalarConstant MathSigned MathStore MathStoreCursor MathStoreResult MathStruct MathStructural MathTracking MathUnsigned MathWordWitness AutomaticDomain AutomaticRecursion AutomaticRelational AutomaticInterval AutomaticInverse AutomaticBook AutomaticBookCalls AutomaticBookMoves AutomaticSafe AutomaticSafeRules CallSite AutomaticSafeCalls
 spec/HairyCairoSpec/Refine Block Boxed Calls Chain Choice Curve Decision Deferred Dynamic Env Equations Exec Extended Fermat
 spec/HairyCairoSpec/Refine Field Flow Glue Golden Guarded Implements Join Mersenne ModArithmetic PackedValue Paths Quotient RcSegment RcExits RcFlow RcLoop
 spec/HairyCairoSpec/Refine Prefix Reference Reserved ReturnCall Runner Soundness Test ThreeWay Tower TupleChecks Typing
@@ -169,8 +186,12 @@ spec/HairyCairoSpec/Sierra/Libfuncs Stride System Tuples Uint Words
 spec/HairyCairoSpec/Simulation Casm Controls ControlsCasm ControlsProgram ControlsRelocate Local Lockstep Lowered Machine Pass ProgramCheck Programs
 spec/HairyCairoSpec/Simulation Relocate RelocateSound Resolver Sierra Transfer Transition Validate Witness
 spec/HairyCairoSpec/Source Addition Addresses Closed Contract Conversions Equality FieldMix FiniteSource GasBalance GuaranteeSource PlainField Policy Reader
-spec/HairyCairoSpec/Source/Core Int IntProgram IntReader Program
-spec/HairyCairoSpec/Trust Allocator Contracts Host Model Qualify Runtime Provenance Arena Entry
+spec/HairyCairoSpec/Source/Core Program Int IntProgram IntReader
+# SourceSierra runs the source semantics on symbolic values. To review: `Runs` in Length and `ReturnsIn`
+# in CutPoint, which say what the beginning of a run is. The claim of docs/spec/24-source-to-sierra.md
+# mentions no other definition. The rest are proof tools.
+spec/HairyCairoSpec/SourceSierra CutPoint Execute Length Machine Operation Search Shape Symbolic Term
+spec/HairyCairoSpec/Trust Allocator Arena Entry Provenance Contracts Host Runtime Model Qualify
 spec/HairyCairoSpec/Trust/Qualify Alloc Arena Footer RangeCheck Syscall
 # Target/Semantics states whole-program Sierra and CASM as instances of Source.Semantics
 # (docs/spec/21-target-progress.md). Accepts uses the rule of air.range_check for the top-level
@@ -185,7 +206,9 @@ spec/HairyCairoSpec/Trust/Qualify Alloc Arena Footer RangeCheck Syscall
 # proves that it is the same, and compares it with EndToEnd.direct. Neither assumes anything.
 # EndToEnd proves that a whole-program result is a pass of the end-to-end statement. SoundOnly and
 # UpToPanicData are weaker claims with their own names. No receipt or release count uses them.
-spec/HairyCairoSpec/Target Controls ControlsDuty ControlsEndToEnd ControlsLevels ControlsRange Duty DutyChecks DutyFlow DutyForks DutyHints DutyProducts DutySigned DutyTree EndToEnd Forward Levels Platform Prover Script Semantics Steps Walk Zones
+# Words adds a reader that sees memory. To review: payload, lastWords, sierraWith, platformWith, and in
+# the checker spoken and sayings (Target/Words), and AppendPlaced in Refine/Recorded. None is assumed.
+spec/HairyCairoSpec/Target Controls ControlsDuty ControlsEndToEnd ControlsLevels ControlsRange Duty DutyChecks DutyFlow DutyForks DutyHints DutyProducts DutySigned DutyTree EndToEnd Forward Levels Platform Prover Script Semantics Steps Walk Words Zones
 spec/HairyCairoSpec/Verify Falcon FalconAccount FalconChallenge FalconFixed FalconGraph FalconIntervals FalconInverse FalconKey
 spec/HairyCairoSpec/Verify FalconLane FalconPacking FalconPairs FalconPublic FalconRounds FalconSponge FalconTables FalconTransform
 
@@ -204,12 +227,19 @@ checker/HairyCairoChecker/Math Address Align Array Boolean Bounded BoundedArithm
 # a counterexample (docs/spec/22-simulation.md section 22.9).
 checker/HairyCairoChecker/Matching Accepted Blocks ControlsCompiled Operations Placed
 checker/HairyCairoChecker/LirSierra Blocks Builtins Data Format Motion Numeric Placement Ranges Replay Signature System
+# Improve/Read gives Sierra names their meaning. Improve/Build proposes graphs and is not trusted.
+# Improve/Cover refuses changes in code that the compared entry points do not reach. No theorem says
+# that it finds all of them.
+checker/HairyCairoChecker/Improve Build Cover Read Run Verdict
+# Optimization chains the checkers of the rewrites and hands the end points to Improve/Verdict. Its
+# tables name the checker of each rule, and check_improves ties a comparison of gas to Improve.improves.
+checker/HairyCairoChecker Optimization
 checker/HairyCairoChecker/Opt Canon Casm Concrete Constants Convolution Exec MulBodies O1 O2 Power Rewrite Schedule
 checker/HairyCairoChecker/Opt SierraBranches SierraHash SierraInline SierraNarrow SierraShare SierraTail SierraTraces SierraWidths
 checker/HairyCairoChecker/Opt Sim So Superopt Traces Unroll ZeroRange
 checker/HairyCairoChecker/Opt/Fold Check Code Eval Ledger Lift Merge Plan SecondOrder Sort
 checker/HairyCairoChecker/Opt/Product Check Flow Transport Window
-checker/HairyCairoChecker/SierraCasm Automatic AutomaticByte AutomaticOutcome AutomaticRegistry AutomaticRun Keccak Ownership OwnershipSites OwnershipRun Allocator OwnershipFresh OwnershipFlow OwnershipWrite Charged ChargedLayout ChargedNetwork ChargedNetworkLayout ChargedNetworkRun ChargedNetworkVisit ChargedRange ChargedRun ChargedVisit EntryRuns Area Funded Manhattan OutcomeRun OutcomeSteps Payload Progress Semantic SignedMix Terminal TypedRuns OwnershipComposed OwnershipMemory OwnershipAppend OwnershipAppendControls OwnershipProvenance OwnershipTrace OwnershipAdversary OwnershipCalls OwnershipCallsSearch OwnershipCallsSound OwnershipCallsMemory OwnershipCallsControls OwnershipEntry ArenaControls Dictionaries DictionaryControls DictionaryRun VmRecording Recorded ArrayContents ArrayControls AutomaticBook AutomaticSafe CallControls CallCounted CallReceipt CallSites
+checker/HairyCairoChecker/SierraCasm Automatic AutomaticByte AutomaticOutcome AutomaticRegistry AutomaticRun Ownership OwnershipSites OwnershipRun Allocator OwnershipFresh OwnershipFlow OwnershipWrite OwnershipComposed OwnershipMemory OwnershipAppend OwnershipAppendControls OwnershipCalls OwnershipCallsSearch OwnershipCallsSound OwnershipCallsMemory OwnershipCallsControls OwnershipEntry OwnershipProvenance OwnershipTrace OwnershipAdversary ArenaControls Dictionaries DictionaryControls DictionaryRun VmRecording Recorded ArrayContents ArrayControls Charged ChargedLayout ChargedNetwork ChargedNetworkLayout ChargedNetworkRun ChargedNetworkVisit ChargedRange ChargedRun ChargedVisit EntryRuns Area Funded Manhattan OutcomeRun OutcomeSteps Payload Progress Semantic SignedMix Terminal TypedRuns Keccak AutomaticBook AutomaticSafe CallControls CallCounted CallReceipt CallSites DescribedShapes DescribedChoice DescribedGoals DescribedProofs DescribedRules
 # Trusted assumption (not a module), opt-in policy air.range_check, DEFAULT OFF
 # (tools/trust-policy.json declares it and enables nothing). Three premises of
 # HairyCairoChecker.V1.check_rc (SierraCasm/RcSound.lean), counted together:
@@ -234,6 +264,21 @@ checker/HairyCairoChecker/SierraCasm Automatic AutomaticByte AutomaticOutcome Au
 # range_check rows only through that verdict AND only under --assume
 # air.range_check (HC_ASSUME); by default every range_check row stays open
 # (check_release_coverage.open_premises; RANGE_DISCHARGED pins the verdicts).
+checker/HairyCairoChecker/SierraCasm Casm Cert Closed Executable Glue Guarantees Json Kernel Linear Messages Obligations Shape Sierra Simulation Discharge RcPlan RcSound
+# EndToEnd/Addition states the end-to-end claim for compiled addition. It is conditional on
+# RangeRule (air.range_check). Addition.endToEnd is about runs of Casm.Step, and Addition.fieldCorrect
+# about runs of Air.Step (docs/spec/19-end-to-end.md, 19.7). FieldControls is test data.
+checker/HairyCairoChecker/EndToEnd Addition AdditionControls AdditionRun Receipt FieldControls
+checker/HairyCairoChecker/Trust ContractTests Host HostTests Lift Provenance Qualify QualifyTests
+# SourceSierra checks Sierra against the bytes of a Cairo file. To review: every definition in Claim
+# (Call, declOf, userArgs, shown, source, Link, panics, panicForm, panicResult, valueSize, results, selector,
+# PanicWords, Reads, Follows, implicitsFirst, panicsRead, readable, Straight, Stops and Validated), every definition in
+# ClaimMetered, recorded in Recorded, Roomy and meteredCalls in WholeMetered, and acomap and calls in EndToEnd.
+# The other definitions are the checker and its proof, appendsPlaced too. The table of functions is
+# part of the claim, and debug names only propose it. Nothing here is assumed.
+checker/HairyCairoChecker/SourceSierra Check Claim ClaimMetered Complete Controls EndToEnd Entry Explore Fit Recorded Report Rule Solve Stops Whole WholeMetered Widen
+checker/HairyCairoChecker/Target Advise Artifact Contain ContainControls Joined Length Metered Pass Readout Realize Reflect Replay Sierra Typing Words
+checker/HairyCairoChecker/Source AddTranslation AddressCaller AddressChecks AddressFrames AddressLaw AddressPlan AddressReturn Addresses CallerLaw CompiledAdd CompiledAddresses CompiledConversions CompiledField CompiledGas CompiledPayload CompiledScalar CompiledSplit Composite Constants Construct ConversionFrames ConversionLaw ConversionPlan Conversions Derived DirectCall Equality FieldTranslation FiniteLayouts FiniteTranslation GasBalance GuaranteeFrames Guarantees InvocationPlan Invocations Leaf Metered ProgramProof RangeRun RangeTrace ScalarPrograms SplitLaw Translation Validator IntDerived IntFrames IntPaths SignedSplit
 # Trusted assumption (not a module), opt-in policy starknet_os.program_tail,
 # DEFAULT OFF, separate from air.range_check. HairyCairoChecker.V1.RcTail: the
 # word right after the loaded bytecode is RET. The runner or the Starknet OS
@@ -246,14 +291,6 @@ checker/HairyCairoChecker/SierraCasm Automatic AutomaticByte AutomaticOutcome Au
 # (RANGE_RUNTIME_RETURN pins them). The same id closes the runtime_return rows
 # from Trust.ProgramTail. V1.Host.rcTail_iff_programTail proves that the two
 # statements agree, so there is one assumption and one id.
-checker/HairyCairoChecker/SierraCasm Casm Cert Closed Discharge Executable Glue Guarantees Json Kernel Linear Messages Obligations RcPlan RcSound Shape Sierra Simulation
-checker/HairyCairoChecker/Trust ContractTests Host HostTests Lift Provenance Qualify QualifyTests
-checker/HairyCairoChecker/Source AddTranslation AddressCaller AddressChecks AddressFrames AddressLaw AddressPlan AddressReturn Addresses CallerLaw CompiledAdd CompiledAddresses CompiledConversions CompiledField CompiledGas CompiledPayload CompiledScalar CompiledSplit Composite Constants Construct ConversionFrames ConversionLaw ConversionPlan Conversions Derived DirectCall Equality FieldTranslation FiniteLayouts FiniteTranslation GasBalance GuaranteeFrames Guarantees IntDerived IntFrames IntPaths InvocationPlan Invocations Leaf Metered ProgramProof RangeRun RangeTrace ScalarPrograms SignedSplit SplitLaw Translation Validator
-# EndToEnd/Addition states the end-to-end claim for compiled addition. It is conditional on
-# RangeRule (air.range_check). Addition.endToEnd is about runs of Casm.Step, and Addition.fieldCorrect
-# about runs of Air.Step (docs/spec/19-end-to-end.md, 19.7). FieldControls is test data.
-checker/HairyCairoChecker/EndToEnd Addition AdditionControls AdditionRun FieldControls Receipt
-checker/HairyCairoChecker/Target Advise Artifact Contain ContainControls Joined Length Metered Pass Readout Realize Reflect Replay Sierra Typing
 
 # Excluded from the headline size only. These modules remain in the axiom
 # review and in the unrestricted total, including embedded implementation code.
@@ -268,5 +305,8 @@ spec/HairyCairoSpec/Refine MathInspect SignedWitness SymbolicStep
 spec/HairyCairoSpec/Source SignedCast SignedOps FieldProgram
 checker/HairyCairoChecker/Math Dispatch Inspect InspectDispatch InspectSite InspectTrace Layout Direct DirectRun Narrowed Trim Withdraw MulVerify MulWitness HeapDirect ArrayRead Box
 checker/HairyCairoChecker/Source SymbolicTrace Infer Derive Invert Polynomial Products Factor
+# Pairs the functions of a source file with the Sierra functions by their full names. No theorem about a
+# program depends on it. The reading of declarations and names is executable code (docs/spec/24-source-to-sierra.md).
+checker/HairyCairoChecker/Source Pairing
 checker/HairyCairoChecker/Math Relation HeapRelation ArraySpan Interval Division WordPair CurvePoint Token StorageKey Reserve SnapshotMatch BuiltinRecord DictAccess BoxedMatch Accumulator CircuitData Coefficients HostRequest WideDivision BlakeRound ByteOrder PricedGas
 checker/HairyCairoChecker/Math ProducerSignature ArrayBuild Sited SiteRules ProgramPointer SyscallRecord CircuitRun CurveRoot ModularInverse DictSquash HostReply Unwrap

@@ -164,7 +164,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("oracle", type=Path, help="hc-parse-dump")
     parser.add_argument("native", type=Path, help="hc-syntax")
-    parser.add_argument("--target-cairo", choices=("2.19.6", "2.22.0"), default=UPSTREAM_VERSION,
+    parser.add_argument("--target-cairo", choices=("2.22.0",), default=UPSTREAM_VERSION,
                         help="Cairo grammar matching the supplied hc-parse-dump")
     parser.add_argument("--corelib", type=Path)
     parser.add_argument("--corpus", type=Path, default=REPO / "conformance" / "corpus")

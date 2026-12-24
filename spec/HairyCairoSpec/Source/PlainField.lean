@@ -2,8 +2,7 @@ import HairyCairoSpec.Math.Field
 
 /-! # Two complete field programs, specified using integers and canonical residues
 
-The input language is the two exact files. The release-specific annotation
-does not change evaluation. Inputs are canonical natural numbers. The
+The input language is the two exact files. Inputs are canonical natural numbers. The
 arithmetic uses the mathematical field and the declared integer widths
 without consulting the Sierra types or the machine program.
 -/
@@ -13,12 +12,11 @@ namespace HairyCairoSpec.Source.PlainField
 open Math.Field
 
 -- As in GuaranteeSource the declarations below are Cairo source text.
-private def declaration (modern : Bool) :=
-  (if modern then "#[allow(extern_outside_corelib)]\n" else "") ++ "ex" ++ "tern fn "
+private def declaration := "#[allow(extern_outside_corelib)]\n" ++ "ex" ++ "tern fn "
 
 /-- The two-argument source entry with revoked AP tracking. -/
-def preserveText (modern : Bool) : ByteArray :=
-  (declaration modern ++ r#"revoke_ap_tracking() nopanic;
+def preserveText : ByteArray :=
+  (declaration ++ r#"revoke_ap_tracking() nopanic;
 
 #[inline(never)]
 fn preserve(x: felt252, y: felt252) -> felt252 {
@@ -33,12 +31,12 @@ fn main() -> felt252 {
 "#).toUTF8
 
 /-- All declared integer widths and the one-argument field expression. -/
-def constantsText (modern : Bool) : ByteArray :=
+def constantsText : ByteArray :=
   let widths := ["u8","u16","u32","u64","u128","i8","i16","i32","i64","i128"]
   let literals := widths.map fun ty =>
-    declaration modern ++ ty ++ "_const<const value: " ++ ty ++ ">() -> " ++ ty ++ " nopanic;\n"
+    declaration ++ ty ++ "_const<const value: " ++ ty ++ ">() -> " ++ ty ++ " nopanic;\n"
   let arithmetic := ["add","sub","mul","div"].map fun op =>
-    declaration modern ++ "felt252_" ++ op ++ "_const<const c: felt252>(a: felt252) -> felt252 nopanic;\n"
+    declaration ++ "felt252_" ++ op ++ "_const<const c: felt252>(a: felt252) -> felt252 nopanic;\n"
   (r#"// Integer constants through the `<type>_const` libfuncs (declared here: corelib reaches them only
 // through `const_as_immediate`), and the felt252 operations with a constant operand.
 "# ++ String.join literals ++ String.join arithmetic ++ r#"

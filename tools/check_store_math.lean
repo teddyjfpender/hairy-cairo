@@ -178,11 +178,8 @@ private def profile (folder : String) (expectedDecls expectedSites expectedCover
   IO.println s!"{version} single-field result in {folder}: {resultDecls} declarations, {resultCalls} invocations"
   IO.println s!"{version} ordinary in {folder}: {programs} programs, {covered}/{decls} declarations, {ok}/{calls} invocations, widths {widths}"
 
-/-- Check both profiles if the second corpus is available or required. -/
-def main (args : List String) : IO Unit := do
-  unless args.isEmpty || args == ["--require-latest"] do throw (failure "invalid arguments")
+/-- Check the pinned corpus. -/
+def main : IO Unit := do
   controls
   frames
-  profile "../conformance/corpus" 1017 7931 557 5587 693
-  let latest := "../build/targets/2.22.0/corpus"
-  if args == ["--require-latest"] || (← System.FilePath.pathExists latest) then profile latest 1011 7870 556 5583 671
+  profile "../conformance/corpus" 1011 7870 556 5583 671

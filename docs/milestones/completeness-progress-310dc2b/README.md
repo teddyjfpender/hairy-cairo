@@ -1,5 +1,8 @@
 # Feature completeness since the last review
 
+> **History.** This page was written for Cairo 2.19.6, which is no longer supported. Its numbers,
+> commands and paths describe the tree of that time. Commit c04fae98 is the last one that builds it.
+
 > Historical review of commit `310dc2b` and the uncommitted changes at the time of the review. Subsequent work on `upgrade/cairo-2.22` has superseded some findings.
 
 18 December 2026 · [Original baseline](../completeness-baseline.md) · [Release criteria](../../spec/16-feature-completeness.md)

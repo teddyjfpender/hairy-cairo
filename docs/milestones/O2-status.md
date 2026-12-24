@@ -1,5 +1,8 @@
 # O2 status: CASM back end for O1 loops (path C pilot)
 
+> **History.** This page was written for Cairo 2.19.6, which is no longer supported. Its numbers,
+> commands and paths describe the tree of that time. Commit c04fae98 is the last one that builds it.
+
 This report covers `o2/casm` as merged into `main` (`112019e`), the review 3 fixes (`6c7e01a`), and
 the r4 work as integrated on `main` (`r4/o2perf`'s rewrites and `r4/o2check`'s checker and
 fuzzer; §1-§4 restated after the integration runs). Measured on macOS aarch64 (Apple M5

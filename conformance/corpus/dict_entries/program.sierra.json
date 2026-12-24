@@ -3,7 +3,7 @@
   "type_declarations": [
     {
       "id": {
-        "id": 1056778,
+        "id": 733442,
         "debug_name": "SegmentArena"
       },
       "long_id": {
@@ -19,7 +19,7 @@
     },
     {
       "id": {
-        "id": 1056769,
+        "id": 733444,
         "debug_name": "felt252"
       },
       "long_id": {
@@ -35,7 +35,7 @@
     },
     {
       "id": {
-        "id": 1056781,
+        "id": 733448,
         "debug_name": "Tuple<felt252, felt252, felt252>"
       },
       "long_id": {
@@ -58,19 +58,19 @@
           },
           {
             "Type": {
-              "id": 1056769,
+              "id": 733444,
               "debug_name": "felt252"
             }
           },
           {
             "Type": {
-              "id": 1056769,
+              "id": 733444,
               "debug_name": "felt252"
             }
           },
           {
             "Type": {
-              "id": 1056769,
+              "id": 733444,
               "debug_name": "felt252"
             }
           }
@@ -85,7 +85,7 @@
     },
     {
       "id": {
-        "id": 1056784,
+        "id": 733451,
         "debug_name": "u32"
       },
       "long_id": {
@@ -101,7 +101,7 @@
     },
     {
       "id": {
-        "id": 1056782,
+        "id": 733449,
         "debug_name": "Array<Tuple<felt252, felt252, felt252>>"
       },
       "long_id": {
@@ -109,7 +109,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056781,
+              "id": 733448,
               "debug_name": "Tuple<felt252, felt252, felt252>"
             }
           }
@@ -124,7 +124,7 @@
     },
     {
       "id": {
-        "id": 1056783,
+        "id": 733450,
         "debug_name": "Snapshot<Array<Tuple<felt252, felt252, felt252>>>"
       },
       "long_id": {
@@ -132,7 +132,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056782,
+              "id": 733449,
               "debug_name": "Array<Tuple<felt252, felt252, felt252>>"
             }
           }
@@ -147,7 +147,7 @@
     },
     {
       "id": {
-        "id": 1056780,
+        "id": 733447,
         "debug_name": "SquashedFelt252Dict<felt252>"
       },
       "long_id": {
@@ -155,7 +155,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056769,
+              "id": 733444,
               "debug_name": "felt252"
             }
           }
@@ -170,7 +170,7 @@
     },
     {
       "id": {
-        "id": 1056779,
+        "id": 733443,
         "debug_name": "GasBuiltin"
       },
       "long_id": {
@@ -186,7 +186,7 @@
     },
     {
       "id": {
-        "id": 1056777,
+        "id": 733441,
         "debug_name": "RangeCheck"
       },
       "long_id": {
@@ -202,7 +202,7 @@
     },
     {
       "id": {
-        "id": 1056776,
+        "id": 733456,
         "debug_name": "Const<felt252, 27>"
       },
       "long_id": {
@@ -210,7 +210,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056769,
+              "id": 733444,
               "debug_name": "felt252"
             }
           },
@@ -233,7 +233,7 @@
     },
     {
       "id": {
-        "id": 1056775,
+        "id": 733455,
         "debug_name": "Const<felt252, 3>"
       },
       "long_id": {
@@ -241,7 +241,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056769,
+              "id": 733444,
               "debug_name": "felt252"
             }
           },
@@ -264,7 +264,7 @@
     },
     {
       "id": {
-        "id": 1056774,
+        "id": 733454,
         "debug_name": "Const<felt252, 13>"
       },
       "long_id": {
@@ -272,7 +272,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056769,
+              "id": 733444,
               "debug_name": "felt252"
             }
           },
@@ -295,7 +295,7 @@
     },
     {
       "id": {
-        "id": 1056773,
+        "id": 733453,
         "debug_name": "Const<felt252, 51>"
       },
       "long_id": {
@@ -303,7 +303,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056769,
+              "id": 733444,
               "debug_name": "felt252"
             }
           },
@@ -326,7 +326,7 @@
     },
     {
       "id": {
-        "id": 1056771,
+        "id": 733446,
         "debug_name": "Felt252DictEntry<felt252>"
       },
       "long_id": {
@@ -334,7 +334,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056769,
+              "id": 733444,
               "debug_name": "felt252"
             }
           }
@@ -349,7 +349,7 @@
     },
     {
       "id": {
-        "id": 1056772,
+        "id": 733452,
         "debug_name": "Const<felt252, 8>"
       },
       "long_id": {
@@ -357,7 +357,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056769,
+              "id": 733444,
               "debug_name": "felt252"
             }
           },
@@ -380,7 +380,7 @@
     },
     {
       "id": {
-        "id": 1056770,
+        "id": 733445,
         "debug_name": "Felt252Dict<felt252>"
       },
       "long_id": {
@@ -388,7 +388,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056769,
+              "id": 733444,
               "debug_name": "felt252"
             }
           }
@@ -405,7 +405,7 @@
   "libfunc_declarations": [
     {
       "id": {
-        "id": 1058832,
+        "id": 733702,
         "debug_name": "disable_ap_tracking"
       },
       "long_id": {
@@ -415,7 +415,7 @@
     },
     {
       "id": {
-        "id": 1058837,
+        "id": 733709,
         "debug_name": "felt252_dict_new<felt252>"
       },
       "long_id": {
@@ -423,7 +423,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056769,
+              "id": 733444,
               "debug_name": "felt252"
             }
           }
@@ -432,7 +432,7 @@
     },
     {
       "id": {
-        "id": 1058822,
+        "id": 733710,
         "debug_name": "const_as_immediate<Const<felt252, 8>>"
       },
       "long_id": {
@@ -440,7 +440,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056772,
+              "id": 733452,
               "debug_name": "Const<felt252, 8>"
             }
           }
@@ -449,7 +449,7 @@
     },
     {
       "id": {
-        "id": 1058838,
+        "id": 733711,
         "debug_name": "dup<felt252>"
       },
       "long_id": {
@@ -457,7 +457,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056769,
+              "id": 733444,
               "debug_name": "felt252"
             }
           }
@@ -466,7 +466,7 @@
     },
     {
       "id": {
-        "id": 1058821,
+        "id": 733719,
         "debug_name": "store_temp<Felt252Dict<felt252>>"
       },
       "long_id": {
@@ -474,7 +474,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056770,
+              "id": 733445,
               "debug_name": "Felt252Dict<felt252>"
             }
           }
@@ -483,7 +483,7 @@
     },
     {
       "id": {
-        "id": 1058824,
+        "id": 733720,
         "debug_name": "store_temp<felt252>"
       },
       "long_id": {
@@ -491,7 +491,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056769,
+              "id": 733444,
               "debug_name": "felt252"
             }
           }
@@ -500,7 +500,7 @@
     },
     {
       "id": {
-        "id": 1058818,
+        "id": 733708,
         "debug_name": "felt252_dict_entry_get<felt252>"
       },
       "long_id": {
@@ -508,7 +508,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056769,
+              "id": 733444,
               "debug_name": "felt252"
             }
           }
@@ -517,7 +517,7 @@
     },
     {
       "id": {
-        "id": 1058820,
+        "id": 733712,
         "debug_name": "drop<felt252>"
       },
       "long_id": {
@@ -525,7 +525,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056769,
+              "id": 733444,
               "debug_name": "felt252"
             }
           }
@@ -534,7 +534,7 @@
     },
     {
       "id": {
-        "id": 1058823,
+        "id": 733713,
         "debug_name": "const_as_immediate<Const<felt252, 51>>"
       },
       "long_id": {
@@ -542,7 +542,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056773,
+              "id": 733453,
               "debug_name": "Const<felt252, 51>"
             }
           }
@@ -551,7 +551,7 @@
     },
     {
       "id": {
-        "id": 1058817,
+        "id": 733707,
         "debug_name": "felt252_dict_entry_finalize<felt252>"
       },
       "long_id": {
@@ -559,7 +559,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056769,
+              "id": 733444,
               "debug_name": "felt252"
             }
           }
@@ -568,7 +568,7 @@
     },
     {
       "id": {
-        "id": 1058825,
+        "id": 733714,
         "debug_name": "const_as_immediate<Const<felt252, 13>>"
       },
       "long_id": {
@@ -576,7 +576,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056774,
+              "id": 733454,
               "debug_name": "Const<felt252, 13>"
             }
           }
@@ -585,7 +585,7 @@
     },
     {
       "id": {
-        "id": 1058826,
+        "id": 733715,
         "debug_name": "const_as_immediate<Const<felt252, 3>>"
       },
       "long_id": {
@@ -593,7 +593,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056775,
+              "id": 733455,
               "debug_name": "Const<felt252, 3>"
             }
           }
@@ -602,7 +602,7 @@
     },
     {
       "id": {
-        "id": 1058827,
+        "id": 733716,
         "debug_name": "const_as_immediate<Const<felt252, 27>>"
       },
       "long_id": {
@@ -610,7 +610,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056776,
+              "id": 733456,
               "debug_name": "Const<felt252, 27>"
             }
           }
@@ -619,7 +619,7 @@
     },
     {
       "id": {
-        "id": 1058833,
+        "id": 733703,
         "debug_name": "store_temp<RangeCheck>"
       },
       "long_id": {
@@ -627,7 +627,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056777,
+              "id": 733441,
               "debug_name": "RangeCheck"
             }
           }
@@ -636,7 +636,7 @@
     },
     {
       "id": {
-        "id": 1058834,
+        "id": 733704,
         "debug_name": "store_temp<SegmentArena>"
       },
       "long_id": {
@@ -644,7 +644,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056778,
+              "id": 733442,
               "debug_name": "SegmentArena"
             }
           }
@@ -653,7 +653,7 @@
     },
     {
       "id": {
-        "id": 1058835,
+        "id": 733705,
         "debug_name": "store_temp<GasBuiltin>"
       },
       "long_id": {
@@ -661,7 +661,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056779,
+              "id": 733443,
               "debug_name": "GasBuiltin"
             }
           }
@@ -670,7 +670,7 @@
     },
     {
       "id": {
-        "id": 1058830,
+        "id": 733699,
         "debug_name": "function_call<user@core::dict::Felt252DictImpl::<core::felt252, core::Felt252Felt252DictValue>::squash>"
       },
       "long_id": {
@@ -678,7 +678,7 @@
         "generic_args": [
           {
             "UserFunc": {
-              "id": 980664,
+              "id": 708260,
               "debug_name": "core::dict::Felt252DictImpl::<core::felt252, core::Felt252Felt252DictValue>::squash"
             }
           }
@@ -687,7 +687,7 @@
     },
     {
       "id": {
-        "id": 1058829,
+        "id": 733698,
         "debug_name": "squashed_felt252_dict_entries<felt252>"
       },
       "long_id": {
@@ -695,7 +695,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056769,
+              "id": 733444,
               "debug_name": "felt252"
             }
           }
@@ -704,7 +704,7 @@
     },
     {
       "id": {
-        "id": 1058839,
+        "id": 733717,
         "debug_name": "snapshot_take<Array<Tuple<felt252, felt252, felt252>>>"
       },
       "long_id": {
@@ -712,7 +712,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056782,
+              "id": 733449,
               "debug_name": "Array<Tuple<felt252, felt252, felt252>>"
             }
           }
@@ -721,7 +721,7 @@
     },
     {
       "id": {
-        "id": 1058840,
+        "id": 733718,
         "debug_name": "drop<Array<Tuple<felt252, felt252, felt252>>>"
       },
       "long_id": {
@@ -729,7 +729,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056782,
+              "id": 733449,
               "debug_name": "Array<Tuple<felt252, felt252, felt252>>"
             }
           }
@@ -738,7 +738,7 @@
     },
     {
       "id": {
-        "id": 1058828,
+        "id": 733697,
         "debug_name": "array_len<Tuple<felt252, felt252, felt252>>"
       },
       "long_id": {
@@ -746,7 +746,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056781,
+              "id": 733448,
               "debug_name": "Tuple<felt252, felt252, felt252>"
             }
           }
@@ -755,7 +755,7 @@
     },
     {
       "id": {
-        "id": 1058841,
+        "id": 733721,
         "debug_name": "store_temp<u32>"
       },
       "long_id": {
@@ -763,7 +763,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056784,
+              "id": 733451,
               "debug_name": "u32"
             }
           }
@@ -772,7 +772,7 @@
     },
     {
       "id": {
-        "id": 1058831,
+        "id": 733700,
         "debug_name": "felt252_dict_squash<felt252>"
       },
       "long_id": {
@@ -780,7 +780,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056769,
+              "id": 733444,
               "debug_name": "felt252"
             }
           }
@@ -789,7 +789,7 @@
     },
     {
       "id": {
-        "id": 1058836,
+        "id": 733706,
         "debug_name": "store_temp<SquashedFelt252Dict<felt252>>"
       },
       "long_id": {
@@ -797,7 +797,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1056780,
+              "id": 733447,
               "debug_name": "SquashedFelt252Dict<felt252>"
             }
           }
@@ -809,7 +809,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058832,
+          "id": 733702,
           "debug_name": "disable_ap_tracking"
         },
         "args": [],
@@ -824,7 +824,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058837,
+          "id": 733709,
           "debug_name": "felt252_dict_new<felt252>"
         },
         "args": [
@@ -853,7 +853,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058822,
+          "id": 733710,
           "debug_name": "const_as_immediate<Const<felt252, 8>>"
         },
         "args": [],
@@ -873,7 +873,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058838,
+          "id": 733711,
           "debug_name": "dup<felt252>"
         },
         "args": [
@@ -902,7 +902,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058821,
+          "id": 733719,
           "debug_name": "store_temp<Felt252Dict<felt252>>"
         },
         "args": [
@@ -927,7 +927,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058824,
+          "id": 733720,
           "debug_name": "store_temp<felt252>"
         },
         "args": [
@@ -952,7 +952,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058818,
+          "id": 733708,
           "debug_name": "felt252_dict_entry_get<felt252>"
         },
         "args": [
@@ -985,7 +985,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058820,
+          "id": 733712,
           "debug_name": "drop<felt252>"
         },
         "args": [
@@ -1005,7 +1005,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058823,
+          "id": 733713,
           "debug_name": "const_as_immediate<Const<felt252, 51>>"
         },
         "args": [],
@@ -1025,7 +1025,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058824,
+          "id": 733720,
           "debug_name": "store_temp<felt252>"
         },
         "args": [
@@ -1050,7 +1050,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058817,
+          "id": 733707,
           "debug_name": "felt252_dict_entry_finalize<felt252>"
         },
         "args": [
@@ -1079,7 +1079,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058824,
+          "id": 733720,
           "debug_name": "store_temp<felt252>"
         },
         "args": [
@@ -1104,7 +1104,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058818,
+          "id": 733708,
           "debug_name": "felt252_dict_entry_get<felt252>"
         },
         "args": [
@@ -1137,7 +1137,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058820,
+          "id": 733712,
           "debug_name": "drop<felt252>"
         },
         "args": [
@@ -1157,7 +1157,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058825,
+          "id": 733714,
           "debug_name": "const_as_immediate<Const<felt252, 13>>"
         },
         "args": [],
@@ -1177,7 +1177,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058824,
+          "id": 733720,
           "debug_name": "store_temp<felt252>"
         },
         "args": [
@@ -1202,7 +1202,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058817,
+          "id": 733707,
           "debug_name": "felt252_dict_entry_finalize<felt252>"
         },
         "args": [
@@ -1231,7 +1231,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058826,
+          "id": 733715,
           "debug_name": "const_as_immediate<Const<felt252, 3>>"
         },
         "args": [],
@@ -1251,7 +1251,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058824,
+          "id": 733720,
           "debug_name": "store_temp<felt252>"
         },
         "args": [
@@ -1276,7 +1276,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058818,
+          "id": 733708,
           "debug_name": "felt252_dict_entry_get<felt252>"
         },
         "args": [
@@ -1309,7 +1309,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058820,
+          "id": 733712,
           "debug_name": "drop<felt252>"
         },
         "args": [
@@ -1329,7 +1329,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058827,
+          "id": 733716,
           "debug_name": "const_as_immediate<Const<felt252, 27>>"
         },
         "args": [],
@@ -1349,7 +1349,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058824,
+          "id": 733720,
           "debug_name": "store_temp<felt252>"
         },
         "args": [
@@ -1374,7 +1374,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058817,
+          "id": 733707,
           "debug_name": "felt252_dict_entry_finalize<felt252>"
         },
         "args": [
@@ -1403,7 +1403,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058833,
+          "id": 733703,
           "debug_name": "store_temp<RangeCheck>"
         },
         "args": [
@@ -1428,7 +1428,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058834,
+          "id": 733704,
           "debug_name": "store_temp<SegmentArena>"
         },
         "args": [
@@ -1453,7 +1453,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058835,
+          "id": 733705,
           "debug_name": "store_temp<GasBuiltin>"
         },
         "args": [
@@ -1478,7 +1478,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058821,
+          "id": 733719,
           "debug_name": "store_temp<Felt252Dict<felt252>>"
         },
         "args": [
@@ -1503,7 +1503,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058830,
+          "id": 733699,
           "debug_name": "function_call<user@core::dict::Felt252DictImpl::<core::felt252, core::Felt252Felt252DictValue>::squash>"
         },
         "args": [
@@ -1552,7 +1552,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058829,
+          "id": 733698,
           "debug_name": "squashed_felt252_dict_entries<felt252>"
         },
         "args": [
@@ -1577,7 +1577,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058839,
+          "id": 733717,
           "debug_name": "snapshot_take<Array<Tuple<felt252, felt252, felt252>>>"
         },
         "args": [
@@ -1606,7 +1606,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058840,
+          "id": 733718,
           "debug_name": "drop<Array<Tuple<felt252, felt252, felt252>>>"
         },
         "args": [
@@ -1626,7 +1626,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058828,
+          "id": 733697,
           "debug_name": "array_len<Tuple<felt252, felt252, felt252>>"
         },
         "args": [
@@ -1651,7 +1651,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058833,
+          "id": 733703,
           "debug_name": "store_temp<RangeCheck>"
         },
         "args": [
@@ -1676,7 +1676,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058834,
+          "id": 733704,
           "debug_name": "store_temp<SegmentArena>"
         },
         "args": [
@@ -1701,7 +1701,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058835,
+          "id": 733705,
           "debug_name": "store_temp<GasBuiltin>"
         },
         "args": [
@@ -1726,7 +1726,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058841,
+          "id": 733721,
           "debug_name": "store_temp<u32>"
         },
         "args": [
@@ -1771,7 +1771,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058832,
+          "id": 733702,
           "debug_name": "disable_ap_tracking"
         },
         "args": [],
@@ -1786,7 +1786,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058831,
+          "id": 733700,
           "debug_name": "felt252_dict_squash<felt252>"
         },
         "args": [
@@ -1835,7 +1835,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058833,
+          "id": 733703,
           "debug_name": "store_temp<RangeCheck>"
         },
         "args": [
@@ -1860,7 +1860,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058834,
+          "id": 733704,
           "debug_name": "store_temp<SegmentArena>"
         },
         "args": [
@@ -1885,7 +1885,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058835,
+          "id": 733705,
           "debug_name": "store_temp<GasBuiltin>"
         },
         "args": [
@@ -1910,7 +1910,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1058836,
+          "id": 733706,
           "debug_name": "store_temp<SquashedFelt252Dict<felt252>>"
         },
         "args": [
@@ -1956,39 +1956,39 @@
   "funcs": [
     {
       "id": {
-        "id": 980702,
+        "id": 708295,
         "debug_name": "program::program::main"
       },
       "signature": {
         "param_types": [
           {
-            "id": 1056777,
+            "id": 733441,
             "debug_name": "RangeCheck"
           },
           {
-            "id": 1056778,
+            "id": 733442,
             "debug_name": "SegmentArena"
           },
           {
-            "id": 1056779,
+            "id": 733443,
             "debug_name": "GasBuiltin"
           }
         ],
         "ret_types": [
           {
-            "id": 1056777,
+            "id": 733441,
             "debug_name": "RangeCheck"
           },
           {
-            "id": 1056778,
+            "id": 733442,
             "debug_name": "SegmentArena"
           },
           {
-            "id": 1056779,
+            "id": 733443,
             "debug_name": "GasBuiltin"
           },
           {
-            "id": 1056784,
+            "id": 733451,
             "debug_name": "u32"
           }
         ]
@@ -2000,7 +2000,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1056777,
+            "id": 733441,
             "debug_name": "RangeCheck"
           }
         },
@@ -2010,7 +2010,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1056778,
+            "id": 733442,
             "debug_name": "SegmentArena"
           }
         },
@@ -2020,7 +2020,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1056779,
+            "id": 733443,
             "debug_name": "GasBuiltin"
           }
         }
@@ -2029,43 +2029,43 @@
     },
     {
       "id": {
-        "id": 980664,
+        "id": 708260,
         "debug_name": "core::dict::Felt252DictImpl::<core::felt252, core::Felt252Felt252DictValue>::squash"
       },
       "signature": {
         "param_types": [
           {
-            "id": 1056777,
+            "id": 733441,
             "debug_name": "RangeCheck"
           },
           {
-            "id": 1056778,
+            "id": 733442,
             "debug_name": "SegmentArena"
           },
           {
-            "id": 1056779,
+            "id": 733443,
             "debug_name": "GasBuiltin"
           },
           {
-            "id": 1056770,
+            "id": 733445,
             "debug_name": "Felt252Dict<felt252>"
           }
         ],
         "ret_types": [
           {
-            "id": 1056777,
+            "id": 733441,
             "debug_name": "RangeCheck"
           },
           {
-            "id": 1056778,
+            "id": 733442,
             "debug_name": "SegmentArena"
           },
           {
-            "id": 1056779,
+            "id": 733443,
             "debug_name": "GasBuiltin"
           },
           {
-            "id": 1056780,
+            "id": 733447,
             "debug_name": "SquashedFelt252Dict<felt252>"
           }
         ]
@@ -2077,7 +2077,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1056777,
+            "id": 733441,
             "debug_name": "RangeCheck"
           }
         },
@@ -2087,7 +2087,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1056778,
+            "id": 733442,
             "debug_name": "SegmentArena"
           }
         },
@@ -2097,7 +2097,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1056779,
+            "id": 733443,
             "debug_name": "GasBuiltin"
           }
         },
@@ -2107,7 +2107,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1056770,
+            "id": 733445,
             "debug_name": "Felt252Dict<felt252>"
           }
         }

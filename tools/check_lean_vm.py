@@ -13,19 +13,17 @@ import check_control_flow  # noqa: E402
 import check_open_add  # noqa: E402
 from lean_execution import PRIME, RET, require, session  # noqa: E402
 
-LEGACY, CURRENT = check_closed.LEGACY, check_closed.CURRENT
+CURRENT = check_closed.CURRENT
 
 # External images, instructions including RET, and populated cells of each suite.
-# The control-flow fixture exists for 2.22.0 only.
 PLAIN = {
     CURRENT: {"control-flow": (32, 656, 1504), "closed": (36, 1221, 3557),
               "field": (10, 140, 423), "finite": (49, 289, 1002)},
-    LEGACY: {"closed": (48, 1369, 4025), "field": (10, 140, 423), "finite": (49, 289, 1002)},
 }
 
 
 def plain_coverage(vm, versions, *suites):
-    """The external VM ran exactly the pinned executions of `suites` on every profile."""
+    """The external VM ran exactly the pinned executions of `suites`."""
     rows = [PLAIN[v][s] for v in versions for s in suites if s in PLAIN[v]]
     expected = tuple(map(sum, zip(*rows)))
     actual = vm.images, vm.steps, vm.cells
@@ -85,27 +83,21 @@ def range_controls(vm, code):
     return len(cases)
 
 
-def addition_matrix(legacy):
-    """Every image and its legal and wrong runs, with the instructions including the caller.
-
-    The native compiler needs no oracle, so it always builds both profiles.
-    """
-    products = [("native", CURRENT), ("upstream", CURRENT), ("native", LEGACY)]
-    if legacy:
-        products.append(("upstream", LEGACY))
+def addition_matrix():
+    """Every image and its legal and wrong runs, with the instructions including the caller."""
     # Six caller instructions. The callee takes 8 on the ordinary arm and 9 on the carry arm.
     ordinary, carry = 14, 15
     runs = {"zero": ordinary, "last": ordinary, "carry": carry, "largest": carry,
             "wrong-carry": carry, "wrong-ordinary": ordinary}
     return {f"{producer}-{version}-u{bits}": runs
-            for producer, version in products for bits in check_open_add.WIDTHS}
+            for producer, version in (("native", CURRENT), ("upstream", CURRENT)) for bits in check_open_add.WIDTHS}
 
 
 def check_range_add(vm, closed):
     """Give the external VM a single untrusted hint bit. It computes all other cells."""
     tools = check_closed.parse_tools(closed)
     args = argparse.Namespace(hs=tools.hs, checker=tools.checker, hc=tools.rust,
-                              oracle=tools.current, legacy_oracle=tools.legacy)
+                              oracle=tools.current)
     counts = {"ok": 0, "rejected-range-check": 0}
     observed = {}
     invalid = 0
@@ -138,11 +130,10 @@ def check_range_add(vm, closed):
 
     with tempfile.TemporaryDirectory(prefix="hc-vm-add-") as tmp:
         check_open_add.exercise(args, Path(tmp) / "cases", compare=compare)
-    expected = addition_matrix(tools.legacy)
+    expected = addition_matrix()
     require(observed == expected and invalid == 16,
             f"unexpected external addition coverage {observed}, {invalid} errors")
-    # 2.22.0 has 10 images with 40 legal and 20 wrong runs. Native 2.19.6 adds half of that.
-    images = 20 if tools.legacy else 15
+    images = 10
     steps = sum(n for runs in observed.values() for n in runs.values())
     require((len(observed), counts["ok"], counts["rejected-range-check"], steps) ==
             (images, 4 * images, 2 * images, 87 * images),
@@ -233,11 +224,8 @@ def finite_runs(vm, ocaml, base, work, case):
 
 
 def profiles(tools):
-    """The 2.22.0 release profile, and legacy 2.19.6 only when its oracle is given."""
-    rows = [(CURRENT, coverage.CURRENT, tools.current)]
-    if tools.legacy:
-        rows.insert(0, (LEGACY, coverage.LEGACY, tools.legacy))
-    return rows
+    """The 2.22.0 release profile."""
+    return [(CURRENT, coverage.CURRENT, tools.current)]
 
 
 def check_field(vm, shared, closed):

@@ -196,5 +196,3 @@ Replace `--view qualified` with `--assume ID,ID`, `--view production`,
 `--assume-all` or `--assume-all --policy typed-family`. The gate checks the
 model's evidence pins itself, so it needs `HC_CAIRO_VM_LEAN` too. Without it
 the qualified view silently equals the default view.
-
-Cairo 2.19.6 is not in the release gate and was not measured.

@@ -45,17 +45,17 @@ upstream compiler and replays the checker on their outputs. The
 `--claims registry` option asks the producer to claim every supported
 statement. The default `baseline` set is smaller. A registry witness may
 still be partial. Use the complete checker above or the
-[driver's strict publication policy](../README.md#choose-the-verification-policy)
+[driver's strict publication policy](../docs/reference/commands.md#choose-the-verification-policy)
 to require all statements. The wallet solver uses the verifier's cost table.
 See the [trust base](../docs/spec/02-trust-base.md) for assumptions on
 memory, builtins and external effects.
 
 ## Optimize
 
-The [off-chain example](../README.md#build-and-verify-optimized-code) runs
-`hc-opt`, `hc-o2`, `hc-power`, `hc-unroll`, `hc-fold`, `hc-product` and
-`hc-superopt` through the Rust driver. It replays each accepted change
-and records the exact inputs and outputs. The optimizers can refuse changes.
+The [off-chain example](../docs/reference/optimizer.md#build-and-verify-optimized-code) runs
+the rules of `hc-opt` through the Rust driver. `hc-opt rules` lists them. The
+driver replays each accepted change and records the exact inputs and
+outputs. A rule can decline a program.
 A checked rewrite and a complete base lowering are separate requirements.
 The [board](../bench/board/BOARD.md) reports accepted changes and actual VM
 resources. For gas-sensitive workloads use the pinned upstream front end

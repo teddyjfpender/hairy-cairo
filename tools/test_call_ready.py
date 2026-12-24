@@ -152,7 +152,7 @@ class CallReady(unittest.TestCase):
         item = row("few", program({2: 0}, [0, 2], 4))
         for route in ready.ROUTES:
             item["operations"][route].update(ready.returned_calls.fields([[2, 0]]))
-        coverage = {"profiles": {V: {"cases": [item]}, "2.19.6": {}}}
+        coverage = {"profiles": {V: {"cases": [item]}, "2.21.0": {}}}
         data = ready.returned_view(coverage, self.open_lines("few", 1))
         self.assertEqual(data["open"], self.open_lines("few", 1)[:1])
         self.assertEqual(data["frontier"], dict(default=[["paired @ few", 2]], view=[["paired @ few", 2]]))
@@ -177,7 +177,7 @@ class CallReady(unittest.TestCase):
         for bad, error in [(f"{V}/few: new kind of gap", "unclassified"),
                            (f"{V}/other: incomplete typing", "outside the report"),
                            (f"{V}/few/third: incomplete typing", "unexpected gate line"),
-                           ("2.19.6/few: incomplete typing", "unexpected gate line"),
+                           ("2.21.0/few: incomplete typing", "unexpected gate line"),
                            (f"{V}/few/native: 2 uncovered invocations across 1 operation IDs", "differ")]:
             with self.subTest(bad), self.assertRaisesRegex(ValueError, error):
                 self.build([item], [*lines, bad])

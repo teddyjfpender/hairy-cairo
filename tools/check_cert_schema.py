@@ -16,7 +16,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_registry_forgeries import (  # noqa: E402
-    CORPUS, HISTORICAL, LEGACY_VERSION, MODES, PROFILE, UPSTREAM_VERSION, Trial,
+    CORPUS, MODES, PROFILE, UPSTREAM_VERSION, Trial,
     encode, invoke, require,
 )
 
@@ -114,13 +114,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("oracle", "checker"):
         parser.add_argument(name, type=Path)
-    parser.add_argument("--legacy", type=Path, help="also check the legacy 2.19.6 profile (not a release check)")
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
     controls, lexical_errors, rows = [], [], []
     profiles = [(UPSTREAM_VERSION, args.oracle, CORPUS, PROFILE)]
-    if args.legacy:
-        profiles.insert(0, (LEGACY_VERSION, args.legacy, HISTORICAL, HISTORICAL))
     with tempfile.TemporaryDirectory(prefix="hc-cert-shape-") as tmp:
         for version, oracle, root, pins in profiles:
             manifest = {name: digest for digest, name in (s.split("  ", 1) for s in

@@ -3,7 +3,7 @@ import HairyCairoChecker.Opt.Sim
 
 /-! # `hc-check casm-o2`: checking an `hc-cert/casm-o2/v0` certificate
 
-Inputs: upstream's CASM (`o2-run casm`), the O2 CASM (`hc-o2`) and the certificate `hc-o2`
+Inputs: upstream's CASM (`o2-run casm`), the O2 CASM (`hc-opt make o2`) and the certificate it
 wrote (docs/spec/04-certificates.o2-addendum.md). For every loop the certificate says O2
 rewrote:
 
@@ -135,7 +135,7 @@ def checkOneLoop (oldDoc newDoc : Doc) (pcMap : List (Nat × Nat)) (name : Strin
   let cutOld ← match (oldDoc.at? jnzPc).map (·.body) with
     | some (Body.jnz (DoI.imm k) _) => pure ((jnzPc + k).toNat)
     | _ => throw s!"{name}: the header test does not end in jnz"
-  -- a deleted instruction's label falls to the next kept one (hc-o2's relocation)
+  -- a deleted instruction's label falls to the next kept one (the relocation of O2)
   let later := pcMap.filter fun (o, _) => o ≥ cutOld && o < (oldDoc.range fo).2
   let some (_, cutNew) := later.foldl (fun acc (o, n) => match acc with
       | some (o', _) => if o < o' then some (o, n) else acc

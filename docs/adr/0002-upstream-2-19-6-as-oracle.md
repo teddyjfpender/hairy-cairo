@@ -1,6 +1,6 @@
 # 0002 cairo-lang 2.19.6 as a pinned dependency oracle, never vendored
 
-- Status: Accepted
+- Status: Accepted. The release number is superseded by [0057](0057-one-cairo-release.md)
 - Date: 2026-12-17
 
 ## Context

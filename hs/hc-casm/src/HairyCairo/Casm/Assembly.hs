@@ -1,6 +1,6 @@
 -- | Assembly-level CASM: the instruction forms the compiler emits, their size, their textual
 -- rendering and their assembly into instruction words. Mirrors upstream
--- @cairo-lang-casm-2.19.6/src/instructions.rs@ and @assembler.rs@ (cited, not copied).
+-- @cairo-lang-casm-2.22.0/src/instructions.rs@ and @assembler.rs@ (cited, not copied).
 module HairyCairo.Casm.Assembly
   ( Body (..)
   , CasmInstr (..)

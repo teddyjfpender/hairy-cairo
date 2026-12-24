@@ -1,6 +1,6 @@
 # O1 parity pilot: loop-native back edges and range facts on Sierra
 
-This page records the original 2.19.6 pilot. The current [comparison
+**History.** This page records the original pilot on Cairo 2.19.6, which is no longer supported. The current [comparison
 board](../board/README.md) measures the 2.22.0 runner and includes an
 independently checked path.
 
@@ -32,7 +32,7 @@ one-trip, a panic path for div12289), and in the metered arm.
   constant input there) and why the Cairo 0 references re-check what they previously elided on
   literal bounds (u128_checked, div12289).
 * **Unmetered** (no gas, off-chain executable mode) on the scoreboard. A metered arm follows.
-* Arms: **upstream** = cairo-lang `=2.19.6` (`runner/`). **fork** = starknet-innovation/cairo
+* Arms: **upstream** = cairo-lang `=2.19.6` (`runner/`, since moved to 2.22.0). **fork** = starknet-innovation/cairo
   `953a81ec1` (2.22.0), same runner source built against the fork (`runner/fork/`).
   **o1\*** = `hc-opt` on upstream's Sierra, then upstream. **Cairo 0** = cairo-lang 0.14.0.1,
   the strongest non-unrolled variant per workload from `bench/cairo0` and

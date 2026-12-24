@@ -1365,6 +1365,7 @@ dependencies = [
  "hc-compile",
  "hc-core",
  "hc-sierra",
+ "num-bigint",
  "serde_json",
 ]
 
@@ -1391,6 +1392,7 @@ dependencies = [
  "hc-core",
  "hc-oracle",
  "hc-sierra",
+ "num-bigint",
  "serde",
  "serde_json",
 ]
@@ -1419,6 +1421,7 @@ dependencies = [
  "cairo-lang-runner",
  "cairo-lang-semantic",
  "cairo-lang-sierra",
+ "cairo-lang-sierra-ap-change",
  "cairo-lang-sierra-gas",
  "cairo-lang-sierra-generator",
  "cairo-lang-sierra-to-casm",

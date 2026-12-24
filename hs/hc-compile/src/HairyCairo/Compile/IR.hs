@@ -15,10 +15,9 @@ import HairyCairo.Casm.Hint (Hint (..))
 import HairyCairo.Casm.Instruction (Register (..))
 import HairyCairo.Casm.Operand
 import HairyCairo.Compile (CompiledProgram (..), StatementInfo (..))
-import qualified HairyCairo.Sierra.Circuit as C
 import HairyCairo.Sierra.Program
 import HairyCairo.Sierra.Registry
-  ( Kind (..), Registry, buildRegistry, constValues, lfKind, lookupLibfunc, typeSize )
+  ( Datum (..), Lowering (..), Registry, buildRegistry, constValues, lfBody, lookupLibfunc, typeSize )
 import Numeric (showHex)
 
 cell :: CellRef -> Value
@@ -75,13 +74,14 @@ checkConstants registry p suffix = do
   let expected = concat [ret <> concat (reverse members) | members <- Map.elems segments]
   unless (suffix == expected) (Left "incorrect constant segment data")
   where
-    add segments decl = case lfKind <$> lookupLibfunc registry (ldId decl) of
-      Just (KConstAsBox seg ty) -> do
+    add segments decl = case lfBody <$> lookupLibfunc registry (ldId decl) of
+      Just (Algorithm "const_box" [VInt segment, VType ty]) -> do
+        let seg = fromInteger segment :: Int
         unless (ldLong decl == LongId "const_as_box" [ArgType ty, ArgValue (toInteger seg)]
                 && seg >= 0 && seg <= Map.size segments) (Left "invalid constant segment order")
         values <- constValues registry ty
         pure (Map.insertWith (++) seg [values] segments)
-      Just (KCircuit C.Descriptor {}) -> Left "o2-casm/v0 cannot represent circuit segments"
+      Just (Algorithm "circuit_descriptor" _) -> Left "o2-casm/v0 cannot represent circuit segments"
       Nothing -> Left "missing libfunc declaration"
       _ -> pure segments
 

@@ -1,7 +1,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 -- | Golden tests against the pinned upstream corpus (@conformance/corpus/@, produced by
--- cairo-lang 2.19.6). Check every instruction, hint and bytecode word on the entire corpus.
+-- cairo-lang 2.22.0). Check every instruction, hint and bytecode word on the entire corpus.
 module Main (main) where
 
 import Control.Monad (filterM)
@@ -10,16 +10,16 @@ import qualified Data.Aeson.KeyMap as KeyMap
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Char8 as BS8
 import Data.Either (isLeft)
-import Data.List (isInfixOf, sort)
+import Data.List (find, isInfixOf, sort)
 import qualified Data.Map.Strict as Map
 import HairyCairo.Casm.Assembly (CasmInstr (..), opSize, renderInstr)
 import HairyCairo.Casm.Hint (renderHintDebug, renderHintText)
 import HairyCairo.Compile
 import HairyCairo.Compile.Gas (GasInfo (..), Token (..), entryWallet, branchWallets)
 import HairyCairo.Compile.IR (o2Document)
-import HairyCairo.Sierra.Program (Function (..), FunctionId (..))
+import HairyCairo.Sierra.Program (Function (..), FunctionId (..), progFunctions)
 import HairyCairo.Sierra.Assembly (readSierra)
-import HairyCairo.Sierra.Registry (Kind (..), Libfunc (..), Registry (..), RegistryError (..), Signature (..))
+import HairyCairo.Sierra.Registry (Libfunc (..), Registry (..), RegistryError (..), buildRegistry)
 import System.Directory (doesDirectoryExist, doesFileExist, listDirectory)
 import System.FilePath ((</>))
 import Test.QuickCheck (Property, counterexample, ioProperty, (.&&.))
@@ -168,26 +168,26 @@ constantSegments = unit "metered IR preserves signed, interleaved constant segme
 walletTests :: [Test]
 walletTests =
   [ check "a single missing gas unit rejects a charged instruction" $
-      rejected (charge [(TConst,99)] KJump [] 0)
+      rejected (charge [(TConst,99)] "jump" [] 0)
   , check "a missing builtin token rejects its use" $
-      rejected (charge [(TConst,200)] KPedersen [] 0)
+      rejected (charge [(TConst,200)] "pedersen" [] 0)
   , check "a spent token is absent at a merge" $
-      charge [(TConst,200),(TPedersen,1)] KPedersen [] 0 == expected [[]]
+      charge [(TConst,200),(TPedersen,1)] "pedersen" [] 0 == expected [[]]
   , check "withdrawal credits only the successful branch" $
-      charge [(TConst,770)] KWithdrawGasAll [(TPedersen,1)] 0 == expected [[(TConst,200),(TPedersen,1)],[]]
+      charge [(TConst,770)] "withdraw_gas_all" [(TPedersen,1)] 0 == expected [[(TConst,200),(TPedersen,1)],[]]
   , check "withdrawal cannot fund its own failure branch" $
-      rejected (charge [(TConst,469)] KWithdrawGas [(TConst,500)] 0)
+      rejected (charge [(TConst,469)] "withdraw_gas" [(TConst,500)] 0)
   , check "unspent-gas queries observe a balance without consuming it" $
-      charge [(TConst,600)] KUnspentGas [(TConst,600)] 0 == expected [[(TConst,600)]]
+      charge [(TConst,600)] "get_unspent_gas" [(TConst,600)] 0 == expected [[(TConst,600)]]
   , check "alignment debits padding and the solved surplus" $
-      charge [(TConst,320)] KBranchAlign [(TConst,100)] 2 == charge [(TConst,200)] KJump [] 0
-      && charge [(TConst,320)] KBranchAlign [(TConst,99)] 2 /= charge [(TConst,200)] KJump [] 0
+      charge [(TConst,320)] "branch_align" [(TConst,100)] 2 == charge [(TConst,200)] "jump" [] 0
+      && charge [(TConst,320)] "branch_align" [(TConst,99)] 2 /= charge [(TConst,200)] "jump" [] 0
   , check "an excessive redeposit is rejected" $
-      rejected (charge [(TConst,100)] KRedepositGas [(TConst,101)] 0)
+      rejected (charge [(TConst,100)] "redeposit_gas" [(TConst,101)] 0)
   , check "function calls pay the callee and the call overhead" $
-      charge [(TConst,900),(TPedersen,2)] (KFunctionCall callee) [] 0 == expected [[]]
+      charge [(TConst,900),(TPedersen,2)] "function_call" [] 0 == expected [[]]
   , check "coupon refunds deduct unusable tokens" $
-      charge [] (KCouponRefund callee) [(TConst,150),(TPedersen,1)] 0 == expected [[(TConst,550),(TPedersen,1)]]
+      charge [] "coupon_refund" [(TConst,150),(TPedersen,1)] 0 == expected [[(TConst,550),(TPedersen,1)]]
   , check "a gas cycle without a withdrawal is rejected only in metered mode" $
       case readSierra backEdge of
         Left _ -> False
@@ -197,15 +197,32 @@ walletTests =
   ]
   where
     check = unit
-    callee = Function (FunctionId 1) [] [] [] 13
-    reg = Registry Map.empty Map.empty Map.empty (Map.singleton (fnId callee) callee)
+    -- The prices come from the shipped descriptions.
+    (reg, callee) = either error id $ do
+      p <- readSierra declarations
+      r <- either (Left . show) Right (buildRegistry p)
+      case progFunctions p of
+        [f] -> Right (r, f)
+        _ -> Left "expected one function"
+    declarations = BS8.unlines $
+      [ "type " <> t <> " = " <> t <> " [storable: true, drop: false, dup: false, zero_sized: false];"
+      | t <- ["RangeCheck", "GasBuiltin", "Pedersen"] ]
+      <> [ "type BuiltinCosts = BuiltinCosts [storable: true, drop: true, dup: true, zero_sized: false];"
+         , "type felt252 = felt252 [storable: true, drop: true, dup: true, zero_sized: false];"
+         , "type u128 = u128 [storable: true, drop: true, dup: true, zero_sized: false];"
+         , "type Ticket = Coupon<user@main> [storable: true, drop: true, dup: false, zero_sized: true];"
+         , "libfunc function_call = function_call<user@main>;"
+         , "libfunc coupon_refund = coupon_refund<Ticket>;" ]
+      <> [ "libfunc " <> l <> " = " <> l <> ";"
+         | l <- ["jump", "pedersen", "withdraw_gas", "withdraw_gas_all", "get_unspent_gas", "branch_align", "redeposit_gas"] ]
+      <> ["start:", "return();", "main@start() -> ();"]
     fuel = Map.fromList [(TConst,700),(TPedersen,2)]
     initial costs = entryWallet (GasInfo Map.empty (Map.singleton (FunctionId 0) (Map.fromList costs))) (FunctionId 0)
     expected = traverse initial
-    charge before kind vars ap = do
+    charge before op vars ap = do
       wallet <- initial before
       let gas = GasInfo (Map.fromList [((0,t),n) | (t,n) <- vars]) (Map.singleton (fnId callee) fuel)
-          lf = Libfunc "test" kind (Signature [] [] Nothing)
+      lf <- maybe (Left ("undeclared " <> op)) Right (find ((== op) . lfGeneric) (Map.elems (regLibfuncs reg)))
       branchWallets reg gas 0 ap lf wallet
     rejected (Left msg) = "insufficient gas" `isInfixOf` msg
     rejected (Right _) = False

@@ -3,6 +3,8 @@
 - Status: Accepted
 - Date: 2026-12-18
 
+The driver, bundle format and command names are now those of [ADR 0056](0056-one-optimizer.md).
+
 ## Context
 
 The benchmark harness could select, verify and run a chain of rewrites. A

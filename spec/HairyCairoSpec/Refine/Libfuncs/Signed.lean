@@ -5,7 +5,7 @@ import HairyCairoSpec.Sierra.Libfuncs.Signed
 /-! # Signed differences, ranges and gas reserves
 
 Upstream int/mod.rs, int/signed.rs, range.rs and gas_reserve.rs in
-cairo-lang-sierra-to-casm 2.19.6. The signed and unsigned cases use the
+cairo-lang-sierra-to-casm 2.22.0. The signed and unsigned cases use the
 same CASM comparison trick. A direct range check of the difference witnesses
 the positive branch. A range check after adding 2^128 witnesses a strictly
 negative difference. The proof derives the comparison from the asserted

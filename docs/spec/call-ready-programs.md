@@ -298,5 +298,3 @@ name. *Greedy step* is the step that takes the program's paired proof, and
   indexed scopes, such as `range_check` and `allocation`. The proof must
   establish them. Nothing in the registry accounts for `array ownership`,
   which needs a separate argument.
-* **Both releases.** The coverage tool requires a registered program to have a
-  source proof in the 2.19.6 profile as well as in 2.22.0.

@@ -1,6 +1,6 @@
 module Main (main) where
 
-import qualified HairyCairo.Opt.Driver as Driver
+import qualified HairyCairo.Opt.Rules as Rules
 
 main :: IO ()
-main = Driver.main
+main = Rules.main

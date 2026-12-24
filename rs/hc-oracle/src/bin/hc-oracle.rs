@@ -62,13 +62,7 @@ enum Command {
         output: PathBuf,
     },
     /// Repackage a versioned Sierra program with the original class ABI and entry points.
-    ClassRepack {
-        source: PathBuf,
-        sierra: PathBuf,
-        /// New contract class file. Existing paths are refused.
-        #[arg(short, long)]
-        output: PathBuf,
-    },
+    ClassRepack(Repack),
     /// Lower Sierra JSON to the CASM artifact (JSON).
     Casm {
         sierra: PathBuf,
@@ -185,7 +179,11 @@ enum Command {
     /// Print the upstream specialized signatures, widths and branch layouts.
     Signatures { sierra: PathBuf },
     /// Print every generic libfunc id upstream supports, as a JSON array.
-    Libfuncs,
+    Libfuncs {
+        /// Only those whose signature has the gas counter.
+        #[arg(long)]
+        gas: bool,
+    },
     /// Print the pinned upstream version.
     Version,
 }
@@ -226,14 +224,30 @@ fn write(path: &Path, contents: &str) -> Result<()> {
     std::fs::write(path, contents).with_context(|| format!("writing {}", path.display()))
 }
 
-fn repack(source: &Path, input: &Path, output: &Path) -> Result<()> {
+#[derive(clap::Args, Debug)]
+struct Repack {
+    source: PathBuf,
+    sierra: PathBuf,
+    /// New contract class file. Existing paths are refused.
+    #[arg(short, long)]
+    output: PathBuf,
+    /// Accept internal functions that also take and return the gas counter, both last.
+    #[arg(long)]
+    pass_gas: bool,
+    /// Accept new types, and new declarations that only compute values.
+    #[arg(long)]
+    compute: bool,
+}
+
+fn repack(Repack { source, sierra: input, output, pass_gas, compute }: &Repack) -> Result<()> {
     use std::io::Write;
 
     ensure!(output != source && output != input, "output must be distinct from both inputs");
     ensure!(!output.try_exists()?, "output already exists: {}", output.display());
     let original =
         std::fs::read(source).with_context(|| format!("reading {}", source.display()))?;
-    let bytes = hc_oracle::backend::repack_class(&original, &sierra::read_json(input)?)?;
+    let allowed = hc_oracle::backend::Additions { pass_gas: *pass_gas, compute: *compute };
+    let bytes = hc_oracle::backend::repack_class(&original, &sierra::read_json(input)?, allowed)?;
     // Exclusive creation also rejects dangling symlinks and concurrent writers.
     std::fs::File::create_new(output)
         .with_context(|| format!("creating {}", output.display()))?
@@ -331,7 +345,7 @@ fn main() -> Result<()> {
         Command::ClassCasm { source, output } => {
             write(&output, &hc_oracle::backend::recompile_class(&std::fs::read(source)?)?)?;
         }
-        Command::ClassRepack { source, sierra, output } => repack(&source, &sierra, &output)?,
+        Command::ClassRepack(args) => repack(&args)?,
         Command::Casm { sierra: input, output, no_gas, entry_costs } => {
             let program = sierra::read_json(&input)?;
             let config = (!no_gas)
@@ -404,8 +418,8 @@ fn main() -> Result<()> {
             let rows = hc_oracle::simulation::signatures(&sierra::read_json(&input)?)?;
             println!("{}", serde_json::to_string(&rows)?);
         }
-        Command::Libfuncs => {
-            println!("{}", serde_json::to_string_pretty(&libfuncs::supported_ids())?);
+        Command::Libfuncs { gas } => {
+            println!("{}", serde_json::to_string_pretty(&libfuncs::ids(gas)?)?);
         }
         Command::Version => println!("cairo-lang {}", hc_oracle::UPSTREAM_VERSION),
     }

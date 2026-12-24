@@ -210,7 +210,7 @@ private def probe (version oracle hs compiler label name : String) : IO Unit :=
     let file := s!"../conformance/probes/equality/{name}.cairo"
     let output := dir / "program.sierra.json"
     let upstream := label == "upstream"
-    let v := if version == "2.22.0" then HairyCairoSpec.Source.Closed.Profile.cairo222 else .cairo219
+    let v := HairyCairoSpec.Source.Closed.Profile.cairo222
     let program ← IO.ofExcept (HairyCairoSpec.Source.Closed.read (← IO.FS.readBinFile file))
     let args := if upstream then #["compile", file, "-o", output.toString]
       else #["compile-cairo", file, "-o", output.toString, "--frontend", "native",
@@ -232,15 +232,14 @@ private def probe (version oracle hs compiler label name : String) : IO Unit :=
     unless r.exitCode == 0 && (← output.pathExists) do
       throw (IO.userError s!"[OBL-SRC-RUN] {location} compile failed {r.stderr}")
     let values ← runValues oracle hs output
-    -- The legacy observation is versioned separately. It cannot set the native answer.
-    let expected := (if upstream then program.historical v else program.result).map bit
+    let expected := program.result.map bit
     unless values == expected do
       throw (IO.userError s!"[OBL-SRC-VALUE] {location} expected {expected}, got {values}")
 
 /-- Check every compiler independently. A failure in one must not conceal the other. -/
 def runProbes (version oracle hs rust : String) : IO UInt32 := do
   let pin ← invoke oracle #["version"] hs
-  unless ["2.19.6", "2.22.0"].contains version && pin.exitCode == 0 &&
+  unless version == "2.22.0" && pin.exitCode == 0 &&
       pin.stdout.trimAscii.toString == s!"cairo-lang {version}" do
     throw (IO.userError "[OBL-SRC-PROFILE] unsupported or mismatched reference")
   let mut failed := false
@@ -251,20 +250,8 @@ def runProbes (version oracle hs rust : String) : IO UInt32 := do
       catch err =>
         IO.eprintln err
         failed := true
-  -- Keep the native static guard in the default test even on a checkout
-  -- with only the legacy oracle. A rejection never invokes the VM.
-  if version == "2.19.6" then
-    for (label, binary) in [("Haskell", hs), ("Rust driver", rust)] do
-      try
-        probe "2.22.0" oracle hs binary label "constant"
-      catch err =>
-        IO.eprintln err
-        failed := true
   if failed then return 1
   IO.println s!"{version} source equality controls passed across all three drivers"
-  if version == "2.19.6" then
-    IO.println "Historical upstream constant differs from runtime. Native outputs matched runtime."
-    IO.println "Both native drivers also rejected the 2.22.0 case and preserved prior output."
   return 0
 
 end SourceControls

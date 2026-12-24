@@ -3,7 +3,7 @@ import HairyCairoSpec.Sierra.Libfuncs.Signed
 
 /-! # Division, wide multiplication and downcasts
 
-Upstream: `cairo-lang-sierra-2.19.6/src/extensions/modules/felt252.rs` (`felt252_div`),
+Upstream: `cairo-lang-sierra-2.22.0/src/extensions/modules/felt252.rs` (`felt252_div`),
 `int/unsigned.rs` (`uN_wide_mul`) and `casts.rs` (`downcast`).
 
 * `felt252_div(a, b: NonZero<felt252>) -> (a / b)`. Stated as a relation: the result `r`

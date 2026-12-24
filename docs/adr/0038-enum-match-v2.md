@@ -1,6 +1,6 @@
 # 0038 Check binary enum dispatch in Cairo 2.22.0
 
-- Status: Accepted
+- Status: Accepted. Support for 2.19.6 is superseded by [0057](0057-one-cairo-release.md)
 - Date: 2026-12-18
 
 ## Context

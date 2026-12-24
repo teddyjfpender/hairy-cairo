@@ -10,7 +10,7 @@ import run  # noqa: E402
 
 class Benchmark(unittest.TestCase):
     def setUp(self):
-        self.row = dict(cairo="2.19.6", name="case", words=12, statements=8,
+        self.row = dict(cairo="2.22.0", name="case", words=12, statements=8,
                         entry_statements=1, hint_pcs=2, sierra_sha256="a" * 64,
                         field_sha256="b" * 64, pairs_ns=[[15, 9], [11, 14]])
         self.pins = {"format": "hc-backend-pins/v1", "oracle": self.row["cairo"],
@@ -37,7 +37,7 @@ class Benchmark(unittest.TestCase):
             run.validate([self.row], 3)
 
     def test_wrong_artifact_or_oracle(self):
-        for pins in ({}, dict(self.pins, format="v0"), dict(self.pins, oracle="2.22.0")):
+        for pins in ({}, dict(self.pins, format="v0"), dict(self.pins, oracle="2.21.0")):
             with self.assertRaises(ValueError):
                 run.validate([self.row], pins=pins)
         for key in run.KEYS:
@@ -46,14 +46,14 @@ class Benchmark(unittest.TestCase):
             with self.assertRaises(ValueError):
                 run.validate([self.row], pins=pins)
         with self.assertRaises(ValueError):
-            run.validate([self.row, dict(self.row, name="new", cairo="2.22.0")])
+            run.validate([self.row, dict(self.row, name="new", cairo="2.21.0")])
 
     def test_replay_requires_requested_release_and_rounds(self):
-        self.assertEqual(2, run.validate([self.row], rounds=2, target="2.19.6"))
+        self.assertEqual(2, run.validate([self.row], rounds=2, target="2.22.0"))
         with self.assertRaises(ValueError):
-            run.validate([self.row], rounds=1, target="2.19.6")
+            run.validate([self.row], rounds=1, target="2.22.0")
         with self.assertRaises(ValueError):
-            run.validate([self.row], rounds=2, target="2.22.0")
+            run.validate([self.row], rounds=2, target="2.21.0")
 
     def test_wrong_dimensions(self):
         for key, value in (("name", ""), ("words", -2), ("entry_statements", False),

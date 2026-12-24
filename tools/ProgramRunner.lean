@@ -102,6 +102,16 @@ private def alignmentControls (solve : Solver) (certified : Bool) (v : Upstream)
     else reject changed altered s!"unexpected alignment at {i}"
   return accepted.reverse
 
+-- An artifact labelled with another release is refused before any proof. Each
+-- backend counts both refusals.
+private def relabelled (casm cert : Json) : IO Unit := do
+  let .error a := V1.Casm.parse (casm.setObjVal! "producer" (.str "cairo-lang 2.21.0"))
+    | throw (IO.userError "accepted CASM of another release")
+  let .error b := V1.Cert.parse (cert.setObjVal! "upstream" (.str "cairo-lang-2.21.0"))
+    | throw (IO.userError "accepted a certificate of another release")
+  unless a == "unsupported CASM producer cairo-lang 2.21.0" && b == "OBL-CERT-SHAPE: unsupported upstream cairo-lang-2.21.0" do
+    throw (IO.userError s!"unexpected refusal of another release: {a}, {b}")
+
 private def backend (solve : Solver) (certified : Bool) (v : Upstream) (bytes : ByteArray) (dir work : System.FilePath)
     (p : V1.Sierra) (s : Json) (sh : String) (extra : List (String × Json)) :
     IO {b : Backend // b.sierra = s ∧ b.sh = sh} := do
@@ -111,6 +121,7 @@ private def backend (solve : Solver) (certified : Bool) (v : Upstream) (bytes : 
   let (k, kh) ← read (work / "costs.json")
   let code ← IO.ofExcept (V1.Casm.parse cj)
   let cert ← IO.ofExcept (V1.Cert.parse tj)
+  relabelled cj tj
   let md ← IO.ofExcept (solve v p cert s m k sh)
   let coordinated ← alignmentControls solve certified v p cert s m k sh
   let hashes := Json.mkObj (extra ++ [("source", .str (Sha256.hexDigest bytes)), ("sierra", .str sh),
@@ -156,7 +167,7 @@ private def stats (counts : Counts) (b : Backend) (vm : Option (Json × String))
   let rows := if b.coordinated.isEmpty then []
     else [("coordinated_alignments", Lean.toJson b.coordinated)]
   return checked ++ rows ++ [("sha256", b.hashes), ("replays", Lean.toJson counts.replays),
-    ("refused", Lean.toJson counts.refused)]
+    ("refused", Lean.toJson (counts.refused + 2))]
 
 /-- A verifier must check every translation and optional trace it receives. -/
 abbrev Check := Reference → Option Native → Option Json → IO (Counts × Option Counts)
@@ -167,7 +178,6 @@ def run (args : List String) (format : String) (check : Check) (solve : Solver :
   let target :: dir :: work :: extra := args
     | throw (IO.userError "expected version, program and certificate directories")
   let version ← match target with
-    | "2.19.6" => pure Upstream.cairo219
     | "2.22.0" => pure Upstream.cairo222
     | _ => throw (IO.userError "unsupported release")
   let ref ← reference solve certified version dir work

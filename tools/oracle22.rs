@@ -1,5 +1,5 @@
 //! Isolated Cairo 2.22.0 reference for tools/check_enum_v2.py.
-//! The main Rust workspace keeps its pinned Cairo 2.19.6 dependencies.
+//! It builds outside the main Rust workspace.
 
 use std::collections::BTreeMap;
 use std::{env, fs};

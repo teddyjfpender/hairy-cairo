@@ -21,8 +21,6 @@ RULE = "hc-math/cursor-store/v1"
 # Pins include the case, input and output variable IDs, type and libfunc
 # declarations, consumed slot, and the five actual artifact digests.
 PINS = {
-    ('2.19.6', 'reference'): (35, 693, '0d40542866d8a306221c88b1e5b0336679612bd3844f5896b226365c89e6273f'),
-    ('2.19.6', 'native'): (35, 669, 'ffd443c916fbda357d20717c52985cdeafbb5048d2c1ec94b9453d47c06a4ae8'),
     ('2.22.0', 'reference'): (35, 671, 'cf3097b669bdd3fdcb0871e36b7751b9d6707dfbf7af022e17e63274431f7fab'),
     ('2.22.0', 'native'): (35, 669, 'f122136b58b0b1fbab757af7d785863ad3372acdf54fe59e231ee31751b00f61'),
 }
@@ -118,8 +116,7 @@ if __name__ == "__main__":
         raise SystemExit("usage: check_cursor_coverage.py PAIRED_REPORT.json")
     try:
         profiles = json.loads(Path(sys.argv[1]).read_bytes())["profiles"]
-        for v, root in (("2.19.6", ROOT / "conformance/corpus"), ("2.22.0", ROOT / "build/targets/2.22.0/corpus")):
-            verify(v, profiles[v]["cases"], root, paired=True)
-        print("Checked 2,702 linear-cursor stores and their first uses across four metered routes.")
+        verify("2.22.0", profiles["2.22.0"]["cases"], ROOT / "build/targets/2.22.0/corpus", paired=True)
+        print("Checked 1,340 linear-cursor stores and their first uses on both metered routes.")
     except (OSError, ValueError, TypeError, KeyError, IndexError) as error:
         raise SystemExit(f"cursor coverage rejected: {error}") from error

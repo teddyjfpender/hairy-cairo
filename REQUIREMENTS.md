@@ -29,7 +29,7 @@ requirement open.
 |----|-------------|--------------|-----------|-------|
 | REQ-FUN-1 | A `compile-sierra` command of both CLIs (`hc`, `hc-hs`) compiles a Sierra program (JSON `VersionedProgram` or text) to CASM bytes, a hint side table, and a Sierra→CASM certificate. | Diff | M1 | `hc-conform differential` compares text and JSON compilation, CASM, hints and v1 certificates. |
 | REQ-FUN-2 | The compiler computes ap-change and gas metadata itself, equal to upstream's linear solvers' output. | Diff | M1 | Partial. `tools/check_gas.py` checks gas metadata and `tools/check_entry_costs.py` checks entry constraints. Track separate AP coverage in X-2. |
-| REQ-FUN-3 | Every generic libfunc id in `all.json` (282 in 2.19.6) is supported. | Diff (coverage) | M2 | `tools/check_sierra.py` covers generic IDs across pinned and direct Sierra. See [allowlist and specialization limits](docs/milestones/completeness-baseline.md#libfunc-coverage). |
+| REQ-FUN-3 | Every generic libfunc id in `all.json` (283 in 2.22.0) is supported. | Diff (coverage) | M2 | `tools/check_sierra.py` covers generic IDs across pinned and direct Sierra. See [allowlist and specialization limits](docs/milestones/completeness-baseline.md#libfunc-coverage). |
 | REQ-FUN-4 | `hc-check sierra-casm` accepts or rejects a (Sierra, CASM, certificate) triple with exit codes 0, 1 (reject, with obligation id), 2 (usage/parse). | Forgery, Check | M1 | — |
 | REQ-FUN-5 | An optimisation mode emits certified CASM that may differ from upstream. | Check, Bench | M3 | Partial. `tools/check_optimized.py` replays unmetered bundles. See X-3 and LN-4 for the outstanding cost and proof work. |
 | REQ-FUN-6 | `hc-hs` compiles LIR to Sierra with a LIR→Sierra certificate; `hc-check lir-sierra` validates it. | Check, Forgery | M4 | — |
@@ -61,13 +61,13 @@ requirement open.
 
 | Id | Requirement | Verification | Milestone | Where |
 |----|-------------|--------------|-----------|-------|
-| REQ-FID-1 | Without optimisation flags, CASM bytes and hints are identical to cairo-lang 2.19.6 on every corpus case. | Diff (D-ORACLE-CASM) | M1 (subset), M2 (all) | `hc-conform differential` compares each backend with the oracle on the pinned Sierra, excluding only CASM producer attribution. |
+| REQ-FID-1 | Without optimisation flags, CASM bytes and hints are identical to cairo-lang 2.22.0 on every corpus case. | Diff (D-ORACLE-CASM) | M1 (subset), M2 (all) | `hc-conform differential` compares each backend with the oracle on the pinned Sierra, excluding only CASM producer attribution. |
 | REQ-FID-2 | Haskell and Rust outputs (CASM, hints, certificates) are byte-identical. | Diff (D-HS-RS) | M1 | `hc-conform differential` compares the Rust and Haskell CASM, hints and v1 certificates. `tools/check_gas.py` also compares registry claims. |
 | REQ-FID-3 | Lean Sierra evaluator, upstream Sierra simulator, and CASM execution agree on corpus and generated programs. | Diff (D-SIERRA-SIM, D-GEN) | M2 | — |
 | REQ-FID-4 | Optimised CASM returns the same results as upstream CASM on all corpus inputs and generated inputs. | Diff (D-EXEC) | M3 | Partial. `tools/check_optimized.py --full` covers [structured unmetered cases](docs/milestones/completeness-baseline.md#optimization). See X-3. |
 | REQ-FID-5 | No optimised implementation exceeds the upstream gas-table cost for its libfunc. | Proof (OBL-LF-COST) | M3 | — |
 | REQ-FID-6 | Our front end's Sierra agrees with the oracle's by execution on generated inputs. | Diff (D-FRONT) | M5 | `tools/check_native_generated.py` exercises generated inputs. `tools/check_native.py` and `tools/check_budgets.py` expose [remaining gas differences](docs/milestones/completeness-baseline.md#gas-backlog). |
-| REQ-FID-7 | The upstream pin is exactly 2.19.6 for every `cairo-lang-*` crate; upgrading follows 01 §1.1. | Lint | M0 | `make lint-structure` (DEP-6) |
+| REQ-FID-7 | The upstream pin is exactly 2.22.0 for every `cairo-lang-*` crate; upgrading follows 01 §1.1. | Lint | M0 | `make lint-structure` (DEP-6) |
 
 ## Performance and cost
 
@@ -86,7 +86,7 @@ requirement open.
 |----|-------------|--------------|-----------|-------|
 | REQ-TOOL-1 | `make lint-structure` enforces the canonical tree (11 §11.1). | Lint | M0 | `make lint-structure` (LAYOUT) |
 | REQ-TOOL-2 | `make lint` enforces DEP-1 to DEP-10 and the Lean policy (`make audit-axioms` the axiom half); Haskell builds with `-Wall -Werror`; Rust with `clippy -D warnings` and `fmt --check`; hlint/ormolu run when installed and are skipped with a notice otherwise. | Lint | M0 | `make lint` (`lint-structure`, `lint-rs`, `lint-hs`); `-Wall -Werror` in every `.cabal` `common warnings` stanza |
-| REQ-TOOL-3 | `rs/hc-oracle` builds offline against =2.19.6 and exposes: list libfuncs, Cairo→Sierra, Sierra→CASM, run with resource counts. | Diff | M0 (libfuncs), M1 (rest) | `hc-oracle libfuncs` via `make libfuncs`; `compile`, `casm`, `run` via `make conform` and `make bench` |
+| REQ-TOOL-3 | `rs/hc-oracle` builds offline against =2.22.0 and exposes: list libfuncs, Cairo→Sierra, Sierra→CASM, run with resource counts. | Diff | M0 (libfuncs), M1 (rest) | `hc-oracle libfuncs` via `make libfuncs`; `compile`, `casm`, `run` via `make conform` and `make bench` |
 | REQ-TOOL-4 | `libfuncs/<id>/` exists for every generic id, generated from `hc-oracle libfuncs`, never hand-created. | Lint | M0 | `make lint-structure` (DEP-4); generator `make libfuncs` |
 | REQ-TOOL-5 | Corpus `MANIFEST.sha256` lists the sha256 of every pinned artefact and `PROVENANCE.json` how they were produced; verification is part of `make check`. | Lint, Diff | M0 | `make lint-structure` (MANIFEST), `make conform` (`hc-conform verify`) |
 | REQ-TOOL-6 | Tools run as `python3 -I`, stdlib only. | Lint | M0 | `make lint-structure` (PYTHON); stdlib-only is review |

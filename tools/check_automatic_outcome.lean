@@ -685,6 +685,9 @@ private def variantControls (p : V1.Sierra) (md : Meta) (c : V1.Casm) (cert : Ce
       require (Automatic.ruleFor p decl bad).isNone "wrong selector or padding"
     let forged := {decl with args := [t,value ((index+1)%3)]}
     require (Automatic.ruleFor p forged init).isNone "wrong declaration index accepted"
+  -- The type-driven gate, on one input. It evaluates only a program that it accepts.
+  let typed := fun q => (AutomaticOutcome.evaluate q md f [[11],[1,0,0]]).isOk
+  require (typed p) "type-driven gate refused the enum"
   let fresh := p.types.foldl (fun n t => max n t.1) 0 + 1
   for id in [v.id,v.pair,v.unit,word] do
     let some decl := p.types.lookup id | throw (IO.userError "missing nominal member")
@@ -695,10 +698,30 @@ private def variantControls (p : V1.Sierra) (md : Meta) (c : V1.Casm) (cert : Ce
       {p with sizes := (id,{width with size := width.size+1}) :: p.sizes.filter (·.1 != id)},
       {p with declared := (id,[true,false,true,id == v.unit]) :: p.declared.filter (·.1 != id)},
       {p with declared := p.declared.filter (·.1 != id)}]
-    for q in variants do
-      require ((Automatic.variantLayout q).isNone && (Automatic.domain q v.id).isNone &&
-        (Automatic.ruleFor q dispatch op).isNone && !AutomaticOutcome.entryValid q md f)
+    for (q,k) in variants.zipIdx do
+      -- The gate for named programs accepts none of these.
+      require ((Automatic.variantLayout q).isNone && !AutomaticOutcome.entryValid q md f)
         "changed nominal payload, alias, width or permission"
+      require (!typed q) "type-driven gate accepted a changed declaration"
+      -- An identifier that is no hash of a name leaves the declaration readable, but the gate refuses it.
+      unless id == v.id && k == 0 do
+        require ((Automatic.domain q v.id).isNone && (Automatic.ruleFor q dispatch op).isNone)
+          "changed payload, alias, width or permission"
+  -- Members in another order, of another width or kind, and no members are another type.
+  let some whole := p.types.lookup v.id | throw (IO.userError "missing enum")
+  -- Under another name, with the identifier of that name, it is the same type and the program is accepted.
+  let label := "another::Form"
+  let tag := Json.mkObj [("UserType",.mkObj [("id",Lean.toJson (Keccak.userId label)),("debug_name",.str label)])]
+  let renamed := {p with types := (v.id,{whole with args := tag :: whole.args.drop 1}) :: p.types.filter (·.1 != v.id)}
+  require ((Automatic.variantLayout renamed).isNone && Automatic.domain renamed v.id == some v.ty && typed renamed &&
+    (Automatic.ruleFor renamed dispatch op).any fun r => r.inputs == [v.ty] && r.outputs == expected)
+    "a renamed enum has another type"
+  let member := fun (n : Nat) => Json.mkObj [("Type",.mkObj [("id",Lean.toJson n)])]
+  let some name := whole.args.head? | throw (IO.userError "missing enum name")
+  for ids in [[v.pair,word,v.unit],[word,v.unit,v.pair],[word,v.pair],[word,v.pair,v.unit,v.unit],
+      [word,word,v.unit],[word,v.pair,v.pair],[]] do
+    let q := {p with types := (v.id,{whole with args := name :: ids.map member}) :: p.types.filter (·.1 != v.id)}
+    require ((Automatic.variantAt q v.id).isNone && !typed q) "changed members"
   -- Force the first call, second call, and first addition to fail in turn.
   -- The latter two paths must dispose of exactly the saved values.
   for (original,replacement,advance) in [(7,65536,1),(3,2^32-1,2),(5,(2^32-1)/3,3)] do
@@ -1255,8 +1278,8 @@ private def wideDivisionControls (p : V1.Sierra) (md : Meta) (c : V1.Casm) (cert
   let some (.invoke trueOp _ _) := p.stmts[(158 : Nat)]? | throw (IO.userError "true literal")
   let some (.invoke _ xs ys) := p.stmts[(142 : Nat)]? | throw (IO.userError "false literal")
   let up := {p with stmts := p.stmts.set! 142 (.invoke trueOp xs ys)}
-  -- The two releases schedule the second and third pairs of constants
-  -- in opposite orders. Recover the operand positions by declared type.
+  -- The compiler may schedule the second and third pairs of constants
+  -- in either order. Recover the operand positions by declared type.
   let positions := fun (index : Nat) => do
     let sites ← [index,index+1].mapM fun i => do
       let .invoke lf [] _ ← p.stmts[i]? | none

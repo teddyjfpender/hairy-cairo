@@ -3,6 +3,7 @@
 -- | Shared unmetered block replacement and direct-call relocation.
 module HairyCairo.Opt.O2.Rewrite
   ( Block
+  , Rewritten
   , sizeOf
   , rewriteProgram
   ) where
@@ -18,22 +19,25 @@ import HairyCairo.Sierra.Program
 
 type Block = [(Int, Instr)]
 
+-- | The new program, its witness and the rewritten functions.
+type Rewritten = (CasmDoc, Value, [String])
+
 sizeOf :: [Instr] -> Int
 sizeOf = sum . map instrSize
 
--- | Keep all untouched functions, relocating direct calls by entry.
+-- | Rewrite the functions that @pick@ allows. Keep all others, relocating direct calls by entry.
 -- An indirect edge, a cross-function jump or a reference to a constant
 -- segment invalidates the entire plan.
 rewriteProgram
   :: String -> String -> (Program -> Func -> Block -> Maybe ([Instr], Value))
-  -> Program -> CasmDoc -> Either String (CasmDoc, Value)
-rewriteProgram fmt reason candidate prog (CasmDoc fs ins) = do
+  -> (String -> Bool) -> Program -> CasmDoc -> Either String Rewritten
+rewriteProgram fmt reason candidate pick prog (CasmDoc fs ins) = do
   when (any ((== "GasBuiltin") . longGeneric . tdLong) (progTypes prog)) (Left "metered Sierra")
   let pcs = scanl (+) 0 (map instrSize ins)
       ordered = sortOn fEntry fs
       ends = drop 1 (map fEntry ordered) <> [last pcs]
       blocks = zipWith (\f stop -> (f, [(pc, i) | (pc, i) <- zip pcs ins, pc >= fEntry f, pc < stop])) ordered ends
-      plans = [(f, b, candidate prog f b) | (f, b) <- blocks]
+      plans = [(f, b, if pick (fName f) then candidate prog f b else Nothing) | (f, b) <- blocks]
       changes = mapMaybe (\(_, _, r) -> snd <$> r) plans
       sizes = [maybe (sizeOf (map snd b)) (sizeOf . fst) r | (_, b, r) <- plans]
       entries = Map.fromList (zip (map fEntry ordered) (scanl (+) 0 sizes))
@@ -66,4 +70,4 @@ rewriteProgram fmt reason candidate prog (CasmDoc fs ins) = do
           BJump _ _ -> Left "indirect jump"
           BJnz _ _ -> Left "indirect branch"
           _ -> pure i
-  pure (CasmDoc fns code, object ["format" .= fmt, "loops" .= changes])
+  pure (CasmDoc fns code, object ["format" .= fmt, "loops" .= changes], [fName f | (f, _, Just _) <- plans])

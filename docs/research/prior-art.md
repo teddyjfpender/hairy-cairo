@@ -1,5 +1,8 @@
 # Prior art: the starknet-innovation Cairo optimisation campaign
 
+> **History.** This page was written for Cairo 2.19.6, which is no longer supported. Its numbers,
+> commands and paths describe the tree of that time. Commit c04fae98 is the last one that builds it.
+
 Status: research note for branch `eff/cairo0`. Owner: hairy-cairo maintainers.
 Purpose: catalogue every optimisation technique found by the starknet-innovation
 Cairo fork and the cairo-compiler-challenge, record what was measured and proved,
@@ -17,8 +20,8 @@ copied into hairy-cairo code. Paths below are relative to the clone roots.
 
 | Source | Clone | HEAD (command: `git rev-parse HEAD`) |
 |---|---|---|
-| starknet-innovation/cairo-compiler-challenge ("ccc") | `/private/tmp/claude-501/s/832703196465/scratchpad/snin/ccc` | `000f2eb17b21cd602fc3a3764f5de6a4c581b3af` |
-| starknet-innovation/cairo (the fork) | `/private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo` (depth-200 clone) | `953a81ec181d48684dd4ba1b85e6357a47274213` |
+| starknet-innovation/cairo-compiler-challenge ("ccc") | `ccc` | `000f2eb17b21cd602fc3a3764f5de6a4c581b3af` |
+| starknet-innovation/cairo (the fork) | `cairo` (depth-200 clone) | `953a81ec181d48684dd4ba1b85e6357a47274213` |
 | Upstream base of the fork | starkware-libs/cairo | `5972a12ede7ef3e197da187f10c5ff20ca47278b` |
 
 Figures we computed ourselves, with the commands:

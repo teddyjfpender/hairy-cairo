@@ -18,7 +18,9 @@ sys.path.insert(0, str(ROOT / "tools"))
 from _optimizer import cairo_target  # noqa: E402
 
 DRIVER = "97de423073372ee5e397c261e7c1ebbeb41c5b68924d77dc3de072e9de703b51"
-STAGES = ("base", "o1", "o2", "power", "unroll", "fold", "product", "superopt")
+# Each stage adds rules to those before it. The engine fixes the order in which they run.
+STAGES = {"base": [], "o1": ["loop"], "o2": ["o2"], "power": ["power"], "unroll": ["unroll"],
+          "fold": ["fold"], "product": ["product"], "superopt": ["superopt", "compact"]}
 
 
 def digest(path):
@@ -120,10 +122,12 @@ def search(args):
     original = digest(args.source), digest(reference)
     reference_runs = {n: execute(args, reference, n) for n in args.inputs + args.holdout}
     rows, seen = [], set()
-    for stage in STAGES:
+    rules = []
+    for stage, more in STAGES.items():
+        rules += more
         bundle = args.out / stage
         build = json.loads(run(args.hc, "optimize", args.source, "-o", bundle, *flags,
-                               "--through", stage))
+                               "--rules", ",".join(rules) or "none"))
         replay = json.loads(run(args.hc, "verify", bundle, "--against", args.source, *flags))
         if (build != replay or set(build["lowering"].values()) != {"complete"}
                 or not build["structured"] or build["gas"] is not False):

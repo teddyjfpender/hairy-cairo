@@ -9,7 +9,7 @@ use anyhow::{Context, Result, ensure};
 use hc_core::{CairoTarget, sha256_hex};
 use serde_json::{Value, json};
 
-use crate::bundle::store::Store;
+use crate::engine::store::Store;
 use crate::{Backend, ClaimsArg, Failure, Frontend, SourceOptions, canonical, checked, lir, tool};
 
 const SIERRA: &str = "program.sierra.json";
@@ -29,7 +29,10 @@ pub(crate) enum Pipeline {
 }
 
 fn invoke(cmd: &mut Command, name: &str) -> Result<Vec<u8>> {
-    let output = cmd.output().with_context(|| format!("cannot run {name}"))?;
+    let program = cmd.get_program().to_owned();
+    let output = cmd
+        .output()
+        .with_context(|| format!("cannot run {} for {name}", Path::new(&program).display()))?;
     ensure!(
         output.status.success(),
         "{name} rejected ({}): {}",
@@ -68,7 +71,7 @@ fn upstream(store: &Store, src: &Path, target: CairoTarget) -> Result<(), Failur
         [("casm", &["--no-gas"][..], CASM), ("cert", &["--claims", "registry"][..], CERT)]
     {
         invoke(
-            Command::new(crate::oracle(target))
+            Command::new(crate::oracle())
                 .arg(kind)
                 .arg(store.path(SIERRA))
                 .args(args)

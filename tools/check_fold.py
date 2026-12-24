@@ -13,6 +13,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _optimizer import rewrite  # noqa: E402
 from check_sierra import casm  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -234,8 +235,14 @@ def mutations(check, loc, docs):
     return len(edits)
 
 
+def fold(bins, s, old, new, proof):
+    hc, _, _, check, opt = bins
+    if not rewrite(hc, opt, check, "fold", s, old, new, proof):
+        raise RuntimeError(f"no fold of {s}")
+
+
 def exercise(bins, root, item):
-    hc, oracle, vm, check, fold = bins
+    hc, oracle, vm, check, opt = bins
     name, text, samples = item
     loc = root / name
     loc.mkdir()
@@ -245,7 +252,7 @@ def exercise(bins, root, item):
     s, old, new, proof = docs
     run(oracle, "compile", src, "-o", s, "--no-gas")
     run(vm, "casm", s, "-o", old)
-    run(fold, s, old, "-o", new, "--cert", proof, "--checker", check)
+    fold(bins, s, old, new, proof)
     run(check, "casm-fold", *docs)
     run(hc, "assemble-ir", new, "-o", loc / "rust")
     run(vm, "artifact", new, "-o", loc / "reference")
@@ -293,10 +300,8 @@ def exercise(bins, root, item):
                 src.write_text(source)
                 run(oracle, "compile", src, "-o", s, *flags)
                 run(check, "plan-fold", s, expect=3)
-                run(fold, s, old, "-o", loc / "declined", "--cert", loc / "unused",
-                    "--checker", check, expect=3)
-                if (loc / "declined").exists() or (loc / "unused").exists():
-                    raise RuntimeError("declined second-order fold wrote output")
+                if rewrite(hc, opt, check, "fold", s, old, loc / "declined", loc / "unused"):
+                    raise RuntimeError("folded an altered recurrence")
                 checks += 1
     if name in ("opaque", "wide"):
         alterations = [("x * x", "x * 2")] if name == "opaque" else [
@@ -308,15 +313,14 @@ def exercise(bins, root, item):
             src.write_text(source)
             run(oracle, "compile", src, "-o", s, *flags)
             run(check, "plan-fold", s, expect=3)
-            run(fold, s, old, "-o", loc / "declined", "--cert", loc / "unused", "--checker", check, expect=3)
-            if (loc / "declined").exists() or (loc / "unused").exists():
-                raise RuntimeError("declined fold wrote output")
+            if rewrite(hc, opt, check, "fold", s, old, loc / "declined", loc / "unused"):
+                raise RuntimeError("folded an altered loop")
     return len(samples), panics, checks, full
 
 
 def main():
     if len(sys.argv) != 6:
-        sys.exit("check_fold.py HC ORACLE O2_RUN CHECK FOLD")
+        sys.exit("check_fold.py HC ORACLE O2_RUN CHECK OPT")
     bins = [Path(p).resolve() for p in sys.argv[1:]]
     with tempfile.TemporaryDirectory() as temp, ThreadPoolExecutor(int(os.getenv("HC_CHECK_JOBS", "3"))) as pool:
         rows = list(pool.map(lambda item: exercise(bins, Path(temp), item), cases()))

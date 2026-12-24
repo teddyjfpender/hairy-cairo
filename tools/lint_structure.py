@@ -18,6 +18,8 @@ Checks (each failure names the rule it breaks):
   cost-tables  every weight carries a status and a source; tables carry provenance
   vendoring    no upstream source is copied into the repository
   python       every Makefile python3 invocation runs isolated (-I)
+  tracked      no tracked file is build output, larger than 20 MB or a compiled program, and none
+               contains a path below a home directory or a temporary directory
 
 Usage: python3 -I tools/lint_structure.py
 """
@@ -27,12 +29,13 @@ from __future__ import annotations
 import json
 import os
 import re
+import subprocess
 import sys
 import tomllib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _common import LEGACY_VERSION, REPO, UPSTREAM_VERSION, sha256_file  # noqa: E402
+from _common import REPO, UPSTREAM_VERSION, sha256_file  # noqa: E402
 
 CORE = [
     "README.md",
@@ -63,19 +66,18 @@ CORE = [
     "bench/o2/runner/Cargo.lock",
     "rs/Cargo.toml",
     "rs/Cargo.lock",
-    "rs/oracle-219/Cargo.toml",
-    "rs/oracle-219/Cargo.lock",
     "rs/rustfmt.toml",
     "rs/clippy.toml",
     "rs/rust-toolchain.toml",
     "conformance/README.md",
-    "conformance/corpus/MANIFEST.sha256",
-    "conformance/corpus/PROVENANCE.json",
+    "conformance/corpus",
+    "conformance/profiles/2.22.0/MANIFEST.sha256",
+    "conformance/profiles/2.22.0/PROVENANCE.json",
+    "conformance/sierra/retained",
     "conformance/forgeries/README.md",
     "conformance/forgeries/encoding",
     "conformance/forgeries/envelope",
     "conformance/forgeries/sierra-casm",
-    "conformance/forgeries/sierra-casm-2.19.6",
     "bench/README.md",
     "bench/programs",
     "bench/cost-tables",
@@ -92,7 +94,7 @@ CORE = [
 ]
 # Top-level entries the canonical tree allows (11 §11.1); `build/` is ignored build output.
 TOP_LEVEL = {
-    "README.md", "LICENSE", "LICENSES", "THIRD_PARTY.md", "SPEC.md", "REQUIREMENTS.md", "REQUIREMENTS.addendum.md", "Makefile", ".gitignore", ".git", "build",
+    "README.md", "CONTRIBUTING.md", "CHANGELOG.md", "LICENSE", "LICENSES", "THIRD_PARTY.md", "SPEC.md", "REQUIREMENTS.md", "REQUIREMENTS.addendum.md", "Makefile", ".gitignore", ".git", "build",
     "docs", "spec", "checker", "libfuncs", "hs", "rs", "conformance", "bench", "tools",
 }
 IGNORED_TOP_LEVEL = {".DS_Store"}
@@ -102,7 +104,7 @@ DOC_CHAPTERS = [
     "09-conformance-and-forgeries", "10-benchmarks", "11-layout-and-dependency-rules",
     "12-coding-standards", "13-roadmap", "14-risks", "15-front-end",
 ]
-DOCS_OWNED = ["SPEC.md", "REQUIREMENTS.md", "docs/adr/README.md", "docs/adr/0000-template.md"] + [f"docs/spec/{c}.md" for c in DOC_CHAPTERS]
+DOCS_OWNED = ["CONTRIBUTING.md", "CHANGELOG.md", "docs/README.md", "SPEC.md", "REQUIREMENTS.md", "docs/adr/README.md", "docs/adr/0000-template.md"] + [f"docs/spec/{c}.md" for c in DOC_CHAPTERS]
 HS_PACKAGES = ["hc-core", "hc-sierra", "hc-casm", "hc-compile", "hc-cert", "hc-opt", "hc-front", "hc-cli"]
 RS_CRATES = ["hc-core", "hc-sierra", "hc-casm", "hc-compile", "hc-oracle", "hc-conform", "hc-bench", "hc-cli"]
 # DEP-9: the packages each Haskell package may depend on (a DAG; 11 §11.3).
@@ -131,13 +133,10 @@ RS_ALLOWED = {
     "hc-conform": {"hc-core", "hc-sierra", "hc-casm", "hc-compile", "hc-oracle"},
     "hc-bench": {"hc-core", "hc-sierra", "hc-casm", "hc-compile", "hc-oracle"},
 }
-# The legacy runner is a test binary using bench/o2/runner/src/main.rs.
 # A production crate may never link either upstream consumer.
-RS_UPSTREAM_LINKERS = {("rs", "hc-oracle"), ("rs/oracle-219", "hc-oracle"),
-                       ("rs/oracle-219", "runner")}
+RS_UPSTREAM_LINKERS = {("rs", "hc-oracle")}
 RS_WORKSPACES = {
     "rs": (RS_CRATES, UPSTREAM_VERSION),
-    "rs/oracle-219": (["hc-oracle", "hc-bench", "hc-conform", "runner"], LEGACY_VERSION),
 }
 # DEP-7: text that marks a file as copied from upstream cairo-lang.
 UPSTREAM_MARKERS = re.compile(r"Copyright\s+(\(c\)\s+)?StarkWare|Licensed under the Apache License")
@@ -173,6 +172,26 @@ OBLIGATION = re.compile(r"^OBL-(GLUE|LF)-[A-Z]+$")
 RECIPE_FORMAT = "hc-forgery/sierra-casm/v1"
 PINNED = ["program.cairo", "program.sierra.json", "program.sierra", "program.casm.json", "run.json"]
 SKIP_DIRS = {".git", ".lake", "target", "dist-newstyle", "__pycache__"}
+# The other checks skip build directories. This one reads the list of git, so that it sees a build
+# directory that somebody added.
+BUILD_OUTPUT = re.compile(
+    r"(^|/)(target|build|dist-newstyle|\.lake|__pycache__|node_modules|\.venv)/"
+    r"|\.(o|a|so|dylib|rlib|rmeta|hi|dyn_o|dyn_hi|olean|ilean|pyc|exe|dll|wasm|jar|class)$"
+)
+# The first bytes of programs for Linux and macOS, with 64 and 32 bits, and of WebAssembly.
+COMPILED = (b"\x7fELF", b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe", b"\xca\xfe\xba\xbe", b"\0asm", b"!<arch>\n")
+MAX_TRACKED = 20 * 10**6
+# Absolute paths below a home directory or a temporary directory. A relative path such as a/tmp/b, a
+# URL and a placeholder such as $WORK/tmp are no matches. A letter may stand before the path if it ends a
+# compiler flag such as -I, an escape such as \n or %20, or a colour code. JSON may write \/ for a slash, a URL
+# %2F, and some tools write a whole path with - for each slash.
+PRIVATE_PATH = re.compile(
+    rb"(?:(?<![\w.})~\\-])|(?<=[^\w-]-[A-Z])|(?<=\A-[A-Z])|(?<=-isystem)|(?<=-iquote)|(?<=\\[nrt])|(?<=%[0-9A-F]{2})"
+    rb"|(?<=\[[Km])|(?<=[\[;]\dm)|(?<=[\[;]\d\dm)|(?<=[\[;]\d\d\dm))"
+    rb"(?:\\?/|%2F)(?:(?:Users|home)(?:\\?/|%2F)[\w.-]+"
+    rb"|(?:private(?:\\?/|%2F))?(?:tmp|var(?:\\?/|%2F)folders|var(?:\\?/|%2F)tmp)(?:\\?/|%2F)[\w.-])"
+    rb"|[A-Za-z]:\\{1,2}Users\\|(?<!\w)-Users-\w+-"
+)
 
 errors: list[str] = []
 
@@ -291,8 +310,7 @@ def check_upstream_pin() -> None:
         locked = tomllib.loads((REPO / root / "Cargo.lock").read_text())["package"]
         for package in locked:
             name, version = package["name"], package["version"]
-            # The lexer token crate has its own semver line, shared by
-            # the 2.19.6 and 2.22.0 compiler workspaces.
+            # The lexer token crate has its own semver line.
             expected = "1.0.0" if name == "cairo-lang-primitive-token" else release
             if name.startswith("cairo-lang-") and version != expected:
                 fail("DEP-6", f"{root}/Cargo.lock contains {name} {version}, expected {expected}")
@@ -366,6 +384,9 @@ def check_trust() -> None:
                         fail("DEP-5", f"{rel}:{number}: `{match.group(1)}` (not in tools/lean-allowlist.txt)")
 
 
+OPERATIONS = "operations.sierra-ops"
+
+
 def check_libfuncs() -> None:
     root = REPO / "libfuncs"
     index = json.loads((root / "index.json").read_text())
@@ -407,15 +428,18 @@ def check_libfuncs() -> None:
             value = json.loads((directory / data).read_text())
             if "status" not in value:
                 fail("DEP-4", f"{name}/{data}: missing status")
+    # The shared operation descriptions (ADR 0055) are the only other data file.
+    if not (root / OPERATIONS).is_file():
+        fail("DEP-4", f"libfuncs/{OPERATIONS} is missing")
     for path in root.rglob("*"):
-        if path.is_file() and path.suffix not in {".toml", ".json", ".md"}:
+        if path.is_file() and path != root / OPERATIONS and path.suffix not in {".toml", ".json", ".md"}:
             fail("DEP-4", f"{path.relative_to(REPO)}: libfuncs/ holds data only")
 
 
 def check_manifests() -> None:
     corpus = REPO / "conformance" / "corpus"
     listed: dict[str, str] = {}
-    for line in (corpus / "MANIFEST.sha256").read_text().splitlines():
+    for line in (REPO / "conformance/profiles/2.22.0/MANIFEST.sha256").read_text().splitlines():
         digest, _, rel = line.partition("  ")
         listed[rel] = digest
     programs = sorted(p.name for p in corpus.iterdir() if (p / "program.cairo").is_file())
@@ -431,10 +455,9 @@ def check_manifests() -> None:
 
 
 def check_forgeries() -> None:
-    # Release recipes derive from the pinned 2.22.0 corpus, legacy ones from the 2.19.6 corpus.
-    for folder, manifest in (("sierra-casm", REPO / "conformance" / "profiles" / "2.22.0"),
-                             ("sierra-casm-2.19.6", REPO / "conformance" / "corpus")):
-        check_recipes(REPO / "conformance" / "forgeries" / folder, manifest / "MANIFEST.sha256")
+    # The recipes derive from the pinned 2.22.0 corpus.
+    check_recipes(REPO / "conformance" / "forgeries" / "sierra-casm",
+                  REPO / "conformance" / "profiles" / "2.22.0" / "MANIFEST.sha256")
 
 
 def check_recipes(folder: Path, manifest: Path) -> None:
@@ -503,11 +526,44 @@ def check_python() -> None:
             fail("PYTHON", f"Makefile:{number}: python3 must run with -I")
 
 
+def tracked_problems(root: Path) -> list[str]:
+    """What must never be published: build output, very large files and private paths."""
+    listed = subprocess.run(["git", "ls-files", "-z"], cwd=root, capture_output=True, check=True).stdout
+    names = [os.fsdecode(name) for name in listed.split(b"\0") if name]
+    if not names:
+        raise ValueError("git lists no files")
+    problems = []
+    for name in names:
+        path = root / name
+        if BUILD_OUTPUT.search(name):
+            problems.append(f"{name} is build output")
+        elif path.is_symlink():
+            if PRIVATE_PATH.search(os.fsencode(os.readlink(path))):
+                problems.append(f"{name} links to a private path")
+        elif not path.is_file():
+            continue  # Deleted in the working tree.
+        elif path.stat().st_size > MAX_TRACKED:
+            problems.append(f"{name} has {path.stat().st_size} bytes, the limit is {MAX_TRACKED}")
+        else:
+            data = path.read_bytes()
+            if data.startswith(COMPILED):
+                problems.append(f"{name} is a compiled program")
+            if found := PRIVATE_PATH.search(data):
+                line = data.count(b"\n", 0, found.start()) + 1
+                problems.append(f"{name}:{line} contains the private path {found[0].decode()}")
+    return problems
+
+
+def check_tracked() -> None:
+    for problem in tracked_problems(REPO):
+        fail("TRACKED", problem)
+
+
 def main() -> int:
     for check in (check_layout, check_lean_deps, check_impl_deps, check_trust, check_trust_claim,
                   check_libfuncs,
                   check_upstream_pin, check_package_graphs, check_vendoring, check_submodules,
-                  check_manifests, check_forgeries, check_cost_tables, check_python):
+                  check_manifests, check_forgeries, check_cost_tables, check_python, check_tracked):
         try:
             check()
         except (OSError, KeyError, ValueError) as error:

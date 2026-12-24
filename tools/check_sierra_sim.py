@@ -1,9 +1,9 @@
 """Compare a bounded Lean Sierra interpreter, upstream simulation and the CASM VM.
 
-Run python3 -I tools/check_sierra_sim.py ORACLE LEGACY_ORACLE RUST HASKELL CHECKER
+Run python3 -I tools/check_sierra_sim.py ORACLE RUST HASKELL CHECKER
 [--report PATH] after building HairyCairoChecker.SierraCasm.Simulation. The
-default is both releases and both pinned corpora, plus the seeded D-GEN suite.
---case NAME, --skip-corpus and --target-cairo VERSION are diagnostic subsets.
+default is the pinned 2.22.0 corpus, plus the seeded D-GEN suite.
+--case NAME and --skip-corpus are diagnostic subsets.
 
 The mandatory generated suite requires *all* three participants and independent
 Haskell model answers. The separate supplements require an exact upstream
@@ -37,8 +37,8 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _common import LEGACY_VERSION, REPO, UPSTREAM_VERSION, sha256_file  # noqa: E402
-from release_corpus import CORPUS, HISTORICAL, PROFILE  # noqa: E402
+from _common import REPO, UPSTREAM_VERSION, sha256_file  # noqa: E402
+from release_corpus import CORPUS, PROFILE  # noqa: E402
 from sierra_catalogue import (  # noqa: E402
     Catalogue, Specializations, relation_index, require, unsupported_origin,
 )
@@ -90,9 +90,7 @@ def generated(options, version):
     names = {"field_basis", "helper_join", "local_pair", "field_division", "boolean_match",
              "panic_result", "split_high", "split_low", "product_hi", "product_lo",
              "divmod_q", "divmod_rem", "constant_edges", "snapshot_pair", "truth_table",
-             "enum_snapshot", "ap_state"}
-    if version == UPSTREAM_VERSION:
-        names.add("legacy_match")
+             "enum_snapshot", "ap_state", "legacy_match"}
     names.update(f"u{bits}_{op}" for bits in (8, 16, 32, 64, 128)
                  for op in ("eq", "overflowing_add", "overflowing_sub", "sqrt"))
     names.update(f"u{bits}_{op}" for bits in (8, 16, 32, 64)
@@ -119,9 +117,7 @@ def memory(options, version):
     names = {"array_get", "array_slice", "array_pop_front", "array_pop_front_consume",
              "into_box", "local_into_box", "struct_boxed_deconstruct", "enum_boxed_match",
              "box_forward_snapshot", "span_from_tuple", "felt252_div_const",
-             "ec_point_try_new_nz", "bitwise"}
-    if version == UPSTREAM_VERSION:
-        names.add("enum_match_v2_boxed")
+             "ec_point_try_new_nz", "bitwise", "enum_match_v2_boxed"}
     rows = parsed(options.runghc, GENERATOR, "memory", version, str(options.seed))
     require(len(rows) == len(names) and {r["case"] for r in rows} == names,
             "generator changed the memory matrix")
@@ -180,9 +176,8 @@ def supplements(options):
 
 def shapes(options, version):
     """Diverse aggregate widths and a shared callee on both sides of the callers."""
-    names = {"shape_array", "shape_calls", "shape_plain", "shape_view", "shape_boxed"}
-    if version == UPSTREAM_VERSION:
-        names |= {"shape_plain_v2", "shape_boxed_v2"}
+    names = {"shape_array", "shape_calls", "shape_plain", "shape_view", "shape_boxed",
+             "shape_plain_v2", "shape_boxed_v2"}
     rows = parsed(options.runghc, GENERATOR, "shapes", version)
     require(len(rows) == len(names) and {r["case"] for r in rows} == names,
             "generator changed the shape matrix")
@@ -194,7 +189,7 @@ def shapes(options, version):
 
 
 def words(options):
-    """Operations with no working upstream simulator on either release."""
+    """Operations with no working upstream simulator."""
     names = {name: {name, "upcast"} for name in (
         "bounded_int_add", "bounded_int_sub", "bounded_int_mul", "bounded_int_trim_max",
         "bounded_int_trim_min", "bounded_int_constrain", "bounded_int_div_rem")}
@@ -216,8 +211,8 @@ def words(options):
 
 
 def pinned(version):
-    root, profile = ((CORPUS, PROFILE) if version == UPSTREAM_VERSION else (HISTORICAL, HISTORICAL))
-    manifest = (profile / "MANIFEST.sha256").read_text()
+    root = CORPUS
+    manifest = (PROFILE / "MANIFEST.sha256").read_text()
     pins = {k: h for h, k in (line.split("  ", 1) for line in manifest.splitlines())}
     names = {p.parent.name for p in root.glob("*/program.sierra.json")}
     require(names and names == {k.split("/")[0] for k in pins}, "pinned program inventory mismatch")
@@ -901,10 +896,8 @@ def profile(options, version, oracle, work):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("oracle", "legacy_oracle", "rust", "haskell", "checker"):
+    for name in ("oracle", "rust", "haskell", "checker"):
         parser.add_argument(name, type=lambda p: Path(p).resolve())
-    parser.add_argument("--target-cairo", choices=("both", LEGACY_VERSION, UPSTREAM_VERSION),
-                        default="both")
     parser.add_argument("--seed", type=int, default=21906)
     parser.add_argument("--extra", type=int, default=12)
     parser.add_argument("--case", action="append", default=[], help="generated case, repeatable")
@@ -945,17 +938,14 @@ def main():
     require(sum(matrices) <= 1, "select a single matrix")
     options.isolated = any(matrices)
     require(not options.require_all or (not options.case and not options.skip_corpus
-                                        and not options.isolated
-                                        and options.target_cairo == "both"),
-            "--require-all requires both full profiles")
+                                        and not options.isolated),
+            "--require-all requires the full profile")
     require(0 <= options.seed < 2**64 and 0 <= options.extra <= 1024, "seed or count outside domain")
-    profiles = {UPSTREAM_VERSION: options.oracle, LEGACY_VERSION: options.legacy_oracle}
     with tempfile.TemporaryDirectory(prefix="hc-sierra-sim-") as tmp:
         work = (options.work or Path(tmp)).resolve()
         if options.work:
             work.mkdir(parents=True, exist_ok=False)
-        records = [profile(options, version, oracle, work / version)
-                   for version, oracle in profiles.items() if options.target_cairo in ("both", version)]
+        records = [profile(options, UPSTREAM_VERSION, options.oracle, work / UPSTREAM_VERSION)]
     if options.report:
         report = {
             "format": "hc-sierra-sim/v1",
@@ -965,8 +955,7 @@ def main():
             "driver_sha256": sha256_file(LEAN),
             "relations_driver_sha256": sha256_file(DECLARATIONS),
             "relations": relation_index(),
-            "scope": "selected" if (options.case or options.skip_corpus or options.isolated
-                                    or len(records) < 2) else "both",
+            "scope": "selected" if (options.case or options.skip_corpus or options.isolated) else "complete",
             "branch_evidence": ("Lean vs generated paths, upstream core replay where available and "
                                 "VM PCs projected onto nonempty statement intervals. Zero-word edges "
                                 "cannot be distinguished directly by VM PC."

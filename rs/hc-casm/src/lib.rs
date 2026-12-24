@@ -2,7 +2,7 @@
 //!
 //! The definitions in [`instruction`] and [`encoding`] mirror `spec/HairyCairoSpec/Casm/
 //! Instruction.lean` and `spec/HairyCairoSpec/Casm/Encoding.lean`, which are normative. The
-//! upstream encoder this must agree with bit for bit is `cairo-lang-casm-2.19.6/src/encoder.rs`;
+//! upstream encoder this must agree with bit for bit is `cairo-lang-casm-2.22.0/src/encoder.rs`;
 //! `hc-conform` checks that agreement on every instruction in the conformance corpus.
 //! [`assembly`], [`operand`] and [`hint`] are the forms `hc-compile` emits and renders.
 

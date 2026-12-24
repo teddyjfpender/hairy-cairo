@@ -3,7 +3,7 @@
   "type_declarations": [
     {
       "id": {
-        "id": 1053697,
+        "id": 733057,
         "debug_name": "felt252"
       },
       "long_id": {
@@ -19,7 +19,7 @@
     },
     {
       "id": {
-        "id": 1053698,
+        "id": 733058,
         "debug_name": "bytes31"
       },
       "long_id": {
@@ -35,7 +35,7 @@
     },
     {
       "id": {
-        "id": 1053699,
+        "id": 733059,
         "debug_name": "Tuple<felt252, bytes31>"
       },
       "long_id": {
@@ -58,13 +58,13 @@
           },
           {
             "Type": {
-              "id": 1053697,
+              "id": 733057,
               "debug_name": "felt252"
             }
           },
           {
             "Type": {
-              "id": 1053698,
+              "id": 733058,
               "debug_name": "bytes31"
             }
           }
@@ -81,7 +81,7 @@
   "libfunc_declarations": [
     {
       "id": {
-        "id": 1055747,
+        "id": 733315,
         "debug_name": "felt252_const<-11>"
       },
       "long_id": {
@@ -100,7 +100,7 @@
     },
     {
       "id": {
-        "id": 1055746,
+        "id": 733314,
         "debug_name": "bytes31_const<2309737967>"
       },
       "long_id": {
@@ -119,7 +119,7 @@
     },
     {
       "id": {
-        "id": 1055745,
+        "id": 733313,
         "debug_name": "struct_construct<Tuple<felt252, bytes31>>"
       },
       "long_id": {
@@ -127,7 +127,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1053699,
+              "id": 733059,
               "debug_name": "Tuple<felt252, bytes31>"
             }
           }
@@ -136,7 +136,7 @@
     },
     {
       "id": {
-        "id": 1055749,
+        "id": 733317,
         "debug_name": "store_temp<Tuple<felt252, bytes31>>"
       },
       "long_id": {
@@ -144,7 +144,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1053699,
+              "id": 733059,
               "debug_name": "Tuple<felt252, bytes31>"
             }
           }
@@ -156,7 +156,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1055747,
+          "id": 733315,
           "debug_name": "felt252_const<-11>"
         },
         "args": [],
@@ -176,7 +176,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1055746,
+          "id": 733314,
           "debug_name": "bytes31_const<2309737967>"
         },
         "args": [],
@@ -196,7 +196,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1055745,
+          "id": 733313,
           "debug_name": "struct_construct<Tuple<felt252, bytes31>>"
         },
         "args": [
@@ -225,7 +225,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1055749,
+          "id": 733317,
           "debug_name": "store_temp<Tuple<felt252, bytes31>>"
         },
         "args": [
@@ -259,14 +259,14 @@
   "funcs": [
     {
       "id": {
-        "id": 980689,
+        "id": 708285,
         "debug_name": "program::program::main"
       },
       "signature": {
         "param_types": [],
         "ret_types": [
           {
-            "id": 1053699,
+            "id": 733059,
             "debug_name": "Tuple<felt252, bytes31>"
           }
         ]

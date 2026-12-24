@@ -104,9 +104,6 @@ private def profile (folder : String) : IO Unit := do
     evalCases p d op bits
   IO.println s!"{version} passed 5 exact declarations, 16 rows and negative controls in {folder}."
 
-/-- Read the pinned corpus and the second release when built. -/
-def main (args : List String) : IO Unit := do
-  unless args.isEmpty || args == ["--require-latest"] do throw (fail "expected --require-latest or no option")
+/-- Read the pinned corpus. -/
+def main : IO Unit := do
   profile "../conformance/corpus"
-  let latest := "../build/targets/2.22.0/corpus"
-  if args == ["--require-latest"] || (← System.FilePath.pathExists latest) then profile latest

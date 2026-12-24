@@ -151,10 +151,7 @@ private def profile (folder : String) : IO Unit := do
     rejected ty serde (← find serde name ty width).1
   IO.println s!"{version} passed concrete zero-cell, aggregate, signed, NonZero and refusal controls in {folder}."
 
-/-- Check the pinned corpus and the second release when built. -/
-def main (args : List String) : IO Unit := do
-  unless args.isEmpty || args == ["--require-latest"] do throw (fail "expected --require-latest or no option")
+/-- Check the pinned corpus. -/
+def main : IO Unit := do
   generated
   profile "../conformance/corpus"
-  let latest := "../build/targets/2.22.0/corpus"
-  if args == ["--require-latest"] || (← System.FilePath.pathExists latest) then profile latest

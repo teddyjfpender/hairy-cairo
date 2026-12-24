@@ -120,7 +120,7 @@ project dir = do
         && isLeft malformed && good == Right True && either (const False) (isLeft . collect) private && isLeft cyclic
         && isLeft remote && fmap cratePackage legacy == Right (Just (Package "app" "2023_11" False)))
 
--- The base cases here are independently compilable in cairo-lang 2.19.6.
+-- The base cases here are independently compilable in cairo-lang 2.22.0.
 -- The gated cases additionally set the corresponding project feature.
 traits :: Bool
 traits = and
@@ -273,23 +273,18 @@ operators = and
 -- that would never run for the particular operands in the initializer.
 constantEquality :: Property
 constantEquality = conjoin
-  [ conjoin [ accepts target (definition <> "fn main()->bool{" <> comparison <> "}")
-            | target <- [Front.Cairo219, Front.Cairo222] ]
-  , accepts Front.Cairo219 (definition <> constant comparison)
-  , conjoin [ conjoin
-      [ accepts target (declaredConst <> constant "V{x:1} == V{x:2}")
-      , rejectFor target (definition <> constant "V{x:1} == V{x:2}")
-      , rejectFor target (declaredConst <> constant "V{x:1} != V{x:2}")
-      , rejectFor target (definition <> constant "E::eq(@V{x:1}, @V{x:2})")
-      , rejectFor target (definition <> constant "PartialEq::eq(@V{x:1}, @V{x:2})")
-      , rejectFor target (call <> constant "same(7,7)")
-      ] | target <- [Front.Cairo219, Front.Cairo222] ]
-  , accepts Front.Cairo222 (constant "7 == 7")
-  , accepts Front.Cairo222 (constant "(7,5) == (7,4)")
-  , accepts Front.Cairo222 (constant "@(1_u8, Some(2_u16)) == @(1_u8, Some(2_u16))")
-  , accepts Front.Cairo222 ("const " <> call <> constant "same(7,7)")
-  , accepts Front.Cairo222 (declaredConst <> constant "E::eq(@V{x:1}, @V{x:2})")
-  , accepts Front.Cairo222 (declaredConst <> constant "PartialEq::eq(@V{x:1}, @V{x:2})")
+  [ accepts (definition <> "fn main()->bool{" <> comparison <> "}")
+  , accepts (declaredConst <> constant "V{x:1} == V{x:2}")
+  , expectError (definition <> constant "V{x:1} == V{x:2}")
+  , expectError (declaredConst <> constant "V{x:1} != V{x:2}")
+  , expectError (definition <> constant "E::eq(@V{x:1}, @V{x:2})")
+  , expectError (definition <> constant "PartialEq::eq(@V{x:1}, @V{x:2})")
+  , accepts (constant "7 == 7")
+  , accepts (constant "(7,5) == (7,4)")
+  , accepts (constant "@(1_u8, Some(2_u16)) == @(1_u8, Some(2_u16))")
+  , accepts ("const " <> call <> constant "same(7,7)")
+  , accepts (declaredConst <> constant "E::eq(@V{x:1}, @V{x:2})")
+  , accepts (declaredConst <> constant "PartialEq::eq(@V{x:1}, @V{x:2})")
   , expectError (declaredConst <> constant comparison)
   , expectError (call <> constant "same(7,7)")
   , expectError (call <> "const fn outer()->bool{same(7,7)}" <> constant "outer()")
@@ -311,14 +306,13 @@ constantEquality = conjoin
     call = "fn same(x:u8,y:u8)->bool{x==y}"
     comparison = "@V{x:1} == @V{x:2}"
     constant expr = "const C:bool=" <> expr <> "; fn main()->bool{C}"
-    accepts target input = counterexample (show (target, input)) $
-      case Front.compileSourceFor target input True of
+    accepts input = counterexample (show input) $
+      case Front.compileSourceFor Front.Cairo222 input True of
         Right _ -> property True
         Left err -> counterexample (Front.renderFrontError err) False
     refuses body = expectError (definition <> body)
-    expectError = rejectFor Front.Cairo222
-    rejectFor target input = counterexample (show (target, input)) $
-      case Front.compileSourceFor target input True of
+    expectError input = counterexample (show input) $
+      case Front.compileSourceFor Front.Cairo222 input True of
         Left err@(Front.FrontError code _ _) ->
           counterexample (show err) (code == "FE-SEM-1" && "E2127:" `isInfixOf` Front.renderFrontError err)
         Right _ -> counterexample "accepted an ineligible constant" False

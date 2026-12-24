@@ -23,8 +23,8 @@ Exit criteria (all checked by `make check` unless noted):
 - `spec/` and `checker/` build with `lake build --wfail`; `make audit-axioms` passes;
   `hc-check` accepts the checker's own accept cases and rejects its reject cases
   (`make test-lean`).
-- `rs/hc-oracle` builds offline against cairo-lang =2.19.6 and `hc-oracle libfuncs`
-  prints the 287 libfunc ids (`make libfuncs`, not part of `make check`).
+- `rs/hc-oracle` builds offline against cairo-lang =2.22.0 and `hc-oracle libfuncs`
+  prints the 288 libfunc ids (`make libfuncs`, not part of `make check`).
 - `libfuncs/` has one directory per generic id, generated from `hc-oracle libfuncs`,
   `status = "unimplemented"`.
 - Conformance corpus pinned from the oracle; `make conform` passes (oracle byte
@@ -44,7 +44,7 @@ Subset (initial proposal, 28 ids): `felt252_add`, `felt252_sub`, `felt252_mul`,
 `finalize_locals`, `rename`, `dup`, `drop`, `branch_align`, `jump`, `function_call`,
 `enum_init`, `enum_match`, `struct_construct`, `struct_deconstruct`, `withdraw_gas`,
 `redeposit_gas`, `revoke_ap_tracking`, `disable_ap_tracking`, `enable_ap_tracking`.
-(All 28 checked present in the 2.19.6 `supported_ids()` list on 2026-12-17.)
+(All 28 are in the `supported_ids()` list of 2.22.0.)
 
 Exit criteria:
 - `hs/hc-compile` and `rs/` (via `hc-core`/`hc-casm` and an M1 compile path) produce CASM

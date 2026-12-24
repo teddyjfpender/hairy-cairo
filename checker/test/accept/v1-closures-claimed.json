@@ -3,6 +3,7 @@
  "format": "hc-cert/sierra-casm/v1",
  "functions": [
   {
+   "entry_pc": 0,
    "params": [
     [
      {
@@ -39,6 +40,7 @@
    ]
   },
   {
+   "entry_pc": 24,
    "params": [
     [
      {
@@ -59,6 +61,7 @@
    ]
   },
   {
+   "entry_pc": 33,
    "params": [
     [
      {
@@ -103,6 +106,7 @@
    ]
   },
   {
+   "entry_pc": 102,
    "params": [
     [
      {
@@ -163,15 +167,19 @@
    ]
   },
   {
+   "entry_pc": 238,
    "params": []
   },
   {
+   "entry_pc": 243,
    "params": []
   },
   {
+   "entry_pc": 248,
    "params": []
   },
   {
+   "entry_pc": 253,
    "params": [
     [
      {
@@ -576,7 +584,7 @@
     }
    ],
    "hints": [],
-   "impl": "enum_match",
+   "impl": "enum_match_v2",
    "pc": 7
   },
   {
@@ -2629,7 +2637,7 @@
     }
    ],
    "hints": [],
-   "impl": "uncertified",
+   "impl": "uint_wide_mul",
    "pc": 117
   },
   {
@@ -2701,8 +2709,15 @@
      ]
     }
    ],
-   "hints": [],
-   "impl": "uncertified",
+   "hints": [
+    {
+     "constrained_by": {
+      "lemma": "HairyCairoSpec.Refine.downcastImpl_sound"
+     },
+     "pc": 118
+    }
+   ],
+   "impl": "downcast",
    "pc": 118
   },
   {
@@ -2738,7 +2753,7 @@
     }
    ],
    "hints": [],
-   "impl": "uncertified",
+   "impl": "bounded_int_trim",
    "pc": 128
   },
   {
@@ -3015,7 +3030,7 @@
     }
    ],
    "hints": [],
-   "impl": "uncertified",
+   "impl": "felt252_binop",
    "pc": 142
   },
   {
@@ -3313,7 +3328,7 @@
     }
    ],
    "hints": [],
-   "impl": "uncertified",
+   "impl": "bounded_int_trim",
    "pc": 168
   },
   {
@@ -3515,7 +3530,7 @@
     }
    ],
    "hints": [],
-   "impl": "uncertified",
+   "impl": "felt252_binop",
    "pc": 178
   },
   {
@@ -5027,8 +5042,15 @@
      ]
     }
    ],
-   "hints": [],
-   "impl": "uncertified",
+   "hints": [
+    {
+     "constrained_by": {
+      "lemma": "HairyCairoSpec.Refine.arrayNewImpl_sound"
+     },
+     "pc": 253
+    }
+   ],
+   "impl": "array_new",
    "pc": 253
   },
   {
@@ -5060,7 +5082,7 @@
     }
    ],
    "hints": [],
-   "impl": "uncertified",
+   "impl": "array_append",
    "pc": 255
   },
   {
@@ -5141,5 +5163,5 @@
    "pc": 259
   }
  ],
- "upstream": "cairo-lang-2.19.6"
+ "upstream": "cairo-lang-2.22.0"
 }

@@ -2,7 +2,7 @@ import HairyCairoChecker.Opt.O2
 
 /-! # `hc-check casm-so`: checking an `hc-cert/casm-superopt/v0` certificate
 
-`hc-superopt` (hs/hc-opt) rewrites CASM that an earlier pass produced (in practice `hc-o2`'s
+The rules `superopt` and `compact` (hs/hc-opt) rewrite CASM that an earlier pass produced (in practice O2's
 output): it threads jumps on known constants, duplicates short tails over a `jmp`, deletes pushes
 nothing reads and rematerialises constant or copied cells as immediates or their sources. It
 writes a certificate naming every function it changed with a cut point in the old and the new
@@ -21,7 +21,7 @@ uses (`Opt/Exec.lean` lifts, `Opt/Sim.lean` `checkLoop`):
    lists every old cell the map or the old body needs;
 5. `checkLoop` must accept, so `checkLoop_sound` gives `LoopProg.Equiv` of the two models.
 
-`checkLoop_sound` holds for every event-free map, so nothing about how `hc-superopt` chose its
+`checkLoop_sound` holds for every event-free map, so nothing about how the rules chose its
 rewrites is trusted; the lift is (LIFT-1..7, docs/spec/04-certificates.o2-addendum.md O2C.5).
 `LoopProg.Equiv` is equality of runs, so a `casm-so` acceptance composes with a `casm-o2`
 acceptance of the step before it.

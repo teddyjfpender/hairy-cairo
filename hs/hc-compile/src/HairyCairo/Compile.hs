@@ -1,6 +1,6 @@
 -- | The reference Sierra to CASM compiler for the M1 libfunc subset.
 --
--- The output is byte-identical to upstream @cairo-lang-sierra-to-casm@ 2.19.6 on every program
+-- The output is byte-identical to upstream @cairo-lang-sierra-to-casm@ 2.22.0 on every program
 -- the subset accepts: the statement loop, reference annotations, branch propagation and
 -- relocation reproduce @compiler.rs@, @annotations.rs@ and @relocations.rs@ (cited, not copied).
 -- A program outside the subset is rejected before any code is produced, naming the first
@@ -38,7 +38,6 @@ import HairyCairo.Compile.Gas (GasWallet, branchWallets, entryWallet)
 import HairyCairo.Compile.Invocation
 import HairyCairo.Compile.Libfuncs (compileInvocation)
 import HairyCairo.Sierra.Json (decodeProgram)
-import qualified HairyCairo.Sierra.Circuit as C
 import HairyCairo.Sierra.Program
 import HairyCairo.Sierra.Registry
 
@@ -444,7 +443,7 @@ data ConstsInfo = ConstsInfo
 constSegments :: Registry -> Program -> Either String ConstsInfo
 constSegments reg prog = do
   let declarations = [lf | d <- progLibfuncs prog, Just lf <- [lookupLibfunc reg (ldId d)]]
-      circuits = [(t, table) | lf <- declarations, KCircuit (C.Descriptor t _ _ table) <- [lfKind lf]]
+      circuits = [(t, table) | lf <- declarations, Algorithm "circuit_descriptor" [VType t, _, _, VList table'] <- [lfBody lf], let table = [n | VInt n <- table']]
   filled <- foldM add [] declarations
   let ordinary = reverse filled
       tables = zip [length ordinary ..] [ConstSegment table [] 0 | (_, table) <- circuits]
@@ -455,8 +454,9 @@ constSegments reg prog = do
       starts = Map.fromList (zip (map fst circuits) (drop (length ordinary) offsets))
   pure (ConstsInfo placed starts (last offsets))
   where
-    add acc lf = case lfKind lf of
-      KConstAsBox seg ty -> do
+    add acc lf = case lfBody lf of
+      Algorithm "const_box" [VInt n, VType ty] -> do
+        let seg = fromInteger n
         values <- constValues reg ty
         pure $ case lookup seg acc of
           Just sg ->

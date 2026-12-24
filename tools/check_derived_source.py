@@ -274,7 +274,7 @@ def probe(checker, oracle, felt_arith, gas_balance, files, source, work, model=C
            and not same(spaced, expected(files, source, model)) and same(spaced, expected(files, changed, model)),
            "whitespace control: digest binding")
     refused += 1
-    refuse(command(checker, files, source, profile="2.19.6"), "OBL-SRC-PROFILE:")
+    refuse(command(checker, files, source, profile="2.21.0"), "OBL-SRC-PROFILE:")
     tampered = work / "tampered.json"
     for key in ("meta", "costs"):
         data = json.loads(Path(files[key]).read_bytes())

@@ -1166,7 +1166,7 @@ main :: IO ()
 main = do
   args <- getArgs
   case args of
-    ["shapes", version] | version `elem` ["2.22.0", "2.19.6"] ->
+    ["shapes", version] | version `elem` ["2.22.0"] ->
       putStrLn ("[" ++ intercalate "," (map render (shapes version)) ++ "]")
     ["words", seed] | Just s <- readMaybe seed, 0 <= s, s < 2 ^ (64 :: Int) ->
       putStrLn ("[" ++ intercalate "," (map render (wordCases s)) ++ "]")
@@ -1174,7 +1174,7 @@ main = do
       putStrLn ("[" ++ intercalate "," (map render (gasCases n)) ++ "]")
     ["additional", seed] | Just s <- readMaybe seed, 0 <= s, s < 2 ^ (64 :: Int) ->
       putStrLn ("[" ++ intercalate "," (map render (additional s)) ++ "]")
-    ["memory", version, seed] | version `elem` ["2.22.0", "2.19.6"],
+    ["memory", version, seed] | version `elem` ["2.22.0"],
         Just s <- readMaybe seed, 0 <= s, s < 2 ^ (64 :: Int) ->
       putStrLn ("[" ++ intercalate "," (map render (memoryCases version s)) ++ "]")
     ["supplements", seed] | Just s <- readMaybe seed ->
@@ -1182,9 +1182,9 @@ main = do
     ["products", seed] | Just s <- readMaybe seed, 0 <= s, s < 2 ^ (64 :: Int) ->
       putStrLn ("[" ++ intercalate "," (map render (products s)) ++ "]")
     [version, seed, count]
-      | version `elem` ["2.22.0", "2.19.6"]
+      | version `elem` ["2.22.0"]
       , Just s <- readMaybe seed
       , Just n <- readMaybe count
       , 0 <= n && n <= 1024 ->
           putStrLn ("[" ++ intercalate "," (map render (suite version s n)) ++ "]")
-    _ -> fail "usage: runghc hs/GenerateSierra.hs 2.22.0|2.19.6 SEED EXTRA_COUNT"
+    _ -> fail "usage: runghc hs/GenerateSierra.hs 2.22.0 SEED EXTRA_COUNT"

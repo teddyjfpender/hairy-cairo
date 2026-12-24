@@ -1,3 +1,4 @@
+#[allow(extern_outside_corelib)]
 extern fn revoke_ap_tracking() nopanic;
 
 #[inline(never)]

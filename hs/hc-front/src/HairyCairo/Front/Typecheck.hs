@@ -18,7 +18,7 @@ import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Library (helpers, helperName)
 import HairyCairo.Front.Parser qualified as Parser
 import HairyCairo.Front.Resolve
-import HairyCairo.Front.Resolve.Source (generatedLoopPaths, loopLabel)
+import HairyCairo.Front.Resolve.Source (generatedLoopPaths)
 import HairyCairo.Front.Syntax (Span)
 import HairyCairo.Front.Syntax qualified as S
 import HairyCairo.Front.Syntax.Literal (decodeString)
@@ -38,13 +38,13 @@ import HairyCairo.Front.Typecheck.Lint (checkField, checkIgnored, checkLayout)
 import HairyCairo.Front.Typecheck.Match qualified as Match
 import HairyCairo.Front.Typecheck.Nopanic qualified as Nopanic
 import HairyCairo.Front.Typecheck.Operator qualified as Operator
+import HairyCairo.Front.Typecheck.Order qualified as Order
 import HairyCairo.Front.Typecheck.Pattern
 import HairyCairo.Front.Typecheck.Projection qualified as Projection
 import HairyCairo.Front.Typecheck.Range qualified as Range
 import HairyCairo.Front.Typecheck.Storage qualified as Storage
 import HairyCairo.Front.Typecheck.Traits qualified as Traits
 import HairyCairo.Front.Types
-import HairyCairo.Sierra.Target (CairoTarget (..))
 
 checkFunction :: Index -> Program -> QualName -> [GenericArgC] -> Either FrontError FnDecl
 checkFunction table prog q args = fst <$> checkInstance table prog q args
@@ -82,12 +82,7 @@ checkInstance table prog q args = runTC $ do
       ps' <- traverse (\(Param v t r) -> Param v <$> close sp t <*> pure r) ps
       checkLayout prog sp ret'
       forM_ ps' $ \(Param _ t _) -> checkLayout prog sp t
-      let label s = case indexTarget table of
-            Cairo222 -> Map.lookup s paths
-            Cairo219 -> do
-              location <- loopLabel (sourceRanges table) (scope env) sp s
-              pure (nameText name <> "[" <> location <> "]")
-          labels = Map.fromList [(s,path) | Expr _ s (ELoop _) <- descendants closed, Just path <- [label s]]
+      let labels = Map.fromList [(s,path) | Expr _ s (ELoop _) <- descendants closed, Just path <- [Map.lookup s paths]]
       pure (FnDecl name [] [] ps' [] labels ret' [] noPanic policy closed)
 
 -- Check what the declaration itself guarantees, independently of any
@@ -109,10 +104,10 @@ validateGenericBodies table prog = forM_ (Map.toList (items table)) $ \case
       unless (null (typeParamNames params)) $ case check of
         Left err | unsupported err -> pure ()
         _ -> check
-  -- Module constants must satisfy the profile's static rules even if no
+  -- Module constants must satisfy the static rules even if no
   -- reachable function reads them. Impl members have a separate generic scope.
   (q, Definition ns (S.ItemConst sp attrs _ _ ann raw) _)
-      | indexTarget table == Cairo222, take 1 ns /= ["core"], itemScope q == ns ->
+      | take 1 ns /= ["core"], itemScope q == ns ->
     withinSource table ns $ runTC $ do
       let env = (initial table) {scope = ns, declarations = progTypes prog, expanding = [q],
                                  activeFeatures = enabledFeatures table ns attrs}
@@ -146,15 +141,14 @@ checkBody prog base fn body = do
   Clone.constrainViews nodes
   resolveDeferred
   defaultNumbers
-  -- The 2.22 corelib adds +Felt252DictValue<T> to Felt252DictDefault.
+  -- The corelib requires +Felt252DictValue<T> for Felt252DictDefault.
   -- The destination of Default::default() is usually inferred from its
   -- enclosing expression. Check the witness after unification, including
   -- in an unused generic body or a dictionary returned without cleanup.
-  when (indexTarget (index env') == Cairo222) $
-    forM_ [(s,ty) | Expr ty s (EIntrinsic "default" [] []) <- nodes] $ \(s,ty) ->
-      walk ty >>= \case
-        App "Felt252Dict" value -> require s "Felt252DictValue" [value]
-        _ -> pure ()
+  forM_ [(s,ty) | Expr ty s (EIntrinsic "default" [] []) <- nodes] $ \(s,ty) ->
+    walk ty >>= \case
+      App "Felt252Dict" value -> require s "Felt252DictValue" [value]
+      _ -> pure ()
   mapM_ (Ownership.validateCaptures env' prog called) nested
   checkObligations prog env'
   pure (ps, ret, e)
@@ -429,6 +423,18 @@ expression env raw = case raw of
         Just i -> do
           checkField env s (exprTy x) n
           pure (Expr (snd (fs !! i)) s (EMember x i))
+  -- The members of a tuple have their positions as names, as in pair.0. The
+  -- name is compared as text, so 00, 0x0 and 0_u8 name no member.
+  S.EBinary _ lhs S.BDot (S.ELiteral _ n) -> do
+    receiver <- rec lhs
+    Deref.implicit env s "field" receiver $ \x -> do
+      t <- walk (exprTy x)
+      let isTuple = \case TyTuple _ -> True; TySnapshot inner -> isTuple inner; _ -> False
+      unless (isTuple t) (semError s ("expected a tuple, found " <> tyName t))
+      fs <- productFields env s t
+      case findIndex ((== n) . fst) fs of
+        Nothing -> semError s ("no member " <> n <> " in " <> tyName t)
+        Just i -> pure (Expr (snd (fs !! i)) s (EMember x i))
   S.EBinary _ lhs op rhs -> do
     a <- rec lhs
     b <- rec rhs
@@ -441,7 +447,7 @@ expression env raw = case raw of
       _ -> Operator.binary env s op a b
   S.ETuple _ xs -> do
     es <- traverse rec xs
-    pure (Expr (TyTuple (map exprTy es)) s (ETuple es))
+    Order.product env s (TyTuple (map exprTy es)) xs es
   S.EFunctionCall _ path args -> call env s Nothing path args
   S.EStructCtor _ path args -> construct env s path args
   S.EBlock body -> block env body
@@ -484,7 +490,7 @@ expression env raw = case raw of
     case (es, count) of
       (_, Nothing) -> do
         t <- if null es then freshType else common s es
-        pure (Expr (TyFixedArray t (toInteger (length es))) s (ETuple es))
+        Order.product env s (TyFixedArray t (toInteger (length es))) xs es
       ([one], Just size) -> do
         n <- constInteger env size
         when (n <= 0) (semError s "E3013: repeated element size must be greater than zero")

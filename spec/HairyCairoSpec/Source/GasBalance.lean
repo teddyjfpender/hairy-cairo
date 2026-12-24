@@ -11,7 +11,7 @@ namespace HairyCairoSpec.Source.GasBalance
 
 open HairyCairoSpec.Math.GasRead
 
-/-- Exact bytes shared by both target releases. -/
+/-- Exact source bytes. -/
 def text : ByteArray := r#"use core::testing::{get_available_gas, get_unspent_gas};
 
 fn main() -> (u128, u128) {

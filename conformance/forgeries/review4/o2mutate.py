@@ -1,4 +1,4 @@
-"""Review 4: single-field mutants of hc-o2's o2_checked output on the 7 bench/o2 workloads,
+"""Review 4: single-field mutants of O2's o2_checked output on the 7 bench/o2 workloads,
 judged by `hc-check casm-o2` and, when accepted, run on upstream's VM (D-EXEC) against
 upstream's result. A mutant that is accepted and changes a result is CHECKER-UNSOUND.
 
@@ -11,10 +11,12 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(REPO / "tools"))
+from _optimizer import casm_loops, sierra_rules  # noqa: E402
 from o2shapes import cabal_bin, sh, outcome, require_runners, same, RUNNERS, CORELIB  # noqa: E402
 WL = REPO / "bench/o1/workloads"
 NS = {"div12289": ["0", "1", "2", "7", "257"], "pedersen_chain": ["0", "1", "2", "7"], "poseidon_chain": ["0", "1", "2", "7"]}
-FLAGS = ["--no-inline", "--no-range", "--no-dead-ret"]
+VARIANT = "no-inline,no-range,no-dead-ret"
 
 def walk(x, path=()):
     """Yields (path, value) for every int-like leaf (offsets, hex immediates, inc_ap)."""
@@ -41,7 +43,7 @@ def main():
     ap.add_argument("--work", default=str(REPO / "build/review4-o2mutate"))
     a = ap.parse_args()
     require_runners()
-    o1r, o2r, opt, o2, chk = RUNNERS / "o1-run", RUNNERS / "o2-run", cabal_bin("hc-opt:exe:hc-opt"), cabal_bin("hc-opt:exe:hc-o2"), REPO / "checker/.lake/build/bin/hc-check"
+    o1r, o2r, opt, chk = RUNNERS / "o1-run", RUNNERS / "o2-run", cabal_bin("hc-opt:exe:hc-opt"), REPO / "checker/.lake/build/bin/hc-check"
     names = [p.stem for p in sorted(WL.glob("*.cairo"))]
     if a.only: names = [n for n in names if n in a.only.split(",")]
     summary = {}; unsound = []
@@ -49,9 +51,9 @@ def main():
         d = Path(a.work) / name; d.mkdir(parents=True, exist_ok=True)
         base, o1 = d / "base.sierra.json", d / "o1.sierra.json"
         sh([o1r, "sierra", WL / f"{name}.cairo", "--corelib", CORELIB, "-o", base])
-        sh([opt, base, "-o", o1, "--cert", d / "o1.cert.json", "--range", "on", "--loop", "stores"])
+        sierra_rules(opt, base, o1, True, "stores")
         sh([o2r, "casm", o1, "-o", d / "o1.casm.json"])
-        p = sh([o2, d / "o1.casm.json", "-o", d / "o2.casm.json", "--cert", d / "o2.cert.json", "--sierra", o1, "--unchecked", *FLAGS])
+        casm_loops(opt, o1, d / "o1.casm.json", d / "o2.casm.json", d / "o2.cert.json", VARIANT)
         cert = json.loads((d / "o2.cert.json").read_text())
         g = sh([chk, "casm-o2", d / "o1.casm.json", d / "o2.casm.json", d / "o2.cert.json"])
         ns = NS.get(name, ["0", "1", "2", "3", "7", "20"])

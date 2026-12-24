@@ -85,7 +85,7 @@ def Placed (u : Composite.Scope p) (ctx : ImplCtx) (q : Instance) : Prop :=
   let hints := (op.hints [q.ref]).map fun (i,h) => (s.pc+i,h)
   op.build T [q.ref] = some c ∧
     op.build T (InspectTrace.refs q.layout.capacity) = some q.localCode ∧
-    s.cert.codeSize ≤ 2^64 ∧ (q.layout.modern → s.cert.upstream = .cairo222) ∧
+    s.cert.codeSize ≤ 2^64 ∧
     s.cert.stmts.size = p.stmts.size ∧ s.cert.codeSize ≤ s.image.bytecode.size ∧
     s.image.upstream.all (· == s.cert.upstream) ∧
     s.pc + c.size = pcOfCert s.cert (s.index+1) ∧ q.localCode.size = c.size ∧
@@ -122,7 +122,7 @@ instance (u : Composite.Scope p) (d : V1.Decl) (ctx : ImplCtx) (q : Instance) :
 theorem compiled {u : Composite.Scope p} {d : V1.Decl} {ctx : ImplCtx} {q : Instance}
     (ok : Supported u d ctx q) :
     compAt p u.site.image u.site.cert u.md u.report.envs u.site.index = some q.code := by
-  obtain ⟨_,_,_,_,_,_,_,_,_,_,_,_,_,eq,_⟩ := ok.2.1
+  obtain ⟨_,_,_,_,_,_,_,_,_,_,_,_,eq,_⟩ := ok.2.1
   exact eq
 
 /-- Recover any arm without assuming it was taken in a test execution. -/

@@ -2,7 +2,7 @@
 -- block cursor, not mutable target memory. Each branch starts from the same
 -- input environment. A join names new SSA values only where branches differ.
 module HairyCairo.Front.Lower.Builder
-  ( Build, lowerFn, lowerFnFor, lowerPanicHelpers, failAt, refuse, invalid, at, source, currentFn, isMetered, currentTarget, findFn
+  ( Build, lowerFn, lowerPanicHelpers, failAt, refuse, invalid, at, source, currentFn, isMetered, findFn
   , varType, getVar, setVar, getImplicit, setImplicit, freshVar
   , invoke, effect, one, split, splitResults, splitCondition, withFallback, withInlineReturns, explicitReturn
   , enumCase, branchBool, finish, halt
@@ -27,7 +27,6 @@ import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Lower.IR
 import HairyCairo.Front.Syntax (Span)
 import HairyCairo.Front.Types
-import HairyCairo.Sierra.Target (CairoTarget (..), defaultCairoTarget)
 
 data Key = Local VarId | Builtin Ty
   deriving stock (Eq, Ord, Show)
@@ -40,7 +39,6 @@ type Exit = ([LVar], Cursor, Set LVar)
 
 data Context = Context
   { program :: Program
-  , cairoVersion :: CairoTarget
   , metered :: Bool
   , function :: FnDecl
   , location :: Span
@@ -86,9 +84,6 @@ currentFn = gets function
 isMetered :: Build Bool
 isMetered = gets metered
 
-currentTarget :: Build CairoTarget
-currentTarget = gets cairoVersion
-
 findFn :: QualName -> Build FnDecl
 findFn name = do
   p <- source
@@ -131,16 +126,13 @@ returns :: FnDecl -> [Ty]
 returns f = fnImplicits f <> valuesReturned f
 
 lowerFn :: Bool -> Program -> FnDecl -> Build LVar -> Either FrontError (LFunction, [Maybe Integer])
-lowerFn = lowerFnFor defaultCairoTarget
-
-lowerFnFor :: CairoTarget -> Bool -> Program -> FnDecl -> Build LVar -> Either FrontError (LFunction, [Maybe Integer])
-lowerFnFor target gasEnabled prog f action = do
+lowerFn gasEnabled prog f action = do
   let entry = BlockId 0
       ps = fnImplicits f <> map paramTy (fnParams f)
       vs = take (length ps) (map LVar [0 ..])
       info = Map.fromList (zip vs [LVarInfo t (exprSpan (fnBody f)) | t <- ps])
       inputs = Map.fromList (zip (map Builtin (fnImplicits f) <> map (Local . paramVar) (fnParams f)) vs)
-      initial = Context prog target gasEnabled f (exprSpan (fnBody f)) 1 info mempty mempty
+      initial = Context prog gasEnabled f (exprSpan (fnBody f)) 1 info mempty mempty
         (Set.fromList [v | (v,t) <- zip vs ps, resource t]) [] [] Nothing (Cursor entry [] inputs Map.empty)
       Build lower = action >>= finish
   (_, ctx) <- runStateT (runExceptT lower) initial
@@ -427,11 +419,9 @@ deconstruct v = do
     case Map.lookup key cache of
       Just values -> pure values
       Nothing -> do
-        -- The earlier profile materializes a single wide constant and
-        -- projects it. The current one folds each requested limb. Both
-        -- keep a full word passed to another function as a single Const.
-        target <- currentTarget
-        immediate <- if target == Cairo222 then constantOf v else pure Nothing
+        -- Fold each requested limb of a wide constant. A full word passed
+        -- to another function stays a single Const.
+        immediate <- constantOf v
         let component (GType c@(TyCon (QualName ["Const"]) (GType u : _))) = Just (u,c)
             component _ = Nothing
         values <- case immediate of

@@ -13,10 +13,10 @@ A  hc-check's certificate mode takes upstream's gas metadata from the certificat
    `inputs.meta`: a forged `withdraw_gas` charge (review 2's loop_sum undercharge, registry-claimed)
    is accepted when the certificate names a metadata file that agrees with the forgery. The same
    triple is rejected with upstream's metadata (control).
-B  hc-o2's affine accumulator rewrite (OBL-O2-AFFINE) miscompiles a loop whose body reads the
+B  O2's affine accumulator rewrite (OBL-O2-AFFINE) miscompiles a loop whose body reads the
    *new* accumulator value (`y = y + x` / `y = y * x` after `x = x * 3 + i`): the loop carries
    `w = x + c`, so the later reader sees `x + c`. Inputs: o2/*.o1.{sierra,casm}.json, written by
-   `o2-run casm` from the O1 Sierra (`hc-opt --range on --loop stores`) of o2/*.cairo. The
+   `o2-run casm` from the O1 Sierra (the rules range and loop of hc-opt) of o2/*.cairo. The
    reference is upstream's own CASM for the same O1 Sierra (`o2-run run` without `--casm`).
 C  The O2 scoreboard's "strongest Cairo 0 variant" for recurrence and u128_checked is a
    call-per-iteration recursion; the same computation as a Cairo 0 `jmp` loop (cairo0/, same
@@ -38,7 +38,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 sys.path.insert(0, str(HERE.parent / "review2"))
+sys.path.insert(0, str(REPO / "tools"))
 import review_pins as pins  # noqa: E402
+from _optimizer import Declined, casm_loops  # noqa: E402
 
 CORPUS = REPO / "build" / "targets" / pins.UPSTREAM_VERSION / "corpus"
 
@@ -127,7 +129,7 @@ def section_a(scratch: Path) -> int:
 
 
 # --------------------------------------------------------------------------------------------
-# B: hc-o2 affine miscompile
+# B: O2 affine miscompile
 
 
 def o2_run(o2run: str, *args) -> dict:
@@ -146,19 +148,18 @@ def section_b(scratch: Path) -> int:
         print("B  skipped: set O2_RUN")
         return 0
     pins.require_runner(o2run, "o2-run")
-    hc_o2 = hs_bin("hc-opt:exe:hc-o2")
+    hc_opt = hs_bin("hc-opt:exe:hc-opt")
     standing = 0
-    print("B  hc-o2 (all rewrites) against upstream's CASM for the same O1 Sierra:")
+    print("B  the rule o2 (all rewrites) against upstream's CASM for the same O1 Sierra:")
     for name in ("two_acc", "acc_mul2"):
         sierra = HERE / "o2" / f"{name}.o1.sierra.json"
         out = scratch / f"{name}.o2.casm.json"
-        p = subprocess.run([hc_o2, "--unchecked", HERE / "o2" / f"{name}.o1.casm.json", "-o", out, "--cert",
-                            scratch / f"{name}.o2.cert.json", "--sierra", sierra], capture_output=True, text=True)
-        if p.returncode == 3:
-            print(f"   {name}: hc-o2 refused ({p.stderr.strip()[-120:]}): fixed")
+        try:
+            loops = casm_loops(hc_opt, sierra, HERE / "o2" / f"{name}.o1.casm.json", out,
+                               scratch / f"{name}.o2.cert.json")["loops"]
+        except Declined as why:
+            print(f"   {name}: o2 declined ({str(why)[-120:]}): fixed")
             continue
-        p.check_returncode()
-        loops = json.loads(p.stdout.strip().splitlines()[-1])["loops"]
         affine = any(lp["applied"] and (lp["witness"]["induction_variable"] or {}).get("affine") for lp in loops)
         diffs = []
         for n in range(0, 6):

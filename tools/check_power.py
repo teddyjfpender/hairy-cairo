@@ -11,6 +11,9 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _optimizer import empty_verdict, propose, rewrite  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 PRIME = (1 << 251) + 17 * (1 << 192) + 1
 HOLDOUTS = {
@@ -141,7 +144,7 @@ def mutate(check, paths, temp):
         reject(side, "instructions", 0, "body", "AssertEq", "b", "Immediate", "0x99")
         reject(side, "instructions", 0, "hints", [{"AllocSegment": {}}])
         reject(side, "code_size", 0)
-        # The gas field is optional in documents emitted by hc-o2.
+        # The gas field is optional in documents emitted by hc-opt.
         obj = deepcopy(old if side == 1 else new)
         obj["gas"] = True
         temp.write_text(json.dumps(obj))
@@ -229,12 +232,10 @@ def fib(n):
 
 
 def check_unroll(bins, here, base, s, old, new, proof):
-    _, vm, check, _, _, _, unroll = bins
-    cmd = [unroll, s, old, "-o", new, "--cert", proof, "--checker"]
-    run(*cmd, "true", expect=3)
-    if new.exists() or proof.exists():
-        raise RuntimeError("rewrite escaped verifier refusal")
-    run(*cmd, check)
+    hc, _, vm, check, opt = bins
+    empty_verdict(hc, opt, "unroll", s, old, new, proof)
+    if not rewrite(hc, opt, check, "unroll", s, old, new, proof):
+        raise RuntimeError("missing unroll")
     run(check, "casm-unroll", s, old, new, proof)
     ns = [*range(18), 21, 27, 31, 32, 33, 49, 50, 62, 63, 64, 65, 66, 67, 68, 127, 255, 256]
     for n in ns:
@@ -343,30 +344,29 @@ def check_layout(check, work):
     print(f"optimizer layout: {len(edits) + 2} mutations rejected")
 
 
-def check_outputs(bins, here, s, first, old, proof):
-    """Failed validation must leave every declared and neighboring file alone."""
-    _, _, check, _, o2, power, _ = bins
+def check_outputs(bins, here, s, old, proof):
+    """A failed run must leave every declared and neighboring file alone."""
+    hc, _, _, check, opt = bins
     out, cert = here / "keep", here / "keep.cert"
-    neighbor = here / "keep.gate" / "full.casm.json"
-    neighbor.parent.mkdir()
     alias = here / "source-alias"
     alias.hardlink_to(s)
-    for f in (out, cert, neighbor):
+    for f in (out, cert):
         f.write_text("keep")
-    files = [s, first, old, proof, out, cert, neighbor]
+    files = [s, old, proof, out, cert, alias]
     saved = [p.read_bytes() for p in files]
-    cmd = [o2, first, "-o", out, "--cert", cert, "--sierra", s]
-    run(*cmd, "--checker", "true", expect=3)
-    run(*cmd, "--checker", check, "--v1", neighbor, alias, expect=2)
-    run(o2, first, "-o", out, "--cert", out, "--unchecked", expect=1)
-    run(*cmd[:5], alias, "--sierra", s, "--unchecked", expect=1)
-    run(power, s, old, "-o", out, "--cert", alias, "--checker", check, expect=1)
+    empty_verdict(hc, opt, "o2", s, old, out, cert)
+    env = dict(os.environ, HC_OPT=str(opt), HC_CHECK=str(check))
+    for target in (s, alias, out):
+        p = subprocess.run([hc, "optimize", s, "--sierra", "--ir", old, "--no-gas", "--rules", "power",
+                            "-o", target], capture_output=True, timeout=120, env=env)
+        if p.returncode == 0:
+            raise RuntimeError(f"replaced the file {target}")
     if saved != [p.read_bytes() for p in files]:
-        raise RuntimeError("checker refusal or output alias overwrote an existing file")
+        raise RuntimeError("a failed run overwrote an existing file")
 
 
 def evaluate(bins, tmp, name):
-    oracle, vm, check, opt, o2, power, unroll = bins
+    hc, oracle, vm, check, opt = bins
     here = tmp / name
     here.mkdir()
     src = ROOT / f"bench/o1/workloads/{name}.cairo"
@@ -376,29 +376,29 @@ def evaluate(bins, tmp, name):
     base, s, orig, first, old, new, proof = [
         here / k for k in ("base", "s", "orig", "o1", "o2", "new", "proof")]
     run(oracle, "compile", "--no-gas", src, "-o", base)
-    run(opt, base, "-o", s, "--cert", here / "o1.cert", "--loop", "stores", "--range", "off")
+    if propose(opt, "loop", base, s) is None:
+        raise RuntimeError(f"no loop to rotate in {name}")
     run(vm, "casm", base, "-o", orig)
     run(vm, "casm", s, "-o", first)
     run(check, "o1-loop", orig, first)
-    run(o2, first, "-o", old, "--cert", here / "o2.cert", "--sierra", s, "--checker", check)
+    if not rewrite(hc, opt, check, "o2", s, first, old, here / "o2.cert"):
+        raise RuntimeError(f"no o2 rewrite of {name}")
     run(check, "casm-o2", first, old, here / "o2.cert")
-    cmd = [power, s, old, "-o", new, "--cert", proof, "--checker"]
     if name in ("nonlinear", "pedersen_chain", "poseidon_chain"):
-        run(*cmd, check, expect=3)
-        if new.exists() or proof.exists():
+        if rewrite(hc, opt, check, "power", s, old, new, proof) or new.exists() or proof.exists():
             raise RuntimeError("unsupported candidate escaped")
         if name != "nonlinear":
             tests, mutations = check_unroll(bins, here, base, s, old, new, proof)
             return 0, 0, 0, tests, mutations
-        run(unroll, *cmd[1:], check, expect=3)
+        if rewrite(hc, opt, check, "unroll", s, old, new, proof):
+            raise RuntimeError("unsupported candidate escaped")
         return 0, 0, 0, 0, 0
-    run(*cmd, "true", expect=3)
-    if new.exists() or proof.exists():
-        raise RuntimeError("accepted an empty checker verdict")
-    run(*cmd, check)
+    empty_verdict(hc, opt, "power", s, old, new, proof)
+    if not rewrite(hc, opt, check, "power", s, old, new, proof):
+        raise RuntimeError(f"no power rewrite of {name}")
     run(check, "casm-power", s, old, new, proof)
     if name == "biased":
-        check_outputs(bins, here, s, first, old, proof)
+        check_outputs(bins, here, s, old, proof)
 
     def execute(n, optimized):
         args = ["--casm", new] if optimized else []
@@ -454,18 +454,19 @@ def evaluate(bins, tmp, name):
     count = mutate(check, (s, old, new, proof), here / "edit") if name == "biased" else 0
     if name == "fib":
         count += range_controls(check, (s, old, new, proof), here / "edit")
-    run(unroll, s, old, "-o", here / "u", "--cert", here / "u.cert", "--checker", check, expect=3)
+    if rewrite(hc, opt, check, "unroll", s, old, here / "u", here / "u.cert"):
+        raise RuntimeError("unrolled a loop without builtin calls")
     return len(small), len(big), count, 0, 0
 
 
 def main():
-    if len(sys.argv) != 8:
-        sys.exit("check_power.py ORACLE O2_RUN CHECK OPT O2 POWER UNROLL")
+    if len(sys.argv) != 6:
+        sys.exit("check_power.py HC ORACLE O2_RUN CHECK OPT")
     bins = [Path(s).resolve() for s in sys.argv[1:]]
     names = [*HOLDOUTS, "fib", "felt_loop", "pedersen_chain", "poseidon_chain"]
     with tempfile.TemporaryDirectory(prefix="hc-power-") as tmp, ThreadPoolExecutor(int(os.getenv("HC_CHECK_JOBS", "4"))) as pool:
         counts = [sum(xs) for xs in zip(*pool.map(lambda name: evaluate(bins, Path(tmp), name), names))]
-        check_layout(bins[2], Path(tmp))
+        check_layout(bins[3], Path(tmp))
         print(f"power: {counts[0]} differential VM runs, {counts[1]} full-width checks, "
               f"{counts[2]} mutations rejected, 3 unsupported loops refused")
         print(f"unroll: {counts[3]} VM comparisons including builtin counts, "

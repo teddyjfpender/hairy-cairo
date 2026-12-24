@@ -1,0 +1,57 @@
+# Documentation
+
+Start with the [README](../README.md) if you are new.
+
+## Use it
+
+| Page | What you can do after it |
+| --- | --- |
+| [Install](guide/install.md) | Build the tools, and know the platforms, versions and disk space |
+| [Certify your first program](guide/first-program.md) | Check a program, run it, and read a refusal |
+| [Certify a contract](guide/certify-a-contract.md) | Build a contract class with Scarb and check it |
+| [Read a report](guide/read-a-report.md) | Understand every claim, strength, state and refusal |
+| [Optimize for gas](guide/optimize.md) | Get fewer steps off-chain or a cheaper contract, and know what "never dearer" means |
+| [Use hc certify in CI](guide/ci.md) | Fail a build when a proof is lost |
+| [Troubleshooting](guide/troubleshooting.md) | Find out what a message means |
+
+## Understand it
+
+| Page | Content |
+| --- | --- |
+| [How it works](how-it-works.md) | The pipeline and what is trusted, without Lean |
+| [Assumptions](assumptions.md) | Each fact that the proofs use and do not prove. Draft. |
+| [Honest runs and accepted runs](honest-runs.md) | Why a proof must cover more than the runs of a virtual machine |
+
+## Look something up
+
+| Page | Content |
+| --- | --- |
+| [Check a program with `hc certify`](certify.md) | All options, checks, claims and JSON fields |
+| [Compiler commands and policies](reference/commands.md) | The single steps, the choice of the front end, strict builds |
+| [Optimizer reference](reference/optimizer.md) | Each rewrite, its check and its limits |
+| [What verification covers](reference/coverage.md) | How the project measures its proofs, and the status reports |
+| [Local package](preview.md) | The text that ships in the package of `make package` |
+
+## Work on it
+
+| Page | Content |
+| --- | --- |
+| [Contributing](../CONTRIBUTING.md) | Build, test and propose a change |
+| [Changes](../CHANGELOG.md) | What changed for users |
+| [Specification](../SPEC.md) | Goals, limits and the [chapters](spec/00-overview.md) |
+| [Requirements](../REQUIREMENTS.md) | Numbered requirements and how each is checked |
+| [Decisions](adr/README.md) | Why things are as they are |
+| [Release status](spec/release-status.md) | What the release gate still finds open |
+
+## Reports and history
+
+These are long, and some describe older versions. Each one names its date or commit.
+
+| Report | Content |
+| --- | --- |
+| [Compatibility report](milestones/BREADTH-status.md) | An older report, for a version of Cairo that is no longer supported |
+| [Milestones](milestones/M1-status.md) | Status at [M1](milestones/M1-status.md), [O1](milestones/O1-status.md) and [O2](milestones/O2-status.md) |
+| [Real contracts](../bench/ecosystem/README.md) | Compatibility and speed on public contracts |
+| [Contract experiments](../bench/contracts/README.md) | Steps, builtins and [recomputed gas](../bench/contracts/REPRICE.md) |
+| [Benchmark board](../bench/board/BOARD.md) | Steps of optimized programs off-chain |
+| [Research notes](research/prior-art.md) | [Prior work](research/prior-art.md), [the gap to Cairo 0](research/cairo0-gap.md) and [overhead](research/overhead-census.md) |

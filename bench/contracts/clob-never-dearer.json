@@ -1,0 +1,4134 @@
+{
+  "cairo": "2.22.0",
+  "contracts": {
+    "prediction-market-clob": {
+      "calls": [
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 3,
+              "poseidon_builtin": 4,
+              "range_check_builtin": 51
+            },
+            {
+              "pedersen_builtin": 3,
+              "poseidon_builtin": 4,
+              "range_check_builtin": 51
+            }
+          ],
+          "effects_sha256": "0f88e27d235cb50004f5ae1d42d5161ea62ac65bf2b6086669a6c91ace1d907c",
+          "gas_consumed": [
+            360984,
+            360184
+          ],
+          "memory_holes": [
+            22,
+            22
+          ],
+          "name": "constructor",
+          "statement": [
+            9174,
+            9244
+          ],
+          "status": "success",
+          "steps": [
+            919,
+            911
+          ],
+          "syscalls": {
+            "EmitEvent": 2,
+            "StorageRead": 1,
+            "StorageWrite": 14
+          },
+          "values": []
+        },
+        {
+          "builtins": [
+            {
+              "range_check_builtin": 4
+            },
+            {
+              "range_check_builtin": 4
+            }
+          ],
+          "effects_sha256": "7491a1c5e1a58fd0f16949babd22bc387eddccd1cad5687f91095b3bfb937f3d",
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "memory_holes": [
+            1,
+            1
+          ],
+          "name": "owner",
+          "statement": [
+            4598,
+            4637
+          ],
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "11"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "range_check_builtin": 4
+            },
+            {
+              "range_check_builtin": 4
+            }
+          ],
+          "effects_sha256": "a79005bb0afe8fc958ca65b7fc36c0e9442e1535ed1074d115cb8c57b2c3d8d7",
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "memory_holes": [
+            1,
+            1
+          ],
+          "name": "default_provider",
+          "statement": [
+            266,
+            266
+          ],
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "33"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 2,
+              "range_check_builtin": 18
+            },
+            {
+              "bitwise_builtin": 2,
+              "range_check_builtin": 9
+            }
+          ],
+          "effects_sha256": "caac01591612399c993b2d169c6f19786177aa82853405b7212b11312c54bdde",
+          "gas_consumed": [
+            29876,
+            25926
+          ],
+          "memory_holes": [
+            21,
+            19
+          ],
+          "name": "get_lock_data",
+          "statement": [
+            1027,
+            1027
+          ],
+          "status": "success",
+          "steps": [
+            123,
+            91
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "0",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "poseidon_builtin": 2,
+              "range_check_builtin": 12
+            },
+            {
+              "poseidon_builtin": 2,
+              "range_check_builtin": 12
+            }
+          ],
+          "effects_sha256": "f90d6719635a343d718b1f41a500208370aedefa02e19ce0ac1d15082a793f0e",
+          "gas_consumed": [
+            42442,
+            42412
+          ],
+          "memory_holes": [
+            18,
+            15
+          ],
+          "name": "get_lock",
+          "statement": [
+            920,
+            920
+          ],
+          "status": "success",
+          "steps": [
+            106,
+            106
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "11",
+            "11"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 2,
+              "range_check_builtin": 18
+            },
+            {
+              "bitwise_builtin": 2,
+              "range_check_builtin": 9
+            }
+          ],
+          "effects_sha256": "ce5aabe06f3be9d456bc479b031c4cde47fccf53ac3a1260ee5c1af383117c29",
+          "gas_consumed": [
+            29876,
+            25926
+          ],
+          "memory_holes": [
+            21,
+            19
+          ],
+          "name": "get_lock_data",
+          "statement": [
+            1027,
+            1027
+          ],
+          "status": "success",
+          "steps": [
+            123,
+            91
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "1",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 2,
+              "poseidon_builtin": 5,
+              "range_check_builtin": 20
+            },
+            {
+              "bitwise_builtin": 2,
+              "poseidon_builtin": 5,
+              "range_check_builtin": 20
+            }
+          ],
+          "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+          "gas_consumed": [
+            27791,
+            27791
+          ],
+          "memory_holes": [
+            16,
+            16
+          ],
+          "name": "encode_book_key",
+          "statement": [
+            2325,
+            2350
+          ],
+          "status": "success",
+          "steps": [
+            213,
+            213
+          ],
+          "syscalls": {},
+          "values": [
+            "127414617401559871509317026795505946928192522261555393287"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 4,
+              "pedersen_builtin": 1,
+              "range_check_builtin": 102
+            },
+            {
+              "bitwise_builtin": 4,
+              "pedersen_builtin": 1,
+              "range_check_builtin": 51
+            }
+          ],
+          "effects_sha256": "8049d8a22e6b6d35141ea34cf6252d55029c220ed6fdd1dab216b173587840e2",
+          "gas_consumed": [
+            131592,
+            110022
+          ],
+          "memory_holes": [
+            37,
+            37
+          ],
+          "name": "is_opened",
+          "statement": [
+            2088,
+            2100
+          ],
+          "status": "success",
+          "steps": [
+            540,
+            365
+          ],
+          "syscalls": {
+            "StorageRead": 4
+          },
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 10,
+              "pedersen_builtin": 2,
+              "poseidon_builtin": 7,
+              "range_check_builtin": 195
+            },
+            {
+              "bitwise_builtin": 10,
+              "pedersen_builtin": 2,
+              "poseidon_builtin": 7,
+              "range_check_builtin": 135
+            }
+          ],
+          "effects_sha256": "4a5f79216ec83ef76fadeaaac2b5445cf2ced1c66119314515fcc8c6a9f60d9e",
+          "gas_consumed": [
+            381357,
+            355117
+          ],
+          "memory_holes": [
+            164,
+            160
+          ],
+          "name": "open",
+          "statement": [
+            2405,
+            2430
+          ],
+          "status": "success",
+          "steps": [
+            1405,
+            1191
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 8,
+            "StorageWrite": 4
+          },
+          "values": [
+            "127414617401559871509317026795505946928192522261555393287"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 4,
+              "pedersen_builtin": 1,
+              "range_check_builtin": 102
+            },
+            {
+              "bitwise_builtin": 4,
+              "pedersen_builtin": 1,
+              "range_check_builtin": 51
+            }
+          ],
+          "effects_sha256": "0c6ae69cf784d4e655e49f0da2fe1b5ceab6be867be13aa8555083c30827f761",
+          "gas_consumed": [
+            131482,
+            109912
+          ],
+          "memory_holes": [
+            40,
+            40
+          ],
+          "name": "is_opened",
+          "statement": [
+            2088,
+            2100
+          ],
+          "status": "success",
+          "steps": [
+            533,
+            358
+          ],
+          "syscalls": {
+            "StorageRead": 4
+          },
+          "values": [
+            "1"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 4,
+              "pedersen_builtin": 1,
+              "range_check_builtin": 101
+            },
+            {
+              "bitwise_builtin": 4,
+              "pedersen_builtin": 1,
+              "range_check_builtin": 50
+            }
+          ],
+          "effects_sha256": "0c6ae69cf784d4e655e49f0da2fe1b5ceab6be867be13aa8555083c30827f761",
+          "gas_consumed": [
+            131712,
+            110142
+          ],
+          "memory_holes": [
+            40,
+            40
+          ],
+          "name": "get_book_key",
+          "statement": [
+            1302,
+            1302
+          ],
+          "status": "success",
+          "steps": [
+            536,
+            361
+          ],
+          "syscalls": {
+            "StorageRead": 4
+          },
+          "values": [
+            "101",
+            "202",
+            "0",
+            "100",
+            "0",
+            "0",
+            "0",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 1,
+              "poseidon_builtin": 2,
+              "range_check_builtin": 15
+            },
+            {
+              "pedersen_builtin": 1,
+              "poseidon_builtin": 2,
+              "range_check_builtin": 15
+            }
+          ],
+          "effects_sha256": "3173cd5028e42c18b07735b5c0c2e2edc6a0a293e3295c8dc4837f12c3fee1e9",
+          "gas_consumed": [
+            51452,
+            51212
+          ],
+          "memory_holes": [
+            22,
+            18
+          ],
+          "name": "is_empty",
+          "statement": [
+            2222,
+            2234
+          ],
+          "status": "success",
+          "steps": [
+            153,
+            151
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "1"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 50,
+              "pedersen_builtin": 24,
+              "poseidon_builtin": 44,
+              "range_check_builtin": 877
+            },
+            {
+              "bitwise_builtin": 50,
+              "pedersen_builtin": 23,
+              "poseidon_builtin": 36,
+              "range_check_builtin": 628
+            }
+          ],
+          "effects_sha256": "b3e7e6d4acd0467bd5a0ac32c567651fc027a515b0dd6188f4b6f6d36810b2d4",
+          "gas_consumed": [
+            1960914,
+            1833316
+          ],
+          "memory_holes": [
+            1253,
+            1127
+          ],
+          "name": "make",
+          "statement": [
+            2806,
+            2831
+          ],
+          "status": "success",
+          "steps": [
+            6354,
+            5380
+          ],
+          "syscalls": {
+            "EmitEvent": 2,
+            "GetExecutionInfo": 3,
+            "StorageRead": 38,
+            "StorageWrite": 31
+          },
+          "values": [
+            "2350384838456194468398433956068169764952954512811776747007953841931306401792",
+            "1300",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 37,
+              "pedersen_builtin": 24,
+              "poseidon_builtin": 32,
+              "range_check_builtin": 606
+            },
+            {
+              "bitwise_builtin": 37,
+              "pedersen_builtin": 23,
+              "poseidon_builtin": 24,
+              "range_check_builtin": 464
+            }
+          ],
+          "effects_sha256": "dcf1b68195e5c4cd60e3e9c4ae749660b94e06f613f0ac87b0541b56dfb3d30d",
+          "gas_consumed": [
+            1562803,
+            1481885
+          ],
+          "memory_holes": [
+            1310,
+            1171
+          ],
+          "name": "make",
+          "statement": [
+            2806,
+            2831
+          ],
+          "status": "success",
+          "steps": [
+            4945,
+            4356
+          ],
+          "syscalls": {
+            "EmitEvent": 2,
+            "GetExecutionInfo": 3,
+            "StorageRead": 31,
+            "StorageWrite": 23
+          },
+          "values": [
+            "2350384838456194468398433956068169764952954512811776747007953841931306401793",
+            "700",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 48,
+              "pedersen_builtin": 24,
+              "poseidon_builtin": 44,
+              "range_check_builtin": 2848
+            },
+            {
+              "bitwise_builtin": 48,
+              "pedersen_builtin": 23,
+              "poseidon_builtin": 36,
+              "range_check_builtin": 2048
+            }
+          ],
+          "effects_sha256": "6e827e1f12bdae1383ae649493b071fc5c70e9cedb5341584cc1aeb8a754e338",
+          "gas_consumed": [
+            2829768,
+            2432730
+          ],
+          "memory_holes": [
+            1646,
+            1416
+          ],
+          "name": "make",
+          "statement": [
+            2806,
+            2831
+          ],
+          "status": "success",
+          "steps": [
+            13693,
+            10548
+          ],
+          "syscalls": {
+            "EmitEvent": 2,
+            "GetExecutionInfo": 3,
+            "StorageRead": 37,
+            "StorageWrite": 29
+          },
+          "values": [
+            "2350384838456194468398433956068169764952954512811776747007953843030818029568",
+            "400",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 1,
+              "poseidon_builtin": 2,
+              "range_check_builtin": 15
+            },
+            {
+              "pedersen_builtin": 1,
+              "poseidon_builtin": 2,
+              "range_check_builtin": 15
+            }
+          ],
+          "effects_sha256": "623646ef1b283d98ea6bcbf1146e3b51540e2a3d8fe0349be9a56ca0cd20e087",
+          "gas_consumed": [
+            51442,
+            51112
+          ],
+          "memory_holes": [
+            21,
+            18
+          ],
+          "name": "is_empty",
+          "statement": [
+            2222,
+            2234
+          ],
+          "status": "success",
+          "steps": [
+            153,
+            150
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 7,
+              "pedersen_builtin": 1,
+              "poseidon_builtin": 8,
+              "range_check_builtin": 175
+            },
+            {
+              "bitwise_builtin": 7,
+              "pedersen_builtin": 1,
+              "poseidon_builtin": 8,
+              "range_check_builtin": 139
+            }
+          ],
+          "effects_sha256": "3e87f864167c0fe04334de8fa138fb2828a2ddd13d620769815cd6c3a77d6aa7",
+          "gas_consumed": [
+            250409,
+            234239
+          ],
+          "memory_holes": [
+            126,
+            108
+          ],
+          "name": "get_highest",
+          "statement": [
+            1865,
+            1877
+          ],
+          "status": "success",
+          "steps": [
+            983,
+            856
+          ],
+          "syscalls": {
+            "StorageRead": 8
+          },
+          "values": [
+            "1"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 16,
+              "pedersen_builtin": 1,
+              "poseidon_builtin": 10,
+              "range_check_builtin": 1923
+            },
+            {
+              "bitwise_builtin": 16,
+              "pedersen_builtin": 1,
+              "poseidon_builtin": 10,
+              "range_check_builtin": 1350
+            }
+          ],
+          "effects_sha256": "695de8ffb81200d5725a3141eb8ac5064df817268269d2f2efa7f339c13c5b90",
+          "gas_consumed": [
+            1117868,
+            842238
+          ],
+          "memory_holes": [
+            355,
+            263
+          ],
+          "name": "max_less_than",
+          "statement": [
+            1960,
+            1972
+          ],
+          "status": "success",
+          "steps": [
+            7753,
+            5529
+          ],
+          "syscalls": {
+            "StorageRead": 10
+          },
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 18,
+              "pedersen_builtin": 1,
+              "poseidon_builtin": 8,
+              "range_check_builtin": 197
+            },
+            {
+              "bitwise_builtin": 18,
+              "pedersen_builtin": 1,
+              "poseidon_builtin": 8,
+              "range_check_builtin": 125
+            }
+          ],
+          "effects_sha256": "18deb74bbb533674398c662b83f2ae4011e67915326ccc4571dc0b14e48ad802",
+          "gas_consumed": [
+            197912,
+            165822
+          ],
+          "memory_holes": [
+            9,
+            4
+          ],
+          "name": "get_depth",
+          "statement": [
+            1737,
+            1749
+          ],
+          "status": "success",
+          "steps": [
+            1199,
+            937
+          ],
+          "syscalls": {
+            "StorageRead": 3
+          },
+          "values": [
+            "20"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 18,
+              "pedersen_builtin": 1,
+              "poseidon_builtin": 8,
+              "range_check_builtin": 214
+            },
+            {
+              "bitwise_builtin": 18,
+              "pedersen_builtin": 1,
+              "poseidon_builtin": 8,
+              "range_check_builtin": 133
+            }
+          ],
+          "effects_sha256": "17be6c1d218a9054ff9e85ecfb7e21fe618482ad810a05da014c5b8cfc476d99",
+          "gas_consumed": [
+            205902,
+            169882
+          ],
+          "memory_holes": [
+            9,
+            4
+          ],
+          "name": "get_depth",
+          "statement": [
+            1737,
+            1749
+          ],
+          "status": "success",
+          "steps": [
+            1266,
+            972
+          ],
+          "syscalls": {
+            "StorageRead": 3
+          },
+          "values": [
+            "4"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 1,
+              "range_check_builtin": 9
+            },
+            {
+              "pedersen_builtin": 1,
+              "range_check_builtin": 9
+            }
+          ],
+          "effects_sha256": "f4d39e1526fa31bf71f10919a50579280b54ffa086de6c3b474be6e207d9e774",
+          "gas_consumed": [
+            43640,
+            43610
+          ],
+          "memory_holes": [
+            22,
+            19
+          ],
+          "name": "balance_of",
+          "statement": [
+            5215,
+            5254
+          ],
+          "status": "success",
+          "steps": [
+            89,
+            89
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "3",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 9
+            },
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 9
+            }
+          ],
+          "effects_sha256": "b1c82e086a65a99dd428aeb550222396dffd12d3886c7596152f9638954c8529",
+          "gas_consumed": [
+            32710,
+            32710
+          ],
+          "memory_holes": [
+            14,
+            14
+          ],
+          "name": "owner_of",
+          "statement": [
+            5337,
+            5376
+          ],
+          "status": "success",
+          "steps": [
+            90,
+            90
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "11"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            },
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            }
+          ],
+          "effects_sha256": "78a7da443767c6c81ef2e31253227f143b034430d9c133270aa701cbe65f19dd",
+          "gas_consumed": [
+            66320,
+            66220
+          ],
+          "memory_holes": [
+            14,
+            14
+          ],
+          "name": "get_currency_delta",
+          "statement": [
+            1450,
+            1450
+          ],
+          "status": "success",
+          "steps": [
+            124,
+            123
+          ],
+          "syscalls": {
+            "StorageRead": 3
+          },
+          "values": [
+            "2400",
+            "0",
+            "1"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 82,
+              "pedersen_builtin": 40,
+              "poseidon_builtin": 57,
+              "range_check_builtin": 2814
+            },
+            {
+              "bitwise_builtin": 82,
+              "pedersen_builtin": 33,
+              "poseidon_builtin": 49,
+              "range_check_builtin": 1892
+            }
+          ],
+          "effects_sha256": "9fde45c0eebf6afac8d03f5831228efc3bec4c3a4208db3628ec28428a1756a6",
+          "gas_consumed": [
+            3275363,
+            2811035
+          ],
+          "memory_holes": [
+            1414,
+            1232
+          ],
+          "name": "cancel",
+          "statement": [
+            3173,
+            3206
+          ],
+          "status": "success",
+          "steps": [
+            14465,
+            10954
+          ],
+          "syscalls": {
+            "EmitEvent": 2,
+            "GetExecutionInfo": 2,
+            "StorageRead": 53,
+            "StorageWrite": 33
+          },
+          "values": [
+            "400",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 7,
+              "pedersen_builtin": 1,
+              "poseidon_builtin": 8,
+              "range_check_builtin": 177
+            },
+            {
+              "bitwise_builtin": 7,
+              "pedersen_builtin": 1,
+              "poseidon_builtin": 8,
+              "range_check_builtin": 141
+            }
+          ],
+          "effects_sha256": "56f719e27f7c057d49d4288cb98415905082fd9dd5e7b7b34dea5cdf0640ad28",
+          "gas_consumed": [
+            250409,
+            234239
+          ],
+          "memory_holes": [
+            124,
+            106
+          ],
+          "name": "get_highest",
+          "statement": [
+            1865,
+            1877
+          ],
+          "status": "success",
+          "steps": [
+            985,
+            856
+          ],
+          "syscalls": {
+            "StorageRead": 8
+          },
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 18,
+              "pedersen_builtin": 1,
+              "poseidon_builtin": 8,
+              "range_check_builtin": 214
+            },
+            {
+              "bitwise_builtin": 18,
+              "pedersen_builtin": 1,
+              "poseidon_builtin": 8,
+              "range_check_builtin": 133
+            }
+          ],
+          "effects_sha256": "ece7b2e873398a6cb0015473b8fd1e655c3c668c81973a3b10fee708764a6b44",
+          "gas_consumed": [
+            205902,
+            169882
+          ],
+          "memory_holes": [
+            9,
+            4
+          ],
+          "name": "get_depth",
+          "statement": [
+            1737,
+            1749
+          ],
+          "status": "success",
+          "steps": [
+            1266,
+            972
+          ],
+          "syscalls": {
+            "StorageRead": 3
+          },
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 55,
+              "pedersen_builtin": 10,
+              "poseidon_builtin": 23,
+              "range_check_builtin": 618
+            },
+            {
+              "bitwise_builtin": 55,
+              "pedersen_builtin": 10,
+              "poseidon_builtin": 21,
+              "range_check_builtin": 434
+            }
+          ],
+          "effects_sha256": "ab96c83bcdf7d37fad9bd99e972d2903a4239ec91dac716f56b4cecc5530caf8",
+          "gas_consumed": [
+            1514518,
+            1059906
+          ],
+          "memory_holes": [
+            2688,
+            1202
+          ],
+          "name": "take",
+          "statement": [
+            2987,
+            3016
+          ],
+          "status": "success",
+          "steps": [
+            4511,
+            3791
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 2,
+            "StorageRead": 25,
+            "StorageWrite": 9
+          },
+          "values": [
+            "1600",
+            "0",
+            "1600",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 2,
+              "range_check_builtin": 18
+            },
+            {
+              "bitwise_builtin": 2,
+              "range_check_builtin": 9
+            }
+          ],
+          "effects_sha256": "973da29607eb625967fcda84a56d09508ac103bf667c47a419cf551bb1e4960a",
+          "gas_consumed": [
+            29876,
+            25926
+          ],
+          "memory_holes": [
+            21,
+            19
+          ],
+          "name": "get_lock_data",
+          "statement": [
+            1027,
+            1027
+          ],
+          "status": "success",
+          "steps": [
+            123,
+            91
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "1",
+            "2"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 18,
+              "pedersen_builtin": 1,
+              "poseidon_builtin": 8,
+              "range_check_builtin": 197
+            },
+            {
+              "bitwise_builtin": 18,
+              "pedersen_builtin": 1,
+              "poseidon_builtin": 8,
+              "range_check_builtin": 125
+            }
+          ],
+          "effects_sha256": "08bc2141d4c844d213a605cbf0db0a7ed7814c1164aff39850d7905574fa7eb8",
+          "gas_consumed": [
+            197912,
+            165822
+          ],
+          "memory_holes": [
+            9,
+            4
+          ],
+          "name": "get_depth",
+          "statement": [
+            1737,
+            1749
+          ],
+          "status": "success",
+          "steps": [
+            1199,
+            937
+          ],
+          "syscalls": {
+            "StorageRead": 3
+          },
+          "values": [
+            "4"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 30,
+              "pedersen_builtin": 1,
+              "poseidon_builtin": 14,
+              "range_check_builtin": 620
+            },
+            {
+              "bitwise_builtin": 30,
+              "pedersen_builtin": 1,
+              "poseidon_builtin": 14,
+              "range_check_builtin": 365
+            }
+          ],
+          "effects_sha256": "1aad56e3d32ca5c49d4583a2acaf4e8ca895e3548186c970edf54bbf45e5419b",
+          "gas_consumed": [
+            545094,
+            435874
+          ],
+          "memory_holes": [
+            108,
+            97
+          ],
+          "name": "get_order",
+          "statement": [
+            1624,
+            1636
+          ],
+          "status": "success",
+          "steps": [
+            3290,
+            2403
+          ],
+          "syscalls": {
+            "StorageRead": 9
+          },
+          "values": [
+            "2350384838456194468398433956068169764952954512811776747007953841931306401792",
+            "0",
+            "0",
+            "13",
+            "13",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 20,
+              "pedersen_builtin": 1,
+              "poseidon_builtin": 12,
+              "range_check_builtin": 454
+            },
+            {
+              "bitwise_builtin": 20,
+              "pedersen_builtin": 1,
+              "poseidon_builtin": 12,
+              "range_check_builtin": 217
+            }
+          ],
+          "effects_sha256": "1cd77999e70d1f1eb5cddfd20aad964a6f4aa1c860c6242f55c06469b08d4928",
+          "gas_consumed": [
+            412092,
+            311352
+          ],
+          "memory_holes": [
+            61,
+            52
+          ],
+          "name": "get_order",
+          "statement": [
+            1624,
+            1636
+          ],
+          "status": "success",
+          "steps": [
+            2301,
+            1484
+          ],
+          "syscalls": {
+            "StorageRead": 8
+          },
+          "values": [
+            "2350384838456194468398433956068169764952954512811776747007953841931306401793",
+            "0",
+            "4",
+            "3",
+            "7",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 73,
+              "pedersen_builtin": 10,
+              "poseidon_builtin": 45,
+              "range_check_builtin": 1156
+            },
+            {
+              "bitwise_builtin": 73,
+              "pedersen_builtin": 10,
+              "poseidon_builtin": 37,
+              "range_check_builtin": 717
+            }
+          ],
+          "effects_sha256": "c3d2e8ed355c2b986e9298f2309998353811330b80661cef6beff0d0d34398a5",
+          "gas_consumed": [
+            1605564,
+            1400856
+          ],
+          "memory_holes": [
+            1759,
+            1604
+          ],
+          "name": "cancel",
+          "statement": [
+            3173,
+            3206
+          ],
+          "status": "success",
+          "steps": [
+            7214,
+            5583
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 2,
+            "StorageRead": 33,
+            "StorageWrite": 9
+          },
+          "values": [
+            "300",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 20,
+              "pedersen_builtin": 1,
+              "poseidon_builtin": 12,
+              "range_check_builtin": 458
+            },
+            {
+              "bitwise_builtin": 20,
+              "pedersen_builtin": 1,
+              "poseidon_builtin": 12,
+              "range_check_builtin": 221
+            }
+          ],
+          "effects_sha256": "69e3ce69cf2922751605f129517d77e2dfb361a18db12d8fb1f6aa6e0b5c4a60",
+          "gas_consumed": [
+            412092,
+            311352
+          ],
+          "memory_holes": [
+            51,
+            42
+          ],
+          "name": "get_order",
+          "statement": [
+            1624,
+            1636
+          ],
+          "status": "success",
+          "steps": [
+            2313,
+            1496
+          ],
+          "syscalls": {
+            "StorageRead": 8
+          },
+          "values": [
+            "2350384838456194468398433956068169764952954512811776747007953841931306401793",
+            "0",
+            "1",
+            "3",
+            "7",
+            "3"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 18,
+              "pedersen_builtin": 1,
+              "poseidon_builtin": 8,
+              "range_check_builtin": 197
+            },
+            {
+              "bitwise_builtin": 18,
+              "pedersen_builtin": 1,
+              "poseidon_builtin": 8,
+              "range_check_builtin": 125
+            }
+          ],
+          "effects_sha256": "ff382cdbe1e8803e580715ef50b36ea4b960d9db90fa8cfe525a1a35b549ea20",
+          "gas_consumed": [
+            197912,
+            165822
+          ],
+          "memory_holes": [
+            9,
+            4
+          ],
+          "name": "get_depth",
+          "statement": [
+            1737,
+            1749
+          ],
+          "status": "success",
+          "steps": [
+            1199,
+            937
+          ],
+          "syscalls": {
+            "StorageRead": 3
+          },
+          "values": [
+            "1"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 57,
+              "pedersen_builtin": 48,
+              "poseidon_builtin": 22,
+              "range_check_builtin": 1181
+            },
+            {
+              "bitwise_builtin": 57,
+              "pedersen_builtin": 40,
+              "poseidon_builtin": 22,
+              "range_check_builtin": 752
+            }
+          ],
+          "effects_sha256": "49ff7e449550ead7cb85df7a2482a1b80e644cc5d2adda55fb384e4b13938b03",
+          "gas_consumed": [
+            2590613,
+            2000433
+          ],
+          "memory_holes": [
+            3381,
+            1834
+          ],
+          "name": "claim",
+          "statement": [
+            3382,
+            3417
+          ],
+          "status": "success",
+          "steps": [
+            7505,
+            5962
+          ],
+          "syscalls": {
+            "EmitEvent": 2,
+            "GetExecutionInfo": 2,
+            "StorageRead": 44,
+            "StorageWrite": 27
+          },
+          "values": [
+            "1300",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 49,
+              "pedersen_builtin": 10,
+              "poseidon_builtin": 20,
+              "range_check_builtin": 968
+            },
+            {
+              "bitwise_builtin": 49,
+              "pedersen_builtin": 10,
+              "poseidon_builtin": 20,
+              "range_check_builtin": 560
+            }
+          ],
+          "effects_sha256": "f6a7bacf8f239b13c2b4eb47a1b06a60830adfc88b26e2709e80fb7e1f5a3b71",
+          "gas_consumed": [
+            1676317,
+            1130437
+          ],
+          "memory_holes": [
+            3880,
+            2319
+          ],
+          "name": "claim",
+          "statement": [
+            3382,
+            3417
+          ],
+          "status": "success",
+          "steps": [
+            5602,
+            4161
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 2,
+            "StorageRead": 28,
+            "StorageWrite": 7
+          },
+          "values": [
+            "300",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 20,
+              "pedersen_builtin": 5,
+              "poseidon_builtin": 12,
+              "range_check_builtin": 477
+            },
+            {
+              "bitwise_builtin": 20,
+              "pedersen_builtin": 5,
+              "poseidon_builtin": 12,
+              "range_check_builtin": 240
+            }
+          ],
+          "effects_sha256": "5a9c81ebf4583c6f9cc728c941c1b624551f5ad2b83a6ad110c82bd45ab08776",
+          "gas_consumed": [
+            526982,
+            426072
+          ],
+          "memory_holes": [
+            87,
+            71
+          ],
+          "name": "all_orders_of_owner",
+          "statement": [
+            4407,
+            4446
+          ],
+          "status": "success",
+          "steps": [
+            2683,
+            1865
+          ],
+          "syscalls": {
+            "StorageRead": 12
+          },
+          "values": [
+            "1",
+            "2350384838456194468398433956068169764952954512811776747007953841931306401793",
+            "0",
+            "1",
+            "0",
+            "7",
+            "3"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            },
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            }
+          ],
+          "effects_sha256": "533889a4fa1f4c38ba055d34e4c3fd1979da9f02882bfe67c17e48b102a81cb9",
+          "gas_consumed": [
+            66520,
+            66320
+          ],
+          "memory_holes": [
+            14,
+            14
+          ],
+          "name": "get_currency_delta",
+          "statement": [
+            1450,
+            1450
+          ],
+          "status": "success",
+          "steps": [
+            126,
+            124
+          ],
+          "syscalls": {
+            "StorageRead": 3
+          },
+          "values": [
+            "0",
+            "0",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            },
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            }
+          ],
+          "effects_sha256": "1e0ef2cc6cb0cfb7fc0d71a408f7763922155b588776febc3dc9da25c5dea576",
+          "gas_consumed": [
+            66320,
+            66220
+          ],
+          "memory_holes": [
+            14,
+            14
+          ],
+          "name": "get_currency_delta",
+          "statement": [
+            1450,
+            1450
+          ],
+          "status": "success",
+          "steps": [
+            124,
+            123
+          ],
+          "syscalls": {
+            "StorageRead": 3
+          },
+          "values": [
+            "100",
+            "0",
+            "1"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 2,
+              "range_check_builtin": 18
+            },
+            {
+              "bitwise_builtin": 2,
+              "range_check_builtin": 9
+            }
+          ],
+          "effects_sha256": "68eaeae3c9dee0325595c4c67e2129ceb493bf576123491d997aae55d4ac6dbc",
+          "gas_consumed": [
+            29876,
+            25926
+          ],
+          "memory_holes": [
+            21,
+            19
+          ],
+          "name": "get_lock_data",
+          "statement": [
+            1027,
+            1027
+          ],
+          "status": "success",
+          "steps": [
+            123,
+            91
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "1",
+            "1"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 84,
+              "pedersen_builtin": 40,
+              "poseidon_builtin": 57,
+              "range_check_builtin": 1591
+            },
+            {
+              "bitwise_builtin": 84,
+              "pedersen_builtin": 33,
+              "poseidon_builtin": 49,
+              "range_check_builtin": 993
+            }
+          ],
+          "effects_sha256": "4df6d6a8af085b6180f2c56cf6e7c25dab38fb49c056a6ebc417e43b81e20a6e",
+          "gas_consumed": [
+            2754079,
+            2448081
+          ],
+          "memory_holes": [
+            1133,
+            1013
+          ],
+          "name": "cancel",
+          "statement": [
+            3173,
+            3206
+          ],
+          "status": "success",
+          "steps": [
+            9925,
+            7698
+          ],
+          "syscalls": {
+            "EmitEvent": 2,
+            "GetExecutionInfo": 2,
+            "StorageRead": 54,
+            "StorageWrite": 35
+          },
+          "values": [
+            "100",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 18,
+              "pedersen_builtin": 1,
+              "poseidon_builtin": 8,
+              "range_check_builtin": 197
+            },
+            {
+              "bitwise_builtin": 18,
+              "pedersen_builtin": 1,
+              "poseidon_builtin": 8,
+              "range_check_builtin": 125
+            }
+          ],
+          "effects_sha256": "c6f547efde48b19607b99dbfbc611ac8555f3a6bf2c29839a1a57eaa340cfb29",
+          "gas_consumed": [
+            197912,
+            165822
+          ],
+          "memory_holes": [
+            9,
+            4
+          ],
+          "name": "get_depth",
+          "statement": [
+            1737,
+            1749
+          ],
+          "status": "success",
+          "steps": [
+            1199,
+            937
+          ],
+          "syscalls": {
+            "StorageRead": 3
+          },
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 1,
+              "poseidon_builtin": 2,
+              "range_check_builtin": 15
+            },
+            {
+              "pedersen_builtin": 1,
+              "poseidon_builtin": 2,
+              "range_check_builtin": 15
+            }
+          ],
+          "effects_sha256": "3173cd5028e42c18b07735b5c0c2e2edc6a0a293e3295c8dc4837f12c3fee1e9",
+          "gas_consumed": [
+            51452,
+            51212
+          ],
+          "memory_holes": [
+            22,
+            18
+          ],
+          "name": "is_empty",
+          "statement": [
+            2222,
+            2234
+          ],
+          "status": "success",
+          "steps": [
+            153,
+            151
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "1"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 1,
+              "range_check_builtin": 9
+            },
+            {
+              "pedersen_builtin": 1,
+              "range_check_builtin": 9
+            }
+          ],
+          "effects_sha256": "a687183aab1815bf79d886e8c095bb9100bab4e0ba577480c2e9519bfb00fb23",
+          "gas_consumed": [
+            43640,
+            43610
+          ],
+          "memory_holes": [
+            22,
+            19
+          ],
+          "name": "balance_of",
+          "statement": [
+            5215,
+            5254
+          ],
+          "status": "success",
+          "steps": [
+            89,
+            89
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "0",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            },
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            }
+          ],
+          "effects_sha256": "d9a2b1f9e6d754595c074a29a6627c3e4b8e12a3432a2989be33dddd50b3caac",
+          "gas_consumed": [
+            66520,
+            66320
+          ],
+          "memory_holes": [
+            14,
+            14
+          ],
+          "name": "get_currency_delta",
+          "statement": [
+            1450,
+            1450
+          ],
+          "status": "success",
+          "steps": [
+            126,
+            124
+          ],
+          "syscalls": {
+            "StorageRead": 3
+          },
+          "values": [
+            "0",
+            "0",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 2,
+              "range_check_builtin": 18
+            },
+            {
+              "bitwise_builtin": 2,
+              "range_check_builtin": 9
+            }
+          ],
+          "effects_sha256": "ce5aabe06f3be9d456bc479b031c4cde47fccf53ac3a1260ee5c1af383117c29",
+          "gas_consumed": [
+            29876,
+            25926
+          ],
+          "memory_holes": [
+            21,
+            19
+          ],
+          "name": "get_lock_data",
+          "statement": [
+            1027,
+            1027
+          ],
+          "status": "success",
+          "steps": [
+            123,
+            91
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "1",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 1,
+              "range_check_builtin": 10
+            },
+            {
+              "pedersen_builtin": 1,
+              "range_check_builtin": 10
+            }
+          ],
+          "effects_sha256": "ed5967b341ef4b095956e9783328c1fae15cfc9c6958ec96170f7f1dfb7f7b04",
+          "gas_consumed": [
+            72360,
+            72360
+          ],
+          "memory_holes": [
+            35,
+            35
+          ],
+          "name": "whitelist",
+          "statement": [
+            4007,
+            4046
+          ],
+          "status": "success",
+          "steps": [
+            143,
+            143
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 1,
+            "StorageWrite": 1
+          },
+          "values": []
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 1,
+              "range_check_builtin": 7
+            },
+            {
+              "pedersen_builtin": 1,
+              "range_check_builtin": 7
+            }
+          ],
+          "effects_sha256": "97b943a1283a5c2cf40ed8e75287a05e964cfb885a43b3c1394238d8a987b24b",
+          "gas_consumed": [
+            26040,
+            26040
+          ],
+          "memory_holes": [
+            6,
+            6
+          ],
+          "name": "is_whitelisted",
+          "statement": [
+            446,
+            446
+          ],
+          "status": "success",
+          "steps": [
+            66,
+            66
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "1"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 10,
+              "pedersen_builtin": 2,
+              "poseidon_builtin": 7,
+              "range_check_builtin": 195
+            },
+            {
+              "bitwise_builtin": 10,
+              "pedersen_builtin": 2,
+              "poseidon_builtin": 7,
+              "range_check_builtin": 135
+            }
+          ],
+          "effects_sha256": "2263b19b9fcbce979c69809592b3941807e678df0926e0dd328439cb91d1956c",
+          "gas_consumed": [
+            381357,
+            355117
+          ],
+          "memory_holes": [
+            164,
+            160
+          ],
+          "name": "open",
+          "statement": [
+            2405,
+            2430
+          ],
+          "status": "success",
+          "steps": [
+            1399,
+            1185
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 1,
+            "StorageRead": 8,
+            "StorageWrite": 4
+          },
+          "values": [
+            "135942131763726989380351592805025326416790578640640621309"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 4,
+              "pedersen_builtin": 1,
+              "range_check_builtin": 101
+            },
+            {
+              "bitwise_builtin": 4,
+              "pedersen_builtin": 1,
+              "range_check_builtin": 50
+            }
+          ],
+          "effects_sha256": "7656d67fbcf7562b9880ff59d147ad9a1ca8bb10af8995651a8fc49636b3c80b",
+          "gas_consumed": [
+            131512,
+            109942
+          ],
+          "memory_holes": [
+            40,
+            40
+          ],
+          "name": "get_book_key",
+          "statement": [
+            1302,
+            1302
+          ],
+          "status": "success",
+          "steps": [
+            532,
+            357
+          ],
+          "syscalls": {
+            "StorageRead": 4
+          },
+          "values": [
+            "303",
+            "404",
+            "0",
+            "1000",
+            "1",
+            "10000",
+            "1",
+            "20000"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 50,
+              "pedersen_builtin": 25,
+              "poseidon_builtin": 44,
+              "range_check_builtin": 2944
+            },
+            {
+              "bitwise_builtin": 50,
+              "pedersen_builtin": 24,
+              "poseidon_builtin": 36,
+              "range_check_builtin": 2124
+            }
+          ],
+          "effects_sha256": "a4c6eb8129be1c15af14399491f263ff73957c1a13723a632e43e7bc82098320",
+          "gas_consumed": [
+            2953304,
+            2546046
+          ],
+          "memory_holes": [
+            1303,
+            1123
+          ],
+          "name": "make",
+          "statement": [
+            2806,
+            2831
+          ],
+          "status": "success",
+          "steps": [
+            14204,
+            10983
+          ],
+          "syscalls": {
+            "EmitEvent": 2,
+            "GetExecutionInfo": 3,
+            "StorageRead": 39,
+            "StorageWrite": 31
+          },
+          "values": [
+            "2507689713479973837017572102729853696016801627501439022662874888781556613120",
+            "101000",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 48,
+              "pedersen_builtin": 24,
+              "poseidon_builtin": 44,
+              "range_check_builtin": 974
+            },
+            {
+              "bitwise_builtin": 48,
+              "pedersen_builtin": 23,
+              "poseidon_builtin": 36,
+              "range_check_builtin": 723
+            }
+          ],
+          "effects_sha256": "43557a11f20be4d32ac2c0dd1deb201bfa0d6e778f06262c817e44bb618499d1",
+          "gas_consumed": [
+            1964458,
+            1832860
+          ],
+          "memory_holes": [
+            1166,
+            1042
+          ],
+          "name": "make",
+          "statement": [
+            2806,
+            2831
+          ],
+          "status": "success",
+          "steps": [
+            6704,
+            5712
+          ],
+          "syscalls": {
+            "EmitEvent": 2,
+            "GetExecutionInfo": 3,
+            "StorageRead": 37,
+            "StorageWrite": 29
+          },
+          "values": [
+            "2507689713479973837017572102729853696016801627501439022681321630656242909184",
+            "101000",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 7,
+              "pedersen_builtin": 1,
+              "poseidon_builtin": 8,
+              "range_check_builtin": 175
+            },
+            {
+              "bitwise_builtin": 7,
+              "pedersen_builtin": 1,
+              "poseidon_builtin": 8,
+              "range_check_builtin": 139
+            }
+          ],
+          "effects_sha256": "802d79129a778b4044cb25e5cc07aa5b3f6d63be804bbe93ca9aa4c6defbf12f",
+          "gas_consumed": [
+            250409,
+            234239
+          ],
+          "memory_holes": [
+            126,
+            108
+          ],
+          "name": "get_highest",
+          "statement": [
+            1865,
+            1877
+          ],
+          "status": "success",
+          "steps": [
+            983,
+            856
+          ],
+          "syscalls": {
+            "StorageRead": 8
+          },
+          "values": [
+            "1"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 16,
+              "pedersen_builtin": 1,
+              "poseidon_builtin": 10,
+              "range_check_builtin": 1923
+            },
+            {
+              "bitwise_builtin": 16,
+              "pedersen_builtin": 1,
+              "poseidon_builtin": 10,
+              "range_check_builtin": 1350
+            }
+          ],
+          "effects_sha256": "c865403aa1436808469943e1cf4d60f2ec637f47b73fd52f0fe9b50425c062ac",
+          "gas_consumed": [
+            1117868,
+            842238
+          ],
+          "memory_holes": [
+            355,
+            263
+          ],
+          "name": "max_less_than",
+          "statement": [
+            1960,
+            1972
+          ],
+          "status": "success",
+          "steps": [
+            7753,
+            5529
+          ],
+          "syscalls": {
+            "StorageRead": 10
+          },
+          "values": [
+            "3618502788666131213697322783095070105623107215331596699973092056135872020480"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 64,
+              "pedersen_builtin": 10,
+              "poseidon_builtin": 35,
+              "range_check_builtin": 2417
+            },
+            {
+              "bitwise_builtin": 64,
+              "pedersen_builtin": 10,
+              "poseidon_builtin": 33,
+              "range_check_builtin": 1691
+            }
+          ],
+          "effects_sha256": "5f2705bc2f84a343f3445f60cab76b86b9164efb76541352caa6fb04691f86dd",
+          "gas_consumed": [
+            2563277,
+            1859885
+          ],
+          "memory_holes": [
+            2863,
+            1297
+          ],
+          "name": "take",
+          "statement": [
+            2987,
+            3016
+          ],
+          "status": "success",
+          "steps": [
+            11630,
+            8804
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 2,
+            "StorageRead": 31,
+            "StorageWrite": 15
+          },
+          "values": [
+            "98000",
+            "0",
+            "99991",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 20,
+              "pedersen_builtin": 1,
+              "poseidon_builtin": 12,
+              "range_check_builtin": 469
+            },
+            {
+              "bitwise_builtin": 20,
+              "pedersen_builtin": 1,
+              "poseidon_builtin": 12,
+              "range_check_builtin": 223
+            }
+          ],
+          "effects_sha256": "73ee4c73a0605a82ba8c0f403e857fbd0a35885af377f4e495ae333576cf0568",
+          "gas_consumed": [
+            419142,
+            314472
+          ],
+          "memory_holes": [
+            61,
+            52
+          ],
+          "name": "get_order",
+          "statement": [
+            1624,
+            1636
+          ],
+          "status": "success",
+          "steps": [
+            2360,
+            1511
+          ],
+          "syscalls": {
+            "StorageRead": 8
+          },
+          "values": [
+            "2507689713479973837017572102729853696016801627501439022662874888781556613120",
+            "44",
+            "0",
+            "100",
+            "100",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 7,
+              "pedersen_builtin": 1,
+              "poseidon_builtin": 8,
+              "range_check_builtin": 177
+            },
+            {
+              "bitwise_builtin": 7,
+              "pedersen_builtin": 1,
+              "poseidon_builtin": 8,
+              "range_check_builtin": 141
+            }
+          ],
+          "effects_sha256": "c75dffdbf5e4fa859494961d1319e59c550d9f6fd32e185076cb8659e82ff36c",
+          "gas_consumed": [
+            250409,
+            234239
+          ],
+          "memory_holes": [
+            124,
+            106
+          ],
+          "name": "get_highest",
+          "statement": [
+            1865,
+            1877
+          ],
+          "status": "success",
+          "steps": [
+            985,
+            856
+          ],
+          "syscalls": {
+            "StorageRead": 8
+          },
+          "values": [
+            "3618502788666131213697322783095070105623107215331596699973092056135872020480"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 47,
+              "pedersen_builtin": 52,
+              "poseidon_builtin": 20,
+              "range_check_builtin": 1037
+            },
+            {
+              "bitwise_builtin": 47,
+              "pedersen_builtin": 42,
+              "poseidon_builtin": 20,
+              "range_check_builtin": 614
+            }
+          ],
+          "effects_sha256": "17b00ce37f0f6a5d77167f8d583d5ede8481720d5aa84e6dd69411edf48cc431",
+          "gas_consumed": [
+            2532741,
+            1936631
+          ],
+          "memory_holes": [
+            3298,
+            1763
+          ],
+          "name": "claim",
+          "statement": [
+            3382,
+            3417
+          ],
+          "status": "success",
+          "steps": [
+            6614,
+            5092
+          ],
+          "syscalls": {
+            "EmitEvent": 2,
+            "GetExecutionInfo": 2,
+            "StorageRead": 44,
+            "StorageWrite": 29
+          },
+          "values": [
+            "99990",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            },
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            }
+          ],
+          "effects_sha256": "b84401e27fd53c324e3e3924e00fea17e7d1db8f7f7a9acfd682335553819fd9",
+          "gas_consumed": [
+            49400,
+            49370
+          ],
+          "memory_holes": [
+            22,
+            19
+          ],
+          "name": "token_owed",
+          "statement": [
+            780,
+            780
+          ],
+          "status": "success",
+          "steps": [
+            104,
+            104
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "3000",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 62,
+              "pedersen_builtin": 10,
+              "poseidon_builtin": 35,
+              "range_check_builtin": 1264
+            },
+            {
+              "bitwise_builtin": 62,
+              "pedersen_builtin": 10,
+              "poseidon_builtin": 33,
+              "range_check_builtin": 829
+            }
+          ],
+          "effects_sha256": "a5f5d54128d39caac90ae5635105e848ef1244b08b1977882f77c4b63d5c280b",
+          "gas_consumed": [
+            1984921,
+            1415979
+          ],
+          "memory_holes": [
+            2853,
+            1303
+          ],
+          "name": "take",
+          "statement": [
+            2987,
+            3016
+          ],
+          "status": "success",
+          "steps": [
+            7260,
+            5576
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "GetExecutionInfo": 2,
+            "StorageRead": 30,
+            "StorageWrite": 13
+          },
+          "values": [
+            "98000",
+            "0",
+            "100011",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 47,
+              "pedersen_builtin": 44,
+              "poseidon_builtin": 20,
+              "range_check_builtin": 1050
+            },
+            {
+              "bitwise_builtin": 47,
+              "pedersen_builtin": 35,
+              "poseidon_builtin": 20,
+              "range_check_builtin": 609
+            }
+          ],
+          "effects_sha256": "f4a4f585d19d565ba5b175b9087bfdbd16a522094d85f122a8920ef779d7f966",
+          "gas_consumed": [
+            2431161,
+            1825361
+          ],
+          "memory_holes": [
+            3386,
+            1851
+          ],
+          "name": "claim",
+          "statement": [
+            3382,
+            3417
+          ],
+          "status": "success",
+          "steps": [
+            6596,
+            5012
+          ],
+          "syscalls": {
+            "EmitEvent": 2,
+            "GetExecutionInfo": 2,
+            "StorageRead": 43,
+            "StorageWrite": 25
+          },
+          "values": [
+            "100010",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            },
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            }
+          ],
+          "effects_sha256": "16d07ad42e88e750b67a1fa445d70bca8ceaa2f02f4bbc91d35bfda1f8ab587a",
+          "gas_consumed": [
+            49400,
+            49370
+          ],
+          "memory_holes": [
+            22,
+            19
+          ],
+          "name": "token_owed",
+          "statement": [
+            780,
+            780
+          ],
+          "status": "success",
+          "steps": [
+            104,
+            104
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "3000",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 1,
+              "poseidon_builtin": 2,
+              "range_check_builtin": 15
+            },
+            {
+              "pedersen_builtin": 1,
+              "poseidon_builtin": 2,
+              "range_check_builtin": 15
+            }
+          ],
+          "effects_sha256": "c1e3d9fc40aa4e35cd82d7e93443b4ea7e0ecb3a411378fce76eb1683ad9c3d5",
+          "gas_consumed": [
+            51452,
+            51212
+          ],
+          "memory_holes": [
+            22,
+            18
+          ],
+          "name": "is_empty",
+          "statement": [
+            2222,
+            2234
+          ],
+          "status": "success",
+          "steps": [
+            153,
+            151
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "1"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 1,
+              "range_check_builtin": 13
+            },
+            {
+              "pedersen_builtin": 1,
+              "range_check_builtin": 13
+            }
+          ],
+          "effects_sha256": "a687183aab1815bf79d886e8c095bb9100bab4e0ba577480c2e9519bfb00fb23",
+          "gas_consumed": [
+            54230,
+            54200
+          ],
+          "memory_holes": [
+            23,
+            20
+          ],
+          "name": "all_tokens_of_owner",
+          "statement": [
+            4274,
+            4313
+          ],
+          "status": "success",
+          "steps": [
+            192,
+            192
+          ],
+          "syscalls": {
+            "StorageRead": 2
+          },
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            },
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            }
+          ],
+          "effects_sha256": "0089f64382f332221b25d6ac7ab33968946b3bfb9600b54278bd359809853019",
+          "gas_consumed": [
+            66320,
+            66220
+          ],
+          "memory_holes": [
+            14,
+            14
+          ],
+          "name": "get_currency_delta",
+          "statement": [
+            1450,
+            1450
+          ],
+          "status": "success",
+          "steps": [
+            124,
+            123
+          ],
+          "syscalls": {
+            "StorageRead": 3
+          },
+          "values": [
+            "2",
+            "0",
+            "1"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            },
+            {
+              "pedersen_builtin": 2,
+              "range_check_builtin": 12
+            }
+          ],
+          "effects_sha256": "46797654707ed5da616319b04b7e217896e4cbb6a70de42ab5ef508e08334460",
+          "gas_consumed": [
+            66320,
+            66220
+          ],
+          "memory_holes": [
+            14,
+            14
+          ],
+          "name": "get_currency_delta",
+          "statement": [
+            1450,
+            1450
+          ],
+          "status": "success",
+          "steps": [
+            124,
+            123
+          ],
+          "syscalls": {
+            "StorageRead": 3
+          },
+          "values": [
+            "6000",
+            "0",
+            "1"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 2,
+              "range_check_builtin": 18
+            },
+            {
+              "bitwise_builtin": 2,
+              "range_check_builtin": 9
+            }
+          ],
+          "effects_sha256": "973da29607eb625967fcda84a56d09508ac103bf667c47a419cf551bb1e4960a",
+          "gas_consumed": [
+            29876,
+            25926
+          ],
+          "memory_holes": [
+            21,
+            19
+          ],
+          "name": "get_lock_data",
+          "statement": [
+            1027,
+            1027
+          ],
+          "status": "success",
+          "steps": [
+            123,
+            91
+          ],
+          "syscalls": {
+            "StorageRead": 1
+          },
+          "values": [
+            "1",
+            "2"
+          ]
+        }
+      ],
+      "class_id": [
+        "174757a361b0a3e2ac1f854555e30ba044d19cd0fce0f8763bdd5f345115aa64",
+        "46a7749cdd3e75fc0b78092abd0b42972a273d6578ca8a91610e3f255f5f7b93"
+      ],
+      "entries_sha256": "dae619e753b78ec3785428d006f455a61e046fddfd28feb1e23d1265233146fe",
+      "fixture_sha256": "a9dfb6440cf052047def59ff80c8e879529a0c8e92b756fc1a21e8154631bff6",
+      "module": "clober_cairo::book_manager::BookManager",
+      "receipt": {
+        "casm_sha256": "9e052c7719659d3e84af7dde59bfbaa595b50ce0c4f27dc7058507c743c206a9",
+        "certificate_sha256": "3ea6ebe959b2cc94f28008702d9d3ca56082fdfcc83f9e897f415eef3e8e5222",
+        "costs_sha256": "b6888688355e0ee811797a3387c74ec67734a49b6620cc620cf6c2b3521f4384",
+        "format": "hc-check/sierra-casm/v1",
+        "kernel": true,
+        "meta_sha256": "abaa839d3b1664f16504657e6c72262044c129d43ef630bbc160c8185e0fcf8b",
+        "mode": "metered",
+        "proof_scopes": {
+          "allocation": 129,
+          "deferred": 20,
+          "external_air": 323,
+          "external_system": 271,
+          "gas_metadata": 1304,
+          "range_check": 901,
+          "runtime_return": 583
+        },
+        "scope": "complete",
+        "sierra_sha256": "f24cdad22953891726b64c9e748ef84da2bf19d5738bf5a6859c05cf4989c1e5"
+      },
+      "report": {
+        "estimated_gas": [
+          10844730,
+          7921288
+        ],
+        "format": "hc-optimization/contract/v1",
+        "gas": "repriced",
+        "never_dearer": {
+          "claim": "never costs more",
+          "entries": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27,
+            28,
+            29,
+            30,
+            31,
+            32,
+            33,
+            34,
+            35,
+            36,
+            37,
+            38,
+            39,
+            40,
+            41,
+            42,
+            43,
+            44,
+            45,
+            46,
+            47,
+            48,
+            49,
+            50,
+            51,
+            52,
+            53,
+            54,
+            55,
+            56,
+            57,
+            58,
+            59,
+            60,
+            61,
+            62,
+            63,
+            64,
+            65,
+            66
+          ],
+          "semantics": "value-level Sierra",
+          "theorem": "HairyCairoChecker.Improve.improves_sound",
+          "until": "the old program runs out of gas"
+        },
+        "removed_jumps": 0,
+        "rewrites": {
+          "divisions": 44,
+          "joins": 53,
+          "narrow": 9,
+          "products": 18,
+          "refund": 102,
+          "reuse": 30
+        },
+        "sha256": {
+          "base.entries.json": "7c805a04cd43512abb16fc201e8933b514d622bbec4931bdd10f229e3bad7a86",
+          "base.sierra.json": "d97b683ed853f260d30e3e6705b039101f617a01a2face234fd189d376b97cfb",
+          "divisions.cert.json": "db356ad8669c03109d76d30ef390dd2e3c375a9d555d7bfaab1a6201208e3d74",
+          "divisions.sierra.json": "7c30bae17cb1d27ebeb0a394ecbf316685e9d108f76e237f4431e7fec5cad203",
+          "joins.cert.json": "e47f5a61bd7ab3a7bbc8ec982bda4f1018f984913db886db60f7e1988b012251",
+          "joins.sierra.json": "0a5fcd90a975b43b2010949eb745aa99fc93e2a9bf9b2b0553cb2aa7353821ff",
+          "narrow.cert.json": "4c979c309dfd80ca11626ca3f25307dcdf14629d1d7b8338275c3ab688242a79",
+          "narrow.sierra.json": "e7578733b6a3b5ba04773f3da3f693ad769bcd4f3857c77c1bb0f4e45b03fcd6",
+          "optimization.cert.json": "2a5d05f55409f7f85cb76c20ffc8e7dc899bd5342f03c26b68f24eb0f4cbd026",
+          "products.cert.json": "30af340815ce038fba1c29493ddcaf1632d11ab75e5bdb8a1bc96c5c08ac4e56",
+          "products.sierra.json": "9e5deeb0af1dca82e60ab49ff3ac964f072d60b496706551ce5a65d4aaaa1268",
+          "program.entries.json": "88b9eb65d6b450d488de94070fce4a7047857921dc59faa7602bbcad8c7cf47c",
+          "program.sierra.json": "f24cdad22953891726b64c9e748ef84da2bf19d5738bf5a6859c05cf4989c1e5",
+          "refund.cert.json": "597e7c045da7675bf87302f576ea5b51520e885c99c26ac23ac642489784cd88",
+          "refund.sierra.json": "f24cdad22953891726b64c9e748ef84da2bf19d5738bf5a6859c05cf4989c1e5",
+          "reuse.cert.json": "c63c3a3ae0e2c5f526f57e0a4c9bec04de441926a5a660105360409beb120a1c",
+          "reuse.sierra.json": "189ff87783e18e0f882efe11e42ddf5ad3a8a5b16905f0e1b6c920a31516fa54",
+          "traces.cert.json": "ec8f56b91efd3fab3810e0bd341161cd456cf57e8ccab70a59dbd1c08d13d519"
+        },
+        "statements": [
+          49178,
+          51282
+        ],
+        "steps": [
+          {
+            "checker": "comparison",
+            "core": null,
+            "rule": "products",
+            "theorem": null
+          },
+          {
+            "checker": "sierra-narrow",
+            "core": null,
+            "rule": "narrow",
+            "theorem": null
+          },
+          {
+            "checker": "comparison",
+            "core": null,
+            "rule": "divisions",
+            "theorem": null
+          },
+          {
+            "checker": "comparison",
+            "core": null,
+            "rule": "reuse",
+            "theorem": null
+          },
+          {
+            "checker": "comparison",
+            "core": null,
+            "rule": "joins",
+            "theorem": null
+          },
+          {
+            "checker": "comparison",
+            "core": null,
+            "rule": "refund",
+            "theorem": null
+          },
+          {
+            "checker": "sierra-traces",
+            "core": null,
+            "rule": "traces",
+            "theorem": null
+          }
+        ],
+        "words": [
+          65871,
+          65512
+        ]
+      },
+      "sierra_felts": [
+        26288,
+        27755
+      ],
+      "sierra_sha256": "d97b683ed853f260d30e3e6705b039101f617a01a2face234fd189d376b97cfb"
+    },
+    "prediction-market-controller": {
+      "calls": [
+        {
+          "builtins": [
+            {
+              "range_check_builtin": 4
+            },
+            {
+              "range_check_builtin": 4
+            }
+          ],
+          "effects_sha256": "df68190fd3447577f481d25bdc97158b6c0f40601821db9613dffd7fcd9d327c",
+          "gas_consumed": [
+            18880,
+            18880
+          ],
+          "memory_holes": [
+            1,
+            1
+          ],
+          "name": "constructor",
+          "statement": [
+            3073,
+            3076
+          ],
+          "status": "success",
+          "steps": [
+            37,
+            37
+          ],
+          "syscalls": {
+            "StorageWrite": 1
+          },
+          "values": []
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 818
+            },
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 185
+            }
+          ],
+          "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+          "gas_consumed": [
+            402527,
+            144717
+          ],
+          "memory_holes": [
+            151,
+            134
+          ],
+          "name": "to_price",
+          "statement": [
+            411,
+            413
+          ],
+          "status": "success",
+          "steps": [
+            3120,
+            1017
+          ],
+          "syscalls": {},
+          "values": [
+            "1350723",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 2277
+            },
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 1314
+            }
+          ],
+          "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+          "gas_consumed": [
+            1419807,
+            774387
+          ],
+          "memory_holes": [
+            1928,
+            1308
+          ],
+          "name": "from_price",
+          "statement": [
+            296,
+            296
+          ],
+          "status": "success",
+          "steps": [
+            9350,
+            5955
+          ],
+          "syscalls": {},
+          "values": [
+            "3618502788666131213697322783095070105623107215331596699973092056135871496194"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 2277
+            },
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 1314
+            }
+          ],
+          "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+          "gas_consumed": [
+            1419107,
+            773597
+          ],
+          "memory_holes": [
+            1922,
+            1301
+          ],
+          "name": "from_price",
+          "statement": [
+            296,
+            296
+          ],
+          "status": "success",
+          "steps": [
+            9351,
+            5957
+          ],
+          "syscalls": {},
+          "values": [
+            "3618502788666131213697322783095070105623107215331596699973092056135871496195"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 2277
+            },
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 1314
+            }
+          ],
+          "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+          "gas_consumed": [
+            1419107,
+            773507
+          ],
+          "memory_holes": [
+            1915,
+            1293
+          ],
+          "name": "from_price",
+          "statement": [
+            296,
+            296
+          ],
+          "status": "success",
+          "steps": [
+            9360,
+            5968
+          ],
+          "syscalls": {},
+          "values": [
+            "3618502788666131213697322783095070105623107215331596699973092056135871496195"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 413
+            },
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 98
+            }
+          ],
+          "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+          "gas_consumed": [
+            402527,
+            94187
+          ],
+          "memory_holes": [
+            1168,
+            440
+          ],
+          "name": "to_price",
+          "statement": [
+            411,
+            413
+          ],
+          "status": "success",
+          "steps": [
+            1689,
+            631
+          ],
+          "syscalls": {},
+          "values": [
+            "10831204961599650550652334366",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 1569
+            },
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 1046
+            }
+          ],
+          "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+          "gas_consumed": [
+            1263177,
+            633737
+          ],
+          "memory_holes": [
+            2828,
+            1561
+          ],
+          "name": "from_price",
+          "statement": [
+            296,
+            296
+          ],
+          "status": "success",
+          "steps": [
+            6752,
+            4867
+          ],
+          "syscalls": {},
+          "values": [
+            "3618502788666131213697322783095070105623107215331596699973092056135872000580"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 1569
+            },
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 1046
+            }
+          ],
+          "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+          "gas_consumed": [
+            1262477,
+            633037
+          ],
+          "memory_holes": [
+            2827,
+            1560
+          ],
+          "name": "from_price",
+          "statement": [
+            296,
+            296
+          ],
+          "status": "success",
+          "steps": [
+            6746,
+            4862
+          ],
+          "syscalls": {},
+          "values": [
+            "3618502788666131213697322783095070105623107215331596699973092056135872000581"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 1569
+            },
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 1046
+            }
+          ],
+          "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+          "gas_consumed": [
+            1262477,
+            632947
+          ],
+          "memory_holes": [
+            2821,
+            1553
+          ],
+          "name": "from_price",
+          "statement": [
+            296,
+            296
+          ],
+          "status": "success",
+          "steps": [
+            6754,
+            4871
+          ],
+          "syscalls": {},
+          "values": [
+            "3618502788666131213697322783095070105623107215331596699973092056135872000581"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 8
+            },
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 8
+            }
+          ],
+          "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+          "gas_consumed": [
+            402527,
+            41827
+          ],
+          "memory_holes": [
+            2185,
+            755
+          ],
+          "name": "to_price",
+          "statement": [
+            411,
+            413
+          ],
+          "status": "success",
+          "steps": [
+            257,
+            227
+          ],
+          "syscalls": {},
+          "values": [
+            "79220240490215316061937756560",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 1089
+            },
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 900
+            }
+          ],
+          "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+          "gas_consumed": [
+            1220747,
+            552497
+          ],
+          "memory_holes": [
+            3792,
+            1849
+          ],
+          "name": "from_price",
+          "statement": [
+            296,
+            296
+          ],
+          "status": "success",
+          "steps": [
+            5031,
+            4252
+          ],
+          "syscalls": {},
+          "values": [
+            "3618502788666131213697322783095070105623107215331596699973092056135872020479"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 1089
+            },
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 900
+            }
+          ],
+          "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+          "gas_consumed": [
+            1220047,
+            551797
+          ],
+          "memory_holes": [
+            3792,
+            1849
+          ],
+          "name": "from_price",
+          "statement": [
+            296,
+            296
+          ],
+          "status": "success",
+          "steps": [
+            5024,
+            4245
+          ],
+          "syscalls": {},
+          "values": [
+            "3618502788666131213697322783095070105623107215331596699973092056135872020480"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 1089
+            },
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 900
+            }
+          ],
+          "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+          "gas_consumed": [
+            1220047,
+            551797
+          ],
+          "memory_holes": [
+            3792,
+            1849
+          ],
+          "name": "from_price",
+          "statement": [
+            296,
+            296
+          ],
+          "status": "success",
+          "steps": [
+            5024,
+            4245
+          ],
+          "syscalls": {},
+          "values": [
+            "3618502788666131213697322783095070105623107215331596699973092056135872020480"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 8
+            },
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 8
+            }
+          ],
+          "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+          "gas_consumed": [
+            402527,
+            41827
+          ],
+          "memory_holes": [
+            2187,
+            757
+          ],
+          "name": "to_price",
+          "statement": [
+            411,
+            413
+          ],
+          "status": "success",
+          "steps": [
+            256,
+            226
+          ],
+          "syscalls": {},
+          "values": [
+            "79228162514264337593543950336",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 1088
+            },
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 900
+            }
+          ],
+          "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+          "gas_consumed": [
+            1220757,
+            552877
+          ],
+          "memory_holes": [
+            3790,
+            1841
+          ],
+          "name": "from_price",
+          "statement": [
+            296,
+            296
+          ],
+          "status": "success",
+          "steps": [
+            5036,
+            4265
+          ],
+          "syscalls": {},
+          "values": [
+            "3618502788666131213697322783095070105623107215331596699973092056135872020480"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 854
+            },
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 752
+            }
+          ],
+          "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+          "gas_consumed": [
+            1206177,
+            499017
+          ],
+          "memory_holes": [
+            4302,
+            2139
+          ],
+          "name": "from_price",
+          "statement": [
+            296,
+            296
+          ],
+          "status": "success",
+          "steps": [
+            4193,
+            3743
+          ],
+          "syscalls": {},
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 854
+            },
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 752
+            }
+          ],
+          "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+          "gas_consumed": [
+            1206177,
+            499017
+          ],
+          "memory_holes": [
+            4302,
+            2139
+          ],
+          "name": "from_price",
+          "statement": [
+            296,
+            296
+          ],
+          "status": "success",
+          "steps": [
+            4193,
+            3743
+          ],
+          "syscalls": {},
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 23
+            },
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 23
+            }
+          ],
+          "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+          "gas_consumed": [
+            402527,
+            47907
+          ],
+          "memory_holes": [
+            2150,
+            720
+          ],
+          "name": "to_price",
+          "statement": [
+            411,
+            413
+          ],
+          "status": "success",
+          "steps": [
+            307,
+            277
+          ],
+          "syscalls": {},
+          "values": [
+            "79236085330515764027303304731",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 869
+            },
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 767
+            }
+          ],
+          "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+          "gas_consumed": [
+            1206877,
+            505337
+          ],
+          "memory_holes": [
+            4268,
+            2106
+          ],
+          "name": "from_price",
+          "statement": [
+            296,
+            296
+          ],
+          "status": "success",
+          "steps": [
+            4247,
+            3796
+          ],
+          "syscalls": {},
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 869
+            },
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 767
+            }
+          ],
+          "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+          "gas_consumed": [
+            1206177,
+            504637
+          ],
+          "memory_holes": [
+            4268,
+            2106
+          ],
+          "name": "from_price",
+          "statement": [
+            296,
+            296
+          ],
+          "status": "success",
+          "steps": [
+            4240,
+            3789
+          ],
+          "syscalls": {},
+          "values": [
+            "1"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 869
+            },
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 767
+            }
+          ],
+          "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+          "gas_consumed": [
+            1206177,
+            504637
+          ],
+          "memory_holes": [
+            4268,
+            2106
+          ],
+          "name": "from_price",
+          "statement": [
+            296,
+            296
+          ],
+          "status": "success",
+          "steps": [
+            4240,
+            3789
+          ],
+          "syscalls": {},
+          "values": [
+            "1"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 428
+            },
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 113
+            }
+          ],
+          "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+          "gas_consumed": [
+            402527,
+            100267
+          ],
+          "memory_holes": [
+            1133,
+            405
+          ],
+          "name": "to_price",
+          "statement": [
+            411,
+            413
+          ],
+          "status": "success",
+          "steps": [
+            1739,
+            681
+          ],
+          "syscalls": {},
+          "values": [
+            "579538634680182570171336997107",
+            "0"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 1366
+            },
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 912
+            }
+          ],
+          "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+          "gas_consumed": [
+            1240877,
+            578657
+          ],
+          "memory_holes": [
+            3215,
+            1773
+          ],
+          "name": "from_price",
+          "statement": [
+            296,
+            296
+          ],
+          "status": "success",
+          "steps": [
+            6006,
+            4392
+          ],
+          "syscalls": {},
+          "values": [
+            "19899"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 1366
+            },
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 912
+            }
+          ],
+          "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+          "gas_consumed": [
+            1240177,
+            577957
+          ],
+          "memory_holes": [
+            3215,
+            1773
+          ],
+          "name": "from_price",
+          "statement": [
+            296,
+            296
+          ],
+          "status": "success",
+          "steps": [
+            5999,
+            4385
+          ],
+          "syscalls": {},
+          "values": [
+            "19900"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 1366
+            },
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 912
+            }
+          ],
+          "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+          "gas_consumed": [
+            1240177,
+            577957
+          ],
+          "memory_holes": [
+            3215,
+            1773
+          ],
+          "name": "from_price",
+          "statement": [
+            296,
+            296
+          ],
+          "status": "success",
+          "steps": [
+            5999,
+            4385
+          ],
+          "syscalls": {},
+          "values": [
+            "19900"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 833
+            },
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 200
+            }
+          ],
+          "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+          "gas_consumed": [
+            402527,
+            150797
+          ],
+          "memory_holes": [
+            116,
+            99
+          ],
+          "name": "to_price",
+          "statement": [
+            411,
+            413
+          ],
+          "status": "success",
+          "steps": [
+            3170,
+            1067
+          ],
+          "syscalls": {},
+          "values": [
+            "227555000404997228646667000492489632686",
+            "13658316031258"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 2180
+            },
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 1253
+            }
+          ],
+          "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+          "gas_consumed": [
+            1425267,
+            746447
+          ],
+          "memory_holes": [
+            2214,
+            1496
+          ],
+          "name": "from_price",
+          "statement": [
+            296,
+            296
+          ],
+          "status": "success",
+          "steps": [
+            8977,
+            5733
+          ],
+          "syscalls": {},
+          "values": [
+            "524286"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 2180
+            },
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 1253
+            }
+          ],
+          "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+          "gas_consumed": [
+            1424567,
+            745747
+          ],
+          "memory_holes": [
+            2214,
+            1496
+          ],
+          "name": "from_price",
+          "statement": [
+            296,
+            296
+          ],
+          "status": "success",
+          "steps": [
+            8970,
+            5726
+          ],
+          "syscalls": {},
+          "values": [
+            "524287"
+          ]
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 2180
+            },
+            {
+              "bitwise_builtin": 19,
+              "range_check_builtin": 1253
+            }
+          ],
+          "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+          "gas_consumed": [
+            1424567,
+            745747
+          ],
+          "memory_holes": [
+            2214,
+            1496
+          ],
+          "name": "from_price",
+          "statement": [
+            296,
+            296
+          ],
+          "status": "success",
+          "steps": [
+            8970,
+            5726
+          ],
+          "syscalls": {},
+          "values": [
+            "524287"
+          ]
+        }
+      ],
+      "class_id": [
+        "083b5ff5f2918e6b074c1fbe2a6288f289f25b5698953e52307e355e58599b08",
+        "c95f8d1d6b805fbbb24eaff34b83e02e35c9517213a1166c22b2250bdc17b7a2"
+      ],
+      "entries_sha256": "22f3d0b57d03130c9fb316b9ac18a3f87c34c13586a8a10f5e36a794830ef6fd",
+      "fixture_sha256": "e3d949cc3317903253b479b4eb11bc55f8c96df9947ab77b7c03bc21958e71d6",
+      "module": "clober_cairo::controller::Controller",
+      "receipt": {
+        "casm_sha256": "25cd47e5330e36829ecbd8886ee950074acbc523e924eaef3700ef47f21cf9d5",
+        "certificate_sha256": "0bc722f76a0e2771960c360911d3718618f570d988b6259a0dc902ec4d122168",
+        "costs_sha256": "d2a410c797b5972ee793319714d83f167de8a55be56e215fd099216f255e39bf",
+        "format": "hc-check/sierra-casm/v1",
+        "kernel": true,
+        "meta_sha256": "8c3fa7e043a997af49bb6658d8b22076eff73eee3528072fbfea96691601046b",
+        "mode": "metered",
+        "proof_scopes": {
+          "allocation": 72,
+          "deferred": 36,
+          "external_air": 28,
+          "external_system": 90,
+          "gas_metadata": 854,
+          "range_check": 520,
+          "runtime_return": 88
+        },
+        "scope": "complete",
+        "sierra_sha256": "74cf45b8ffe816110e8647b691dbbd05b7088954a91a450eb8515ae940260ea1"
+      },
+      "report": {
+        "estimated_gas": [
+          3419938,
+          1619306
+        ],
+        "format": "hc-optimization/contract/v1",
+        "gas": "repriced",
+        "never_dearer": {
+          "claim": "never costs more",
+          "entries": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13
+          ],
+          "semantics": "value-level Sierra",
+          "theorem": "HairyCairoChecker.Improve.improves_sound",
+          "until": "the old program runs out of gas"
+        },
+        "removed_jumps": 0,
+        "rewrites": {
+          "divisions": 37,
+          "joins": 25,
+          "narrow": 6,
+          "products": 18,
+          "refund": 14
+        },
+        "sha256": {
+          "base.entries.json": "34f15a3897cb0d78f7c35ff716a6cef3adf146d1c9c0fe397e0ebcacc8a691c6",
+          "base.sierra.json": "5d66879bc6c8ce8deeb1f4cd9c927afafd49bcb2092b68646cf47f64ff354d10",
+          "divisions.cert.json": "944d0850bb2678331bfe85e373a4b0379319a29e9e99bd375a527706aa3c50a2",
+          "divisions.sierra.json": "7b5d93109dca2e68474c899a384f0066f4509d35e78972b15997c5d0ec078fec",
+          "joins.cert.json": "24175db0eba01bea0169747dc0eaf4a962795da46b7b87bb5cb09ff9152ce013",
+          "joins.sierra.json": "0b92e77d8d0f44ce432d96bce0e1de773086baadeb30a0266e6990c46c4e2f18",
+          "narrow.cert.json": "170ed552ec222d811df2187b2a411e76cf6c494bbe85ba71d4056fae6d4bec0d",
+          "narrow.sierra.json": "4841922affd8e6efb8d64020e2297fb6b5c9435c1a2ebd5682b381dee2df2930",
+          "optimization.cert.json": "73e07f6019cbb26a21387ea2bc56a9574cd6fbdb924d0bd1ee4bfa2eecd88663",
+          "products.cert.json": "782d80141069926c2a8023ebdab32a15256730da79904d6b1e7e43ca1f18eb24",
+          "products.sierra.json": "0a9d418320041d1e73dbd874e4aa16db5bb902bdf93437769e99de19642f30cc",
+          "program.entries.json": "0f5277675646df418b5fce8cb5c51821291c7827dc1c9e53aea861d01714bc52",
+          "program.sierra.json": "74cf45b8ffe816110e8647b691dbbd05b7088954a91a450eb8515ae940260ea1",
+          "refund.cert.json": "3d4ee20dca5513269a997d1a674d77f7f4e5813d1ef9192debd28f4633407e82",
+          "refund.sierra.json": "74cf45b8ffe816110e8647b691dbbd05b7088954a91a450eb8515ae940260ea1",
+          "traces.cert.json": "d91db74438c1338659b5b6b142a56a0fd4ff92aa2dbd349034fd7fc892f6aecf"
+        },
+        "statements": [
+          22653,
+          24414
+        ],
+        "steps": [
+          {
+            "checker": "comparison",
+            "core": null,
+            "rule": "products",
+            "theorem": null
+          },
+          {
+            "checker": "sierra-narrow",
+            "core": null,
+            "rule": "narrow",
+            "theorem": null
+          },
+          {
+            "checker": "comparison",
+            "core": null,
+            "rule": "divisions",
+            "theorem": null
+          },
+          {
+            "checker": "comparison",
+            "core": null,
+            "rule": "joins",
+            "theorem": null
+          },
+          {
+            "checker": "comparison",
+            "core": null,
+            "rule": "refund",
+            "theorem": null
+          },
+          {
+            "checker": "sierra-traces",
+            "core": null,
+            "rule": "traces",
+            "theorem": null
+          }
+        ],
+        "words": [
+          29646,
+          29371
+        ]
+      },
+      "sierra_felts": [
+        12286,
+        13702
+      ],
+      "sierra_sha256": "5d66879bc6c8ce8deeb1f4cd9c927afafd49bcb2092b68646cf47f64ff354d10"
+    }
+  },
+  "format": "hc-contract-repriced/v1"
+}

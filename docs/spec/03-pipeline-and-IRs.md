@@ -13,7 +13,7 @@ The front end (3.1 to 3.3) is specified in detail by [15-front-end](15-front-end
 where the two differ.
 
 The parsed and name-resolved surface program. No invariants beyond "parses and resolves
-under cairo-lang 2.19.6 rules". Until M5 we take Sierra from the oracle instead.
+under cairo-lang 2.22.0 rules". Until M5 we take Sierra from the oracle instead.
 
 ## 3.2 Core (M5)
 
@@ -70,13 +70,13 @@ Repr     ::= Felt252 | Bounded lo hi | UInt w (w ∈ {8,16,32,64,128})
 ## 3.4 Sierra
 
 Exactly the upstream format: `Program { type_declarations, libfunc_declarations,
-statements, funcs }` (`cairo-lang-sierra-2.19.6/src/program.rs`, line 118), statements
+statements, funcs }` (`cairo-lang-sierra-2.22.0/src/program.rs`, line 118), statements
 `Invocation | Return`, both the JSON (`VersionedProgram`) and text forms. We never
 extend Sierra; anything we need lives in certificates.
 
 | Id | Invariant (all checked upstream by `ProgramRegistry` too) |
 |----|-----------|
-| INV-SIERRA-1 | Every type and libfunc declaration specialises successfully against the 2.19.6 registry. |
+| INV-SIERRA-1 | Every type and libfunc declaration specialises successfully against the 2.22.0 registry. |
 | INV-SIERRA-2 | Every invocation's arguments and branch results match the libfunc signature. |
 | INV-SIERRA-3 | Every branch target is a valid statement index; fallthrough targets are the next statement. |
 | INV-SIERRA-4 | Variables are linear between statements (consumed once), per the `OutputVarReferenceInfo` rules. |
@@ -109,7 +109,7 @@ Reloc    ::= (instr index, RelocationKind, target)
 ## 3.6 CASM bytes
 
 A sequence of field elements, produced by `encode` as in
-`cairo-lang-casm-2.19.6/src/encoder.rs` (see [01-compat §1.5](01-compat.md)), followed by
+`cairo-lang-casm-2.22.0/src/encoder.rs` (see [01-compat §1.5](01-compat.md)), followed by
 const segments. Invariant INV-BYTES-1: `decode (encode ir) = ir` modulo hints, which
 are not part of the bytecode and travel in a side table indexed by pc.
 

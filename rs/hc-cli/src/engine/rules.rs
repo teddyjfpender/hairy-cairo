@@ -1,0 +1,137 @@
+//! The rule library. A rule is a row of data. Those for contracts rewrite Sierra and are functions
+//! of this crate. The off-chain ones rewrite CASM or loops and are pure functions of `hc-opt`. The
+//! two tables are separate because an off-chain result cannot be deployed: the network compiles
+//! contracts from Sierra itself.
+
+use anyhow::{Result, ensure};
+use serde_json::Value;
+
+use super::inline::{Costs, Product};
+use super::keep::Keep;
+use super::search::Limits;
+use super::{branches, divisions, hash_cse, inline, joins, narrow, products, reuse, share, tail};
+
+/// How a rule for contracts finds its sites.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Sites {
+    /// All that the rewrite makes without a restriction.
+    All,
+    /// `refund` estimates which ones pay for themselves.
+    Refunds,
+}
+
+/// A rewrite of Sierra that the stock class compiler accepts afterwards.
+pub(super) struct Contract {
+    /// Also the name of the files with its output.
+    pub(super) name: &'static str,
+    /// The `hc-check` command for one step. Without one, only the comparison of gas covers it.
+    pub(super) checker: Option<&'static str>,
+    /// Part of the default set.
+    pub(super) stock: bool,
+    /// The comparison of gas can follow it.
+    pub(super) compared: bool,
+    pub(super) sites: Sites,
+    pub(super) apply: fn(&Value, &Costs, &Keep) -> Result<Product>,
+}
+
+const fn contract(
+    name: &'static str,
+    checker: Option<&'static str>,
+    apply: fn(&Value, &Costs, &Keep) -> Result<Product>,
+) -> Contract {
+    Contract { name, checker, stock: true, compared: true, sites: Sites::All, apply }
+}
+
+/// In the order in which they run.
+pub(super) const CONTRACT: [Contract; 11] = [
+    contract("products", None, products::apply),
+    contract("narrow", Some("sierra-narrow"), narrow::apply),
+    contract("divisions", None, divisions::apply),
+    // `reuse` finds what this one finds and more.
+    Contract { stock: false, ..contract("hash", Some("sierra-hash"), hash_cse::apply) },
+    contract("share", Some("sierra-share"), share::apply),
+    Contract {
+        stock: false,
+        compared: false,
+        ..contract("tail", Some("sierra-tail"), |v, c, _| tail::apply(v, c))
+    },
+    // Inlining uses up slack that refunds give back, so it is not in the default set.
+    Contract { stock: false, ..contract("inline", Some("sierra-inline"), inline::apply) },
+    Contract { stock: false, ..contract("branches", Some("sierra-branches"), branches::apply) },
+    contract("reuse", None, reuse::apply),
+    contract("joins", None, joins::apply),
+    // Last, so that the savings of the others can pay for its stores.
+    Contract { sites: Sites::Refunds, ..contract("refund", None, reuse::apply) },
+];
+
+/// An off-chain rewrite. `hc-opt` proposes it.
+pub(super) struct Offchain {
+    pub(super) name: &'static str,
+    /// The start of the names of its files.
+    pub(super) file: &'static str,
+    /// The `hc-check` command for one step.
+    pub(super) checker: &'static str,
+    /// The `hc-check` command that computes a plan for it.
+    pub(super) plan: Option<&'static str>,
+    /// It rewrites Sierra, and the result is lowered again.
+    pub(super) sierra: bool,
+    /// It also takes CASM with gas charges, and then keeps them.
+    pub(super) metered: bool,
+    /// No rule can follow, since it moves the boundaries of Sierra statements.
+    pub(super) last: bool,
+    /// A program without any of these operations has no site. An empty list means no filter.
+    pub(super) wants: &'static [&'static str],
+    pub(super) limits: Limits,
+}
+
+const fn offchain(name: &'static str, checker: &'static str) -> Offchain {
+    Offchain {
+        name,
+        file: name,
+        checker,
+        plan: None,
+        sierra: false,
+        metered: false,
+        last: false,
+        wants: &[],
+        limits: Limits::ONCE,
+    }
+}
+
+/// In the order in which they run.
+pub(super) const OFFCHAIN: [Offchain; 8] = [
+    Offchain {
+        plan: Some("plan-fold"),
+        last: true,
+        wants: &["int_range_pop_front", "felt252_is_zero", "array_slice", "felt252_dict_squash"],
+        ..offchain("fold", "casm-fold")
+    },
+    Offchain {
+        plan: Some("plan-product"),
+        last: true,
+        wants: &["u128_guarantee_mul"],
+        ..offchain("product", "casm-product")
+    },
+    Offchain { file: "o1", sierra: true, ..offchain("loop", "o1-loop") },
+    offchain("o2", "casm-o2"),
+    offchain("power", "casm-power"),
+    offchain("unroll", "casm-unroll"),
+    Offchain {
+        limits: Limits { refused: 24, rounds: 24, ..Limits::ONCE },
+        ..offchain("superopt", "casm-superopt")
+    },
+    Offchain { metered: true, ..offchain("compact", "casm-superopt") },
+];
+
+/// Check a list of rule names from the command line.
+pub(super) fn known(names: &[String], all: &[&str]) -> Result<()> {
+    for name in names {
+        ensure!(
+            name == "none" || all.contains(&name.as_str()),
+            "unknown rule {name}, expected none or some of {}",
+            all.join(", ")
+        );
+    }
+    ensure!(names.len() == 1 || names.iter().all(|n| n != "none"), "none excludes other rules");
+    Ok(())
+}

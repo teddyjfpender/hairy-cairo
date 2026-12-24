@@ -1,12 +1,12 @@
 """O2 pilot scoreboard (path C, ADR 0010): the bench/o1 workloads with runtime inputs, on
 upstream 2.22.0, the starknet-innovation fork, O1 (hc-opt, then upstream), O2 (hc-opt, upstream's
-CASM for O1's Sierra, then hc-o2) and the strongest Cairo 0 variant.
+CASM for O1's Sierra, then the rule o2) and the strongest Cairo 0 variant.
 
 Usage (from the repository root):  python3 -I bench/o2/run.py
 Environment (the upstream binaries default to `make runners` output):
   O1_RUN, O1_RUN_FORK  the bench/o1 runners (upstream cairo-lang =2.22.0, and the fork)
   O2_RUN       o2-run built from bench/o2/runner (cairo-lang =2.22.0)
-  HC_OPT, HC_O2        hc-opt and hc-o2 (cabal list-bin in hs/ when unset)
+  HC, HC_OPT           hc (rs/target/release) and hc-opt (cabal list-bin in hs/ when unset)
   C0_PYTHON    Python of the isolated venv with cairo-lang 0.14.0.1 (Cairo 0)
   UPSTREAM_CORELIB, FORK_CORELIB   matching corelib/src directories
   O2_WORK      scratch directory
@@ -28,12 +28,15 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
+sys.path.insert(0, str(REPO / "tools"))
+from _optimizer import casm_loops_checked, rewrite, sierra_rules  # noqa: E402
+
 RUNNERS = REPO / "build/runners/release"
 O1_RUN = os.environ.get("O1_RUN", str(RUNNERS / "o1-run"))
 O1_RUN_FORK = os.environ.get("O1_RUN_FORK", str(RUNNERS / "o1-run-fork"))
 O2_RUN = os.environ.get("O2_RUN", str(RUNNERS / "o2-run"))
 HC_OPT = os.environ.get("HC_OPT", "")
-HC_O2 = os.environ.get("HC_O2", "")
+HC = os.environ.get("HC", str(REPO / "rs/target/release/hc"))
 HC_HS = os.environ.get("HC_HS", "")
 HC_CHECK = os.environ.get("HC_CHECK", str(REPO / "checker/.lake/build/bin/hc-check"))
 C0_PYTHON = os.environ.get("C0_PYTHON", sys.executable)
@@ -58,25 +61,25 @@ WORKLOADS = {
     "poseidon_chain": (64, [0, 1, 2, 7], ["poseidon_chain_expert"]),
 }
 
-O1_ARGS = ["--range", "on", "--loop", "stores", "--no-gas"]
-# hc-o2 variants: label -> arguments (ablations first, the full pass last). R4 = the rewrites
+# variants of the rule o2: label -> parts to turn on or off (ablations first, the full pass last). R4 = the rewrites
 # added on r4/o2perf (O2-EXITDUP, O2-BOUND, O2-RANGE, O2-INLINE, O2-COPY, O2-PTR, O2-DEADRET); o2_r3 is the
 # O2 of review 3 (every R4 rewrite off), o2_local adds the ones that need no inlining (EXITDUP,
 # BOUND, RANGE), o2_checked is every rewrite hc-check casm-o2 accepts (no INLINE, RANGE,
-# DEADRET), o2_range is o2 plus O2-RANGE, and o2 (the headline) is hc-o2's default: everything but
+# DEADRET), o2_range is o2 plus O2-RANGE, and o2 (the headline) is the default: everything but
 # O2-RANGE, which assumes the entry's caller passes a value of the declared type (review 4,
 # finding 4: on a raw felt above it upstream returns an empty range where O2-RANGE runs on).
-R4_OFF = ["--no-exit-dup", "--no-bound", "--no-inline", "--no-mid-copies", "--no-ptr", "--no-range", "--no-dead-ret"]
+R4_OFF = "no-exit-dup,no-bound,no-inline,no-mid-copies,no-ptr,no-range,no-dead-ret"
+CHECKED = "no-inline,no-dead-ret"
 O2_VARIANTS = {
-    "o2_rotate": ["--no-copies", "--no-iv", "--no-const", *R4_OFF],
-    "o2_frame": ["--no-iv", "--no-const", *R4_OFF],
-    "o2_noiv": ["--no-iv", *R4_OFF],
+    "o2_rotate": f"no-copies,no-iv,no-const,{R4_OFF}",
+    "o2_frame": f"no-iv,no-const,{R4_OFF}",
+    "o2_noiv": f"no-iv,{R4_OFF}",
     "o2_r3": R4_OFF,
-    "o2_local": ["--no-inline", "--no-mid-copies", "--no-ptr", "--no-dead-ret", "--range"],
+    "o2_local": "no-inline,no-mid-copies,no-ptr,no-dead-ret,range",
     # every rewrite `hc-check casm-o2` has a rule for: O2-INLINE, O2-RANGE and O2-DEADRET off
-    "o2_checked": ["--no-inline", "--no-range", "--no-dead-ret"],
-    "o2_range": ["--range"],
-    "o2": [],
+    "o2_checked": "no-inline,no-range,no-dead-ret",
+    "o2_range": "range",
+    "o2": "",
 }
 METRICS = ("steps", "range_check", "memory_holes", "bytecode_len")
 
@@ -123,7 +126,7 @@ def same(a, b):
     return (a["status"], a["values"]) == (b["status"], b["values"])
 
 
-def checked_stages(name, o1, o2, o2_casm):
+def checked_stages(name, o1, opt, o2_casm):
     """Check the base lowering and CASM rewrite as separate steps.
 
     Rotation can move a statement across a basic block and change its AP
@@ -163,14 +166,15 @@ def checked_stages(name, o1, o2, o2_casm):
     if not verdict.startswith(prefix):
         raise RuntimeError(f"{name}: rewrite checker did not accept the final O2 CASM")
     repeated = WORK / f"{name}.o2.repeat.casm.json"
-    repeat = [o2, base, "--sierra", o1, "-o", repeated, "--cert",
-              WORK / f"{name}.o2.repeat.cert.json", "--checker", HC_CHECK]
-    run(repeat, json_out=False)
-    if repeated.read_bytes() != o2_casm.read_bytes():
-        raise RuntimeError(f"{name}: hc-o2 is not deterministic")
+    # The engine has to find a rewrite of the same program that is at least as short.
+    if not rewrite(HC, opt, HC_CHECK, "o2", o1, base, repeated, WORK / f"{name}.o2.repeat.cert.json"):
+        raise RuntimeError(f"{name}: the engine has no o2 rewrite")
+    engine, ours = [json.loads(p.read_bytes())["instructions"] for p in (repeated, o2_casm)]
+    if engine != ours:
+        raise RuntimeError(f"{name}: the engine selects another rewrite")
     return {"status": "checked", "stage": "o1", "scope": "complete",
             "receipt": receipt, "rewrite": verdict[len(prefix):].strip(),
-            "commands": [show(c) for c in (lower, assemble, check, replay, repeat)]}
+            "commands": [show(c) for c in (lower, assemble, check, replay)]}
 
 
 def main():
@@ -180,7 +184,6 @@ def main():
         raise RuntimeError("expected the Cairo 2.22.0 o2-run binary from make runners")
     WORK.mkdir(parents=True, exist_ok=True)
     opt = HC_OPT or cabal_bin("hc-opt:exe:hc-opt")
-    o2 = HC_O2 or cabal_bin("hc-opt:exe:hc-o2")
     rows = []
     for name, (n, diff_inputs, c0_variants) in WORKLOADS.items():
         print(name, file=sys.stderr)
@@ -191,24 +194,20 @@ def main():
         o1_casm = WORK / f"{name}.o1.casm.json"
         run([O1_RUN, "sierra", src, "--corelib", UPSTREAM_CORELIB, "-o", base], json_out=False)
         run([O1_RUN_FORK, "sierra", src, "--corelib", FORK_CORELIB, "-o", fork], json_out=False)
-        run([opt, base, "-o", o1, "--cert", WORK / f"{name}.o1.cert.json", *O1_ARGS], json_out=False)
+        sierra_rules(opt, base, o1, True, "stores", "--no-gas")
         run([O2_RUN, "casm", o1, "-o", o1_casm], json_out=False)
         reports = {}
-        for label, args in O2_VARIANTS.items():
+        for label, variant in O2_VARIANTS.items():
             out = WORK / f"{name}.{label}.casm.json"
             cert = WORK / f"{name}.{label}.cert.json"
-            # certified or refused (Hairy L6): hc-o2 emits only what hc-check casm-o2 accepts;
-            # a function whose rewrite is rejected stays upstream's (or a weaker accepted rewrite)
-            cmd = [o2, o1_casm, "-o", out, "--cert", cert, "--sierra", o1, "--checker", HC_CHECK, *args]
-            report = json.loads(run(cmd, json_out=False).strip().splitlines()[-1])
-            certificate = json.loads(cert.read_text())
-            if report["status"] != "ACCEPTED" or certificate["gate"]["verdict"] != "accepted":
-                raise RuntimeError(f"{name} {label}: hc-o2 output not accepted by hc-check casm-o2")
+            # Only what hc-check casm-o2 accepts counts. A function whose rewrite is rejected stays
+            # upstream's, unless all fit under the parts for which the checker has a rule.
+            weaker = ",".join(filter(None, (variant, CHECKED)))
+            report = casm_loops_checked(opt, HC_CHECK, o1, o1_casm, out, cert, [variant, weaker])
             reports[label] = {
-                "command": show(cmd),
-                "certificate": {"format": certificate["format"], "status": certificate["status"]},
-                "gate": {"accepted": certificate["gate"]["accepted"],
-                         "rejected": [r["function"] for r in certificate["gate"]["rejected"]]},
+                "command": show(report["commands"][0]),
+                "variant": report["variant"],
+                "refused": report["refused"],
                 "loops": [
                     {"function": lp["function"], "applied": lp["applied"]}
                     | ({"reason": lp["reason"]} if not lp["applied"] else {
@@ -222,10 +221,10 @@ def main():
                 ],
             }
 
-        reports["o2"]["sierra_casm_v1"] = checked_stages(name, o1, o2, WORK / f"{name}.o2.casm.json")
+        reports["o2"]["sierra_casm_v1"] = checked_stages(name, o1, opt, WORK / f"{name}.o2.casm.json")
 
         def o2_run(label, k):
-            return run([O2_RUN, "run", o1, "--casm", WORK / f"{name}.{label}.casm.json", "--arg", k, "--label", f"hc-opt o1 + hc-o2 {label}"])
+            return run([O2_RUN, "run", o1, "--casm", WORK / f"{name}.{label}.casm.json", "--arg", k, "--label", f"hc-opt loop + {label}"])
 
         arms = {
             "upstream": run([O1_RUN, "run", base, "--arg", n, "--label", "cairo-lang 2.22.0"]),
@@ -287,8 +286,8 @@ def main():
     doc = {
         "description": "O2 pilot (bench/o2/README.md). Runtime inputs; unmetered (no gas); off-chain "
         "only (ADR 0010 path C). Every figure was produced by the command recorded next to it. "
-        "Every o2* arm is hc-o2's certified-or-refuse output: hc-check casm-o2 accepted it (a function whose "
-        "rewrite was rejected is upstream's, or a weaker accepted rewrite; see hc_o2.*.gate). casm-o2's lift "
+        "Every o2* arm is the checked output of the rule o2: hc-check casm-o2 accepted it (a function whose "
+        "rewrite was rejected is upstream's, or a weaker accepted rewrite; see hc_o2.*.variant and refused). casm-o2's lift "
         "(LIFT-1..7) is trusted, and hc-opt's O1 certificate is UNCHECKED: nothing here is certified end to end.",
         "runners": {
             "cairo0": "cairo-lang 0.14.0.1 Python VM, layout starknet_with_keccak, non-proof mode, program_input; "
@@ -296,8 +295,8 @@ def main():
             "as the modern arm returns its value to the runner; bench/o1/c0_run.py), values from the program as written",
             "upstream": "cairo-lang =2.22.0 crates (bench/o1/runner), SierraCasmRunner, ::main(runtime args)",
             "fork": "starknet-innovation/cairo 953a81e (2.22.0), same runner source (bench/o1/runner/fork)",
-            "o1": "hc-opt --range on --loop stores on upstream's Sierra, then upstream 2.22.0 Sierra->CASM and VM",
-            "o2*": "o1's Sierra lowered by upstream 2.22.0, CASM rewritten by hc-o2, run by o2-run (upstream entry wrapper, hint processor and VM)",
+            "o1": "the rules range and loop on upstream's Sierra, then upstream 2.22.0 Sierra->CASM and VM",
+            "o2*": "o1's Sierra lowered by upstream 2.22.0, CASM rewritten by the rule o2, run by o2-run (upstream entry wrapper, hint processor and VM)",
         },
         "geomean_step_ratio_vs_cairo0": geomean,
         "sierra_casm_v1": {r["workload"]: r["hc_o2"]["o2"]["sierra_casm_v1"] for r in rows},

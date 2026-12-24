@@ -429,7 +429,7 @@ class Agreement(unittest.TestCase):
         ops["backend"]["proof_scopes"] = {"allocation": 1, "range_check": 1}
         self.fixture.math["disjoint_groups"]["bridge_and_local_witness"].remove("op_1")
         # The release report holds only the 2.22.0 profile, so the invalid row is a
-        # second 2.22.0 program rather than the legacy profile's copy.
+        # second 2.22.0 program.
         broken = deepcopy(self.fixture.report["profiles"][V]["cases"][0])
         broken["case"] = "broken_ops"
         report["profiles"][V]["cases"].append(broken)
@@ -481,7 +481,7 @@ class Agreement(unittest.TestCase):
         with tempfile.TemporaryDirectory() as work:
             path = Path(work) / "metered-coverage.json"
             path.write_text(json.dumps(report))
-            args = argparse.Namespace(coverage=path, current_corpus=None, legacy_corpus=None, rules="report",
+            args = argparse.Namespace(coverage=path, current_corpus=None, rules="report",
                                       no_replay=True, work=None, checker=None, show_returned_calls=True)
             with release.patch.object(release.gate.auto, "pinned", return_value=["boolean_ops"]), \
                  release.patch.object(release.gate.auto, "digest", side_effect=lambda f:

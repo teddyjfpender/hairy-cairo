@@ -1,6 +1,7 @@
 #[feature("bounded-int-utils")]
 use core::internal::bounded_int::{BoundedInt, upcast};
 
+#[allow(extern_outside_corelib)]
 extern fn bounded_int_wrap_non_zero<T>(a: T) -> NonZero<T> nopanic;
 
 #[inline(never)]

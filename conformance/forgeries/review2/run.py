@@ -24,7 +24,7 @@ C  (finding 5) a `complete` certificate with calls and no `entry_pc` is rejected
    the same certificate with its entry table is accepted.
 D  (finding 6) a Rust compiler that declines every program fails `hc-conform differential
    --expect conformance/expected-support.json`.
-E  (finding 7) `hc-opt --lower-with hc-oracle` over the corpus: every output it reports is
+E  (finding 7) the rules range and loop over the corpus: every output that hc-oracle also lowers is
    lowered by upstream; every other program is refused with nothing written.
 F  (findings 8, 9; needs O1_RUN) the o1 certificates' gas relations against measurement at small
    n: `gas-monotone` (peel) must hold at upstream's smallest sufficient budget; entry stores must
@@ -49,7 +49,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(REPO / "tools"))
 import review_pins as pins  # noqa: E402
+from _optimizer import Declined, sierra_rules  # noqa: E402
 
 CORPUS = REPO / "build" / "targets" / pins.UPSTREAM_VERSION / "corpus"
 RECIPES = HERE / "recipes"
@@ -477,27 +479,26 @@ def section_d(tools, scratch: Path) -> int:
 def section_e(tools, scratch: Path) -> int:
     bad, refused, rewritten = [], [], 0
     for case in sorted(p.name for p in CORPUS.iterdir() if (p / "program.sierra.json").exists()):
-        out, cert = scratch / "E" / f"{case}.sierra.json", scratch / "E" / f"{case}.cert.json"
+        out = scratch / "E" / f"{case}.sierra.json"
         out.parent.mkdir(parents=True, exist_ok=True)
-        p = subprocess.run([tools.hc_opt, str(CORPUS / case / "program.sierra.json"), "-o", str(out), "--cert", str(cert),
-                            "--loop", "stores", "--range", "on", "--allow-metered", "--lower-with", tools.hc_oracle],
-                           capture_output=True, text=True)
-        if p.returncode == 3:
-            if "upstream's Sierra->CASM rejects" in p.stderr:
+        try:
+            report = sierra_rules(tools.hc_opt, CORPUS / case / "program.sierra.json", out, True, "stores",
+                                  "--allow-metered", tools.hc_oracle)
+        except Declined as why:
+            if "upstream's Sierra->CASM rejects" in str(why):
                 refused.append(case)
-            if cert.exists() or ("upstream" in p.stderr and out.exists()):
+            if out.exists():
                 bad.append((case, "refused but wrote output"))
             continue
-        if p.returncode:
-            bad.append((case, f"hc-opt exit {p.returncode}: {p.stderr.strip()[:100]}"))
+        except RuntimeError as why:
+            bad.append((case, f"hc-opt failed: {str(why)[:100]}"))
             continue
-        if json.loads(cert.read_text())["obligations"]:
-            rewritten += 1
+        rewritten += bool(report["obligations"])
         q = subprocess.run([tools.hc_oracle, "casm", str(out), "-o", str(scratch / "E" / f"{case}.casm.json")],
                            capture_output=True, text=True)
         if q.returncode:
             bad.append((case, "reported, but upstream rejects: " + (q.stderr.strip().splitlines() or [""])[0][:90]))
-    print(f"E  hc-opt --loop stores --range on --allow-metered --lower-with hc-oracle over the corpus: "
+    print(f"E  the rules range and loop on metered programs, lowered with hc-oracle, over the corpus: "
           f"{rewritten} rewritten and lowered, {len(refused)} refused because upstream rejects the rewrite "
           f"({', '.join(refused)}), {len(bad)} bad:")
     for case, why in bad:
@@ -561,11 +562,9 @@ def section_f(tools, scratch: Path) -> int:
                         "--gas", "-o", str(src)], check=True, stdout=subprocess.DEVNULL)
         arms = {}
         for label, loop in (("o1", "stores"), ("o1_peel", "peel")):
-            opt, cert = d / f"{name}.gas.{label}.sierra.json", d / f"{name}.{label}.cert.json"
-            subprocess.run([tools.hc_opt, str(src), "-o", str(opt), "--cert", str(cert), "--range", "on",
-                            "--loop", loop, "--allow-metered", "--lower-with", tools.current_oracle],
-                           check=True, stdout=subprocess.DEVNULL)
-            arms[label] = (opt, json.loads(cert.read_text())["gas_relation"])
+            opt = d / f"{name}.gas.{label}.sierra.json"
+            report = sierra_rules(tools.hc_opt, src, opt, True, loop, "--allow-metered", tools.current_oracle)
+            arms[label] = (opt, report["gas"])
         for n in (0, 1, 2, 3):
             budget = min_budget(src, n)
             up = run(src, n, budget)

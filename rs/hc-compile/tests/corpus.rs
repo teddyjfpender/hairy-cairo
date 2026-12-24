@@ -1,5 +1,5 @@
 //! Golden tests against the pinned upstream corpus (`conformance/corpus/`, produced by cairo-lang
-//! 2.19.6). All corpus programs must match the oracle (every field but the producer).
+//! 2.22.0). All corpus programs must match the oracle (every field but the producer).
 
 use std::path::PathBuf;
 
@@ -113,4 +113,38 @@ fn registry_claims_equal_the_oracles() {
     std::fs::remove_dir_all(&scratch).ok();
     println!("{compared} registry-claims certificates equal the oracle's");
     assert_eq!(compared, expected_identical().len());
+}
+
+/// Removing one store from each of two functions gives a fault in both, and the first one is what the
+/// compiler reports.
+#[test]
+fn faults_of_several_functions() {
+    let bytes = std::fs::read(corpus().join("amm_swap/program.sierra.json")).unwrap();
+    let mut program = hc_sierra::parse_json(&bytes).unwrap();
+    let costs = std::collections::BTreeMap::new();
+    assert!(hc_compile::faults(&program, &costs).unwrap().is_empty());
+    let mut entries: Vec<_> = program.functions.iter().map(|f| f.entry).collect();
+    entries.sort_unstable();
+    entries.push(program.statements.len());
+    let mut broken = 0;
+    for f in entries.windows(2) {
+        // The values of the first return are no longer in place.
+        let Some(at) = (f[0]..f[1])
+            .find(|&i| matches!(program.statements[i], hc_sierra::Statement::Return(_)))
+        else {
+            continue;
+        };
+        if let hc_sierra::Statement::Return(vars) = &mut program.statements[at] {
+            vars.push(hc_sierra::VarId(u64::MAX));
+            broken += 1;
+        }
+    }
+    let faults = hc_compile::faults(&program, &costs).unwrap();
+    assert!(broken > 1 && faults.len() == broken, "{broken} broken functions, {faults:?}");
+    let first = hc_compile::compile_with_entry_costs(&program, &costs).unwrap_err();
+    let (row, why) = &faults[0];
+    assert_eq!(
+        first.to_string(),
+        hc_compile::CompileError::Statement(*row, why.clone()).to_string()
+    );
 }

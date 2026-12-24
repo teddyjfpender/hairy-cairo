@@ -16,7 +16,7 @@ import HairyCairo.Front.Core
 import HairyCairo.Front.Core.Traversal qualified as Traversal
 import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Lower.IR
-import HairyCairo.Front.Lower.Inline (inlineCalls, variables)
+import HairyCairo.Front.Lower.Inline (inlineCalls, referenceLimit, variables)
 import HairyCairo.Front.Lower.Numeric (literalNonZeroFelt, literalTry)
 import HairyCairo.Front.Lower.Ownership (substituteValues)
 import HairyCairo.Front.Mono (calls, descendants, mapChildren)
@@ -677,7 +677,7 @@ specializeCalls prog measure lower fns base =
         sizes <- quoted
         original <- Map.lookup q sizes
         n <- Map.lookup (lfnName child) sizes
-        if n > 0 && n < 120 && 10 * n < 8 * original then do
+        if n > 0 && n < referenceLimit && 10 * n < 8 * original then do
           declaration <- sourceFor key
           pure (declaration,n)
         else Nothing
@@ -698,7 +698,7 @@ specializeCalls prog measure lower fns base =
                 changed = parent {fnBody = redirect (fnBody parent)}
                 (nested,weights) = unzip (Map.elems priced)
                 synthetic = Set.fromList (map fnName nested)
-            in case inlineCalls foldScalars (120 : weights) (changed : nested) of
+            in case inlineCalls referenceLimit foldScalars (referenceLimit : weights) (changed : nested) of
               rebuilt : _ | all (`Set.notMember` synthetic) (calls (fnBody rebuilt))
                           , Right (generated,panics) <- lower rebuilt ->
                   (generated {lfnParams = dynamic Map.empty choice (lfnParams generated)}, panics)

@@ -9,8 +9,13 @@
   every weight is `UNCALIBRATED` (unit weights, not derived from any measurement).
 * `parity/` — the Cairo 0 workloads with run-time inputs, scored against `cairo0/results.json`
   by `make bench` into `results/parity-cairo0.json` (ADR 0009; see `parity/README.md`).
+* `front/` — a Cairo program for the search over front-end versions, and `versions.json`, the result of
+  `tools/check_versions.py --all` on it, the corpus and the O1 workloads
+  ([ADR 0059](../docs/adr/0059-front-versions.md)).
 * `results/` — scoreboards written by `make bench` (`rs/hc-bench`). File names carry the compiler,
-  not the date; history lives in git. `baseline-upstream-2.19.6.json` is the upstream baseline.
+  not the date; history lives in git. `baseline-upstream-2.22.0.json` is the upstream baseline.
+  Its compile times were taken on a loaded machine, so compare only its step, hole, builtin and
+  code size counts.
 
 | Program | Stresses |
 |---------|----------|
@@ -28,7 +33,7 @@
 ## The scoreboard (`hc-scoreboard/v0`)
 
 `make bench` runs `hc-bench --programs bench/programs --programs conformance/corpus
---cost-table bench/cost-tables/stwo-cairo-v0.json --out bench/results/baseline-upstream-2.19.6.json
+--cost-table bench/cost-tables/stwo-cairo-v0.json --out bench/results/baseline-upstream-2.22.0.json
 --repeat 5 --parity bench/parity --cairo0 bench/cairo0/results.json --parity-out
 bench/results/parity-cairo0.json --checker checker/.lake/build/bin/hc-check` (the parity part is
 described in `parity/README.md`). For every program (row) it records:
@@ -70,5 +75,5 @@ rewrites them.
 
 ```
 make setup   # once: corelib cache, cargo fetch
-make bench   # writes results/baseline-upstream-2.19.6.json
+make bench   # writes results/baseline-upstream-2.22.0.json
 ```

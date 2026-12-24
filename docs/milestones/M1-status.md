@@ -1,5 +1,8 @@
 # M1 status: certified Sierra→CASM on a libfunc subset
 
+> **History.** This page was written for Cairo 2.19.6, which is no longer supported. Its numbers,
+> commands and paths describe the tree of that time. Commit c04fae98 is the last one that builds it.
+
 See the [Round 5 and breadth checkpoint](BREADTH-status.md) for the expanded 76-program corpus.
 
 **Historical measurements after Round 4** (`r4/prod`, `r4/lean`, `r4/o2check`, `r4/o2perf` merged
@@ -446,8 +449,8 @@ Commands for review 3 (on the fix commit's tree, before committing; macOS aarch6
 
 ## Commands
 
-**Integration r4 (`main`).** Logs in the session scratch directory
-(`/private/tmp/claude-501/s/832703196465/scratchpad/int_*`).
+**Integration r4 (`main`).** The logs were in a private scratch directory
+and are not kept.
 
 | Command | Result |
 |---------|--------|

@@ -1,5 +1,8 @@
 # Integration checkpoint at 2061690b
 
+History: the patches are kept as they were saved. They name Cairo 2.19.6, which is no longer
+supported, and do not apply to the current tree.
+
 The Lean progress, symbolic execution, signed operations, range and enum proofs are in the source tree. The combined build and coverage replay were interrupted. These pending changes are saved separately so they cannot expand the gate before review.
 
 * `range-activation.patch` connects the range rules and replay drivers. The funded wallet table, receipt pins and tests still need updating for both ranges.

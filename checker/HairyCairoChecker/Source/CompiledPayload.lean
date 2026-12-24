@@ -18,7 +18,7 @@ open HairyCairoSpec.Refine hiding Value
 open HairyCairoChecker HairyCairoChecker.V1 TypedFlow
 open HairyCairoSpec.Math.Array MathArray
 
-/-- Exact code shared by both pinned profiles, including both stores and RET. -/
+/-- Exact code, including both stores and RET. -/
 def words := wordsOf MathArray.helper
 
 /-- The guard requires this suffix to occupy the entire terminal function. -/

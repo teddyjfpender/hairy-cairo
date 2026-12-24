@@ -187,14 +187,10 @@ private def profile (folder : String) (op : Op) (expected : List Nat) : IO Unit 
   require "exact specialization counts" ([covered, decls, ok, calls, empty, emptyMembers] == expected)
   IO.println s!"{version} {name op} in {folder}: {covered}/{decls} declarations, {ok}/{calls} invocations, {empty} units, {emptyMembers} with zero-width members"
 
-/-- Replay both profiles, and require the current corpus when requested. -/
-def main (args : List String) : IO Unit := do
-  unless args.isEmpty || args == ["--require-latest"] do throw (failure "invalid arguments")
+/-- Replay the pinned corpus. -/
+def main : IO Unit := do
   controls
-  let latest := "../build/targets/2.22.0/corpus"
-  let fixtures := [(Op.pack,[354,553,853,1405,137,14],[354,552,851,1402,137,14]),
-                   (Op.unpack,[121,239,276,471,0,12],[121,238,269,463,0,12]),
-                   (Op.snapshot,[0,4,0,6,0,0],[0,4,0,6,0,0])]
-  for (op, older, current) in fixtures do
-    profile "../conformance/corpus" op older
-    if args == ["--require-latest"] || (← System.FilePath.pathExists latest) then profile latest op current
+  let fixtures := [(Op.pack,[354,552,851,1402,137,14]), (Op.unpack,[121,238,269,463,0,12]),
+                   (Op.snapshot,[0,4,0,6,0,0])]
+  for (op, expected) in fixtures do
+    profile "../conformance/corpus" op expected

@@ -173,7 +173,7 @@ def Overflow (P : Nat → Option PStmt) :=
   Payload P 105 113 155785504327651875780457110017927835511 ∧
   Wrap P 29 21 22 0 (some 12)
 
-/-- The unboxed three-way operation shared by both releases. -/
+/-- The unboxed three-way operation. -/
 def Dispatch (P : Nat → Option PStmt) :=
   P 0 = some (.invoke (fun _ => enumMatchN 2 [1,2,0]) [1] [(1,[2]),(15,[3]),(33,[4])])
 

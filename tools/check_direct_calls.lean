@@ -165,8 +165,8 @@ private def controls {v : Upstream} {raw : ByteArray} {p : V1.Sierra} {c : V1.Ca
       let l := Metered.layout checked.kind checked.binding
       let f := (Metered.policy v p c cert md r checked.kind).function l e.input
       let some child := p.funcs.findIdx? (·.entry == f.entry) | throw (IO.userError "callee")
-      test checked parent e.index child (shift (Metered.Kind.arguments v checked.kind e.input))
-        (shift (Metered.Kind.expected v checked.kind e.input))
+      test checked parent e.index child (shift (Metered.Kind.arguments checked.kind e.input))
+        (shift (Metered.Kind.expected checked.kind e.input))
   | .derived .felt _ => pure ()
 
 private def program (sourceDir dir work : System.FilePath) (native : Bool) : IO Unit := do

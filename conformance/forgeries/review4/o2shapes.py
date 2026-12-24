@@ -1,4 +1,4 @@
-"""Review 4: hand-written loop shapes through O1 + O2 (each hc-o2 configuration), against
+"""Review 4: hand-written loop shapes through O1 + O2 (each variant of the rule o2), against
 the pinned current Cairo release, with `hc-check casm-o2` on every O2 output.
 
     make rs hs lean runners
@@ -15,6 +15,8 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 RUNNERS = REPO / "build/runners/release"
 sys.path.insert(0, str(HERE.parent / "review2"))
+sys.path.insert(0, str(REPO / "tools"))
+from _optimizer import Declined, casm_loops, sierra_rules  # noqa: E402
 from review_pins import CORELIB, require_corelib, require_runner  # noqa: E402
 
 def require_runners():
@@ -23,10 +25,10 @@ def require_runners():
     require_corelib()
 
 CONFIGS = {
-    "o2": [],
-    "o2_checked": ["--no-inline", "--no-range", "--no-dead-ret"],
-    "o2_noinline": ["--no-inline"],
-    "o2_nocopy": ["--no-mid-copies"],
+    "o2": "",
+    "o2_checked": "no-inline,no-range,no-dead-ret",
+    "o2_noinline": "no-inline",
+    "o2_nocopy": "no-mid-copies",
 }
 def cabal_bin(t):
     env = dict(os.environ)
@@ -61,8 +63,10 @@ def run_one(src: Path, work: Path, tools) -> dict:
     rec = {"program": src.stem, "n": ns}
     p = sh([tools["o1"], "sierra", src, "--corelib", CORELIB, "-o", base])
     if p.returncode: return rec | {"class": "gen-invalid", "detail": p.stderr[-300:]}
-    p = sh([tools["opt"], base, "-o", o1, "--cert", d / "o1.cert.json", "--range", "on", "--loop", "stores"])
-    if p.returncode: return rec | {"class": "o1-refused" if p.returncode == 3 else "O1-CRASH", "detail": p.stderr[-300:]}
+    try:
+        sierra_rules(tools["opt"], base, o1, True, "stores")
+    except RuntimeError as why:
+        return rec | {"class": "o1-refused" if isinstance(why, Declined) else "O1-CRASH", "detail": str(why)[-300:]}
     if sh([tools["o2r"], "casm", o1, "-o", d / "o1.casm.json"]).returncode: return rec | {"class": "O1-BUG-unlowerable"}
     sh([tools["o2r"], "casm", base, "-o", d / "base.casm.json"])
     c1 = sh([tools["chk"], "o1-loop", d / "base.casm.json", d / "o1.casm.json"])
@@ -73,12 +77,13 @@ def run_one(src: Path, work: Path, tools) -> dict:
     bad1 = [n for n in ns if not same(up[n], o1r[n])]
     if bad1: rec["o1_diff"] = {n: o1r[n] for n in bad1}
     rec["configs"] = {}
-    for label, flags in CONFIGS.items():
+    for label, variant in CONFIGS.items():
         out, cert = d / f"{label}.casm.json", d / f"{label}.cert.json"
-        p = sh([tools["o2"], d / "o1.casm.json", "-o", out, "--cert", cert, "--sierra", o1, "--unchecked", *flags])
-        if p.returncode:
-            rec["configs"][label] = {"o2": "refused" if p.returncode == 3 else "crash", "detail": p.stderr[-200:]}; continue
-        loops = json.loads(p.stdout.strip().splitlines()[-1])["loops"]
+        try:
+            loops = casm_loops(tools["opt"], o1, d / "o1.casm.json", out, cert, variant)["loops"]
+        except RuntimeError as why:
+            rec["configs"][label] = {"o2": "refused" if isinstance(why, Declined) else "crash", "detail": str(why)[-200:]}
+            continue
         applied = [l["function"] for l in loops if l["applied"]]
         r = {n: outcome(sh([tools["o2r"], "run", o1, "--casm", out, "--arg", n])) for n in ns}
         bad = [n for n in ns if not same(up[n], r[n])]
@@ -95,7 +100,7 @@ def main():
     a = ap.parse_args()
     require_runners()
     tools = {"o1": RUNNERS / "o1-run", "o2r": RUNNERS / "o2-run", "opt": cabal_bin("hc-opt:exe:hc-opt"),
-             "o2": cabal_bin("hc-opt:exe:hc-o2"), "chk": REPO / "checker/.lake/build/bin/hc-check"}
+             "chk": REPO / "checker/.lake/build/bin/hc-check"}
     srcs = sorted((HERE / "o2shapes").glob("*.cairo"))
     if a.only: srcs = [s for s in srcs if s.stem in a.only.split(",")]
     recs = []; bad = 0

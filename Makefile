@@ -1,16 +1,15 @@
 # hairy-cairo: one entry point for every build, lint, test, conformance and benchmark step.
 #
+#   make install  check the prerequisites, then build and install the tools a user needs
+#   make doctor   check the prerequisites only
 #   make setup    once: verify corelib and prepare locked Rust, Haskell and Lean dependencies
 #   make check    lint + every build + axiom audit + every test + conformance  (the gate)
 #   make ci       check and qualify a relocatable host preview in a clean checkout
 #   make package  build and validate the local preview only
 #   make bench    scoreboard in bench/results/
 #   make forge    regenerate the 2.22.0 Sierra->CASM forgery recipes (review the diff)
-#   make legacy-2.19.6  opt-in checks of the legacy Cairo 2.19.6 profile (not part of check)
 #
-# Cairo 2.22.0 is the only supported target. 2.19.6 is legacy, outside the release
-# gate and pending removal; every 2.19.6 step lives in legacy-2.19.6, the only
-# target that builds or runs the legacy oracle (rs-legacy).
+# Cairo 2.22.0 is the only supported target.
 #
 # Python always runs isolated (-I); tools/lint_structure.py enforces it.
 
@@ -46,8 +45,6 @@ endif
 
 RS_BIN     := rs/target/release
 HC_ORACLE  := $(RS_BIN)/hc-oracle
-LEGACY_BIN := rs/oracle-219/target/release
-HC_LEGACY  := $(LEGACY_BIN)/hc-oracle-219
 HC_CONFORM := $(RS_BIN)/hc-conform
 HC_BENCH   := $(RS_BIN)/hc-bench
 HC         := $(RS_BIN)/hc
@@ -56,37 +53,42 @@ HC_HS       = $(shell cd hs && $(HS_ENV) $(CABAL) list-bin --offline hc-hs)
 
 HC_SYNTAX   = $(shell cd hs && $(HS_ENV) $(CABAL) list-bin --offline hc-syntax)
 HC_OPT      = $(shell cd hs && $(HS_ENV) $(CABAL) list-bin --offline hc-opt:exe:hc-opt)
-HC_O2       = $(shell cd hs && $(HS_ENV) $(CABAL) list-bin --offline hc-o2)
-HC_POWER    = $(shell cd hs && $(HS_ENV) $(CABAL) list-bin --offline hc-power)
-HC_UNROLL   = $(shell cd hs && $(HS_ENV) $(CABAL) list-bin --offline hc-unroll)
-HC_PRODUCT  = $(shell cd hs && $(HS_ENV) $(CABAL) list-bin --offline hc-product)
-HC_SUPEROPT = $(shell cd hs && $(HS_ENV) $(CABAL) list-bin --offline hc-superopt)
-HC_FOLD     = $(shell cd hs && $(HS_ENV) $(CABAL) list-bin --offline hc-fold)
 
-LEGACY_CORPUS := conformance/corpus
+# The programs that make install installs. The commands in the guide use only these.
+USER_TOOLS  = $(HC) $(HC_CHECK) $(HC_ORACLE) $(RUNNERS)/release/o2-run $(HC_HS) $(HC_OPT)
+
 CORPUS     := build/targets/2.22.0/corpus
 PROFILE    := conformance/profiles/2.22.0
 FORGERIES  := conformance/forgeries
 COST_TABLE := bench/cost-tables/stwo-cairo-v0.json
-SCOREBOARD := bench/results/baseline-upstream-2.19.6.json
+SCOREBOARD := bench/results/baseline-upstream-2.22.0.json
 RECIPES    := $(FORGERIES)/sierra-casm
-LEGACY_RECIPES := $(FORGERIES)/sierra-casm-2.19.6
 SCRATCH    := build/conform
 CERTS      := $(SCRATCH)/certs
 
-.PHONY: help setup check-corelib lean audit-axioms hs rs lint lint-rs lint-hs lint-structure test test-rs \
-        test-hs test-lean test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-vm-agreement test-host test-publication assurance-coverage \
-        test-target obligation-frontier corpus conform bench check ci readiness proof-gaps call-ready package libfuncs pin-corpus forge clean runners fuzz-o2 \
-        legacy-2.19.6 setup-legacy rs-legacy forge-legacy
+.PHONY: help install doctor need-python setup check-corelib lean audit-axioms hs rs lint lint-rs lint-hs lint-structure test test-rs \
+        test-hs front-passes test-lean test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-vm-agreement test-host test-publication test-docs write-docs assurance-coverage \
+        test-target test-source-sierra source-report obligation-frontier corpus described-goals check-descriptions conform bench check ci readiness proof-gaps call-ready package libfuncs pin-corpus forge clean runners fuzz-o2
 
 help:
-	@echo "targets: setup lean audit-axioms hs rs lint test test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-vm-agreement test-host test-publication assurance-coverage contract-qualification obligation-frontier conform bench check ci readiness call-ready package libfuncs pin-corpus forge clean runners fuzz-o2 legacy-2.19.6 setup-legacy rs-legacy forge-legacy"
+	@echo "targets: install doctor setup lean audit-axioms hs rs lint test test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-vm-agreement test-host test-publication test-docs write-docs assurance-coverage contract-qualification obligation-frontier described-goals source-report conform bench check ci readiness call-ready package libfuncs pin-corpus forge clean runners fuzz-o2"
+
+## install: check the prerequisites, then build and install the tools in PREFIX/bin (default build/bin).
+## No test suite is built. JOBS=N limits parallel work, OFFLINE=1 forbids downloads (docs/guide/install.md).
+install: need-python
+	@$(PYTHON) tools/install.py $(if $(PREFIX),--prefix "$(PREFIX)") $(if $(JOBS),--jobs $(JOBS)) $(if $(OFFLINE),--offline)
+
+need-python:
+	@command -v $(firstword $(PYTHON)) >/dev/null || { echo "error: Python is missing. Install version 3.12 or newer from https://www.python.org/downloads/" >&2; exit 1; }
+
+## doctor: report missing or wrong prerequisites, and how to get them. Builds nothing.
+doctor: need-python
+	@$(PYTHON) tools/install.py --check-only
 
 ## setup: warm the caches for the offline gate. Resolve the 2.22.0 compiler under
-## rs/rust-toolchain.toml, including the independent VM runners. setup-legacy also
-## resolves the legacy 2.19.6 oracle for legacy-2.19.6 (optional).
+## rs/rust-toolchain.toml, including the independent VM runners.
 setup:
-	$(PYTHON) tools/fetch_corelib.py --all
+	$(PYTHON) tools/fetch_corelib.py
 	$(PYTHON) tools/fetch_scarb.py
 	cd rs && $(CARGO) fetch --locked
 	cd rs && $(CARGO) fetch --locked --manifest-path ../bench/o1/runner/Cargo.toml
@@ -97,12 +99,9 @@ setup:
 	@command -v hlint >/dev/null || echo "note: hlint not installed (optional)"
 	@command -v ormolu >/dev/null || echo "note: ormolu not installed (optional)"
 
-setup-legacy:
-	cd rs && $(CARGO) fetch --locked --manifest-path oracle-219/Cargo.toml
-
 check-corelib:
-	$(PYTHON) tools/fetch_corelib.py --verify-only --all
-	$(PYTHON) tools/check_corelib.py --all
+	$(PYTHON) tools/fetch_corelib.py --verify-only
+	$(PYTHON) tools/check_corelib.py
 
 ## lean: build spec and checker with warnings as errors
 lean:
@@ -122,17 +121,16 @@ hs:
 rs:
 	cd rs && $(CARGO) build $(CARGO_OFFLINE) --locked --release --workspace
 
-## rs-legacy: the legacy 2.19.6 oracle workspace, used only by legacy-2.19.6
-rs-legacy:
-	cd rs && $(CARGO) build $(CARGO_OFFLINE) --locked --release --workspace --manifest-path oracle-219/Cargo.toml
-
 ## lint: structure rules, formatting, clippy, GHC warnings, optional Haskell linters
 lint: lint-structure lint-rs lint-hs
 
 lint-structure:
 	$(PYTHON) tools/lint_structure.py
+	$(PYTHON) tools/test_lint_structure.py
 	$(PYTHON) tools/test_package.py
+	$(PYTHON) tools/test_install.py
 	$(PYTHON) tools/test_lean_policy.py
+	$(PYTHON) tools/test_docs.py
 
 lint-rs:
 	cd rs && $(CARGO) fmt --all -- --check
@@ -143,6 +141,11 @@ lint-hs: hs
 	@if command -v ormolu >/dev/null; then \
 	  find hs -name '*.hs' -not -path '*/dist-newstyle/*' -print0 | xargs -0 ormolu --mode check; \
 	else echo "ormolu not installed; skipped"; fi
+
+## front-passes: the optional front-end passes and facts against the pinned compiler
+front-passes: rs hs runners corpus
+	$(PYTHON) tools/check_front_passes.py $(HC_ORACLE) $(HC_HS) $(RUNNERS)/release/o2-run \
+	  --jobs $(or $(HC_CHECK_JOBS),2)
 
 ## test: every test-suite
 test: test-rs test-hs test-lean test-runners test-assurance
@@ -163,6 +166,7 @@ test-lean: lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/check_source_contract.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/check_rc_plan.lean
 	cd checker && lake env lean --run ../tools/check_vm_operations.lean
+	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/check_described.lean
 	$(PYTHON) tools/run_checker_tests.py $(HC_CHECK)
 	$(PYTHON) $(FORGERIES)/review/forge.py --check $(HC_CHECK)
 
@@ -170,8 +174,6 @@ test-lean: lean
 corpus: rs check-corelib
 	$(PYTHON) tools/release_corpus.py --conform $(HC_CONFORM)
 
-# The reference version determines the historical observation, never the native value.
-# The gate checks the 2.22.0 release profile only; legacy-2.19.6 checks the legacy one.
 test-source: hs rs lean check-corelib
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_source_contract.lean \
 	  2.22.0 "$(abspath $(HC_ORACLE))" "$(abspath $(HC_HS))" "$(abspath $(HC))"
@@ -180,7 +182,6 @@ test-source: hs rs lean check-corelib
 ## Trusted inputs come from this checkout. No external VM, Node or network is needed by default.
 CLOSED_TOOLS = --checker $(abspath $(HC_CHECK)) --hs "$(abspath $(HC_HS))" --rust $(abspath $(HC)) \
   --current $(abspath $(HC_ORACLE))
-LEGACY_CLOSED_TOOLS = $(CLOSED_TOOLS) --legacy $(abspath $(HC_LEGACY))
 ## test-products: check Haskell and Rust releases against the same independent source.
 test-products: hs rs lean check-corelib
 	$(PYTHON) tools/check_products.py --checker $(HC_CHECK) --hs "$(HC_HS)" --rust $(HC) \
@@ -299,6 +300,22 @@ assurance-coverage: hs lean corpus
 	$(PYTHON) tools/check_class_binding.py --oracle $(HC_ORACLE) --checker $(HC_CHECK) \
 	  --report $(SCRATCH)/class-binding.json
 
+## described-goals: rewrite the Lean goals after a change of the shared operation descriptions.
+## test-lean lists which of them are proved.
+DESCRIBED_GOALS = checker/HairyCairoChecker/SierraCasm/DescribedGoals.lean
+described-goals: rs
+	$(HC_CONFORM) rules --lean $(DESCRIBED_GOALS)
+
+## check-descriptions: the shared operation descriptions against upstream, the declarations that
+## upstream and both backends accept, and every mutation of the descriptions. DESCRIPTION_ARGS may add programs, e.g. --sierra input.sierra.json.
+check-descriptions: rs hs corpus
+	$(HC_CONFORM) rules --lean $(DESCRIBED_GOALS) --check
+	$(HC_CONFORM) descriptions --corpus $(CORPUS) --mutants \
+	  $(foreach f,$(wildcard conformance/descriptions/*.sierra conformance/sierra/*.sierra) \
+	    $(patsubst %,conformance/sierra/retained/%/program.sierra.json,span_slice snapshots_bytes31 circuit_inverse),--sierra $(f)) \
+	  $(foreach f,$(wildcard conformance/descriptions/refused/*.sierra),--refused $(f)) \
+	  --haskell "$(HC_HS)" --scratch $(SCRATCH) $(DESCRIPTION_ARGS)
+
 ## conform: oracle byte-equality; the checker's type sizes against upstream's; differential (each implementation's CASM against the oracle's,
 ## its v1 certificate against the oracle's byte for byte, and through hc-check); M0 envelopes;
 ## forgeries (every claimed one must be rejected); the fixed review counterexamples (review 2-4;
@@ -306,6 +323,7 @@ assurance-coverage: hs lean corpus
 ## programs outside its subset UNSUPPORTED, both reported, not failed (conformance/README.md).
 conform: rs hs lean runners check-corelib corpus
 	$(PYTHON) tools/check_type_sizes.py $(HC_CHECK) $(HC_ORACLE)
+	$(MAKE) check-descriptions
 	$(PYTHON) tools/check_sierra.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK)
 	$(PYTHON) tools/test_proof_gaps.py
 	$(PYTHON) tools/test_external_proofs.py
@@ -314,6 +332,9 @@ conform: rs hs lean runners check-corelib corpus
 	$(PYTHON) tools/test_readiness.py
 	$(PYTHON) tools/check_gas.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK) --check-driver --report $(SCRATCH)/proof-gaps.json
 	$(PYTHON) tools/check_strict.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK)
+	$(PYTHON) tools/test_certify.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK)
+	$(PYTHON) tools/certify_coverage.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK)
+	$(PYTHON) tools/test_docs.py --run $(USER_TOOLS)
 	$(PYTHON) tools/check_lir.py --hs $(HC_HS) --checker $(HC_CHECK) --oracle $(HC_ORACLE) --target-cairo 2.22.0 --suite corpus
 	$(PYTHON) tools/check_lir_chain.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK) --report $(SCRATCH)/lir-chain.json
 	$(PYTHON) tools/check_proof_scopes.py $(HC_ORACLE) $(HC_CHECK) $(HC) $(HC_HS)
@@ -348,26 +369,28 @@ conform: rs hs lean runners check-corelib corpus
 	$(PYTHON) tools/test_budgets.py
 	$(PYTHON) tools/check_native_generated.py --oracle $(HC_ORACLE) --hs $(HC_HS) --rust $(HC) --jobs $(or $(HC_CHECK_JOBS),4)
 	$(PYTHON) tools/check_projects.py $(HC_ORACLE) $(HC_HS) --jobs $(or $(HC_CHECK_JOBS),3)
+	$(PYTHON) tools/check_front_passes.py $(HC_ORACLE) $(HC_HS) $(RUNNERS)/release/o2-run --jobs $(or $(HC_CHECK_JOBS),2)
 	$(PYTHON) tools/fetch_scarb.py --verify-only
 	$(PYTHON) tools/check_scarb.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK) --jobs $(or $(HC_CHECK_JOBS),2)
-	$(PYTHON) tools/check_power.py $(HC_ORACLE) $(RUNNERS)/release/o2-run $(HC_CHECK) \
-	  $(HC_OPT) $(HC_O2) $(HC_POWER) $(HC_UNROLL)
-	HC_HS=$(HC_HS) HC_OPT=$(HC_OPT) HC_O2=$(HC_O2) HC_POWER=$(HC_POWER) HC_CHECK=$(HC_CHECK) \
+	$(PYTHON) tools/check_engine.py $(HC) $(HC_ORACLE) $(RUNNERS)/release/o2-run $(HC_CHECK) $(HC_OPT)
+	$(PYTHON) tools/check_power.py $(HC) $(HC_ORACLE) $(RUNNERS)/release/o2-run $(HC_CHECK) $(HC_OPT)
+	HC=$(HC) HC_HS=$(HC_HS) HC_OPT=$(HC_OPT) HC_CHECK=$(HC_CHECK) \
 	  O2_RUN=$(RUNNERS)/release/o2-run $(PYTHON) tools/check_algebra.py
-	HC=$(HC) HC_HS=$(HC_HS) HC_OPT=$(HC_OPT) HC_O2=$(HC_O2) HC_POWER=$(HC_POWER) HC_CHECK=$(HC_CHECK) \
-	  HC_UNROLL=$(HC_UNROLL) HC_SUPEROPT=$(HC_SUPEROPT) HC_FOLD=$(HC_FOLD) HC_PRODUCT=$(HC_PRODUCT) \
+	HC=$(HC) HC_HS=$(HC_HS) HC_OPT=$(HC_OPT) HC_CHECK=$(HC_CHECK) \
 	  O2_RUN=$(RUNNERS)/release/o2-run $(PYTHON) tools/check_cyclic.py
-	$(PYTHON) tools/check_product.py $(HC_ORACLE) $(RUNNERS)/release/o2-run $(HC_CHECK) $(HC_PRODUCT)
-	$(PYTHON) tools/check_fold.py $(HC) $(HC_ORACLE) $(RUNNERS)/release/o2-run $(HC_CHECK) $(HC_FOLD)
-	$(PYTHON) tools/check_sort.py $(HC) $(HC_ORACLE) $(RUNNERS)/release/o2-run $(HC_CHECK) $(HC_FOLD)
-	$(PYTHON) tools/check_ledger.py $(HC) $(HC_ORACLE) $(RUNNERS)/release/o2-run $(HC_CHECK) $(HC_FOLD)
+	$(PYTHON) tools/check_product.py $(HC) $(HC_ORACLE) $(RUNNERS)/release/o2-run $(HC_CHECK) $(HC_OPT)
+	$(PYTHON) tools/check_fold.py $(HC) $(HC_ORACLE) $(RUNNERS)/release/o2-run $(HC_CHECK) $(HC_OPT)
+	$(PYTHON) tools/check_sort.py $(HC) $(HC_ORACLE) $(RUNNERS)/release/o2-run $(HC_CHECK) $(HC_OPT)
+	$(PYTHON) tools/check_ledger.py $(HC) $(HC_ORACLE) $(RUNNERS)/release/o2-run $(HC_CHECK) $(HC_OPT)
 	$(PYTHON) bench/portfolio/test_search.py
 	$(PYTHON) bench/board/test_run.py
 	$(PYTHON) bench/contracts/test_results.py
-	$(PYTHON) tools/check_sierra_traces.py $(HC) $(HC_CHECK) --corpus $(CORPUS)
-	$(PYTHON) tools/check_metered.py $(HC) $(HC_ORACLE) $(HC_CHECK) $(RUNNERS)/release/o2-run $(HC_SUPEROPT)
+	$(PYTHON) tools/check_sierra_traces.py $(HC) $(HC_ORACLE) $(HC_CHECK) --corpus $(CORPUS)
+	$(PYTHON) tools/check_improvement.py $(HC) $(HC_ORACLE) $(HC_CHECK) --corpus $(CORPUS)
+	$(PYTHON) tools/check_versions.py $(HC) $(HC_ORACLE) $(HC_HS) $(HC_CHECK) $(RUNNERS)/release/o2-run
+	$(PYTHON) tools/check_metered.py $(HC) $(HC_ORACLE) $(HC_CHECK) $(RUNNERS)/release/o2-run $(HC_OPT)
 	$(PYTHON) tools/check_optimized.py $(HC) $(HC_ORACLE) $(HC_HS) $(HC_CHECK) $(RUNNERS)/release/o2-run \
-	  $(HC_OPT) $(HC_O2) $(HC_POWER) $(HC_UNROLL) $(HC_FOLD) $(HC_PRODUCT) $(HC_SUPEROPT) --report $(SCRATCH)/optimized.json
+	  $(HC_OPT) --report $(SCRATCH)/optimized.json
 	$(HC_CONFORM) differential --corpus $(CORPUS) --rust $(HC) --haskell $(HC_HS) \
 	  --checker $(HC_CHECK) --scratch $(SCRATCH)/differential --expect conformance/expected-support.json
 # Genuine precursor certificates of the 2.22.0 corpus must be accepted; their mutants, the
@@ -388,64 +411,17 @@ conform: rs hs lean runners check-corelib corpus
 	$(PYTHON) $(FORGERIES)/review4/regress.py
 	$(PYTHON) tools/check_readiness.py --work $(SCRATCH) --write --require gas
 
-## legacy-2.19.6: opt-in checks of the legacy Cairo 2.19.6 profile. Not part of check,
-## test-assurance or production-preflight; 2.19.6 is pending removal. The legacy metered
-## report is written apart from the release report and is never a release report.
-LEGACY_SCRATCH := $(SCRATCH)/legacy-2.19.6
-legacy-2.19.6: rs rs-legacy hs lean runners check-corelib corpus
-	mkdir -p $(LEGACY_SCRATCH)
-	$(LEGACY_BIN)/hc-conform-219 verify --corpus $(LEGACY_CORPUS)
-	cd rs && $(CARGO) test $(CARGO_OFFLINE) --locked --release --manifest-path oracle-219/Cargo.toml -p o2-run-219
-	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_source_contract.lean \
-	  2.19.6 "$(abspath $(HC_LEGACY))" "$(abspath $(HC_HS))" "$(abspath $(HC))"
-	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_signed.lean ../$(LEGACY_CORPUS)
-	$(PYTHON) tools/check_open_add.py "$(HC_HS)" $(HC_CHECK) $(HC) \
-	  --oracle $(HC_ORACLE) --legacy-oracle $(HC_LEGACY)
-	$(PYTHON) tools/check_class_binding.py --target-cairo 2.19.6 --oracle $(HC_LEGACY) --checker $(HC_CHECK) \
-	  --report $(LEGACY_SCRATCH)/class-binding-219.json
-	$(PYTHON) tools/check_automatic_coverage.py --legacy --current $(CORPUS) --hs "$(HC_HS)" --rust $(HC) \
-	  --report $(LEGACY_SCRATCH)/metered-coverage.json
-	$(PYTHON) tools/check_lir.py --hs $(HC_HS) --checker $(HC_CHECK) --oracle $(HC_LEGACY) --target-cairo 2.19.6 --suite corpus
-	$(LEGACY_BIN)/hc-conform-219 differential --corpus $(LEGACY_CORPUS) --rust $(HC) --haskell $(HC_HS) \
-	  --checker $(HC_CHECK) --scratch $(LEGACY_SCRATCH)/differential --expect conformance/expected-support.json
-	mkdir -p $(LEGACY_SCRATCH)/certs
-	find $(LEGACY_SCRATCH)/certs -name '*.json' -delete
-	for dir in $(LEGACY_CORPUS)/*/; do \
-	  name=$$(basename $$dir); \
-	  $(HC_HS) cert-casm $$dir/program.sierra.json $$dir/program.casm.json -o $(LEGACY_SCRATCH)/certs/$$name.json --target-cairo 2.19.6; \
-	done
-	$(HC_CHECK) $(LEGACY_SCRATCH)/certs/*.json
-	$(LEGACY_BIN)/hc-conform-219 forgeries --checker $(HC_CHECK) --scratch $(LEGACY_SCRATCH)/forgeries \
-	  --envelopes $(FORGERIES)/encoding --envelopes $(FORGERIES)/envelope \
-	  $$(for cert in $(LEGACY_SCRATCH)/certs/*.json; do printf -- '--genuine %s ' $$cert; done) \
-	  --recipes $(LEGACY_RECIPES) --corpus $(LEGACY_CORPUS)
-# The release-gate tools again, with the legacy oracle added (each also reruns 2.22.0).
-	$(PYTHON) tools/check_lir_chain.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK) --legacy $(HC_LEGACY) \
-	  --report $(LEGACY_SCRATCH)/lir-chain.json
-	$(PYTHON) tools/check_proof_scopes.py $(HC_ORACLE) $(HC_CHECK) $(HC) $(HC_HS) --legacy $(HC_LEGACY)
-	$(PYTHON) tools/check_cert_schema.py $(HC_ORACLE) $(HC_CHECK) --legacy $(HC_LEGACY) \
-	  --report $(LEGACY_SCRATCH)/cert-schema.json
-	$(PYTHON) tools/check_registry_forgeries.py $(HC_ORACLE) $(HC_CHECK) --legacy $(HC_LEGACY) \
-	  --report $(LEGACY_SCRATCH)/registry-forgeries.json
-	set -euo pipefail; tmp=$$(mktemp -d "$(LEGACY_SCRATCH)/corelib.XXXXXXXX"); \
-	  trap 'rm -f "$$tmp/report.json"; rmdir "$$tmp"' EXIT; \
-	  $(PYTHON) tools/check_corelib_api.py $(HC_SYNTAX) --check conformance/corelib-api.json \
-	    --legacy --legacy-check conformance/corelib-api-2.19.6.json \
-	    --hs $(HC_HS) --rust $(HC) --oracle $(HC_ORACLE) --legacy-oracle $(HC_LEGACY) \
-	    --jobs $(or $(HC_CHECK_JOBS),4) --report "$$tmp/report.json" && \
-	  mv "$$tmp/report.json" "$(LEGACY_SCRATCH)/corelib-api.json"
-	$(PYTHON) tools/check_profiles.py --current $(HC_ORACLE) --legacy $(HC_LEGACY) --rust $(HC) --hs $(HC_HS) --checker $(HC_CHECK)
-	$(PYTHON) tools/check_release_classes.py --current $(HC_ORACLE) --legacy $(HC_LEGACY) \
-	  --hs $(HC_HS) --rust $(HC) --checker $(HC_CHECK) --reports $(LEGACY_SCRATCH)
-	$(PYTHON) tools/check_derived.py $(LEGACY_CLOSED_TOOLS) --report $(LEGACY_SCRATCH)/derived.json
-	$(PYTHON) tools/check_closed.py $(LEGACY_CLOSED_TOOLS)
-	HC_HS=$(HC_HS) HC_OPT=$(HC_OPT) HC_O2=$(HC_O2) HC_POWER=$(HC_POWER) HC_CHECK=$(HC_CHECK) \
-	  O2_RUN=$(RUNNERS)/release/o2-run $(PYTHON) tools/check_algebra.py --legacy
-	HC=$(HC) HC_HS=$(HC_HS) HC_OPT=$(HC_OPT) HC_O2=$(HC_O2) HC_POWER=$(HC_POWER) HC_CHECK=$(HC_CHECK) \
-	  HC_UNROLL=$(HC_UNROLL) HC_SUPEROPT=$(HC_SUPEROPT) HC_FOLD=$(HC_FOLD) HC_PRODUCT=$(HC_PRODUCT) \
-	  O2_RUN=$(RUNNERS)/release/o2-run $(PYTHON) tools/check_cyclic.py --legacy
-	$(PYTHON) tools/check_lean_policy.py $(HC_LEGACY) $(HC) "$(HC_HS)" $(HC_CHECK)
-	@echo "make legacy-2.19.6: legacy checks green (not a release gate)"
+## test-docs: run the commands of the guide and compare what they print. Part of conform.
+test-docs: rs hs lean runners check-corelib
+	$(PYTHON) tools/fetch_scarb.py --verify-only
+	$(PYTHON) tools/test_docs.py
+	$(PYTHON) tools/test_docs.py --run $(USER_TOOLS)
+
+## write-docs: measure the coverage again, and replace the table and the output in the documents.
+write-docs: rs hs lean runners check-corelib
+	$(PYTHON) tools/certify_coverage.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK) --write
+	$(PYTHON) tools/test_docs.py --write
+	$(PYTHON) tools/test_docs.py --write --run $(USER_TOOLS)
 
 ## readiness: reconcile proof, native, gas and optimized evidence from the last conformance run
 readiness:
@@ -490,6 +466,18 @@ test-target: conform
 	$(PYTHON) tools/check_matching.py --suite chain --hs "$(HC_HS)" --rust $(abspath $(HC)) \
 	  --oracle $(abspath $(HC_ORACLE)) $(CHAIN_ARGS)
 
+## test-source-sierra: source bytes against Sierra from both front ends, and down to CASM
+## (docs/spec/24-source-to-sierra.md). Add SOURCE_SIERRA_ARGS=--update after a review.
+test-source-sierra: corpus lean hs rs
+	$(PYTHON) tools/check_source_sierra.py --checker $(abspath $(HC_CHECK)) --oracle $(abspath $(HC_ORACLE)) \
+	  --rust $(abspath $(HC)) --hs "$(HC_HS)" $(SOURCE_SIERRA_ARGS)
+
+## source-report: the corpus programs with a claim from Cairo source to CASM, by strength, and
+## what blocks the others. Reads the recorded results of test-source-sierra. Informational: no gate or
+## count uses it. Add SOURCE_REPORT_ARGS=--json for the data.
+source-report: corpus
+	@$(PYTHON) tools/source_to_casm_report.py $(SOURCE_REPORT_ARGS)
+
 ## proof-gaps: explain uncovered positions in the pinned Sierra regression floor
 proof-gaps: corpus
 	$(PYTHON) tools/proof_gaps.py
@@ -502,7 +490,7 @@ call-ready:
 	  --output $(SCRATCH)/call-ready-programs.json $(CALL_READY_ARGS)
 
 ## check: the gate
-check: lint lean audit-axioms hs rs test conform assurance-coverage test-target
+check: lint lean audit-axioms hs rs test conform assurance-coverage test-target test-source-sierra
 	@echo "make check: all green"
 
 ## obligation-frontier: rank the blockers behind production-preflight from an
@@ -545,7 +533,7 @@ ci: check
 ## package: local, unsigned host artifact. The oracle and VM only run during qualification.
 package: hs rs lean runners check-corelib corpus
 	$(PYTHON) tools/package_preview.py create --oracle $(HC_ORACLE) --runner $(RUNNERS)/release/o2-run \
-	  $(HC) $(HC_CHECK) $(HC_HS) $(HC_OPT) $(HC_O2) $(HC_POWER) $(HC_UNROLL) $(HC_FOLD) $(HC_PRODUCT) $(HC_SUPEROPT)
+	  $(HC) $(HC_CHECK) $(HC_HS) $(HC_OPT)
 
 ## libfuncs: regenerate libfuncs/ from the upstream libfunc id list
 libfuncs: rs
@@ -558,12 +546,8 @@ pin-corpus: rs check-corelib
 	$(PYTHON) tools/release_corpus.py --conform $(HC_CONFORM) --update
 
 ## forge: regenerate the Sierra->CASM forgery recipes from the 2.22.0 corpus (review the diff).
-## forge-legacy regenerates the legacy 2.19.6 recipes that legacy-2.19.6 replays.
 forge: rs check-corelib corpus
 	$(HC_CONFORM) forge --corpus $(CORPUS) --out $(RECIPES)
-
-forge-legacy: rs-legacy
-	$(LEGACY_BIN)/hc-conform-219 forge --corpus $(LEGACY_CORPUS) --out $(LEGACY_RECIPES)
 
 ## clean: build outputs only (never sources); run `cargo clean`, `cabal clean`, `lake clean` per tree
 clean:

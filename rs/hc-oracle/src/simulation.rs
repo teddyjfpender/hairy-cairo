@@ -113,7 +113,7 @@ pub fn signatures(program: &Program) -> Result<Value> {
 
 /// This is a comparison domain, not a claim about all operations supported
 /// by the simulator. Grow it only alongside the other two participants.
-/// Both releases implement `array_pop_front_consume` with different output
+/// Upstream implements `array_pop_front_consume` with different output
 /// arities from the concrete signature. Keep that operation outside the
 /// adapter and report the gap instead of inventing the missing array.
 fn supported(name: &str) -> bool {

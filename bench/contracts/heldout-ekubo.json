@@ -1,0 +1,7162 @@
+{
+  "contracts": {
+    "ekubo_LimitOrders": {
+      "calls": [
+        {
+          "gas_consumed": [
+            1570,
+            1570
+          ],
+          "name": "get_primary_interface_id",
+          "status": "success",
+          "steps": [
+            16,
+            16
+          ]
+        },
+        {
+          "gas_consumed": [
+            12220,
+            12220
+          ],
+          "name": "before_initialize_pool",
+          "status": "panic",
+          "steps": [
+            110,
+            110
+          ]
+        },
+        {
+          "gas_consumed": [
+            12220,
+            12220
+          ],
+          "name": "after_initialize_pool",
+          "status": "panic",
+          "steps": [
+            110,
+            110
+          ]
+        },
+        {
+          "gas_consumed": [
+            18070,
+            18070
+          ],
+          "name": "before_swap",
+          "status": "panic",
+          "steps": [
+            155,
+            155
+          ]
+        },
+        {
+          "gas_consumed": [
+            75200,
+            75200
+          ],
+          "name": "after_swap",
+          "status": "panic",
+          "steps": [
+            252,
+            252
+          ]
+        },
+        {
+          "gas_consumed": [
+            19270,
+            19270
+          ],
+          "name": "before_update_position",
+          "status": "panic",
+          "steps": [
+            170,
+            170
+          ]
+        },
+        {
+          "gas_consumed": [
+            24070,
+            24070
+          ],
+          "name": "after_update_position",
+          "status": "panic",
+          "steps": [
+            212,
+            212
+          ]
+        },
+        {
+          "gas_consumed": [
+            15750,
+            15750
+          ],
+          "name": "before_collect_fees",
+          "status": "panic",
+          "steps": [
+            140,
+            140
+          ]
+        },
+        {
+          "gas_consumed": [
+            20550,
+            20550
+          ],
+          "name": "after_collect_fees",
+          "status": "panic",
+          "steps": [
+            182,
+            182
+          ]
+        },
+        {
+          "gas_consumed": [
+            155540,
+            155040
+          ],
+          "name": "locked",
+          "status": "panic",
+          "steps": [
+            132,
+            132
+          ]
+        },
+        {
+          "gas_consumed": [
+            1160692,
+            76780
+          ],
+          "name": "forwarded",
+          "status": "panic",
+          "steps": [
+            133,
+            144
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_owner",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            59400,
+            59100
+          ],
+          "name": "transfer_ownership",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            71100,
+            70800
+          ],
+          "name": "replace_class_hash",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            1570,
+            1570
+          ],
+          "name": "get_primary_interface_id",
+          "status": "success",
+          "steps": [
+            16,
+            16
+          ]
+        },
+        {
+          "gas_consumed": [
+            12320,
+            12320
+          ],
+          "name": "before_initialize_pool",
+          "status": "panic",
+          "steps": [
+            111,
+            111
+          ]
+        },
+        {
+          "gas_consumed": [
+            12320,
+            12320
+          ],
+          "name": "after_initialize_pool",
+          "status": "panic",
+          "steps": [
+            111,
+            111
+          ]
+        },
+        {
+          "gas_consumed": [
+            18070,
+            18070
+          ],
+          "name": "before_swap",
+          "status": "panic",
+          "steps": [
+            157,
+            157
+          ]
+        },
+        {
+          "gas_consumed": [
+            75200,
+            75200
+          ],
+          "name": "after_swap",
+          "status": "panic",
+          "steps": [
+            256,
+            256
+          ]
+        },
+        {
+          "gas_consumed": [
+            19270,
+            19270
+          ],
+          "name": "before_update_position",
+          "status": "panic",
+          "steps": [
+            173,
+            173
+          ]
+        },
+        {
+          "gas_consumed": [
+            24070,
+            24070
+          ],
+          "name": "after_update_position",
+          "status": "panic",
+          "steps": [
+            217,
+            217
+          ]
+        },
+        {
+          "gas_consumed": [
+            15750,
+            15750
+          ],
+          "name": "before_collect_fees",
+          "status": "panic",
+          "steps": [
+            142,
+            142
+          ]
+        },
+        {
+          "gas_consumed": [
+            20550,
+            20550
+          ],
+          "name": "after_collect_fees",
+          "status": "panic",
+          "steps": [
+            186,
+            186
+          ]
+        },
+        {
+          "gas_consumed": [
+            155540,
+            155040
+          ],
+          "name": "locked",
+          "status": "panic",
+          "steps": [
+            132,
+            132
+          ]
+        },
+        {
+          "gas_consumed": [
+            1160692,
+            76780
+          ],
+          "name": "forwarded",
+          "status": "panic",
+          "steps": [
+            133,
+            144
+          ]
+        },
+        {
+          "gas_consumed": [
+            28990,
+            28990
+          ],
+          "name": "get_order_infos",
+          "status": "success",
+          "steps": [
+            136,
+            136
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_owner",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            59400,
+            59100
+          ],
+          "name": "transfer_ownership",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            71100,
+            70800
+          ],
+          "name": "replace_class_hash",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            1570,
+            1570
+          ],
+          "name": "get_primary_interface_id",
+          "status": "success",
+          "steps": [
+            16,
+            16
+          ]
+        },
+        {
+          "gas_consumed": [
+            12320,
+            12320
+          ],
+          "name": "before_initialize_pool",
+          "status": "panic",
+          "steps": [
+            111,
+            111
+          ]
+        },
+        {
+          "gas_consumed": [
+            12320,
+            12320
+          ],
+          "name": "after_initialize_pool",
+          "status": "panic",
+          "steps": [
+            111,
+            111
+          ]
+        },
+        {
+          "gas_consumed": [
+            18070,
+            18070
+          ],
+          "name": "before_swap",
+          "status": "panic",
+          "steps": [
+            157,
+            157
+          ]
+        },
+        {
+          "gas_consumed": [
+            75200,
+            75200
+          ],
+          "name": "after_swap",
+          "status": "panic",
+          "steps": [
+            255,
+            255
+          ]
+        },
+        {
+          "gas_consumed": [
+            19270,
+            19270
+          ],
+          "name": "before_update_position",
+          "status": "panic",
+          "steps": [
+            170,
+            170
+          ]
+        },
+        {
+          "gas_consumed": [
+            24070,
+            24070
+          ],
+          "name": "after_update_position",
+          "status": "panic",
+          "steps": [
+            216,
+            216
+          ]
+        },
+        {
+          "gas_consumed": [
+            15750,
+            15750
+          ],
+          "name": "before_collect_fees",
+          "status": "panic",
+          "steps": [
+            142,
+            142
+          ]
+        },
+        {
+          "gas_consumed": [
+            20550,
+            20550
+          ],
+          "name": "after_collect_fees",
+          "status": "panic",
+          "steps": [
+            186,
+            186
+          ]
+        },
+        {
+          "gas_consumed": [
+            155540,
+            155040
+          ],
+          "name": "locked",
+          "status": "panic",
+          "steps": [
+            132,
+            132
+          ]
+        },
+        {
+          "gas_consumed": [
+            1160692,
+            76780
+          ],
+          "name": "forwarded",
+          "status": "panic",
+          "steps": [
+            133,
+            144
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_owner",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            59400,
+            59100
+          ],
+          "name": "transfer_ownership",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            71100,
+            70800
+          ],
+          "name": "replace_class_hash",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            1570,
+            1570
+          ],
+          "name": "get_primary_interface_id",
+          "status": "success",
+          "steps": [
+            16,
+            16
+          ]
+        },
+        {
+          "gas_consumed": [
+            12320,
+            12320
+          ],
+          "name": "before_initialize_pool",
+          "status": "panic",
+          "steps": [
+            111,
+            111
+          ]
+        },
+        {
+          "gas_consumed": [
+            12220,
+            12220
+          ],
+          "name": "after_initialize_pool",
+          "status": "panic",
+          "steps": [
+            110,
+            110
+          ]
+        },
+        {
+          "gas_consumed": [
+            18070,
+            18070
+          ],
+          "name": "before_swap",
+          "status": "panic",
+          "steps": [
+            155,
+            155
+          ]
+        },
+        {
+          "gas_consumed": [
+            75200,
+            75200
+          ],
+          "name": "after_swap",
+          "status": "panic",
+          "steps": [
+            255,
+            255
+          ]
+        },
+        {
+          "gas_consumed": [
+            19270,
+            19270
+          ],
+          "name": "before_update_position",
+          "status": "panic",
+          "steps": [
+            173,
+            173
+          ]
+        },
+        {
+          "gas_consumed": [
+            24070,
+            24070
+          ],
+          "name": "after_update_position",
+          "status": "panic",
+          "steps": [
+            215,
+            215
+          ]
+        },
+        {
+          "gas_consumed": [
+            15750,
+            15750
+          ],
+          "name": "before_collect_fees",
+          "status": "panic",
+          "steps": [
+            140,
+            140
+          ]
+        },
+        {
+          "gas_consumed": [
+            20550,
+            20550
+          ],
+          "name": "after_collect_fees",
+          "status": "panic",
+          "steps": [
+            185,
+            185
+          ]
+        },
+        {
+          "gas_consumed": [
+            155540,
+            155040
+          ],
+          "name": "locked",
+          "status": "panic",
+          "steps": [
+            132,
+            132
+          ]
+        },
+        {
+          "gas_consumed": [
+            1160692,
+            76780
+          ],
+          "name": "forwarded",
+          "status": "panic",
+          "steps": [
+            133,
+            144
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_owner",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            59400,
+            59100
+          ],
+          "name": "transfer_ownership",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            71100,
+            70800
+          ],
+          "name": "replace_class_hash",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            1570,
+            1570
+          ],
+          "name": "get_primary_interface_id",
+          "status": "success",
+          "steps": [
+            16,
+            16
+          ]
+        },
+        {
+          "gas_consumed": [
+            12220,
+            12220
+          ],
+          "name": "before_initialize_pool",
+          "status": "panic",
+          "steps": [
+            110,
+            110
+          ]
+        },
+        {
+          "gas_consumed": [
+            12320,
+            12320
+          ],
+          "name": "after_initialize_pool",
+          "status": "panic",
+          "steps": [
+            111,
+            111
+          ]
+        },
+        {
+          "gas_consumed": [
+            18070,
+            18070
+          ],
+          "name": "before_swap",
+          "status": "panic",
+          "steps": [
+            157,
+            157
+          ]
+        },
+        {
+          "gas_consumed": [
+            75200,
+            75200
+          ],
+          "name": "after_swap",
+          "status": "panic",
+          "steps": [
+            254,
+            254
+          ]
+        },
+        {
+          "gas_consumed": [
+            19270,
+            19270
+          ],
+          "name": "before_update_position",
+          "status": "panic",
+          "steps": [
+            172,
+            172
+          ]
+        },
+        {
+          "gas_consumed": [
+            24070,
+            24070
+          ],
+          "name": "after_update_position",
+          "status": "panic",
+          "steps": [
+            216,
+            216
+          ]
+        },
+        {
+          "gas_consumed": [
+            15750,
+            15750
+          ],
+          "name": "before_collect_fees",
+          "status": "panic",
+          "steps": [
+            141,
+            141
+          ]
+        },
+        {
+          "gas_consumed": [
+            20550,
+            20550
+          ],
+          "name": "after_collect_fees",
+          "status": "panic",
+          "steps": [
+            185,
+            185
+          ]
+        },
+        {
+          "gas_consumed": [
+            155540,
+            155040
+          ],
+          "name": "locked",
+          "status": "panic",
+          "steps": [
+            132,
+            132
+          ]
+        },
+        {
+          "gas_consumed": [
+            1160692,
+            76780
+          ],
+          "name": "forwarded",
+          "status": "panic",
+          "steps": [
+            133,
+            144
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_owner",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            59400,
+            59100
+          ],
+          "name": "transfer_ownership",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            71100,
+            70800
+          ],
+          "name": "replace_class_hash",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        }
+      ],
+      "class_bytes": [
+        471162,
+        371157
+      ],
+      "class_sha256": "cd3f06dd93c397ea5de8474cd8fe433b0947fb82ab1ce2724ac1e8629dab51bd",
+      "dropped": 25,
+      "refused": 12,
+      "rewrites": {
+        "joins": 22,
+        "products": 26,
+        "refund": 16
+      },
+      "verify_seconds": 3.4,
+      "words": [
+        15600,
+        16477
+      ]
+    },
+    "ekubo_Oracle": {
+      "calls": [
+        {
+          "gas_consumed": [
+            1570,
+            1570
+          ],
+          "name": "get_primary_interface_id",
+          "status": "success",
+          "steps": [
+            16,
+            16
+          ]
+        },
+        {
+          "gas_consumed": [
+            81760,
+            81460
+          ],
+          "name": "get_earliest_observation_time",
+          "status": "success",
+          "steps": [
+            229,
+            226
+          ]
+        },
+        {
+          "gas_consumed": [
+            225630,
+            224350
+          ],
+          "name": "get_average_tick_over_period",
+          "status": "panic",
+          "steps": [
+            262,
+            261
+          ]
+        },
+        {
+          "gas_consumed": [
+            231640,
+            230360
+          ],
+          "name": "get_average_tick_over_periods",
+          "status": "panic",
+          "steps": [
+            301,
+            300
+          ]
+        },
+        {
+          "gas_consumed": [
+            23240,
+            23240
+          ],
+          "name": "get_average_tick_over_last",
+          "status": "panic",
+          "steps": [
+            69,
+            69
+          ]
+        },
+        {
+          "gas_consumed": [
+            234900,
+            233620
+          ],
+          "name": "get_average_tick_history",
+          "status": "panic",
+          "steps": [
+            328,
+            327
+          ]
+        },
+        {
+          "gas_consumed": [
+            31660,
+            31660
+          ],
+          "name": "get_realized_volatility_over_period",
+          "status": "panic",
+          "steps": [
+            108,
+            108
+          ]
+        },
+        {
+          "gas_consumed": [
+            651161,
+            424651
+          ],
+          "name": "get_price_x128_over_period",
+          "status": "panic",
+          "steps": [
+            270,
+            269
+          ]
+        },
+        {
+          "gas_consumed": [
+            450471,
+            225241
+          ],
+          "name": "get_price_x128_over_last",
+          "status": "panic",
+          "steps": [
+            96,
+            96
+          ]
+        },
+        {
+          "gas_consumed": [
+            241570,
+            240290
+          ],
+          "name": "get_average_price_x128_history",
+          "status": "panic",
+          "steps": [
+            354,
+            353
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_oracle_token",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            12220,
+            12220
+          ],
+          "name": "before_initialize_pool",
+          "status": "panic",
+          "steps": [
+            110,
+            110
+          ]
+        },
+        {
+          "gas_consumed": [
+            130600,
+            130500
+          ],
+          "name": "after_initialize_pool",
+          "status": "panic",
+          "steps": [
+            170,
+            170
+          ]
+        },
+        {
+          "gas_consumed": [
+            196380,
+            195780
+          ],
+          "name": "before_swap",
+          "status": "panic",
+          "steps": [
+            217,
+            217
+          ]
+        },
+        {
+          "gas_consumed": [
+            22870,
+            22870
+          ],
+          "name": "after_swap",
+          "status": "panic",
+          "steps": [
+            197,
+            197
+          ]
+        },
+        {
+          "gas_consumed": [
+            38830,
+            38830
+          ],
+          "name": "before_update_position",
+          "status": "panic",
+          "steps": [
+            221,
+            221
+          ]
+        },
+        {
+          "gas_consumed": [
+            24070,
+            24070
+          ],
+          "name": "after_update_position",
+          "status": "panic",
+          "steps": [
+            212,
+            212
+          ]
+        },
+        {
+          "gas_consumed": [
+            15750,
+            15750
+          ],
+          "name": "before_collect_fees",
+          "status": "panic",
+          "steps": [
+            140,
+            140
+          ]
+        },
+        {
+          "gas_consumed": [
+            20550,
+            20550
+          ],
+          "name": "after_collect_fees",
+          "status": "panic",
+          "steps": [
+            182,
+            182
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_owner",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            59300,
+            59200
+          ],
+          "name": "transfer_ownership",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            70900,
+            70800
+          ],
+          "name": "replace_class_hash",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            1570,
+            1570
+          ],
+          "name": "get_primary_interface_id",
+          "status": "success",
+          "steps": [
+            16,
+            16
+          ]
+        },
+        {
+          "gas_consumed": [
+            60590,
+            60290
+          ],
+          "name": "get_earliest_observation_time",
+          "status": "success",
+          "steps": [
+            170,
+            167
+          ]
+        },
+        {
+          "gas_consumed": [
+            120490,
+            119800
+          ],
+          "name": "get_average_tick_over_period",
+          "status": "panic",
+          "steps": [
+            200,
+            199
+          ]
+        },
+        {
+          "gas_consumed": [
+            122850,
+            122160
+          ],
+          "name": "get_average_tick_over_periods",
+          "status": "panic",
+          "steps": [
+            206,
+            205
+          ]
+        },
+        {
+          "gas_consumed": [
+            131620,
+            130930
+          ],
+          "name": "get_average_tick_over_last",
+          "status": "panic",
+          "steps": [
+            202,
+            201
+          ]
+        },
+        {
+          "gas_consumed": [
+            126580,
+            125890
+          ],
+          "name": "get_average_tick_history",
+          "status": "panic",
+          "steps": [
+            237,
+            236
+          ]
+        },
+        {
+          "gas_consumed": [
+            31660,
+            31660
+          ],
+          "name": "get_realized_volatility_over_period",
+          "status": "panic",
+          "steps": [
+            108,
+            108
+          ]
+        },
+        {
+          "gas_consumed": [
+            546021,
+            320101
+          ],
+          "name": "get_price_x128_over_period",
+          "status": "panic",
+          "steps": [
+            208,
+            207
+          ]
+        },
+        {
+          "gas_consumed": [
+            558851,
+            332931
+          ],
+          "name": "get_price_x128_over_last",
+          "status": "panic",
+          "steps": [
+            229,
+            228
+          ]
+        },
+        {
+          "gas_consumed": [
+            133250,
+            132560
+          ],
+          "name": "get_average_price_x128_history",
+          "status": "panic",
+          "steps": [
+            263,
+            262
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_oracle_token",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            12320,
+            12320
+          ],
+          "name": "before_initialize_pool",
+          "status": "panic",
+          "steps": [
+            111,
+            111
+          ]
+        },
+        {
+          "gas_consumed": [
+            130700,
+            130600
+          ],
+          "name": "after_initialize_pool",
+          "status": "panic",
+          "steps": [
+            171,
+            171
+          ]
+        },
+        {
+          "gas_consumed": [
+            196380,
+            195780
+          ],
+          "name": "before_swap",
+          "status": "panic",
+          "steps": [
+            219,
+            219
+          ]
+        },
+        {
+          "gas_consumed": [
+            22870,
+            22870
+          ],
+          "name": "after_swap",
+          "status": "panic",
+          "steps": [
+            201,
+            201
+          ]
+        },
+        {
+          "gas_consumed": [
+            39110,
+            39110
+          ],
+          "name": "before_update_position",
+          "status": "panic",
+          "steps": [
+            227,
+            227
+          ]
+        },
+        {
+          "gas_consumed": [
+            24070,
+            24070
+          ],
+          "name": "after_update_position",
+          "status": "panic",
+          "steps": [
+            217,
+            217
+          ]
+        },
+        {
+          "gas_consumed": [
+            15750,
+            15750
+          ],
+          "name": "before_collect_fees",
+          "status": "panic",
+          "steps": [
+            142,
+            142
+          ]
+        },
+        {
+          "gas_consumed": [
+            20550,
+            20550
+          ],
+          "name": "after_collect_fees",
+          "status": "panic",
+          "steps": [
+            186,
+            186
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_owner",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            59300,
+            59200
+          ],
+          "name": "transfer_ownership",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            70900,
+            70800
+          ],
+          "name": "replace_class_hash",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            1570,
+            1570
+          ],
+          "name": "get_primary_interface_id",
+          "status": "success",
+          "steps": [
+            16,
+            16
+          ]
+        },
+        {
+          "gas_consumed": [
+            81760,
+            81460
+          ],
+          "name": "get_earliest_observation_time",
+          "status": "success",
+          "steps": [
+            229,
+            226
+          ]
+        },
+        {
+          "gas_consumed": [
+            225630,
+            224350
+          ],
+          "name": "get_average_tick_over_period",
+          "status": "panic",
+          "steps": [
+            262,
+            261
+          ]
+        },
+        {
+          "gas_consumed": [
+            235290,
+            234010
+          ],
+          "name": "get_average_tick_over_periods",
+          "status": "panic",
+          "steps": [
+            334,
+            333
+          ]
+        },
+        {
+          "gas_consumed": [
+            23240,
+            23240
+          ],
+          "name": "get_average_tick_over_last",
+          "status": "panic",
+          "steps": [
+            69,
+            69
+          ]
+        },
+        {
+          "gas_consumed": [
+            18830,
+            18830
+          ],
+          "name": "get_average_tick_history",
+          "status": "panic",
+          "steps": [
+            84,
+            84
+          ]
+        },
+        {
+          "gas_consumed": [
+            250910,
+            249630
+          ],
+          "name": "get_realized_volatility_over_period",
+          "status": "panic",
+          "steps": [
+            392,
+            391
+          ]
+        },
+        {
+          "gas_consumed": [
+            651161,
+            424651
+          ],
+          "name": "get_price_x128_over_period",
+          "status": "panic",
+          "steps": [
+            270,
+            269
+          ]
+        },
+        {
+          "gas_consumed": [
+            450471,
+            225241
+          ],
+          "name": "get_price_x128_over_last",
+          "status": "panic",
+          "steps": [
+            96,
+            96
+          ]
+        },
+        {
+          "gas_consumed": [
+            238390,
+            237110
+          ],
+          "name": "get_average_price_x128_history",
+          "status": "panic",
+          "steps": [
+            325,
+            324
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_oracle_token",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            12320,
+            12320
+          ],
+          "name": "before_initialize_pool",
+          "status": "panic",
+          "steps": [
+            111,
+            111
+          ]
+        },
+        {
+          "gas_consumed": [
+            130600,
+            130500
+          ],
+          "name": "after_initialize_pool",
+          "status": "panic",
+          "steps": [
+            170,
+            170
+          ]
+        },
+        {
+          "gas_consumed": [
+            196380,
+            195780
+          ],
+          "name": "before_swap",
+          "status": "panic",
+          "steps": [
+            219,
+            219
+          ]
+        },
+        {
+          "gas_consumed": [
+            22870,
+            22870
+          ],
+          "name": "after_swap",
+          "status": "panic",
+          "steps": [
+            200,
+            200
+          ]
+        },
+        {
+          "gas_consumed": [
+            39010,
+            39010
+          ],
+          "name": "before_update_position",
+          "status": "panic",
+          "steps": [
+            226,
+            226
+          ]
+        },
+        {
+          "gas_consumed": [
+            24070,
+            24070
+          ],
+          "name": "after_update_position",
+          "status": "panic",
+          "steps": [
+            214,
+            214
+          ]
+        },
+        {
+          "gas_consumed": [
+            15750,
+            15750
+          ],
+          "name": "before_collect_fees",
+          "status": "panic",
+          "steps": [
+            141,
+            141
+          ]
+        },
+        {
+          "gas_consumed": [
+            20550,
+            20550
+          ],
+          "name": "after_collect_fees",
+          "status": "panic",
+          "steps": [
+            185,
+            185
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_owner",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            59300,
+            59200
+          ],
+          "name": "transfer_ownership",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            70900,
+            70800
+          ],
+          "name": "replace_class_hash",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            1570,
+            1570
+          ],
+          "name": "get_primary_interface_id",
+          "status": "success",
+          "steps": [
+            16,
+            16
+          ]
+        },
+        {
+          "gas_consumed": [
+            81760,
+            81460
+          ],
+          "name": "get_earliest_observation_time",
+          "status": "success",
+          "steps": [
+            229,
+            226
+          ]
+        },
+        {
+          "gas_consumed": [
+            225630,
+            224350
+          ],
+          "name": "get_average_tick_over_period",
+          "status": "panic",
+          "steps": [
+            262,
+            261
+          ]
+        },
+        {
+          "gas_consumed": [
+            235290,
+            234010
+          ],
+          "name": "get_average_tick_over_periods",
+          "status": "panic",
+          "steps": [
+            334,
+            333
+          ]
+        },
+        {
+          "gas_consumed": [
+            23240,
+            23240
+          ],
+          "name": "get_average_tick_over_last",
+          "status": "panic",
+          "steps": [
+            69,
+            69
+          ]
+        },
+        {
+          "gas_consumed": [
+            234900,
+            233620
+          ],
+          "name": "get_average_tick_history",
+          "status": "panic",
+          "steps": [
+            328,
+            327
+          ]
+        },
+        {
+          "gas_consumed": [
+            31660,
+            31660
+          ],
+          "name": "get_realized_volatility_over_period",
+          "status": "panic",
+          "steps": [
+            119,
+            119
+          ]
+        },
+        {
+          "gas_consumed": [
+            651161,
+            424651
+          ],
+          "name": "get_price_x128_over_period",
+          "status": "panic",
+          "steps": [
+            270,
+            269
+          ]
+        },
+        {
+          "gas_consumed": [
+            450471,
+            225241
+          ],
+          "name": "get_price_x128_over_last",
+          "status": "panic",
+          "steps": [
+            96,
+            96
+          ]
+        },
+        {
+          "gas_consumed": [
+            25500,
+            25500
+          ],
+          "name": "get_average_price_x128_history",
+          "status": "panic",
+          "steps": [
+            110,
+            110
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_oracle_token",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            12220,
+            12220
+          ],
+          "name": "before_initialize_pool",
+          "status": "panic",
+          "steps": [
+            110,
+            110
+          ]
+        },
+        {
+          "gas_consumed": [
+            130700,
+            130600
+          ],
+          "name": "after_initialize_pool",
+          "status": "panic",
+          "steps": [
+            171,
+            171
+          ]
+        },
+        {
+          "gas_consumed": [
+            196380,
+            195780
+          ],
+          "name": "before_swap",
+          "status": "panic",
+          "steps": [
+            218,
+            218
+          ]
+        },
+        {
+          "gas_consumed": [
+            22870,
+            22870
+          ],
+          "name": "after_swap",
+          "status": "panic",
+          "steps": [
+            199,
+            199
+          ]
+        },
+        {
+          "gas_consumed": [
+            38930,
+            38930
+          ],
+          "name": "before_update_position",
+          "status": "panic",
+          "steps": [
+            223,
+            223
+          ]
+        },
+        {
+          "gas_consumed": [
+            24070,
+            24070
+          ],
+          "name": "after_update_position",
+          "status": "panic",
+          "steps": [
+            215,
+            215
+          ]
+        },
+        {
+          "gas_consumed": [
+            15750,
+            15750
+          ],
+          "name": "before_collect_fees",
+          "status": "panic",
+          "steps": [
+            140,
+            140
+          ]
+        },
+        {
+          "gas_consumed": [
+            20550,
+            20550
+          ],
+          "name": "after_collect_fees",
+          "status": "panic",
+          "steps": [
+            182,
+            182
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_owner",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            59300,
+            59200
+          ],
+          "name": "transfer_ownership",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            70900,
+            70800
+          ],
+          "name": "replace_class_hash",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            1570,
+            1570
+          ],
+          "name": "get_primary_interface_id",
+          "status": "success",
+          "steps": [
+            16,
+            16
+          ]
+        },
+        {
+          "gas_consumed": [
+            81760,
+            81460
+          ],
+          "name": "get_earliest_observation_time",
+          "status": "success",
+          "steps": [
+            229,
+            226
+          ]
+        },
+        {
+          "gas_consumed": [
+            225630,
+            224350
+          ],
+          "name": "get_average_tick_over_period",
+          "status": "panic",
+          "steps": [
+            262,
+            261
+          ]
+        },
+        {
+          "gas_consumed": [
+            235290,
+            234010
+          ],
+          "name": "get_average_tick_over_periods",
+          "status": "panic",
+          "steps": [
+            334,
+            333
+          ]
+        },
+        {
+          "gas_consumed": [
+            23240,
+            23240
+          ],
+          "name": "get_average_tick_over_last",
+          "status": "panic",
+          "steps": [
+            69,
+            69
+          ]
+        },
+        {
+          "gas_consumed": [
+            238080,
+            236800
+          ],
+          "name": "get_average_tick_history",
+          "status": "panic",
+          "steps": [
+            357,
+            356
+          ]
+        },
+        {
+          "gas_consumed": [
+            31660,
+            31660
+          ],
+          "name": "get_realized_volatility_over_period",
+          "status": "panic",
+          "steps": [
+            119,
+            119
+          ]
+        },
+        {
+          "gas_consumed": [
+            651161,
+            424651
+          ],
+          "name": "get_price_x128_over_period",
+          "status": "panic",
+          "steps": [
+            270,
+            269
+          ]
+        },
+        {
+          "gas_consumed": [
+            450471,
+            225241
+          ],
+          "name": "get_price_x128_over_last",
+          "status": "panic",
+          "steps": [
+            96,
+            96
+          ]
+        },
+        {
+          "gas_consumed": [
+            25500,
+            25500
+          ],
+          "name": "get_average_price_x128_history",
+          "status": "panic",
+          "steps": [
+            110,
+            110
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_oracle_token",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            12320,
+            12320
+          ],
+          "name": "before_initialize_pool",
+          "status": "panic",
+          "steps": [
+            111,
+            111
+          ]
+        },
+        {
+          "gas_consumed": [
+            130700,
+            130600
+          ],
+          "name": "after_initialize_pool",
+          "status": "panic",
+          "steps": [
+            171,
+            171
+          ]
+        },
+        {
+          "gas_consumed": [
+            196380,
+            195780
+          ],
+          "name": "before_swap",
+          "status": "panic",
+          "steps": [
+            218,
+            218
+          ]
+        },
+        {
+          "gas_consumed": [
+            22870,
+            22870
+          ],
+          "name": "after_swap",
+          "status": "panic",
+          "steps": [
+            201,
+            201
+          ]
+        },
+        {
+          "gas_consumed": [
+            38830,
+            38830
+          ],
+          "name": "before_update_position",
+          "status": "panic",
+          "steps": [
+            222,
+            222
+          ]
+        },
+        {
+          "gas_consumed": [
+            24070,
+            24070
+          ],
+          "name": "after_update_position",
+          "status": "panic",
+          "steps": [
+            215,
+            215
+          ]
+        },
+        {
+          "gas_consumed": [
+            15750,
+            15750
+          ],
+          "name": "before_collect_fees",
+          "status": "panic",
+          "steps": [
+            142,
+            142
+          ]
+        },
+        {
+          "gas_consumed": [
+            20550,
+            20550
+          ],
+          "name": "after_collect_fees",
+          "status": "panic",
+          "steps": [
+            185,
+            185
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_owner",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            59300,
+            59200
+          ],
+          "name": "transfer_ownership",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            70900,
+            70800
+          ],
+          "name": "replace_class_hash",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        }
+      ],
+      "class_bytes": [
+        413894,
+        362913
+      ],
+      "class_sha256": "ea9a63eb4a4fb30204f5f43ca1de7989ea07e9ae4f1b23f292869197e2a8cd0e",
+      "dropped": 6,
+      "refused": 9,
+      "rewrites": {
+        "joins": 43,
+        "products": 26,
+        "refund": 2
+      },
+      "verify_seconds": 3.1,
+      "words": [
+        14768,
+        16493
+      ]
+    },
+    "ekubo_OwnedNFT": {
+      "calls": [
+        {
+          "gas_consumed": [
+            118510,
+            118500
+          ],
+          "name": "constructor",
+          "status": "success",
+          "steps": [
+            171,
+            171
+          ]
+        },
+        {
+          "gas_consumed": [
+            1570,
+            1570
+          ],
+          "name": "get_primary_interface_id",
+          "status": "success",
+          "steps": [
+            16,
+            16
+          ]
+        },
+        {
+          "gas_consumed": [
+            17570,
+            17570
+          ],
+          "name": "name",
+          "status": "success",
+          "steps": [
+            26,
+            26
+          ]
+        },
+        {
+          "gas_consumed": [
+            17570,
+            17570
+          ],
+          "name": "symbol",
+          "status": "success",
+          "steps": [
+            26,
+            26
+          ]
+        },
+        {
+          "gas_consumed": [
+            73430,
+            73430
+          ],
+          "name": "approve",
+          "status": "panic",
+          "steps": [
+            118,
+            118
+          ]
+        },
+        {
+          "gas_consumed": [
+            25980,
+            25980
+          ],
+          "name": "balanceOf",
+          "status": "success",
+          "steps": [
+            64,
+            64
+          ]
+        },
+        {
+          "gas_consumed": [
+            28530,
+            28530
+          ],
+          "name": "ownerOf",
+          "status": "success",
+          "steps": [
+            88,
+            88
+          ]
+        },
+        {
+          "gas_consumed": [
+            210900,
+            199290
+          ],
+          "name": "transferFrom",
+          "status": "panic",
+          "steps": [
+            213,
+            211
+          ]
+        },
+        {
+          "gas_consumed": [
+            58090,
+            57990
+          ],
+          "name": "setApprovalForAll",
+          "status": "success",
+          "steps": [
+            126,
+            125
+          ]
+        },
+        {
+          "gas_consumed": [
+            28530,
+            28530
+          ],
+          "name": "getApproved",
+          "status": "success",
+          "steps": [
+            88,
+            88
+          ]
+        },
+        {
+          "gas_consumed": [
+            31900,
+            31900
+          ],
+          "name": "isApprovedForAll",
+          "status": "success",
+          "steps": [
+            82,
+            82
+          ]
+        },
+        {
+          "gas_consumed": [
+            49520,
+            49120
+          ],
+          "name": "tokenURI",
+          "status": "success",
+          "steps": [
+            313,
+            309
+          ]
+        },
+        {
+          "gas_consumed": [
+            25980,
+            25980
+          ],
+          "name": "balance_of",
+          "status": "success",
+          "steps": [
+            64,
+            64
+          ]
+        },
+        {
+          "gas_consumed": [
+            28530,
+            28530
+          ],
+          "name": "owner_of",
+          "status": "success",
+          "steps": [
+            88,
+            88
+          ]
+        },
+        {
+          "gas_consumed": [
+            210900,
+            199290
+          ],
+          "name": "transfer_from",
+          "status": "panic",
+          "steps": [
+            213,
+            211
+          ]
+        },
+        {
+          "gas_consumed": [
+            58090,
+            57990
+          ],
+          "name": "set_approval_for_all",
+          "status": "success",
+          "steps": [
+            126,
+            125
+          ]
+        },
+        {
+          "gas_consumed": [
+            28530,
+            28530
+          ],
+          "name": "get_approved",
+          "status": "success",
+          "steps": [
+            88,
+            88
+          ]
+        },
+        {
+          "gas_consumed": [
+            32100,
+            32100
+          ],
+          "name": "is_approved_for_all",
+          "status": "success",
+          "steps": [
+            84,
+            84
+          ]
+        },
+        {
+          "gas_consumed": [
+            49520,
+            49120
+          ],
+          "name": "token_uri",
+          "status": "success",
+          "steps": [
+            313,
+            309
+          ]
+        },
+        {
+          "gas_consumed": [
+            3770,
+            3770
+          ],
+          "name": "supportsInterface",
+          "status": "success",
+          "steps": [
+            38,
+            38
+          ]
+        },
+        {
+          "gas_consumed": [
+            3770,
+            3770
+          ],
+          "name": "supports_interface",
+          "status": "success",
+          "steps": [
+            38,
+            38
+          ]
+        },
+        {
+          "gas_consumed": [
+            122960,
+            117210
+          ],
+          "name": "mint",
+          "status": "panic",
+          "steps": [
+            85,
+            85
+          ]
+        },
+        {
+          "gas_consumed": [
+            133780,
+            122370
+          ],
+          "name": "burn",
+          "status": "panic",
+          "steps": [
+            82,
+            82
+          ]
+        },
+        {
+          "gas_consumed": [
+            78770,
+            78370
+          ],
+          "name": "is_account_authorized",
+          "status": "success",
+          "steps": [
+            162,
+            158
+          ]
+        },
+        {
+          "gas_consumed": [
+            18110,
+            18110
+          ],
+          "name": "get_next_token_id",
+          "status": "success",
+          "steps": [
+            30,
+            30
+          ]
+        },
+        {
+          "gas_consumed": [
+            66390,
+            66390
+          ],
+          "name": "set_metadata",
+          "status": "panic",
+          "steps": [
+            77,
+            77
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_owner",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            58700,
+            58610
+          ],
+          "name": "transfer_ownership",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            70400,
+            70310
+          ],
+          "name": "replace_class_hash",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            1570,
+            1570
+          ],
+          "name": "get_primary_interface_id",
+          "status": "success",
+          "steps": [
+            16,
+            16
+          ]
+        },
+        {
+          "gas_consumed": [
+            17570,
+            17570
+          ],
+          "name": "name",
+          "status": "success",
+          "steps": [
+            26,
+            26
+          ]
+        },
+        {
+          "gas_consumed": [
+            17570,
+            17570
+          ],
+          "name": "symbol",
+          "status": "success",
+          "steps": [
+            26,
+            26
+          ]
+        },
+        {
+          "gas_consumed": [
+            73430,
+            73430
+          ],
+          "name": "approve",
+          "status": "panic",
+          "steps": [
+            118,
+            118
+          ]
+        },
+        {
+          "gas_consumed": [
+            25980,
+            25980
+          ],
+          "name": "balanceOf",
+          "status": "success",
+          "steps": [
+            64,
+            64
+          ]
+        },
+        {
+          "gas_consumed": [
+            28530,
+            28530
+          ],
+          "name": "ownerOf",
+          "status": "success",
+          "steps": [
+            88,
+            88
+          ]
+        },
+        {
+          "gas_consumed": [
+            210900,
+            199290
+          ],
+          "name": "transferFrom",
+          "status": "panic",
+          "steps": [
+            214,
+            212
+          ]
+        },
+        {
+          "gas_consumed": [
+            58290,
+            58190
+          ],
+          "name": "setApprovalForAll",
+          "status": "success",
+          "steps": [
+            128,
+            127
+          ]
+        },
+        {
+          "gas_consumed": [
+            28530,
+            28530
+          ],
+          "name": "getApproved",
+          "status": "success",
+          "steps": [
+            88,
+            88
+          ]
+        },
+        {
+          "gas_consumed": [
+            32100,
+            32100
+          ],
+          "name": "isApprovedForAll",
+          "status": "success",
+          "steps": [
+            84,
+            84
+          ]
+        },
+        {
+          "gas_consumed": [
+            27690,
+            27390
+          ],
+          "name": "tokenURI",
+          "status": "success",
+          "steps": [
+            123,
+            120
+          ]
+        },
+        {
+          "gas_consumed": [
+            25980,
+            25980
+          ],
+          "name": "balance_of",
+          "status": "success",
+          "steps": [
+            64,
+            64
+          ]
+        },
+        {
+          "gas_consumed": [
+            28530,
+            28530
+          ],
+          "name": "owner_of",
+          "status": "success",
+          "steps": [
+            88,
+            88
+          ]
+        },
+        {
+          "gas_consumed": [
+            210900,
+            199290
+          ],
+          "name": "transfer_from",
+          "status": "panic",
+          "steps": [
+            214,
+            212
+          ]
+        },
+        {
+          "gas_consumed": [
+            58290,
+            58190
+          ],
+          "name": "set_approval_for_all",
+          "status": "success",
+          "steps": [
+            128,
+            127
+          ]
+        },
+        {
+          "gas_consumed": [
+            28530,
+            28530
+          ],
+          "name": "get_approved",
+          "status": "success",
+          "steps": [
+            88,
+            88
+          ]
+        },
+        {
+          "gas_consumed": [
+            32100,
+            32100
+          ],
+          "name": "is_approved_for_all",
+          "status": "success",
+          "steps": [
+            84,
+            84
+          ]
+        },
+        {
+          "gas_consumed": [
+            27690,
+            27390
+          ],
+          "name": "token_uri",
+          "status": "success",
+          "steps": [
+            123,
+            120
+          ]
+        },
+        {
+          "gas_consumed": [
+            3770,
+            3770
+          ],
+          "name": "supportsInterface",
+          "status": "success",
+          "steps": [
+            38,
+            38
+          ]
+        },
+        {
+          "gas_consumed": [
+            3770,
+            3770
+          ],
+          "name": "supports_interface",
+          "status": "success",
+          "steps": [
+            38,
+            38
+          ]
+        },
+        {
+          "gas_consumed": [
+            122960,
+            117210
+          ],
+          "name": "mint",
+          "status": "panic",
+          "steps": [
+            85,
+            85
+          ]
+        },
+        {
+          "gas_consumed": [
+            133780,
+            122370
+          ],
+          "name": "burn",
+          "status": "panic",
+          "steps": [
+            82,
+            82
+          ]
+        },
+        {
+          "gas_consumed": [
+            30600,
+            30390
+          ],
+          "name": "is_account_authorized",
+          "status": "success",
+          "steps": [
+            105,
+            103
+          ]
+        },
+        {
+          "gas_consumed": [
+            18110,
+            18110
+          ],
+          "name": "get_next_token_id",
+          "status": "success",
+          "steps": [
+            30,
+            30
+          ]
+        },
+        {
+          "gas_consumed": [
+            66390,
+            66390
+          ],
+          "name": "set_metadata",
+          "status": "panic",
+          "steps": [
+            77,
+            77
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_owner",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            58700,
+            58610
+          ],
+          "name": "transfer_ownership",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            70400,
+            70310
+          ],
+          "name": "replace_class_hash",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            1570,
+            1570
+          ],
+          "name": "get_primary_interface_id",
+          "status": "success",
+          "steps": [
+            16,
+            16
+          ]
+        },
+        {
+          "gas_consumed": [
+            17570,
+            17570
+          ],
+          "name": "name",
+          "status": "success",
+          "steps": [
+            26,
+            26
+          ]
+        },
+        {
+          "gas_consumed": [
+            17570,
+            17570
+          ],
+          "name": "symbol",
+          "status": "success",
+          "steps": [
+            26,
+            26
+          ]
+        },
+        {
+          "gas_consumed": [
+            73430,
+            73430
+          ],
+          "name": "approve",
+          "status": "panic",
+          "steps": [
+            118,
+            118
+          ]
+        },
+        {
+          "gas_consumed": [
+            25980,
+            25980
+          ],
+          "name": "balanceOf",
+          "status": "success",
+          "steps": [
+            64,
+            64
+          ]
+        },
+        {
+          "gas_consumed": [
+            28530,
+            28530
+          ],
+          "name": "ownerOf",
+          "status": "success",
+          "steps": [
+            88,
+            88
+          ]
+        },
+        {
+          "gas_consumed": [
+            210900,
+            199290
+          ],
+          "name": "transferFrom",
+          "status": "panic",
+          "steps": [
+            213,
+            211
+          ]
+        },
+        {
+          "gas_consumed": [
+            58090,
+            57990
+          ],
+          "name": "setApprovalForAll",
+          "status": "success",
+          "steps": [
+            126,
+            125
+          ]
+        },
+        {
+          "gas_consumed": [
+            28530,
+            28530
+          ],
+          "name": "getApproved",
+          "status": "success",
+          "steps": [
+            88,
+            88
+          ]
+        },
+        {
+          "gas_consumed": [
+            31900,
+            31900
+          ],
+          "name": "isApprovedForAll",
+          "status": "success",
+          "steps": [
+            82,
+            82
+          ]
+        },
+        {
+          "gas_consumed": [
+            49520,
+            49120
+          ],
+          "name": "tokenURI",
+          "status": "success",
+          "steps": [
+            313,
+            309
+          ]
+        },
+        {
+          "gas_consumed": [
+            25980,
+            25980
+          ],
+          "name": "balance_of",
+          "status": "success",
+          "steps": [
+            64,
+            64
+          ]
+        },
+        {
+          "gas_consumed": [
+            28530,
+            28530
+          ],
+          "name": "owner_of",
+          "status": "success",
+          "steps": [
+            88,
+            88
+          ]
+        },
+        {
+          "gas_consumed": [
+            210900,
+            199290
+          ],
+          "name": "transfer_from",
+          "status": "panic",
+          "steps": [
+            213,
+            211
+          ]
+        },
+        {
+          "gas_consumed": [
+            58290,
+            58190
+          ],
+          "name": "set_approval_for_all",
+          "status": "success",
+          "steps": [
+            128,
+            127
+          ]
+        },
+        {
+          "gas_consumed": [
+            28530,
+            28530
+          ],
+          "name": "get_approved",
+          "status": "success",
+          "steps": [
+            88,
+            88
+          ]
+        },
+        {
+          "gas_consumed": [
+            32100,
+            32100
+          ],
+          "name": "is_approved_for_all",
+          "status": "success",
+          "steps": [
+            84,
+            84
+          ]
+        },
+        {
+          "gas_consumed": [
+            49520,
+            49120
+          ],
+          "name": "token_uri",
+          "status": "success",
+          "steps": [
+            313,
+            309
+          ]
+        },
+        {
+          "gas_consumed": [
+            3770,
+            3770
+          ],
+          "name": "supportsInterface",
+          "status": "success",
+          "steps": [
+            38,
+            38
+          ]
+        },
+        {
+          "gas_consumed": [
+            3770,
+            3770
+          ],
+          "name": "supports_interface",
+          "status": "success",
+          "steps": [
+            38,
+            38
+          ]
+        },
+        {
+          "gas_consumed": [
+            122960,
+            117210
+          ],
+          "name": "mint",
+          "status": "panic",
+          "steps": [
+            85,
+            85
+          ]
+        },
+        {
+          "gas_consumed": [
+            133780,
+            122370
+          ],
+          "name": "burn",
+          "status": "panic",
+          "steps": [
+            82,
+            82
+          ]
+        },
+        {
+          "gas_consumed": [
+            78770,
+            78370
+          ],
+          "name": "is_account_authorized",
+          "status": "success",
+          "steps": [
+            162,
+            158
+          ]
+        },
+        {
+          "gas_consumed": [
+            18110,
+            18110
+          ],
+          "name": "get_next_token_id",
+          "status": "success",
+          "steps": [
+            30,
+            30
+          ]
+        },
+        {
+          "gas_consumed": [
+            66390,
+            66390
+          ],
+          "name": "set_metadata",
+          "status": "panic",
+          "steps": [
+            77,
+            77
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_owner",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            58700,
+            58610
+          ],
+          "name": "transfer_ownership",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            70400,
+            70310
+          ],
+          "name": "replace_class_hash",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            1570,
+            1570
+          ],
+          "name": "get_primary_interface_id",
+          "status": "success",
+          "steps": [
+            16,
+            16
+          ]
+        },
+        {
+          "gas_consumed": [
+            17570,
+            17570
+          ],
+          "name": "name",
+          "status": "success",
+          "steps": [
+            26,
+            26
+          ]
+        },
+        {
+          "gas_consumed": [
+            17570,
+            17570
+          ],
+          "name": "symbol",
+          "status": "success",
+          "steps": [
+            26,
+            26
+          ]
+        },
+        {
+          "gas_consumed": [
+            73430,
+            73430
+          ],
+          "name": "approve",
+          "status": "panic",
+          "steps": [
+            118,
+            118
+          ]
+        },
+        {
+          "gas_consumed": [
+            25980,
+            25980
+          ],
+          "name": "balanceOf",
+          "status": "success",
+          "steps": [
+            64,
+            64
+          ]
+        },
+        {
+          "gas_consumed": [
+            28530,
+            28530
+          ],
+          "name": "ownerOf",
+          "status": "success",
+          "steps": [
+            88,
+            88
+          ]
+        },
+        {
+          "gas_consumed": [
+            210900,
+            199290
+          ],
+          "name": "transferFrom",
+          "status": "panic",
+          "steps": [
+            213,
+            211
+          ]
+        },
+        {
+          "gas_consumed": [
+            58090,
+            57990
+          ],
+          "name": "setApprovalForAll",
+          "status": "success",
+          "steps": [
+            126,
+            125
+          ]
+        },
+        {
+          "gas_consumed": [
+            28530,
+            28530
+          ],
+          "name": "getApproved",
+          "status": "success",
+          "steps": [
+            88,
+            88
+          ]
+        },
+        {
+          "gas_consumed": [
+            31900,
+            31900
+          ],
+          "name": "isApprovedForAll",
+          "status": "success",
+          "steps": [
+            82,
+            82
+          ]
+        },
+        {
+          "gas_consumed": [
+            95760,
+            95360
+          ],
+          "name": "tokenURI",
+          "status": "success",
+          "steps": [
+            713,
+            709
+          ]
+        },
+        {
+          "gas_consumed": [
+            25980,
+            25980
+          ],
+          "name": "balance_of",
+          "status": "success",
+          "steps": [
+            64,
+            64
+          ]
+        },
+        {
+          "gas_consumed": [
+            28530,
+            28530
+          ],
+          "name": "owner_of",
+          "status": "success",
+          "steps": [
+            88,
+            88
+          ]
+        },
+        {
+          "gas_consumed": [
+            210900,
+            199290
+          ],
+          "name": "transfer_from",
+          "status": "panic",
+          "steps": [
+            213,
+            211
+          ]
+        },
+        {
+          "gas_consumed": [
+            58090,
+            57990
+          ],
+          "name": "set_approval_for_all",
+          "status": "success",
+          "steps": [
+            126,
+            125
+          ]
+        },
+        {
+          "gas_consumed": [
+            28530,
+            28530
+          ],
+          "name": "get_approved",
+          "status": "success",
+          "steps": [
+            88,
+            88
+          ]
+        },
+        {
+          "gas_consumed": [
+            31900,
+            31900
+          ],
+          "name": "is_approved_for_all",
+          "status": "success",
+          "steps": [
+            82,
+            82
+          ]
+        },
+        {
+          "gas_consumed": [
+            95760,
+            95360
+          ],
+          "name": "token_uri",
+          "status": "success",
+          "steps": [
+            713,
+            709
+          ]
+        },
+        {
+          "gas_consumed": [
+            3770,
+            3770
+          ],
+          "name": "supportsInterface",
+          "status": "success",
+          "steps": [
+            38,
+            38
+          ]
+        },
+        {
+          "gas_consumed": [
+            3770,
+            3770
+          ],
+          "name": "supports_interface",
+          "status": "success",
+          "steps": [
+            38,
+            38
+          ]
+        },
+        {
+          "gas_consumed": [
+            122960,
+            117210
+          ],
+          "name": "mint",
+          "status": "panic",
+          "steps": [
+            85,
+            85
+          ]
+        },
+        {
+          "gas_consumed": [
+            133780,
+            122370
+          ],
+          "name": "burn",
+          "status": "panic",
+          "steps": [
+            82,
+            82
+          ]
+        },
+        {
+          "gas_consumed": [
+            78770,
+            78370
+          ],
+          "name": "is_account_authorized",
+          "status": "success",
+          "steps": [
+            162,
+            158
+          ]
+        },
+        {
+          "gas_consumed": [
+            18110,
+            18110
+          ],
+          "name": "get_next_token_id",
+          "status": "success",
+          "steps": [
+            30,
+            30
+          ]
+        },
+        {
+          "gas_consumed": [
+            66390,
+            66390
+          ],
+          "name": "set_metadata",
+          "status": "panic",
+          "steps": [
+            77,
+            77
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_owner",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            58700,
+            58610
+          ],
+          "name": "transfer_ownership",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            70400,
+            70310
+          ],
+          "name": "replace_class_hash",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            1570,
+            1570
+          ],
+          "name": "get_primary_interface_id",
+          "status": "success",
+          "steps": [
+            16,
+            16
+          ]
+        },
+        {
+          "gas_consumed": [
+            17570,
+            17570
+          ],
+          "name": "name",
+          "status": "success",
+          "steps": [
+            26,
+            26
+          ]
+        },
+        {
+          "gas_consumed": [
+            17570,
+            17570
+          ],
+          "name": "symbol",
+          "status": "success",
+          "steps": [
+            26,
+            26
+          ]
+        },
+        {
+          "gas_consumed": [
+            73430,
+            73430
+          ],
+          "name": "approve",
+          "status": "panic",
+          "steps": [
+            118,
+            118
+          ]
+        },
+        {
+          "gas_consumed": [
+            25980,
+            25980
+          ],
+          "name": "balanceOf",
+          "status": "success",
+          "steps": [
+            64,
+            64
+          ]
+        },
+        {
+          "gas_consumed": [
+            28530,
+            28530
+          ],
+          "name": "ownerOf",
+          "status": "success",
+          "steps": [
+            88,
+            88
+          ]
+        },
+        {
+          "gas_consumed": [
+            210900,
+            199290
+          ],
+          "name": "transferFrom",
+          "status": "panic",
+          "steps": [
+            213,
+            211
+          ]
+        },
+        {
+          "gas_consumed": [
+            58290,
+            58190
+          ],
+          "name": "setApprovalForAll",
+          "status": "success",
+          "steps": [
+            128,
+            127
+          ]
+        },
+        {
+          "gas_consumed": [
+            28530,
+            28530
+          ],
+          "name": "getApproved",
+          "status": "success",
+          "steps": [
+            88,
+            88
+          ]
+        },
+        {
+          "gas_consumed": [
+            32100,
+            32100
+          ],
+          "name": "isApprovedForAll",
+          "status": "success",
+          "steps": [
+            84,
+            84
+          ]
+        },
+        {
+          "gas_consumed": [
+            49520,
+            49120
+          ],
+          "name": "tokenURI",
+          "status": "success",
+          "steps": [
+            313,
+            309
+          ]
+        },
+        {
+          "gas_consumed": [
+            25980,
+            25980
+          ],
+          "name": "balance_of",
+          "status": "success",
+          "steps": [
+            64,
+            64
+          ]
+        },
+        {
+          "gas_consumed": [
+            28530,
+            28530
+          ],
+          "name": "owner_of",
+          "status": "success",
+          "steps": [
+            88,
+            88
+          ]
+        },
+        {
+          "gas_consumed": [
+            210900,
+            199290
+          ],
+          "name": "transfer_from",
+          "status": "panic",
+          "steps": [
+            213,
+            211
+          ]
+        },
+        {
+          "gas_consumed": [
+            58090,
+            57990
+          ],
+          "name": "set_approval_for_all",
+          "status": "success",
+          "steps": [
+            126,
+            125
+          ]
+        },
+        {
+          "gas_consumed": [
+            28530,
+            28530
+          ],
+          "name": "get_approved",
+          "status": "success",
+          "steps": [
+            88,
+            88
+          ]
+        },
+        {
+          "gas_consumed": [
+            31900,
+            31900
+          ],
+          "name": "is_approved_for_all",
+          "status": "success",
+          "steps": [
+            82,
+            82
+          ]
+        },
+        {
+          "gas_consumed": [
+            49520,
+            49120
+          ],
+          "name": "token_uri",
+          "status": "success",
+          "steps": [
+            313,
+            309
+          ]
+        },
+        {
+          "gas_consumed": [
+            3770,
+            3770
+          ],
+          "name": "supportsInterface",
+          "status": "success",
+          "steps": [
+            38,
+            38
+          ]
+        },
+        {
+          "gas_consumed": [
+            3770,
+            3770
+          ],
+          "name": "supports_interface",
+          "status": "success",
+          "steps": [
+            38,
+            38
+          ]
+        },
+        {
+          "gas_consumed": [
+            122960,
+            117210
+          ],
+          "name": "mint",
+          "status": "panic",
+          "steps": [
+            85,
+            85
+          ]
+        },
+        {
+          "gas_consumed": [
+            133780,
+            122370
+          ],
+          "name": "burn",
+          "status": "panic",
+          "steps": [
+            82,
+            82
+          ]
+        },
+        {
+          "gas_consumed": [
+            78770,
+            78370
+          ],
+          "name": "is_account_authorized",
+          "status": "success",
+          "steps": [
+            162,
+            158
+          ]
+        },
+        {
+          "gas_consumed": [
+            18110,
+            18110
+          ],
+          "name": "get_next_token_id",
+          "status": "success",
+          "steps": [
+            30,
+            30
+          ]
+        },
+        {
+          "gas_consumed": [
+            66390,
+            66390
+          ],
+          "name": "set_metadata",
+          "status": "panic",
+          "steps": [
+            77,
+            77
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_owner",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            58700,
+            58610
+          ],
+          "name": "transfer_ownership",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            70400,
+            70310
+          ],
+          "name": "replace_class_hash",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        }
+      ],
+      "class_bytes": [
+        308427,
+        242004
+      ],
+      "class_sha256": "c27cecb288ebc767fb3c381328ada091274776c63fb5356b4b140d35d8000068",
+      "dropped": 0,
+      "refused": 1,
+      "rewrites": {
+        "joins": 8,
+        "reuse": 5
+      },
+      "verify_seconds": 2.0,
+      "words": [
+        12796,
+        12670
+      ]
+    },
+    "ekubo_Positions": {
+      "calls": [
+        {
+          "gas_consumed": [
+            1570,
+            1570
+          ],
+          "name": "get_primary_interface_id",
+          "status": "success",
+          "steps": [
+            16,
+            16
+          ]
+        },
+        {
+          "gas_consumed": [
+            1081662,
+            67410
+          ],
+          "name": "locked",
+          "status": "panic",
+          "steps": [
+            141,
+            148
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_nft_address",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            56720,
+            56720
+          ],
+          "name": "upgrade_nft",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            44320,
+            44320
+          ],
+          "name": "set_twamm",
+          "status": "panic",
+          "steps": [
+            74,
+            74
+          ]
+        },
+        {
+          "gas_consumed": [
+            44320,
+            44320
+          ],
+          "name": "set_limit_orders",
+          "status": "panic",
+          "steps": [
+            74,
+            74
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_twamm_address",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_limit_orders_address",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            68400,
+            68400
+          ],
+          "name": "withdraw_protocol_fees",
+          "status": "panic",
+          "steps": [
+            95,
+            95
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_owner",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            57400,
+            57400
+          ],
+          "name": "transfer_ownership",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            69100,
+            69100
+          ],
+          "name": "replace_class_hash",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            14880,
+            14880
+          ],
+          "name": "expires",
+          "status": "success",
+          "steps": [
+            37,
+            37
+          ]
+        },
+        {
+          "gas_consumed": [
+            1570,
+            1570
+          ],
+          "name": "get_primary_interface_id",
+          "status": "success",
+          "steps": [
+            16,
+            16
+          ]
+        },
+        {
+          "gas_consumed": [
+            1081662,
+            67410
+          ],
+          "name": "locked",
+          "status": "panic",
+          "steps": [
+            141,
+            148
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_nft_address",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            56720,
+            56720
+          ],
+          "name": "upgrade_nft",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            44320,
+            44320
+          ],
+          "name": "set_twamm",
+          "status": "panic",
+          "steps": [
+            74,
+            74
+          ]
+        },
+        {
+          "gas_consumed": [
+            44320,
+            44320
+          ],
+          "name": "set_limit_orders",
+          "status": "panic",
+          "steps": [
+            74,
+            74
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_twamm_address",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_limit_orders_address",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            11100,
+            11100
+          ],
+          "name": "get_tokens_info",
+          "status": "success",
+          "steps": [
+            109,
+            109
+          ]
+        },
+        {
+          "gas_consumed": [
+            21280,
+            21280
+          ],
+          "name": "get_orders_info_with_block_timestamp",
+          "status": "success",
+          "steps": [
+            101,
+            101
+          ]
+        },
+        {
+          "gas_consumed": [
+            9180,
+            9180
+          ],
+          "name": "get_orders_info",
+          "status": "success",
+          "steps": [
+            90,
+            90
+          ]
+        },
+        {
+          "gas_consumed": [
+            68400,
+            68400
+          ],
+          "name": "withdraw_protocol_fees",
+          "status": "panic",
+          "steps": [
+            95,
+            95
+          ]
+        },
+        {
+          "gas_consumed": [
+            22930,
+            22730
+          ],
+          "name": "withdraw",
+          "status": "success",
+          "steps": [
+            211,
+            211
+          ]
+        },
+        {
+          "gas_consumed": [
+            903072,
+            131012
+          ],
+          "name": "maybe_mint_and_place_limit_order",
+          "status": "success",
+          "steps": [
+            922,
+            725
+          ]
+        },
+        {
+          "gas_consumed": [
+            1917734,
+            694424
+          ],
+          "name": "mint_and_place_limit_order",
+          "status": "panic",
+          "steps": [
+            909,
+            715
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_owner",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            57400,
+            57400
+          ],
+          "name": "transfer_ownership",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            69100,
+            69100
+          ],
+          "name": "replace_class_hash",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            15380,
+            15380
+          ],
+          "name": "expires",
+          "status": "panic",
+          "steps": [
+            42,
+            42
+          ]
+        },
+        {
+          "gas_consumed": [
+            1570,
+            1570
+          ],
+          "name": "get_primary_interface_id",
+          "status": "success",
+          "steps": [
+            16,
+            16
+          ]
+        },
+        {
+          "gas_consumed": [
+            1081662,
+            67410
+          ],
+          "name": "locked",
+          "status": "panic",
+          "steps": [
+            141,
+            148
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_nft_address",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            56720,
+            56720
+          ],
+          "name": "upgrade_nft",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            44320,
+            44320
+          ],
+          "name": "set_twamm",
+          "status": "panic",
+          "steps": [
+            74,
+            74
+          ]
+        },
+        {
+          "gas_consumed": [
+            44320,
+            44320
+          ],
+          "name": "set_limit_orders",
+          "status": "panic",
+          "steps": [
+            74,
+            74
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_twamm_address",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_limit_orders_address",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            68400,
+            68400
+          ],
+          "name": "withdraw_protocol_fees",
+          "status": "panic",
+          "steps": [
+            95,
+            95
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_owner",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            57400,
+            57400
+          ],
+          "name": "transfer_ownership",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            69100,
+            69100
+          ],
+          "name": "replace_class_hash",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            15380,
+            15380
+          ],
+          "name": "expires",
+          "status": "panic",
+          "steps": [
+            42,
+            42
+          ]
+        },
+        {
+          "gas_consumed": [
+            1570,
+            1570
+          ],
+          "name": "get_primary_interface_id",
+          "status": "success",
+          "steps": [
+            16,
+            16
+          ]
+        },
+        {
+          "gas_consumed": [
+            1081662,
+            67410
+          ],
+          "name": "locked",
+          "status": "panic",
+          "steps": [
+            141,
+            148
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_nft_address",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            56720,
+            56720
+          ],
+          "name": "upgrade_nft",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            44320,
+            44320
+          ],
+          "name": "set_twamm",
+          "status": "panic",
+          "steps": [
+            74,
+            74
+          ]
+        },
+        {
+          "gas_consumed": [
+            44320,
+            44320
+          ],
+          "name": "set_limit_orders",
+          "status": "panic",
+          "steps": [
+            74,
+            74
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_twamm_address",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_limit_orders_address",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            68400,
+            68400
+          ],
+          "name": "withdraw_protocol_fees",
+          "status": "panic",
+          "steps": [
+            95,
+            95
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_owner",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            57400,
+            57400
+          ],
+          "name": "transfer_ownership",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            69100,
+            69100
+          ],
+          "name": "replace_class_hash",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            14880,
+            14880
+          ],
+          "name": "expires",
+          "status": "success",
+          "steps": [
+            37,
+            37
+          ]
+        },
+        {
+          "gas_consumed": [
+            1570,
+            1570
+          ],
+          "name": "get_primary_interface_id",
+          "status": "success",
+          "steps": [
+            16,
+            16
+          ]
+        },
+        {
+          "gas_consumed": [
+            1081662,
+            67410
+          ],
+          "name": "locked",
+          "status": "panic",
+          "steps": [
+            141,
+            148
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_nft_address",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            56720,
+            56720
+          ],
+          "name": "upgrade_nft",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            44320,
+            44320
+          ],
+          "name": "set_twamm",
+          "status": "panic",
+          "steps": [
+            74,
+            74
+          ]
+        },
+        {
+          "gas_consumed": [
+            44320,
+            44320
+          ],
+          "name": "set_limit_orders",
+          "status": "panic",
+          "steps": [
+            74,
+            74
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_twamm_address",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_limit_orders_address",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            68400,
+            68400
+          ],
+          "name": "withdraw_protocol_fees",
+          "status": "panic",
+          "steps": [
+            95,
+            95
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_owner",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            57400,
+            57400
+          ],
+          "name": "transfer_ownership",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            69100,
+            69100
+          ],
+          "name": "replace_class_hash",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            14880,
+            14880
+          ],
+          "name": "expires",
+          "status": "success",
+          "steps": [
+            37,
+            37
+          ]
+        }
+      ],
+      "class_bytes": [
+        985032,
+        875313
+      ],
+      "class_sha256": "4881b83bf697d3b10a87d65c022c297c6289bc790312a22354b33f2cbc69b86d",
+      "dropped": 205,
+      "refused": 3,
+      "rewrites": {
+        "joins": 45,
+        "products": 26,
+        "refund": 33
+      },
+      "verify_seconds": 5.0,
+      "words": [
+        32230,
+        34576
+      ]
+    },
+    "ekubo_PriceFetcher": {
+      "calls": [
+        {
+          "gas_consumed": [
+            36390,
+            36390
+          ],
+          "name": "constructor",
+          "status": "success",
+          "steps": [
+            60,
+            60
+          ]
+        },
+        {
+          "gas_consumed": [
+            84920,
+            84920
+          ],
+          "name": "get_candlestick_chart_data",
+          "status": "panic",
+          "steps": [
+            142,
+            142
+          ]
+        },
+        {
+          "gas_consumed": [
+            96080,
+            96080
+          ],
+          "name": "get_candlestick_chart_data_now",
+          "status": "panic",
+          "steps": [
+            141,
+            141
+          ]
+        }
+      ],
+      "class_bytes": [
+        249312,
+        195654
+      ],
+      "class_sha256": "bf3f96c1d0475e2a3d578b8ae0b447672ddc80666b712f2a1b58699ab9edc67f",
+      "dropped": 18,
+      "refused": 4,
+      "rewrites": {
+        "joins": 3,
+        "products": 26,
+        "refund": 2
+      },
+      "verify_seconds": 1.3,
+      "words": [
+        8404,
+        8746
+      ]
+    },
+    "ekubo_RevenueBuybacks": {
+      "calls": [
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_positions",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            18110,
+            18110
+          ],
+          "name": "get_token_id",
+          "status": "success",
+          "steps": [
+            30,
+            30
+          ]
+        },
+        {
+          "gas_consumed": [
+            51020,
+            51020
+          ],
+          "name": "get_config",
+          "status": "panic",
+          "steps": [
+            142,
+            142
+          ]
+        },
+        {
+          "gas_consumed": [
+            123580,
+            123580
+          ],
+          "name": "start_buybacks",
+          "status": "panic",
+          "steps": [
+            186,
+            186
+          ]
+        },
+        {
+          "gas_consumed": [
+            122360,
+            121070
+          ],
+          "name": "set_default_config",
+          "status": "panic",
+          "steps": [
+            155,
+            143
+          ]
+        },
+        {
+          "gas_consumed": [
+            130430,
+            129140
+          ],
+          "name": "set_config_override",
+          "status": "panic",
+          "steps": [
+            177,
+            165
+          ]
+        },
+        {
+          "gas_consumed": [
+            67220,
+            67220
+          ],
+          "name": "reclaim_positions",
+          "status": "panic",
+          "steps": [
+            62,
+            62
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_owner",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            56800,
+            56800
+          ],
+          "name": "transfer_ownership",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_positions",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            18110,
+            18110
+          ],
+          "name": "get_token_id",
+          "status": "success",
+          "steps": [
+            30,
+            30
+          ]
+        },
+        {
+          "gas_consumed": [
+            51020,
+            51020
+          ],
+          "name": "get_config",
+          "status": "panic",
+          "steps": [
+            142,
+            142
+          ]
+        },
+        {
+          "gas_consumed": [
+            123580,
+            123580
+          ],
+          "name": "start_buybacks",
+          "status": "panic",
+          "steps": [
+            186,
+            186
+          ]
+        },
+        {
+          "gas_consumed": [
+            113580,
+            112590
+          ],
+          "name": "set_default_config",
+          "status": "panic",
+          "steps": [
+            86,
+            77
+          ]
+        },
+        {
+          "gas_consumed": [
+            122300,
+            120660
+          ],
+          "name": "set_config_override",
+          "status": "panic",
+          "steps": [
+            109,
+            99
+          ]
+        },
+        {
+          "gas_consumed": [
+            67220,
+            67220
+          ],
+          "name": "reclaim_positions",
+          "status": "panic",
+          "steps": [
+            62,
+            62
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_owner",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            56800,
+            56800
+          ],
+          "name": "transfer_ownership",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_positions",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            18110,
+            18110
+          ],
+          "name": "get_token_id",
+          "status": "success",
+          "steps": [
+            30,
+            30
+          ]
+        },
+        {
+          "gas_consumed": [
+            51020,
+            51020
+          ],
+          "name": "get_config",
+          "status": "panic",
+          "steps": [
+            142,
+            142
+          ]
+        },
+        {
+          "gas_consumed": [
+            123580,
+            123580
+          ],
+          "name": "start_buybacks",
+          "status": "panic",
+          "steps": [
+            186,
+            186
+          ]
+        },
+        {
+          "gas_consumed": [
+            122360,
+            121070
+          ],
+          "name": "set_default_config",
+          "status": "panic",
+          "steps": [
+            155,
+            143
+          ]
+        },
+        {
+          "gas_consumed": [
+            130430,
+            129140
+          ],
+          "name": "set_config_override",
+          "status": "panic",
+          "steps": [
+            177,
+            165
+          ]
+        },
+        {
+          "gas_consumed": [
+            67220,
+            67220
+          ],
+          "name": "reclaim_positions",
+          "status": "panic",
+          "steps": [
+            62,
+            62
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_owner",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            56800,
+            56800
+          ],
+          "name": "transfer_ownership",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_positions",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            18110,
+            18110
+          ],
+          "name": "get_token_id",
+          "status": "success",
+          "steps": [
+            30,
+            30
+          ]
+        },
+        {
+          "gas_consumed": [
+            51020,
+            51020
+          ],
+          "name": "get_config",
+          "status": "panic",
+          "steps": [
+            142,
+            142
+          ]
+        },
+        {
+          "gas_consumed": [
+            123580,
+            123580
+          ],
+          "name": "start_buybacks",
+          "status": "panic",
+          "steps": [
+            186,
+            186
+          ]
+        },
+        {
+          "gas_consumed": [
+            122360,
+            121070
+          ],
+          "name": "set_default_config",
+          "status": "panic",
+          "steps": [
+            155,
+            143
+          ]
+        },
+        {
+          "gas_consumed": [
+            130430,
+            129140
+          ],
+          "name": "set_config_override",
+          "status": "panic",
+          "steps": [
+            177,
+            165
+          ]
+        },
+        {
+          "gas_consumed": [
+            67220,
+            67220
+          ],
+          "name": "reclaim_positions",
+          "status": "panic",
+          "steps": [
+            62,
+            62
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_owner",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            56800,
+            56800
+          ],
+          "name": "transfer_ownership",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_positions",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            18110,
+            18110
+          ],
+          "name": "get_token_id",
+          "status": "success",
+          "steps": [
+            30,
+            30
+          ]
+        },
+        {
+          "gas_consumed": [
+            51020,
+            51020
+          ],
+          "name": "get_config",
+          "status": "panic",
+          "steps": [
+            142,
+            142
+          ]
+        },
+        {
+          "gas_consumed": [
+            123580,
+            123580
+          ],
+          "name": "start_buybacks",
+          "status": "panic",
+          "steps": [
+            186,
+            186
+          ]
+        },
+        {
+          "gas_consumed": [
+            122360,
+            121070
+          ],
+          "name": "set_default_config",
+          "status": "panic",
+          "steps": [
+            155,
+            143
+          ]
+        },
+        {
+          "gas_consumed": [
+            130430,
+            129140
+          ],
+          "name": "set_config_override",
+          "status": "panic",
+          "steps": [
+            177,
+            165
+          ]
+        },
+        {
+          "gas_consumed": [
+            67220,
+            67220
+          ],
+          "name": "reclaim_positions",
+          "status": "panic",
+          "steps": [
+            62,
+            62
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_owner",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            56800,
+            56800
+          ],
+          "name": "transfer_ownership",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        }
+      ],
+      "class_bytes": [
+        150267,
+        114246
+      ],
+      "class_sha256": "ff1c23b30d6dd21321d67810660378e5fd41b02e07cc939b8f90d91b7b9a5bb2",
+      "dropped": 11,
+      "refused": 3,
+      "rewrites": {
+        "joins": 4
+      },
+      "verify_seconds": 0.7,
+      "words": [
+        6032,
+        6122
+      ]
+    },
+    "ekubo_Router": {
+      "calls": [
+        {
+          "gas_consumed": [
+            18880,
+            18880
+          ],
+          "name": "constructor",
+          "status": "success",
+          "steps": [
+            37,
+            37
+          ]
+        },
+        {
+          "gas_consumed": [
+            1139732,
+            59330
+          ],
+          "name": "locked",
+          "status": "panic",
+          "steps": [
+            207,
+            214
+          ]
+        },
+        {
+          "gas_consumed": [
+            14880,
+            14880
+          ],
+          "name": "expires",
+          "status": "success",
+          "steps": [
+            37,
+            37
+          ]
+        },
+        {
+          "gas_consumed": [
+            1140302,
+            59900
+          ],
+          "name": "locked",
+          "status": "panic",
+          "steps": [
+            136,
+            143
+          ]
+        },
+        {
+          "gas_consumed": [
+            15380,
+            15380
+          ],
+          "name": "expires",
+          "status": "panic",
+          "steps": [
+            42,
+            42
+          ]
+        },
+        {
+          "gas_consumed": [
+            1140302,
+            59900
+          ],
+          "name": "locked",
+          "status": "panic",
+          "steps": [
+            136,
+            143
+          ]
+        },
+        {
+          "gas_consumed": [
+            14880,
+            14880
+          ],
+          "name": "expires",
+          "status": "success",
+          "steps": [
+            37,
+            37
+          ]
+        },
+        {
+          "gas_consumed": [
+            1140302,
+            59900
+          ],
+          "name": "locked",
+          "status": "panic",
+          "steps": [
+            136,
+            143
+          ]
+        },
+        {
+          "gas_consumed": [
+            15380,
+            15380
+          ],
+          "name": "expires",
+          "status": "panic",
+          "steps": [
+            42,
+            42
+          ]
+        },
+        {
+          "gas_consumed": [
+            1140302,
+            59900
+          ],
+          "name": "locked",
+          "status": "panic",
+          "steps": [
+            136,
+            143
+          ]
+        },
+        {
+          "gas_consumed": [
+            14880,
+            14880
+          ],
+          "name": "expires",
+          "status": "success",
+          "steps": [
+            37,
+            37
+          ]
+        }
+      ],
+      "class_bytes": [
+        542568,
+        469678
+      ],
+      "class_sha256": "9d8329edf50eed2bfa9bbc433cdaca15d5dc01b4c9be8533898ce19714ff5848",
+      "dropped": 65,
+      "refused": 12,
+      "rewrites": {
+        "divisions": 21,
+        "joins": 13,
+        "narrow": 22,
+        "products": 26,
+        "refund": 10
+      },
+      "verify_seconds": 3.0,
+      "words": [
+        20293,
+        19737
+      ]
+    },
+    "ekubo_StreamedPayment": {
+      "calls": [
+        {
+          "gas_consumed": [
+            166430,
+            166430
+          ],
+          "name": "create_stream",
+          "status": "panic",
+          "steps": [
+            101,
+            101
+          ]
+        },
+        {
+          "gas_consumed": [
+            128080,
+            128080
+          ],
+          "name": "get_stream_info",
+          "status": "success",
+          "steps": [
+            175,
+            175
+          ]
+        },
+        {
+          "gas_consumed": [
+            227050,
+            221490
+          ],
+          "name": "transfer_stream_ownership",
+          "status": "panic",
+          "steps": [
+            215,
+            216
+          ]
+        },
+        {
+          "gas_consumed": [
+            227460,
+            227460
+          ],
+          "name": "change_stream_recipient",
+          "status": "panic",
+          "steps": [
+            217,
+            217
+          ]
+        },
+        {
+          "gas_consumed": [
+            401610,
+            400920
+          ],
+          "name": "cancel",
+          "status": "panic",
+          "steps": [
+            385,
+            381
+          ]
+        },
+        {
+          "gas_consumed": [
+            145250,
+            144850
+          ],
+          "name": "collect",
+          "status": "success",
+          "steps": [
+            214,
+            210
+          ]
+        },
+        {
+          "gas_consumed": [
+            166430,
+            166430
+          ],
+          "name": "create_stream",
+          "status": "panic",
+          "steps": [
+            101,
+            101
+          ]
+        },
+        {
+          "gas_consumed": [
+            128080,
+            128080
+          ],
+          "name": "get_stream_info",
+          "status": "success",
+          "steps": [
+            175,
+            175
+          ]
+        },
+        {
+          "gas_consumed": [
+            227050,
+            221490
+          ],
+          "name": "transfer_stream_ownership",
+          "status": "panic",
+          "steps": [
+            215,
+            216
+          ]
+        },
+        {
+          "gas_consumed": [
+            227460,
+            227460
+          ],
+          "name": "change_stream_recipient",
+          "status": "panic",
+          "steps": [
+            217,
+            217
+          ]
+        },
+        {
+          "gas_consumed": [
+            401610,
+            400920
+          ],
+          "name": "cancel",
+          "status": "panic",
+          "steps": [
+            385,
+            381
+          ]
+        },
+        {
+          "gas_consumed": [
+            145250,
+            144850
+          ],
+          "name": "collect",
+          "status": "success",
+          "steps": [
+            214,
+            210
+          ]
+        },
+        {
+          "gas_consumed": [
+            166430,
+            166430
+          ],
+          "name": "create_stream",
+          "status": "panic",
+          "steps": [
+            101,
+            101
+          ]
+        },
+        {
+          "gas_consumed": [
+            128080,
+            128080
+          ],
+          "name": "get_stream_info",
+          "status": "success",
+          "steps": [
+            175,
+            175
+          ]
+        },
+        {
+          "gas_consumed": [
+            227050,
+            221490
+          ],
+          "name": "transfer_stream_ownership",
+          "status": "panic",
+          "steps": [
+            215,
+            216
+          ]
+        },
+        {
+          "gas_consumed": [
+            227460,
+            227460
+          ],
+          "name": "change_stream_recipient",
+          "status": "panic",
+          "steps": [
+            217,
+            217
+          ]
+        },
+        {
+          "gas_consumed": [
+            401610,
+            400920
+          ],
+          "name": "cancel",
+          "status": "panic",
+          "steps": [
+            385,
+            381
+          ]
+        },
+        {
+          "gas_consumed": [
+            145250,
+            144850
+          ],
+          "name": "collect",
+          "status": "success",
+          "steps": [
+            214,
+            210
+          ]
+        },
+        {
+          "gas_consumed": [
+            166430,
+            166430
+          ],
+          "name": "create_stream",
+          "status": "panic",
+          "steps": [
+            101,
+            101
+          ]
+        },
+        {
+          "gas_consumed": [
+            128080,
+            128080
+          ],
+          "name": "get_stream_info",
+          "status": "success",
+          "steps": [
+            175,
+            175
+          ]
+        },
+        {
+          "gas_consumed": [
+            227050,
+            221490
+          ],
+          "name": "transfer_stream_ownership",
+          "status": "panic",
+          "steps": [
+            215,
+            216
+          ]
+        },
+        {
+          "gas_consumed": [
+            227460,
+            227460
+          ],
+          "name": "change_stream_recipient",
+          "status": "panic",
+          "steps": [
+            217,
+            217
+          ]
+        },
+        {
+          "gas_consumed": [
+            401610,
+            400920
+          ],
+          "name": "cancel",
+          "status": "panic",
+          "steps": [
+            385,
+            381
+          ]
+        },
+        {
+          "gas_consumed": [
+            145250,
+            144850
+          ],
+          "name": "collect",
+          "status": "success",
+          "steps": [
+            214,
+            210
+          ]
+        },
+        {
+          "gas_consumed": [
+            166430,
+            166430
+          ],
+          "name": "create_stream",
+          "status": "panic",
+          "steps": [
+            101,
+            101
+          ]
+        },
+        {
+          "gas_consumed": [
+            128080,
+            128080
+          ],
+          "name": "get_stream_info",
+          "status": "success",
+          "steps": [
+            175,
+            175
+          ]
+        },
+        {
+          "gas_consumed": [
+            227050,
+            221490
+          ],
+          "name": "transfer_stream_ownership",
+          "status": "panic",
+          "steps": [
+            215,
+            216
+          ]
+        },
+        {
+          "gas_consumed": [
+            227460,
+            227460
+          ],
+          "name": "change_stream_recipient",
+          "status": "panic",
+          "steps": [
+            217,
+            217
+          ]
+        },
+        {
+          "gas_consumed": [
+            401610,
+            400920
+          ],
+          "name": "cancel",
+          "status": "panic",
+          "steps": [
+            385,
+            381
+          ]
+        },
+        {
+          "gas_consumed": [
+            145250,
+            144850
+          ],
+          "name": "collect",
+          "status": "success",
+          "steps": [
+            214,
+            210
+          ]
+        }
+      ],
+      "class_bytes": [
+        119647,
+        89271
+      ],
+      "class_sha256": "bd42a0c95d3ef7122d71c595767d336e20d21f00b1e4121b47caddfa65342763",
+      "dropped": 0,
+      "refused": 3,
+      "rewrites": {
+        "joins": 2,
+        "reuse": 1
+      },
+      "verify_seconds": 0.6,
+      "words": [
+        4483,
+        4447
+      ]
+    },
+    "ekubo_TWAMM": {
+      "calls": [
+        {
+          "gas_consumed": [
+            71300,
+            71200
+          ],
+          "name": "constructor",
+          "status": "success",
+          "steps": [
+            134,
+            134
+          ]
+        },
+        {
+          "gas_consumed": [
+            1570,
+            1570
+          ],
+          "name": "get_primary_interface_id",
+          "status": "success",
+          "steps": [
+            16,
+            16
+          ]
+        },
+        {
+          "gas_consumed": [
+            43630,
+            43530
+          ],
+          "name": "before_initialize_pool",
+          "status": "panic",
+          "steps": [
+            161,
+            161
+          ]
+        },
+        {
+          "gas_consumed": [
+            109480,
+            109280
+          ],
+          "name": "after_initialize_pool",
+          "status": "panic",
+          "steps": [
+            170,
+            170
+          ]
+        },
+        {
+          "gas_consumed": [
+            22870,
+            22770
+          ],
+          "name": "after_swap",
+          "status": "panic",
+          "steps": [
+            197,
+            197
+          ]
+        },
+        {
+          "gas_consumed": [
+            31280,
+            31180
+          ],
+          "name": "before_update_position",
+          "status": "panic",
+          "steps": [
+            269,
+            269
+          ]
+        },
+        {
+          "gas_consumed": [
+            24070,
+            23970
+          ],
+          "name": "after_update_position",
+          "status": "panic",
+          "steps": [
+            212,
+            212
+          ]
+        },
+        {
+          "gas_consumed": [
+            20550,
+            20450
+          ],
+          "name": "after_collect_fees",
+          "status": "panic",
+          "steps": [
+            182,
+            182
+          ]
+        },
+        {
+          "gas_consumed": [
+            57970,
+            57870
+          ],
+          "name": "get_sale_rate_and_last_virtual_order_time",
+          "status": "success",
+          "steps": [
+            137,
+            137
+          ]
+        },
+        {
+          "gas_consumed": [
+            54660,
+            54560
+          ],
+          "name": "get_reward_rate",
+          "status": "success",
+          "steps": [
+            108,
+            108
+          ]
+        },
+        {
+          "gas_consumed": [
+            60050,
+            59950
+          ],
+          "name": "get_time_reward_rate_before",
+          "status": "success",
+          "steps": [
+            120,
+            120
+          ]
+        },
+        {
+          "gas_consumed": [
+            46140,
+            46040
+          ],
+          "name": "get_sale_rate_net",
+          "status": "success",
+          "steps": [
+            129,
+            129
+          ]
+        },
+        {
+          "gas_consumed": [
+            74150,
+            73450
+          ],
+          "name": "get_sale_rate_delta",
+          "status": "success",
+          "steps": [
+            217,
+            211
+          ]
+        },
+        {
+          "gas_consumed": [
+            94863,
+            70550
+          ],
+          "name": "next_initialized_time",
+          "status": "success",
+          "steps": [
+            307,
+            319
+          ]
+        },
+        {
+          "gas_consumed": [
+            297770,
+            297170
+          ],
+          "name": "locked",
+          "status": "panic",
+          "steps": [
+            116,
+            116
+          ]
+        },
+        {
+          "gas_consumed": [
+            1115450,
+            43930
+          ],
+          "name": "forwarded",
+          "status": "panic",
+          "steps": [
+            130,
+            138
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_owner",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            59800,
+            59700
+          ],
+          "name": "transfer_ownership",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            71500,
+            71400
+          ],
+          "name": "replace_class_hash",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            1570,
+            1570
+          ],
+          "name": "get_primary_interface_id",
+          "status": "success",
+          "steps": [
+            16,
+            16
+          ]
+        },
+        {
+          "gas_consumed": [
+            43730,
+            43630
+          ],
+          "name": "before_initialize_pool",
+          "status": "panic",
+          "steps": [
+            161,
+            161
+          ]
+        },
+        {
+          "gas_consumed": [
+            109580,
+            109380
+          ],
+          "name": "after_initialize_pool",
+          "status": "panic",
+          "steps": [
+            171,
+            171
+          ]
+        },
+        {
+          "gas_consumed": [
+            22870,
+            22770
+          ],
+          "name": "after_swap",
+          "status": "panic",
+          "steps": [
+            201,
+            201
+          ]
+        },
+        {
+          "gas_consumed": [
+            64780,
+            64680
+          ],
+          "name": "before_update_position",
+          "status": "panic",
+          "steps": [
+            211,
+            211
+          ]
+        },
+        {
+          "gas_consumed": [
+            24070,
+            23970
+          ],
+          "name": "after_update_position",
+          "status": "panic",
+          "steps": [
+            217,
+            217
+          ]
+        },
+        {
+          "gas_consumed": [
+            20550,
+            20450
+          ],
+          "name": "after_collect_fees",
+          "status": "panic",
+          "steps": [
+            186,
+            186
+          ]
+        },
+        {
+          "gas_consumed": [
+            57970,
+            57870
+          ],
+          "name": "get_sale_rate_and_last_virtual_order_time",
+          "status": "success",
+          "steps": [
+            137,
+            137
+          ]
+        },
+        {
+          "gas_consumed": [
+            54660,
+            54560
+          ],
+          "name": "get_reward_rate",
+          "status": "success",
+          "steps": [
+            108,
+            108
+          ]
+        },
+        {
+          "gas_consumed": [
+            60050,
+            59950
+          ],
+          "name": "get_time_reward_rate_before",
+          "status": "success",
+          "steps": [
+            120,
+            120
+          ]
+        },
+        {
+          "gas_consumed": [
+            46140,
+            46040
+          ],
+          "name": "get_sale_rate_net",
+          "status": "success",
+          "steps": [
+            129,
+            129
+          ]
+        },
+        {
+          "gas_consumed": [
+            74150,
+            73450
+          ],
+          "name": "get_sale_rate_delta",
+          "status": "success",
+          "steps": [
+            217,
+            211
+          ]
+        },
+        {
+          "gas_consumed": [
+            94863,
+            70550
+          ],
+          "name": "next_initialized_time",
+          "status": "success",
+          "steps": [
+            307,
+            319
+          ]
+        },
+        {
+          "gas_consumed": [
+            297770,
+            297170
+          ],
+          "name": "locked",
+          "status": "panic",
+          "steps": [
+            116,
+            116
+          ]
+        },
+        {
+          "gas_consumed": [
+            1115450,
+            43930
+          ],
+          "name": "forwarded",
+          "status": "panic",
+          "steps": [
+            130,
+            138
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_owner",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            59800,
+            59700
+          ],
+          "name": "transfer_ownership",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            71500,
+            71400
+          ],
+          "name": "replace_class_hash",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            1570,
+            1570
+          ],
+          "name": "get_primary_interface_id",
+          "status": "success",
+          "steps": [
+            16,
+            16
+          ]
+        },
+        {
+          "gas_consumed": [
+            43630,
+            43530
+          ],
+          "name": "before_initialize_pool",
+          "status": "panic",
+          "steps": [
+            160,
+            160
+          ]
+        },
+        {
+          "gas_consumed": [
+            109580,
+            109380
+          ],
+          "name": "after_initialize_pool",
+          "status": "panic",
+          "steps": [
+            171,
+            171
+          ]
+        },
+        {
+          "gas_consumed": [
+            22870,
+            22770
+          ],
+          "name": "after_swap",
+          "status": "panic",
+          "steps": [
+            199,
+            199
+          ]
+        },
+        {
+          "gas_consumed": [
+            31280,
+            31180
+          ],
+          "name": "before_update_position",
+          "status": "panic",
+          "steps": [
+            269,
+            269
+          ]
+        },
+        {
+          "gas_consumed": [
+            24070,
+            23970
+          ],
+          "name": "after_update_position",
+          "status": "panic",
+          "steps": [
+            215,
+            215
+          ]
+        },
+        {
+          "gas_consumed": [
+            20550,
+            20450
+          ],
+          "name": "after_collect_fees",
+          "status": "panic",
+          "steps": [
+            186,
+            186
+          ]
+        },
+        {
+          "gas_consumed": [
+            57970,
+            57870
+          ],
+          "name": "get_sale_rate_and_last_virtual_order_time",
+          "status": "success",
+          "steps": [
+            137,
+            137
+          ]
+        },
+        {
+          "gas_consumed": [
+            54660,
+            54560
+          ],
+          "name": "get_reward_rate",
+          "status": "success",
+          "steps": [
+            108,
+            108
+          ]
+        },
+        {
+          "gas_consumed": [
+            60050,
+            59950
+          ],
+          "name": "get_time_reward_rate_before",
+          "status": "success",
+          "steps": [
+            120,
+            120
+          ]
+        },
+        {
+          "gas_consumed": [
+            46140,
+            46040
+          ],
+          "name": "get_sale_rate_net",
+          "status": "success",
+          "steps": [
+            129,
+            129
+          ]
+        },
+        {
+          "gas_consumed": [
+            74150,
+            73450
+          ],
+          "name": "get_sale_rate_delta",
+          "status": "success",
+          "steps": [
+            217,
+            211
+          ]
+        },
+        {
+          "gas_consumed": [
+            94863,
+            70550
+          ],
+          "name": "next_initialized_time",
+          "status": "success",
+          "steps": [
+            307,
+            319
+          ]
+        },
+        {
+          "gas_consumed": [
+            297770,
+            297170
+          ],
+          "name": "locked",
+          "status": "panic",
+          "steps": [
+            116,
+            116
+          ]
+        },
+        {
+          "gas_consumed": [
+            1115450,
+            43930
+          ],
+          "name": "forwarded",
+          "status": "panic",
+          "steps": [
+            130,
+            138
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_owner",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            59800,
+            59700
+          ],
+          "name": "transfer_ownership",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            71500,
+            71400
+          ],
+          "name": "replace_class_hash",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            1570,
+            1570
+          ],
+          "name": "get_primary_interface_id",
+          "status": "success",
+          "steps": [
+            16,
+            16
+          ]
+        },
+        {
+          "gas_consumed": [
+            43730,
+            43630
+          ],
+          "name": "before_initialize_pool",
+          "status": "panic",
+          "steps": [
+            161,
+            161
+          ]
+        },
+        {
+          "gas_consumed": [
+            109480,
+            109280
+          ],
+          "name": "after_initialize_pool",
+          "status": "panic",
+          "steps": [
+            170,
+            170
+          ]
+        },
+        {
+          "gas_consumed": [
+            22870,
+            22770
+          ],
+          "name": "after_swap",
+          "status": "panic",
+          "steps": [
+            198,
+            198
+          ]
+        },
+        {
+          "gas_consumed": [
+            31370,
+            31270
+          ],
+          "name": "before_update_position",
+          "status": "panic",
+          "steps": [
+            271,
+            271
+          ]
+        },
+        {
+          "gas_consumed": [
+            24070,
+            23970
+          ],
+          "name": "after_update_position",
+          "status": "panic",
+          "steps": [
+            216,
+            216
+          ]
+        },
+        {
+          "gas_consumed": [
+            20550,
+            20450
+          ],
+          "name": "after_collect_fees",
+          "status": "panic",
+          "steps": [
+            184,
+            184
+          ]
+        },
+        {
+          "gas_consumed": [
+            57970,
+            57870
+          ],
+          "name": "get_sale_rate_and_last_virtual_order_time",
+          "status": "success",
+          "steps": [
+            137,
+            137
+          ]
+        },
+        {
+          "gas_consumed": [
+            54660,
+            54560
+          ],
+          "name": "get_reward_rate",
+          "status": "success",
+          "steps": [
+            108,
+            108
+          ]
+        },
+        {
+          "gas_consumed": [
+            60050,
+            59950
+          ],
+          "name": "get_time_reward_rate_before",
+          "status": "success",
+          "steps": [
+            120,
+            120
+          ]
+        },
+        {
+          "gas_consumed": [
+            46140,
+            46040
+          ],
+          "name": "get_sale_rate_net",
+          "status": "success",
+          "steps": [
+            129,
+            129
+          ]
+        },
+        {
+          "gas_consumed": [
+            74150,
+            73450
+          ],
+          "name": "get_sale_rate_delta",
+          "status": "success",
+          "steps": [
+            217,
+            211
+          ]
+        },
+        {
+          "gas_consumed": [
+            94863,
+            70550
+          ],
+          "name": "next_initialized_time",
+          "status": "success",
+          "steps": [
+            307,
+            319
+          ]
+        },
+        {
+          "gas_consumed": [
+            297770,
+            297170
+          ],
+          "name": "locked",
+          "status": "panic",
+          "steps": [
+            116,
+            116
+          ]
+        },
+        {
+          "gas_consumed": [
+            1115450,
+            43930
+          ],
+          "name": "forwarded",
+          "status": "panic",
+          "steps": [
+            130,
+            138
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_owner",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            59800,
+            59700
+          ],
+          "name": "transfer_ownership",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            71500,
+            71400
+          ],
+          "name": "replace_class_hash",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            1570,
+            1570
+          ],
+          "name": "get_primary_interface_id",
+          "status": "success",
+          "steps": [
+            16,
+            16
+          ]
+        },
+        {
+          "gas_consumed": [
+            43630,
+            43530
+          ],
+          "name": "before_initialize_pool",
+          "status": "panic",
+          "steps": [
+            160,
+            160
+          ]
+        },
+        {
+          "gas_consumed": [
+            109580,
+            109380
+          ],
+          "name": "after_initialize_pool",
+          "status": "panic",
+          "steps": [
+            171,
+            171
+          ]
+        },
+        {
+          "gas_consumed": [
+            22870,
+            22770
+          ],
+          "name": "after_swap",
+          "status": "panic",
+          "steps": [
+            200,
+            200
+          ]
+        },
+        {
+          "gas_consumed": [
+            31470,
+            31370
+          ],
+          "name": "before_update_position",
+          "status": "panic",
+          "steps": [
+            273,
+            273
+          ]
+        },
+        {
+          "gas_consumed": [
+            24070,
+            23970
+          ],
+          "name": "after_update_position",
+          "status": "panic",
+          "steps": [
+            215,
+            215
+          ]
+        },
+        {
+          "gas_consumed": [
+            20550,
+            20450
+          ],
+          "name": "after_collect_fees",
+          "status": "panic",
+          "steps": [
+            186,
+            186
+          ]
+        },
+        {
+          "gas_consumed": [
+            57970,
+            57870
+          ],
+          "name": "get_sale_rate_and_last_virtual_order_time",
+          "status": "success",
+          "steps": [
+            137,
+            137
+          ]
+        },
+        {
+          "gas_consumed": [
+            54660,
+            54560
+          ],
+          "name": "get_reward_rate",
+          "status": "success",
+          "steps": [
+            108,
+            108
+          ]
+        },
+        {
+          "gas_consumed": [
+            60050,
+            59950
+          ],
+          "name": "get_time_reward_rate_before",
+          "status": "success",
+          "steps": [
+            120,
+            120
+          ]
+        },
+        {
+          "gas_consumed": [
+            46140,
+            46040
+          ],
+          "name": "get_sale_rate_net",
+          "status": "success",
+          "steps": [
+            129,
+            129
+          ]
+        },
+        {
+          "gas_consumed": [
+            74150,
+            73450
+          ],
+          "name": "get_sale_rate_delta",
+          "status": "success",
+          "steps": [
+            217,
+            211
+          ]
+        },
+        {
+          "gas_consumed": [
+            94863,
+            70550
+          ],
+          "name": "next_initialized_time",
+          "status": "success",
+          "steps": [
+            307,
+            319
+          ]
+        },
+        {
+          "gas_consumed": [
+            297770,
+            297170
+          ],
+          "name": "locked",
+          "status": "panic",
+          "steps": [
+            116,
+            116
+          ]
+        },
+        {
+          "gas_consumed": [
+            1115450,
+            43930
+          ],
+          "name": "forwarded",
+          "status": "panic",
+          "steps": [
+            130,
+            138
+          ]
+        },
+        {
+          "gas_consumed": [
+            18480,
+            18480
+          ],
+          "name": "get_owner",
+          "status": "success",
+          "steps": [
+            33,
+            33
+          ]
+        },
+        {
+          "gas_consumed": [
+            59800,
+            59700
+          ],
+          "name": "transfer_ownership",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        },
+        {
+          "gas_consumed": [
+            71500,
+            71400
+          ],
+          "name": "replace_class_hash",
+          "status": "panic",
+          "steps": [
+            75,
+            75
+          ]
+        }
+      ],
+      "class_bytes": [
+        844519,
+        659829
+      ],
+      "class_sha256": "e39edc1a43f1c9c7a34a42afa77eee4d8e3fd4b4574d0e7cf254390b14dbf635",
+      "dropped": 25,
+      "refused": 13,
+      "rewrites": {
+        "joins": 21,
+        "products": 64,
+        "refund": 13,
+        "reuse": 3
+      },
+      "verify_seconds": 3.8,
+      "words": [
+        28787,
+        29659
+      ]
+    },
+    "ekubo_TokenRegistry": {
+      "calls": [
+        {
+          "gas_consumed": [
+            18880,
+            18880
+          ],
+          "name": "constructor",
+          "status": "success",
+          "steps": [
+            37,
+            37
+          ]
+        },
+        {
+          "gas_consumed": [
+            80770,
+            80770
+          ],
+          "name": "locked",
+          "status": "panic",
+          "steps": [
+            102,
+            102
+          ]
+        },
+        {
+          "gas_consumed": [
+            80770,
+            80770
+          ],
+          "name": "locked",
+          "status": "panic",
+          "steps": [
+            102,
+            102
+          ]
+        },
+        {
+          "gas_consumed": [
+            80770,
+            80770
+          ],
+          "name": "locked",
+          "status": "panic",
+          "steps": [
+            102,
+            102
+          ]
+        },
+        {
+          "gas_consumed": [
+            80770,
+            80770
+          ],
+          "name": "locked",
+          "status": "panic",
+          "steps": [
+            102,
+            102
+          ]
+        },
+        {
+          "gas_consumed": [
+            80770,
+            80770
+          ],
+          "name": "locked",
+          "status": "panic",
+          "steps": [
+            102,
+            102
+          ]
+        }
+      ],
+      "class_bytes": [
+        170530,
+        119283
+      ],
+      "class_sha256": "511af0b0efbb34b4e550d7190d48cf875b9e457fab67bde688ca856ed8628a80",
+      "dropped": 10,
+      "refused": 3,
+      "rewrites": {
+        "joins": 7,
+        "refund": 2
+      },
+      "verify_seconds": 0.7,
+      "words": [
+        5230,
+        5559
+      ]
+    }
+  },
+  "format": "hc-contract-heldout/exploratory",
+  "rules": null
+}

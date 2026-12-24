@@ -4,7 +4,7 @@ import HairyCairoSpec.Refine.Libfuncs.Sqrt
 
 /-! # Reversing sixteen bytes through four Bitwise records
 
-See cairo-lang-sierra-to-casm 2.19.6, int/unsigned128.rs. Each round
+See cairo-lang-sierra-to-casm 2.22.0, int/unsigned128.rs. Each round
 writes the running word and an aligned mask to the Bitwise segment,
 reads the AND lane and updates the word. The remaining two lanes are
 skipped. The proof fixes the addresses of all four records.

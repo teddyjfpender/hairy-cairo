@@ -1,0 +1,102 @@
+# Certify a contract
+
+`hc certify` checks a *contract class*. That is the JSON file that Scarb, the Cairo package manager,
+writes for each contract. This page builds a small counter contract and checks it.
+
+What you get: a proof that the compiled code follows the Sierra that `hc` reads from the class. You trust `hc`
+for the reading. A second program reads the class too, and a difference is an error. What you do not get: a proof
+about the Cairo source of the contract, about a whole transaction, or that the contract is safe to deploy.
+
+## Prepare
+
+Run these commands from the root of the hairy-cairo checkout. The last one downloads Scarb 2.22.0 on the
+first run and names it for `hc`. Your own `scarb` stays as it is.
+
+```sh
+export PATH="$PWD/build/bin:$PATH"
+export HC_SCARB="$(python3 -I tools/fetch_scarb.py --target-cairo 2.22.0)"
+mkdir -p build/guide
+cp -R docs/guide/examples/counter build/guide/counter
+cd build/guide/counter
+```
+
+The contract is in [examples/counter](examples/counter/src/lib.cairo). Its target in
+[Scarb.toml](examples/counter/Scarb.toml) is `starknet-contract`.
+
+## Build and check
+
+```sh
+"$HC_SCARB" --quiet build
+hc certify target/dev/counter_Counter.contract_class.json
+```
+
+```text
+CERTIFIED: Sierra to CASM
+  Claims: sierra-to-casm
+  The Cairo source is NOT covered.
+  Input: target/dev/counter_Counter.contract_class.json (contract class)
+  Versions: the class names Sierra 1.10.0 and compiler 2.22.0. The checks use the rules of
+    Cairo 2.22.0.
+...
+  * class: hc reads the Sierra program and the entry points from the class file correctly.
+    hc-oracle reads the file too, and this run stops if the two differ. The checker sees
+    only the result.
+...
+  * external_system (3x), external: Starknet gives valid replies to system calls. Their
+    effects are not checked.
+...
+  not available    contract-class
+      this build has no check for contract classes
+...
+  * The rules of a Starknet call. The claims are about functions, not about calls.
+...
+```
+
+Give the class file, not the project. A contract project is refused, and the report says what to do:
+
+```sh
+hc certify . ; echo "exit code $?"
+```
+
+```text
+NOT CERTIFIED
+...
+  Refused at Scarb project: OBL-PROJECT-PLUGIN: unsupported Scarb plugins in
+      counter.starknet-contract.counter
+      This command compiles library targets without plugins. For a Starknet contract, build
+      it with Scarb and give the .contract_class.json file to this command.
+exit code 1
+```
+
+## What the result covers
+
+| Question | Answer |
+| --- | --- |
+| Which CASM was checked? | The one that hairy-cairo makes from the Sierra of the class. Two of our compilers must agree on it. |
+| Is it the Sierra of my class? | `hc` and `hc-oracle` unpack it from the file, and both must get the same program. This is a comparison and not a proof. The report lists it as `class`. |
+| Is it the CASM that the network runs? | The network compiles the Sierra with its own compiler. The report does not compare the two. |
+| What about storage, events and calls to other contracts? | The proof takes the replies of Starknet as given. The report lists this as `external_system`. |
+| Is a whole call covered, with its calldata and result? | No. That is the claim `contract-class`. This build has no check for it. |
+| Is the Cairo source covered? | No. A class does not contain it. |
+| Can I get `typed` for a contract? | Not today. These checks need names that a class does not have. They refuse with `OBL-SIERRA-FORMAT`. |
+
+To refuse a contract that relies on replies from outside, add `--reject-external`:
+
+```sh
+hc certify target/dev/counter_Counter.contract_class.json --reject-external | head -n 3
+```
+
+```text
+NOT CERTIFIED
+  target/dev/counter_Counter.contract_class.json: --reject-external refuses the assumption
+  external_system
+```
+
+Every contract that reads or writes storage relies on them. So this option helps for libraries, and
+hardly for contracts.
+
+## If it is not certified
+
+[Read a report](read-a-report.md#refusals) lists the reasons. A refusal often means that the checker has no
+rule for an operation. It is not a sign of a fault in your contract. A certified contract still needs tests, a
+review and an audit.

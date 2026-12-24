@@ -77,9 +77,7 @@ class CorelibTest(TestCase):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    group = parser.add_mutually_exclusive_group()
-    group.add_argument("--all", action="store_true")
-    group.add_argument("--target-cairo", default=cache.CURRENT.version, choices=tuple(cache.RELEASES))
+    parser.add_argument("--target-cairo", default=cache.CURRENT.version, choices=tuple(cache.RELEASES))
     options, rest = parser.parse_known_args()
-    RELEASES = list(cache.RELEASES.values()) if options.all else [cache.RELEASES[options.target_cairo]]
+    RELEASES = [cache.RELEASES[options.target_cairo]]
     main(argv=[sys.argv[0], *rest])

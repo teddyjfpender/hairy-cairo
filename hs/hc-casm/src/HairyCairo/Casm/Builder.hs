@@ -1,6 +1,6 @@
 -- | A builder for straight-line and branching CASM with symbolic variables, labels, automatic
 -- @ap++@ and per-branch final states. Behaviourally identical to upstream @CasmBuilder@
--- (@cairo-lang-casm-2.19.6/src/builder.rs@, cited, not copied): every libfunc body is written
+-- (@cairo-lang-casm-2.22.0/src/builder.rs@, cited, not copied): every libfunc body is written
 -- against this interface, so byte equality with upstream depends on matching it exactly,
 -- including when an instruction gets @ap++@ and how branch states are intersected.
 --

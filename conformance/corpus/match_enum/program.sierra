@@ -17,7 +17,7 @@ type core::panics::PanicResult::<(core::integer::u32,)> = Enum<ut@core::panics::
 type RangeCheck = RangeCheck [storable: true, drop: false, dup: false, zero_sized: false];
 type u64 = u64 [storable: true, drop: true, dup: true, zero_sized: false];
 
-libfunc enum_match<program::program::Shape> = enum_match<program::program::Shape>;
+libfunc enum_match_v2<program::program::Shape> = enum_match_v2<program::program::Shape>;
 libfunc branch_align = branch_align;
 libfunc dup<u32> = dup<u32>;
 libfunc u32_wide_mul = u32_wide_mul;
@@ -37,7 +37,7 @@ libfunc const_as_immediate<Const<u32, 7>> = const_as_immediate<Const<u32, 7>>;
 libfunc enum_init<program::program::Shape, 0> = enum_init<program::program::Shape, 0>;
 libfunc store_temp<program::program::Shape> = store_temp<program::program::Shape>;
 libfunc function_call<user@program::program::area> = function_call<user@program::program::area>;
-libfunc enum_match<core::panics::PanicResult::<(core::integer::u32,)>> = enum_match<core::panics::PanicResult::<(core::integer::u32,)>>;
+libfunc enum_match_v2<core::panics::PanicResult::<(core::integer::u32,)>> = enum_match_v2<core::panics::PanicResult::<(core::integer::u32,)>>;
 libfunc const_as_immediate<Const<u32, 3>> = const_as_immediate<Const<u32, 3>>;
 libfunc const_as_immediate<Const<u32, 5>> = const_as_immediate<Const<u32, 5>>;
 libfunc struct_construct<Tuple<u32, u32>> = struct_construct<Tuple<u32, u32>>;
@@ -60,7 +60,7 @@ libfunc struct_construct<Tuple<core::panics::Panic, Array<felt252>>> = struct_co
 libfunc store_temp<Tuple<core::panics::Panic, Array<felt252>>> = store_temp<Tuple<core::panics::Panic, Array<felt252>>>;
 
 F0:
-enum_match<program::program::Shape>([1]) { fallthrough([2]) F0_B1([3]) F0_B4([4]) };
+enum_match_v2<program::program::Shape>([1]) { fallthrough([2]) F0_B1([3]) F0_B4([4]) };
 branch_align() -> ();
 dup<u32>([2]) -> ([2], [5]);
 u32_wide_mul([5], [2]) -> ([6]);
@@ -112,7 +112,7 @@ enum_init<program::program::Shape, 0>([1]) -> ([2]);
 store_temp<RangeCheck>([0]) -> ([0]);
 store_temp<program::program::Shape>([2]) -> ([2]);
 function_call<user@program::program::area>([0], [2]) -> ([3], [4]);
-enum_match<core::panics::PanicResult::<(core::integer::u32,)>>([4]) { fallthrough([5]) F1_B5([6]) };
+enum_match_v2<core::panics::PanicResult::<(core::integer::u32,)>>([4]) { fallthrough([5]) F1_B5([6]) };
 branch_align() -> ();
 const_as_immediate<Const<u32, 3>>() -> ([7]);
 const_as_immediate<Const<u32, 5>>() -> ([8]);
@@ -121,7 +121,7 @@ enum_init<program::program::Shape, 1>([9]) -> ([10]);
 store_temp<RangeCheck>([3]) -> ([3]);
 store_temp<program::program::Shape>([10]) -> ([10]);
 function_call<user@program::program::area>([3], [10]) -> ([11], [12]);
-enum_match<core::panics::PanicResult::<(core::integer::u32,)>>([12]) { fallthrough([13]) F1_B4([14]) };
+enum_match_v2<core::panics::PanicResult::<(core::integer::u32,)>>([12]) { fallthrough([13]) F1_B4([14]) };
 branch_align() -> ();
 struct_deconstruct<Tuple<u32>>([5]) -> ([15]);
 struct_deconstruct<Tuple<u32>>([13]) -> ([16]);
@@ -132,7 +132,7 @@ enum_init<program::program::Shape, 2>([21]) -> ([22]);
 store_temp<RangeCheck>([17]) -> ([17]);
 store_temp<program::program::Shape>([22]) -> ([22]);
 function_call<user@program::program::area>([17], [22]) -> ([23], [24]);
-enum_match<core::panics::PanicResult::<(core::integer::u32,)>>([24]) { fallthrough([25]) F1_B1([26]) };
+enum_match_v2<core::panics::PanicResult::<(core::integer::u32,)>>([24]) { fallthrough([25]) F1_B1([26]) };
 branch_align() -> ();
 struct_deconstruct<Tuple<u32>>([25]) -> ([27]);
 u32_overflowing_add([23], [18], [27]) { fallthrough([28], [29]) F1_B0([30], [31]) };

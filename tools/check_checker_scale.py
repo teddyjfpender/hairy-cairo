@@ -1,7 +1,7 @@
 """Measure REQ-PERF-5 on complete, metered registry certificates.
 
 Usage: python3 -I tools/check_checker_scale.py ORACLE CHECKER --report FILE
-Run separately with the appropriate upstream oracle for each profile. All
+All
 work is serial. The diagnostic --quick and --skip-corpus options produce
 partial reports. Add --require-linear to fail on a measured glue trend above
 the review thresholds, after writing the evidence.
@@ -25,7 +25,7 @@ import tempfile
 from time import monotonic_ns
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _common import LEGACY_VERSION, REPO, UPSTREAM_VERSION, sha256_file  # noqa: E402
+from _common import REPO, UPSTREAM_VERSION, sha256_file  # noqa: E402
 from check_sierra_sim import execute, pinned, read, require  # noqa: E402
 
 PHASES = REPO / "tools/checker_phases.lean"
@@ -271,7 +271,7 @@ def main():
     partial = options.quick or options.skip_corpus or runs < 3
     require(not options.require_linear or not partial, "strict timing requires a full measurement")
     version = execute(options.oracle, "version").strip().removeprefix("cairo-lang ")
-    require(version in (UPSTREAM_VERSION, LEGACY_VERSION), f"unexpected oracle version {version}")
+    require(version == UPSTREAM_VERSION, f"unexpected oracle version {version}")
     with tempfile.TemporaryDirectory(prefix="hc-scale-") as tmp:
         work = Path(tmp)
         rows, maxima, count = select(options, work, version)

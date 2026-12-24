@@ -1,7 +1,7 @@
 import HairyCairoChecker.Math.Coverage
 
 /-! Cursor materialization at an actual instruction, with a checked
-receipt on both producer routes and both supported releases. -/
+receipt on both producer routes. -/
 
 open HairyCairoChecker HairyCairoChecker.Math HairyCairoChecker.Math.StoreCursor
 open HairyCairoSpec HairyCairoSpec.Casm HairyCairoSpec.Refine
@@ -133,10 +133,8 @@ private def tupleTag : Lean.Json :=
   Lean.Json.mkObj [("UserType", Lean.Json.mkObj [("id", Lean.toJson
     [1380714691,777545161,640624565,3564344830,2506258596,2515665124,462026948,49159723])])]
 
-private def producerCases (target : V1.Upstream) : List (String × V1.Decl × Origin.Role) :=
+private def producerCases : List (String × V1.Decl × Origin.Role) :=
   let call := Lean.Json.mkObj [("UserFunc", Lean.Json.mkObj [("id", .num 9)])]
-  let verify := if target == .cairo219 then V1.Decl.mk "u96_guarantee_verify" []
-    else ⟨"u96_limbs_less_than_guarantee_verify_v2",[value 4]⟩
   [("Bitwise",push 1,⟨1,[1],0,0⟩),
    ("Poseidon",⟨"store_local",[arg 1]⟩,⟨2,[1],1,0⟩),
    ("Bitwise",⟨"function_call",[call]⟩,⟨2,[2],1,0⟩),
@@ -150,7 +148,7 @@ private def producerCases (target : V1.Upstream) : List (String × V1.Decl × Or
    ("System",⟨"deploy_syscall",[]⟩,⟨6,[4,3],1,1⟩),
    ("SegmentArena",⟨"felt252_dict_new",[arg 3]⟩,⟨1,[2],0,0⟩),
    ("SegmentArena",⟨"felt252_dict_squash",[arg 3]⟩,⟨4,[4],2,2⟩),
-   ("RangeCheck96",verify,⟨2,[1],0,0⟩),
+   ("RangeCheck96",⟨"u96_limbs_less_than_guarantee_verify_v2",[value 4]⟩,⟨2,[1],0,0⟩),
    ("RangeCheck96",⟨"init_circuit_data",[arg 6]⟩,⟨1,[2],0,0⟩),
    ("RangeCheck96",⟨"circuit_failure_guarantee_verify",[]⟩,⟨5,[3],0,0⟩),
    ("MulMod",⟨"circuit_failure_guarantee_verify",[]⟩,⟨5,[3],1,1⟩),
@@ -164,7 +162,7 @@ private def origins (target : V1.Upstream) (upstream : Option V1.Upstream) : IO 
   let t := cert target
   let c := casm upstream
   let r ← IO.ofExcept (LocalStore.verify (fixture "Bitwise") c t {})
-  for (kind,d,k) in producerCases target do
+  for (kind,d,k) in producerCases do
     let q : Instance := ⟨4,1,kind,8,8,.cell (.stack (-1))⟩
     let a := fixture kind
     let xs := (List.range' 20 k.argc).set k.input 6
@@ -249,8 +247,7 @@ def main : IO Unit := do
   for bad in ["RangeCheck","BuiltinCosts","GasBuiltin","U96Guarantee","EcPoint","felt252"] do
     require (!applies (fixture bad) (push 1)) "unrelated type admitted"
   machine
-  for target in [V1.Upstream.cairo219, .cairo222] do
-    for upstream in [some target, none] do
-      origins target upstream
-      for kind in kinds do synthetic target upstream kind
-  IO.println "store_temp cursor checks passed on 9 kinds, 19 producer cases, 2 releases and 2 routes"
+  for upstream in [some V1.Upstream.cairo222, none] do
+    origins .cairo222 upstream
+    for kind in kinds do synthetic .cairo222 upstream kind
+  IO.println "store_temp cursor checks passed on 9 kinds, 19 producer cases and 2 routes"

@@ -3,7 +3,7 @@
 Usage: python3 -I classify.py <raw-dir> <raw-no-auto-gas-dir> <cairo0.json> <out census.json>
 
 `<raw-dir>` holds one `<program>.json` per program, as printed by
-`rs/target/release/hc-census <program.cairo>` (cairo-lang 2.19.6); `<raw-no-auto-gas-dir>` the
+`rs/target/release/hc-census <program.cairo>` (cairo-lang 2.22.0); `<raw-no-auto-gas-dir>` the
 same with `--no-auto-gas` (the off-chain `#[executable]` configuration). The rules are the table in
 `docs/research/overhead-census.md` section 3; each rule is a pure function of the Sierra statement
 (generic libfunc, concrete libfunc debug name, enclosing function) and the CASM instruction text,
@@ -272,7 +272,7 @@ def main() -> None:
     grand = sum(aggregate.values())
     out = {
         "schema": "hairy-cairo/overhead-census/v1",
-        "compiler": "cairo-lang 2.19.6 (crates.io), via rs/hc-oracle hc-census",
+        "compiler": "cairo-lang 2.22.0 (crates.io), via rs/hc-oracle hc-census",
         "reproduce": "docs/research/overhead-census/run.sh",
         "cairo0": "cairo-lang (python) 0.14.0.1, layout starknet_with_keccak",
         "classes": CLASSES,

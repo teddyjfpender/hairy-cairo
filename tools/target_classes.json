@@ -1,4 +1,66 @@
 {
+ "controls": {
+  "corelib panic result as a value": {
+   "haskell": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   },
+   "rust": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   }
+  },
+  "nested panics": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "exact with panic words"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "exact with panic words"
+   }
+  },
+  "panic words made at run time": {
+   "haskell": {
+    "class": "family",
+    "planned": true,
+    "segment": "exact with panic words"
+   },
+   "rust": {
+    "class": "family",
+    "planned": true,
+    "segment": "exact with panic words"
+   }
+  },
+  "user enum named PanicResult": {
+   "haskell": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   },
+   "rust": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   }
+  },
+  "user enum of the form of a panic result": {
+   "haskell": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   },
+   "rust": {
+    "class": "deterministic",
+    "planned": true,
+    "segment": "exact"
+   }
+  }
+ },
  "corpus": {
   "account_multisig": {
    "haskell": {
@@ -17,13 +79,13 @@
     "class": "family",
     "planned": false,
     "repriced": true,
-    "segment": "sound only: OBL-TARGET: no advice"
+    "segment": "sound only up to panic data: OBL-TARGET: no advice"
    },
    "rust": {
     "class": "family",
     "planned": false,
     "repriced": true,
-    "segment": "sound only: OBL-TARGET: no advice"
+    "segment": "sound only up to panic data: OBL-TARGET: no advice"
    }
   },
   "ap_revocation": {
@@ -236,14 +298,14 @@
     "metered": "metered-network",
     "planned": false,
     "repriced": true,
-    "segment": "sound only: OBL-TARGET: no advice"
+    "segment": "sound only up to panic data: OBL-TARGET: no advice"
    },
    "rust": {
     "class": "family",
     "metered": "metered-network",
     "planned": false,
     "repriced": true,
-    "segment": "sound only: OBL-TARGET: no advice"
+    "segment": "sound only up to panic data: OBL-TARGET: no advice"
    }
   },
   "conversions": {
@@ -310,12 +372,12 @@
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "ec_ops": {
@@ -432,14 +494,14 @@
     "metered": "metered-loop",
     "planned": false,
     "repriced": true,
-    "segment": "sound only: OBL-TARGET: no advice"
+    "segment": "sound only up to panic data: OBL-TARGET: no advice"
    },
    "rust": {
     "class": "family",
     "metered": "metered-loop",
     "planned": false,
     "repriced": true,
-    "segment": "sound only: OBL-TARGET: no advice"
+    "segment": "sound only up to panic data: OBL-TARGET: no advice"
    }
   },
   "forward_snapshots": {
@@ -508,12 +570,12 @@
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "i128_ops": {
@@ -532,12 +594,12 @@
    "haskell": {
     "class": "family",
     "planned": false,
-    "segment": "sound only: OBL-TARGET: no advice"
+    "segment": "sound only with panic words: OBL-TARGET: no advice"
    },
    "rust": {
     "class": "family",
     "planned": false,
-    "segment": "sound only: OBL-TARGET: no advice"
+    "segment": "sound only with panic words: OBL-TARGET: no advice"
    }
   },
   "insertion_sort": {
@@ -568,12 +630,12 @@
    "haskell": {
     "class": "family",
     "planned": false,
-    "segment": "sound only: OBL-TARGET: no advice"
+    "segment": "sound only with panic words: OBL-TARGET: no advice"
    },
    "rust": {
     "class": "family",
     "planned": false,
-    "segment": "sound only: OBL-TARGET: no advice"
+    "segment": "sound only with panic words: OBL-TARGET: no advice"
    }
   },
   "keccak_u256": {
@@ -606,14 +668,14 @@
     "metered": "metered-network",
     "planned": false,
     "repriced": true,
-    "segment": "sound only: OBL-TARGET: no advice"
+    "segment": "sound only up to panic data: OBL-TARGET: no advice"
    },
    "rust": {
     "class": "family",
     "metered": "metered-network",
     "planned": false,
     "repriced": true,
-    "segment": "sound only: OBL-TARGET: no advice"
+    "segment": "sound only up to panic data: OBL-TARGET: no advice"
    }
   },
   "loop_sum": {
@@ -622,34 +684,26 @@
     "metered": "metered-network",
     "planned": false,
     "repriced": true,
-    "segment": "sound only: OBL-TARGET: no advice"
+    "segment": "sound only up to panic data: OBL-TARGET: no advice"
    },
    "rust": {
     "class": "family",
     "metered": "metered-network",
     "planned": false,
     "repriced": true,
-    "segment": "sound only: OBL-TARGET: no advice"
+    "segment": "sound only up to panic data: OBL-TARGET: no advice"
    }
   },
   "match_enum": {
    "haskell": {
     "class": "family",
     "planned": true,
-    "renamed": {
-     "class": "refused",
-     "planned": false
-    },
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "renamed": {
-     "class": "refused",
-     "planned": false
-    },
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "merkle_claim": {
@@ -682,14 +736,14 @@
     "metered": "metered-network",
     "planned": false,
     "repriced": true,
-    "segment": "sound only: OBL-TARGET: no advice"
+    "segment": "sound only up to panic data: OBL-TARGET: no advice"
    },
    "rust": {
     "class": "family",
     "metered": "metered-network",
     "planned": false,
     "repriced": true,
-    "segment": "sound only: OBL-TARGET: no advice"
+    "segment": "sound only up to panic data: OBL-TARGET: no advice"
    }
   },
   "nested_arrays": {
@@ -744,12 +798,12 @@
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "pedersen_hash": {
@@ -818,14 +872,14 @@
     "metered": "metered-network",
     "planned": false,
     "repriced": true,
-    "segment": "sound only: OBL-TARGET: no advice"
+    "segment": "sound only up to panic data: OBL-TARGET: no advice"
    },
    "rust": {
     "class": "family",
     "metered": "metered-network",
     "planned": false,
     "repriced": true,
-    "segment": "sound only: OBL-TARGET: no advice"
+    "segment": "sound only up to panic data: OBL-TARGET: no advice"
    }
   },
   "serde_roundtrip": {
@@ -892,12 +946,12 @@
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "sn_addresses": {
@@ -1024,36 +1078,36 @@
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "struct_option": {
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "tuple_struct": {
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "tx_nonce_hash": {
@@ -1072,12 +1126,12 @@
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "u16_math": {
@@ -1086,14 +1140,14 @@
     "metered": "metered-loop",
     "planned": false,
     "repriced": true,
-    "segment": "sound only: OBL-TARGET: no advice"
+    "segment": "sound only up to panic data: OBL-TARGET: no advice"
    },
    "rust": {
     "class": "family",
     "metered": "metered-loop",
     "planned": false,
     "repriced": true,
-    "segment": "sound only: OBL-TARGET: no advice"
+    "segment": "sound only up to panic data: OBL-TARGET: no advice"
    }
   },
   "u256_checked_math": {
@@ -1114,62 +1168,62 @@
     "metered": "metered-loop",
     "planned": false,
     "repriced": true,
-    "segment": "sound only: OBL-TARGET: no advice"
+    "segment": "sound only up to panic data: OBL-TARGET: no advice"
    },
    "rust": {
     "class": "family",
     "metered": "metered-loop",
     "planned": false,
     "repriced": true,
-    "segment": "sound only: OBL-TARGET: no advice"
+    "segment": "sound only up to panic data: OBL-TARGET: no advice"
    }
   },
   "u256_inv_mod": {
    "haskell": {
     "class": "family",
     "planned": false,
-    "segment": "sound only: OBL-TARGET: no advice"
+    "segment": "sound only with panic words: OBL-TARGET: no advice"
    },
    "rust": {
     "class": "family",
     "planned": false,
-    "segment": "sound only: OBL-TARGET: no advice"
+    "segment": "sound only with panic words: OBL-TARGET: no advice"
    }
   },
   "u256_math": {
    "haskell": {
     "class": "family",
     "planned": false,
-    "segment": "sound only: OBL-TARGET: no advice"
+    "segment": "sound only with panic words: OBL-TARGET: no advice"
    },
    "rust": {
     "class": "family",
     "planned": false,
-    "segment": "sound only: OBL-TARGET: no advice"
+    "segment": "sound only with panic words: OBL-TARGET: no advice"
    }
   },
   "u256_muldiv": {
    "haskell": {
     "class": "family",
     "planned": false,
-    "segment": "sound only: OBL-TARGET: no advice"
+    "segment": "sound only with panic words: OBL-TARGET: no advice"
    },
    "rust": {
     "class": "family",
     "planned": false,
-    "segment": "sound only: OBL-TARGET: no advice"
+    "segment": "sound only with panic words: OBL-TARGET: no advice"
    }
   },
   "u32_math": {
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "u512_divmod": {
@@ -1188,12 +1242,12 @@
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "u8_math": {
@@ -1236,12 +1290,12 @@
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   }
  },
@@ -1382,12 +1436,12 @@
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "i128 + 1": {
@@ -1406,24 +1460,24 @@
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "i128 - i128": {
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "i128 < i128": {
@@ -1466,24 +1520,24 @@
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "i16 - i16": {
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "i16 -> Option<i8>": {
@@ -1538,24 +1592,24 @@
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "i32 - i32": {
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "i32 < i32": {
@@ -1598,24 +1652,24 @@
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "i64 - i64": {
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "i64 < i64": {
@@ -1634,12 +1688,12 @@
    "haskell": {
     "class": "family",
     "planned": false,
-    "segment": "sound only: OBL-TARGET: no advice"
+    "segment": "sound only with panic words: OBL-TARGET: no advice"
    },
    "rust": {
     "class": "family",
     "planned": false,
-    "segment": "sound only: OBL-TARGET: no advice"
+    "segment": "sound only with panic words: OBL-TARGET: no advice"
    }
   },
   "i8 + 1": {
@@ -1658,24 +1712,24 @@
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "i8 - i8": {
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "i8 < i8": {
@@ -1694,24 +1748,24 @@
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "u128 * u128": {
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "u128 + 1": {
@@ -1730,36 +1784,36 @@
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "u128 - u128": {
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "u128 / u128": {
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "u128 < u128": {
@@ -1778,24 +1832,24 @@
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "u16 * u16": {
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "u16 + 1": {
@@ -1814,36 +1868,36 @@
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "u16 - u16": {
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "u16 / u16": {
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "u16 < u16": {
@@ -1862,24 +1916,24 @@
    "haskell": {
     "class": "family",
     "planned": false,
-    "segment": "sound only: OBL-TARGET: no advice"
+    "segment": "sound only with panic words: OBL-TARGET: no advice"
    },
    "rust": {
     "class": "family",
     "planned": false,
-    "segment": "sound only: OBL-TARGET: no advice"
+    "segment": "sound only with panic words: OBL-TARGET: no advice"
    }
   },
   "u256 * u256": {
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "u256 + 1": {
@@ -1898,36 +1952,36 @@
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "u256 - u256": {
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "u256 / u256": {
    "haskell": {
     "class": "family",
     "planned": false,
-    "segment": "sound only: OBL-TARGET: no advice"
+    "segment": "sound only with panic words: OBL-TARGET: no advice"
    },
    "rust": {
     "class": "family",
     "planned": false,
-    "segment": "sound only: OBL-TARGET: no advice"
+    "segment": "sound only with panic words: OBL-TARGET: no advice"
    }
   },
   "u256 < u256": {
@@ -1946,24 +2000,24 @@
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "u32 * u32": {
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "u32 + 1": {
@@ -1982,12 +2036,12 @@
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "u32 + u32 -> ()": {
@@ -2006,72 +2060,72 @@
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "u32 + u32 -> (u8, u64)": {
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "u32 + u32 -> Option<u32>": {
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "u32 + u32 -> bool": {
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "u32 + u32 -> felt252": {
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "u32 - u32": {
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "u32 -> Option<u8>": {
@@ -2090,12 +2144,12 @@
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "u32 < u32": {
@@ -2114,24 +2168,24 @@
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "u64 * u64": {
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "u64 + 1": {
@@ -2150,36 +2204,36 @@
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "u64 - u64": {
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "u64 / u64": {
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "u64 < u64": {
@@ -2198,24 +2252,24 @@
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "u8 * u8": {
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "u8 + 1": {
@@ -2234,36 +2288,36 @@
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "u8 - u8": {
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "u8 / u8": {
    "haskell": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
     "planned": true,
-    "segment": "up to panic data"
+    "segment": "exact with panic words"
    }
   },
   "u8 < u8": {

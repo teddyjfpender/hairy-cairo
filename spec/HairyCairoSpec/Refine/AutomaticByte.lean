@@ -158,7 +158,7 @@ def Stage (P : Nat → Option PStmt) (i p x y r a z b : Nat) : Prop :=
   Next P (i+1) dropValue [a] [] ∧ Next P (i+2) dropValue [b] []
 
 /-- Both branch destinations and all live resources of the byte caller.
-The variable numbers are the common shape of the two pinned versions.
+The variable numbers are those that the pinned compiler emits.
 Entry addresses and the two immediate values are parameters. -/
 def Body (P : Nat → Option PStmt) (i entry : Nat) (a b : Int) : Prop :=
   Next P i (felt252Const a) [] [2] ∧ Next P (i+1) (felt252Const b) [] [3] ∧

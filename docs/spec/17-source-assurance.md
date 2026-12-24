@@ -7,10 +7,7 @@ mode. Agreement with a reference compiler, a green test suite and a complete
 Sierra receipt cannot replace a link.
 
 > **Supported target.** Cairo 2.22.0 is the only supported target and the only profile in the
-> release gate (`make check`, `make production-preflight`). Cairo 2.19.6 is legacy: it is no longer
-> part of the release gate and is pending removal. Its 2.19.6-only checks run only under the opt-in
-> `make legacy-2.19.6`. Statements below about the 2.19.6 profile describe legacy behaviour and are
-> not release obligations.
+> release gate (`make check`, `make production-preflight`).
 
 **Current status.** The [Lean contract](../../spec/HairyCairoSpec/Source/Contract.lean)
 and [validator composition](../../checker/HairyCairoChecker/Source/Validator.lean)
@@ -90,7 +87,7 @@ with one successful honest path and another stuck path could satisfy a mere
 existence theorem. These are three separate rejection cases.
 
 **Coverage is a proof obligation.** A nonempty type alone cannot show that it
-covers all legal inputs. For each profile prove that every legal entry,
+covers all legal inputs. Prove that every legal entry,
 argument encoding, initial state, host choice and budget maps to an `I`, and
 that every in-scope real execution is represented by the corresponding
 relation. Prove the reverse adequacy needed to realize modeled honest runs.
@@ -242,7 +239,6 @@ the ID. Structural comparison and the actual method give different answers.
 | --- | --- |
 | Pure runtime comparison | Equal IDs compare equal. Distinct IDs compare unequal. Keep this control even if the constant is rejected. |
 | Built-in constants | Verify both equal and unequal values independently of the reference compiler. |
-| Cairo 2.19.6 legacy observation | Record upstream's `false, true` separately. The native regression requires `true, true`. Only explicit corrected policy can accept a disagreement matching the entire historical snapshot observation. The upstream artifact still fails the source proof. |
 | Cairo 2.22.0 restriction | Require rejection with `E2127` and no published output. Both candidate Boolean values must fail the strict comparison check. |
 | Cairo 2.22.0 [direct const method](../../conformance/probes/equality/declared.cairo) | An explicitly declared `const fn` can be called directly in this example. Require `true, false` from the two direct calls. A forwarding implementation still needs its own permission. |
 | Change the resolved method to structural equality | The same operands now have a different meaning. Reject the substitution at the resolution boundary even if all later translations are correct. |
@@ -267,8 +263,7 @@ different, internally consistent method. A source checker must reconstruct
 selection from the authenticated source and profile before calling the
 validator. A separate [source reader](../../spec/HairyCairoSpec/Source/Reader.lean)
 now resolves the closed textual fragment. The [regression harness](../../tools/check_source_contract.lean)
-uses that interpretation in both profiles. The legacy observation remains
-separate from mathematical evaluation. Neither model defines general Cairo.
+uses that interpretation. Neither model defines general Cairo.
 
 **Native implementation boundary.** In the 2.22.0 profile the shared Haskell
 [operator checker](../../hs/hc-front/src/HairyCairo/Front/Typecheck/Operator.hs)
@@ -284,9 +279,8 @@ The newer textual fragment proves the direct projection case.
 The native guard relies on the frontend's own resolution and its internal
 representation of core types. It has no Lean proof linking Haskell to the
 model. Checking every declaration context, associated constant, builtin,
-operator and transitive body is still an open task. Both releases require
-direct method permission. The legacy profile separately accepts forwarded
-snapshot constants. The Rust source driver calls this same frontend.
+operator and transitive body is still an open task. Cairo 2.22.0
+requires direct method permission. The Rust source driver calls this same frontend.
 
 ## 17.6 What the harness must enforce
 

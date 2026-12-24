@@ -2,8 +2,8 @@ import HairyCairoSpec.Sierra.Libfunc
 
 /-! # Enum libfuncs
 
-Upstream: `cairo-lang-sierra-2.19.6/src/extensions/modules/enm.rs` (signatures) and
-`cairo-lang-sierra-to-casm-2.19.6/src/invocations/enm.rs` (representation). An enum value is
+Upstream: `cairo-lang-sierra-2.22.0/src/extensions/modules/enm.rs` (signatures) and
+`cairo-lang-sierra-to-casm-2.22.0/src/invocations/enm.rs` (representation). An enum value is
 `selector :: inner`, where `inner` has the size of the largest variant and a variant's payload
 is the *last* cells of `inner` (zero padding first). For enums with at most two variants the
 selector of variant `i` is `i` (`get_variant_selector`). With `n > 2` variants the selector of

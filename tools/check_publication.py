@@ -12,11 +12,16 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+from _common import OTHER_VERSION  # noqa: E402
+
 CORPUS = ROOT / "conformance/publication"
 MODEL = CORPUS / "publication.qnt"
 QUINT = "0.35.0"
-SEED = 5
-VERSIONS = {219: "2.19.6", 222: "2.22.0"}
+SEED = 2
+VERSIONS = {222: "2.22.0"}
+# A release that no tool supports. The command line itself refuses to ask for it.
+FOREIGN = {221: OTHER_VERSION}
 BODIES = ["7_u8 == 7_u8", "8_u8 != 8_u8", "8_u8 == 8_u8", "9_u8 != 9_u8", "256_u8 == 0_u8"]
 SOURCES = [f"fn main() -> bool {{ {body} }}\n" for body in BODIES]
 RECEIPT = "source-receipt.json"
@@ -79,7 +84,7 @@ def coverage(data):
           and data["quint"] == QUINT and data["seed"] == SEED, "stale publication model")
     requests = [steps[0]["request"] for steps in data["traces"]]
     check(len(requests) == 3 and {(r["profile"], r["native"]) for r in requests}
-          == {(219, True), (222, True), (222, False)}, "missing producer or profile")
+          == {(222, True), (222, False)}, "missing producer or profile")
     check({r["source"] for r in requests} == {0, 1}, "missing true or false result")
     check({steps[1]["actionName"] for steps in data["traces"]} == {"invalid", "withhold"},
           "missing alternate refusal order")
@@ -88,6 +93,8 @@ def coverage(data):
         check(len(steps) == 13 and names[0] == "candidate" and names[3] == "publish"
               and set(names[1:3]) == {"invalid", "withhold"} and set(names[4:-1]) == PROBES
               and names[-1] == "final", "missing publication transition")
+        check(all((step["request"]["profile"] in FOREIGN) == (step["actionName"] == "wrongProfile")
+                  for step in steps), "foreign release outside its probe")
 
 
 def snapshot(folder):
@@ -142,7 +149,7 @@ def history(args, steps, directory, archives):
         action = step["actionName"]
         selected = step["request"]
         source = references[selected["source"]]
-        profile = VERSIONS[selected["profile"]]
+        profile = (VERSIONS | FOREIGN)[selected["profile"]]
         pipeline = "native" if selected["native"] else "upstream"
         label = f"trace {directory.name} step {index} {action}"
         ok = False
@@ -164,7 +171,9 @@ def history(args, steps, directory, archives):
             proc = subprocess.run([args.hc, *cmd, "--target-cairo", profile, "--pipeline", pipeline],
                                   capture_output=True, text=True, env=env, cwd=ROOT, timeout=90)
             ok = proc.returncode == 0
-            check(proc.returncode == (0 if step["ok"] else 1), f"{label} unexpected verdict {proc.stderr}")
+            # Arguments with an unsupported release never reach a command.
+            refused = 2 if action == "wrongProfile" else 1
+            check(proc.returncode == (0 if step["ok"] else refused), f"{label} unexpected verdict {proc.stderr}")
             if ok:
                 check("production withheld" in proc.stderr, f"{label} missing scope")
             else:
@@ -172,7 +181,7 @@ def history(args, steps, directory, archives):
                     "invalid": "OBL-SRC-FRAGMENT", "withhold": "OBL-PUB-INTERRUPT",
                     "overwrite": "destination already exists", "fillPartial": "destination already exists",
                     "partial": "missing closed execution", "wrongBytes": "missing or different source-receipt",
-                    "wrongValue": "OBL-SRC-VALUE", "wrongProfile": "OBL-SRC-PROFILE",
+                    "wrongValue": "OBL-SRC-VALUE", "wrongProfile": f"invalid value '{profile}'",
                     "wrongPipeline": ("missing or different source-receipt" if origin["native"]
                                       else "missing program.lir.json"),
                 }[action]
@@ -230,7 +239,7 @@ def main():
     for key in ("hc", "checker", "hs", "oracle"):
         setattr(args, key, getattr(args, key).resolve(strict=True))
     recorded = CORPUS / "traces.json"
-    check(sha(recorded) == "ac91dc37273f07c1be221d29c44aefd4b83f84d475e90ed25df6d7c3900eb291",
+    check(sha(recorded) == "ed4492e0c17f1db84c28ee9bb52270c650f8b504572ad12430c1b9070a4152fe",
           "publication traces changed")
     data = json.loads(recorded.read_bytes())
     coverage(data)

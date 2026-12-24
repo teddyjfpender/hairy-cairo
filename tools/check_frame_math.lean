@@ -149,13 +149,10 @@ private def profile (root release : String) (target : V1.Upstream)
 /-- Optional certificate replay uses the release and program directory names. -/
 def main (args : List String) : IO Unit := do
   let certs ← match args with
-    | [] | ["--require-latest"] => pure none
+    | [] => pure none
     | ["--certificates", dir] => pure (some (System.FilePath.mk dir))
-    | _ => throw (IO.userError "expected --require-latest or --certificates directory")
+    | _ => throw (IO.userError "expected --certificates directory")
   require (version == "hc-math/frame/v1") "version"
   synthetic
   machine
-  profile "../conformance/corpus" "2.19.6" .cairo219 certs
-  let latest := "../build/targets/2.22.0/corpus"
-  if !args.isEmpty || (← System.FilePath.pathExists latest) then
-    profile latest "2.22.0" .cairo222 certs
+  profile "../conformance/corpus" "2.22.0" .cairo222 certs

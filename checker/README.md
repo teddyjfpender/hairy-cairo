@@ -7,6 +7,9 @@ only; the compilers never link it, they only emit the JSON it reads.
 hc-check lir-sierra <placed.json> <program.sierra.json> <witness.json> [--json]
 hc-check sierra-casm <program.sierra.json> <program.casm.json> <cert.json>
 hc-check sierra-casm-typed SIERRA CASM CERT --no-gas --json
+hc-check source-names SOURCE SIERRA [--module PATH] --json
+hc-check source-sierra SOURCE SIERRA --no-gas --json
+hc-check source-casm SOURCE SIERRA CASM CERT COSTS --no-gas --json
 hc-check sierra-casm-run SIERRA CASM CERT EXECUTION --no-gas --json
 hc-check source-eval TARGET SOURCE
 hc-check source-compare TARGET POLICY SOURCE CANDIDATE-OBSERVATION REFERENCE-OBSERVATION
@@ -31,6 +34,7 @@ exit 0 = all accepted, 1 = some rejected, 2 = usage / I/O error
 | `Target/Joined` | [Connections](../docs/spec/21-target-progress.md) of the whole-program claim with the simulation library, the passes from Lowered and the end-to-end receipt for addition |
 | `Target/{Length,Pass}` | [End-to-end claims](../docs/spec/21-target-progress.md) for whole programs, from Sierra or Lowered blocks, with a bound on the steps computed from the code |
 | `Target/{Replay,ContainControls}` | Decide whether a finite memory is an accepted run, and counterexamples for each control-flow check |
+| `SourceSierra/*` | [The check from Cairo source bytes to Sierra](../docs/spec/24-source-to-sierra.md): the statements (`Claim`, and `ClaimMetered` with a gas counter), rules for library functions, the exploration and its proof, invariants for loops and recursion (`Fit`, `Widen`), a bound on every run for sources without them (`Stops`), and the composition with the CASM passes |
 | `Source/Translation.lean` | [Closed comparison artifacts](../docs/spec/18-independent-assurance.md) from original bytes through a VM return and cross-compiler equivalence |
 | `Main` | the executable |
 
@@ -70,7 +74,7 @@ Self-tests (`tools/run_checker_tests.py`, `make test-lean`):
 - `test/accept/v1-<program>.json`: partial certificates for every program in
   `conformance/corpus/`; `v1-u128_add_call.json` is a complete certificate for
   `test/fixtures/u128_add_call/` (a two-function Sierra program written for this test and
-  compiled by cairo-lang 2.19.6).
+  compiled by cairo-lang 2.22.0).
 - `test/reject/v1-*.json`: forgeries. `v1-dropped-range-check` removes the range check that
   constrains the `TestLessThan` hint of `u128_overflowing_add`; `v1-hint-unconstrained` adds a
   hint the certificate does not account for; `v1-hint-uncited`, `v1-hint-wrong-lemma`,
@@ -87,8 +91,10 @@ Self-tests (`tools/run_checker_tests.py`, `make test-lean`):
 
 Provenance of the v1 fixtures: the certificates were produced from upstream's own compilation
 data (statement offsets, reference expressions and `ap` changes from
-`cairo-lang-sierra-to-casm 2.19.6` debug info) by a scratch tool outside the repository; per
-DEP-6 only `rs/hc-oracle` may link upstream, so a committed producer belongs there (open item).
+`cairo-lang-sierra-to-casm 2.22.0` debug info) with `rs/target/release/hc-oracle cert --claims
+registry`. The fixtures without `-claimed` in their name then mark some statements as
+`uncertified`, to test partial certificates. `test/reasons.json` gives the text that each refusal
+must contain, so a case never passes because an unrelated check refused it first.
 The checker does not trust the certificates: everything except the fields listed as unverified
 in §4.2 is recomputed.
 

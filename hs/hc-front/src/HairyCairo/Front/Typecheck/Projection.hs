@@ -80,14 +80,18 @@ split env sp ty replacements
       pure entry
   | otherwise = do
       t <- walk ty
-      case (t, members (declarations env) t) of
-        (TyCon name _, Just fields) -> do
+      let rebuild = case t of
+            TyCon name _ -> Just (PStruct name, EConstruct name)
+            TyTuple _ -> Just (PTuple, ETuple)
+            _ -> Nothing
+      case (rebuild, members (declarations env) t) of
+        (Just (pat, make), Just fields) -> do
           let at i = Map.fromList [(rest, value) | (j : rest, value) <- Map.toList replacements, i == j]
           when (any (\case i : _ -> i < 0 || i >= length fields; _ -> True) (Map.keys replacements)) $
             semError sp "invalid struct projection"
           pieces <- sequence [split env sp field (at i) | (i, field) <- zip [0 ..] fields]
-          pure (PStruct name (map fst pieces), Expr t sp (EConstruct name (map snd pieces)))
-        _ -> semError sp "expected a mutable struct"
+          pure (pat (map fst pieces), Expr t sp (make (map snd pieces)))
+        _ -> semError sp "expected a mutable struct or tuple"
 
 -- | A compound assignment uses the selected field after evaluating the
 -- right-hand side. In particular the RHS itself may update the same root.

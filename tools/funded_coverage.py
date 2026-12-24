@@ -27,10 +27,8 @@ TOKEN_COSTS = {
     "keccak_u256", "merkle_claim", "pedersen_hash", "poseidon_hash", "shifts_pow2",
     "sn_secp256k1", "sn_secp256r1", "tx_nonce_hash", "u256_checked_math",
 }
-# Bind the complete installed receipts independently for each release and producer.
+# Bind the complete installed receipts independently for each producer.
 PINS = {
-    "2.19.6": {"reference": "3f5101f91932693f924f6477d17a89be0d5ac65ee40d51ad520149cd9e8ea463",
-               "native": "464012b7ca707e664150a249c99b127477397fbf559f4fd048b49887987db371"},
     "2.22.0": {"reference": "c77e7e8fb788a7a60ed565db1acd289ba6f5a1aa50ab764cc0b1f24c9160ff12",
                "native": "87174b434b585372f1831b968e86cfef26550df2fa8571fbca90746f3d2c6c3a"},
 }

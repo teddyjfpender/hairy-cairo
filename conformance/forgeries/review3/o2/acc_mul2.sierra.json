@@ -3,7 +3,7 @@
   "type_declarations": [
     {
       "id": {
-        "id": 1049601,
+        "id": 727425,
         "debug_name": "felt252"
       },
       "long_id": {
@@ -19,7 +19,7 @@
     },
     {
       "id": {
-        "id": 1049605,
+        "id": 727429,
         "debug_name": "Const<felt252, 3>"
       },
       "long_id": {
@@ -27,7 +27,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1049601,
+              "id": 727425,
               "debug_name": "felt252"
             }
           },
@@ -50,7 +50,7 @@
     },
     {
       "id": {
-        "id": 1049602,
+        "id": 727426,
         "debug_name": "NonZero<felt252>"
       },
       "long_id": {
@@ -58,7 +58,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1049601,
+              "id": 727425,
               "debug_name": "felt252"
             }
           }
@@ -73,7 +73,7 @@
     },
     {
       "id": {
-        "id": 1049607,
+        "id": 727431,
         "debug_name": "Const<felt252, 0>"
       },
       "long_id": {
@@ -81,7 +81,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1049601,
+              "id": 727425,
               "debug_name": "felt252"
             }
           },
@@ -102,7 +102,7 @@
     },
     {
       "id": {
-        "id": 1049606,
+        "id": 727430,
         "debug_name": "Const<felt252, 1>"
       },
       "long_id": {
@@ -110,7 +110,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1049601,
+              "id": 727425,
               "debug_name": "felt252"
             }
           },
@@ -135,7 +135,7 @@
   "libfunc_declarations": [
     {
       "id": {
-        "id": 1052691,
+        "id": 727825,
         "debug_name": "disable_ap_tracking"
       },
       "long_id": {
@@ -145,7 +145,7 @@
     },
     {
       "id": {
-        "id": 1052689,
+        "id": 727829,
         "debug_name": "const_as_immediate<Const<felt252, 1>>"
       },
       "long_id": {
@@ -153,7 +153,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1049606,
+              "id": 727430,
               "debug_name": "Const<felt252, 1>"
             }
           }
@@ -162,7 +162,7 @@
     },
     {
       "id": {
-        "id": 1052694,
+        "id": 727830,
         "debug_name": "const_as_immediate<Const<felt252, 0>>"
       },
       "long_id": {
@@ -170,7 +170,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1049607,
+              "id": 727431,
               "debug_name": "Const<felt252, 0>"
             }
           }
@@ -179,7 +179,7 @@
     },
     {
       "id": {
-        "id": 1052696,
+        "id": 727832,
         "debug_name": "snapshot_take<felt252>"
       },
       "long_id": {
@@ -187,7 +187,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1049601,
+              "id": 727425,
               "debug_name": "felt252"
             }
           }
@@ -196,7 +196,7 @@
     },
     {
       "id": {
-        "id": 1052693,
+        "id": 727827,
         "debug_name": "drop<felt252>"
       },
       "long_id": {
@@ -204,7 +204,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1049601,
+              "id": 727425,
               "debug_name": "felt252"
             }
           }
@@ -213,7 +213,7 @@
     },
     {
       "id": {
-        "id": 1052692,
+        "id": 727826,
         "debug_name": "dup<felt252>"
       },
       "long_id": {
@@ -221,7 +221,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1049601,
+              "id": 727425,
               "debug_name": "felt252"
             }
           }
@@ -230,7 +230,7 @@
     },
     {
       "id": {
-        "id": 1052683,
+        "id": 727819,
         "debug_name": "store_temp<felt252>"
       },
       "long_id": {
@@ -238,7 +238,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1049601,
+              "id": 727425,
               "debug_name": "felt252"
             }
           }
@@ -247,16 +247,16 @@
     },
     {
       "id": {
-        "id": 1052690,
-        "debug_name": "function_call<user@acc_mul2::acc_mul2::main[117-200]>"
+        "id": 727823,
+        "debug_name": "function_call<user@acc_mul2::acc_mul2::main::{loop#0}>"
       },
       "long_id": {
         "generic_id": "function_call",
         "generic_args": [
           {
             "UserFunc": {
-              "id": 981686,
-              "debug_name": "acc_mul2::acc_mul2::main[117-200]"
+              "id": 702498,
+              "debug_name": "acc_mul2::acc_mul2::main::{loop#0}"
             }
           }
         ]
@@ -264,7 +264,7 @@
     },
     {
       "id": {
-        "id": 1052679,
+        "id": 727815,
         "debug_name": "rename<felt252>"
       },
       "long_id": {
@@ -272,7 +272,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1049601,
+              "id": 727425,
               "debug_name": "felt252"
             }
           }
@@ -281,7 +281,7 @@
     },
     {
       "id": {
-        "id": 1052678,
+        "id": 727814,
         "debug_name": "felt252_sub"
       },
       "long_id": {
@@ -291,7 +291,7 @@
     },
     {
       "id": {
-        "id": 1052677,
+        "id": 727813,
         "debug_name": "felt252_is_zero"
       },
       "long_id": {
@@ -301,7 +301,7 @@
     },
     {
       "id": {
-        "id": 1052680,
+        "id": 727816,
         "debug_name": "branch_align"
       },
       "long_id": {
@@ -311,7 +311,7 @@
     },
     {
       "id": {
-        "id": 1052682,
+        "id": 727818,
         "debug_name": "drop<NonZero<felt252>>"
       },
       "long_id": {
@@ -319,7 +319,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1049602,
+              "id": 727426,
               "debug_name": "NonZero<felt252>"
             }
           }
@@ -328,7 +328,7 @@
     },
     {
       "id": {
-        "id": 1052687,
+        "id": 727828,
         "debug_name": "const_as_immediate<Const<felt252, 3>>"
       },
       "long_id": {
@@ -336,7 +336,7 @@
         "generic_args": [
           {
             "Type": {
-              "id": 1049605,
+              "id": 727429,
               "debug_name": "Const<felt252, 3>"
             }
           }
@@ -345,7 +345,7 @@
     },
     {
       "id": {
-        "id": 1052685,
+        "id": 727824,
         "debug_name": "felt252_mul"
       },
       "long_id": {
@@ -355,7 +355,7 @@
     },
     {
       "id": {
-        "id": 1052688,
+        "id": 727821,
         "debug_name": "felt252_add"
       },
       "long_id": {
@@ -368,7 +368,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1052691,
+          "id": 727825,
           "debug_name": "disable_ap_tracking"
         },
         "args": [],
@@ -383,7 +383,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1052689,
+          "id": 727829,
           "debug_name": "const_as_immediate<Const<felt252, 1>>"
         },
         "args": [],
@@ -403,7 +403,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1052694,
+          "id": 727830,
           "debug_name": "const_as_immediate<Const<felt252, 0>>"
         },
         "args": [],
@@ -423,7 +423,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1052696,
+          "id": 727832,
           "debug_name": "snapshot_take<felt252>"
         },
         "args": [
@@ -452,7 +452,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1052693,
+          "id": 727827,
           "debug_name": "drop<felt252>"
         },
         "args": [
@@ -472,7 +472,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1052692,
+          "id": 727826,
           "debug_name": "dup<felt252>"
         },
         "args": [
@@ -501,7 +501,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1052683,
+          "id": 727819,
           "debug_name": "store_temp<felt252>"
         },
         "args": [
@@ -526,7 +526,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1052683,
+          "id": 727819,
           "debug_name": "store_temp<felt252>"
         },
         "args": [
@@ -551,7 +551,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1052683,
+          "id": 727819,
           "debug_name": "store_temp<felt252>"
         },
         "args": [
@@ -576,7 +576,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1052683,
+          "id": 727819,
           "debug_name": "store_temp<felt252>"
         },
         "args": [
@@ -601,8 +601,8 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1052690,
-          "debug_name": "function_call<user@acc_mul2::acc_mul2::main[117-200]>"
+          "id": 727823,
+          "debug_name": "function_call<user@acc_mul2::acc_mul2::main::{loop#0}>"
         },
         "args": [
           {
@@ -646,7 +646,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1052693,
+          "id": 727827,
           "debug_name": "drop<felt252>"
         },
         "args": [
@@ -666,7 +666,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1052693,
+          "id": 727827,
           "debug_name": "drop<felt252>"
         },
         "args": [
@@ -686,7 +686,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1052683,
+          "id": 727819,
           "debug_name": "store_temp<felt252>"
         },
         "args": [
@@ -719,7 +719,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1052691,
+          "id": 727825,
           "debug_name": "disable_ap_tracking"
         },
         "args": [],
@@ -734,7 +734,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1052692,
+          "id": 727826,
           "debug_name": "dup<felt252>"
         },
         "args": [
@@ -763,7 +763,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1052679,
+          "id": 727815,
           "debug_name": "rename<felt252>"
         },
         "args": [
@@ -788,7 +788,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1052692,
+          "id": 727826,
           "debug_name": "dup<felt252>"
         },
         "args": [
@@ -817,7 +817,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1052678,
+          "id": 727814,
           "debug_name": "felt252_sub"
         },
         "args": [
@@ -846,7 +846,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1052683,
+          "id": 727819,
           "debug_name": "store_temp<felt252>"
         },
         "args": [
@@ -871,7 +871,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1052677,
+          "id": 727813,
           "debug_name": "felt252_is_zero"
         },
         "args": [
@@ -902,7 +902,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1052680,
+          "id": 727816,
           "debug_name": "branch_align"
         },
         "args": [],
@@ -917,7 +917,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1052693,
+          "id": 727827,
           "debug_name": "drop<felt252>"
         },
         "args": [
@@ -937,7 +937,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1052683,
+          "id": 727819,
           "debug_name": "store_temp<felt252>"
         },
         "args": [
@@ -962,7 +962,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1052683,
+          "id": 727819,
           "debug_name": "store_temp<felt252>"
         },
         "args": [
@@ -987,7 +987,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1052683,
+          "id": 727819,
           "debug_name": "store_temp<felt252>"
         },
         "args": [
@@ -1028,7 +1028,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1052680,
+          "id": 727816,
           "debug_name": "branch_align"
         },
         "args": [],
@@ -1043,7 +1043,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1052682,
+          "id": 727818,
           "debug_name": "drop<NonZero<felt252>>"
         },
         "args": [
@@ -1063,7 +1063,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1052687,
+          "id": 727828,
           "debug_name": "const_as_immediate<Const<felt252, 3>>"
         },
         "args": [],
@@ -1083,7 +1083,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1052685,
+          "id": 727824,
           "debug_name": "felt252_mul"
         },
         "args": [
@@ -1112,7 +1112,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1052692,
+          "id": 727826,
           "debug_name": "dup<felt252>"
         },
         "args": [
@@ -1141,7 +1141,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1052683,
+          "id": 727819,
           "debug_name": "store_temp<felt252>"
         },
         "args": [
@@ -1166,7 +1166,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1052688,
+          "id": 727821,
           "debug_name": "felt252_add"
         },
         "args": [
@@ -1195,7 +1195,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1052683,
+          "id": 727819,
           "debug_name": "store_temp<felt252>"
         },
         "args": [
@@ -1220,7 +1220,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1052692,
+          "id": 727826,
           "debug_name": "dup<felt252>"
         },
         "args": [
@@ -1249,7 +1249,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1052685,
+          "id": 727824,
           "debug_name": "felt252_mul"
         },
         "args": [
@@ -1278,7 +1278,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1052689,
+          "id": 727829,
           "debug_name": "const_as_immediate<Const<felt252, 1>>"
         },
         "args": [],
@@ -1298,7 +1298,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1052688,
+          "id": 727821,
           "debug_name": "felt252_add"
         },
         "args": [
@@ -1327,7 +1327,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1052683,
+          "id": 727819,
           "debug_name": "store_temp<felt252>"
         },
         "args": [
@@ -1352,7 +1352,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1052683,
+          "id": 727819,
           "debug_name": "store_temp<felt252>"
         },
         "args": [
@@ -1377,7 +1377,7 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1052683,
+          "id": 727819,
           "debug_name": "store_temp<felt252>"
         },
         "args": [
@@ -1402,8 +1402,8 @@
     {
       "Invocation": {
         "libfunc_id": {
-          "id": 1052690,
-          "debug_name": "function_call<user@acc_mul2::acc_mul2::main[117-200]>"
+          "id": 727823,
+          "debug_name": "function_call<user@acc_mul2::acc_mul2::main::{loop#0}>"
         },
         "args": [
           {
@@ -1464,19 +1464,19 @@
   "funcs": [
     {
       "id": {
-        "id": 981716,
+        "id": 702526,
         "debug_name": "acc_mul2::acc_mul2::main"
       },
       "signature": {
         "param_types": [
           {
-            "id": 1049601,
+            "id": 727425,
             "debug_name": "felt252"
           }
         ],
         "ret_types": [
           {
-            "id": 1049601,
+            "id": 727425,
             "debug_name": "felt252"
           }
         ]
@@ -1488,7 +1488,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1049601,
+            "id": 727425,
             "debug_name": "felt252"
           }
         }
@@ -1497,39 +1497,39 @@
     },
     {
       "id": {
-        "id": 981686,
-        "debug_name": "acc_mul2::acc_mul2::main[117-200]"
+        "id": 702498,
+        "debug_name": "acc_mul2::acc_mul2::main::{loop#0}"
       },
       "signature": {
         "param_types": [
           {
-            "id": 1049601,
+            "id": 727425,
             "debug_name": "felt252"
           },
           {
-            "id": 1049601,
+            "id": 727425,
             "debug_name": "felt252"
           },
           {
-            "id": 1049601,
+            "id": 727425,
             "debug_name": "felt252"
           },
           {
-            "id": 1049601,
+            "id": 727425,
             "debug_name": "felt252"
           }
         ],
         "ret_types": [
           {
-            "id": 1049601,
+            "id": 727425,
             "debug_name": "felt252"
           },
           {
-            "id": 1049601,
+            "id": 727425,
             "debug_name": "felt252"
           },
           {
-            "id": 1049601,
+            "id": 727425,
             "debug_name": "felt252"
           }
         ]
@@ -1541,7 +1541,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1049601,
+            "id": 727425,
             "debug_name": "felt252"
           }
         },
@@ -1551,7 +1551,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1049601,
+            "id": 727425,
             "debug_name": "felt252"
           }
         },
@@ -1561,7 +1561,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1049601,
+            "id": 727425,
             "debug_name": "felt252"
           }
         },
@@ -1571,7 +1571,7 @@
             "debug_name": null
           },
           "ty": {
-            "id": 1049601,
+            "id": 727425,
             "debug_name": "felt252"
           }
         }

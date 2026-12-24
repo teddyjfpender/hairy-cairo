@@ -12,7 +12,7 @@ Primary metrics are produced by executing CASM, not by inspecting it.
 
 | Metric | Unit | Source |
 |--------|------|--------|
-| `steps` | VM steps | `ExecutionResources.n_steps` from the oracle runner (`cairo-lang-runner-2.19.6/src/lib.rs`, cairo-vm 3.2.0), adjusted as upstream does for the header (lib.rs lines 289 to 290) |
+| `steps` | VM steps | `ExecutionResources.n_steps` from the oracle runner (`cairo-lang-runner-2.22.0/src/lib.rs`, cairo-vm 3.2.0), adjusted as upstream does for the header (lib.rs lines 289 to 290) |
 | `memory_cells` | used cells | runner memory after relocation |
 | `memory_holes` | untouched addresses inside used segments | `ExecutionResources.n_memory_holes` (cairo-vm 3.2.0, `src/vm/runners/cairo_runner.rs` line 1566); also `CostTokenType::Hole` |
 | `builtins.<name>` | instances | `ExecutionResources.builtin_instance_counter` (`BTreeMap<BuiltinName, usize>`) for range_check, range_check96, pedersen, poseidon, bitwise, ec_op, add_mod, mul_mod; blake via opcode count |

@@ -79,7 +79,7 @@ data O2Options = O2Options
 -- | Every rewrite on except O2-RANGE, which assumes the entry's caller passes a value of the
 -- declared type (nothing in the CASM enforces it: on a raw felt above the type's range upstream
 -- returns an empty range where the rewritten code runs on; review 4, finding 4). It is opt-in
--- (@hc-o2 --range@) and its savings are reported apart from the default.
+-- (the variant @range@) and its savings are reported apart from the default.
 defaultO2Options :: O2Options
 defaultO2Options = O2Options True True True True True True True True True True False True Map.empty Set.empty Map.empty
 

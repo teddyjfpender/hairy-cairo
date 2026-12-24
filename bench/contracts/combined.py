@@ -31,7 +31,7 @@ def compact(args, work, scenario, src, entries, stock, path, receipt, baseline):
     target = work / "compact"
     target.mkdir()
     tools = SimpleNamespace(hc=args.rust, check=args.checker, oracle=args.oracle,
-                            superopt=args.superopt, compact_arithmetic=True)
+                            opt=args.opt, compact_arithmetic=True)
     report, bundle, _ = build(tools, src, target, entries=entries)
     require(read(bundle / "base.receipt.json") == receipt, "repriced and compact receipts disconnected")
     require(report["structured"] and report["rewrites"], "no structured metered rewrite")

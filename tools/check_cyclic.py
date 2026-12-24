@@ -1,4 +1,4 @@
-"""Default-path cyclic convolution regression and Ekubo trace correlation on 2.22.0 (--legacy adds 2.19.6)."""
+"""Default-path cyclic convolution regression and Ekubo trace correlation on 2.22.0."""
 import argparse
 import hashlib
 import json
@@ -8,18 +8,22 @@ from pathlib import Path
 from random import Random
 from statistics import median
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 from time import perf_counter
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _optimizer import rewrite  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 P = 2**251 + 17 * 2**192 + 1
 HC = os.getenv("HC", "hc")
 HS = os.getenv("HC_HS", "hc-hs")
-POWER = os.getenv("HC_POWER", "hc-power")
+OPT = os.getenv("HC_OPT", "hc-opt")
 CHECK = os.getenv("HC_CHECK", "hc-check")
 RUNNER = os.getenv("O2_RUN", "o2-run")
 # The release profile comes first. A proof for one name must be rejected for the other.
-TARGETS = ("2.22.0", "2.19.6")
+TARGET, OTHER = "2.22.0", "2.21.0"
 
 
 def call(*args, env=None, reject=False):
@@ -100,7 +104,7 @@ def negative(bundle, target):
         call(CHECK, "casm-power", s, a, b, claim, "--target-cairo", t, reject=True)
         count += 1
 
-    reject(cert, t=TARGETS[1-TARGETS.index(target)])
+    reject(cert, t=OTHER)
     for field, value in [("field", "m31"), ("source", ""), ("gas", True)]:
         reject({**cert, field: value})
     for edit in ("inputs", "roots", "pushes", "n"):
@@ -150,7 +154,7 @@ def fallback(root, src, flags):
     stub.write_text(
         "#!/bin/sh\n"
         'if [ "$1" = casm-power ] && [ "$6" = --target-cairo ]; then\n'
-        '  touch "$0.called"\n  exit 1\nfi\n'
+        '  touch "$0.called"\n  echo "$5: rejected: test" >&2\n  exit 1\nfi\n'
         + 'exec ' + shlex.quote(CHECK) + ' "$@"\n'
     )
     stub.chmod(0o700)
@@ -174,12 +178,12 @@ def evaluate(root, target, n, kind):
         if name == "before":
             if not os.getenv("BEFORE_HC"):
                 continue
-            environment.update(HC_CHECK=os.environ["BEFORE_CHECK"], HC_POWER=os.environ["BEFORE_POWER"])
+            environment.update(HC_CHECK=os.environ["BEFORE_CHECK"], HC_OPT=os.environ["BEFORE_OPT"])
         driver = os.environ["BEFORE_HC"] if name == "before" else HC
         data, compile_ms = call(driver, "optimize", src, "-o", bundle, *flags, env=environment)
         built = json.loads(data)
         replay, verify_ms = call(driver, "verify", bundle, "--against", src, *flags,
-                                 env=dict(environment, HC_POWER="/disabled/on-replay"))
+                                 env=dict(environment, HC_OPT="/disabled/on-replay"))
         if json.loads(replay) != built or built["lowering"]["base"] != "complete":
             raise RuntimeError("incomplete or mismatched bundle")
         report[name] = dict(compile_ms=compile_ms, verify_ms=verify_ms, passes=built["rewrites"],
@@ -202,8 +206,8 @@ def evaluate(root, target, n, kind):
             s, ir = root/"hs.s", root/"hs.ir"
             call(HS, "compile-cairo", src, "-o", s, "--frontend", "native", *flags)
             call(HS, "compile-sierra", s, "-o", root/"hs.c", "--o2-ir", ir, *flags)
-            call(POWER, s, ir, "-o", root/"hs.out", "--cert", root/"hs.proof",
-                 "--checker", CHECK, "--target-cairo", target)
+            if not rewrite(HC, OPT, CHECK, "power", s, ir, root/"hs.out", root/"hs.proof", target):
+                raise RuntimeError("missing transform on the Haskell lowering")
             call(CHECK, "casm-power", s, ir, root/"hs.out", root/"hs.proof", "--target-cairo", target)
             if json.loads((root/"hs.out").read_bytes())["instructions"] != json.loads(
                     (result/"power.ir.json").read_bytes())["instructions"]:
@@ -238,10 +242,8 @@ def evaluate(root, target, n, kind):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--legacy", action="store_true", help="also run the legacy 2.19.6 profile (not a release check)")
-    for target in TARGETS if parser.parse_args().legacy else TARGETS[:1]:
-        for n, kind in ((4, "cyclic"), (8, "cyclic"), (16, "interleaved"), (16, "linear"),
-                        (16, "duplicate"), (16, "negacyclic"), (16, "correlation"), (32, "correlation")):
-            with TemporaryDirectory() as root:
-                evaluate(Path(root), target, n, kind)
+    argparse.ArgumentParser(description=__doc__).parse_args()
+    for n, kind in ((4, "cyclic"), (8, "cyclic"), (16, "interleaved"), (16, "linear"),
+                    (16, "duplicate"), (16, "negacyclic"), (16, "correlation"), (32, "correlation")):
+        with TemporaryDirectory() as root:
+            evaluate(Path(root), TARGET, n, kind)

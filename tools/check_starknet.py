@@ -166,7 +166,7 @@ def pinned(binary: Path, tmp: Path) -> tuple[int, int]:
             check_expansion(binary, path, expected + ["struct ContractState", "struct ComponentState",
                                                       "trait HasComponent", "fn get_component_mut", "fn emit"])
             passed += 1
-    require((passed, rejected) == (5 if UPSTREAM_VERSION == "2.19.6" else 6, 23),
+    require((passed, rejected) == (6, 23),
             f"unexpected pinned fixture counts {passed}/{rejected}")
     return passed, rejected
 

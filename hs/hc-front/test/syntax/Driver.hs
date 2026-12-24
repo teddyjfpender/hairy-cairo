@@ -31,7 +31,7 @@ import System.IO.Error (tryIOError)
 usage :: String
 usage = unlines
   [ "Usage: hc-syntax [--target-cairo VERSION] [MODE] FILE ...         (- reads UTF-8 from stdin)"
-  , "  --target-cairo 2.22.0|2.19.6   select the grammar for all source and macro input"
+  , "  --target-cairo 2.22.0          select the grammar for all source and macro input"
   , "  --dump       canonical syntax tree (default)"
   , "  --pretty     canonical Cairo source"
   , "  --tokens     token kinds, spellings and UTF-8 byte spans"

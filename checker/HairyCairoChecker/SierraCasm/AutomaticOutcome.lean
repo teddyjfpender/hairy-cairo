@@ -1,4 +1,5 @@
 import HairyCairoChecker.SierraCasm.AutomaticBook
+import HairyCairoChecker.SierraCasm.Recorded
 
 /-! # Certified arithmetic outcomes
 
@@ -428,7 +429,7 @@ private def finishCall {p : Sierra} {md : Meta} (l : Layout) {i : Nat} {T : Refi
       rw [hg]
       rw [htgt] at callee
       rw [hx] at hp
-      exact .wrap hp ht callee rest w)
+      exact .wrap hp ht read callee rest w)
   else reject i "only a terminal error wrap or a direct return is allowed"
 
 -- Each cached entry carries the checked interpreter, indexed by the same
@@ -711,6 +712,18 @@ def post (p : Sierra) (f : SFunc) : Option Post :=
   if AutomaticBook.wanted p then AutomaticBook.post p f
   else do signature p (← layout p) f
 
+/-- The word of a panic, as a function of the arguments. -/
+private structure Words (p : Sierra) (md : Meta) (f : SFunc) (ins : List Ty)
+    (run : List Sierra.Value → Outcome) where
+  /-- The appends that write a payload. -/
+  sites : List Nat
+  /-- The word of the panic, if there is one. -/
+  says : List Sierra.Value → Felt
+  /-- It is in the memory of every execution that records these appends. -/
+  told : ∀ {args append H vs}, Typed ins args → (∀ j ∈ sites, append j = true) →
+    Returns (Placed append (strictMeaning p md)) H f.entry (Refine.Env.ofList (f.params.map Prod.fst) args) vs →
+    (run args).Speaks H.heap vs (says args)
+
 private structure Analysis (p : Sierra) (md : Meta) (f : SFunc) where
   ins : List Ty
   goal : Post
@@ -720,6 +733,8 @@ private structure Analysis (p : Sierra) (md : Meta) (f : SFunc) where
   run : List Sierra.Value → Outcome
   valid : ∀ args, Typed ins args → goal.Admit (run args) ∧ ∀ H,
     TypedFlow.Family (strictMeaning p md) H f.entry (Refine.Env.ofList (f.params.map Prod.fst) args) (run args)
+  /-- Absent for a program that uses the book: its proof does not follow the words. -/
+  words : Option (Words p md f ins run)
 
 private def analyseBook (p : Sierra) (md : Meta) (book : AutomaticBook.Program p md)
     (use : AutomaticBook.wanted p = true) (f : SFunc) : Except String (Analysis p md f) := do
@@ -728,28 +743,46 @@ private def analyseBook (p : Sierra) (md : Meta) (book : AutomaticBook.Program p
   | some ins, some goal, .ok sizes =>
     if h : sizes = ins.map (·.cells.length) then
       let ⟨run,valid⟩ ← book.entry f ins goal
-      return ⟨ins,goal,hi,by simp [post,use,ho],h ▸ hs,run,valid⟩
+      return ⟨ins,goal,hi,by simp [post,use,ho],h ▸ hs,run,valid,none⟩
     else reject f.entry "parameter layout mismatch"
   | _, _, _ => reject f.entry "unsupported signature"
 
 -- Everything that depends on the program alone is computed before `f` is known,
 -- so one check of all entries shares one book.
-private def analyse (p : Sierra) (md : Meta) : (f : SFunc) → Except String (Analysis p md f) :=
+--
+-- `wide` is for the whole-program claims of `Target`. If the chosen layout signs a
+-- function and does not type its body, the type-driven layout may type it, with the
+-- same declared result. Without `wide` the named policy decides alone.
+private def analyse (p : Sierra) (md : Meta) (wide : Bool) :
+    (f : SFunc) → Except String (Analysis p md f) :=
   if use : AutomaticBook.wanted p = true then
     match AutomaticBook.compile p md with
     | .ok book => analyseBook p md book use
     | .error e => fun _ => .error e
   else match hl : layout p with
-    | some l => fun f => do
-      let a ← analyseIn p md l f
-      return ⟨a.ins,a.goal,a.params,by simp [post,use,hl,a.rets],a.sizes,
-        fun args => a.flow.run (Refine.Env.ofList (f.params.map Prod.fst) args),
-        fun _ typed => a.flow.valid _ (typed.env _)⟩
+    | some l =>
+      let entry := fun (m : Layout) (f : SFunc) (same : signature p l f = signature p m f) => do
+        let a ← analyseIn p md m f
+        return (⟨a.ins,a.goal,a.params,by simp [post,use,hl,same,a.rets],a.sizes,
+          fun args => a.flow.run (Refine.Env.ofList (f.params.map Prod.fst) args),
+          fun _ typed => a.flow.valid _ (typed.env _),
+          some ⟨a.flow.sites, fun args => a.flow.says (Refine.Env.ofList (f.params.map Prod.fst) args),
+            fun typed on run => a.flow.told (typed.env _) on run⟩⟩ : Analysis p md f)
+      let second := if wide then genericLayout p else none
+      fun f => match entry l f rfl, second with
+        | .ok a, _ => .ok a
+        | .error e, some m =>
+          if same : signature p l f = signature p m f then
+            match entry m f same with
+            | .ok a => .ok a
+            | .error _ => .error e
+          else .error e
+        | .error e, none => .error e
     | none => fun f => reject f.entry "unsupported result layout"
 
 /-- Evaluate without instantiating any of the address choices. -/
-def evaluate (p : Sierra) (md : Meta) (f : SFunc) (args : List Sierra.Value) : Except String Outcome :=
-  match analyse p md f with
+def evaluate (p : Sierra) (md : Meta) (f : SFunc) (args : List Sierra.Value) (wide : Bool := false) : Except String Outcome :=
+  match analyse p md wide f with
   | .ok a =>
     if Typed a.ins args then .ok (a.run args)
     else reject f.entry "arguments outside semantic domain"
@@ -760,16 +793,16 @@ extensionally identical to the checked entry, including all rejections. -/
 def prepare (p : Sierra) (md : Meta) (f : SFunc) :
     Except String { run : List Sierra.Value → Except String Outcome //
       ∀ args, run args = evaluate p md f args } :=
-  match h : analyse p md f with
+  match h : analyse p md false f with
   | .error e => .error e
   | .ok a => .ok ⟨fun args =>
       if Typed a.ins args then .ok (a.run args)
       else reject f.entry "arguments outside semantic domain",
       by intro args; simp [evaluate,h]⟩
 
-variable {p : Sierra} {md : Meta} {f : SFunc} {args : List Sierra.Value} {o : Outcome}
+variable {p : Sierra} {md : Meta} {f : SFunc} {args : List Sierra.Value} {o : Outcome} {wide : Bool}
 
-theorem evaluate_sound (h : evaluate p md f args = .ok o) (H : RunContext) :
+theorem evaluate_sound (h : evaluate p md f args wide = .ok o) (H : RunContext) :
     Automatic.Admissible p f args ∧ (∃ goal, post p f = some goal ∧ goal.Admit o) ∧
     TypedFlow.Family (strictMeaning p md) H f.entry (Refine.Env.ofList (f.params.map Prod.fst) args) o := by
   unfold evaluate at h
@@ -783,15 +816,64 @@ theorem evaluate_sound (h : evaluate p md f args = .ok o) (H : RunContext) :
     · cases h
   · cases h
 
+/-- The word of the panic, if the outcome is one. The appends that write it must be declared as
+`array_append`, since only those are recorded (`placedStrict`). A program that uses the book of
+`AutomaticBook` has none. -/
+def panicWord (p : Sierra) (md : Meta) (f : SFunc) (args : List Sierra.Value) (wide : Bool := false) : Option Felt :=
+  match analyse p md wide f with
+  | .ok a => a.words.bind fun w => if w.sites.all (appendsAt p) then some (w.says args) else none
+  | .error _ => none
+
+/-- Every function the analysis types has its panic words. -/
+def wordsKnown (p : Sierra) (md : Meta) (wide : Bool := false) : Bool :=
+  let entries := analyse p md wide
+  p.funcs.all fun f => match entries f with
+    | .ok a => a.words.any fun w => w.sites.all (appendsAt p)
+    | .error _ => true
+
+theorem wordsKnown_some (known : wordsKnown p md wide = true) (hf : f ∈ p.funcs)
+    (ok : evaluate p md f args wide = .ok o) : ∃ w, panicWord p md f args wide = some w := by
+  have row := List.all_eq_true.mp known f hf
+  unfold evaluate at ok
+  unfold panicWord
+  cases h : analyse p md wide f with
+  | error e => rw [h] at ok; cases ok
+  | ok a =>
+    rw [h] at row
+    obtain ⟨w, found, on⟩ := (Option.any_eq_true ..).mp row
+    exact ⟨w.says args, by simp only [found, Option.bind_some, on, ite_true]⟩
+
+/-- **The word is in the memory of every recorded execution**, at the pointer it returns. -/
+theorem panicWord_told {w : Felt} {H : RunContext} {vs : List Sierra.Value}
+    (ok : evaluate p md f args wide = .ok o) (word : panicWord p md f args wide = some w)
+    (run : Returns (placedStrict p md) H f.entry (Refine.Env.ofList (f.params.map Prod.fst) args) vs) :
+    o.Speaks H.heap vs w := by
+  unfold evaluate at ok
+  unfold panicWord at word
+  split at ok
+  · next a h =>
+    rw [h] at word
+    obtain ⟨u, _, word⟩ := Option.bind_eq_some_iff.mp word
+    split at word
+    · next on =>
+      cases word
+      split at ok
+      · next typed =>
+        cases ok
+        exact u.told typed (List.all_eq_true.mp on) run
+      · cases ok
+    · cases word
+  · cases ok
+
 /-- Local semantic analysis, without a claim about other entries or the backend. -/
 def entryValid (p : Sierra) (md : Meta) (f : SFunc) : Bool :=
-  (analyse p md f).toOption.isSome
+  (analyse p md false f).toOption.isSome
 
 theorem entry_progress (h : entryValid p md f) :
     (∃ xs, Automatic.Admissible p f xs) ∧ ∀ xs, Automatic.Admissible p f xs →
       p.sizesOf (f.params.map Prod.snd) = .ok (xs.map List.length) ∧
       ∃ o, evaluate p md f xs = .ok o := by
-  cases ok : analyse p md f with
+  cases ok : analyse p md false f with
   | error e => simp [entryValid,ok,Except.toOption] at h
   | ok a =>
     obtain ⟨values,typed⟩ := Typed.inhabited a.ins
@@ -804,24 +886,24 @@ theorem entry_progress (h : entryValid p md f) :
 
 /-- All entries are checked against the same complete certificate and declarations.
 This is separate from Automatic.check, which requires unique raw values. -/
-def check (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) : Except String Report :=
-  let entries := analyse p md
+def check (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (wide : Bool := false) : Except String Report :=
+  let entries := analyse p md wide
   (Automatic.validateWith p c cert md entries).map (·.val)
 
 variable {c : Casm} {cert : Cert} {r : Report}
 
-private theorem accepted (h : check p c cert md = .ok r) :
-    Automatic.Acceptance p c cert md (analyse p md) r :=
-  Automatic.evidence (Automatic.validateWith p c cert md (analyse p md)) h
+private theorem accepted (h : check p c cert md wide = .ok r) :
+    Automatic.Acceptance p c cert md (analyse p md wide) r :=
+  Automatic.evidence (Automatic.validateWith p c cert md (analyse p md wide)) h
 
-theorem complete (h : check p c cert md = .ok r) : checkComplete p c cert md = .ok r :=
+theorem complete (h : check p c cert md wide = .ok r) : checkComplete p c cert md = .ok r :=
   (accepted h).complete
 
-theorem declared_properties (h : check p c cert md = .ok r) {n : Nat} {d : Decl}
+theorem declared_properties (h : check p c cert md wide = .ok r) {n : Nat} {d : Decl}
     (hd : (n,d) ∈ p.types) : Automatic.propertiesMatch p n :=
   (accepted h).consistent _ hd
 
-theorem nonvacuous (h : check p c cert md = .ok r) :
+theorem nonvacuous (h : check p c cert md wide = .ok r) :
     p.funcs ≠ [] ∧ ∀ g ∈ p.funcs, ∃ xs, Automatic.Admissible p g xs := by
   refine ⟨(accepted h).nonempty, fun g hg => ?_⟩
   obtain ⟨a,_⟩ := (accepted h).entries g hg
@@ -830,12 +912,12 @@ theorem nonvacuous (h : check p c cert md = .ok r) :
 
 /-- For each legal input, cover all choices in all contexts, including error paths.
 Every choice actually realizes a Sierra return. -/
-theorem progress (h : check p c cert md = .ok r) (hf : f ∈ p.funcs)
+theorem progress (h : check p c cert md wide = .ok r) (hf : f ∈ p.funcs)
     (ha : Automatic.Admissible p f args) (H : RunContext) :
     let P := strictMeaning p md
     let V := Refine.Env.ofList (f.params.map Prod.fst) args
     p.sizesOf (f.params.map Prod.snd) = .ok (args.map List.length) ∧ ¬ IllTyped P H f.entry V ∧
-    ∃ o, evaluate p md f args = .ok o ∧ (∃ goal, post p f = some goal ∧ goal.Admit o) ∧
+    ∃ o, evaluate p md f args wide = .ok o ∧ (∃ goal, post p f = some goal ∧ goal.Admit o) ∧
       (∀ ptr, Returns P H f.entry V (o.render ptr)) ∧
       ∀ ys, Returns P H f.entry V ys → ∃ ptr, ys = o.render ptr := by
   obtain ⟨a,ok⟩ := (accepted h).entries f hf
@@ -851,9 +933,9 @@ theorem progress (h : check p c cert md = .ok r) (hf : f ∈ p.funcs)
 A real machine trace selects one of the raw returns. It need not realize
 every address permitted by the Sierra relation. -/
 theorem check_sound {mem : Memory} {base : Nat} {s₀ t : Registers}
-    (h : check p c cert md = .ok r) (ha : Automatic.Admissible p f args)
+    (h : check p c cert md wide = .ok r) (ha : Automatic.Admissible p f args)
     (run : Automatic.Run p c cert md r f args mem base s₀ t) :
-    ∃ o ptr, evaluate p md f args = .ok o ∧
+    ∃ o ptr, evaluate p md f args wide = .ok o ∧
       Returns (strictMeaning p md) ⟨mem,base+c.bytecode.toList.length⟩ f.entry
         (Refine.Env.ofList (f.params.map Prod.fst) args) (o.render ptr) ∧
       (stackRef (o.render ptr).flatten.length).eval mem t = some (o.render ptr).flatten ∧

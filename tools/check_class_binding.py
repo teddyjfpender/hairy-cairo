@@ -21,7 +21,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _common import LEGACY_VERSION, REPO, UPSTREAM_VERSION, sha256_file  # noqa: E402
+from _common import REPO, UPSTREAM_VERSION, sha256_file  # noqa: E402
 
 
 FORMAT = "hc-class-binding/v1"
@@ -415,7 +415,7 @@ def negative_controls(args, ref, compiled, other, other_compiled):
 
 
 def fixture_root(version):
-    workspace = REPO / ("rs" if version == UPSTREAM_VERSION else "rs/oracle-219")
+    workspace = REPO / "rs"
     metadata = subprocess.check_output(
         ["cargo", "metadata", "--locked", "--offline", "--format-version", "1"],
         cwd=workspace, timeout=120,
@@ -471,7 +471,7 @@ def write_report(path, report, inputs):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--target-cairo", choices=[UPSTREAM_VERSION, LEGACY_VERSION], default=UPSTREAM_VERSION)
+    parser.add_argument("--target-cairo", choices=[UPSTREAM_VERSION], default=UPSTREAM_VERSION)
     parser.add_argument("--oracle", type=Path, required=True)
     parser.add_argument("--checker", type=Path, required=True)
     parser.add_argument("--approved-class", type=Path, help="independent reviewed Sierra class")

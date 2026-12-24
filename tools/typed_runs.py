@@ -36,10 +36,8 @@ NATIVE = {
     "sn_addresses": (4, 63, 8, 157),
 }
 # Bind the ordered per-program digests of the complete sparse assignments.
-# Native assignments currently coincide across releases. The checked LIR,
-# Sierra, CASM, metadata and certificates remain bound per release below.
+# The checked LIR, Sierra, CASM, metadata and certificates are bound below.
 PINS = {
-    "2.19.6": "44430fbf3be4458b2308ddd3ed5c10cccdde92871043afa40adb445b12fc89a2",
     "2.22.0": "8c09c5906096f298e9cce6c4949b7fba72a5eab2fad02463bfe45d720ae9d9b1",
     "native": "0b204550132a778f89785c5635dc693a5055702116b60acb0524b799e664130d",
 }
@@ -120,7 +118,7 @@ def _attach(version, base, scratch, rows, paired, reports):
 
 def verify(version, base, scratch, rows, paired):
     """Propose and check all sampled calls while the coverage scratch files exist."""
-    require(version in ("2.19.6", "2.22.0") and type(paired) is bool and
+    require(version == "2.22.0" and type(paired) is bool and
             REFERENCE.keys() == typed_image.OUTPUTS.keys() and NATIVE.keys() == REFERENCE.keys() - {"u512_divmod"},
             "unreviewed deterministic replay selection")
     base, scratch = Path(base).resolve(), Path(scratch).resolve()

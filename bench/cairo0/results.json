@@ -1,5 +1,6 @@
 {
   "description": "Cairo 0 baselines vs modern Cairo (bench/cairo0/README.md). Every figure below was produced by the command recorded next to it.",
+  "paths": "In the recorded commands, $WORK is the scratch directory of the run and ~ is the home directory. Both were absolute paths in the first version of this file. No figure was changed.",
   "runners": {
     "cairo0": "cairo-lang 0.14.0.1 (PyPI) Python VM, layout starknet_with_keccak, non-proof mode",
     "upstream": "cairo-lang =2.19.6 crates, SierraCasmRunner (runner/src/main.rs)",
@@ -38,7 +39,7 @@
           "memory_holes": 0,
           "builtins": {},
           "bytecode_len": 29,
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/felt_loop.cairo"
+          "command": "$WORK/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/felt_loop.cairo"
         },
         "felt_loop_expert": {
           "compiler": "cairo-lang 0.14.0.1 (Cairo 0)",
@@ -50,7 +51,7 @@
           "memory_holes": 0,
           "builtins": {},
           "bytecode_len": 30,
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/felt_loop_expert.cairo"
+          "command": "$WORK/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/felt_loop_expert.cairo"
         }
       },
       "upstream": {
@@ -64,7 +65,7 @@
         "values": [
           "1186455801316998552436353814639304052132229156694150005755800560588816111555"
         ],
-        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/c1-target/release/c1-run modern/felt_loop.cairo --corelib /Users/theodorepender/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6"
+        "command": "$WORK/snin/c1-target/release/c1-run modern/felt_loop.cairo --corelib ~/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6"
       },
       "fork": {
         "builtins": {},
@@ -77,7 +78,7 @@
         "values": [
           "1186455801316998552436353814639304052132229156694150005755800560588816111555"
         ],
-        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/c1-run-fork modern/felt_loop.cairo --corelib /private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e"
+        "command": "$WORK/snin/fork-target/release/c1-run-fork modern/felt_loop.cairo --corelib $WORK/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e"
       },
       "upstream_gas": {
         "builtins": {
@@ -92,7 +93,7 @@
         "values": [
           "1186455801316998552436353814639304052132229156694150005755800560588816111555"
         ],
-        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/c1-target/release/c1-run modern/felt_loop.cairo --corelib /Users/theodorepender/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6 --available-gas 1099511627776"
+        "command": "$WORK/snin/c1-target/release/c1-run modern/felt_loop.cairo --corelib ~/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6 --available-gas 1099511627776"
       },
       "fork_gas": {
         "builtins": {
@@ -107,7 +108,7 @@
         "values": [
           "1186455801316998552436353814639304052132229156694150005755800560588816111555"
         ],
-        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/c1-run-fork modern/felt_loop.cairo --corelib /private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e --available-gas 1099511627776"
+        "command": "$WORK/snin/fork-target/release/c1-run-fork modern/felt_loop.cairo --corelib $WORK/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e --available-gas 1099511627776"
       },
       "ratios_vs_cairo0_best": {
         "upstream": {
@@ -145,7 +146,7 @@
           "memory_holes": 0,
           "builtins": {},
           "bytecode_len": 28,
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/fib.cairo"
+          "command": "$WORK/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/fib.cairo"
         },
         "fib_expert": {
           "compiler": "cairo-lang 0.14.0.1 (Cairo 0)",
@@ -157,7 +158,7 @@
           "memory_holes": 0,
           "builtins": {},
           "bytecode_len": 25,
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/fib_expert.cairo"
+          "command": "$WORK/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/fib_expert.cairo"
         }
       },
       "upstream": {
@@ -173,7 +174,7 @@
         "values": [
           "136380566276010706690742754800077408887173906373294333363333681744450488681"
         ],
-        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/c1-target/release/c1-run modern/fib.cairo --corelib /Users/theodorepender/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6"
+        "command": "$WORK/snin/c1-target/release/c1-run modern/fib.cairo --corelib ~/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6"
       },
       "fork": {
         "builtins": {
@@ -188,7 +189,7 @@
         "values": [
           "136380566276010706690742754800077408887173906373294333363333681744450488681"
         ],
-        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/c1-run-fork modern/fib.cairo --corelib /private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e"
+        "command": "$WORK/snin/fork-target/release/c1-run-fork modern/fib.cairo --corelib $WORK/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e"
       },
       "upstream_gas": {
         "builtins": {
@@ -203,7 +204,7 @@
         "values": [
           "136380566276010706690742754800077408887173906373294333363333681744450488681"
         ],
-        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/c1-target/release/c1-run modern/fib.cairo --corelib /Users/theodorepender/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6 --available-gas 1099511627776"
+        "command": "$WORK/snin/c1-target/release/c1-run modern/fib.cairo --corelib ~/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6 --available-gas 1099511627776"
       },
       "fork_gas": {
         "builtins": {
@@ -218,7 +219,7 @@
         "values": [
           "136380566276010706690742754800077408887173906373294333363333681744450488681"
         ],
-        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/c1-run-fork modern/fib.cairo --corelib /private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e --available-gas 1099511627776"
+        "command": "$WORK/snin/fork-target/release/c1-run-fork modern/fib.cairo --corelib $WORK/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e --available-gas 1099511627776"
       },
       "ratios_vs_cairo0_best": {
         "upstream": {
@@ -256,7 +257,7 @@
           "memory_holes": 10946,
           "builtins": {},
           "bytecode_len": 38,
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/fib_rec.cairo"
+          "command": "$WORK/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/fib_rec.cairo"
         }
       },
       "upstream": {
@@ -270,7 +271,7 @@
         "values": [
           "6765"
         ],
-        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/c1-target/release/c1-run modern/fib_rec.cairo --corelib /Users/theodorepender/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6"
+        "command": "$WORK/snin/c1-target/release/c1-run modern/fib_rec.cairo --corelib ~/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6"
       },
       "fork": {
         "builtins": {},
@@ -283,7 +284,7 @@
         "values": [
           "6765"
         ],
-        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/c1-run-fork modern/fib_rec.cairo --corelib /private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e"
+        "command": "$WORK/snin/fork-target/release/c1-run-fork modern/fib_rec.cairo --corelib $WORK/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e"
       },
       "upstream_gas": {
         "builtins": {
@@ -298,7 +299,7 @@
         "values": [
           "6765"
         ],
-        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/c1-target/release/c1-run modern/fib_rec.cairo --corelib /Users/theodorepender/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6 --available-gas 1099511627776"
+        "command": "$WORK/snin/c1-target/release/c1-run modern/fib_rec.cairo --corelib ~/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6 --available-gas 1099511627776"
       },
       "fork_gas": {
         "builtins": {
@@ -313,7 +314,7 @@
         "values": [
           "6765"
         ],
-        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/c1-run-fork modern/fib_rec.cairo --corelib /private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e --available-gas 1099511627776"
+        "command": "$WORK/snin/fork-target/release/c1-run-fork modern/fib_rec.cairo --corelib $WORK/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e --available-gas 1099511627776"
       },
       "ratios_vs_cairo0_best": {
         "upstream": {
@@ -353,7 +354,7 @@
             "range_check_builtin": 1200
           },
           "bytecode_len": 68,
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/u128_checked.cairo"
+          "command": "$WORK/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/u128_checked.cairo"
         }
       },
       "upstream": {
@@ -369,7 +370,7 @@
         "values": [
           "8955525376095528800"
         ],
-        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/c1-target/release/c1-run modern/u128_checked.cairo --corelib /Users/theodorepender/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6"
+        "command": "$WORK/snin/c1-target/release/c1-run modern/u128_checked.cairo --corelib ~/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6"
       },
       "fork": {
         "builtins": {
@@ -384,7 +385,7 @@
         "values": [
           "8955525376095528800"
         ],
-        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/c1-run-fork modern/u128_checked.cairo --corelib /private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e"
+        "command": "$WORK/snin/fork-target/release/c1-run-fork modern/u128_checked.cairo --corelib $WORK/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e"
       },
       "upstream_gas": {
         "builtins": {
@@ -399,7 +400,7 @@
         "values": [
           "8955525376095528800"
         ],
-        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/c1-target/release/c1-run modern/u128_checked.cairo --corelib /Users/theodorepender/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6 --available-gas 1099511627776"
+        "command": "$WORK/snin/c1-target/release/c1-run modern/u128_checked.cairo --corelib ~/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6 --available-gas 1099511627776"
       },
       "fork_gas": {
         "builtins": {
@@ -414,7 +415,7 @@
         "values": [
           "8955525376095528800"
         ],
-        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/c1-run-fork modern/u128_checked.cairo --corelib /private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e --available-gas 1099511627776"
+        "command": "$WORK/snin/fork-target/release/c1-run-fork modern/u128_checked.cairo --corelib $WORK/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e --available-gas 1099511627776"
       },
       "ratios_vs_cairo0_best": {
         "upstream": {
@@ -456,7 +457,7 @@
             "range_check_builtin": 1120
           },
           "bytecode_len": 203,
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/u256_arith.cairo"
+          "command": "$WORK/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/u256_arith.cairo"
         }
       },
       "upstream": {
@@ -473,7 +474,7 @@
           "336148600076135087053643710892094194560",
           "2703520000084376879262497535356"
         ],
-        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/c1-target/release/c1-run modern/u256_arith.cairo --corelib /Users/theodorepender/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6"
+        "command": "$WORK/snin/c1-target/release/c1-run modern/u256_arith.cairo --corelib ~/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6"
       },
       "fork": {
         "builtins": {
@@ -489,7 +490,7 @@
           "336148600076135087053643710892094194560",
           "2703520000084376879262497535356"
         ],
-        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/c1-run-fork modern/u256_arith.cairo --corelib /private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e"
+        "command": "$WORK/snin/fork-target/release/c1-run-fork modern/u256_arith.cairo --corelib $WORK/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e"
       },
       "upstream_gas": {
         "builtins": {
@@ -505,7 +506,7 @@
           "336148600076135087053643710892094194560",
           "2703520000084376879262497535356"
         ],
-        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/c1-target/release/c1-run modern/u256_arith.cairo --corelib /Users/theodorepender/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6 --available-gas 1099511627776"
+        "command": "$WORK/snin/c1-target/release/c1-run modern/u256_arith.cairo --corelib ~/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6 --available-gas 1099511627776"
       },
       "fork_gas": {
         "builtins": {
@@ -521,7 +522,7 @@
           "336148600076135087053643710892094194560",
           "2703520000084376879262497535356"
         ],
-        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/c1-run-fork modern/u256_arith.cairo --corelib /private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e --available-gas 1099511627776"
+        "command": "$WORK/snin/fork-target/release/c1-run-fork modern/u256_arith.cairo --corelib $WORK/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e --available-gas 1099511627776"
       },
       "ratios_vs_cairo0_best": {
         "upstream": {
@@ -563,7 +564,7 @@
             "range_check_builtin": 1280
           },
           "bytecode_len": 83,
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/div12289.cairo"
+          "command": "$WORK/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/div12289.cairo"
         },
         "div12289_expert": {
           "compiler": "cairo-lang 0.14.0.1 (Cairo 0)",
@@ -578,7 +579,7 @@
             "range_check_builtin": 1280
           },
           "bytecode_len": 72,
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/div12289_expert.cairo"
+          "command": "$WORK/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/div12289_expert.cairo"
         }
       },
       "upstream": {
@@ -595,7 +596,7 @@
           "44560970",
           "1632310"
         ],
-        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/c1-target/release/c1-run modern/div12289.cairo --corelib /Users/theodorepender/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6"
+        "command": "$WORK/snin/c1-target/release/c1-run modern/div12289.cairo --corelib ~/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6"
       },
       "fork": {
         "builtins": {
@@ -611,7 +612,7 @@
           "44560970",
           "1632310"
         ],
-        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/c1-run-fork modern/div12289.cairo --corelib /private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e"
+        "command": "$WORK/snin/fork-target/release/c1-run-fork modern/div12289.cairo --corelib $WORK/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e"
       },
       "upstream_gas": {
         "builtins": {
@@ -627,7 +628,7 @@
           "44560970",
           "1632310"
         ],
-        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/c1-target/release/c1-run modern/div12289.cairo --corelib /Users/theodorepender/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6 --available-gas 1099511627776"
+        "command": "$WORK/snin/c1-target/release/c1-run modern/div12289.cairo --corelib ~/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6 --available-gas 1099511627776"
       },
       "fork_gas": {
         "builtins": {
@@ -643,7 +644,7 @@
           "44560970",
           "1632310"
         ],
-        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/c1-run-fork modern/div12289.cairo --corelib /private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e --available-gas 1099511627776"
+        "command": "$WORK/snin/fork-target/release/c1-run-fork modern/div12289.cairo --corelib $WORK/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e --available-gas 1099511627776"
       },
       "ratios_vs_cairo0_best": {
         "upstream": {
@@ -683,7 +684,7 @@
             "range_check_builtin": 768
           },
           "bytecode_len": 62,
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/recurrence.cairo"
+          "command": "$WORK/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/recurrence.cairo"
         },
         "recurrence_expert": {
           "compiler": "cairo-lang 0.14.0.1 (Cairo 0)",
@@ -697,7 +698,7 @@
             "range_check_builtin": 768
           },
           "bytecode_len": 44,
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/recurrence_expert.cairo"
+          "command": "$WORK/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/recurrence_expert.cairo"
         }
       },
       "upstream": {
@@ -713,7 +714,7 @@
         "values": [
           "3017"
         ],
-        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/c1-target/release/c1-run modern/recurrence.cairo --corelib /Users/theodorepender/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6"
+        "command": "$WORK/snin/c1-target/release/c1-run modern/recurrence.cairo --corelib ~/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6"
       },
       "fork": {
         "builtins": {
@@ -728,7 +729,7 @@
         "values": [
           "3017"
         ],
-        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/c1-run-fork modern/recurrence.cairo --corelib /private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e"
+        "command": "$WORK/snin/fork-target/release/c1-run-fork modern/recurrence.cairo --corelib $WORK/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e"
       },
       "upstream_gas": {
         "builtins": {
@@ -743,7 +744,7 @@
         "values": [
           "3017"
         ],
-        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/c1-target/release/c1-run modern/recurrence.cairo --corelib /Users/theodorepender/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6 --available-gas 1099511627776"
+        "command": "$WORK/snin/c1-target/release/c1-run modern/recurrence.cairo --corelib ~/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6 --available-gas 1099511627776"
       },
       "fork_gas": {
         "builtins": {
@@ -758,7 +759,7 @@
         "values": [
           "3017"
         ],
-        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/c1-run-fork modern/recurrence.cairo --corelib /private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e --available-gas 1099511627776"
+        "command": "$WORK/snin/fork-target/release/c1-run-fork modern/recurrence.cairo --corelib $WORK/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e --available-gas 1099511627776"
       },
       "ratios_vs_cairo0_best": {
         "upstream": {
@@ -804,7 +805,7 @@
             "range_check_builtin": 3907
           },
           "bytecode_len": 200,
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/array_sort.cairo"
+          "command": "$WORK/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/array_sort.cairo"
         }
       },
       "upstream": {
@@ -823,7 +824,7 @@
           "1024",
           "1769296"
         ],
-        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/c1-target/release/c1-run modern/array_sort.cairo --corelib /Users/theodorepender/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6"
+        "command": "$WORK/snin/c1-target/release/c1-run modern/array_sort.cairo --corelib ~/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6"
       },
       "fork": {
         "builtins": {
@@ -841,7 +842,7 @@
           "1024",
           "1769296"
         ],
-        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/c1-run-fork modern/array_sort.cairo --corelib /private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e"
+        "command": "$WORK/snin/fork-target/release/c1-run-fork modern/array_sort.cairo --corelib $WORK/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e"
       },
       "upstream_gas": {
         "builtins": {
@@ -859,7 +860,7 @@
           "1024",
           "1769296"
         ],
-        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/c1-target/release/c1-run modern/array_sort.cairo --corelib /Users/theodorepender/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6 --available-gas 1099511627776"
+        "command": "$WORK/snin/c1-target/release/c1-run modern/array_sort.cairo --corelib ~/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6 --available-gas 1099511627776"
       },
       "fork_gas": {
         "builtins": {
@@ -877,7 +878,7 @@
           "1024",
           "1769296"
         ],
-        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/c1-run-fork modern/array_sort.cairo --corelib /private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e --available-gas 1099511627776"
+        "command": "$WORK/snin/fork-target/release/c1-run-fork modern/array_sort.cairo --corelib $WORK/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e --available-gas 1099511627776"
       },
       "ratios_vs_cairo0_best": {
         "upstream": {
@@ -921,7 +922,7 @@
             "range_check_builtin": 416
           },
           "bytecode_len": 438,
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/dict_transfers.cairo"
+          "command": "$WORK/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/dict_transfers.cairo"
         }
       },
       "upstream": {
@@ -939,7 +940,7 @@
           "2928",
           "64"
         ],
-        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/c1-target/release/c1-run modern/dict_transfers.cairo --corelib /Users/theodorepender/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6"
+        "command": "$WORK/snin/c1-target/release/c1-run modern/dict_transfers.cairo --corelib ~/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6"
       },
       "fork": {
         "builtins": {
@@ -956,7 +957,7 @@
           "2928",
           "64"
         ],
-        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/c1-run-fork modern/dict_transfers.cairo --corelib /private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e"
+        "command": "$WORK/snin/fork-target/release/c1-run-fork modern/dict_transfers.cairo --corelib $WORK/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e"
       },
       "upstream_gas": {
         "builtins": {
@@ -973,7 +974,7 @@
           "2928",
           "64"
         ],
-        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/c1-target/release/c1-run modern/dict_transfers.cairo --corelib /Users/theodorepender/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6 --available-gas 1099511627776"
+        "command": "$WORK/snin/c1-target/release/c1-run modern/dict_transfers.cairo --corelib ~/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6 --available-gas 1099511627776"
       },
       "fork_gas": {
         "builtins": {
@@ -990,7 +991,7 @@
           "2928",
           "64"
         ],
-        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/c1-run-fork modern/dict_transfers.cairo --corelib /private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e --available-gas 1099511627776"
+        "command": "$WORK/snin/fork-target/release/c1-run-fork modern/dict_transfers.cairo --corelib $WORK/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e --available-gas 1099511627776"
       },
       "ratios_vs_cairo0_best": {
         "upstream": {
@@ -1030,7 +1031,7 @@
             "pedersen_builtin": 64
           },
           "bytecode_len": 40,
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/pedersen_chain.cairo"
+          "command": "$WORK/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/pedersen_chain.cairo"
         },
         "pedersen_chain_expert": {
           "compiler": "cairo-lang 0.14.0.1 (Cairo 0)",
@@ -1044,7 +1045,7 @@
             "pedersen_builtin": 64
           },
           "bytecode_len": 34,
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/pedersen_chain_expert.cairo"
+          "command": "$WORK/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/pedersen_chain_expert.cairo"
         }
       },
       "upstream": {
@@ -1060,7 +1061,7 @@
         "values": [
           "1558994889591571684473548161357341911809642614892737752666886018078687787333"
         ],
-        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/c1-target/release/c1-run modern/pedersen_chain.cairo --corelib /Users/theodorepender/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6"
+        "command": "$WORK/snin/c1-target/release/c1-run modern/pedersen_chain.cairo --corelib ~/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6"
       },
       "fork": {
         "builtins": {
@@ -1075,7 +1076,7 @@
         "values": [
           "1558994889591571684473548161357341911809642614892737752666886018078687787333"
         ],
-        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/c1-run-fork modern/pedersen_chain.cairo --corelib /private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e"
+        "command": "$WORK/snin/fork-target/release/c1-run-fork modern/pedersen_chain.cairo --corelib $WORK/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e"
       },
       "upstream_gas": {
         "builtins": {
@@ -1091,7 +1092,7 @@
         "values": [
           "1558994889591571684473548161357341911809642614892737752666886018078687787333"
         ],
-        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/c1-target/release/c1-run modern/pedersen_chain.cairo --corelib /Users/theodorepender/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6 --available-gas 1099511627776"
+        "command": "$WORK/snin/c1-target/release/c1-run modern/pedersen_chain.cairo --corelib ~/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6 --available-gas 1099511627776"
       },
       "fork_gas": {
         "builtins": {
@@ -1107,7 +1108,7 @@
         "values": [
           "1558994889591571684473548161357341911809642614892737752666886018078687787333"
         ],
-        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/c1-run-fork modern/pedersen_chain.cairo --corelib /private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e --available-gas 1099511627776"
+        "command": "$WORK/snin/fork-target/release/c1-run-fork modern/pedersen_chain.cairo --corelib $WORK/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e --available-gas 1099511627776"
       },
       "ratios_vs_cairo0_best": {
         "upstream": {
@@ -1147,7 +1148,7 @@
             "poseidon_builtin": 64
           },
           "bytecode_len": 43,
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/poseidon_chain.cairo"
+          "command": "$WORK/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/poseidon_chain.cairo"
         },
         "poseidon_chain_expert": {
           "compiler": "cairo-lang 0.14.0.1 (Cairo 0)",
@@ -1161,7 +1162,7 @@
             "poseidon_builtin": 64
           },
           "bytecode_len": 39,
-          "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/poseidon_chain_expert.cairo"
+          "command": "$WORK/snin/venv-cairo0/env/bin/python -I c0_run.py cairo0/poseidon_chain_expert.cairo"
         }
       },
       "upstream": {
@@ -1177,7 +1178,7 @@
         "values": [
           "3017482528934281939002398806196017946223099118953527289650506780909027703317"
         ],
-        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/c1-target/release/c1-run modern/poseidon_chain.cairo --corelib /Users/theodorepender/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6"
+        "command": "$WORK/snin/c1-target/release/c1-run modern/poseidon_chain.cairo --corelib ~/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6"
       },
       "fork": {
         "builtins": {
@@ -1192,7 +1193,7 @@
         "values": [
           "3017482528934281939002398806196017946223099118953527289650506780909027703317"
         ],
-        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/c1-run-fork modern/poseidon_chain.cairo --corelib /private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e"
+        "command": "$WORK/snin/fork-target/release/c1-run-fork modern/poseidon_chain.cairo --corelib $WORK/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e"
       },
       "upstream_gas": {
         "builtins": {
@@ -1208,7 +1209,7 @@
         "values": [
           "3017482528934281939002398806196017946223099118953527289650506780909027703317"
         ],
-        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/c1-target/release/c1-run modern/poseidon_chain.cairo --corelib /Users/theodorepender/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6 --available-gas 1099511627776"
+        "command": "$WORK/snin/c1-target/release/c1-run modern/poseidon_chain.cairo --corelib ~/.cache/hairy-cairo/cairo-2.19.6/corelib/src --compiler cairo-lang 2.19.6 --available-gas 1099511627776"
       },
       "fork_gas": {
         "builtins": {
@@ -1224,7 +1225,7 @@
         "values": [
           "3017482528934281939002398806196017946223099118953527289650506780909027703317"
         ],
-        "command": "/private/tmp/claude-501/s/832703196465/scratchpad/snin/fork-target/release/c1-run-fork modern/poseidon_chain.cairo --corelib /private/tmp/claude-501/s/832703196465/scratchpad/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e --available-gas 1099511627776"
+        "command": "$WORK/snin/fork-target/release/c1-run-fork modern/poseidon_chain.cairo --corelib $WORK/snin/cairo/corelib/src --compiler starknet-innovation/cairo 953a81e --available-gas 1099511627776"
       },
       "ratios_vs_cairo0_best": {
         "upstream": {

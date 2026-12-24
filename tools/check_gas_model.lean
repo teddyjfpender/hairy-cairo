@@ -127,7 +127,7 @@ private def controls (p : Sierra) (s : Solution) (a b : Step) (e : Edge) : Check
 
 private def replay (input : Input) : Check (Nat × Nat) := do
   let p ← Sierra.parse input.sierra
-  let costs ← Costs.parse input.costs .cairo219
+  let costs ← Costs.parse input.costs .cairo222
   let rows := input.amounts.map fun r => (r.statement,r.amount)
   let _ ← checkMeta p costs input.digest rows
   let graph ← build p costs
