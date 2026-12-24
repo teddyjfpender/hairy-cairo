@@ -65,6 +65,9 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 - `hc gas --run --release` measures the release build, and the report names the Scarb profile.
 - `hc same` proves callers of a recursive function that take its result apart and build it again, where compiler
   versions differ. See the [measurement](docs/spec/29-same-behaviour.md#296-measurements) with Cairo 2.18 and 2.22.
+- `hc same --ignore-reads` proves on request a weaker claim, `same apart from reads`, for a change that removes storage
+  reads or puts them in another order. The report gives the assumption that it needs.
+  See [A version that reads less](docs/same.md#a-version-that-reads-less).
 - `hc bound` has a second name for each parameter that stays the same when lines move, and `conditional` in the JSON.
 - [What stands behind each claim](docs/spec/30-claims-of-commands.md) of `hc gas`, `advise`, `bound`, `op`, `rule` and
   `same`. A test fails if one of them prints a claim or writes a JSON field that the page does not explain.
@@ -109,6 +112,12 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
   lemma before. `hc rule` says that `never more gas` is about Sierra and ends where the old code runs out of gas.
 - `hc same` proves that every entry point that it supports is the same as itself, and as one with equal code in another
   class. Before, a function with several ways to return could stay undecided.
+- `hc same` no longer says `different` for a stored value that the types of the contract exclude, for example a `bool`
+  of 2. Its search also starts from states that calls of the old class make, and then the report lists these calls.
+- `hc same` warns if it cannot connect a new class with a source, for example in a directory that Scarb did not make. A
+  directory from `--target-dir` is compared with its project, so an old class there is refused.
+- `next` in the report of `hc same` is a command with the files and options of this run. An error about a missing
+  `snforge` or `scarb` says how to install it.
 - `hc gas --run` and `hc advise --run` show the error of the compiler if the project does not build. Before, they
   replaced the last gas report and said that it names no test.
 - `hc verify` says why a bundle does not belong to the source: the front end, the mode, or another program.
