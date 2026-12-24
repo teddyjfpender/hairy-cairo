@@ -32,6 +32,8 @@ class Selection:
         self.parser, self.groups, self.areas = parser, list(groups), areas or {}
         self.chosen = self.groups
         self.partial = False
+        # A short form such as `--onl` would get past the lint.
+        parser.allow_abbrev = False
         for area, patterns in self.areas.items():
             for pattern in patterns:
                 if not self.matching(pattern):
