@@ -11,7 +11,7 @@ use super::cause::{Basis, Cause, Edits};
 use super::class::{Class, Unsupported};
 use super::prices::Prices;
 use super::project::{Call, Filter, Key, Project};
-use super::report::{gaps, kinds, list, number, place, prices, untraced};
+use super::report::{failures, gaps, kinds, list, number, place, prices, untraced};
 use super::walk::Kind;
 use super::{Made, Output, Verdict};
 
@@ -148,6 +148,7 @@ impl Sides {
             rows.push(json!({
                 "test": new.key.test, "number": new.key.number, "old": old.total, "new": new.total,
                 "change": new.total - old.total, "unknown": unknown,
+                "failed": {"old": old.failed, "new": new.failed},
                 "over_limit": limit.is_some_and(|limit| limit.exceeded(old.total, new.total)),
             }));
         }
@@ -201,13 +202,34 @@ fn text_at(project: &Project, name: &str, line: u32) -> Option<String> {
     text.lines().nth(line as usize - 1).map(|line| line.trim().to_owned())
 }
 
-fn keys(calls: &[Call], other: &BTreeMap<&Key, &Call>) -> Value {
+/// Calls that the other version does not have, and whether that is because their test fails there.
+fn keys(calls: &[Call], other: &BTreeMap<&Key, &Call>, failed: &[String]) -> Value {
     let only = calls.iter().filter(|call| !other.contains_key(&call.key));
     only.map(|call| {
         json!({"test": call.key.test, "entry": call.key.entry(), "number": call.key.number,
-               "total": call.total})
+               "total": call.total, "test_failed": failed.contains(&call.key.test)})
     })
     .collect()
+}
+
+/// A call that succeeds in one version and fails in the other does something else, also if its test
+/// passes.
+fn turned(rows: &[Value]) -> Vec<String> {
+    let word = |failed: &Value| match failed.as_bool() {
+        Some(true) => Some("fails"),
+        Some(false) => Some("succeeds"),
+        None => None,
+    };
+    let text = |row: &Value| {
+        let (old, new) = (word(&row["failed"]["old"])?, word(&row["failed"]["new"])?);
+        let (test, number) = (row["test"].as_str()?, &row["number"]);
+        (old != new).then(|| {
+            format!(
+                "in test {test}, call {number} {old} in the old version and {new} in the new one"
+            )
+        })
+    };
+    rows.iter().filter_map(text).collect()
 }
 
 /// The largest cause inside a called contract. `follow` leaves a row that only says that a call
@@ -293,6 +315,11 @@ pub(super) fn run(options: &Options) -> Made {
     }
     let rows = || entries.iter().flat_map(|entry| list(entry, "calls"));
     let mut warnings = Vec::new();
+    for entry in &entries {
+        let turned = turned(list(entry, "calls"));
+        let name = entry["entry"].as_str().unwrap_or("?");
+        warnings.extend(turned.iter().map(|text| format!("{name} behaves differently: {text}")));
+    }
     for (side, project) in [("old", &sides.old), ("new", &sides.new)] {
         warnings.extend(project.warnings.iter().map(|text| format!("{side} version: {text}")));
     }
@@ -308,17 +335,26 @@ pub(super) fn run(options: &Options) -> Made {
         warnings
             .push("the compiler version changed, and that can change the gas of any line".into());
     }
-    let gap = |project: &Project| !project.untraced.is_empty();
+    // A test that already failed in the old version says nothing about the change.
+    let gap = |project: &Project| !project.untraced.is_empty() || !project.failed.is_empty();
     let unknown = gap(&sides.old)
         || gap(&sides.new)
         || entries.is_empty()
         || rows().any(|row| !row["unknown"].is_null());
     let over = rows().filter(|row| row["over_limit"] == true).count();
-    let verdict = match (over, unknown) {
-        (0, false) => Verdict::Complete,
-        (0, true) => Verdict::Unknown,
-        _ => Verdict::Finding,
+    let verdict = if over > 0 || !sides.new.failed.is_empty() {
+        Verdict::Finding
+    } else if unknown {
+        Verdict::Unknown
+    } else {
+        Verdict::Complete
     };
+    let failed: Vec<Value> = [("new", &sides.new), ("old", &sides.old)]
+        .iter()
+        .flat_map(|(version, project)| {
+            project.failed.iter().map(move |test| json!({"test": test, "version": version}))
+        })
+        .collect();
     let mut missing = untraced(&sides.old);
     if let (Value::Array(all), Value::Array(more)) = (&mut missing, untraced(&sides.new)) {
         all.extend(more);
@@ -330,8 +366,9 @@ pub(super) fn run(options: &Options) -> Made {
         "basis": {"total": "compared: equal to the gas report of Starknet Foundry",
                   "change": "measured: the causes add up to the change of the measured calls"},
         "calls_over_limit": over, "entries": entries, "classes": sides.classes(&calls),
-        "new_calls": keys(&calls.1, &before), "removed_calls": keys(&calls.0, &after),
-        "untraced": missing, "warnings": warnings,
+        "new_calls": keys(&calls.1, &before, &sides.old.failed),
+        "removed_calls": keys(&calls.0, &after, &sides.new.failed),
+        "failed_tests": failed, "untraced": missing, "warnings": warnings,
     });
     Ok((verdict, report))
 }
@@ -452,6 +489,7 @@ pub(super) fn text(report: &Value, limit: usize) -> String {
         report["result"].as_str().unwrap_or("?"),
         report["prices"]["starknet"].as_str().unwrap_or("?"),
     );
+    failures(list(report, "failed_tests"), &mut out);
     for row in list(report, "entries") {
         entry(row, limit, &mut out);
     }
@@ -476,10 +514,18 @@ pub(super) fn text(report: &Value, limit: usize) -> String {
             part("sierra_felts")
         );
     }
-    for (key, name) in [("new_calls", "new"), ("removed_calls", "removed")] {
-        let count = list(report, key).len();
-        if count > 0 {
-            let _ = writeln!(out, "not compared: {count} {name} calls, see --json");
+    for (key, name, other) in [("new_calls", "new", "old"), ("removed_calls", "removed", "new")] {
+        let (lost, only): (Vec<_>, Vec<_>) =
+            list(report, key).iter().partition(|call| call["test_failed"] == true);
+        if !only.is_empty() {
+            let _ = writeln!(out, "not compared: {} {name} calls, see --json", only.len());
+        }
+        if !lost.is_empty() {
+            let _ = writeln!(
+                out,
+                "not compared: {} calls in tests that fail in the {other} version",
+                lost.len()
+            );
         }
     }
     gaps(report, &mut out);
@@ -506,6 +552,21 @@ mod tests {
         assert!(Limit::Share(10_000).exceeded(1000, 1011));
         assert!(!Limit::Gas(0).exceeded(1000, 1000));
         assert!(Limit::Gas(0).exceeded(1000, 1001));
+    }
+
+    #[test]
+    fn a_call_that_starts_to_fail_is_named() {
+        let row = |old: Value, new: Value| json!({"test": "t", "number": 2, "failed": {"old": old, "new": new}});
+        let rows = [
+            row(json!(false), json!(false)),
+            row(json!(null), json!(true)),
+            row(json!(false), json!(true)),
+        ];
+        let found = turned(&rows);
+        assert_eq!(
+            found,
+            ["in test t, call 2 succeeds in the old version and fails in the new one"]
+        );
     }
 
     #[test]

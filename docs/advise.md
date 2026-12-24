@@ -35,7 +35,8 @@ for storage and system calls were near the measurement. Estimates for `repeated-
 a third too low, because the edit also saves the work around the hash.
 
 `--measure` builds the project and runs all its tests once for each suggestion shown, and once for all
-together. Use `--test` and `--limit` for a large project.
+together. Use `--test` and `--limit` for a large project. With `--run` or `--measure`, `--test` also says which tests
+Foundry runs.
 
 ## Apply the patches
 
@@ -114,6 +115,7 @@ that price and rounds.
 | Code | Meaning |
 | --- | --- |
 | 0 | The report is complete. It can have suggestions. |
+| 1 | A test does not pass. `failed_tests` names it. The report has suggestions from the other tests. |
 | 2 | An error, without a report |
 | 3 | Unknown: some calls or tests could not be measured. `--allow-unknown` turns this into 0. |
 

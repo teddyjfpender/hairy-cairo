@@ -30,7 +30,6 @@ use self::suggest::{Here, Skipped, Suggestion};
 use self::together::Together;
 use self::tree::Tree;
 use self::types::Types;
-use super::Verdict;
 use super::project::{Filter, Project};
 use crate::report::Sink;
 
@@ -284,8 +283,7 @@ fn advise(options: &Options) -> Result<ExitCode> {
     if let Some(directory) = &options.patches {
         advised.write(directory)?;
     }
-    let unknown = calls.iter().any(|call| call.gas.is_err()) || !project.untraced.is_empty();
-    let verdict = if unknown || calls.is_empty() { Verdict::Unknown } else { Verdict::Complete };
+    let verdict = project.verdict(&calls);
     let report = advised.report(verdict, &base, table);
     let sink = Sink { json: options.json, file: options.report.as_ref(), inputs: &[&options.path] };
     sink.finish(report, verdict.code(options.allow_unknown), report::text)

@@ -191,6 +191,7 @@ impl Advised<'_> {
             "together": self.together(),
             "not_shown": self.hidden, "not_run": self.unused, "skipped": skipped,
             "broken_files": self.broken, "unknown": unknown,
+            "failed_tests": crate::gas::report::failed_tests(self.project),
             "untraced": crate::gas::report::untraced(self.project), "warnings": self.project.warnings,
         })
     }
@@ -371,6 +372,7 @@ pub(super) fn text(report: &Value) -> String {
         report["tests"],
         word(&report["prices"]["starknet"])
     );
+    crate::gas::report::failures(list(&report["failed_tests"]), &mut out);
     if list(&report["suggestions"]).is_empty() {
         out += "\nNo suggestion saves enough gas in the measured calls.\n";
     }
