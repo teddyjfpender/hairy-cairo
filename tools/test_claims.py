@@ -41,7 +41,7 @@ COMMANDS = {
     "hc rule": ["engine/lab/[!w]*.rs"],
     "hc same": ["same/*.rs"],
     "hc diff": ["diff/*.rs", "lines.rs"],
-    "hc optimize and hc verify": [f"engine/{name}.rs" for name in ("mod", "summary", "contract", "front", "deploy")],
+    "hc optimize and hc verify": ["engine/*.rs"],
 }
 SHARED = ["report.rs", "exit.rs", "fresh.rs", "summary.rs"]
 # Options of clap, Starknet Foundry and Scarb in the texts.
@@ -124,7 +124,8 @@ def texts(source: str) -> set[str]:
 
 def fields(source: str) -> set[str]:
     """The names of JSON fields that Rust code writes."""
-    return set(re.findall(r'"([a-z]\w*)": ', tested(source)))
+    code = tested(source)
+    return {*re.findall(r'"([a-z]\w*)":', code), *re.findall(r'\["([a-z]\w*)"\] = ', code)}
 
 
 def named(text: str) -> bool:
@@ -315,7 +316,7 @@ def own_test() -> None:
             ensure!(ok, "an error is not checked, although it says never");
             let _ = writeln!(out, "  at most {} gas \\
                  for all inputs", number);
-            json!({"gas_limit": 1, "name": "x"})
+            row["later"] = json!({"gas_limit":1, "name": "x"})
         }
         #[derive(clap::Args)]
         struct Options {
@@ -332,7 +333,9 @@ def own_test() -> None:
         mod tests { fn t() { let x = "always safe"; } }
     """
     source = "\n".join(line.removeprefix("        ") for line in source.splitlines())
-    want = {"at most … gas for all inputs", "gas_limit", "name", "x", "Nothing is then proved."}
+    if fields(source) != {"later", "gas_limit", "name"}:
+        fail("tools/test_claims.py", f"reads the fields {fields(source)}")
+    want = {"at most … gas for all inputs", "later", "gas_limit", "name", "x", "Nothing is then proved."}
     if (got := texts(source)) != want:
         fail("tools/test_claims.py", f"reads {got} and not {want}")
     known = {"at most … gas", "gas_limit"}
