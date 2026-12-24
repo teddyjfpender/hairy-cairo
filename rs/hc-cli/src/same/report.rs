@@ -122,6 +122,10 @@ fn entry(out: &mut String, row: &Value) {
                 out,
                 "      measured: no difference on {agreed} of {inputs} inputs (official runner)"
             );
+            let _ = writeln!(
+                out,
+                "      This is not evidence of equal behaviour: many inputs can end before the new code."
+            );
             if search["ended_by"] == "time" {
                 let _ = writeln!(
                     out,
@@ -183,6 +187,9 @@ pub(super) fn text(report: &Value) -> String {
             out,
             "To see source lines, add this to Scarb.toml and build again:\n{setting}"
         );
+    }
+    if let Some(next) = report["next"].as_str() {
+        let _ = writeln!(out, "next: {next}");
     }
     out
 }

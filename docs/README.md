@@ -16,6 +16,7 @@ Start with the [README](../README.md) if you are new.
 | [Limit the gas of an entry point](bound.md) | Know the most gas that a call takes, for all inputs |
 | [Compare two versions of a contract](same.md) | Know which entry points behave the same after a change |
 | [Use hc certify in CI](guide/ci.md) | Fail a build when a proof is lost |
+| [Use hc from a script or a coding agent](guide/agents.md) | Act on each answer, and repeat no more than it says |
 | [Troubleshooting](guide/troubleshooting.md) | Find out what a message means |
 | [Errors with a code](errors.md) | Look up a code such as `stale-class`, and read errors in a program |
 
@@ -37,6 +38,7 @@ Start with the [README](../README.md) if you are new.
 | [Operation workbench](operation-workbench.md) | Test and price a new Sierra operation with `hc op` |
 | [Optimization lab](optimization-lab.md) | Try a rewrite rule for Sierra with `hc rule` |
 | [What verification covers](reference/coverage.md) | How the project measures its proofs, and the status reports |
+| [Persona loops](reference/persona-loops.md) | How agents use the tools as different users, compare them with others and improve them |
 | [Local package](preview.md) | The text that ships in the package of `make package` |
 
 ## Work on it

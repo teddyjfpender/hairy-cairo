@@ -60,8 +60,8 @@ impl Sides {
         let project = if old { &self.old } else { &self.new };
         let (Some(first), Some(last)) = (lines.first(), lines.last()) else { return Value::Null };
         let name = &self.edits.files[file].name;
-        // An edit can start with the closing brace of the block before it.
-        let words = |text: &String| text.contains(|c: char| c.is_alphanumeric());
+        // An edit can start with a closing brace or with an attribute.
+        let words = |text: &String| text.contains(char::is_alphanumeric) && !text.starts_with("#[");
         let mut texts = lines.iter().map(|&line| (line, text_at(project, name, line)));
         let (line, text) = texts
             .find(|(_, text)| text.as_ref().is_some_and(words))

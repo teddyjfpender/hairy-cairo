@@ -36,6 +36,9 @@ While you work, run only the part that you changed:
 
 Run the whole `make check` before you propose the change, and say in the proposal on which commit it passed.
 
+To find out what to improve, let agents use the tools as different users. [Persona loops](docs/reference/persona-loops.md)
+explains how, with the scripts.
+
 ## Rules
 
 - **Lean:** no `sorry`, no new axiom and no `native_decide`. The gate refuses them.

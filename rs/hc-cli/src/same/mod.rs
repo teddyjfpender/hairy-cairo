@@ -182,7 +182,7 @@ fn report(options: &Options) -> Result<Value> {
     }
     let result = overall(rows.iter());
     Ok(json!({
-        "format": FORMAT, "result": result, "claim": CLAIM, "gas": GAS,
+        "format": FORMAT, "result": result, "next": next(result, &counts), "claim": CLAIM, "gas": GAS,
         "old": old, "new": new, "classes": rows, "counts": counts,
     }))
 }
@@ -195,6 +195,26 @@ fn overall<'a>(mut rows: impl Iterator<Item = &'a Value> + Clone) -> &'static st
         "same"
     } else {
         "not decided"
+    }
+}
+
+/// What to do with the answer, or nothing if every entry point is the same.
+fn next(result: &str, counts: &BTreeMap<&str, usize>) -> Option<&'static str> {
+    let has = |result| counts.get(result).is_some_and(|&count| count > 0);
+    if has("different") {
+        Some(
+            "look at `difference` of each different entry point. If the change is not meant, undo it. \
+             If it is, add a test for it",
+        )
+    } else if has("not decided") {
+        Some(
+            "nothing is known about the entry points that are not decided. Read the code at \
+             `obstacle` and test it, or compare after each small edit",
+        )
+    } else if result != "same" {
+        Some("check that the classes and entry points of only one version are meant")
+    } else {
+        None
     }
 }
 
