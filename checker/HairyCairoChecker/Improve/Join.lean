@@ -16,8 +16,8 @@ does not interpret does what raw Sierra allows in the memory of the run (`Join.o
 boxes and dictionaries need no translation. The operations that it does interpret must agree with
 their raw relation, statement by statement, which `Join.ok` checks from the declarations.
 
-What `Join.ok` cannot check is about the run and its surroundings. `Honest` lists it. `Joined` is a
-statement and not yet a theorem. `tools/check_join.py` tests it on runs of the VM. See
+What `Join.ok` cannot check is about the run and its surroundings. `Honest` lists it. This file
+has the statement, and `Improve/JoinRun.lean` proves it. `tools/check_join.py` tests it on runs of the VM. See
 docs/spec/25-improvement.md, section 25.6.
 -/
 
@@ -170,7 +170,8 @@ def answer (H : Heap) (ss : List Shape) (b : Nat) (outs : List Val) : Answer :=
   let data := contents H ss outs
   if b = 0 then .done data else .failed data.flatten
 
-private def valuesAt (H : Heap) : Nat → List Shape → Option (List Value)
+/-- Values of these shapes, one after another in memory. -/
+def valuesAt (H : Heap) : Nat → List Shape → Option (List Value)
   | _, [] => some []
   | a, s :: ss => do
     return (← (List.range s.size).mapM fun i => H (a + i)) :: (← valuesAt H (a + s.size) ss)
@@ -447,40 +448,46 @@ def computes (d : V1.Decl) (i : Impl) (ss : List Shape) (tss : List (List Shape)
   | "bool_to_felt252", .passthrough, [.enum [.struct [], .struct []]], [[a]] => number a
   | _, _, _, _ => false
 
+/-- The operation `d` of the comparison is the implementation `i` read as contents, on operands `ss` and
+results `tss`. -/
+def joinable (lib site : Nat) (d : Decl) (i : Impl) (ss : List Shape) (tss : List (List Shape)) : Bool :=
+  match d with
+  | .known op => J.agrees site i ss tss op
+  | .function n =>
+    (J.code.libfuncs.lookup lib).any (computes · i ss tss) && n == (ss.filter (· == .blank 1)).length
+  | .squash => i == .dictSquash && match ss, tss with
+    | [a, .gas, b, c], [[x, .gas, y, z]] => Shape.closedAll [a, b, c, x, y, z]
+    | _, _ => false
+  | .syscall ws => match i, ss, tss with
+    | .syscallFrame op, .gas :: .system :: as, [.gas :: .system :: ds, [.gas, .system, f]] =>
+      J.call lib == some op && as.map (·.size) == op.inputs && ds.map (·.size) == op.outputs && f.size == 2 &&
+        Shape.closedAll as && Shape.closedAll ds && f.closed && ws == [ds.length + 2, 3]
+    | _, _, _ => false
+  | .other => Shape.closedAll ss && (tss.all Shape.closedAll || match i, tss with
+    | .getBuiltinCosts _, [[.prices]] => true
+    | _, _ => false)
+
 /-- Why the operation of a statement cannot be joined, or nothing. -/
 def refusal (lib site : Nat) : Option String :=
-  let name := ((J.code.libfuncs.lookup lib).map (·.generic)).getD s!"libfunc {lib}"
-  let no (why : String) := some s!"{name}: {why}"
+  let no (why : String) := some s!"{((J.code.libfuncs.lookup lib).map (·.generic)).getD s!"libfunc {lib}"}: {why}"
   match J.pair.decl lib, J.impl lib site, J.takes lib,
       J.signature[lib]? >>= (·.results.mapM J.shapesOf) with
   | none, _, _, _ => no "no meaning"
   | _, none, _, _ => no "no implementation"
   | _, _, none, _ | _, _, _, none => no "no signature"
   | some d, some i, some ss, some tss =>
-    let ok : Bool := match d with
-      | .known op => J.agrees site i ss tss op
-      | .function n => (J.code.libfuncs.lookup lib).any (computes · i ss tss) && n == (ss.filter (· == .blank 1)).length
-      | .squash => i == .dictSquash && ss.length == 4 && ss[1]? == some .gas &&
-        (ss.eraseIdx 1).all (·.closed) && match tss with
-          | [[a, .gas, b, c]] => a.closed && b.closed && c.closed
-          | _ => false
-      | .syscall ws => match i, ss, tss with
-        | .syscallFrame op, .gas :: .system :: as, [.gas :: .system :: ds, [.gas, .system, f]] =>
-          as.map (·.size) == op.inputs && ds.map (·.size) == op.outputs && f.size == 2 &&
-            Shape.closedAll as && Shape.closedAll ds && f.closed && ws == [ds.length + 2, 3]
-        | _, _, _ => false
-      | .other => Shape.closedAll ss &&
-        (tss.all Shape.closedAll || (name == "get_builtin_costs" && tss == [[.prices]]))
-    if ok then none else no "the raw relation is not the one of the comparison"
+    if J.joinable lib site d i ss tss then none
+    else no "the raw relation is not the one of the comparison"
 
 /-- The function of a statement and the types of its live variables. -/
 abbrev Typing := Nat × List (Nat × Nat)
 
-private def counters (ts : List Nat) : Nat := (ts.filter (J.shapes[·]? == some .gas)).length
+/-- Number of gas counters among these types. -/
+def counters (ts : List Nat) : Nat := (ts.filter (J.shapes[·]? == some .gas)).length
 
 /-- The variables `have_` include those recorded at statement `t`, and at most one of these is a
 gas counter. -/
-private def lands (T : Array (Option Typing)) (fn : Nat) (have_ : Refine.Env Nat) (t : Nat) : Bool :=
+def lands (T : Array (Option Typing)) (fn : Nat) (have_ : Refine.Env Nat) (t : Nat) : Bool :=
   match T[t]? with
   | some (some (g, live)) => g == fn && live.all (fun (v, ty) => have_.find? v == some ty) &&
     J.counters (live.map (·.2)) ≤ 1
@@ -548,7 +555,13 @@ def typing : Array (Option Typing) := Id.run do
         | _ => pure ()
   return T
 
-/-- The operations that stand in the way, with the first statement of each. -/
+/-- The operation of a reachable statement can be joined. -/
+def joins (T : Array (Option Typing)) (i : Nat) : Bool :=
+  match T[i]?, J.pair.new.listing.rows[i]? with
+  | some (some _), some (.op lib site _ _) => (J.refusal lib site).isNone
+  | _, _ => true
+
+/-- For a report, the operations that stand in the way, with the first statement of each. -/
 def refusals (T : Array (Option Typing)) : List (String × Nat) :=
   let rows := J.pair.new.listing.rows
   (List.range rows.size).foldl (init := []) fun out i => match T[i]?, rows[i]? with
@@ -562,7 +575,8 @@ reachable statement has operands of the declared types, at most one gas counter 
 operation agrees with its raw relation. -/
 def ok : Bool :=
   let T := J.typing
-  J.pair.new.listing.rows == (Matching.listing J.code).rows && J.starts T && (List.range J.pair.new.listing.rows.size).all (J.types T) && (J.refusals T).isEmpty
+  J.pair.new.listing.rows == (Matching.listing J.code).rows && J.starts T &&
+    (List.range J.pair.new.listing.rows.size).all fun i => J.types T i && J.joins T i
 
 /-- The join of a comparison with the amounts that its prices give. -/
 def ofPair (x : Pair) (md : Meta) (signature : Std.HashMap Nat Signature) : Join :=
@@ -644,8 +658,8 @@ def Joined : Prop :=
               ⟨Join.input ss j args e, trivial⟩ x ∧
           Upto σ x (J.marks R.heap L, some ⟨decode (readings ts vs), gasIn ts vs⟩)
 
-/-- **What is left to prove.** If raw runs are runs on contents, then `Joined` holds. -/
-theorem joined_of_lifts (lifts : ∀ J : Join, J.ok = true → J.shapes = shapeTable J.code → J.Lifts) : Joined := by
+/-- If raw runs are runs on contents, then `Joined` holds. `Join.lifts` proves that they are. -/
+theorem joined_of_lifts (lifts : ∀ J : Join, J.ok = true → J.Lifts) : Joined := by
   intro J r c cert k improved ok shapes checked complete segment f entry j ss ts args member named
     takes gives fit sizes mem base s t N enabled live R V loaded small total field pc ap params run
     final fp bound steps air tail
@@ -656,7 +670,7 @@ theorem joined_of_lifts (lifts : ∀ J : Join, J.ok = true → J.shapes = shapeT
     ⟨vs, ret, out, -⟩ | bad
   · obtain ⟨L, traced⟩ := V1.Host.traced_of_returns (g := Join.all) ret
     refine .inr ⟨vs, L, traced, out, fun F refund e σ decode honest lossless => ?_⟩
-    have new := lifts J ok shapes R F refund e f j ss ts args vs L decode (List.of_mem_zip member).1
+    have new := lifts J ok R F refund e f j ss ts args vs L decode (List.of_mem_zip member).1
       named takes gives fit field traced honest
     exact (improves_sound improved (J.others_shaped F R refund) (Join.pricesOf R) decode Join.Every
       σ).1.reflect _ lossless _ new

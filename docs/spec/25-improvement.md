@@ -51,8 +51,8 @@ The subject is the meaning of Sierra on values, in `Improve/Values.lean` and
 1. from this meaning to the Sierra that a class carries, whose names `Improve/Read.lean` interprets
    and whose type rules this checker does not check;
 2. from Sierra to CASM. The lowering proofs of this repository cover their own claims. [Section
-   25.6](#256-from-the-casm-of-the-new-program-to-the-old-one) states how the two fit together. One
-   part of that statement is not proved yet, and no receipt uses it.
+   25.6](#256-from-the-casm-of-the-new-program-to-the-old-one) joins the two, under premises about
+   the run. No receipt uses it yet.
 
 The price of each gas statement comes from the solver in `Gas/Solve.lean`, with local costs from
 the table of `hc-oracle gas-costs`. The entry points are the functions in the price file. The
@@ -209,8 +209,8 @@ bytecode and 4,089,446 bytes of Sierra class on 23 December 2026, for version 0.
 
 The network runs CASM. The theorem that a user wants is therefore: the CASM of the new contract does
 what the old Sierra program does, and never costs more, up to where the old program runs out of gas.
-`HairyCairoChecker.Improve.Joined` (`checker/HairyCairoChecker/Improve/Join.lean`) states it. It is a
-definition and not yet a theorem. `joined_of_lifts` proves it from one remaining claim, `Join.Lifts`.
+`HairyCairoChecker.Improve.Joined` (`checker/HairyCairoChecker/Improve/Join.lean`) states it. `joined`
+(`Improve/JoinRun.lean`) proves it.
 
 There are two meanings of Sierra to join. In the raw one, which the CASM theorems use, a value is a
 list of cells, arrays are pointers into the memory of the run, and gas is a number in a variable. In
@@ -280,20 +280,30 @@ one gas counter among them, and compares each interpreted operation with its raw
 and its amounts. The table of signatures comes from `hc-oracle signatures` and is not trusted for these
 operations. For the others it says how the claim reads their cells.
 
-### What is left
+### The proof
 
-`Join.Lifts`: a raw run is a run on contents, with the same marks, results and gas.
+`joined` in `Improve/JoinRun.lean` proves `Joined`, with the standard axioms of Lean only. It has three parts.
 
-`Improve/JoinCases.lean` proves the part about single operations: each row marked *lemma* above, and the
-functions (`Join.agrees_pure`, `Join.agrees_withdraw`, `Join.agrees_refund`, `Join.agrees_function`). The
-work on them led to two corrections of `Join.ok`. `withdraw_gas_all` reads its prices through a pointer, so an
+- `Improve/JoinCases.lean` proves each row marked *lemma* above and the functions, one operation at a time
+  (`Join.agrees_pure`, `Join.agrees_withdraw`, `Join.agrees_refund`, `Join.agrees_function`).
+- `Join.lifts` is the induction over the raw run: a raw run is a run on contents, with the same marks,
+  results and gas. Along the run each live variable has its type, the other machine holds its reading, the
+  live counter is the wallet, and each pointer to prices is the one of the runner.
+- `joined_of_lifts` puts `V1.check_sound_recorded` before it and `improves_sound` behind it.
+
+The proof led to two corrections of `Join.ok`. `withdraw_gas_all` reads its prices through a pointer, so an
 entry point must not take such a pointer as an argument (`Join.entrance`). And the compared rows must be those
-of the Sierra program that the CASM checker accepted. Open are:
+of the Sierra program that the CASM checker accepted.
 
-- the induction over the raw run, with these invariants: variables have their types, values are read as
-  contents, the live counter is the wallet, and each pointer to prices is the one of the runner;
-- system calls: the record at the system pointer gives the question and the answer of `Join.reply`;
-- a squash, which is `Honest.refunds` once the counter is the wallet.
+Still open:
+
+- `Honest.typed` and the disjunct `IllTyped`: a proof that typed programs keep to their types and to the
+  preconditions of their operations would remove both for most operations;
+- the use of builtins, about which the theorem says nothing;
+- runs that the reference prover can make: `Joined` starts from an accepted run and does not give one;
+- receipts. No command prints this claim yet.
+
+### Tests
 
 `tools/check_join.py` looks for counterexamples. It runs the corpus in the Cairo VM, reads each raw
 invocation off the certified references, and lets the machine of the comparison compute along. All 95

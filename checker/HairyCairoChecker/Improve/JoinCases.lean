@@ -11,7 +11,7 @@ Sierra allows is one that the operation allows, read as contents.
 * `Join.agrees_withdraw`, `Join.agrees_refund`: the counter moves as the wallet does.
 * `Join.agrees_function`: hashes, constants and the other functions of `Join.apply`.
 
-System calls, squashes and the induction over a run are open (`Join.Lifts`). -/
+`Improve/JoinRun.lean` has the system calls, the squash and the induction over a run. -/
 
 namespace HairyCairoChecker.Improve
 
@@ -21,9 +21,9 @@ open HairyCairoSpec.Sierra (RunContext)
 
 /-- What one case of `Join.agrees` has to show. -/
 def Agrees (i : Impl) (ss : List Shape) (tss : List (List Shape)) (op : Op) : Prop :=
-  ∀ (R : RunContext) (b : Nat) (ins outs : List Sierra.Value) (ts : List Shape), tss[b]? = some ts →
+  ∀ (R : RunContext) (F : Trust.AirFns) (b : Nat) (ins outs : List Sierra.Value) (ts : List Shape), tss[b]? = some ts →
     (strictSem i R).pre ins → (strictSem i R).rel b ins outs → AllFit ss ins → AllFit ts outs →
-    (∀ F, V1.Provenance.Post i F R.heap b ins outs) → op.accept (readings ss ins) b (readings ts outs)
+    V1.Provenance.Post i F R.heap b ins outs → op.accept (readings ss ins) b (readings ts outs)
 
 private theorem of_number {s : Shape} (h : Join.number s = true) : ∃ l, s = .word l := by
   cases s <;> simp_all [Join.number]
@@ -39,7 +39,7 @@ private theorem of_number {s : Shape} (h : Join.number s = true) : ∃ l, s = .w
 
 private theorem add_over {l₁ l₂ l₃ l₄ : Option Nat} :
     Agrees .u128Add [.blank 1, .word l₁, .word l₂] [[.blank 1, .word l₃], [.blank 1, .word l₄]] .addOver := by
-  rintro R b _ _ ts at_ ⟨rc, x, y, rfl, ha, hb⟩ ⟨_, _, _, r, same, rfl, h⟩ - - -
+  rintro R F b _ _ ts at_ ⟨rc, x, y, rfl, ha, hb⟩ ⟨_, _, _, r, same, rfl, h⟩ - - -
   cases same
   rcases h with ⟨rfl, lt, eq⟩ | ⟨rfl, le, eq⟩ <;> cases at_ <;>
     simp only [Op.accept, Op.run, readings, List.zipWith, read_word, read_blank, wordBound, ha, hb,
@@ -50,7 +50,7 @@ private theorem add_over {l₁ l₂ l₃ l₄ : Option Nat} :
 private theorem sub_over {l₁ l₂ l₃ l₄ : Option Nat} :
     Agrees (.sub (2 ^ 128)) [.blank 1, .word l₁, .word l₂] [[.blank 1, .word l₃], [.blank 1, .word l₄]]
       .subOver := by
-  rintro R b _ _ ts at_ ⟨rc, x, y, rfl, ha, hb⟩ ⟨_, _, _, r, same, rfl, h⟩ - - -
+  rintro R F b _ _ ts at_ ⟨rc, x, y, rfl, ha, hb⟩ ⟨_, _, _, r, same, rfl, h⟩ - - -
   cases same
   rcases h with ⟨rfl, le, eq⟩ | ⟨rfl, lt, eq⟩ <;> cases at_ <;>
     simp only [Op.accept, Op.run, readings, List.zipWith, read_word, read_blank, wordBound, ha, hb,
@@ -60,20 +60,20 @@ private theorem sub_over {l₁ l₂ l₃ l₄ : Option Nat} :
 
 private theorem felt_add {l₁ l₂ l₃ : Option Nat} :
     Agrees (.feltBinOp .add) [.word l₁, .word l₂] [[.word l₃]] .feltAdd := by
-  rintro R b _ _ ts at_ - ⟨rfl, x, y, rfl, rfl⟩ - - -
+  rintro R F b _ _ ts at_ - ⟨rfl, x, y, rfl, rfl⟩ - - -
   cases at_
   simp [Op.accept, Op.run, readings, Refine.CellOp.fn, Felt.val_add]
 
 private theorem felt_mul {l₁ l₂ l₃ : Option Nat} :
     Agrees (.feltBinOp .mul) [.word l₁, .word l₂] [[.word l₃]] .feltMul := by
-  rintro R b _ _ ts at_ - ⟨rfl, x, y, rfl, rfl⟩ - - -
+  rintro R F b _ _ ts at_ - ⟨rfl, x, y, rfl, rfl⟩ - - -
   cases at_
   simp [Op.accept, Op.run, readings, Refine.CellOp.fn, Felt.val_mul]
 
 private theorem felt_split {l₁ l₂ l₃ l₄ : Option Nat} :
     Agrees .uint128sFromFelt [.blank 1, .word l₁] [[.blank 1, .word l₂], [.blank 1, .word l₃, .word l₄]]
       .feltSplit := by
-  rintro R b _ _ ts at_ - ⟨rc, x, rfl, h⟩ - - -
+  rintro R F b _ _ ts at_ - ⟨rc, x, rfl, h⟩ - - -
   have small := x.isLt
   rcases h with ⟨rfl, rfl, lt⟩ | ⟨rfl, hi, lo, rfl, ne, lt, eq⟩ <;> cases at_ <;>
     simp only [Op.accept, Op.run, readings, List.zipWith, read_word, read_blank, wordBound, small, ite_true]
@@ -83,7 +83,7 @@ private theorem felt_split {l₁ l₂ l₃ l₄ : Option Nat} :
 
 private theorem mul_claim {l₁ l₂ l₃ l₄ : Option Nat} :
     Agrees .mulWitness [.word l₁, .word l₂] [[.word l₃, .word l₄, .due]] .mulClaim := by
-  rintro R b _ _ ts at_ ⟨x, y, rfl, ha, hb⟩ ⟨rfl, _, _, hi, lo, same, rfl, -⟩ - - -
+  rintro R F b _ _ ts at_ ⟨x, y, rfl, ha, hb⟩ ⟨rfl, _, _, hi, lo, same, rfl, -⟩ - - -
   cases same
   cases at_
   exact ⟨x.val, y.val, hi.val, lo.val, by simp [readings], ha, hb, rfl, by simp [readings]⟩
@@ -97,7 +97,7 @@ private theorem mul_check {i : Impl} (h : i = .verifyMul ∨ i = .compactMul) :
     rintro b _ _ ts n at_ rfl ⟨rc, a, c, hi, lo, rfl, rfl, -, lt, eq⟩
     cases at_
     simp [Op.accept, Op.run, readings, wordBound, eq, lt]
-  rcases h with rfl | rfl <;> rintro R b ins outs ts at_ - ⟨zero, rel⟩ - - - <;> exact key _ _ _ _ _ at_ zero rel
+  rcases h with rfl | rfl <;> rintro R F b ins outs ts at_ - ⟨zero, rel⟩ - - - <;> exact key _ _ _ _ _ at_ zero rel
 
 private theorem div_rem {i : Impl} {l₁ l₂ l₃ l₄ : Option Nat} (h : (match i with
       | .divmod _ | .uint128Divmod | .boundedDiv _ _ | .constantDiv _ _ | .wideDiv _ _ _ _ => true
@@ -115,10 +115,10 @@ private theorem div_rem {i : Impl} {l₁ l₂ l₃ l₄ : Option Nat} (h : (matc
     simp [Op.accept, Op.run, readings, hq, hr, Nat.ne_of_gt pos]
   cases i <;> simp only [Bool.false_eq_true] at h
   case constantDiv N d =>
-    rintro R b ins outs ts at_ ⟨rc, x, y, rfl, -, eq, pos⟩ ⟨zero, rel⟩ - - -
+    rintro R F b ins outs ts at_ ⟨rc, x, y, rfl, -, eq, pos⟩ ⟨zero, rel⟩ - - -
     exact key _ _ _ _ _ at_ zero ⟨rc, x, y, rfl, by omega⟩ rel
   all_goals
-    rintro R b ins outs ts at_ ⟨rc, x, y, rfl, -, -, pos⟩ ⟨zero, rel⟩ - - -
+    rintro R F b ins outs ts at_ ⟨rc, x, y, rfl, -, -, pos⟩ ⟨zero, rel⟩ - - -
     exact key _ _ _ _ _ at_ zero ⟨rc, x, y, rfl, pos⟩ rel
 
 /-! ## Moves -/
@@ -137,6 +137,8 @@ private theorem beqs_eq : ∀ {xs ys : List Shape}, Shape.beqs xs ys = true → 
     rw [beq_eq h.1, beqs_eq h.2]
 end
 
+theorem Shape.eq_of_beq {s t : Shape} (h : (s == t) = true) : s = t := beq_eq h
+
 /-- Types that are read alike give one cell the same contents. -/
 theorem alike_read {s t : Shape} (h : Join.alike s t = true) (v : Sierra.Value) : s.read v = t.read v := by
   unfold Join.alike at h
@@ -152,34 +154,34 @@ private theorem keep {i : Impl} {s t : Shape} (h : Join.alike s t = true)
     cases at_
     simp [Op.accept, Op.run, readings, alike_read h v]
   rcases impl with rfl | rfl | rfl
-  · rintro R b _ _ ts at_ - ⟨zero, v, rfl, rfl⟩ - - -; exact key _ _ _ at_ zero
-  · rintro R b _ _ ts at_ - ⟨zero, v, rfl, rfl⟩ - - -; exact key _ _ _ at_ zero
-  · rintro R b ins outs ts at_ - ⟨zero, same⟩ fit - -
+  · rintro R F b _ _ ts at_ - ⟨zero, v, rfl, rfl⟩ - - -; exact key _ _ _ at_ zero
+  · rintro R F b _ _ ts at_ - ⟨zero, v, rfl, rfl⟩ - - -; exact key _ _ _ at_ zero
+  · rintro R F b ins outs ts at_ - ⟨zero, same⟩ fit - -
     rw [same]
     match ins, fit.1 with
     | [v], _ => exact key _ _ _ at_ zero
 
 private theorem store {n : Nat} {s t : Shape} (h : Join.alike s t = true) :
     Agrees .storeLocal [.blank n, s] [[t]] .store := by
-  rintro R b _ _ ts at_ - ⟨rfl, u, a, rfl, rfl⟩ - - -
+  rintro R F b _ _ ts at_ - ⟨rfl, u, a, rfl, rfl⟩ - - -
   cases at_
   simp [Op.accept, Op.run, readings, alike_read h a]
 
 private theorem dup {s t u : Shape} (h : Join.alike s t = true) (h' : Join.alike s u = true) :
     Agrees .dup [s] [[t, u]] .dup := by
-  rintro R b _ _ ts at_ - ⟨rfl, v, rfl, rfl⟩ - - -
+  rintro R F b _ _ ts at_ - ⟨rfl, v, rfl, rfl⟩ - - -
   cases at_
   simp [Op.accept, Op.run, readings, ← alike_read h v, ← alike_read h' v]
 
 private theorem drop {s : Shape} : Agrees .drop [s] [[]] .drop := by
-  rintro R b _ _ ts at_ - ⟨rfl, ⟨v, rfl⟩, rfl⟩ - - -
+  rintro R F b _ _ ts at_ - ⟨rfl, ⟨v, rfl⟩, rfl⟩ - - -
   cases at_
   simp [Op.accept, Op.run, readings]
 
 private theorem nothing {i : Impl} (h : (match i with
       | .jump | .branchAlign _ | .passthrough | .revokeAp | .finalizeLocals _ => true
       | _ => false) = true) : Agrees i [] [[]] .nothing := by
-  intro R b ins outs ts at_ pre rel fit fits _
+  intro R F b ins outs ts at_ pre rel fit fits _
   have empty := List.eq_nil_of_length_eq_zero fit.1.symm
   subst empty
   have zero : b = 0 := by cases i <;> simp only [Bool.false_eq_true] at h <;> exact rel.1
@@ -219,14 +221,14 @@ private theorem wide_read {a b : Shape} (ha : Join.number a = true) (hb : Join.n
   obtain ⟨_, rfl⟩ := of_number ha; obtain ⟨_, rfl⟩ := of_number hb
   simp [Shape.read, Shape.readAll, Shape.size, Val.list]
 
-private theorem first {s : Shape} {ss : List Shape} {v : Sierra.Value} {vs : List Sierra.Value}
+theorem first {s : Shape} {ss : List Shape} {v : Sierra.Value} {vs : List Sierra.Value}
     (h : AllFit (s :: ss) (v :: vs)) : s.Fits v ∧ AllFit ss vs :=
   ⟨h.2 (s, v) (by simp), by simpa using h.1, fun p mem => h.2 p (by simp [mem])⟩
 
 private theorem split_limbs {lo hi a b : Shape} (hl : Join.small lo = true) (hh : Join.small hi = true)
     (ha : Join.number a = true) (hb : Join.number b = true) :
     Agrees (.structDeconstruct [1, 1]) [.struct [lo, hi]] [[a, b]] .limbs := by
-  rintro R b _ _ ts at_ ⟨v, rfl, len⟩ ⟨rfl, _, same, rfl⟩ fit - -
+  rintro R F b _ _ ts at_ ⟨v, rfl, len⟩ ⟨rfl, _, same, rfl⟩ fit - -
   cases same
   cases at_
   match v, len with
@@ -237,7 +239,7 @@ private theorem split_limbs {lo hi a b : Shape} (hl : Join.small lo = true) (hh 
 
 private theorem is_zero {a b : Shape} (ha : Join.small a = true) (hb : Join.number b = true) :
     Agrees .feltIsZero [a] [[], [b]] .isZero := by
-  rintro R n _ _ ts at_ - ⟨x, rfl, h⟩ fit - -
+  rintro R F n _ _ ts at_ - ⟨x, rfl, h⟩ fit - -
   obtain ⟨_, rfl, lt⟩ := below ha (first fit).1
   obtain ⟨_, rfl⟩ := of_number hb
   have zero : x.val = 0 ↔ x = 0 := ⟨fun h => Fin.ext h, fun h => by rw [h]; rfl⟩
@@ -248,7 +250,7 @@ private theorem is_zero {a b : Shape} (ha : Join.small a = true) (hb : Join.numb
 private theorem wide_zero {a b c d : Shape} (ha : Join.small a = true) (hb : Join.small b = true)
     (hc : Join.number c = true) (hd : Join.number d = true) :
     Agrees .doubleIsZero [.struct [a, b]] [[], [.struct [c, d]]] .wideZero := by
-  rintro R n _ _ ts at_ ⟨x, y, rfl⟩ h fit - -
+  rintro R F n _ _ ts at_ ⟨x, y, rfl⟩ h fit - -
   obtain ⟨lx, ly, eq⟩ := pair ha hb (first fit).1
   have out := wide_read hc hd x y
   rcases h with ⟨rfl, same, rfl⟩ | ⟨rfl, ne, rfl⟩ <;> cases at_
@@ -264,7 +266,7 @@ private theorem wide_div {a b c d x y z w : Shape} (ha : Join.number a = true) (
     (hy : Join.number y = true) (hz : Join.number z = true) (hw : Join.number w = true) :
     Agrees .doubleDiv [.blank 1, .struct [a, b], .struct [c, d]]
       [[.blank 1, .struct [x, y], .struct [z, w], .due]] .wideDiv := by
-  rintro R n _ _ ts at_ ⟨p, n0, n1, d0, d1, rfl, bn0, bn1, bd0, bd1, pos⟩
+  rintro R F n _ _ ts at_ ⟨p, n0, n1, d0, d1, rfl, bn0, bn1, bd0, bd1, pos⟩
     ⟨rfl, _, _, _, _, _, q0, q1, r0, r1, hi, lo, same, rfl, ok, result⟩ - - -
   cases same
   cases at_
@@ -285,10 +287,10 @@ private theorem wide_div {a b c d x y z w : Shape} (ha : Join.number a = true) (
 private theorem bits {a b x y z : Shape} (ha : Join.small a = true) (hb : Join.small b = true)
     (hx : Join.number x = true) (hy : Join.number y = true) (hz : Join.number z = true) :
     Agrees (.builtin .bitwise) [.blank 1, a, b] [[.blank 1, x, y, z]] .bits := by
-  rintro R n _ _ ts at_ ⟨p, xs, rfl, len⟩ rel fit - post
+  rintro R F n _ _ ts at_ ⟨p, xs, rfl, len⟩ rel fit - post
   match xs, len with
   | [u, v], _ =>
-    have record := post ⟨id, id, id⟩ .bitwise 0 (by simp [V1.Provenance.needs, V1.Provenance.builtinKind]) p rfl 0
+    have record := post .bitwise 0 (by simp [V1.Provenance.needs, V1.Provenance.builtinKind]) p rfl 0
       (by simp [V1.Provenance.step])
     rw [V1.Provenance.add_zero_mul] at record
     obtain ⟨rfl, rfl⟩ := Sierra.bitwise_result record rel
@@ -372,7 +374,7 @@ private theorem readAll_length : ∀ (ms : List Shape) (v : Sierra.Value), (Shap
 
 private theorem build {ss ts : List Shape} (h : Join.allAlike ss ts = true) :
     Agrees .structConstruct ss [[.struct ts]] (.build ss.length) := by
-  rintro R b ins _ us at_ - ⟨rfl, rfl⟩ fit - -
+  rintro R F b ins _ us at_ - ⟨rfl, rfl⟩ fit - -
   cases at_
   have len : (List.zipWith Shape.read ss ins).length = ss.length := by simp [fit.1]
   simp only [Op.accept, Op.run, Shape.read, read_flatten h fit, readings, List.zipWith]
@@ -380,7 +382,7 @@ private theorem build {ss ts : List Shape} (h : Join.allAlike ss ts = true) :
 
 private theorem split {ms ts : List Shape} (h : Join.allAlike ms ts = true) :
     Agrees (.structDeconstruct (ms.map (·.size))) [.struct ms] [ts] (.split ms.length) := by
-  rintro R b _ _ us at_ - ⟨rfl, v, rfl, rfl⟩ - - -
+  rintro R F b _ _ us at_ - ⟨rfl, v, rfl, rfl⟩ - - -
   cases at_
   have get := members_list (Shape.readAll ms v)
   rw [readAll_length] at get
@@ -394,10 +396,10 @@ private theorem const_ {i : Impl} {t : Shape} {v : Val} (cs : List Int) (h : i =
     rintro b ts at_ rfl
     cases at_
     simp [Op.accept, Op.run, readings, same]
-  rcases h with rfl | ⟨c, rfl, rfl⟩ <;> rintro R b _ _ ts at_ - ⟨zero, rfl, rfl⟩ - - - <;> exact key _ _ at_ zero
+  rcases h with rfl | ⟨c, rfl, rfl⟩ <;> rintro R F b _ _ ts at_ - ⟨zero, rfl, rfl⟩ - - - <;> exact key _ _ at_ zero
 
 private theorem slot {slot n k : Nat} : Agrees (.allocLocal slot n) [] [[.blank k]] (.const .token) := by
-  rintro R b _ _ ts at_ - ⟨rfl, rfl, v, rfl, -⟩ - - -
+  rintro R F b _ _ ts at_ - ⟨rfl, rfl, v, rfl, -⟩ - - -
   cases at_
   simp [Op.accept, Op.run, readings]
 
@@ -410,13 +412,13 @@ private theorem read_variant : ∀ {vs : List Shape} {k i : Nat} {t : Shape} (v 
 private theorem init {sel : Int} {pad k : Nat} {s t : Shape} {vs : List Shape} (at_ : vs[k]? = some t)
     (h : Join.alike s t = true) (chosen : Shape.chosen vs.length (Felt.ofInt sel) = k) :
     Agrees (.enumInit sel pad) [s] [[.enum vs]] (.init k) := by
-  rintro R b _ _ ts here - ⟨rfl, v, rfl, rfl⟩ fit - -
+  rintro R F b _ _ ts here - ⟨rfl, v, rfl, rfl⟩ fit - -
   cases here
   have len : v.length = t.size := (fits_size (first fit).1).trans (alike_size h)
   simp [Op.accept, Op.run, readings, Shape.read, chosen, read_variant _ at_, len, alike_read h]
 
 private theorem not_ : Agrees .boolNot [.enum [.struct [], .struct []]] [[.enum [.struct [], .struct []]]] .not := by
-  rintro R b _ _ ts at_ - ⟨rfl, x, rfl, rfl⟩ - - -
+  rintro R F b _ _ ts at_ - ⟨rfl, x, rfl, rfl⟩ - - -
   cases at_
   have zero : Shape.chosen 2 (0 : Felt) = 0 := by decide
   have one : Shape.chosen 2 (1 : Felt) = 1 := by decide
@@ -447,7 +449,7 @@ private theorem pick {vs : List Shape} {tss : List (List Shape)} {impl : Array I
     (selects : ∀ k, k < vs.length → Shape.chosen vs.length (Shape.selector vs.length k) = k)
     (h : ∀ p ∈ vs.zip tss, ∃ t, p.2 = [t] ∧ Join.alike p.1 t = true) :
     Agrees (.enumV2 false (vs.map (·.size)) impl) [.enum vs] tss (.pick vs.length) := by
-  rintro R b ins outs ts at_ pre rel - - -
+  rintro R F b ins outs ts at_ pre rel - - -
   obtain ⟨inner, rfl, lt, rfl⟩ := match_view pre rel
   simp only [List.length_map] at lt ⊢
   obtain ⟨t, rfl, same⟩ := h (vs[b], ts) (by
