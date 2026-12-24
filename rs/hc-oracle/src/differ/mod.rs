@@ -384,12 +384,6 @@ impl Search<'_, '_> {
         out
     }
 
-    /// What differs, unless the search chose a stored value that no contract has. The old version reads
-    /// all that it wrote. If the new version rejects a value that the old one accepted, that counts.
-    fn differs(&self, input: &Input, old: &Run, new: &Run) -> Option<String> {
-        (!impossible(input, old, new)).then(|| difference(&old.outcome, &new.outcome)).flatten()
-    }
-
     /// A simpler input with a difference of the same kind.
     fn simplify(&self, mut input: Input, what: &str) -> Input {
         let kind = |what: &str| what.split(" at ").next().map(str::to_owned);
@@ -407,7 +401,7 @@ impl Search<'_, '_> {
             }
             let draw = self.draw(&other, 0, false);
             let (old, new) = self.both(&mut other, &draw);
-            if self.differs(&other, &old, &new).is_some_and(|other| kind(&other) == kind(what)) {
+            if differs(&other, &old, &new).is_some_and(|other| kind(&other) == kind(what)) {
                 *input = other;
             }
         };
@@ -478,7 +472,7 @@ impl Search<'_, '_> {
     /// Tries an input and says what differs. The input is kept if a class ran a new statement.
     fn attempt(&mut self, input: &mut Input, draw: &Draw, found: &mut Found) -> Option<String> {
         let (old, new) = self.both(input, draw);
-        let what = self.differs(input, &old, &new);
+        let what = differs(input, &old, &new);
         let nothing = match (&old.outcome, &new.outcome) {
             (Outcome::Unknown(why), _) | (_, Outcome::Unknown(why)) => Some(why.clone()),
             _ if impossible(input, &old, &new) => {
@@ -531,7 +525,7 @@ impl Search<'_, '_> {
             4..8 => &found.kept,
             _ => &vec![],
         };
-        let special = if runs % 2 == 0 { found.special.pop_front() } else { None };
+        let special = if runs.is_multiple_of(2) { found.special.pop_front() } else { None };
         let input = if let Some(input) = special {
             input
         } else if kept.is_empty() {
@@ -584,7 +578,7 @@ impl Search<'_, '_> {
             let (old, new) = self.both(&mut again, &draw);
             if same
                 && again == input
-                && let Some(what) = self.differs(&input, &old, &new)
+                && let Some(what) = differs(&input, &old, &new)
             {
                 let weight = weight(&what, &input);
                 shown = (
@@ -703,6 +697,12 @@ fn repair(input: &mut Input, run: &Run, accepted: &[Felt252]) -> bool {
     let Some(other) = misfit.repair(*value) else { return false };
     *value = other;
     true
+}
+
+/// What differs, unless the search chose a stored value that no contract has. The old version reads
+/// all that it wrote. If the new version rejects a value that the old one accepted, that counts.
+fn differs(input: &Input, old: &Run, new: &Run) -> Option<String> {
+    (!impossible(input, old, new)).then(|| difference(&old.outcome, &new.outcome)).flatten()
 }
 
 /// Whether the search chose a stored value that does not fit its type.

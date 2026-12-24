@@ -312,7 +312,9 @@ pub(super) fn felts(values: &[Felt252]) -> Vec<String> {
     values.iter().map(hex).collect()
 }
 
-pub(super) fn pairs<'a>(values: impl Iterator<Item = (&'a Felt252, &'a Felt252)>) -> Vec<[String; 2]> {
+pub(super) fn pairs<'a>(
+    values: impl Iterator<Item = (&'a Felt252, &'a Felt252)>,
+) -> Vec<[String; 2]> {
     values.map(|(key, value)| [hex(key), hex(value)]).collect()
 }
 

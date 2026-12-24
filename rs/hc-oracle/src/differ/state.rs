@@ -267,8 +267,7 @@ impl<'s, 'a> Maker<'s, 'a> {
         used.truncate(CALLS);
         // A new contract has no state.
         let deployed = kind != "constructor";
-        let constructor =
-            calls.all.iter().position(|call| deployed && call.kind == "constructor");
+        let constructor = calls.all.iter().position(|call| deployed && call.kind == "constructor");
         // A constructor without an ABI is never run, so nothing is known about the states.
         let without = calls.side.entries.keys().all(|(kind, _)| *kind != "constructor");
         let made = if deployed && without {
@@ -276,7 +275,15 @@ impl<'s, 'a> Maker<'s, 'a> {
         } else {
             vec![]
         };
-        Self { calls, changed: changed.to_vec(), constructor, used, made, failed: 0, seen: HashSet::new() }
+        Self {
+            calls,
+            changed: changed.to_vec(),
+            constructor,
+            used,
+            made,
+            failed: 0,
+            seen: HashSet::new(),
+        }
     }
 
     /// Whether there are states, or can be.
