@@ -1,14 +1,14 @@
 # Install hairy-cairo
 
 You build hairy-cairo from source. There is no download. This page is for people
-who want to use the tools. To change them, also read
-[Build and check a change](../README.md#build-and-check-a-change).
+who want to use the tools. To change them, also read [Contributing](../../CONTRIBUTING.md).
 
-hairy-cairo is experimental. [The README](../README.md#what-hairy-cairo-is-and-is-not)
+hairy-cairo is experimental. [The README](../../README.md#what-hairy-cairo-is-and-is-not)
 says what its proofs cover.
 
 ## The short version
 
+<!-- not run: tools/test_install.py tests this command -->
 ```sh
 git clone https://github.com/teddyjfpender/hairy-cairo.git
 cd hairy-cairo
@@ -23,7 +23,7 @@ Lean checker and runs it. Only then does it report success.
 The `export` line lasts until you close the terminal. To keep it, add it to the
 startup file of your shell, with the full path in place of `$PWD`.
 
-Next, [check a program](certify.md) with `hc certify`.
+Next, [check your first program](first-program.md).
 
 ## Platforms
 
@@ -59,7 +59,7 @@ library is compared with a pinned SHA-256 digest.
 
 | Program | What it does |
 | --- | --- |
-| `hc` | The command you use. It compiles, [certifies](certify.md), optimizes and verifies. |
+| `hc` | The command you use. It compiles, [certifies](../certify.md), optimizes and verifies. |
 | `hc-check` | The checker written in Lean. It decides whether a certificate is accepted. |
 | `hc-hs` | The Haskell compiler. `hc` starts it to read Cairo source and to compile a second time. |
 | `hc-opt`, `hc-o2`, `hc-power`, `hc-unroll`, `hc-fold`, `hc-product`, `hc-superopt` | The optimizers. `hc` starts them. |

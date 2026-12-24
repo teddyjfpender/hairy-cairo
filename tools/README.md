@@ -19,10 +19,12 @@ Python 3 (standard library only). Always run isolated: `python3 -I tools/<script
 | `check_gas.py` | compare metered registry claims and all gas amounts against the pinned oracle and Lean, add `--check-driver` for strict publication checks |
 | `check_strict.py` | replay complete builds from both front ends and reject stale receipts, disagreement and overlapping outputs |
 | `test_certify.py` | `make conform`: replace each tool of [`hc certify`](../docs/certify.md) by one that forges, truncates, crashes or hangs, and check that the report claims nothing more. Options test its adapters with programs of other branches |
+| `certify_coverage.py` | `make conform`: run `hc certify` on the corpus and on the pinned Starknet classes, and compare the claims and refusals with `conformance/certify-coverage.json`. `--write` replaces the file |
+| `test_docs.py` | `make lint-structure`: check every link, the coverage table of the README and that the guide explains every word of a report. `make conform` and `make test-docs`: run the commands of the guide and compare what they print. `--write` replaces the table and the output |
 | `check_budgets.py` | locate witnessed gas transitions near the ordinary output for native and pinned Sierra, then compare both at identical budgets |
 | `test_budgets.py` | exercise transition search and reject losses of individual gas or outcome matches |
 | `check_scarb.py` | build a workspace from the 19 pinned Cairo examples and a local consumer through both backends, then verify and execute |
-| `install.py` | `make install` and `make doctor`: check the exact toolchain versions, then build and [install](../docs/install.md) the tools a user needs, without test suites |
+| `install.py` | `make install` and `make doctor`: check the exact toolchain versions, then build and [install](../docs/guide/install.md) the tools a user needs, without test suites |
 | `test_install.py` | with fake toolchains, check that missing and wrong versions are reported before any build |
 | `package_preview.py` | prepare and independently inspect an unsigned host package, then exercise relocated tools during creation |
 | `test_package.py` | reject altered, absent, repeated, linked and unexpected archive members |

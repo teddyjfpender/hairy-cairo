@@ -32,7 +32,7 @@ hc-conform forgeries --checker <hc-check> --scratch <dir> [--envelopes <dir>]...
 hc-bench --programs <dir>... --cost-table <table.json> --out <scoreboard.json> [--repeat N]
 ```
 
-For [complete verification](../README.md#choose-the-verification-policy), add
+For [complete verification](../docs/reference/commands.md#choose-the-verification-policy), add
 `--require-complete` and either `--costs FILE` or `--no-gas`. The driver selects
 registry claims, compares both backends, validates any structured output by
 reassembly and checks the Lean receipt before publishing. `--receipt FILE`

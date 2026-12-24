@@ -1,0 +1,7 @@
+[package]
+name = "sums"
+version = "0.1.0"
+edition = "2024_07"
+
+[lib]
+sierra = true

@@ -3,14 +3,19 @@
 `hc certify` compiles a Cairo program, runs every check that this build has, and says in
 plain words what is proved and what is not. It works on three kinds of input:
 
+<!-- not run: it names a file of yours -->
 ```sh
 hc certify program.cairo
 hc certify path/to/scarb/project
 hc certify target/dev/my_contract.contract_class.json
 ```
 
-[Install hairy-cairo](install.md) first. A Scarb project also needs
-[Scarb 2.22.0](install.md#build-a-scarb-project). Only Cairo 2.22.0 is supported.
+[Install hairy-cairo](guide/install.md) first. A Scarb project also needs
+[Scarb 2.22.0](guide/install.md#build-a-scarb-project). Only Cairo 2.22.0 is supported.
+
+This page is the reference: every option, check and field. [Certify your first
+program](guide/first-program.md) is a shorter start, and [Read a report](guide/read-a-report.md) explains
+each strength and refusal.
 
 hairy-cairo is experimental. A certified program is not audited, and the report does not say
 that it is safe to use.
@@ -112,9 +117,12 @@ The command does not run the optimizers, the checks of optimized programs, or `s
 
 Name the claims that you need. The exit code is 1 when one of them is not reached:
 
+<!-- not run: it names a file of yours -->
 ```sh
 hc certify . --require typed-family --report certify.json
 ```
+
+[Use hc certify in CI](guide/ci.md) has a complete example file.
 
 | Option | Effect |
 | --- | --- |
@@ -187,6 +195,5 @@ These limits remain:
 * The gas costs come from `hc-oracle`, which contains the official compiler. Nothing proves them.
 * The answer of the check for contract classes has no digests. `hc certify` compares its entry points
   and its number of statements with the class.
-* The report lists the assumptions of the proof by name. The
-  [trust base](spec/02-trust-base.md#runtime-and-host-contracts) defines the ones that the checker
-  counts.
+* The report lists the assumptions of the proof by name. [Assumptions](assumptions.md) explains each
+  one. The [trust base](spec/02-trust-base.md#runtime-and-host-contracts) has the exact definitions.

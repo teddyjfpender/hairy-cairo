@@ -1,0 +1,63 @@
+# Troubleshooting
+
+Find your message in a table. For problems with the build, see
+[When something fails](install.md#when-something-fails) on the installation page. If the report says
+`NOT CERTIFIED`, see [Refusals](read-a-report.md#refusals).
+
+## The command does not start
+
+| Message | What to do |
+| --- | --- |
+| `command not found: hc` | Put the tools on your `PATH`: `export PATH="$PWD/build/bin:$PATH"` in the checkout. Each new terminal needs it. |
+| `cannot run hc-hs`, `cannot run hc-check` | `hc` looks for the other programs in its own directory. Do not move `hc` alone. |
+| `error: unexpected argument` | The option does not exist in this build. `hc certify --help` lists the options. Run `make install` after `git pull`. |
+
+## The report starts with ERROR
+
+`ERROR: this run proves nothing` means what it says. Do not count it as a refusal or as a pass.
+
+| Text in the report | What to do |
+| --- | --- |
+| `no gas costs. Install hc-oracle` | `hc-oracle` is missing. Run `make install`, or use `--no-gas` to check the program without a gas counter. That is another program. |
+| `stopped after the time limit` | Give more time: `--timeout 3600`. Large contracts and a busy machine need it. |
+| `gave an untrusted answer` | The answer of a tool does not fit the files. Run `unset` for each variable that starts with `HC_`, because it can name another version of a tool. Then run `make install` again. If it stays, report it. |
+| `second-backend failed` | Our two compilers made different CASM. Nothing was proved. This is a fault in one of them. Please report it, with the program. |
+| `the source changed during compilation` | An editor or another program wrote to the file. Run it again. |
+| `expected Scarb and Cairo 2.22.0` | See [Build a Scarb project](install.md#build-a-scarb-project). |
+| `opening ...`, `reading ...` | The file is missing, or you may not read it. |
+
+To see which variables are set:
+
+```sh
+env | grep '^HC_' || echo "no variable starts with HC_"
+```
+
+```text
+no variable starts with HC_
+```
+
+## The result is not what I expected
+
+**The report has fewer claims than yesterday.** Compare the `Checks` part of both reports. A new operation or a
+new type in a signature is the usual reason. `--require` makes such a loss visible in [CI](ci.md).
+
+**`typed` is missing.** Look for `typed-family`. Programs that can panic get that claim instead.
+
+**With `--no-gas` the program has more claims, or fewer.** Without a gas counter it is another program. Do not
+use its result for the program with gas.
+
+**The official compiler gives other CASM.** Our compiler makes its own Sierra from your source, so the CASM can
+differ. The proof is about the files that `hc certify` made. Keep them with `-o`.
+
+**The optimizer changed nothing.** That is a normal result. See [Optimize for gas](optimize.md#when-nothing-changes).
+
+## Report a fault
+
+Open an [issue](https://github.com/teddyjfpender/hairy-cairo/issues). Issues are public, so do not
+add code or data that is not. Please give:
+
+* the commit (`git rev-parse HEAD`) and the platform
+* the smallest program that shows the fault
+* the command, and the report as JSON (`--json`). It contains the paths and digests of your files.
+
+If the checker *accepted* something that is wrong, say so in the title. That is the most serious kind of fault.

@@ -65,6 +65,10 @@ HC_PRODUCT  = $(shell cd hs && $(HS_ENV) $(CABAL) list-bin --offline hc-product)
 HC_SUPEROPT = $(shell cd hs && $(HS_ENV) $(CABAL) list-bin --offline hc-superopt)
 HC_FOLD     = $(shell cd hs && $(HS_ENV) $(CABAL) list-bin --offline hc-fold)
 
+# The programs that make install installs. The commands in the guide use only these.
+USER_TOOLS  = $(HC) $(HC_CHECK) $(HC_ORACLE) $(RUNNERS)/release/o2-run $(HC_HS) $(HC_OPT) $(HC_O2) $(HC_POWER) \
+              $(HC_UNROLL) $(HC_FOLD) $(HC_PRODUCT) $(HC_SUPEROPT)
+
 LEGACY_CORPUS := conformance/corpus
 CORPUS     := build/targets/2.22.0/corpus
 PROFILE    := conformance/profiles/2.22.0
@@ -77,15 +81,15 @@ SCRATCH    := build/conform
 CERTS      := $(SCRATCH)/certs
 
 .PHONY: help install doctor need-python setup check-corelib lean audit-axioms hs rs lint lint-rs lint-hs lint-structure test test-rs \
-        test-hs test-lean test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-vm-agreement test-host test-publication assurance-coverage \
+        test-hs test-lean test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-vm-agreement test-host test-publication test-docs write-docs assurance-coverage \
         test-target obligation-frontier corpus conform bench check ci readiness proof-gaps call-ready package libfuncs pin-corpus forge clean runners fuzz-o2 \
         legacy-2.19.6 setup-legacy rs-legacy forge-legacy
 
 help:
-	@echo "targets: install doctor setup lean audit-axioms hs rs lint test test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-vm-agreement test-host test-publication assurance-coverage contract-qualification obligation-frontier conform bench check ci readiness call-ready package libfuncs pin-corpus forge clean runners fuzz-o2 legacy-2.19.6 setup-legacy rs-legacy forge-legacy"
+	@echo "targets: install doctor setup lean audit-axioms hs rs lint test test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-vm-agreement test-host test-publication test-docs write-docs assurance-coverage contract-qualification obligation-frontier conform bench check ci readiness call-ready package libfuncs pin-corpus forge clean runners fuzz-o2 legacy-2.19.6 setup-legacy rs-legacy forge-legacy"
 
 ## install: check the prerequisites, then build and install the tools in PREFIX/bin (default build/bin).
-## No test suite is built. JOBS=N limits parallel work, OFFLINE=1 forbids downloads (docs/install.md).
+## No test suite is built. JOBS=N limits parallel work, OFFLINE=1 forbids downloads (docs/guide/install.md).
 install: need-python
 	@$(PYTHON) tools/install.py $(if $(PREFIX),--prefix "$(PREFIX)") $(if $(JOBS),--jobs $(JOBS)) $(if $(OFFLINE),--offline)
 
@@ -148,6 +152,7 @@ lint-structure:
 	$(PYTHON) tools/test_package.py
 	$(PYTHON) tools/test_install.py
 	$(PYTHON) tools/test_lean_policy.py
+	$(PYTHON) tools/test_docs.py
 
 lint-rs:
 	cd rs && $(CARGO) fmt --all -- --check
@@ -330,6 +335,8 @@ conform: rs hs lean runners check-corelib corpus
 	$(PYTHON) tools/check_gas.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK) --check-driver --report $(SCRATCH)/proof-gaps.json
 	$(PYTHON) tools/check_strict.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK)
 	$(PYTHON) tools/test_certify.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK)
+	$(PYTHON) tools/certify_coverage.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK)
+	$(PYTHON) tools/test_docs.py --run $(USER_TOOLS)
 	$(PYTHON) tools/check_lir.py --hs $(HC_HS) --checker $(HC_CHECK) --oracle $(HC_ORACLE) --target-cairo 2.22.0 --suite corpus
 	$(PYTHON) tools/check_lir_chain.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK) --report $(SCRATCH)/lir-chain.json
 	$(PYTHON) tools/check_proof_scopes.py $(HC_ORACLE) $(HC_CHECK) $(HC) $(HC_HS)
@@ -403,6 +410,18 @@ conform: rs hs lean runners check-corelib corpus
 	O2_RUN="$(or $(O2_RUN),$(abspath $(RUNNERS))/release/o2-run)" $(PYTHON) $(FORGERIES)/review3/run.py
 	$(PYTHON) $(FORGERIES)/review4/regress.py
 	$(PYTHON) tools/check_readiness.py --work $(SCRATCH) --write --require gas
+
+## test-docs: run the commands of the guide and compare what they print. Part of conform.
+test-docs: rs hs lean runners check-corelib
+	$(PYTHON) tools/fetch_scarb.py --verify-only
+	$(PYTHON) tools/test_docs.py
+	$(PYTHON) tools/test_docs.py --run $(USER_TOOLS)
+
+## write-docs: measure the coverage again, and replace the table and the output in the documents.
+write-docs: rs hs lean runners check-corelib
+	$(PYTHON) tools/certify_coverage.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK) --write
+	$(PYTHON) tools/test_docs.py --write
+	$(PYTHON) tools/test_docs.py --write --run $(USER_TOOLS)
 
 ## legacy-2.19.6: opt-in checks of the legacy Cairo 2.19.6 profile. Not part of check,
 ## test-assurance or production-preflight; 2.19.6 is pending removal. The legacy metered
