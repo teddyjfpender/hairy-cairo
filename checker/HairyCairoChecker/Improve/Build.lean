@@ -317,7 +317,10 @@ private def step (partner : Std.HashMap Nat Nat) (i : Nat) : M Unit := do
     | _ => false
   if idle row then discard moveOld; return
   if idle row' then discard moveNew; return
+  let opens : Option Row → Bool | some (.call ..) => true | _ => false
   if refunds row' && !refunds row then
+    -- The old program may be on its way to the same refund.
+    if !opens row then if ← moveOld then return
     if let some (_, a) := regains x.decl x.new.listing tgt held' n.new then
       settle (.regain (← arrive ⟨root, src, a.to, held, a.held⟩ ⟨n.old, a.places, n.facts, n.names⟩))
       return
@@ -361,7 +364,6 @@ private def step (partner : Std.HashMap Nat Nat) (i : Nat) : M Unit := do
       throw s!"OBL-IMPROVE: different results at {x.site s.key.src s.key.tgt}"
   | _, _ => pure ()
   -- Values that only one side moves. Open a call only when the other side is not at one.
-  let opens : Option Row → Bool | some (.call ..) => true | _ => false
   -- Prefer moves that compute nothing, so that both sides meet at the same operations.
   let light : Option Row → Bool
     | some (.op lib ..) => match x.decl lib with

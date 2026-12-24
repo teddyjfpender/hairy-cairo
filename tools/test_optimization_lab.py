@@ -153,6 +153,9 @@ def library(lab: Lab) -> None:
     """The shipped rules by name, and the search for candidates."""
     _, [again] = lab.rule("again")
     require(again["uses"] == 1 and again["kinds"][0]["proved"], "`again` misses the second division")
+    # One of the two is where paths join, and refunds follow both.
+    text, [known] = lab.rule("known")
+    require(known["uses"] == 2 and "2 of 2 uses accepted together" in text, "`known` misses a conversion")
     text, [mined] = lab.rule("--mine")
     found = {c["candidate"]: c for c in mined["candidates"]}
     want = "u32_safe_divmod again on the same operands"

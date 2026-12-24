@@ -328,11 +328,122 @@ theorem Names.new_hold {o : Others} {φ : Nat → Val} {c : Nat} {e : Ex} (h : e
   · intro x m; rcases List.mem_singleton.mp m with rfl; exact h
   · exact hold_nil
 
+/-! ## Names of constants -/
+
+/-- The value of a name that is made of constants. -/
+def Ex.value : Ex → Option Val
+  | .lit v => some v
+  | .nil => some .nil
+  | .cons x y => x.value.bind fun a => y.value.map (.cons a)
+  | _ => none
+
+theorem Ex.value_eval {o : Others} {φ : Nat → Val} :
+    ∀ {e : Ex} {v : Val}, e.value = some v → e.eval o φ = some v
+  | .lit _, _, h | .nil, _, h => h
+  | .cons x y, _, h => by
+    obtain ⟨a, ha, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨b, hb, rfl⟩ := Option.map_eq_some_iff.mp h
+    simp only [eval, value_eval ha, value_eval hb, Option.bind_some, Option.map_some]
+
+/-- Member `j` of a list. -/
+def Ex.part : Ex → Nat → Option Ex
+  | .cons x _, 0 => some x
+  | .cons _ y, j + 1 => y.part j
+  | _, _ => none
+
+theorem Ex.part_eval {o : Others} {φ : Nat → Val} : ∀ {e x : Ex} {j k : Nat} {v : Val} {ys : List Val},
+    e.part j = some x → e.eval o φ = some v → v.members k = some ys → j < k → x.eval o φ = ys[j]?
+  | .cons a b, _, j, k, _, _, p, e, m, lt => by
+    obtain ⟨u, hu, e⟩ := Option.bind_eq_some_iff.mp e
+    obtain ⟨w, hw, rfl⟩ := Option.map_eq_some_iff.mp e
+    cases k with
+    | zero => omega
+    | succ k =>
+      obtain ⟨zs, hz, rfl⟩ := Option.map_eq_some_iff.mp m
+      cases j with
+      | zero => cases p; simpa using hu
+      | succ j => simpa using part_eval (e := b) (j := j) p hw hz (by omega)
+  | .cls _, _, _, _, _, _, p, _, _, _ | .lit _, _, _, _, _, _, p, _, _, _
+  | .nil, _, _, _, _, _, p, _, _, _ | .app .., _, _, _, _, _, p, _, _, _ => by simp [part] at p
+
+/-- A member of a struct that is a constant, though others may not be. -/
+def Ex.member : Ex → Option Val
+  | .app (.known (.split k) _) _ j (.cons s .nil) => if j < k then (s.part j).bind value else none
+  | _ => none
+
+/-- The result of an operation on constants. -/
+def Ex.result : Ex → Option Val
+  | .app (.known op b) _ j args => args.value.bind fun a =>
+    match op.run (List.replicate op.cursors .token ++ a.items) with
+    | some (b', outs) => if b' = b then (outs.drop op.cursors)[j]? else none
+    | none => none
+  | _ => none
+
+/-- The value of a name, if it is a constant. -/
+def Ex.constant (e : Ex) : Option Val := e.member.or e.result
+
+theorem Ex.constant_eval {o : Others} {φ : Nat → Val} {e : Ex} {v w : Val} (c : e.constant = some v)
+    (h : e.eval o φ = some w) : v = w := by
+  rcases Option.or_eq_some_iff.mp c with c | ⟨_, c⟩
+  · unfold member at c
+    split at c
+    · rename_i k b n j s _
+      split at c
+      · rename_i lt
+        obtain ⟨x, hx, hv⟩ := Option.bind_eq_some_iff.mp c
+        obtain ⟨a, ha, h⟩ := Option.bind_eq_some_iff.mp h
+        obtain ⟨ys, hy, e⟩ := Option.bind_eq_some_iff.mp h
+        clear h
+        obtain ⟨u, hu, ha⟩ := Option.bind_eq_some_iff.mp ha
+        cases ha
+        simp only [Head.compute, Op.cursors, List.replicate_zero, List.nil_append, Val.items, Op.run,
+          List.drop_zero] at hy
+        cases hm : u.members k with
+        | none => simp [hm] at hy
+        | some zs =>
+          simp only [hm, Option.map_some] at hy
+          split at hy
+          · cases hy
+            split at e
+            · rw [← part_eval hx hu hm lt, value_eval hv] at e
+              exact Option.some.inj e
+            · cases e
+          · cases hy
+      · cases c
+    · cases c
+  · unfold result at c
+    split at c
+    · rename_i op b n j args _
+      obtain ⟨a, ha, c⟩ := Option.bind_eq_some_iff.mp c
+      simp only [eval, value_eval ha, Option.bind_some, Head.compute] at h
+      split at c
+      · rename_i eq
+        split at c
+        · rename_i same
+          simp only [eq, same, ite_true, Option.bind_some] at h
+          split at h
+          · rw [c] at h; exact Option.some.inj h
+          · cases h
+        · cases c
+      · cases c
+    · cases c
+
+/-- The names that are constants, as such. -/
+def Names.constants (ns : Names) : Names :=
+  ns.filterMap fun x => x.2.constant.map fun v => (x.1, .lit v)
+
+theorem Names.constants_hold {o : Others} {φ : Nat → Val} {ns : Names} (h : ns.Hold o φ) :
+    ns.constants.Hold o φ := by
+  intro x m
+  obtain ⟨y, my, e⟩ := List.mem_filterMap.mp m
+  obtain ⟨v, hv, rfl⟩ := Option.map_eq_some_iff.mp e
+  simp only [Ex.eval, Ex.constant_eval hv (h y my)]
+
 /-! ## What an operation of both programs adds -/
 
-/-- Names for the results on branch `b` of an operation on the classes `cs`. New classes start at
-`fresh`. -/
-def Decl.names (d : Decl) (lib b : Nat) (cs : List Nat) (ns : Names) (fresh n : Nat) : Names :=
+/-- Names for the results on branch `b` of an operation on the classes `cs`, as they are made. New
+classes start at `fresh`. -/
+def Decl.made (d : Decl) (lib b : Nat) (cs : List Nat) (ns : Names) (fresh n : Nat) : Names :=
   match d, cs with
   | .known (.const v), [] => Names.new fresh (.lit v)
   | .known (.build _), cs => Names.new fresh (.list (cs.map ns.of))
@@ -340,6 +451,11 @@ def Decl.names (d : Decl) (lib b : Nat) (cs : List Nat) (ns : Names) (fresh n : 
     | some (k, h) => if cs.length < k then [] else (List.range (n - k)).flatMap fun j =>
         Names.new (fresh + k + j) (.app h (n - k) j (.list ((cs.drop k).map ns.of)))
     | none => []
+
+/-- The same, and before them those that are constants. -/
+def Decl.names (d : Decl) (lib b : Nat) (cs : List Nat) (ns : Names) (fresh n : Nat) : Names :=
+  let new := d.made lib b cs ns fresh n
+  new.constants ++ new
 
 /-! ## Moves of one program -/
 
@@ -581,12 +697,11 @@ theorem Decl.solo_sound {d : Decl} {lib b : Nat} {cs rs widths : List Nat} {new 
     · exact folded_sound hd h hold small below
     · exact again_sound hd h hold small below
 
-/-- **Names of the results of an operation are right**, whoever proves the run. -/
-theorem Decl.names_sound {d : Decl} {lib n b : Nat} {cs : List Nat} (hd : decl lib = some d)
+private theorem made_sound {d : Decl} {lib n b : Nat} {cs : List Nat} (hd : decl lib = some d)
     {act : Act Val} (hact : model o decl lib = some act) (hold : ns.Hold o φ)
     (small : ∀ c ∈ cs, c < fresh) (below : ∀ x ∈ ns, x.1 < fresh ∧ x.2.under fresh = true)
     {outs : List Val} (may : May act (cs.map φ) b outs) (len : outs.length = n) :
-    (d.names lib b cs ns fresh n).Hold o (extend φ fresh outs) := by
+    (d.made lib b cs ns fresh n).Hold o (extend φ fresh outs) := by
   obtain ⟨m, _, _, _, _, _, _, does⟩ := may
   have shown {op : Op} (e : d = .known op)
       (h : op.act = .pure (fun vs b outs => op.run vs = some (b, outs)) op.run id) :
@@ -599,7 +714,7 @@ theorem Decl.names_sound {d : Decl} {lib n b : Nat} {cs : List Nat} (hd : decl l
     | pure g => split at g <;> exact g
   have args : (Ex.list (cs.map ns.of)).under fresh = true := names_below small below
   have first (v : Val) : extend φ fresh [v] fresh = v := extend_new (j := 0) rfl
-  unfold names
+  unfold Decl.made
   split
   · have := shown rfl rfl
     cases this
@@ -619,7 +734,7 @@ theorem Decl.names_sound {d : Decl} {lib n b : Nat} {cs : List Nat} (hd : decl l
       · exact Names.hold_nil
       rename_i kl
       have ran : ∃ ys, outs = (cs.take k).map φ ++ ys ∧ h.compute o ((cs.drop k).map φ) = some ys := by
-        unfold head at he
+        unfold Decl.head at he
         split at he
         · rename_i k'
           cases he
@@ -656,5 +771,17 @@ theorem Decl.names_sound {d : Decl} {lib n b : Nat} {cs : List Nat} (hd : decl l
         · rw [List.getElem?_append_right (by omega), width, Nat.add_sub_cancel_left,
             List.getElem?_eq_getElem (wy ▸ lt)]
     · exact Names.hold_nil
+
+/-- **Names of the results of an operation are right**, whoever proves the run. -/
+theorem Decl.names_sound {d : Decl} {lib n b : Nat} {cs : List Nat} (hd : decl lib = some d)
+    {act : Act Val} (hact : model o decl lib = some act) (hold : ns.Hold o φ)
+    (small : ∀ c ∈ cs, c < fresh) (below : ∀ x ∈ ns, x.1 < fresh ∧ x.2.under fresh = true)
+    {outs : List Val} (may : May act (cs.map φ) b outs) (len : outs.length = n) :
+    (d.names lib b cs ns fresh n).Hold o (extend φ fresh outs) := by
+  have made := made_sound hd hact hold small below may len
+  intro x m
+  rcases List.mem_append.mp m with m | m
+  · exact Names.constants_hold made x m
+  · exact made x m
 
 end HairyCairoSpec.Improve

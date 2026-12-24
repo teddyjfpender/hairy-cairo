@@ -120,7 +120,17 @@ fn sources(paths: &[PathBuf]) -> Result<Vec<Source>> {
         }
     }
     ensure!(!out.is_empty(), "no Sierra programs there");
-    Ok(out)
+    // The same program can be in several places. The first one counts.
+    let mut seen = BTreeSet::new();
+    let mut once = Vec::new();
+    for source in out {
+        let bytes =
+            fs::read(&source.path).with_context(|| format!("reading {}", source.path.display()))?;
+        if seen.insert(hc_core::sha256_hex(&bytes)) {
+            once.push(source);
+        }
+    }
+    Ok(once)
 }
 
 /// A generous price for each function that no other one calls, for a program without prices.

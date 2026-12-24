@@ -319,15 +319,27 @@ impl Pass<'_> {
         false
     }
 
+    /// Drop `x` of type `t` at line `end`. A dead line marks where other paths enter, and they have
+    /// to run the drop too.
+    fn discard(
+        &mut self,
+        body: &mut Body,
+        todo: &mut [(usize, u64, u64)],
+        (end, x, t): (usize, u64, u64),
+    ) {
+        let line = self.drop(x, t);
+        let at = end + usize::from(body.lines.get(end).is_some_and(|l| l.dead));
+        body.lines.insert(at, line);
+        for other in todo {
+            other.0 += usize::from(other.0 >= at);
+        }
+    }
+
     /// Drop `x` of type `t` before line `end`, and remove the computations that only it needed.
     pub(super) fn sweep(&mut self, body: &mut Body, mut todo: Vec<(usize, u64, u64)>) {
         while let Some((end, x, t)) = todo.pop() {
             let Some(at) = definition(body, end, x) else {
-                let line = self.drop(x, t);
-                body.lines.insert(end, line);
-                for other in &mut todo {
-                    other.0 += usize::from(other.0 >= end);
-                }
+                self.discard(body, &mut todo, (end, x, t));
                 continue;
             };
             let line = body.lines[at].clone();
@@ -343,11 +355,7 @@ impl Pass<'_> {
             } else if info.name == "pedersen" {
                 (vec![self.rename(line.args[0], outs[0], info.params[0])], Some(1))
             } else {
-                let line = self.drop(x, t);
-                body.lines.insert(end, line);
-                for other in &mut todo {
-                    other.0 += usize::from(other.0 >= end);
-                }
+                self.discard(body, &mut todo, (end, x, t));
                 continue;
             };
             body.lines[at].dead = true;

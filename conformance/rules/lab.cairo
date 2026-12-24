@@ -43,6 +43,21 @@ fn split(a: u32) -> (u32, u32) {
     (q + s, r + p)
 }
 
-fn main(a: u32, b: u32, c: u128, d: u128, e: u8, f: u8, g: felt252) -> (u128, felt252, u8, felt252, (u32, u32)) {
-    (undo(c, d), unless(a, b), below(e, f), twice(g), split(a))
+// The conversion of 0 has one outcome. The second one runs where paths join.
+#[inline(never)]
+fn above(a: felt252, b: u256) -> u256 {
+    let zero: u256 = 0_felt252.into();
+    if a == 3 && b == zero {
+        return b;
+    }
+    let none: u256 = 0_felt252.into();
+    if a == 4 {
+        none
+    } else {
+        zero
+    }
+}
+
+fn main(a: u32, b: u32, c: u128, d: u128, e: u8, f: u8, g: felt252) -> (u128, felt252, u8, felt252, (u32, u32), u256) {
+    (undo(c, d), unless(a, b), below(e, f), twice(g), split(a), above(g, c.into()))
 }

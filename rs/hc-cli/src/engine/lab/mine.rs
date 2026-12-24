@@ -22,6 +22,9 @@ use super::{Basis, Notes, Program, Source, count};
 const READ: i64 = 5_000;
 const STORAGE: &str = "storage_read_syscall";
 
+/// What `reuse` keeps.
+const REUSED: [&str; 3] = ["pedersen", "hades_permutation", "storage_base_address_from_felt252"];
+
 /// Why an operation may not be needed. The name of the operation goes with it.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Kind {
@@ -208,6 +211,7 @@ impl Kind {
         match self {
             Self::Again if of("again") => "the shipped rule `again` covers it".into(),
             Self::Constants if of("known") => "the shipped rule `known` covers it".into(),
+            Self::Again if REUSED.contains(&name) => "the shipped rule `reuse` covers it".into(),
             Self::Request => "needs another claim: the theorem keeps every request".into(),
             _ => "no shipped rule names it".into(),
         }
