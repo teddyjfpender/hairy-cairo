@@ -104,10 +104,6 @@ theorem metered_ended {j : MeteredCall src} {o : EndToEnd.Outcome}
     | diverged => exact absurd rfl no
   · trivial
 
-theorem blur_settled {o : EndToEnd.Outcome} (h : o.Settled) : (blur o).Settled := by
-  obtain ⟨e, g⟩ := o
-  cases e <;> first | exact trivial | exact ⟨h, rfl⟩
-
 /-- **When the composed claim allows a panic**: the source panics without a gas limit, or it reaches a
 gas site. The words `w` and the counter `g` do not matter. So for a call that reaches a gas site the
 claim allows a wrong panic, although the source may return a value. -/

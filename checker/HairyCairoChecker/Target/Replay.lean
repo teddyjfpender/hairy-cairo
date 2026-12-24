@@ -78,25 +78,24 @@ theorem checkedOk_sound {image : Array Felt} {z : Registers} {rc : Nat} {slot : 
     rw [show rc + (a - rc) = a by omega] at this
     exact this.resolve_left (by omega)
 
-/-- **Check one image.** The code is at address 1 and the frame after the arguments, as in
-`Automatic.start`. The caller is whatever the image saved. -/
-def accept (p : V1.Sierra) (A : Artifact) (i : Input p) (image : Array Felt) (fuel : Nat) :
+/-- **Check one image** whose code is at `base` and whose frame is at `fp`. The caller is whatever the image
+saved. -/
+def acceptAt (p : V1.Sierra) (A : Artifact) (i : Input p) (base fp : Nat) (image : Array Felt) (fuel : Nat) :
     Option {x : Layout × Nat × Nat × Registers // (abi p).entry A i x.2.1 ∧
       Accepts (abi p) A i x.1 x.2.1 (memoryAt image) x.2.2.1 x.2.2.2} := do
   let ⟨e, entry⟩ ← Automatic.entryOf p A.cert i.f
   let m := memoryAt image
-  let fp := A.casm.bytecode.size + 3 + i.args.flatten.length
-  let l : Layout := ⟨1, fp, (image[fp - 1]?.getD 0).val, (image[fp - 2]?.getD 0).val⟩
+  let l : Layout := ⟨base, fp, (image[fp - 1]?.getD 0).val, (image[fp - 2]?.getD 0).val⟩
   let ⟨(n, z), run, done⟩ ← arrive m l.fin fuel (l.start e)
-  if ok : (1 + A.casm.bytecode.toList.length + 2 ^ 32 < 2 ^ 64 ∧ fp < 2 ^ 63 ∧
-        (l.fin < 1 ∨ 1 + A.casm.bytecode.toList.length < l.fin) ∧ l.fin < 2 ^ 64 ∧ l.old < 2 ^ 64) ∧
-      loadTest m 1 A.casm.bytecode.toList = true ∧
+  if ok : (base + A.casm.bytecode.toList.length + 2 ^ 32 < 2 ^ 64 ∧ (2 ≤ fp ∧ fp < 2 ^ 63) ∧
+        (l.fin < base ∨ base + A.casm.bytecode.toList.length < l.fin) ∧ l.fin < 2 ^ 64 ∧ l.old < 2 ^ 64) ∧
+      loadTest m base A.casm.bytecode.toList = true ∧
       (paramCells i.args.flatten.length).eval m (l.start e) = some i.args.flatten ∧
       checkedOk image z i.rc ((abi p).slot i) = true ∧ fp + n * maxGrowth < 2 ^ 64 then
     have saved : ∀ v : Felt, some v = some (Felt.ofNat' v.val) := fun v =>
       congrArg some (Fin.ext (Nat.mod_eq_of_lt v.isLt).symm)
     return ⟨(l, e, n, z), entry, {
-      ok := ⟨ok.1.1, ⟨by simp only [l, fp]; omega, ok.1.2.1⟩, ok.1.2.2⟩
+      ok := ⟨ok.1.1, ok.1.2.1, ok.1.2.2⟩
       loaded := Automatic.loaded ok.2.1
       params := ok.2.2.1
       ret := saved _
@@ -106,6 +105,10 @@ def accept (p : V1.Sierra) (A : Artifact) (i : Input p) (image : Array Felt) (fu
       checked := checkedOk_sound ok.2.2.2.1
       short := ok.2.2.2.2 }⟩
   else none
+
+/-- The same with the code at address 1 and the frame after the arguments, as in `Automatic.start`. -/
+def accept (p : V1.Sierra) (A : Artifact) (i : Input p) (image : Array Felt) (fuel : Nat) :=
+  acceptAt p A i 1 (A.casm.bytecode.size + 3 + i.args.flatten.length) image fuel
 
 /-- The cells that an accepted image shows. -/
 def shown (p : V1.Sierra) (A : Artifact) (i : Input p) (image : Array Felt) (fuel : Nat) :
