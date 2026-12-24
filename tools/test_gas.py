@@ -396,6 +396,55 @@ def check_names(t: Tests) -> None:
     print("test_gas: a cause by name means the declaration")
 
 
+def check_gate(t: Tests) -> None:
+    """Limits of single entry points, and the files for a pull request."""
+    old, new = t.fresh(), t.fresh("new")
+
+    def over(*limits: str, code: int = FINDING) -> list[str]:
+        """The entry points above their limit."""
+        options = [part for limit in limits for part in ("--max-increase", limit)]
+        report = json.loads(t.run("diff", old, new, *options, "--json", code=code))
+        return [row["entry"] for row in report["entries"] if any(c["over_limit"] for c in row["calls"])]
+
+    every = over("0")
+    require(len(every) > 2 and "Till.pay" in every and "Till.relay" in every, f"over 0: {every}")
+    # One entry point with a limit of its own. All others keep the common one.
+    require(over("0", "Till.pay=1000%") == [name for name in every if name != "Till.pay"], "one limit")
+    require(over("pay=0") == ["Till.pay"], "only one entry point has a limit")
+    require(over("1000%", "pay=0") == ["Till.pay"], "a limit with a name comes first")
+    require(over("pay=1000%", code=FINE) == [], "a high limit")
+    for limits in (["0", "1%"], ["pay=0", "Till.pay=1%"], ["nothing=1%"], ["pay="], ["=1%"], ["pay"]):
+        options = [part for limit in limits for part in ("--max-increase", limit)]
+        t.run("diff", old, new, *options, code=ERROR)
+
+    report, summary = t.scratch / "gas.json", t.scratch / "gas.md"
+    files = "--report", str(report), "--markdown", str(summary)
+    text = t.run("diff", old, new, "--max-increase", "0", "--max-increase", "pay=1000%", *files, code=FINDING)
+    plain = t.run("diff", old, new, "--max-increase", "0", "--max-increase", "pay=1000%", "--json", code=FINDING)
+    require(json.loads(report.read_text()) == json.loads(plain), "the report file is another report")
+    rows = [line for line in summary.read_text().split("\n") if line.startswith("| `")]
+    require("over the limit" in summary.read_text().split("\n")[0], "the first line says the result")
+    require("**over**" in rows[0] and rows[-1].startswith("| `Till.pay` |") and "| 1000% |" in rows[-1],
+            f"the rows over the limit come first: {rows}")
+    require("measured: on the edited lines" in rows[-1], f"no cause: {rows[-1]}")
+    # Calls with the same gas are one row.
+    pay = text.split("\nTill.pay ")[1].split("causes, added up")[0]
+    require("3 of 3 calls changed" in pay and pay.count(" -> ") == 1 and "and 2 equal calls" in pay,
+            f"equal calls are not one row: {pay}")
+
+    same = t.run("diff", old, t.fresh(), "--max-increase", "0", *files, code=FINE)
+    require("no change in" in same and "### Gas: no change, no call over a limit" in summary.read_text()
+            and "| Entry" not in summary.read_text(), f"summary without a change: {summary.read_text()}")
+    t.run(old, *files, code=FINE)
+    require(json.loads(report.read_text())["format"] == "hc-gas/v1"
+            and "| `Till.pay` |" in summary.read_text(), "the files of a single report")
+    # After an error there is no file of an earlier run.
+    t.run(t.scratch / "missing", *files, code=ERROR)
+    require(report.read_text() == summary.read_text() == "", "files of an earlier run")
+    t.run(old, "--report", str(t.scratch / "no/directory"), code=ERROR, says="writing")
+    print("test_gas: limits of single entry points, and files for a pull request")
+
+
 def check_diff(t: Tests) -> None:
     old, new = t.fresh(), t.fresh("new")
     report = t.json("diff", old, new)
@@ -463,6 +512,7 @@ def main() -> None:
         check_run(tests)
         check_no_code(tests)
         check_names(tests)
+        check_gate(tests)
         check_diff(tests)
 
 

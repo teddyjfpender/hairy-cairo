@@ -229,6 +229,68 @@ def check_report(tools, base):
             == [("app_Limit", "different"), ("app_Old", "no counterpart")], "unexpected classes")
 
 
+def check_expected(tools, base):
+    """A list of the changes that the author means to make, and the files for a pull request."""
+    old, new = tools.tmp / "before", tools.tmp / "after"
+    both = [edit for name in ("a border", "another slot") for edit in CHANGED[name][2]]
+    swap = OPEN["two reads swapped"][1]
+    tools.pack("before/app_Limit", BASE)
+    tools.pack("after/app_Limit", edited(both + swap))
+    tools.pack("before/app_Old", BASE)
+    listed, report, summary = (tools.tmp / name for name in ("expected.txt", "same.json", "same.md"))
+    few = "--inputs", "200"
+
+    def judge(text, code, **want):
+        listed.write_text(text)
+        done = tools.same(old, new, *few, "--expect", listed, "--json")
+        require(done[0] == code, f"exit code {done[0]} and not {code} for {text!r}: {done[2]}")
+        judged = json.loads(done[1])["expected"]
+        for key, names in want.items():
+            got = [row.get("text") or row["name"] or row["class"] for row in judged[key]]
+            require(got == names, f"{key} for {text!r}: {got}")
+
+    everything = "Limit.set_limit\nLimit.sum = not decided  # two reads swapped\nOld\n"
+    judge(everything, 0, accepted=["set_limit", "sum", "app_Old"], unexpected=[], unused=[])
+    # What is not in the list decides, a difference before an open question.
+    judge("Limit.sum\nOld\n", 1, unexpected=["set_limit"])
+    judge("app_Limit.set_limit = different\nOld", 2, unexpected=["sum"])
+    judge("", 1, accepted=[], unexpected=["set_limit", "sum", "app_Old"])
+    # A line for one answer does not accept another one, and a class is not all its entry points.
+    judge("Limit.set_limit = not decided\nLimit.sum\nOld", 1, unexpected=["set_limit"])
+    judge("Limit\nOld", 1, unexpected=["set_limit", "sum"], unused=["Limit"])
+    # A line that is no longer needed is a note and no failure.
+    judge(everything + "Limit.pay\n", 0, unused=["Limit.pay"])
+    code, out, _ = tools.same(old, new, *few, "--expect", listed, "--report", report, "--markdown", summary)
+    require(code == 0 and "no longer needed: line 4, `Limit.pay`" in out, f"exit code {code}:\n{out}")
+    require("1 different (measured)" in out, "an expected change is still a difference")
+    data, text = json.loads(report.read_text()), summary.read_text()
+    require(data == json.loads(tools.same(old, new, *few, "--expect", listed, "--json")[1]), "two reports differ")
+    require(data["result"] == "different", "the answer of the report depends on the list")
+    require("| `app_Limit.set_limit` | different |" in text and "app_Limit.limit" not in text
+            and text.count("| yes |") == 3 and "**no**" not in text, f"unexpected summary:\n{text}")
+    # Unexpected changes come first, and without a list there is no column for it.
+    listed.write_text("Limit.set_limit\nOld\n")
+    code, out, _ = tools.same(old, new, *few, "--expect", listed, "--markdown", summary)
+    rows = [line for line in summary.read_text().split("\n") if line.startswith("| `")]
+    require(code == 2 and "NOT EXPECTED: app_Limit.sum (not decided)" in out and "app_Limit.sum" in rows[0]
+            and rows[0].endswith("| **no** |") and len(rows) == 3, f"exit code {code}: {rows}")
+    tools.same(base, base, "--markdown", summary)
+    text = summary.read_text()
+    require("4 same (proved)" in text and "| Entry" not in text and "xpected" not in text, f"a table:\n{text}")
+    # An error leaves no file of an earlier run, and an input is never overwritten.
+    tools.same(base, base, "--report", report)
+    code, _, _ = tools.same(base, tools.tmp / "absent", "--report", report)
+    require(code == 3 and report.read_text() == "", "the report of an earlier run is still there")
+    before = base.read_bytes()
+    for args in (["--report", base], ["--markdown", base], ["--report", tools.tmp / "no/such/directory"]):
+        code, out, err = tools.same(base, base, *args)
+        require(code == 3 and err and not out and base.read_bytes() == before, f"exit code {code} for {args}")
+    for text in ("Limit.sum = same", "Limit sum", "a.b.c", ".sum"):
+        listed.write_text(f"# a comment\n{text}\n")
+        code, out, err = tools.same(old, new, "--expect", listed)
+        require(code == 3 and "expected.txt:2" in err and not out, f"exit code {code} for {text!r}: {err}")
+
+
 def check_errors(tools, base):
     empty = tools.tmp / "empty"
     empty.mkdir()
@@ -269,6 +331,7 @@ def main():
         base = tools.pack("old", BASE)
         check_edits(tools, base)
         check_report(tools, base)
+        check_expected(tools, base)
         check_errors(tools, base)
     print(f"hc same: {len(HARMLESS)} harmless edits proved, {len(CHANGED)} changed ones shown by an input, "
           f"{len(OPEN)} not decided")

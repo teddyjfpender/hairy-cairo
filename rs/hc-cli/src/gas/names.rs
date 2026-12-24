@@ -95,8 +95,11 @@ pub(super) struct Found {
 pub(super) struct Names {
     declared: HashMap<String, Vec<Declared>>,
     /// The places that declare a name.
-    homes: HashMap<String, BTreeSet<(Sort, usize, String, Option<String>)>>,
+    homes: HashMap<String, BTreeSet<Address>>,
 }
+
+/// Where a name is declared: how it is used, the file, the module and the struct or enum.
+type Address = (Sort, usize, String, Option<String>);
 
 fn holds((first, last): Lines, line: Option<u32>) -> bool {
     line.is_some_and(|line| (first..=last).contains(&line))

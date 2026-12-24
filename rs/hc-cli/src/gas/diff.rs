@@ -9,9 +9,10 @@ use serde_json::{Value, json};
 
 use super::cause::{Basis, Cause, Edits};
 use super::class::{Class, Unsupported};
+use super::limit::{Limit, limit};
 use super::prices::Prices;
 use super::project::{Call, Filter, Key, Project};
-use super::report::{gaps, kinds, list, number, place, prices, profiles, untraced};
+use super::report::{count, gaps, int, kinds, list, number, place, prices, profiles, untraced};
 use super::walk::Kind;
 use super::{Made, Output, Verdict};
 
@@ -27,44 +28,11 @@ pub(super) struct Options {
     #[command(flatten)]
     filter: Filter,
     /// Fail with exit code 1 if a call costs more than this above the old version: `1%` or `5000`.
+    /// Give it again for an entry point with a limit of its own: `Token.transfer=20%`.
     #[arg(long, value_name = "LIMIT", value_parser = limit)]
-    max_increase: Option<Limit>,
+    max_increase: Vec<Limit>,
     #[command(flatten)]
     pub(super) output: Output,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Limit {
-    Gas(i64),
-    /// Millionths of the old total.
-    Share(i64),
-}
-
-fn limit(text: &str) -> Result<Limit, String> {
-    let wrong = || format!("`{text}` is not a limit. Write `5000` for gas, or `1%` or `0.25%`");
-    let digits = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
-    let Some(share) = text.strip_suffix('%') else {
-        let gas = Some(text).filter(|text| digits(text)).and_then(|text| text.parse().ok());
-        return gas.map(Limit::Gas).ok_or_else(wrong);
-    };
-    let (whole, part) = share.split_once('.').unwrap_or((share, "0"));
-    if !digits(whole) || !digits(part) || part.len() > 4 {
-        return Err(wrong());
-    }
-    let whole: i64 = whole.parse().map_err(|_| wrong())?;
-    let part: i64 = format!("{part:0<4}").parse().map_err(|_| wrong())?;
-    whole.checked_mul(10_000).and_then(|n| n.checked_add(part)).map(Limit::Share).ok_or_else(wrong)
-}
-
-impl Limit {
-    fn exceeded(self, old: i64, new: i64) -> bool {
-        match self {
-            Self::Gas(gas) => new - old > gas,
-            Self::Share(share) => {
-                i128::from(new - old) * 1_000_000 > i128::from(old) * i128::from(share)
-            }
-        }
-    }
 }
 
 /// The newest price table that gives the totals of both gas reports.
@@ -134,7 +102,7 @@ impl Sides {
             .collect()
     }
 
-    fn entry(&self, name: &str, pairs: &[(&Call, &Call)], limit: Option<Limit>) -> Value {
+    fn entry(&self, name: &str, pairs: &[(&Call, &Call)], limit: Option<&Limit>) -> Value {
         let mut causes = Causes::new();
         let mut rows = Vec::new();
         for (old, new) in pairs {
@@ -150,7 +118,8 @@ impl Sides {
         causes.sort_by_key(|(_, (sums, _))| -sums.values().sum::<i64>().abs());
         let causes: Vec<Value> =
             causes.iter().map(|(cause, (sums, calls))| self.cause(cause, sums, *calls)).collect();
-        json!({"entry": name, "calls": rows, "causes": causes})
+        json!({"entry": name, "limit": limit.map(ToString::to_string), "calls": rows,
+               "causes": causes})
     }
 
     /// Add the causes of one call. A changed inner call names its entry points, because their own
@@ -278,9 +247,11 @@ pub(super) fn run(options: &Options) -> Made {
             entries.entry(key.entry()).or_default().push((old, call));
         }
     }
+    let limits = &options.max_increase;
+    Limit::check(limits, &entries.keys().map(String::as_str).collect::<Vec<_>>())?;
     let mut entries: Vec<Value> = entries
         .iter()
-        .map(|(name, pairs)| sides.entry(name, pairs, options.max_increase))
+        .map(|(name, pairs)| sides.entry(name, pairs, Limit::of(limits, name)))
         .collect();
     let through: Vec<Vec<Option<Value>>> = entries
         .iter()
@@ -345,16 +316,12 @@ pub(super) fn run(options: &Options) -> Made {
     Ok((verdict, report))
 }
 
-fn int(value: &Value) -> i64 {
-    value.as_i64().unwrap_or(0)
-}
-
-fn signed(value: i64) -> String {
+pub(super) fn signed(value: i64) -> String {
     if value > 0 { format!("+{}", number(value)) } else { number(value) }
 }
 
 /// The change in percent with two digits.
-fn percent(old: i64, new: i64) -> String {
+pub(super) fn percent(old: i64, new: i64) -> String {
     if old == 0 {
         return String::new();
     }
@@ -418,11 +385,28 @@ fn entry(row: &Value, limit: usize, out: &mut String) {
     } else {
         let _ = writeln!(out, "\n{name}  {} of {} calls changed", changed.len(), calls.len());
     }
-    for call in changed.iter().take(limit) {
+    // Many tests make the same call. One row stands for all with the same gas.
+    let mut rows: Vec<(&Value, usize)> = Vec::new();
+    for call in changed {
+        let same = |row: &&mut (&Value, usize)| {
+            ["old", "new"].iter().all(|side| row.0[side] == call[side])
+        };
+        match rows.iter_mut().find(same) {
+            Some(row) => row.1 += 1,
+            None => rows.push((call, 1)),
+        }
+    }
+    rows.sort_by_key(|(call, _)| call["over_limit"] != true);
+    for (call, calls) in rows.iter().take(limit) {
         let (old, new) = (int(&call["old"]), int(&call["new"]));
+        let more = if *calls > 1 {
+            format!(" and {}", count(calls - 1, "equal call"))
+        } else {
+            String::new()
+        };
         let _ = writeln!(
             out,
-            "  {:>13} -> {:>13}  {:>12} {:>9}  {} #{}{}",
+            "  {:>13} -> {:>13}  {:>12} {:>9}  {} #{}{more}{}",
             number(old),
             number(new),
             signed(new - old),
@@ -432,8 +416,9 @@ fn entry(row: &Value, limit: usize, out: &mut String) {
             if call["over_limit"] == true { "  OVER THE LIMIT" } else { "" }
         );
     }
-    if changed.len() > limit {
-        let _ = writeln!(out, "  ... {} more calls (--lines, --json)", changed.len() - limit);
+    if rows.len() > limit {
+        let more: usize = rows[limit..].iter().map(|(_, calls)| calls).sum();
+        let _ = writeln!(out, "  ... {} (--lines, --json)", count(more, "more call"));
     }
     let unknown: BTreeSet<&str> =
         calls.iter().filter_map(|call| call["unknown"].as_str()).collect();
@@ -501,24 +486,6 @@ pub(super) fn text(report: &Value, limit: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn reads_limits() {
-        assert_eq!(limit("5000"), Ok(Limit::Gas(5000)));
-        assert_eq!(limit("1%"), Ok(Limit::Share(10_000)));
-        assert_eq!(limit("0.25%"), Ok(Limit::Share(2500)));
-        for text in ["", "%", "-1", "1.5", "+3", "1.00001%", ".5%"] {
-            assert!(limit(text).is_err(), "{text}");
-        }
-    }
-
-    #[test]
-    fn compares_with_the_limit() {
-        assert!(!Limit::Share(10_000).exceeded(1000, 1010));
-        assert!(Limit::Share(10_000).exceeded(1000, 1011));
-        assert!(!Limit::Gas(0).exceeded(1000, 1000));
-        assert!(Limit::Gas(0).exceeded(1000, 1001));
-    }
 
     #[test]
     fn prints_percent() {

@@ -119,6 +119,16 @@ git worktree add ../before main
 hc gas diff ../before . --run --max-increase 1%
 ```
 
+A change can be dearer on purpose. Then give this entry point a limit of its own, and keep the common one for
+all others:
+
+```sh
+hc gas diff ../before . --max-increase 1% --max-increase Vault.deposit=15%
+```
+
+`--report gas.json --markdown gas.md` writes the JSON report and a short table for the pull request next to the
+text. If the command ends with an error, both files are empty.
+
 The two versions must be two directories. Calls are matched by test, contract, entry point and
 position. New and removed calls are listed and not compared. If a test makes another number of
 calls than before, a pair can be two different calls, and the report has a warning.
@@ -158,10 +168,11 @@ The report also has the size of each class before and after, next to the limit o
 | `--release` | With `--run`: use the release profile of Scarb |
 | `--test TEXT` | Only tests whose name contains the text |
 | `--entry NAME` | Only this entry point: `transfer` or `Token.transfer`. Can be given more than once. In `diff` the new version must have a call of it. |
-| `--max-increase LIMIT` | `diff` only: `5000` for gas, or `1%` of the old total |
+| `--max-increase LIMIT` | `diff` only: `5000` for gas, or `1%` of the old total. `NAME=LIMIT` is for one entry point and comes before the limit for all. |
 | `--allow-unknown` | Exit code 0 instead of 2. The report still names what is unknown. |
 | `--lines COUNT` | Lines of text for each entry point |
 | `--json` | All data as JSON |
+| `--report FILE`, `--markdown FILE` | Also write the JSON report, or a short summary for a pull request, to a file |
 
 Foundry saves no trace for fuzz tests. They are unknown, so a package with fuzz tests needs `--test`
 or `--allow-unknown`.

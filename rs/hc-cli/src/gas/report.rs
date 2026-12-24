@@ -156,7 +156,7 @@ pub(super) fn number(value: i64) -> String {
     if value < 0 { format!("-{out}") } else { out }
 }
 
-fn int(value: &Value) -> i64 {
+pub(super) fn int(value: &Value) -> i64 {
     value.as_i64().unwrap_or(0)
 }
 

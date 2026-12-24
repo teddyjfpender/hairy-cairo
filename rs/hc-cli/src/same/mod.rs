@@ -3,10 +3,13 @@
 //! For each entry point the answer is `same`, which the Lean checker proves, `different`, which
 //! comes with an input on which the official runner shows it, or `not decided`. Exit code 0 means
 //! that all entry points are the same, 1 that a difference was shown, 2 that something is not
-//! decided, 3 an error.
+//! decided, 3 an error. With `--expect` the codes 0 to 2 tell only about entry points that are not
+//! in the list.
 
 mod class;
 mod compare;
+mod expected;
+mod markdown;
 mod report;
 
 use std::collections::BTreeMap;
@@ -18,6 +21,7 @@ use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
 use crate::scratch::Scratch;
+use crate::summary;
 
 /// Format of the JSON report.
 const FORMAT: &str = "hc/same/v1";
@@ -55,6 +59,12 @@ pub(crate) struct Options {
     /// Programs that run at the same time. The default is half of the processors, up to 4.
     #[arg(long, value_name = "COUNT", value_parser = clap::value_parser!(u16).range(1..=256))]
     jobs: Option<u16>,
+    /// A file that names the entry points whose behaviour you mean to change. The exit code then
+    /// tells only about the others.
+    #[arg(long, value_name = "FILE")]
+    expect: Option<PathBuf>,
+    #[command(flatten)]
+    files: summary::Options,
 }
 
 impl Options {
@@ -66,17 +76,41 @@ impl Options {
     }
 }
 
+/// Give the report in all forms, and the exit code.
+fn answer(options: &Options) -> Result<u8> {
+    let expected = options.expect.as_deref().map(expected::Expected::read).transpose()?;
+    let mut inputs: Vec<PathBuf> = options.expect.iter().cloned().collect();
+    for side in [&options.old, &options.new] {
+        if side.is_dir() {
+            inputs.extend(classes(side)?.into_values());
+        } else {
+            inputs.push(side.clone());
+        }
+    }
+    let files = options.files.open(&inputs)?;
+    let mut value = report(options)?;
+    let classes = value["classes"].as_array().map_or(&[][..], Vec::as_slice);
+    value["expected"] = json!(expected.map(|list| list.judge(classes)).transpose()?);
+    let text = if options.json {
+        serde_json::to_string(&value)? + "\n"
+    } else {
+        report::text(&value) + &markdown::expected(&value)
+    };
+    std::io::stdout().lock().write_all(text.as_bytes()).context("writing the report")?;
+    files.save(&value, || markdown::markdown(&value))?;
+    let open = match value["expected"]["unexpected"].as_array() {
+        Some(rows) => overall(rows.iter()),
+        None => value["result"].as_str().unwrap_or_default(),
+    };
+    Ok(match open {
+        "same" => 0,
+        "different" => 1,
+        _ => 2,
+    })
+}
+
 pub(crate) fn run(options: &Options) -> ExitCode {
-    let done = report(options).and_then(|value| {
-        let text =
-            if options.json { serde_json::to_string(&value)? + "\n" } else { report::text(&value) };
-        std::io::stdout().lock().write_all(text.as_bytes()).context("writing the report")?;
-        Ok(match value["result"].as_str() {
-            Some("same") => 0,
-            Some("different") => 1,
-            _ => 2,
-        })
-    });
+    let done = answer(options);
     done.map_or_else(
         |error| {
             eprintln!("error: {error:#}");

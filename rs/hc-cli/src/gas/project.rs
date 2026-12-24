@@ -1,6 +1,7 @@
 //! Measure every call in the saved tests of one project, and compare it with Foundry's totals.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::rc::Rc;
@@ -208,10 +209,10 @@ impl Project {
         let names = self.names.iter().take(SHOWN).map(|(c, f)| format!("{c}.{f}"));
         let mut text = format!("The calls have: {}", names.collect::<Vec<_>>().join(", "));
         if self.names.len() > SHOWN {
-            text += &format!(" and {} more", self.names.len() - SHOWN);
+            let _ = write!(text, " and {} more", self.names.len() - SHOWN);
         }
         if !self.untraced.is_empty() {
-            text += &format!(". {} tests have no trace", self.untraced.len());
+            let _ = write!(text, ". {} tests have no trace", self.untraced.len());
         }
         text
     }

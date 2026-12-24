@@ -12,6 +12,8 @@ mod diff;
 mod digests;
 mod edits;
 mod foundry;
+mod limit;
+mod markdown;
 mod names;
 mod prices;
 mod project;
@@ -28,6 +30,7 @@ use serde_json::Value;
 
 use self::class::Unsupported;
 use self::project::Filter;
+use crate::summary;
 
 const FINDING: u8 = 1;
 const UNKNOWN: u8 = 2;
@@ -65,6 +68,8 @@ struct Output {
     /// Do not fail when some calls or tests cannot be measured. The report still names them.
     #[arg(long)]
     allow_unknown: bool,
+    #[command(flatten)]
+    files: summary::Options,
 }
 
 /// What a report means for the exit code.
@@ -90,11 +95,11 @@ pub(crate) fn run(options: &Options) -> ExitCode {
         Some(Sub::Diff(diff)) => &diff.output,
         None => &options.output,
     };
-    let made = match &options.command {
-        Some(Sub::Diff(diff)) => diff::run(diff),
-        None => report::run(&options.path, &options.filter),
-    };
-    let printed = made.and_then(|(verdict, value)| {
+    let printed = output.files.open(&[]).and_then(|files| {
+        let (verdict, value) = match &options.command {
+            Some(Sub::Diff(diff)) => diff::run(diff)?,
+            None => report::run(&options.path, &options.filter)?,
+        };
         let text = if output.json {
             (serde_json::to_string(&value)? + "\n").into_bytes()
         } else if matches!(options.command, Some(Sub::Diff(_))) {
@@ -103,6 +108,10 @@ pub(crate) fn run(options: &Options) -> ExitCode {
             report::text(&value, output.lines).into_bytes()
         };
         std::io::stdout().lock().write_all(&text).context("writing the report")?;
+        files.save(&value, || match &options.command {
+            Some(Sub::Diff(_)) => markdown::diff(&value),
+            None => markdown::report(&value),
+        })?;
         Ok(verdict)
     });
     match printed {
