@@ -233,9 +233,10 @@ compared: the limits of cheaper.contract_class.json (new) with those of target/d
 
 A limit is for the dearest call, so another call can save less, or nothing.
 
-The class can come from an older Scarb, if that has Sierra 1.5 or newer (`scarb --version` shows it). The new class
-keeps the version of the old one, so the network compiles it by the same rules. If the optimizer used an operation
-that the older version does not have, `class-repack` refuses, and you need a class from a newer Scarb.
+The class can come from an older Scarb, if that has Sierra 1.5 or newer (`scarb --version` shows it). `hc optimize`
+refuses an older one, because the network compiles it with other settings. The new class keeps the version of the old
+one, so the network compiles both by the same rules. If the optimizer used an operation that the older version does not
+have, `class-repack` refuses, and you need a class from a newer Scarb.
 
 ### What to expect
 

@@ -76,7 +76,8 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 - `hc advise` reads a value once before an `if` or a `match` if every way needs it, lists the places where it cannot, and
   lists storage variables of the type `u256` with the gas of the second slot.
 - `hc advise` knows all functions of the core library that cannot reach storage.
-- `hc-oracle class-repack` accepts classes of older compilers, from Sierra 1.5 on, and keeps their version.
+- `hc-oracle class-repack` accepts classes of older compilers, from Sierra 1.5 on, and keeps their version. `hc optimize`
+  refuses an older class at once.
 - The JSON of `hc advise --measure` has the measured L2 gas alone, as `l2_gas_saving`, and the tests that passed without
   gas to compare, as `passed_without_gas`.
 
