@@ -242,9 +242,9 @@ theorem others_shaped (F : AirFns) (R : RunContext) (refund : Nat â†’ List Val â
 /-- One invocation of the raw run: statement, branch, operands and results. -/
 abbrev Entry := V1.Host.Inst
 
-/-- The libfunc of a statement. -/
-def libAt (i : Nat) : Option Nat := match J.code.stmts[i]? with
-  | some (.invoke lib _ _) => some lib
+/-- The libfunc of an operation. Calls and silent moves have none. -/
+def libAt (i : Nat) : Option Nat := match J.pair.new.listing.rows[i]? with
+  | some (.op lib _ _ _) => some lib
   | _ => none
 
 /-- What an invocation shows. The gas of an exchange is the number in the gas counter. -/
