@@ -38,6 +38,7 @@ import HairyCairoSpec.Source.Policy
 import HairyCairoSpec.Source.Core.IntProgram
 import HairyCairoSpec.Refine.CallSite
 import HairyCairoSpec.Refine.ExecutionTree
+import HairyCairoSpec.Refine.Operation
 import HairyCairoSpec.Refine.Prefix
 import HairyCairoSpec.Gas.Ledger
 import HairyCairoSpec.Gas.Trace
@@ -48,6 +49,7 @@ import HairyCairoSpec.Gas.Reserve
 import HairyCairoSpec.Gas.Squash
 import HairyCairoSpec.Gas.Arena
 import HairyCairoSpec.Gas.Credit
+import HairyCairoSpec.Gas.Limit
 import HairyCairoSpec.Refine.ChargedRanges
 import HairyCairoSpec.Refine.RcSegment
 import HairyCairoSpec.Refine.RcExits
@@ -227,6 +229,9 @@ import HairyCairoSpec.Air.Controls
 import HairyCairoSpec.Air.Run
 import HairyCairoSpec.Air.Code
 import HairyCairoSpec.EndToEnd.Field
+import HairyCairoSpec.Improve.Alike
+import HairyCairoSpec.Same.Controls
+import HairyCairoSpec.Same.GraphSound
 import HairyCairoSpec.Improve.Controls
 import HairyCairoSpec.Improve.GraphSound
 import HairyCairoSpec.Improve.Laws

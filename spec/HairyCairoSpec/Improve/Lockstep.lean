@@ -408,10 +408,18 @@ def Arrow.flip : Arrow V → Arrow V
   | .regain second s => .regain (!second) s
   | a => a
 
+/-- What the two programs may return from the activation of a node. -/
+abbrev Yields (V : Type) := Nat → List V → List V → Prop
+
+/-- `A` allows the move, and the activation returns nothing new after it. -/
+def Along (A : Arrow V → Nat → Nat → Prop) (T : Yields V) (a : Arrow V) (c m : Nat) : Prop :=
+  A a c m ∧ ∀ vs vs', T m vs vs' → T c vs vs'
+
 variable (M decode) in
-/-- What the two programs may do next from paired configurations. `A` holds of every move. `rank`
-and `rank'` count how long either side can still move alone. -/
-inductive Move (P Q : Listing) (S : Paired V) (A : Arrow V → Nat → Nat → Prop)
+/-- What the two programs may do next from paired configurations. `A` holds of every move. `T`
+says which results the activation of a node can return. `rank` and `rank'` count how long either side
+can still move alone. -/
+inductive Move (P Q : Listing) (S : Paired V) (A : Arrow V → Nat → Nat → Prop) (T : Yields V)
     (rank rank' : Nat → Nat) (c i : Nat) (e : Refine.Env V) (k : List (Frame V)) (j : Nat)
     (e' : Refine.Env V) (k' r r' : List (Frame V)) : Prop
   /-- Operations with the same meaning on the same values. -/
@@ -421,61 +429,64 @@ inductive Move (P Q : Listing) (S : Paired V) (A : Arrow V → Nat → Nat → P
       (∀ act, M lib = some act → act.Ready args brs ∧ act.Ready args' brs' ∧
         ∀ b outs, May act vs b outs → (brs[b]? = none ∧ brs'[b]? = none) ∨
           ∃ t xs t' xs' m, brs[b]? = some (t, xs) ∧ brs'[b]? = some (t', xs') ∧
-            xs.length = xs'.length ∧ A (.op act site site' b) c m ∧
+            xs.length = xs'.length ∧ Along A T (.op act site site' b) c m ∧
             (outs.length = xs.length → S m t ((e.drop args).setAll xs outs) k
               t' ((e'.drop args').setAll xs' outs) k' r r')) →
-      Move P Q S A rank rank' c i e k j e' k' r r'
-  /-- The same call. -/
-  | call {entry entry' ps ps' args args' xs xs' vs a m} :
+      Move P Q S A T rank rank' c i e k j e' k' r r'
+  /-- A call of each program. The functions start in a pair of configurations. For all results
+  that they can return, the callers go on in a pair. -/
+  | call {entry entry' ps ps' args args' xs xs' vs vs' a m} :
       P.rows[i]? = some (.call entry ps args xs) → Q.rows[j]? = some (.call entry' ps' args' xs') →
-      e.get args = some vs → e'.get args' = some vs → vs.length = ps.length → vs.length = ps'.length →
-      xs.length = xs'.length → A (.call m) c a →
-      (∀ K K', S a entry (.ofList ps vs) K entry' (.ofList ps' vs) K' K K') →
-      (∀ outs, outs.length = xs.length → S m (i + 1) ((e.drop args).setAll xs outs) k
-        (j + 1) ((e'.drop args').setAll xs' outs) k' r r') →
-      Move P Q S A rank rank' c i e k j e' k' r r'
+      e.get args = some vs → e'.get args' = some vs' → vs.length = ps.length →
+      vs'.length = ps'.length → A (.call m) c a →
+      (∀ K K', S a entry (.ofList ps vs) K entry' (.ofList ps' vs') K' K K') →
+      (∀ outs outs', T a outs outs' → (outs.length = xs.length ↔ outs'.length = xs'.length) ∧
+        (outs.length = xs.length → ∃ m', A .free m m' ∧ (∀ x y, T m' x y → T c x y) ∧
+          S m' (i + 1) ((e.drop args).setAll xs outs) k
+            (j + 1) ((e'.drop args').setAll xs' outs') k' r r')) →
+      Move P Q S A T rank rank' c i e k j e' k' r r'
   /-- Calls of functions with the same results on these arguments. -/
   | swap {entry entry' ps ps' args args' xs xs' vs m res} :
       P.rows[i]? = some (.call entry ps args xs) → Q.rows[j]? = some (.call entry' ps' args' xs') →
       e.get args = some vs → e'.get args' = some vs → vs.length = ps.length → vs.length = ps'.length →
-      xs.length = xs'.length → A .free c m →
+      xs.length = xs'.length → Along A T .free c m →
       Computes M decode P entry ps vs res → Computes M decode Q entry' ps' vs res →
       (∀ outs, res = some outs → outs.length = xs.length) →
       (∀ outs, outs.length = xs.length → S m (i + 1) ((e.drop args).setAll xs outs) k
         (j + 1) ((e'.drop args').setAll xs' outs) k' r r') →
-      Move P Q S A rank rank' c i e k j e' k' r r'
+      Move P Q S A T rank rank' c i e k j e' k' r r'
   /-- Straight lines with the same outcome. -/
-  | line {i2 j2 ok T T' m} : Crosses M decode P i e ok i2 T → Crosses M decode Q j e' ok j2 T' →
-      A .free c m → (∀ e2 e2', T e2 → T' e2' → S m i2 e2 k j2 e2' k' r r') →
-      Move P Q S A rank rank' c i e k j e' k' r r'
-  /-- The same return, to callers that both programs have. -/
-  | ret {args args' vs} : P.rows[i]? = some (.ret args) → Q.rows[j]? = some (.ret args') →
-      e.get args = some vs → e'.get args' = some vs → k = r → k' = r' → A .ret c c →
-      Move P Q S A rank rank' c i e k j e' k' r r'
+  | line {i2 j2 ok E E' m} : Crosses M decode P i e ok i2 E → Crosses M decode Q j e' ok j2 E' →
+      Along A T .free c m → (∀ e2 e2', E e2 → E' e2' → S m i2 e2 k j2 e2' k' r r') →
+      Move P Q S A T rank rank' c i e k j e' k' r r'
+  /-- Both return to callers that both programs have. -/
+  | ret {args args' vs vs'} : P.rows[i]? = some (.ret args) → Q.rows[j]? = some (.ret args') →
+      e.get args = some vs → e'.get args' = some vs' → k = r → k' = r' → T c vs vs' → A .ret c c →
+      Move P Q S A T rank rank' c i e k j e' k' r r'
   /-- The first program moves alone. -/
-  | left {i2 e2 k2 m} : Glide M P i e k i2 e2 k2 → rank m < rank c → A .free c m →
-      S m i2 e2 k2 j e' k' r r' → Move P Q S A rank rank' c i e k j e' k' r r'
+  | left {i2 e2 k2 m} : Glide M P i e k i2 e2 k2 → rank m < rank c → Along A T .free c m →
+      S m i2 e2 k2 j e' k' r r' → Move P Q S A T rank rank' c i e k j e' k' r r'
   /-- The second program moves alone. -/
-  | right {j2 e2 k2 m} : Glide M Q j e' k' j2 e2 k2 → rank' m < rank' c → A .free c m →
-      S m i e k j2 e2 k2 r r' → Move P Q S A rank rank' c i e k j e' k' r r'
+  | right {j2 e2 k2 m} : Glide M Q j e' k' j2 e2 k2 → rank' m < rank' c → Along A T .free c m →
+      S m i e k j2 e2 k2 r r' → Move P Q S A T rank rank' c i e k j e' k' r r'
   /-- The first program gets a refund alone. -/
   | regainLeft {site i2 e2 m} : Regain M P i e site i2 e2 → rank m < rank c →
-      A (.regain false site) c m → S m i2 e2 k j e' k' r r' →
-      Move P Q S A rank rank' c i e k j e' k' r r'
+      Along A T (.regain false site) c m → S m i2 e2 k j e' k' r r' →
+      Move P Q S A T rank rank' c i e k j e' k' r r'
   /-- The second program gets a refund alone. -/
   | regainRight {site j2 e2 m} : Regain M Q j e' site j2 e2 → rank' m < rank' c →
-      A (.regain true site) c m → S m i e k j2 e2 k' r r' →
-      Move P Q S A rank rank' c i e k j e' k' r r'
+      Along A T (.regain true site) c m → S m i e k j2 e2 k' r r' →
+      Move P Q S A T rank rank' c i e k j e' k' r r'
 
 variable (M decode) in
 /-- Every paired configuration has a move. -/
-def Steps (P Q : Listing) (S : Paired V) (A : Arrow V → Nat → Nat → Prop) (rank rank' : Nat → Nat) :
-    Prop := ∀ {c i e k j e' k' r r'}, S c i e k j e' k' r r' →
-  Move M decode P Q S A rank rank' c i e k j e' k' r r'
+def Steps (P Q : Listing) (S : Paired V) (A : Arrow V → Nat → Nat → Prop) (T : Yields V)
+    (rank rank' : Nat → Nat) : Prop := ∀ {c i e k j e' k' r r'}, S c i e k j e' k' r r' →
+  Move M decode P Q S A T rank rank' c i e k j e' k' r r'
 
-theorem Steps.flip {P Q : Listing} {S : Paired V} {A : Arrow V → Nat → Nat → Prop}
-    {rank rank' : Nat → Nat} (h : Steps M decode P Q S A rank rank') :
-    Steps M decode Q P S.flip (fun a => A a.flip) rank' rank := by
+theorem Steps.flip {P Q : Listing} {S : Paired V} {A : Arrow V → Nat → Nat → Prop} {T : Yields V}
+    {rank rank' : Nat → Nat} (h : Steps M decode P Q S A T rank rank') :
+    Steps M decode Q P S.flip (fun a => A a.flip) (fun c x y => T c y x) rank' rank := by
   intro c i e k j e' k' r r' s
   cases h (show S c j e' k' i e k r' r from s) with
   | op a b same g g' f =>
@@ -484,33 +495,35 @@ theorem Steps.flip {P Q : Listing} {S : Paired V} {A : Arrow V → Nat → Nat �
     refine ⟨y, x, fun b outs may => ?_⟩
     rcases z b outs may with ⟨n, n'⟩ | ⟨t, xs, t', xs', m, br, br', len, ar, f⟩
     · exact .inl ⟨n', n⟩
-    · exact .inr ⟨t', xs', t, xs, m, br', br, len.symm, ar, fun h => f (h.trans len.symm)⟩
-  | call a b g g' l l' x ar f f' =>
-    exact .call b a g' g l' l x.symm ar (fun K K' => f K' K) fun outs h => f' outs (h.trans x.symm)
+    · exact .inr ⟨t', xs', t, xs, m, br', br, len.symm, ⟨ar.1, fun x y => ar.2 y x⟩,
+        fun h => f (h.trans len.symm)⟩
+  | call a b g g' l l' ar f f' =>
+    refine .call b a g' g l' l ar (fun K K' => f K' K) fun outs outs' t => ?_
+    obtain ⟨len, next⟩ := f' outs' outs t
+    exact ⟨len.symm, fun h => let ⟨m', ar, keeps, s⟩ := next (len.mpr h)
+      ⟨m', ar, fun x y => keeps y x, s⟩⟩
   | swap a b g g' l l' x ar p q len f =>
-    exact .swap b a g' g l' l x.symm ar q p (fun o h => (len o h).trans x) fun outs h =>
+    exact .swap b a g' g l' l x.symm ⟨ar.1, fun x y => ar.2 y x⟩ q p (fun o h => (len o h).trans x) fun outs h =>
       f outs (h.trans x.symm)
-  | line a b ar f => exact .line b a ar fun x y h g => f y x g h
-  | ret a b g g' x y ar => exact .ret b a g' g y x ar
-  | left a b ar f => exact .right a b ar f
-  | right a b ar f => exact .left a b ar f
-  | regainLeft a b ar f => exact .regainRight a b ar f
-  | regainRight a b ar f => exact .regainLeft a b ar f
+  | line a b ar f => exact .line b a ⟨ar.1, fun x y => ar.2 y x⟩ fun x y h g => f y x g h
+  | ret a b g g' x y t ar => exact .ret b a g' g y x t ar
+  | left a b ar f => exact .right a b ⟨ar.1, fun x y => ar.2 y x⟩ f
+  | right a b ar f => exact .left a b ⟨ar.1, fun x y => ar.2 y x⟩ f
+  | regainLeft a b ar f => exact .regainRight a b ⟨ar.1, fun x y => ar.2 y x⟩ f
+  | regainRight a b ar f => exact .regainLeft a b ⟨ar.1, fun x y => ar.2 y x⟩ f
 
-/-- The suspended callers that both programs have, with the nodes where they resume. -/
-inductive Under (S : Paired V) : List Nat → List (Frame V) → List (Frame V) → Prop
-  /-- None. -/
-  | nil : Under S [] [] []
+/-- The suspended callers that both programs have, with the nodes where they resume. `R` is what the
+running activation can return to them. -/
+inductive Under (S : Paired V) (A : Arrow V → Nat → Nat → Prop) (T : Yields V) :
+    (List V → List V → Prop) → List Nat → List (Frame V) → List (Frame V) → Prop
+  /-- None. Entry points return the same. -/
+  | nil {R} : (∀ x y, R x y → x = y) → Under S A T R [] [] []
   /-- One caller, with the calls that only one side has opened below it. -/
-  | cons {m ms f f' l l' r r'} : f.results.length = f'.results.length →
-      (∀ outs, outs.length = f.results.length → S m f.pc (f.saved.setAll f.results outs) l
-        f'.pc (f'.saved.setAll f'.results outs) l' r r') →
-      Under S ms r r' → Under S (m :: ms) (f :: l) (f' :: l')
-
-theorem Under.flip {S : Paired V} {ms k k'} (h : Under S ms k k') : Under S.flip ms k' k := by
-  induction h with
-  | nil => exact .nil
-  | cons len f _ ih => exact .cons len.symm (fun outs h => f outs (h.trans len.symm)) ih
+  | cons {R R' m ms f f' l l' r r'} : (∀ outs outs', R outs outs' →
+      (outs.length = f.results.length ↔ outs'.length = f'.results.length) ∧
+        (outs.length = f.results.length → ∃ m', A .free m m' ∧ (∀ x y, T m' x y → R' x y) ∧
+          S m' f.pc (f.saved.setAll f.results outs) l f'.pc (f'.saved.setAll f'.results outs') l' r r')) →
+      Under S A T R' ms r r' → Under S A T R (m :: ms) (f :: l) (f' :: l')
 
 /-! ## The induction -/
 
@@ -552,18 +565,19 @@ theorem Shows.after {L : Lts (State V) Mark Outcome} {n s e t} {x : Seen} (run :
   let ⟨m, u, run', fin⟩ := h
   ⟨n + m, u, run.trans run', fin⟩
 
-variable {P Q : Listing} {S : Paired V} {A : Arrow V → Nat → Nat → Prop} {rank rank' : Nat → Nat}
-  {hon fd ff : Bool} {host : EndToEnd.Env Request Reply} {pd pf : Nat → Nat}
+variable {P Q : Listing} {S : Paired V} {A : Arrow V → Nat → Nat → Prop} {T : Yields V}
+  {rank rank' : Nat → Nat} {hon fd ff : Bool} {host : EndToEnd.Env Request Reply} {pd pf : Nat → Nat}
   {W : Nat → List Nat → Wallet → Wallet → Prop} {Rel : Seen → Seen → Prop}
 
 /-- **Every run of the driver is explained by a run of the follower.** Neither program needs to
 make progress, and the driver may use any witness its mode allows. -/
-theorem simulate (st : Steps M decode P Q S A rank rank')
+theorem simulate (st : Steps M decode P Q S A T rank rank')
     (h : Carries (M := M) (values M decode ⟨hon, ff⟩ host pf Q) ⟨hon, fd⟩ ⟨hon, ff⟩ host pd pf Q
       A W Rel) :
     ∀ (len c : Nat) (ms : List Nat) (i : Nat) (e : Refine.Env V) (k : List (Frame V)) (j : Nat)
-      (e' : Refine.Env V) (k' r r' : List (Frame V)) (wd wf : Wallet),
-      S c i e k j e' k' r r' → Under S ms r r' → W c ms wd wf → ∀ (y : Seen) (t : State V),
+      (e' : Refine.Env V) (k' r r' : List (Frame V)) (wd wf : Wallet) (R : List V → List V → Prop),
+      S c i e k j e' k' r r' → Under S A T R ms r r' → (∀ x y, T c x y → R x y) → W c ms wd wf →
+      ∀ (y : Seen) (t : State V),
       (values M decode ⟨hon, fd⟩ host pd P).Steps len ⟨i, e, k, wd⟩ y.1 t →
       (∀ o, y.2 = some o → (values M decode ⟨hon, fd⟩ host pd P).final t o) →
       ∃ x, Shows (values M decode ⟨hon, ff⟩ host pf Q) ⟨j, e', k', wf⟩ x ∧ Rel x y := by
@@ -574,19 +588,21 @@ theorem simulate (st : Steps M decode P Q S A rank rank')
   induction hr : rank' c using Nat.strongRecOn generalizing c with
   | ind n ih' =>
   subst hr
-  rintro ms i e k j e' k' r r' wd wf s under rel ⟨es, o⟩ t run fin
+  rintro ms i e k j e' k' r r' wd wf R s under gives rel ⟨es, o⟩ t run fin
   -- A silent move of the follower uses nothing of the given run.
   rcases st s with ⟨rowP, rowQ, same, get, get', next⟩ |
-    ⟨rowP, rowQ, get, get', arity, arity', width, ar, start, next⟩ |
+    ⟨rowP, rowQ, get, get', arity, arity', ar, start, next⟩ |
     ⟨rowP, rowQ, get, get', arity, arity', width, ar, cp, cq, size, next⟩ | ⟨cp, cq, ar, next⟩ |
-    ⟨rowP, rowQ, get, get', rfl, rfl, ar⟩ | ⟨glide, less, ar, next⟩ | ⟨glide, less, ar, next⟩ |
+    ⟨rowP, rowQ, get, get', rfl, rfl, yields, ar⟩ | ⟨glide, less, ar, next⟩ | ⟨glide, less, ar, next⟩ |
     ⟨glide, less, ar, next⟩ | ⟨glide, less, ar, next⟩
   case regainRight =>
-    obtain ⟨x, sx, rx⟩ := ih' _ less _ rfl ms _ _ _ _ _ _ _ _ wd _ next under (h.regainRight ar rel)
+    obtain ⟨x, sx, rx⟩ := ih' _ less _ rfl ms _ _ _ _ _ _ _ _ wd _ _ next under
+      (fun x y => gives x y ∘ ar.2 x y) (h.regainRight ar.1 rel)
       (es, o) t run fin
     exact ⟨_, .after (.one (glide.step (m := ⟨hon, ff⟩))) sx, rx⟩
   case right =>
-    obtain ⟨x, sx, rx⟩ := ih' _ less _ rfl ms _ _ _ _ _ _ _ _ wd wf next under (h.free ar rel)
+    obtain ⟨x, sx, rx⟩ := ih' _ less _ rfl ms _ _ _ _ _ _ _ _ wd wf _ next under
+      (fun x y => gives x y ∘ ar.2 x y) (h.free ar.1 rel)
       (es, o) t run fin
     exact ⟨_, .after (.one (glide.step (m := ⟨hon, ff⟩))) sx, rx⟩
   case line =>
@@ -595,7 +611,8 @@ theorem simulate (st : Steps M decode P Q S A rank rank')
       | none => exact ⟨([], none), ⟨0, _, .refl _, nofun⟩, h.cut⟩
       | some o => exact (no o (fin o rfl)).elim
     · obtain ⟨env', n, x', go⟩ := cq.arrive (free := ff) (host := host) (price := pf) (k := k') (w := wf)
-      obtain ⟨x, sx, rx⟩ := ih l lt _ ms _ _ _ _ _ _ _ _ wd wf (next _ _ x x') under (h.free ar rel)
+      obtain ⟨x, sx, rx⟩ := ih l lt _ ms _ _ _ _ _ _ _ _ wd wf _ (next _ _ x x') under
+        (fun x y => gives x y ∘ ar.2 x y) (h.free ar.1 rel)
         (es, o) t rest fin
       exact ⟨_, .after (steps_any go) sx, rx⟩
   all_goals
@@ -616,7 +633,8 @@ theorem simulate (st : Steps M decode P Q S A rank rank')
            cases Option.some.inj (get.symm.trans got)
            simp only at none
            subst none
-           cases under
+           cases under with | nil same => ?_
+           cases same _ _ (gives _ _ yields)
            refine ⟨([], some _), ⟨0, _, .refl _, ?_⟩, h.stop ar rel⟩
            rintro _ ⟨⟩
            exact ⟨_, _, rowQ, get', rfl, rfl⟩)
@@ -630,9 +648,9 @@ theorem simulate (st : Steps M decode P Q S A rank rank')
       rcases next _ _ ⟨_, _, _, _, _, _, _, does⟩ with ⟨no, _⟩ | ⟨_, _, _, _, m, br1, br2, width, ar, next⟩
       · cases no.symm.trans br
       cases Option.some.inj (br1.symm.trans br)
-      rcases h.op (k := k') rowQ (same.trans hact) ready get' rel does ar with ⟨_, wf', does', rel', ok⟩ | ⟨x, sx, ok⟩
-      · obtain ⟨x, sx, rx⟩ := ih len (Nat.lt_succ_self _) _ ms _ _ _ _ _ _ _ _ _ wf' (next hlen) under
-          rel' (es, o) t run fin
+      rcases h.op (k := k') rowQ (same.trans hact) ready get' rel does ar.1 with ⟨_, wf', does', rel', ok⟩ | ⟨x, sx, ok⟩
+      · obtain ⟨x, sx, rx⟩ := ih len (Nat.lt_succ_self _) _ ms _ _ _ _ _ _ _ _ _ wf' _ (next hlen) under
+          (fun x y => gives x y ∘ ar.2 x y) rel' (es, o) t run fin
         have one : (values M decode ⟨hon, ff⟩ host pf Q).step ⟨j, e', k', wf⟩ _ _ :=
           .op rowQ (same.trans hact) get' does' br2 (hlen.trans width)
         exact ⟨_, .after (.one one) sx, ok _ _ rx⟩
@@ -643,8 +661,11 @@ theorem simulate (st : Steps M decode P Q S A rank rank')
     | call row got hlen =>
       cases Option.some.inj (rowP.symm.trans row)
       cases Option.some.inj (get.symm.trans got)
-      obtain ⟨x, sx, rx⟩ := ih len (Nat.lt_succ_self _) _ (_ :: ms) _ _ _ _ _ _ _ _ _ wf (start _ _)
-        (.cons (f' := ⟨j + 1, e'.drop _, _⟩) (l' := k') width next under) (h.call ar rel) (es, o) t run fin
+      obtain ⟨x, sx, rx⟩ := ih len (Nat.lt_succ_self _) _ (_ :: ms) _ _ _ _ _ _ _ _ _ wf _ (start _ _)
+        (.cons (R' := R) (f' := ⟨j + 1, e'.drop _, _⟩) (l' := k') (fun outs outs' t =>
+          let ⟨len, next⟩ := next outs outs' t
+          ⟨len, fun h => let ⟨m', ar, keeps, s⟩ := next h
+            ⟨m', ar, fun x y => gives x y ∘ keeps x y, s⟩⟩) under) (fun _ _ => id) (h.call ar rel) (es, o) t run fin
       have one : (values M decode ⟨hon, ff⟩ host pf Q).step ⟨j, e', k', wf⟩ _ _ :=
         .call rowQ get' arity'
       exact ⟨_, .after (.one one) sx, rx⟩
@@ -670,8 +691,8 @@ theorem simulate (st : Steps M decode P Q S A rank rank')
       | some outs =>
         rcases (cp.returns outs rfl _ _ _ _ _ _).split rfl rfl run with ⟨a, b, _⟩ | ⟨_, l, rfl, le, rest⟩
         · exact inside ⟨a, b⟩
-        · obtain ⟨x, sx, rx⟩ := ih l (Nat.lt_succ_of_le le) _ ms _ _ _ _ _ _ _ _ _ wf
-            (next _ (size _ rfl)) under (h.free ar rel) (es, o) t rest fin
+        · obtain ⟨x, sx, rx⟩ := ih l (Nat.lt_succ_of_le le) _ ms _ _ _ _ _ _ _ _ _ wf _
+            (next _ (size _ rfl)) under (fun x y => gives x y ∘ ar.2 x y) (h.free ar.1 rel) (es, o) t rest fin
           obtain ⟨_, m, rfl, go⟩ := (cq.returns _ rfl ⟨true, ff⟩ host pf ⟨j + 1, _, _⟩ k' wf).arrive
             rfl rfl (by rintro _ rfl; exact (size _ rfl).trans width)
           exact ⟨_, .after (.one enter) (.after (steps_any go) sx), rx⟩
@@ -684,22 +705,24 @@ theorem simulate (st : Steps M decode P Q S A rank rank')
       simp only at top
       subst top
       cases under with
-      | @cons _ _ _ f' _ l' _ _ width next under =>
-        obtain ⟨x, sx, rx⟩ := ih len (Nat.lt_succ_self _) _ _ _ _ _ _ _ _ _ _ _ wf (next _ hlen) under
-          (h.ret ar rel) (es, o) t run fin
+      | @cons _ R' _ _ _ f' _ l' _ _ next under =>
+        obtain ⟨width, next⟩ := next _ _ (gives _ _ yields)
+        obtain ⟨m', free, gives', next⟩ := next hlen
+        obtain ⟨x, sx, rx⟩ := ih len (Nat.lt_succ_self _) _ _ _ _ _ _ _ _ _ _ _ wf R' next under gives'
+          (h.free free (h.ret ar rel)) (es, o) t run fin
         have one : (values M decode ⟨hon, ff⟩ host pf Q).step ⟨j, e', f' :: l', wf⟩ _ _ :=
-          .ret rowQ get' rfl (hlen.trans width)
+          .ret rowQ get' rfl (width.mp hlen)
         exact ⟨_, .after (.one one) sx, rx⟩
     | op row | call row | skip row => cases rowP.symm.trans row
   case left.cons =>
     obtain ⟨rfl, rfl⟩ := glide.only a
-    obtain ⟨x, sx, rx⟩ := ih len (Nat.lt_succ_self _) _ ms _ _ _ _ _ _ _ _ _ wf next under
-      (h.free ar rel) (es, o) t run fin
+    obtain ⟨x, sx, rx⟩ := ih len (Nat.lt_succ_self _) _ ms _ _ _ _ _ _ _ _ _ wf _ next under
+      (fun x y => gives x y ∘ ar.2 x y) (h.free ar.1 rel) (es, o) t run fin
     exact ⟨x, sx, rx⟩
   case regainLeft.cons =>
     obtain ⟨rfl, rfl⟩ := glide.only a
-    obtain ⟨x, sx, rx⟩ := ih len (Nat.lt_succ_self _) _ ms _ _ _ _ _ _ _ _ _ wf next under
-      (h.regainLeft ar rel) (es, o) t run fin
+    obtain ⟨x, sx, rx⟩ := ih len (Nat.lt_succ_self _) _ ms _ _ _ _ _ _ _ _ _ wf _ next under
+      (fun x y => gives x y ∘ ar.2 x y) (h.regainLeft ar.1 rel) (es, o) t run fin
     exact ⟨x, sx, rx⟩
 
 end HairyCairoSpec.Improve

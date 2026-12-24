@@ -17,6 +17,17 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 - `hc optimize --contract` rewrites the Sierra of a contract so that it never costs more gas, up to the point
   where the old program runs out of gas. `hc verify` checks the result again. See
   [Optimize for gas](docs/guide/optimize.md#contracts-and-never-dearer).
+- `hc gas` gives the gas of Starknet Foundry tests to source lines, and `hc gas diff` names the edits behind a
+  change. See [Find where gas goes](docs/gas.md). These are measurements and not proofs.
+- `hc advise` proposes patches that save gas in those tests. See [Make a contract cheaper](docs/advise.md).
+- `hc bound` gives an upper limit of the gas of an entry point for all inputs. See
+  [Limit the gas of an entry point](docs/bound.md), which says what is proved.
+- `hc same` tells for each entry point of two contract classes whether the behaviour is the same. See
+  [the guide](docs/same.md).
+- `hc op` tests a new Sierra operation, and `hc rule` a rewrite rule. See the
+  [operation workbench](docs/operation-workbench.md) and the [optimization lab](docs/optimization-lab.md).
+  `hc optimize --contract` has two new rules for operations on constants and repeated operations, and takes your own
+  rules with `--pattern`.
 - `make install` checks the toolchains, builds only the tools that a user needs, and tries them once.
   `make doctor` runs only the check. See [Install](docs/guide/install.md).
 - A guide for users, with a page for [each task](docs/README.md), an
@@ -31,6 +42,11 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
   a claim. The check is `source-names`.
 - The report of `hc optimize --contract` names the entry points that it did not compare, in `not_compared`.
 - `hc-hs` reads, moves and assigns the members of a tuple, as in `q.0`.
+- Errors have a [code and a next step](docs/errors.md), and with `--json` they are JSON on the standard output.
+- `hc advise` has one patch for all suggestions that go together, `together.patch`. The file of a patch that breaks stored
+  data says so in its name.
+- `hc advise` names the entries of a map that several functions of one call read.
+- `hc bound` has a second name for each parameter that stays the same when lines move, and `conditional` in the JSON.
 
 ### Changed
 
@@ -48,6 +64,14 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 - The README is short. Its longer parts moved to [reference pages](docs/README.md#look-something-up) and to
   [Contributing](CONTRIBUTING.md).
 - An error about a missing tool or core library names what is missing.
+- `hc same`, `hc bound` and `hc certify` refuse a class file if its source changed after the build. Before, they gave an
+  answer about the old code without a warning. `--allow-stale` accepts it.
+- `hc bound` no longer says `for all inputs` about a limit that depends on a value of `--set`.
+- `hc same` proves that every entry point that it supports is the same as itself, and as one with equal code in another
+  class. Before, a function with several ways to return could stay undecided.
+- `hc gas --run` and `hc advise --run` show the error of the compiler if the project does not build. Before, they
+  replaced the last gas report and said that it names no test.
+- `hc verify` says why a bundle does not belong to the source: the front end, the mode, or another program.
 
 ### Removed
 

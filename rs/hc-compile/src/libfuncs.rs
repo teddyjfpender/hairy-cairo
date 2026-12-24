@@ -139,6 +139,50 @@ fn run(b: &mut CasmBuilder, vars: &mut Vec<Var>, steps: &[Step]) -> Built<()> {
     Ok(())
 }
 
+/// What a template's code does on its own, whatever its price and `ap` changes say.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Trace {
+    /// The line of the description that each instruction comes from.
+    pub lines: Vec<usize>,
+    /// The `ap` change of each branch.
+    pub ap: Vec<usize>,
+    /// The outputs of each branch that no step sets on the way there.
+    pub unset: Vec<Vec<usize>>,
+}
+
+/// Builds a template over arguments in memory cells. An error has the line that it comes from.
+pub fn trace(t: &Template) -> Result<Trace, (usize, String)> {
+    let mut b = CasmBuilder::default();
+    let mut vars = Vec::new();
+    for (i, mode) in t.inputs.iter().flatten().enumerate() {
+        let offset = i16::try_from(i).map_err(|e| (0, e.to_string()))?;
+        let cell = CellExpr::Deref(CellRef::fp(-3 - offset));
+        vars.push(match mode {
+            Input::Buffer(_) => b.add_var(CellExpr::BinOp(
+                Add,
+                CellRef::fp(-3 - offset),
+                DerefOrImm::Imm(BigInt::zero()),
+            )),
+            _ => b.add_var(cell),
+        });
+    }
+    let mut lines = Vec::new();
+    for (step, line) in t.steps.iter().zip(&t.lines) {
+        run(&mut b, &mut vars, std::slice::from_ref(step)).map_err(|e| (*line, e.0))?;
+        lines.resize(b.len(), *line);
+    }
+    let last = t.lines.last().copied().unwrap_or(0);
+    let names: Vec<_> = t.exits.iter().map(|(name, _)| *name).collect();
+    let built = b.build(&names).map_err(|e| (last, e.0))?;
+    let ap = built.branches.iter().map(|b| b.state.ap_change).collect();
+    let unset = built.branches.iter().zip(&t.exits).map(|(branch, (_, outputs))| {
+        let set =
+            |cells: &Vec<usize>| cells.iter().all(|v| branch.state.adjusted(vars[*v]).is_ok());
+        (0..outputs.len()).filter(|i| !set(&outputs[*i])).collect()
+    });
+    Ok(Trace { lines, ap, unset: unset.collect() })
+}
+
 /// A step that defines nothing itself.
 fn effect(b: &mut CasmBuilder, vars: &mut Vec<Var>, step: &Step) -> Built<()> {
     match step {

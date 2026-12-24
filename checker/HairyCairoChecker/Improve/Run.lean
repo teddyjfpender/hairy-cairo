@@ -27,14 +27,14 @@ private def none_ : Others where
   request _ _ := none
   reply _ _ _ := none
 
-/-- Run function `index` on words for its `u128` parameters. Prices are zero. -/
+/-- Run function `index` on words for its integer parameters. Prices are zero. -/
 def runWords (p : Sierra) (index : Nat) (args : List Nat) : Except String (List Nat) := do
   let some f := p.funcs[index]? | throw "missing function"
   let table := meanings p {}
   let mut rest := args
   let mut vals := #[]
   for (_, t) in f.params do
-    if (p.types.lookup t).any (·.generic == "u128") then
+    if (p.types.lookup t).any (["u8", "u16", "u32", "u64", "u128"].contains ·.generic) then
       let n :: more := rest | throw "missing argument"
       vals := vals.push (Val.word n)
       rest := more

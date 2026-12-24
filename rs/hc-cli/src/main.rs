@@ -10,10 +10,15 @@ mod closed;
 mod compare;
 mod derive;
 mod engine;
+mod fresh;
+mod gas;
 mod lir;
+mod op;
 mod output;
+mod problem;
 mod process;
 mod project;
+mod same;
 mod scratch;
 
 use std::collections::BTreeMap;
@@ -39,6 +44,12 @@ enum Command {
     /// Compile a Cairo file, a Scarb project or a contract class, run every available check, and
     /// report what is proved. Exit code 0 is certified, 1 is not certified, 2 is an error.
     Certify(certify::Options),
+    /// Show which source lines use the gas of saved Starknet Foundry tests, or compare two versions.
+    Gas(gas::Options),
+    /// List changes to the source that save gas in the saved Starknet Foundry tests, as patches.
+    Advise(gas::advise::Options),
+    /// Give an upper limit for the gas of an entry point of a contract class, for all inputs.
+    Bound(gas::bound::Options),
     /// Build native artifacts for an offline Scarb workspace.
     Build(project::Options),
     /// Validate a closed comparison against original Cairo bytes before emitting a bundle.
@@ -82,6 +93,11 @@ enum Command {
         /// Strict verification requires a corresponding v2 cost table.
         #[arg(long, conflicts_with = "no_gas")]
         entry_costs: Option<PathBuf>,
+        /// Add or change operations (docs/operation-workbench.md). The result is not Cairo, and no
+        /// certificate can cover it.
+        #[arg(long, value_name = "FILE", conflicts_with_all =
+            ["no_gas", "cert_v1", "gas_meta", "claims", "require_complete"])]
+        operations: Option<PathBuf>,
         /// Output CASM artifact.
         #[arg(short = 'o')]
         out: PathBuf,
@@ -124,6 +140,8 @@ enum Command {
         #[command(flatten)]
         options: engine::Options,
     },
+    /// Compare the behaviour of two versions of a contract, entry point by entry point.
+    Same(same::Options),
     /// Assemble structured CASM into bytecode and rendered hints. This does not verify optimizations.
     AssembleIr {
         /// Structured o2-casm/v0 document.
@@ -134,6 +152,10 @@ enum Command {
     },
     /// Read versioned Sierra JSON or text and print canonical Sierra assembly.
     SierraText { path: PathBuf },
+    /// Check a new or changed Sierra operation: price, runs, dishonest runs and a Lean goal.
+    Op(op::Options),
+    /// Try a rewrite rule on many programs, or look for candidates with --mine.
+    Rule(engine::lab::Options),
     /// Print section sizes of a textual Sierra program as compact JSON.
     SierraSections { path: PathBuf },
     /// Decode one instruction word (decimal) and print it.
@@ -532,8 +554,12 @@ fn compile(
 
 fn run(command: Command) -> Result<(), Failure> {
     match command {
-        // `main` runs this command, because it has exit codes of its own.
-        Command::Certify(_) => {}
+        // `main` runs these commands, because they have exit codes of their own.
+        Command::Certify(_)
+        | Command::Gas(_)
+        | Command::Advise(_)
+        | Command::Bound(_)
+        | Command::Same(_) => {}
         Command::Build(options) => project::run(&options)?,
         Command::CompileClosed { source, out, target_cairo, pipeline } => {
             closed::process(&source, &out, target_cairo, pipeline, false)?;
@@ -546,7 +572,10 @@ fn run(command: Command) -> Result<(), Failure> {
             let witness = hc_compile::execution::closed(&input).map_err(anyhow::Error::msg)?;
             output::write(&[casm], vec![(out, canonical(&witness)?)], None)?;
         }
-        Command::Compile { sierra, out, entry_costs, options } => {
+        Command::Compile { sierra, out, entry_costs, operations: Some(file), options } => {
+            op::compile(&sierra, &file, entry_costs.as_deref(), &out, options.o2_ir)?;
+        }
+        Command::Compile { sierra, out, entry_costs, operations: None, options } => {
             options.policy.validate(&options)?;
             let bytes =
                 std::fs::read(&sierra).with_context(|| format!("reading {}", sierra.display()))?;
@@ -602,6 +631,16 @@ fn run(command: Command) -> Result<(), Failure> {
             ]);
             println!("{}", serde_json::to_string(&sections).map_err(anyhow::Error::from)?);
         }
+        Command::Op(options) => {
+            if !op::run(&options)? {
+                return Err(anyhow!("a check of the operation failed").into());
+            }
+        }
+        Command::Rule(options) => {
+            if !engine::lab::run(&options)? {
+                return Err(anyhow!("a run speaks against the rule").into());
+            }
+        }
         Command::Decode { word } => {
             let word: u128 = word.parse().with_context(|| format!("`{word}` is not a word"))?;
             let instruction = hc_casm::decode(word).map_err(|err| anyhow!("{err}"))?;
@@ -617,20 +656,61 @@ fn run(command: Command) -> Result<(), Failure> {
     Ok(())
 }
 
-fn main() -> ExitCode {
-    let command = Cli::parse().command;
-    if let Command::Certify(options) = &command {
-        return certify::run(options);
+/// A usage error of a command with exit codes of its own has its code for errors, and its form is
+/// JSON if the caller wants JSON. Help is not an error.
+fn usage(error: &clap::Error) -> Option<ExitCode> {
+    let command = std::env::args_os().nth(1)?.to_str()?.to_owned();
+    let code = match command.as_str() {
+        "gas" | "advise" | "bound" => gas::ERROR,
+        "same" => same::ERROR,
+        "certify" => certify::ERROR,
+        _ => return None,
+    };
+    if !error.use_stderr() {
+        return None;
     }
+    if std::env::args_os().any(|argument| argument == "--json") {
+        let text = error.to_string();
+        let reason = text.lines().next().unwrap_or_default().trim_start_matches("error: ");
+        let next = format!("`hc {command} --help` lists the arguments");
+        let problem = problem::Problem::new(problem::Code::Usage, reason, next);
+        return Some(problem::print(&command, true, code, &problem.into()));
+    }
+    let _ = error.print();
+    Some(ExitCode::from(code))
+}
+
+fn main() -> ExitCode {
+    let command = match Cli::try_parse() {
+        Ok(cli) => cli.command,
+        Err(error) => return usage(&error).unwrap_or_else(|| error.exit()),
+    };
+    match &command {
+        Command::Certify(options) => return certify::run(options),
+        Command::Gas(options) => return gas::run(options),
+        Command::Advise(options) => return gas::advise::run(options),
+        Command::Bound(options) => return gas::bound::run(options),
+        Command::Same(options) => return same::run(options),
+        _ => {}
+    }
+    let name = std::env::args().nth(1).unwrap_or_default();
     match run(command) {
         Ok(()) => ExitCode::SUCCESS,
         Err(Failure::Unsupported(why)) => {
             eprintln!("{why}");
             ExitCode::from(EXIT_UNSUPPORTED)
         }
-        Err(Failure::Other(e)) => {
-            eprintln!("error: {e:#}");
-            ExitCode::FAILURE
-        }
+        Err(Failure::Other(e)) => problem::print(&name, false, 1, &e),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::CommandFactory;
+
+    /// A release build does not look for two options or groups with one name.
+    #[test]
+    fn the_command_line_is_consistent() {
+        super::Cli::command().debug_assert();
     }
 }

@@ -3,6 +3,7 @@
 //! witness and the certificate. A replay takes the same files from a bundle and needs the checker
 //! and, for contracts, the official prices. It never runs a rule or a search.
 
+mod body;
 mod branches;
 mod certificate;
 mod contract;
@@ -13,8 +14,10 @@ mod hash_cse;
 mod inline;
 mod joins;
 mod keep;
+pub(crate) mod lab;
 mod narrow;
 mod offchain;
+mod pattern;
 mod price;
 mod products;
 mod refund;
@@ -37,6 +40,7 @@ use hc_sierra::SierraProgram;
 use serde_json::{Value, json};
 
 use crate::checked::Evidence;
+use crate::problem::{Code, Problem};
 use crate::{Failure, Frontend, frontend_bytes, tool};
 use store::Store;
 
@@ -94,6 +98,10 @@ pub(crate) struct Options {
     /// Use only these rules, or none. The order is fixed. On replay, refuse any other rule.
     #[arg(long, value_delimiter = ',', value_name = "RULE")]
     rules: Option<Vec<String>>,
+    /// Also use the rules of this file (docs/optimization-lab.md). They run after the others, but
+    /// for the refunds, and the comparison of gas decides about each use. Also needed on replay.
+    #[arg(long, value_name = "FILE", requires = "contract", conflicts_with = "allow_dearer")]
+    pattern: Vec<PathBuf>,
     /// Run each version of the code on these arguments (separated by commas) in the official VM,
     /// and keep the one with the fewest steps. May be repeated. Off-chain only.
     #[arg(long, value_name = "ARGS", requires = "no_gas")]
@@ -160,13 +168,19 @@ pub(crate) fn run(
                 fs::read(source).with_context(|| format!("reading {}", source.display()))?;
             front::Origin { path: source, sierra, facts: vec![] }
         };
+        if verify {
+            same_source(&store, source, &origin.sierra, options)?;
+        }
+        let written = lab::written(&options.pattern)?;
         let settings = contract::Options {
+            written: &written,
             entry_costs: options.entry_costs.as_ref(),
             source: (!origin.facts.is_empty()).then_some(source),
             rules: options.rules(),
             allow_dearer: options.allow_dearer,
             refund_yield: options.refund_yield,
             require_rewrite: options.require_rewrite,
+            quiet: false,
         };
         let report = contract::run(&mut store, &origin, &settings)?;
         store.json("manifest.json", &report)?;
@@ -186,10 +200,80 @@ pub(crate) fn run(
         )?
         .bytes
     };
+    if verify {
+        same_source(&store, source, &bytes, options)?;
+    }
     let report = pipeline(&mut store, &bytes, options)?;
     store.finish(dir)?;
     println!("{report}");
     Ok(())
+}
+
+/// The option that a manifest names by its format.
+fn made_with(format: &str) -> &'static str {
+    match format {
+        "hc-offchain/v1" => "--no-gas",
+        "hc-offchain/metered/v1" => "--preserve-gas --costs FILE",
+        "hc-offchain/products/v1" => "--preserve-gas --costs FILE --compact-products",
+        "hc-offchain/arithmetic/v1" => "--preserve-gas --costs FILE --compact-arithmetic",
+        _ => "--contract",
+    }
+}
+
+/// Before a replay, say why the source that the caller trusts does not belong to the bundle. The
+/// replay would refuse it too, but only name a file. The manifest is not trusted. It only
+/// helps to find the reason.
+fn same_source(store: &Store, source: &Path, bytes: &[u8], options: &Options) -> Result<()> {
+    const BASE: &str = "base.sierra.json";
+    let kept = store.supplied(BASE);
+    if kept == Some(bytes) {
+        return Ok(());
+    }
+    let other = |reason: String, next: String| {
+        let name = source.display();
+        Err(Problem::new(
+            Code::OtherInput,
+            format!("the bundle does not belong to {name} with these options: {reason}"),
+            next,
+        )
+        .into())
+    };
+    let Some(kept) = kept else {
+        return other(format!("it has no {BASE}"), "make the bundle again with hc optimize".into());
+    };
+    let manifest: Option<Value> =
+        store.supplied("manifest.json").and_then(|bytes| serde_json::from_slice(bytes).ok());
+    let named = manifest.as_ref().and_then(|value| value["format"].as_str()).map(made_with);
+    let now = [("--no-gas", options.no_gas), ("--contract", options.contract)];
+    let now = now.iter().find(|(_, on)| *on).map_or("--preserve-gas", |(name, _)| name);
+    if let Some(made) = named.filter(|made| made.split(' ').next() != Some(now)) {
+        return other(
+            format!("it was made with {made} and not with {now}"),
+            format!("give hc verify the options of hc optimize: {made}"),
+        );
+    }
+    let used = options.frontend.unwrap_or(Frontend::Native);
+    let another = match used {
+        Frontend::Native => Some((Frontend::Upstream, "native", "upstream")),
+        Frontend::Upstream => Some((Frontend::Native, "upstream", "native")),
+        Frontend::Compare => None,
+    };
+    if let Some((frontend, now, made)) = another.filter(|_| !options.sierra && !options.contract) {
+        let target = options.target_cairo.unwrap_or(CairoTarget::DEFAULT);
+        let found = frontend_bytes(source, frontend, options.preserve_gas, target, None);
+        if found.is_ok_and(|input| input.bytes == kept) {
+            return other(
+                format!("it was made with --frontend {made}, and this command used {now}"),
+                format!("add --frontend {made}"),
+            );
+        }
+    }
+    other(
+        "it compiles to another program than the one in the bundle".into(),
+        "compare the source with the one that was optimized. If the change is right, make a new \
+         bundle with hc optimize"
+            .into(),
+    )
 }
 
 struct Lowering {

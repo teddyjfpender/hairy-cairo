@@ -1,0 +1,339 @@
+//! The proof and the search for all entry points of two classes.
+
+use std::collections::{BTreeMap, VecDeque};
+use std::io::ErrorKind;
+use std::path::PathBuf;
+use std::process::Command;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
+
+use anyhow::{Context, Result, anyhow, bail};
+use serde_json::{Value, json};
+
+use super::Options;
+use super::class::{self, Class, Key};
+use crate::{process, scratch::Scratch, tool};
+
+/// What the checker prints and what the search writes.
+const PROOF: &str = "hc-check/same/v1";
+const SEARCH: &str = "hc-meta/class-differ/v1";
+/// Time to read the classes, on top of the limit for each entry point.
+const START: u64 = 60;
+
+/// An entry point of both classes, with its positions in them.
+#[derive(Clone, Debug)]
+struct Pair {
+    key: Key,
+    old: usize,
+    new: usize,
+}
+
+/// Run `work` on batches, several at a time. It can put smaller batches back.
+fn share<T: Send>(
+    jobs: usize,
+    batches: Vec<Vec<T>>,
+    work: impl Fn(Vec<T>) -> Result<Vec<Vec<T>>> + Sync,
+) -> Result<()> {
+    let queue = Mutex::new((VecDeque::from(batches), 0usize));
+    let failure = Mutex::new(None);
+    let take = || -> Option<Option<Vec<T>>> {
+        let mut queue = queue.lock().ok()?;
+        match queue.0.pop_front() {
+            Some(batch) => {
+                queue.1 += 1;
+                Some(Some(batch))
+            }
+            // Another worker may still put a batch back.
+            None if queue.1 > 0 => Some(None),
+            None => None,
+        }
+    };
+    std::thread::scope(|scope| {
+        for _ in 0..jobs {
+            scope.spawn(|| {
+                while let Some(batch) = take() {
+                    let Some(batch) = batch else {
+                        std::thread::sleep(Duration::from_millis(20));
+                        continue;
+                    };
+                    let result = work(batch);
+                    let Ok(mut queue) = queue.lock() else { return };
+                    queue.1 -= 1;
+                    match result {
+                        Ok(more) => queue.0.extend(more),
+                        Err(error) => {
+                            queue.0.clear();
+                            if let Ok(mut failure) = failure.lock() {
+                                failure.get_or_insert(error);
+                            }
+                        }
+                    }
+                }
+            });
+        }
+    });
+    match failure.into_inner() {
+        Ok(None) => Ok(()),
+        Ok(Some(error)) => Err(error),
+        Err(_) => Err(anyhow!("a worker stopped")),
+    }
+}
+
+/// Equal parts of a list, one for each job.
+fn parts<T: Clone>(list: &[T], jobs: usize) -> Vec<Vec<T>> {
+    list.chunks(list.len().div_ceil(jobs).max(1)).map(<[T]>::to_vec).collect()
+}
+
+/// What the checker said about some pairs: an answer for each in their order, or why it gave none.
+type Proofs = std::result::Result<Vec<Value>, String>;
+
+/// Ask the checker about these pairs.
+fn prove(old: &Class, new: &Class, pairs: &[Pair], seconds: u64) -> Result<Proofs> {
+    let mut command = Command::new(tool("HC_CHECK", "hc-check"));
+    command.arg("sierra-same").arg(&old.sierra).arg(&new.sierra);
+    command.args(pairs.iter().map(|pair| format!("{}:{}", pair.old, pair.new)));
+    let limit = START + seconds * u64::try_from(pairs.len())?;
+    let run = match process::bounded(&mut command, Duration::from_secs(limit)) {
+        Ok(run) => run,
+        Err(error) if error.kind() == ErrorKind::TimedOut => {
+            return Ok(Err(format!("the checker did not answer in time (--seconds {seconds})")));
+        }
+        Err(error) => return Err(error).context("cannot run hc-check (set HC_CHECK)"),
+    };
+    if !matches!(run.status.code(), Some(0 | 2)) {
+        // A crash in one entry point must not hide the others.
+        if run.status.code().is_none() {
+            return Ok(Err(format!("the checker crashed ({})", run.status)));
+        }
+        bail!("hc-check: {}", String::from_utf8_lossy(&run.stderr).trim());
+    }
+    let mut answer: Value =
+        serde_json::from_slice(&run.stdout).context("reading the answer of hc-check")?;
+    if answer["format"] != PROOF {
+        bail!("hc-check wrote {} and not {PROOF}. Build both programs together", answer["format"]);
+    }
+    let rows = match answer["functions"].take() {
+        Value::Array(rows) if rows.len() == pairs.len() => rows,
+        _ => bail!("hc-check left out some functions"),
+    };
+    for (row, pair) in rows.iter().zip(pairs) {
+        if row["old"] != json!(pair.old) || row["new"] != json!(pair.new) {
+            bail!("hc-check answered for other functions");
+        }
+    }
+    Ok(Ok(rows))
+}
+
+fn undecided(old: &Class, new: &Class, row: &Value) -> Value {
+    let obstacle = &row["obstacle"];
+    let at = |class: &Class, key: &str| {
+        obstacle[key].as_u64().and_then(|n| usize::try_from(n).ok()).map(|n| class.place(n))
+    };
+    json!({
+        "result": "not decided", "evidence": null,
+        "obstacle": { "reason": obstacle["reason"], "old": at(old, "old_statement"),
+            "new": at(new, "new_statement") },
+    })
+}
+
+/// Look for inputs on which the classes differ. No answer means that the time was over.
+fn search(
+    old: &Class,
+    new: &Class,
+    batch: &[(Pair, String)],
+    output: &PathBuf,
+    options: &Options,
+) -> Result<Option<Vec<Value>>> {
+    let mut command = Command::new(crate::oracle());
+    command.arg("class-differ").arg(&old.path).arg(&new.path).arg("-o").arg(output);
+    command.args(["--inputs", &options.inputs.to_string()]);
+    command.args(["--seconds", &options.seconds.to_string(), "--seed", &options.seed.to_string()]);
+    command.args(batch.iter().flat_map(|(_, target)| ["--entry", target]));
+    // One input can take long, so the limit leaves room.
+    let limit = START + 2 * options.seconds * u64::try_from(batch.len())?;
+    let run = match process::bounded(&mut command, Duration::from_secs(limit)) {
+        Ok(run) => run,
+        Err(error) if error.kind() == ErrorKind::TimedOut => return Ok(None),
+        Err(error) => return Err(error).context("cannot run hc-oracle (set HC_ORACLE)"),
+    };
+    if !run.status.success() {
+        bail!("hc-oracle class-differ: {}", String::from_utf8_lossy(&run.stderr).trim());
+    }
+    let mut answer: Value = serde_json::from_slice(&std::fs::read(output)?)
+        .context("reading the answer of hc-oracle")?;
+    if answer["format"] != SEARCH {
+        bail!(
+            "hc-oracle wrote {} and not {SEARCH}. Build both programs together",
+            answer["format"]
+        );
+    }
+    let runner = answer["runner"].take();
+    let Value::Array(mut rows) = answer["entry_points"].take() else {
+        bail!("hc-oracle wrote no entry points");
+    };
+    if rows.len() != batch.len() {
+        bail!("hc-oracle left out some entry points");
+    }
+    for row in &mut rows {
+        row["runner"] = runner.clone();
+    }
+    Ok(Some(rows))
+}
+
+type Answers = BTreeMap<Key, Value>;
+
+fn lost<T>(_: T) -> anyhow::Error {
+    anyhow!("a worker stopped")
+}
+
+/// The answers of the checker for all pairs.
+fn proofs(old: &Class, new: &Class, pairs: &[Pair], options: &Options) -> Result<Answers> {
+    let answers = Mutex::new(Answers::new());
+    share(options.jobs(), parts(pairs, options.jobs()), |batch| {
+        let found = prove(old, new, &batch, options.seconds)?;
+        if found.is_err() && batch.len() > 1 {
+            return Ok(parts(&batch, 2));
+        }
+        let mut answers = answers.lock().map_err(lost)?;
+        let rows = match found {
+            Ok(rows) => rows,
+            Err(reason) => {
+                for pair in batch {
+                    let obstacle = json!({ "reason": reason, "old": null, "new": null });
+                    let row =
+                        json!({ "result": "not decided", "evidence": null, "obstacle": obstacle });
+                    answers.insert(pair.key, row);
+                }
+                return Ok(vec![]);
+            }
+        };
+        for (pair, row) in batch.into_iter().zip(rows) {
+            let proved = row["result"] == "same" && row["evidence"] == "proved";
+            let row = if proved {
+                json!({ "result": "same", "evidence": "proved" })
+            } else {
+                undecided(old, new, &row)
+            };
+            answers.insert(pair.key, row);
+        }
+        Ok(vec![])
+    })?;
+    answers.into_inner().map_err(lost)
+}
+
+/// Look for a difference where there is no proof, and add what the runs showed to the answers.
+fn differences(
+    old: &Class,
+    new: &Class,
+    pairs: &[Pair],
+    scratch: &Scratch,
+    options: &Options,
+    answers: &mut Answers,
+) -> Result<()> {
+    let mut open = Vec::new();
+    for pair in pairs {
+        let Some(row) = answers.get(&pair.key).filter(|row| row["result"] != "same") else {
+            continue;
+        };
+        let Key { kind, selector } = &pair.key;
+        let at = |side: &str| row["obstacle"][side]["statement"].as_u64();
+        let target = match (at("old"), at("new")) {
+            (Some(old), Some(new)) => format!("{kind}:{selector}:{old}:{new}"),
+            _ => format!("{kind}:{selector}"),
+        };
+        open.push((pair.clone(), target));
+    }
+    let found = Mutex::new(Vec::new());
+    let count = AtomicUsize::new(0);
+    share(options.jobs(), parts(&open, options.jobs()), |batch| {
+        let file = format!("search-{}.json", count.fetch_add(1, Ordering::Relaxed));
+        match search(old, new, &batch, &scratch.path(&file), options)? {
+            Some(rows) => {
+                let rows = batch.into_iter().map(|(pair, _)| pair.key).zip(rows);
+                found.lock().map_err(lost)?.extend(rows);
+                Ok(vec![])
+            }
+            None if batch.len() > 1 => Ok(parts(&batch, 2)),
+            None => Ok(vec![]),
+        }
+    })?;
+    for (key, mut row) in found.into_inner().map_err(lost)? {
+        let Some(answer) = answers.get_mut(&key) else { continue };
+        let difference = row["difference"].take();
+        answer["search"] = json!({
+            "evidence": "measured", "runner": row["runner"], "seed": options.seed,
+            "inputs": row["inputs"], "agreed": row["agreed"], "unknown": row["unknown"],
+        });
+        if !difference.is_null() {
+            answer["result"] = json!("different");
+            answer["evidence"] = json!("measured");
+            answer["difference"] = difference;
+        }
+    }
+    Ok(())
+}
+
+/// The rows of the report for two classes, in the order of kind and name.
+pub(super) fn entry_points(
+    old: &Class,
+    new: &Class,
+    scratch: &Scratch,
+    options: &Options,
+) -> Result<Vec<Value>> {
+    let name = |key: &Key| {
+        let name = new.name(key).or_else(|| old.name(key));
+        name.unwrap_or_else(|| key.selector.clone())
+    };
+    let mut keys: Vec<Key> = old.entries.keys().chain(new.entries.keys()).cloned().collect();
+    keys.retain(|key| {
+        let wanted = |want: &String| *want == name(key) || class::normal(want) == key.selector;
+        options.entry.is_empty() || options.entry.iter().any(wanted)
+    });
+    keys.sort_by_key(|key| (key.kind, name(key), key.selector.clone()));
+    keys.dedup();
+    let pair = |key: &Key| {
+        let (old, new) = (*old.entries.get(key)?, *new.entries.get(key)?);
+        Some(Pair { key: key.clone(), old, new })
+    };
+    let pairs: Vec<Pair> = keys.iter().filter_map(pair).collect();
+    let mut answers = proofs(old, new, &pairs, options)?;
+    if !options.no_search {
+        differences(old, new, &pairs, scratch, options, &mut answers)?;
+    }
+    let row = |key: &Key| {
+        let mut row = answers.remove(key).unwrap_or_else(|| {
+            let side = if old.entries.contains_key(key) { "old" } else { "new" };
+            json!({ "result": "no counterpart", "evidence": "compared", "only_in": side })
+        });
+        row["kind"] = json!(key.kind);
+        row["selector"] = json!(key.selector);
+        row["name"] = json!(name(key));
+        row
+    };
+    Ok(keys.iter().map(row).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn batches_come_back_in_smaller_parts() -> Result<()> {
+        let done = Mutex::new(vec![]);
+        let list: Vec<u32> = (0..23).collect();
+        share(3, parts(&list, 3), |batch| {
+            // The batch with the number 7 fails until 7 is alone.
+            if batch.contains(&7) && batch.len() > 1 {
+                return Ok(parts(&batch, 2));
+            }
+            done.lock().expect("no panic").extend(batch);
+            Ok(vec![])
+        })?;
+        let mut done = done.into_inner()?.clone();
+        done.sort_unstable();
+        assert_eq!(done, list);
+        assert!(share(2, vec![vec![1], vec![2]], |_| bail!("no")).is_err());
+        Ok(())
+    }
+}

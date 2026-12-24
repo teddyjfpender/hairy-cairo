@@ -1,0 +1,239 @@
+"""Check `hc advise` on saved Starknet Foundry traces: what it suggests, and what it must not.
+
+Usage: python3 -I tools/test_advise.py HC_ORACLE HC
+
+tools/gen_advice_fixture.py writes the traces. It also builds every patch, runs the tests of the
+package with it, and records the gas. Here each patch must be the recorded one, byte for byte, and
+each estimate must be near the recorded saving. In `trap_...` functions the edit would be wrong.
+"""
+
+from __future__ import annotations
+
+import gzip
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _common import REPO  # noqa: E402
+from test_gas import unpack  # noqa: E402
+
+BASE = REPO / "conformance/advice"
+FINE, UNKNOWN, ERROR = 0, 2, 3
+ALL = ("--min-saving", "100", "--limit", "100")
+
+# One entry for each function with a place to improve. Sharing an address is right in two traps.
+SUGGESTED = sorted([
+    ("pack-struct", "Order"), ("read-in-loop", "good_loop"), ("paid-not-run", "good_branch"),
+    ("repeated-info", "good_info"), ("repeated-info", "good_infos"),
+    ("repeated-read", "good_read"), ("repeated-read", "good_written"),
+    ("repeated-call", "good_call"), ("wide-product", "good_product"),
+    ("wide-product", "good_product"), ("needless-clone", "good_clone"),
+    ("divide-twice", "good_division"), ("repeated-address", "good_address"),
+    ("repeated-address", "good_nested_address"), ("repeated-address", "trap_other_key"),
+    ("repeated-address", "trap_member"),
+])
+
+# The text of the line that must be refused, and the reason.
+REFUSED = [
+    ("struct Flags", "may read or write one alone"),
+    ("before + self.total.read()", "poke is called on another contract"),
+    ("before + self.total.read()", "a write to the same variable"),
+    ("before + self.total.read()", "storage_write_syscall"),
+    ("before + self.total.read()", "one call reads this in `trap_hidden_write`"),
+    ("before + self.balances.read(one)", "a write to the same variable"),
+    ("let two = self.name.read();", "cannot be used twice"),
+    ("count(words.clone()) + words.len()", "used again after the clone"),
+    ("self.closes_at.read() - self.opens_at.read()", "only for a new contract"),
+    # Two functions have different names for one key, and one of them reads through a variable.
+    ("self.balances.read(user) + self.half(user)", "key `user`), `half` (line "),
+    ("self.balances.read(user) + self.half(user)", "key `account`). If the key is the same"),
+]
+
+# Stands for `snforge test`. FAKE says what happens once the source differs from the original.
+FORGE = """#!{python}
+import hashlib, os, pathlib, sys
+source = pathlib.Path("src/lib.cairo").read_bytes()
+changed = hashlib.sha256(source).hexdigest() != "{digest}"
+mode = os.environ["FAKE"]
+if changed and mode == "build":
+    sys.exit("error: no such trait\\n --> src/lib.cairo:1:1")
+state = "FAIL" if changed and mode == "test" else "PASS"
+gas = 1000000 - (800 if changed else 0)
+print(f"[{{state}}] shop_integrationtest::calls::values "
+      f"(l1_gas: ~0, l1_data_gas: ~96, l2_gas: ~{{gas}})")
+sys.exit(state == "FAIL")
+"""
+
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        sys.exit(f"test_advise: {message}")
+
+
+def digests(root: Path) -> dict[str, str]:
+    return {str(path.relative_to(root)): hashlib.sha256(path.read_bytes()).hexdigest()
+            for path in sorted(root.rglob("*")) if path.is_file()}
+
+
+class Tests:
+    def __init__(self, oracle: str, hc: str, scratch: Path) -> None:
+        self.hc, self.oracle = str(Path(hc).resolve()), str(Path(oracle).resolve())
+        self.scratch, self.count = scratch, 0
+        self.saved = json.loads(gzip.decompress((BASE / "saved.json.gz").read_bytes()))
+
+    def fresh(self) -> Path:
+        self.count += 1
+        return unpack(BASE, self.saved, self.scratch / f"shop-{self.count}")
+
+    def run(self, root: Path, *args: str, code: int = FINE, says: str = "", **more: str) -> str:
+        env = dict(os.environ, HC_ORACLE=self.oracle, **more)
+        done = subprocess.run([self.hc, "advise", str(root), *args], capture_output=True,
+                              text=True, timeout=300, env=env)
+        where = f"advise {' '.join(args)}: exit code {done.returncode}\n{done.stdout}{done.stderr}"
+        require(done.returncode == code, f"expected {code}. {where}")
+        require(says in done.stdout + done.stderr, f"no text {says!r}. {where}")
+        require(code != ERROR or not done.stdout, f"an error printed a report. {where}")
+        return done.stdout
+
+
+def check_suggestions(t: Tests) -> None:
+    root = t.fresh()
+    before = digests(root)
+    report = json.loads(t.run(root, *ALL, "--json"))
+    require(report["format"] == "hc-advice/v1" and report["status"] == "complete", "status")
+    found = report["suggestions"]
+    names = sorted((row["kind"], row["function"]) for row in found)
+    require(names == SUGGESTED, f"suggestions differ:\n{names}\n{SUGGESTED}")
+    recorded = t.saved["measured"]
+    require(len(recorded) == len(found), "run gen_advice_fixture.py: another number of patches")
+    for row, old in zip(found, recorded):
+        name = f"{row['kind']} in {row['function']}"
+        require(row["patch"] == old["patch"], f"{name}: this patch was not measured")
+        require(row["assumes"] and row["reason"], f"{name}: no assumption or reason")
+        measured = old["measured"]
+        require(measured["result"] == "tests pass", f"{name}: {measured['result']}")
+        saving, estimate = measured["saving"], measured["estimate"]
+        require(0 < estimate and abs(saving - estimate) * 100 <= saving * 15,
+                f"{name}: estimated {estimate} and measured {saving}")
+        # The recorded estimate is the sum of what this report says for all calls.
+        total = row["saving"]["all_calls"]
+        require(total == estimate, f"{name}: the estimate was {estimate} and is {total}")
+    rows = (root / "src/lib.cairo").read_text().split("\n")
+    for text, reason in REFUSED:
+        require(any(text in rows[one["line"] - 1] and reason in one["reason"]
+                    for one in report["skipped"]), f"not refused: {text} ({reason})")
+    gas = [one["gas"] for one in report["skipped"]]
+    require(gas == sorted(gas, reverse=True), "the dearest place is not the first")
+    check_together(t, report)
+    require(digests(root) == before, "the project changed")
+    text = t.run(root, *ALL, says="Nothing is proved, and no file was changed")
+    require("estimated:" in text and "proved:" not in text, "wrong words")
+    print(f"test_advise: {len(found)} patches are as measured, and no trap has a wrong one")
+
+
+def check_together(t: Tests, report: dict) -> None:
+    """One patch has all suggestions, but for those that break stored data or change the same text."""
+    together, rows = report["together"], report["suggestions"]
+    out = {one["number"]: one["reason"] for one in together["left_out"]}
+    layout = [row["number"] for row in rows if row["safety"] == "breaks-stored-data"]
+    require(sorted([*together["numbers"], *out]) == [row["number"] for row in rows], "a suggestion is gone")
+    require(layout and all(out[number] == "breaks stored data" for number in layout), f"left out: {out}")
+    for row in rows:
+        clash = [other["number"] for other in rows if row["number"] in other["overlaps"]]
+        require(row["overlaps"] == clash, f"{row['number']} names {row['overlaps']} and not {clash}")
+    parts = [row["saving"]["all_calls"] for row in rows if row["number"] in together["numbers"]]
+    require(together["saving"]["all_calls"] == sum(parts), "the parts do not add up")
+    recorded = t.saved["together"]
+    require(together["patch"] == recorded["patch"], "this patch for all was not measured")
+    measured = recorded["measured"]
+    require(measured["result"] == "tests pass", f"together: {measured['result']}")
+    require(abs(measured["saving"] - sum(parts)) * 100 <= measured["saving"] * 15,
+            f"together: estimated {sum(parts)} and measured {measured['saving']}")
+
+
+def check_patches(t: Tests) -> None:
+    root = t.fresh()
+    out = t.scratch / "patches"
+    t.run(root, *ALL, "--patches", str(out))
+    patches = sorted(out.iterdir())
+    require(len(patches) == len(SUGGESTED) + 1, "one file for each suggestion, and one for all")
+    require(patches[-1].name == "together.patch", f"no patch for all: {patches}")
+    original = (root / "src/lib.cairo").read_text()
+    for patch in patches:
+        # A file says in its name and in its text that it breaks stored data.
+        layout = "pack-struct" in patch.name
+        text = patch.read_text()
+        require(("BREAKS-STORED-DATA" in patch.name) == ("# WARNING: " in text) == layout, f"{patch.name}: {text}")
+        done = subprocess.run(["patch", "-p1", "-s", "-i", str(patch)], cwd=root,
+                              capture_output=True, text=True)
+        require(done.returncode == 0, f"{patch.name}: {done.stdout}{done.stderr}")
+        require((root / "src/lib.cairo").read_text() != original, f"{patch.name}: no change")
+        (root / "src/lib.cairo").write_text(original)
+    t.run(root, "--patches", str(out), code=ERROR)
+    print("test_advise: every patch file applies")
+
+
+def check_measure(t: Tests) -> None:
+    root = t.fresh()
+    before = digests(root)
+    forge = t.scratch / "snforge"
+    forge.write_text(FORGE.format(python=sys.executable, digest=before["src/lib.cairo"]))
+    forge.chmod(0o755)
+    for mode, result in [("build", "does not build"), ("test", "tests fail"),
+                         ("pass", "tests pass")]:
+        text = t.run(root, "--limit", "1", "--measure", "--json", SNFORGE=str(forge), FAKE=mode)
+        measured = json.loads(text)["suggestions"][0]["measured"]
+        require(measured["result"] == result, f"{mode}: {measured}")
+        require(json.loads(text)["together"] is None, "one suggestion is not a set")
+        text = t.run(root, "--limit", "3", "--measure", "--json", SNFORGE=str(forge), FAKE=mode)
+        measured = json.loads(text)["together"]["measured"]
+        require(measured["result"] == result, f"{mode}, all together: {measured}")
+    require(digests(root) == before, "a measurement changed the project")
+    t.run(root, "--measure", code=ERROR, says="snforge", SNFORGE=str(t.scratch / "missing"))
+    print("test_advise: a patch that breaks the build or a test is reported")
+
+
+def check_damage(t: Tests) -> None:
+    root = t.fresh()
+    next((root / "snfoundry_trace").glob("*values.json")).unlink()
+    t.run(root, code=UNKNOWN)
+    t.run(root, "--allow-unknown")
+    # Foundry leaves this if the last call of a test goes to an address without a contract.
+    root = t.fresh()
+    trace = next((root / "snfoundry_trace").glob("*values.json"))
+    value = json.loads(trace.read_text())
+    value["nested_calls"], value["cairo_execution_info"] = [], None
+    value["entry_point"].update(contract_name=None, class_hash=None, function_name=None)
+    trace.write_text(json.dumps(value))
+    t.run(root, code=UNKNOWN, says="in place of the test")
+    root = t.fresh()
+    trace = next((root / "snfoundry_trace").glob("*values.json"))
+    trace.write_text(trace.read_text()[:-20])
+    t.run(root, code=ERROR)
+    # The traces can belong to another text than the file on the disk.
+    root = t.fresh()
+    source = root / "src/lib.cairo"
+    source.write_text("// one more line\n" + source.read_text())
+    os.utime(source, (2**32, 2**32))
+    t.run(root, says="is newer than the gas report")
+    print("test_advise: damaged input is unknown or an error")
+
+
+def main() -> None:
+    if len(sys.argv) != 3:
+        sys.exit(__doc__)
+    with tempfile.TemporaryDirectory(prefix="hc-advise-") as scratch:
+        tests = Tests(sys.argv[1], sys.argv[2], Path(scratch).resolve())
+        check_suggestions(tests)
+        check_patches(tests)
+        check_measure(tests)
+        check_damage(tests)
+
+
+if __name__ == "__main__":
+    main()

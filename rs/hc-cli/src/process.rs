@@ -34,7 +34,8 @@ fn drain(index: usize, stream: Option<impl Read + Send + 'static>, done: Sender<
     });
 }
 
-fn bounded(command: &mut Command, limit: Duration) -> io::Result<Output> {
+/// The same with a time limit for this program.
+pub(crate) fn bounded(command: &mut Command, limit: Duration) -> io::Result<Output> {
     let mut child =
         command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
     let (sender, receiver) = channel();

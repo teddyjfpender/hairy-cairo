@@ -153,17 +153,23 @@ spec/HairyCairoSpec/EndToEnd Arrival Closed Controls Direct DirectControls Enabl
 # trust-policy id runtime.segment_arena_gas (contract Gas.ArenaHost; --assume /
 # HC_ASSUME, default off), and under starknet_os.syscall_gas as well when they
 # name both contracts. Gas/Credit moves the credit; no assumption.
-spec/HairyCairoSpec/Gas Arena Cost Credit Deltas Host Ledger Path Reserve Squash Tokens Trace
+# Gas/Limit bounds the fall of the counter over Sierra runs by local conditions. It counts call
+# statements and the gas that a system call takes above its listed price (Metered). No assumption.
+spec/HairyCairoSpec/Gas Arena Cost Credit Deltas Host Ledger Limit Path Reserve Squash Tokens Trace
 spec/HairyCairoSpec/Host Batch Cells ERC20 Footprint Pool Semantics Settlement Supply Token
 spec/HairyCairoSpec/Math Address Align Array Boolean Bounded BoundedArithmetic Cast Charged Composite Enumeration Field Frame GasRead Jump LocalBox LocalStore Area Manhattan Movement Narrowing PairConstant Redeposit ScalarConstant Signed SignedMix Store StoreCursor Struct Structural Tracking Unsigned WordWitness
 # Improve/Relation states what a gas improvement is, Improve/Values and Improve/Operations give the
 # value-level meaning of Sierra that the claim is about, and Improve/Graph is the checker. The rest
 # is proof. The premise Improve/Reserve.Lossless (a called contract returns any extra gas that it
 # got) is an argument of the theorems and off by default.
-spec/HairyCairoSpec/Improve Controls Facts Graph GraphSound Laws Lead Line Lockstep Names Operations Region Relation Reserve Values
+# Improve/Alike states when two programs do the same without regard to gas.
+spec/HairyCairoSpec/Improve Alike Controls Facts Graph GraphSound Laws Lead Line Lockstep Names Operations Region Relation Reserve Shapes Values
+# Same/Functions gives the value-level meaning of Sierra for hc same, and Same/Graph is its checker. The
+# rest is proof, and Controls is test data.
+spec/HairyCairoSpec/Same Controls Expressions Functions Graph GraphSound
 spec/HairyCairoSpec/Opt Bounds Compact Convolution Direct Division DivisionCost DivisorSharing Fold Ledger Lift Limbs Loop MergeCost PaidTail Poly
 spec/HairyCairoSpec/Opt Power Product Recurrence Rules Schedule SecondOrder Sort SquareCost Unroll Wide WideFold WideLower ZeroRange
-spec/HairyCairoSpec/Refine AllPaths Automatic AutomaticVariant AutomaticOption AutomaticOutcome AutomaticByte AutomaticOutcomeMatch AutomaticRules AutomaticSigned AutomaticTrim AutomaticWide Area Charged ChargedCalls ChargedLocal ChargedLocalSteps ChargedNetwork ChargedNetworkCalls ChargedNetworkSteps ChargedRanges ChargedSteps ChargedWidths ExecutionTree Manhattan MathAddress MathComposite MathDowncast MathNarrowing OutcomeSteps SignedMix LocalWitness MathAlign MathArray MathArrayTrace Ownership OwnershipCode OwnershipRun OwnershipFresh OwnershipCell OwnershipToken OwnershipShape OwnershipArray OwnershipComposed OwnershipAbstract OwnershipRegion OwnershipFrame OwnershipFrameSound WriteOnce ArenaCheck ArenaLog DictFlow DictRun Sized Recorded ArrayFlow MathBoolean MathBounded MathBoundedArithmetic MathCast MathPacked MathReinterpret MathEnumeration MathField MathFrame MathGasRead MathJump MathLocalBox MathLocalStore MathPairConstant MathRedeposit MathScalarConstant MathSigned MathStore MathStoreCursor MathStoreResult MathStruct MathStructural MathTracking MathUnsigned MathWordWitness AutomaticDomain AutomaticRecursion AutomaticRelational AutomaticInterval AutomaticInverse AutomaticBook AutomaticBookCalls AutomaticBookMoves AutomaticSafe AutomaticSafeRules CallSite AutomaticSafeCalls
+spec/HairyCairoSpec/Refine AllPaths Automatic AutomaticVariant AutomaticOption AutomaticOutcome AutomaticByte AutomaticOutcomeMatch AutomaticRules AutomaticSigned AutomaticTrim AutomaticWide Area Charged ChargedCalls ChargedLocal ChargedLocalSteps ChargedNetwork ChargedNetworkCalls ChargedNetworkSteps ChargedRanges ChargedSteps ChargedWidths ExecutionTree Manhattan MathAddress MathComposite MathDowncast MathNarrowing OutcomeSteps SignedMix LocalWitness MathAlign MathArray MathArrayTrace Ownership OwnershipCode OwnershipRun OwnershipFresh OwnershipCell OwnershipToken OwnershipShape OwnershipArray OwnershipComposed OwnershipAbstract OwnershipRegion OwnershipFrame OwnershipFrameSound WriteOnce ArenaCheck ArenaLog DictFlow DictRun Sized Recorded ArrayFlow MathBoolean MathBounded MathBoundedArithmetic MathCast MathPacked MathReinterpret MathEnumeration MathField MathFrame MathGasRead MathJump MathLocalBox MathLocalStore MathPairConstant MathRedeposit MathScalarConstant MathSigned MathStore MathStoreCursor MathStoreResult MathStruct MathStructural MathTracking MathUnsigned MathWordWitness AutomaticDomain AutomaticRecursion AutomaticRelational AutomaticInterval AutomaticInverse AutomaticBook AutomaticBookCalls AutomaticBookMoves AutomaticSafe AutomaticSafeRules CallSite AutomaticSafeCalls Operation
 spec/HairyCairoSpec/Refine Block Boxed Calls Chain Choice Curve Decision Deferred Dynamic Env Equations Exec Extended Fermat
 spec/HairyCairoSpec/Refine Field Flow Glue Golden Guarded Implements Join Mersenne ModArithmetic PackedValue Paths Quotient RcSegment RcExits RcFlow RcLoop
 spec/HairyCairoSpec/Refine Prefix Reference Reserved ReturnCall Runner Soundness Test ThreeWay Tower TupleChecks Typing
@@ -219,7 +225,12 @@ checker/HairyCairoChecker Certificate Check LirSierra Registry Sha256 SierraCasm
 # returning execution (Tariffed.total, on the pointer accounting of Gas/Pointers);
 # none is assumed. What the theorem does not state is in the receipt field
 # lf_cost_scope and docs/spec/02-trust-base.md.
-checker/HairyCairoChecker/Gas Compose Credits Pointers Solve Tariff
+# Gas/Limit decides these conditions for proposed limits (hc-check gas-limit). Its theorem
+# Capped.sound takes the hypotheses of Compose: Gas.SyscallGasHost and Gas.ArenaHost where the
+# program needs them, the counter bound 2^64, and builtin prices equal to the listed ones. The
+# receipt names them. No release gate reads it. To review: Proposal.charge, StmtFits, Capped, and
+# the statement of Capped.sound.
+checker/HairyCairoChecker/Gas Compose Credits Limit Pointers Solve Tariff
 checker/HairyCairoChecker/Math Address Align Array Boolean Bounded BoundedArithmetic Cast Composite CompositeEdges CompositeRole CompositeShape CompositeSource Coverage CursorOrigin CursorSignature CursorUse Downcast Enumeration Frame FrameLayout GasFlow GasRead Integer Jump Literal LocalBox LocalSource LocalStore LocalToken Movement NarrowSite NarrowSource PairConstant Packed Redeposit Reinterpret ScalarConstant Site Store StoreCursor StoreResult Struct Structural Tracking WordWitness
 # Matching: Lowered blocks through the simulation library. No receipt uses it. To review: entry,
 # target and placed in Placed, operation and events in Operations, row, listing, Blocks, blockMachine
@@ -231,6 +242,10 @@ checker/HairyCairoChecker/LirSierra Blocks Builtins Data Format Motion Numeric P
 # Improve/Cover refuses changes in code that the compared entry points do not reach. No theorem says
 # that it finds all of them.
 checker/HairyCairoChecker/Improve Build Cover Read Run Verdict
+# Same/Meaning gives Sierra names their meaning when two programs are compared for equal behaviour. Its
+# premise World.Shaped is an argument of Same/Verdict.same_sound. Same/Build, Same/Join and Same/Twin propose
+# graphs and are not trusted. Same/Report writes the answer.
+checker/HairyCairoChecker/Same Build Join Meaning Renumber Report Twin Verdict
 # Optimization chains the checkers of the rewrites and hands the end points to Improve/Verdict. Its
 # tables name the checker of each rule, and check_improves ties a comparison of gas to Improve.improves.
 checker/HairyCairoChecker Optimization

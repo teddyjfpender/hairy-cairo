@@ -20,10 +20,15 @@ private structure Key where
   held' : Opened
 deriving BEq, Hashable, Inhabited
 
-private structure Know where
+/-- What is known at a pair of places. -/
+structure Know where
+  /-- Variables of the old program. -/
   old : Places
+  /-- Variables of the new program. -/
   new : Places
+  /-- Ranges. -/
   facts : Facts
+  /-- How values came about. -/
   names : Names
 deriving Inhabited
 
@@ -53,6 +58,13 @@ private def refold (names : Names) (ids : Nat → Option Nat) : Ex → Option Ex
     | some y => some (.app h n j y)
     | none => names.findSome? fun a => if a.2 = e then (ids a.1).map .cls else none
   | e => e.rename ids
+
+/-- Classes at the same places. -/
+private def pairs : Ex → Ex → List (Nat × Nat)
+  | .cls a, .cls b => [(a, b)]
+  | .cons x y, .cons x' y' => pairs x x' ++ pairs y y'
+  | .app _ _ _ x, .app _ _ _ y => pairs x y
+  | _, _ => []
 
 private def classes : Ex → List Nat
   | .cls c => [c]
@@ -133,7 +145,7 @@ private def Know.meet (x y : Know) (widen : Bool) : Know := Id.run do
     if e.variant.isSome then
       for (d, g) in y.names do
         if ids.contains (c, d) && g.variant.isSome then
-          for p in e.pairs g do ids := ids.insertIfNew p ids.size
+          for p in pairs e g do ids := ids.insertIfNew p ids.size
   let mut facts := #[]
   let mut names := #[]
   for ((c, d), n) in ids.toList do
@@ -288,25 +300,27 @@ private def landing (n : Node) (env env' : Vars) : Know := Id.run do
 /-- The longest line of the old program that is tried. -/
 private def span : Nat := 32
 
+/-- A line of the old program can end after this row. -/
+private def divides (pc : Nat) : Bool := match x.old.listing.rows[pc]? with
+  | some (.op lib ..) => match x.decl lib with
+    | some (.known op) => [.wideDiv, .divRem, .bits].contains op
+    | _ => false
+  | _ => false
+
 /-- Lines of both programs from node `n` with the same outcome: their lengths, the places where
 they end and what is known there. A line of the old program ends after a division or at once, and
 the longest one is taken, so that the new program may merge two divisions. -/
 private def lines (n : Node) : Option (Nat × Nat × Nat × Nat × Know) := do
   let caps := n.facts.caps
-  let divides (pc : Nat) : Bool := match x.old.listing.rows[pc]? with
-    | some (.op lib ..) => match x.decl lib with
-      | some (.known op) => [.wideDiv, .divRem, .bits].contains op
-      | _ => false
-    | _ => false
   let start : Line := ⟨n.src, n.old.vars n.names, []⟩
   let ends : List (Nat × Line) := Id.run do
     let mut out := []
     let mut l := start
     for k in [1:span] do
       let some next := l.step (known x.decl) x.old.listing caps | break
-      if k == 1 || divides l.pc then out := (k, next) :: out
+      if k == 1 || divides x l.pc then out := (k, next) :: out
       l := next
-      if !divides n.src then break
+      if !divides x n.src then break
     return out
   ends.findSome? fun (k, l) => do
     let made := l.env.filterMap fun v => match v.2 with
@@ -319,6 +333,23 @@ private def lines (n : Node) : Option (Nat × Nat × Nat × Nat × Know) := do
       if made.all (fun s => l'.env.any (·.2 == s)) && sameNeeds l.needs l'.needs then
         return (k, k', l.pc, l'.pc, landing n l.env l'.env)
     none
+
+/-- A move that computes nothing. -/
+private def light : Option Row → Bool
+  | some (.op lib ..) => match x.decl lib with
+    | some (.known op) => [.keep, .store, .nothing, .drop, .dup].contains op || (op matches .const _)
+    | _ => false
+  | _ => false
+
+/-- The old program comes to a refund or a branch without computing anything before it. -/
+private def nears : Nat → Nat → Bool
+  | 0, _ => false
+  | k + 1, pc => match x.old.listing.rows[pc]? with
+    | some (.skip t) => nears k t
+    | some (.op _ _ _ (_ :: _ :: _)) => true
+    | some (.op lib _ _ [(t, _)]) =>
+      x.decl lib == some (.known .refund) || (light x x.old.listing.rows[pc]? && nears k t)
+    | _ => false
 
 /-- With `apart`, each side passes a match on a known variant alone. -/
 private def step (apart : Bool) (partner : Std.HashMap Nat Nat) (i : Nat) : M Unit := do
@@ -352,6 +383,8 @@ private def step (apart : Bool) (partner : Std.HashMap Nat Nat) (i : Nat) : M Un
   if idle row then discard moveOld; return
   if idle row' then discard moveNew; return
   if refunds row' && !refunds row then
+    -- Past a branch that is known, the old program may come to the same refund.
+    if nears x span src then if ← moveOld then return
     if let some (_, a) := regains x.decl x.new.listing tgt held' n.new then
       settle (.regain (← arrive ⟨root, src, a.to, held, a.held⟩ ⟨n.old, a.places, n.facts, n.names⟩))
       return
@@ -374,7 +407,7 @@ private def step (apart : Bool) (partner : Std.HashMap Nat Nat) (i : Nat) : M Un
             let l := d.learn cs n.facts n.fresh b br.2.length
             next := next.push (← arrive ⟨root, br.1, br'.1, held, held'⟩
               ⟨n.old.bind args br.2 l.1, n.new.bind args' br'.2 l.1, l.2 ++ n.facts,
-                d.names lib cs n.names n.fresh br.2.length ++ n.names⟩)
+                d.names lib b cs n.names n.fresh br.2.length ++ n.names⟩)
           settle (.op next.toList)
           return
   | some (.call entry ps args xs), some (.call entry' ps' args' xs') =>
@@ -399,18 +432,17 @@ private def step (apart : Bool) (partner : Std.HashMap Nat Nat) (i : Nat) : M Un
   -- Values that only one side moves. Open a call only when the other side is not at one.
   let opens : Option Row → Bool | some (.call ..) => true | _ => false
   -- Prefer moves that compute nothing, so that both sides meet at the same operations.
-  let light : Option Row → Bool
-    | some (.op lib ..) => match x.decl lib with
-      | some (.known op) => [.keep, .store, .nothing, .drop, .dup].contains op || (op matches .const _)
-      | _ => false
-    | _ => false
-  if light row then if ← moveOld then return
-  if light row' then if ← moveNew then return
+  if light x row then if ← moveOld then return
+  if light x row' then if ← moveNew then return
+  let line : M Bool := do
+    let some (k, k', pc, pc', know) := lines x n | return false
+    settle (.line k k' (← arrive ⟨root, pc, pc', held, held'⟩ know))
+    return true
+  -- The new program may take a struct apart for a division. A line sees where the parts come from.
+  if divides x src then if ← line then return
   if !opens row then if ← moveOld then return
   if !opens row' then if ← moveNew then return
-  if let some (k, k', pc, pc', know) := lines x n then
-    settle (.line k k' (← arrive ⟨root, pc, pc', held, held'⟩ know))
-    return
+  if ← line then return
   -- Both sides are at calls. If the old program is inside the function that the new one calls,
   -- the new one follows.
   if let some (.call entry' ..) := row' then
@@ -550,6 +582,9 @@ private def walk (apart : Bool) : Except String Plan := do
       | .left n | .right n | .line _ _ n => [(n, d)]
       | .regain n => [(n, d.add <| match x.new.listing.rows[s.key.tgt]? with
         | some (.op _ site _ _) => x.new.tariff.cost site
+        | _ => [])]
+      | .forgo n => [(n, d.sub <| match x.old.listing.rows[s.key.src]? with
+        | some (.op _ site _ _) => x.old.tariff.cost site
         | _ => [])]
       | .ret => []
     if s.tag == .ret && lowers d gains[s.key.root]! then

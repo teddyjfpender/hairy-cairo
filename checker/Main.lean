@@ -51,6 +51,13 @@ certificate chose its own semantics). Every v1 verdict names the metadata file i
   `source-casm` without `--no-gas`: the claims for a program with a gas counter. They are weaker, and they hold
   at every placement of memory (`HairyCairoChecker/SourceSierra/ClaimMetered.lean`, `WholeMetered.lean`).
 * `hc-check cyclic-convolution [--full] TARGET N ARTIFACT CERT` checks a benchmark NTT.
+* `hc-check gas-limit <sierra> <gas-costs> <limits> --json` checks upper limits for the gas of every
+  function (`HairyCairoChecker/Gas/Limit.lean`). `hc bound` writes the limits.
+* `hc-check sierra-same <old.sierra.json> <new.sierra.json> <i>:<j>...`: compare function `i` of the
+  first program with function `j` of the second one. `same` is proved (`Same.same_sound`): the same
+  system calls, replies, ending and data, apart from gas. The exit code is 0 if all are the same, 2
+  if one is not decided and 3 on an error.
+* `hc-check sierra-declarations <program.sierra.json>`: what `sierra-same` takes each libfunc to do.
 * `hc-check type-sizes <program.sierra.json>`: the checker's size of every sized type, as a JSON
   object from type id to cells (compared with upstream's by `tools/check_type_sizes.py`).
 
@@ -1085,6 +1092,24 @@ private def checkImproves (old new costs costs' : String) : IO UInt32 := do
     return 0
   | .error reason => IO.eprintln s!"{new}: rejected: {reason}"; return 1
 
+-- Do functions of two programs do the same, apart from gas? Exit code 0 if all do, 2 if one is not
+-- decided, 3 if a file cannot be read.
+private def checkSame (old new : String) (pairs : List String) : IO UInt32 := do
+  try
+    let full := pairs.contains "explain"
+    let some pairs := (pairs.filter (· != "explain")).mapM fun s => match (s.splitOn ":").map String.toNat? with
+        | [some i, some j] => some (i, j)
+        | _ => none
+      | throw (IO.userError "expected pairs of positions such as 3:4")
+    let oj ← readJson old
+    let nj ← readJson new
+    let result : Except String (Bool × Json) := do
+      Same.report (← V1.Sierra.parse oj) (← V1.Sierra.parse nj) pairs full
+    match result with
+    | .ok (all, j) => IO.println j.compress; return if all then 0 else 2
+    | .error reason => IO.eprintln reason; return 3
+  catch e => IO.eprintln e.toString; return 3
+
 -- One certificate for all the rewrites of `hc optimize`. The files are in the folder of the
 -- certificate. The prices are the verifier's input.
 private def checkOptimization (cert : String) (costs : Option (String × String)) : IO UInt32 := do
@@ -1124,6 +1149,15 @@ private def runValues (sierra index : String) (args : List String) : IO UInt32 :
     Improve.runWords (← V1.Sierra.parse p) i xs : Except String (List Nat)) with
   | .ok out => IO.println (toString out); return 0
   | .error reason => IO.eprintln s!"{sierra}: rejected: {reason}"; return 1
+
+-- How the improvement checker reads each libfunc of a program, for `hc rule`. One line each, with
+-- the id. It decides nothing.
+private def showMeanings (sierra : String) : IO UInt32 := do
+  match V1.Sierra.parse (← readJson sierra) with
+  | .error reason => IO.eprintln s!"{sierra}: rejected: {reason}"; return 1
+  | .ok p =>
+    for (id, kind) in Improve.kinds p do IO.println s!"{id} {kind}"
+    return 0
 
 -- Contract qualification of one execution (issue #44). The memory image and
 -- the declared builtin segments are bound by sha256; the verdict is the
@@ -1176,6 +1210,19 @@ private def qualifyRun (casm execution segments : String) : IO UInt32 := do
   | .error reason => IO.eprintln s!"rejected: {reason}"; return 1
   | .ok j => IO.println j.compress; return (if (j.getObjValD "contract_qualification").getObjValD "status" == .str "pass" then 0 else 1)
 
+/-- Check the limits that `hc bound` proposes for the gas of each function. -/
+private def checkGasLimit (sierra costs limits : String) : IO UInt32 := do
+  let (sb, sj) ← captureJson sierra
+  let (kb, kj) ← captureJson costs
+  let (qb, qj) ← captureJson limits
+  let result := do
+    -- A class has no debug names, which `checkVersion` asks for.
+    unless (← sj.getObjValAs? Nat "version") == 1 do throw "OBL-GAS-LIMIT: expected Sierra JSON v1"
+    Gas.Limit.receipt sj kj qj (Sha256.hexDigest sb) (Sha256.hexDigest kb) (Sha256.hexDigest qb)
+  match result with
+  | .ok j => IO.println j.compress; return 0
+  | .error reason => IO.eprintln s!"{limits}: rejected: {reason}"; return 1
+
 /-- Entry point. -/
 def main (args : List String) : IO UInt32 := do
   try
@@ -1224,6 +1271,9 @@ def main (args : List String) : IO UInt32 := do
         | hc-check sierra-values <sierra> <function index> <word>... \
         | hc-check optimization <cert> [--costs <source-costs> <result-costs>] \
         | hc-check sierra-improves <source> <candidate> <costs> <candidate-costs> \
+        | hc-check sierra-meanings <sierra> \
+        | hc-check sierra-same <old sierra> <new sierra> <position>:<position>... \
+        | hc-check sierra-declarations <sierra> \
         | hc-check sierra-casm-funded <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --meta <m> --costs <c> --json \
         | hc-check sierra-casm-safe <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --meta <m> --costs <c> --json \
         | hc-check sierra-casm-semantic <sierra> <casm> <cert> [--lir <lir> <lir-cert>] [--runs <batch>] --meta <m> --costs <c> --json \
@@ -1279,6 +1329,7 @@ def main (args : List String) : IO UInt32 := do
       IO.eprintln "usage: hc-check lir-sierra <lir> <sierra> <cert> [--json]"
       return 2
     | "cyclic-convolution" :: rest => Opt.Convolution.run rest
+    | ["gas-limit", s, k, q, "--json"] => checkGasLimit s k q
     | ["type-sizes", s] =>
       match V1.Sierra.parse (← readJson s) with
       | .ok p =>
@@ -1319,6 +1370,11 @@ def main (args : List String) : IO UInt32 := do
     | "sierra-values" :: sierra :: index :: args => runValues sierra index args
     | ["optimization", cert] => checkOptimization cert none
     | ["optimization", cert, "--costs", old, new] => checkOptimization cert (some (old, new))
+    | ["sierra-meanings", sierra] => showMeanings sierra
+    | "sierra-same" :: old :: new :: pairs => checkSame old new pairs
+    | ["sierra-declarations", path] =>
+      IO.println (Same.declarations (← IO.ofExcept (V1.Sierra.parse (← readJson path)))).compress
+      return 0
     | ["sierra-improves", old, new, costs, costs'] => checkImproves old new costs costs'
     | ["casm-o2", old, new, cert] =>
       match ← checkCasmO2 old new cert with

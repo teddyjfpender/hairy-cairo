@@ -1,0 +1,68 @@
+# Three operations of Cairo, written again from what they compute. `like` compares each one with
+# the official operation: same results, and the difference in cost. NOT part of Cairo.
+
+extension my_operations
+
+# s = a + b fits in 8 bits, or s - 2^8 does.
+op my_u8_add()
+  in rc: RangeCheck, a: u8, b: u8
+  out rc: RangeCheck add, sum: u8 tmp(0) ; ap 3 ; cost 4 rc 1
+  out @Over rc: RangeCheck add, wrapped: u8 tmp(0) ; ap 3 ; cost 5 rc 1
+code
+  fits = tmp
+  let s = a + b
+  hint TestLessThan(lhs=s, rhs=(2^8)) -> dst=fits
+  ifnz fits Fits
+  t := s
+  wrapped := t - (2^8)
+  put rc wrapped
+  goto Over
+  at Fits
+  shifted, sum = tmp
+  sum == s
+  shifted == sum + (RC - 2^8)
+  put rc shifted
+
+# a = b * q + r with 0 <= r < b. The product stays below the prime, since q < 2^128 and b < 2^64.
+op my_u64_divmod()
+  in rc+2: RangeCheck, a: u64, b: NonZero(u64)
+  out rc: RangeCheck add, q: u64 tmp(0), r: u64 tmp(1) ; ap 5 ; cost 7 rc 3
+code
+  above, gap, product, q, r = tmp
+  hint DivMod(lhs=a, rhs=b) -> quotient=q, remainder=r
+  put rc q, r
+  above == r + 1
+  gap == b - above
+  put rc gap
+  product == q * b
+  a == product + r
+
+# r^2 <= v <= r^2 + 2r. One check bounds r from above. The check of 2r - rest, with rest >= 0,
+# excludes a negative r.
+op my_u64_sqrt()
+  in rc+2: RangeCheck, v: u64
+  out rc: RangeCheck add, r: u32 tmp(0) ; ap 6 ; cost 8 rc 3
+code
+  bounded, square, rest, twice, diff, r = tmp
+  hint SquareRoot(value=v) -> dst=r
+  bounded == r + (RC - 2^32)
+  put rc bounded
+  square == r * r
+  rest == v - square
+  put rc rest
+  twice == r + r
+  diff == twice - rest
+  put rc diff
+
+meaning my_u8_add
+  like u8_overflowing_add
+  take if a + b < 2^8 => a + b
+  take @Over => a + b - 2^8
+
+meaning my_u64_divmod
+  like u64_safe_divmod
+  take => a / b, a % b
+
+meaning my_u64_sqrt
+  like u64_sqrt
+  take => sqrt(v)

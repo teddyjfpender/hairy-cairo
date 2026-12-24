@@ -322,6 +322,11 @@ impl CasmBuilder {
             .map_or_else(|| internal(format!("unknown variable {v:?}")), Ok)
     }
 
+    /// Instructions built so far.
+    pub(crate) fn len(&self) -> usize {
+        self.instructions.len()
+    }
+
     /// Current `ap` change of the main path.
     pub fn ap_change(&self) -> usize {
         self.main.ap_change

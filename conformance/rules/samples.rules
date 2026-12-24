@@ -1,0 +1,34 @@
+# Rules for the tests of `hc rule` (tools/test_optimization_lab.py). Only the first is good as it
+# is. The others show what the lab says about a rule that is wrong, that is dearer, or that is
+# right and has no proof yet. None of them ships.
+
+rule same-divmod
+# A division by the same number has the same quotient and remainder.
+given 0(q, r) = u32_safe_divmod(a, b)
+find u32_safe_divmod(a, b)
+then 0(q, r)
+
+rule swapped-sub
+# Wrong: the operands changed places.
+find u8_overflowing_sub(a, b)
+then u8_overflowing_sub(b, a) {0(r) => 0(r), 1(r) => 1(r)}
+
+rule doubled
+# Right, but the sums cost more than the product.
+find felt252_mul(x, 2)
+with y = felt252_add(x, 7)
+with z = felt252_add(y, y)
+with w = felt252_sub(z, 14)
+then 0(w)
+
+rule undone-add
+# Right: subtracting what was added gives the first number.
+given 0(r) = u128_overflowing_add(a, b)
+find u128_overflowing_sub(r, b)
+then 0(a)
+
+rule negated-match
+# Right: a match on the negated value takes the other branch.
+given 0(y) = bool_not_impl(x)
+find enum_match_v2<T>(y)
+then enum_match_v2<T>(x) {0(u) => 1(u), 1(u) => 0(u)}

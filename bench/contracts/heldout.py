@@ -135,7 +135,8 @@ def measure(args, path, work):
     if not base:
         return None
     bundle, new, new_stock = work / "bundle", work / "new.contract_class.json", work / "new.stock.json"
-    flags = ["--contract", "--entry-costs", entries, *(["--rules", args.rules] if args.rules else [])]
+    flags = ["--contract", "--entry-costs", entries, *(["--rules", args.rules] if args.rules else []),
+             *(x for file in args.pattern or [] for x in ("--pattern", file))]
     proc = call(args.rust, "optimize", src, "-o", bundle, *flags, env=env)
     require(proc.returncode == 0, f"{path}: {proc.stderr[-2000:]}")
     refused, report = proc.stderr.count("refused the call"), json.loads(proc.stdout)
@@ -174,6 +175,8 @@ def main():
     parser.add_argument("--rust", type=Path, default=ROOT / "rs/target/release/hc")
     parser.add_argument("--checker", type=Path, default=ROOT / "checker/.lake/build/bin/hc-check")
     parser.add_argument("--rules", help="use only these rules of hc optimize --contract, or none")
+    parser.add_argument("--pattern", type=Path, action="append",
+                        help="also use the rules of this file (docs/optimization-lab.md)")
     parser.add_argument("--work", type=Path, required=True, help="a fresh folder")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--verbose", action="store_true")

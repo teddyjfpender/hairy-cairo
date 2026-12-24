@@ -31,14 +31,12 @@ fn main() -> felt252 {
 }
 ```
 
-Then check it:
+Then check it. The output below is real, with lines left out where you see `...`:
 
 ```sh
 export PATH="$PWD/build/bin:$PATH"
 hc certify total.cairo
 ```
-
-This is the real output, with lines left out where you see `...`:
 
 ```text
 CERTIFIED: Sierra to CASM
@@ -67,9 +65,8 @@ Cairo virtual machine runs. A certificate connects the two:
 - **It means:** take any run of the CASM that returns and meets the assumptions in the report. Its result is one
   that the Sierra program allows, or the Sierra program reaches an operation with a value of the wrong type. With
   the claim `typed` or `typed-family`, the second case cannot happen for arguments of the right types.
-- **It does not mean** that your program is correct or safe, that a run ends, or that the Sierra matches your
-  Cairo source. Some programs also have a proof from the source. The first line of the report says which, and
-  how strong that proof is.
+- **It does not mean** that your program is correct or safe, that a run ends, or that the Sierra matches your Cairo source.
+  Some programs also have a proof from the source. The first line of the report says which, and how strong that proof is.
 
 A separate checker decides, so a fault in the compiler does not make a certificate wrong. [How it
 works](docs/how-it-works.md) explains this without Lean. [Assumptions](docs/assumptions.md) lists what you trust.
@@ -110,10 +107,13 @@ columns. These are different claims, so do not add them up.
 
 ## Documentation
 
-- **Use it:** [install](docs/guide/install.md), [first program](docs/guide/first-program.md),
-  [certify a contract](docs/guide/certify-a-contract.md), [read a report](docs/guide/read-a-report.md),
-  [optimize for gas](docs/guide/optimize.md), [use it in CI](docs/guide/ci.md),
-  [troubleshooting](docs/guide/troubleshooting.md)
+- **Use it:** [install](docs/guide/install.md), [first program](docs/guide/first-program.md), [certify a
+  contract](docs/guide/certify-a-contract.md), [read a report](docs/guide/read-a-report.md), [optimize for
+  gas](docs/guide/optimize.md), [use it in CI](docs/guide/ci.md), [troubleshooting](docs/guide/troubleshooting.md)
+- **More commands:** [`hc gas`](docs/gas.md) shows the gas of your tests by source line, [`hc advise`](docs/advise.md)
+  proposes patches that save it, [`hc bound`](docs/bound.md) limits the gas of an entry point, [`hc same`](docs/same.md)
+  compares two versions of a contract, and [`hc op`](docs/operation-workbench.md) and [`hc rule`](docs/optimization-lab.md)
+  test new operations and rewrite rules. Each page says what is proved
 - **Understand it:** [how it works](docs/how-it-works.md), [assumptions](docs/assumptions.md),
   [honest runs and accepted runs](docs/honest-runs.md)
 - **Everything else:** [index of all documents](docs/README.md), [changes](CHANGELOG.md), [contributing](CONTRIBUTING.md)

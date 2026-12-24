@@ -1,0 +1,438 @@
+//! The report of `hc advise` as JSON, and the text for people, which is made only from the JSON.
+
+use std::collections::BTreeMap;
+use std::fmt::Write;
+use std::path::Path;
+
+use anyhow::{Context, Result};
+use serde_json::{Value, json};
+
+use super::cost::PerCall;
+use super::measure::Outcome;
+use super::suggest::{Edit, Safety};
+use super::{Advice, Advised, patch};
+use crate::gas::Verdict;
+use crate::gas::prices::Prices;
+
+/// Changes when a field is removed or gets another meaning. New fields can appear without that.
+const FORMAT: &str = "hc-advice/v1";
+
+fn safety(safety: Safety) -> &'static str {
+    match safety {
+        Safety::SameValue => "same-value",
+        Safety::GasOnly => "gas-only",
+        Safety::Layout => "breaks-stored-data",
+    }
+}
+
+fn basis() -> Value {
+    json!({
+        "place": "inferred: rules on the source text found it. Nothing is proved",
+        "saving": "estimated: from the measured gas of the lines that the edit removes",
+        "measured": "measured: the edit was built, and the project's tests ran on a copy",
+        "new_slot": "known: the price of the protocol for each slot that was empty",
+        "total": "compared: equal to the gas report of Starknet Foundry",
+    })
+}
+
+/// L1 data gas for one new storage slot.
+const SLOT_DATA: i64 = 32;
+
+/// Foundry adds the price of new storage slots to the gas of a test, and no call has it. One slot
+/// costs more than most errors of an estimate, so the rest gives their number. A slot also uses L1
+/// data gas, so there cannot be more of them than `data` allows.
+fn new_slots(rest: i64, price: i64, data: i64) -> i64 {
+    if price == 0 {
+        return 0;
+    }
+    let most = data / SLOT_DATA;
+    (rest + price / 2).div_euclid(price).clamp(most.min(0), most.max(0))
+}
+
+fn numbers([saving, estimate, slots, data]: [i64; 4]) -> Value {
+    json!({"saving": saving, "estimate": estimate, "new_slots_saving": slots,
+           "l1_data_saving": data})
+}
+
+impl Advised<'_> {
+    /// The mean over the calls of an entry point that get cheaper and do not fail.
+    fn entries(&self, saving: &PerCall) -> Vec<Value> {
+        let mut entries: BTreeMap<String, (i64, i64, i64)> = BTreeMap::new();
+        let good = |&(at, &gas): &(&usize, &i64)| gas > 0 && !self.costs.failed.contains(at);
+        for (&at, &gas) in saving.iter().filter(good) {
+            let call = &self.costs.calls[at];
+            let entry = entries.entry(call.key.entry()).or_default();
+            *entry = (entry.0 + 1, entry.1 + gas, entry.2 + call.total);
+        }
+        let mut rows: Vec<_> = entries
+            .into_iter()
+            .map(|(name, (calls, gas, total))| (name, calls, gas / calls, total / calls))
+            .collect();
+        rows.sort_by_key(|&(_, _, gas, _)| std::cmp::Reverse(gas));
+        rows.into_iter()
+            .map(|(name, calls, gas, total)| {
+                json!({"entry": name, "calls": calls, "saving": gas, "total": total})
+            })
+            .collect()
+    }
+
+    fn outcome(&self, saving: &PerCall, measured: Option<&Outcome>) -> Value {
+        match measured {
+            None => Value::Null,
+            Some(Outcome::NoBuild(error)) => json!({"result": "does not build", "error": error}),
+            Some(Outcome::TestsFail(tests)) => json!({"result": "tests fail", "tests": tests}),
+            Some(Outcome::Measured(tests)) => {
+                let mut expected: BTreeMap<&str, i64> = BTreeMap::new();
+                for (&at, gas) in saving {
+                    *expected.entry(&self.costs.calls[at].key.test).or_default() += gas;
+                }
+                // Tests without a trace have no estimate.
+                let known = |test: &str| self.costs.calls.iter().any(|call| call.key.test == test);
+                let (mut sums, mut rows) = ([0; 4], Vec::new());
+                for (test, (old, new)) in tests.iter().filter(|(test, _)| known(test)) {
+                    let expected = expected.get(test.as_str()).copied().unwrap_or(0);
+                    let data = old.l1_data - new.l1_data;
+                    let slots = new_slots(old.l2 - new.l2 - expected, self.new_slot, data);
+                    let saving = old.l2 - new.l2 - slots * self.new_slot;
+                    let row = [saving, expected, slots, data];
+                    (0..4).for_each(|i| sums[i] += row[i]);
+                    if row != [0; 4] {
+                        let mut row = numbers(row);
+                        row["test"] = json!(test);
+                        rows.push(row);
+                    }
+                }
+                let mut out = numbers(sums);
+                out["result"] = json!("tests pass");
+                out["passed"] = json!(tests.len());
+                out["tests"] = json!(rows);
+                out
+            }
+        }
+    }
+
+    fn patch(&self, edits: &[Edit]) -> Result<String> {
+        let mut out = String::new();
+        for (file, edits) in patch::by_file(edits) {
+            let name = self.names[file].as_ref().context("an edit is outside of the project")?;
+            out += &patch::unified(&name.display().to_string(), &self.trees[file].text, &edits);
+        }
+        Ok(out)
+    }
+
+    fn row(&self, number: usize, advice: &Advice) -> Value {
+        let one = &advice.suggestion;
+        let file = &self.project.sources.files[one.file];
+        let text = self.trees[one.file].text.lines().nth(one.line - 1).unwrap_or_default().trim();
+        let failing = |at: &usize| self.costs.failed.contains(at);
+        let good = advice.saving.iter().filter(|(at, _)| !failing(at));
+        let dearer: Vec<i64> = good.map(|(_, &gas)| -gas).filter(|&gas| gas > 0).collect();
+        let count = i64::try_from(dearer.len()).unwrap_or(1).max(1);
+        json!({
+            "number": number, "kind": one.kind, "safety": safety(one.safety),
+            "file": file.name, "line": one.line, "text": text, "function": one.function,
+            "title": one.title, "reason": one.reason, "assumes": one.assumes,
+            "saving": {
+                "best_call": self.costs.best(&advice.saving),
+                "all_calls": advice.saving.values().sum::<i64>(),
+                "dearer_calls": dearer.len(),
+                "dearer_by": dearer.iter().sum::<i64>() / count,
+                "failing_calls": advice.saving.keys().filter(|at| failing(at)).count(),
+                "new_slot": one.rule.slots() * self.new_slot,
+                "entries": self.entries(&advice.saving),
+            },
+            "measured": self.outcome(&advice.saving, advice.measured.as_ref()),
+            "overlaps": advice.overlaps,
+            "patch": self.patch(&one.edits).unwrap_or_default(),
+        })
+    }
+
+    /// The patch for all suggestions that go together, or null if there are not two of them.
+    fn together(&self) -> Value {
+        let Some(all) = &self.together else { return Value::Null };
+        let left_out: Vec<Value> = all
+            .left_out
+            .iter()
+            .map(|(number, why)| json!({"number": number, "reason": why}))
+            .collect();
+        json!({
+            "numbers": all.numbers, "left_out": left_out,
+            "saving": {
+                "best_call": self.costs.best(&all.saving),
+                "all_calls": all.saving.values().sum::<i64>(),
+                "entries": self.entries(&all.saving),
+            },
+            "measured": self.outcome(&all.saving, all.measured.as_ref()),
+            "patch": self.patch(&all.edits).unwrap_or_default(),
+        })
+    }
+
+    pub(super) fn report(&self, verdict: Verdict, base: &Path, prices: &Prices) -> Value {
+        let name = |file: usize| &self.project.sources.files[file].name;
+        let skipped: Vec<Value> = self
+            .skipped
+            .iter()
+            .map(|(one, gas)| {
+                json!({"file": name(one.file), "line": one.line, "what": one.what,
+                       "reason": one.reason, "gas": gas})
+            })
+            .collect();
+        let unknown: BTreeMap<String, &String> = self
+            .costs
+            .calls
+            .iter()
+            .filter_map(|call| Some((call.key.entry(), call.gas.as_ref().err()?)))
+            .collect();
+        json!({
+            "format": FORMAT, "status": verdict.name(), "basis": basis(),
+            "tests": self.project.tests, "prices": crate::gas::report::prices(prices),
+            "patch_directory": base,
+            "suggestions": self.good.iter().enumerate().map(|(i, one)| self.row(i + 1, one)).collect::<Vec<_>>(),
+            "together": self.together(),
+            "not_shown": self.hidden, "not_run": self.unused, "skipped": skipped,
+            "broken_files": self.broken, "unknown": unknown,
+            "untraced": crate::gas::report::untraced(self.project), "warnings": self.project.warnings,
+        })
+    }
+
+    /// A file for each suggestion and one for those that go together. An existing directory is refused, so
+    /// nothing is overwritten. `git apply` and `patch` skip the lines before the patch.
+    pub(super) fn write(&self, directory: &Path) -> Result<()> {
+        std::fs::create_dir(directory)
+            .with_context(|| format!("creating {}", directory.display()))?;
+        let write = |name: String, head: String, edits: &[Edit]| {
+            let path = directory.join(name);
+            std::fs::write(&path, head + &self.patch(edits)?)
+                .with_context(|| format!("writing {}", path.display()))
+        };
+        for (i, one) in self.good.iter().enumerate() {
+            let one = &one.suggestion;
+            let layout = one.safety == Safety::Layout;
+            let name = &self.project.sources.files[one.file].name;
+            let mut head = format!("# {}. {name}:{}  {}\n", i + 1, one.line, one.title);
+            if layout {
+                head +=
+                    "# WARNING: a deployed contract cannot read its old data after this change\n";
+            }
+            let _ = writeln!(head, "# safe if: {}", one.assumes);
+            let end = if layout { "-BREAKS-STORED-DATA" } else { "" };
+            write(format!("{:02}-{}{end}.patch", i + 1, one.kind), head, &one.edits)?;
+        }
+        if let Some(all) = &self.together {
+            let head = format!(
+                "# Suggestions {} in one patch. Do not apply their own files too\n",
+                numbers_of(&json!(all.numbers))
+            );
+            write(TOGETHER.into(), head, &all.edits)?;
+        }
+        Ok(())
+    }
+}
+
+/// The file with the patch for all suggestions that go together.
+const TOGETHER: &str = "together.patch";
+
+/// A list of numbers as text.
+fn numbers_of(value: &Value) -> String {
+    list(value).iter().map(ToString::to_string).collect::<Vec<_>>().join(", ")
+}
+
+/// `1234567` as `1 234 567`.
+fn gas(value: &Value) -> String {
+    let number = value.as_i64().unwrap_or(0);
+    let digits = number.unsigned_abs().to_string();
+    let mut out = String::new();
+    for (i, digit) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(' ');
+        }
+        out.push(digit);
+    }
+    if number < 0 { format!("-{out}") } else { out }
+}
+
+fn list(value: &Value) -> &[Value] {
+    value.as_array().map_or(&[], Vec::as_slice)
+}
+
+fn word(value: &Value) -> &str {
+    value.as_str().unwrap_or_default()
+}
+
+fn measured(out: &mut String, value: &Value) {
+    match word(&value["result"]) {
+        "" => {}
+        "tests pass" => {
+            let _ = writeln!(
+                out,
+                "   measured: {} gas less in the tests, estimated {} in their calls. {} tests pass",
+                gas(&value["saving"]),
+                gas(&value["estimate"]),
+                value["passed"],
+            );
+            if value["new_slots_saving"] != json!(0) || value["l1_data_saving"] != json!(0) {
+                let _ = writeln!(
+                    out,
+                    "   measured: the tests fill {} fewer new storage slots, and use {} less L1 data gas",
+                    value["new_slots_saving"],
+                    gas(&value["l1_data_saving"])
+                );
+            }
+        }
+        "tests fail" => {
+            let _ = writeln!(
+                out,
+                "   DO NOT USE: {} tests fail with this edit",
+                list(&value["tests"]).len()
+            );
+        }
+        _ => {
+            let _ = writeln!(out, "   DO NOT USE: the edit does not build");
+        }
+    }
+}
+
+fn estimated(out: &mut String, saving: &Value) {
+    for entry in list(&saving["entries"]).iter().take(3) {
+        let _ = writeln!(
+            out,
+            "   estimated: {} of {} gas in a call of {}{}",
+            gas(&entry["saving"]),
+            gas(&entry["total"]),
+            word(&entry["entry"]),
+            match entry["calls"].as_i64() {
+                Some(1) | None => String::new(),
+                Some(calls) => format!(" (mean of {calls} calls)"),
+            }
+        );
+    }
+}
+
+fn together(out: &mut String, all: &Value) {
+    let _ = writeln!(
+        out,
+        "\nTogether: {} in one patch ({TOGETHER} with --patches, `together` in the JSON)",
+        numbers_of(&all["numbers"])
+    );
+    estimated(out, &all["saving"]);
+    measured(out, &all["measured"]);
+    for one in list(&all["left_out"]) {
+        let _ = writeln!(out, "   not in it: {} {}", one["number"], word(&one["reason"]));
+    }
+}
+
+fn suggestion(out: &mut String, row: &Value) {
+    let _ = writeln!(
+        out,
+        "\n{}. {}:{}  {}  [{}]",
+        row["number"],
+        word(&row["file"]),
+        row["line"],
+        word(&row["title"]),
+        word(&row["kind"])
+    );
+    estimated(out, &row["saving"]);
+    if row["saving"]["dearer_calls"] != json!(0) {
+        let _ = writeln!(
+            out,
+            "   estimated: {} of the calls get dearer, by {} gas",
+            row["saving"]["dearer_calls"],
+            gas(&row["saving"]["dearer_by"])
+        );
+    }
+    measured(out, &row["measured"]);
+    if row["saving"]["new_slot"] != json!(0) {
+        let _ = writeln!(
+            out,
+            "   also: {} gas less in the transaction that stores a new value",
+            gas(&row["saving"]["new_slot"])
+        );
+    }
+    let _ = writeln!(out, "   why: {}", word(&row["reason"]));
+    let _ = writeln!(out, "   safe if: {}", word(&row["assumes"]));
+    if !list(&row["overlaps"]).is_empty() {
+        let _ = writeln!(
+            out,
+            "   changes the same text as {}. Apply one, run the tests, and ask again",
+            numbers_of(&row["overlaps"])
+        );
+    }
+    for line in word(&row["patch"]).lines() {
+        let _ = writeln!(out, "   | {line}");
+    }
+}
+
+pub(super) fn text(report: &Value) -> String {
+    let mut out = format!(
+        "hc advise: {}, {} tests\n\
+         inferred: rules on the source text found these places. Nothing is proved, and no file was changed\n\
+         estimated: each saving comes from the measured gas of the lines (prices of Starknet {})\n",
+        word(&report["status"]),
+        report["tests"],
+        word(&report["prices"]["starknet"])
+    );
+    if list(&report["suggestions"]).is_empty() {
+        out += "\nNo suggestion saves enough gas in the measured calls.\n";
+    }
+    for row in list(&report["suggestions"]) {
+        suggestion(&mut out, row);
+    }
+    if !report["together"].is_null() {
+        together(&mut out, &report["together"]);
+    }
+    if !list(&report["skipped"]).is_empty() {
+        out += "\nNot suggested, because it may be unsafe or is not known:\n";
+    }
+    for row in list(&report["skipped"]) {
+        let _ = writeln!(
+            out,
+            "   {}:{}  {} ({} gas): {}",
+            word(&row["file"]),
+            row["line"],
+            word(&row["what"]),
+            gas(&row["gas"]),
+            word(&row["reason"])
+        );
+    }
+    if report["not_shown"] != json!(0) {
+        let _ = writeln!(out, "\n{} more suggestions (--limit, --min-saving)", report["not_shown"]);
+    }
+    if report["not_run"] != json!(0) {
+        let _ =
+            writeln!(out, "\n{} other places were not run by a measured call", report["not_run"]);
+    }
+    for (entry, reason) in report["unknown"].as_object().into_iter().flatten() {
+        let _ = writeln!(out, "unknown: {entry}: {}", word(reason));
+    }
+    for row in list(&report["untraced"]) {
+        let _ = writeln!(out, "unknown: test {}: {}", word(&row["test"]), word(&row["reason"]));
+    }
+    for file in list(&report["broken_files"]) {
+        let _ = writeln!(out, "unknown: {}: the parser reports an error", word(file));
+    }
+    for warning in list(&report["warnings"]) {
+        let _ = writeln!(out, "warning: {}", word(warning));
+    }
+    let _ = writeln!(
+        out,
+        "\nEach patch is for the source as it is now. It applies in {} with `git apply` or `patch -p1`.\n\
+         After one of them, another may not apply.",
+        word(&report["patch_directory"])
+    );
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn new_slots_need_data_gas() {
+        assert_eq!(new_slots(803_000, 402_000, 192), 2);
+        assert_eq!(new_slots(-401_000, 402_000, -96), -1);
+        // An estimate can be off by more than the price of a slot.
+        assert_eq!(new_slots(1_900_000, 402_000, 0), 0);
+        assert_eq!(new_slots(1_900_000, 0, 96), 0);
+        assert_eq!((gas(&json!(1_234_567)), gas(&json!(-50))), ("1 234 567".into(), "-50".into()));
+    }
+}

@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use cairo_lang_sierra::program::Program;
 use cairo_lang_sierra_to_casm::metadata::MetadataComputationConfig;
 use clap::{Parser, Subcommand};
@@ -61,6 +61,10 @@ enum Command {
         #[arg(short, long)]
         output: PathBuf,
     },
+    /// Make a contract class from a Sierra program, for tests of tools that read classes.
+    ClassPack(Pack),
+    /// Run entry points of two contract classes on the same inputs, and look for a difference.
+    ClassDiffer(Differ),
     /// Repackage a versioned Sierra program with the original class ABI and entry points.
     ClassRepack(Repack),
     /// Lower Sierra JSON to the CASM artifact (JSON).
@@ -94,6 +98,9 @@ enum Command {
         #[arg(long, default_value = "::main")]
         entry: String,
     },
+    /// Run the CASM of one function on the upstream VM, honestly or with the memory of a dishonest
+    /// prover, and print the outcomes. For the operation workbench `hc op`.
+    CodeRun { input: PathBuf },
     /// Run a CASM artifact on the upstream VM and write its memory, trace and segments before
     /// relocation (`hc-test/vm-run/v1`), for `tools/check_vm_contracts.py`.
     VmRun {
@@ -173,6 +180,39 @@ enum Command {
         #[arg(short, long)]
         output: PathBuf,
     },
+    /// Write what each statement of a contract class costs (`hc-meta/class-gas/v1`), for
+    /// `hc gas`.
+    ClassGas {
+        /// Sierra contract class (JSON).
+        source: PathBuf,
+        #[arg(short, long)]
+        output: PathBuf,
+    },
+    /// Run entry points of a contract class with the official runner (`hc-test/class-run/v1`), for
+    /// `tools/test_bound.py`.
+    ClassRun {
+        /// Sierra contract class (JSON).
+        source: PathBuf,
+        /// JSON list of sequences of calls with `selector`, `calldata` and `gas`.
+        calls: PathBuf,
+        #[arg(short, long)]
+        output: PathBuf,
+    },
+    /// Write the functions, declarations and statements of Cairo files (`hc-meta/outline/v1`),
+    /// for `hc gas diff`. The input is a JSON list of paths, because the list can be long.
+    Outline {
+        /// JSON file with a list of paths.
+        list: PathBuf,
+        #[arg(short, long)]
+        output: PathBuf,
+    },
+    /// Write the syntax trees of Cairo files (`hc-meta/syntax/v1`), for `hc advise`.
+    Syntax {
+        /// JSON list of source files.
+        list: PathBuf,
+        #[arg(short, long)]
+        output: PathBuf,
+    },
     /// Print upstream's size of every sized type of a Sierra JSON program, as a JSON object
     /// from type id to cells (types upstream gives no size are absent).
     TypeSizes { sierra: PathBuf },
@@ -222,6 +262,82 @@ fn read_entries(path: &Path, output: &Path) -> Result<std::collections::BTreeMap
 
 fn write(path: &Path, contents: &str) -> Result<()> {
     std::fs::write(path, contents).with_context(|| format!("writing {}", path.display()))
+}
+
+#[derive(clap::Args, Debug)]
+struct Pack {
+    sierra: PathBuf,
+    /// Kind and function of an entry point, such as `external:contract::transfer`.
+    #[arg(long = "entry", required = true)]
+    entries: Vec<String>,
+    /// The ABI (JSON).
+    #[arg(long)]
+    abi: Option<PathBuf>,
+    #[arg(short, long)]
+    output: PathBuf,
+}
+
+fn class_pack(args: &Pack) -> Result<()> {
+    let split = |entry: &String| {
+        let (kind, name) = entry.split_once(':').context("an entry is KIND:FUNCTION")?;
+        Ok((kind.to_owned(), name.to_owned()))
+    };
+    let entries = args.entries.iter().map(split).collect::<Result<Vec<_>>>()?;
+    let abi = match &args.abi {
+        Some(path) => Some(serde_json::from_slice(&std::fs::read(path)?)?),
+        None => None,
+    };
+    let class = hc_oracle::backend::pack_class(&sierra::read_json(&args.sierra)?, &entries, abi)?;
+    std::fs::write(&args.output, class)
+        .with_context(|| format!("writing {}", args.output.display()))
+}
+
+#[derive(clap::Args, Debug)]
+struct Differ {
+    old: PathBuf,
+    new: PathBuf,
+    /// Kind and selector of an entry point, such as `external:0x123`. The kinds are `external`,
+    /// `constructor` and `l1_handler`. A statement of each class can follow, as in
+    /// `external:0x123:40:42`.
+    /// The search prefers inputs that reach it.
+    #[arg(long = "entry", required = true)]
+    entries: Vec<String>,
+    /// Inputs for each entry point.
+    #[arg(long, default_value_t = 2000)]
+    inputs: usize,
+    /// Seconds for each entry point.
+    #[arg(long, default_value_t = 20)]
+    seconds: u64,
+    /// The same seed gives the same inputs.
+    #[arg(long, default_value_t = 1)]
+    seed: u64,
+    #[arg(short, long)]
+    output: PathBuf,
+}
+
+fn class_differ(args: &Differ) -> Result<()> {
+    let read =
+        |path: &Path| std::fs::read(path).with_context(|| format!("reading {}", path.display()));
+    let targets = args.entries.iter().map(|entry| {
+        let parts: Vec<&str> = entry.split(':').collect();
+        let (kind, selector, near) = match parts[..] {
+            [kind, selector] => (kind, selector, (usize::MAX, usize::MAX)),
+            [kind, selector, old, new] => (kind, selector, (old.parse()?, new.parse()?)),
+            _ => bail!("an entry is KIND:SELECTOR or KIND:SELECTOR:STATEMENT:STATEMENT"),
+        };
+        Ok(hc_oracle::differ::Target { kind: kind.into(), selector: selector.into(), near })
+    });
+    let targets = targets.collect::<Result<Vec<_>>>()?;
+    let limits = hc_oracle::differ::Limits {
+        inputs: args.inputs,
+        time: std::time::Duration::from_secs(args.seconds),
+        seed: args.seed,
+    };
+    // A program can make the runner panic. That is one input without an answer.
+    std::panic::set_hook(Box::new(|_| {}));
+    let found = hc_oracle::differ::search(&read(&args.old)?, &read(&args.new)?, &targets, limits);
+    let _ = std::panic::take_hook();
+    write(&args.output, &(serde_json::to_string(&found?)? + "\n"))
 }
 
 #[derive(clap::Args, Debug)]
@@ -327,6 +443,46 @@ fn class_inputs(source: &Path, output: &Path) -> Result<()> {
     Ok(())
 }
 
+/// These reports have empty fields, which canonical JSON has no form for.
+fn write_json(output: &Path, value: &serde_json::Value) -> Result<()> {
+    write(output, &(serde_json::to_string(value)? + "\n"))
+}
+
+fn write_class_gas(source: &Path, output: &Path) -> Result<()> {
+    write_json(output, &hc_oracle::class_gas::class_gas(&std::fs::read(source)?)?)
+}
+
+fn write_class_run(source: &Path, calls: &Path, output: &Path) -> Result<()> {
+    let calls: Vec<Vec<hc_oracle::class_run::Call>> =
+        serde_json::from_slice(&std::fs::read(calls)?)?;
+    write_json(output, &hc_oracle::class_run::class_run(&std::fs::read(source)?, &calls)?)
+}
+
+fn write_outline(list: &Path, output: &Path) -> Result<()> {
+    let paths: Vec<PathBuf> = serde_json::from_slice(&std::fs::read(list)?)?;
+    write_json(output, &hc_oracle::outline::outlines(&paths)?)
+}
+
+fn write_syntax(list: &Path, output: &Path) -> Result<()> {
+    let paths: Vec<PathBuf> = serde_json::from_slice(&std::fs::read(list)?)?;
+    write_json(output, &hc_oracle::syntax::syntax(&paths)?)
+}
+
+fn write_casm(input: &Path, output: &Path, no_gas: bool, costs: Option<&Path>) -> Result<()> {
+    let program = sierra::read_json(input)?;
+    let config = (!no_gas).then(|| entry_config(&program, costs, output)).transpose()?;
+    let artifact = casm::sierra_to_casm_config(&program, config)?;
+    write(output, &(serde_json::to_string_pretty(&artifact)? + "\n"))
+}
+
+fn write_gas_meta(input: &Path, output: &Path, costs: Option<&Path>) -> Result<()> {
+    let program = sierra::read_json(input)?;
+    let bytes = std::fs::read(input)?;
+    let config = entry_config(&program, costs, output)?;
+    let meta = certificate::gas_meta_with_config(&program, &bytes, config)?;
+    write(output, &(hc_core::to_canonical(&meta)? + "\n"))
+}
+
 fn main() -> Result<()> {
     match Cli::parse().command {
         Command::Compile { source, output, text, corelib, no_gas } => {
@@ -345,14 +501,11 @@ fn main() -> Result<()> {
         Command::ClassCasm { source, output } => {
             write(&output, &hc_oracle::backend::recompile_class(&std::fs::read(source)?)?)?;
         }
+        Command::ClassPack(args) => class_pack(&args)?,
+        Command::ClassDiffer(args) => class_differ(&args)?,
         Command::ClassRepack(args) => repack(&args)?,
         Command::Casm { sierra: input, output, no_gas, entry_costs } => {
-            let program = sierra::read_json(&input)?;
-            let config = (!no_gas)
-                .then(|| entry_config(&program, entry_costs.as_deref(), &output))
-                .transpose()?;
-            let artifact = casm::sierra_to_casm_config(&program, config)?;
-            write(&output, &(serde_json::to_string_pretty(&artifact)? + "\n"))?;
+            write_casm(&input, &output, no_gas, entry_costs.as_deref())?;
         }
         Command::Run { sierra: input, entry, args, no_gas, available_gas, trace } => {
             let program = sierra::read_json(&input)?;
@@ -367,6 +520,10 @@ fn main() -> Result<()> {
                 run::Observations { available_gas, trace },
             )?;
             println!("{}", serde_json::to_string_pretty(&report)?);
+        }
+        Command::CodeRun { input } => {
+            let input = serde_json::from_slice(&std::fs::read(&input)?)?;
+            println!("{}", serde_json::to_string(&hc_oracle::code_run::run(&input)?)?);
         }
         Command::VmRun { sierra, casm, executable, output, entry } => {
             record(&sierra, &casm, &output, &entry, executable)?;
@@ -398,17 +555,15 @@ fn main() -> Result<()> {
             write(&output, &(cert + "\n"))?;
         }
         Command::GasMeta { sierra: input, output, entry_costs } => {
-            let program = sierra::read_json(&input)?;
-            let bytes = std::fs::read(&input)?;
-            let config = entry_config(&program, entry_costs.as_deref(), &output)?;
-            let meta = hc_core::to_canonical(&certificate::gas_meta_with_config(
-                &program, &bytes, config,
-            )?)?;
-            write(&output, &(meta + "\n"))?;
+            write_gas_meta(&input, &output, entry_costs.as_deref())?;
         }
         Command::GasCosts { sierra: input, output, entry_costs } => {
             write_gas_costs(&input, &output, entry_costs.as_deref())?;
         }
+        Command::ClassGas { source, output } => write_class_gas(&source, &output)?,
+        Command::ClassRun { source, calls, output } => write_class_run(&source, &calls, &output)?,
+        Command::Outline { list, output } => write_outline(&list, &output)?,
+        Command::Syntax { list, output } => write_syntax(&list, &output)?,
         Command::TypeSizes { sierra: input } => {
             let program = sierra::read_json(&input)?;
             let sizes = certificate::v1::type_sizes(&program)?;

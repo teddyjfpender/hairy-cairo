@@ -34,7 +34,7 @@ import HairyCairo.Cert.SierraCasm (Claims (..), canonicalJson, encodingCertifica
 import HairyCairo.Casm.Assembly (CasmInstr (..), opSize, renderInstr)
 import HairyCairo.Casm.Hint (renderHintDebug, renderHintText)
 import HairyCairo.Compile.IR (o2Document)
-import HairyCairo.Compile (CompileError (..), CompiledProgram (..), StatementInfo (siStart, siEnd), compileProgramWithGas, compileProgramWithEntryCosts, renderCompileError)
+import HairyCairo.Compile (CompileError (..), CompiledProgram (..), StatementInfo (siStart, siEnd), compileProgramWithGas, compileProgramWithEntryCosts, compileDescribed, renderCompileError)
 import HairyCairo.Core.Output (ArtifactFile, writeArtifacts)
 import HairyCairo.Cli.Upstream (compileUpstream)
 import HairyCairo.Cli.EntryCosts (parseEntryCosts)
@@ -49,6 +49,7 @@ import HairyCairo.Sierra.Render (renderProgram)
 import qualified HairyCairo.Sierra.Registry as Registry
 import qualified Data.ByteString as BS
 import HairyCairo.Sierra.Sections (Sections (..))
+import HairyCairo.Sierra.Syntax (extendDescriptions)
 import HairyCairo.Sierra.Target (CairoTarget (..), defaultCairoTarget, parseTarget, targetVersion)
 import HairyCairo.Sierra.Text (parseSections)
 import HairyCairo.Sierra.Program (Function (..), Invocation (..), LibfuncDecl (..), LongId (..), Program (..), Statement (..))
@@ -60,6 +61,8 @@ import Text.Read (readMaybe)
 data Command
   = Compile FilePath FilePath CompileOutputs
   -- ^ Sierra JSON input, CASM output, the optional outputs.
+  | CompileDescribed FilePath FilePath FilePath
+  -- ^ Extra operation descriptions, Sierra input, CASM output.
   | CompileCairo FilePath FilePath CairoOptions
   -- ^ Cairo source input, Sierra output, the optional outputs.
   | CertCasm FilePath FilePath FilePath (Maybe CairoTarget)
@@ -137,6 +140,7 @@ usage =
     , "       hc-hs compile-cairo <path> -o - [--no-gas] [--with-sources] [--target-cairo 2.22.0]"
     , "       hc-hs cert-casm <sierra.json> <casm.json> -o <certificate.json> [--target-cairo 2.22.0]"
     , "       hc-hs check-facts <sierra.json> <facts.json>"
+    , "       hc-hs compile-described <operations> <program.sierra.json> -o <casm.json> (for hc op, without a certificate)"
     , "       hc-hs declarations <programs.jsonl> (accepts or refuses the declarations of each line's program)"
     , "       hc-hs sierra-text <program.sierra|program.sierra.json>"
     , "       hc-hs sierra-sections <program.sierra>"
@@ -164,6 +168,8 @@ parseCommand = \case
     pure (CompileCairo src out opts)
   ("compile-sierra" : args) -> parseCommand ("compile" : args)
   ["check-facts", sierra, facts] -> Just (CheckFacts sierra facts)
+  ["compile-described", ops, sierra, "-o", out]
+    | length (nub [ops, sierra, out]) == 3 -> Just (CompileDescribed ops sierra out)
   ["declarations", path] -> Just (Declarations path)
   ["sierra-text", path] -> Just (SierraText path)
   ("compile" : sierra : "-o" : out : rest) -> do
@@ -403,6 +409,15 @@ execute = \case
       entries <- first (Failure . ("invalid entry costs: " <>)) (traverse parseEntryCosts entryBytes)
       prog <- first Failure (readSierra bytes)
       compiledArtifacts bytes prog out entries opts
+  CompileDescribed ops sierra out -> do
+    text <- Utf8.decodeUtf8 <$> BS.readFile ops
+    bytes <- BS.readFile sierra
+    writeResult [ops, sierra] $ do
+      ds <- first Failure (extendDescriptions (Text.unpack text))
+      prog <- first Failure (readSierra bytes)
+      compiled <- first (Failure . renderCompileError) (compileDescribed ds prog)
+      artifact <- first Failure (casmArtifact compiled)
+      pure [(out, Data.Aeson.encode artifact <> "\n")]
   CheckFacts sierra path -> do
     bytes <- BS.readFile sierra
     claimed <- BS.readFile path

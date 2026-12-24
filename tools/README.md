@@ -5,6 +5,7 @@ Python 3 (standard library only). Always run isolated: `python3 -I tools/<script
 | Script | Purpose |
 |--------|---------|
 | `lint_structure.py` | `make lint-structure`: rules LAYOUT, DEP-1 to DEP-10, MANIFEST, FORGERIES, COST-TABLE, PYTHON, TRACKED (docs/spec/11 §11.3), and REQ-SND-1 (README states the trust base is a target while `check_sound` is unproved) |
+| `persona_loop/` | the script, personas and queue of the [persona loops](../docs/reference/persona-loops.md); nothing in the gate uses them |
 | `test_lint_structure.py` | build output, a compiled program, a very large file and a private path are refused when git tracks them |
 | `lean-allowlist.txt` | reviewed exceptions to the Lean trust rule (empty) |
 | `axiom_audit.lean` | `make audit-axioms`: every theorem and definition in spec/ and checker/ depends only on `propext`, `Classical.choice`, `Quot.sound`; no `opaque` constants |
@@ -23,6 +24,13 @@ Python 3 (standard library only). Always run isolated: `python3 -I tools/<script
 | `test_certify.py` | `make conform`: replace each tool of [`hc certify`](../docs/certify.md) by one that forges, truncates, crashes or hangs, and check that the report claims nothing more. An option tests its adapter for contract classes with a real program |
 | `certify_coverage.py` | `make conform`: run `hc certify` on the corpus and on the pinned Starknet classes, and compare the claims and refusals with `conformance/certify-coverage.json`. `--write` replaces the file |
 | `test_docs.py` | `make lint-structure`: check every link, the coverage table of the README and that the guide explains every word of a report. `make conform` and `make test-docs`: run the commands of the guide and compare what they print. `--write` replaces the table and the output |
+| `test_gas.py` | `make conform`: run [`hc gas`](../docs/gas.md) on saved Starknet Foundry traces, compare the sums, and check that damaged traces and reports give the documented exit codes |
+| `test_advise.py` | `make conform`: run [`hc advise`](../docs/advise.md) on saved traces, compare every patch and estimate with a recorded measurement, and check the places where an edit would be wrong |
+| `test_bound.py` | `make conform`: compare the limits of [`hc bound`](../docs/bound.md) with calls that Starknet Foundry measured and with random calls on the Cairo runner, and check that `hc-check gas-limit` refuses limits that are too low. With class files it gives random calls to those |
+| `gen_bound_fixture.py` | needs Starknet Foundry: write the classes and the gas report for `test_bound.py` |
+| `gen_advice_fixture.py` | needs Starknet Foundry: write the saved traces and measurements for `test_advise.py` |
+| `gen_gas_fixture.py` | needs Starknet Foundry: write the saved traces for `test_gas.py` |
+| `gen_gas_prices.py` | needs a network: write the Starknet price tables of `hc gas` from the published blockifier crates; `--check` compares |
 | `check_budgets.py` | locate witnessed gas transitions near the ordinary output for native and pinned Sierra, then compare both at identical budgets |
 | `test_budgets.py` | exercise transition search and reject losses of individual gas or outcome matches |
 | `check_scarb.py` | build a workspace from the 19 pinned Cairo examples and a local consumer through both backends, then verify and execute |
@@ -31,6 +39,7 @@ Python 3 (standard library only). Always run isolated: `python3 -I tools/<script
 | `package_preview.py` | prepare and independently inspect an unsigned host package, then exercise relocated tools during creation |
 | `test_package.py` | reject altered, absent, repeated, linked and unexpected archive members |
 | `check_target.lean`, `check_target.py` | `make test-target`: decide the [target classes](../docs/spec/21-target-progress.md) for the corpus and the artifacts on which the reference prover completes, refuse changed artifacts and plans, replay honest and dishonest memories, run the reference prover against the 2.22.0 runner, compile every program of a class again under another name and with one more function, classify programs of one line on every integer type, and refuse wrong, missing, additional and exchanged panic words in code and in accepted memories. `make test-target` compares the result with `target_classes.json` |
+| `test_operation_workbench.py` | `make check-operations`: `hc op` on its samples and proofs, and on seeded mistakes that must fail at the right line |
 | `check_type_sizes.py` | `make conform`: `hc-check type-sizes` equals `hc-oracle type-sizes` (upstream) on every corpus program |
 | `gen_libfuncs.py` | (re)generates `libfuncs/<id>/` from the upstream libfunc id list |
 | `fetch_corelib.py` | downloads and verifies the v2.22.0 corelib into `~/.cache/hairy-cairo/` and checks every cached file with `--verify-only` |

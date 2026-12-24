@@ -1,17 +1,17 @@
-import HairyCairoSpec.Improve.GraphSound
+import HairyCairoSpec.Improve.Alike
 import HairyCairoSpec.Improve.Laws
 
 /-!
 # Test data for the improvement checker
 
-One small program with a withdrawal, a system call and a return, and changes to it. The kernel
-runs the checker on each of them.
+One small program with a withdrawal, a system call and a return, and changes to it. Then small pairs
+of programs for each step that one program may take alone. The kernel runs the checker on all of them.
 -/
 
 namespace HairyCairoSpec.Improve.Controls
 
 open HairyCairoSpec.EndToEnd
-open HairyCairoSpec.Simulation (Listing)
+open HairyCairoSpec.Simulation (Listing Row)
 
 /-- Before its product claim is checked, a division may show any quotient: here `1 / 1 = 5`. -/
 theorem unchecked_quotient : Op.wideDiv.accept [.token, .wide 1 0, .wide 1 0] 0
@@ -134,5 +134,112 @@ private def left (d : Decl) : Option Nat :=
 theorem squash_returns : left .squash = some 4060 := by decide +kernel
 /-- Any other operation leaves the wallet alone. -/
 theorem other_keeps : left .other = some 10 := by decide +kernel
+
+/-! ## Known shapes, without prices
+
+The old program has a few more statements than the new one, which only returns. -/
+
+private def shapes : Nat → Option Decl
+  | 0 => some (.known (.build 2))
+  | 1 => some (.known (.split 2))
+  | 2 => some (.known (.init 1))
+  | 3 => some (.known (.pick 2))
+  | 4 => some (.known .not)
+  | 5 => some (.known (.const (.word 1)))
+  | 6 => some (.total 0 1)
+  | 7 => some (.function 0)
+  | 8 => some (.known .refund)
+  | 9 => some .other
+  | 10 => some (.known .dup)
+  | 11 => some (.total 0 1)
+  | _ => none
+
+/-- A function with the parameters 0 and 1. -/
+private def small (rows : Array Row) : Listing where
+  funcs := #[(0, [0, 1])]
+  rows := rows
+
+/-- The program `old` and one that returns its parameters. -/
+private def alone (old : Array Row) (graph : Array Node) (results : List Nat := [0, 1]) : Bool :=
+  accepts shapes (small old) (small #[.ret results]) .none .none #[] #[] graph 8 [0]
+
+/-- Variables of the function itself, with the numbers of their values. -/
+private def own (xs : List (Nat × Nat)) : Places := xs.map fun x => ((0, x.1), x.2)
+
+/-- The old program is at `src` and has `xs`, whose values have these numbers. -/
+private def at_ (src : Nat) (xs : List (Nat × Nat)) (names : Names) (tag : Tag) (rank : Nat) : Node :=
+  ⟨src, 0, own xs, own [(0, 0), (1, 1)], [], [], [], names, tag, [], [], rank, 0⟩
+
+/-- Build a pair and take it apart. -/
+private def pair (swapped : Bool) : Bool :=
+  alone #[.op 0 0 [0, 1] [(1, [2])], .op 1 1 [2] [(2, if swapped then [4, 3] else [3, 4])], .ret [3, 4]] #[
+    at_ 0 [(0, 0), (1, 1)] [] (.left 1) 2,
+    at_ 1 [(2, 2)] [(2, .list [.cls 0, .cls 1])] (.left 2) 1,
+    at_ 2 [(3, 0), (4, 1)] [] .ret 0]
+
+/-- The members are the operands. -/
+theorem members_known : pair false = true := by decide +kernel
+/-- In their order. -/
+theorem members_swapped : pair true = false := by decide +kernel
+
+/-- Build variant 1 and match on it. The branch `taken` goes on. -/
+private def variant (taken : Nat) : Bool :=
+  alone #[.op 2 0 [0] [(1, [2])],
+      .op 3 1 [2] (if taken = 1 then [(3, [3]), (2, [3])] else [(2, [3]), (3, [3])]),
+      .ret [3, 1], .ret [1, 3]] #[
+    at_ 0 [(0, 0), (1, 1)] [] (.left 1) 2,
+    at_ 1 [(2, 2), (1, 1)] [(2, (Ex.cls 0).wrap 1)] (.left 2) 1,
+    at_ 2 [(3, 0), (1, 1)] [] .ret 0]
+
+/-- Only the branch of the variant counts. -/
+theorem branch_known : variant 1 = true := by decide +kernel
+/-- The other branch does not. -/
+theorem branch_other : variant 0 = false := by decide +kernel
+
+/-- The old program runs library `lib` on a parameter that nothing needs, and drops the result. -/
+private def extra (lib : Nat) : Bool :=
+  alone #[.op lib 0 [0] [(1, [2])], .ret [1]] #[
+    at_ 0 [(0, 0), (1, 1)] [] (.left 1) 1,
+    at_ 1 [(1, 1)] [] .ret 0] [1]
+
+/-- A function with a result for all operands may run in one program alone. -/
+theorem function_alone : extra 6 = true := by decide +kernel
+/-- One that may have no result may not: a run could end there. -/
+theorem partial_alone : extra 7 = false := by decide +kernel
+/-- Neither may an operation that nothing is known about. -/
+theorem unknown_alone : extra 9 = false := by decide +kernel
+/-- Nor the negation of a value that may be no boolean. -/
+theorem negation_alone : extra 4 = false := by decide +kernel
+
+/-- The old program returns the result of library `lib` in place of the parameter. -/
+theorem function_result : alone #[.op 6 0 [0] [(1, [2])], .ret [2, 1]] #[
+    at_ 0 [(0, 0), (1, 1)] [] (.left 1) 1,
+    at_ 1 [(2, 0), (1, 1)] [] .ret 0] = false := by decide +kernel
+
+/-- Only the old program has a refund. -/
+theorem refund_old : alone #[.op 8 0 [0] [(1, [2])], .ret [2, 1]] #[
+    at_ 0 [(0, 0), (1, 1)] [] (.forgo 1) 1,
+    at_ 1 [(2, 0), (1, 1)] [] .ret 0] = true := by decide +kernel
+/-- A graph may not call another operation a refund. -/
+theorem refund_false : alone #[.op 6 0 [0] [(1, [2])], .ret [2, 1]] #[
+    at_ 0 [(0, 0), (1, 1)] [] (.forgo 1) 1,
+    at_ 1 [(2, 0), (1, 1)] [] .ret 0] = false := by decide +kernel
+
+/-- Both programs copy a parameter and run library `first`. The old one then runs `second` on the copy.
+The graph claims that the results are equal. -/
+private def twice (first second : Nat) : Bool :=
+  accepts shapes
+    (small #[.op 10 0 [0] [(1, [2, 3])], .op first 1 [2] [(2, [4])], .op second 2 [3] [(3, [5])], .ret [4, 5]])
+    (small #[.op 10 0 [0] [(1, [2, 3])], .op first 1 [2] [(2, [4])], .ret [4, 4]]) .none .none #[] #[] #[
+      ⟨0, 0, own [(0, 0), (1, 1)], own [(0, 0), (1, 1)], [], [], [], [], .op [1], [], [], 1, 0⟩,
+      ⟨1, 1, own [(2, 0), (3, 0)], own [(2, 0)], [], [], [], [], .op [2], [], [], 1, 0⟩,
+      ⟨2, 2, own [(3, 0), (4, 2)], own [(4, 2)], [], [], [],
+        [(2, .app (.full first 1) 1 0 (.list [.cls 0]))], .left 3, [], [], 1, 0⟩,
+      ⟨3, 2, own [(4, 2), (5, 2)], own [(4, 2)], [], [], [], [], .ret, [], [], 0, 0⟩] 8 [0]
+
+/-- Equal operands give equal results. -/
+theorem result_again : twice 6 6 = true := by decide +kernel
+/-- Those of another libfunc do not. -/
+theorem result_of_other : twice 6 11 = false := by decide +kernel
 
 end HairyCairoSpec.Improve.Controls
