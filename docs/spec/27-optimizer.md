@@ -29,6 +29,8 @@ compiler. They run in the order of the table.
 | `inline` | Straight-line functions with one call | `sierra-inline` | no |
 | `branches` | Functions with branches and one call | `sierra-branches` | no |
 | `reuse` | [Equal hashes and addresses once](../adr/0054-reuse-hashes.md) | no | yes |
+| `known` | [Operations on constants](../optimization-lab.md) | no | yes |
+| `again` | [Repeated checked operations](../optimization-lab.md) | no | yes |
 | `refund` | [Gas that a branch did not use](../adr/0052-refund-branches.md) | no | yes |
 
 After the rules, a step without a name of its own orders the blocks so that jumps fall through
@@ -53,6 +55,10 @@ sites in a program and `hc-opt make RULE` a candidate, all unchecked. `hc-opt` h
 `range`, which no checker covers. `hc optimize` never uses it.
 
 `--rules` takes names from the table that fits the mode, or `none`.
+
+`known` and `again` are patterns in [`library.rules`](../../rs/hc-cli/src/engine/library.rules).
+`--pattern FILE` adds rules in the same language, before `refund`. They need the comparison of gas, so
+they cannot be used with `--allow-dearer`. [The optimization lab](../optimization-lab.md) tests them.
 
 ## 27.2 Search
 

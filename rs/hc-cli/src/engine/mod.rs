@@ -3,6 +3,7 @@
 //! witness and the certificate. A replay takes the same files from a bundle and needs the checker
 //! and, for contracts, the official prices. It never runs a rule or a search.
 
+mod body;
 mod branches;
 mod certificate;
 mod contract;
@@ -11,8 +12,10 @@ mod emit;
 mod hash_cse;
 mod inline;
 mod keep;
+pub(crate) mod lab;
 mod narrow;
 mod offchain;
+mod pattern;
 mod price;
 mod products;
 mod refund;
@@ -92,6 +95,10 @@ pub(crate) struct Options {
     /// Use only these rules, or none. The order is fixed. On replay, refuse any other rule.
     #[arg(long, value_delimiter = ',', value_name = "RULE")]
     rules: Option<Vec<String>>,
+    /// Also use the rules of this file (docs/optimization-lab.md). They run after the others, but
+    /// for the refunds, and the comparison of gas decides about each use. Also needed on replay.
+    #[arg(long, value_name = "FILE", requires = "contract", conflicts_with = "allow_dearer")]
+    pattern: Vec<PathBuf>,
     /// Run each version of the code on these arguments (separated by commas) in the official VM,
     /// and keep the one with the fewest steps. May be repeated. Off-chain only.
     #[arg(long, value_name = "ARGS", requires = "no_gas")]
@@ -149,12 +156,15 @@ pub(crate) fn run(
     let mut store = Store::open(dir, verify)?;
     if options.contract {
         let bytes = fs::read(source).with_context(|| format!("reading {}", source.display()))?;
+        let written = lab::written(&options.pattern)?;
         let settings = contract::Options {
+            written: &written,
             entry_costs: options.entry_costs.as_ref(),
             rules: options.rules(),
             allow_dearer: options.allow_dearer,
             refund_yield: options.refund_yield,
             require_rewrite: options.require_rewrite,
+            quiet: false,
         };
         let report = contract::run(&mut store, &bytes, &settings)?;
         store.json("manifest.json", &report)?;

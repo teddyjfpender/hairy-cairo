@@ -22,6 +22,8 @@ Everything hairy-cairo emits is compared against something it does not control.
   declarations of every operation and type and compares which of them each side accepts.
 * `operations/` holds the samples and hand-written proofs of the
   [operation workbench](../docs/operation-workbench.md). `make check-operations` runs them.
+* `rules/` holds the samples of the [optimization lab](../docs/optimization-lab.md). `make check-rules`
+  runs them.
 * `forgeries/` — inputs the checker must reject; see `forgeries/README.md`.
 * [Memory probes](probes/memory/README.md) preserve exploratory inputs outside the pinned corpus.
 * `dishonest-memory/` holds the sources of the executions with a dishonest allocator in the

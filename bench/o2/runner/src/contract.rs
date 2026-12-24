@@ -366,7 +366,15 @@ impl Contract {
                     .context("trace enters wrapper")?;
                 *counts.entry(pc).or_default() += 1;
             }
+            let info = &self.builder.casm_program().debug_info.sierra_statement_info;
+            let visits: BTreeMap<usize, usize> = info
+                .iter()
+                .enumerate()
+                .filter(|(_, s)| s.end_offset > s.start_offset)
+                .filter_map(|(i, s)| counts.get(&s.start_offset).map(|n| (i, *n)))
+                .collect();
             result["reference_pcs"] = json!(counts);
+            result["statement_visits"] = json!(visits);
         }
         result["effects"] = effects;
         Ok(result)
@@ -411,6 +419,7 @@ pub(super) fn run(
             .as_object_mut()
             .context("invalid result")?
             .remove("reference_pcs");
+        let visits = old.as_object_mut().and_then(|o| o.remove("statement_visits"));
         if let Some(img) = &image {
             let mut new = c.call(step, &mut other, Some(img)).with_context(label)?;
             if separate {
@@ -459,6 +468,7 @@ pub(super) fn run(
         }
         if let Some(counts) = profile {
             old["reference_pcs"] = counts;
+            old["statement_visits"] = json!(visits);
         }
         rows.push(old);
     }

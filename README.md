@@ -325,6 +325,13 @@ backends, checks the price, runs edge cases on the VM, searches for wrong result
 prover could get accepted, and states what must be proved in Lean. See the
 [operation workbench](docs/operation-workbench.md).
 
+## Try a rewrite rule
+
+`hc rule FILE --on DIR` tries a rewrite of Sierra that a short text describes. It says where the rule
+applies, what each path saves, whether the proved checker accepts it for all inputs, and the smallest
+input that speaks against it. `hc rule --mine --on DIR` looks for operations that a rule could save.
+See the [optimization lab](docs/optimization-lab.md).
+
 ## What verification covers
 
 Use `hc-check sierra-casm-complete` with the same arguments as

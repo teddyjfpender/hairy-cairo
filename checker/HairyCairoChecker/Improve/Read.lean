@@ -67,13 +67,27 @@ private def isNatural (p : Sierra) (t : Nat) : Bool :=
       | _ => false
     | _ => false
 
-/-- Libfuncs whose results depend on their operands alone, with the number of builtin cursors.
-Their builtins leave the prover no choice. -/
+/-- Libfuncs whose branch and results depend on their operands alone, with the number of builtin
+cursors, which come first on every branch. Their builtins leave the prover no choice.
+`tools/check_improvement.py` compares the cursors with the signatures of the pinned compiler. -/
 def functions : List (String × Nat) := [("pedersen", 1), ("hades_permutation", 1),
   ("storage_base_address_from_felt252", 1), ("storage_base_address_const", 0),
   ("storage_address_from_base_and_offset", 0), ("contract_address_const", 0),
   ("class_hash_const", 0),
-  ("felt252_sub", 0), ("bool_to_felt252", 0)]
+  ("felt252_sub", 0), ("bool_to_felt252", 0), ("felt252_is_zero", 0),
+  ("bool_and_impl", 0), ("bool_or_impl", 0), ("bool_xor_impl", 0),
+  ("u8_eq", 0), ("u16_eq", 0), ("u32_eq", 0), ("u64_eq", 0), ("u128_eq", 0),
+  ("u8_is_zero", 0), ("u16_is_zero", 0), ("u32_is_zero", 0), ("u64_is_zero", 0),
+  ("u8_wide_mul", 0), ("u16_wide_mul", 0), ("u32_wide_mul", 0), ("u64_wide_mul", 0),
+  ("u8_try_from_felt252", 1), ("u16_try_from_felt252", 1), ("u32_try_from_felt252", 1),
+  ("u64_try_from_felt252", 1), ("contract_address_try_from_felt252", 1),
+  ("class_hash_try_from_felt252", 1), ("storage_address_try_from_felt252", 1),
+  ("downcast", 1), ("bounded_int_constrain", 1), ("bounded_int_sub", 0),
+  ("bounded_int_is_zero", 0), ("array_len", 0), ("array_get", 1)]
+
+/-- The width of the word that a libfunc such as `u8_overflowing_add` works on. -/
+private def bitsOf (name operation : String) : Option Nat :=
+  [8, 16, 32, 64].find? fun w => name == s!"u{w}_{operation}"
 
 /-- Declarations that read the wallet or move gas out of it, and calls that the reader cannot
 follow. -/
@@ -88,7 +102,9 @@ def meaning (p : Sierra) (d : V1.Decl) (widths : List Nat) : Option HairyCairoSp
   if observers.contains d.generic || d.generic == "function_call" then none else
   if d.generic.endsWith "_syscall" then some (.syscall widths) else
   if let some k := functions.lookup d.generic then
-    if widths.length == 1 then some (.function k) else other else
+    if !widths.isEmpty && widths.all (k ≤ ·) then some (.function k) else other else
+  if let some w := bitsOf d.generic "overflowing_add" then known (.addWord w) else
+  if let some w := bitsOf d.generic "overflowing_sub" then known (.subWord w) else
   match d.generic with
   -- A number has one representation in all unsigned types and in the field, and so do addresses
   -- and hashes.
@@ -187,6 +203,17 @@ def meanings (p : Sierra) (shapes : Std.HashMap Nat (List Nat)) :
   p.libfuncs.foldl (init := {}) fun t (i, d) => match meaning p d (shapes.getD i []) with
     | some m => t.insert i m
     | none => t
+
+/-- How each libfunc of a program is read. A function comes with its number of cursors. For
+reports and tests only. -/
+def kinds (p : Sierra) : List (Nat × String) :=
+  let shapes := widths [p]
+  p.libfuncs.map fun (i, d) => (i, match meaning p d (shapes.getD i []) with
+    | some (.known _) => "defined"
+    | some (.function k) => s!"function {k}"
+    | some (.syscall _) => "request"
+    | some _ => "unknown"
+    | none => "refused")
 
 private def price (p : Sierra) (c : Gas.Costs) (digest : String) (entries : List Nat) :
     Except String Priced := do

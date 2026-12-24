@@ -73,6 +73,8 @@ def execute(args, name, index, work):
     flags = ["--contract", "--entry-costs", entries]
     if args.rules:
         flags += ["--rules", args.rules]
+    for file in args.pattern or []:
+        flags += ["--pattern", file]
     if args.allow_dearer:
         flags.append("--allow-dearer")
     report = json.loads(call(args.rust, "optimize", src, "-o", bundle, *flags, env=env))
@@ -139,6 +141,8 @@ def main():
                         help="replay a gas-preserving CASM optimization on the repriced class")
     parser.add_argument("--save", type=Path, help="retain programs, classes, receipts and individual reports")
     parser.add_argument("--rules", help="use only these rules of hc optimize --contract, or none")
+    parser.add_argument("--pattern", type=Path, action="append",
+                        help="also use the rules of this file (docs/optimization-lab.md)")
     parser.add_argument("--allow-dearer", action="store_true",
                         help="keep sites that can cost more gas on some path")
     parser.add_argument("--explore", action="store_true", help="skip replay and full lowering certification")

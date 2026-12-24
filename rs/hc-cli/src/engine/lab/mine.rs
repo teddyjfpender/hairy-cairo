@@ -1,0 +1,283 @@
+//! Look for operations that a rule could save: repeats, operations on constants, outcomes that the
+//! types decide, and tests of a value that was just computed.
+//!
+//! The gas of a candidate is the price of the operations that a rule would remove, at their
+//! cheapest branch. The replacement may cost something as well, so it is an upper bound.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use anyhow::{Result, anyhow};
+use hc_compile::gas::fixed_prices;
+use hc_compile::registry::Registry;
+use hc_sierra::GenericArg;
+use num_bigint::BigInt;
+use serde_json::{Value, json};
+
+use super::super::body::{Info, setup};
+use super::super::pattern::{Scan, Trace, Types, settled};
+use super::super::refund::PRICES;
+use super::{Basis, Notes, Program, Source, count};
+
+/// What the system charges for a storage read in the pinned compiler's runner, on top of the code.
+const READ: i64 = 5_000;
+const STORAGE: &str = "storage_read_syscall";
+
+/// Why an operation may not be needed. The name of the operation goes with it.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Kind {
+    Again,
+    Constants,
+    /// One operand is this small constant, at this place.
+    With(u8, usize),
+    Decided,
+    Request,
+    /// A match on the result of the operation.
+    Test,
+}
+
+#[derive(Default)]
+struct Candidate {
+    uses: usize,
+    programs: BTreeSet<usize>,
+    runs: u64,
+    /// Price times recorded runs.
+    gas: i64,
+    /// The least and the most that one run could save.
+    price: Option<(i64, i64)>,
+}
+
+fn prices(program: &Program) -> Result<BTreeMap<u64, i64>> {
+    let p = hc_sierra::parse_json(&program.bytes)?;
+    let registry = Registry::new(&p).map_err(|e| anyhow!("{e}"))?;
+    let mut out = BTreeMap::new();
+    for d in &p.libfuncs {
+        let Some(lf) = registry.libfunc(d.id) else { continue };
+        let price = fixed_prices(lf).into_iter().flatten().map(|(cost, tokens)| {
+            let of = |t| PRICES.iter().find(|p| p.0 == t).map_or(0, |p| i64::from(p.1));
+            cost.value() + tokens.iter().map(|(t, n)| of(*t) * n).sum::<i64>()
+        });
+        let extra = if d.long.generic == STORAGE { READ } else { 0 };
+        out.insert(d.id.0, price.min().unwrap_or(0) + extra);
+    }
+    Ok(out)
+}
+
+/// An operand of 0 or 1 can make one of these trivial. It says nothing about a hash.
+fn arithmetic(name: &str) -> bool {
+    ["u8_", "u16_", "u32_", "u64_", "u128_", "bounded_int_", "felt252_", "bool_", "bitwise"]
+        .iter()
+        .any(|start| name.starts_with(start))
+}
+
+/// The types alone fix the branch.
+fn decided(types: &Types, info: &Info) -> bool {
+    let range = |a: Option<&GenericArg>| match a {
+        Some(GenericArg::Type(t)) => types.ranges.get(&t.0),
+        _ => None,
+    };
+    match (info.name.as_str(), range(info.args.first()), range(info.args.get(1))) {
+        ("downcast", Some(from), Some(to)) => to.0 <= from.0 && from.1 <= to.1,
+        ("bounded_int_div_rem", Some(of), Some(by)) => of.0 >= BigInt::ZERO && of.1 < by.0,
+        _ => false,
+    }
+}
+
+fn collect(
+    at: usize,
+    program: &Program,
+    all: &mut BTreeMap<(Kind, String), Candidate>,
+) -> Result<()> {
+    let p = hc_sierra::parse_json(&program.bytes)?;
+    let prices = prices(program)?;
+    let pass = setup(&program.doc, &p)?;
+    let types = &program.types;
+    for f in 0..p.functions.len() {
+        let Some(body) = pass.body(f) else { continue };
+        let mut scan = Scan::default();
+        scan.walk(
+            &pass,
+            types,
+            &body,
+            |info| settled(&info.name) || info.name == STORAGE,
+            |scan, i, info, args, facts| {
+                let line = &body.lines[i];
+                let price = line.lib.and_then(|l| prices.get(&l)).copied().unwrap_or(0);
+                let runs = program.visits.get(&line.mark).copied().unwrap_or(0);
+                let mut add = |kind: Kind, name: &str, price: i64| {
+                    let row = all.entry((kind, name.to_owned())).or_default();
+                    row.uses += 1;
+                    row.programs.insert(at);
+                    row.runs += runs;
+                    row.gas += price * i64::try_from(runs).unwrap_or(i64::MAX);
+                    let (lo, hi) = row.price.unwrap_or((price, price));
+                    row.price = Some((lo.min(price), hi.max(price)));
+                };
+                let values = &args[types.lead(&info.params).min(args.len())..];
+                let repeated = || {
+                    facts.ran.iter().any(|(mark, _)| {
+                        scan.traces.get(mark).is_some_and(|t| {
+                            t.args.len() == args.len()
+                                && t.args.ends_with(values)
+                                && body
+                                    .at(*mark)
+                                    .and_then(|j| pass.info(&body.lines[j]))
+                                    .is_some_and(|other| other.spelling == info.spelling)
+                        })
+                    })
+                };
+                if info.name == STORAGE {
+                    if repeated() {
+                        add(Kind::Request, STORAGE, price);
+                    }
+                    return;
+                }
+                if info.name.starts_with("enum_match")
+                    && let Some(maker) = values.first().and_then(|x| {
+                        let made = |t: &Trace| t.outs == [vec![*x]];
+                        let mark = scan.traces.iter().find(|(_, t)| made(t))?.0;
+                        Some(&body.lines[body.at(*mark)?])
+                    })
+                    && let Some(info) = pass.info(maker)
+                {
+                    let price = maker.lib.and_then(|l| prices.get(&l)).copied().unwrap_or(0);
+                    add(Kind::Test, &info.name, price);
+                }
+                if !settled(&info.name) || price == 0 {
+                    return;
+                }
+                let constant = |x: &u32| scan.constants.get(x);
+                if !values.is_empty() && values.iter().all(|x| constant(x).is_some()) {
+                    add(Kind::Constants, &info.name, price);
+                } else if repeated() {
+                    add(Kind::Again, &info.name, price);
+                } else if decided(types, info) {
+                    add(Kind::Decided, &info.name, price);
+                } else if arithmetic(&info.name)
+                    && let Some((j, n)) = values.iter().enumerate().find_map(|(j, x)| {
+                        let n = constant(x)?;
+                        [0u8, 1].into_iter().find(|k| *n == BigInt::from(*k)).map(|k| (j, k))
+                    })
+                {
+                    add(Kind::With(n, j), &info.name, price);
+                }
+            },
+        );
+    }
+    Ok(())
+}
+
+impl Kind {
+    fn says(self, name: &str) -> String {
+        match self {
+            Self::Again => format!("{name} again on the same operands"),
+            Self::Constants => format!("{name} on constants"),
+            Self::With(n, j) => format!("{name} with {n} as operand {}", j + 1),
+            Self::Decided => format!("{name} whose types leave one outcome"),
+            Self::Request => format!("{name} again on the same address"),
+            Self::Test => format!("a match on the result of {name}"),
+        }
+    }
+
+    /// A rule to start from, if the text can say it.
+    fn rule(self, name: &str) -> Option<String> {
+        let title = name.replace('_', "-");
+        Some(match self {
+            Self::Again => format!(
+                "rule again-{title}\ngiven B(*r) = {name}<*T>(*x)\nfind {name}<*T>(*x)\nthen B(*r)"
+            ),
+            Self::Constants => {
+                format!("rule known-{title}\nfind {name}(*x)\nwhen const *x\nthen compute")
+            }
+            Self::Decided if name == "downcast" => format!(
+                "rule fits-{title}\nfind {name}<A, B>(x)\nwhen min(B) <= min(A)\nwhen max(A) <= max(B)\nthen 0(x)"
+            ),
+            _ => return None,
+        })
+    }
+
+    /// What stands between the candidate and a proof.
+    fn state(self, name: &str, shipped: &[super::Rule]) -> String {
+        let of = |rule: &str| {
+            shipped.iter().any(|r| {
+                r.name == rule
+                    && r.text
+                        .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+                        .any(|w| w == name)
+            })
+        };
+        match self {
+            Self::Again if of("again") => "the shipped rule `again` covers it".into(),
+            Self::Constants if of("known") => "the shipped rule `known` covers it".into(),
+            Self::Request => "needs another claim: the theorem keeps every request".into(),
+            _ => "no shipped rule names it".into(),
+        }
+    }
+}
+
+/// Rank the candidates by the sum of two places: recorded gas and number of programs.
+fn ranked(all: BTreeMap<(Kind, String), Candidate>) -> Vec<((Kind, String), Candidate)> {
+    // How many candidates have more. Equal ones share a place.
+    let place = |c: &Candidate| {
+        let more = |f: fn(&Candidate) -> i64| all.values().filter(|o| f(o) > f(c)).count();
+        more(|c| c.gas) + more(|c| i64::try_from(c.programs.len()).unwrap_or(i64::MAX))
+    };
+    let places: Vec<_> = all.values().map(place).collect();
+    let mut rows: Vec<_> = places.into_iter().zip(all).collect();
+    rows.sort_by_key(|(place, (_, c))| (*place, std::cmp::Reverse(c.gas)));
+    rows.into_iter().map(|(_, row)| row).collect()
+}
+
+pub(super) fn run(sources: &[Source], top: usize) -> Result<Value> {
+    let mut all = BTreeMap::new();
+    let mut unread = Vec::new();
+    let mut calls = 0;
+    for (i, source) in sources.iter().enumerate() {
+        let done = source.read().and_then(|p| {
+            collect(i, &p, &mut all)?;
+            Ok(p.calls)
+        });
+        match done {
+            Ok(n) => calls += n,
+            Err(why) => unread.push(format!("{}: {why:#}", source.name)),
+        }
+    }
+    println!(
+        "{} candidates in {}, ranked by gas on {calls} recorded calls and by number of programs",
+        all.len(),
+        count(sources.len() - unread.len(), "program")
+    );
+    for why in unread.iter().take(3) {
+        println!("  not read  {why}");
+    }
+    let shipped = super::pattern::library()?;
+    let mut out = Vec::new();
+    for (i, ((kind, name), c)) in ranked(all).into_iter().enumerate() {
+        let says = kind.says(&name);
+        let rule = kind.rule(&name);
+        let state = kind.state(&name, &shipped);
+        if i < top {
+            let mut notes = Notes::default();
+            notes.add(
+                Basis::Compared,
+                format!("{} in {}", count(c.uses, "use"), count(c.programs.len(), "program")),
+            );
+            if calls > 0 {
+                notes.add(Basis::Measured, format!("{} runs in the recorded calls", c.runs));
+                notes.add(
+                    Basis::Compared,
+                    format!("at most {} gas there by the declared prices", c.gas),
+                );
+            }
+            notes.say("state", state.clone());
+            println!("\n{}. {says}", i + 1);
+            notes.print("   ");
+            for line in rule.iter().flat_map(|r| r.lines()) {
+                println!("     | {line}");
+            }
+        }
+        out.push(json!({"candidate": says, "uses": c.uses, "programs": c.programs.len(),
+            "runs": c.runs, "gas_at_most": c.gas, "price": c.price, "rule": rule, "state": state}));
+    }
+    Ok(json!({"mined": sources.len() - unread.len(), "unread": unread, "recorded_calls": calls,
+        "candidates": out}))
+}

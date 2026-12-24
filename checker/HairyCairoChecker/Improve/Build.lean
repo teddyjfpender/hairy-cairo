@@ -338,7 +338,7 @@ private def step (partner : Std.HashMap Nat Nat) (i : Nat) : M Unit := do
             let l := d.learn cs n.facts n.fresh b br.2.length
             next := next.push (← arrive ⟨root, br.1, br'.1, held, held'⟩
               ⟨n.old.bind args br.2 l.1, n.new.bind args' br'.2 l.1, l.2 ++ n.facts,
-                d.names lib cs n.names n.fresh br.2.length ++ n.names⟩)
+                d.names lib b cs n.names n.fresh br.2.length ++ n.names⟩)
           settle (.op next.toList)
           return
   | some (.call entry ps args xs), some (.call entry' ps' args' xs') =>

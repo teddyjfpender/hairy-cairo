@@ -63,3 +63,4 @@ except to mark them superseded. What older ADRs say about Cairo 2.19.6 is histor
 | [0056](0056-one-optimizer.md) | One optimizer with one rule library, search, certificate and command | Accepted for experimental use |
 | [0057](0057-one-cairo-release.md) | One Cairo release | Accepted |
 | [0058](0058-operation-workbench.md) | An operation workbench | Accepted for experimental use |
+| [0059](0059-optimization-lab.md) | Rewrite rules as text | Accepted for experimental use |

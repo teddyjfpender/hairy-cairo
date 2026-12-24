@@ -141,6 +141,16 @@ drops the second computation because its value already has that name. The name s
 end of its operands as long as some value still stands for each part. Requests keep their order,
 number and operands, since the graph pairs each one.
 
+### Constants and repeated operations
+
+`known` replaces an operation on constants by its outcome, and `again` one that has already run on the
+same operands. Both are steps of one program alone. Here an operation may have several branches: the
+new program goes on at the branch that the operands fix. For constants, `Decl.folded` computes the
+branch and the results in the checker. For a repeat, `Decl.again` finds them among the names, which
+also hold the branch that the first run took. That works for operations with a meaning, except claims
+of the prover, and for those in the list `functions` of `Improve/Read.lean`, whose results depend on
+their operands alone.
+
 ## 25.5 Unused gas of a branch
 
 A function pays for its dearest path. If it does not hold the gas counter, a cheaper path burns the

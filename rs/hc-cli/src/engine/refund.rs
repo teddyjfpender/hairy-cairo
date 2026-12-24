@@ -49,7 +49,7 @@ const FAILING: f64 = 50.0;
 const EMPTY: u8 = u8::MAX;
 
 /// Rough prices, for ranking only. The checker keeps the price of each builtin open.
-const PRICES: [(Token, i32); 8] = [
+pub(super) const PRICES: [(Token, i32); 8] = [
     (Token::Const, 1),
     (Token::Pedersen, 4050),
     (Token::Poseidon, 491),

@@ -1,6 +1,7 @@
 //! The pipeline for contracts: Sierra in, Sierra out. The network compiles a contract from its
 //! Sierra with the stock compiler, so nothing below Sierra can change. A changed class has a new
 //! hash and new gas charges.
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::PathBuf;
@@ -14,20 +15,24 @@ use super::certificate::{self, COMPARISON, Step};
 use super::inline::{Costs, Product};
 use super::keep::{Keep, calls};
 use super::price::{self, Price};
+use super::refund;
 use super::rules::{self, CONTRACT, Contract, Sites};
 use super::search::{self, Choice, Limits, Open, Space};
 use super::store::{Store, encode};
-use super::{refund, reuse};
 
 /// What the command line says about a contract.
 pub(super) struct Options<'a> {
     pub(super) entry_costs: Option<&'a PathBuf>,
     /// The rules to use, or the default set.
     pub(super) rules: Option<&'a [String]>,
+    /// Rules that the user wrote. They run after the others, but for the refunds.
+    pub(super) written: &'a [Contract],
     /// Skip the comparison of gas.
     pub(super) allow_dearer: bool,
     pub(super) refund_yield: u32,
     pub(super) require_rewrite: bool,
+    /// Do not report progress.
+    pub(super) quiet: bool,
 }
 
 fn falls(s: &Statement) -> bool {
@@ -143,7 +148,7 @@ pub(super) fn relocate(
 }
 
 /// The last step: remove jumps. It also runs when it finds none.
-fn jumps(input: &[u8], prices: &Costs) -> Result<Product> {
+pub(super) fn jumps(input: &[u8], prices: &Costs) -> Result<Product> {
     let p = hc_sierra::parse_json(input)?;
     let order = trace_order(&p)?;
     let (doc, moved) = relocate(input, &p, &order, prices)?;
@@ -174,13 +179,15 @@ struct Program<'a> {
     prices: &'a Costs,
     refunds: Option<refund::Sites>,
     compare: bool,
+    /// Sites that were tried and refused, with the reasons.
+    lost: RefCell<Vec<(usize, String)>>,
 }
 
 impl Program<'_> {
     fn apply(&self, keep: &Keep) -> Result<Product> {
         match &self.refunds {
             Some(sites) => refund::apply(sites, self.input, self.prices, keep),
-            None => (self.rule.apply)(self.input, self.prices, keep),
+            None => self.rule.apply(self.input, self.prices, keep),
         }
     }
 }
@@ -192,10 +199,7 @@ impl Space for Program<'_> {
     fn open(&mut self, _: &Choice<usize>) -> Result<Open<usize>> {
         Ok(match &self.refunds {
             Some(sites) => sites.propose(),
-            None if self.rule.name == "reuse" => {
-                Open::together(reuse::candidates(self.input, self.prices)?)
-            }
-            None => Open::together(calls(&self.apply(&Keep::default())?.2)?),
+            None => Open::together(self.rule.offer(self.input, self.prices)?),
         })
     }
 
@@ -230,7 +234,7 @@ impl Space for Program<'_> {
     }
 
     fn lost(&self, row: &usize, why: &str) {
-        eprintln!("{}: refused the call at row {row}: {why}", self.rule.name);
+        self.lost.borrow_mut().push((*row, why.to_owned()));
     }
 
     fn stopped(&self, left: usize, checks: usize) {
@@ -249,7 +253,7 @@ struct Version {
 }
 
 /// The rules to run. The checker of each has to cover it.
-fn enabled(options: &Options<'_>) -> Result<Vec<&'static Contract>> {
+fn enabled(options: &Options<'_>) -> Result<Vec<Contract>> {
     let names: Vec<_> = CONTRACT.iter().map(|r| r.name).collect();
     if let Some(list) = options.rules {
         rules::known(list, &names)?;
@@ -268,8 +272,11 @@ fn enabled(options: &Options<'_>) -> Result<Vec<&'static Contract>> {
             "{} has no checker of its own, so it cannot be used with --allow-dearer",
             rule.name
         );
-        out.push(rule);
+        out.push(*rule);
     }
+    ensure!(compare || options.written.is_empty(), "a written rule needs the comparison of gas");
+    let last = out.iter().position(|r| r.sites == Sites::Refunds).unwrap_or(out.len());
+    out.splice(last..last, options.written.iter().copied());
     Ok(out)
 }
 
@@ -298,14 +305,18 @@ fn build(
         let limits = if refunds.is_some() { refund::LIMITS } else { Limits::ONCE };
         let mut space = Program {
             store,
-            rule,
+            rule: &rule,
             input: &now.doc,
             before: &now.program,
             prices: &now.prices,
             refunds,
             compare,
+            lost: RefCell::default(),
         };
         let kept = search::run(&mut space, limits)?;
+        for (row, why) in space.lost.take().iter().filter(|_| !options.quiet) {
+            eprintln!("{}: refused the call at row {row}: {why}", rule.name);
+        }
         if kept.is_empty() {
             continue;
         }
@@ -330,7 +341,7 @@ fn build(
     }
     // Each version was accepted against the original, but not against the others. The cheapest
     // wins, and an equal price goes to the later one.
-    for v in &versions {
+    for v in versions.iter().filter(|_| !options.quiet) {
         eprintln!("{}: {} gas, {} words", v.program, v.price.cost, v.price.words);
     }
     // Without the comparison of gas the last one is kept, whatever its price.
@@ -357,6 +368,57 @@ fn traces(old: &str) -> Step {
         old: old.to_owned(),
         new: "program.sierra.json".into(),
     }
+}
+
+/// What one rule does to one program by itself.
+pub(super) struct Trial {
+    pub(super) kept: BTreeSet<usize>,
+    pub(super) refused: Vec<(usize, String)>,
+    /// Before and after.
+    pub(super) prices: [Price; 2],
+}
+
+/// Try every site of a rule on a program. The store has to be empty.
+pub(super) fn trial(
+    store: &mut Store,
+    rule: &Contract,
+    source: &[u8],
+    entries: &Costs,
+) -> Result<Trial> {
+    start(store, source, entries, true)?;
+    let doc = serde_json::from_slice(source)?;
+    let mut space = Program {
+        store,
+        rule,
+        input: &doc,
+        before: "base.sierra.json",
+        prices: entries,
+        refunds: None,
+        compare: true,
+        lost: RefCell::default(),
+    };
+    let kept = search::run(&mut space, Limits::ONCE)?;
+    let refused = space.lost.take();
+    let old = price::contract(store, "base.sierra.json", "base.entries.json")?;
+    let mut prices = [old; 2];
+    if !kept.is_empty() {
+        let (doc, moved, _) = space.make(&kept)?.map_err(anyhow::Error::msg)?;
+        store.json("trial.sierra.json", &doc)?;
+        store.json("trial.entries.json", &json!(moved))?;
+        prices[1] = price::contract(store, "trial.sierra.json", "trial.entries.json")?;
+    }
+    Ok(Trial { kept: kept.into_keys().collect(), refused, prices })
+}
+
+/// Write the original program, its prices and, for the comparison, its charges.
+fn start(store: &mut Store, source: &[u8], entries: &Costs, compare: bool) -> Result<()> {
+    store.put("base.sierra.json", source.to_vec())?;
+    store.json("base.entries.json", &json!(entries))?;
+    if compare {
+        let base = ["base.sierra.json", "base.entries.json"].map(|f| store.path(f));
+        price::oracle("gas-costs", &base[0], &base[1], &store.path("base.charges.json"))?;
+    }
+    Ok(())
 }
 
 /// Take the steps and their files from a bundle. The checker decides about them afterwards.
@@ -407,13 +469,8 @@ pub(super) fn run(store: &mut Store, source: &[u8], options: &Options<'_>) -> Re
         "the comparison of gas needs --entry-costs with the price of each entry point"
     );
     hc_compile::compile_with_entry_costs(&old, &entries)?;
-    store.put("base.sierra.json", source.to_vec())?;
-    store.json("base.entries.json", &json!(entries))?;
+    start(store, source, &entries, !options.allow_dearer)?;
     let charges = ["base.charges.json", "program.charges.json"].map(|f| store.path(f));
-    if !options.allow_dearer {
-        let base = ["base.sierra.json", "base.entries.json"].map(|f| store.path(f));
-        price::oracle("gas-costs", &base[0], &base[1], &charges[0])?;
-    }
     let (steps, mut sites) = if store.verifying() {
         replay(store, options)?
     } else {

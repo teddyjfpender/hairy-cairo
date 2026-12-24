@@ -137,6 +137,8 @@ enum Command {
     SierraText { path: PathBuf },
     /// Check a new or changed Sierra operation: price, runs, dishonest runs and a Lean goal.
     Op(op::Options),
+    /// Try a rewrite rule on many programs, or look for candidates with --mine.
+    Rule(engine::lab::Options),
     /// Print section sizes of a textual Sierra program as compact JSON.
     SierraSections { path: PathBuf },
     /// Decode one instruction word (decimal) and print it.
@@ -584,6 +586,11 @@ fn run(command: Command) -> Result<(), Failure> {
         Command::Op(options) => {
             if !op::run(&options)? {
                 return Err(anyhow!("a check of the operation failed").into());
+            }
+        }
+        Command::Rule(options) => {
+            if !engine::lab::run(&options)? {
+                return Err(anyhow!("a run speaks against the rule").into());
             }
         }
         Command::Decode { word } => {
