@@ -46,7 +46,7 @@ pub(super) struct Costs<'a> {
     pub(super) calls: &'a [Call],
     /// Calls that returned a panic. A saving in one of them is rarely worth an edit.
     pub(super) failed: HashSet<usize>,
-    /// Chains that touch a file, with the ranges of their places in it.
+    /// Chains that touch a file, with the ranges of their places in it, by the start.
     chains: Vec<Vec<(Range, Chain)>>,
     gas: HashMap<Chain, Vec<(usize, Kind, i64)>>,
     runs: HashMap<Chain, Vec<(usize, u32)>>,
@@ -101,16 +101,22 @@ impl<'a> Costs<'a> {
                 }
             }
         }
+        for chains in &mut costs.chains {
+            chains.sort_unstable_by_key(|&(range, chain)| (range, chain.0));
+        }
         costs
     }
 
     /// Chains with a place inside of one of the ranges.
     fn inside(&self, file: usize, ranges: &[Range]) -> HashSet<Chain> {
-        self.chains[file]
-            .iter()
-            .filter(|&&(place, _)| ranges.iter().any(|&range| holds(range, place)))
-            .map(|&(_, chain)| chain)
-            .collect()
+        let chains = &self.chains[file];
+        let mut found = HashSet::new();
+        for &range in ranges {
+            let first = chains.partition_point(|(place, _)| place.0 < range.0);
+            let near = chains[first..].iter().take_while(|(place, _)| place.0 <= range.1);
+            found.extend(near.filter(|(place, _)| holds(range, *place)).map(|&(_, chain)| chain));
+        }
+        found
     }
 
     /// A measured call ran this code or paid for it.
