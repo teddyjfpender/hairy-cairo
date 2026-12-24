@@ -114,6 +114,9 @@ Each change has a cause:
 The causes of an entry point always add up to its change. Comments, white space and new names for
 local variables are no edits. The edits come from the parser of the Cairo compiler.
 
+How often is the first cause right? [A test on 20 commits](research/gas-diff.md) of public projects
+lists the results and the misses.
+
 The report also has the size of each class before and after, next to the limit of the network.
 
 ## Use it in CI
