@@ -122,6 +122,15 @@ class Tracked(unittest.TestCase):
                            ("a -/- b -/ c", "a - c"), ("a --/ b\n/- c -/d", "a \nd")):
             self.assertEqual(lint_structure.strip_lean_comments(text), code)
 
+    def test_partial_runs(self):
+        quick = "quick: rs\n\tpython3 -I tools/quick.py\n"
+        whole = ".PHONY: quick\nconform:\n\tpython3 -I tools/test_x.py $(HC) \\\n\t  --strict\n\tcabal build --only-dependencies\n"
+        self.assertEqual(lint_structure.partial_runs(quick + whole), [])
+        for text in ("conform:\n\tpython3 -I tools/test_x.py --only a\n", "check: conform quick\n", "ci:\n\t$(MAKE) quick\n",
+                     "check:\n\tpython3 -I tools/quick.py\n", "ARGS := --only a\n",
+                     "conform:\n\tpython3 -I tools/test_x.py $(HC) \\\n\t  --only=a\n"):
+            self.assertEqual(len(lint_structure.partial_runs(quick + whole + text)), 1, text)
+
     def test_untracked_files_are_ignored(self):
         (self.root / "note.txt").write_text(HOME)
         self.assertEqual(self.problems(), [])

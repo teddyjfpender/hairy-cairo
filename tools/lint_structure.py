@@ -18,6 +18,7 @@ Checks (each failure names the rule it breaks):
   cost-tables  every weight carries a status and a source; tables carry provenance
   vendoring    no upstream source is copied into the repository
   python       every Makefile python3 invocation runs isolated (-I)
+  partial      only `make quick` may run a part of a test script, and no other rule depends on it
   tracked      no tracked file is build output, larger than 20 MB or a compiled program, and none
                contains a path below a home directory or a temporary directory
 
@@ -541,6 +542,26 @@ def check_python() -> None:
             fail("PYTHON", f"Makefile:{number}: python3 must run with -I")
 
 
+def partial_runs(makefile: str) -> list[str]:
+    """Rules of a Makefile, other than `quick`, that run or need a partial test (tools/_groups.py, tools/quick.py)."""
+    problems, target = [], ""
+    for number, line in enumerate(makefile.replace("\\\n", "  ").splitlines(), 1):
+        if line.startswith("#"):
+            continue
+        if not line.startswith("\t") and (rule := re.match(r"([^:=#]+):(?!=)(.*)", line)):
+            target = rule[1].strip()
+            if "quick" in rule[2].split() and target != ".PHONY":
+                problems.append(f"{target} depends on quick, which runs only some tests")
+        if target != "quick" and re.search(r"--only(?![\w-])|\bquick\.py\b|\$\(MAKE\).* quick\b", line):
+            problems.append(f"{target or 'line ' + str(number)} runs only a part of a test: {line.strip()}")
+    return problems
+
+
+def check_partial() -> None:
+    for problem in partial_runs((REPO / "Makefile").read_text()):
+        fail("PARTIAL", problem)
+
+
 def private_path(data: bytes) -> re.Match | None:
     """The same as `PRIVATE_PATH.search(data)`, but it looks only near the words that a match must have."""
     starts = set()
@@ -589,7 +610,7 @@ def main() -> int:
     for check in (check_layout, check_lean_deps, check_impl_deps, check_trust, check_trust_claim,
                   check_libfuncs,
                   check_upstream_pin, check_package_graphs, check_vendoring, check_submodules,
-                  check_manifests, check_forgeries, check_cost_tables, check_python, check_tracked):
+                  check_manifests, check_forgeries, check_cost_tables, check_python, check_partial, check_tracked):
         try:
             check()
         except (OSError, KeyError, ValueError) as error:

@@ -7,6 +7,9 @@ visible effect is never called different. A class is always the same as itself. 
 codes, the JSON, the source lines, two directories, and answers of other programs that the command has
 to refuse. Last, test that `hc same`, `hc bound` and `hc certify` refuse a class file that is older than
 another version of its source. Run after building hc, hc-oracle and hc-check.
+
+HC_CHECK_JOBS programs run at the same time (2 if it is not set). `--only` is for work on one part, and `--list` shows
+the groups. The gate runs all of them.
 """
 
 import argparse
@@ -18,6 +21,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _groups import Pool, Selection  # noqa: E402
 from check_sierra_traces import require  # noqa: E402
 
 BASE = """
@@ -135,9 +139,15 @@ def edited(edits):
 
 
 class Tools:
+    """The programs and a directory. Cases that run at the same time need directories of their own."""
+
     def __init__(self, args, tmp):
-        self.oracle, self.hc, self.tmp = args.oracle, args.hc, tmp
+        self.args, self.oracle, self.hc, self.tmp = args, args.oracle, args.hc, tmp
+        tmp.mkdir(exist_ok=True)
         self.env = {**os.environ, "HC_ORACLE": str(args.oracle), "HC_CHECK": str(args.hc_check)}
+
+    def part(self, name):
+        return Tools(self.args, self.tmp / name)
 
     def pack(self, name, text, abi=ABI, entries=ENTRIES, places=None):
         """A contract class at the path `name`."""
@@ -190,21 +200,35 @@ class Tools:
         return report, {row["name"]: row for row in rows}
 
 
-def check_edits(tools, base):
-    for name, edits in HARMLESS.items():
-        _, rows = tools.report(base, tools.pack("new", edited(edits)), expect=0)
+def check_harmless(tools, base, pool):
+    def check(row):
+        n, (name, edits) = row
+        own = tools.part(str(n))
+        _, rows = own.report(base, own.pack("new", edited(edits)), expect=0)
         require(sorted(rows) == sorted(ENTRIES), f"{name}: unexpected entry points {sorted(rows)}")
-    for name, (entry, what, edits, calldata) in CHANGED.items():
-        _, rows = tools.report(base, tools.pack("new", edited(edits)), expect=1)
-        for other, row in rows.items():
-            require(row["result"] == ("different" if other == entry else "same"), f"{name}: {other} is {row['result']}")
+
+    pool.map(check, enumerate(HARMLESS.items()))
+
+
+def check_changed(tools, base, pool):
+    def check(row):
+        n, (name, (entry, what, edits, calldata)) = row
+        own = tools.part(str(n))
+        _, rows = own.report(base, own.pack("new", edited(edits)), expect=1)
+        for other, found in rows.items():
+            require(found["result"] == ("different" if other == entry else "same"), f"{name}: {other} is {found['result']}")
         shown = rows[entry]["difference"]
         require(shown["what"].startswith(what), f"{name}: {shown['what']}")
         require(shown["old"] != shown["new"], f"{name}: the runs agree")
         require(calldata is None or shown["input"]["calldata"] == calldata, f"{name}: {shown['input']}")
         # Without the search nothing is called different.
-        _, rows = tools.report(base, tools.tmp / "new.contract_class.json", "--no-search", expect=2)
+        _, rows = own.report(base, own.tmp / "new.contract_class.json", "--no-search", expect=2)
         require(rows[entry]["result"] == "not decided" and "search" not in rows[entry], f"{name}: {rows[entry]}")
+
+    pool.map(check, enumerate(CHANGED.items()))
+
+
+def check_open(tools, base, pool):
     for name, (entry, edits) in OPEN.items():
         _, rows = tools.report(base, tools.pack("new", edited(edits)), expect=2)
         require(rows[entry]["result"] == "not decided", f"{name}: {rows[entry]['result']}")
@@ -212,7 +236,7 @@ def check_edits(tools, base):
         require(search["evidence"] == "measured" and search["agreed"] > 100, f"{name}: {search}")
 
 
-def check_report(tools, base):
+def check_report(tools, base, pool):
     border = edited(CHANGED["a border"][2])
     new = tools.pack("new", border)
     code, out, _ = tools.same(base, new)
@@ -259,7 +283,7 @@ def check_report(tools, base):
             == [("app_Limit", "different"), ("app_Old", "no counterpart")], "unexpected classes")
 
 
-def check_errors(tools, base):
+def check_errors(tools, base, pool):
     empty = tools.tmp / "empty"
     empty.mkdir()
     (tools.tmp / "bad.contract_class.json").write_text("{}")
@@ -292,7 +316,7 @@ def check_errors(tools, base):
             f"exit code {code} for a checker that crashes: {out}{err}")
 
 
-def check_stale(tools, base):
+def check_stale(tools, base, pool):
     """A class file next to a newer source is used only if the source still gives this class."""
     root = tools.tmp / "project"
     (root / "src").mkdir(parents=True)
@@ -355,22 +379,27 @@ mkdir -p "$2/dev" && cp {new} "$2/dev/app_C.contract_class.json"
     require(log == (tools.tmp / "scarb.log").read_text(), "--allow-stale started a build")
 
 
+GROUPS = {"harmless": check_harmless, "changed": check_changed, "open": check_open, "report": check_report,
+          "errors": check_errors, "stale": check_stale}
+
+
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    selection = Selection(parser, list(GROUPS))
     parser.add_argument("hc", type=Path)
     parser.add_argument("oracle", type=Path)
     parser.add_argument("hc_check", type=Path)
     args = parser.parse_args()
+    selection.read(args.only)
     args.hc, args.oracle, args.hc_check = (path.resolve() for path in (args.hc, args.oracle, args.hc_check))
     with tempfile.TemporaryDirectory(prefix="hc-same-") as tmp:
-        tools = Tools(args, Path(tmp).resolve())
+        tools, pool = Tools(args, Path(tmp).resolve()), Pool()
         base = tools.pack("old", BASE)
-        check_edits(tools, base)
-        check_report(tools, base)
-        check_errors(tools, base)
-        check_stale(tools, base)
-    print(f"hc same: {len(HARMLESS)} harmless edits proved, {len(CHANGED)} changed ones shown by an input, "
-          f"{len(OPEN)} not decided, and an old class file is refused")
+        for group in selection.chosen:
+            pool.submit(group, GROUPS[group], tools.part(group), base, pool)
+        pool.finish()
+    selection.summary(f"hc same: {len(HARMLESS)} harmless edits proved, {len(CHANGED)} changed ones shown by an input, "
+                      f"{len(OPEN)} not decided, and an old class file is refused")
 
 
 if __name__ == "__main__":
