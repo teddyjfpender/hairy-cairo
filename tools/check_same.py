@@ -109,6 +109,27 @@ REBUILDS = {
     "a rebuilt result of another search": (False, REBUILT.replace("find(n, key)", "find(n, key + 1)")),
 }
 
+# Values grow with each hash, and the checker gives large ones new names. It must do this for both programs
+# at once, or it cannot see that the last hash is the same in both.
+HASHES = """
+use core::poseidon::hades_permutation;
+#[inline(never)]
+fn part(n: u256) -> u256 { n / 7 }
+#[inline(never)]
+fn parts(n: u256) -> u256 { part(part(n)) }
+fn main(a: felt252, b: felt252) -> u256 {
+    let (x, y, z) = hades_permutation(a, b, 2);
+    HASH
+    part(part((x + y + z).into()))
+}
+""".replace("HASH", "let (x, y, z) = hades_permutation(x + a, y + b, z);\n" * 9)
+HASHED = {
+    "a helper after many hashes": (True, "parts((x + y + z).into())"),
+    "another sum after many hashes": (False, "parts((x + y + z).into()) + 1"),
+    "another hash after many hashes": (False, "part(part((x + y + z + 1).into()))"),
+}
+FAMILIES = [(SEARCH, "{ find(n, key) }", REBUILDS), (HASHES, "part(part((x + y + z).into()))", HASHED)]
+
 
 def compile_(args, work, edits, source=BASE):
     for old, new in edits:
@@ -306,11 +327,12 @@ def main():
             judge(args, work, new, base, True, label + ", backwards")
         for label, edits in CHANGED.items():
             judge(args, work, base, compile_(args, work, edits), False, label)
-        search = compile_(args, work, [], SEARCH)
-        for label, (same, body) in REBUILDS.items():
-            new = compile_(args, work, [("{ find(n, key) }", body)], SEARCH)
-            judge(args, work, search, new, same, label)
-            judge(args, work, new, search, same, label + ", backwards")
+        for source, place, edits in FAMILIES:
+            old = compile_(args, work, [], source)
+            for label, (same, body) in edits.items():
+                new = compile_(args, work, [(place, body)], source)
+                judge(args, work, old, new, same, label)
+                judge(args, work, new, old, same, label + ", backwards")
         judge(args, work, base, renumbered(base), True, "other numbers")
         forged = forgeries(args, work, base)
         run([args.checker, "sierra-same", work / "old.json", work / "new.json", "0:9999"], 3, "no function 9999")
@@ -321,8 +343,9 @@ def main():
             declarations(args, path, seen)
     require(len(programs) > 1, f"no programs in {args.corpus}")
     libs = sum(map(len, seen.values()))
-    harmless = 2 * len(HARMLESS) + 1 + 2 * sum(same for same, _ in REBUILDS.values())
-    changed = len(CHANGED) + 2 * sum(not same for same, _ in REBUILDS.values())
+    answers = [same for _, _, edits in FAMILIES for same, _ in edits.values()]
+    harmless = 2 * len(HARMLESS) + 1 + 2 * answers.count(True)
+    changed = len(CHANGED) + 2 * answers.count(False)
     print(f"same behaviour: {harmless} harmless changes proved, {changed} changed programs and "
           f"{forged - 1} forgeries not decided, {libs} libfuncs of {len(programs)} programs have the form that "
           "Cairo gives them")

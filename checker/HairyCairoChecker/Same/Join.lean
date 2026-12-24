@@ -139,7 +139,9 @@ def about (sub : Array Ex) (ks : Known) : Known :=
 has changed. -/
 def join (ss : Array State) : State × Array (Option (Array Ex)) := Id.run do
   let some s := ss[0]? | return (default, #[])
-  if ss.size == 1 && !s.big then return (s, #[none])
+  -- While only one program has made a move that the other one makes next, a new name for its result would
+  -- hide that both get the same.
+  if ss.size == 1 && (!s.big || s.lead) then return (s, #[none])
   let all := ss.toList
   let places (side : State → Places) : StateM Common Places :=
     (side s).mapM fun (x, _) => return (x, ← general depth (all.map fun s => ((side s).lookup x).getD .nil))
