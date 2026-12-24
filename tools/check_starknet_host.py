@@ -23,7 +23,7 @@ from starknet_host_script import require, strings, words  # noqa: E402
 
 FIXTURE = ROOT / "conformance/starknet-host/recorded.json"
 UNIT = ROOT / "conformance/starknet-host/script.cairo"
-PIN = "24b4a809c6a2b0fb55a759318fa1ea08afe12f3e7501fcc5ca49133a7e5ca7d9"
+PIN = "121bbc6c94de304d8925458d72ef8b710c97f8e4251781c05732def32d3266d2"
 CORPUS = ROOT / "conformance/corpus"
 PROGRAMS = ("sn_storage", "sn_events", "sn_exec_info", "sn_calls")
 SEED, COUNT = 1, 40
