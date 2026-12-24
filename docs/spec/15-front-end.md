@@ -20,6 +20,11 @@ pinned compiler, the name is the position exactly as written: `q.00` and `q.0_u8
 member that has only `Destruct`, such as a dictionary, must still be taken apart with a pattern. The pinned compiler
 drops it, and this front end refuses the program.
 
+One more limit holds for tuples and structs. If two members of a value without `Copy` are passed by `ref`, and a member
+is moved after that, the front end refuses the program with `E3001: use after move`, although nothing was moved
+before. The pinned compiler accepts it. An example is `q.0.append(1); q.1.append(1); eat(q.0) + eat(q.1)` with two
+arrays in `q`. Take the value apart with a pattern first.
+
 On 2.22.0 the frontend checks direct user calls in constant contexts
 against the selected declaration. Forwarded equality has an additional
 check after inference. It inspects nested arguments even if evaluation

@@ -7,7 +7,7 @@ are from `800d61fc`. Gas is from simulated calls with a budget of 2^40, not from
 **On 377 recorded calls gas falls by 36.30%, and no call gets dearer. Do not expect that for contracts
 in general: on 24 other classes, which no setting was chosen on, the median call that succeeds saves
 nothing, all of them together save 1.9%, and about half of that is one call. The code of a class also grows, there by
-2.8% in total and by up to 11.7%.**
+3.4% in total and by up to 11.7%.**
 
 ## What "with proof" means here
 
@@ -78,11 +78,11 @@ They have no recorded calls, so these use synthetic arguments, and many fail ear
 - **One call has about half of the saving**: `maybe_mint_and_place_limit_order` of Ekubo Positions, from 903,072 to
   131,012 gas. The other 989 save 1.0% together.
 - Failing calls save much more, 33%, but most of them stop early on arguments that we made up.
-- The code grows in 21 of the 31 classes, stays the same in four and shrinks in six. The worst one is Ekubo Oracle with
+- The code grows in 21 of the 31 classes, stays the same in three and shrinks in seven. The worst one is Ekubo Oracle with
   11.7%, whose 20 successful calls save only 1,500 gas in total. **Measure your own calls before you accept longer code.**
 - Without `joins`, an earlier run had 23 cheaper calls among these 990, and the code grew by 0.9% and 1.0%.
 - Seven of the 21 use an older Sierra version. The checker accepted them, but they could not be run.
-- 437 more calls were dropped, for example because they need another contract.
+- 437 more calls of the 24 classes that ran were dropped, for example because they need another contract.
 
 ## Low budgets
 
@@ -114,7 +114,7 @@ and on one written for this test. Gas is from the VM.
 | Versions and default rules | 139 | 28,977,789 | 28,462,299 | 24 | 0 | +5.8% |
 
 - **The versions save little on small programs.** A cheaper one was found for 13 programs and kept for 12, but
-  only three have a cheaper call. 187,850 of the 242,650 gas are in the program written for the test.
+  only three have a cheaper call. 171,850 of the 242,650 gas are in the program written for the test.
 - 19 programs are refused: 15 because each entry point needs a builtin before it withdraws gas, and four because
   they can read their remaining gas.
 
