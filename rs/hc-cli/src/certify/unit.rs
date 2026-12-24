@@ -636,16 +636,16 @@ mod tests {
     #[test]
     fn read_front_end_messages() {
         let message = "a.cairo: FE-SEM-1 (bytes 36-45): /x/type.cairo:2:18: expected a, found b: c";
-        let refusal = diagnostic(message, "s", Path::new("")).expect("a diagnostic");
+        let refusal = diagnostic(message, Path::new("")).expect("a diagnostic");
         assert_eq!(refusal.reason, "FE-SEM-1: expected a, found b: c");
         let place = refusal.place.expect("a place");
         assert_eq!(
             (place.file.as_deref(), place.line, place.column),
             (Some("/x/type.cairo"), 2, 18)
         );
-        let refusal = diagnostic("e.cairo: FE-SEM-0 (bytes 0-0): no function", "s", Path::new(""))
-            .expect("one");
+        let refusal =
+            diagnostic("e.cairo: FE-SEM-0 (bytes 0-0): no function", Path::new("")).expect("one");
         assert_eq!((refusal.reason.as_str(), refusal.place), ("FE-SEM-0: no function", None));
-        assert!(diagnostic("hc-hs: internal error", "s", Path::new("")).is_none());
+        assert!(diagnostic("hc-hs: internal error", Path::new("")).is_none());
     }
 }

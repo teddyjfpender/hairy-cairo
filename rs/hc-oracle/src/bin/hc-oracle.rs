@@ -420,7 +420,7 @@ fn compile_source(
     Ok(())
 }
 
-#[derive(clap::Args)]
+#[derive(Debug, clap::Args)]
 struct CallArgs {
     sierra: PathBuf,
     /// The CASM artifact to run.
