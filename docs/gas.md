@@ -16,7 +16,7 @@ Both commands read what Foundry saves. They run no tests of their own and never 
 
 ## Prepare a package
 
-1. [Install hairy-cairo](install.md). You also need Starknet Foundry 0.53.0 or newer.
+1. [Install hairy-cairo](guide/install.md). You also need Starknet Foundry 0.53.0 or newer.
 2. Let the compiler write source places into the test classes. Add this to `Scarb.toml`, at the
    root of the workspace:
 

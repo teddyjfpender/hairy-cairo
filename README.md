@@ -31,14 +31,12 @@ fn main() -> felt252 {
 }
 ```
 
-Then check it:
+Then check it. The output below is real, with lines left out where you see `...`:
 
 ```sh
 export PATH="$PWD/build/bin:$PATH"
 hc certify total.cairo
 ```
-
-This is the real output, with lines left out where you see `...`:
 
 ```text
 CERTIFIED: Sierra to CASM
@@ -67,72 +65,11 @@ Cairo virtual machine runs. A certificate connects the two:
 - **It means:** take any run of the CASM that returns and meets the assumptions in the report. Its result is one
   that the Sierra program allows, or the Sierra program reaches an operation with a value of the wrong type. With
   the claim `typed` or `typed-family`, the second case cannot happen for arguments of the right types.
-- **It does not mean** that your program is correct or safe, that a run ends, or that the Sierra matches your
-  Cairo source. Some programs also have a proof from the source. The first line of the report says which, and
-  how strong that proof is.
+- **It does not mean** that your program is correct or safe, that a run ends, or that the Sierra matches your Cairo source.
+  Some programs also have a proof from the source. The first line of the report says which, and how strong that proof is.
 
 A separate checker decides, so a fault in the compiler does not make a certificate wrong. [How it
 works](docs/how-it-works.md) explains this without Lean. [Assumptions](docs/assumptions.md) lists what you trust.
-
-## Find where gas goes
-
-```sh
-hc gas path/to/package --run
-hc gas diff path/to/old path/to/new --max-increase 1%
-```
-
-The first command gives the gas of your Starknet Foundry tests to source lines,
-also the gas that a call pays for lines that it did not run. The second one names
-the edits behind each change, and can fail in CI. Every total is compared with the
-gas report of Foundry. These are measurements and not proofs.
-[Find where gas goes](docs/gas.md) describes the reports.
-
-```sh
-hc advise path/to/package --run --measure
-```
-
-This lists changes to the source that save gas in those tests, each with a patch,
-the expected saving and the assumption under which it is safe. `--measure` builds
-each patch on a copy and runs your tests with it. No file of yours is changed.
-The rules read the source text and are not proved.
-[Make a contract cheaper](docs/advise.md) describes them.
-
-```sh
-hc bound target/dev/shop_Shop.contract_class.json --entry checkout
-```
-
-This gives an upper limit of the gas of an entry point for all inputs, and the
-path behind it. A loop without a known end or an unknown contract is a named
-parameter and never a guess. Lean checks the gas that the program itself takes.
-How often a loop runs is computed and not proved.
-[Limit the gas of an entry point](docs/bound.md) says exactly which part is which.
-
-## Compare two versions of a contract
-
-```sh
-hc same old/target/dev new/target/dev
-```
-
-`hc same` tells for each entry point of two contract classes whether the behaviour is the same.
-`same` is proved, `different` comes with an input on which the official runner shows it, and everything
-else is `not decided`. Gas is not compared. [The guide](docs/same.md) explains the answers.
-
-## Change the compiler
-
-```sh
-hc op my_operation.libfuncs
-hc rule my_rules.txt --on path/to/programs
-```
-
-`hc op` checks a new Sierra operation or a changed template from one description. It compares both
-backends, checks the price, runs edge cases on the VM, searches for wrong results that a dishonest
-prover could get accepted, and states what must be proved in Lean. See the
-[operation workbench](docs/operation-workbench.md).
-
-`hc rule` tries a rewrite of Sierra that a short text describes. It says where the rule applies, what
-each path saves, whether the proved checker accepts it for all inputs, and the smallest input that
-speaks against it. `hc rule --mine --on DIR` looks for operations that a rule could save. See the
-[optimization lab](docs/optimization-lab.md).
 
 ## What hairy-cairo is and is not
 
@@ -170,10 +107,13 @@ columns. These are different claims, so do not add them up.
 
 ## Documentation
 
-- **Use it:** [install](docs/guide/install.md), [first program](docs/guide/first-program.md),
-  [certify a contract](docs/guide/certify-a-contract.md), [read a report](docs/guide/read-a-report.md),
-  [optimize for gas](docs/guide/optimize.md), [use it in CI](docs/guide/ci.md),
-  [troubleshooting](docs/guide/troubleshooting.md)
+- **Use it:** [install](docs/guide/install.md), [first program](docs/guide/first-program.md), [certify a
+  contract](docs/guide/certify-a-contract.md), [read a report](docs/guide/read-a-report.md), [optimize for
+  gas](docs/guide/optimize.md), [use it in CI](docs/guide/ci.md), [troubleshooting](docs/guide/troubleshooting.md)
+- **More commands:** [`hc gas`](docs/gas.md) shows the gas of your tests by source line, [`hc advise`](docs/advise.md)
+  proposes patches that save it, [`hc bound`](docs/bound.md) limits the gas of an entry point, [`hc same`](docs/same.md)
+  compares two versions of a contract, and [`hc op`](docs/operation-workbench.md) and [`hc rule`](docs/optimization-lab.md)
+  test new operations and rewrite rules. Each page says what is proved
 - **Understand it:** [how it works](docs/how-it-works.md), [assumptions](docs/assumptions.md),
   [honest runs and accepted runs](docs/honest-runs.md)
 - **Everything else:** [index of all documents](docs/README.md), [changes](CHANGELOG.md), [contributing](CONTRIBUTING.md)

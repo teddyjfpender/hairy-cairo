@@ -11,6 +11,10 @@ Start with the [README](../README.md) if you are new.
 | [Certify a contract](guide/certify-a-contract.md) | Build a contract class with Scarb and check it |
 | [Read a report](guide/read-a-report.md) | Understand every claim, strength, state and refusal |
 | [Optimize for gas](guide/optimize.md) | Get fewer steps off-chain or a cheaper contract, and know what "never dearer" means |
+| [Find where gas goes](gas.md) | See the gas of your tests by source line, and why a version is dearer |
+| [Make a contract cheaper](advise.md) | Get patches that save gas in your tests |
+| [Limit the gas of an entry point](bound.md) | Know the most gas that a call takes, for all inputs |
+| [Compare two versions of a contract](same.md) | Know which entry points behave the same after a change |
 | [Use hc certify in CI](guide/ci.md) | Fail a build when a proof is lost |
 | [Troubleshooting](guide/troubleshooting.md) | Find out what a message means |
 
@@ -29,6 +33,8 @@ Start with the [README](../README.md) if you are new.
 | [Check a program with `hc certify`](certify.md) | All options, checks, claims and JSON fields |
 | [Compiler commands and policies](reference/commands.md) | The single steps, the choice of the front end, strict builds |
 | [Optimizer reference](reference/optimizer.md) | Each rewrite, its check and its limits |
+| [Operation workbench](operation-workbench.md) | Test and price a new Sierra operation with `hc op` |
+| [Optimization lab](optimization-lab.md) | Try a rewrite rule for Sierra with `hc rule` |
 | [What verification covers](reference/coverage.md) | How the project measures its proofs, and the status reports |
 | [Local package](preview.md) | The text that ships in the package of `make package` |
 

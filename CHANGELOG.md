@@ -17,6 +17,17 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 - `hc optimize --contract` rewrites the Sierra of a contract so that it never costs more gas, up to the point
   where the old program runs out of gas. `hc verify` checks the result again. See
   [Optimize for gas](docs/guide/optimize.md#contracts-and-never-dearer).
+- `hc gas` gives the gas of Starknet Foundry tests to source lines, and `hc gas diff` names the edits behind a
+  change. See [Find where gas goes](docs/gas.md). These are measurements and not proofs.
+- `hc advise` proposes patches that save gas in those tests. See [Make a contract cheaper](docs/advise.md).
+- `hc bound` gives an upper limit of the gas of an entry point for all inputs. See
+  [Limit the gas of an entry point](docs/bound.md), which says what is proved.
+- `hc same` tells for each entry point of two contract classes whether the behaviour is the same. See
+  [the guide](docs/same.md).
+- `hc op` tests a new Sierra operation, and `hc rule` a rewrite rule. See the
+  [operation workbench](docs/operation-workbench.md) and the [optimization lab](docs/optimization-lab.md).
+  `hc optimize --contract` has two new rules for operations on constants and repeated operations, and takes your own
+  rules with `--pattern`.
 - `make install` checks the toolchains, builds only the tools that a user needs, and tries them once.
   `make doctor` runs only the check. See [Install](docs/guide/install.md).
 - A guide for users, with a page for [each task](docs/README.md), an

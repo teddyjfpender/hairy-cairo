@@ -55,8 +55,8 @@ MISSING = "This build does not have this option."
 COMMENT = re.compile(r"<!-- (not run|needs): (.*?) -->")
 # Codes of checks that `hc certify` does not run: optimizers, experiments and other commands.
 OTHER_COMMANDS = re.compile(
-    r"OBL-(AREA|AUTO-(BYTE|VERSION)|CONTROLS|ENTRY-RUN|FRONTEND|FUNDED|GAS-COMPOSE|IMPROVE|MANHATTAN|MOVE"
-    r"|O[12]|OPT|OUTCOME|QUALIFY|REPR|SIGNED-MIX|SIM|SRC-(BIND|COMPAT|INVOCATION|POLICY|RESOURCES)|TYPED-RUN)\b")
+    r"OBL-(AREA|AUTO-(BYTE|VERSION)|CONTROLS|ENTRY-RUN|FRONTEND|FUNDED|GAS-(COMPOSE|LIMIT)|IMPROVE|MANHATTAN|MOVE"
+    r"|O[12]|OPT|OUTCOME|QUALIFY|REPR|SAME|SIGNED-MIX|SIM|SRC-(BIND|COMPAT|INVOCATION|POLICY|RESOURCES)|TYPED-RUN)\b")
 NUMBER = re.compile(r"\b\d[\d,]* (?:of (?:the )?\d|(?:corpus |test |example )?(?:programs|contracts|classes|entry points)\b)"
                     r"|\b\d+(?:\.\d+)? ?%")
 
