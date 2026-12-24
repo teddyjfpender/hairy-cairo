@@ -1,6 +1,7 @@
 # Documentation
 
-Start with the [README](../README.md) if you are new.
+Start with the [README](../README.md) if you are new. [Which command do I need?](guide/README.md) leads each kind of
+user to a command.
 
 ## Use it
 
@@ -31,6 +32,7 @@ Start with the [README](../README.md) if you are new.
 | Page | Content |
 | --- | --- |
 | [Check a program with `hc certify`](certify.md) | All options, checks, claims and JSON fields |
+| [Conventions](reference/conventions.md) | Exit codes, options, JSON fields and words that all commands share |
 | [Compiler commands and policies](reference/commands.md) | The single steps, the choice of the front end, strict builds |
 | [Optimizer reference](reference/optimizer.md) | Each rewrite, its check and its limits |
 | [Operation workbench](operation-workbench.md) | Test and price a new Sierra operation with `hc op` |
