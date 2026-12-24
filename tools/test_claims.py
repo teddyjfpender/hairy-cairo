@@ -11,6 +11,7 @@ text in their source code, and the words that the pages of a command share:
   * code in the first column that no command prints any more fails too
   * the files, functions and theorems in the third column exist
   * the table of the exit codes has a code exactly if the source of the command uses it
+  * an option in a printed text is one of `hc` or of FOREIGN, and one in a row is one of the command
 
 `…` stands for a value in a sentence. The text of an error is not checked: it comes in place of a report.
 `--list` prints what the command can print with a claim word, and marks what no table explains.
@@ -39,6 +40,8 @@ COMMANDS = {
     "hc same": ["same/*.rs"],
 }
 SHARED = ["report.rs", "exit.rs"]
+# Options of Starknet Foundry and Scarb in the texts.
+FOREIGN = {"--tracked-resource", "--save-trace-data", "--gas-report"}
 # The receipt of `hc-check gas-limit`, which `hc bound` prints.
 RECEIPT = "checker/HairyCairoChecker/Gas/Limit.lean"
 
@@ -222,13 +225,42 @@ def check(page: str, found: dict[str, set[str]]) -> int:
     return sum(map(len, known.values()))
 
 
+def options(files: list[Path]) -> set[str]:
+    """The long options that these files declare."""
+    out = set()
+    for file in files:
+        for args, field in re.findall(r"#\[arg\(([^\]]*)\)\]\s*(?:pub(?:\([^)]*\))?\s+)?(\w+):", tested(file.read_text())):
+            if long := re.search(r"\blong\b(?:\s*=\s*\"([\w-]+)\")?", args):
+                out.add("--" + (long[1] or field.replace("_", "-")))
+    return out
+
+
+def named_options(page: str, found: dict[str, set[str]]) -> None:
+    """A text or a row must not name an option that has another name now."""
+    known = options([*SOURCE.rglob("*.rs")])
+    for title, texts_ in found.items():
+        # A text without a space is an argument for another program.
+        for text in sorted(text for text in texts_ if " " in text):
+            for name in sorted({*re.findall(r"(?<![\w-])--[a-z][a-z-]+", text)} - known - FOREIGN):
+                fail("rs/hc-cli/src", f"{title} prints {name}, which is no option: \"{text}\"")
+    rows = tables(page)
+    for title, patterns in COMMANDS.items():
+        files = [file for pattern in patterns for file in SOURCE.glob(pattern)]
+        own = options([*files, *(SOURCE / name for name in SHARED), SOURCE / "gas/mod.rs"])
+        cells = [cell for row in rows.get(title, []) for cell in row[1:]]
+        cells += [cell for row in rows.get("Exit codes", []) if row[0].strip("`") in title.split(" and ") for cell in row]
+        for name in sorted({name for cell in cells for name in re.findall(r"`(--[a-z][a-z-]+)", cell)} - own):
+            if not any(f"hc compile {name}" in cell for cell in cells):
+                fail(PAGE, f"{title} has no option {name}")
+
+
 def exits(page: str) -> None:
     """The table of the exit codes has every command, and `-` for a code that its source does not use."""
     rows = {row[0].strip("`"): row[1:] for row in tables(page).get("Exit codes", []) if row[0].startswith("`")}
     for title, patterns in COMMANDS.items():
         code = "".join(tested(file.read_text()) for pattern in patterns for file in SOURCE.glob(pattern))
-        codes = ("FINDING|Verdict::Finding", "UNKNOWN|Verdict::Unknown")
-        uses = [re.search(rf"\b(?:{name})\b", code) is not None for name in codes]
+        both = ("FINDING|Verdict::Finding", "UNKNOWN|Verdict::Unknown")
+        uses = [re.search(rf"\b(?:{name})\b", code) is not None for name in both]
         names = title.split(" and ")
         if missing := [name for name in names if len(rows.get(name, [])) != 3]:
             fail(PAGE, f"the table of the exit codes has no row with four columns for {', '.join(missing)}")
@@ -287,6 +319,7 @@ def main() -> int:
     own_test()
     count = check(page, found)
     exits(page)
+    named_options(page, found)
     for text in errors:
         print(f"error: {text}", file=sys.stderr)
     if not errors:

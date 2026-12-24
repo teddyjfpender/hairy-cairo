@@ -6,7 +6,7 @@ say. `hc certify` has the same in [Read a report](../guide/read-a-report.md).
 
 The list comes from the source code. `tools/test_claims.py` is a part of `make lint`. It reads the texts in the code
 again, and fails if one has a claim word that no row here explains, if a row explains a text that nothing prints, or if
-a file, function or theorem in the third column does not exist. It cannot judge whether a row is right. A reviewer has
+a row names an option, file, function or theorem that does not exist. It cannot judge whether a row is right. A reviewer has
 to compare the row with what it names.
 
 - `…` stands for a value.
@@ -37,7 +37,7 @@ to compare the row with what it names.
 
 | Text | Basis | What is behind it | What it does not say |
 | --- | --- | --- | --- |
-| `compared: the number of calls and their least, greatest and mean gas agree with the gas report of Starknet Foundry` | compared | `gas/foundry.rs agrees`, for each test and entry point: number, least and greatest exactly, mean and deviation to 1 gas. A difference is an error, `tools/test_gas.py`. | That the total of each single call was compared. Foundry prints none. With more than two calls, two errors could cancel out. |
+| `compared: the number of calls and their least, greatest and mean gas agree with the gas report of Starknet Foundry` | compared | `gas/foundry.rs agrees`, for each test and entry point: number, least and greatest exactly, mean and deviation to 1 gas. A difference is an error, `tools/test_gas.py`. | That the total of each single call was compared. Foundry prints none. With more than three calls, errors in two of them could cancel out. |
 | `measured: the gas of each line, from the saved traces`, `measured: from the machine trace, and the sum was compared with the total` | measured | `gas/walk.rs`: each step, builtin and withdrawal of the trace, with the prices of the Starknet version. `gas/project.rs price` stops if the lines do not add up to the total. | What another input costs. Which line gets gas for code that the compiler joined is what the compiler wrote into the class. |
 | `measured: paid by the call for lines that it did not run. If the call gets a part back, a rule of this report takes the same share from each of these lines` | measured | The sum is measured. `gas/walk.rs shrink` divides it. | That one of these lines alone is the reason |
 | `unknown for … calls:`, `unknown: test …:`, `unknown: … more tests` | unknown | The reason follows. Exit code 3 | That these calls cost nothing. They are not in the sums. |
@@ -54,9 +54,9 @@ to compare the row with what it names.
 | `not compared: … … calls` | - | A call that only one version makes. It changes no exit code. | That it is cheap |
 | `class size (compared)`, `compared: the sizes were counted in both classes. The limit is reported: a constant of the Starknet version` | compared | `gas/class.rs`: felts of both classes. `gas/prices.rs` has the limit. | That Starknet accepts the class. It has other limits too. |
 | `above the limit` | compared | The new class has more CASM felts than the limit | - |
-| `OVER THE LIMIT`, `over_limit`, `calls_over_limit` | compared | The growth of the call is above `--limit`. Exit code 1 | That the other calls did not grow |
+| `OVER THE LIMIT`, `over_limit`, `calls_over_limit` | compared | The growth of the call is above `--max-increase`. Exit code 1 | That the other calls did not grow |
 | `none` | - | A class that only one version has | - |
-| `is not a limit. Write 5000 for gas` | - | The value of `--limit` cannot be read. Exit code 2 | - |
+| `is not a limit. Write 5000 for gas` | - | The value of `--max-increase` cannot be read. Exit code 2 | - |
 | `saved traces`, `use the gas of Starknet Foundry tests, or compare two versions` | - | What the command reads and does | - |
 | `look at the edits in causes of each call over the limit, or accept them with a higher --max-increase`, `read the reasons after unknown. --test and --entry leave out what cannot be measured, and --run makes new traces` | - | The result and the exit code choose this text. It is advice and no result. `rs/hc-cli/src/report.rs` prints it as `next`. | That an edit is wrong, or that new traces make an unknown part known |
 
@@ -189,7 +189,7 @@ program could be read, or that anything is proved. The report has a line for eac
 | Command | 0 | 1 | 3 |
 | --- | --- | --- | --- |
 | `hc gas` | Every call that a test made has its gas by line | - | A call or a test without gas, or no call at all |
-| `hc gas diff` | No call grew by more than `--limit` | A call did | A call or a test without gas |
+| `hc gas diff` | No call grew by more than `--max-increase` | A call did | A call or a test without gas |
 | `hc advise` | Every call was looked at, with or without a suggestion | - | A call, test or file could not be read |
 | `hc bound` | Every entry point has a limit, and none is above `--max`. It does not need the proof. | A limit is above `--max` | A parameter has no value, or the class has an operation that is not known |
 | `hc op` | No check failed. A check that did not run says `unknown`, and proofs do not count. | A check failed | - |
