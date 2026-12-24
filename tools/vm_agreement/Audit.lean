@@ -2,10 +2,10 @@ import Lean
 import VMAgreement.Blake
 import VMAgreement.Boundary
 import VMAgreement.Bridge
+import VMAgreement.CommittedCases
 import VMAgreement.Conditions
 import VMAgreement.Packed
 import VMAgreement.Published
-import VMAgreement.RowCases
 import VMAgreement.Runs
 
 /-! Every constant of the comparison rests on the three standard axioms, and none of the model
@@ -41,7 +41,9 @@ run_cmd do
     `VMAgreement.Rows.packed_check, `VMAgreement.Rows.blake_check, `VMAgreement.Rows.packed_committed,
     `VMAgreement.Rows.blake_committed, `VMAgreement.Rows.table_dom, `VMAgreement.Rows.lifts_signed,
     `VMAgreement.Rows.Cases.good_step, `VMAgreement.Rows.Cases.block_step, `VMAgreement.Rows.Cases.final_step,
-    `VMAgreement.Rows.Cases.wrapped_row, `VMAgreement.Rows.Cases.wrapped_not_ext]
+    `VMAgreement.Rows.Cases.wrapped_row, `VMAgreement.Rows.Cases.wrapped_not_ext,
+    `VMAgreement.Rows.Cases.mul_step, `VMAgreement.Rows.Cases.wrong_product,
+    `VMAgreement.Rows.Cases.block_committed, `VMAgreement.Rows.Cases.final_committed]
   for name in cited do
     unless env.find? name matches some (.thmInfo _) do throwError "missing theorem {name}"
   logInfo m!"axiom audit: {theorems} theorems, standard axioms only"

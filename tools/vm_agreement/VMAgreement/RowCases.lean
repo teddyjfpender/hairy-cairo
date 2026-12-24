@@ -240,6 +240,28 @@ theorem zero_read {t : QM31.Tables} {a : K} {s : Order} {j : Fin 16} (id : t.add
   exact ⟨id, digits.trans (small _).1, (small _).2.1, (small _).2.2.1, (small _).2.2.2.1,
     (small _).2.2.2.2.1, (small _).2.2.2.2.2⟩
 
+/-- The premise about the rounds, for every table with the zero message at 300. The columns must give the
+state before the first round and the output words. -/
+theorem rounds_of {t : QM31.Tables} {cols : Array Nat} {last : Bool}
+    (initial : (wit last).states 0 = CairoVM.Refinement.Air.Blake.initialFromTag
+      (unpack 7 (ActiveOpcode.columns cols) (wit last)).h (BlakeOpcodeExecution.word (ActiveOpcode.columns cols) 33)
+      (ActiveOpcode.columns cols 11 - 1))
+    (message : (300 : K) = packed (ActiveOpcode.columns cols) 21)
+    (reads : ∀ i : Fin 10, ∀ j : Fin 16,
+      t.addressToId ((300 : K) + (schedule[i][j].val : K)) = some (300 + (schedule[i][j].val : K)) ∧
+      t.idToDigits (300 + (schedule[i][j].val : K)) = some (List.replicate 28 0))
+    (feed : ∀ i : Fin 8, (unpack 7 (ActiveOpcode.columns cols) (wit last)).written i =
+      BlakeOpcodeExecution.word (ActiveOpcode.columns cols) (126 + 2 * i.val)) :
+    CompressionRows t 7 (ActiveOpcode.columns cols) (wit last) where
+  initial := initial
+  linked _ := ⟨rfl, message, rfl, rfl⟩
+  rounds i := by
+    refine ⟨rfl, fun j => zero_read (reads i j).1 (reads i j).2, ?_, rfl, ⟨rfl, rfl⟩, rfl⟩
+    simp only [wit]
+    rw [linked_steps last i]
+    exact round_complete _ _ _
+  feed := feed
+
 /-- The raw columns for an ordinary block. -/
 def blockCols : Array Nat := #[
   1, 1, 200, 20, 32868, 32869, 32870, 1, 1, 1, 1, 1, 20, 121, 300, 0, 0, 0, 0, 20, 122, 300, 0,
@@ -271,20 +293,8 @@ theorem block_row : check blockCols 7 (QM31.Tables.ofResolved blockTabs)
 
 set_option maxRecDepth 100000 in
 theorem block_rounds : CompressionRows (QM31.Tables.ofResolved blockTabs) 7
-    (ActiveOpcode.columns blockCols) (wit false) where
-  initial := by decide +kernel
-  linked i := ⟨rfl, show (300 : K) = _ by decide +kernel, rfl, rfl⟩
-  rounds i := by
-    refine ⟨rfl, fun j => ?_, ?_, rfl, ⟨rfl, rfl⟩, rfl⟩
-    · have reads : ∀ i : Fin 10, ∀ j : Fin 16,
-          (QM31.Tables.ofResolved blockTabs).addressToId ((300 : K) + (schedule[i][j].val : K)) =
-            some (300 + (schedule[i][j].val : K)) ∧
-          (QM31.Tables.ofResolved blockTabs).idToDigits (300 + (schedule[i][j].val : K)) =
-            some (List.replicate 28 0) := by decide +kernel
-      exact zero_read (reads i j).1 (reads i j).2
-    · show RoundUse zero (st false i.val) schedule[i] (st false (i.val + 1))
-      rw [linked_steps]; exact round_complete _ _ _
-  feed := by decide +kernel
+    (ActiveOpcode.columns blockCols) (wit false) :=
+  rounds_of (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 /-- **The premises of `blake_check` hold together** for an ordinary block. -/
 theorem block_step : Air.Step (memOf blockCells) (lift up ⟨1, 200, 20⟩) (lift up ⟨2, 201, 20⟩) :=
@@ -321,20 +331,8 @@ theorem final_row : check finalCols 7 (QM31.Tables.ofResolved finalTabs)
 
 set_option maxRecDepth 100000 in
 theorem final_rounds : CompressionRows (QM31.Tables.ofResolved finalTabs) 7
-    (ActiveOpcode.columns finalCols) (wit true) where
-  initial := by decide +kernel
-  linked i := ⟨rfl, show (300 : K) = _ by decide +kernel, rfl, rfl⟩
-  rounds i := by
-    refine ⟨rfl, fun j => ?_, ?_, rfl, ⟨rfl, rfl⟩, rfl⟩
-    · have reads : ∀ i : Fin 10, ∀ j : Fin 16,
-          (QM31.Tables.ofResolved finalTabs).addressToId ((300 : K) + (schedule[i][j].val : K)) =
-            some (300 + (schedule[i][j].val : K)) ∧
-          (QM31.Tables.ofResolved finalTabs).idToDigits (300 + (schedule[i][j].val : K)) =
-            some (List.replicate 28 0) := by decide +kernel
-      exact zero_read (reads i j).1 (reads i j).2
-    · show RoundUse zero (st true i.val) schedule[i] (st true (i.val + 1))
-      rw [linked_steps]; exact round_complete _ _ _
-  feed := by decide +kernel
+    (ActiveOpcode.columns finalCols) (wit true) :=
+  rounds_of (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 /-- **The premises of `blake_check` hold together** for the final block. -/
 theorem final_step : Air.Step (memOf finalCells) (lift up ⟨1, 200, 20⟩) (lift up ⟨2, 201, 20⟩) :=

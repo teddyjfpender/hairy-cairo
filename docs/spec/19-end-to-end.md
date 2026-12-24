@@ -401,6 +401,11 @@ code, it has a first arrival at the return address, with the saved `fp`.
 same memory at natural addresses and the canonical registers. `FieldCorrect` has the three clauses of
 `Correct`, with `FieldAccepts` in place of `Accepts`. `Correct`, `EndToEnd` and `direct` are unchanged.
 
+`FieldAccepts` and `FieldCorrect` quote `Air.Step`, so they include its clause `wide`. For code without Blake2s and
+packed instructions (`plain`) the clause never applies, because it needs such an instruction. Every proved instance
+is of this kind. For other code it would change both halves of a claim: `sound` must also cover the wide steps, and an accepted
+run in `provable` may contain one, although no S-two row need exist for it. `EndToEnd.field` does not accept such code.
+
 | Theorem | Content |
 | --- | --- |
 | `FieldAccepts.casm`, `casm_forward` | On `direct`, a run that the model allows is accepted in the old sense. |

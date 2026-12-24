@@ -285,12 +285,14 @@ constraints come from cairo-vm-lean.
 | `packed_check` | Raw columns that satisfy the packed component, with their lookups resolved, are a step of `Air.Step`. |
 | `blake_check` | The same for both Blake2s instructions, **given** ten linked and correct rounds and the output words. |
 | `packed_committed`, `blake_committed` | The same for tables of the committed shape, with registers read as `formal-proofs` reads them. The premise about addresses is then proved (`table_dom`). |
-| `Cases.good_step`, `block_step`, `final_step` | The premises hold together, on concrete rows for a packed addition and both Blake2s instructions. |
+| `Cases.good_step`, `block_step`, `final_step` | The premises of `packed_check` and `blake_check` hold together, on concrete rows for a packed addition and both Blake2s instructions. |
+| `Cases.mul_step`, `block_committed`, `final_committed` ([CommittedCases](../../tools/vm_agreement/VMAgreement/CommittedCases.lean)) | The same for `packed_committed` and `blake_committed`, on a packed multiplication and both Blake2s instructions. The registers are below `2^29`, so `Step.wide` does not apply. |
+| `Cases.wrong_product` | The multiplication row with one wrong coordinate, in the columns and in memory, fails exactly one constraint. |
 | `Cases.wrapped_row`, `wrapped_not_ext` | An accepted row that the clause `ext` does not allow |
 
-The concrete rows are examples for `packed_check` and `blake_check` only, with lookup tables built for the rows. There
-is no example for `packed_committed` or `blake_committed`, whose tables have the committed shape, and none for a
-packed multiplication.
+The example tables are made for their rows. Those of the committed shape have one component for addresses and two
+for values, but a multiplicity only says that a table row is in use. They are not tables of a real proof, and no
+lookup balance is shown for them. The Blake2s examples have zero input words.
 
 **What was wrong.** S-two computes `base + offset` modulo `2^31 - 1`, and `ext` in the Cairo field. Take
 `fp = 2^31 - 6` and offset 105. The row reads cell 100. `ext` reads cell `2^31 + 99`, which no S-two memory table
@@ -300,21 +302,26 @@ third one, `Step.wide`: if `ap` or `fp` is `2^29` or more at an extended instruc
 The consequence is in the main build. `Step.to_casm` has a new condition for extended instructions, `Near`: both
 registers are below `2^29`. `Controls.wide` shows that it is necessary. For a run of checked code, `Layout.Fits` gives
 it by arithmetic: the code has no extended instruction, or the entry `fp` plus the number of steps times the
-largest growth of `ap` in the code is below `2^29`. No claim in this repository changes, because
-`EndToEnd.field` is only for code without these instructions (`plain`).
+largest growth of `ap` in the code is below `2^29`. What this changes for the end-to-end claims is in
+[19.7](19-end-to-end.md#the-claim-over-field-elements).
 
-**Premises of the row theorems.** Each is an argument of the theorem.
+**Premises of the row theorems.** They are about one row in use, with enabler 1. Each premise is an argument of the
+theorem or part of one.
 
 | Premise | Status |
 | --- | --- |
-| Each lookup finds its tuple in the table | **Assumed.** In a proof this holds except with a small probability over the challenges of the verifier. |
-| No supplied address is above `2^29` (`Dom`) | Proved from the shape of a committed table (`table_dom`) |
-| Ten round rows are linked, each computes a round on 32-bit words, and the output words are the final XOR | **Assumed**, for Blake2s only. `blake_check` says nothing about the S-two components `blake_round`, `blake_g`, `triple_xor_32` and the sigma table. |
+| **Lookups.** Each tuple that the row looks up is in its table. An address has one identifier and an identifier has one value. Every value has digits below `2^9`. The range and XOR tables contain only true tuples. | **Assumed.** `check` tests the tuples against given tables. In a proof the tuples are there except with a small probability over the challenges of the verifier. For tables of the committed shape, that an address has one identifier and an identifier one value follows from the shape. The digit bound becomes the premise that each pair of digits is in the range table. |
+| **Instruction.** The word at `pc` has the offsets and flags of the row | **Assumed**, as one of these lookups. For a packed row the premise is a row that satisfies the constraints of `verify_instruction`. For a Blake2s row it is the decoded word itself. |
+| No supplied address is above `2^29` (`Dom`) | Proved for the committed shape (`table_dom`). An assumption in `packed_check` and `blake_check` |
+| **Rounds**, for Blake2s only. The first state belongs to the input words, the counter and the flag. Ten round rows are linked, and each uses its row of the sigma table, reads its sixteen message words and computes a round on 32-bit words. | **Assumed** (`CompressionRows`). The theorems say nothing about the S-two components `blake_round`, `blake_g` and the sigma table. |
+| **Output XOR**, for Blake2s only. The eight output words are the XOR of the input words and both halves of the last state. | **Assumed** (`CompressionRows.feed`). Nothing is said about the component `triple_xor_32`. |
 | Bounds on `ap` and `fp` | None |
 
 Also assumed, outside the theorems:
 
-- **The transcription** of the constraints from Rust, and that a deployed verifier uses this version. All
+- **The transcription.** The constraints in cairo-vm-lean are taken to be those of the Rust source. Nothing in
+  this repository compares the two.
+- **The deployed version.** A deployed verifier is taken to use these constraints. We have not looked at one. All
   files of `cairo-air/src/components` are the same at the `stwo-cairo` commit cited in `Air/Step.lean` and in the
   later `proving` repository of StarkWare at `2b495a36`. The tag `v1.3.0` of `stwo-cairo` has other files for both
   components, and we did not compare their content.
