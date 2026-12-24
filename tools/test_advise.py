@@ -44,6 +44,7 @@ REFUSED = [
     ("before + self.total.read()", "poke is called on another contract"),
     ("before + self.total.read()", "a write to the same variable"),
     ("before + self.total.read()", "storage_write_syscall"),
+    ("before + self.total.read()", "one call reads this in `trap_hidden_write`"),
     ("before + self.balances.read(one)", "a write to the same variable"),
     ("let two = self.name.read();", "cannot be used twice"),
     ("count(words.clone()) + words.len()", "used again after the clone"),

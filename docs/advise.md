@@ -46,8 +46,11 @@ name each other, and only one of them applies.
 
 A place that looks like one of these and gets no edit is listed under `Not suggested` with its gas
 and the reason. Small storage variables that one function reads together are listed there too. They
-can become members of a packed struct, but that is a change to your interface with storage and
-needs your decision.
+can become members of a packed struct, but that changes the storage layout and needs your decision.
+
+The same list names a storage variable, or the execution info, that several functions of one
+measured call read. You can often read it once and pass it on. `hc advise` does not check whether
+the value can change between the functions, so check that yourself.
 
 ### Calls of other contracts
 
@@ -63,7 +66,7 @@ and every function that can reach one ends what `hc advise` knows about storage.
   of the core library can do anything.
 - An operator such as `+` that writes storage turns off all suggestions about repeated values.
 - Types come from declarations. The rules do not infer them.
-- A read that two functions repeat is not found, unless one function calls the other twice.
+- A read that two functions repeat gets no edit, unless one function calls the other twice.
 
 ## New storage slots
 

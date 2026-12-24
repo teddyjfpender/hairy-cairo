@@ -5,6 +5,7 @@
 //! No file of the project is ever changed. `--patches` writes patch files, and `--measure` tries
 //! each patch on a copy.
 
+mod across;
 mod cost;
 mod effects;
 mod flow;
@@ -239,7 +240,7 @@ fn advise(options: &Options) -> Result<Verdict> {
     let (found, skipped) = find(&library, &types, &trees, &editable, &shown);
     let mut costs = Costs::new(&project, &calls, &trees);
     let unused = found.iter().filter(|one| !costs.reaches(one.file, &one.rule)).count();
-    let skipped = skipped
+    let mut skipped: Vec<(Skipped, i64)> = skipped
         .into_iter()
         .filter_map(|one| {
             let rule = cost::Rule::All(one.ranges.clone());
@@ -247,6 +248,8 @@ fn advise(options: &Options) -> Result<Verdict> {
             (gas >= options.min_saving.max(1)).then_some((one, gas))
         })
         .collect();
+    let across = across::repeated(&costs, &project, &library, &trees, &editable);
+    skipped.extend(across.into_iter().filter(|(_, gas)| *gas >= options.min_saving.max(1)));
     let mut good = choose(&mut costs, &project, &trees, found, options.min_saving);
     let hidden = good.len().saturating_sub(options.limit);
     good.truncate(options.limit);
