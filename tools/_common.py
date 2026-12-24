@@ -16,6 +16,9 @@ OTHER_VERSION = "2.21.0"
 # The exit codes of the commands for users (docs/reference/conventions.md).
 FINE, FINDING, ERROR, UNKNOWN = 0, 1, 2, 3
 
+# What `hc optimize` and `hc verify` add to the manifest of a bundle when they print it.
+ANSWER = ("result", "next", "exit_code")
+
 
 def envelope(printed: str, command: str, code: int, file: Path | None = None) -> dict:
     """The JSON report of a command, after a check of what all commands have in common."""
