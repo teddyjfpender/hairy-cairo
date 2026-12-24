@@ -556,7 +556,7 @@ def refuse(args, work, source, reason, *flags, dearer=True):
     cmd = [args.hc, "optimize", "--json", source, "-o", out, "--contract", "--rules", "none", *flags]
     if dearer:
         cmd.append("--allow-dearer")
-    run(cmd, 1, reason)
+    run(cmd, 2, reason)
     require(not out.exists(), "failed optimization published a bundle")
 
 
