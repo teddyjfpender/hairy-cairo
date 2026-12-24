@@ -4,6 +4,8 @@ use std::fmt;
 
 use anyhow::{Result, bail};
 
+use crate::problem::{Code, Problem};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Amount {
     Gas(i64),
@@ -88,7 +90,11 @@ impl Limit {
         for limit in limits {
             let Some(name) = &limit.name else { continue };
             if !entries.iter().any(|entry| limit.is_for(entry)) {
-                bail!("--max-increase names `{name}`, and no compared call has this entry point");
+                let reason = format!(
+                    "--max-increase names `{name}`, and no compared call has this entry point"
+                );
+                let next = "use a name from the report without this limit, or remove it";
+                return Err(Problem::new(Code::UnknownEntryPoint, reason, next).into());
             }
         }
         for entry in entries {

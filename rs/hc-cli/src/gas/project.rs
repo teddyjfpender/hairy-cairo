@@ -60,7 +60,12 @@ impl Filter {
     /// A gate for a name that no call has checks nothing.
     pub(super) fn require_used(&self, project: &Project) -> Result<()> {
         let Some(name) = self.unused(project) else { return Ok(()) };
-        bail!("no saved call has the entry point `{name}`. {}", project.called())
+        Err(Problem::new(
+            Code::UnknownEntryPoint,
+            format!("no saved call has the entry point `{name}`. {}", project.called()),
+            "use one of these names, or add a test that calls it",
+        )
+        .into())
     }
 }
 

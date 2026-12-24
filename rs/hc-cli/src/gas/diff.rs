@@ -15,6 +15,7 @@ use super::project::{Call, Filter, Key, Project};
 use super::report::{count, gaps, int, kinds, list, number, place, prices, profiles, untraced};
 use super::walk::Kind;
 use super::{Made, Output, Verdict};
+use crate::problem::{Code, Problem};
 
 /// Changes when a field is removed or gets another meaning. New fields can appear without that.
 const FORMAT: &str = "hc-gas-diff/v1";
@@ -229,10 +230,12 @@ pub(super) fn run(options: &Options) -> Made {
         bail!("OLD and NEW are the same directory. Traces of one version replace the other's");
     }
     if let (Some(name), None) = (filter.unused(&new), filter.unused(&old)) {
-        bail!(
+        let reason = format!(
             "the new version has no call of the entry point `{name}`, and the old one has. It was \
              removed or has another name, so there is nothing to compare"
         );
+        let next = "use a name that both versions have";
+        return Err(Problem::new(Code::UnknownEntryPoint, reason, next).into());
     }
     filter.require_used(&new)?;
     let table = table(&old, &new)?;

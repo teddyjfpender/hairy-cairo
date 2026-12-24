@@ -170,9 +170,8 @@ writes in another order do not count, but there is no proof for them either. So 
 
 Except where another version is named, the samples use Cairo 2.22.0 classes. The numbers say how often the
 command gives an answer, and are no part of the claim. **They are not a forecast for other contracts:** the
-rules of the checker and the search were
-developed with the edits below and with many of the class pairs, so both are likely to do better here than on
-new code.
+rules of the checker and the search were developed with the edits below and with many of the class pairs, so
+both are likely to do better here than on new code.
 
 **Edits of two contracts.** 23 harmless edits, such as a new helper, an inlined function or a match for an
 assertion, change 29 entry points: 21 are proved, 8 are not decided and none is called different. 11 edits
@@ -181,8 +180,9 @@ search shows a difference for 12 of them and for 8 of the 11 edits. It misses ed
 inputs seldom pass, and a busy computer tries fewer inputs in the same time.
 
 **Two compiler versions.** The 8 presets of OpenZeppelin Contracts for Cairo 4.0, compiled by Cairo 2.18.0 and by
-2.22.0 from sources that differ only in version comments and manifests: of 114 entry points 108 are proved and 6
-are not decided. Without the second search of 29.3 it was 87 and 27. That search was developed with this sample.
+2.22.0 from sources that differ only in version comments and manifests: of 114 entry points 110 are proved and 4
+are not decided. Before the second search of 29.3 was added, it was 87 and 27. That search was developed with this
+sample.
 
 **Debug against release builds.** Classes of public projects, each compiled with the `dev` and the `release`
 profile of Scarb:

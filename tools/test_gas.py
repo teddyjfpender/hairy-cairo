@@ -230,6 +230,7 @@ def check_filters(t: Tests) -> None:
     for args in ([old], ["diff", old, new, "--max-increase", "1%"]):
         for entry in ("Till.pya", "pya", "Tills.pay"):
             t.run(*args, "--entry", entry, "--allow-unknown", code=ERROR, says=f"`{entry}`")
+            t.run(*args, "--entry", entry, code=ERROR, says="code: unknown-entry-point")
         t.run(*args, "--entry", "pay", "--entry", "pya", code=ERROR, says="`pya`")
         t.run(*args, "--test", "no_such_test", code=ERROR, says="no test has this name")
     two = t.json(old, "--entry", "pay", "--entry", "Till.fee")["entries"]
@@ -438,6 +439,7 @@ def check_gate(t: Tests) -> None:
     require(over("pay=0") == ["Till.pay"], "only one entry point has a limit")
     require(over("1000%", "pay=0") == ["Till.pay"], "a limit with a name comes first")
     require(over("pay=1000%", code=FINE) == [], "a high limit")
+    t.run("diff", old, new, "--max-increase", "nothing=1%", code=ERROR, says="code: unknown-entry-point")
     for limits in (["0", "1%"], ["pay=0", "Till.pay=1%"], ["nothing=1%"], ["pay="], ["=1%"], ["pay"]):
         options = [part for limit in limits for part in ("--max-increase", limit)]
         t.run("diff", old, new, *options, code=ERROR)
