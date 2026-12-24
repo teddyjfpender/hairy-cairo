@@ -124,6 +124,8 @@ enum Command {
         options: Backend,
     },
     /// Make a contract or an off-chain program cheaper, and check each change.
+    ///
+    /// Choose one of --contract, --no-gas and --preserve-gas. docs/guide/optimize.md says which.
     Optimize {
         /// Cairo file, project, or versioned Sierra JSON with --sierra.
         source: PathBuf,
@@ -660,7 +662,10 @@ fn usage(error: &clap::Error) -> ExitCode {
     }
     let command = arguments.first().map(|name| name.to_string_lossy()).unwrap_or_default();
     let text = error.to_string();
-    let reason = text.lines().next().unwrap_or_default().trim_start_matches("error: ");
+    // The names of missing arguments follow on lines of their own.
+    let reason: Vec<&str> =
+        text.lines().take_while(|line| !line.is_empty()).map(str::trim).collect();
+    let reason = reason.join(" ").trim_start_matches("error: ").to_owned();
     let next = format!("`hc {command} --help` lists the arguments");
     let problem = problem::Problem::new(problem::Code::Usage, reason, next);
     problem::print(&command, true, exit::ERROR, &problem.into())

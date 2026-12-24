@@ -66,7 +66,7 @@ pub(crate) fn require_complete(program: &hc_sierra::SierraProgram, cert: &Value)
     if total > locations.len() {
         locations.push(format!("and {} more", total - locations.len()));
     }
-    Err(No::new(format!(
+    Err(No::because(format!(
         "OBL-COMPLETE: --require-complete refuses partial Sierra-to-CASM evidence. \
          Unproved Sierra statements ({total}/{}): {}",
         claims.len(),
@@ -354,7 +354,7 @@ impl Evidence<'_> {
         if reject_external {
             for name in scopes.keys() {
                 if name.starts_with("external_") {
-                    return Err(No::new(format!("--reject-external refuses {name}")));
+                    return Err(No::because(format!("--reject-external refuses {name}")));
                 }
             }
         }

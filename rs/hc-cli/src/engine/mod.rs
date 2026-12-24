@@ -170,7 +170,10 @@ pub(crate) fn run(
     options: &Options,
     verify: bool,
 ) -> Result<(), Failure> {
-    options.validate(dir)?;
+    options.validate(dir).map_err(|error| {
+        let next = "`hc optimize --help` lists the options";
+        anyhow::Error::from(Problem::new(Code::Usage, format!("{error:#}"), next))
+    })?;
     let mut store = Store::open(dir, verify)?;
     // A bundle that does not pass is the answer no, and not a fault of this command.
     let judged = |error| if verify { No::from_check(error) } else { error };
@@ -369,7 +372,7 @@ fn check_complete(
         let why = format!("hc-check rejected {stage} lowering ({}): {}", output.status, why.trim());
         // A status without a reason is a broken program and not an answer.
         let answer = output.status.code() == Some(1) && why.contains(": rejected: ");
-        return Err(if answer { No::new(why) } else { anyhow!(why) });
+        return Err(if answer { No::because(why) } else { anyhow!(why) });
     }
     let scopes = if compact {
         evidence.verify_compact_receipt(
@@ -590,7 +593,7 @@ fn pipeline(store: &mut Store, source: &[u8], options: &Options) -> Result<Value
         store.json("output.ir.json", &end.doc)?;
     }
     if options.require_rewrite && rewrites.is_empty() {
-        return Err(No::new("no checked rewrite available"));
+        return Err(No::because("no checked rewrite available"));
     }
     store.json("output.casm.json", &casm)?;
     let report = json!({
