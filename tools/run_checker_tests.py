@@ -5,6 +5,8 @@ checker/test/meta.json maps a case to the metadata file passed as `hc-check --me
 checker/test/reasons.json gives text that each refusal must contain, so a case never passes
 because an unrelated check refused it first.
 
+The program must also hold no part of the Lean compiler, because it starts without it (checker/lakefile.toml).
+
 Usage: python3 -I tools/run_checker_tests.py <path to hc-check>
 """
 
@@ -19,6 +21,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _common import REPO  # noqa: E402
 
 
+# Names of the compiler and its kernel. A module that needs one brings all of them into the program, where nothing
+# starts them. That has to fail here and not in a run.
+COMPILER = (b"4lean11environment", b"4lean12type_checker", b"Lean.Elab")
+
+
 def main() -> int:
     if len(sys.argv) != 2:
         print(__doc__, file=sys.stderr)
@@ -31,6 +38,10 @@ def main() -> int:
     if reasons.keys() != {case.name for case in (test_dir / "reject").glob("*.json")}:
         print("checker/test/reasons.json must name exactly the cases in checker/test/reject", file=sys.stderr)
         failures += 1
+    program = Path(checker).read_bytes()
+    found = [name.decode() for name in COMPILER if name in program]
+    failures += bool(found)
+    print(f"{'BAD' if found else 'ok '} hc-check holds {found or 'no part'} of the Lean compiler")
     for expected, directory in ((0, "accept"), (1, "reject")):
         cases = sorted((REPO / "checker" / "test" / directory).glob("*.json"))
         if not cases:
