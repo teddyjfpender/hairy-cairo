@@ -53,6 +53,16 @@ the edits behind each change, and can fail in CI. Every total is compared with t
 gas report of Foundry. These are measurements and not proofs.
 [Find where gas goes](docs/gas.md) describes the reports.
 
+```sh
+hc advise path/to/package --run --measure
+```
+
+This lists changes to the source that save gas in those tests, each with a patch,
+the expected saving and the assumption under which it is safe. `--measure` builds
+each patch on a copy and runs your tests with it. No file of yours is changed.
+The rules read the source text and are not proved.
+[Make a contract cheaper](docs/advise.md) describes them.
+
 ## What hairy-cairo is and is not
 
 hairy-cairo is a **certifying compiler with a verified validator**. The compilers

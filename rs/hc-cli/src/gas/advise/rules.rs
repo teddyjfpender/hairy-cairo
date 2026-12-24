@@ -418,7 +418,7 @@ pub(super) fn structs(
         if let Some((file, line)) = alone(trees, &found.members) {
             skipped.push(Skipped {
                 file: found.file,
-                line: tree.line_of(found.node),
+                line: tree.line_of(tree.child(found.node, "TerminalIdentifier").unwrap_or(found.node)),
                 ranges: vec![tree.range(found.node)],
                 what: format!("struct {name}"),
                 reason: format!(

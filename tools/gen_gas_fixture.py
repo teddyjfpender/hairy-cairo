@@ -27,9 +27,9 @@ def clean(text: str, root: Path) -> str:
     return re.sub(r'"/[^"@]*?/registry/std/', '"/registry/std/', text)
 
 
-def version(name: str, scratch: Path) -> dict:
-    root = scratch / name
-    shutil.copytree(BASE / name, root)
+def saved(package: Path, root: Path) -> dict:
+    """Run the tests of a copy of the package at `root`, and take what Foundry saved."""
+    shutil.copytree(package, root, ignore=shutil.ignore_patterns("saved.json.gz"))
     if not (root / "tests").is_dir():
         shutil.copytree(BASE / "old/tests", root / "tests")
     run = subprocess.run(["snforge", "test", "--save-trace-data", "--gas-report"], cwd=root,
@@ -58,8 +58,9 @@ def version(name: str, scratch: Path) -> dict:
 def main() -> None:
     with tempfile.TemporaryDirectory() as scratch:
         # The compiler writes canonical paths.
-        saved = {name: version(name, Path(scratch).resolve()) for name in ("old", "new")}
-    text = json.dumps(saved, separators=(",", ":"), sort_keys=True).encode()
+        found = {name: saved(BASE / name, Path(scratch).resolve() / name)
+                 for name in ("old", "new")}
+    text = json.dumps(found, separators=(",", ":"), sort_keys=True).encode()
     (BASE / "saved.json.gz").write_bytes(gzip.compress(text, 9, mtime=0))
 
 

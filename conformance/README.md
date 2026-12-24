@@ -19,6 +19,8 @@ Everything hairy-cairo emits is compared against something it does not control.
   generic IDs that the pinned oracle reports.
 * `gas/` holds two versions of a small contract and what Starknet Foundry saved for their tests, for
   `tools/test_gas.py`. `tools/gen_gas_fixture.py` writes `saved.json.gz`.
+* `advice/` holds a contract with places that `hc advise` must improve and places that it must leave
+  alone, for `tools/test_advise.py`. `tools/gen_advice_fixture.py` writes `saved.json.gz`.
 * `forgeries/` — inputs the checker must reject; see `forgeries/README.md`.
 * [Memory probes](probes/memory/README.md) preserve exploratory inputs outside the pinned corpus.
 * `dishonest-memory/` holds the sources of the executions with a dishonest allocator in the

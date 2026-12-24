@@ -123,6 +123,7 @@ impl Advised<'_> {
                 "all_calls": advice.saving.values().sum::<i64>(),
                 "dearer_calls": advice.saving.values().filter(|&&gas| gas < 0).count(),
                 "new_slot": one.rule.slots() * self.new_slot,
+                "all_calls": advice.saving.values().sum::<i64>(),
                 "entries": self.entries(&advice.saving),
             },
             "measured": self.outcome(advice), "overlaps": advice.overlaps,

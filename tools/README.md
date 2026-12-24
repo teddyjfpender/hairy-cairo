@@ -20,6 +20,8 @@ Python 3 (standard library only). Always run isolated: `python3 -I tools/<script
 | `check_strict.py` | replay complete builds from both front ends and reject stale receipts, disagreement and overlapping outputs |
 | `test_certify.py` | `make conform`: replace each tool of [`hc certify`](../docs/certify.md) by one that forges, truncates, crashes or hangs, and check that the report claims nothing more. Options test its adapters with programs of other branches |
 | `test_gas.py` | `make conform`: run [`hc gas`](../docs/gas.md) on saved Starknet Foundry traces, compare the sums, and check that damaged traces and reports give the documented exit codes |
+| `test_advise.py` | `make conform`: run [`hc advise`](../docs/advise.md) on saved traces, compare every patch and estimate with a recorded measurement, and check the places where an edit would be wrong |
+| `gen_advice_fixture.py` | needs Starknet Foundry: write the saved traces and measurements for `test_advise.py` |
 | `gen_gas_fixture.py` | needs Starknet Foundry: write the saved traces for `test_gas.py` |
 | `gen_gas_prices.py` | needs a network: write the Starknet price tables of `hc gas` from the published blockifier crates; `--check` compares |
 | `check_budgets.py` | locate witnessed gas transitions near the ordinary output for native and pinned Sierra, then compare both at identical budgets |

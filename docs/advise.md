@@ -1,0 +1,86 @@
+# Make a contract cheaper with `hc advise`
+
+`hc advise` reads the traces of your Starknet Foundry tests and lists changes to the source that
+save gas. Each one has the line, the reason, the expected saving, the assumption under which it is
+safe, and a patch.
+
+```sh
+hc advise path/to/package --run
+hc advise path/to/package --measure
+hc advise path/to/package --patches advice
+```
+
+It never changes a file of your project. Review each patch before you apply it.
+
+[Prepare the package](gas.md#prepare-a-package) as for `hc gas`.
+
+## What the words mean
+
+| Word | Meaning |
+| --- | --- |
+| `inferred` | A rule on the source text found the place and decided that the edit is safe. This is not proved. |
+| `estimated` | The saving, from the measured gas of the lines in your tests |
+| `measured` | With `--measure`: a copy with the patch was built, your tests ran, and their gas was compared |
+
+Nothing in this report is proved. A saving holds for the calls that your tests make. A path that no
+test runs has no gas, so `hc advise` only counts such places.
+
+`--measure` builds the project and runs all its tests once for each suggestion shown. Use `--test`
+and `--limit` for a large project. Suggestions are measured one at a time. Patches of the same lines
+name each other, and only one of them applies.
+
+## What it finds
+
+| Kind | Edit | Safe if | No edit if |
+| --- | --- | --- | --- |
+| `repeated-read` | Use the value that was read or written before | Nothing in between can change it | A write to a variable with the same name, a call of another contract, or code that is not known comes in between. The value cannot be copied. |
+| `read-in-loop` | Read before the loop | Nothing in the loop can change it. A loop that runs zero times pays for one read more. | As above, for the whole loop |
+| `repeated-call` | Keep the result of a function that only reads | As for `repeated-read`, for all that the function reads | The function can write or call another contract |
+| `repeated-address` | Keep the storage path of a map entry | The key does not change | A variable in the key gets a new value |
+| `repeated-info` | Ask for the caller, the block or the time once | Always, within one call | |
+| `paid-not-run` | Let a dear branch withdraw its own gas | The gas limit is high enough. With too little gas the call fails later than before. | The branch withdraws gas already |
+| `pack-struct` | Put small members of a stored struct in one slot | **New storage only.** Code with the new layout cannot read old data. | Some line reads or writes one member alone, or a member has a type of unknown size |
+| `wide-product` | Multiply two small numbers with `wide_mul`, not as `u256` | The declared types have at most 128 bits. The compiler checks that. | A type is not declared nearby |
+| `divide-twice` | Get quotient and remainder from one division | The value is an unsigned integer and does not change | The value can change |
+| `needless-clone` | Give the value away | No later line uses it. The compiler checks that. | A later line uses it, or the clone is in a loop |
+
+A place that looks like one of these and gets no edit is listed under `Not suggested` with its gas
+and the reason. Small storage variables that one function reads together are listed there too. They
+can become members of a packed struct, but that is a change to your interface with storage and
+needs your decision.
+
+### Calls of other contracts
+
+Another contract can call yours again before it returns. A value that you read before such a call
+may be old after it. So every call through a dispatcher, every system call that runs other code,
+and every function that can reach one ends what `hc advise` knows about storage.
+
+### Limits of the rules
+
+- Functions and storage variables are compared by name. If two functions have one name, the rules
+  assume that a call can do what either of them does.
+- A function that is neither in the project, nor in a dependency with source, nor in the known part
+  of the core library can do anything.
+- An operator such as `+` that writes storage turns off all suggestions about repeated values.
+- Types come from declarations. The rules do not infer them.
+- A read that two functions repeat is not found, unless one function calls the other twice.
+
+## New storage slots
+
+A transaction pays 402 000 L2 gas and 32 L1 data gas more for each slot that was empty before
+(Starknet 0.14.2 to 0.14.5). The gas report of Foundry does not have this in the gas of a call, but
+the gas of a test has it. `hc advise` shows it on a line of its own for `pack-struct`, and
+`--measure` tells it apart from the gas of the calls. It divides what the estimate leaves over by
+that price and rounds.
+
+## JSON and exit codes
+
+`--json` prints `hc-advice/v1`. Each suggestion has `kind`, `file`, `line`, `title`, `reason`,
+`assumes`, `safety`, `saving`, `patch`, `overlaps` and `measured`. `safety` is `same-value`,
+`gas-only` or `layout`.
+
+| Code | Meaning |
+| --- | --- |
+| 0 | The report is complete. It can have suggestions. |
+| 2 | Unknown: some calls or tests could not be measured. `--allow-unknown` turns this into 0. |
+| 3 | An error, without a report |

@@ -30,9 +30,9 @@ def require(condition: bool, message: str) -> None:
         sys.exit(f"test_gas: {message}")
 
 
-def unpack(version: str, saved: dict, root: Path) -> Path:
+def unpack(package: Path, saved: dict, root: Path) -> Path:
     """Write a package as Foundry leaves it. The compiler writes canonical paths."""
-    shutil.copytree(BASE / version, root)
+    shutil.copytree(package, root, ignore=shutil.ignore_patterns("saved.json.gz"))
     root = root.resolve()
     traces = root / "snfoundry_trace"
     traces.mkdir()
@@ -55,7 +55,7 @@ class Tests:
 
     def fresh(self, version: str = "old") -> Path:
         self.count += 1
-        return unpack(version, self.saved[version], self.scratch / f"{version}-{self.count}")
+        return unpack(BASE / version, self.saved[version], self.scratch / f"{version}-{self.count}")
 
     def run(self, *args: object, code: int, says: str = "", oracle: str = "") -> str:
         command = [self.hc, "gas", *map(str, args)]
