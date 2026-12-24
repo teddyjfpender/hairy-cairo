@@ -154,7 +154,8 @@ READS = {
         ("== load(2), 'not owner');\n    store(1", "== { let owner = load(2); assert(value <= 100, 'too much'); owner },"
                                                  " 'not owner');\n    store(1")]),
 }
-# A read that differs in a way that the weaker proof must not cover, in the same form.
+# A read that differs in a way that the weaker proof must not cover, in the same form. No input shows the
+# last one, because the search never changes the storage during a call.
 READS_CHANGED = {
     "a read of another slot": ("limit", [("array![load(1)]", "array![load(2)]")]),
     "a read after a write": ("set_limit", [
@@ -344,8 +345,9 @@ def check_reads(tools, base, pool):
     for name, (entry, *edits) in READS_CHANGED.items():
         both, new = edits if len(edits) == 2 else ([], edits[0])
         paths = tools.pack("reads", edited(both)), tools.pack("reads2", edited(new, edited(both)))
-        _, rows = tools.report(*paths, "--ignore-reads", expect=FINDING)
-        require(rows[entry]["result"] == "different", f"{name}: {rows[entry]}")
+        hidden = entry == "pay"
+        _, rows = tools.report(*paths, "--ignore-reads", expect=UNKNOWN if hidden else FINDING)
+        require(rows[entry]["result"] == ("not decided" if hidden else "different"), f"{name}: {rows[entry]}")
     for name, (entry, _, edits, _) in CHANGED.items():
         new = tools.pack("new", edited(edits))
         _, rows = tools.report(base, new, "--entry", entry, "--ignore-reads", "--no-search", expect=UNKNOWN)

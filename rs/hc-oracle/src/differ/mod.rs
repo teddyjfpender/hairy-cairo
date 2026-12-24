@@ -105,10 +105,13 @@ struct Found {
     unknown: BTreeMap<String, usize>,
 }
 
+/// The weight of a difference where one of the two calls ends well.
+const CLEAR: usize = 2;
+
 /// How much a difference tells. A state that calls make is certain, and one that the search chose may not
 /// exist. Two calls that both fail matter less than one that ends well.
 fn weight(what: &str, input: &Input) -> usize {
-    2 * usize::from(what != PANIC) + usize::from(input.before.is_some())
+    CLEAR * usize::from(what != PANIC) + usize::from(input.before.is_some())
 }
 
 /// The search for one entry point.
@@ -561,7 +564,9 @@ impl Search<'_, '_> {
         let mut end = limits.inputs;
         let mut shown = (0, Value::Null);
         while runs < end && start.elapsed() < limits.time {
-            let (mut input, draw) = self.next(&mut found, runs, !shown.1.is_null());
+            // Only a clear difference is worth nothing but states that calls make. Few of these may get
+            // past the checks of the entry point.
+            let (mut input, draw) = self.next(&mut found, runs, shown.0 >= CLEAR);
             runs += 1;
             let Some(what) = self.attempt(&mut input, &draw, &mut found) else { continue };
             if !shown.1.is_null() && weight(&what, &input) <= shown.0 {
@@ -587,7 +592,7 @@ impl Search<'_, '_> {
                         "old": outcome(&old.outcome), "new": outcome(&new.outcome) }),
                 );
                 // Go on for a while, because a larger or more certain difference tells more.
-                let most = 2 + usize::from(self.maker.works());
+                let most = CLEAR + usize::from(self.maker.works());
                 if weight >= most {
                     break;
                 }
