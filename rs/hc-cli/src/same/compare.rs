@@ -97,7 +97,7 @@ fn prove(old: &Class, new: &Class, pairs: &[Pair], seconds: u64) -> Result<Proof
     let run = match process::bounded(&mut command, Duration::from_secs(limit)) {
         Ok(run) => run,
         Err(error) if error.kind() == ErrorKind::TimedOut => {
-            return Ok(Err(format!("the checker did not answer in time (--seconds {seconds})")));
+            return Ok(Err(format!("the checker did not answer in time (--timeout {seconds})")));
         }
         Err(error) => return Err(error).context("cannot run hc-check (set HC_CHECK)"),
     };

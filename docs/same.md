@@ -27,7 +27,8 @@ the same class. [Errors with a code](errors.md#a-class-file-that-is-older-than-i
 The exit code is 0 if all entry points are the same, 1 if a difference was shown, 2 on an error, and 3
 if something is not decided or has no counterpart.
 
-**Gas is not compared.** One version can run out of gas where the other does not. The proof is about the
+**Gas is not compared.** One version can run out of gas where the other does not, and it can give the contracts that
+it calls another amount. The proof is about the
 Sierra programs in the classes, not about the machine code that the network makes of them.
 [Chapter 29](spec/29-same-behaviour.md) has the exact claim and what you have to trust.
 
@@ -61,7 +62,7 @@ contract can see.
       old: src/vault.cairo:41 (statement 1530)
       new: src/vault.cairo:44 (statement 1498)
       measured: no difference on 2000 of 2000 inputs (official runner)
-      This is not evidence that they are the same: many inputs can fail before the change.
+      This is no evidence of equal behaviour: many inputs can fail before the change.
 ```
 
 The two places are the first ones that the proof could not match. The cause is often there or shortly
