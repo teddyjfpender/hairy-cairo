@@ -37,6 +37,7 @@ Start with the [README](../README.md) if you are new.
 | [Operation workbench](operation-workbench.md) | Test and price a new Sierra operation with `hc op` |
 | [Optimization lab](optimization-lab.md) | Try a rewrite rule for Sierra with `hc rule` |
 | [What verification covers](reference/coverage.md) | How the project measures its proofs, and the status reports |
+| [Persona loops](reference/persona-loops.md) | How agents use the tools as different users, compare them with others and improve them |
 | [Local package](preview.md) | The text that ships in the package of `make package` |
 
 ## Work on it
