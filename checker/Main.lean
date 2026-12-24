@@ -50,6 +50,10 @@ certificate chose its own semantics). Every v1 verdict names the metadata file i
 * `hc-check source-sierra <program.cairo> <program.sierra.json> --costs <costs.json> --json` and
   `source-casm` without `--no-gas`: the claims for a program with a gas counter. They are weaker, and they hold
   at every placement of memory (`HairyCairoChecker/SourceSierra/ClaimMetered.lean`, `WholeMetered.lean`).
+* `hc-check source-gaps <program.cairo> [<program.sierra.json> (--no-gas | --costs <costs.json>)] --json` and
+  `source-gaps <program.cairo> <program.sierra.json> <casm.json> <cert.json> <costs.json> --json`: a report
+  for `tools/source_frontier.py` on everything that these steps miss, and not only on the first refusal
+  (`HairyCairoChecker/SourceSierra/Gaps.lean`). It proves nothing.
 * `hc-check cyclic-convolution [--full] TARGET N ARTIFACT CERT` checks a benchmark NTT.
 * `hc-check type-sizes <program.sierra.json>`: the checker's size of every sized type, as a JSON
   object from type id to cells (compared with upstream's by `tools/check_type_sizes.py`).
@@ -480,6 +484,25 @@ private def checkSourceCasm (metered : Bool) (source sierra casm cert costs : St
   | .error e =>
     IO.println (Json.mkObj ([("result", .str "refused"), ("reason", .str e)] ++ digests)).compress
     return 1
+
+/-- Reports what the steps from a Cairo file to CASM miss. No claim. -/
+private def sourceGaps (source : String) (program : Option (String × Option String))
+    (target : Option (String × String)) : IO UInt32 := do
+  let reader := V1.SourceSierra.readerGap (← IO.FS.readBinFile source)
+  let mut fields := [("reader", reader)]
+  if let some (sierra, costs) := program then
+    let digest := Sha256.hexDigest (← IO.FS.readBinFile sierra)
+    let p ← IO.ofExcept (V1.Sierra.parse (← readJson sierra))
+    let table ← costs.mapM fun path => do
+      let k ← readJson path
+      IO.ofExcept (do Gas.Costs.parse k (← V1.Upstream.parse k))
+    fields := fields ++ [("steps", ← IO.ofExcept (V1.SourceSierra.gaps p table))]
+    if let (some table, some (casm, cert)) := (table, target) then
+      let c ← IO.ofExcept (V1.Casm.parse (← readJson casm))
+      let t ← IO.ofExcept (V1.Cert.parse (← readJson cert))
+      fields := fields ++ [("gates", V1.SourceSierra.gates p table c t digest)]
+  IO.println (Json.mkObj fields).compress
+  return 0
 
 private def checkDerived (version fid sierra casm cert : String) (source : Option (String × String))
     (lowered : Option (String × String)) : IO UInt32 := do
@@ -1206,6 +1229,7 @@ def main (args : List String) : IO UInt32 := do
         | hc-check source-names <source> <sierra> [--module <path>] --json \
         | hc-check source-sierra <source> <sierra> (--no-gas | --costs <costs>) --json \
         | hc-check source-casm <source> <sierra> <casm> <cert> <costs> [--no-gas] --json \
+        | hc-check source-gaps <source> [<sierra> (--no-gas | --costs <costs> | <casm> <cert> <costs>)] --json \
         | hc-check source-check <target> <source> <sierra> <casm> <cert> <execution> [--lir <lir> <lir-cert>] --no-gas --json \
         | hc-check source-check-open <target> <source> <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --no-gas --json \
         | hc-check source-check-metered <target> <source> <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --meta <m> --costs <k> --json \
@@ -1266,6 +1290,10 @@ def main (args : List String) : IO UInt32 := do
     | ["source-sierra", file, s, "--costs", k, "--json"] => checkSourceSierra file s (some k)
     | ["source-casm", file, s, c, t, k, "--no-gas", "--json"] => checkSourceCasm false file s c t k
     | ["source-casm", file, s, c, t, k, "--json"] => checkSourceCasm true file s c t k
+    | ["source-gaps", file, "--json"] => sourceGaps file none none
+    | ["source-gaps", file, s, "--no-gas", "--json"] => sourceGaps file (some (s, none)) none
+    | ["source-gaps", file, s, "--costs", k, "--json"] => sourceGaps file (some (s, some k)) none
+    | ["source-gaps", file, s, c, t, k, "--json"] => sourceGaps file (some (s, some k)) (some (c, t))
     | ["qualify", c, w, g, "--json"] => qualifyRun c w g
     | "source-compare" :: v :: mode :: file :: a :: b :: opts =>
       sourceProbe v file (some (mode, opts, ← readJson a, ← readJson b))
