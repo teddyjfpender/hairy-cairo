@@ -166,6 +166,11 @@ main = runTests $ CoreLint.tests <> LowerLint.tests <> Passes.tests <>
         Right p -> take 3 (map (functionName p . fnId) (progFunctions p)) ==
           ["program::program::main","program::program::main::{loop#1}","program::program::main::{loop#0}"]
         Left _ -> False)
+  , unit "tuple members are named by their positions as written"
+      (let read' name = compileSource ("fn main(q: (felt252, (u8, Array<felt252>))) -> felt252 { let x = q.0; "
+                 <> "let a = q.1.1; x + *a[0] + " <> name <> " }") True
+       in all (isRight . read') ["q.0", "q.1.0.into()"]
+          && all (isLeft . read') ["q.2", "q.00", "q.0x0", "q.0_u8", "q.1.1.len().into()", "x.0"])
   , unit "unmetered loops omit withdrawal" (case compileSource countdown False of
       Right p -> "withdraw_gas" `notElem` operations p
       Left _ -> False)

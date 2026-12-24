@@ -92,7 +92,7 @@ late changed snaps raw e = case (raw, exprKind e) of
   (S.ELiteral {}, ELit _) -> pure (Late id e)
   (S.EShortString {}, ELit _) -> pure (Late id e)
   (S.EPath _, EVar _) -> pure (Late id e)
-  (S.EBinary _ _ S.BDot (S.EPath _), _) -> do
+  (S.EBinary _ _ S.BDot name, _) | isName name -> do
     let (run,field) = opened e
     known <- place field
     if known then pure (Late run field) else atOnce
@@ -120,6 +120,8 @@ late changed snaps raw e = case (raw, exprKind e) of
   _ -> atOnce
   where
     atOnce = named e
+    -- A field of a struct or a member of a tuple, and not a method.
+    isName = \case S.EPath _ -> True; S.ELiteral {} -> True; _ -> False
     several xs = case opened e of
       (run,x@(Expr _ _ (ETuple fields))) | length xs == length fields -> do
         parts <- members changed xs fields
@@ -130,7 +132,7 @@ late changed snaps raw e = case (raw, exprKind e) of
     settles = \case
       S.EParenthesized _ x -> settles x
       S.EPath _ -> overwritten
-      S.EBinary _ _ S.BDot (S.EPath _) -> overwritten
+      S.EBinary _ _ S.BDot name | isName name -> overwritten
       S.EUnary _ S.UAt x -> settles x || overwritten
       S.ETuple _ xs -> any settles xs
       S.EFixedSizeArray _ xs Nothing -> any settles xs

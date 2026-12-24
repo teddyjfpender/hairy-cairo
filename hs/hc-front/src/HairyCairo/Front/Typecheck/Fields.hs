@@ -1,5 +1,5 @@
 -- | A projected move consumes that field, not its siblings. Split a
--- partially used non-Copy struct into independent locals at its binding,
+-- partially used non-Copy struct or tuple into independent locals at its binding,
 -- reassembling it at whole-value uses and at ref returns. A whole borrow
 -- or a whole ref call must keep a stable location, so those roots keep
 -- the ordinary representation and use Projection.readField.
@@ -17,7 +17,8 @@ import HairyCairo.Front.Syntax (Span)
 import HairyCairo.Front.Typecheck.Infer (TC, newVar, walk)
 import HairyCairo.Front.Types
 
-data Slot = Local VarId Ty | Split QualName Ty [Slot]
+-- A struct has a name, and a tuple has none.
+data Slot = Local VarId Ty | Split (Maybe QualName) Ty [Slot]
 
 type Path = [Int]
 type Layout = Map VarId Slot
@@ -36,11 +37,14 @@ slot _ _ = Nothing
 
 patternOf :: Slot -> Pattern
 patternOf (Local v _) = PBind v
-patternOf (Split q _ fields) = PStruct q (map patternOf fields)
+patternOf (Split q _ fields) = parts q (map patternOf fields)
+
+parts :: Maybe QualName -> [Pattern] -> Pattern
+parts = maybe PTuple PStruct
 
 assemble :: Span -> Slot -> Expr
 assemble sp (Local v t) = Expr t sp (EVar v)
-assemble sp (Split q t fields) = Expr t sp (EConstruct q (map (assemble sp) fields))
+assemble sp (Split q t fields) = Expr t sp (maybe ETuple EConstruct q (map (assemble sp) fields))
 
 bind :: Span -> Pattern -> Expr -> Expr -> Expr
 bind sp pat rhs body = Expr (exprTy body) sp (ELet pat rhs body)
@@ -60,8 +64,8 @@ assign sp branch rhs = do
       tmp <- newVar
       pure (PBind tmp, [Expr unit sp (EAssign v (Expr t sp (EVar tmp)))])
     prepare (Split q _ fields) = do
-      parts <- traverse prepare fields
-      pure (PStruct q (map fst parts), concatMap snd parts)
+      pieces <- traverse prepare fields
+      pure (parts q (map fst pieces), concatMap snd pieces)
 
 -- Projection.assign represents a field store as a destructure followed
 -- by reconstruction. Identify its single change. Unchanged fields may
@@ -73,9 +77,10 @@ store (Expr _ _ (ELet pat (Expr _ _ (EVar v)) (Expr _ _ (EAssign w rhs))))
   where
     differences _ (PBind a) (Expr _ _ (EVar b)) | a == b = []
     differences is (PStruct q ps) (Expr _ _ (EConstruct q' xs))
-      | q == q', length ps == length xs =
-          concat [differences (is <> [i]) p e | (i,(p,e)) <- zip [0..] (zip ps xs)]
+      | q == q', length ps == length xs = inside is ps xs
+    differences is (PTuple ps) (Expr _ _ (ETuple xs)) | length ps == length xs = inside is ps xs
     differences is p e = [(is,p,e)]
+    inside is ps xs = concat [differences (is <> [i]) p e | (i,(p,e)) <- zip [0..] (zip ps xs)]
 store _ = Nothing
 
 -- Preserve whole-value ownership checks. In particular, deriving Copy for
@@ -105,9 +110,12 @@ plans prog eligible body = do
       projectable q = case Map.lookup q existing of
         Just StructDecl {} -> True
         _ -> False
+      product' = \case
+        TyCon q _ | projectable q -> Just (Just q)
+        TyTuple _ -> Just Nothing
+        _ -> Nothing
       build t paths
-        | TyCon q _ <- t
-        , projectable q
+        | Just q <- product' t
         , any (not . null) paths
         , Just fields <- members existing t = do
             let next i ty = build ty [rest | j:rest <- paths, i == j]

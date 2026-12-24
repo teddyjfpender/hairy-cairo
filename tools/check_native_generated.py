@@ -1351,6 +1351,36 @@ def generate(seed: int, target=UPSTREAM_VERSION):
     ):
         yield Case(f"order_{name}", f"{order}fn f(mut x: felt252) -> {result} {{ {body} }}\n"
                    f"        fn main(x: felt252) -> {result} {{ f(x) }}", unary(0, 1, 3, 100))
+    # The members of a tuple are fields with their positions as names.
+    member = """
+        #[derive(Drop)]
+        struct S { t: (Array<felt252>, felt252), v: felt252 }
+        #[inline(never)]
+        fn step(ref y: felt252) { y = y * 3 + 1; }
+        #[inline(never)]
+        fn view(q: @(felt252, (u32, felt252))) -> felt252 { *q.0 + *q.1.1 }
+        fn first<T, U, +Drop<T>, +Drop<U>>(q: (T, U)) -> T { q.0 }
+        fn pair(a: felt252) -> (felt252, felt252) { (a + 1, a + 2) }
+        """
+    for name, body in (
+        ("read", "let q = (x, (x + 1, 7)); q.0 + q.1.0 * q.1.1 + pair(x).1"),
+        ("snapshot", "let q = (x, (3_u32, 5)); view(@q) + (@q.1).0.clone().into() + q.0"),
+        ("box", "let q = BoxTrait::new((x, 9_felt252)); q.0 - q.1"),
+        ("generic", "first((x, 2)) + first((4, array![x]))"),
+        ("closure", "let q = (x, 4); let f = |y: felt252| y * q.0 + q.1; f(3) + q.0"),
+        ("moves", "let q = (array![x, 2], (array![3], x)); let a = q.0; let b = q.1.0; *a[0] + *a[1] + *b[0] + q.1.1"),
+        ("nested_moves", "let q = (S { t: (array![x, 2], 5), v: 6 }, array![7]);"
+         " let a = q.0.t.0; let b = q.1; *a[0] + q.0.t.1 + q.0.v + *b[0]"),
+        ("branches", "let q = (array![x], array![x + 8]); if x == 3 { let a = q.0; *a[0] } else { let b = q.1; *b[0] }"),
+        ("store", "let mut q = (x, (x, 1)); q.0 = q.1.0 * 2; q.1.1 += q.0; q.1 = (q.1.1, 5); q.0 * 100 + q.1.0 + q.1.1"),
+        ("in_struct", "let mut s = S { t: (array![x], 1), v: x }; s.t.1 = s.v + 2; s.t.0.append(s.t.1);"
+         " s.v *= 2; *s.t.0[1] + s.t.0.len().into() + s.v"),
+        ("ref", "let mut q = (x, (x, 6)); step(ref q.0); step(ref q.1.1); q.0 * 1000 + q.1.0 + q.1.1"),
+        ("order", "let mut q = (x, 2); let t = (q.0, { q = (5, 6); 1 }, q.1);"
+         " t.0 * 100 + t.1 * 10 + t.2 + q.0 + { q.0 = 9; q.1 } * q.0"),
+        ("loop", "let mut q = (0_u8, x); while q.0 != 5 { q.1 = q.1 * 2 + 1; q.0 += 1; } q.1"),
+    ):
+        yield Case(f"member_{name}", f"{member}fn main(x: felt252) -> felt252 {{ {body} }}", unary(0, 1, 3, 100))
     # The pinned compiler denies this deprecation warning at its CLI.
     # Only one arm passes the deferred result of the first mask to a call.
     # The other arm has to hold it in the same cell when they join.
@@ -1402,6 +1432,14 @@ def generate(seed: int, target=UPSTREAM_VERSION):
         "invalid_downcast": "fn main(x: u64) -> u32 { x.into() }",
         "bad_match": "fn main(x: Option<u8>) -> u8 { match x { Some(n) => n } }",
         "bad_field": "#[derive(Drop)] struct A { x: u8 } fn main(x: A) -> u8 { x.y }",
+        "bad_member": "fn main(x: felt252) -> felt252 { let q = (x, 1); q.2 }",
+        "bad_member_zeros": "fn main(x: felt252) -> felt252 { let q = (x, 1); q.00 }",
+        "bad_member_suffix": "fn main(x: felt252) -> felt252 { let q = (x, 1); q.0_u8 }",
+        "member_of_array": "fn main(x: felt252) -> felt252 { let q = [x, 1]; q.0 }",
+        "member_of_struct": "#[derive(Drop)] struct A { x: u8 } fn main(x: A) -> u8 { x.0 }",
+        "member_moved": "fn main() -> u32 { let q = (array![1], 2); let a = q.0; let b = q.0; a.len() + b.len() }",
+        "member_immutable": "fn main() -> u8 { let q = (1, 2); q.0 = 3; q.0 }",
+        "member_of_snapshot": "fn main() -> u8 { let q = (1, 2); let s = @q; s.0 = 3; q.0 }",
         "missing_drop": "struct A { x: u8 } fn main() { let _ = A { x: 1 }; }",
         "missing_copy": "fn main() -> (Array<u8>, Array<u8>) { let a = array![1]; (a, a) }",
         "moved_array": "fn take(x: Array<u8>) {} fn main() -> u32 { let a = array![1]; take(a); a.len() }",

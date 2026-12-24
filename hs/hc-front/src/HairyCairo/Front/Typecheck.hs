@@ -423,6 +423,18 @@ expression env raw = case raw of
         Just i -> do
           checkField env s (exprTy x) n
           pure (Expr (snd (fs !! i)) s (EMember x i))
+  -- The members of a tuple have their positions as names, as in pair.0. The
+  -- name is compared as text, so 00, 0x0 and 0_u8 name no member.
+  S.EBinary _ lhs S.BDot (S.ELiteral _ n) -> do
+    receiver <- rec lhs
+    Deref.implicit env s "field" receiver $ \x -> do
+      t <- walk (exprTy x)
+      let isTuple = \case TyTuple _ -> True; TySnapshot inner -> isTuple inner; _ -> False
+      unless (isTuple t) (semError s ("expected a tuple, found " <> tyName t))
+      fs <- productFields env s t
+      case findIndex ((== n) . fst) fs of
+        Nothing -> semError s ("no member " <> n <> " in " <> tyName t)
+        Just i -> pure (Expr (snd (fs !! i)) s (EMember x i))
   S.EBinary _ lhs op rhs -> do
     a <- rec lhs
     b <- rec rhs

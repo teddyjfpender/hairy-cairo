@@ -15,6 +15,11 @@ Differential tests compare the output with the pinned oracle.
 The front end itself is **not certified**. Unsupported constructs should produce
 a diagnostic (`FE-SYN-n`, `FE-SEM-n` or `FE-LOW-n`).
 
+The members of a tuple can be read, moved and assigned one at a time, as in `q.0` and `q.1.0 = x`. As in the
+pinned compiler, the name is the position exactly as written: `q.00` and `q.0_u8` name no member. A tuple with a
+member that has only `Destruct`, such as a dictionary, must still be taken apart with a pattern. The pinned compiler
+drops it, and this front end refuses the program.
+
 On 2.22.0 the frontend checks direct user calls in constant contexts
 against the selected declaration. Forwarded equality has an additional
 check after inference. It inspects nested arguments even if evaluation
