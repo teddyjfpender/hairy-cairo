@@ -26,7 +26,7 @@ private def show_ (names : Nat → Option Term) : Nat → HairyCairoSpec.Same.Ex
   | _, .lit v => value v
   | n + 1, .app h xs =>
     let f : HairyCairoSpec.Same.Fn → String
-      | .lib i _ => match names i with
+      | .lib i _ | .sole i _ => match names i with
         | some (.decl g _) => g
         | _ => "?"
       | .fn f => ((reprStr f).splitOn "Fun.").getLastD ""
@@ -90,9 +90,10 @@ def report (reads : Reads) (p q : Sierra) (pairs : List (Nat × Nat)) (full : Bo
             | none => [])]
   let premise := match reads with
     | .calls => []
-    | .steady => [("premise", Json.str "The proof takes it that a storage read changes nothing, that its \
-      answer depends only on the address and on the other system calls before it, and that the execution \
-      info is the same during the whole call. The two programs may read other places, and in another order.")]
+    | .steady => [("premise", Json.str "The proof takes it that a storage read succeeds and changes nothing, \
+      that its answer depends only on the address and on the other system calls before it, and that the \
+      execution info is the same during the whole call. The two programs may read other places, and in \
+      another order.")]
   return (all, Json.mkObj <| [("format", .str "hc-check/same/v1"),
     ("exception", .str "Both programs were compared without gas. A run that runs out of gas in one \
       program need not do so in the other.")] ++ premise ++
@@ -113,7 +114,8 @@ def declarations (reads : Reads) (p : Sierra) : Json :=
   let kind : Option HairyCairoSpec.Same.Decl → String × List Nat
     | none => ("refused", [])
     | some (.sure k (.fn f) _) => (named f, k :: f.widths)
-    | some (.sure k (.lib _ ws) h) => if h = k then ("function", k :: ws) else ("read", h :: k :: ws)
+    | some (.sure k (.lib _ ws) _) => ("function", k :: ws)
+    | some (.sure k (.sole _ ws) h) => ("read", h :: k :: ws)
     | some (.other _) => ("other", [])
     | some (.syscall widths) => ("syscall", widths)
     | some .withdraw => ("withdraw", [])

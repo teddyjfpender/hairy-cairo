@@ -94,7 +94,7 @@ hc same before.contract_class.json target/dev/app_Vault.contract_class.json --en
 `same apart from reads` means: both versions make the same storage writes, events, calls and other system calls with the same data
 in the same order, end in the same way and return the same data. They may read other storage, more of it or in
 another order, and ask for the caller, the block or the transaction at other times. The proof assumes three things that the report
-names: a storage read changes nothing, its value depends only on the address and on the other system calls before it, and
+names: a storage read succeeds and changes nothing, its value depends only on the address and on the other system calls before it, and
 the execution info stays the same during the call. [Chapter 29](spec/29-same-behaviour.md#297-the-same-apart-from-reads) has the exact premise.
 
 The exit code is 0 then, because you asked for this answer. A read that moves over a storage write or a contract call is still

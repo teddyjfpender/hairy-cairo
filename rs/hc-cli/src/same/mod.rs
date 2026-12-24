@@ -35,7 +35,7 @@ const SAME: &str = "same";
 const APART: &str = "same apart from reads";
 const READS: &str = "Same apart from reads means: the same, but the two programs may read other storage, more \
     of it or in another order, and may ask for the execution info at other times. The proof takes it that a \
-    storage read changes nothing, that its value depends only on the address and on the other system calls \
+    storage read succeeds and changes nothing, that its value depends only on the address and on the other system calls \
     before it, and that the execution info stays the same during the call.";
 const GAS: &str = "Gas is not compared. One version can run out of gas where the other does not, and it \
     can give the contracts that it calls another amount.";

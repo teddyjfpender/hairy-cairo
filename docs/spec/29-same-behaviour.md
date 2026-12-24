@@ -225,9 +225,9 @@ reads a slot once makes other system calls than one that reads it twice. With th
 pairs `hc-check sierra-same` proves a weaker claim, and its answer has another name, `same apart from reads`.
 
 **The premise.** `storage_read_syscall` is a function of the system pointer, the address domain and the address.
-`get_execution_info_syscall` and its versions 2 and 3 are functions without operands. They return the
+`get_execution_info_syscall` and its versions 2 and 3 are functions without operands. They succeed, and return the
 gas and the system pointer as they were. All other system calls return a new system pointer that can depend on their
-data and their answer. In words: a read changes nothing, two reads of one address without another system call between
+data and their answer. In words: a read succeeds and changes nothing, two reads of one address without another system call between
 them give the same, and the execution info is the same during the whole call. This is a premise about the
 network and not a theorem. The report repeats it in the field `premise`.
 
@@ -239,8 +239,8 @@ for all contents of the storage, also for a contract that is called and calls ba
 returns a new system pointer.
 
 **What it leaves out.** One version may read places that the other does not read, and may read in another order. The
-proof does not tell how many reads there are. A read that fails, for example because the gas is over, is a result
-like any other in the model, and gas is not compared.
+proof does not tell how many reads there are. On the network a read fails if the gas is over, or if it names an address domain other
+than 0, which stops the transaction. Runs with such a read are left out, like all runs that end because of the gas.
 
 A read cannot move over a storage write or another call, even if the addresses differ, because the proof knows nothing about
 what a call changes. The kernel tests in `Same/Controls.lean` refuse this, and also a read of another address and

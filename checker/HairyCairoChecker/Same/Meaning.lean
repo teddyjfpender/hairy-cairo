@@ -247,10 +247,11 @@ def syscall (g : String) : Option Nat :=
 inductive Reads where
   /-- Like all other system calls: both programs make the same ones in the same order. -/
   | calls
-  /-- PREMISE. As functions of the state, which only the other system calls change. The system pointer
-  stands for the state, so two reads of one address without another system call between them give the
-  same. The execution info is the same during the whole call. Reads are no part of the claim then: one
-  program may make more of them, and in another order. -/
+  /-- PREMISE. As functions of the state, which only the other system calls change, and which always
+  succeed. The system pointer stands for the state, so two reads of one address without another system
+  call between them give the same. The execution info is the same during the whole call. Reads are no
+  part of the claim then: one program may make more of them, and in another order. On the network a read
+  fails only if the gas is over, which no claim here covers, or in an address domain that does not exist. -/
   | steady
 deriving DecidableEq, Repr
 
@@ -348,17 +349,18 @@ def described : Term → Option HairyCairoSpec.Same.Decl
   | _ => none
 
 /-- What a libfunc does. A read that is no call returns the gas and the system pointer as they were, and
-one result: the value, or the reasons of a failure. -/
+the value. -/
 def describe (r : Reads) (t : Term) : Option HairyCairoSpec.Same.Decl :=
   match r, t with
   | .steady, .decl g _ => match readers.lookup g with
-    | some hidden => some (.sure 2 (.lib 0 [1, 1]) hidden)
+    | some hidden => some (.sure 2 (.sole 0 [1, 1]) hidden)
     | none => described t
   | _, _ => described t
 
 /-- The declaration with its own number. -/
 def numbered (lib : Nat) : HairyCairoSpec.Same.Decl → HairyCairoSpec.Same.Decl
   | .sure k (.lib _ ws) h => .sure k (.lib lib ws) h
+  | .sure k (.sole _ ws) h => .sure k (.sole lib ws) h
   | d => d
 
 /-- What the libfunc with the number `lib` does. -/

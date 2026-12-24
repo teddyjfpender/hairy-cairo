@@ -370,13 +370,15 @@ theorem fitted_fits {widths : List Nat} (some_ : widths ≠ []) (r : Nat × List
 inductive Fn where
   /-- Not interpreted, with the number of results on each branch. -/
   | lib (id : Nat) (widths : List Nat)
+  /-- Not interpreted, but it always takes its first branch. -/
+  | sole (id : Nat) (widths : List Nat)
   /-- Interpreted. -/
   | fn (f : Fun)
 deriving DecidableEq, Repr
 
 /-- The number of results on each branch. -/
 def Fn.widths : Fn → List Nat
-  | .lib _ ws => ws
+  | .lib _ ws | .sole _ ws => ws
   | .fn f => f.widths
 
 /-! ## Declarations -/
@@ -426,11 +428,16 @@ def Others.Shaped (o : Others) (decl : Nat → Option Decl) : Prop :=
 /-- The branch and the results. -/
 def Fn.run (o : Others) : Fn → List Val → Nat × List Val
   | .lib i ws, vs => fitted ws (o.apply i vs)
+  | .sole i ws, vs => fitted ws (0, (o.apply i vs).2)
   | .fn f, vs => fitted f.widths (f.raw vs)
 
 theorem Fn.run_fits (o : Others) {f : Fn} (h : f.widths ≠ []) (vs : List Val) :
     f.widths[(f.run o vs).1]? = some (f.run o vs).2.length := by
   cases f <;> exact fitted_fits h _
+
+theorem Fn.run_sole (o : Others) (i : Nat) (ws : List Nat) (vs : List Val) :
+    ((Fn.sole i ws).run o vs).1 = 0 := by
+  simp only [Fn.run, fitted]; split <;> rfl
 
 /-- A function with its cursors. -/
 def Fn.call (o : Others) (cursors hidden : Nat) (f : Fn) (vs : List Val) : Nat × List Val :=

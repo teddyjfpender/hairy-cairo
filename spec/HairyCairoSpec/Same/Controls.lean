@@ -41,7 +41,7 @@ private def decl (lib : Nat) : Option Decl :=
   if lib = ask ∨ lib = tell then some (.syscall [3, 3]) else
   if lib = withdraw then some .withdraw else if lib = refund then some .refund else
   if lib = hint then some (.other 0) else
-  if lib = look then some (.sure 2 (.lib look [1]) 1) else (fns[lib]?).map (.sure 0)
+  if lib = look then some (.sure 2 (.sole look [1, 1]) 1) else (fns[lib]?).map (.sure 0)
 
 /-- One step of a program that goes on with the next statement. -/
 private def one (i lib : Nat) (args xs : List Nat) : Row := .op lib 0 args [(i + 1, xs)]
@@ -421,9 +421,10 @@ theorem loop_other_result : loops 7 7 (.lit (.word 0)) = false := by decide +ker
 /-! ## Reads that depend on the state
 
 `look` takes the gas (variable 0), the system pointer (variable 1) and an address. It returns the first two
-as they were, and a value that depends on the last two. -/
+as they were, and a value that depends on the last two. It never takes its second branch, so that may lead
+anywhere. -/
 
-private def read (i place x : Nat) : Row := one i look [0, 1, place] [0, 1, x]
+private def read (i place x : Nat) : Row := .op look 0 [0, 1, place] [(i + 1, [0, 1, x]), (90, [0, 1, x])]
 private def call (i lib place x : Nat) : Row :=
   .op lib 0 [0, 1, place] [(i + 1, [0, 1, x]), (i + 1, [0, 1, x])]
 /-- The variables 2, 5 and 6 have the same address, 3 has another one. -/
@@ -435,6 +436,9 @@ theorem read_repeated : verdict 4 4 (copies [read 2 2 7, read 3 5 8, .ret [0, 1,
 /-- Another place has another value. -/
 theorem read_other_place : verdict 4 4 (copies [read 2 2 7, read 3 3 8, .ret [0, 1, 7, 8]])
     (copies [read 2 2 7, one 3 38 [7] [7, 8], .ret [0, 1, 7, 8]]) = false := by decide +kernel
+/-- A branch that can happen has to lead somewhere. -/
+theorem read_not_sole : verdict 1 1 [.op 36 0 [0] [(90, []), (1, [2])], .ret [2]]
+    [.op 36 0 [0] [(90, []), (1, [2])], .ret [2]] = false := by decide +kernel
 theorem reads_reordered : verdict 4 4 [read 0 2 7, read 1 3 8, .ret [0, 1, 7, 8]]
     [read 0 3 8, read 1 2 7, .ret [0, 1, 7, 8]] = true := by decide +kernel
 /-- Nobody needs the value. -/
@@ -442,10 +446,10 @@ theorem read_dropped : verdict 4 3 (copies [read 2 2 7, .ret [0, 1, 5]]) (copies
   decide +kernel
 /-- The gas that comes back tells nothing about the state. -/
 theorem read_with_other_gas : verdict 4 2 [read 0 2 7, .ret [1, 7]]
-    [one 0 look [3, 1, 2] [3, 1, 7], .ret [1, 7]] = true := by decide +kernel
+    [.op look 0 [3, 1, 2] [(1, [3, 1, 7]), (90, [3, 1, 7])], .ret [1, 7]] = true := by decide +kernel
 /-- The system pointer does. -/
 theorem read_in_other_state : verdict 4 1 [read 0 2 7, .ret [7]]
-    [one 0 look [0, 3, 2] [0, 3, 7], .ret [7]] = false := by decide +kernel
+    [.op look 0 [0, 3, 2] [(1, [0, 3, 7]), (90, [0, 3, 7])], .ret [7]] = false := by decide +kernel
 /-- A call changes the state, so a read before it says nothing about one after it. -/
 theorem read_over_call : verdict 4 4 (copies [read 2 2 7, call 3 ask 5 8, .ret [0, 1, 7, 8]])
     (copies [call 2 ask 5 8, read 3 2 7, .ret [0, 1, 7, 8]]) = false := by decide +kernel
