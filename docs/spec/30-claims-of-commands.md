@@ -5,13 +5,15 @@ This chapter lists each text, word and JSON field of `hc gas`, `hc advise`, `hc 
 say. `hc certify` has the same in [Read a report](../guide/read-a-report.md).
 
 The list comes from the source code. `tools/test_claims.py` is a part of `make lint`. It reads the texts in the code
-again, and fails if one has a claim word that no row here explains, if a row explains a text that nothing prints, or if
+again, and fails if one has a claim word that no row here explains, if a report has a field that is neither in a table
+nor in the [list of plain fields](#fields-without-a-claim), if a row explains a text that nothing prints, or if
 a row names an option, file, function or theorem that does not exist. It cannot judge whether a row is right. A reviewer has
 to compare the row with what it names.
 
 - `…` stands for a value.
 - The basis is a word of the [conventions](../reference/conventions.md#how-a-part-is-known). `-` stands where a text is
   no result, such as an option.
+- A single word in small letters is a field or a value of the JSON report.
 - Paths in the third column start at the root of the repository or at `rs/hc-cli/src`.
 - A text that stops the command with an error is not listed.
 - `hc bound`, `hc rule` and `hc same` run `hc-check` and read its answer. They trust the program that `HC_CHECK` names.
@@ -32,15 +34,19 @@ to compare the row with what it names.
 | `The same seed gives the same inputs` | - | The random numbers come from the seed alone | That a search with a time limit tries equally many |
 | `at most this many` | - | An option for the length of the report, or for the work | - |
 | `cannot write to standard output` | - | A warning. The exit code does not depend on it. | - |
+| `source_check`, `current`, `no source file is newer`, `scarb build makes the same class of the source as it is now` | compared | `fresh.rs`, for `hc bound` and `hc same`: the times of the files, or a new build | With `no source file is newer`, that anything compared the contents. Copied files can have wrong times. |
+| `the file is not in the target directory of a Scarb project`, `--allow-stale: nothing compared the file with its source`, `Nothing compared them, so this report might not be about the source as it is now`, `newer` | unknown | `fresh.rs`. Without `--allow-stale` a file that is older than its source is an error. | That the file is old |
+| `prices`, `starknet`, `source` | reported | `gas/prices.rs`: the table of a Starknet version, with the place that it was copied from | That the network uses this version now |
 
 ## `hc gas` and `hc gas diff`
 
 | Text | Basis | What is behind it | What it does not say |
 | --- | --- | --- | --- |
 | `compared: the number of calls and their least, greatest and mean gas agree with the gas report of Starknet Foundry` | compared | `gas/foundry.rs agrees`, for each test and entry point: number, least and greatest exactly, mean and deviation to 1 gas. A difference is an error, `tools/test_gas.py`. | That the total of each single call was compared. Foundry prints none. With more than three calls, errors in two of them could cancel out. |
-| `measured: the gas of each line, from the saved traces`, `measured: from the machine trace, and the sum was compared with the total` | measured | `gas/walk.rs`: each step, builtin and withdrawal of the trace, with the prices of the Starknet version. `gas/project.rs price` stops if the lines do not add up to the total. | What another input costs. Which line gets gas for code that the compiler joined is what the compiler wrote into the class. |
-| `measured: paid by the call for lines that it did not run. If the call gets a part back, a rule of this report takes the same share from each of these lines` | measured | The sum is measured. `gas/walk.rs shrink` divides it. | That one of these lines alone is the reason |
-| `unknown for … calls:`, `unknown: test …:`, `unknown: … more tests` | unknown | The reason follows. Exit code 3 | That these calls cost nothing. They are not in the sums. |
+| `total`, `old`, `new`, `change` | compared | `gas/project.rs price`: the resources of the trace times the prices, checked as in the row above. In `hc gas diff`, `change` is `new` less `old`. | The gas of the transaction around the call |
+| `measured: the gas of each line, from the saved traces`, `measured: from the machine trace, and the sum was compared with the total`, `inclusive`, `gas` | measured | `gas/walk.rs`: each step, builtin and withdrawal of the trace, with the prices of the Starknet version. `gas/project.rs price` stops if the lines do not add up to the total. | What another input costs. Which line gets gas for code that the compiler joined is what the compiler wrote into the class. |
+| `measured: paid by the call for lines that it did not run. If the call gets a part back, a rule of this report takes the same share from each of these lines`, `not_run` | measured | The sum is measured. `gas/walk.rs shrink` divides it. | That one of these lines alone is the reason |
+| `unknown for … calls:`, `unknown: test …:`, `unknown: … more tests`, `untraced` | unknown | The reason follows. Exit code 3 | That these calls cost nothing. They are not in the sums. |
 | `Foundry saved a call that failed in place of the test`, `Foundry saved no trace. It saves none for fuzz tests`, `the trace has an unknown layout` | unknown | `gas/project.rs`: what is in the trace file | - |
 | `it was measured in Cairo steps. Use --tracked-resource sierra-gas` | unknown | The trace has no Sierra gas | - |
 | `measured_calls` | measured | The number of calls whose gas is known | The number of all calls. `calls` has that. |
@@ -48,11 +54,11 @@ to compare the row with what it names.
 | `measured: the called contract costs another amount` | measured | The totals of the called contract in both traces | Why. `the largest cause in` leads there. |
 | `the largest cause in` | - | The cause with the greatest change in the called entry point, with a basis of its own | That it is the only one |
 | `estimated: an edited condition decides about this line`, `estimated by name: this line uses an edited declaration`, `estimated: this line chooses between branches with an edit` | estimated | `gas/cause.rs`: the line has no edit, and a rule on the source text links it to one | That the edit is the reason. The change of the line is measured, the link is not. |
-| `measured: the causes add up to the change of the measured calls`, `causes, added up over all calls:` | measured | `gas/diff.rs`, `tools/test_gas.py` | Anything about calls whose causes are unknown |
-| `causes unknown for some calls:` | unknown | One of the two calls has no gas by line | That the total is unknown |
+| `measured: the causes add up to the change of the measured calls`, `causes, added up over all calls:`, `causes` | measured | `gas/diff.rs`, `tools/test_gas.py` | Anything about calls whose causes are unknown |
+| `causes unknown for some calls:`, `known` | unknown | One of the two calls has no gas by line | That the total is unknown |
 | `a test makes another number of calls, so the pairs of old and new calls can be wrong:` | - | Calls are paired by test, entry point and number | - |
-| `not compared: … … calls` | - | A call that only one version makes. It changes no exit code. | That it is cheap |
-| `class size (compared)`, `compared: the sizes were counted in both classes. The limit is reported: a constant of the Starknet version` | compared | `gas/class.rs`: felts of both classes. `gas/prices.rs` has the limit. | That Starknet accepts the class. It has other limits too. |
+| `not compared: … … calls`, `new_calls`, `removed_calls` | - | A call that only one version makes. It changes no exit code. | That it is cheap |
+| `class size (compared)`, `compared: the sizes were counted in both classes. The limit is reported: a constant of the Starknet version`, `sierra_felts`, `casm_felts`, `max_class_felts` | compared | `gas/class.rs`: felts of both classes. `gas/prices.rs` has the limit. | That Starknet accepts the class. It has other limits too. |
 | `above the limit` | compared | The new class has more CASM felts than the limit | - |
 | `OVER THE LIMIT`, `over_limit`, `calls_over_limit` | compared | The growth of the call is above `--max-increase`. Exit code 1 | That the other calls did not grow |
 | `none` | - | A class that only one version has | - |
@@ -65,11 +71,13 @@ to compare the row with what it names.
 | Text | Basis | What is behind it | What it does not say |
 | --- | --- | --- | --- |
 | `Propose patches that save gas in Starknet Foundry tests` | estimated | The rows below | That a call which no test makes gets cheaper |
-| `estimated: rules on the source text found the places, and each saving comes from the measured gas of the lines`, `Nothing is proved, and no file was changed`, `estimated: rules on the source text found it. Nothing is proved` | estimated | `gas/advise/rules.rs`, `gas/advise/suggest.rs`, `gas/advise/flow.rs`: names and declarations in the source text. `tools/test_advise.py` has places where the edit would be wrong. | That the edit keeps the behaviour. Read `safe if`, and compare with `hc same`. |
-| `estimated: from the measured gas of the lines that the edit removes`, `estimated: … of … gas in a call of`, `saving`, `estimate`, `all_calls` | estimated | `gas/advise/cost.rs`: the gas of the lines in the saved traces, less what the new lines should cost. In the test package each estimate is within 15% of the measurement. | An upper or a lower limit. The compiler can inline in another way after the edit. |
-| `estimated: … of the calls get dearer, by … gas`, `dearer_calls`, `dearer_by` | estimated | The same calculation | That no other call gets dearer |
-| `estimated: also … gas less in a transaction that stores a new value` | estimated | The number of slots by the rule, times the price of a new slot | That the slots were empty |
-| `reported: the price of the protocol for each slot that was empty` | reported | `gas/prices.rs` | - |
+| `estimated: rules on the source text found the places, and each saving comes from the measured gas of the lines`, `Nothing is proved, and no file was changed`, `estimated: rules on the source text found it. Nothing is proved`, `place` | estimated | `gas/advise/rules.rs`, `gas/advise/suggest.rs`, `gas/advise/flow.rs`: names and declarations in the source text. `tools/test_advise.py` has places where the edit would be wrong. | That the edit keeps the behaviour. Read `safe if`, and compare with `hc same`. |
+| `estimated: from the measured gas of the lines that the edit removes`, `estimated: … of … gas in a call of`, `(mean of the … calls that get cheaper)`, `saving`, `estimate`, `all_calls` | estimated | `gas/advise/cost.rs`: the gas of the lines in the saved traces, less what the new lines should cost. In the test package each estimate is within 15% of the measurement. | An upper or a lower limit. The compiler can inline in another way after the edit. |
+| `best_call` | estimated | `gas/advise/cost.rs best`: the most that one call saves which does not fail, or 0 if the calls together get dearer | That each call saves as much. `entries` has the mean of the calls that get cheaper. |
+| `failing_calls` | measured | The calls that fail in the tests. `best_call`, `entries` and `dearer_calls` leave them out, `all_calls` has them. | - |
+| `total` | compared | As in `hc gas`, as a mean of the calls that get cheaper | - |
+| `estimated: … of the calls get dearer, by a mean of … gas`, `dearer_calls`, `dearer_by` | estimated | The same calculation | That no other call gets dearer |
+| `estimated: also … gas less in a transaction that stores a new value`, `estimated: the slots that the rule saves, times the price of the protocol for a slot that was empty`, `new_slot` | estimated | The number of slots by the rule, times the price of a new slot | That the slots were empty |
 | `measured`, `measured: the edit was built, and the project's tests ran on a copy`, `measured: … gas less`, `and … L1 data gas less`, `l2_gas_saving`, `l1_data_saving` | measured | `gas/advise/measure.rs run`: the gas that Foundry prints for each test, before and after the edit. If a test that passed does not pass any more, the result is `tests fail`. | Anything about calls that no test makes. Foundry prints the gas of a test with `~`, as an approximate number. |
 | `of them without gas to compare` | measured | Fuzz tests ran and passed. Foundry gives a range for them. | That they got cheaper |
 | `estimated: … of it in their calls` | estimated | The estimate for the traced calls of these tests, next to the measurement | - |
@@ -86,12 +94,12 @@ to compare the row with what it names.
 | `If the key is the same and the value cannot change in between`, `If it cannot change in between`, `It is the same in the whole call, so if the functions can take it` | unknown | Nothing checked it. The text asks you to. | - |
 | `the call on line … has the same result on`, `nothing in the loop changes it`, `nothing uses it after line`, `in fewer slots:` | estimated | The reason of a suggestion, by the rules above | - |
 | `a value of type … cannot be used twice`, `functions with this name have different types`, `a write to the same variable` | - | Why there is no edit | That an edit by hand is impossible |
-| `Not suggested, because it may be unsafe or is not known:` | unknown | The reasons follow, the dearest place first | That these places are unsafe |
-| `No suggestion saves enough gas in the measured calls`, `more suggestions (--limit, --min-saving)` | estimated | The two options and the rules | That nothing can be saved |
-| `other places were not run by a measured call` | - | No trace has gas there, so there is no estimate | - |
-| `changes the same text as` | compared | Two edits overlap | - |
+| `Not suggested, because it may be unsafe or is not known:`, `gas`, `skipped` | unknown | The reasons follow, the dearest place first | That these places are unsafe |
+| `No suggestion saves enough gas in the measured calls`, `more suggestions (--limit, --min-saving)`, `not_shown` | estimated | The two options and the rules | That nothing can be saved |
+| `other places were not run by a measured call`, `not_run` | - | No trace has gas there, so there is no estimate | - |
+| `changes the same text as`, `overlaps` | compared | Two edits overlap | - |
 | `Leave out suggestions that save less gas than this`, `on a copy of the project: build it, run all tests, compare the gas`, `and the one for all together`, `with the saved traces` | - | What an option or the command does | - |
-| `unknown: …:`, `unknown: test …:` | unknown | Calls, tests or files that could not be read. Exit code 3 | - |
+| `unknown: …:`, `unknown: test …:`, `broken_files`, `untraced` | unknown | Calls, tests or files that could not be read. Exit code 3 | - |
 | `run the tests, compare with hc gas diff, and ask again` | - | The result and the exit code choose this text. It is advice and no result. `rs/hc-cli/src/report.rs` prints it as `next`. | That a patch is right for your program. The reader has to judge what it `assumes`. |
 
 ## `hc bound`
@@ -99,23 +107,26 @@ to compare the row with what it names.
 | Text | Basis | What is behind it | What it does not say |
 | --- | --- | --- | --- |
 | `Limit the gas of an entry point of a contract, for all inputs` | estimated | The rows below | That the limit is proved |
-| `at most … gas for all inputs, if the call returns`, `limit` | The weakest of its parts, in the next row | The sum of `parts`. `tools/test_bound.py` compares it with measured calls and with random runs. | The gas of the transaction, new storage slots and L1 data gas. A limit for a call that runs out of gas. How near a call comes to it. |
+| `at most … gas for all inputs, if the call returns`, `limit`, `fixed`, `parts`, `gas`, `conditional` | The weakest of its parts, in the next row | The sum of `parts` and of the `parameters` with a value. `fixed` is the sum of `parts` alone. `tools/test_bound.py` compares it with measured calls and with random runs. | The gas of the transaction, new storage slots and L1 data gas. A limit for a call that runs out of gas. How near a call comes to it. |
 | `(estimated)`, `(proved, if the prices are right)`, `limit_basis` | - | `gas/bound/program.rs counts`. `estimated` if the call can reach a loop, an event, a call of another contract or another system call with a price that depends on its arguments, or if `hc-check` did not accept the numbers. Otherwise `reported`: the theorem covers the program, and the entry charge and the prices of system calls are constants of the Starknet version. | That the prices are right |
 | `proved`, `proved: what the program takes from the gas counter (…)`, `hc-check accepted these numbers: a theorem in Lean says that the Sierra program takes at most this gas from its counter, under the listed assumptions` | proved | `HairyCairoChecker.Gas.Limit.Capped.sound`. `gas/bound/proof.rs check` compares the receipt with the class and the numbers. | Anything about CASM or the Cairo source. The class is one that `hc-oracle` decoded. The entry charge, the prices, and how often a loop repeats |
 | `gas(entry) - gas(return) <= cap(entry) + sum(runs(j) * price(j), counted calls j) + excess of system calls` | proved | The statement of that theorem in the receipt. It is about runs that return. | How large `runs` and the excess are |
 | `assumed:`, `assumptions` | - | The premises of the theorem, from the receipt | That they hold. [The trust base](02-trust-base.md) explains the two with a name. |
 | `theorem`, `proof` | proved | The name in the receipt of `hc-check`. `proof.status` is `proved`, `refused` or `not_run`. | That `limit` is proved |
+| `receipt`, `cap`, `counted`, `syscalls`, `costs_sha256`, `sierra_sha256`, `sha256` | - | The numbers that `hc-check` gets, and the file that they belong to. In the report, `counted` lists what repeats, with `count`, `gas_each` and `gas`. | That a `count` is proved. It is estimated. |
 | `nothing is proved:`, `refused` | - | `hc-check` refused the numbers or did not run. The limit is then estimated. The exit code does not change. | That the limit is wrong |
 | `Do not run hc-check. Nothing in the report is then proved` | - | `--no-check` | - |
 | `calculated by hc bound for all inputs, and not proved: how often a counted loop runs, the lengths of events, and the prices of system calls`, `estimated: how often loops run, the lengths of events, the prices of system calls` | estimated | `gas/bound/count.rs` follows the program with what is known before the call | - |
-| `a limit that can be tighter, and that no proof covers. It leaves out paths that hc bound finds impossible`, `estimated_limit`, `estimated_fixed`, `the dearest path that was found, … gas (estimated):` | estimated | `gas/bound/count.rs` | That a call can take this path |
+| `a limit that can be tighter, and that no proof covers. It leaves out paths that hc bound finds impossible`, `estimated_limit`, `estimated_fixed`, `the dearest path that was found, … gas (estimated):`, `path` | estimated | `gas/bound/count.rs` | That a call can take this path |
+| `path_not_run` | estimated | Gas on the dearest path that pays for other paths | - |
+| `loops` | - | For each function that repeats, the gas of one time and its lines. The gas is a part of the numbers that `hc-check` gets. | How often it repeats |
 | `the limit holds only for calls that stay within the values given with --set. Nothing checked them`, `at most … gas …, but only for calls that stay within the values set below. Nothing checked them`, `… = … … at most`, `The limit then holds only for calls that stay within the value` | - | `--set`. `conditional` is true. | That a call stays within them |
 | `no limit yet:` | unknown | A parameter has no value. Exit code 3 | That there is no limit |
-| `unknown …: …`, `gas for each of the` | unknown | What the parameter means, and the price of one unit | - |
+| `unknown …: …`, `gas for each of the`, `parameters`, `unit`, `meaning`, `gas_each`, `value`, `includes`, `count` | unknown | What the parameter means, and the price of one unit | - |
 | `felts in the keys of all events from here`, `felts in the data of all events from here`, `felts in the payload or the constructor calldata of all system calls from here` | - | The unit of a parameter, for the whole call | - |
-| `This code writes at most … slots (estimated, without called contracts)`, `an unknown number of`, `estimated: storage writes of this code. Those of called contracts are not counted`, `at_most` | estimated | `gas/bound/count.rs`: writes on the dearest way | How many of them were empty. What called contracts and library calls write. |
+| `This code writes at most … slots (estimated, without called contracts)`, `an unknown number of`, `estimated: storage writes of this code. Those of called contracts are not counted`, `at_most`, `new_slots` | estimated | `gas/bound/count.rs`: writes on the dearest way | How many of them were empty. What called contracts and library calls write. |
 | `for a call that returns, with a value or a panic. The gas of the transaction around it, new storage slots and data gas are not in it. limit_basis is the weakest basis of its parts` | - | What `limit` means | - |
-| `Fail with exit code 1 if a limit is above this`, `the report has all entry points` | - | Options | - |
+| `Fail with exit code 1 if a limit is above this`, `the report has all entry points`, `max` | - | Options | - |
 | `without a line stays the same when lines move` | - | The name comes from the function | That it stays if the function gets another name |
 | `add --set 'NAME=VALUE' for each of these, with the most that you know to be possible, for example because the contract checks it: …`, `make sure that no call goes above the values of --set, because nothing checked them: …`, `make the lines in path cheaper, for example with hc advise, or accept the limit with a higher --max` | - | The result and the exit code choose this text. It is advice and no result. `rs/hc-cli/src/report.rs` prints it as `next`. | That a value of `--set` is right. `hc bound` never checks one. |
 
@@ -128,8 +139,9 @@ to compare the row with what it names.
 | `the Rust and Haskell backends emit the same … and …` | compared | `op/harness.rs`: words and hints of both backends | That they are right |
 | `the places of … match the code`, `. Not compared: …`, `nothing that the workbench can compare` | compared | `op/check.rs references`: new variables, constants and empty outputs, and `ap` changes that are declared as `newvars` | Anything about the outputs and changes that it counts as not compared |
 | `each price has the steps and range checks of the dearest path, of`, `the dearest path uses`, `. Not compared: …` | compared | `op/check.rs costs`: the paths through the emitted code | The price of what it names as not compared |
-| `estimated … …` | estimated | `op/path.rs`: steps, range checks and memory holes of the paths through the emitted code. The price is the one of the description. | That a run took these steps |
-| `measured … … ended here`, `on cairo-vm agree with the meaning` | measured | `hc-oracle code-run` runs the code with chosen and random inputs, `--inputs` and `--seed` | Anything about other inputs |
+| `estimated … …`, `steps`, `range_checks`, `holes`, `ap` | estimated | `op/path.rs`: steps, range checks and memory holes of the paths through the emitted code. The price is the one of the description. | That a run took these steps |
+| `declared`, `range_checks96`, `builtins`, `gas` | reported | The price of the description, with the prices of the compiler library | That it is the right price. The rows with `compared` say what was checked. |
+| `measured … … ended here`, `on cairo-vm agree with the meaning`, `runs` | measured | `hc-oracle code-run` runs the code with chosen and random inputs, `--inputs` and `--seed` | Anything about other inputs |
 | `none found on … inputs. Every choice was tried on … of them. This is a search, not a proof` | measured | `op/forge.rs search`: values for the cells that a prover chooses | That there is no dishonest run |
 | `not searched for dishonest runs` | unknown | The operation uses a builtin or an instruction that the search does not model. The exit code stays 0. | That it is safe |
 | `a dishonest prover can end in … with […] for …, and cairo-vm accepts it` | measured | The search found the memory, and `cairo-vm` ran it to the end. Exit code 1 | - |
@@ -141,6 +153,7 @@ to compare the row with what it names.
 | `proved nothing: … changes the operations, so no certificate covers this` | - | `hc compile --operations` | - |
 | `its price, its results and its proof goal`, `The built spec directory of this repository: check each Lean goal, and try to prove it`, `a Lean goal for every operation`, `Look for a dishonest run on this many of them`, `Lean proofs by hand` | - | What the command or an option does | - |
 | `refused`, `dishonest` | - | Names of a kind of failure and of a check | - |
+| `failures` | The basis of the check | A check that found a mistake, with `line` and `why`. Exit code 1 | That there is no other mistake |
 | `correct the line that each failure names, and run this again` | - | The result and the exit code choose this text. It is advice and no result. `rs/hc-cli/src/report.rs` prints it as `next`. | That the named line is the cause |
 
 `"proved": true` in the JSON is the first row of this table, with its limits.
@@ -155,12 +168,14 @@ to compare the row with what it names.
 | `wrong on … of …. The smallest found:`, `wrong` | measured | Two runs with other results. `engine/lab/fragment.rs shrink` makes the input smaller step by step. | That no smaller input exists |
 | `dearer with …: … -> … gas`, `dearer` | measured | Two runs with the gas of the solved prices | - |
 | `saves` | measured | The least and the greatest saving on the inputs that ran, with the code around the use | A limit for other inputs |
-| `the kinds above save … to … gas: runs of each use times what it saves by itself` | estimated | `saves` times the recorded runs. A kind that did not run or is not shown counts as zero. | What the calls would cost with the rule |
+| `the kinds above save … to … gas: runs of each use times what it saves by itself`, `runs`, `recorded_calls` | estimated | `saves` times the recorded runs. A kind that did not run or is not shown counts as zero. | What the calls would cost with the rule |
+| `uses`, `programs_with_uses`, `functions`, `places`, `mined`, `unread` | reported | Counted in the programs that the command could read. `unread` has the reason for the others. | That more programs have as many |
 | `saved by the solved price: this rule …, the other rules …, all together …`, `estimated_gas` | estimated | `engine/price.rs contract`: solved gas times an estimate of how often each statement runs. It ranks versions. | The gas of a call |
 | `the best program that was found with all rules has … of this one` | estimated | The search of the optimizer, which has a limit ([chapter 27](27-optimizer.md)) | That there is no cheaper program |
-| `these operations cost at most … gas there by the declared prices`, `gas_at_most` | estimated | `engine/lab/mine.rs`: the price of the dearest branch times the recorded runs | A saving. The code in their place costs something, and code around them can go too. |
+| `whole_programs`, `notes`, `word` | - | The rows of this table for the programs with the most recorded calls, up to `--judge` | Anything about the other programs |
+| `these operations cost at most … gas there by the declared prices`, `gas_at_most`, `price` | estimated | `engine/lab/mine.rs`: the price of the dearest branch times the recorded runs | A saving. The code in their place costs something, and code around them can go too. |
 | `again on the same operands`, `again on the same address` | compared | The scan of one function: the same operation ran before with equal operands | That a rule may use the first result |
-| `needs another claim: the theorem keeps every request`, `another claim: … is a request to the system, and the theorem keeps all requests`, `a definition of …: the checker only knows that equal operands give equal results`, `every operation has a meaning`, `with its proof` | - | What a proof still needs, from `hc-check sierra-meanings` | That a proof exists |
+| `needs another claim: the theorem keeps every request`, `another claim: … is a request to the system, and the theorem keeps all requests`, `a definition of …: the checker only knows that equal operands give equal results`, `every operation has a meaning`, `with its proof`, `state` | - | What a proof still needs, from `hc-check sierra-meanings` | That a proof exists |
 | `unknown` | unknown | The checker has no meaning for the operation | - |
 | `Look for operations that a rule could save`, `Try all uses together`, `those with the most recorded runs first` | - | What an option does | - |
 | `correct the rule with the smallest input that is wrong or dearer, or exclude it with when` | - | The result and the exit code choose this text. It is advice and no result. `rs/hc-cli/src/report.rs` prints it as `next`. | That the rule is right for the other inputs. The input is the smallest one that was found. |
@@ -172,15 +187,37 @@ program could be read, or that anything is proved. The report has a line for eac
 
 | Text | Basis | What is behind it | What it does not say |
 | --- | --- | --- | --- |
-| `same`, `proved`, `… same (proved)`, `Same means: the two Sierra programs make the same system calls with the same data in the same order, end in the same way and return the same data, for all arguments and all states. The proof is about Sierra, not about the machine code` | proved | `HairyCairoChecker.Same.same_sound` through `hc-check sierra-same`, for each entry point. [Chapter 29](29-same-behaviour.md) has the claim and its premises. | Anything about gas, CASM or the Cairo source. The declared types of the parameters are not compared. A class without entry points is `same` as well. |
-| `Gas is not compared. One version can run out of gas where the other does not, and it can give the contracts that it calls another amount` | - | The exception in the theorem | - |
+| `same`, `proved`, `… same (proved)`, `Same means: the two Sierra programs make the same system calls with the same data in the same order, end in the same way and return the same data, for all arguments and all states. The proof is about Sierra, not about the machine code`, `claim` | proved | `HairyCairoChecker.Same.same_sound` through `hc-check sierra-same`, for each entry point. [Chapter 29](29-same-behaviour.md) has the claim and its premises. | Anything about gas, CASM or the Cairo source. The declared types of the parameters are not compared. A class without entry points is `same` as well. |
+| `Gas is not compared. One version can run out of gas where the other does not, and it can give the contracts that it calls another amount`, `gas` | - | The exception in the theorem | - |
 | `different`, `… different (measured)`, `What differs: …. The input:`, `difference` | measured | `rs/hc-oracle/src/differ/mod.rs`: both classes ran on the official runner of Cairo with this input, and showed something else | That a contract can come into the state that the search chose. The runner is not the one of Starknet. |
-| `not decided`, `… not decided, … without a counterpart`, `The proof stopped:`, `Not decided says nothing about the behaviour` | unknown | The place where the search for a proof stopped, and the reason. Exit code 3 | That the behaviour changed |
-| `measured: no difference on … of … inputs (official runner)`, `agreed`, `This is not evidence of equal behaviour: many inputs can end before the new code` | measured | The number of runs that both ended in the same way. `unknown` has the others. | That they are the same |
-| `equal`, `not equal`, `The ABIs are not equal (compared)` | compared | The ABI of both class files as JSON | That a caller notices it. It changes no exit code. |
+| `not decided`, `… not decided, … without a counterpart`, `The proof stopped:`, `Not decided says nothing about the behaviour`, `obstacle` | unknown | The place where the search for a proof stopped, and the reason. Exit code 3 | That the behaviour changed |
+| `no counterpart`, `only_in` | compared | A class or an entry point that only one version has. Exit code 3 | What it does |
+| `counts` | - | The number of entry points with each answer | - |
+| `source_places` | - | Whether the classes have the places of their source | - |
+| `measured: no difference on … of … inputs (official runner)`, `agreed`, `This is not evidence of equal behaviour: many inputs can end before the new code`, `inputs`, `runner`, `seed` | measured | The number of runs that both ended in the same way. `unknown` has the others. | That they are the same |
+| `equal`, `not equal`, `The ABIs are not equal (compared)`, `abi` | compared | The ABI of both class files as JSON | That a caller notices it. It changes no exit code. |
 | `nothing` | - | An empty list of felts | - |
 | `Compare the behaviour of two versions of a contract`, `Do not run entry points that are not proved to look for a difference`, `New version, of the same kind`, `Inputs to try for each entry point that is not proved`, `Programs that run at the same time`, `Time limit for each entry point, once for the proof and once for the search` | - | What the command or an option does | - |
 | `look at difference of each different entry point. If the change is not meant, undo it. If it is, add a test for it`, `nothing is known about the entry points that are not decided. Read the code at obstacle and test it, or compare after each small edit` | - | The result and the exit code choose this text. It is advice and no result. `rs/hc-cli/src/report.rs` prints it as `next`. | That a test decides what the proof did not |
+
+## Fields without a claim
+
+These fields name things, or stand around the fields of the tables. `basis` has a word or a sentence from the tables, and
+`result` an answer that [the conventions](../reference/conventions.md) explain.
+
+`basis`, `branches`, `calls`, `candidate`, `candidates`, `check`, `checks`, `class`, `classes`, `compiler`,
+`contract`, `edit`, `entries`, `entry_points`, `entry`, `error`, `exit_code`, `file`, `format`, `function`, `kind`,
+`kinds`, `label`, `last`, `left_out`, `line`, `lines`, `name`, `new`, `next`, `number`, `numbers`, `old`, `operation`,
+`operations`, `patch_directory`, `patch_file`, `patch`, `program`, `programs`, `reason`, `reports`, `result`, `rule`,
+`selector`, `statement`, `statements`, `status`, `steady_names`, `suggestions`, `test`, `tests`, `text`, `title`,
+`together`, `warnings`, `what`, `why`.
+
+`hc op` sends these to the official runner, and `hc rule` writes the last ones into the programs that it tries. No report
+has them:
+
+`args`, `bytecode`, `hints`, `honest`, `outputs`, `preset`, `debug_name`, `entry_point`, `funcs`, `id`,
+`libfunc_declarations`, `param_types`, `params`, `results`, `ret_types`, `signature`, `target`, `ty`,
+`type_declarations`, `version`.
 
 ## Exit codes
 

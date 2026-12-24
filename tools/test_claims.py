@@ -7,7 +7,8 @@ text in their source code, and the words that the pages of a command share:
 
   * each word of CLAIM in a printed text is part of code in the first column of the command's table, or of
     the table for all commands. So a new claim, or a claim word more in an old sentence, fails here
-  * a field or a word of the JSON report that has a claim word in its name stands there as it is
+  * a field or a word of the JSON report that has a claim word in its name stands there as it is, and each
+    other field stands there or in the list of the fields without a claim
   * code in the first column that no command prints any more fails too
   * the files, functions and theorems in the third column exist
   * the table of the exit codes has a code exactly if the source of the command uses it
@@ -30,6 +31,7 @@ from _common import REPO  # noqa: E402
 PAGE = "docs/spec/30-claims-of-commands.md"
 SOURCE = REPO / "rs/hc-cli/src"
 ALL = "All commands"
+PLAIN = "Fields without a claim"
 # The heading of a table, and the code that prints what it explains.
 COMMANDS = {
     "hc gas and hc gas diff": ["gas/*.rs"],
@@ -39,7 +41,7 @@ COMMANDS = {
     "hc rule": ["engine/lab/*.rs"],
     "hc same": ["same/*.rs"],
 }
-SHARED = ["report.rs", "exit.rs"]
+SHARED = ["report.rs", "exit.rs", "fresh.rs"]
 # Options of Starknet Foundry and Scarb in the texts.
 FOREIGN = {"--tracked-resource", "--save-trace-data", "--gas-report"}
 # The receipt of `hc-check gas-limit`, which `hc bound` prints.
@@ -83,7 +85,7 @@ def plain(text: str) -> str:
 
 def tested(text: str) -> str:
     """The code without its unit tests, which stand at the end of a file."""
-    return re.split(r"^#\[cfg\(test\)\]\s*mod \w+ \{", text, maxsplit=1, flags=re.M)[0]
+    return re.split(r"^#\[cfg\(test\)\]\s*(?:pub(?:\([^)]*\))? )?mod \w+ \{", text, maxsplit=1, flags=re.M)[0]
 
 
 def texts(source: str) -> set[str]:
@@ -116,6 +118,11 @@ def texts(source: str) -> set[str]:
         elif token["other"]:
             last = last if token["other"] in "!." else ""
     return {text for text in found if text and not NAMES.fullmatch(text)}
+
+
+def fields(source: str) -> set[str]:
+    """The names of JSON fields that Rust code writes."""
+    return set(re.findall(r'"([a-z]\w*)": ', tested(source)))
 
 
 def named(text: str) -> bool:
@@ -254,6 +261,24 @@ def named_options(page: str, found: dict[str, set[str]]) -> None:
                 fail(PAGE, f"{title} has no option {name}")
 
 
+def json_fields(page: str) -> None:
+    """Each field is in a table, or in the list of the fields that state no result."""
+    text = page.partition(f"\n## {PLAIN}\n")[2].partition("\n## ")[0]
+    neutral = {code for code in codes(text) if named(code)}
+    rows, every = tables(page), set()
+    for title, patterns in COMMANDS.items():
+        files = [SOURCE / name for name in SHARED] + [file for pattern in patterns for file in SOURCE.glob(pattern)]
+        found = set().union(*(fields(file.read_text()) for file in files))
+        known = {code for name in (title, ALL) for row in rows.get(name, []) for code in codes(row[0])}
+        every |= found
+        if missing := sorted(found - known - neutral):
+            fail(PAGE, f"no table explains the fields of \"{title}\": {', '.join(missing)}")
+    if gone := sorted(neutral - every):
+        fail(PAGE, f"no command writes {', '.join(gone)}")
+    if wrong := sorted(name for name in neutral if claims(name.replace("_", " "))):
+        fail(PAGE, f"these fields state a claim, and need a row: {', '.join(wrong)}")
+
+
 def exits(page: str) -> None:
     """The table of the exit codes has every command, and `-` for a code that its source does not use."""
     rows = {row[0].strip("`"): row[1:] for row in tables(page).get("Exit codes", []) if row[0].startswith("`")}
@@ -320,6 +345,7 @@ def main() -> int:
     count = check(page, found)
     exits(page)
     named_options(page, found)
+    json_fields(page)
     for text in errors:
         print(f"error: {text}", file=sys.stderr)
     if not errors:

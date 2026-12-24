@@ -33,7 +33,8 @@ fn basis() -> Value {
         "measured": "measured: the edit was built, and the project's tests ran on a copy",
         "new_slots_saving": "estimated: the measured saving that the lines do not explain, divided \
                              by the price of a slot. `saving` leaves out the gas of these slots",
-        "new_slot": "reported: the price of the protocol for each slot that was empty",
+        "new_slot": "estimated: the slots that the rule saves, times the price of the protocol for a slot \
+                     that was empty",
         "total": crate::gas::report::TOTAL,
     })
 }
@@ -343,7 +344,7 @@ fn estimated(out: &mut String, saving: &Value) {
             word(&entry["entry"]),
             match entry["calls"].as_i64() {
                 Some(1) | None => String::new(),
-                Some(calls) => format!(" (mean of {calls} calls)"),
+                Some(calls) => format!(" (mean of the {calls} calls that get cheaper)"),
             }
         );
     }
@@ -377,7 +378,7 @@ fn suggestion(out: &mut String, row: &Value) {
     if row["saving"]["dearer_calls"] != json!(0) {
         let _ = writeln!(
             out,
-            "   estimated: {} of the calls get dearer, by {} gas",
+            "   estimated: {} of the calls get dearer, by a mean of {} gas",
             row["saving"]["dearer_calls"],
             gas(&row["saving"]["dearer_by"])
         );
