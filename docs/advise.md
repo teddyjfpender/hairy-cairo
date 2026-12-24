@@ -35,9 +35,26 @@ its own code saves gas there too, which the estimate does not have. In published
 for storage and system calls were near the measurement. Estimates for `repeated-address` were up to
 a third too low, because the edit also saves the work around the hash.
 
-`--measure` builds the project and runs all its tests once for each suggestion shown. Use `--test`
-and `--limit` for a large project. Suggestions are measured one at a time. Patches of the same lines
-name each other, and only one of them applies.
+`--measure` builds the project and runs all its tests once for each suggestion shown, and once for all
+together. Use `--test` and `--limit` for a large project.
+
+## Apply the patches
+
+Each suggestion has a patch for the source as it is now. After one of them, the lines around another can differ, so
+they do not apply one after the other. For that reason there is one more patch, with all suggestions that go together:
+
+```sh
+hc advise path/to/package --measure --patches advice
+git apply advice/together.patch
+```
+
+The report has it under `Together`, with the estimated saving, the measured one, and the suggestions that are not in it:
+
+* one that changes the same text as a dearer one. Both name each other. Ask again after the patch.
+* one that breaks stored data. That is your decision. The name of its patch file ends with `BREAKS-STORED-DATA`, and the
+  file starts with a warning.
+
+If two suggestions declare a variable with one name, the second gets another name in the common patch.
 
 ## What it finds
 
@@ -58,9 +75,11 @@ A place that looks like one of these and gets no edit is listed under `Not sugge
 and the reason. Small storage variables that one function reads together are listed there too. They
 can become members of a packed struct, but that changes the storage layout and needs your decision.
 
-The same list names a storage variable, or the execution info, that several functions of one
+The same list names a storage variable, an entry of a map, or the execution info, that several functions of one
 measured call read. You can often read it once and pass it on. `hc advise` does not check whether
-the value can change between the functions, so check that yourself.
+the value can change between the functions, so check that yourself. For a map, such as `self.schedules[..]`, the list
+has the key of each function as the source spells it. Whether the keys are equal is for you to check, too. The gas is
+what one read for all of them would save at most. The dearest place comes first.
 
 ### Calls of other contracts
 
@@ -90,7 +109,9 @@ that price and rounds.
 
 `--json` prints `hc-advice/v1`. Each suggestion has `kind`, `file`, `line`, `title`, `reason`,
 `assumes`, `safety`, `saving`, `patch`, `overlaps` and `measured`. `safety` is `same-value`,
-`gas-only` or `breaks-stored-data`.
+`gas-only` or `breaks-stored-data`. `together` has the common patch: the `numbers` of its suggestions, `left_out` with a
+`reason` for each other one, `saving`, `measured` and `patch`. It is `null` if fewer than two suggestions go together.
+An error has the [same form as in other commands](errors.md#for-programs).
 
 | Code | Meaning |
 | --- | --- |

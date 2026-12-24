@@ -28,16 +28,26 @@ If the limit depends on something that the program does not decide, there is no 
 ```
 open_count  (external)
   no limit yet: 76 150 gas and the parameters below that have no value
-                ?  unknown   loop@src/lib.cairo:256: 68 900 gas for each of the repetitions ...
+                ?  unknown   loop@src/lib.cairo:276: 68 900 gas for each of the repetitions ...
 ```
 
 Give the parameter a value that you know to be right, for example because the contract checks it:
 
 ```sh
-hc bound CLASS --entry open_count --set loop@src/lib.cairo:256=40
+hc bound CLASS --entry open_count --set loop@src/lib.cairo:276=40
 ```
 
-The limit then holds only for calls that stay within this value. `hc bound` does not check it.
+The limit then holds only for calls that stay within this value. `hc bound` does not check it, so the report no
+longer says `for all inputs`:
+
+```
+open_count  (external)
+  at most 2 832 150 gas, but only for calls that stay within the values set below. Nothing checked them
+```
+
+A name with a line changes when lines move. The report gives a second name for a parameter that does not, such as
+`loop@limits::Limits::LimitsImpl::open_count.loop1`. Use that one in scripts. A name that does not exist is an error, which lists
+the names that do.
 
 | Parameter | Meaning of its value, for the whole call |
 | --- | --- |
@@ -115,6 +125,7 @@ repeated, so limits with parameters are tested too. A run above a limit fails th
 | `--prices VERSION` | Starknet 0.14.0 to 0.14.5, or a file with one price table. The newest is the default. |
 | `--runs COUNT` | Follow a loop with a known end for at most this many repetitions. A longer loop is a parameter. |
 | `--no-check` | Do not run `hc-check`. Nothing is then proved. |
+| `--allow-stale` | Accept a class file that is [older than its source](errors.md#a-class-file-that-is-older-than-its-source), with a warning. |
 | `--allow-unknown` | Exit code 0 instead of 2. The report still names the parameters. |
 | `--lines COUNT`, `--json` | Lines of text for each path, or all data as JSON |
 
@@ -124,18 +135,21 @@ repeated, so limits with parameters are tested too. A run above a limit fails th
 ## JSON
 
 The format is `hc-bound/v1`. New fields can be added. A field that is removed or changes its meaning
-gives a new version. All amounts are integers in units of L2 gas.
+gives a new version. All amounts are integers in units of L2 gas. An error has the
+[same form as in other commands](errors.md#for-programs).
 
 | Field | Meaning |
 | --- | --- |
 | `status` | `complete`, `finding` or `unknown` |
+| `conditional`, `entries[].conditional` | True if a limit depends on a value of `--set`. It is then not a limit for all inputs. |
+| `class.source_check` | [Whether the class file still belongs to its source](errors.md#a-class-file-that-is-older-than-its-source) |
 | `proof` | `status` is `proved`, `refused` or `not_run`, with the `reason`, or with the `theorem`, the `assumptions` and the `receipt` |
 | `prices` | The Starknet version of the price table and its source |
 | `entries[].limit`, `.fixed` | The limit or null, and the part of it without parameters |
 | `entries[].computed_limit`, `.computed_fixed` | The same without paths that `hc bound` finds impossible |
 | `entries[].parts[]` | `what`, `gas` and `basis`: `protocol`, `proved` or `computed` |
 | `entries[].counted[]` | Known repetitions and lengths: `name`, `unit`, `count`, `gas_each`, `gas` |
-| `entries[].parameters[]` | `name`, `unit`, `meaning`, `gas_each`, `value` or null, `gas`, and `includes`: what each repetition contains |
+| `entries[].parameters[]` | `name`, `steady_names` without lines, `unit`, `meaning`, `gas_each`, `value` or null, `gas`, and `includes`: what each repetition contains |
 | `entries[].path[]`, `.path_not_run` | Gas on each line of the dearest path that was found, and gas on it that pays for other paths |
 | `entries[].loops[]` | `name`, `gas` and `lines` of the dearest repetition of each loop |
 | `entries[].new_slots` | `at_most` (or null), `gas_each`, `gas` |

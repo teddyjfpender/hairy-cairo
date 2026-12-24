@@ -26,6 +26,7 @@ use serde_json::Value;
 
 use self::class::Unsupported;
 use self::project::Filter;
+use crate::problem::{self, Code, Problem};
 
 const FINDING: u8 = 1;
 const UNKNOWN: u8 = 2;
@@ -108,15 +109,21 @@ pub(crate) fn run(options: &Options) -> ExitCode {
         Ok(Verdict::Finding) => ExitCode::from(FINDING),
         Ok(Verdict::Unknown) if output.allow_unknown => ExitCode::SUCCESS,
         Ok(Verdict::Unknown) => ExitCode::from(UNKNOWN),
-        Err(error) => {
-            if let Some(why) = error.downcast_ref::<Unsupported>() {
-                eprintln!("unknown: {why}");
-                return ExitCode::from(UNKNOWN);
-            }
-            eprintln!("error: {error:#}");
-            ExitCode::from(ERROR)
-        }
+        Err(error) => failed("gas", output.json, &error),
     }
+}
+
+/// Print an error. What a command does not support is not a fault, and has the code for unknown.
+fn failed(command: &str, json: bool, error: &anyhow::Error) -> ExitCode {
+    if let Some(why) = error.downcast_ref::<Unsupported>() {
+        if !json {
+            eprintln!("unknown: {why}");
+            return ExitCode::from(UNKNOWN);
+        }
+        let problem = Problem { code: Code::Unsupported, reason: why.to_string(), next: None };
+        return problem::print(command, true, UNKNOWN, &problem.into());
+    }
+    problem::print(command, json, ERROR, error)
 }
 
 /// A made report: what it means, and its JSON form.

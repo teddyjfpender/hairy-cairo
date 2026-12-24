@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::cost::{Costs, PerCall, Range, Rule};
-use super::effects::{GETTERS, Library};
+use super::effects::{GETTERS, Library, Scope};
 use super::suggest::Skipped;
 use super::tree::{Node, Tree, View};
 use crate::gas::project::Project;
@@ -17,23 +17,64 @@ struct Site {
     function: usize,
     name: String,
     line: usize,
+    /// The keys of the maps on the path, as the function spells them.
+    keys: Vec<String>,
     range: Range,
     gas: PerCall,
 }
 
-/// The variable that an expression reads: its text without keys, so equal texts are one place.
-fn target(tree: &Tree, library: &Library, function: usize, node: Node) -> Option<String> {
+/// The start of each storage path in the report.
+const STATE: &str = "self";
+
+/// A storage path with `[..]` for each key, and the keys. A variable that holds a path stands for it.
+fn place(tree: &Tree, scope: &Scope, node: Node) -> Option<(String, Vec<String>)> {
     match tree.view(node) {
+        View::Name if scope.is_state(tree.text(node)) => Some((STATE.to_owned(), Vec::new())),
+        View::Name => place(tree, scope, scope.path(tree.text(node))?),
+        View::Field { object, name } => {
+            let (path, keys) = place(tree, scope, object)?;
+            Some((format!("{path}.{}", tree.text(name)), keys))
+        }
         View::Method { object, call } => {
-            let plain = tree.callee(call) == ["read"] && tree.args(call).is_empty();
-            let cell = library.functions[function].scope.cell(tree, object).filter(|_| plain)?;
-            let fixed = !cell.names.is_empty() && cell.uses.is_empty() && cell.entry.is_none();
-            fixed.then(|| format!("self.{}", cell.names.join(".")))
+            let found = place(tree, scope, object)?;
+            match (tree.callee(call).as_slice(), tree.args(call).as_slice()) {
+                (["entry" | "at"], &[(false, key)]) => Some(entry(tree, found, key)),
+                (["as_path" | "as_ptr" | "deref"], []) => Some(found),
+                _ => None,
+            }
+        }
+        _ if tree.is(node, "ExprParenthesized") => place(tree, scope, tree.children(node)[1]),
+        _ => None,
+    }
+}
+
+fn entry(tree: &Tree, (path, mut keys): (String, Vec<String>), key: Node) -> (String, Vec<String>) {
+    keys.push(tree.tokens(key));
+    (format!("{path}[..]"), keys)
+}
+
+/// What an expression reads. The entries of a map have one name, because two functions can have
+/// different names for one key.
+fn target(
+    tree: &Tree,
+    library: &Library,
+    function: usize,
+    node: Node,
+) -> Option<(String, Vec<String>)> {
+    match tree.view(node) {
+        View::Method { object, call } if tree.callee(call) == ["read"] => {
+            let found = place(tree, &library.functions[function].scope, object)?;
+            let found = match tree.args(call).as_slice() {
+                [] => found,
+                &[(false, key)] => entry(tree, found, key),
+                _ => return None,
+            };
+            (found.0 != STATE).then_some(found)
         }
         View::Call { call } => {
             let name = *tree.callee(call).last()?;
             (GETTERS.contains(&name) && tree.args(call).is_empty())
-                .then(|| "the execution info".to_owned())
+                .then(|| ("the execution info".to_owned(), Vec::new()))
         }
         _ => None,
     }
@@ -55,13 +96,13 @@ pub(super) fn repeated(
             continue;
         }
         for node in tree.inside(function.body) {
-            let Some(what) = target(tree, library, at, node) else { continue };
+            let Some((what, keys)) = target(tree, library, at, node) else { continue };
             let range = tree.range(node);
             let gas = costs.saving(project, function.file, trees, &Rule::All(vec![range]));
             if gas.values().any(|&gas| gas > 0) {
                 let (name, line) = (function.name.clone(), tree.line_of(node));
-                let file = what.starts_with("self.").then_some(function.file);
-                let site = Site { function: at, name, line, range, gas };
+                let file = what.starts_with(STATE).then_some(function.file);
+                let site = Site { function: at, name, line, keys, range, gas };
                 sites.entry((file, what)).or_default().push((function.file, site));
             }
         }
@@ -93,12 +134,19 @@ fn best(costs: &Costs, what: String, sites: &[(usize, Site)]) -> Option<(Skipped
     };
     let (gas, sites) = calls.into_iter().map(in_call).max_by_key(|&(saving, _)| saving)?;
     let &&(file, ref first) = sites.first()?;
-    let places: Vec<String> =
-        sites.iter().map(|(_, site)| format!("`{}` (line {})", site.name, site.line)).collect();
+    let places: Vec<String> = sites
+        .iter()
+        .map(|(_, site)| match site.keys.as_slice() {
+            [] => format!("`{}` (line {})", site.name, site.line),
+            keys => format!("`{}` (line {}, key `{}`)", site.name, site.line, keys.join("` and `")),
+        })
+        .collect();
     let reason = format!(
         "one call reads this in {}. {}, read it once and pass it on",
         places.join(", "),
-        if what.starts_with("self.") {
+        if !first.keys.is_empty() {
+            "If the key is the same and the value cannot change in between"
+        } else if what.starts_with(STATE) {
             "If it cannot change in between"
         } else {
             "It is the same in the whole call, so if the functions can take it"
