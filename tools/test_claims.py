@@ -41,7 +41,7 @@ COMMANDS = {
     "hc rule": ["engine/lab/*.rs"],
     "hc same": ["same/*.rs"],
 }
-SHARED = ["report.rs", "exit.rs", "fresh.rs"]
+SHARED = ["report.rs", "exit.rs", "fresh.rs", "summary.rs"]
 # Options of Starknet Foundry and Scarb in the texts.
 FOREIGN = {"--tracked-resource", "--save-trace-data", "--gas-report"}
 # The receipt of `hc-check gas-limit`, which `hc bound` prints.
@@ -110,11 +110,11 @@ def texts(source: str) -> set[str]:
                 stack.pop()
             last = ""
         elif kind == "name":
-            # Comments on the options of a command are its help.
+            # Comments on the options of a command are its help, and those on its functions are not.
             if lines and stack and stack[-1] == "Options":
                 found.add(plain(" ".join(lines)))
             lines = []
-            last = token["name"]
+            last = token["name"] if last != "impl" else "impl"
         elif token["other"]:
             last = last if token["other"] in "!." else ""
     return {text for text in found if text and not NAMES.fullmatch(text)}
@@ -311,6 +311,10 @@ def own_test() -> None:
             /// proved.
             #[arg(long)]
             pub(crate) no_check: bool,
+        }
+        impl Options {
+            /// Never printed.
+            fn f(&self) {}
         }
         #[cfg(test)]
         mod tests { fn t() { let x = "always safe"; } }
