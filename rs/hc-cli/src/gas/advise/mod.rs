@@ -29,9 +29,8 @@ use self::effects::Library;
 use self::suggest::{Here, Skipped, Suggestion};
 use self::tree::Tree;
 use self::types::Types;
-use super::class::Unsupported;
 use super::project::{Filter, Project};
-use super::{ERROR, UNKNOWN, Verdict};
+use super::{UNKNOWN, Verdict};
 
 /// A new variable cannot have one of these names.
 const KEYWORDS: [&str; 12] =
@@ -94,14 +93,7 @@ pub(crate) fn run(options: &Options) -> ExitCode {
     match advise(options) {
         Ok(Verdict::Unknown) if !options.allow_unknown => ExitCode::from(UNKNOWN),
         Ok(_) => ExitCode::SUCCESS,
-        Err(error) => {
-            if let Some(why) = error.downcast_ref::<Unsupported>() {
-                eprintln!("unknown: {why}");
-                return ExitCode::from(UNKNOWN);
-            }
-            eprintln!("error: {error:#}");
-            ExitCode::from(ERROR)
-        }
+        Err(error) => super::failed("advise", options.json, &error),
     }
 }
 

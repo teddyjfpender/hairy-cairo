@@ -2,7 +2,8 @@
 
 Find your message in a table. For problems with the build, see
 [When something fails](install.md#when-something-fails) on the installation page. If the report says
-`NOT CERTIFIED`, see [Refusals](read-a-report.md#refusals).
+`NOT CERTIFIED`, see [Refusals](read-a-report.md#refusals). If it has a code, such as `error[stale-class]`, see
+[Errors with a code](../errors.md).
 
 ## The command does not start
 

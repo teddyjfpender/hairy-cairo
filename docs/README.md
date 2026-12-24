@@ -17,6 +17,7 @@ Start with the [README](../README.md) if you are new.
 | [Compare two versions of a contract](same.md) | Know which entry points behave the same after a change |
 | [Use hc certify in CI](guide/ci.md) | Fail a build when a proof is lost |
 | [Troubleshooting](guide/troubleshooting.md) | Find out what a message means |
+| [Errors with a code](errors.md) | Look up a code such as `stale-class`, and read errors in a program |
 
 ## Understand it
 
