@@ -23,7 +23,7 @@ pub(crate) struct Options {
     path: PathBuf,
     /// One value for each parameter, written as in Cairo: 7, -1, true, 'abc', "a text", [1, 2] or
     /// (1, true). Put values with special characters in quotes for your shell.
-    #[arg(allow_hyphen_values = true)]
+    #[arg(allow_negative_numbers = true)]
     args: Vec<String>,
     /// The function, such as `main` or `shop::checkout`. The default is `main`, or the only function.
     #[arg(long, value_name = "NAME")]

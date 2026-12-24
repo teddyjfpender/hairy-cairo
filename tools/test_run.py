@@ -196,7 +196,12 @@ def choices(t: Tests, source: Path) -> None:
     answer = t.error(broken)
     require(answer["code"] == "build-failed" and "official compiler" in answer["next"], f"a refused program: {answer}")
     require(t.error(source, "--entry", "missing")["code"] == "other", "an unknown function")
-    require(t.error(source, "--entries", "x")["code"] == "usage", "an unknown option")
+    # An option after the path or after the values is an option, and no value of the function.
+    for args in (("--entries", "x"), ("--entry", "small", "-1", "--entries", "x")):
+        answer = t.error(source, *args)
+        require(answer["code"] == "usage" and "--entries" in answer["reason"], f"an unknown option: {answer}")
+    done = t.call("run", source, "--entry", "small", "-1", "--json")
+    require(done.returncode == 0 and json.loads(done.stdout)["values"], f"an option after the values: {done}")
     t.refuse(t.work / "absent.cairo", text="absent.cairo")
     contract = t.work / "contract.cairo"
     contract.write_text("#[starknet::contract]\nmod c {\n    #[storage]\n    struct Storage { x: u32 }\n"

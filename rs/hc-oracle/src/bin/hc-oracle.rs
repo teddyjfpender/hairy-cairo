@@ -440,7 +440,7 @@ struct CallArgs {
     #[arg(short, long)]
     output: PathBuf,
     /// One Cairo value for each parameter, such as 7, true, 'abc' or [1, 2].
-    #[arg(allow_hyphen_values = true)]
+    #[arg(allow_negative_numbers = true)]
     args: Vec<String>,
 }
 
