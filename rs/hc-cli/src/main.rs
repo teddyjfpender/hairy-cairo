@@ -634,11 +634,7 @@ fn run(command: Command) -> Result<(), Failure> {
                 return Err(anyhow!("a check of the operation failed").into());
             }
         }
-        Command::Rule(options) => {
-            if !engine::lab::run(&options)? {
-                return Err(anyhow!("a run speaks against the rule").into());
-            }
-        }
+        Command::Rule(options) => engine::lab::run(&options)?,
         Command::Decode { word } => {
             let word: u128 = word.parse().with_context(|| format!("`{word}` is not a word"))?;
             let instruction = hc_casm::decode(word).map_err(|err| anyhow!("{err}"))?;

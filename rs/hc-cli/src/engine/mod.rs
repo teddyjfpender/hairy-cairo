@@ -177,6 +177,7 @@ pub(crate) fn run(
             refund_yield: options.refund_yield,
             require_rewrite: options.require_rewrite,
             quiet: false,
+            payer: contract::Payer::Host,
         };
         let report = contract::run(&mut store, &origin, &settings)?;
         store.json("manifest.json", &report)?;

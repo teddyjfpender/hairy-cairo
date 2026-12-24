@@ -1,10 +1,11 @@
 """Tests `hc rule` and `hc optimize --pattern` on `conformance/rules`.
 
-The samples have one good rule, one that is wrong, one that is dearer, and two that are right but
-have no proof. The lab has to tell them apart, find the smallest counterexample, and never let an
-unproved use into a program. Changed programs must be refused by the checker itself.
+The samples have two good rules, one that is wrong, one that is dearer, and one that is right but has
+no proof. The lab has to tell them apart, find the smallest counterexample, and never let an unproved
+use into a program. Changed programs must be refused by the checker itself. A rule that no program has
+a use of is tested on uses made from its text, and `--lean` proves the equation behind a rule.
 
-Usage: python3 -I tools/test_optimization_lab.py --hc HC --hc-oracle ORACLE --hc-check CHECK
+Usage: python3 -I tools/test_optimization_lab.py --hc HC --hc-oracle ORACLE --hc-check CHECK [--lean spec]
 """
 
 from __future__ import annotations
@@ -25,8 +26,8 @@ SAMPLES = {
     "same-divmod": (True, False, False, ["never more gas, for all inputs"]),
     "swapped-sub": (False, True, False, ["The smallest: a = 1, b = 0", "before (0, 1), after (1, 255)"]),
     "doubled": (False, False, True, ["dearer with a = 0"]),
-    "undone-add": (False, False, False, ["equal results", "a law for this equation"]),
-    "negated-match": (False, False, False, ["equal results", "a law for this equation"]),
+    "undone-add": (True, False, False, ["never more gas, for all inputs"]),
+    "negated-match": (False, False, False, ["equal results", "a proved equation"]),
 }
 # Text of a rule file, and what the message must say.
 BROKEN = [
@@ -35,7 +36,50 @@ BROKEN = [
     ("rule x\nfind u8_eq(a, b)\nwhen a <\nthen 0()", "line 3"),
     ("rule x\nfind u8_eq(a, b)", "x"),
     ("rule refund\nfind u8_eq(a, b)\nthen 0()", "the name refund is taken"),
+    ("rule x\nfind u8_equal(a, b)\nthen 0()", "line 2: no operation u8_equal"),
+    ("rule x\ngiven 0(c) = u8_overflowing_sbu(a, b)\nfind u8_eq(a, b)\nthen 0()", "u8_overflowing_sub"),
+    ("rule x\nfind u8_eq(a, b)\nthen 2()", "line 3: u8_eq has no branch 2"),
 ]
+# Rules that `lab.cairo` has no use of. The first two are right. The third is wrong for a = b.
+UNUSED = """\
+# a - b does not borrow, so adding b gives a.
+rule add-back
+given 0(c) = u128_overflowing_sub(a, b)
+find u128_overflowing_add(c, b)
+then 0(a)
+
+# a - b borrows, so a < b.
+rule small-division
+given 1(w) = u128_overflowing_sub(a, b)
+find u128_safe_divmod(a, b)
+then 0(0, a)
+
+# b - a does not borrow, so a <= b.
+rule wrong-division
+given 0(w) = u128_overflowing_sub(b, a)
+find u128_safe_divmod(a, b)
+then 0(0, a)
+"""
+# Right, but not found by the automatic proof, and a proof by hand.
+HALVES = """\
+rule halves
+given 0(q, r) = u32_safe_divmod(a, 2)
+find u32_safe_divmod(q, 2)
+then u32_safe_divmod(a, 4) {0(x, y) => 0(x, y)}
+"""
+MASKED = """\
+rule masked
+given 0(x, y, z) = bitwise(a, b)
+find bitwise(x, b)
+then 0(x, 0, 0)
+"""
+TWICE = """\
+rule twice
+given 0(x, y, z) = bitwise(a, b)
+given 0(x2, y2, z2) = bitwise(x, b)
+find bitwise(x2, b)
+then 0(x2, y2, z2)
+"""
 
 
 class Failed(Exception):
@@ -158,12 +202,68 @@ def library(lab: Lab) -> None:
     require(known["uses"] == 2 and "2 of 2 uses accepted together" in text, "`known` misses a conversion")
     text, [mined] = lab.rule("--mine")
     found = {c["candidate"]: c for c in mined["candidates"]}
+    states = [c["open"] for c in mined["candidates"]]
+    require(states == sorted(states, reverse=True) and any(states), "the open candidates do not come first")
+    negated = found.get("a match on a value of bool_not_impl", {})
+    require(negated.get("open") and "enum_match_v2" in (negated.get("rule") or ""), f"no rule for it: {negated}")
     want = "u32_safe_divmod again on the same operands"
     require(want in found and want in text, f"the search misses it: {sorted(found)}")
     rule = lab.work / "mined.rules"
     rule.write_text(found[want]["rule"] + "\n")
     _, [report] = lab.rule(rule)
     require(report["uses"] == 1 and report["kinds"][0]["proved"], "the mined rule does not work")
+
+
+def unused(lab: Lab) -> None:
+    """Rules without a use in the program run on uses that are made from their text."""
+    rules = {}
+    for text in UNUSED.split("\n\n"):
+        name = text.split("rule ")[1].split("\n")[0]
+        rules[name] = lab.work / f"{name}.rules"
+        rules[name].write_text(text + "\n")
+    for name, wrong in (("add-back", False), ("small-division", False), ("wrong-division", True)):
+        text, [report] = lab.rule(rules[name], code=int(wrong))
+        require(report["uses"] == 0 and report["tested"], f"{name}: {report}")
+        [kind] = report["kinds"]
+        require(kind["made_from_text"] and kind["wrong"] == wrong and kind["proved"] != wrong, f"{name}: {kind}")
+        require("made from the text of the rule" in text, text)
+    # The comment above a rule is about that rule.
+    text, _ = lab.rule(rules["small-division"])
+    require("a - b borrows" in text, f"the comment above the rule is missing:\n{text}")
+    # Nothing was tested, so the lab must not look content.
+    file = lab.work / "untested.rules"
+    file.write_text("rule untested\nfind array_len<T>(x)\nthen 0(0)\n")
+    done = lab.run([lab.hc, "rule", file, "--on", lab.program], 1)
+    require("Nothing was tested" in done.stdout and "no run tested the rule" in done.stderr, done.stdout + done.stderr)
+
+
+def whole(lab: Lab) -> None:
+    """The expensive part can be left out, and the report says when it is complete."""
+    text, [report] = lab.rule("again", "--judge", 0)
+    require(report["complete"] and not report["whole_programs"] and "\nprogram" not in text, text)
+    _, [report] = lab.rule("again", "--judge", 1)
+    require(report["complete"] and len(report["whole_programs"]) == 1, "the whole program is missing")
+
+
+def equations(lab: Lab, spec: Path) -> None:
+    """Lean proves the equation of a rule, or says what is left."""
+    def ask(name: str, text: str, *args: object, code: int = 0) -> tuple[str, dict]:
+        file = lab.work / f"{name}.rules"
+        file.write_text(text)
+        text, [report] = lab.rule(file, "--judge", 0, "--lean", spec, *args, code=code)
+        return text, report["proof"]
+
+    for part in UNUSED.split("\n\n"):
+        name = part.split("rule ")[1].split("\n")[0]
+        wrong = name.startswith("wrong")
+        text, proof = ask(name, part + "\n", code=int(wrong))
+        require(proof["proved"] != wrong, f"{name}: {proof}")
+        require(not wrong or "= \u2191" not in text and "\u22a2" in text, f"{name}: no goal is left in\n{text}")
+    text, proof = ask("halves", HALVES)
+    require(proof["equation"] is None and "no form as an equation" in text, text)
+    # A new equation comes with an entry for the library of the checker.
+    text, proof = ask("twice", TWICE)
+    require(proof["proved"] and "def twice : Equation where" in text, text)
 
 
 def broken(lab: Lab) -> None:
@@ -178,6 +278,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("hc", "hc-oracle", "hc-check"):
         parser.add_argument(f"--{name}", type=Path, required=True)
+    parser.add_argument("--lean", type=Path, help="the Lean project spec/, to prove equations")
     args = parser.parse_args()
     for name in ("hc", "hc_oracle", "hc_check"):
         setattr(args, name, getattr(args, name).resolve(strict=True))
@@ -188,6 +289,10 @@ def main() -> int:
             patterns(lab)
             forged = forgeries(lab)
             library(lab)
+            unused(lab)
+            whole(lab)
+            if args.lean:
+                equations(lab, args.lean.resolve(strict=True))
             broken(lab)
         except Failed as why:
             print(f"optimization lab: {why}", file=sys.stderr)

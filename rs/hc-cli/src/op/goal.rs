@@ -5,8 +5,7 @@
 //! where the engineer has to go on.
 
 use std::fmt::Write as _;
-use std::path::Path;
-use std::process::Command as Process;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail, ensure};
 use hc_casm::{Body, CellRef, DerefOrImm, Operation, Register, ResOperand};
@@ -16,8 +15,10 @@ use hc_compile::expression::{ApChange, CellExpr, CellOperator};
 use num_bigint::BigInt;
 
 use super::check::Branch;
+use super::document::stem;
 use super::harness::Harness;
 use super::inputs::{Argument, Inputs};
+use super::lean::{Lean, trusted};
 
 type Ranges = std::collections::BTreeMap<String, (BigInt, BigInt)>;
 
@@ -31,7 +32,6 @@ pub(super) struct Goal {
 }
 
 const PROOF: &str = "  operation_linear\n";
-const AXIOMS: [&str; 3] = ["propext", "Classical.choice", "Quot.sound"];
 
 fn cell(c: CellRef) -> String {
     let register = if c.register == Register::Ap { "ap" } else { "fp" };
@@ -252,13 +252,35 @@ fn text(h: &Harness, inputs: &Inputs, branches: &[Branch], meaning: &LeanMeaning
 /// What every Lean file opens.
 const OPEN: &str = "open HairyCairoSpec HairyCairoSpec.Casm HairyCairoSpec.Refine HairyCairoSpec.Refine.Operation\n";
 
+/// What came of a goal.
+pub(super) enum Attempt {
+    /// This proof holds.
+    Holds(String),
+    /// The automatic proof does not get through. What Lean says about it.
+    Open(String),
+}
+
+/// A proof by hand and where it is.
+pub(super) struct Supplied {
+    pub(super) path: PathBuf,
+    pub(super) text: String,
+}
+
 impl Goal {
     /// The file, with an accepted proof or the start of one in a comment. A supplied proof may
     /// import more of the specification.
     pub(super) fn file(&self, name: &str, proof: Option<&str>) -> String {
+        let (head, end) = self.halves(name, proof);
+        head + &end + "\n\nend Operation\n"
+    }
+
+    /// The file up to the proof, and the proof with its own line numbers.
+    fn halves(&self, name: &str, proof: Option<&str>) -> (String, String) {
         let title = if proof.is_some() {
-            "Lean checks the proof at the end. It covers every input and every dishonest prover, for \
-             arguments\nin the parameter cells of a function. No certificate uses it."
+            "Lean checks the proof at the end. It says that no run which leaves the code has a wrong \
+             result, for\nevery input that `meaning` allows and whatever the prover writes. It does \
+             not say that each input has\nsuch a run. The arguments are in the parameter cells of a \
+             function. No certificate uses it."
         } else {
             "Nothing here is proved. `Goal` says what must be proved. The comment at the end starts \
              a proof."
@@ -267,56 +289,69 @@ impl Goal {
             "/- `trace_state` shows the arithmetic that is left.\n\n{}  trace_state\n-/\n",
             self.start
         );
-        let (imports, end): (Vec<_>, Vec<_>) =
-            proof.unwrap_or(&start).lines().partition(|l| l.starts_with("import "));
-        let mut imports = imports.join("\n");
-        if !imports.is_empty() {
-            imports.push('\n');
+        let (mut imports, mut end) = (String::new(), Vec::new());
+        for line in proof.unwrap_or(&start).lines() {
+            let import = line.starts_with("import ");
+            if import {
+                let _ = writeln!(imports, "{line}");
+            }
+            // An empty line keeps the numbers of the others.
+            end.push(if import { "" } else { line });
         }
-        format!(
+        let head = format!(
             "import HairyCairoSpec.Refine.Operation\n{imports}\n{OPEN}\n/-! # `{name}`\n\n\
-             Written by `hc op`. {title}\n-/\n\nnamespace Operation\n\n{}\n{}\n\nend Operation\n",
+             Written by `hc op`. {title}\n-/\n\nnamespace Operation\n\n{}\n",
             self.head,
-            end.join("\n").trim()
-        )
+        );
+        (head, end.join("\n").trim_end().to_owned())
     }
 
-    /// Lets Lean check the goal, and then the supplied or the automatic proof. Returns the proof
-    /// if it holds. A supplied proof that does not hold is an error.
+    /// Lets Lean check the goal, and then the supplied or the automatic proof. A supplied proof
+    /// that does not hold is an error with the lines of its file.
     pub(super) fn prove(
         &self,
         name: &str,
-        supplied: Option<&str>,
+        supplied: Option<&Supplied>,
         spec: &Path,
         dir: &Path,
-    ) -> Result<Option<String>> {
-        let check = |text: String| -> Result<(bool, String)> {
-            let path = dir.join("Goal.lean");
-            std::fs::write(&path, text)?;
-            let spec = std::fs::canonicalize(spec)
-                .with_context(|| format!("no Lean project at {}", spec.display()))?;
-            let mut lake = Process::new("lake");
-            lake.current_dir(spec).args(["env", "lean"]).arg(std::path::absolute(&path)?);
-            let done = lake.output().context("running lake")?;
-            Ok((done.status.success(), String::from_utf8_lossy(&done.stdout).into_owned()))
-        };
-        let first = |out: &str| out.lines().take(12).collect::<Vec<_>>().join("\n");
-        let (stated, out) = check(self.file(name, None))?;
-        ensure!(stated, "Lean refuses the goal: {}", first(&out));
-        let proof = supplied.map_or_else(|| format!("{}{PROOF}", self.start), str::to_owned);
+    ) -> Result<Attempt> {
+        let lean = Lean::new(spec, dir)?;
+        let goal = &format!("{}.lean", stem(name));
+        let (stated, out) = lean.check(&self.file(name, None))?;
+        ensure!(stated, "Lean refuses the goal: {}", lean.located(&out, usize::MAX, goal, goal));
+        let proof = supplied
+            .map_or_else(|| format!("{}{PROOF}", self.start), |by_hand| by_hand.text.clone());
+        let (head, _) = self.halves(name, Some(&proof));
         // The proof must be one of this goal, and Lean names its axioms, `sorryAx` among them.
         let end = "\nexample : Operation.Goal := Operation.proof\n#print axioms Operation.proof\n";
-        let (holds, out) = check(self.file(name, Some(&proof)) + end)?;
-        let list = out.split_once("depends on axioms: [").and_then(|(_, l)| l.split_once(']'));
-        let trusted = match list {
-            Some((axioms, _)) => axioms.split(',').all(|a| AXIOMS.contains(&a.trim())),
-            None => out.contains("does not depend on any axioms"),
-        };
-        ensure!(
-            supplied.is_none() || (holds && trusted),
-            "Lean refuses the supplied proof: {}",
-            first(&out)
+        let (holds, out) = lean.check(&(self.file(name, Some(&proof)) + end))?;
+        if holds && trusted(&out) {
+            return Ok(Attempt::Holds(proof));
+        }
+        let shown =
+            supplied.map_or_else(|| "the automatic proof".into(), |p| p.path.display().to_string());
+        let out = lean.located(&out, head.lines().count(), goal, &shown);
+        ensure!(supplied.is_none(), "Lean refuses the supplied proof: {out}");
+        Ok(Attempt::Open(out))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Goal;
+
+    #[test]
+    fn a_proof_keeps_the_numbers_of_its_lines() {
+        let goal = Goal { head: "def Goal : Prop := True\n".into(), start: String::new() };
+        let proof = "import HairyCairoSpec.Lemmas\n\ntheorem proof : Goal :=\n  wrong\n";
+        let (head, _) = goal.halves("x", Some(proof));
+        let text = goal.file("x", Some(proof));
+        let at = text.lines().position(|l| l == "  wrong").expect("the proof is in the file");
+        assert_eq!(at + 1 - head.lines().count(), 4);
+        assert!(
+            text.starts_with(
+                "import HairyCairoSpec.Refine.Operation\nimport HairyCairoSpec.Lemmas\n"
+            )
         );
-        Ok((holds && trusted).then_some(proof))
     }
 }

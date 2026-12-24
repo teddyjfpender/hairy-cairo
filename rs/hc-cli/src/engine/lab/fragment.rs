@@ -13,7 +13,7 @@ use num_bigint::BigInt;
 use serde_json::{Value, json};
 
 use super::super::emit::{Sheet, id, number, ty};
-use super::super::pattern::{Types, Use};
+use super::super::pattern::{Step, Types, Use};
 use crate::tool;
 
 /// The budget of each run.
@@ -103,6 +103,41 @@ impl Builder<'_> {
         Ok(self.one("upcast", &[ty(from), ty(to)], &[x]))
     }
 
+    /// Go on only if the value `x` is not zero, as `NonZero` needs it. In a program such a test ran
+    /// before, but the rule need not name it.
+    fn nonzero(&mut self, path: &mut Route, x: u32, t: u64) -> Result<()> {
+        let types = self.types;
+        let Some(&inner) = types.positive.get(&t) else { return Ok(()) };
+        let from = path.values.get(&x).map(|v| v.1);
+        if self.of.constants.contains_key(&x)
+            || from.is_none_or(|from| types.positive.contains_key(&from))
+        {
+            return Ok(());
+        }
+        let copy = self.take(path, x, inner)?;
+        let name = types.long.get(&inner).map_or("", |long| long.0.as_str());
+        let (name, args) = match name {
+            "BoundedInt" => ("bounded_int_is_zero".to_owned(), vec![ty(inner)]),
+            "felt252" | "u8" | "u16" | "u32" | "u64" | "u128" => {
+                (format!("{name}_is_zero"), vec![])
+            }
+            _ => bail!("no sample values of type {}", types.name(t)),
+        };
+        let row = self.sheet.rows.len();
+        self.sheet.op(&name, &args, &[copy], &[]);
+        self.sheet.op("branch_align", &[], &[], &[]);
+        self.leave(path, self.structs.len() - 1, &[]);
+        let (some, here) = (self.fresh(), self.sheet.rows.len());
+        if let Some(edges) = self.sheet.rows[row]["Invocation"]["branches"].as_array_mut() {
+            edges.push(json!({"target": {"Statement": here}, "results": [id(some)]}));
+        }
+        self.sheet.op("branch_align", &[], &[], &[]);
+        if let Some((old, from)) = path.values.insert(x, (some, t)) {
+            self.sheet.op("drop", &[ty(from)], &[old], &[]);
+        }
+        Ok(())
+    }
+
     /// Return variant `branch` with these results.
     fn leave(&mut self, path: &Route, branch: usize, outs: &[u64]) {
         for (var, t) in path.values.values() {
@@ -127,6 +162,9 @@ impl Builder<'_> {
         let step = &of.steps[k];
         let info = &step.info;
         let lead = self.types.lead(&info.params);
+        for (x, t) in step.args.iter().zip(&info.params).skip(lead) {
+            self.nonzero(&mut path, *x, *t)?;
+        }
         let mut args = Vec::new();
         for t in &info.params[..lead] {
             args.push(*path.cursors.get(t).context("missing builtin")?);
@@ -272,7 +310,9 @@ pub(super) fn build(input: &Value, types: &Types, of: &Use) -> Result<Fragment> 
         let empty = outs[types.lead(outs)..].iter().all(|t| unit(types, *t));
         structs.push(if empty { sheet.unit(&args) } else { sheet.plain("Struct", &args) });
     }
-    if of.steps.iter().any(|s| s.branch.is_some() && s.info.outs.len() > 1) {
+    // The variant for runs that do not get to the last line.
+    let divides = |s: &Step| s.info.params.iter().any(|t| types.positive.contains_key(t));
+    if of.steps.iter().any(|s| (s.branch.is_some() && s.info.outs.len() > 1) || divides(s)) {
         structs.push(sheet.unit(&[named(1)]));
     }
     let mut variants = vec![named(2)];

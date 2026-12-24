@@ -9,7 +9,7 @@ use hc_compile::gas::Token;
 use serde_json::json;
 
 use super::Bench;
-use super::check::{Basis, Report};
+use super::check::Report;
 
 /// A file name from the name of a specialisation.
 pub(super) fn stem(name: &str) -> String {
@@ -86,8 +86,7 @@ fn page(bench: &Bench, report: &Report, lean: Option<&str>) -> String {
     }
     let _ = writeln!(out, "\n## Checks\n\n| Basis | Check | Result |\n| --- | --- | --- |");
     for (basis, what, text) in &report.checks {
-        let basis = if *basis == Basis::Compared { "compared" } else { "measured" };
-        let _ = writeln!(out, "| {basis} | {what} | {text} |");
+        let _ = writeln!(out, "| {} | {what} | {text} |", basis.word());
     }
     let _ = writeln!(out, "| proved | meaning | {} |", report.proved());
     for f in &report.failures {
@@ -102,6 +101,12 @@ fn page(bench: &Bench, report: &Report, lean: Option<&str>) -> String {
     }
     if let Some(lean) = lean {
         let _ = writeln!(out, "\n## Lean\n\n`{lean}` has the code, the meaning and the goal.");
+        if let Some((left, _)) = &report.left {
+            let _ = writeln!(
+                out,
+                "\nThe automatic proof does not get through. Lean says:\n\n```text\n{left}\n```"
+            );
+        }
     }
     if let Some(h) = &report.harness {
         let _ = writeln!(

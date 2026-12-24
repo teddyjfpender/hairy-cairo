@@ -28,6 +28,9 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
   [operation workbench](docs/operation-workbench.md) and the [optimization lab](docs/optimization-lab.md).
   `hc optimize --contract` has two new rules for operations on constants and repeated operations, and takes your own
   rules with `--pattern`.
+  `hc op` looks for inputs without any run and says in the report what a proof does not cover. `hc rule` tests a
+  rule that no program has a use of on uses made from its text, says why it does not rewrite a use, and with
+  `--lean` writes and proves [the equation behind a rule](docs/optimization-lab.md#prove-a-rule).
 - `make install` checks the toolchains, builds only the tools that a user needs, and tries them once.
   `make doctor` runs only the check. See [Install](docs/guide/install.md).
 - A guide for users, with a page for [each task](docs/README.md), an

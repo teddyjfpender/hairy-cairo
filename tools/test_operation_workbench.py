@@ -66,7 +66,70 @@ meaning my_u8_eq
   take
 """
 
+# A comparison of two u256 values. With EXACT it has no run for some inputs: a rare equation leads to `fail`.
+LESS = """extension my_u256_less
+op my_u256_less()
+  in rc: RangeCheck, [al, ah]: u256, [bl, bh]: u256
+  out rc: RangeCheck add ; ap 7 ; cost 11 rc 1
+  out @Less rc: RangeCheck add ; ap 8 ; cost 13 rc 1
+code
+  t0 := al * 3
+  t1 := bl * 7
+  t2 := t1 + 1000000
+  rare := t0 - t2
+  ge, high, d = tmp
+  ifnz rare Fine
+  fail
+  at Fine
+  high == ah - bh
+  ifnz high High
+  d == al - bl
+  goto Both
+  at High
+  d == high
+  at Both
+  hint TestLessThan(lhs=d, rhs=(2^128)) -> dst=ge
+  ifnz ge AtLeast
+  x := d + (2^128)
+  put rc x
+  goto Less
+  at AtLeast
+  put rc d
+
+meaning my_u256_less
+  let a = al + ah * 2^128
+  let b = bl + bh * 2^128
+  take if a >= b
+  take @Less
+"""
+
+# Right only for small values, and its meaning says so.
+SMALL = """extension my_small_less
+op my_small_less()
+  in rc: RangeCheck, [al, ah]: u256, [bl, bh]: u256
+  out rc: RangeCheck add ; ap 3 ; cost 5 rc 1
+  out @Less rc: RangeCheck add ; ap 3 ; cost 5 rc 1
+code
+  ge, less, x = tmp
+  hint TestLessThanOrEqual(lhs=bl, rhs=al) -> dst=ge
+  ifnz ge AtLeast
+  less == bl - al
+  x == less - 1
+  put rc x
+  goto Less
+  at AtLeast
+  x == al - bl
+  put rc x
+
+meaning my_small_less
+  given ah == 0 && bh == 0
+  take if al >= bl
+  take @Less
+"""
+
 MISTAKES = [
+    Mistake("dead end that only rare inputs reach", LESS, [], "  fail", "no honest run"),
+    Mistake("hint that does not exist", LESS, [("TestLessThan(", "TestLess(")], "hint TestLess", "no hint TestLess"),
     Mistake("missing range check, in a branch", FILE,
             [("  put rc wrapped\n", ""), (OVER, OVER.replace("add, wr", "same(0), wr").replace("cost 5 rc 1", "cost 4"))],
             "ifnz fits Fits", "a dishonest prover can end in @Over"),
@@ -165,6 +228,86 @@ def mistakes(runs: Runs, scratch: Path) -> None:
         runs.expect(f"finds: {m.name}", done.returncode == 1 and bool(found), done.stdout + done.stderr)
 
 
+def wording(runs: Runs, scratch: Path) -> None:
+    """The report says what the proof covers, what it assumes, and what is left."""
+    file, out = scratch / "small.sierra-ops", scratch / "small"
+    file.write_text(SMALL)
+    done = runs.op(file, "-o", str(out), *(["--lean", str(runs.args.lean)] if runs.args.lean else []))
+    text = done.stdout + done.stderr
+    runs.expect("a condition on the inputs is named", done.returncode == 0 and "do not have ah == 0 && bh == 0" in text, text)
+    if runs.args.lean and done.returncode == 0:
+        [row] = json.loads((out / "report.json").read_text())["operations"]
+        says = row["proof_says"] or ""
+        holds = "with ah == 0 && bh == 0" in says and "Not proved: that each input has such a run" in says
+        runs.expect("the proof names its condition and its limit", holds and says in text, text)
+    # Lean's messages have the lines of the file that the report names, and are not cut.
+    if runs.args.lean:
+        out, proofs = scratch / "left", scratch / "proofs"
+        proofs.mkdir()
+        (proofs / "my_sqrt.lean").write_text("theorem proof : Goal := by\n  sorry\n")
+        done = runs.op(SAMPLES / "recreated.sierra-ops", "-o", str(out), "--lean", str(runs.args.lean),
+                       "--proofs", str(proofs))
+        rows = {r["operation"]: r for r in json.loads((out / "report.json").read_text())["operations"]}
+        left = [r["left_to_prove"] for r in rows.values() if not r["proved"]]
+        runs.expect("the open goals are in the report", bool(left) and all(x and "\u22a2" in x for x in left),
+                    done.stdout + done.stderr)
+        runs.expect("a proof that belongs to no operation gets a note", "my_sqrt.lean: no operation" in done.stdout,
+                    done.stdout + done.stderr)
+    # A missing tool is named with the variable that sets it.
+    env = runs.env | {"HC_HS": str(scratch / "missing-hs")}
+    command = [str(runs.args.hc), "op", str(file)]
+    done = subprocess.run(command, env=env, cwd=REPO, capture_output=True, text=True, check=False)
+    runs.expect("a missing tool is named", done.returncode != 0 and "set HC_HS" in done.stderr, done.stdout + done.stderr)
+
+
+def estimate(runs: Runs, scratch: Path) -> None:
+    """`--on` multiplies the prices of the replaced lines with recorded runs of each branch."""
+    folder = scratch / "recorded" / "loop_sum"
+    folder.mkdir(parents=True)
+    program = json.loads((REPO / "conformance" / "corpus" / "loop_sum" / "program.sierra.json").read_text())
+    (folder / "input.sierra.json").write_text(json.dumps(program))
+    names = {d["id"]["id"]: d["long_id"]["generic_id"] for d in program["libfunc_declarations"]}
+    calls = [s.get("Invocation") for s in program["statements"]]
+    places = {n: [i for i, c in enumerate(calls) if c and names[c["libfunc_id"]["id"]] == n]
+              for n in ("u64_eq", "u64_wide_mul")}
+    # The first comparison ran ten times, and three of these found equal values.
+    first = places["u64_eq"][0]
+    other = calls[first]["branches"][1]["target"]["Statement"]
+    visits = {str(first): 10, str(first + 1): 7, str(other): 3}
+    (folder / "visits.json").write_text(json.dumps({"calls": 2, "visits": visits}))
+
+    def ask(lines: str, code: str = EQUAL) -> tuple[str, dict | None]:
+        file, out = scratch / "worth.sierra-ops", scratch / "worth"
+        file.write_text(f"{code}\nreplaces my_u8_eq\n{lines}")
+        done = runs.op(file, "--on", str(scratch / "recorded"), "-o", str(out))
+        text = done.stdout + done.stderr
+        if done.returncode != 0:
+            return text, None
+        return text, json.loads((out / "report.json").read_text())["operations"][0]["recorded_calls"]
+
+    # The branches cost 200 and 300 gas in both operations. Which one a run takes is known only for the old.
+    text, found = ask("  u64_eq(a, b)\n")
+    holds = found and [found["uses"], found["runs"], found["recorded_calls"]] == [len(places["u64_eq"]), 10, 2]
+    holds = holds and found["before"]["gas"] == [2300, 2300] and found["after"]["gas"] == [2000, 3000]
+    holds = holds and found["saves"]["gas"] == [-700, 300] and found["saves"]["steps"] == [-7, 3]
+    runs.expect("the estimate is price times runs", holds and "  estimate  worth" in text, text)
+    # The product is checked by a cast, and the program goes on with the result.
+    pair = "  0(p) = u64_wide_mul(a, b)\n  0({}) = downcast<A, B>(p)\n"
+    text, found = ask(pair.format("r"))
+    uses = len(places["u64_wide_mul"])
+    runs.expect("a result that other code needs is not lost",
+                found and [found["uses"], found["not_counted"]] == [0, uses] and "other code needs" in text, text)
+    with_result = EQUAL.replace("  out ; ap 1", "  out r: u8 same(0) ; ap 1").replace("like u8_eq\n  ", "")
+    with_result = with_result.replace("take\n", "take => a\n")
+    text, found = ask(pair.format("r"), with_result)
+    runs.expect("a result that the operation gives is not lost",
+                found and [found["uses"], found["not_counted"]] == [uses, 0], text)
+    for name, lines, says in [("unknown operation", "  u64_equal(a, b)\n", "no operation u64_equal"),
+                              ("missing operand", "  u64_is_zero(a)\n", "takes b")]:
+        text, found = ask(lines)
+        runs.expect(f"`replaces` with a problem: {name}", found is None and says in text, text)
+
+
 def programs(runs: Runs, scratch: Path) -> None:
     """`hc compile --operations` leaves other code alone, and never comes with a certificate."""
     program = REPO / "conformance" / "corpus" / "loop_sum" / "program.sierra.json"
@@ -181,6 +324,11 @@ def programs(runs: Runs, scratch: Path) -> None:
         plain, other = (json.loads(f.read_text()) for f in (plain, other))
         same = plain["bytecode"] == other["bytecode"] and plain["producer"] != other["producer"]
     runs.expect("a program without the operations compiles to the same code", same, done.stderr)
+    small = scratch / "assumes.sierra-ops"
+    small.write_text(EQUAL.replace("my_u8", "u64").replace("u8", "u64").replace("  take @", "  given a < 2^63\n  take @"))
+    _, done = compiled("assumes", "--operations", str(small))
+    runs.expect("a condition that nothing checks gives a warning",
+                done.returncode == 0 and "only if a < 2^63" in done.stderr, done.stderr)
     for more in (["--require-complete"], ["--cert-v1", str(scratch / "cert.json")]):
         out, done = compiled("refused", *file, *more)
         runs.expect(f"--operations refuses {more[0]}", done.returncode != 0 and not out.exists(), done.stderr)
@@ -214,6 +362,8 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as name:
         samples(runs, Path(name))
         mistakes(runs, Path(name))
+        wording(runs, Path(name))
+        estimate(runs, Path(name))
         programs(runs, Path(name))
     measurement(runs)
     for failure in runs.failures:

@@ -37,6 +37,16 @@ pub(super) struct Options<'a> {
     pub(super) require_rewrite: bool,
     /// Do not report progress.
     pub(super) quiet: bool,
+    pub(super) payer: Payer,
+}
+
+/// Who pays for an entry point.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Payer {
+    /// The host charges the costs of the entry points.
+    Host,
+    /// The callers of the program pay what it needs, so that is a part of its price.
+    Caller,
 }
 
 fn falls(s: &Statement) -> bool {
@@ -354,7 +364,7 @@ fn build(
     entries: Costs,
     loops: &Loops,
 ) -> Result<(Vec<Step>, BTreeMap<&'static str, usize>)> {
-    let open = options.source.is_some();
+    let open = options.payer == Payer::Caller || options.source.is_some();
     let compare = !options.allow_dearer;
     let mut steps = Vec::new();
     let mut versions = vec![Version {
@@ -460,6 +470,7 @@ pub(super) fn trial(
     rule: &Contract,
     source: &[u8],
     entries: &Costs,
+    open: bool,
 ) -> Result<Trial> {
     store.put("base.sierra.json", source.to_vec())?;
     start(store, entries, true)?;
@@ -479,14 +490,14 @@ pub(super) fn trial(
     };
     let kept = search::run(&mut space, Limits::ONCE)?;
     let refused = space.lost.take();
-    let old = price::contract(store, "base.sierra.json", "base.entries.json", &loops, false)?;
+    let old = price::contract(store, "base.sierra.json", "base.entries.json", &loops, open)?;
     let mut prices = [old; 2];
     if !kept.is_empty() {
         let (doc, moved, _) = space.make(&kept)?.map_err(anyhow::Error::msg)?;
         store.json("trial.sierra.json", &doc)?;
         store.json("trial.entries.json", &json!(moved))?;
         prices[1] =
-            price::contract(store, "trial.sierra.json", "trial.entries.json", &loops, false)?;
+            price::contract(store, "trial.sierra.json", "trial.entries.json", &loops, open)?;
     }
     Ok(Trial { kept: kept.into_keys().collect(), refused, prices })
 }
@@ -602,7 +613,7 @@ pub(super) fn run(store: &mut Store, origin: &Origin<'_>, options: &Options<'_>)
         Some([charges[0].as_path(), charges[1].as_path()])
     };
     let basis = certificate::verify(store, steps.len(), compared)?;
-    let open = options.source.is_some();
+    let open = options.payer == Payer::Caller || options.source.is_some();
     let ends = [
         price::contract(store, "base.sierra.json", "base.entries.json", &loops, open)?,
         price::contract(store, "program.sierra.json", "program.entries.json", &loops, open)?,
