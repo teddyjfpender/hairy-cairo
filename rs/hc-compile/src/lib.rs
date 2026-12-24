@@ -32,5 +32,5 @@ pub mod registry;
 
 pub use compiler::{
     CompileError, CompiledProgram, Perturbation, compile, compile_perturbed, compile_sierra_json,
-    compile_with_entry_costs, compile_with_gas,
+    compile_with_entry_costs, compile_with_gas, faults,
 };

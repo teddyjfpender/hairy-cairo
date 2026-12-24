@@ -293,6 +293,32 @@ fn compile_metered(
     compile_with(prog, shipped(prog)?, true, None, costs, profiles)
 }
 
+/// The statements that do not compile, with the reasons. After the first one, a statement counts only
+/// if some path reaches it without an error, so there can be more. A program without any compiles.
+pub fn faults(
+    prog: &SierraProgram,
+    costs: &BTreeMap<usize, i64>,
+) -> Compiling<Vec<(usize, String)>> {
+    let reg = shipped(prog)?;
+    let md =
+        crate::ap_change::metadata_with_costs(prog, &reg, costs).map_err(CompileError::Metadata)?;
+    let mut lp = Loop::new(prog, &reg, md, None)?;
+    let mut faults = Vec::new();
+    for (idx, st) in prog.statements.iter().enumerate() {
+        if !faults.is_empty() && lp.annotations.get(idx).is_none() {
+            continue;
+        }
+        match lp.statement(idx, st) {
+            Err(CompileError::Statement(row, why)) => faults.push((row, why)),
+            other => other?,
+        }
+    }
+    if faults.is_empty() {
+        lp.finish()?;
+    }
+    Ok(faults)
+}
+
 fn shipped(prog: &SierraProgram) -> Compiling<Registry> {
     Registry::new(prog).map_err(CompileError::Registry)
 }
@@ -318,32 +344,7 @@ fn compile_with(
         reg.select(profiles);
         crate::ap_change::relayout(prog, &reg, &mut md).map_err(CompileError::Metadata)?;
     }
-    let mut lp = Loop {
-        prog,
-        reg: &reg,
-        declarations: DeclCache::new(prog.libfuncs.len()),
-        md,
-        annotations: Annotations::new(prog),
-        instructions: Vec::with_capacity(prog.statements.len()),
-        offset: 0,
-        relocs: Vec::new(),
-        infos: Vec::with_capacity(prog.statements.len()),
-        perturbation,
-    };
-    for f in &prog.functions {
-        let refs = lp.param_refs(f)?;
-        let ann = Annotation {
-            refs,
-            function: f.id,
-            convergence: false,
-            env: Environment {
-                ap_tracking: ApTracking::Enabled(0, ApTrackingBase::FunctionStart),
-                stack_size: 0,
-                frame: FrameState::BeforeAllocation,
-            },
-        };
-        set_or_assert(&mut lp.annotations, f.entry, ann)?;
-    }
+    let mut lp = Loop::new(prog, &reg, md, perturbation)?;
     for (idx, st) in prog.statements.iter().enumerate() {
         lp.statement(idx, st)?;
     }
@@ -352,6 +353,44 @@ fn compile_with(
 
 fn stmt_err<T>(idx: usize, why: impl Into<String>) -> Compiling<T> {
     Err(CompileError::Statement(idx, why.into()))
+}
+
+impl<'a> Loop<'a> {
+    /// The state before the first statement.
+    fn new(
+        prog: &'a SierraProgram,
+        reg: &'a Registry,
+        md: Metadata,
+        perturbation: Option<Perturbation>,
+    ) -> Compiling<Self> {
+        let mut lp = Loop {
+            prog,
+            reg,
+            declarations: DeclCache::new(prog.libfuncs.len()),
+            md,
+            annotations: Annotations::new(prog),
+            instructions: Vec::with_capacity(prog.statements.len()),
+            offset: 0,
+            relocs: Vec::new(),
+            infos: Vec::with_capacity(prog.statements.len()),
+            perturbation,
+        };
+        for f in &prog.functions {
+            let refs = lp.param_refs(f)?;
+            let ann = Annotation {
+                refs,
+                function: f.id,
+                convergence: false,
+                env: Environment {
+                    ap_tracking: ApTracking::Enabled(0, ApTrackingBase::FunctionStart),
+                    stack_size: 0,
+                    frame: FrameState::BeforeAllocation,
+                },
+            };
+            set_or_assert(&mut lp.annotations, f.entry, ann)?;
+        }
+        Ok(lp)
+    }
 }
 
 impl Loop<'_> {

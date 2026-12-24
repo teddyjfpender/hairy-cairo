@@ -101,6 +101,9 @@ hc optimize program.sierra.json --contract --entry-costs entries.json -o build/c
 hc verify build/contract --against program.sierra.json --contract --entry-costs entries.json
 ```
 
+A Cairo program can take the place of the Sierra, without `--entry-costs`. Then the search also covers
+[versions of the front end](../adr/0059-front-versions.md): inlining limits and the order of its passes.
+
 A site is refused if it can cost more gas on some path, up to the point where the old program runs
 out of gas. [Chapter 25](../spec/25-improvement.md) states the claim and that exception. The class
 gets a new hash and new withdrawal thresholds.

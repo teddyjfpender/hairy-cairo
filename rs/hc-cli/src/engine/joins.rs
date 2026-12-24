@@ -16,7 +16,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::iter::once;
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
-use hc_compile::CompileError;
 use hc_compile::registry::Registry;
 use hc_sierra::{
     BranchInfo, BranchTarget, GenericArg, Invocation, LibfuncDeclaration, LibfuncId, LongId,
@@ -524,29 +523,25 @@ impl<'a> Pass<'a> {
             busy.iter().map(|&f| (f, self.body(f, &mut plan))).collect();
         for _ in 0..TRIALS {
             let (p, prices, from) = self.assemble(&bodies, entries)?;
-            let redo: BTreeSet<usize> = match hc_compile::compile_with_entry_costs(&p, &prices) {
-                Err(CompileError::Statement(row, _)) => {
-                    let (f, at) = from[row];
-                    self.repair(bodies.get(&f).context("an unchanged function")?, at, &mut plan)?;
-                    [f].into()
-                }
-                Err(e) => return Err(e.into()),
-                Ok(_) => {
-                    let mut poor = BTreeSet::new();
-                    for (&f, body) in &bodies {
-                        for &join in body.grown.keys() {
-                            if self.worth(body, join) < YIELD {
-                                plan.declined.insert(join);
-                                poor.insert(f);
-                            }
+            let mut redo = BTreeSet::new();
+            for (row, _) in hc_compile::faults(&p, &prices)? {
+                let (f, at) = from[row];
+                self.repair(bodies.get(&f).context("an unchanged function")?, at, &mut plan)?;
+                redo.insert(f);
+            }
+            if redo.is_empty() {
+                for (&f, body) in &bodies {
+                    for &join in body.grown.keys() {
+                        if self.worth(body, join) < YIELD {
+                            plan.declined.insert(join);
+                            redo.insert(f);
                         }
                     }
-                    if poor.is_empty() {
-                        return self.publish(input, &bodies, &p, &prices);
-                    }
-                    poor
                 }
-            };
+                if redo.is_empty() {
+                    return self.publish(input, &bodies, &p, &prices);
+                }
+            }
             for f in redo {
                 bodies.insert(f, self.body(f, &mut plan));
             }
