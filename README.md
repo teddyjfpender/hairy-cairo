@@ -45,8 +45,7 @@ CERTIFIED: Sierra to CASM
 ...
   What the proofs assume
 ...
-  * range_check (2x): Every cell of the range check builtin holds a number below 2^128, and
-    the program gets the right part of that memory.
+  * allocation (1x): New memory never overlaps memory that is in use.
 ...
 What this report does not cover
   * One proof from the Cairo source to CASM. There are two proofs that meet at Sierra, and
