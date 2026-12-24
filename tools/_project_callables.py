@@ -96,3 +96,9 @@ def callables() -> Iterator[Project]:
         use core::ops::{Fn,FnOnce};
         fn main()->u32 {let f=|x:u32|x;f.call((2,))}
     """, warning="E2100")
+    # Without the hint about the imports, the call is still ambiguous.
+    yield Project("reject/function_ambiguous", """
+        #[allow(unused_imports)]
+        use core::ops::{Fn,FnOnce};
+        fn main()->u32 {let f=|x:u32|x;f.call((2,))}
+    """, error="E2046")

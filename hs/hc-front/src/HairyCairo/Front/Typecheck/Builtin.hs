@@ -451,7 +451,7 @@ builtinCall method env sp q raw args = do
     ("print_byte_array_as_string", _) -> exact n [TySnapshot (Named "ByteArray")] unit
     ("print_felt252", _) -> exact n [felt] unit
     ("print", [t])
-      | owner /= "PrintTrait" || t == array felt -> exact "print" [array felt] unit
+      | owner /= "PrintTrait" || nameOf t == "Array" -> exact "print" [array felt] unit
       | t == felt -> typed "print_felt252" unit
       | t == bool -> typed "print_bool" unit
       | t == uint 256 -> typed "print_u256" unit
