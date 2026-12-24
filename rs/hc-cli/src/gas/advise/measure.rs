@@ -48,7 +48,8 @@ pub(super) struct Bench {
     /// The copy of the directory that holds all source files.
     base: PathBuf,
     package: PathBuf,
-    only: Option<String>,
+    /// Arguments of Foundry: which tests, and the profile.
+    arguments: Vec<String>,
     before: Run,
 }
 
@@ -94,13 +95,12 @@ fn read(output: &str) -> Run {
     run
 }
 
-/// `only` is the text that the names of the tests must contain.
-fn test(package: &Path, only: Option<&str>) -> Result<Result<Run, String>> {
+fn test(package: &Path, arguments: &[String]) -> Result<Result<Run, String>> {
     let program = std::env::var_os("SNFORGE").unwrap_or_else(|| "snforge".into());
     let output = Command::new(program)
         .current_dir(package)
         .args(["test", "--tracked-resource", "sierra-gas", "--fuzzer-seed", "1"])
-        .args(only)
+        .args(arguments)
         .output()
         .context("cannot run snforge (set SNFORGE)")?;
     let text = String::from_utf8_lossy(&output.stdout).into_owned();
@@ -112,16 +112,24 @@ fn test(package: &Path, only: Option<&str>) -> Result<Result<Run, String>> {
 }
 
 impl Bench {
-    /// Copy the project and run its tests without a change.
-    pub(super) fn new(base: &Path, root: &Path, only: Option<&str>) -> Result<Self> {
+    /// Copy the project and run its tests without a change. `only` is the text that the names of the
+    /// tests must contain.
+    pub(super) fn new(
+        base: &Path,
+        root: &Path,
+        only: Option<&str>,
+        profile: Option<String>,
+    ) -> Result<Self> {
         let scratch = Scratch::new(&std::env::temp_dir())?;
         let copied = scratch.path("project");
         copy(base, &copied).with_context(|| format!("copying {}", base.display()))?;
         let package = copied.join(root.strip_prefix(base)?);
-        let before = test(&package, only)?
+        let mut arguments: Vec<String> = only.map(str::to_owned).into_iter().collect();
+        arguments.extend(profile.into_iter().flat_map(|name| ["--profile".to_owned(), name]));
+        let before = test(&package, &arguments)?
             .map_err(|error| anyhow::anyhow!("a copy of the project does not build:\n{error}"))?;
         ensure!(!before.passed.is_empty(), "no test passes in a copy of the project");
-        Ok(Self { _scratch: scratch, base: copied, package, only: only.map(str::to_owned), before })
+        Ok(Self { _scratch: scratch, base: copied, package, arguments, before })
     }
 
     /// `names` has the name of each file below the base.
@@ -138,7 +146,7 @@ impl Bench {
             std::fs::write(&path, patch::apply(&trees[file].text, &edits))?;
             changed.push((path, file));
         }
-        let run = test(&self.package, self.only.as_deref());
+        let run = test(&self.package, &self.arguments);
         for (path, file) in changed {
             std::fs::write(path, &trees[file].text)?;
         }

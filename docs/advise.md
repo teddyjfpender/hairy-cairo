@@ -118,7 +118,7 @@ price of the estimated `new_slots_saving`. `next` is one step as text, or `null`
 | Code | Meaning |
 | --- | --- |
 | 0 | The report is complete. It can have suggestions. |
-| 2 | An error, without a report |
+| 2 | An error, without a report. One is that the source changed after the tests ran: the patches would not fit |
 | 3 | Unknown: some calls or tests could not be measured. `--allow-unknown` turns this into 0. |
 
 [Conventions](reference/conventions.md) has the codes, fields and words that all commands share.

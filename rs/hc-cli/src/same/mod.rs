@@ -1,10 +1,13 @@
 //! `hc same`: do two versions of a contract behave in the same way?
 //!
 //! For each entry point the answer is `same`, which the Lean checker proves, `different`, which
-//! comes with an input on which the official runner shows it, or `not decided`.
+//! comes with an input on which the official runner shows it, or `not decided`. With `--expect` the
+//! exit code tells only about entry points that are not in the list.
 
 mod class;
 mod compare;
+mod expected;
+mod markdown;
 mod report;
 
 use std::collections::BTreeMap;
@@ -16,8 +19,8 @@ use serde_json::{Value, json};
 
 use crate::exit::{ERROR, FINDING, UNKNOWN};
 use crate::problem::{self, Code, Problem};
-use crate::report::{Basis, Sink};
-use crate::{fresh, scratch::Scratch};
+use crate::report::Basis;
+use crate::{fresh, scratch::Scratch, summary};
 
 /// Format of the JSON report.
 const FORMAT: &str = "hc-same/v1";
@@ -40,9 +43,6 @@ pub(crate) struct Options {
     /// Print the full report as JSON.
     #[arg(long)]
     json: bool,
-    /// Also write the JSON report to a file.
-    #[arg(long, value_name = "FILE")]
-    report: Option<PathBuf>,
     /// Do not run entry points that are not proved to look for a difference.
     #[arg(long)]
     no_search: bool,
@@ -58,6 +58,12 @@ pub(crate) struct Options {
     /// Programs that run at the same time. The default is half of the processors, up to 4.
     #[arg(long, value_name = "COUNT", value_parser = clap::value_parser!(u16).range(1..=256))]
     jobs: Option<u16>,
+    /// A file that names the entry points whose behaviour you mean to change. The exit code then
+    /// tells only about the others.
+    #[arg(long, value_name = "FILE")]
+    expect: Option<PathBuf>,
+    #[command(flatten)]
+    files: summary::Options,
     /// Exit with 0 and not with 3 if something is unknown. The report still names it.
     #[arg(long)]
     allow_unknown: bool,
@@ -74,22 +80,43 @@ impl Options {
     }
 }
 
-pub(crate) fn run(options: &Options) -> ExitCode {
-    let sink = Sink {
-        json: options.json,
-        file: options.report.as_ref(),
-        inputs: &[&options.old, &options.new],
-    };
-    let done = report(options).and_then(|value| {
-        let code = match value["result"].as_str() {
-            Some("same") => 0,
-            Some("different") => FINDING,
-            _ if options.allow_unknown => 0,
-            _ => UNKNOWN,
-        };
-        sink.finish(value, code, report::text)
+/// Give the report in all forms, and the exit code.
+fn answer(options: &Options) -> Result<ExitCode> {
+    let expected = options.expect.as_deref().map(expected::Expected::read).transpose()?;
+    let mut inputs: Vec<PathBuf> = options.expect.iter().cloned().collect();
+    for side in [&options.old, &options.new] {
+        if side.is_dir() {
+            inputs.extend(classes(side)?.into_values());
+        } else {
+            inputs.push(side.clone());
+        }
+    }
+    let files = options.files.open(&inputs)?;
+    let judged = report(options).and_then(|mut value| {
+        let classes = value["classes"].as_array().map_or(&[][..], Vec::as_slice);
+        value["expected"] =
+            json!(expected.map(|list| list.judge(classes, options.entry.is_empty())).transpose()?);
+        Ok(value)
     });
-    done.unwrap_or_else(|error| problem::print("same", options.json, ERROR, &error))
+    let mut value = files.or_failed(judged, |error| problem::json("same", ERROR, error))?;
+    // With a list, the exit code and the next step are about what nobody expected.
+    let unexpected = value["expected"]["unexpected"].as_array();
+    let rows: Vec<&Value> =
+        unexpected.or(value["classes"].as_array()).into_iter().flatten().collect();
+    let open = overall(rows.iter().copied());
+    value["next"] = json!(next(open, &rows));
+    let code = match open {
+        "same" => 0,
+        "different" => FINDING,
+        _ if options.allow_unknown => 0,
+        _ => UNKNOWN,
+    };
+    let text = |value: &Value| report::text(value) + &markdown::expected(value);
+    files.finish(value, code, options.json, text, markdown::markdown)
+}
+
+pub(crate) fn run(options: &Options) -> ExitCode {
+    answer(options).unwrap_or_else(|error| problem::print("same", options.json, ERROR, &error))
 }
 
 /// The classes in a directory, by file name.
@@ -154,7 +181,7 @@ fn report(options: &Options) -> Result<Value> {
     }
     let result = overall(rows.iter());
     Ok(json!({
-        "format": FORMAT, "result": result, "next": next(result, &counts), "claim": CLAIM, "gas": GAS,
+        "format": FORMAT, "result": result, "claim": CLAIM, "gas": GAS,
         "old": old, "new": new, "classes": rows, "counts": counts,
     }))
 }
@@ -170,9 +197,13 @@ fn overall<'a>(mut rows: impl Iterator<Item = &'a Value> + Clone) -> &'static st
     }
 }
 
-/// What to do with the answer, or nothing if every entry point is the same.
-fn next(result: &str, counts: &BTreeMap<&str, usize>) -> Option<&'static str> {
-    let has = |result| counts.get(result).is_some_and(|&count| count > 0);
+/// What to do with the answer, or nothing if every entry point is the same. A row is a class or an
+/// entry point.
+fn next(result: &str, rows: &[&Value]) -> Option<&'static str> {
+    let inner = rows.iter().filter_map(|row| row["entry_points"].as_array()).flatten();
+    let all: Vec<&Value> =
+        rows.iter().copied().filter(|row| row["entry_points"].is_null()).chain(inner).collect();
+    let has = |result: &str| all.iter().any(|row| row["result"] == result);
     if has("different") {
         Some(
             "look at `difference` of each different entry point. If the change is not meant, undo it. \

@@ -1,17 +1,21 @@
 //! Measure every call in the saved tests of one project, and compare it with Foundry's totals.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::rc::Rc;
+use std::time::SystemTime;
 
 use anyhow::{Context, Result, bail, ensure};
 
 use super::class::{Class, Unsupported};
+use super::digests;
 use super::foundry::{self, Bill, Event, REPORT, Report, TRACES, Trace, Usage, trace_file};
 use super::prices::Prices;
 use super::source::{Chain, NOWHERE, Sources};
 use super::walk::{Gas, Kind, Walked, Walker};
+use crate::places::profile;
 use crate::problem::{Code, Problem};
 
 /// Which calls to measure.
@@ -20,22 +24,48 @@ pub(super) struct Filter {
     /// Only tests whose name contains this text.
     #[arg(long, value_name = "TEXT")]
     pub(super) test: Option<String>,
-    /// Only this entry point: `transfer` or `Token.transfer`.
+    /// Only this entry point: `transfer` or `Token.transfer`. Can be given more than once.
     #[arg(long, value_name = "NAME")]
-    pub(super) entry: Option<String>,
+    pub(super) entry: Vec<String>,
     /// Run the tests first with Starknet Foundry, and save the traces and the gas report.
     #[arg(long)]
     pub(super) run: bool,
+    /// With `--run`: build the tests with the release profile of Scarb, not with `dev`.
+    #[arg(long, requires = "run")]
+    pub(super) release: bool,
     /// Keep the columns of source places.
     #[arg(skip)]
     pub(super) exact: bool,
 }
 
+/// `name` is a function, or a contract with a function.
+fn means(name: &str, contract: &str, function: &str) -> bool {
+    name == function
+        || name.strip_suffix(function).and_then(|n| n.strip_suffix('.')) == Some(contract)
+}
+
 impl Filter {
-    pub(super) fn selects(&self, contract: &str, function: &str) -> bool {
-        self.entry
-            .as_deref()
-            .is_none_or(|entry| entry == function || entry == format!("{contract}.{function}"))
+    fn selects(&self, contract: &str, function: &str) -> bool {
+        self.entry.is_empty() || self.entry.iter().any(|name| means(name, contract, function))
+    }
+
+    /// The first name that no call of the project has.
+    pub(super) fn unused(&self, project: &Project) -> Option<&str> {
+        let used = |name: &&String| {
+            project.names.iter().any(|(contract, function)| means(name, contract, function))
+        };
+        self.entry.iter().find(|name| !used(name)).map(String::as_str)
+    }
+
+    /// A gate for a name that no call has checks nothing.
+    pub(super) fn require_used(&self, project: &Project) -> Result<()> {
+        let Some(name) = self.unused(project) else { return Ok(()) };
+        Err(Problem::new(
+            Code::UnknownEntryPoint,
+            format!("no saved call has the entry point `{name}`. {}", project.called()),
+            "use one of these names, or add a test that calls it",
+        )
+        .into())
     }
 }
 
@@ -93,7 +123,8 @@ pub(super) struct Project {
     pub(super) tests: usize,
     /// Tests without a trace, with the reason.
     pub(super) untraced: Vec<(String, String)>,
-    pub(super) warnings: Vec<String>,
+    /// Contract and function of every call, also of those that the filter leaves out.
+    names: BTreeSet<(String, String)>,
 }
 
 /// Classes that were read, or the reason why not.
@@ -103,11 +134,12 @@ fn reason(error: anyhow::Error) -> Result<String> {
     error.downcast::<Unsupported>().map(|unsupported| unsupported.0)
 }
 
-fn run_tests(root: &Path) -> Result<()> {
+fn run_tests(root: &Path, release: bool) -> Result<()> {
     let program = std::env::var_os("SNFORGE").unwrap_or_else(|| "snforge".into());
     let output = Command::new(program)
         .current_dir(root)
         .args(["test", "--save-trace-data", "--gas-report", "--tracked-resource", "sierra-gas"])
+        .args(release.then_some("--release"))
         .stderr(Stdio::inherit())
         .output()
         .context("cannot run snforge (set SNFORGE)")?;
@@ -135,8 +167,9 @@ impl Project {
     pub(super) fn read(directory: &Path, filter: &Filter) -> Result<Self> {
         let root =
             directory.canonicalize().with_context(|| format!("opening {}", directory.display()))?;
+        let start = SystemTime::now();
         if filter.run {
-            run_tests(&root)?;
+            run_tests(&root, filter.release)?;
         }
         let traces = root.join(TRACES);
         let path = traces.join(REPORT);
@@ -158,7 +191,7 @@ impl Project {
             prices: Prices::all()?,
             tests: 0,
             untraced: Vec::new(),
-            warnings: Vec::new(),
+            names: BTreeSet::new(),
         };
         project.sources.exact = filter.exact;
         let mut walkers = Walkers::new();
@@ -179,22 +212,31 @@ impl Project {
         }
         ensure!(project.tests + project.untraced.len() > 0, "no test has this name");
         project.sources.find_attributes();
-        project.warn_of_changes(&path);
+        project.sources.add_packages().context("looking for source files")?;
+        if filter.run {
+            digests::save(&project.root, &project.sources, start)?;
+        }
+        digests::check(&project.root, &project.sources, directory)?;
         Ok(project)
     }
 
-    /// Lines are wrong if a file changed after the tests ran.
-    fn warn_of_changes(&mut self, report: &Path) {
-        let time = |path: &Path| path.metadata().and_then(|meta| meta.modified()).ok();
-        let Some(ran) = time(report) else { return };
-        for file in &self.sources.files {
-            if !file.dependency && time(&file.path).is_some_and(|changed| changed > ran) {
-                self.warnings.push(format!(
-                    "{} is newer than the gas report. If its lines moved, run the tests again",
-                    file.name
-                ));
-            }
+    /// The entry points that the traces have, for a message.
+    fn called(&self) -> String {
+        const SHOWN: usize = 20;
+        let names = self.names.iter().take(SHOWN).map(|(c, f)| format!("{c}.{f}"));
+        let mut text = format!("The calls have: {}", names.collect::<Vec<_>>().join(", "));
+        if self.names.len() > SHOWN {
+            let _ = write!(text, " and {} more", self.names.len() - SHOWN);
         }
+        if !self.untraced.is_empty() {
+            let _ = write!(text, ". {} tests have no trace", self.untraced.len());
+        }
+        text
+    }
+
+    /// The Scarb profiles that built the classes of the calls.
+    pub(super) fn profiles(&self) -> BTreeSet<String> {
+        self.raw.iter().filter_map(|raw| profile(raw.class.as_ref()?)).collect()
     }
 
     fn add(
@@ -249,6 +291,7 @@ impl Project {
             let (contract, function) = (call.contract(), call.function());
             let number = numbers.entry((contract.clone(), function.clone())).or_default();
             *number += 1;
+            self.names.insert((contract.clone(), function.clone()));
             if !filter.selects(&contract, &function) {
                 continue;
             }
@@ -278,6 +321,9 @@ impl Project {
 
     /// The outer error is a fault. The inner one says what is not supported.
     fn walk(&mut self, call: &Trace, walkers: &mut Walkers) -> Result<Result<Walked, String>> {
+        if call.ran_nothing() {
+            return Ok(Ok(Walked::default()));
+        }
         let Some(info) = &call.cairo_execution_info else {
             return Ok(Err("Foundry has no source for this class. It can come from a fork".into()));
         };
@@ -335,9 +381,11 @@ impl Project {
 
     fn price(&self, raw: &Raw, prices: &Prices) -> Result<Call> {
         let total = raw.bill.total(prices)?;
-        let gas = match (&raw.walked, &raw.class) {
-            (Ok(walked), Some(path)) => {
-                let gas = raw.gas(walked, self.classes[path].syscall_prepaid, prices)?;
+        let gas = match &raw.walked {
+            Ok(walked) => {
+                let prepaid =
+                    raw.class.as_ref().map_or(0, |path| self.classes[path].syscall_prepaid);
+                let gas = raw.gas(walked, prepaid, prices)?;
                 let sum: i64 = gas.values().sum();
                 ensure!(
                     sum == total,
@@ -349,8 +397,7 @@ impl Project {
                 );
                 Ok(gas)
             }
-            (Err(reason), _) => Err(reason.clone()),
-            (Ok(_), None) => Err("the call has no class".into()),
+            Err(reason) => Err(reason.clone()),
         };
         let mut callees = BTreeMap::new();
         for (entry, bill) in raw.inner.iter().flatten() {

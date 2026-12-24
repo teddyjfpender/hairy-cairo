@@ -135,6 +135,17 @@ impl Trace {
         self.entry_point.class_hash.is_none()
     }
 
+    /// No code ran, so there is nothing to measure. The contract can have no such entry point: then
+    /// Foundry has no machine trace and reports 0 gas. Code that runs always uses gas.
+    pub(super) fn ran_nothing(&self) -> bool {
+        self.cairo_execution_info.is_none()
+            && self.nested_calls.is_empty()
+            && self.events().is_empty()
+            && self.resources.machine.n_steps == 0
+            && self.resources.gas_consumed == Some(0)
+            && self.resources.syscall_counter.as_ref().is_some_and(BTreeMap::is_empty)
+    }
+
     /// Why Foundry has no complete gas number for this call.
     pub(super) fn gap(&self) -> Option<&'static str> {
         if self.resources.machine.n_steps > 0 {
