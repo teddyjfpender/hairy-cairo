@@ -976,10 +976,10 @@ class TestAutomaticCoverage(TestCase):
         for paired in [False, True]:
             report = dict(format="hc-test/source-addresses/v1", upstream="cairo-lang-2.22.0",
                           production=False, replays=32, refused=674, sha256=hashes)
-            extra = dict(report, format="hc-test/address-witnesses/v1", replays=9, refused=9)
+            extra = dict(report, format="hc-test/address-witnesses/v1", replays=9, refused=11)
             if paired:
                 report["native"] = dict(sha256=native, replays=32, refused=674, detached_lir_refused=2)
-                extra["native"] = dict(report["native"], replays=9, refused=9)
+                extra["native"] = dict(report["native"], replays=9, refused=11)
 
             def check(proof):
                 coverage.verify_source_report(self.version, case, proof, hashes, None, native if paired else None)
@@ -987,7 +987,7 @@ class TestAutomaticCoverage(TestCase):
             check(dict(report, alternate_witnesses=extra))
             with self.assertRaisesRegex(ValueError, "proof binding"):
                 check(report)
-            for wrong in [dict(extra, sha256=native), dict(extra, refused=8), dict(extra, replays=8),
+            for wrong in [dict(extra, sha256=native), dict(extra, refused=10), dict(extra, replays=8),
                           dict(extra, production=True), dict(extra, native=report)]:
                 with self.subTest(paired=paired), self.assertRaisesRegex(ValueError, "proof binding"):
                     check(dict(report, alternate_witnesses=wrong))
@@ -999,10 +999,10 @@ class TestAutomaticCoverage(TestCase):
         native.update(lir="b" * 64, lir_certificate="c" * 64)
         for case, name, replays, refused in (("boolean_ops", "boolean", 5, 123),
                                              ("bounded_nonzero", "bounded", 43, 286),
-                                             ("legacy_constants", "constants", 1, 20),
-                                             ("ap_revocation", "revocation", 10, 147),
-                                             ("int_consts", "integers", 13, 322),
-                                             ("gas_balance", "gas-balance", 9, 200),
+                                             ("legacy_constants", "constants", 1, 22),
+                                             ("ap_revocation", "revocation", 10, 149),
+                                             ("int_consts", "integers", 13, 324),
+                                             ("gas_balance", "gas-balance", 9, 202),
                                              ("conversions", "conversions", 14, 453),
                                              ("bounded_guarantees", "guarantees", 20, 460)):
             report = dict(format=f"hc-test/source-{name}/v1", upstream="cairo-lang-2.22.0",
