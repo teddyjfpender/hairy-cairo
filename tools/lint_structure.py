@@ -18,6 +18,8 @@ Checks (each failure names the rule it breaks):
   cost-tables  every weight carries a status and a source; tables carry provenance
   vendoring    no upstream source is copied into the repository
   python       every Makefile python3 invocation runs isolated (-I)
+  tracked      no tracked file is build output, larger than 20 MB or a compiled program, and none
+               contains a path below a home directory or a temporary directory
 
 Usage: python3 -I tools/lint_structure.py
 """
@@ -27,6 +29,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import subprocess
 import sys
 import tomllib
 from pathlib import Path
@@ -169,6 +172,21 @@ OBLIGATION = re.compile(r"^OBL-(GLUE|LF)-[A-Z]+$")
 RECIPE_FORMAT = "hc-forgery/sierra-casm/v1"
 PINNED = ["program.cairo", "program.sierra.json", "program.sierra", "program.casm.json", "run.json"]
 SKIP_DIRS = {".git", ".lake", "target", "dist-newstyle", "__pycache__"}
+# The other checks skip build directories. This one reads the list of git, so that it sees a build
+# directory that somebody added.
+BUILD_OUTPUT = re.compile(
+    r"(^|/)(target|dist-newstyle|\.lake|__pycache__|node_modules|\.venv)/|^build/"
+    r"|\.(o|a|so|dylib|rlib|rmeta|hi|dyn_o|dyn_hi|olean|ilean|pyc)$"
+)
+# The first bytes of programs for Linux and macOS.
+COMPILED = (b"\x7fELF", b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe", b"!<arch>\n")
+MAX_TRACKED = 20 * 10**6
+# Absolute paths below a home directory or a temporary directory. A relative path such as a/tmp/b, a
+# URL and a placeholder such as $WORK/tmp are no matches.
+PRIVATE_PATH = re.compile(
+    rb"(?<![\w.})~-])/(?:(?:Users|home)/[\w.-]+|(?:private/)?(?:tmp|var/folders|var/tmp)/[\w.-])"
+    rb"|\b[A-Za-z]:\\{1,2}Users\\"
+)
 
 errors: list[str] = []
 
@@ -503,11 +521,44 @@ def check_python() -> None:
             fail("PYTHON", f"Makefile:{number}: python3 must run with -I")
 
 
+def tracked_problems(root: Path) -> list[str]:
+    """What must never be published: build output, very large files and private paths."""
+    listed = subprocess.run(["git", "ls-files", "-z"], cwd=root, capture_output=True, check=True).stdout
+    names = [os.fsdecode(name) for name in listed.split(b"\0") if name]
+    if not names:
+        raise ValueError("git lists no files")
+    problems = []
+    for name in names:
+        path = root / name
+        if BUILD_OUTPUT.search(name):
+            problems.append(f"{name} is build output")
+        elif path.is_symlink():
+            if PRIVATE_PATH.search(os.fsencode(os.readlink(path))):
+                problems.append(f"{name} links to a private path")
+        elif not path.is_file():
+            continue  # Deleted in the working tree.
+        elif path.stat().st_size > MAX_TRACKED:
+            problems.append(f"{name} has {path.stat().st_size} bytes, the limit is {MAX_TRACKED}")
+        else:
+            data = path.read_bytes()
+            if data.startswith(COMPILED):
+                problems.append(f"{name} is a compiled program")
+            if found := PRIVATE_PATH.search(data):
+                line = data.count(b"\n", 0, found.start()) + 1
+                problems.append(f"{name}:{line} contains the private path {found[0].decode()}")
+    return problems
+
+
+def check_tracked() -> None:
+    for problem in tracked_problems(REPO):
+        fail("TRACKED", problem)
+
+
 def main() -> int:
     for check in (check_layout, check_lean_deps, check_impl_deps, check_trust, check_trust_claim,
                   check_libfuncs,
                   check_upstream_pin, check_package_graphs, check_vendoring, check_submodules,
-                  check_manifests, check_forgeries, check_cost_tables, check_python):
+                  check_manifests, check_forgeries, check_cost_tables, check_python, check_tracked):
         try:
             check()
         except (OSError, KeyError, ValueError) as error:

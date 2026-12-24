@@ -4,7 +4,8 @@ Python 3 (standard library only). Always run isolated: `python3 -I tools/<script
 
 | Script | Purpose |
 |--------|---------|
-| `lint_structure.py` | `make lint-structure`: rules LAYOUT, DEP-1 to DEP-10, MANIFEST, FORGERIES, COST-TABLE, PYTHON (docs/spec/11 §11.3), and REQ-SND-1 (README states the trust base is a target while `check_sound` is unproved) |
+| `lint_structure.py` | `make lint-structure`: rules LAYOUT, DEP-1 to DEP-10, MANIFEST, FORGERIES, COST-TABLE, PYTHON, TRACKED (docs/spec/11 §11.3), and REQ-SND-1 (README states the trust base is a target while `check_sound` is unproved) |
+| `test_lint_structure.py` | build output, a compiled program, a very large file and a private path are refused when git tracks them |
 | `lean-allowlist.txt` | reviewed exceptions to the Lean trust rule (empty) |
 | `axiom_audit.lean` | `make audit-axioms`: every theorem and definition in spec/ and checker/ depends only on `propext`, `Classical.choice`, `Quot.sound`; no `opaque` constants |
 | `run_checker_tests.py` | `hc-check` accepts `checker/test/accept`, rejects `checker/test/reject` |

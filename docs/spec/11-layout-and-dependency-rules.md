@@ -111,8 +111,9 @@ each failure is printed with the rule id. DEP-5's axiom half is checked by
 
 Further lint rules outside the DEP series: `LAYOUT` (§11.1), `MANIFEST` (corpus hashes,
 [09 §9.1](09-conformance-and-forgeries.md)), `COST-TABLE` (every weight has a status and
-a source, [06 §6.3](06-cost-model.md)) and `PYTHON` (every `python3` in the Makefile runs
-with `-I`).
+a source, [06 §6.3](06-cost-model.md)), `PYTHON` (every `python3` in the Makefile runs
+with `-I`) and `TRACKED`. The last one reads `git ls-files` and refuses build output, compiled programs, files
+above 20 MB, and paths below a home directory or a temporary directory.
 
 ## 11.4 Naming
 

@@ -1,6 +1,8 @@
 # Build output
 /build/
 /rs/target/
+# Older branches build here. Without this line, a merge can add the files.
+/rs/oracle-219/target/
 /hs/dist-newstyle/
 /spec/.lake/
 /checker/.lake/

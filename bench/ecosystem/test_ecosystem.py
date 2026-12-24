@@ -73,7 +73,7 @@ class Corpus(unittest.TestCase):
                 f.unlink()
             with self.assertRaises(ValueError):
                 replay.flat(root, "../another-file")
-        for bad in ("../project", "dojo-contract", "a//b", "/tmp/root"):
+        for bad in ("../project", "dojo-contract", "a//b", "/srv/root"):
             test = deepcopy(self.sources)
             first = next(iter(test["projects"]))
             test["projects"][bad] = test["projects"].pop(first)

@@ -126,6 +126,7 @@ lint: lint-structure lint-rs lint-hs
 
 lint-structure:
 	$(PYTHON) tools/lint_structure.py
+	$(PYTHON) tools/test_lint_structure.py
 	$(PYTHON) tools/test_package.py
 	$(PYTHON) tools/test_install.py
 	$(PYTHON) tools/test_lean_policy.py
