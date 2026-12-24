@@ -37,7 +37,7 @@ pub(crate) struct Options {
     /// Compile a source without a gas counter.
     #[arg(long, conflicts_with = "available_gas")]
     no_gas: bool,
-    /// The edition of a .cairo file. The default is 2023_01.
+    /// The edition of a .cairo file. The default is `2023_01`.
     #[arg(long, value_name = "NAME", value_parser = EDITIONS)]
     edition: Option<String>,
     /// Print the answer as JSON.
@@ -153,7 +153,7 @@ fn text(answer: &Value, options: &Options, certified: bool) -> String {
 
 fn execute(options: &Options) -> Result<(Value, bool)> {
     ensure!(
-        options.path.extension().is_none_or(|x| x != "json"),
+        options.path.is_dir() || options.path.extension().is_none_or(|x| x != "json"),
         "hc run takes no single JSON file. Give the directory from hc certify -o, a .cairo file or a \
          Scarb project. It does not call contracts"
     );

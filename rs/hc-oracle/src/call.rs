@@ -16,7 +16,7 @@ use cairo_vm::Felt252;
 use num_bigint::{BigInt, BigUint, Sign};
 use serde::Serialize;
 
-use crate::run::{CasmProgram, Ended, finish, prepare_call};
+use crate::run::{CasmProgram, Ended, Limits, finish, prepare_call};
 
 /// The first word of a panic with a text (`core::byte_array::BYTE_ARRAY_MAGIC`).
 const TEXT: &str = "1997209042069643135709344952807065910992472029923670688473712229447419591075";
@@ -73,15 +73,9 @@ pub fn call(program: &Program, casm: &CasmProgram, request: &Request) -> Result<
     let args = types.arguments(function, &request.args)?;
     let config = request.gas.map(|_| MetadataComputationConfig::default());
     let runner = SierraCasmRunner::new(program.clone(), config, OrderedHashMap::default(), None)?;
-    let (processor, prepared) = match prepare_call(
-        &runner,
-        function,
-        program,
-        casm,
-        args,
-        request.gas,
-        request.max_steps,
-    ) {
+    let limits = Limits { gas: request.gas, steps: request.max_steps };
+    let (processor, prepared) = match prepare_call(&runner, function, program, casm, args, &limits)
+    {
         Ok((processor, prepared, _)) => (processor, prepared),
         Err(e) if format!("{e:#}").contains("Not enough gas to call") => {
             let need = runner.initial_required_gas(function).unwrap_or_default();
@@ -587,7 +581,7 @@ impl<'a> Types<'a> {
                 let (start, end) = (address(&cells[0])?, address(&cells[1])?);
                 let size = self.size(inner)?;
                 let all = at(start, end.checked_sub(start).context("an array ends too early")?)?;
-                let count = if size == 0 { 0 } else { all.len() / size };
+                let count = all.len().checked_div(size).unwrap_or(0);
                 let items: Vec<_> = (0..count)
                     .map(|n| self.show(inner, &all[n * size..(n + 1) * size], memory))
                     .collect::<Result<_>>()?;

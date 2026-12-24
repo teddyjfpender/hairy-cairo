@@ -43,7 +43,7 @@ pub(crate) struct Options {
     /// Refuse a program whose proof uses an assumption named `external_*`.
     #[arg(long)]
     reject_external: bool,
-    /// The edition of a .cairo file. Without this option it is 2023_01, as for the official
+    /// The edition of a .cairo file. Without this option it is `2023_01`, as for the official
     /// compiler. A Scarb project names its edition in Scarb.toml.
     #[arg(long, value_name = "NAME", value_parser = EDITIONS)]
     edition: Option<String>,

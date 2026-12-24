@@ -206,7 +206,14 @@ pub(crate) fn prepare_casm<'a>(
     casm: &CasmProgram,
     max_steps: usize,
 ) -> Result<(CairoHintProcessor<'a>, PreparedStarknetContext, usize)> {
-    prepare_call(runner, function, program, casm, vec![], Some(AVAILABLE_GAS), max_steps)
+    let limits = Limits { gas: Some(AVAILABLE_GAS), steps: max_steps };
+    prepare_call(runner, function, program, casm, vec![], &limits)
+}
+
+/// What a run may use. A program without a gas counter has no gas.
+pub(crate) struct Limits {
+    pub(crate) gas: Option<usize>,
+    pub(crate) steps: usize,
 }
 
 /// As [`prepare_casm`], with arguments, and without gas metadata if there is no gas.
@@ -216,15 +223,14 @@ pub(crate) fn prepare_call<'a>(
     program: &Program,
     casm: &CasmProgram,
     args: Vec<Arg>,
-    gas: Option<usize>,
-    max_steps: usize,
+    limits: &Limits,
 ) -> Result<(CairoHintProcessor<'a>, PreparedStarknetContext, usize)> {
-    let config = gas.map(|_| MetadataComputationConfig::default());
+    let config = limits.gas.map(|_| MetadataComputationConfig::default());
     let builder = RunnableBuilder::new(program.clone(), config)?;
     let (processor, prepared) =
-        runner.prepare_starknet_context(function, args, gas, StarknetState::default())?;
+        runner.prepare_starknet_context(function, args, limits.gas, StarknetState::default())?;
     let header = builder.create_wrapper_info(function, EntryCodeConfig::testing())?.header;
-    splice(&builder, &header, processor, prepared, casm, max_steps)
+    splice(&builder, &header, processor, prepared, casm, limits.steps)
 }
 
 /// As [`prepare_casm`], behind upstream's executable wrapper and with an empty input. The wrapper

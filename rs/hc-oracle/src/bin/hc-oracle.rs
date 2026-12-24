@@ -126,28 +126,7 @@ enum Command {
     },
     /// Run one function with the words of a CASM artifact, and write how it ended as JSON, for
     /// `hc run`. The program prints on standard output.
-    Call {
-        sierra: PathBuf,
-        /// The CASM artifact to run.
-        #[arg(long)]
-        casm: PathBuf,
-        /// Name of the function. The default is `main`, or the only function.
-        #[arg(long)]
-        entry: Option<String>,
-        /// Run a program without a gas counter.
-        #[arg(long)]
-        no_gas: bool,
-        #[arg(long, default_value_t = run::AVAILABLE_GAS, conflicts_with = "no_gas")]
-        available_gas: usize,
-        /// Stop after this number of steps.
-        #[arg(long, default_value_t = 10_000_000)]
-        max_steps: usize,
-        #[arg(short, long)]
-        output: PathBuf,
-        /// One Cairo value for each parameter, such as 7, true, 'abc' or [1, 2].
-        #[arg(allow_hyphen_values = true)]
-        args: Vec<String>,
-    },
+    Call(CallArgs),
     /// Assemble a program with upstream's executable wrapper, without gas, and write the words and
     /// the header's instructions (`hc-test/executable/v1`), for `tools/check_arena_validation.py`.
     Executable {
@@ -423,10 +402,10 @@ fn compile_source(
     output: &Path,
     text: Option<PathBuf>,
     corelib: Option<PathBuf>,
-    settings: &compile::Settings,
+    settings: compile::Settings,
 ) -> Result<()> {
     let corelib = corelib::resolve(corelib)?;
-    let (program, warnings) = compile::compile(source, &corelib, settings)?;
+    let (program, warnings) = compile::compile(source, &corelib, &settings)?;
     eprint!("{warnings}");
     let json = sierra::to_json(&program)?;
     if output == Path::new("-") {
@@ -439,6 +418,40 @@ fn compile_source(
         write(&text, &program.to_string())?;
     }
     Ok(())
+}
+
+#[derive(clap::Args)]
+struct CallArgs {
+    sierra: PathBuf,
+    /// The CASM artifact to run.
+    #[arg(long)]
+    casm: PathBuf,
+    /// Name of the function. The default is `main`, or the only function.
+    #[arg(long)]
+    entry: Option<String>,
+    /// Run a program without a gas counter.
+    #[arg(long)]
+    no_gas: bool,
+    #[arg(long, default_value_t = run::AVAILABLE_GAS, conflicts_with = "no_gas")]
+    available_gas: usize,
+    /// Stop after this number of steps.
+    #[arg(long, default_value_t = 10_000_000)]
+    max_steps: usize,
+    #[arg(short, long)]
+    output: PathBuf,
+    /// One Cairo value for each parameter, such as 7, true, 'abc' or [1, 2].
+    #[arg(allow_hyphen_values = true)]
+    args: Vec<String>,
+}
+
+fn call_function(options: CallArgs) -> Result<()> {
+    let CallArgs { sierra: input, casm, entry, no_gas, available_gas, max_steps, output, args } =
+        options;
+    let gas = (!no_gas).then_some(available_gas);
+    let request = call::Request { entry, args, gas, max_steps };
+    let answer = call::call(&sierra::read_json(&input)?, &words(&casm)?, &request)
+        .map_err(|e| anyhow!("{e:#}"))?;
+    write(&output, &(serde_json::to_string(&answer)? + "\n"))
 }
 
 /// The code and the hints of a CASM artifact.
@@ -520,7 +533,7 @@ fn main() -> Result<()> {
     match Cli::parse().command {
         Command::Compile { source, output, text, corelib, no_gas, allow_warnings, edition } => {
             let settings = compile::Settings { gas: !no_gas, allow_warnings, edition };
-            compile_source(&source, &output, text, corelib, &settings)?;
+            compile_source(&source, &output, text, corelib, settings)?;
         }
         Command::Assemble { source, output } => {
             let text = std::fs::read_to_string(&source)
@@ -555,22 +568,7 @@ fn main() -> Result<()> {
             )?;
             println!("{}", serde_json::to_string_pretty(&report)?);
         }
-        Command::Call {
-            sierra: input,
-            casm,
-            entry,
-            no_gas,
-            available_gas,
-            max_steps,
-            output,
-            args,
-        } => {
-            let gas = (!no_gas).then_some(available_gas);
-            let request = call::Request { entry, args, gas, max_steps };
-            let answer = call::call(&sierra::read_json(&input)?, &words(&casm)?, &request)
-                .map_err(|e| anyhow!("{e:#}"))?;
-            write(&output, &(serde_json::to_string(&answer)? + "\n"))?;
-        }
+        Command::Call(args) => call_function(args)?,
         Command::CodeRun { input } => {
             let input = serde_json::from_slice(&std::fs::read(&input)?)?;
             println!("{}", serde_json::to_string(&hc_oracle::code_run::run(&input)?)?);

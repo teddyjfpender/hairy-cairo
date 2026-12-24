@@ -180,7 +180,7 @@ struct SourceOptions {
     /// Compile a program that has warnings, and print them.
     #[arg(long)]
     allow_warnings: bool,
-    /// The edition of a .cairo file, for example 2024_07. The default is 2023_01.
+    /// The edition of a .cairo file, for example `2024_07`. The default is `2023_01`.
     #[arg(long, value_name = "NAME", value_parser = EDITIONS)]
     edition: Option<String>,
     /// Also write textual Sierra.
@@ -616,6 +616,10 @@ fn compile(
     Ok(files)
 }
 
+fn read(path: &Path) -> Result<Vec<u8>> {
+    std::fs::read(path).with_context(|| format!("reading {}", path.display()))
+}
+
 fn execute(command: Command) -> Result<(), Failure> {
     match command {
         // `main` runs these commands, because they have exit codes of their own.
@@ -642,8 +646,7 @@ fn execute(command: Command) -> Result<(), Failure> {
         }
         Command::Compile { sierra, out, entry_costs, operations: None, options } => {
             options.policy.validate(&options)?;
-            let bytes =
-                std::fs::read(&sierra).with_context(|| format!("reading {}", sierra.display()))?;
+            let bytes = read(&sierra)?;
             let program = if options.policy.require_complete {
                 hc_sierra::parse_json(&bytes)
                     .map_err(|e| anyhow!("--require-complete needs versioned Sierra JSON: {e}"))?
@@ -671,16 +674,14 @@ fn execute(command: Command) -> Result<(), Failure> {
             engine::run(&against, &bundle, &options, true)?;
         }
         Command::AssembleIr { path, out } => {
-            let bytes =
-                std::fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
+            let bytes = read(&path)?;
             let ir = serde_json::from_slice(&bytes).context("invalid CASM JSON")?;
             let casm = hc_compile::ir::assemble_o2(&ir, "hc 0.0.0").map_err(|e| anyhow!("{e}"))?;
             let data = serde_json::to_string(&casm).map_err(anyhow::Error::from)? + "\n";
             output::write(&[path], vec![(out, data.into_bytes())], None)?;
         }
         Command::SierraText { path } => {
-            let bytes =
-                std::fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
+            let bytes = read(&path)?;
             let p = hc_sierra::read_program(&bytes).map_err(|e| anyhow!("{e}"))?;
             print!("{}", hc_sierra::render(&p));
         }
