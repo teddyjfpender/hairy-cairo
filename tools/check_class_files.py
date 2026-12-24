@@ -1,0 +1,220 @@
+"""Test the answers about class files that somebody else made.
+
+`hc verify --class` says whether a contract class is the original one with the verified program in it.
+`hc certify --casm` says whether a compiled class is the code that was certified. Each forgery changes
+one part of such a file, and the command has to refuse it and to name that part. Run after building hc,
+hc-oracle, hc-hs and hc-check.
+"""
+
+import argparse
+import copy
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _common import ERROR, FINDING, envelope  # noqa: E402
+from check_sierra_traces import require  # noqa: E402
+
+SOURCE = """
+#[feature("corelib-internal-use")]
+use core::starknet::SyscallResultTrait;
+#[feature("corelib-internal-use")]
+use core::starknet::syscalls::{storage_read_syscall, storage_write_syscall};
+fn number(ref data: Span<felt252>) -> u256 { Serde::deserialize(ref data).expect('bad input') }
+fn fee(amount: u256) -> u256 { amount * 30 / 10000 }
+
+fn quote(mut data: Span<felt252>) -> Span<felt252> {
+    core::gas::withdraw_gas().expect('Out of gas');
+    let amount = number(ref data);
+    assert(data.is_empty(), 'too long');
+    let rest = amount - fee(amount);
+    let bonus = storage_read_syscall(0, 2.try_into().unwrap()).unwrap_syscall();
+    array![rest.low.into() + bonus, rest.high.into()].span()
+}
+fn pay(mut data: Span<felt252>) -> Span<felt252> {
+    core::gas::withdraw_gas().expect('Out of gas');
+    let taken = fee(number(ref data));
+    let key = 1.try_into().unwrap();
+    let old = storage_read_syscall(0, key).unwrap_syscall();
+    storage_write_syscall(0, key, old + taken.low.into()).unwrap_syscall();
+    array![].span()
+}
+"""
+ABI = [{"type": "function", "name": "quote", "inputs": [{"name": "amount", "type": "core::integer::u256"}],
+        "outputs": [{"type": "core::integer::u256"}], "state_mutability": "view"},
+       {"type": "function", "name": "pay", "inputs": [{"name": "amount", "type": "core::integer::u256"}],
+        "outputs": [], "state_mutability": "external"}]
+
+
+class Tools:
+    def __init__(self, args, tmp):
+        self.args, self.tmp = args, tmp
+        self.env = {**os.environ, "HC_ORACLE": str(args.oracle), "HC_CHECK": str(args.hc_check), "HC_HS": str(args.hs)}
+
+    def run(self, *command, expect=0):
+        done = subprocess.run([str(part) for part in command], capture_output=True, text=True, env=self.env,
+                              timeout=1200, check=False)
+        require(done.returncode == expect, f"{command[1]}: exit code {done.returncode}: {done.stderr}{done.stdout[-2000:]}")
+        return done
+
+    def save(self, name, value):
+        path = self.tmp / name
+        path.write_text(json.dumps(value))
+        return path
+
+    def original(self):
+        """A class from a Cairo program with two entry points."""
+        source, sierra, out = self.tmp / "c.cairo", self.tmp / "c.json", self.tmp / "old.contract_class.json"
+        source.write_text(SOURCE)
+        self.run(self.args.oracle, "compile", source, "-o", sierra)
+        # In the order of their selectors, as the official library wants them.
+        self.run(self.args.oracle, "class-pack", sierra, "--entry", "external:c::c::pay", "--entry",
+                 "external:c::c::quote", "--abi", self.save("abi.json", ABI), "-o", out)
+        return out
+
+
+def check_declared(tools, old):
+    """The class that will be declared, against the bundle."""
+    hc, bundle, new = tools.args.hc, tools.tmp / "bundle", tools.tmp / "new.contract_class.json"
+    report = json.loads(tools.run(hc, "optimize", "--json", old, "--contract", "-o", bundle, "--require-rewrite").stdout)
+    require(report["never_dearer"]["entries"] and "class" not in report, f"unexpected report {report}")
+    tools.run(tools.args.oracle, "class-repack", old, bundle / "program.sierra.json", "--pass-gas", "--compute", "-o", new)
+    verify = [hc, "verify", bundle, "--against", old, "--contract"]
+    # Without the class file the answer says that nobody looked at it.
+    require(json.loads(tools.run(*verify, "--json").stdout)["class"] == "not compared", "a class that was not given")
+    found = json.loads(tools.run(*verify, "--json", "--class", new).stdout)["class"]
+    require(found["basis"] == "compared" and "entry points" in found["equal"], f"unexpected answer {found}")
+    require(found["file_sha256"] == hashlib.sha256(new.read_bytes()).hexdigest(), f"another file: {found}")
+    require(found["class_hash"] == tools.run(tools.args.oracle, "class-hash", new).stdout.strip(), f"class hash: {found}")
+
+    good, before = json.loads(new.read_text()), json.loads(old.read_text())
+
+    def swapped(value):
+        first, second = value["entry_points_by_type"]["EXTERNAL"]
+        first["function_idx"], second["function_idx"] = second["function_idx"], first["function_idx"]
+
+    def moved(value):
+        points = value["entry_points_by_type"]
+        points["L1_HANDLER"].append(points["EXTERNAL"].pop())
+
+    edits = {
+        "another program than the bundle": lambda v: v.update(sierra_program=before["sierra_program"]),
+        "other entry points than the original class": swapped,
+        "class: l1-handler 0x": moved,
+        "another ABI": lambda v: v["abi"][0].update(name="price"),
+        "other versions": lambda v: v["sierra_program"].__setitem__(1, "0x6"),
+    }
+    for reason, edit in edits.items():
+        value = copy.deepcopy(good)
+        edit(value)
+        done = tools.run(*verify, "--class", tools.save("bad.contract_class.json", value), expect=FINDING)
+        require(reason in done.stderr and not done.stdout, f"expected `{reason}`: {done.stderr}{done.stdout}")
+    # The ABI counts as a value, and the network gives it as text.
+    text = {**good, "abi": json.dumps(good["abi"])}
+    tools.run(*verify, "--class", tools.save("text.contract_class.json", text))
+    # A Sierra program alone has no selectors to compare with. It still verifies the bundle.
+    tools.run(tools.args.oracle, "class-inputs", old, "-o", tools.tmp / "inputs")
+    plain = [hc, "verify", bundle, "--against", tools.tmp / "inputs/input.sierra.json", "--contract",
+             "--entry-costs", tools.tmp / "inputs/input.entries.json"]
+    require(json.loads(tools.run(*plain, "--json").stdout)["class"] == "not compared", "a Sierra program has no class")
+    require("needs the original contract class" in tools.run(*plain, "--class", new, expect=ERROR).stderr, "no original class")
+    # Another original does not fit the bundle.
+    tools.run(hc, "verify", bundle, "--against", new, "--contract", expect=FINDING)
+    return new, len(edits)
+
+
+def check_compiled(tools, path):
+    """A compiled class, against the code that hc certified."""
+    hc, code = tools.args.hc, tools.tmp / "new.compiled_contract_class.json"
+    tools.run(tools.args.oracle, "class-casm", path, "-o", code)
+    good = json.loads(code.read_text())
+    certify = [hc, "certify", path, "--json", "--casm"]
+
+    def answer(file, expect):
+        report = json.loads(tools.run(*certify, file, expect=expect).stdout)
+        return report, next(c for c in report["units"][0]["checks"] if c["id"] == "compiled-class")
+
+    report, check = answer(code, 0)
+    require(check["status"] == "accepted" and check["receipt"]["evidence"] == "compared" and not check["claims"], f"{check}")
+    require("hints" in check["receipt"]["not_compared"], f"the hints are not mentioned: {check}")
+    require(any("hints of the compiled class" in gap for gap in report["not_covered"]), f"{report['not_covered']}")
+    out = tools.run(hc, "certify", path, "--casm", code).stdout
+    require("has the certified bytecode and entry points" in " ".join(out.split()), out)
+
+    def word(value):
+        at = value["bytecode"].index("0x208b7fff7fff7ffe")
+        value["bytecode"][at] = "0x208b7fff7fff7ffd"
+
+    def point(value):
+        return value["entry_points_by_type"]["EXTERNAL"][0]
+
+    edits = {
+        "of the bytecode is 0x208b7fff7fff7ffd, and the certified code has 0x208b7fff7fff7ffe": word,
+        "and the certified code has": lambda v: v["bytecode"].append("0x0"),
+        "does not have the entry point external": lambda v: point(v).update(offset=point(v)["offset"] + 1),
+        "with builtins []": lambda v: point(v).update(builtins=[]),
+        "lacks the entry point external": lambda v: v["entry_points_by_type"]["EXTERNAL"].pop(),
+    }
+    for reason, edit in edits.items():
+        value = copy.deepcopy(good)
+        edit(value)
+        report, check = answer(tools.save("bad.casm.json", value), 1)
+        require(report["result"] == "not-certified" and check["status"] == "refused", f"`{reason}`: {report['result']}")
+        require(reason in check["reason"] and reason in " ".join(report["reasons"]), f"expected `{reason}`: {check['reason']}")
+    # The hints do not decide.
+    answer(tools.save("hints.casm.json", {**good, "hints": []}), 0)
+    # Another kind of file gives no answer at all.
+    report = json.loads(tools.run(*certify, path, expect=2).stdout)
+    require(report["result"] == "error" and "not a compiled class" in report["reasons"][0], f"{report['reasons']}")
+    source = tools.tmp / "main.cairo"
+    source.write_text("fn main() -> felt252 { 1 }\n")
+    report = json.loads(tools.run(hc, "certify", source, "--json", "--casm", code, expect=2).stdout)
+    require("--casm needs a contract class" in report["reasons"][0], f"{report['reasons']}")
+    # Without the file the report says that nobody compared one.
+    report = json.loads(tools.run(hc, "certify", path, "--json").stdout)
+    require(any("--casm" in gap for gap in report["not_covered"]), f"{report['not_covered']}")
+    require(report["input"]["identity"]["file_sha256"] == hashlib.sha256(path.read_bytes()).hexdigest(), "another file")
+    names = [p["name"] for p in report["programs"] if p["sha256"]]
+    require(names == ["hc", "hc-check", "hc-oracle"], f"programs without a digest: {report['programs']}")
+    require({e["name"] for e in report["units"][0]["entry_points"]} == {"quote", "pay"}, "names of entry points")
+    return len(edits)
+
+
+def check_names(tools, path):
+    """A false name in the class is not a name in the report. The ABI can be text or absent."""
+    value = json.loads(path.read_text())
+    lie = [[n, "c::c::view" if name.endswith("::pay") else name]
+           for n, name in value["sierra_program_debug_info"]["user_func_names"]]
+    for abi in (None, json.dumps(value["abi"])):
+        bad = {**value, "abi": abi, "sierra_program_debug_info": {**value["sierra_program_debug_info"], "user_func_names": lie}}
+        file = tools.save("lie.contract_class.json", bad)
+        report = json.loads(tools.run(tools.args.hc, "certify", file, "--json").stdout)
+        row = next(e for e in report["units"][0]["entry_points"] if e["false_name"])
+        require(row["false_name"] == "view" and row["name"] == (None if abi is None else "pay"), f"a false name: {row}")
+        hash_ = report["input"]["identity"]["class_hash"]
+        require((hash_ is None) == (abi is None), f"a class hash without an ABI: {hash_}")
+        out = tools.run(tools.args.hc, "certify", file).stdout
+        require("the class calls it view, but that name has another selector" in " ".join(out.split()), out)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("hc", "oracle", "hs", "hc_check"):
+        parser.add_argument(name, type=lambda p: Path(p).resolve(strict=True))
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix="hc-class-files-") as tmp:
+        tools = Tools(args, Path(tmp).resolve())
+        old = tools.original()
+        new, declared = check_declared(tools, old)
+        compiled = check_compiled(tools, new)
+        check_names(tools, old)
+    print(f"Class files: a declared and a compiled class accepted, {declared} and {compiled} forgeries refused")
+
+
+if __name__ == "__main__":
+    main()
