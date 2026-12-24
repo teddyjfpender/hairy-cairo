@@ -6,6 +6,7 @@ Usage: python3 -I tools/test_lint_structure.py
 from __future__ import annotations
 
 from pathlib import Path
+import random
 import subprocess
 import sys
 import tempfile
@@ -68,23 +69,58 @@ class Tracked(unittest.TestCase):
         self.assertEqual(len(self.problems()), 1)
 
     def test_private_paths(self):
+        texts = {}
         for n, path in enumerate((HOME, LINUX, SCRATCH, SHARED, FOLDERS, "C:" + "\\Us" + "ers\\x")):
-            for text in (f"one\nsee {path}/x.json", f'{{"command": "{path}/run"}}', f"file://{path}/x", f"--lib={path}/x",
+            for k, text in enumerate((f"one\nsee {path}/x.json", f'{{"command": "{path}/run"}}', f"file://{path}/x", f"--lib={path}/x",
                          f"cc -I{path}/x", f"cc -L{path}/x", f'{{"log": "error\\n{path}/x"}}', f"\x1b[1;31m{path}/x",
                          f"\\u001b[0m{path}/x", '"' + path.replace("/", "\\/") + '\\/x"', f"-I{path}/x",
                          f"cc -isystem{path}/x", f"\x1b[K{path}/x", f"\x1b[m{path}/x",
-                         "file%3A%2F%2F" + path.replace("/", "%2F") + "%2Fx", "?p=" + path.replace("/", "%2F")):
-                with self.subTest(text=text):
-                    self.add(f"f{n}.txt", text)
-                    found = self.problems()
-                    self.assertEqual(len(found), 1, found)
-                    self.assertIn("private path", found[0])
-            self.add(f"f{n}.txt", "clean")
+                         "file%3A%2F%2F" + path.replace("/", "%2F") + "%2Fx", "?p=" + path.replace("/", "%2F"))):
+                texts[f"f{n}-{k:02}.txt"] = text
+        # One file for each text, so that git runs once and not once for each text.
+        for name, text in texts.items():
+            (self.root / name).write_bytes(text.encode())
+        self.git("add", "-f", *texts)
+        found = self.problems()
+        for name, text in texts.items():
+            with self.subTest(text=text):
+                own = [problem for problem in found if problem.startswith(name + ":")]
+                self.assertEqual(len(own), 1, own)
+                self.assertIn("private path", own[0])
+        self.assertEqual(len(found), len(texts))
+        for name in texts:
+            (self.root / name).write_text("clean")
+        self.assertEqual(self.problems(), [])
         self.add("folded.txt", "projects/" + HOME.replace("/", "-") + "-code/x")
         self.assertEqual(len(self.problems()), 1)
         self.add("folded.txt", "clean")
         self.add("binary.dat", b"\0\xff" + HOME.encode() + b"/x\0")
         self.assertEqual(len(self.problems()), 1)
+
+    def test_the_quick_search_finds_the_same(self):
+        """`private_path` reads only parts of a file. A plain search must find the same place."""
+        pick = random.Random(7)
+        junk = [b"/", b"\\/", b"%2F", b"x", b"-", b"-I", b"-isystem", b"-iquote", b"C:", b"\\", b".", b" ", b"\\n", b"%3A",
+                b"\x1b[K", b"\x1b[1m", b"\n", b"~", b"\xff", b"1", b'"', b"}", *lint_structure.PRIVATE_WORDS]
+        paths = [HOME, LINUX, SCRATCH, SHARED, FOLDERS, "/pri" + "vate" + FOLDERS, "/var/tm" + "p/x", "C:" + "\\Us" + "ers\\x",
+                 HOME.replace("/", "-") + "-x"]
+        found = 0
+        for _ in range(40000):
+            parts = [pick.choice(junk) for _ in range(pick.randrange(6))]
+            for _ in range(pick.randrange(3)):
+                path = pick.choice(paths).replace("/", pick.choice(["/", "/", "\\/", "%2F"])).encode()
+                parts.insert(pick.randrange(len(parts) + 1), path[:pick.randrange(len(path) + 1)] if pick.random() < 0.2 else path)
+            data = b"".join(parts)
+            slow, quick = lint_structure.PRIVATE_PATH.search(data), lint_structure.private_path(data)
+            self.assertEqual(slow and slow.span(), quick and quick.span(), data)
+            found += slow is not None
+        self.assertGreater(found, 5000)
+
+    def test_lean_comments(self):
+        for text, code in (("a -- b\nc", "a \nc"), ("a /- b /- c -/ d -/ e", "a  e"), ("a /- b", "a "), ("a -/ b", "a -/ b"),
+                           ("a /-/ b -/ c", "a  c"), ("a /- -- -/ b", "a  b"), ("-- a /- b\nc -/", "\nc -/"), ("a -- b", "a "),
+                           ("a -/- b -/ c", "a - c"), ("a --/ b\n/- c -/d", "a \nd")):
+            self.assertEqual(lint_structure.strip_lean_comments(text), code)
 
     def test_untracked_files_are_ignored(self):
         (self.root / "note.txt").write_text(HOME)

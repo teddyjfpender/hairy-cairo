@@ -26,6 +26,7 @@ Usage: python3 -I tools/lint_structure.py
 
 from __future__ import annotations
 
+from functools import cache
 import json
 import os
 import re
@@ -192,6 +193,9 @@ PRIVATE_PATH = re.compile(
     rb"|(?:private(?:\\?/|%2F))?(?:tmp|var(?:\\?/|%2F)folders|var(?:\\?/|%2F)tmp)(?:\\?/|%2F)[\w.-])"
     rb"|[A-Za-z]:\\{1,2}Users\\|(?<!\w)-Users-\w+-"
 )
+# Every match has one of these words, and starts at most this many bytes before it (%2Fprivate%2Fvar%2F).
+# test_lint_structure.py compares the search below with a plain search.
+PRIVATE_WORDS, PRIVATE_LEAD = (b"Users", b"home", b"tmp", b"folders"), 19
 
 errors: list[str] = []
 
@@ -212,22 +216,30 @@ def files(root: Path, suffix: str):
     return (p for p in walk(root) if p.is_file() and p.name.endswith(suffix))
 
 
+COMMENT_START, COMMENT_EDGE = re.compile(r"/-|--"), re.compile(r"/-|-/")
+
+
 def strip_lean_comments(text: str) -> str:
     """Removes nested block comments and line comments (strings are not special-cased)."""
     out, depth, i = [], 0, 0
-    while i < len(text):
-        if text.startswith("/-", i):
-            depth, i = depth + 1, i + 2
-        elif depth and text.startswith("-/", i):
-            depth, i = depth - 1, i + 2
-        elif not depth and text.startswith("--", i):
-            while i < len(text) and text[i] != "\n":
-                i += 1
-        else:
-            if not depth:
-                out.append(text[i])
-            i += 1
+    while found := (COMMENT_EDGE if depth else COMMENT_START).search(text, i):
+        if not depth:
+            out.append(text[i:found.start()])
+        if found[0] == "--":
+            i = text.find("\n", found.end())
+            if i < 0:
+                return "".join(out)
+            continue
+        depth, i = depth + (1 if found[0] == "/-" else -1), found.end()
+    if not depth:
+        out.append(text[i:])
     return "".join(out)
+
+
+@cache
+def lean_code(path: Path) -> str:
+    """A Lean file without its comments. Two checks read all of them."""
+    return strip_lean_comments(path.read_text())
 
 
 def check_layout() -> None:
@@ -358,7 +370,7 @@ CHECK_SOUND = re.compile(r"^\s*theorem\s+(\S+\.)?check_sound\b", re.MULTILINE)
 def check_trust_claim() -> None:
     """REQ-SND-1: until `check_sound` is proved, the README must not present the trust base as
     established (review finding M1-6/M1-9)."""
-    proved = any(CHECK_SOUND.search(strip_lean_comments(p.read_text()))
+    proved = any(CHECK_SOUND.search(lean_code(p))
                  for root in ("spec", "checker") for p in files(REPO / root, ".lean"))
     stated = TRUST_TARGET in (REPO / "README.md").read_text()
     if not proved and not stated:
@@ -376,7 +388,7 @@ def check_trust() -> None:
     for root in ("spec", "checker"):
         for path in files(REPO / root, ".lean"):
             rel = str(path.relative_to(REPO))
-            code = strip_lean_comments(path.read_text())
+            code = lean_code(path)
             for number, line in enumerate(code.splitlines(), 1):
                 for match in BANNED_LEAN.finditer(line):
                     key = f"{rel}:{match.group(1)}"
@@ -504,11 +516,14 @@ def check_cost_tables() -> None:
 
 
 def check_vendoring() -> None:
-    if any(p.name == "corelib" and p.is_dir() for p in walk(REPO)):
-        fail("DEP-7", "a corelib/ directory is inside the repository; it belongs in the cache")
+    this = Path(__file__).resolve()
     for path in walk(REPO):
-        if path.is_file() and path.suffix in {".rs", ".cairo", ".hs", ".lean", ".py"} and path != Path(__file__).resolve():
-            if UPSTREAM_MARKERS.search(path.read_text(errors="replace")):
+        if path.name == "corelib" and path.is_dir():
+            fail("DEP-7", "a corelib/ directory is inside the repository; it belongs in the cache")
+        if path.suffix in {".rs", ".cairo", ".hs", ".lean", ".py"} and path.is_file() and path != this:
+            text = path.read_text(errors="replace")
+            # Every match has one of these words, and a file without them needs no slow search.
+            if ("StarkWare" in text or "Apache License" in text) and UPSTREAM_MARKERS.search(text):
                 fail("DEP-7", f"{path.relative_to(REPO)} carries an upstream copyright or license header")
     for path in files(REPO / "rs", ".rs"):
         if "starkware-libs/cairo" in path.read_text() and "corelib.rs" not in path.name:
@@ -524,6 +539,17 @@ def check_python() -> None:
     for number, line in enumerate((REPO / "Makefile").read_text().splitlines(), 1):
         if re.search(r"\bpython3\b(?! -I)", line) and not line.lstrip().startswith("#"):
             fail("PYTHON", f"Makefile:{number}: python3 must run with -I")
+
+
+def private_path(data: bytes) -> re.Match | None:
+    """The same as `PRIVATE_PATH.search(data)`, but it looks only near the words that a match must have."""
+    starts = set()
+    for word in PRIVATE_WORDS:
+        at = data.find(word)
+        while at >= 0:
+            starts.update(range(max(0, at - PRIVATE_LEAD), at + 1))
+            at = data.find(word, at + 1)
+    return next(filter(None, (PRIVATE_PATH.match(data, start) for start in sorted(starts))), None)
 
 
 def tracked_problems(root: Path) -> list[str]:
@@ -548,7 +574,7 @@ def tracked_problems(root: Path) -> list[str]:
             data = path.read_bytes()
             if data.startswith(COMPILED):
                 problems.append(f"{name} is a compiled program")
-            if found := PRIVATE_PATH.search(data):
+            if found := private_path(data):
                 line = data.count(b"\n", 0, found.start()) + 1
                 problems.append(f"{name}:{line} contains the private path {found[0].decode()}")
     return problems
