@@ -162,8 +162,10 @@ spec/HairyCairoSpec/Math Address Align Array Boolean Bounded BoundedArithmetic C
 # value-level meaning of Sierra that the claim is about, and Improve/Graph is the checker. The rest
 # is proof. The premise Improve/Reserve.Lossless (a called contract returns any extra gas that it
 # got) is an argument of the theorems and off by default.
+# Improve/Equations lets an operation have the outcome that earlier operations fix, and Improve/Rules has
+# the equations, each with its proof. An equation that does not hold cannot be written down.
 # Improve/Alike states when two programs do the same without regard to gas.
-spec/HairyCairoSpec/Improve Alike Controls Facts Graph GraphSound Laws Lead Line Lockstep Names Operations Region Relation Reserve Shapes Values
+spec/HairyCairoSpec/Improve Alike Controls Equations Facts Graph GraphSound Laws Lead Line Lockstep Names Operations Region Relation Reserve Rules Shapes Values
 # Same/Functions gives the value-level meaning of Sierra for hc same, and Same/Graph is its checker. The
 # rest is proof, and Controls is test data.
 spec/HairyCairoSpec/Same Controls Expressions Functions Graph GraphSound

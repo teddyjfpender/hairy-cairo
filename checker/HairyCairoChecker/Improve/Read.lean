@@ -1,5 +1,6 @@
 import HairyCairoSpec.Improve.GraphSound
 import HairyCairoSpec.Improve.Laws
+import HairyCairoSpec.Improve.Rules
 import HairyCairoChecker.Gas.Solve
 import HairyCairoChecker.Improve.Cover
 import HairyCairoChecker.Matching.Blocks
