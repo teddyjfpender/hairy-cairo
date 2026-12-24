@@ -203,7 +203,9 @@ pub(super) fn versions(
         }
     }
     let cheaper = out.len();
-    eprintln!("{NAME}: {tried} settings, {different} different programs, {cheaper} cheaper");
+    eprintln!(
+        "{NAME}: {tried} settings, {different} different programs, {cheaper} cheaper by the estimate"
+    );
     out.sort_by_key(|c| c.price);
     out.truncate(REFUSED);
     Ok(out)

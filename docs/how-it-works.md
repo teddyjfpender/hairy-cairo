@@ -90,7 +90,8 @@ parameter types.
 
 * **That a run exists or ends.** Few claims say so.
 * **That the Sierra matches your source**, unless the report has a claim about the source. Those claims use our own
-  model of Cairo, and only a few kinds of programs have them. For a few files that the checker knows by their
+  model of Cairo, and only some kinds of programs have them. With a gas counter, some of them stop where the source
+  can run out of gas. For a few files that the checker knows by their
   exact text, the meaning is a specification that we wrote for that one file.
 * **That the program is what you want.** A correct translation of a wrong program is a wrong program.
 * **Anything about the network.** The replies of Starknet are an assumption. The network also compiles the

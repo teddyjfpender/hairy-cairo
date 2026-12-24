@@ -151,8 +151,8 @@ pub(super) const SIERRA_EXACT: Grant = Grant {
     claims: &[Claim::SourceToSierra],
     strength: "exact",
     proved: "The listed Sierra functions give the same results as the functions of the source.",
-    limits: "The meaning of the source is the model of Cairo in this checker. It does not say \
-             that a run ends. This claim ends at Sierra.",
+    limits: "The meaning of the source is the model of Cairo in this checker. This claim ends at \
+             Sierra.",
 };
 
 pub(super) const SIERRA_PANIC: Grant = Grant {
@@ -160,7 +160,7 @@ pub(super) const SIERRA_PANIC: Grant = Grant {
     proved: "The listed Sierra functions give the same results as the functions of the source. If \
              one panics, the other one panics.",
     limits: "The meaning of the source is the model of Cairo in this checker. The panic data is \
-             not compared. It does not say that a run ends. This claim ends at Sierra.",
+             not compared. This claim ends at Sierra.",
     ..SIERRA_EXACT
 };
 
@@ -168,9 +168,10 @@ pub(super) const SIERRA_SOUND: Grant = Grant {
     strength: "sound-only",
     proved: "If a listed Sierra function returns without a panic, its result is the result of the \
              source function.",
-    limits: "A panic can stand for any panic of the source, or for a run that has no gas left. \
-             The claim does not say that a run ends. The meaning of the source is the model of \
-             Cairo in this checker. This claim ends at Sierra.",
+    limits: "A panic can stand for any panic of the source, or for a run that has no gas left, \
+             also where the source returns a value. The claim does not say whether there was \
+             enough gas. The meaning of the source is the model of Cairo in this checker. This \
+             claim ends at Sierra.",
     ..SIERRA_EXACT
 };
 
@@ -183,6 +184,13 @@ pub(super) const CASM_EXACT: Grant = Grant {
              The meaning of the source is the model of Cairo in this checker.",
 };
 
+pub(super) const CASM_WORDS: Grant = Grant {
+    strength: "exact-words",
+    proved: "The CASM of the listed functions gives the same results as the functions of the \
+             source. If one panics, the other one panics with the same words.",
+    ..CASM_EXACT
+};
+
 pub(super) const CASM_PANIC: Grant = Grant {
     claims: &[Claim::SourceToCasm],
     strength: "panic-results",
@@ -193,15 +201,29 @@ pub(super) const CASM_PANIC: Grant = Grant {
              not compared.",
 };
 
-pub(super) const CASM_SOUND: Grant = Grant {
+pub(super) const CASM_SOUND_WORDS: Grant = Grant {
     claims: &[Claim::SourceToCasm],
+    strength: "sound-only-words",
+    proved: "If the CASM of a listed function returns without a panic, its result is the result of \
+             the source function. If it panics, the source function panics with the same words, or \
+             the words are `Out of gas` and the source function reaches a place that asks for gas.",
+    limits: "The claim stops at that place: a run may then panic with `Out of gas` also if there \
+             was enough gas, or if the source returns a value. It does not say that a run exists. \
+             It holds for runs that meet the assumptions below and the premises of its theorem. \
+             The gas counter must have the headroom that the checker lists. The meaning of the \
+             source is the model of Cairo in this checker.",
+};
+
+pub(super) const CASM_SOUND: Grant = Grant {
     strength: "sound-only",
     proved: "If the CASM of a listed function returns without a panic, its result is the result of \
              the source function.",
-    limits: "It holds for runs that meet the assumptions below and the premises of its theorem. \
-             A panic can stand for any panic of the source, or for a run that has no gas left. \
-             The gas counter must have the headroom that the checker lists. The meaning of the \
-             source is the model of Cairo in this checker.",
+    limits: "A panic can stand for any panic of the source, or for a run that has no gas left, \
+             also where the source returns a value. The claim does not say that a run exists. It \
+             holds for runs that meet the assumptions below and the premises of its theorem. The \
+             gas counter must have the headroom that the checker lists. The meaning of the source \
+             is the model of Cairo in this checker.",
+    ..CASM_SOUND_WORDS
 };
 
 pub(super) const CLASS: Grant = Grant {
@@ -327,6 +349,15 @@ pub(super) fn explain(reason: &str) -> Option<&'static str> {
         (
             "OBL-SRC-FRAGMENT",
             "This check accepts only a small part of Cairo. It is not a fault in your program.",
+        ),
+        (
+            "the source reader refuses the file",
+            "The checker reads only a part of Cairo. The text names the first thing in your file that \
+             it cannot read. It is not a fault in your program.",
+        ),
+        (
+            "do not match the source arguments",
+            "The check cannot compare these parameters yet, such as an enum with several forms.",
         ),
         ("no typing rule", "The checker has no rule for this operation yet."),
         (

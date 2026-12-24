@@ -405,7 +405,7 @@ fn build(
     // Each version was accepted against the original, but not against the others. The cheapest
     // wins, and an equal price goes to the later one.
     for v in &versions {
-        eprintln!("{}: {} gas, {} words", v.program, v.price.cost, v.price.words);
+        eprintln!("{}: {} gas by the estimate, {} words", v.program, v.price.cost, v.price.words);
     }
     // Without the comparison of gas the last one is kept, whatever its price.
     let all = versions.into_iter().rev();

@@ -51,7 +51,7 @@ fn proved(unit: &Unit, checks: &[Check]) -> Vec<Value> {
             let functions: Option<Vec<_>> =
                 receipt["table"].as_array().map(|rows| rows.iter().filter_map(name).collect());
             json!({
-                "functions": functions, "headroom": receipt["headroom"],
+                "functions": functions, "headroom": receipt["headroom"], "runs": receipt["runs"],
                 "theorem": receipt.get("theorem").or_else(|| receipt.get("claim")),
                 "claim": grant.claims[0].name(), "strength": grant.strength,
                 "checked_by": check.id, "proved": grant.proved, "limits": grant.limits,
@@ -114,6 +114,11 @@ pub(super) fn gaps(reached: &[Claim], class: bool) -> Vec<&'static str> {
         } else {
             "The step from the Cairo source to Sierra. The report starts at Sierra."
         });
+    } else if !reached.contains(&Claim::SourceToCasm) {
+        rows.push(
+            "One proof from the Cairo source to CASM. There are two proofs that meet at Sierra, and \
+             no theorem joins them.",
+        );
     }
     if class && !reached.contains(&Claim::ContractClass) {
         rows.push("The rules of a Starknet call. The claims are about functions, not about calls.");
@@ -227,6 +232,16 @@ fn unit_text(out: &mut String, unit: &Value) {
             let rooms: Vec<String> = rooms.iter().map(|(f, n)| format!("{f} {n}")).collect();
             paragraph(out, "      Gas headroom: ", 6, &rooms.join(", "));
         }
+        match row["runs"].as_str() {
+            Some("only runs that end") => paragraph(
+                out,
+                "      Runs: ",
+                6,
+                "only runs that end. Sierra that never returns would also satisfy the claim.",
+            ),
+            Some(runs) => paragraph(out, "      Runs: ", 6, &format!("{runs}.")),
+            None => {}
+        }
         paragraph(out, "      Limits: ", 6, string(row, "limits"));
     }
     if !list(unit, "assumptions").is_empty() {
@@ -261,7 +276,7 @@ fn range(report: &Value) -> String {
         .collect();
     strengths.sort_unstable();
     strengths.dedup();
-    format!("Cairo source to CASM ({})", strengths.join(", "))
+    format!("Cairo source to CASM ({})", strengths.join("; "))
 }
 
 pub(super) fn text(report: &Value) -> String {
@@ -283,6 +298,9 @@ pub(super) fn text(report: &Value) -> String {
         paragraph(&mut out, "  Claims: ", 4, &names("claims"));
         if !report["source_covered"].as_bool().unwrap_or(false) {
             paragraph(&mut out, "  ", 2, "The Cairo source is NOT covered.");
+        } else if !list(report, "claims").iter().any(|c| c == "source-to-casm") {
+            let text = "The Cairo source is covered only up to Sierra, by a proof of its own.";
+            paragraph(&mut out, "  ", 2, text);
         }
     }
     let input = &report["input"];

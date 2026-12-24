@@ -62,15 +62,19 @@ Differential tests compare the two implementations against each other and the up
 | `rs/`  | Rust     | Compiler driver, Sierra backend, separate reference oracle and benchmark tools |
 | `spec/`, `checker/` | Lean 4 | Semantics of CASM, Sierra and intermediate languages, plus the checker `hc-check` |
 
-The 2.22.0 and legacy 2.19.6 reference oracles use pinned `cairo-lang` dependencies
-in separate Cargo workspaces. The release gate uses only the 2.22.0 oracle: `make setup`
-and `make rs` no longer resolve or build the legacy one. `make setup-legacy` and
-`make rs-legacy` (pulled in by `make legacy-2.19.6`) build it until 2.19.6 is removed.
+The reference oracle uses pinned `cairo-lang` 2.22.0 dependencies. `make setup` resolves
+them and `make rs` builds the oracle.
+
+## Proofs from the Cairo source
+
+[Chapter 24](../spec/24-source-to-sierra.md) describes the checker that reads a Cairo file, with the theorems and
+their limits. `make test-source-sierra` runs it on the corpus and on wrong programs. `make source-report`
+lists the programs with a claim down to CASM, by strength, and ranks what blocks the others.
 
 ## Status reports
 
 The historical [compatibility report](../milestones/BREADTH-status.md) tracks what runs,
-which results agree with Cairo 2.19.6, and which claims the checker can prove.
+which results agree with the official compiler, and which claims the checker can prove.
 The [release status](../spec/release-status.md) lists what the release gate still finds open.
 The [feature completeness plan](../spec/16-feature-completeness.md) lists
 the remaining work and acceptance tests for Haskell, Rust and Lean.

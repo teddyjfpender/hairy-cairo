@@ -9,11 +9,11 @@ Read this first, because the word "cheaper" has two meanings:
 | --- | --- | --- |
 | What it is | What the Cairo virtual machine (VM) does, one instruction at a time | What the program charges to its own gas counter |
 | Who pays | Whoever proves the run | The caller of a contract |
-| What this build can lower | Steps, for programs that run **off-chain** | Nothing. See [Contracts](#contracts-and-never-dearer). |
+| What `hc optimize` can lower | Steps, for programs that run **off-chain** | Gas, for [contracts](#contracts-and-never-dearer), with `--contract` |
 
 Off-chain means that you run and prove the compiled code yourself. Starknet compiles a contract from its
-Sierra and ignores other CASM. So the output of this page **cannot be deployed**, and it does not lower a
-transaction fee.
+Sierra and ignores other CASM. So the output of the next two sections **cannot be deployed**, and it does not
+lower a transaction fee. [Contracts](#contracts-and-never-dearer) have their own section.
 
 ## A program without gas
 
@@ -27,7 +27,7 @@ hc optimize bench/o1/workloads/felt_loop.cairo --no-gas --require-complete --req
 ```
 
 ```text
-"rewrites":["o1-loop","o2","power"]
+"rewrites":["loop","o2","power"]
 ```
 
 The [program](../../bench/o1/workloads/felt_loop.cairo) has one loop. Compare the steps before and after:
@@ -112,18 +112,55 @@ limited set of patterns, and your program may not have one of them.
 
 ## Contracts and "never dearer"
 
-**This build does not have this option.** `hc optimize --contract` is in development. This part explains the
-promise, so that you can judge if it is useful for you.
-
 A contract can only get cheaper if its *Sierra* changes, because the network compiles the Sierra. The
-command takes the Sierra of a class and the price of each entry point:
+[example](examples/vault/src/lib.cairo) is a small vault. It takes a fee with a division by a constant, and it
+reads and writes the balance of the same caller. Build it with Scarb, and get its Sierra and the price of each entry point:
+
+```sh
+export HC_SCARB="$(python3 -I tools/fetch_scarb.py --target-cairo 2.22.0)"
+cp -R docs/guide/examples/vault build/guide/vault
+cd build/guide/vault
+"$HC_SCARB" --quiet build
+hc-oracle class-inputs target/dev/vault_Vault.contract_class.json -o inputs
+```
+
+Then optimize it, and check the result against the Sierra that you chose yourself:
 
 <!-- needs: hc optimize --contract -->
 ```sh
-hc-oracle class-inputs my_contract.contract_class.json -o inputs
-hc optimize inputs/input.sierra.json --contract --entry-costs inputs/input.entries.json -o cheaper
-hc verify cheaper --against inputs/input.sierra.json --contract --entry-costs inputs/input.entries.json
+hc optimize inputs/input.sierra.json --contract --entry-costs inputs/input.entries.json \
+  -o cheaper > /dev/null 2>&1
+hc verify cheaper --against inputs/input.sierra.json --contract --entry-costs inputs/input.entries.json \
+  | grep -oE '"(estimated_gas|never_dearer|rewrites)":([{][^}]*[}]|[[][^]]*[]])'
 ```
+
+```text
+"estimated_gas":[111482,100208]
+"never_dearer":{"claim":"never costs more","entries":[0,1],"semantics":"value-level Sierra","theorem":"HairyCairoChecker.Improve.improves_sound","until":"the old program runs out of gas"}
+"rewrites":{"divisions":1,"narrow":1,"refund":1,"reuse":1}
+```
+
+`never_dearer` is the verdict of the checker for these entry points. Its field `until` says where it stops.
+`estimated_gas` is an estimate for the old and the new program, and not a measurement: it adds up the charges in
+the code. Measure real calls before you decide.
+
+Put the new Sierra into a class with the same interface. This is the file that you could declare:
+
+```sh
+hc-oracle class-repack target/dev/vault_Vault.contract_class.json cheaper/program.sierra.json \
+  --pass-gas --compute -o cheaper.contract_class.json
+hc certify cheaper.contract_class.json | head -n 2
+```
+
+```text
+CERTIFIED: Sierra to CASM
+  Claims: sierra-to-casm
+```
+
+`hc certify` checks the step from the new Sierra to CASM. It does not know the old program. `hc verify` compares
+the two Sierra programs. You need both.
+
+### What the promise says
 
 "Never dearer" means: take any run of the new program. At every request to Starknet and at the end, it has at
 least as much gas left as the old program has at the same place. This holds on every path, and not only for the
@@ -144,8 +181,9 @@ Other limits:
 
 * The new class has another class hash. For the network it is another contract, with other limits for the gas
   that a call needs.
-* The promise is about the meaning of the Sierra. The step from there to CASM is a separate proof, and nothing
+* The promise is about the meaning of the Sierra. The step from there to CASM is a separate proof, and no theorem
   connects the two yet.
+* The option `--allow-dearer` turns the comparison off. Then there is no such promise.
 * It takes the prices of the official compiler as given.
 * It assumes that a contract that you call with more gas answers the same and gives the extra gas back. A
   contract that reads its own gas can break this.

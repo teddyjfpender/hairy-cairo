@@ -55,7 +55,7 @@ Program: type.cairo
 
 The first line also names the range of the proof. `Sierra to CASM` means that **the Cairo source
 is not covered**. Most programs have this range today. `Cairo source to CASM` is followed by the
-strength of the proof.
+strength of the proof. If two checks reached it, the line has both strengths, separated by a semicolon.
 
 Places in the source help you to read a refusal. They come from the compiler. Nothing proves them.
 
@@ -82,10 +82,13 @@ The claims about the source have these strengths:
 | `exact` | The results are the same. |
 | `exact, one run` | The same, for a program without input, whose only run was replayed. |
 | `exact, stored file` | The same, but only because the file is a stored file. The meaning comes from its specification and not from a general reader. Any change of the file ends this proof. |
+| `exact-words` | The same, for a program that can panic. The words of the panic are the same too. |
 | `panic-results` | The results are the same, but the data of a panic is not compared. |
-| `sound-only` | A result without a panic is the result of the source. A panic can also stand for a run that has no gas left. |
+| `sound-only-words` | For a program with a gas counter. A result without a panic is the result of the source. A panic has the words of the source, or `Out of gas` where the source can run out of gas. From there on the claim does not say if the gas was really too low. |
+| `sound-only` | The same, but any panic can stand there, with any words. |
 
-A receipt can name the functions that it covers. The report lists them.
+A receipt can name the functions that it covers. The report lists them. For `source-to-sierra` the line `Runs`
+says if the check also proved that every run stops. If not, the claim is only about runs that end.
 
 ## Which checks run
 
@@ -98,7 +101,7 @@ A receipt can name the functions that it covers. The report lists them.
 | `sierra-casm-safe` | Cairo source with gas, if the check above refuses | `safe-typing` |
 | `sierra-casm-typed` | programs without gas, and contract classes | `typed` |
 | `sierra-casm-outcomes` | the same, if the check above refuses | `typed-family` |
-| `source-check-metered` | one source file, with gas | `source-to-casm-exact` |
+| `source-check-metered` | one source file, with gas: a few simple forms, or a stored file | `source-to-casm-exact` |
 | `source-check-open`, `source-prove`, `source-check` | one source file, without gas | `source-to-casm-exact` |
 | `source-sierra` | one source file | `source-to-sierra` |
 | `source-casm` | one source file | `source-to-casm` or `source-to-casm-exact` |
@@ -107,15 +110,13 @@ A receipt can name the functions that it covers. The report lists them.
 Each check has one of these states: `accepted`, `refused`, `not applicable`, `not available`,
 `not run`, `failed` or `untrusted answer`.
 
-`not available` means that this build has no such check. On this branch that holds for the last three
-rows. They are developed on other branches:
+`not available` means that this build has no such check. Today that holds only for `contract-class`. It is
+a separate program, which switches on when a program named `hc-class-check` is next to `hc`, or when
+`HC_CLASS_CHECK` names one.
 
-* `hc certify` reads the list of commands that `hc-check` prints. `source-sierra` and `source-casm`
-  switch on when that list has them.
-* The check for contract classes is a separate program. It switches on when a program named
-  `hc-class-check` is next to `hc`, or when `HC_CLASS_CHECK` names one.
-
-The command does not run the optimizers, the checks of optimized programs, or `sierra-casm-funded`.
+The command does not run `sierra-casm-funded` or the optimizer. It also does not compare an optimized contract
+with the original: [`hc verify`](guide/optimize.md#contracts-and-never-dearer) does that. Give the new class to
+`hc certify` to check its step from Sierra to CASM.
 
 ## Use it in CI
 
@@ -175,7 +176,7 @@ Each entry of `units` has these fields:
 | `functions`, `statements` | The size of the Sierra program |
 | `entry_points` | For a class: `kind`, `selector` and `name`. The name is debug information that nothing checks. |
 | `sources`, `sha256` | SHA-256 digests of the source files and of the compiled files |
-| `proved` | For each accepted check: `claim`, `strength`, `checked_by`, `proved`, `limits`, `functions`, `headroom`, `theorem` |
+| `proved` | For each accepted check: `claim`, `strength`, `checked_by`, `proved`, `limits`, `functions`, `headroom`, `runs`, `theorem` |
 | `assumptions` | For each assumption: `name`, `count`, `external`, `text` |
 | `checks` | For each check: `id`, `status`, `reason`, `help`, `place`, `claims`, `offers`, `receipt` |
 

@@ -62,7 +62,7 @@ library is compared with a pinned SHA-256 digest.
 | `hc` | The command you use. It compiles, [certifies](../certify.md), optimizes and verifies. |
 | `hc-check` | The checker written in Lean. It decides whether a certificate is accepted. |
 | `hc-hs` | The Haskell compiler. `hc` starts it to read Cairo source and to compile a second time. |
-| `hc-opt`, `hc-o2`, `hc-power`, `hc-unroll`, `hc-fold`, `hc-product`, `hc-superopt` | The optimizers. `hc` starts them. |
+| `hc-opt` | The rules of the optimizer for off-chain programs. `hc` starts it. |
 | `hc-oracle` | The official Cairo 2.22.0 compiler in a small wrapper. It also computes gas costs. |
 | `o2-run` | Runs a compiled program in the Cairo VM and prints the steps. |
 

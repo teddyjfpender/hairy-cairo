@@ -42,8 +42,8 @@ This is the real output, with lines left out where you see `...`:
 
 ```text
 CERTIFIED: Sierra to CASM
-  Claims: lowered-to-sierra, sierra-to-casm, typed-family
-  The Cairo source is NOT covered.
+  Claims: lowered-to-sierra, sierra-to-casm, typed-family, source-to-sierra
+  The Cairo source is covered only up to Sierra, by a proof of its own.
 ...
   What the proofs assume
 ...
@@ -51,7 +51,8 @@ CERTIFIED: Sierra to CASM
     the program gets the right part of that memory.
 ...
 What this report does not cover
-  * The step from the Cairo source to Sierra. The report starts at Sierra.
+  * One proof from the Cairo source to CASM. There are two proofs that meet at Sierra, and
+    no theorem joins them.
   * Whether the program does what you want. This is not an audit.
 ...
 ```
@@ -67,25 +68,21 @@ Cairo virtual machine runs. A certificate connects the two:
   that the Sierra program allows, or the Sierra program reaches an operation with a value of the wrong type. With
   the claim `typed` or `typed-family`, the second case cannot happen for arguments of the right types.
 - **It does not mean** that your program is correct or safe, that a run ends, or that the Sierra matches your
-  Cairo source. A few programs also have a proof from the source. The first line of the report says which.
+  Cairo source. Some programs also have a proof from the source. The first line of the report says which, and
+  how strong that proof is.
 
-The compiler can be wrong without making a certificate wrong, because a separate checker decides.
-[How it works](docs/how-it-works.md) explains this without Lean. [Assumptions](docs/assumptions.md) lists
-what you still have to trust.
+A separate checker decides, so a fault in the compiler does not make a certificate wrong. [How it
+works](docs/how-it-works.md) explains this without Lean. [Assumptions](docs/assumptions.md) lists what you trust.
 
 ## What hairy-cairo is and is not
 
-hairy-cairo is a **certifying compiler with a verified validator**. The compilers
-are not proved correct. Each compilation emits certificates, and a validator
-proved sound in Lean checks them against the meaning of the input.
+hairy-cairo is a **certifying compiler with a verified validator**. The compilers are not proved correct. Each
+compilation emits certificates, and a validator proved sound in Lean checks them against the meaning of the input.
 
-- **Does:** for each program the validator accepts, give a kernel-checked proof
-  that the compiled artifact matches that meaning, within the stated scope and
-  the [trusted base](docs/spec/02-trust-base.md). Optimizers and both backends
-  stay untrusted.
-- **Does not:** prove the compiler correct for every input. A program outside
-  the supported fragment is refused, not certified. Opt-in contracts in the
-  trusted base are assumptions until they are proved. No receipt is
+- **Does:** for each program the validator accepts, give a kernel-checked proof that the compiled artifact matches
+  that meaning, within the stated scope and the [trusted base](docs/spec/02-trust-base.md). Optimizers and backends are untrusted.
+- **Does not:** prove the compiler correct for every input. A program outside the supported fragment is refused, not
+  certified. Opt-in contracts in the trusted base are assumptions until they are proved. No receipt is
   production-ready yet (`production: false`).
 
 In short: Lean checks the proof about the validator. The decision about your program comes from the compiled
@@ -95,18 +92,20 @@ not only [the runs of an honest virtual machine](docs/honest-runs.md).
 ## Coverage
 
 <!-- coverage: made from conformance/certify-coverage.json by tools/test_docs.py --write -->
-| Input | Total | Certified (Sierra to CASM) | Also a proof about the possible results | Also a proof from the Cairo source, by reading it | The same, for a stored file |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Test programs, with a gas counter | 100 | 89 | 34 | 2 | 5 |
-| The same programs, without a gas counter | 100 | 89 | 29 | 0 | 0 |
-| Starknet example contracts | 17 | 17 | 0 | - | - |
+| Input | Total | Certified (Sierra to CASM) | Also a proof about the possible results | The checker read the source: same results | The checker read the source: open after `Out of gas` | The checker knows only this exact file |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Test programs, with a gas counter | 100 | 100 | 39 | 2 | 5 | 10 |
+| The same programs, without a gas counter | 100 | 99 | 34 | 10 | 0 | 0 |
+| Starknet example contracts | 17 | 17 | 0 | - | - | - |
 
-The compiler refuses 11 test programs, because they declare `extern` functions, which Cairo reserves for its
-core library. All inputs are for Cairo 2.22.0.
+All inputs are for Cairo 2.22.0. The compiler refuses 1 of them without a gas counter, because the program needs one.
 <!-- end of coverage -->
 
-We chose these test programs, so they say little about yours. A *stored file* is one that the checker knows by
-its exact text, with a specification that we wrote for it. Any change of that file ends its proof from the source.
+We chose these test programs, so they say little about yours. The last three columns are proofs from the Cairo
+source to CASM, and each program counts in one. In two of them, a general reader worked out the meaning of the
+source. In the last one, the checker knows the file by its exact text, with a specification that we wrote for it,
+and any change ends the proof. *Open after `Out of gas`*: where the source can run out of gas, the proof allows a
+run that panics with `Out of gas`, also if there was enough.
 
 ## Documentation
 
@@ -118,3 +117,4 @@ its exact text, with a specification that we wrote for it. Any change of that fi
   [honest runs and accepted runs](docs/honest-runs.md)
 - **Everything else:** [index of all documents](docs/README.md), [changes](CHANGELOG.md),
   [contributing](CONTRIBUTING.md)
+- **Licence:** [MIT](LICENSE). A few definitions have [their own terms](THIRD_PARTY.md)

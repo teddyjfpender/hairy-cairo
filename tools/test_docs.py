@@ -55,8 +55,8 @@ MISSING = "This build does not have this option."
 COMMENT = re.compile(r"<!-- (not run|needs): (.*?) -->")
 # Codes of checks that `hc certify` does not run: optimizers, experiments and other commands.
 OTHER_COMMANDS = re.compile(
-    r"OBL-(AREA|AUTO-(BYTE|VERSION)|CHARGED|CONTROLS|ENTRY-RUN|FRONTEND|FUNDED|GAS-COMPOSE|MANHATTAN|MOVE|NETWORK"
-    r"|O[12]|OUTCOME|QUALIFY|REPR|SIGNED-MIX|SIM|SRC-(BIND|COMPAT|INVOCATION|POLICY|RESOURCES)|TARGET|TYPED-RUN)\b")
+    r"OBL-(AREA|AUTO-(BYTE|VERSION)|CONTROLS|ENTRY-RUN|FRONTEND|FUNDED|GAS-COMPOSE|IMPROVE|MANHATTAN|MOVE"
+    r"|O[12]|OPT|OUTCOME|QUALIFY|REPR|SIGNED-MIX|SIM|SRC-(BIND|COMPAT|INVOCATION|POLICY|RESOURCES)|TYPED-RUN)\b")
 NUMBER = re.compile(r"\b\d[\d,]* (?:of (?:the )?\d|(?:corpus |test |example )?(?:programs|contracts|classes|entry points)\b)"
                     r"|\b\d+(?:\.\d+)? ?%")
 
@@ -115,28 +115,39 @@ def links() -> int:
 
 # --- coverage -------------------------------------------------------------------------------------
 
+# Each program counts in the first column that fits. A proof by reading the source comes before one that
+# holds only for a file with this exact text, so the last column has the programs without any other proof.
+SOURCE = {"read": {"exact", "exact-words", "exact, one run"}, "gas": {"sound-only-words", "sound-only"},
+          "stored": {"exact, stored file"}}
+
+
+def kind(strengths: list[str]) -> str:
+    if not strengths or not set(strengths) <= set().union(*SOURCE.values()):
+        raise ValueError(f"the record does not say how the checker read a source, or no column fits: {strengths}")
+    return next(name for name, words in SOURCE.items() if words & set(strengths))
+
+
 def table() -> str:
     record = json.loads(RECORD.read_text())
     rows = [("Test programs, with a gas counter", record["with-gas"]),
             ("The same programs, without a gas counter", record["without-gas"]),
             ("Starknet example contracts", record["classes"])]
     out = ["| Input | Total | Certified (Sierra to CASM) | Also a proof about the possible results | "
-           "Also a proof from the Cairo source, by reading it | The same, for a stored file |",
-           "| --- | ---: | ---: | ---: | ---: | ---: |"]
+           "The checker read the source: same results | The checker read the source: open after `Out of gas` | "
+           "The checker knows only this exact file |",
+           "| --- | ---: | ---: | ---: | ---: | ---: | ---: |"]
     for title, group in rows:
         has = Counter(claim for row in group.values() for claim in row["claims"])
-        strengths = [row.get("source") for row in group.values() if "source-to-casm" in row["claims"]]
-        stored = strengths.count("exact, stored file")
-        if None in strengths:
-            raise ValueError("the record does not say how the checker read a source")
-        source = "- | -" if group is record["classes"] else f"{len(strengths) - stored} | {stored}"
+        proofs = Counter(kind(row.get("source", [])) for row in group.values() if "source-to-casm" in row["claims"])
+        source = "- | - | -" if group is record["classes"] else " | ".join(str(proofs[k]) for k in SOURCE)
         out.append(f"| {title} | {len(group)} | {has['sierra-to-casm']} | {has['typed-family']} | {source} |")
-    refused = [row["compiler"] for row in record["with-gas"].values() if "compiler" in row]
-    extern = sum("extern types and functions outside core" in text for text in refused)
-    if len(refused) != extern:
+    refused = [text for _, group in rows for row in group.values() if (text := row.get("compiler"))]
+    if not all("is unavailable with gas disabled" in text for text in refused):
         raise ValueError("the text under the coverage table does not explain every refused program")
-    out += ["", f"The compiler refuses {extern} test programs, because they declare `extern` functions, which Cairo "
-            "reserves for its", f"core library. All inputs are for Cairo {record['cairo']}."]
+    note = f"All inputs are for Cairo {record['cairo']}."
+    if refused:
+        note += f" The compiler refuses {len(refused)} of them without a gas counter, because the program needs one."
+    out += ["", note]
     return "\n".join(out)
 
 

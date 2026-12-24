@@ -37,15 +37,17 @@ The report has five parts. The first one is the answer:
 
 ```text
 CERTIFIED: Sierra to CASM
-  Claims: lowered-to-sierra, sierra-to-casm, typed-family
-  The Cairo source is NOT covered.
+  Claims: lowered-to-sierra, sierra-to-casm, typed-family, source-to-sierra
+  The Cairo source is covered only up to Sierra, by a proof of its own.
   Input: total.cairo (cairo file), Cairo 2.22.0
 ...
 ```
 
 *Sierra* is the form of a program between Cairo and machine code. *CASM* is the machine code that the
-Cairo virtual machine (VM) runs. So the proof is about the second half of the compilation, and the
-report says that the first half is not covered.
+Cairo virtual machine (VM) runs. So the main proof is about the second half of the compilation. This program is
+simple, so there is also a proof about the first half: `source-to-sierra`. No theorem joins the two here, and with
+a gas counter the first one stops where the program can run out of gas. For most programs the report says that the
+Cairo source is not covered.
 
 The other parts are:
 
@@ -129,7 +131,7 @@ exit code 1
 
 ## Ask for a stronger claim
 
-The checker can read the Cairo source of a few simple programs. Then the proof starts at the source. Save
+For some simple programs, one proof goes from the Cairo source to CASM. Save
 this one as `double.cairo`:
 
 ```cairo file=double.cairo
@@ -146,8 +148,8 @@ hc certify double.cairo --require source-to-casm-exact
 
 ```text
 CERTIFIED: Cairo source to CASM (exact)
-  Claims: lowered-to-sierra, sierra-to-casm, typed, typed-family, source-to-casm,
-    source-to-casm-exact
+  Claims: lowered-to-sierra, sierra-to-casm, typed, typed-family, source-to-sierra,
+    source-to-casm, source-to-casm-exact
 ...
 ```
 

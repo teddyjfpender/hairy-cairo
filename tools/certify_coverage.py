@@ -23,7 +23,7 @@ from _common import REPO, UPSTREAM_VERSION, sha256_file  # noqa: E402
 
 RECORD = REPO / "conformance/certify-coverage.json"
 CORPUS = REPO / "conformance/corpus"
-FORMAT = "hc-certify-coverage/v1"
+FORMAT = "hc-certify-coverage/v2"
 CODES = {"certified": 0, "not-certified": 1}
 
 
@@ -36,10 +36,10 @@ def certify(hc: str, env: dict[str, str], path: Path, *flags: str) -> dict:
     unit = report["units"][0]
     row = {"claims": report["claims"], "result": report["result"],
            "refused": {c["id"]: c["reason"] for c in unit["checks"] if c["status"] == "refused"}}
-    # The strength says if the checker read the source or only knows this one file.
-    source = [p["strength"] for p in unit["proved"] if p["claim"].startswith("source-to-casm")]
+    # The strength says if the checker read the source or only knows this one file, and what it compares.
+    source = {p["strength"] for p in unit["proved"] if p["claim"].startswith("source-to-casm")}
     if source:
-        row["source"] = source[0]
+        row["source"] = sorted(source)
     if unit["refusal"]:
         row["compiler"] = unit["refusal"]["reason"]
     if unit["entry_points"]:

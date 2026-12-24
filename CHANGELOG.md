@@ -12,6 +12,11 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
   reports what is proved, what is assumed and what is not covered. It has a JSON report and exit codes for CI.
   See [the reference](docs/certify.md). It reads a contract class itself and stops if the official code in
   `hc-oracle` reads another program.
+- `hc certify` can prove some programs from the Cairo source to CASM, with the exact words of a panic. The checker reads
+  the source. It does not have to know the file.
+- `hc optimize --contract` rewrites the Sierra of a contract so that it never costs more gas, up to the point
+  where the old program runs out of gas. `hc verify` checks the result again. See
+  [Optimize for gas](docs/guide/optimize.md#contracts-and-never-dearer).
 - `make install` checks the toolchains, builds only the tools that a user needs, and tries them once.
   `make doctor` runs only the check. See [Install](docs/guide/install.md).
 - A guide for users, with a page for [each task](docs/README.md), an
@@ -24,10 +29,16 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
   [Contributing](CONTRIBUTING.md).
 - An error about a missing tool or core library names what is missing.
 
+### Removed
+
+- Support for Cairo 2.19.6. Every tool accepts only 2.22.0.
+- The separate optimizer programs and the option `--through`. Use `hc optimize` with `--rules`.
+
 ### Known limits
 
 - For most programs, the proof starts at Sierra and does not cover the Cairo source.
+- With a gas counter, a proof from the source allows a run to panic with `Out of gas` wherever the source can run
+  out of gas, also if there was enough.
 - A contract gets only the claim `sierra-to-casm`. No check covers a whole Starknet call.
-- The optimizer lowers steps of programs that run off-chain. It does not lower the gas of a contract.
-- Cairo 2.19.6 still works with `--target-cairo 2.19.6`. It is not part of the release gate and will be removed.
-  Until then, `make legacy-2.19.6` runs its checks.
+- The promise "never dearer" of `hc optimize --contract` stops where the old program runs out of gas. It is about
+  the meaning of the Sierra, and no theorem connects it with the CASM yet.

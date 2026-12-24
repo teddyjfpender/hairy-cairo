@@ -440,7 +440,7 @@ impl Session<'_> {
         })
     }
 
-    /// The checks of this branch that read the Cairo source.
+    /// The checks that go from the Cairo source to CASM in one step.
     fn sources(&self, backend: &Value) -> Vec<Check> {
         if !self.unit.entries.is_empty() {
             return Vec::new();

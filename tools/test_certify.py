@@ -1,11 +1,11 @@
 """Check that `hc certify` never reports more than the checker said.
 
 Usage: python3 -I tools/test_certify.py HC_ORACLE HC HC_HS HC_CHECK
-       [--source-checker HC_CHECK_WITH_SOURCE_COMMANDS]
        [--class-check SCRIPT --class-file CLASS --host-run HOST_RUN]
 
 A stand-in replaces one tool at a time. It gives forged, stale and truncated answers, crashes or
-hangs. The options test the adapters with real programs of other branches.
+hangs. The options test the adapter for contract classes with a real program, which this repository
+does not have yet.
 """
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import signal
 import subprocess
@@ -34,7 +35,7 @@ TOP = {"format", "hc", "cairo", "input", "result", "exit_code", "reasons", "clai
 UNIT = {"name", "metered", "refusal", "functions", "statements", "entry_points", "sources", "sha256",
         "proved", "assumptions", "checks"}
 CHECK = {"id", "status", "reason", "help", "place", "receipt", "claims", "offers"}
-PROVED = {"claim", "strength", "checked_by", "proved", "limits", "functions", "headroom", "theorem"}
+PROVED = {"claim", "strength", "checked_by", "proved", "limits", "functions", "headroom", "runs", "theorem"}
 PLACE = {"file", "line", "column", "function", "inside"}
 CODES = {"certified": 0, "not-certified": 1, "error": 2}
 # Facts that only the checker knows. A checker that lies about them is outside this test.
@@ -59,9 +60,9 @@ def stand_in(plan_file: str, args: list[str]) -> int:
         print(mode.removeprefix("print "))
         return plan.get("code", 0)
     if mode == "usage":
+        # A checker of another version, without the two commands.
         real = subprocess.run([plan["real"]], capture_output=True, text=True)
-        print(real.stderr.strip(), "| hc-check source-sierra <s> | hc-check source-casm <s>",
-              file=sys.stderr)
+        print(re.sub(r"hc-check source-(sierra|casm) ", "hc-check ", real.stderr), end="", file=sys.stderr)
         return 2
     if mode == "edit source":
         path = Path(args[1])
@@ -257,6 +258,9 @@ def no_answers(t: Tests, path: Path) -> None:
         other = t.tools(HC_CHECK=t.fake(t.args.checker, sierra_casm_semantic=mode, sierra_casm_safe=mode))
         t.later(absent, t, path, limit, other)
         t.later(t.certify, path, *limit, "--require", "typed-family", result="error", env=other)
+        source = t.tools(HC_CHECK=t.fake(t.args.checker, source_sierra=mode, source_casm=mode))
+        t.later(sourceless, t, path, limit, source)
+        t.later(t.certify, path, *limit, "--require", "source-to-casm", result="error", env=source)
         back = t.tools(HC_HS=t.fake(t.args.hs, compile=mode))
         t.later(t.certify, path, *limit, result="error", env=back)
         front = t.tools(HC_HS=t.fake(t.args.hs, compile_cairo=mode))
@@ -272,6 +276,13 @@ def absent(t, path, limit, env) -> None:
     for name in ("sierra-casm-semantic", "sierra-casm-safe"):
         require(row(report, name)["status"] == "failed", f"{name} did not fail")
     require(not {"typed", "typed-family", "safe-typing"} & set(report["claims"]), "a claim without a check")
+
+
+def sourceless(t, path, limit, env) -> None:
+    report = t.certify(path, *limit, result="certified", env=env)
+    for name in ("source-sierra", "source-casm"):
+        require(row(report, name)["status"] == "failed", f"{name} did not fail")
+    require(not report["source_covered"], "a claim about the source without a check")
 
 
 def mismatches(t: Tests, path: Path) -> None:
@@ -326,7 +337,8 @@ def refusals(t: Tests) -> None:
     report = t.certify(main, result="certified")
     require(set(report["units"][0]["sources"]) == {str(other), str(main)}, "sources of two files")
     require(not report["source_covered"], "a check of one file covers two files")
-    require(row(report, "source-check-metered")["status"] == "not applicable", "two source files")
+    for name in ("source-check-metered", "source-sierra", "source-casm"):
+        require(row(report, name)["status"] == "not applicable", f"{name} with two source files")
 
 
 def places(t: Tests) -> None:
@@ -400,20 +412,35 @@ def files(t: Tests) -> None:
         require(json.loads(replay.stdout) == row(report, name)["receipt"], f"{name} says something else")
     t.certify(path, "-o", out, result="error")
     withheld = t.work / "withheld"
-    t.certify(path, "--require", "source-to-casm", "-o", withheld, result="not-certified")
+    t.certify(path, "--require", "source-to-casm-exact", "-o", withheld, result="not-certified")
     require(not withheld.exists(), "files of an uncertified run")
-    text = subprocess.run([t.args.hc, "certify", path], env=t.tools(),
-                          capture_output=True, text=True, check=True).stdout
-    require(text.startswith("CERTIFIED: Sierra to CASM\n") and "The Cairo source is NOT covered." in text,
-            "the headline must not claim the source")
+    for file, headline, covered in ((CORPUS / "array_ops/program.cairo", "Sierra to CASM", False),
+                                    (path, "Cairo source to CASM (sound-only-words)", True)):
+        text = subprocess.run([t.args.hc, "certify", file], env=t.tools(),
+                              capture_output=True, text=True, check=True).stdout
+        require(text.startswith(f"CERTIFIED: {headline}\n"), f"the headline of {file} is not {headline}")
+        require(("The Cairo source is NOT covered." in text) != covered, f"{file}: the line about the source")
 
 
 def source_adapters(t: Tests) -> None:
-    """The commands of a later checker, played by a stand-in."""
+    """The two commands that read the source: real answers, then answers of a stand-in."""
     path = program(t.work, "adapter.cairo", "fn main(x: felt252) -> felt252 { x + 1 }\n")
-    plain = t.certify(path, result="certified")
+    plain = t.certify(path, "--require", "source-to-sierra,source-to-casm", result="certified")
+    old = t.certify(path, result="certified", env=t.tools(HC_CHECK=t.fake(t.args.checker, usage="usage")))
     for name in ("source-sierra", "source-casm"):
-        require(row(plain, name)["status"] in ("not available", "accepted", "refused"), f"{name} status")
+        require(row(old, name)["status"] == "not available", f"a checker without {name}")
+    strengths = {("loop_sum",): ("sound-only", "sound-only-words"),
+                 ("div_rem", "--no-gas"): ("exact", "exact-words"),
+                 ("panic_path", "--no-gas"): ("panic-results", "exact-words"),
+                 ("boolean_ops", "--no-gas"): ("exact", "exact")}
+    for (name, *flags), expected in strengths.items():
+        report = t.certify(CORPUS / name / "program.cairo", *flags, result="certified")
+        found = {p["checked_by"]: p for p in report["units"][0]["proved"]}
+        got = tuple(found[check]["strength"] for check in ("source-sierra", "source-casm"))
+        require(got == expected, f"{name}: {got}")
+        require(("source-to-casm-exact" in report["claims"]) == bool(flags), f"{name}: exact claim")
+        require(found["source-sierra"]["runs"] in ("every run stops", "only runs that end"), f"{name}: runs")
+        require((found["source-casm"]["headroom"] is None) == bool(flags), f"{name}: headroom")
     digests = plain["units"][0]["sha256"]
     sierra = {"result": "accepted", "claim": PREFIX + "ValidatedMetered", "policy": "sound-only",
               "runs": "every run stops", "table": [[0, 0]],
@@ -424,17 +451,20 @@ def source_adapters(t: Tests) -> None:
 
     def played(value, name, code=0):
         text = value if isinstance(value, str) else json.dumps(value, separators=(",", ":"), sort_keys=True)
-        modes = {"usage": "usage", "source_sierra": "exit 3", "source_casm": "exit 3", name: "print " + text}
+        modes = {"source_sierra": "exit 3", "source_casm": "exit 3", name: "print " + text}
         return t.tools(HC_CHECK=t.fake(t.args.checker, code, **modes))
 
+    words = {**casm, "claim": PREFIX + "WholeMetered.wordsSoundOnly", "policy": "sound-only-words"}
     for name, good, claim in (("source_sierra", sierra, "source-to-sierra"),
-                              ("source_casm", casm, "source-to-casm")):
+                              ("source_casm", casm, "source-to-casm"), ("source_casm", words, "source-to-casm")):
         report = t.certify(path, "--require", claim, result="certified", env=played(good, name))
         strengths = [p["strength"] for p in report["units"][0]["proved"] if p["claim"] == claim]
-        require(strengths == ["sound-only"], f"{claim}: {strengths}")
+        require(strengths == [good["policy"]], f"{claim}: {strengths}")
         bad = [{**good, key: altered(value)} for key, value in good.items()]
         bad += [{**good, "table": table} for table in ([], [[0, 9]], [[0, 0], [1, 0]], [[0]], [["0", 0]])]
-        bad += [{**good, "claim": PREFIX + "Validated", "policy": "exact"},
+        bad += [{**good, "policy": "exact-words"}, {**good, "claim": PREFIX + "Whole.exactWords", "policy": "exact-words"},
+                {**good, "claim": words["claim"] if good is casm else casm["claim"]},
+                {**good, "claim": PREFIX + "Validated", "policy": "exact"},
                 {**good, "claim": PREFIX + "Whole.exact", "policy": "exact"}, "", "{", {},
                 {k: v for k, v in good.items() if k != "table"}]
         for value in bad:
@@ -462,7 +492,7 @@ def stored_files(t: Tests) -> None:
         require(found == [strength], f"{file}: {found}")
     copy = program(t.work, "comment.cairo", path.read_text() + "// a comment\n")
     report = t.certify(copy, result="certified")
-    require(not report["source_covered"], "a changed stored file keeps its proof")
+    require("source-to-casm-exact" not in report["claims"], "a changed stored file keeps its proof")
 
 
 def class_reader(t: Tests, class_file: Path) -> None:
@@ -530,30 +560,7 @@ def class_adapter(t: Tests, class_file: Path) -> None:
 
 
 def real_adapters(t: Tests) -> None:
-    """Programs of other branches. They are not part of `make check`."""
-    if t.args.source_checker:
-        # Only the two new commands come from the other checker. The rest stays on this branch.
-        script = t.work / "joined"
-        script.write_text(
-            f'#!/bin/sh\ncase "$1" in\n source-sierra|source-casm) exec {shlex.quote(t.args.source_checker)}'
-            f' "$@";;\n "") "{t.args.checker}" 2>&1 | tr "\\n" " " >&2; echo "| hc-check source-sierra x'
-            f' | hc-check source-casm x" >&2; exit 2;;\n *) exec {shlex.quote(t.args.checker)} "$@";;\nesac\n')
-        script.chmod(0o755)
-        env = t.tools(HC_CHECK=str(script))
-        report = t.certify(CORPUS / "loop_sum/program.cairo", "--require", "source-to-sierra,source-to-casm",
-                           result="certified", env=env)
-        require("source-to-casm-exact" not in report["claims"], "sound-only is not exact")
-        t.certify(CORPUS / "loop_sum/program.cairo", "--require", "source-to-casm-exact",
-                  result="not-certified", env=env)
-        report = t.certify(CORPUS / "struct_option/program.cairo", result="certified", env=env)
-        require((row(report, "source-sierra")["status"], row(report, "source-casm")["status"])
-                == ("accepted", "refused"), "struct_option")
-        path = program(t.work, "exact.cairo", "fn main(x: felt252) -> felt252 { x + 1 }\n")
-        report = t.certify(path, "--no-gas", result="certified", env=env)
-        for name in ("source-sierra", "source-casm"):
-            check = row(report, name)
-            print(f"real {name} without gas: {check['status']} {check['claims']} {check['reason'] or ''}")
-        print("real source adapters: ok")
+    """The adapter for contract classes with a real program. It is not part of `make check`."""
     if t.args.class_check:
         env = t.tools(HC_CLASS_CHECK=t.args.class_check, HC_HOST_RUN=t.args.host_run)
         command = [t.args.hc, "certify", t.args.class_file, "--json"]
@@ -569,7 +576,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("oracle", "hc", "hs", "checker"):
         parser.add_argument(name, type=lambda p: str(Path(p).resolve(strict=True)))
-    for name in ("--source-checker", "--class-check", "--class-file", "--host-run"):
+    for name in ("--class-check", "--class-file", "--host-run"):
         parser.add_argument(name, type=lambda p: str(Path(p).resolve(strict=True)))
     args = parser.parse_args()
     if args.class_check and not (args.class_file and args.host_run):
@@ -598,12 +605,13 @@ def main() -> None:
         forgeries(t, [
             ((field,), ["sierra-casm-complete", "lir-sierra", "sierra-casm-semantic",
                         "source-check-metered"]),
-            ((loop,), ["sierra-casm-semantic"]),
+            ((loop,), ["sierra-casm-semantic", "source-sierra", "source-casm"]),
             ((CORPUS / "felt_compare/program.cairo",), ["sierra-casm-safe"]),
             ((field, "--no-gas"), ["sierra-casm-typed", "source-prove"]),
             ((add, "--no-gas"), ["source-check-open"]),
             ((closed, "--no-gas"), ["source-check"]),
-            ((CORPUS / "loop_sum/program.cairo", "--no-gas"), ["sierra-casm-outcomes"]),
+            ((loop, "--no-gas"), ["sierra-casm-outcomes", "source-sierra"]),
+            ((CORPUS / "div_rem/program.cairo", "--no-gas"), ["source-sierra", "source-casm"]),
         ])
         count = t.finish()
         real_adapters(t)

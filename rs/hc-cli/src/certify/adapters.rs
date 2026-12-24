@@ -1,8 +1,9 @@
-//! Checks that other branches develop. Each one switches on when its program is there.
+//! Checks with receipts in a format of their own.
 //!
-//! `source-sierra` and `source-casm` are commands of `hc-check`. The usage text of the checker says
-//! whether it has them. The check for contract classes is a separate program: the file named by
-//! `HC_CLASS_CHECK`, or `hc-class-check` next to `hc`. A `.py` file runs with `python3 -I`.
+//! `source-sierra` and `source-casm` are commands of `hc-check` that read the Cairo source. The
+//! check for contract classes is a separate program that this repository does not have yet: the
+//! file named by `HC_CLASS_CHECK`, or `hc-class-check` next to `hc`. A `.py` file runs with
+//! `python3 -I`.
 
 use std::path::PathBuf;
 use std::process::Command;
@@ -27,7 +28,9 @@ const TO_SIERRA: &[Row] = &[
 
 const TO_CASM: &[Row] = &[
     ("Whole.exact", "exact", false, claims::CASM_EXACT),
+    ("Whole.exactWords", "exact-words", false, claims::CASM_WORDS),
     ("Whole.upToPanicData", "panic-results", false, claims::CASM_PANIC),
+    ("WholeMetered.wordsSoundOnly", "sound-only-words", true, claims::CASM_SOUND_WORDS),
     ("WholeMetered.soundOnly", "sound-only", true, claims::CASM_SOUND),
 ];
 

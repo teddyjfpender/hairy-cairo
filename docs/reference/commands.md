@@ -37,7 +37,7 @@ o2-run run build/example/main.sierra.json --casm build/example/main.ir.json --av
 | Rust `hc` option | What happens |
 | --- | --- |
 | `--frontend native` (default) | Compile with `hc-hs`, independently of the upstream compiler. |
-| `--frontend upstream` | Compile with the pinned oracle for the selected profile. |
+| `--frontend upstream` | Compile with the pinned official compiler. |
 | `--frontend compare` | Run both. Emit the native bytes only if the Sierra documents agree after renumbering concrete declarations. |
 
 For example, to require agreement on the program above, run

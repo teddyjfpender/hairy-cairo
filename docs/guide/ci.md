@@ -25,7 +25,7 @@ hc certify library --require typed-family --report certify.json | head -n 2
 
 ```text
 CERTIFIED: Sierra to CASM
-  Claims: lowered-to-sierra, sierra-to-casm, typed-family
+  Claims: lowered-to-sierra, sierra-to-casm, typed-family, source-to-sierra
 ```
 
 Do not require more than you have. Start without `--require`, look at the line `Claims:`, and copy it.
@@ -37,7 +37,7 @@ python3 -c 'import json; r = json.load(open("certify.json")); print(r["result"],
 ```
 
 ```text
-certified ['lowered-to-sierra', 'sierra-to-casm', 'typed-family']
+certified ['lowered-to-sierra', 'sierra-to-casm', 'typed-family', 'source-to-sierra']
 ```
 
 [The JSON report](../certify.md#the-json-report) lists the fields. A project with several targets gets the

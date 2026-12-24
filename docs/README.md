@@ -10,7 +10,7 @@ Start with the [README](../README.md) if you are new.
 | [Certify your first program](guide/first-program.md) | Check a program, run it, and read a refusal |
 | [Certify a contract](guide/certify-a-contract.md) | Build a contract class with Scarb and check it |
 | [Read a report](guide/read-a-report.md) | Understand every claim, strength, state and refusal |
-| [Optimize for gas](guide/optimize.md) | Get fewer steps off-chain, and know what "never dearer" means |
+| [Optimize for gas](guide/optimize.md) | Get fewer steps off-chain or a cheaper contract, and know what "never dearer" means |
 | [Use hc certify in CI](guide/ci.md) | Fail a build when a proof is lost |
 | [Troubleshooting](guide/troubleshooting.md) | Find out what a message means |
 
@@ -49,7 +49,7 @@ These are long, and some describe older versions. Each one names its date or com
 
 | Report | Content |
 | --- | --- |
-| [Compatibility report](milestones/BREADTH-status.md) | Results on Cairo 2.19.6, which is no longer the target |
+| [Compatibility report](milestones/BREADTH-status.md) | An older report, for a version of Cairo that is no longer supported |
 | [Milestones](milestones/M1-status.md) | Status at [M1](milestones/M1-status.md), [O1](milestones/O1-status.md) and [O2](milestones/O2-status.md) |
 | [Real contracts](../bench/ecosystem/README.md) | Compatibility and speed on public contracts |
 | [Contract experiments](../bench/contracts/README.md) | Steps, builtins and [recomputed gas](../bench/contracts/REPRICE.md) |

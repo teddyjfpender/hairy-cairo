@@ -8,7 +8,7 @@ names under "What the proofs assume".
 
 | First line | Exit code | What to do |
 | --- | --- | --- |
-| `CERTIFIED: Sierra to CASM` | 0 | The machine code follows the Sierra. The Cairo source is not covered. Read the claims and the assumptions. |
+| `CERTIFIED: Sierra to CASM` | 0 | The machine code follows the Sierra. The Cairo source is not covered, or a line below says that a proof of its own covers it up to Sierra. Read the claims and the assumptions. |
 | `CERTIFIED: Cairo source to CASM (...)` | 0 | The proof starts at your source. The words in brackets are the [strength](#strengths). |
 | `NOT CERTIFIED` | 1 | The compiler or the checker refused, or a claim that you required is missing. Go to [Refusals](#refusals). |
 | `ERROR: this run proves nothing` | 2 | Something broke. Go to [Troubleshooting](troubleshooting.md). |
@@ -27,12 +27,12 @@ A claim is one fact that a check has proved.
 | `typed` | The same, and there is exactly one result. It includes `typed-family`. |
 | `safe-typing` | No value has the wrong type. It does not say that a result exists, or that there is only one. |
 | `lowered-to-sierra` | The Sierra matches the last form of the program inside the compiler. That form is not compared with your source. |
-| `source-to-sierra` | The Sierra follows the Cairo source |
+| `source-to-sierra` | The Sierra follows the Cairo source. The line `Runs:` says if this includes that every run stops, or only speaks about runs that end. |
 | `source-to-casm` | The CASM follows the Cairo source, at the strength that the report prints |
 | `source-to-casm-exact` | The same, with exact results |
 | `contract-class` | Every entry point of a contract class is accepted against a model of a Starknet call |
 
-This build has no check that can give `source-to-sierra` or `contract-class`.
+This build has no check that can give `contract-class`.
 
 <a id="admissible-inputs"></a>An *admissible input* is a list of arguments that fit the parameter types of the
 function. For example, an argument for a `u8` is a number below 256. The claims say nothing about other
@@ -55,12 +55,15 @@ The word in brackets after a claim is its strength.
 | `exact` | For a claim about the source: the same results as the source. For `lowered-to-sierra`: the two forms match. | The best that this tool gives |
 | `exact, stored file` | The same results as a specification that we wrote by hand for this one file. The checker knows a few files by their exact text. It did not work out the meaning of your source. | Examples of ours. After any change of the file, also of a comment, this proof is gone. |
 | `exact, one run` | The program has no input. Its only run was replayed and has the result of the source. | Programs without input |
+| `exact-words` | The same results as the source, for a program that can panic. A panic has the same words as in the source. | The same as `exact` |
 | `panic-results` | The same results as the source. If one panics, the other one panics, but the panic data is not compared. | Programs whose callers do not read panic data |
+| `sound-only-words` | For a program with a gas counter. A result without a panic is the result of the source. A panic has the words of the source's panic, or the words `Out of gas` if the source reaches a place that asks for gas. | Trusting a result, and the words of a panic except `Out of gas` |
 | `sound-only` | A result without a panic is the result of the source. A panic can stand for any panic of the source, or for a run that has no gas left. | Trusting a successful result, and nothing about a failed one |
 
-No check of this build gives `panic-results` or `sound-only`. Checks of the source that are still in
-development use them. With such a check the report also prints the `Gas headroom` of each function: the
-claim holds only if the gas counter stays that far below its limit.
+**Both `sound-only` strengths stop where the source can run out of gas.** From there on, a run may panic with
+`Out of gas` although it had enough, or although the source returns a value. The claim does not compare the gas
+with the prices. The report prints the `Gas headroom` of each function: the claim holds only if the gas counter
+stays that far below its limit.
 
 "The source" means the model of Cairo inside the checker, or for a stored file the specification of that file.
 We wrote both. Tests compare the model with the official compiler on examples. Nothing compares them for your
@@ -128,16 +131,20 @@ The check of the strongest claim runs first, so a report can show one refusal fo
 
 ### A claim about the Cairo source was refused
 
-Few programs pass these checks today, and most reports have such a line. The program can still be certified.
+Few programs pass these checks today, and most reports have such a line. Several checks can try, and one that
+accepts is enough. The program can still be certified without any of them.
 
 | Text | Why | What to do |
 | --- | --- | --- |
 | `OBL-SRC-SCOPE`, `OBL-SRC-FRAGMENT` | The checker can read only a small part of Cairo, and it knows a few stored files by their exact text. Your program is neither. | Nothing is wrong. Functions on `felt252` without loops have the best chance. |
 | `OBL-SRC-*` | The source and the compiled program do not fit the narrow form that the check expects | The same. If the check accepted an earlier build of the same source, report it. |
-| `unsupported character`, `expected fn, found` | The reader of the check without gas knows only simple functions, without `use`, types in angle brackets or strings | The same |
+| `the source reader refuses the file` | The checker reads only a part of Cairo. The text ends with the first thing that it cannot read, such as a `for` loop, a string or a function of the core library. | Nothing is wrong. If you need the claim, move the logic into a file that avoids it. |
+| `do not match the source arguments` | The check cannot compare a parameter of a function, such as an enum with several forms | The same. Types such as integers, `felt252`, `bool` and tuples have the best chance. |
+| `OBL-TARGET*`, `OBL-CHARGED`, `OBL-NETWORK` | `source-casm` read the source, but one of its checks of the CASM or of the gas does not support the program. The report can still have `source-to-sierra`. | Nothing is wrong |
+| `unsupported character`, `expected fn, found`, `expected inline, found` | The reader of the check without gas knows only simple functions, without `use`, types in angle brackets or strings | The same |
 | `noncanonical word`, `incomplete instruction list` | The check does not read all instructions in this CASM | The same |
 | `hints are outside the closed fragment`, `unable to construct a closed execution witness` | This check replays only programs without input whose run needs no help from the runner | The same |
-| `unsupported charged program` | The gas proof of a check in development does not support this program | Nothing is wrong |
+| `unsupported charged program` | The gas proof of `source-casm` does not support this program | Nothing is wrong |
 | `no known bound` | The same check found no limit for the gas counter | Nothing is wrong |
 
 ## Reasons that you asked for
