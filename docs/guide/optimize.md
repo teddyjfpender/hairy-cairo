@@ -43,7 +43,7 @@ o2-run run build/guide/loop/base.sierra.json --casm build/guide/loop/output.ir.j
 "status":"success","steps":372,"values":["1186455801316998552436353814639304052132229156694150005755800560588816111555"]}
 ```
 
-This loop is a very good case. Most programs gain much less, or nothing. The new code is also longer, so for
+This loop is a very good case. Other programs can gain much less, or nothing. The new code is also longer, so for
 a small input it can take *more* steps. Measure with your own inputs.
 
 Check the result with the original source, which you choose yourself:
@@ -107,8 +107,8 @@ The gas is the same and the steps are fewer. With one unit of gas less, both pro
 ## When nothing changes
 
 Without `--require-rewrite`, the command keeps the original code if it finds nothing better, and exits with 0. The
-report then has `"rewrites":[]`. With the option it fails. Both are normal. Programs without loops, and
-programs that use newer instructions, often give no result.
+report then has `"rewrites":[]`. With the option it fails. Both are normal. The optimizer knows a
+limited set of patterns, and your program may not have one of them.
 
 ## Contracts and "never dearer"
 
@@ -129,8 +129,9 @@ hc verify cheaper --against inputs/input.sierra.json --contract --entry-costs in
 least as much gas left as the old program has at the same place. This holds on every path, and not only for the
 runs that somebody measured. A change that makes one path dearer is refused, even if it saves gas on others.
 
-**The promise stops where the old program runs out of gas.** The old program fails there. The new one saved some
-gas, so it can run on. After that point it can
+**The promise stops where the old program runs out of gas.** This means that the old program cannot pay for its
+next part, or that a contract which it calls reports that it ran out of gas. The new program can have more gas
+left there, so it can run on. After that point it can
 
 * succeed where the old program failed,
 * make calls that the old program never reached,
@@ -146,5 +147,7 @@ Other limits:
 * The promise is about the meaning of the Sierra. The step from there to CASM is a separate proof, and nothing
   connects the two yet.
 * It takes the prices of the official compiler as given.
-* It assumes that a contract that you call with more gas answers the same and gives the extra gas back.
+* It assumes that a contract that you call with more gas answers the same and gives the extra gas back. A
+  contract that reads its own gas can break this.
+* A program that reads its remaining gas itself is refused.
 * The gas of a program is not the whole fee of a transaction.

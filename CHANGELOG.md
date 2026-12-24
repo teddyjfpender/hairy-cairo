@@ -28,4 +28,5 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 - For most programs, the proof starts at Sierra and does not cover the Cairo source.
 - A contract gets only the claim `sierra-to-casm`. No check covers a whole Starknet call.
 - The optimizer lowers steps of programs that run off-chain. It does not lower the gas of a contract.
-- Cairo 2.19.6 still works in some commands. It is not tested for release and will be removed.
+- Cairo 2.19.6 still works with `--target-cairo 2.19.6`. It is not part of the release gate and will be removed.
+  Until then, `make legacy-2.19.6` runs its checks.
