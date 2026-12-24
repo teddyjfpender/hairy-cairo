@@ -1,0 +1,3849 @@
+{
+  "format": "hc-scoreboard/v0",
+  "compiler": "upstream-2.22.0 (oracle: cairo-lang crates)",
+  "cost_table": "bench/cost-tables/stwo-cairo-v0.json",
+  "provenance": {
+    "command": "rs/target/release/hc-bench --programs bench/programs --programs build/targets/2.22.0/corpus --cost-table bench/cost-tables/stwo-cairo-v0.json --out bench/results/baseline-upstream-2.22.0.json --repeat 5 --parity bench/parity --cairo0 bench/cairo0/results.json --parity-out bench/results/parity-cairo0.json --checker checker/.lake/build/bin/hc-check",
+    "git_commit": "5e27f51365bddb919e7dee79fcb350b970e0994b",
+    "git_dirty": true,
+    "os": "macos",
+    "arch": "aarch64",
+    "cpu": "Apple M5 Max"
+  },
+  "notes": [
+    "steps, memory_holes, range_check, range_check96, builtins and bytecode_len are deterministic counts from the upstream runner",
+    "compile timings are wall-clock medians and depend on the machine; cairo_to_sierra includes compiling corelib",
+    "estimated_cells is not a cell count unless estimated_cells.calibrated is true; it is false for every row while the cost table is UNCALIBRATED"
+  ],
+  "totals": {
+    "all": {
+      "programs": 110,
+      "metrics": {
+        "steps": 661034,
+        "memory_holes": 7737,
+        "range_check": 78150,
+        "range_check96": 126,
+        "builtins": {
+          "add_mod_builtin": 3,
+          "bitwise_builtin": 163,
+          "ec_op_builtin": 22,
+          "mul_mod_builtin": 14,
+          "pedersen_builtin": 285,
+          "poseidon_builtin": 316,
+          "range_check96_builtin": 126,
+          "range_check_builtin": 78150
+        },
+        "bytecode_len": 42994,
+        "estimated_cells": {
+          "cells": 747850,
+          "calibrated": false,
+          "uncalibrated_entries": 344,
+          "unpriced_builtins": []
+        }
+      },
+      "compile_median_us": {
+        "cairo_to_sierra": 137212691,
+        "sierra_to_casm": 159753
+      }
+    },
+    "bench/programs": {
+      "programs": 10,
+      "metrics": {
+        "steps": 554369,
+        "memory_holes": 2833,
+        "range_check": 66722,
+        "range_check96": 0,
+        "builtins": {
+          "bitwise_builtin": 7,
+          "ec_op_builtin": 20,
+          "pedersen_builtin": 256,
+          "poseidon_builtin": 256,
+          "range_check_builtin": 66722
+        },
+        "bytecode_len": 4457,
+        "estimated_cells": {
+          "cells": 624463,
+          "calibrated": false,
+          "uncalibrated_entries": 34,
+          "unpriced_builtins": []
+        }
+      },
+      "compile_median_us": {
+        "cairo_to_sierra": 11042341,
+        "sierra_to_casm": 17260
+      }
+    },
+    "build/targets/2.22.0/corpus": {
+      "programs": 100,
+      "metrics": {
+        "steps": 106665,
+        "memory_holes": 4904,
+        "range_check": 11428,
+        "range_check96": 126,
+        "builtins": {
+          "add_mod_builtin": 3,
+          "bitwise_builtin": 156,
+          "ec_op_builtin": 2,
+          "mul_mod_builtin": 14,
+          "pedersen_builtin": 29,
+          "poseidon_builtin": 60,
+          "range_check96_builtin": 126,
+          "range_check_builtin": 11428
+        },
+        "bytecode_len": 38537,
+        "estimated_cells": {
+          "cells": 123387,
+          "calibrated": false,
+          "uncalibrated_entries": 310,
+          "unpriced_builtins": []
+        }
+      },
+      "compile_median_us": {
+        "cairo_to_sierra": 126170350,
+        "sierra_to_casm": 142493
+      }
+    }
+  },
+  "rows": [
+    {
+      "program": "bubble_sort",
+      "group": "bench/programs",
+      "source": "bench/programs/bubble_sort/program.cairo",
+      "status": "success",
+      "sierra_sha256": "06b868928eebce95ac7a1db7a9aece7bddbb9295ae3014a26feeda5598a4a59c",
+      "casm_sha256": "f2a53c969a74834f8b1ae9cc99e63b15d87a66a36dc87ce06a098686552aa631",
+      "metrics": {
+        "steps": 319224,
+        "memory_holes": 1,
+        "range_check": 26210,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 26210
+        },
+        "bytecode_len": 655,
+        "estimated_cells": {
+          "cells": 345435,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1176901,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 2829,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "dict_heavy",
+      "group": "bench/programs",
+      "source": "bench/programs/dict_heavy/program.cairo",
+      "status": "success",
+      "sierra_sha256": "e00e498fc2198a342e71e2e4147a58fc0c6787484b9fdab052287735e453e102",
+      "casm_sha256": "479b42784721a1261a197cda86beb2439f66e9ea095c0ec8146086287e5ca847",
+      "metrics": {
+        "steps": 48212,
+        "memory_holes": 804,
+        "range_check": 8880,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 8880
+        },
+        "bytecode_len": 634,
+        "estimated_cells": {
+          "cells": 57896,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1145585,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1914,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "ec_scalar_chain",
+      "group": "bench/programs",
+      "source": "bench/programs/ec_scalar_chain/program.cairo",
+      "status": "success",
+      "sierra_sha256": "0b5ce68b2736b7758e6a0b0347a7954516b3a524ec25c980cf5c720176ea035a",
+      "casm_sha256": "51e303db4e4ecb5907b62e9a174feea85a71d647d17585bd8d015cb826601d38",
+      "metrics": {
+        "steps": 717,
+        "memory_holes": 6,
+        "range_check": 21,
+        "range_check96": 0,
+        "builtins": {
+          "ec_op_builtin": 20,
+          "range_check_builtin": 21
+        },
+        "bytecode_len": 308,
+        "estimated_cells": {
+          "cells": 764,
+          "calibrated": false,
+          "uncalibrated_entries": 4,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1165112,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1503,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "fib_iterative",
+      "group": "bench/programs",
+      "source": "bench/programs/fib_iterative/program.cairo",
+      "status": "success",
+      "sierra_sha256": "e3cf0c057cad5a1072f4bf2f6f1fe8d3a866ca5ea428e026658a5e7fe4e2e6bc",
+      "casm_sha256": "8463d1a6f823db3286edf8ead49a0f7fc473478e61d791bec79f9a86ca80e465",
+      "metrics": {
+        "steps": 75025,
+        "memory_holes": 1,
+        "range_check": 5001,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 5001
+        },
+        "bytecode_len": 225,
+        "estimated_cells": {
+          "cells": 80027,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1050330,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1081,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "fib_u128",
+      "group": "bench/programs",
+      "source": "bench/programs/fib_u128/program.cairo",
+      "status": "success",
+      "sierra_sha256": "c1c3afef237a4c0c07cd5b5b9455658675e7f7554a9fa5dafcc910857bd655ff",
+      "casm_sha256": "837649a1b156d70c297c96ee9746359a749777647dd46648fccbea35336c9143",
+      "metrics": {
+        "steps": 9159,
+        "memory_holes": 1,
+        "range_check": 1247,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 1247
+        },
+        "bytecode_len": 391,
+        "estimated_cells": {
+          "cells": 10407,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1119898,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1510,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "pedersen_chain",
+      "group": "bench/programs",
+      "source": "bench/programs/pedersen_chain/program.cairo",
+      "status": "success",
+      "sierra_sha256": "146bab2d2b772a9b0716146408c55f18966d11c3a179a837204f7144d65e809f",
+      "casm_sha256": "bdc9415c20fa7c90868ae99a5b14a0b555f1e76b9ddde4b683f3ff7de66935e0",
+      "metrics": {
+        "steps": 5934,
+        "memory_holes": 6,
+        "range_check": 257,
+        "range_check96": 0,
+        "builtins": {
+          "pedersen_builtin": 256,
+          "range_check_builtin": 257
+        },
+        "bytecode_len": 135,
+        "estimated_cells": {
+          "cells": 6453,
+          "calibrated": false,
+          "uncalibrated_entries": 4,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1001094,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 779,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "poseidon_chain",
+      "group": "bench/programs",
+      "source": "bench/programs/poseidon_chain/program.cairo",
+      "status": "success",
+      "sierra_sha256": "756d0bd0998c4ae9faa8523b47c98cf150539509b97bea45ea0da5bf7972e365",
+      "casm_sha256": "3a4560fd240810c95ff01ba308a7a1f6ecf8be83686937bba45a7a3e4d67b7e4",
+      "metrics": {
+        "steps": 6706,
+        "memory_holes": 6,
+        "range_check": 257,
+        "range_check96": 0,
+        "builtins": {
+          "poseidon_builtin": 256,
+          "range_check_builtin": 257
+        },
+        "bytecode_len": 152,
+        "estimated_cells": {
+          "cells": 7225,
+          "calibrated": false,
+          "uncalibrated_entries": 4,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1012371,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1017,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "sha256_block",
+      "group": "bench/programs",
+      "source": "bench/programs/sha256_block/program.cairo",
+      "status": "success",
+      "sierra_sha256": "7af1f20c526fb77dd1bf4b1eb47face15e340806474cf8cd709357686c580309",
+      "casm_sha256": "79322c2a83becc21b47af55602dc11234cb0d9ab1cfe51fda31a0f43d94bd77a",
+      "metrics": {
+        "steps": 6954,
+        "memory_holes": 130,
+        "range_check": 807,
+        "range_check96": 0,
+        "builtins": {
+          "bitwise_builtin": 7,
+          "range_check_builtin": 807
+        },
+        "bytecode_len": 638,
+        "estimated_cells": {
+          "cells": 7898,
+          "calibrated": false,
+          "uncalibrated_entries": 4,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1122080,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 2804,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "u256_mulmod",
+      "group": "bench/programs",
+      "source": "bench/programs/u256_mulmod/program.cairo",
+      "status": "success",
+      "sierra_sha256": "28461ac620d02b470f9b348fee15f11d4a3b72e9e4146a5f0d3031c8ad8cd51d",
+      "casm_sha256": "4330d1994ac1725fff1df25709a2fa52f6bb1e268d10f55e754f4c954d61ab7b",
+      "metrics": {
+        "steps": 68840,
+        "memory_holes": 1601,
+        "range_check": 20001,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 20001
+        },
+        "bytecode_len": 646,
+        "estimated_cells": {
+          "cells": 90442,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1103104,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1870,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "u512_divmod_chain",
+      "group": "bench/programs",
+      "source": "bench/programs/u512_divmod_chain/program.cairo",
+      "status": "success",
+      "sierra_sha256": "1d49879ef00d76bf08c8dbfa97913c67e8e0305a3b95fd54170b1a0db21d5326",
+      "casm_sha256": "69941cfe74d057abf1aa47a7b806ab6a99b3a58ae62864382c8313ed32c00a33",
+      "metrics": {
+        "steps": 13598,
+        "memory_holes": 277,
+        "range_check": 4041,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 4041
+        },
+        "bytecode_len": 673,
+        "estimated_cells": {
+          "cells": 17916,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1145866,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1953,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "account_multisig",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/account_multisig/program.cairo",
+      "status": "success",
+      "sierra_sha256": "676ac4699d8e4fd773af44bbfb233961458911fbdfd76989c365b66eaf61f0ff",
+      "casm_sha256": "5f83475e2eb6c67e87c2a276859dd6222c4bc59c17e1222b040f526aed420cb5",
+      "metrics": {
+        "steps": 1668,
+        "memory_holes": 63,
+        "range_check": 54,
+        "range_check96": 0,
+        "builtins": {
+          "poseidon_builtin": 20,
+          "range_check_builtin": 54
+        },
+        "bytecode_len": 1086,
+        "estimated_cells": {
+          "cells": 1805,
+          "calibrated": false,
+          "uncalibrated_entries": 4,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1180405,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 4137,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "amm_swap",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/amm_swap/program.cairo",
+      "status": "success",
+      "sierra_sha256": "23c4e307d357e37b5cfe44069647be7f1a528a664740e8fff8890f5cd0fb8d23",
+      "casm_sha256": "093541e3491eb8c6fd88361c39eac605d5d41f3bd153f282d38c0a3f3fbd68d8",
+      "metrics": {
+        "steps": 3116,
+        "memory_holes": 226,
+        "range_check": 695,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 695
+        },
+        "bytecode_len": 1031,
+        "estimated_cells": {
+          "cells": 4037,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1225562,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 2702,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "ap_revocation",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/ap_revocation/program.cairo",
+      "status": "success",
+      "sierra_sha256": "b8ce7168c619074cb275517773bc9a5bd017aabb90c5ed08e07db2cc9d993e84",
+      "casm_sha256": "51bed83b3f38513ce044a6f6c0b64975ae3969e2b3cdf2ae105a26912d10d5ae",
+      "metrics": {
+        "steps": 7,
+        "memory_holes": 1,
+        "range_check": 0,
+        "range_check96": 0,
+        "builtins": {},
+        "bytecode_len": 10,
+        "estimated_cells": {
+          "cells": 8,
+          "calibrated": false,
+          "uncalibrated_entries": 2,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1176342,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 297,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "array_ops",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/array_ops/program.cairo",
+      "status": "success",
+      "sierra_sha256": "969801c840ca8be40db4509e2b0b0cb1682d7e9baf2ef4d63014c865a3d85510",
+      "casm_sha256": "d749c21f5ef1483711d3f99a7215fb4869c6ac789b0bf0d7fb61c1e12d4a91f3",
+      "metrics": {
+        "steps": 1291,
+        "memory_holes": 1,
+        "range_check": 130,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 130
+        },
+        "bytecode_len": 378,
+        "estimated_cells": {
+          "cells": 1422,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1158199,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1653,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "bitwise_ops",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/bitwise_ops/program.cairo",
+      "status": "success",
+      "sierra_sha256": "6449073de7ed970e8224a73bc17b28e7a7cc23422783564894552aab1e75077c",
+      "casm_sha256": "ad3bd36090a7dc5b2e8a8a2f248d87e7f372860482c11d4e650a88de1e637742",
+      "metrics": {
+        "steps": 20,
+        "memory_holes": 1,
+        "range_check": 0,
+        "range_check96": 0,
+        "builtins": {
+          "bitwise_builtin": 4
+        },
+        "bytecode_len": 25,
+        "estimated_cells": {
+          "cells": 25,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1285177,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 358,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "bitwise_u256",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/bitwise_u256/program.cairo",
+      "status": "success",
+      "sierra_sha256": "0c276fb3e2a2b6d1c58047f7323201dbe144ecf36e748ac1aced162da8a037df",
+      "casm_sha256": "6876136683d52696f39f746fc1752c1fb6b86249f356a79b649bc560cf313c99",
+      "metrics": {
+        "steps": 439,
+        "memory_holes": 6,
+        "range_check": 10,
+        "range_check96": 0,
+        "builtins": {
+          "bitwise_builtin": 54,
+          "range_check_builtin": 10
+        },
+        "bytecode_len": 263,
+        "estimated_cells": {
+          "cells": 509,
+          "calibrated": false,
+          "uncalibrated_entries": 4,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1253972,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1115,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "blake_blocks",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/blake_blocks/program.cairo",
+      "status": "success",
+      "sierra_sha256": "695ca99566b4b99a9e221b842650bec2c19f3bfe824e512cc15e9b98a5bd34a9",
+      "casm_sha256": "898a6467fb08ad6678638d26351aba5baeae292d845758aea63409cc854c494e",
+      "metrics": {
+        "steps": 46,
+        "memory_holes": 1,
+        "range_check": 0,
+        "range_check96": 0,
+        "builtins": {
+          "bitwise_builtin": 1
+        },
+        "bytecode_len": 60,
+        "estimated_cells": {
+          "cells": 48,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1246342,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 469,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "blake_guarantees",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/blake_guarantees/program.cairo",
+      "status": "success",
+      "sierra_sha256": "60637bfb7642d9c436a753d574923febc2872b2db26751fb4605a510b6173210",
+      "casm_sha256": "e39e15d2de664906c5a546d5ab3c72a6ae39bcd2f781f8be208d51f43b09a555",
+      "metrics": {
+        "steps": 116,
+        "memory_holes": 1,
+        "range_check": 0,
+        "range_check96": 0,
+        "builtins": {
+          "bitwise_builtin": 1
+        },
+        "bytecode_len": 101,
+        "estimated_cells": {
+          "cells": 118,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1386375,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 706,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "boolean_ops",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/boolean_ops/program.cairo",
+      "status": "success",
+      "sierra_sha256": "3f0a928b355e75914134e4bffc097d15ef2565876e3439d8294d7089356f5a52",
+      "casm_sha256": "60f5871870fda531ac091e062da06949a8c917a18a4af0bc602221de9a79fb36",
+      "metrics": {
+        "steps": 27,
+        "memory_holes": 1,
+        "range_check": 0,
+        "range_check96": 0,
+        "builtins": {},
+        "bytecode_len": 24,
+        "estimated_cells": {
+          "cells": 28,
+          "calibrated": false,
+          "uncalibrated_entries": 2,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1251497,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 438,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "bounded_guarantees",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/bounded_guarantees/program.cairo",
+      "status": "success",
+      "sierra_sha256": "7040524267a147013f22a1b82a2acebdfa00a8d4e2cf5f0ff203a5ed6629b22f",
+      "casm_sha256": "d252c623f6c2903b019809108b1eaf06a445f6de09e79b54f661f25e14a3a6be",
+      "metrics": {
+        "steps": 67,
+        "memory_holes": 1,
+        "range_check": 16,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 16
+        },
+        "bytecode_len": 63,
+        "estimated_cells": {
+          "cells": 84,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1269222,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 783,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "bounded_nonzero",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/bounded_nonzero/program.cairo",
+      "status": "success",
+      "sierra_sha256": "e573ea57cee7972029573f6e8b0176a23019a57d84ed115b4d56e45501420010",
+      "casm_sha256": "f126c2795a28b944f3d8ccb199818c239e71d1de49a6781d12d80c2d7656a34c",
+      "metrics": {
+        "steps": 5,
+        "memory_holes": 1,
+        "range_check": 0,
+        "range_check96": 0,
+        "builtins": {},
+        "bytecode_len": 7,
+        "estimated_cells": {
+          "cells": 6,
+          "calibrated": false,
+          "uncalibrated_entries": 2,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1282847,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 195,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "boxed_enum_gas",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/boxed_enum_gas/program.cairo",
+      "status": "success",
+      "sierra_sha256": "08a9c52c8542ceafb60f9e173a794b533ace28f9da7425a9cc7ec6bb2a70a740",
+      "casm_sha256": "3ff42b801c4ff8f425c8915c96697b3b28707de3f5199b2e534fa59cf41830c0",
+      "metrics": {
+        "steps": 26,
+        "memory_holes": 1,
+        "range_check": 1,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 1
+        },
+        "bytecode_len": 62,
+        "estimated_cells": {
+          "cells": 28,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1178629,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 478,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "boxes_spans",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/boxes_spans/program.cairo",
+      "status": "success",
+      "sierra_sha256": "90c4d75cab303655dd0dabd4dd701ea8fd20c5c6c80321353916c8e404bed829",
+      "casm_sha256": "04fd129c47f94128b0b75ba7a4a46ce93d0edd00cd12c8bf58a37a8715a008b9",
+      "metrics": {
+        "steps": 167,
+        "memory_holes": 10,
+        "range_check": 7,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 7
+        },
+        "bytecode_len": 329,
+        "estimated_cells": {
+          "cells": 184,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1169777,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1637,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "byte_array",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/byte_array/program.cairo",
+      "status": "success",
+      "sierra_sha256": "73acac7d3eeafc52a7494a4c185d6a2fd4ee844dd19524011c0d72eb368326e4",
+      "casm_sha256": "a76a724c9ae15601befd58f4fc9eec45816a36af89f70a63bb0aeaa1c48bec73",
+      "metrics": {
+        "steps": 1862,
+        "memory_holes": 3,
+        "range_check": 259,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 259
+        },
+        "bytecode_len": 1129,
+        "estimated_cells": {
+          "cells": 2124,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1235876,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 3519,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "bytes31_ops",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/bytes31_ops/program.cairo",
+      "status": "success",
+      "sierra_sha256": "61a5f5f3df597f14902f58c907c3e5829cd293084118352497b4755bc6351ec5",
+      "casm_sha256": "83a228392b52166e472f6b3256934f5961e8a627fdd55746846cde862581ab6a",
+      "metrics": {
+        "steps": 2779,
+        "memory_holes": 78,
+        "range_check": 438,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 438
+        },
+        "bytecode_len": 589,
+        "estimated_cells": {
+          "cells": 3295,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1139547,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 2168,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "circuit_failure",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/circuit_failure/program.cairo",
+      "status": "success",
+      "sierra_sha256": "b68dba0b873028c2d73147d386e8246f6999f186ef07b0c16ac3d5a4498412c7",
+      "casm_sha256": "1e137844067ac57b82cff69ef27f9888f49e225031023179e0ca6a19962e1354",
+      "metrics": {
+        "steps": 128,
+        "memory_holes": 1,
+        "range_check": 0,
+        "range_check96": 35,
+        "builtins": {
+          "mul_mod_builtin": 4,
+          "range_check96_builtin": 35
+        },
+        "bytecode_len": 337,
+        "estimated_cells": {
+          "cells": 168,
+          "calibrated": false,
+          "uncalibrated_entries": 4,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1102602,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1134,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "circuit_inverse",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/circuit_inverse/program.cairo",
+      "status": "success",
+      "sierra_sha256": "57a20198e1eac7fd5fc2c704a9be7b38bff4d1c63fc93da941d036780cdf2b4d",
+      "casm_sha256": "d44144a187a1a8460c400c6cebc970f567b2e88bfe9b77082d3d74361c0c9cb8",
+      "metrics": {
+        "steps": 101,
+        "memory_holes": 20,
+        "range_check": 0,
+        "range_check96": 29,
+        "builtins": {
+          "mul_mod_builtin": 4,
+          "range_check96_builtin": 29
+        },
+        "bytecode_len": 346,
+        "estimated_cells": {
+          "cells": 154,
+          "calibrated": false,
+          "uncalibrated_entries": 4,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1110387,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1103,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "circuit_modmul",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/circuit_modmul/program.cairo",
+      "status": "success",
+      "sierra_sha256": "d6440a32f1accf2cfc185926a59c7144391b5a6d70db0b7f49991e0fb3a2a3b4",
+      "casm_sha256": "444ec2d2a8e13c6efb219043ddf293b4a702e58f85f41d8630aac0dae3c59483",
+      "metrics": {
+        "steps": 108,
+        "memory_holes": 20,
+        "range_check": 0,
+        "range_check96": 29,
+        "builtins": {
+          "add_mod_builtin": 1,
+          "mul_mod_builtin": 3,
+          "range_check96_builtin": 29
+        },
+        "bytecode_len": 353,
+        "estimated_cells": {
+          "cells": 161,
+          "calibrated": false,
+          "uncalibrated_entries": 5,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1011631,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1139,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "circuit_shared",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/circuit_shared/program.cairo",
+      "status": "success",
+      "sierra_sha256": "82dbd1a78bd386b0519da2fefd3d38599e33f02074c4ca1f9c9385f4d8b8bec5",
+      "casm_sha256": "9e7871273ac1fb42fcdbce81676d9d470e44fcbfc1be1dbcc0fd134dbc173b47",
+      "metrics": {
+        "steps": 108,
+        "memory_holes": 20,
+        "range_check": 0,
+        "range_check96": 33,
+        "builtins": {
+          "add_mod_builtin": 2,
+          "mul_mod_builtin": 3,
+          "range_check96_builtin": 33
+        },
+        "bytecode_len": 356,
+        "estimated_cells": {
+          "cells": 166,
+          "calibrated": false,
+          "uncalibrated_entries": 5,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1069905,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1310,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "closures",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/closures/program.cairo",
+      "status": "success",
+      "sierra_sha256": "29fef9e48f90837ef59f95dbb99ed83f7850c67566d103beb126a8b53e8103c4",
+      "casm_sha256": "1a66b3089c98980c57ad47781290388558c0c9b95fa6677d11e7625f23614791",
+      "metrics": {
+        "steps": 638,
+        "memory_holes": 1,
+        "range_check": 79,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 79
+        },
+        "bytecode_len": 260,
+        "estimated_cells": {
+          "cells": 718,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1175582,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1147,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "conversions",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/conversions/program.cairo",
+      "status": "success",
+      "sierra_sha256": "2412c4acccacb746009fed0f5d3d6c3f08c8bdbb52c74662c6aa21e3fe1787c0",
+      "casm_sha256": "73738c1e67ad650843313d7ae2fd7252167a9fdae78025c3006db38ec84433a3",
+      "metrics": {
+        "steps": 46,
+        "memory_holes": 1,
+        "range_check": 3,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 3
+        },
+        "bytecode_len": 109,
+        "estimated_cells": {
+          "cells": 50,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1129304,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 665,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "debug_branch",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/debug_branch/program.cairo",
+      "status": "success",
+      "sierra_sha256": "c4513624467f346dabd6de8cd4c3fce2751b288a5c59436a5119edeca7f3b446",
+      "casm_sha256": "7ed1ff34591e40ddb07b4025b64d4b223b905bb3bbbebc3dfdd9683b726ad683",
+      "metrics": {
+        "steps": 7,
+        "memory_holes": 4,
+        "range_check": 0,
+        "range_check96": 0,
+        "builtins": {},
+        "bytecode_len": 25,
+        "estimated_cells": {
+          "cells": 11,
+          "calibrated": false,
+          "uncalibrated_entries": 2,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1188897,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 310,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "dict_entries",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/dict_entries/program.cairo",
+      "status": "success",
+      "sierra_sha256": "0e6a618f7f830d1452ac2159077de7f28adccbda9872aff24b094047300bec0e",
+      "casm_sha256": "fe1e3a3cfcb2d2a0b26e1862af0074094467afded33e4ef233fab60283eddd2b",
+      "metrics": {
+        "steps": 152,
+        "memory_holes": 2,
+        "range_check": 9,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 9
+        },
+        "bytecode_len": 235,
+        "estimated_cells": {
+          "cells": 163,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1248105,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1145,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "dict_entry",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/dict_entry/program.cairo",
+      "status": "success",
+      "sierra_sha256": "bcb5cc6f63556e639175e66a451e85babf37edef655c445177b31ed63dbc239f",
+      "casm_sha256": "a3595ff6b1ce653bc64dffffff343e9c2b5f8812e53e83d2500af7710f4bfa90",
+      "metrics": {
+        "steps": 906,
+        "memory_holes": 74,
+        "range_check": 116,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 116
+        },
+        "bytecode_len": 581,
+        "estimated_cells": {
+          "cells": 1096,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1264660,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1772,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "dict_felt",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/dict_felt/program.cairo",
+      "status": "success",
+      "sierra_sha256": "90aae238e296c84d86a578c6839b4e64fbb75af692f7d8e483fffc3643cdd572",
+      "casm_sha256": "80ac6e87f6d78009b09682deaf53e8880582593e55a27f82dbe11affff9280c5",
+      "metrics": {
+        "steps": 2407,
+        "memory_holes": 44,
+        "range_check": 414,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 414
+        },
+        "bytecode_len": 526,
+        "estimated_cells": {
+          "cells": 2865,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1259019,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1635,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "div_rem",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/div_rem/program.cairo",
+      "status": "success",
+      "sierra_sha256": "dbb6ea96284a1f266f8bb3e18f2b143507dc390abdaa80a91b3f541bf67f4a1d",
+      "casm_sha256": "3c78f1c3a1ef82de57e9625fda37d64dbfaa34f356bb2e38f8ea6a84f29846f4",
+      "metrics": {
+        "steps": 54,
+        "memory_holes": 11,
+        "range_check": 15,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 15
+        },
+        "bytecode_len": 150,
+        "estimated_cells": {
+          "cells": 80,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1187708,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 772,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "ec_ops",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/ec_ops/program.cairo",
+      "status": "success",
+      "sierra_sha256": "f08957b34a0ed6dc5b5af72fbdb49d1d740c0b752c3659d94e6677b6605a6ddb",
+      "casm_sha256": "6b3c7b1c8d93aaaabc8b5b70b790e3650635d18ff049e5fd9682ad4fc5181fa6",
+      "metrics": {
+        "steps": 57,
+        "memory_holes": 2,
+        "range_check": 0,
+        "range_check96": 0,
+        "builtins": {
+          "ec_op_builtin": 2
+        },
+        "bytecode_len": 100,
+        "estimated_cells": {
+          "cells": 61,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1247191,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 753,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "ec_points",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/ec_points/program.cairo",
+      "status": "success",
+      "sierra_sha256": "fe2f5dd1bfe3e2141c48f1387baee0d636dace28f27d495754cd32bce9293209",
+      "casm_sha256": "639ec17e8ceee4f71ccc3ce0a4ecf46ff0b2336ab8a1f59e97dc2eaf32690563",
+      "metrics": {
+        "steps": 115,
+        "memory_holes": 1,
+        "range_check": 3,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 3
+        },
+        "bytecode_len": 211,
+        "estimated_cells": {
+          "cells": 119,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1268953,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 735,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "enum_payloads",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/enum_payloads/program.cairo",
+      "status": "success",
+      "sierra_sha256": "b104913eb5542bab01d116b1fda3d85c3804448847d86662ed48c71ae9b5cf28",
+      "casm_sha256": "11a7e9487ce77e4e1b6b6cf2728e8e452a4c3e3463d77cf130fca69340a0dbfb",
+      "metrics": {
+        "steps": 241,
+        "memory_holes": 16,
+        "range_check": 10,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 10
+        },
+        "bytecode_len": 479,
+        "estimated_cells": {
+          "cells": 267,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1453150,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1924,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "erc20_allowance",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/erc20_allowance/program.cairo",
+      "status": "success",
+      "sierra_sha256": "a2c697a3989072e49cafa1f1d22c5e8bc58f99289e222fcf52c644e8282911b2",
+      "casm_sha256": "fac5ba26d23882a194833aca7eb8d7af189e2982626563d8c747c307541fc3e7",
+      "metrics": {
+        "steps": 898,
+        "memory_holes": 31,
+        "range_check": 54,
+        "range_check96": 0,
+        "builtins": {
+          "poseidon_builtin": 12,
+          "range_check_builtin": 54
+        },
+        "bytecode_len": 740,
+        "estimated_cells": {
+          "cells": 995,
+          "calibrated": false,
+          "uncalibrated_entries": 4,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1316880,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 2557,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "erc20_event_serde",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/erc20_event_serde/program.cairo",
+      "status": "success",
+      "sierra_sha256": "a61da02b8381ab317c79b2772bb1a9ace8ba161e26a1940f50d767f6d58ff9c9",
+      "casm_sha256": "df172e3998524aa46260bdcc57f7993c154dce6c01b6f69d665a3dc006e689ae",
+      "metrics": {
+        "steps": 432,
+        "memory_holes": 1,
+        "range_check": 21,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 21
+        },
+        "bytecode_len": 336,
+        "estimated_cells": {
+          "cells": 454,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1349307,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1387,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "erc20_supply_u256",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/erc20_supply_u256/program.cairo",
+      "status": "success",
+      "sierra_sha256": "5969a97af208f73b7c2dda24a3e64c96bac832a07ea0e3cb8395466a50b76d50",
+      "casm_sha256": "f84e83bbd99b53de0bc15267896785d6b49d407be8484101a101c6a558c5f3bb",
+      "metrics": {
+        "steps": 454,
+        "memory_holes": 57,
+        "range_check": 22,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 22
+        },
+        "bytecode_len": 526,
+        "estimated_cells": {
+          "cells": 533,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1337740,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1878,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "erc20_transfer",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/erc20_transfer/program.cairo",
+      "status": "success",
+      "sierra_sha256": "40882c499fa2c34172efce8fb388f04e0459ebd8c44a1e663b2d39658b814b97",
+      "casm_sha256": "bcb82241a63f69066a120e21101c24ce35ab3dc5dac2b4c79d990b8af94097f5",
+      "metrics": {
+        "steps": 675,
+        "memory_holes": 37,
+        "range_check": 48,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 48
+        },
+        "bytecode_len": 669,
+        "estimated_cells": {
+          "cells": 760,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1318743,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 2056,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "felt_arith",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/felt_arith/program.cairo",
+      "status": "success",
+      "sierra_sha256": "f57a9cb961bc819539a30008309ea403a67ea878a5ebdcef5df02be3310cd01a",
+      "casm_sha256": "87bf5f9d328eb5c099b0e5e3bde6f3db44d008160882ed18f73d7be5344a5766",
+      "metrics": {
+        "steps": 14,
+        "memory_holes": 1,
+        "range_check": 0,
+        "range_check96": 0,
+        "builtins": {},
+        "bytecode_len": 21,
+        "estimated_cells": {
+          "cells": 15,
+          "calibrated": false,
+          "uncalibrated_entries": 2,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1357535,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 349,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "felt_compare",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/felt_compare/program.cairo",
+      "status": "success",
+      "sierra_sha256": "e226d3aada6a442a7b74f64be8c30b156707ba8c30ac74edbab4f4b39bfc986d",
+      "casm_sha256": "db7716dbff5c698ea641db9c26d7b5428bb5319eb2b77f82f40b9d3a9a24d03b",
+      "metrics": {
+        "steps": 294,
+        "memory_holes": 45,
+        "range_check": 25,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 25
+        },
+        "bytecode_len": 278,
+        "estimated_cells": {
+          "cells": 364,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1386501,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1314,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "felt_div",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/felt_div/program.cairo",
+      "status": "success",
+      "sierra_sha256": "f12aca17e606a87b826bed15be96780f005b8fc7dca53069de2590c9737e15dc",
+      "casm_sha256": "9e3a26475be9aa692e4925d472b5d1677098f1052166f59a8bd28648fc7ee1e6",
+      "metrics": {
+        "steps": 194,
+        "memory_holes": 1,
+        "range_check": 12,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 12
+        },
+        "bytecode_len": 107,
+        "estimated_cells": {
+          "cells": 207,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1261325,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 762,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "forward_snapshots",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/forward_snapshots/program.cairo",
+      "status": "success",
+      "sierra_sha256": "05b9675e83ec26d7f7357a1c3c1f4a7aa3ebedfa442e004f1a878ef461fb73a9",
+      "casm_sha256": "8c4174b13c52084e8bd9f8756916218fd8432ca471763257f69ec3e1c9e7c73a",
+      "metrics": {
+        "steps": 37,
+        "memory_holes": 7,
+        "range_check": 0,
+        "range_check96": 0,
+        "builtins": {},
+        "bytecode_len": 71,
+        "estimated_cells": {
+          "cells": 44,
+          "calibrated": false,
+          "uncalibrated_entries": 2,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1261631,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 581,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "gas_balance",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/gas_balance/program.cairo",
+      "status": "success",
+      "sierra_sha256": "55873bf259dfd7c15fd1cdb6ae91955d35df00384f2edc809a35f1131a1c19ba",
+      "casm_sha256": "66bdfcedba13024e3c79affb75cda4281ee846e8ea7faa735f9a878919f90188",
+      "metrics": {
+        "steps": 4,
+        "memory_holes": 1,
+        "range_check": 0,
+        "range_check96": 0,
+        "builtins": {},
+        "bytecode_len": 5,
+        "estimated_cells": {
+          "cells": 5,
+          "calibrated": false,
+          "uncalibrated_entries": 2,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1295313,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 166,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "gas_with_builtins",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/gas_with_builtins/program.cairo",
+      "status": "success",
+      "sierra_sha256": "3f837b7b26309fbf07fe917469bbc7925bff4f083431930f586d32eb3e871bdb",
+      "casm_sha256": "5fb3ae185ac57192fb256bfeda4c559aa389fb34eaa30bc75033f279fafcd67a",
+      "metrics": {
+        "steps": 25,
+        "memory_holes": 6,
+        "range_check": 0,
+        "range_check96": 0,
+        "builtins": {
+          "pedersen_builtin": 2
+        },
+        "bytecode_len": 33,
+        "estimated_cells": {
+          "cells": 33,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1380673,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 321,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "generics_traits",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/generics_traits/program.cairo",
+      "status": "success",
+      "sierra_sha256": "1f5486b9f873a003af28aae9457338f17c9e3b9a5e943c3d6983e0ae090c8100",
+      "casm_sha256": "a84cca7ed7410fe85b8b5fc877ff30259c88a9eacd8a6431e3df8fa33c792aaf",
+      "metrics": {
+        "steps": 143,
+        "memory_holes": 1,
+        "range_check": 10,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 10
+        },
+        "bytecode_len": 490,
+        "estimated_cells": {
+          "cells": 154,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1262014,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1747,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "hash_mix",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/hash_mix/program.cairo",
+      "status": "success",
+      "sierra_sha256": "9583a6ce2080cf89cc342b8d770b0093b688d9074024f1aee9e899444a4f5522",
+      "casm_sha256": "5f4bbd32cb8c7141f1ca2d0f9f3a86c8c29440ce2b083b5150548721aeccef38",
+      "metrics": {
+        "steps": 123,
+        "memory_holes": 6,
+        "range_check": 2,
+        "range_check96": 0,
+        "builtins": {
+          "pedersen_builtin": 2,
+          "poseidon_builtin": 3,
+          "range_check_builtin": 2
+        },
+        "bytecode_len": 178,
+        "estimated_cells": {
+          "cells": 136,
+          "calibrated": false,
+          "uncalibrated_entries": 5,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1191903,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 985,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "i128_math",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/i128_math/program.cairo",
+      "status": "success",
+      "sierra_sha256": "44d80eef1da27464c581d50906d5dc2d608b1f3050251ef86e882a8cd58d655e",
+      "casm_sha256": "c4d20c569e8903739cdd60d22793e27dc6ceab2edaf61cec4f324db07a3cebec",
+      "metrics": {
+        "steps": 375,
+        "memory_holes": 93,
+        "range_check": 77,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 77
+        },
+        "bytecode_len": 386,
+        "estimated_cells": {
+          "cells": 545,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1281181,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1618,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "i128_ops",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/i128_ops/program.cairo",
+      "status": "success",
+      "sierra_sha256": "c8b9ee46492b046414e4f56a4b5ccb1ecd989c5bc247766f89cebbcf068eaec2",
+      "casm_sha256": "e53847f0d1b1165a60b94078cc3bf64935a20885720eac3ab8536083987e3543",
+      "metrics": {
+        "steps": 238,
+        "memory_holes": 20,
+        "range_check": 20,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 20
+        },
+        "bytecode_len": 249,
+        "estimated_cells": {
+          "cells": 278,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1136704,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1033,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "i8_math",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/i8_math/program.cairo",
+      "status": "success",
+      "sierra_sha256": "c7fe9b0972ca650cf409d3d8001522ee035e69280633732a3d5dd73047d6a932",
+      "casm_sha256": "867cd23237c1a7ffc131a477edc26cd5f259a490241e6e16f29887a0cb3dfbde",
+      "metrics": {
+        "steps": 76,
+        "memory_holes": 19,
+        "range_check": 14,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 14
+        },
+        "bytecode_len": 281,
+        "estimated_cells": {
+          "cells": 109,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1224225,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1454,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "insertion_sort",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/insertion_sort/program.cairo",
+      "status": "success",
+      "sierra_sha256": "4ae24db1b1a40b6b376af9fd7bc4f2b1beb210c038a1fb37ec3097e6a6898295",
+      "casm_sha256": "ea47ccb72b6c4aac140f0721c72ddeb1f2997ae41d67d30f0f594527776087ed",
+      "metrics": {
+        "steps": 1764,
+        "memory_holes": 82,
+        "range_check": 96,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 96
+        },
+        "bytecode_len": 448,
+        "estimated_cells": {
+          "cells": 1942,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1223884,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1998,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "int_consts",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/int_consts/program.cairo",
+      "status": "success",
+      "sierra_sha256": "ed00662fa4140ece7052384e9a71d08ee6f3e33f50b706904bf60daceb1309ca",
+      "casm_sha256": "cfccbc30ce379eeb6089d3d70acc7eef93328f831caa8d8413d1facd03579770",
+      "metrics": {
+        "steps": 28,
+        "memory_holes": 1,
+        "range_check": 0,
+        "range_check96": 0,
+        "builtins": {},
+        "bytecode_len": 49,
+        "estimated_cells": {
+          "cells": 29,
+          "calibrated": false,
+          "uncalibrated_entries": 2,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1329835,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 431,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "integer_sqrt",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/integer_sqrt/program.cairo",
+      "status": "success",
+      "sierra_sha256": "df4f90044806cd2647597507859b59b64d244539e2a539219c01677b31b95025",
+      "casm_sha256": "8cbe91fc72afae9410c952ae0ff57ec09eb2a9b9d28442540118137169f98469",
+      "metrics": {
+        "steps": 67,
+        "memory_holes": 12,
+        "range_check": 17,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 17
+        },
+        "bytecode_len": 129,
+        "estimated_cells": {
+          "cells": 96,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1188597,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 604,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "keccak_u256",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/keccak_u256/program.cairo",
+      "status": "success",
+      "sierra_sha256": "0dc1542f34ed91f1cfee088c71b3d08c1e5ede62c727213a73a771c7f6e34686",
+      "casm_sha256": "ecbad31ff56cb41719012e97709795fc80eb89e36175c159add25a329032b980",
+      "metrics": {
+        "steps": 566,
+        "memory_holes": 13,
+        "range_check": 60,
+        "range_check96": 0,
+        "builtins": {
+          "bitwise_builtin": 24,
+          "range_check_builtin": 60
+        },
+        "bytecode_len": 691,
+        "estimated_cells": {
+          "cells": 663,
+          "calibrated": false,
+          "uncalibrated_entries": 4,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1225333,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 2683,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "legacy_constants",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/legacy_constants/program.cairo",
+      "status": "success",
+      "sierra_sha256": "02b3540d4bac187b8078216450019e6b918acd6c708103aa5a63dbb96feb9a13",
+      "casm_sha256": "7df92402c440ecc8804d1b83b602049b5737a26046f389ad1ed997a2be791d1f",
+      "metrics": {
+        "steps": 3,
+        "memory_holes": 1,
+        "range_check": 0,
+        "range_check96": 0,
+        "builtins": {},
+        "bytecode_len": 5,
+        "estimated_cells": {
+          "cells": 4,
+          "calibrated": false,
+          "uncalibrated_entries": 2,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1223228,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 161,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "loop_break",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/loop_break/program.cairo",
+      "status": "success",
+      "sierra_sha256": "4447dd90ba0835176f2e6ed008a21f9e2b68f2b11fe167857c9599157927f8ac",
+      "casm_sha256": "7e20de631d801677e1e0baa2a82894c9b37cbd0ced64fa3ca5fe88e5a6d66ee9",
+      "metrics": {
+        "steps": 14627,
+        "memory_holes": 1,
+        "range_check": 1974,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 1974
+        },
+        "bytecode_len": 551,
+        "estimated_cells": {
+          "cells": 16602,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1281006,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 2004,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "loop_sum",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/loop_sum/program.cairo",
+      "status": "success",
+      "sierra_sha256": "c501684dcde956b37fcac33d1755996885cc694d1779bf0401a082e043c4815a",
+      "casm_sha256": "5c6c4e9a19d9fdf09e1366c44385fe24a2006a2850f4c5e3e2106abcb4345428",
+      "metrics": {
+        "steps": 4205,
+        "memory_holes": 1,
+        "range_check": 598,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 598
+        },
+        "bytecode_len": 251,
+        "estimated_cells": {
+          "cells": 4804,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1237278,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 998,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "match_enum",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/match_enum/program.cairo",
+      "status": "success",
+      "sierra_sha256": "437601f8d36db0adbd9041aa36f50fbf777d97b1aac7bf7303a3093e338c8626",
+      "casm_sha256": "2fb5da7d29f3e20d1eb7215e84cc0067389990a1f2420a07ab3dce711d819e9b",
+      "metrics": {
+        "steps": 69,
+        "memory_holes": 41,
+        "range_check": 4,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 4
+        },
+        "bytecode_len": 207,
+        "estimated_cells": {
+          "cells": 114,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1173262,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 762,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "merkle_claim",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/merkle_claim/program.cairo",
+      "status": "success",
+      "sierra_sha256": "5ce3f6e2c0f746a7f18da8282689afdd9ad59f0116959dba63f782da1b819c40",
+      "casm_sha256": "8bb1fb6fd58f7621572224214236a307c02133a2d79b88b1d4b436f564641787",
+      "metrics": {
+        "steps": 563,
+        "memory_holes": 27,
+        "range_check": 55,
+        "range_check96": 0,
+        "builtins": {
+          "pedersen_builtin": 17,
+          "range_check_builtin": 55
+        },
+        "bytecode_len": 402,
+        "estimated_cells": {
+          "cells": 662,
+          "calibrated": false,
+          "uncalibrated_entries": 4,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1409664,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1554,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "multicall_calldata",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/multicall_calldata/program.cairo",
+      "status": "success",
+      "sierra_sha256": "3b18f5b0057ca4a564933b32fd299419e18014aad0683b05b4e4d4962b4e442e",
+      "casm_sha256": "8f2db2334569d9261b064da82930fa29399cc7b9134c96d42b060a4521cf3a6e",
+      "metrics": {
+        "steps": 516,
+        "memory_holes": 8,
+        "range_check": 34,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 34
+        },
+        "bytecode_len": 667,
+        "estimated_cells": {
+          "cells": 558,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1308891,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 2359,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "mutual_recursion",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/mutual_recursion/program.cairo",
+      "status": "success",
+      "sierra_sha256": "a97a23bfa17c8853e61d0e0cec7fc4fd1c0c8486a499f78794d26e7d61e5a60c",
+      "casm_sha256": "45d4f8cef090c18dafa027bfefae80b7a65241b5385c077175baea03e878011a",
+      "metrics": {
+        "steps": 4722,
+        "memory_holes": 1,
+        "range_check": 285,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 285
+        },
+        "bytecode_len": 282,
+        "estimated_cells": {
+          "cells": 5008,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1386231,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1210,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "nested_arrays",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/nested_arrays/program.cairo",
+      "status": "success",
+      "sierra_sha256": "ff618ac924aba9f5f59dea3c8664e7a9c9108cb19f66efe3d4990e1c360d24c7",
+      "casm_sha256": "20ae22e27e92e35071fb4e9edb0a1f34da1d6f9cac55333614b57a46de512af3",
+      "metrics": {
+        "steps": 709,
+        "memory_holes": 1,
+        "range_check": 61,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 61
+        },
+        "bytecode_len": 809,
+        "estimated_cells": {
+          "cells": 771,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1301980,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 2635,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "nullable_box",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/nullable_box/program.cairo",
+      "status": "success",
+      "sierra_sha256": "f97a2ae147cb9d67f2c9887ce0cfb1fc538be9e7135e9a22bf56d7ba278c7d43",
+      "casm_sha256": "a980cb7a7479499b70ce5fc3576b815c1d62d3e185948f37104bf2f5da182893",
+      "metrics": {
+        "steps": 99,
+        "memory_holes": 1,
+        "range_check": 6,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 6
+        },
+        "bytecode_len": 207,
+        "estimated_cells": {
+          "cells": 106,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1473362,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1100,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "option_result",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/option_result/program.cairo",
+      "status": "success",
+      "sierra_sha256": "b4e6508f8e04807ce1e9fec01e7f93842876b3d17f563f34eab1cb587696f467",
+      "casm_sha256": "7c2e16d81911577433309ed62e0a07753e3277cadac15288c985c5583da51c0d",
+      "metrics": {
+        "steps": 282,
+        "memory_holes": 48,
+        "range_check": 26,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 26
+        },
+        "bytecode_len": 489,
+        "estimated_cells": {
+          "cells": 356,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1267631,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1672,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "panic_message",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/panic_message/program.cairo",
+      "status": "panic",
+      "sierra_sha256": "b3240d8f0ef498fd69aed906faddddc9079625f16e907b05533b51490cda31ab",
+      "casm_sha256": "14f5f8e0b41b5141bb2a696779594b4307efd4aace0db9063fc9d44c9fd3c154",
+      "metrics": {
+        "steps": 486,
+        "memory_holes": 91,
+        "range_check": 43,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 43
+        },
+        "bytecode_len": 2286,
+        "estimated_cells": {
+          "cells": 620,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1314625,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 5479,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "panic_path",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/panic_path/program.cairo",
+      "status": "panic",
+      "sierra_sha256": "c89a9d600a7fcd917664d526ac9c5ac732b0cdd0187f842429cb785e5832228b",
+      "casm_sha256": "870181cae10e59835b243553558d6aee8d414afb6ad9e3ee2eb6af576d3abc0b",
+      "metrics": {
+        "steps": 13,
+        "memory_holes": 1,
+        "range_check": 0,
+        "range_check96": 0,
+        "builtins": {},
+        "bytecode_len": 62,
+        "estimated_cells": {
+          "cells": 14,
+          "calibrated": false,
+          "uncalibrated_entries": 2,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1298810,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 481,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "pedersen_hash",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/pedersen_hash/program.cairo",
+      "status": "success",
+      "sierra_sha256": "11147e69dd3124adc1fad5fd50816847dda445b094472cf818081b6ccbba0cdd",
+      "casm_sha256": "cc2cfa24794d3b2d4d5a2743a9acb5726cbc954ccd31c200484de27917bd9da8",
+      "metrics": {
+        "steps": 198,
+        "memory_holes": 6,
+        "range_check": 9,
+        "range_check96": 0,
+        "builtins": {
+          "pedersen_builtin": 8,
+          "range_check_builtin": 9
+        },
+        "bytecode_len": 103,
+        "estimated_cells": {
+          "cells": 221,
+          "calibrated": false,
+          "uncalibrated_entries": 4,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1306390,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 650,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "poseidon_hash",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/poseidon_hash/program.cairo",
+      "status": "success",
+      "sierra_sha256": "d0c4fc15c5588d097863995eaf933f51b2fcbf82c1a329e528f8d1210c4a7bc8",
+      "casm_sha256": "26b930a9540ebc9ff222afe1fb209415c8fd6a06b800f69d56d1c65b0c5f1d1f",
+      "metrics": {
+        "steps": 144,
+        "memory_holes": 6,
+        "range_check": 3,
+        "range_check96": 0,
+        "builtins": {
+          "poseidon_builtin": 4,
+          "range_check_builtin": 3
+        },
+        "bytecode_len": 169,
+        "estimated_cells": {
+          "cells": 157,
+          "calibrated": false,
+          "uncalibrated_entries": 4,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1297900,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 849,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "qm31_ops",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/qm31_ops/program.cairo",
+      "status": "success",
+      "sierra_sha256": "f45c2d966b48882c5c92b72e2274fafc30f51ab6562c4bda654c30b98306621a",
+      "casm_sha256": "229d0d4a3c01ff2827c402186058e0099f107b479ef72fdb7ddfa4b887596ae9",
+      "metrics": {
+        "steps": 58,
+        "memory_holes": 1,
+        "range_check": 10,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 10
+        },
+        "bytecode_len": 103,
+        "estimated_cells": {
+          "cells": 69,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1446358,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 561,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "range_iterator",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/range_iterator/program.cairo",
+      "status": "success",
+      "sierra_sha256": "8886d5fd7f3c536d3d68b2bc20bbec8ce46562bdcf1ae2859c5c5e280fed45a6",
+      "casm_sha256": "83eb10d600c37634c1ded8c5fa1104b042cb073e7676922f64485f207666333c",
+      "metrics": {
+        "steps": 259,
+        "memory_holes": 1,
+        "range_check": 17,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 17
+        },
+        "bytecode_len": 170,
+        "estimated_cells": {
+          "cells": 277,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1386724,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 918,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "range_signed",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/range_signed/program.cairo",
+      "status": "success",
+      "sierra_sha256": "fb3672540705c5d0aae01a3fb7cf367fece8bcd87609cdcd83c08602af695d0f",
+      "casm_sha256": "0b0926aed7e1e8927674c7cf132aa10d2ce3a10d64548a897eb358daa3646ee2",
+      "metrics": {
+        "steps": 331,
+        "memory_holes": 1,
+        "range_check": 25,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 25
+        },
+        "bytecode_len": 144,
+        "estimated_cells": {
+          "cells": 357,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1355892,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 749,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "recursion_fib",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/recursion_fib/program.cairo",
+      "status": "success",
+      "sierra_sha256": "c02d51281c2e4d1b2d84a28f0aec8488b1272a0a9495bc64edff70fb6d8900bd",
+      "casm_sha256": "91e21579ac1b991021dd2f7dcd1e5b7f68771d832d6bf6e78d61896f8e669d12",
+      "metrics": {
+        "steps": 35742,
+        "memory_holes": 988,
+        "range_check": 1973,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 1973
+        },
+        "bytecode_len": 169,
+        "estimated_cells": {
+          "cells": 38703,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1445162,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 845,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "serde_roundtrip",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/serde_roundtrip/program.cairo",
+      "status": "success",
+      "sierra_sha256": "9bb2f6dbd84e70eddf64f7ec4108706f8eee5308d6a35485cf93ce01cf1cb3b2",
+      "casm_sha256": "4ab61080ad99ca3ae38c0bd541d2deeaf7a7d3fb63f531f1cbfbcb0e25ed9e34",
+      "metrics": {
+        "steps": 554,
+        "memory_holes": 1,
+        "range_check": 30,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 30
+        },
+        "bytecode_len": 1027,
+        "estimated_cells": {
+          "cells": 585,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1412864,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 4019,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "sha256_words",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/sha256_words/program.cairo",
+      "status": "success",
+      "sierra_sha256": "e035639fb4cea74311a54a9d9f4f53f728282ff215e4d2e38d188675d1d0e374",
+      "casm_sha256": "345161e5eb16783a223d3145458d7ae7cce0672be1f3e2bb2dfc4073f4924539",
+      "metrics": {
+        "steps": 586,
+        "memory_holes": 14,
+        "range_check": 50,
+        "range_check96": 0,
+        "builtins": {
+          "bitwise_builtin": 2,
+          "range_check_builtin": 50
+        },
+        "bytecode_len": 610,
+        "estimated_cells": {
+          "cells": 652,
+          "calibrated": false,
+          "uncalibrated_entries": 4,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1386598,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 2524,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "sha512_block",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/sha512_block/program.cairo",
+      "status": "success",
+      "sierra_sha256": "e93895f710680175c8c41d7d187c42edf2a6034385c726ccc7d118804c37254a",
+      "casm_sha256": "7b6243a7cd1761951cae4357c1a210bf5a4c633bbebf38f0021d439127b95bf7",
+      "metrics": {
+        "steps": 2574,
+        "memory_holes": 1731,
+        "range_check": 266,
+        "range_check96": 0,
+        "builtins": {
+          "bitwise_builtin": 5,
+          "range_check_builtin": 266
+        },
+        "bytecode_len": 2210,
+        "estimated_cells": {
+          "cells": 4576,
+          "calibrated": false,
+          "uncalibrated_entries": 4,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1505339,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 7354,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "shifts_pow2",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/shifts_pow2/program.cairo",
+      "status": "success",
+      "sierra_sha256": "953b207eb37045e872eebf9aeb7d0d38f884d4505378eeb96d42789edbd0c55c",
+      "casm_sha256": "b968112898f89a77e1dc6fe074929a00e0f5207b41188f118327720ff078bcc9",
+      "metrics": {
+        "steps": 313,
+        "memory_holes": 1,
+        "range_check": 45,
+        "range_check96": 0,
+        "builtins": {
+          "bitwise_builtin": 1,
+          "range_check_builtin": 45
+        },
+        "bytecode_len": 332,
+        "estimated_cells": {
+          "cells": 360,
+          "calibrated": false,
+          "uncalibrated_entries": 4,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1336076,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1381,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "sint_ops",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/sint_ops/program.cairo",
+      "status": "success",
+      "sierra_sha256": "64e21707ddfeae45a69d378f7b630076a58f3681f30e449d93fa5afed383b801",
+      "casm_sha256": "eccde592b9d4a805d16067e18d815c3a11113265c2e66f19c7692e8b5efc7ac5",
+      "metrics": {
+        "steps": 767,
+        "memory_holes": 50,
+        "range_check": 95,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 95
+        },
+        "bytecode_len": 834,
+        "estimated_cells": {
+          "cells": 912,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1244097,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 2496,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "small_checks",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/small_checks/program.cairo",
+      "status": "success",
+      "sierra_sha256": "ad842a8b4083daf4b46f04338e37a78a1b21e5420b4d64fad73a47d6d5e28bce",
+      "casm_sha256": "a92380ad976bd51972c11a1a81cc6bb0c24983ca51d4d595f20b898556108295",
+      "metrics": {
+        "steps": 46,
+        "memory_holes": 19,
+        "range_check": 2,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 2
+        },
+        "bytecode_len": 145,
+        "estimated_cells": {
+          "cells": 67,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1214717,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 749,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "sn_addresses",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/sn_addresses/program.cairo",
+      "status": "success",
+      "sierra_sha256": "586b13e4bad3a0147bcce7b2fed35fc4fcebf8317ea00f830c0418754982f2d2",
+      "casm_sha256": "f016ec6993774ba558f530c6713f3777518dd38b53b995f6bd9bffa49bcf27ec",
+      "metrics": {
+        "steps": 84,
+        "memory_holes": 3,
+        "range_check": 15,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 15
+        },
+        "bytecode_len": 105,
+        "estimated_cells": {
+          "cells": 102,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1201399,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 606,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "sn_calls",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/sn_calls/program.cairo",
+      "status": "success",
+      "sierra_sha256": "03a5068356326995316e5f1c191bc0116d0f6cfce7831bea86ace0e36c9aafde",
+      "casm_sha256": "4522e2a3c0b34293a64ae0cd48716ee01aee7e736000f890ee787aff8d1962db",
+      "metrics": {
+        "steps": 328,
+        "memory_holes": 3,
+        "range_check": 15,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 15
+        },
+        "bytecode_len": 723,
+        "estimated_cells": {
+          "cells": 346,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1257301,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 3307,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "sn_cheatcode",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/sn_cheatcode/program.cairo",
+      "status": "success",
+      "sierra_sha256": "19c4d25aca3352991f4e0defba2ac4136426d53ce76da878d6c6ba2db8343630",
+      "casm_sha256": "8efd3c6f7d24ee05d2868f834f4595c5cb1b019e12116cb5efe4eca5ebed6027",
+      "metrics": {
+        "steps": 46,
+        "memory_holes": 30,
+        "range_check": 1,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 1
+        },
+        "bytecode_len": 119,
+        "estimated_cells": {
+          "cells": 77,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1231711,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 836,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "sn_events",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/sn_events/program.cairo",
+      "status": "success",
+      "sierra_sha256": "550698ed8b89a7afcdda3dfdbe9438cc670424131b55ef15f3678de9cbf7b163",
+      "casm_sha256": "a4e7dc34ea729a7b61c4d7732bf4b5defaf82370d1aeadc4a73feae08e6d917d",
+      "metrics": {
+        "steps": 105,
+        "memory_holes": 1,
+        "range_check": 0,
+        "range_check96": 0,
+        "builtins": {},
+        "bytecode_len": 157,
+        "estimated_cells": {
+          "cells": 106,
+          "calibrated": false,
+          "uncalibrated_entries": 2,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1061970,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 841,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "sn_exec_info",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/sn_exec_info/program.cairo",
+      "status": "success",
+      "sierra_sha256": "2a3556e60adab367ecd01c7342decc6550ac8d767aae0741363687fe554df684",
+      "casm_sha256": "4dd02679bf15832fef86727dcc943631e1f3edf4758e9f6b3e38791d6b87d1a6",
+      "metrics": {
+        "steps": 105,
+        "memory_holes": 78,
+        "range_check": 0,
+        "range_check96": 0,
+        "builtins": {},
+        "bytecode_len": 250,
+        "estimated_cells": {
+          "cells": 183,
+          "calibrated": false,
+          "uncalibrated_entries": 2,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1231194,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1189,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "sn_secp256k1",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/sn_secp256k1/program.cairo",
+      "status": "success",
+      "sierra_sha256": "abcce5710d8c3a0c21d49b429417c39c5d097e64b1a00a8693605afb2e43652a",
+      "casm_sha256": "270ebf5422316aebe1066fd113684f5fd5c41f95b9f14dc60a13990ddfb670e2",
+      "metrics": {
+        "steps": 164,
+        "memory_holes": 20,
+        "range_check": 4,
+        "range_check96": 0,
+        "builtins": {
+          "bitwise_builtin": 4,
+          "range_check_builtin": 4
+        },
+        "bytecode_len": 510,
+        "estimated_cells": {
+          "cells": 192,
+          "calibrated": false,
+          "uncalibrated_entries": 4,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1380634,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1762,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "sn_secp256r1",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/sn_secp256r1/program.cairo",
+      "status": "success",
+      "sierra_sha256": "5b76bee67c14963557e525ee014e68ec16d90b7bd136da8b3e5cb51f45f34b80",
+      "casm_sha256": "1a843da87bdbe3d002da5db820a32e3f4ad553ad48213fdb5bc4cf1e17f9f5c2",
+      "metrics": {
+        "steps": 164,
+        "memory_holes": 20,
+        "range_check": 4,
+        "range_check96": 0,
+        "builtins": {
+          "bitwise_builtin": 4,
+          "range_check_builtin": 4
+        },
+        "bytecode_len": 510,
+        "estimated_cells": {
+          "cells": 192,
+          "calibrated": false,
+          "uncalibrated_entries": 4,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1426178,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1760,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "sn_storage",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/sn_storage/program.cairo",
+      "status": "success",
+      "sierra_sha256": "fa7cfd5c7280a7fef449f32b54b8f3207d3af8ce65e3ab8e7d84b472ac51f2bb",
+      "casm_sha256": "cf4805401d97f323988f7561dbfe26eb0eeb05248c20121ef0d445b724218faf",
+      "metrics": {
+        "steps": 273,
+        "memory_holes": 10,
+        "range_check": 15,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 15
+        },
+        "bytecode_len": 412,
+        "estimated_cells": {
+          "cells": 298,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1259857,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1436,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "snapshots_bytes31",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/snapshots_bytes31/program.cairo",
+      "status": "success",
+      "sierra_sha256": "89a9d1ac85aae3dc8d900e4aa24e25076b00fc7fe584f5ed8b6870c984a6ebe9",
+      "casm_sha256": "4b0ea72953c7a5f200f24d9a1f033d5325f43b14671ea0ffac04525ded0016e9",
+      "metrics": {
+        "steps": 49,
+        "memory_holes": 2,
+        "range_check": 0,
+        "range_check96": 0,
+        "builtins": {},
+        "bytecode_len": 93,
+        "estimated_cells": {
+          "cells": 51,
+          "calibrated": false,
+          "uncalibrated_entries": 2,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1395179,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 812,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "span_slice",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/span_slice/program.cairo",
+      "status": "success",
+      "sierra_sha256": "5ec3517685a288766eca412f3475e201351f74dfb03e21c55b95015bc262043a",
+      "casm_sha256": "964b8cf983ec08616442e0af9b276f5baf95ab687c19dcc747b86fc4a949e62d",
+      "metrics": {
+        "steps": 221,
+        "memory_holes": 1,
+        "range_check": 16,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 16
+        },
+        "bytecode_len": 399,
+        "estimated_cells": {
+          "cells": 238,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1275119,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1510,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "storage_roundtrip",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/storage_roundtrip/program.cairo",
+      "status": "success",
+      "sierra_sha256": "8fada2e8293e5792edfabd7d7cc723c121c27a8b8c9759126cd627393bf02adb",
+      "casm_sha256": "6d5f82f0060753b4bb6e1ad3108aa3c257647913b2cda564986c512b2c7fa2fe",
+      "metrics": {
+        "steps": 17,
+        "memory_holes": 10,
+        "range_check": 3,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 3
+        },
+        "bytecode_len": 59,
+        "estimated_cells": {
+          "cells": 30,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1260921,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 439,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "struct_option",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/struct_option/program.cairo",
+      "status": "success",
+      "sierra_sha256": "c71d15f2f87ed2f325fd19664b3c026bdea424356ed9418636565a3a36826e36",
+      "casm_sha256": "282d7ba50569cdc3b5b9317d7bf6d6cf21b63924da2e8823d53e9147ceab1c32",
+      "metrics": {
+        "steps": 92,
+        "memory_holes": 31,
+        "range_check": 11,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 11
+        },
+        "bytecode_len": 260,
+        "estimated_cells": {
+          "cells": 134,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1081382,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1008,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "tuple_struct",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/tuple_struct/program.cairo",
+      "status": "success",
+      "sierra_sha256": "d397e959383db0d0184c7bc57806c827987272a2c2f02ceb2e85308035807815",
+      "casm_sha256": "b323ef42697822f1ecedb3913684cd7fbd1175d3da7837421e96b1e2b6eafa1d",
+      "metrics": {
+        "steps": 55,
+        "memory_holes": 9,
+        "range_check": 8,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 8
+        },
+        "bytecode_len": 344,
+        "estimated_cells": {
+          "cells": 72,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1292532,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1202,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "tx_nonce_hash",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/tx_nonce_hash/program.cairo",
+      "status": "success",
+      "sierra_sha256": "cd3ebef1574105223f5a6a0f4a6ef1829ad4e88837c1825965089355ec1a7b75",
+      "casm_sha256": "6a01598d4f63ff57ba479151f15fe11215f2fdf1a9431b12d53d8f43d6e67438",
+      "metrics": {
+        "steps": 1228,
+        "memory_holes": 60,
+        "range_check": 38,
+        "range_check96": 0,
+        "builtins": {
+          "poseidon_builtin": 21,
+          "range_check_builtin": 38
+        },
+        "bytecode_len": 1634,
+        "estimated_cells": {
+          "cells": 1347,
+          "calibrated": false,
+          "uncalibrated_entries": 4,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1142825,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 4912,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "u128_math",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/u128_math/program.cairo",
+      "status": "success",
+      "sierra_sha256": "13f28bae7f7e8f0eff363c7c074d7d3b563e1e0ff9879723bd02b35318926bfa",
+      "casm_sha256": "a90271a7cbc29c18e9c38e369f5bd7f56bc40f77511df410e574be1e90f4b625",
+      "metrics": {
+        "steps": 65,
+        "memory_holes": 11,
+        "range_check": 16,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 16
+        },
+        "bytecode_len": 191,
+        "estimated_cells": {
+          "cells": 92,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1078906,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 861,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "u16_math",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/u16_math/program.cairo",
+      "status": "success",
+      "sierra_sha256": "9e97bf833c8782a62a80deb2eb3b38a934b90dcecb545e3a6f3324eda245a2e8",
+      "casm_sha256": "9034b2d3d099a48835c6eb99ac62cf67c2b992cbed037e23390fd43cdd842af9",
+      "metrics": {
+        "steps": 3721,
+        "memory_holes": 1,
+        "range_check": 696,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 696
+        },
+        "bytecode_len": 179,
+        "estimated_cells": {
+          "cells": 4418,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1238186,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 942,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "u256_checked_math",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/u256_checked_math/program.cairo",
+      "status": "success",
+      "sierra_sha256": "538a2c5aecbfcb980777cca767b1275af4dadf1af949f7884a5dacd09790a4c2",
+      "casm_sha256": "c46bb2082c2c6e804d3bf028a5654b01458e1130802312f2d7d24781fea3292b",
+      "metrics": {
+        "steps": 1474,
+        "memory_holes": 97,
+        "range_check": 243,
+        "range_check96": 0,
+        "builtins": {
+          "bitwise_builtin": 50,
+          "range_check_builtin": 243
+        },
+        "bytecode_len": 903,
+        "estimated_cells": {
+          "cells": 1864,
+          "calibrated": false,
+          "uncalibrated_entries": 4,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1333185,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 3027,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "u256_divmod",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/u256_divmod/program.cairo",
+      "status": "success",
+      "sierra_sha256": "c9a8873d99f0b6d6ffbe373902f12d24184996385ebfc801041a3b357a1f46e7",
+      "casm_sha256": "dd05747bedfb6114034ffdcac540190c836689fde17a115f60b80993cc80eadb",
+      "metrics": {
+        "steps": 4111,
+        "memory_holes": 1,
+        "range_check": 1045,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 1045
+        },
+        "bytecode_len": 249,
+        "estimated_cells": {
+          "cells": 5157,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1102719,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 932,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "u256_inv_mod",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/u256_inv_mod/program.cairo",
+      "status": "success",
+      "sierra_sha256": "f4dd27dc80b869f243240d99c46d182ae479e9be394869716cc648f2e95687da",
+      "casm_sha256": "3045a11998a2c179de93971bf6bf7d3e05989226963613055d23969c47aafac3",
+      "metrics": {
+        "steps": 1234,
+        "memory_holes": 256,
+        "range_check": 392,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 392
+        },
+        "bytecode_len": 1611,
+        "estimated_cells": {
+          "cells": 1882,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1187926,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 2705,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "u256_math",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/u256_math/program.cairo",
+      "status": "success",
+      "sierra_sha256": "8ad10637f32ec0de1d484b693b242324b9853cd2cb567a7247e33f1cc94accc3",
+      "casm_sha256": "f053b3d82c533dbccfc3f69b6e947b9c654463cc3dc1930cfcebf26fe9628ab4",
+      "metrics": {
+        "steps": 262,
+        "memory_holes": 22,
+        "range_check": 64,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 64
+        },
+        "bytecode_len": 564,
+        "estimated_cells": {
+          "cells": 348,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1265657,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1454,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "u256_muldiv",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/u256_muldiv/program.cairo",
+      "status": "success",
+      "sierra_sha256": "beef906be50a33de6e2b0f93383c25724948cea0d0d71067c4c4abc1f7c5c4d8",
+      "casm_sha256": "ec8d27d3e503dbf2fb6aa4e593e647b3f69cb3b66bf653913d90d49e5a43aa29",
+      "metrics": {
+        "steps": 1035,
+        "memory_holes": 55,
+        "range_check": 297,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 297
+        },
+        "bytecode_len": 778,
+        "estimated_cells": {
+          "cells": 1387,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1162579,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1895,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "u32_math",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/u32_math/program.cairo",
+      "status": "success",
+      "sierra_sha256": "6ca187e5a81914613ab19c6047bd0719f6f2a7178bb716f599c2d25565fdbc48",
+      "casm_sha256": "0989a7b9000931a8e1bdd6630a6a36efd1ac2d4a7f0b3a45a99f032262df2ead",
+      "metrics": {
+        "steps": 38,
+        "memory_holes": 9,
+        "range_check": 9,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 9
+        },
+        "bytecode_len": 124,
+        "estimated_cells": {
+          "cells": 56,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1429218,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 708,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "u512_divmod",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/u512_divmod/program.cairo",
+      "status": "success",
+      "sierra_sha256": "a5e5c6e4eb0f2d7bc6238c0d9df16631a13650a36e8a73f6d099d3d8adbff269",
+      "casm_sha256": "27d294d672c5b164592dcd81b2ff192212511d289063300011bfcf81af227880",
+      "metrics": {
+        "steps": 330,
+        "memory_holes": 9,
+        "range_check": 99,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 99
+        },
+        "bytecode_len": 528,
+        "estimated_cells": {
+          "cells": 438,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1062930,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1199,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "u64_math",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/u64_math/program.cairo",
+      "status": "success",
+      "sierra_sha256": "47b192e9740b860541bb8764a3fa3aa0500199351fa21e6d92f6978c6b5900a4",
+      "casm_sha256": "fd1ac87a518f0e4db940745bdd3dfb2182349c622465c151143233b16a1af294",
+      "metrics": {
+        "steps": 30,
+        "memory_holes": 12,
+        "range_check": 4,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 4
+        },
+        "bytecode_len": 132,
+        "estimated_cells": {
+          "cells": 46,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1160914,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 647,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "u8_math",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/u8_math/program.cairo",
+      "status": "success",
+      "sierra_sha256": "568354442fb6bcfbb3ea6ac229fabdfb753e7247d97e0bac31ff3ebf2a2e0b92",
+      "casm_sha256": "ff5bb70f7a326e32cea0f9e5000e1be943dcb8b2aa1b9cbf1418c4eafef06c72",
+      "metrics": {
+        "steps": 71,
+        "memory_holes": 10,
+        "range_check": 12,
+        "range_check96": 0,
+        "builtins": {
+          "bitwise_builtin": 3,
+          "range_check_builtin": 12
+        },
+        "bytecode_len": 158,
+        "estimated_cells": {
+          "cells": 96,
+          "calibrated": false,
+          "uncalibrated_entries": 4,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1232038,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 785,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "uint_narrow",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/uint_narrow/program.cairo",
+      "status": "success",
+      "sierra_sha256": "f9fa3704e57f648ee7ab9c9e8e2729628da04f92d6b40d4929b3983d9ea9c095",
+      "casm_sha256": "b99674b5fce17ca2781146ab860bfd97bb778d2d24b59fb75746eabc12b49a2f",
+      "metrics": {
+        "steps": 335,
+        "memory_holes": 46,
+        "range_check": 63,
+        "range_check96": 0,
+        "builtins": {
+          "bitwise_builtin": 3,
+          "range_check_builtin": 63
+        },
+        "bytecode_len": 290,
+        "estimated_cells": {
+          "cells": 447,
+          "calibrated": false,
+          "uncalibrated_entries": 4,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1278036,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 1127,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "unreachable_branch",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/unreachable_branch/program.cairo",
+      "status": "success",
+      "sierra_sha256": "48e8e36a2598187e7ff4f1c19b334bfaa7d2f518065354e16e7de1ff01ff9322",
+      "casm_sha256": "221650feb1fcc53079cf07516d44b43e1aeb6a9349698a88f642da1a5dd5f233",
+      "metrics": {
+        "steps": 6,
+        "memory_holes": 1,
+        "range_check": 0,
+        "range_check96": 0,
+        "builtins": {},
+        "bytecode_len": 11,
+        "estimated_cells": {
+          "cells": 7,
+          "calibrated": false,
+          "uncalibrated_entries": 2,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1383235,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 242,
+          "n": 5
+        }
+      }
+    },
+    {
+      "program": "wide_mul",
+      "group": "build/targets/2.22.0/corpus",
+      "source": "build/targets/2.22.0/corpus/wide_mul/program.cairo",
+      "status": "success",
+      "sierra_sha256": "42fd98cbd47f430a212faadcd58e9ec2611b82ca4d72820ff8be5555fd4e9198",
+      "casm_sha256": "397fdb34cb3365fbb47d27490d5c471b00c172971bc7f9e38deeadff7798cab0",
+      "metrics": {
+        "steps": 45,
+        "memory_holes": 9,
+        "range_check": 10,
+        "range_check96": 0,
+        "builtins": {
+          "range_check_builtin": 10
+        },
+        "bytecode_len": 98,
+        "estimated_cells": {
+          "cells": 64,
+          "calibrated": false,
+          "uncalibrated_entries": 3,
+          "unpriced_builtins": []
+        }
+      },
+      "compile": {
+        "cairo_to_sierra": {
+          "median_us": 1256347,
+          "n": 5
+        },
+        "sierra_to_casm": {
+          "median_us": 716,
+          "n": 5
+        }
+      }
+    }
+  ]
+}
