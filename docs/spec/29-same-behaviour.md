@@ -126,7 +126,7 @@ These harmless changes are not proved today:
 
 - another order of system calls, storage accesses or events. The claim itself says that the order is the
   same, so this is a limit of the claim, too. A check that moves over a storage read is an example, because
-  a run that fails then shows another list of system calls;
+  a run that fails then shows another list of system calls. A weaker claim leaves the reads out (29.7);
 - a loop in another form, such as `while` for `for`, or a loop that one compilation unrolled. The number of
   withdrawals of gas differs, and with little gas one program can stop where the other goes on;
 - another order of operations whose result a prover can choose, such as two multiplications of `u128`;
@@ -209,3 +209,31 @@ profile of Scarb:
   not decided. This count includes entry points whose code is equal in both builds, so it is not comparable
   with the first one. The search found no difference in the 10. As a test of the proofs it also ran the 118 proved
   entry points: they agreed on all 17,570 inputs that both runs ended on.
+
+## 29.7 The same apart from reads
+
+Most savings of gas come from fewer storage reads, and the claim of 29.1 cannot hold for them: a version that
+reads a slot once makes other system calls than one that reads it twice. With the word `steady-reads` after the
+pairs `hc-check sierra-same` proves a weaker claim, and its answer has another name, `same apart from reads`.
+
+**The premise.** `storage_read_syscall` is a function of the system pointer, the address domain and the address.
+`get_execution_info_syscall` and its versions 2 and 3 are functions without operands. They return the
+gas and the system pointer as they were. All other system calls return a new system pointer that can depend on their
+data and their answer. In words: a read changes nothing, two reads of one address without another system call between
+them give the same, and the execution info is the same during the whole call. This is a premise about the
+network and not a theorem. The report repeats it in the field `premise`.
+
+**The claim.** `same_sound` is the same theorem, for the declarations with `Reads.steady` in
+[`Same/Meaning.lean`](../../checker/HairyCairoChecker/Same/Meaning.lean). So the claim is that of 29.1 without
+these four system calls: the storage writes, events, contract calls and all other system calls are the same in the same order
+with the same data, and so are the ending and the returned data. The meaning of a read stays open, so the proof holds
+for all contents of the storage, also for a contract that is called and calls back, because a call
+returns a new system pointer.
+
+**What it leaves out.** One version may read places that the other does not read, and may read in another order. The
+proof does not tell how many reads there are. A read that fails, for example because the gas is over, is a result
+like any other in the model, and gas is not compared.
+
+A read cannot move over a storage write or another call, even if the addresses differ, because the proof knows nothing about
+what a call changes. The kernel tests in `Same/Controls.lean` refuse this, and also a read of another address and
+a read with another system pointer.

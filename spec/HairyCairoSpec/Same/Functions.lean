@@ -384,8 +384,9 @@ def Fn.widths : Fn → List Nat
 /-- How the verifier read a declaration. The first `cursors` operands are builtin cursors, which
 carry no value. They come back first. -/
 inductive Decl where
-  /-- A function of its other operands. -/
-  | sure (cursors : Nat) (f : Fn)
+  /-- A function of the operands after the first `hidden` ones. Most functions see no cursor. One that
+  reads the state sees the system pointer, although this comes back as it was. -/
+  | sure (cursors : Nat) (f : Fn) (hidden : Nat := cursors)
   /-- Any other operation that neither reads nor changes the gas counter. A prover may have a choice,
   and it may fail to have a result. -/
   | other (cursors : Nat)
@@ -432,15 +433,16 @@ theorem Fn.run_fits (o : Others) {f : Fn} (h : f.widths ≠ []) (vs : List Val) 
   cases f <;> exact fitted_fits h _
 
 /-- A function with its cursors. -/
-def Fn.call (o : Others) (cursors : Nat) (f : Fn) (vs : List Val) : Nat × List Val :=
-  let r := f.run o (vs.drop cursors)
+def Fn.call (o : Others) (cursors hidden : Nat) (f : Fn) (vs : List Val) : Nat × List Val :=
+  let r := f.run o (vs.drop hidden)
   (r.1, vs.take cursors ++ r.2)
 
 /-- The meaning of each declaration. An undeclared one is stuck. -/
 def model (o : Others) (decl : Nat → Option Decl) : Model Val := fun lib =>
   match decl lib with
-  | some (.sure k f) =>
-    some (.pure (fun vs b outs => f.call o k vs = (b, outs)) (fun vs => some (f.call o k vs)) Option.some.inj)
+  | some (.sure k f h) =>
+    some (.pure (fun vs b outs => f.call o k h vs = (b, outs)) (fun vs => some (f.call o k h vs))
+      Option.some.inj)
   | some (.other k) =>
     some (.pure (fun vs b outs => ∃ ys, outs = vs.take k ++ ys ∧ o.accept lib (vs.drop k) b ys)
       (fun vs => (o.run lib (vs.drop k)).map fun r => (r.1, vs.take k ++ r.2))

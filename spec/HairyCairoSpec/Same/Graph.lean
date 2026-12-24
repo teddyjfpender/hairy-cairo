@@ -121,11 +121,11 @@ structure Alone where
 deriving Inhabited
 
 /-- Branch `b` of a function. -/
-def branched (ks : Known) (cursors : Nat) (f : Fn) (es : List Ex) (args : List Nat)
+def branched (ks : Known) (cursors hidden : Nat) (f : Fn) (es : List Ex) (args : List Nat)
     (ps : Places) (held : Opened) (b : Nat) (br : Nat × List Nat) : Alone :=
-  let new := learned (.make (.index f) (es.drop cursors)) b
+  let new := learned (.make (.index f) (es.drop hidden)) b
   ⟨br.1, ps.bind args br.2 (es.take cursors ++ (List.range (br.2.length - cursors)).map fun j =>
-      Known.close (new :: ks) (.make (.result f j) (es.drop cursors))), [new], held⟩
+      Known.close (new :: ks) (.make (.result f j) (es.drop hidden))), [new], held⟩
 
 /-- The outcomes of a move of `p` alone at statement `i`. -/
 def alone (decl : Nat → Option Decl) (p : Listing) (i : Nat) (held : Opened) (ps : Places)
@@ -135,13 +135,13 @@ def alone (decl : Nat → Option Decl) (p : Listing) (i : Nat) (held : Opened) (
   | some (.op lib _ args brs) => do
     let es ← ps.reads args
     match decl lib with
-    | some (.sure k f) =>
+    | some (.sure k f h) =>
       let es := es.map ks.settled
       if brs.map (·.2.length) = f.widths.map (k + ·) ∧ k ≤ args.length ∧ f.widths ≠ [] ∧
           brs.all (·.2.Nodup) then
-        match ks.decide (.make (.index f) (es.drop k)) with
-        | some b => (brs[b]?).map fun br => [branched ks k f es args ps held b br]
-        | none => some (brs.zipIdx.map fun x => branched ks k f es args ps held x.2 x.1)
+        match ks.decide (.make (.index f) (es.drop h)) with
+        | some b => (brs[b]?).map fun br => [branched ks k h f es args ps held b br]
+        | none => some (brs.zipIdx.map fun x => branched ks k h f es args ps held x.2 x.1)
       else none
     | some .refund => match brs with
       | [(t, xs)] =>
