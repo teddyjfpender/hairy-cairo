@@ -6,6 +6,7 @@
 mod adapters;
 mod checks;
 mod claims;
+mod compiled;
 mod names;
 mod place;
 mod report;
@@ -28,6 +29,7 @@ use self::unit::{Program, Refusal, Stop, TARGET, Unit};
 use crate::EDITIONS;
 use crate::engine::store::Store;
 use crate::fresh;
+use crate::identity;
 use crate::problem;
 use crate::project::Selection;
 use crate::run::Code;
@@ -49,6 +51,10 @@ pub(crate) struct Options {
     /// compiler. A Scarb project names its edition in Scarb.toml.
     #[arg(long, value_name = "NAME", value_parser = EDITIONS)]
     edition: Option<String>,
+    /// Also compare this compiled class, from Scarb or the network, with the code that was checked.
+    /// Another bytecode or entry point gives exit code 1. For a contract class only.
+    #[arg(long, value_name = "FILE")]
+    casm: Option<PathBuf>,
     /// Print the report as JSON.
     #[arg(long)]
     json: bool,
@@ -117,6 +123,14 @@ impl Input {
         }
     }
 
+    /// The class hash and the digest of a class file.
+    fn identity(&self, options: &Options) -> Result<Value> {
+        match self {
+            Self::Class(bytes, _) => identity::class(&options.path, bytes),
+            Self::File | Self::Project(_) => Ok(Value::Null),
+        }
+    }
+
     fn read(path: &Path) -> Result<Self> {
         let meta = path.metadata().with_context(|| format!("opening {}", path.display()))?;
         if meta.is_dir() {
@@ -139,7 +153,7 @@ impl Input {
         if class.get("bytecode").is_some() {
             bail!("this is a compiled class. Give the .contract_class.json file from Scarb");
         }
-        if !class["sierra_program"].is_array() || !class["entry_points_by_type"].is_object() {
+        if !crate::class::is_class(&class) {
             bail!("this JSON file is not a contract class");
         }
         Ok(Self::Class(bytes, Box::new(class)))
@@ -213,6 +227,10 @@ pub(crate) fn compile_only(
 /// last one has ended. So a program that runs for one target cannot choose the text of another.
 fn examine(options: &Options, input: &Input) -> Result<Vec<Outcome>> {
     edition_fits(options.edition.as_deref(), input)?;
+    ensure!(
+        options.casm.is_none() || matches!(input, Input::Class(..)),
+        "--casm needs a contract class. Give the .contract_class.json file from Scarb"
+    );
     let name = options.path.display().to_string();
     let workspace;
     let mut programs = Vec::new();
@@ -251,8 +269,11 @@ fn examine(options: &Options, input: &Input) -> Result<Vec<Outcome>> {
             }
             Err(Stop::Error(e)) => return Err(e),
         };
-        let checks =
+        let mut checks =
             Session { unit: &mut unit, checker: &checker, required: &options.require }.run();
+        if let Some(path) = &options.casm {
+            checks.push(compiled::check(&unit, path)?);
+        }
         unit.unchanged()?;
         rows.push(Outcome::Checked(Box::new(unit), checks));
         Ok(())
@@ -335,6 +356,14 @@ fn judge(
         } else if failed(check) {
             errors.push(format!("{name}: {} failed: {why}", check.id));
         }
+    }
+    if let Some(check) = checks.iter().find(|c| c.id == compiled::ID)
+        && check.status == Status::Refused
+    {
+        gaps.push(format!(
+            "{name}: {}",
+            check.reason.as_deref().unwrap_or("another compiled class")
+        ));
     }
     if !claims.contains(&Claim::SierraToCasm) {
         gaps.push(format!("{name}: the checker did not accept the step from Sierra to CASM"));
@@ -461,6 +490,7 @@ fn next(verdict: Verdict, units: &[Value], missing: &[&str]) -> Value {
 
 /// An error proves nothing, so its report has no claims.
 fn render(options: &Options, kind: &str, summary: &Summary, rows: &[Outcome]) -> Value {
+    let compared = options.casm.is_some();
     let claims = if summary.verdict == Verdict::Error { &[][..] } else { &summary.claims };
     let units: Vec<Value> = rows
         .iter()
@@ -485,7 +515,7 @@ fn render(options: &Options, kind: &str, summary: &Summary, rows: &[Outcome]) ->
     let class = kind == "contract class";
     // A list of gaps helps only next to a proof.
     let checked = rows.iter().any(|row| matches!(row, Outcome::Checked(..)));
-    let gaps = if checked { report::gaps(claims, class) } else { Vec::new() };
+    let gaps = if checked { report::gaps(claims, class, compared) } else { Vec::new() };
     json!({
         "format": FORMAT, "hc": env!("CARGO_PKG_VERSION"), "cairo": TARGET.version(),
         "input": {"path": options.path.display().to_string(), "kind": kind, "versions": null,
@@ -548,6 +578,8 @@ pub(crate) fn run(options: &Options) -> ExitCode {
     let input = Input::read(&options.path);
     let kind = input.as_ref().map_or("unknown", Input::kind);
     let versions = input.as_ref().map_or(Value::Null, Input::versions);
+    let programs = identity::tools();
+    let named = input.as_ref().map_or(Ok(Value::Null), |input| input.identity(options));
     let mut source = Value::Null;
     let rows = input.and_then(|input| {
         if matches!(input, Input::Class(..)) {
@@ -555,16 +587,24 @@ pub(crate) fn run(options: &Options) -> ExitCode {
         }
         examine(options, &input)
     });
-    let mut report = match &rows {
+    // A report about a file has to say which one.
+    let rows = rows.and_then(|rows| named.map(|named| (rows, named)));
+    let programs = programs.join().unwrap_or_default();
+    let named = rows.as_ref().map_or(Value::Null, |(_, named)| named.clone());
+    let rows = rows.map(|(rows, _)| rows);
+    let complete = |mut report: Value| {
+        report["input"]["versions"] = versions.clone();
+        report["input"]["source_check"] = source.clone();
+        report["input"]["identity"] = named.clone();
+        report["programs"] = programs.clone();
+        report
+    };
+    let mut report = complete(match &rows {
         Ok(rows) => render(options, kind, &summarize(options, rows), rows),
         Err(e) => failure(options, kind, e),
-    };
-    report["input"]["versions"] = versions.clone();
-    report["input"]["source_check"] = source.clone();
+    });
     if let Err(e) = publish(options, &report, rows.as_deref().unwrap_or_default()) {
-        report = failure(options, kind, &e);
-        report["input"]["versions"] = versions;
-        report["input"]["source_check"] = source;
+        report = complete(failure(options, kind, &e));
     }
     let text = if options.json { format!("{report}\n") } else { report::text(&report) };
     if let Err(e) = std::io::stdout().lock().write_all(text.as_bytes()) {

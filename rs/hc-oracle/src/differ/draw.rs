@@ -5,7 +5,7 @@ use std::hash::{Hash, Hasher};
 use cairo_vm::Felt252;
 use num_bigint::BigUint;
 
-use super::host::{Answer, Call};
+use super::host::{Answer, Call, Kind};
 
 /// A small generator of random numbers (`splitmix64`). The same seed gives the same inputs.
 #[derive(Clone, Debug)]
@@ -91,7 +91,8 @@ impl Draw {
         if !self.wild {
             return Answer { fails: false, data: vec![Felt252::ONE] };
         }
-        let fails = random.chance(5);
+        // The class hash of an address without a contract is 0.
+        let fails = call.kind != "class hash" && random.chance(5);
         let length = [1, 1, 1, 2, 2, 3, 4, 0][random.below(8)];
         let data = (0..length)
             .map(|_| match random.below(3) {
@@ -113,6 +114,19 @@ impl Draw {
             }
             6 | 7 => self.constant(random),
             _ => Felt252::from(number(random, &power([8, 32, 64, 128][random.clone().below(4)]))),
+        }
+    }
+
+    /// A value for a field of the execution info.
+    pub(super) fn field(&self, kind: Kind, random: &mut Random) -> Vec<Felt252> {
+        match kind {
+            Kind::Felt | Kind::Address | Kind::Bits(_) => vec![fit(kind, self.value(random))],
+            Kind::List => (0..random.below(4)).map(|_| self.value(random)).collect(),
+            Kind::Bounds => {
+                let bounds = [Kind::Felt, Kind::Bits(64), Kind::Bits(128)];
+                let count = 3 * random.below(4);
+                bounds.into_iter().cycle().take(count).map(|k| fit(k, self.value(random))).collect()
+            }
         }
     }
 
@@ -143,6 +157,16 @@ impl Draw {
             _ => number(random, end),
         }
     }
+}
+
+/// A value that a field of one felt can have.
+pub(super) fn fit(kind: Kind, value: Felt252) -> Felt252 {
+    let bits = match kind {
+        Kind::Address => 251,
+        Kind::Bits(bits) => bits,
+        _ => return value,
+    };
+    Felt252::from(value.to_biguint() % power(bits))
 }
 
 /// A number below `end`: small, near the end, near a power of two or anywhere.

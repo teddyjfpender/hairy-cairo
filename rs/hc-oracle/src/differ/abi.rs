@@ -10,7 +10,7 @@ use serde_json::Value;
 use super::draw::{Draw, Random, largest, power};
 
 /// How the values of a type are written as felts.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum Shape {
     /// One felt below the bound.
     Number(BigUint),
@@ -29,14 +29,14 @@ enum Shape {
 }
 
 /// An argument of an entry point.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Param {
     pub(super) name: String,
     pub(super) ty: String,
 }
 
 /// What the ABI of a class says.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, PartialEq, Eq)]
 pub(super) struct Abi {
     types: BTreeMap<String, Shape>,
     /// Name and arguments by selector.

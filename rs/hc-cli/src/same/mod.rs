@@ -21,7 +21,7 @@ use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
 use crate::problem::{self, Code, Problem};
-use crate::{fresh, scratch::Scratch, summary};
+use crate::{fresh, identity, scratch::Scratch, summary};
 
 /// Format of the JSON report.
 const FORMAT: &str = "hc/same/v1";
@@ -31,6 +31,15 @@ const CLAIM: &str = "Same means: the two Sierra programs make the same system ca
     data in the same order, end in the same way and return the same data, for all arguments and \
     all states. The proof is about Sierra, not about the machine code.";
 const GAS: &str = "Gas is not compared. One version can run out of gas where the other does not.";
+/// What a proof rests on besides Lean.
+const TRUSTED: [&str; 3] = [
+    "hc-check does what its Lean source says. The theorem same_sound is proved in Lean. The binary, \
+     the Lean compiler and your computer are not.",
+    "The meaning that this source gives to the operations of Sierra. Chapter 29 of the specification \
+     lists the files.",
+    "hc-oracle, which contains the official library, reads the Sierra program from the class. hc reads \
+     which function belongs to a selector.",
+];
 
 #[derive(Debug, clap::Args)]
 pub(crate) struct Options {
@@ -140,6 +149,7 @@ fn classes(directory: &Path) -> Result<BTreeMap<String, PathBuf>> {
 
 fn report(options: &Options) -> Result<Value> {
     let (old, new) = (&options.old, &options.new);
+    let tools = identity::tools();
     let mut check = fresh::Check::new(&options.fresh);
     let mut rows = Vec::new();
     if old.is_dir() && new.is_dir() {
@@ -148,10 +158,9 @@ fn report(options: &Options) -> Result<Value> {
         for name in names {
             rows.push(match (olds.get(name), news.get(name)) {
                 (Some(a), Some(b)) => compare_classes(name, a, b, &mut check, options)?,
-                (a, _) => json!({
-                    "name": name, "result": "no counterpart", "evidence": "compared",
-                    "only_in": if a.is_some() { "old" } else { "new" }, "entry_points": [],
-                }),
+                (Some(path), None) => single_class(name, path, "old", &mut check, options)?,
+                (None, Some(path)) => single_class(name, path, "new", &mut check, options)?,
+                (None, None) => continue,
             });
         }
     } else if old.is_dir() || new.is_dir() {
@@ -181,10 +190,22 @@ fn report(options: &Options) -> Result<Value> {
         }
     }
     let result = overall(rows.iter());
+    let lonely = rows.iter().filter(|row| row["result"] == "no counterpart").count();
+    let class_counts = json!({ "compared": rows.len() - lonely, "no counterpart": lonely });
+    let tools = tools.join().map_err(|_| anyhow::anyhow!("reading the programs"))?;
     Ok(json!({
         "format": FORMAT, "result": result, "next": next(result, &counts), "claim": CLAIM, "gas": GAS,
-        "old": old, "new": new, "classes": rows, "counts": counts,
+        "trusted": TRUSTED, "old": old, "new": new, "classes": rows, "counts": counts,
+        "class_counts": class_counts, "programs": tools,
     }))
+}
+
+/// Where the ABI of a class does not fit its entry points.
+fn gaps(class: &class::Class) -> Value {
+    if !class.abi.is_array() {
+        return Value::Null;
+    }
+    json!({ "no_entry_point": class.absent(), "not_in_abi": class.unlisted() })
 }
 
 /// The answer for several rows together.
@@ -198,6 +219,27 @@ fn overall<'a>(mut rows: impl Iterator<Item = &'a Value> + Clone) -> &'static st
     }
 }
 
+/// A class that only one version has. Nothing of it was compared.
+fn single_class(
+    name: &str,
+    path: &Path,
+    side: &str,
+    check: &mut fresh::Check,
+    options: &Options,
+) -> Result<Value> {
+    let source = check.file(path)?;
+    let scratch = Scratch::new(&std::env::temp_dir())?;
+    let class = class::Class::read(path, &scratch.path(side))?;
+    let mut row = json!({
+        "name": name, "result": "no counterpart", "evidence": "compared", "only_in": side,
+        "entry_points": compare::alone(&class, side, options),
+    });
+    row[side] = json!(class.path);
+    row["identity"][side] = class.identity;
+    row["source_check"][side] = source;
+    Ok(row)
+}
+
 /// What to do with the answer, or nothing if every entry point is the same.
 fn next(result: &str, counts: &BTreeMap<&str, usize>) -> Option<&'static str> {
     let has = |result| counts.get(result).is_some_and(|&count| count > 0);
@@ -209,7 +251,8 @@ fn next(result: &str, counts: &BTreeMap<&str, usize>) -> Option<&'static str> {
     } else if has("not decided") {
         Some(
             "nothing is known about the entry points that are not decided. Read the code at \
-             `obstacle` and test it, or compare after each small edit",
+             `obstacle` and the lines in `search` that no input ran, and test it, or compare after \
+             each small edit",
         )
     } else if result != "same" {
         Some("check that the classes and entry points of only one version are meant")
@@ -234,6 +277,8 @@ fn compare_classes(
         "name": name, "result": overall(rows.iter()), "old": old.path, "new": new.path,
         "abi": { "result": if old.abi == new.abi { "equal" } else { "not equal" }, "evidence": "compared" },
         "source_places": { "old": old.has_places, "new": new.has_places },
+        "identity": { "old": old.identity, "new": new.identity },
+        "abi_gaps": { "old": gaps(&old), "new": gaps(&new) },
         "source_check": { "old": sources[0], "new": sources[1] },
         "entry_points": rows,
     }))

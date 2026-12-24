@@ -14,6 +14,7 @@ use serde_json::Value;
 use super::super::class::{Class, Role, Unsupported};
 use super::super::prices::{Prices, Syscall, syscall_name};
 use super::super::source::{NOWHERE, Sources};
+use crate::names::from_debug;
 use crate::{process, scratch::Scratch};
 
 /// The files that `hc-check` reads.
@@ -122,8 +123,10 @@ impl Program {
         let entries = rows
             .into_iter()
             .map(|row| Entry {
+                // Nothing checks the debug information, but the selector is a hash of the name.
                 name: row.name.or_else(|| {
-                    functions[*by_entry.get(&row.statement)?].name.as_deref().map(short)
+                    let label = functions[*by_entry.get(&row.statement)?].name.as_deref()?;
+                    from_debug(label, &row.selector)
                 }),
                 kind: row.kind.to_lowercase(),
                 selector: row.selector,
@@ -269,12 +272,6 @@ impl Search<'_> {
         }
         low
     }
-}
-
-/// The last part of a path, without the generic arguments.
-pub(super) fn short(name: &str) -> String {
-    let path = name.split("::<").next().unwrap_or(name);
-    path.rsplit("::").next().unwrap_or(path).to_owned()
 }
 
 /// The name of a function without what an edit elsewhere can change. The compiler writes

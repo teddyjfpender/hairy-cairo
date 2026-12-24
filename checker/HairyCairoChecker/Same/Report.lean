@@ -46,6 +46,16 @@ private def explain (names : Nat → Option Term) (s : State) : Json :=
     ("pending", .arr (s.pending.map fun ((e, b), k) =>
       Json.str s!"{if k then "new" else "old"}: {show_ names 7 e} = {b}").toArray)]
 
+/-- A constant, for a reader. The number of an unknown value would say nothing. -/
+private def constant : HairyCairoSpec.Same.Ex → Json
+  | .lit (.word n) => .str s!"0x{String.ofList (Nat.toDigits 16 n)}"
+  | _ => .null
+
+/-- The statements of one program on a path, without repetitions. -/
+private def statements (path : List Nat) : Json :=
+  .arr <| (path.foldl (init := #[]) fun out n => if out.back? == some n then out else out.push n).map
+    fun n : Nat => (n : Json)
+
 /-- Compare the functions at these positions, and tell whether all are the same. With `full` an
 obstacle comes with the values that both programs hold there. -/
 def report (p q : Sierra) (pairs : List (Nat × Nat)) (full : Bool := false) : Except String (Bool × Json) := do
@@ -66,7 +76,11 @@ def report (p q : Sierra) (pairs : List (Nat × Nat)) (full : Bool := false) : E
       all := false
       rows := rows.push <| Json.mkObj <| ids ++ [("result", .str "not decided"), ("obstacle",
         Json.mkObj <| [("reason", .str why.reason), ("old_statement", .num why.old),
-          ("new_statement", .num why.new)] ++ match why.state with
+          ("new_statement", .num why.new), ("old_path", statements (why.path.map (·.1))),
+          ("new_path", statements (why.path.map (·.2)))] ++
+          (match why.differs with
+            | some (e, e') => [("old_operand", constant e), ("new_operand", constant e')]
+            | none => []) ++ match why.state with
             | some s => if full then [("state", explain x.merged.name s)] else []
             | none => [])]
   return (all, Json.mkObj [("format", .str "hc-check/same/v1"),

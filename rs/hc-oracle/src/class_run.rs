@@ -15,7 +15,6 @@ use cairo_lang_runner::{Arg, RunResultValue, SierraCasmRunner, StarknetState, in
 use cairo_lang_sierra::ids::FunctionId;
 use cairo_lang_sierra::program::{GenericArg, Program, Statement};
 use cairo_lang_starknet::contract::ContractInfo;
-use cairo_lang_starknet_classes::contract_class::ContractClass;
 use cairo_lang_utils::ordered_hash_map::OrderedHashMap;
 use cairo_vm::Felt252;
 use serde::Deserialize;
@@ -63,7 +62,7 @@ fn name_results(program: &mut Program) {
 
 /// Run every sequence with a new state.
 pub fn class_run(source: &[u8], sequences: &[Vec<Call>]) -> Result<Value> {
-    let class: ContractClass = serde_json::from_slice(source).context("not a contract class")?;
+    let class = crate::backend::read_class(source)?;
     let mut program = class.extract_sierra_program(false)?.program;
     name_results(&mut program);
     let program = program;

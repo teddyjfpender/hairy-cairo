@@ -134,6 +134,18 @@ class Install(TestCase):
         with self.assertRaisesRegex(install.InstallError, "make install PREFIX="):
             install.install({"hc": source}, source / "bin")
 
+    def test_the_reports_get_the_commit(self):
+        commit = "0123456789abcdef" * 2 + "01234567"
+        for changes, expected in (("", commit), (" M rs/Cargo.toml", commit + " with local changes")):
+            (self.tools / "git").write_text(f"#!/bin/sh\n[ $1 = rev-parse ] && echo {commit} || echo '{changes}'\n")
+            (self.tools / "git").chmod(0o755)
+            self.assertEqual(install.commit(), expected)
+        # A downloaded archive has no repository, and a computer can lack git.
+        self.fake("git", "", code=128)
+        self.assertEqual(install.commit(), "unknown")
+        (self.tools / "git").unlink()
+        self.assertEqual(install.commit(), "unknown")
+
     def test_old_python_can_start_the_script(self):
         ast.parse(Path(install.__file__).read_text(), feature_version=(3, 6))
 

@@ -1440,6 +1440,7 @@ dependencies = [
  "salsa",
  "serde",
  "serde_json",
+ "starknet-types-core",
 ]
 
 [[package]]

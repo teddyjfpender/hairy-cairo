@@ -7,6 +7,8 @@ use std::sync::mpsc::{Sender, channel};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use anyhow::{Context, ensure};
+
 static LIMIT: OnceLock<Duration> = OnceLock::new();
 
 /// Stop every child process that runs longer than this. Only the first call has an effect.
@@ -21,6 +23,18 @@ pub(crate) fn output(command: &mut Command) -> io::Result<Output> {
         Some(&limit) => bounded(command, limit),
         None => command.output(),
     }
+}
+
+/// Run a program of the toolchain that has no good reason to refuse.
+pub(crate) fn tool(command: &mut Command, name: &str) -> anyhow::Result<()> {
+    let done = output(command).with_context(|| format!("cannot run {name}"))?;
+    ensure!(
+        done.status.success(),
+        "{name} failed ({}): {}",
+        done.status,
+        String::from_utf8_lossy(&done.stderr).trim()
+    );
+    Ok(())
 }
 
 type Stream = (usize, io::Result<Vec<u8>>);

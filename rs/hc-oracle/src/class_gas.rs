@@ -32,7 +32,7 @@ use cairo_lang_sierra_to_casm::circuit::CircuitsInfo;
 use cairo_lang_sierra_to_casm::metadata::{Metadata, calc_metadata};
 use cairo_lang_sierra_type_size::ProgramRegistryInfo;
 use cairo_lang_starknet_classes::casm_contract_class::{CasmContractClass, ENTRY_POINT_COST};
-use cairo_lang_starknet_classes::contract_class::{ContractClass, ContractEntryPoint};
+use cairo_lang_starknet_classes::contract_class::ContractEntryPoint;
 use cairo_lang_starknet_classes::keccak::starknet_keccak;
 use cairo_lang_utils::bigint::BigUintAsHex;
 use serde_json::{Value, json};
@@ -263,7 +263,7 @@ fn refunds(
 
 /// The costs of one Starknet contract class.
 pub fn class_gas(source: &[u8]) -> Result<Value> {
-    let class: ContractClass = serde_json::from_slice(source).context("not a contract class")?;
+    let class = crate::backend::read_class(source)?;
     let extracted = class.extract_sierra_program(false)?;
     let trial = crate::backend::Trial::extract_class(source)?;
     let program = extracted.program.clone();
