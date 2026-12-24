@@ -423,7 +423,7 @@ pub(super) fn run(options: &Options) -> Made {
         warnings.push(format!(
             "the class has no source places, so this report names functions. Add this to \
              Scarb.toml and build again:\n{}",
-            super::super::source::SETTING
+            crate::places::setting(&options.class)
         ));
     }
     let conditional = rows.iter().any(|row| row["conditional"] == true);

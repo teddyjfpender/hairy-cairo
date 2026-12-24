@@ -178,7 +178,8 @@ def check_patches(t: Tests) -> None:
         require(done.returncode == 0, f"{patch.name}: {done.stdout}{done.stderr}")
         require((root / "src/lib.cairo").read_text() != original, f"{patch.name}: no change")
         (root / "src/lib.cairo").write_text(original)
-    t.run(root, "--patches", str(out), code=ERROR)
+    # The patches changed the time of the source, so this needs other traces.
+    t.run(t.fresh(), "--patches", str(out), code=ERROR, says="patches")
     print("test_advise: every patch file applies")
 
 
@@ -224,7 +225,7 @@ def check_damage(t: Tests) -> None:
     source = root / "src/lib.cairo"
     source.write_text("// one more line\n" + source.read_text())
     os.utime(source, (2**32, 2**32))
-    t.run(root, says="is newer than the gas report")
+    t.run(root, code=ERROR, says="stale-traces")
     print("test_advise: damaged input is unknown or an error")
 
 

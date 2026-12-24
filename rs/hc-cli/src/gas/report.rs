@@ -88,7 +88,7 @@ fn call(call: &Call) -> Value {
         Err(reason) => (Value::Null, json!(reason)),
     };
     json!({"test": call.key.test, "number": call.key.number, "total": call.total,
-           "gas": gas, "unknown": unknown})
+           "ran": call.class.is_some() || call.gas.is_err(), "gas": gas, "unknown": unknown})
 }
 
 pub(super) fn prices(prices: &Prices) -> Value {
@@ -111,6 +111,7 @@ pub(super) fn untraced(project: &Project) -> Value {
 
 pub(super) fn run(path: &Path, filter: &Filter) -> Made {
     let project = Project::read(path, filter)?;
+    filter.require_used(&project)?;
     let table = project.prices.first().context("no price table")?;
     let calls = project.calls(table)?;
     let mut entries: BTreeMap<String, Vec<&Call>> = BTreeMap::new();
@@ -136,8 +137,8 @@ pub(super) fn run(path: &Path, filter: &Filter) -> Made {
     let verdict = if unknown || calls.is_empty() { Verdict::Unknown } else { Verdict::Complete };
     let report = json!({
         "format": FORMAT, "result": verdict.name(), "basis": basis(), "tests": project.tests,
-        "prices": prices(table), "entries": rows, "untraced": untraced(&project),
-        "warnings": project.warnings, "next": next(verdict),
+        "prices": prices(table), "profiles": project.profiles(), "entries": rows,
+        "untraced": untraced(&project), "warnings": [], "next": next(verdict),
     });
     Ok((verdict, report))
 }
@@ -170,7 +171,7 @@ pub(super) fn number(value: i64) -> String {
     if value < 0 { format!("-{out}") } else { out }
 }
 
-fn int(value: &Value) -> i64 {
+pub(super) fn int(value: &Value) -> i64 {
     value.as_i64().unwrap_or(0)
 }
 
@@ -200,18 +201,43 @@ pub(super) fn gaps(report: &Value, out: &mut String) {
     }
 }
 
+/// `1 call`, `2 calls`.
+pub(super) fn count(number: usize, name: &str) -> String {
+    format!("{number} {name}{}", if number == 1 { "" } else { "s" })
+}
+
+/// The Scarb profiles of a report, for its first lines.
+pub(super) fn profiles(value: &Value) -> String {
+    let names: Vec<&str> =
+        value.as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    if names.is_empty() { "unknown".into() } else { names.join(" and ") }
+}
+
 fn entry(row: &Value, limit: usize, out: &mut String) {
     let calls = list(row, "calls");
     let known = int(&row["measured_calls"]);
-    let _ = writeln!(out, "\n{}  ({} calls)", row["entry"].as_str().unwrap_or("?"), calls.len());
+    let _ = writeln!(
+        out,
+        "\n{}  ({})",
+        row["entry"].as_str().unwrap_or("?"),
+        count(calls.len(), "call")
+    );
     let mut reasons: BTreeMap<&str, usize> = BTreeMap::new();
     for why in calls.iter().filter_map(|call| call["unknown"].as_str()) {
         *reasons.entry(why).or_default() += 1;
     }
-    for (why, count) in reasons {
-        let _ = writeln!(out, "  unknown for {count} calls: {why}");
+    for (why, number) in reasons {
+        let _ = writeln!(out, "  unknown for {}: {why}", count(number, "call"));
     }
-    if known == 0 {
+    let idle = calls.iter().filter(|call| call["ran"] == false).count();
+    if idle > 0 {
+        let _ = writeln!(
+            out,
+            "  {} ran no code and cost no gas, for example because this entry point does not exist",
+            count(idle, "call")
+        );
+    }
+    if known == int(&json!(idle)) {
         return;
     }
     let mean = |value: &Value| number(int(value).div_euclid(known));
@@ -247,10 +273,12 @@ pub(super) fn text(report: &Value, limit: usize) -> String {
     let mut out = String::new();
     let _ = writeln!(
         out,
-        "hc gas: {}, {} tests\ncompared: every total is equal to the gas report of Starknet \
-         Foundry (prices of Starknet {})\nmeasured: the gas of each line, from the saved traces",
+        "hc gas: {}, {} tests, Scarb profile {}\ncompared: every total is equal to the gas report \
+         of Starknet Foundry (prices of Starknet {})\nmeasured: the gas of each line, from the \
+         saved traces",
         report["result"].as_str().unwrap_or("?"),
         report["tests"],
+        profiles(&report["profiles"]),
         report["prices"]["starknet"].as_str().unwrap_or("?"),
     );
     for row in list(report, "entries") {
@@ -279,7 +307,7 @@ mod tests {
                          "calls": [{"unknown": "no class"}], "lines": []}],
             "untraced": [{"test": "t", "reason": "fuzz"}]});
         let text = text(&report, 5);
-        assert!(text.contains("unknown for 1 calls: no class"));
+        assert!(text.contains("unknown for 1 call: no class"));
         assert!(text.contains("unknown: test t: fuzz"));
     }
 }

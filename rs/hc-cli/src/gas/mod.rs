@@ -8,8 +8,12 @@ pub(crate) mod bound;
 mod cause;
 mod class;
 mod diff;
+mod digests;
 mod edits;
 mod foundry;
+mod limit;
+mod markdown;
+mod names;
 mod prices;
 mod project;
 mod report;
@@ -60,6 +64,9 @@ struct Output {
     /// Also write the JSON report to a file.
     #[arg(long, value_name = "FILE")]
     report: Option<PathBuf>,
+    /// Also write a short summary in Markdown to a file, for a pull request.
+    #[arg(long, value_name = "FILE")]
+    markdown: Option<PathBuf>,
     /// Exit with 0 and not with 3 if something is unknown. The report still names it.
     #[arg(long)]
     allow_unknown: bool,
@@ -92,31 +99,41 @@ impl Verdict {
 }
 
 pub(crate) fn run(options: &Options) -> ExitCode {
-    let (output, inputs, made) = match &options.command {
-        Some(Sub::Diff(diff)) => (&diff.output, diff.packages().to_vec(), diff::run(diff)),
-        None => {
-            let made = report::run(&options.path, &options.filter);
-            (&options.output, vec![options.path.as_path()], made)
-        }
+    let (output, inputs) = match &options.command {
+        Some(Sub::Diff(diff)) => (&diff.output, diff.packages().to_vec()),
+        None => (&options.output, vec![options.path.as_path()]),
     };
-    let text = if options.command.is_some() { diff::text } else { report::text };
-    let sink = Sink { json: output.json, file: output.report.as_ref(), inputs: &inputs };
-    let printed = made.and_then(|(verdict, value)| {
-        sink.finish(value, verdict.code(output.allow_unknown), |value| text(value, output.lines))
-    });
-    match printed {
-        Ok(code) => code,
-        Err(error) => failed("gas", output.json, &error),
-    }
+    let sink = Sink {
+        command: "gas",
+        json: output.json,
+        report: output.report.as_ref(),
+        markdown: output.markdown.as_ref(),
+        inputs,
+    };
+    let code = |(verdict, value): (Verdict, Value)| (value, verdict.code(output.allow_unknown));
+    let printed = match &options.command {
+        Some(Sub::Diff(diff)) => sink.run(
+            || diff::run(diff).map(code).map_err(known),
+            |value| diff::text(value, output.lines),
+            markdown::diff,
+        ),
+        None => sink.run(
+            || report::run(&options.path, &options.filter).map(code).map_err(known),
+            |value| report::text(value, output.lines),
+            markdown::report,
+        ),
+    };
+    printed.unwrap_or_else(|error| problem::print("gas", output.json, ERROR, &error))
 }
 
-/// Print an error. What a command does not support is not a fault, and has the code for unknown.
-fn failed(command: &str, json: bool, error: &anyhow::Error) -> ExitCode {
-    if let Some(why) = error.downcast_ref::<Unsupported>() {
-        let problem = Problem { code: Code::Unsupported, reason: why.to_string(), next: None };
-        return problem::print(command, json, UNKNOWN, &problem.into());
+/// What a command does not support is not a fault, and has the exit code for unknown.
+fn known(error: anyhow::Error) -> anyhow::Error {
+    match error.downcast_ref::<Unsupported>() {
+        Some(why) => {
+            Problem { code: Code::Unsupported, reason: why.to_string(), next: None }.into()
+        }
+        None => error,
     }
-    problem::print(command, json, ERROR, error)
 }
 
 /// A made report: what it means, and its JSON form.

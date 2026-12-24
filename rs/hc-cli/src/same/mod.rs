@@ -1,10 +1,13 @@
 //! `hc same`: do two versions of a contract behave in the same way?
 //!
 //! For each entry point the answer is `same`, which the Lean checker proves, `different`, which
-//! comes with an input on which the official runner shows it, or `not decided`.
+//! comes with an input on which the official runner shows it, or `not decided`. With `--expect` the
+//! exit codes 0, 1 and 3 tell only about entry points that are not in the list.
 
 mod class;
 mod compare;
+mod expected;
+mod markdown;
 mod report;
 
 use std::collections::BTreeMap;
@@ -57,9 +60,16 @@ pub(crate) struct Options {
     /// Programs that run at the same time. The default is half of the processors, up to 4.
     #[arg(long, value_name = "COUNT", value_parser = clap::value_parser!(u16).range(1..=256))]
     jobs: Option<u16>,
+    /// Also write a short summary in Markdown to a file, for a pull request.
+    #[arg(long, value_name = "FILE")]
+    markdown: Option<PathBuf>,
     /// Exit with 0 and not with 3 if something is unknown. The report still names it.
     #[arg(long)]
     allow_unknown: bool,
+    /// A file that names the entry points whose behaviour you mean to change. The exit code then
+    /// tells only about the others.
+    #[arg(long, value_name = "FILE")]
+    expect: Option<PathBuf>,
     #[command(flatten)]
     fresh: fresh::Stale,
 }
@@ -73,22 +83,49 @@ impl Options {
     }
 }
 
-pub(crate) fn run(options: &Options) -> ExitCode {
-    let sink = Sink {
-        json: options.json,
-        file: options.report.as_ref(),
-        inputs: &[&options.old, &options.new],
+/// The report with its exit code. With `--expect`, the code and the next step are about the entry
+/// points that nobody expected to change.
+fn answer(options: &Options) -> Result<(Value, u8)> {
+    let expected = options.expect.as_deref().map(expected::Expected::read).transpose()?;
+    let mut value = report(options)?;
+    let classes = value["classes"].as_array().map_or(&[][..], Vec::as_slice);
+    let mut open = overall(classes.iter());
+    let judged = expected.map(|list| list.judge(classes, options.entry.is_empty())).transpose()?;
+    if let Some(rows) = judged.as_ref().and_then(|judged| judged["unexpected"].as_array()) {
+        open = overall(rows.iter());
+        let unused = judged.as_ref().is_some_and(|judged| judged["unused"] != json!([]));
+        let remove = unused.then_some(
+            "remove the lines of --expect that are no longer needed, because they can hide a later \
+             change",
+        );
+        value["next"] = json!(next(rows.iter()).or(remove));
+    }
+    value["expected"] = json!(judged);
+    let code = match open {
+        "same" => 0,
+        "different" => FINDING,
+        _ if options.allow_unknown => 0,
+        _ => UNKNOWN,
     };
-    let done = report(options).and_then(|value| {
-        let code = match value["result"].as_str() {
-            Some("same") => 0,
-            Some("different") => FINDING,
-            _ if options.allow_unknown => 0,
-            _ => UNKNOWN,
-        };
-        sink.finish(value, code, report::text)
-    });
-    done.unwrap_or_else(|error| problem::print("same", options.json, ERROR, &error))
+    Ok((value, code))
+}
+
+pub(crate) fn run(options: &Options) -> ExitCode {
+    // A directory without classes is an error of the comparison.
+    let read = [&options.old, &options.new].map(|side| classes(side).unwrap_or_default());
+    let mut inputs = vec![options.old.as_path(), &options.new];
+    inputs.extend(options.expect.as_deref());
+    inputs.extend(read.iter().flat_map(BTreeMap::values).map(PathBuf::as_path));
+    let sink = Sink {
+        command: "same",
+        json: options.json,
+        report: options.report.as_ref(),
+        markdown: options.markdown.as_ref(),
+        inputs,
+    };
+    let text = |value: &Value| report::text(value) + &markdown::expected(value);
+    sink.run(|| answer(options), text, markdown::markdown)
+        .unwrap_or_else(|error| problem::print("same", options.json, ERROR, &error))
 }
 
 /// The classes in a directory, by file name.
@@ -151,9 +188,10 @@ fn report(options: &Options) -> Result<Value> {
             *count += 1;
         }
     }
-    let result = overall(rows.iter());
+    let points = rows.iter().filter_map(|row| row["entry_points"].as_array()).flatten();
+    let next = next(rows.iter().filter(|row| row["result"] == "no counterpart").chain(points));
     Ok(json!({
-        "format": FORMAT, "result": result, "next": next(result, &counts), "claim": CLAIM, "gas": GAS,
+        "format": FORMAT, "result": overall(rows.iter()), "next": next, "claim": CLAIM, "gas": GAS,
         "old": old, "new": new, "classes": rows, "counts": counts,
     }))
 }
@@ -169,9 +207,9 @@ fn overall<'a>(mut rows: impl Iterator<Item = &'a Value> + Clone) -> &'static st
     }
 }
 
-/// What to do with the answer, or nothing if every entry point is the same.
-fn next(result: &str, counts: &BTreeMap<&str, usize>) -> Option<&'static str> {
-    let has = |result| counts.get(result).is_some_and(|&count| count > 0);
+/// What to do with the answers for these entry points and classes, or nothing if all are the same.
+fn next<'a>(mut rows: impl Iterator<Item = &'a Value> + Clone) -> Option<&'static str> {
+    let has = |result: &str| rows.clone().any(|row| row["result"] == result);
     if has("different") {
         Some(
             "look at `difference` of each different entry point. If the change is not meant, undo it. \
@@ -182,7 +220,7 @@ fn next(result: &str, counts: &BTreeMap<&str, usize>) -> Option<&'static str> {
             "nothing is known about the entry points that are not decided. Read the code at \
              `obstacle` and test it, or compare after each small edit",
         )
-    } else if result != "same" {
+    } else if rows.any(|row| row["result"] != "same") {
         Some("check that the classes and entry points of only one version are meant")
     } else {
         None

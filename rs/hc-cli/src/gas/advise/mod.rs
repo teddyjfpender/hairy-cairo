@@ -23,6 +23,7 @@ use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::{Context, Result};
+use serde_json::Value;
 
 use self::cost::{Costs, PerCall};
 use self::effects::Library;
@@ -32,6 +33,8 @@ use self::tree::Tree;
 use self::types::Types;
 use super::Verdict;
 use super::project::{Filter, Project};
+use crate::exit::ERROR;
+use crate::problem;
 use crate::report::Sink;
 
 /// A new variable cannot have one of these names.
@@ -100,10 +103,15 @@ struct Advised<'a> {
 }
 
 pub(crate) fn run(options: &Options) -> ExitCode {
-    match advise(options) {
-        Ok(code) => code,
-        Err(error) => super::failed("advise", options.json, &error),
-    }
+    let sink = Sink {
+        command: "advise",
+        json: options.json,
+        report: options.report.as_ref(),
+        markdown: None,
+        inputs: vec![&options.path],
+    };
+    sink.run(|| advise(options).map_err(super::known), report::text, |_| String::new())
+        .unwrap_or_else(|error| problem::print("advise", options.json, ERROR, &error))
 }
 
 /// Code for tests is not worth a change.
@@ -222,10 +230,10 @@ fn compare(good: &mut [Advice]) {
     }
 }
 
-fn advise(options: &Options) -> Result<ExitCode> {
+fn advise(options: &Options) -> Result<(Value, u8)> {
     let filter = Filter { exact: true, ..options.filter.clone() };
-    let mut project = Project::read(&options.path, &filter)?;
-    project.sources.add_packages()?;
+    let project = Project::read(&options.path, &filter)?;
+    filter.require_used(&project)?;
     let table = project.prices.first().context("no price table")?;
     let calls = project.calls(table)?;
     let paths: Vec<PathBuf> = project.sources.files.iter().map(|file| file.path.clone()).collect();
@@ -262,7 +270,10 @@ fn advise(options: &Options) -> Result<ExitCode> {
     skipped.sort_by_key(|&(_, gas)| std::cmp::Reverse(gas));
     let (base, names) = base(&project);
     if options.measure && !good.is_empty() {
-        let bench = measure::Bench::new(&base, &project.root, options.filter.test.as_deref())?;
+        // The patches must be measured on the code that the traces are about.
+        let profile = project.profiles().into_iter().next();
+        let only = options.filter.test.as_deref();
+        let bench = measure::Bench::new(&base, &project.root, only, profile)?;
         for one in &mut good {
             one.measured = Some(bench.run(&one.suggestion.edits, &names, &trees)?);
         }
@@ -290,6 +301,5 @@ fn advise(options: &Options) -> Result<ExitCode> {
     let unknown = calls.iter().any(|call| call.gas.is_err()) || !project.untraced.is_empty();
     let verdict = if unknown || calls.is_empty() { Verdict::Unknown } else { Verdict::Complete };
     let report = advised.report(verdict, &base, table);
-    let sink = Sink { json: options.json, file: options.report.as_ref(), inputs: &[&options.path] };
-    sink.finish(report, verdict.code(options.allow_unknown), report::text)
+    Ok((report, verdict.code(options.allow_unknown)))
 }

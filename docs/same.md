@@ -75,7 +75,7 @@ before. Common causes are:
 If you make a refactoring in small steps and compare after each one, the obstacle points at the step.
 
 To see source lines instead of function names, add this to `Scarb.toml` at the root of the workspace and build
-both versions again. It changes only debug data:
+both versions again. It changes only debug data. For a release build, write `release` in place of `dev`:
 
 ```toml
 [profile.dev.cairo]
@@ -94,6 +94,8 @@ unstable-add-statements-code-locations-debug-info = true
 | `--timeout SECONDS` | Time for each entry point, once for the proof and once for the search (30) |
 | `--seed NUMBER` | Another seed tries other inputs. The same seed tries the same ones |
 | `--jobs COUNT` | Programs that run at the same time |
+| `--expect FILE` | The entry points that you mean to change. See [In CI](#in-ci) |
+| `--markdown FILE` | Also write a short summary for a pull request to this file |
 | `--allow-stale` | Accept a class file that is older than its source, with a warning |
 
 If the time runs out, the entry point is `not decided`. Entry points that check long signatures can
@@ -102,11 +104,41 @@ need more than the default.
 ## In CI
 
 ```sh
-hc same main/target/dev pr/target/dev --json > same.json
+hc same main/target/release pr/target/release --report same.json --markdown same.md
 ```
 
-Exit code 1 means a shown difference. Exit code 3 needs a reader. A pull request that is meant to change some
-entry points can check the others with `--entry`.
+Exit code 1 means a shown difference. Exit code 3 needs a reader. The Markdown file has a table with every entry
+point that is not `same`. If the command ends with an error, both files have the error.
+
+**To get the same report from each run**, let the number of inputs end the search and not the time, for example with
+`--inputs 300 --timeout 600`. A busy computer tries fewer inputs in the same time. The report says when the time ended
+a search.
+
+**A pull request that changes behaviour on purpose** says so in a file, which a reviewer sees in the same pull
+request:
+
+```text
+# expected-changes.txt
+Vault.set_limit                  # the limit may be 200 now
+Vault.settle = not decided       # a loop in another form, read by hand
+OldVault                         # this contract is gone
+```
+
+```sh
+hc same main/target/release pr/target/release --expect expected-changes.txt --markdown same.md
+```
+
+| Line | It expects |
+| --- | --- |
+| `Contract.entry_point` | Any answer but `same`. Instead of a name you can write the selector |
+| `Contract.entry_point = ANSWER` | Only this answer: `different`, `not decided` or `no counterpart` |
+| `Contract` | A class that only one version has. It does not cover entry points of a class in both versions |
+
+The name of the package before the contract, as in `app_Vault`, can be left out if only one contract fits. With
+this option the exit codes 0, 1 and 3 are about entry points that the file does not expect. The answers do not
+change: an expected difference is still `different`. Prefer `= not decided` for code that you did not mean to
+change. Then a difference that a later run finds is not hidden. Lines that are no longer needed are
+listed and do not fail. Remove them, or they hide a later change.
 
 The JSON has the format `hc-same/v1`:
 
@@ -115,11 +147,12 @@ The JSON has the format `hc-same/v1`:
 | `result` | `same`, `different` or `not decided` for all classes together |
 | `next` | What to do with the answer, or `null` if all are the same |
 | `counts` | Number of entry points for each answer |
+| `expected` | Null without `--expect`. Else the `file`, and the `accepted`, `unexpected` and `unused` lines or entry points |
 | `classes[].abi` | Whether the two ABIs are equal (compared) |
 | `classes[].source_check` | For `old` and `new`, [whether the file still belongs to its source](errors.md#a-class-file-that-is-older-than-its-source) |
 | `classes[].entry_points[]` | `kind`, `selector`, `name`, `result` and `basis` |
 | `...obstacle` | The `reason`, and for each version `statement`, `function`, `file` and `line` |
-| `...search` | How many inputs were tried, how many `agreed`, and why others showed nothing |
+| `...search` | How many inputs were tried, how many `agreed`, why others showed nothing, and what the search was `ended_by`: `inputs`, `time` or `difference` |
 | `...difference` | `what` differs, the whole `input`, and what the `old` and the `new` version did |
 
 A field can be added within a version. The meaning of a field does not change within a version.

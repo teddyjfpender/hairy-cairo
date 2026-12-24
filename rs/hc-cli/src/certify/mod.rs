@@ -388,11 +388,16 @@ fn publish(options: &Options, report: &Value, rows: &[Outcome]) -> Result<()> {
     if let (Some(dir), true) = (&options.out, report["result"] == "certified") {
         keep(dir, rows, report).with_context(|| format!("writing {}", dir.display()))?;
     }
+    save(options, &format!("{report}\n"))
+}
+
+/// Write the file of `--report`.
+fn save(options: &Options, text: &str) -> Result<()> {
     if let Some(path) = &options.report {
         let inputs = if options.path.is_file() { vec![options.path.clone()] } else { Vec::new() };
         let root = options.path.is_dir().then_some(options.path.as_path());
-        let files = vec![(path.clone(), format!("{report}\n").into_bytes())];
-        crate::output::write(&inputs, files, root).context("writing the report")?;
+        let files = vec![(path.clone(), text.into())];
+        crate::output::write(&inputs, files, root.as_slice()).context("writing the report")?;
     }
     Ok(())
 }
@@ -409,7 +414,8 @@ fn failure(options: &Options, kind: &str, error: &anyhow::Error) -> Value {
 
 pub(crate) fn run(options: &Options) -> ExitCode {
     crate::process::set_limit(Duration::from_secs(options.timeout));
-    let input = Input::read(&options.path);
+    // As in the other commands: a wrong path is an error at once, and no old report stays.
+    let input = save(options, "").and_then(|()| Input::read(&options.path));
     let kind = input.as_ref().map_or("unknown", Input::kind);
     let versions = input.as_ref().map_or(Value::Null, Input::versions);
     let mut source = Value::Null;
