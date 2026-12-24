@@ -157,7 +157,11 @@ the inputs. The time limit can cut the list short. The inputs come from these pl
   it, so some inputs are plain felts of any number. If no input came to the obstacle of the proof, half of the inputs are;
 - the constants that the two entry points can reach. Those that only one of them has are tried for each argument, for
   the caller, the other fields and the storage;
-- earlier inputs that ran new statements or came to the obstacle.
+- earlier inputs that ran new statements or came to the obstacle;
+- for about half of the inputs, a state that the old class made. Its constructor and up to 12 calls of its entry points run
+  one after the other on the official runner, with inputs from the same places. Entry points that write come first, and
+  among them those that share a constant with the one in question. This gives states that the search could not
+  choose, such as a hash in one slot of a value in another one.
 
 The answer has the counts that a reader needs to judge a search without a difference: how many inputs agreed, on how many
 both versions returned, the most frequent panics, how many inputs came to the statement of each version where the proof
@@ -175,10 +179,14 @@ storage at the time of a call. A panic undoes everything but its data. The input
 once more, with all answers fixed, before it is reported. These runs show nothing:
 
 - a run that runs out of gas, takes more than 1,000,000 steps or stops the machine;
-- two runs that both panic, one of them because a stored value does not fit its type.
+- two runs of which one panics because a stored value that the search chose does not fit its type, if this version is the first
+  to look at the value. The search changes the value into one that fits and runs both versions again. A value that the old
+  version read and accepted stays, so a new version with a narrower type is still `different`.
 
-`different` is a measurement, not a theorem. The search chooses the state, and nothing shows that the contract
-can come into it. What counts as a difference here is less than the claim of 29.1 fixes: two storage
+`different` is a measurement, not a theorem. The report says whether the old class made the state by the calls that it lists, or
+the search chose it. Nothing shows that the contract can come into a chosen state. The search goes on for a while after such a
+difference, and prefers one in a state that the class made, and one where both versions return. In a made state,
+the callers, times and answers of other contracts are still a choice of the search. What counts as a difference here is less than the claim of 29.1 fixes: two storage
 writes in another order do not count, but there is no proof for them either. So the answers `same` and
 `different` exclude each other, up to gas, and `tools/check_same_command.py` tests both.
 

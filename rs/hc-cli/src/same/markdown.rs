@@ -4,6 +4,8 @@ use std::fmt::Write;
 
 use serde_json::Value;
 
+use super::APART;
+use super::report::apart;
 use crate::summary::{code, plain, table};
 
 fn list(value: &Value) -> impl Iterator<Item = &Value> {
@@ -55,6 +57,7 @@ fn reason(row: &Value) -> String {
             format!("{} (on the input in the report)", text_of(&row["difference"]["what"]))
         }
         "no counterpart" => format!("only in the {} version", text_of(&row["only_in"])),
+        APART => "proved, but the storage reads can differ".to_owned(),
         _ => {
             let obstacle = &row["obstacle"];
             let new = &obstacle["new"];
@@ -98,8 +101,9 @@ pub(super) fn markdown(report: &Value) -> String {
     rows.sort_by_key(|(expected, _)| *expected);
     let rows: Vec<Vec<String>> = rows.into_iter().map(|(_, cells)| cells).collect();
     let mut out = format!(
-        "### Behaviour: {} same (proved), {} different (measured), {} not decided, {} without a counterpart\n\n",
+        "### Behaviour: {} same (proved), {}{} different (measured), {} not decided, {} without a counterpart\n\n",
         count("same"),
+        apart(report),
         count("different"),
         count("not decided"),
         count("no counterpart")
@@ -124,6 +128,10 @@ pub(super) fn markdown(report: &Value) -> String {
     if count("not decided") > 0 {
         out += "Not decided says nothing about the behaviour. ";
     }
-    let _ = writeln!(out, "{} {}", text_of(&report["claim"]), text_of(&report["gas"]));
+    out += text_of(&report["claim"]);
+    if let Some(claim) = report["claim_apart_from_reads"].as_str() {
+        let _ = write!(out, " {claim}");
+    }
+    let _ = writeln!(out, " {}", text_of(&report["gas"]));
     out
 }

@@ -5,6 +5,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
+use super::{APART, settled};
 use crate::places::setting;
 use crate::{fresh, identity};
 
@@ -130,8 +131,9 @@ fn before(out: &mut String, calls: &Value) {
     }
     let _ = writeln!(out, "      These calls of the old version make the state before it:");
     for (at, call) in list(calls).enumerate() {
-        let arguments = list(&call["arguments"])
-            .map(|argument| format!("{} = {}", text_of(&argument["name"]), felts(&argument["felts"])));
+        let arguments = list(&call["arguments"]).map(|argument| {
+            format!("{} = {}", text_of(&argument["name"]), felts(&argument["felts"]))
+        });
         let _ = writeln!(
             out,
             "        {}. {}({}), caller {}, block timestamp {}",
@@ -144,7 +146,8 @@ fn before(out: &mut String, calls: &Value) {
         for answer in list(&call["answers"]) {
             let verb = if answer["fails"] == true { "fails with" } else { "returns" };
             let (kind, target) = (text_of(&answer["kind"]), text_of(&answer["target"]));
-            let _ = writeln!(out, "           {kind} of {target} {verb} {}", felts(&answer["data"]));
+            let _ =
+                writeln!(out, "           {kind} of {target} {verb} {}", felts(&answer["data"]));
         }
     }
 }
@@ -266,7 +269,7 @@ fn entry(out: &mut String, row: &Value) {
     let basis = row["basis"].as_str().unwrap_or("-");
     let (result, kind) = (text_of(&row["result"]), text_of(&row["kind"]));
     let _ = writeln!(out, "  {result:<14} {basis:<9} {kind:<11} {}", text_of(&row["name"]));
-    if result != "same" && row["name"] != row["selector"] {
+    if !settled(row) && row["name"] != row["selector"] {
         let _ = writeln!(out, "      selector {}", text_of(&row["selector"]));
     }
     if let Some(name) = row["false_name"].as_str() {
@@ -314,10 +317,12 @@ fn class(out: &mut String, class: &Value) {
             text_of(&identity["file_sha256"])
         );
     }
-    for side in ["old", "new"] {
-        if let Some(warning) = fresh::warning(text_of(&class[side]), &class["source_check"][side]) {
-            let _ = writeln!(out, "  WARNING: {warning}");
-        }
+    // The old version is often a copy that was kept, so only the new one should be the source.
+    let check = |side: &str| (text_of(&class[side]).to_owned(), &class["source_check"][side]);
+    let ((old, old_check), (new, new_check)) = (check("old"), check("new"));
+    let warnings = [fresh::warning(&old, old_check), fresh::unproved(&new, new_check)];
+    for warning in warnings.iter().flatten() {
+        let _ = writeln!(out, "  WARNING: {warning}");
     }
     if class["result"] == "no counterpart" {
         let _ = writeln!(
@@ -358,24 +363,12 @@ fn scope(out: &mut String, search: &Value) {
     );
 }
 
-/// The command that tries more inputs for the entry points that are not decided.
-fn longer(report: &Value) -> Option<String> {
-    let rows = list(&report["classes"]).flat_map(|class| list(&class["entry_points"]));
-    let mut names: Vec<&str> = rows
-        .filter(|row| row["result"] == "not decided" && !row["search"].is_null())
-        .map(|row| text_of(&row["name"]))
-        .collect();
-    names.sort_unstable();
-    names.dedup();
-    let entries: Vec<String> = names.iter().map(|name| format!("--entry {name}")).collect();
-    (!names.is_empty()).then(|| {
-        format!(
-            "hc same {} {} {} --inputs 100000 --timeout 600",
-            text_of(&report["old"]),
-            text_of(&report["new"]),
-            entries.join(" ")
-        )
-    })
+/// The part of the counts about the weaker proof, if there is one.
+pub(super) fn apart(report: &Value) -> String {
+    match report["counts"][APART].as_u64() {
+        None | Some(0) => String::new(),
+        Some(count) => format!("{count} {APART} (proved), "),
+    }
 }
 
 pub(super) fn text(report: &Value) -> String {
@@ -402,8 +395,9 @@ pub(super) fn text(report: &Value) -> String {
     let count = |key: &str| report["counts"][key].as_u64().unwrap_or(0);
     let _ = writeln!(
         out,
-        "{} same (proved), {} different (measured), {} not decided, {} without a counterpart",
+        "{} same (proved), {}{} different (measured), {} not decided, {} without a counterpart",
         count("same"),
+        apart(report),
         count("different"),
         count("not decided"),
         count("no counterpart")
@@ -423,11 +417,12 @@ pub(super) fn text(report: &Value) -> String {
     if let Some(search) = searched {
         scope(&mut out, search);
     }
-    if let Some(command) = longer(report) {
-        let _ = writeln!(out, "To try more inputs:\n  {command}");
+    let _ = writeln!(out, "{}", text_of(&report["claim"]));
+    if let Some(claim) = report["claim_apart_from_reads"].as_str() {
+        let _ = writeln!(out, "{claim}");
     }
-    let _ = writeln!(out, "{}\n{}", text_of(&report["claim"]), text_of(&report["gas"]));
-    if count("same") > 0 {
+    let _ = writeln!(out, "{}", text_of(&report["gas"]));
+    if count("same") + count(APART) > 0 {
         let _ = writeln!(out, "What a proof rests on besides Lean:");
         for item in list(&report["trusted"]) {
             let _ = writeln!(out, "  * {}", text_of(item));

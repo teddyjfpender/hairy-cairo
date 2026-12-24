@@ -1,13 +1,15 @@
 //! `hc same`: do two versions of a contract behave in the same way?
 //!
 //! For each entry point the answer is `same`, which the Lean checker proves, `different`, which
-//! comes with an input on which the official runner shows it, or `not decided`. With `--expect` the
-//! exit codes 0, 1 and 3 tell only about entry points that are not in the list.
+//! comes with an input on which the official runner shows it, or `not decided`. With `--ignore-reads`
+//! there is also a weaker proof, `same apart from reads`. With `--expect` the exit codes 0, 1 and 3 tell
+//! only about entry points that are not in the list.
 
 mod class;
 mod compare;
 mod expected;
 mod markdown;
+mod next;
 mod report;
 
 use std::collections::BTreeMap;
@@ -28,6 +30,13 @@ const SUFFIX: &str = ".contract_class.json";
 const CLAIM: &str = "Same means: the two Sierra programs make the same system calls with the same \
     data in the same order, end in the same way and return the same data, for all arguments and \
     all states. The proof is about Sierra, not about the machine code.";
+/// The answers of the checker, and what the weaker one means.
+const SAME: &str = "same";
+const APART: &str = "same apart from reads";
+const READS: &str = "Same apart from reads means: the same, but the two programs may read other storage, more \
+    of it or in another order, and may ask for the execution info at other times. The proof takes it that a \
+    storage read changes nothing, that its value depends only on the address and on the other system calls \
+    before it, and that the execution info stays the same during the call.";
 const GAS: &str = "Gas is not compared. One version can run out of gas where the other does not, and it \
     can give the contracts that it calls another amount.";
 /// What a proof rests on besides Lean.
@@ -41,6 +50,7 @@ const TRUSTED: [&str; 3] = [
 ];
 
 #[derive(Debug, clap::Args)]
+#[expect(clippy::struct_excessive_bools, reason = "each flag is an option of its own")]
 pub(crate) struct Options {
     /// Old version: a Sierra class (`*.contract_class.json`), or a directory with such files.
     old: PathBuf,
@@ -55,6 +65,10 @@ pub(crate) struct Options {
     /// Also write the JSON report to a file.
     #[arg(long, value_name = "FILE")]
     report: Option<PathBuf>,
+    /// Accept a weaker proof, `same apart from reads`: storage reads and questions for the execution
+    /// info can differ. The report names what this proof assumes about them.
+    #[arg(long)]
+    ignore_reads: bool,
     /// Do not run entry points that are not proved to look for a difference.
     #[arg(long)]
     no_search: bool,
@@ -93,6 +107,35 @@ impl Options {
     }
 }
 
+/// Does the checker prove this entry point the same, in the way that the user accepts?
+fn settled(row: &Value) -> bool {
+    row["result"] == SAME || row["result"] == APART
+}
+
+/// The entry points of a report, and the classes that only one version has.
+fn answers(classes: &[Value]) -> Vec<&Value> {
+    let lonely = classes.iter().filter(|class| class["result"] == "no counterpart");
+    let points = classes.iter().filter_map(|class| class["entry_points"].as_array()).flatten();
+    lonely.chain(points).collect()
+}
+
+/// The rows of the report that `--expect` does not accept.
+fn unexpected<'a>(classes: &'a [Value], judged: &Value) -> Vec<&'a Value> {
+    let missed = |class: &Value, row: &Value| {
+        judged["unexpected"].as_array().into_iter().flatten().any(|miss| {
+            miss["class"] == class["name"]
+                && miss["kind"] == row["kind"]
+                && miss["selector"] == row["selector"]
+        })
+    };
+    let rows = classes.iter().flat_map(|class| {
+        let own = (class["result"] == "no counterpart").then_some(class);
+        let points = class["entry_points"].as_array().into_iter().flatten();
+        own.into_iter().chain(points).filter(|row| missed(class, row))
+    });
+    rows.collect()
+}
+
 /// The report with its exit code. With `--expect`, the code and the next step are about the entry
 /// points that nobody expected to change.
 fn answer(options: &Options) -> Result<(Value, u8)> {
@@ -100,19 +143,20 @@ fn answer(options: &Options) -> Result<(Value, u8)> {
     let mut value = report(options)?;
     let classes = value["classes"].as_array().map_or(&[][..], Vec::as_slice);
     let mut open = overall(classes.iter());
+    let mut step = next::step(options, &answers(classes)).or_else(|| next::source(classes));
     let judged = expected.map(|list| list.judge(classes, options.entry.is_empty())).transpose()?;
-    if let Some(rows) = judged.as_ref().and_then(|judged| judged["unexpected"].as_array()) {
-        open = overall(rows.iter());
-        let unused = judged.as_ref().is_some_and(|judged| judged["unused"] != json!([]));
-        let remove = unused.then_some(
-            "remove or correct the lines of --expect that fit no answer, because they can hide a \
-             later change",
-        );
-        value["next"] = json!(next(rows.iter()).or(remove));
+    if let Some(judged) = &judged {
+        let rows = unexpected(classes, judged);
+        open = overall(rows.iter().copied());
+        let remove = "remove or correct the lines of --expect that fit no answer, because they can hide a \
+                      later change";
+        step = next::step(options, &rows)
+            .or_else(|| (judged["unused"] != json!([])).then(|| remove.to_owned()));
     }
+    value["next"] = json!(step);
     value["expected"] = json!(judged);
     let code = match open {
-        "same" => 0,
+        SAME | APART => 0,
         "different" => FINDING,
         _ if options.allow_unknown => 0,
         _ => UNKNOWN,
@@ -191,20 +235,19 @@ fn report(options: &Options) -> Result<Value> {
         }
     }
     let mut counts = BTreeMap::from(
-        ["same", "different", "not decided", "no counterpart"].map(|result| (result, 0usize)),
+        [SAME, APART, "different", "not decided", "no counterpart"].map(|result| (result, 0usize)),
     );
     for row in rows.iter().filter_map(|row| row["entry_points"].as_array()).flatten() {
         if let Some(count) = row["result"].as_str().and_then(|result| counts.get_mut(result)) {
             *count += 1;
         }
     }
-    let points = rows.iter().filter_map(|row| row["entry_points"].as_array()).flatten();
-    let next = next(rows.iter().filter(|row| row["result"] == "no counterpart").chain(points));
     let lonely = rows.iter().filter(|row| row["result"] == "no counterpart").count();
     let class_counts = json!({ "compared": rows.len() - lonely, "no counterpart": lonely });
     let tools = tools.join().map_err(|_| anyhow::anyhow!("reading the programs"))?;
     Ok(json!({
-        "format": FORMAT, "result": overall(rows.iter()), "next": next, "claim": CLAIM, "gas": GAS,
+        "format": FORMAT, "result": overall(rows.iter()), "next": null, "claim": CLAIM,
+        "claim_apart_from_reads": options.ignore_reads.then_some(READS), "gas": GAS,
         "trusted": TRUSTED, "old": old, "new": new, "classes": rows, "counts": counts,
         "class_counts": class_counts, "programs": tools,
     }))
@@ -222,8 +265,10 @@ fn gaps(class: &class::Class) -> Value {
 fn overall<'a>(mut rows: impl Iterator<Item = &'a Value> + Clone) -> &'static str {
     if rows.clone().any(|row| row["result"] == "different") {
         "different"
-    } else if rows.all(|row| row["result"] == "same") {
-        "same"
+    } else if rows.clone().all(|row| row["result"] == SAME) {
+        SAME
+    } else if rows.all(settled) {
+        APART
     } else {
         "not decided"
     }
@@ -237,7 +282,7 @@ fn single_class(
     check: &mut fresh::Check,
     options: &Options,
 ) -> Result<Value> {
-    let source = check.file(path)?;
+    let source = if side == "old" { check.old(path)? } else { check.file(path)? };
     let scratch = Scratch::new(&std::env::temp_dir())?;
     let class = class::Class::read(path, &scratch.path(side))?;
     let mut row = json!({
@@ -250,27 +295,6 @@ fn single_class(
     Ok(row)
 }
 
-/// What to do with the answers for these entry points and classes, or nothing if all are the same.
-fn next<'a>(mut rows: impl Iterator<Item = &'a Value> + Clone) -> Option<&'static str> {
-    let has = |result: &str| rows.clone().any(|row| row["result"] == result);
-    if has("different") {
-        Some(
-            "look at `difference` of each different entry point. If the change is not meant, undo it. \
-             If it is, add a test for it",
-        )
-    } else if has("not decided") {
-        Some(
-            "nothing is known about the entry points that are not decided. Read the code at \
-             `obstacle` and the lines in `search` that no input ran, and test it, or compare after \
-             each small edit",
-        )
-    } else if rows.any(|row| row["result"] != "same") {
-        Some("check that the classes and entry points of only one version are meant")
-    } else {
-        None
-    }
-}
-
 fn compare_classes(
     name: &str,
     old: &Path,
@@ -278,7 +302,7 @@ fn compare_classes(
     check: &mut fresh::Check,
     options: &Options,
 ) -> Result<Value> {
-    let sources = [check.file(old)?, check.file(new)?];
+    let sources = [check.old(old)?, check.file(new)?];
     let scratch = Scratch::new(&std::env::temp_dir())?;
     let old = class::Class::read(old, &scratch.path("old"))?;
     let new = class::Class::read(new, &scratch.path("new"))?;

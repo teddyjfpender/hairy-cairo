@@ -286,9 +286,8 @@ fn unknown(reason: &str) -> Value {
 pub(crate) fn unproved(file: &str, check: &Value) -> Option<String> {
     let reason = check["reason"].as_str()?;
     warning(file, check).or_else(|| {
-        (check["result"] == "unknown").then(|| {
-            format!("nothing shows that {file} is your source as it is now: {reason}")
-        })
+        (check["result"] == "unknown")
+            .then(|| format!("nothing shows that {file} is your source as it is now: {reason}"))
     })
 }
 
