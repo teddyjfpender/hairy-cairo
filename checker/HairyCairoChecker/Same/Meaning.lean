@@ -440,6 +440,7 @@ theorem World.through_shaped {r : Reads} {w : World} (h : w.Shaped r) (n : Nat �
     unfold numbered at e
     split at e
     · cases e
+    · cases e
     · rw [e]
   have := h t widths hd
   simpa only [through, ht, Option.getD_some] using this
