@@ -13,8 +13,8 @@ These rules hold for the commands with a report: `certify`, `same`, `gas`, `gas 
 | 3 | Unknown: a part could not be decided, measured or read | `hc same` has an entry point that is not decided |
 
 If there is a finding and also something unknown, the code is 1. `--allow-unknown` turns 3 into 0. The report
-still names what is unknown. `hc certify`, `hc optimize`, `hc verify`, `hc op` and `hc rule` do not use 3: what
-they cannot prove is not certified, and what the checker does not accept is not used.
+still names what is unknown. `hc certify`, `hc optimize`, `hc verify`, `hc op` and `hc rule` have no report with 3:
+what they cannot prove is not certified, and what the checker does not accept is not used.
 
 The [single steps](commands.md), such as `hc compile`, use 0, 1 for every error, and 3 for a program that they do
 not support. A wrong option is 2 there too.
@@ -24,7 +24,8 @@ not support. A wrong option is 2 there too.
 | Option | Meaning |
 | --- | --- |
 | `--json` | Print the full report as JSON on standard output, and nothing else there |
-| `--report FILE` | Also write the JSON report to a file. It never replaces an input. |
+| `--report FILE` | Also write the JSON report to a file |
+| `--markdown FILE` | Also write a short summary to a file, for a pull request |
 | `-o DIR`, `--out DIR` | Write other results, such as a program or pages, to a directory |
 | `--entry NAME` | Only this entry point |
 | `--allow-unknown` | Exit with 0 and not with 3 if something is unknown |
@@ -33,7 +34,9 @@ not support. A wrong option is 2 there too.
 | `--inputs COUNT`, `--seed NUMBER` | How many inputs to run, and the seed that chooses them. The same seed gives the same inputs. |
 | `--limit COUNT`, `--lines COUNT` | How much of the report to print |
 
-An option that is not in a command's `--help` does not apply to it.
+An option that is not in a command's `--help` does not apply to it. The files of `--report` and `--markdown` never
+replace an input. They are empty until the work is done, and after an error they have the error, so nobody can take
+the file of an earlier run for this one. Only a wrong option leaves them as they were.
 
 ## Text
 
@@ -43,7 +46,7 @@ The report goes to standard output. Messages go to standard error and start with
 | --- | --- |
 | `error:` | The command stops, with exit code 2, or 1 for a single step |
 | `refused:` | The answer is no, and there is no report. The exit code is 1. |
-| `unknown:` | The command stops, with exit code 3 |
+| `unknown:` | The command does not support the input and stops, with exit code 3 |
 | `warning:` | The command goes on |
 
 [Errors with a code](../errors.md) lists the codes and next steps that can follow. Do not read the text with a program.

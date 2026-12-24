@@ -290,24 +290,24 @@ def check_expected(tools, base):
         listed.write_text(text)
         done = tools.same(old, new, *few, "--expect", listed, "--json")
         require(done[0] == code, f"exit code {done[0]} and not {code} for {text!r}: {done[2]}")
-        judged = json.loads(done[1])["expected"]
+        judged = envelope(done[1], "same", code)["expected"]
         for key, names in want.items():
             got = [row.get("text") or row["name"] or row["class"] for row in judged[key]]
             require(got == names, f"{key} for {text!r}: {got}")
 
     everything = "Limit.set_limit\nLimit.sum = not decided  # two reads swapped\nOld\n"
-    judge(everything, 0, accepted=["set_limit", "sum", "app_Old"], unexpected=[], unused=[])
+    judge(everything, FINE, accepted=["set_limit", "sum", "app_Old"], unexpected=[], unused=[])
     # What is not in the list decides, a difference before an open question.
-    judge("Limit.sum\nOld\n", 1, unexpected=["set_limit"])
+    judge("Limit.sum\nOld\n", FINDING, unexpected=["set_limit"])
     judge("app_Limit.set_limit = different\nOld", UNKNOWN, unexpected=["sum"])
-    judge("", 1, accepted=[], unexpected=["set_limit", "sum", "app_Old"])
+    judge("", FINDING, accepted=[], unexpected=["set_limit", "sum", "app_Old"])
     # A line for one answer does not accept another one, and a class is not all its entry points.
-    judge("Limit.set_limit = not decided\nLimit.sum\nOld", 1, unexpected=["set_limit"])
-    judge("Limit\nOld", 1, unexpected=["set_limit", "sum"], unused=["Limit"])
+    judge("Limit.set_limit = not decided\nLimit.sum\nOld", FINDING, unexpected=["set_limit"])
+    judge("Limit\nOld", FINDING, unexpected=["set_limit", "sum"], unused=["Limit"])
     # A full name does not cover another class that ends like it.
     tools.pack("before/Limit", BASE)
     tools.pack("after/Limit", BASE)
-    judge(everything, 1, unexpected=["set_limit", "sum"], unused=["Limit.set_limit", "Limit.sum = not decided"])
+    judge(everything, FINDING, unexpected=["set_limit", "sum"], unused=["Limit.set_limit", "Limit.sum = not decided"])
     for side in (old, new):
         (side / "Limit.contract_class.json").unlink()
     # With --entry the report has nothing about the other lines.
@@ -315,7 +315,7 @@ def check_expected(tools, base):
     code, out, _ = tools.same(old, new, *few, "--expect", listed, "--entry", "sum")
     require(code == 0 and "not used" not in out, f"exit code {code}:\n{out}")
     # A line that fits no answer is a note and no failure.
-    judge(everything + "Limit.pay\n", 0, unused=["Limit.pay"])
+    judge(everything + "Limit.pay\n", FINE, unused=["Limit.pay"])
     code, out, _ = tools.same(old, new, *few, "--expect", listed, "--report", report, "--markdown", summary)
     require(code == 0 and "not used: line 4, `Limit.pay`" in out, f"exit code {code}:\n{out}")
     require("1 different (measured)" in out, "an expected change is still a difference")

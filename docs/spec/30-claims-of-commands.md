@@ -202,7 +202,7 @@ program could be read, or that anything is proved. The report has a line for eac
 | `counts` | - | The number of entry points with each answer | - |
 | `source_places` | - | Whether the classes have the places of their source | - |
 | `… expects … of the … answers that are not same`, `accepted`, `unexpected` | - | `same/expected.rs judge`: the lines of `--expect` that fit an answer. The exit code is then about the others. | That an accepted change is right. The answers do not change. |
-| `not used: line …, …. No answer that is not same fits it`, `unused` | - | `same/expected.rs judge`. With `--entry` no line is listed. | Why. The entry point can be the same now, have another answer, or be gone. |
+| `not used: line …, …. No answer that is not same fits it`, `remove or correct the lines of --expect that fit no answer, because they can hide a later change`, `unused` | - | `same/expected.rs judge`. With `--entry` no line is listed. | Why. The entry point can be the same now, have another answer, or be gone. |
 | `The time limit ended this search, so another run can try another number of inputs`, `ended_by` | measured | `rs/hc-oracle/src/differ/mod.rs`: `inputs`, `time` or `difference` | - |
 | `measured: no difference on … of … inputs (official runner)`, `agreed`, `This is not evidence of equal behaviour: many inputs can end before the new code`, `inputs`, `runner`, `seed` | measured | The number of runs that both ended in the same way. `unknown` has the others. | That they are the same |
 | `equal`, `not equal`, `The ABIs are not equal (compared)`, `abi` | compared | The ABI of both class files as JSON | That a caller notices it. It changes no exit code. |

@@ -140,7 +140,7 @@ impl Pending {
 
 /// The upstream bridge does not expose its loaded module list. Protect
 /// existing source files and project manifests within the input project.
-pub(crate) fn project_input(root: &Path, dst: &Path) -> bool {
+fn project_input(root: &Path, dst: &Path) -> bool {
     dst.starts_with(root)
         && (dst.extension().is_some_and(|x| x == "cairo")
             || matches!(
@@ -152,24 +152,22 @@ pub(crate) fn project_input(root: &Path, dst: &Path) -> bool {
 pub(crate) fn write(
     sources: &[PathBuf],
     artifacts: Vec<Artifact>,
-    upstream_project: Option<&Path>,
+    projects: &[&Path],
 ) -> Result<()> {
     let mut seen = Inputs::default();
     for src in sources {
         let name = src.canonicalize().with_context(|| format!("opening {}", src.display()))?;
         seen.insert(&name)?;
     }
-    let root = upstream_project.map(Path::canonicalize).transpose()?;
+    let roots = projects.iter().map(|dir| dir.canonicalize()).collect::<Result<Vec<_>, _>>()?;
     let mut files = Vec::with_capacity(artifacts.len());
     for (path, data) in artifacts {
         let dst = destination(&path).with_context(|| format!("output {}", path.display()))?;
-        if let Some(dir) = &root {
-            ensure!(
-                !dst.try_exists()? || !project_input(dir, &dst),
-                "output would replace a project input: {}",
-                path.display()
-            );
-        }
+        ensure!(
+            !dst.try_exists()? || !roots.iter().any(|dir| project_input(dir, &dst)),
+            "output would replace a project input: {}",
+            path.display()
+        );
         ensure!(seen.insert(&dst)?, "overlapping input or output: {}", path.display());
         files.push((dst, data));
     }

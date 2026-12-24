@@ -176,7 +176,7 @@ def smoke(root: Path, runner: Path, oracle: Path) -> dict:
         raise ValueError("unmetered receipt disagrees with the installed checker")
     flags = ["--no-gas", "--require-rewrite", "--require-complete"]
     result = json.loads(call(hc, "optimize", "--json", example, "-o", "bundle", *flags))
-    verify_command = [hc, "verify", "bundle", "--against", example, *flags]
+    verify_command = [hc, "verify", "--json", "bundle", "--against", example, *flags]
     if (json.loads(call(*verify_command)) != result or not result["rewrites"]
             or result["gas"] is not False or set(result["lowering"].values()) != {"complete"}):
         raise ValueError("relocated optimizer replay mismatch")
@@ -205,7 +205,7 @@ def smoke(root: Path, runner: Path, oracle: Path) -> dict:
     flags = ["--sierra", "--preserve-gas", "--costs", "amm-costs", "--require-rewrite"]
     checked = json.loads(call(hc, "optimize", "--json", metered_source, "-o", "amm", *flags))
     if (checked["gas"] is not True or checked["rewrites"] != ["superopt"]
-            or checked != json.loads(call(hc, "verify", "amm", "--against", metered_source, *flags))):
+            or checked != json.loads(call(hc, "verify", "--json", "amm", "--against", metered_source, *flags))):
         raise ValueError("relocated metered optimizer did not reproduce its checked output")
     for budget in ("448919", "448920"):
         before = json.loads(call(runner, "run", metered_source, "--available-gas", budget))

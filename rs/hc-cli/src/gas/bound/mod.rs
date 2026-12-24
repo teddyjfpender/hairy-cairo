@@ -18,10 +18,10 @@ use std::process::ExitCode;
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
 
-use super::Verdict;
 use super::prices::Prices;
-use crate::fresh;
+use crate::exit::ERROR;
 use crate::report::Sink;
+use crate::{fresh, problem};
 
 /// Loops are followed run by run, and each run is a nested call.
 const STACK: usize = 1 << 30;
@@ -89,23 +89,26 @@ fn prices(wanted: Option<&str>) -> Result<Prices> {
         .with_context(|| format!("{wanted} is not a price table"))
 }
 
-pub(crate) fn run(options: &Options) -> ExitCode {
+/// Loops are followed run by run, so this needs a thread with a large stack.
+fn bound(options: &Options) -> Result<(Value, u8)> {
     let owned = options.clone();
-    let made = std::thread::Builder::new()
+    let (verdict, value) = std::thread::Builder::new()
         .stack_size(STACK)
         .spawn(move || report::run(&owned))
         .context("starting a thread")
-        .and_then(|thread| thread.join().map_err(|_| anyhow::anyhow!("internal error"))?);
-    match made.and_then(|(verdict, value)| print(options, verdict, value)) {
-        Ok(code) => code,
-        Err(error) => super::failed("bound", options.json, &error),
-    }
+        .and_then(|thread| thread.join().map_err(|_| anyhow::anyhow!("internal error"))?)?;
+    Ok((value, verdict.code(options.allow_unknown)))
 }
 
-fn print(options: &Options, verdict: Verdict, value: Value) -> Result<ExitCode> {
-    let sink =
-        Sink { json: options.json, file: options.report.as_ref(), inputs: &[&options.class] };
-    sink.finish(value, verdict.code(options.allow_unknown), |value| {
-        report::text(value, options.lines)
-    })
+pub(crate) fn run(options: &Options) -> ExitCode {
+    let sink = Sink {
+        command: "bound",
+        json: options.json,
+        report: options.report.as_ref(),
+        markdown: None,
+        inputs: vec![&options.class],
+    };
+    let text = |value: &Value| report::text(value, options.lines);
+    sink.run(|| bound(options).map_err(super::known), text, |_| String::new())
+        .unwrap_or_else(|error| problem::print("bound", options.json, ERROR, &error))
 }

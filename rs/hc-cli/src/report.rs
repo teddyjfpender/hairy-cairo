@@ -8,6 +8,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use anyhow::{Context, Result};
 use serde_json::{Value, json};
 
+use crate::exit::ERROR;
+use crate::{problem, summary};
+
 /// How a part of a report is known. Only the checker and Lean can make something `Proved`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Basis {
@@ -35,49 +38,62 @@ impl Basis {
     }
 }
 
-/// Where a report goes: `--json` and `--report FILE`.
+/// Where a report goes: standard output, and the files of `--report` and `--markdown`. One run gives
+/// all of them, so they cannot disagree.
 pub(crate) struct Sink<'a> {
+    pub(crate) command: &'static str,
     pub(crate) json: bool,
-    pub(crate) file: Option<&'a PathBuf>,
-    /// Files and directories that the command read. The report never replaces one of them.
-    pub(crate) inputs: &'a [&'a Path],
+    pub(crate) report: Option<&'a PathBuf>,
+    pub(crate) markdown: Option<&'a PathBuf>,
+    /// Files and directories that the command reads. No report replaces one of them.
+    pub(crate) inputs: Vec<&'a Path>,
 }
 
 impl Sink<'_> {
-    /// Print a report and end with its exit code. The report has the code too. `next` is what the
-    /// user can do now, and each report has to say it or `null`.
-    pub(crate) fn finish(
+    /// Make a report with its exit code and give it in all forms. The report has the code too. `next`
+    /// is what the user can do now, and each report has to say it or `null`.
+    pub(crate) fn run(
         &self,
-        mut report: Value,
-        code: u8,
+        make: impl FnOnce() -> Result<(Value, u8)>,
         text: impl FnOnce(&Value) -> String,
+        markdown: impl FnOnce(&Value) -> String,
     ) -> Result<ExitCode> {
+        // Before the work starts, a wrong path is an error at once. And after an error nobody can
+        // take the file of an earlier run for this one.
+        self.save("", "")?;
+        let (mut report, code) = make().inspect_err(|error| {
+            let value = problem::json(self.command, ERROR, error);
+            // The error itself is what the user has to see, also if the disk is full.
+            let _ = self.save(&format!("{value}\n"), &summary::failed(&value));
+        })?;
         report["exit_code"] = json!(code);
-        if let Some(path) = self.file {
-            let files = self.inputs.iter().filter(|path| path.is_file());
-            let files: Vec<PathBuf> = files.map(|path| path.to_path_buf()).collect();
-            let root = self.inputs.iter().find(|path| path.is_dir()).copied();
-            crate::output::write(
-                &files,
-                vec![(path.clone(), format!("{report}\n").into_bytes())],
-                root,
-            )
-            .context("writing the report")?;
-        }
-        print(&report, self.json, text)?;
+        let data = format!("{report}\n");
+        let short = if self.markdown.is_some() { markdown(&report) } else { String::new() };
+        self.save(&data, &short)?;
+        let data = if self.json {
+            data
+        } else {
+            let next = report["next"].as_str().map(|next| format!("next: {next}\n"));
+            text(&report) + &next.unwrap_or_default()
+        };
+        show(&data).context("writing the report")?;
         Ok(ExitCode::from(code))
     }
-}
 
-/// Print a complete report as JSON, or as text with the next step below it.
-pub(crate) fn print(report: &Value, json: bool, text: impl FnOnce(&Value) -> String) -> Result<()> {
-    let data = if json {
-        format!("{report}\n")
-    } else {
-        let next = report["next"].as_str().map(|next| format!("next: {next}\n"));
-        text(report) + &next.unwrap_or_default()
-    };
-    show(&data).context("writing the report")
+    fn save(&self, report: &str, markdown: &str) -> Result<()> {
+        let files = [(self.report, report), (self.markdown, markdown)];
+        let files: Vec<_> = files
+            .into_iter()
+            .filter_map(|(path, data)| Some((path?.clone(), data.as_bytes().to_vec())))
+            .collect();
+        if files.is_empty() {
+            return Ok(());
+        }
+        let read = self.inputs.iter().filter(|path| path.is_file());
+        let read: Vec<PathBuf> = read.map(|path| path.to_path_buf()).collect();
+        let roots: Vec<&Path> = self.inputs.iter().filter(|path| path.is_dir()).copied().collect();
+        crate::output::write(&read, files, &roots).context("writing the report")
+    }
 }
 
 /// Whether a command that works for minutes prints its text on the way.

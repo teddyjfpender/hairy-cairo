@@ -32,7 +32,7 @@ mod widths;
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, ExitCode};
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use hc_compile::{certificate as backend, ir};
@@ -41,8 +41,8 @@ use hc_sierra::SierraProgram;
 use serde_json::{Value, json};
 
 use crate::checked::Evidence;
-use crate::exit::No;
-use crate::problem::{Code, Problem};
+use crate::exit::{ERROR, No};
+use crate::problem::{self, Code, Problem};
 use crate::report::Sink;
 use crate::{Failure, Frontend, frontend_bytes, tool};
 use store::Store;
@@ -136,13 +136,7 @@ impl Options {
     }
 
     /// The three groups of rules exclude each other, and each has its own inputs.
-    fn validate(&self, dir: &Path) -> Result<()> {
-        // A bundle has only the files that hc verify checks.
-        ensure!(
-            self.report.as_ref().is_none_or(|file| !file.starts_with(dir)),
-            "--report cannot be a file in the bundle {}",
-            dir.display()
-        );
+    fn validate(&self) -> Result<()> {
         let groups = [self.no_gas, self.preserve_gas, self.contract];
         ensure!(
             groups.iter().filter(|on| **on).count() == 1,
@@ -164,16 +158,48 @@ impl Options {
     }
 }
 
-pub(crate) fn run(
-    source: &Path,
-    dir: &Path,
-    options: &Options,
-    verify: bool,
-) -> Result<(), Failure> {
-    options.validate(dir).map_err(|error| {
-        let next = "`hc optimize --help` lists the options";
-        anyhow::Error::from(Problem::new(Code::Usage, format!("{error:#}"), next))
-    })?;
+/// Whether the file would be in this directory, however the user writes the two paths.
+fn inside(file: &Path, dir: &Path) -> bool {
+    let real = |path: &Path| path.canonicalize().or_else(|_| std::path::absolute(path));
+    let parent = file.parent().filter(|parent| !parent.as_os_str().is_empty());
+    match (real(parent.unwrap_or(Path::new("."))), real(dir)) {
+        (Ok(parent), Ok(dir)) => parent.starts_with(dir),
+        _ => file.starts_with(dir),
+    }
+}
+
+/// `hc optimize`, or `hc verify` with the source that the user trusts.
+pub(crate) fn run(source: &Path, dir: &Path, options: &Options, verify: bool) -> ExitCode {
+    let command = if verify { "verify" } else { "optimize" };
+    let sink = Sink {
+        command,
+        json: options.json,
+        report: options.report.as_ref(),
+        markdown: None,
+        inputs: vec![source, dir],
+    };
+    let usage = |reason: String| {
+        let next = format!("`hc {command} --help` lists the options");
+        anyhow::Error::from(Problem::new(Code::Usage, reason, next))
+    };
+    let make = || {
+        options.validate().map_err(|error| usage(format!("{error:#}")))?;
+        let mut report = manifest(source, dir, options, verify)?;
+        report["result"] = json!(summary::result(&report));
+        report["next"] = json!(summary::next(&report));
+        Ok((report, 0))
+    };
+    // A bundle has only the files that `hc verify` checks.
+    let done = if options.report.as_ref().is_some_and(|file| inside(file, dir)) {
+        Err(usage(format!("--report cannot be a file in the bundle {}", dir.display())))
+    } else {
+        sink.run(make, |report| summary::text(report, dir, verify), |_| String::new())
+    };
+    done.unwrap_or_else(|error| problem::print(command, options.json, ERROR, &error))
+}
+
+/// Make a bundle or check one, and give its manifest.
+fn manifest(source: &Path, dir: &Path, options: &Options, verify: bool) -> Result<Value> {
     let mut store = Store::open(dir, verify)?;
     // A bundle that does not pass is the answer no, and not a fault of this command.
     let judged = |error| if verify { No::from_check(error) } else { error };
@@ -205,7 +231,7 @@ pub(crate) fn run(
         let report = contract::run(&mut store, &origin, &settings).map_err(judged)?;
         store.json("manifest.json", &report).map_err(judged)?;
         store.finish(dir).map_err(judged)?;
-        return Ok(show(report, source, dir, options, verify)?);
+        return Ok(report);
     }
     let bytes = if options.sierra {
         fs::read(source).with_context(|| format!("reading {}", source.display()))?
@@ -216,7 +242,8 @@ pub(crate) fn run(
             options.preserve_gas,
             options.target_cairo.unwrap_or(CairoTarget::DEFAULT),
             None,
-        )?
+        )
+        .map_err(Failure::error)?
         .bytes
     };
     if verify {
@@ -224,22 +251,7 @@ pub(crate) fn run(
     }
     let report = pipeline(&mut store, &bytes, options).map_err(judged)?;
     store.finish(dir).map_err(judged)?;
-    Ok(show(report, source, dir, options, verify)?)
-}
-
-/// Print the manifest of a bundle that passed, with what it means in a word.
-fn show(
-    mut report: Value,
-    source: &Path,
-    dir: &Path,
-    options: &Options,
-    verify: bool,
-) -> Result<()> {
-    report["result"] = json!(summary::result(&report));
-    report["next"] = json!(summary::next(&report));
-    let sink = Sink { json: options.json, file: options.report.as_ref(), inputs: &[source, dir] };
-    sink.finish(report, 0, |report| summary::text(report, dir, verify))?;
-    Ok(())
+    Ok(report)
 }
 
 /// The option that a manifest names by its format.
