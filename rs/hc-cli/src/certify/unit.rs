@@ -325,16 +325,42 @@ fn lowered(
     Ok(Lowered { work, sierra: bytes, lir, cert, sources })
 }
 
-/// The files of the user: the ones next to or below the given directory. The library is apart.
-fn own(sources: &[PathBuf], root: &Path) -> Result<BTreeSet<PathBuf>> {
+/// The Cairo files that the front end read, without the core library.
+fn read_by_user(sources: &[PathBuf]) -> Result<BTreeSet<PathBuf>> {
     let mut files = BTreeSet::new();
     // The list also has the metadata of the project, which is a private file.
     for source in sources.iter().filter(|path| path.extension().is_some_and(|x| x == "cairo")) {
         let path = source.canonicalize()?;
-        if path.starts_with(root) && !path.ancestors().any(|dir| dir.ends_with("corelib/src")) {
+        if !path.ancestors().any(|dir| dir.ends_with("corelib/src")) {
             files.insert(path);
         }
     }
+    Ok(files)
+}
+
+/// The report lists the files of the user. A file that a symbolic link brings in from another
+/// directory would be missing there, so such a program is refused.
+fn complete(sources: &[PathBuf], listed: &BTreeSet<PathBuf>, typed: &Path) -> Result<(), Stop> {
+    let read = read_by_user(sources)?;
+    let Some(path) = read.difference(listed).next() else { return Ok(()) };
+    Err(Stop::Refused(Box::new(Refusal {
+        stage: "Cairo to Sierra",
+        reason: format!(
+            "the program reads {}, which is outside its directory",
+            display(path, typed)
+        ),
+        place: None,
+        help: Some(
+            "A symbolic link leads to that file. Put the file itself into the directory of the \
+             program.",
+        ),
+    })))
+}
+
+/// The files of the user: the ones next to or below the given directory. The library is apart.
+fn own(sources: &[PathBuf], root: &Path) -> Result<BTreeSet<PathBuf>> {
+    let mut files = read_by_user(sources)?;
+    files.retain(|path| path.starts_with(root));
     Ok(files)
 }
 
@@ -377,6 +403,7 @@ pub(super) fn file(path: &Path, metered: bool) -> Result<Unit, Stop> {
     let mut files = load(&BTreeSet::from([main.clone()]))?;
     let mut result = compile()?;
     let paths = own(&result.sources, root)?;
+    complete(&result.sources, &paths, typed)?;
     if paths.len() > 1 {
         // The list is known only now. Compile again between two readings of all files.
         files = load(&paths)?;
@@ -422,7 +449,7 @@ pub(super) fn target(
     let result = lowered(typed, |capture| {
         workspace.front(scarb, metered, Some(capture)).map(|(input, _)| input)
     })?;
-    let mut files = Vec::new();
+    let (mut files, mut listed) = (Vec::new(), BTreeSet::new());
     for item in scarb["components_data"].as_array().context("missing Scarb components")? {
         let main = Path::new(text(item, "source_path")?).canonicalize().context("Scarb source")?;
         let krate = text(item, "name")?;
@@ -431,8 +458,10 @@ pub(super) fn target(
         }
         for path in own(&result.sources, main.parent().context("missing directory")?)? {
             files.push(read(&path, typed, module(krate, &main, &path))?);
+            listed.insert(path);
         }
     }
+    complete(&result.sources, &listed, typed)?;
     let (after, same) = workspace.snapshot(scarb)?;
     if before != after || graph != same {
         return Err(anyhow::anyhow!("the project changed during compilation").into());

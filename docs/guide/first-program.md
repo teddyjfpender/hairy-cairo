@@ -148,14 +148,15 @@ hc certify double.cairo --require source-to-casm-exact
 ```
 
 ```text
-CERTIFIED: Cairo source to CASM (exact, if a run returns)
+CERTIFIED: Cairo source to CASM (exact)
   Claims: lowered-to-sierra, sierra-to-casm, typed, typed-family, source-to-sierra,
     source-to-casm, source-to-casm-exact
 ...
 ```
 
-*If a run returns* is part of the claim: the proof does not say that a run exists.
-[Read a report](read-a-report.md#strengths) explains each of these words.
+*Exact* means that a run exists for every input and gives the result of the source. The report also names the
+functions that the claim covers, here `double::double::main`.
+[Read a report](read-a-report.md#strengths) explains the other strengths.
 
 The first program does not get that far. The checker proves its results only up to the addresses of new
 memory, so `typed` fails and `typed-family` holds:

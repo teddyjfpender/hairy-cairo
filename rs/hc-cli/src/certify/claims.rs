@@ -124,23 +124,24 @@ pub(super) const SAFE: Grant = Grant {
 
 pub(super) const SOURCE_METERED: Grant = Grant {
     claims: &[Claim::SourceToCasmExact, Claim::SourceToCasm],
-    strength: "exact, if a run returns",
-    proved: "For every input, each function of the source file has one result, and a CASM run that \
-             returns and meets the assumptions gives that result.",
+    strength: "exact",
+    proved: "For every input, a CASM run of each function exists, it returns, and it gives the \
+             result of the source. Any other run that returns and meets the assumptions gives the \
+             same result.",
     limits: "The meaning of the source is the model of Cairo in this checker. Tests compare the \
-             model with the official compiler on examples, and not on your program. The claim does \
-             not say that a CASM run exists.",
+             model with the official compiler on examples, and not on your program.",
 };
 
 /// The checker knows the bytes of a few files, and each has a specification of its own.
 pub(super) const SOURCE_STORED: Grant = Grant {
-    strength: "exact, stored file, if a run returns",
+    strength: "exact, stored file",
     proved: "This source file is, byte for byte, one of the few files that are stored in the \
-             checker. For every input, each of its functions has one result, and a CASM run that \
-             returns and meets the assumptions gives that result.",
+             checker. For every input, a CASM run of each of its functions exists, it returns, and \
+             it gives the result of the specification. Any other run that returns and meets the \
+             assumptions gives the same result.",
     limits: "The checker did not work out the meaning of the source. It is a specification that we \
              wrote by hand for this one file. After any change, also of a comment, this proof no \
-             longer applies. The claim does not say that a CASM run exists.",
+             longer applies.",
     ..SOURCE_METERED
 };
 
@@ -151,15 +152,6 @@ pub(super) const SOURCE_CLOSED: Grant = Grant {
              result that the source has.",
     limits: "The meaning of the source is the model of Cairo in this checker. Tests compare the \
              model with the official compiler on examples, and not on your program.",
-};
-
-pub(super) const SOURCE_FIELD: Grant = Grant {
-    claims: &[Claim::SourceToCasmExact, Claim::SourceToCasm],
-    strength: "exact",
-    proved: "For every input, a CASM run of each function exists, it returns, and it gives the \
-             result of the source. Any other run that returns and meets the assumptions gives the \
-             same result.",
-    limits: "The meaning of the source is the model of Cairo in this checker.",
 };
 
 pub(super) const SIERRA_EXACT: Grant = Grant {
@@ -330,7 +322,7 @@ pub(super) fn special(name: &str) -> Assumption {
              range check builtin do not overlap, and the last two have room for 2^60 cells each. \
              The official runner starts like this, but it packs the memory closer together before \
              a proof. A verifier accepts that and other placements, and the claim says nothing \
-             about such a run. Only the claims that go from Sierra to CASM cover it."
+             about such a run. Claims that do not list this assumption cover it."
         }
         HEADROOM => {
             "Only for the claim source-to-casm. When a function starts, its gas counter plus the \
@@ -385,6 +377,17 @@ pub(super) fn explain(reason: &str) -> Option<&'static str> {
             "OBL-SRC-SCOPE",
             "The checker can read only a small part of Cairo, and it knows a few stored files by \
              their exact text. This program is neither. It is not a fault in your program.",
+        ),
+        (
+            "cannot list the functions of the source",
+            "The names in this file cannot be compared with the compiled functions, for example \
+             because it has a module of its own. It is not a fault in your program.",
+        ),
+        (
+            "OBL-SRC-NAMES",
+            "The compiled functions are not exactly the functions of your source, with the same \
+             names and in the same order. Your program is not at fault. The front end hc-hs is, or \
+             a program that replaced it.",
         ),
         (
             "OBL-SRC-FRAGMENT",

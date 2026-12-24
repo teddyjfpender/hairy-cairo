@@ -72,7 +72,7 @@ Every certified program has `sierra-to-casm`. The other claims are extra.
 | `safe-typing` | Every value has the type that the Sierra program declares | That a result exists, or that there is only one |
 | `source-to-sierra` | The Sierra follows the Cairo source | Anything about the CASM |
 | `source-to-casm` | The CASM follows the Cairo source in every accepted run, at the strength that the report prints | More than that strength |
-| `source-to-casm-exact` | The same, with exact results | That a run exists, except with the strengths `exact` and `exact, one run`. That the model of Cairo in the checker matches the official compiler |
+| `source-to-casm-exact` | The same, with exact results | That the model of Cairo in the checker matches the official compiler |
 | `source-to-casm-honest` | The CASM follows the Cairo source in runs with an honest placement of memory (assumption `honest_placement`) | **Anything about other runs that a verifier accepts**, such as the packed runs of the official prover. It does not count as `source-to-casm`. |
 | `contract-class` | The checker accepts every entry point of a contract class against its model of a Starknet call | Anything about the Cairo source |
 
@@ -80,10 +80,9 @@ The claims about the source have these strengths:
 
 | Strength | Meaning |
 | --- | --- |
-| `exact` | The results are the same. For a claim down to CASM, a run exists for each input. |
+| `exact` | The results are the same. For a claim down to CASM, a run exists for each input, and any other run that returns has the same result. |
 | `exact, one run` | The same, for a program without input, whose only run was replayed. |
-| `exact, if a run returns` | Each run that returns has the result of the source. The proof does not say that such a run exists. |
-| `exact, stored file, if a run returns` | The same, but only because the file is a stored file. The meaning comes from its specification and not from a general reader. Any change of the file ends this proof. |
+| `exact, stored file` | The same, but only because the file is a stored file. The meaning comes from its specification and not from a general reader. Any change of the file ends this proof. |
 | `exact, honest placement` | A run exists for each input and the results are the same, but only for an honest placement of memory. |
 | `exact-words, honest placement` | The same, for a program that can panic. The words of the panic are the same too. |
 | `panic-results, honest placement` | The same, but the data of a panic is not compared. |
@@ -91,7 +90,12 @@ The claims about the source have these strengths:
 | `sound-only-words` | For a program with a gas counter. A result without a panic is the result of the source. A panic has the words of the source, or `Out of gas` where the source can run out of gas. From there on the claim does not say if the gas was really too low. |
 | `sound-only` | The same, but any panic can stand there, with any words. |
 
-A receipt can name the functions that it covers. The report lists them. For `source-to-sierra` the line `Runs`
+Under each claim about the source, the line `Functions` lists the functions that it covers, by their full names in
+the Sierra program. The check `source-names` found them: it reads the source and the Sierra, and each function of the
+file must have exactly one Sierra function with its full name, and no other function of the file may be there. The
+line `Other functions` counts the rest of the Sierra program: loops, instances of generic functions, methods and
+library code. The claim gives no result for them alone. In the JSON report these are the fields `functions` and
+`parts`. For `source-to-sierra` the line `Runs`
 says if the check also proved that every run stops. If not, the claim is only about runs that end.
 
 ## Which checks run
@@ -105,6 +109,7 @@ says if the check also proved that every run stops. If not, the claim is only ab
 | `sierra-casm-safe` | Cairo source with gas, if the check above refuses | `safe-typing` |
 | `sierra-casm-typed` | programs without gas, and contract classes | `typed` |
 | `sierra-casm-outcomes` | the same, if the check above refuses | `typed-family` |
+| `source-names` | one source file | None. Without it, or if it names other functions, no claim about the source counts. |
 | `source-check-metered` | one source file, with gas: a few simple forms, or a stored file | `source-to-casm-exact` |
 | `source-check-open`, `source-prove`, `source-check` | one source file, without gas | `source-to-casm-exact` |
 | `source-sierra` | one source file | `source-to-sierra` |

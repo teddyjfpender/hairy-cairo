@@ -26,6 +26,9 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 - `hc certify` separates proofs from the Cairo source that hold only for an honest placement of memory, as the new
   claim `source-to-casm-honest`. It names the assumptions `honest_placement` and `gas_headroom`, the variables
   such as `HC_CHECK` that replaced a program, and the versions that a contract class states.
+- `hc certify` checks that the compiled functions are the functions of the source with the same names, and lists them
+  under each claim about the source. Before, a faulty front end could exchange or drop functions and still get such
+  a claim. The check is `source-names`.
 - The report of `hc optimize --contract` names the entry points that it did not compare, in `not_compared`.
 - `hc-hs` reads, moves and assigns the members of a tuple, as in `q.0`.
 
@@ -34,6 +37,9 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 - Most programs without a gas counter no longer get `source-to-casm` or `source-to-casm-exact`. **A script that uses
   `--require` with one of them has to ask for `source-to-casm-honest`**, which is a weaker claim.
 
+- The strength `exact, if a run returns` is now `exact`, because the theorem also gives a run for each input. In the
+  same way, `exact, stored file, if a run returns` is now `exact, stored file`.
+- `hc certify` refuses a program that reads a file outside its directory through a symbolic link.
 - The README is short. Its longer parts moved to [reference pages](docs/README.md#look-something-up) and to
   [Contributing](CONTRIBUTING.md).
 - An error about a missing tool or core library names what is missing.

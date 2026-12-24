@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use super::adapters;
 use super::checks::{Check, Status};
 use super::claims::{self, Claim};
+use super::names;
 use super::place::Place;
 use super::unit::{CLASS, Refusal, TARGET, Unit};
 
@@ -37,22 +38,20 @@ fn check(check: &Check, trusted: bool) -> Value {
 }
 
 /// One accepted check can give a claim and its weaker forms. Show the strongest one in words.
-/// A claim about some functions names them, and with gas it names the counter that each one needs.
+/// A claim about the source names its functions, and with gas the counter that each one needs.
 fn proved(unit: &Unit, checks: &[Check]) -> Vec<Value> {
-    let name = |row: &Value| {
-        let index = usize::try_from(row[1].as_u64()?).ok()?;
-        unit.program.function_names.get(&unit.program.functions.get(index)?.id)
-    };
+    let listed = names::listed(unit, checks);
     checks
         .iter()
         .filter_map(|check| check.grant.map(|grant| (check, grant)))
         .map(|(check, grant)| {
             let receipt = check.receipt.as_ref().unwrap_or(&Value::Null);
-            let functions: Option<Vec<_>> =
-                receipt["table"].as_array().map(|rows| rows.iter().filter_map(name).collect());
+            let source = listed.as_ref().filter(|_| grant.claims[0].covers_source());
             let premises = special(check);
             json!({
-                "premises": premises, "functions": functions, "headroom": receipt["headroom"], "runs": receipt["runs"],
+                "premises": premises, "functions": source.map(|(functions, _)| functions),
+                "parts": source.map(|(_, parts)| parts),
+                "headroom": receipt["headroom"], "runs": receipt["runs"],
                 "theorem": receipt.get("theorem").or_else(|| receipt.get("claim")),
                 "claim": grant.claims[0].name(), "strength": grant.strength,
                 "checked_by": check.id, "proved": grant.proved, "limits": grant.limits,
@@ -128,7 +127,9 @@ pub(super) fn gaps(reached: &[Claim], class: bool) -> Vec<&'static str> {
         } else {
             "The step from the Cairo source to Sierra. The report starts at Sierra."
         });
-    } else if reached.contains(&Claim::SourceToCasmHonest) {
+    } else if reached.contains(&Claim::SourceToCasmHonest)
+        && !reached.contains(&Claim::SourceToCasm)
+    {
         rows.push(
             "The Cairo source, for runs with another placement of memory than the assumption \
              honest_placement describes. A verifier accepts such runs too, and no theorem joins the \
@@ -166,10 +167,15 @@ fn list<'a>(value: &'a Value, key: &str) -> &'a [Value] {
     value[key].as_array().map(Vec::as_slice).unwrap_or_default()
 }
 
-/// Add a paragraph. Checker output is data, so control characters are not printed.
+/// Checker output and paths are data, so control characters are not printed.
+fn clean(text: &str) -> String {
+    text.replace(char::is_control, " ")
+}
+
+/// Add a paragraph.
 fn paragraph(out: &mut String, first: &str, indent: usize, text: &str) {
     const WIDTH: usize = 92;
-    let clean: String = text.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    let clean = clean(text);
     let mut line = first.to_owned();
     let mut empty = true;
     for word in clean.split_whitespace() {
@@ -218,8 +224,7 @@ fn unit_text(out: &mut String, unit: &Value) {
         Some(false) => ", without gas",
         None => "",
     };
-    let _ =
-        writeln!(out, "\nProgram: {}{gas}", string(unit, "name").replace(char::is_control, " "));
+    let _ = writeln!(out, "\nProgram: {}{gas}", clean(string(unit, "name")));
     if !unit["refusal"].is_null() {
         let why = &unit["refusal"];
         paragraph(
@@ -247,6 +252,13 @@ fn unit_text(out: &mut String, unit: &Value) {
             list(row, "functions").iter().filter_map(Value::as_str).collect();
         if !functions.is_empty() {
             paragraph(out, "      Functions: ", 6, &functions.join(", "));
+        }
+        if let count @ 1.. = list(row, "parts").len() {
+            let text = format!(
+                "{count} of the Sierra program, such as loops and library code. The claim does not \
+                 name a result for them alone."
+            );
+            paragraph(out, "      Other functions: ", 6, &text);
         }
         if let Some(rooms) = row["headroom"].as_object() {
             let rooms: Vec<String> = rooms.iter().map(|(f, n)| format!("{f} {n}")).collect();
@@ -334,7 +346,7 @@ pub(super) fn text(report: &Value) -> String {
         }
     }
     let input = &report["input"];
-    let _ = write!(out, "  Input: {} ({})", string(input, "path"), string(input, "kind"));
+    let _ = write!(out, "  Input: {} ({})", clean(string(input, "path")), string(input, "kind"));
     let cairo = TARGET.version();
     if let Some(versions) = input["versions"].as_object() {
         let [sierra, compiler] =

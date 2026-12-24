@@ -45,6 +45,10 @@ memory closer together, and a verifier accepts that and other placements. So `so
 the run that somebody really proves. For such a run you have the claims from Sierra to CASM, and `source-to-sierra`
 if the report lists it, but no theorem joins them.
 
+A claim about the source has the line `Functions:`. **Check that your functions are there.** The claim covers these
+and says nothing about others. The checker found them by reading your source and comparing the full names with the
+compiled program. If the names do not fit, the report has no claim about the source.
+
 Under each claim, the line `Limits:` says what it leaves out. The limit that is easiest to miss: except where
 the report says otherwise, **no claim says that a run exists or ends**. A proof about results says nothing
 about a program that loops forever.
@@ -60,8 +64,7 @@ The word in brackets after a claim is its strength.
 | `exact-up-to-allocation` | All possible results are known. Only addresses of new memory can differ. The contents of panic data can be left out. | Most programs that use panics, loops or arrays |
 | `deterministic` | Exactly one result for each admissible input | Programs whose result must be unique |
 | `exact` | For a claim about the source: a run exists for each input, and every run that returns gives the result of the source. For `source-to-sierra`, see the line `Runs:`. For `lowered-to-sierra`: the two forms match. | The best that this tool gives |
-| `exact, if a run returns` | A run that returns gives the result of the source. The proof does **not** say that such a run exists. | Trusting each result that you get |
-| `exact, stored file, if a run returns` | As the line above, but for a program that the checker knows: the same results as a specification that we wrote by hand for this one file. The checker knows a few files by their exact text. It did not work out the meaning of your source. | Examples of ours. After any change of the file, also of a comment, this proof is gone. |
+| `exact, stored file` | As the line above, but for a program that the checker knows: the same results as a specification that we wrote by hand for this one file. The checker knows a few files by their exact text. It did not work out the meaning of your source. | Examples of ours. After any change of the file, also of a comment, this proof is gone. |
 | `exact, one run` | The program has no input. Its only run was replayed and has the result of the source. | Programs without input |
 | `exact, honest placement` | A run exists for each input, and every run gives the result of the source, but only for an [honest placement of memory](#honest-placement) | Tests with an honest runner. **Not** enough for a run that somebody else proves. |
 | `exact-words, honest placement` | The same, for a program that can panic. A panic has the same words as in the source. | The same |
@@ -157,6 +160,8 @@ accepts is enough. The program can still be certified without any of them.
 | Text | Why | What to do |
 | --- | --- | --- |
 | `OBL-SRC-SCOPE`, `OBL-SRC-FRAGMENT` | The checker can read only a small part of Cairo, and it knows a few stored files by their exact text. Your program is neither. | Nothing is wrong. Functions on `felt252` without loops have the best chance. |
+| `cannot list the functions of the source` | The file has a form that hides which functions it makes, such as a module of its own, a macro or an attribute like `#[test]`. Then nothing can compare the names, and no claim about the source is given. | Move the functions to a file without that form, if you need the claim |
+| `OBL-SRC-NAMES` | The compiled program does not have exactly the functions of your source under their names | Your program is not at fault. Look for a line `Set in the environment: HC_HS`. Without one, report it. |
 | `OBL-SRC-*` | The source and the compiled program do not fit the narrow form that the check expects | The same. If the check accepted an earlier build of the same source, report it. |
 | `the source reader refuses the file` | The checker reads only a part of Cairo. The text ends with the first thing that it cannot read, such as a `for` loop, a string or a function of the core library. | Nothing is wrong. If you need the claim, move the logic into a file that avoids it. |
 | `do not match the source arguments` | The check cannot compare a parameter of a function, such as an enum with several forms | The same. Types such as integers, `felt252`, `bool` and tuples have the best chance. |

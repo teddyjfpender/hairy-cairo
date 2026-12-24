@@ -36,6 +36,12 @@ Programs with these common features also depend on:
 | `gas_metadata` | Programs with a gas counter | The charges agree with the gas model. System calls and dictionaries add two rules, which are listed below. | The gas counter could show a wrong amount |
 | `range_check` (`air.range_check`) | Almost every use of integers, arrays or gas | Each cell of the range check builtin holds a number below 2^128, and the program gets the right part of that memory. For a contract, the second half depends on the Starknet operating system, and nobody has reviewed that part yet. | Integers could overflow without notice, and checks of a length or of gas could be passed wrongly |
 
+For a claim about the source, one more small part of `hc` counts. The theorems number the functions of a file and do
+not know their names, so `hc-check` compares the names of the source with those of the Sierra program (the check
+`source-names`). `hc` tells it which module the file holds, such as `total::total` for `total.cairo`. If `hc` got this
+wrong, a front end could present functions of another module as those of your file. The front end itself does not have
+to be trusted for the names.
+
 ## Opt-in
 
 A program without the feature does not depend on the assumption. If your program uses it, the claim

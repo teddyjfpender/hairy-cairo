@@ -60,7 +60,16 @@ pub(super) fn source_casm(session: &mut Session<'_>) -> Check {
     }
     // This command wants a cost table for every program, also for one without gas.
     if let Err(e) = session.unit.costs() {
-        return check.says(Status::Failed, format!("{e:#}"));
+        let why = format!("{e:#}");
+        // The words of the official compiler. Nothing withdraws gas in a program without a counter.
+        if !session.unit.metered && why.contains("found an unexpected cycle") {
+            return check.says(
+                Status::NotApplicable,
+                "the program has a loop or a recursion and no gas counter, so it has no table of \
+                 costs, and this check needs one",
+            );
+        }
+        return check.says(Status::Failed, why);
     }
     let unit = &*session.unit;
     let mut command = session.checker.run(check.id);
@@ -124,7 +133,7 @@ fn bind(unit: &Unit, verdict: &Value, digests: &Value, rows: &[Row]) -> Result<(
         })
         .map(|(_, _, _, grant)| *grant)
         .context("the answer names a claim that this version of hc does not know")?;
-    table(unit, &verdict["table"])?;
+    // `names::bound` compares the table.
     let mut expected = json!({
         "result": "accepted", "claim": verdict["claim"], "policy": verdict["policy"],
         "table": verdict["table"],
@@ -142,29 +151,6 @@ fn bind(unit: &Unit, verdict: &Value, digests: &Value, rows: &[Row]) -> Result<(
         expected["headroom"] = verdict["headroom"].clone();
     }
     Ok((grant, expected))
-}
-
-/// The claim covers only the functions in this table, so each function of the user must be there.
-/// Loops and library code are parts of those functions. Their names contain `{` or start with
-/// `core::`.
-fn table(unit: &Unit, table: &Value) -> Result<()> {
-    let mut covered = Vec::new();
-    for row in table.as_array().context("the answer has no table of functions")? {
-        let [source, sierra] = row.as_array().map_or(&[][..], Vec::as_slice) else {
-            anyhow::bail!("the answer has a wrong table of functions");
-        };
-        ensure!(source.is_u64(), "the answer has a wrong table of functions");
-        let k = sierra.as_u64().and_then(|n| usize::try_from(n).ok());
-        let k = k.filter(|&k| k < unit.program.functions.len() && !covered.contains(&k));
-        covered.push(k.context("the table names an unknown function, or one function twice")?);
-    }
-    ensure!(!covered.is_empty(), "the answer covers no function");
-    for (k, function) in unit.program.functions.iter().enumerate() {
-        let name = unit.program.function_names.get(&function.id).map_or("", String::as_str);
-        let part = name.starts_with("core::") || name.contains('{');
-        ensure!(part || covered.contains(&k), "the answer does not cover the function {name}");
-    }
-    Ok(())
 }
 
 fn class_program() -> Option<Command> {

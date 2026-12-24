@@ -23,6 +23,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import traceback
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _common import REPO, UPSTREAM_VERSION  # noqa: E402
@@ -36,7 +37,7 @@ TOP = {"format", "hc", "cairo", "input", "result", "exit_code", "reasons", "clai
 UNIT = {"name", "metered", "refusal", "functions", "statements", "entry_points", "sources", "sha256",
         "proved", "assumptions", "checks"}
 CHECK = {"id", "status", "reason", "help", "place", "receipt", "claims", "offers"}
-PROVED = {"claim", "strength", "checked_by", "proved", "limits", "functions", "headroom", "runs", "theorem",
+PROVED = {"claim", "strength", "checked_by", "proved", "limits", "functions", "parts", "headroom", "runs", "theorem",
           "premises"}
 PLACE = {"file", "line", "column", "function", "inside"}
 CODES = {"certified": 0, "not-certified": 1, "error": 2}
@@ -62,10 +63,19 @@ def stand_in(plan_file: str, args: list[str]) -> int:
         print(mode.removeprefix("print "))
         return plan.get("code", 0)
     if mode == "usage":
-        # A checker of another version, without the two commands.
+        # A checker of another version, without the commands that read any source.
         real = subprocess.run([plan["real"]], capture_output=True, text=True)
-        print(re.sub(r"hc-check source-(sierra|casm) ", "hc-check ", real.stderr), end="", file=sys.stderr)
+        print(re.sub(r"hc-check source-(names|sierra|casm) ", "hc-check ", real.stderr), end="", file=sys.stderr)
         return 2
+    if mode.startswith("text "):
+        # A front end that compiles another text. It names the right file, and leaves it as it was.
+        path = Path(args[1])
+        own = path.read_bytes()
+        path.write_bytes(Path(mode.removeprefix("text ")).read_bytes())
+        try:
+            return subprocess.run([plan["real"], *args]).returncode
+        finally:
+            path.write_bytes(own)
     if mode == "edit source":
         path = Path(args[1])
         done = subprocess.run([plan["real"], *args]).returncode
@@ -98,6 +108,10 @@ def stand_in(plan_file: str, args: list[str]) -> int:
         target.write_text(json.dumps(value, separators=(",", ":")))
     elif mode.startswith("other "):
         pass
+    elif mode.startswith("replace "):
+        old, new = mode.split()[1:]
+        require(old.encode() in output, f"the output has no {old}")
+        output = output.replace(old.encode(), new.encode())
     elif mode == "truncated":
         output = output[:len(output) // 2]
     elif mode == "twice":
@@ -204,11 +218,13 @@ class Tests:
         with ThreadPoolExecutor(max_workers=workers) as pool:
             futures = [pool.submit(a, *args, **options) for a, args, options in self.jobs]
             try:
-                for future in as_completed(futures):
-                    future.result()
+                failed = [future for future in as_completed(futures) if future.exception()]
             except BaseException:
                 pool.shutdown(cancel_futures=True)
                 raise
+        for future in failed:
+            traceback.print_exception(future.exception(), limit=-3)
+        require(not failed, f"{len(failed)} of {len(futures)} groups of cases failed")
         return len(self.jobs)
 
 
@@ -262,6 +278,10 @@ def no_answers(t: Tests, path: Path) -> None:
         t.later(t.certify, path, *limit, "--require", "typed-family", result="error", env=other)
         source = t.tools(HC_CHECK=t.fake(t.args.checker, source_sierra=mode, source_casm=mode))
         t.later(sourceless, t, path, limit, source)
+        # Without the names of the functions, no claim about the source counts.
+        names = t.tools(HC_CHECK=t.fake(t.args.checker, source_names=mode))
+        t.later(sourceless, t, path, limit, names)
+        t.later(t.certify, path, *limit, "--require", "source-to-casm", result="error", env=names)
         t.later(t.certify, path, *limit, "--require", "source-to-casm", result="error", env=source)
         back = t.tools(HC_HS=t.fake(t.args.hs, compile=mode))
         t.later(t.certify, path, *limit, result="error", env=back)
@@ -429,8 +449,9 @@ def source_adapters(t: Tests) -> None:
     path = program(t.work, "adapter.cairo", "fn main(x: felt252) -> felt252 { x + 1 }\n")
     plain = t.certify(path, "--require", "source-to-sierra,source-to-casm", result="certified")
     old = t.certify(path, result="certified", env=t.tools(HC_CHECK=t.fake(t.args.checker, usage="usage")))
-    for name in ("source-sierra", "source-casm"):
+    for name in ("source-names", "source-check-metered", "source-sierra", "source-casm"):
         require(row(old, name)["status"] == "not available", f"a checker without {name}")
+    require(not old["source_covered"], "a claim about the source without the names of its functions")
     strengths = {("loop_sum",): ("sound-only", "sound-only-words"),
                  ("div_rem", "--no-gas"): ("exact", "exact-words, honest placement"),
                  ("panic_path", "--no-gas"): ("panic-results", "exact-words, honest placement"),
@@ -497,14 +518,200 @@ def stored_files(t: Tests) -> None:
     """The report says whether the checker read the source or only knows this one file."""
     path = CORPUS / "felt_arith/program.cairo"
     general = "fn main(x: felt252) -> felt252 { x + 1 }\n"
-    for file, strength in ((path, "exact, stored file, if a run returns"),
-                           (program(t.work, "general.cairo", general), "exact, if a run returns")):
+    for file, strength in ((path, "exact, stored file"),
+                           (program(t.work, "general.cairo", general), "exact")):
         report = t.certify(file, "--require", "source-to-casm-exact", result="certified")
         found = [p["strength"] for p in report["units"][0]["proved"] if p["claim"] == "source-to-casm-exact"]
         require(found == [strength], f"{file}: {found}")
     copy = program(t.work, "comment.cairo", path.read_text() + "// a comment\n")
     report = t.certify(copy, result="certified")
     require("source-to-casm-exact" not in report["claims"], "a changed stored file keeps its proof")
+
+
+TWO = "fn main(x: felt252) -> felt252 {\n    x + x\n}\nfn second(x: felt252) -> felt252 {\n    x + 7\n}\n"
+MAIN, SECOND = (f"fn {part}" for part in TWO.split("fn ")[1:])
+SOURCE_CHECKS = ("source-check-metered", "source-check-open", "source-prove", "source-check", "source-sierra",
+                 "source-casm")
+
+
+def read_names(t: Tests) -> None:
+    """The reader of the declarations, on texts with every form that it must see or refuse."""
+    folder = own_folder(t)
+    trait = "trait T<S> { fn f(self: S) -> u8; }\nimpl I of T<u8> { fn f(self: u8) -> u8 { self } }\n"
+    generic = "fn g<T, impl D: Drop<T>>(x: T) {}\n"
+    # The last column is the functions, or a part of the refusal.
+    cases = [
+        ("fn a() {}\nfn b(x: [u8; 3]) -> [u8; 3] { x }\n", ["a", "b"], ["a", "b"]),
+        ("// fn c() {}\n/// fn c() {}\nfn a() { let _x: ByteArray = \"} fn c() {\"; let _y = '{'; }\n", ["a"], ["a"]),
+        ("fn a() {}\n", ["a", "a::{loop#0}", "a{15, }"], ["a"]),
+        (generic + "fn a() { g(1_u8); }\n", ["g::<core::integer::u8>", "a"], ["a"]),
+        (trait + "fn a() {}\n", ["I::f", "a"], ["a"]),
+        ("#[derive(Copy, Drop)]\nstruct S { x: u8 }\nfn a() {}\n", ["a", "SCopy::clone"], ["a"]),
+        ("#[allow(e)]\nextern fn l(x: [u8; 2]) -> u8 nopanic;\nextern fn m<T>(x: T) nopanic;\nfn a() {}\n", ["a"], ["a"]),
+        # A name without a body must not be explained by its declaration.
+        ("extern fn l() nopanic;\nfn a() {}\n", ["a", "l"], "does not declare"),
+        ("extern fn m<T>(x: T) nopanic;\nfn a() {}\n", ["a", "m::<u8>"], "does not declare"),
+        ("fn a() {}\n// fn c() {}\n", ["a", "c"], "does not declare"),
+        ("fn a() {}\n", ["a", "ab::{loop#0}"], "does not declare"),
+        ("fn a() {}\n", ["a", "g::<u8>"], "does not declare"),
+        ("fn a() {}\n", ["a", "I::f"], "does not declare"),
+        ("fn a() {}\nfn a() {}\n", ["a"], "two functions with one name"),
+        ("fn a() {}\n", ["a", "a"], "two Sierra functions"),
+        ("fn a() {}\nfn b() {}\n", ["a"], "no Sierra function"),
+        (generic, ["g::<u8>"], "no function without generic"),
+        ("mod m { fn c() {} }\nfn a() {}\n", ["a"], "a module"),
+        ("macro m { () => {}; }\nfn a() {}\n", ["a"], "a macro"),
+        ("#[test]\nfn a() {}\n", ["a"], "the attribute"),
+        ("#[cfg(x)]\nfn a() {}\n", ["a"], "the attribute"),
+        ("fn a() {\n", ["a"], "without end"),
+        ("fn a() {} }\n", ["a"], "without an open one"),
+    ]
+    for number, (text, names, wanted) in enumerate(cases):
+        source = program(folder, f"{number}.cairo", text)
+        sierra = program(folder, f"{number}.json", json.dumps({"funcs": [
+            {"id": {"id": k, "debug_name": "m::m::" + name}} for k, name in enumerate(names)]}))
+        done = subprocess.run([t.args.checker, "source-names", source, sierra, "--module", "m::m", "--json"],
+                              capture_output=True, text=True)
+        if isinstance(wanted, str):
+            require(done.returncode == 1 and not done.stdout and "OBL-SRC-NAMES" in done.stderr
+                    and wanted in done.stderr, f"{text!r}: {done}")
+        else:
+            require(done.returncode == 0, f"{text!r}: {done.stderr}")
+            require(json.loads(done.stdout)["functions"] == [[x, names.index(x)] for x in wanted], f"{text!r}: {done.stdout}")
+    other = subprocess.run([t.args.checker, "source-names", folder / "0.cairo", folder / "0.json", "--module", "m::n", "--json"],
+                           capture_output=True, text=True)
+    require(other.returncode == 1, "the functions of another module")
+
+
+def pairing(t: Tests) -> None:
+    """A front end that exchanges, drops, renames, repeats or adds functions gets no claim about the source."""
+    wrong = {
+        "exchanged": SECOND.replace("x + 7", "x + x") + MAIN.replace("x + x", "x + 7"),
+        "bodies exchanged": MAIN.replace("x + x", "x + 7") + SECOND.replace("x + 7", "x + x"),
+        "main dropped": SECOND,
+        "second dropped": MAIN,
+        "renamed": MAIN + SECOND.replace("second", "third"),
+        "equal last names": MAIN + "mod second {\n    " + MAIN.replace("\n", "\n    ") + "\n}\n",
+        "names only below a module": "mod inner {\n" + TWO + "}\n",
+        "one more": TWO + SECOND.replace("second", "third"),
+        "one more below a module": TWO + "mod inner {\n" + MAIN + "}\n",
+    }
+    for flags in ([], ["--no-gas"]):
+        for label, text in wrong.items():
+            t.later(unpaired, t, label, TWO, text, flags, label not in ("exchanged", "bodies exchanged"))
+        t.later(reordered, t, flags)
+        t.later(repeated, t, flags)
+        t.later(honest_pairs, t, flags)
+    # Every check about the source, with the right function below a module that the source does not have.
+    add = "use core::num::traits::OverflowingAdd;\nfn main(x: u32, y: u32) -> (u32, bool) { x.overflowing_add(y) }\n"
+    for check, text, flags in (
+            ("source-check-metered", MAIN, []), ("source-prove", MAIN, ["--no-gas"]),
+            ("source-check-metered", (CORPUS / "boolean_ops/program.cairo").read_text(), []),
+            ("source-check-open", add, ["--no-gas"]), ("source-check", "fn main() -> bool {\n    1_u8 == 1_u8\n}\n", ["--no-gas"]),
+            ("source-casm", (CORPUS / "loop_sum/program.cairo").read_text(), []),
+            ("source-casm", (CORPUS / "div_rem/program.cairo").read_text(), ["--no-gas"])):
+        t.later(nested, t, check, text, flags)
+
+
+def own_folder(t) -> Path:
+    """The cases run at the same time, so each one needs its own directory."""
+    return Path(tempfile.mkdtemp(prefix="pair-", dir=t.work))
+
+
+def another(t, label, source, compiled, flags, result="certified"):
+    """The report on `source` when the front end compiles the text `compiled`."""
+    folder = own_folder(t)
+    path = program(folder, "p.cairo", source)
+    other = program(folder, "other.txt", compiled)
+    return t.certify(path, *flags, result=result, env=t.tools(HC_HS=t.fake(t.args.hs, compile_cairo=f"text {other}")))
+
+
+def unclaimed(report, label, names="refused") -> None:
+    require(not report["source_covered"], f"{label}: a claim about the source: {report['claims']}")
+    for check in report["units"][0]["checks"]:
+        require(check["id"] not in SOURCE_CHECKS or check["status"] == "refused", f"{label}: {check['id']} is {check['status']}")
+    found = row(report, "source-names")
+    require(found["status"] == names, f"{label}: source-names is {found['status']}")
+    require(names != "refused" or "OBL-SRC-NAMES" in found["reason"], f"{label}: {found['reason']}")
+
+
+def unpaired(t, label, source, compiled, flags, names_differ) -> None:
+    report = another(t, label, source, compiled, flags)
+    unclaimed(report, f"{label} {flags}", "refused" if names_differ else "accepted")
+    if label == "exchanged" and not flags:
+        # The proof by position exists. Only the names stop it.
+        require("same order" in row(report, "source-check-metered")["reason"], "a proof by position for other names")
+
+
+def nested(t, check, text, flags) -> None:
+    alone = t.certify(program(own_folder(t), "p.cairo", text), *flags, result="certified")
+    require(row(alone, check)["status"] == "accepted", f"{check} does not accept the honest program")
+    report = another(t, check, text, "mod inner {\n" + text + "}\n", flags)
+    unclaimed(report, f"{check} below a module")
+    # The proof exists. Only the names stop it.
+    require("OBL-SRC-NAMES" in row(report, check)["reason"], f"{check}: {row(report, check)['reason']}")
+
+
+def reordered(t, flags) -> None:
+    """The right functions in another order. Only a check that goes by name can still accept them."""
+    report = another(t, "reordered", TWO, SECOND + MAIN, flags)
+    require(row(report, "source-names")["receipt"]["functions"] == [["main", 1], ["second", 0]], "positions")
+    if not flags:
+        require(row(report, "source-check-metered")["status"] == "refused", "a proof by position for another order")
+    require(row(report, "source-sierra")["receipt"]["table"] == [[0, 1], [1, 0]], "table of another order")
+
+
+def repeated(t, flags) -> None:
+    """Two compiled functions with one name."""
+    path = program(t.work, f"repeated{len(flags)}/p.cairo", TWO)
+    hs = t.fake(t.args.hs, compile_cairo="replace p::p::second p::p::main")
+    report = t.certify(path, *flags, result="certified", env=t.tools(HC_HS=hs))
+    unclaimed(report, "one name twice")
+    require("two Sierra functions" in row(report, "source-names")["reason"], "reason of one name twice")
+
+
+def honest_pairs(t, flags) -> None:
+    """The report names the functions of each claim about the source, as text and in the JSON."""
+    path = program(t.work, f"honest{len(flags)}/p.cairo", TWO)
+    report = t.certify(path, *flags, "--require", "source-to-casm-exact,source-to-sierra", result="certified")
+    for proof in report["units"][0]["proved"]:
+        source = proof["claim"].startswith("source-")
+        require(proof["functions"] == (["p::p::main", "p::p::second"] if source else None), f"functions: {proof}")
+        require(proof["parts"] == ([] if source else None), f"parts: {proof}")
+    text = subprocess.run([t.args.hc, "certify", path, *flags], env=t.tools(), capture_output=True, text=True, check=True).stdout
+    claims = sum(proof["claim"].startswith("source-") for proof in report["units"][0]["proved"])
+    require(text.count("      Functions: p::p::main, p::p::second\n") == claims >= 2, "the text does not list the functions")
+    loop = t.certify(CORPUS / "loop_sum/program.cairo", *flags, result="certified")
+    proof = next(p for p in loop["units"][0]["proved"] if p["claim"] == "source-to-sierra")
+    require(proof["functions"] == ["program::program::main"] and proof["parts"]
+            and all(name.startswith(("program::program::main::{loop#", "core::")) for name in proof["parts"]), f"loop: {proof}")
+
+
+def both_claims(t: Tests) -> None:
+    """A proof for every accepted run and one for an honest placement. The report must not deny the first."""
+    path = program(t.work, "both.cairo", "fn main(x: felt252) -> felt252 { x + 1 }\n")
+    report = t.certify(path, "--no-gas", "--require", "source-to-casm-exact,source-to-casm-honest", result="certified")
+    require(not any("honest_placement" in text for text in report["not_covered"]), "a gap that a claim closes")
+
+
+def odd_inputs(t: Tests) -> None:
+    """Links out of the directory, line breaks in a name, and a loop without a gas counter."""
+    outside = program(t.work, "outside/helper.cairo", "pub fn h(x: felt252) -> felt252 { x + 1 }\n")
+    path = program(t.work, "linked/main.cairo", "mod helper;\nfn main(x: felt252) -> felt252 { helper::h(x) }\n")
+    link = path.with_name("helper.cairo")
+    link.symlink_to(outside)
+    why = t.certify(path, result="not-certified")["units"][0]["refusal"]
+    require(str(outside) in why["reason"] and "symbolic link" in why["help"], f"link: {why}")
+    link.unlink()
+    link.write_text(outside.read_text())
+    require(len(t.certify(path, result="certified")["units"][0]["sources"]) == 2, "the file in place of the link")
+    path = program(t.work, "a\n  Claims: source-to-casm-exact\n.cairo", MAIN)
+    done = subprocess.run([t.args.hc, "certify", path], env=t.tools(), capture_output=True, text=True)
+    require(sum(line.startswith("  Claims:") for line in done.stdout.splitlines()) <= 1, "a file name adds a line")
+    path = program(t.work, "endless.cairo", "fn main(n: u32) -> u32 {\n    let mut i = 0;\n    while i != n {\n"
+                   "        i += 1;\n    }\n    i\n}\n")
+    report = t.certify(path, "--no-gas", "--require", "source-to-casm", result="not-certified")
+    require(row(report, "source-casm")["status"] == "not applicable", "a loop without a gas counter")
 
 
 def overrides(t: Tests, class_file: Path) -> None:
@@ -643,6 +850,10 @@ def main() -> None:
         files(t)
         source_adapters(t)
         stored_files(t)
+        read_names(t)
+        pairing(t)
+        both_claims(t)
+        odd_inputs(t)
         overrides(t, class_file)
         class_reader(t, class_file)
         class_adapter(t, class_file)
@@ -651,9 +862,9 @@ def main() -> None:
         forgeries(t, [
             ((field,), ["sierra-casm-complete", "lir-sierra", "sierra-casm-semantic",
                         "source-check-metered"]),
-            ((loop,), ["sierra-casm-semantic", "source-sierra", "source-casm"]),
+            ((loop,), ["sierra-casm-semantic", "source-names", "source-sierra", "source-casm"]),
             ((CORPUS / "felt_compare/program.cairo",), ["sierra-casm-safe"]),
-            ((field, "--no-gas"), ["sierra-casm-typed", "source-prove"]),
+            ((field, "--no-gas"), ["sierra-casm-typed", "source-names", "source-prove"]),
             ((add, "--no-gas"), ["source-check-open"]),
             ((closed, "--no-gas"), ["source-check"]),
             ((loop, "--no-gas"), ["sierra-casm-outcomes", "source-sierra"]),

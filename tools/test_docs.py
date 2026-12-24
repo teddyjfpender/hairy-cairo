@@ -119,10 +119,10 @@ def links() -> int:
 # returns. A proof that holds only for an honest placement of memory never counts there. A proof by
 # reading the source comes before one that holds only for a file with this exact text, so the last
 # column has the programs without any other proof.
-SOURCE = {"read": {"exact", "exact, if a run returns", "exact, one run"},
+SOURCE = {"read": {"exact", "exact, one run"},
           "honest": {"exact, honest placement", "exact-words, honest placement"},
           "gas": {"sound-only-words", "sound-only"},
-          "stored": {"exact, stored file, if a run returns"}}
+          "stored": {"exact, stored file"}}
 CLAIMS = {"read": "source-to-casm-exact", "honest": "source-to-casm-honest", "gas": "source-to-casm",
           "stored": "source-to-casm-exact"}
 

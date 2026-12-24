@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 
 use super::adapters;
 use super::claims::{self, Claim, Grant};
+use super::names;
 use super::place::{Place, numbers};
 use super::unit::{CASM, CERT, COSTS, GAS, LIR, LIR_CERT, SIERRA, SOURCE, TARGET, Unit};
 use crate::{canonical, checked, lir, process, tool};
@@ -66,8 +67,8 @@ impl Check {
         Self { status, reason: Some(reason.into()), ..self }
     }
 
-    pub(super) fn accepts(self, grant: Grant, receipt: Value) -> Self {
-        Self { status: Status::Accepted, grant: Some(grant), receipt: Some(receipt), ..self }
+    pub(super) fn accepts(self, grant: impl Into<Option<Grant>>, receipt: Value) -> Self {
+        Self { status: Status::Accepted, grant: grant.into(), receipt: Some(receipt), ..self }
     }
 
     fn refuses(self, unit: &Unit, reason: String) -> Self {
@@ -79,11 +80,12 @@ impl Check {
     }
 
     /// Judge an answer. `bind` names the grant and rebuilds the one receipt that is acceptable.
-    pub(super) fn judge(
+    /// The check of the names has no grant.
+    pub(super) fn judge<G: Into<Option<Grant>>>(
         self,
         unit: &Unit,
         answer: Answer,
-        bind: impl FnOnce(&Value) -> Result<(Grant, Value)>,
+        bind: impl FnOnce(&Value) -> Result<(G, Value)>,
     ) -> Self {
         match answer {
             Answer::Refused(reason) => self.refuses(unit, reason),
@@ -98,10 +100,7 @@ impl Check {
 }
 
 /// Byte equality also rejects duplicate keys, a second verdict and any other text.
-fn exact(
-    bytes: &[u8],
-    bind: impl FnOnce(&Value) -> Result<(Grant, Value)>,
-) -> Result<(Grant, Value)> {
+fn exact<G>(bytes: &[u8], bind: impl FnOnce(&Value) -> Result<(G, Value)>) -> Result<(G, Value)> {
     let verdict: Value =
         serde_json::from_slice(bytes).context("the check said yes without a valid receipt")?;
     let (grant, expected) = bind(&verdict)?;
@@ -248,13 +247,18 @@ impl Session<'_> {
             rows.push(self.lir_sierra());
         }
         rows.extend(self.values(&backend));
-        rows.extend(self.sources(&backend));
-        if self.unit.entries.is_empty() {
-            rows.push(adapters::source_sierra(self));
-            rows.push(adapters::source_casm(self));
-        } else {
+        if !self.unit.entries.is_empty() {
             rows.push(adapters::contract_class(self.unit));
+            return rows;
         }
+        let paired = names::check(self);
+        let mut sources = self.sources(&backend);
+        sources.push(adapters::source_sierra(self));
+        sources.push(adapters::source_casm(self));
+        let bound: Vec<Check> =
+            sources.into_iter().map(|row| names::bound(self.unit, &paired, row)).collect();
+        rows.push(paired);
+        rows.extend(bound);
         rows
     }
 
@@ -442,9 +446,6 @@ impl Session<'_> {
 
     /// The checks that go from the Cairo source to CASM in one step.
     fn sources(&self, backend: &Value) -> Vec<Check> {
-        if !self.unit.entries.is_empty() {
-            return Vec::new();
-        }
         let ids: &[&'static str] = if self.unit.metered {
             &["source-check-metered"]
         } else {
@@ -641,7 +642,7 @@ impl Session<'_> {
                     "entry": short, "function_id": id.0, "execution": "constructed-through-ret",
                     "soundness": "Automatic.Run", "search_nodes": verdict["search_nodes"],
                 });
-                Ok((claims::SOURCE_FIELD, self.source(backend, fields)))
+                Ok((claims::SOURCE_METERED, self.source(backend, fields)))
             });
             match one.receipt {
                 Some(receipt) => receipts.push(receipt),
@@ -651,7 +652,7 @@ impl Session<'_> {
         if receipts.is_empty() {
             return check.says(Status::NotApplicable, "the program has no functions");
         }
-        check.accepts(claims::SOURCE_FIELD, Value::Array(receipts))
+        check.accepts(claims::SOURCE_METERED, Value::Array(receipts))
     }
 }
 

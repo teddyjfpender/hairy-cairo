@@ -6,6 +6,7 @@
 mod adapters;
 mod checks;
 mod claims;
+mod names;
 mod place;
 mod report;
 mod unit;
@@ -221,8 +222,8 @@ fn judge(
         let needed = check.offers.iter().any(|claim| {
             (*claim == Claim::SierraToCasm || required.contains(claim)) && !claims.contains(claim)
         });
-        // The second backend offers no claim, and a certified program needs its agreement.
-        check.status == Status::Failed && (needed || check.offers.is_empty())
+        // A certified program needs the agreement of the second backend, which offers no claim.
+        check.status == Status::Failed && (needed || check.id == "second-backend")
     };
     for check in checks {
         let why = check.reason.as_deref().unwrap_or("no reason given");

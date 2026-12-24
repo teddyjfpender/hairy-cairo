@@ -233,7 +233,7 @@
    },
    "result": "certified",
    "source": [
-    "exact, stored file, if a run returns"
+    "exact, stored file"
    ]
   },
   "array_ops": {
@@ -321,7 +321,7 @@
    },
    "result": "certified",
    "source": [
-    "exact, stored file, if a run returns"
+    "exact, stored file"
    ]
   },
   "bounded_guarantees": {
@@ -339,7 +339,7 @@
    },
    "result": "certified",
    "source": [
-    "exact, stored file, if a run returns"
+    "exact, stored file"
    ]
   },
   "bounded_nonzero": {
@@ -357,7 +357,7 @@
    },
    "result": "certified",
    "source": [
-    "exact, stored file, if a run returns"
+    "exact, stored file"
    ]
   },
   "boxed_enum_gas": {
@@ -500,7 +500,7 @@
    },
    "result": "certified",
    "source": [
-    "exact, stored file, if a run returns"
+    "exact, stored file"
    ]
   },
   "debug_branch": {
@@ -685,7 +685,7 @@
    },
    "result": "certified",
    "source": [
-    "exact, stored file, if a run returns"
+    "exact, stored file"
    ]
   },
   "felt_compare": {
@@ -744,7 +744,7 @@
    },
    "result": "certified",
    "source": [
-    "exact, stored file, if a run returns"
+    "exact, stored file"
    ]
   },
   "gas_with_builtins": {
@@ -817,7 +817,7 @@
    },
    "result": "certified",
    "source": [
-    "exact, if a run returns"
+    "exact"
    ]
   },
   "i8_math": {
@@ -862,7 +862,7 @@
    },
    "result": "certified",
    "source": [
-    "exact, stored file, if a run returns"
+    "exact, stored file"
    ]
   },
   "integer_sqrt": {
@@ -907,7 +907,7 @@
    },
    "result": "certified",
    "source": [
-    "exact, stored file, if a run returns"
+    "exact, stored file"
    ]
   },
   "loop_break": {
@@ -1225,7 +1225,7 @@
    },
    "result": "certified",
    "source": [
-    "exact, if a run returns"
+    "exact"
    ]
   },
   "small_checks": {
@@ -1256,7 +1256,7 @@
    },
    "result": "certified",
    "source": [
-    "exact, stored file, if a run returns"
+    "exact, stored file"
    ]
   },
   "sn_calls": {
