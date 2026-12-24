@@ -127,6 +127,7 @@ Program: wrong.cairo
       at wrong.cairo:2:5
       Correct the program at this place. If the official compiler accepts it, the fault is
       in this compiler.
+...
 exit code 1
 ```
 

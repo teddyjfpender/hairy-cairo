@@ -1,7 +1,8 @@
 # checker — HairyCairoChecker and `hc-check`
 
 The small program that decides whether a certificate is valid. Depends on `../spec` and Lean core
-only; the compilers never link it, they only emit the JSON it reads.
+only; the compilers never link it, they only emit the JSON it reads. It starts the Lean runtime, but not the Lean
+compiler, which is not in the program ([`lakefile.toml`](lakefile.toml)). `make test-lean` checks that.
 
 ```
 hc-check lir-sierra <placed.json> <program.sierra.json> <witness.json> [--json]
