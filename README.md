@@ -111,9 +111,9 @@ columns. These are different claims, so do not add them up.
   contract](docs/guide/certify-a-contract.md), [read a report](docs/guide/read-a-report.md), [optimize for
   gas](docs/guide/optimize.md), [use it in CI](docs/guide/ci.md), [troubleshooting](docs/guide/troubleshooting.md)
 - **More commands:** [`hc gas`](docs/gas.md) shows the gas of your tests by source line, [`hc advise`](docs/advise.md)
-  proposes patches that save it, [`hc bound`](docs/bound.md) limits the gas of an entry point, [`hc same`](docs/same.md)
-  compares two versions of a contract, and [`hc op`](docs/operation-workbench.md) and [`hc rule`](docs/optimization-lab.md)
-  test new operations and rewrite rules. Each page says what is proved
+  proposes patches that save it, [`hc bound`](docs/bound.md) limits the gas of an entry point, [`hc diff`](docs/diff.md)
+  and [`hc same`](docs/same.md) compare two versions of a contract, and [`hc op`](docs/operation-workbench.md) and
+  [`hc rule`](docs/optimization-lab.md) test new operations and rewrite rules. Each page says what is proved
 - **Understand it:** [how it works](docs/how-it-works.md), [assumptions](docs/assumptions.md),
   [honest runs and accepted runs](docs/honest-runs.md)
 - **Everything else:** [index of all documents](docs/README.md), [changes](CHANGELOG.md), [contributing](CONTRIBUTING.md)

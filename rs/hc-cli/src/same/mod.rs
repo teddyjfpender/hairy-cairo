@@ -27,7 +27,7 @@ use crate::{fresh, identity, scratch::Scratch};
 
 /// Format of the JSON report.
 const FORMAT: &str = "hc-same/v1";
-const SUFFIX: &str = ".contract_class.json";
+pub(crate) const SUFFIX: &str = ".contract_class.json";
 const CLAIM: &str = "Same means: the two Sierra programs make the same system calls with the same \
     data in the same order, end in the same way and return the same data, for all arguments, all \
     states and all answers of other contracts, if both programs get the same ones. The proof is about \
@@ -143,7 +143,7 @@ pub(crate) fn run(options: &Options) -> ExitCode {
 }
 
 /// The classes in a directory, by file name.
-fn classes(directory: &Path) -> Result<BTreeMap<String, PathBuf>> {
+pub(crate) fn classes(directory: &Path) -> Result<BTreeMap<String, PathBuf>> {
     let mut found = BTreeMap::new();
     let entries =
         std::fs::read_dir(directory).with_context(|| format!("reading {}", directory.display()))?;
