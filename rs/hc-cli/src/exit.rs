@@ -21,7 +21,7 @@ pub(crate) struct No {
 }
 
 impl No {
-    pub(crate) fn new(reason: impl Into<String>) -> anyhow::Error {
+    pub(crate) fn because(reason: impl Into<String>) -> anyhow::Error {
         anyhow::Error::new(Self { reason: reason.into(), code: Code::Refused, next: None })
     }
 
@@ -33,7 +33,7 @@ impl No {
         let reason = format!("{error:#}");
         match error.downcast::<Problem>() {
             Ok(Problem { code, next, .. }) => Self { reason, code, next }.into(),
-            Err(_) => Self::new(reason),
+            Err(_) => Self::because(reason),
         }
     }
 }
@@ -62,7 +62,7 @@ mod tests {
 
     #[test]
     fn a_reason_keeps_its_context_once() {
-        let inner = No::new("no supported rewrite").context("optimizing a.json");
+        let inner = No::because("no supported rewrite").context("optimizing a.json");
         assert_eq!(
             format!("{:#}", No::from_check(inner)),
             "optimizing a.json: no supported rewrite"

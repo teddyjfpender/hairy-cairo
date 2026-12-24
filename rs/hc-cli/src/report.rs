@@ -44,7 +44,8 @@ pub(crate) struct Sink<'a> {
 }
 
 impl Sink<'_> {
-    /// Print a report and end with its exit code. The report has the code too.
+    /// Print a report and end with its exit code. The report has the code too. `next` is what the
+    /// user can do now, and each report has to say it or `null`.
     pub(crate) fn finish(
         &self,
         mut report: Value,
@@ -60,7 +61,12 @@ impl Sink<'_> {
             crate::output::write(&files, vec![(path.clone(), data.clone().into_bytes())], root)
                 .context("writing the report")?;
         }
-        let data = if self.json { data } else { text(&report) };
+        let data = if self.json {
+            data
+        } else {
+            let next = report["next"].as_str().map(|next| format!("next: {next}\n"));
+            text(&report) + &next.unwrap_or_default()
+        };
         show(&data).context("writing the report")?;
         Ok(ExitCode::from(code))
     }

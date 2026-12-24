@@ -171,6 +171,7 @@ fields and words that all commands share, also for an error.
 | Field | Meaning |
 | --- | --- |
 | `result` | `complete`, `finding` or `unknown` |
+| `next` | What to do with the report, with the names of the parameters that it is about, or `null` |
 | `conditional`, `entries[].conditional` | True if a limit depends on a value of `--set`. It is then not a limit for all inputs. |
 | `class.source_check` | [Whether the class file still belongs to its source](errors.md#a-class-file-that-is-older-than-its-source) |
 | `proof` | `status` is `proved`, `refused` or `not_run`, with the `reason`, or with the `theorem`, the `assumptions` and the `receipt` |

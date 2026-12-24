@@ -114,6 +114,7 @@ The JSON has the format `hc-same/v1`:
 | Field | Content |
 | --- | --- |
 | `result` | `same`, `different` or `not decided` for all classes together |
+| `next` | What to do with the answer, or `null` if all are the same |
 | `counts` | Number of entry points for each answer |
 | `classes[].abi` | Whether the two ABIs are equal (compared) |
 | `classes[].source_check` | For `old` and `new`, [whether the file still belongs to its source](errors.md#a-class-file-that-is-older-than-its-source) |

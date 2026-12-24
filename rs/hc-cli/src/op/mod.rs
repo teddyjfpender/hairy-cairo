@@ -258,7 +258,9 @@ fn test(options: &Options) -> Result<ExitCode> {
     }
     let fine = reports.iter().all(|r| r.failures.is_empty());
     let (result, code) = if fine { ("complete", 0) } else { ("finding", FINDING) };
+    let next = (!fine).then_some("correct the line that each failure names, and run this again");
     let doc = json!({"format": FORMAT, "result": result, "exit_code": code, "file": bench.name(),
+                     "next": next,
                      "operations": document::rows(&bench, &reports)});
     if let Some(dir) = &options.out {
         document::write(dir, &bench, &reports, &doc)?;

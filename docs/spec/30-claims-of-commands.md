@@ -58,6 +58,7 @@ to compare the row with what it names.
 | `none` | - | A class that only one version has | - |
 | `is not a limit. Write 5000 for gas` | - | The value of `--limit` cannot be read. Exit code 2 | - |
 | `saved traces`, `use the gas of Starknet Foundry tests, or compare two versions` | - | What the command reads and does | - |
+| `look at the edits in causes of each call over the limit, or accept them with a higher --max-increase`, `read the reasons after unknown. --test and --entry leave out what cannot be measured, and --run makes new traces` | - | The result and the exit code choose this text. It is advice and no result. `rs/hc-cli/src/report.rs` prints it as `next`. | That an edit is wrong, or that new traces make an unknown part known |
 
 ## `hc advise`
 
@@ -91,6 +92,7 @@ to compare the row with what it names.
 | `changes the same text as` | compared | Two edits overlap | - |
 | `Leave out suggestions that save less gas than this`, `on a copy of the project: build it, run all tests, compare the gas`, `and the one for all together`, `with the saved traces` | - | What an option or the command does | - |
 | `unknown: …:`, `unknown: test …:` | unknown | Calls, tests or files that could not be read. Exit code 3 | - |
+| `run the tests, compare with hc gas diff, and ask again` | - | The result and the exit code choose this text. It is advice and no result. `rs/hc-cli/src/report.rs` prints it as `next`. | That a patch is right for your program. The reader has to judge what it `assumes`. |
 
 ## `hc bound`
 
@@ -115,6 +117,7 @@ to compare the row with what it names.
 | `for a call that returns, with a value or a panic. The gas of the transaction around it, new storage slots and data gas are not in it. limit_basis is the weakest basis of its parts` | - | What `limit` means | - |
 | `Fail with exit code 1 if a limit is above this`, `the report has all entry points` | - | Options | - |
 | `without a line stays the same when lines move` | - | The name comes from the function | That it stays if the function gets another name |
+| `add --set 'NAME=VALUE' for each of these, with the most that you know to be possible, for example because the contract checks it: …`, `make sure that no call goes above the values of --set, because nothing checked them: …`, `make the lines in path cheaper, for example with hc advise, or accept the limit with a higher --max` | - | The result and the exit code choose this text. It is advice and no result. `rs/hc-cli/src/report.rs` prints it as `next`. | That a value of `--set` is right. `hc bound` never checks one. |
 
 ## `hc op`
 
@@ -138,6 +141,7 @@ to compare the row with what it names.
 | `proved nothing: … changes the operations, so no certificate covers this` | - | `hc compile --operations` | - |
 | `its price, its results and its proof goal`, `The built spec directory of this repository: check each Lean goal, and try to prove it`, `a Lean goal for every operation`, `Look for a dishonest run on this many of them`, `Lean proofs by hand` | - | What the command or an option does | - |
 | `refused`, `dishonest` | - | Names of a kind of failure and of a check | - |
+| `correct the line that each failure names, and run this again` | - | The result and the exit code choose this text. It is advice and no result. `rs/hc-cli/src/report.rs` prints it as `next`. | That the named line is the cause |
 
 `"proved": true` in the JSON is the first row of this table, with its limits.
 
@@ -159,6 +163,7 @@ to compare the row with what it names.
 | `needs another claim: the theorem keeps every request`, `another claim: … is a request to the system, and the theorem keeps all requests`, `a definition of …: the checker only knows that equal operands give equal results`, `every operation has a meaning`, `with its proof` | - | What a proof still needs, from `hc-check sierra-meanings` | That a proof exists |
 | `unknown` | unknown | The checker has no meaning for the operation | - |
 | `Look for operations that a rule could save`, `Try all uses together`, `those with the most recorded runs first` | - | What an option does | - |
+| `correct the rule with the smallest input that is wrong or dearer, or exclude it with when` | - | The result and the exit code choose this text. It is advice and no result. `rs/hc-cli/src/report.rs` prints it as `next`. | That the rule is right for the other inputs. The input is the smallest one that was found. |
 
 `complete` and exit code 0 say that no run speaks against the rule. They do not say that a use was found, that a
 program could be read, or that anything is proved. The report has a line for each of these.
@@ -175,6 +180,7 @@ program could be read, or that anything is proved. The report has a line for eac
 | `equal`, `not equal`, `The ABIs are not equal (compared)` | compared | The ABI of both class files as JSON | That a caller notices it. It changes no exit code. |
 | `nothing` | - | An empty list of felts | - |
 | `Compare the behaviour of two versions of a contract`, `Do not run entry points that are not proved to look for a difference`, `New version, of the same kind`, `Inputs to try for each entry point that is not proved`, `Programs that run at the same time`, `Time limit for each entry point, once for the proof and once for the search` | - | What the command or an option does | - |
+| `look at difference of each different entry point. If the change is not meant, undo it. If it is, add a test for it`, `nothing is known about the entry points that are not decided. Read the code at obstacle and test it, or compare after each small edit` | - | The result and the exit code choose this text. It is advice and no result. `rs/hc-cli/src/report.rs` prints it as `next`. | That a test decides what the proof did not |
 
 ## Exit codes
 

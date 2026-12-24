@@ -717,6 +717,9 @@ fn test(options: &Options) -> Result<ExitCode> {
     let mut read: Vec<&Path> = options.programs.iter().map(PathBuf::as_path).collect();
     read.extend(options.rule.as_deref().map(Path::new));
     let sink = Sink { json: options.json, file: options.report.as_ref(), inputs: &read };
-    let doc = json!({"format": "hc-rule/v1", "result": result, "reports": reports});
+    let next = (!fine).then_some(
+        "correct the rule with the smallest input that is wrong or dearer, or exclude it with `when`",
+    );
+    let doc = json!({"format": "hc-rule/v1", "result": result, "next": next, "reports": reports});
     sink.finish(doc, code, |_| String::new())
 }

@@ -333,6 +333,9 @@ def check_command(t: Tests, root: Path) -> None:
     t.run(path, "--entry", "fixed_while", code=FINE, says="for all inputs")
     # A name with a function and without a line means the same parameter.
     (steady,) = each["steady_names"]
+    asks = t.json(path, "--entry", "open_count", code=UNKNOWN)["next"]
+    require("--set" in asks and steady in asks and steady in whole["next"], f"next step: {asks}")
+    require(free["next"] is None, f"next step for a limit without conditions: {free['next']}")
     require("open_count" in steady and ".cairo" not in steady, f"a name with a place: {steady}")
     again = t.json(path, "--entry", "open_count", "--set", f"{steady}=40")["entries"][0]
     require(again["limit"] == done["limit"], "another limit with the other name")

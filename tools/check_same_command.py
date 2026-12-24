@@ -186,6 +186,7 @@ class Tools:
             require(row["basis"] == basis[row["result"]], f"wrong basis: {row}")
             require(("difference" in row) == (row["result"] == "different"), f"a result without an input: {row}")
             require(("obstacle" in row) or row["result"] in ("same", "no counterpart"), f"no obstacle: {row}")
+        require((report["next"] is None) == (report["result"] == "same"), f"next step: {report['next']}")
         return report, {row["name"]: row for row in rows}
 
 

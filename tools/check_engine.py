@@ -165,6 +165,23 @@ exec {shlex.quote(str(args.check))} "$@"
         run(*verify, env=offline)
         run(*verify, "--rules", "loop,o2", env=offline, status=1)
 
+        # Text for a reader, JSON for a program, and the same answer in both. A bundle has no report.
+        report = work / "report.json"
+        shown = run(*(x for x in verify if x != "--json"), "--report", report, env=offline).stdout
+        require("passes, optimized" in shown and "  proved " in shown and "loop (checked by o1-loop)" in shown, shown)
+        made = json.loads(run(*verify, env=offline).stdout)
+        require(made == read(report) and (made["result"], made["exit_code"]) == ("optimized", 0), "two reports")
+        run(*verify, "--report", good / "report.json", env=offline, status=2)
+        require(not (good / "report.json").exists(), "a report in the bundle")
+        for more, tools, status, result, code in (
+                (["--rules", "loop"], offline, 1, "refused", "refused"),
+                (["--rules", "o3"], offline, 2, "error", None),
+                ([], offline | {"HC_CHECK": "/unavailable"}, 2, "error", "missing-program")):
+            answer = json.loads(run(*verify, *more, env=tools, status=status).stdout)
+            require((answer["format"], answer["command"], answer["result"], answer["exit_code"])
+                    == ("hc-error/v1", "verify", result, status), f"{more}: {answer}")
+            require(answer["reason"] and code in (None, answer["code"]), f"{more}: {answer}")
+
         def reject(name, edit, *, status=1):
             nonlocal count
             doc = json.loads(files[name])

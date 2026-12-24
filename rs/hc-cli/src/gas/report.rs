@@ -142,9 +142,24 @@ pub(super) fn run(path: &Path, filter: &Filter) -> Made {
     let report = json!({
         "format": FORMAT, "result": verdict.name(), "basis": basis(), "tests": project.tests,
         "prices": prices(table), "entries": rows, "untraced": untraced(&project),
-        "warnings": project.warnings,
+        "warnings": project.warnings, "next": next(verdict),
     });
     Ok((verdict, report))
+}
+
+/// What to do about calls that could not be measured. `hc gas diff` has more to say about a finding.
+pub(super) fn next(verdict: Verdict) -> Option<&'static str> {
+    match verdict {
+        Verdict::Complete => None,
+        Verdict::Finding => Some(
+            "look at the edits in `causes` of each call over the limit, or accept them with a higher \
+             --max-increase",
+        ),
+        Verdict::Unknown => Some(
+            "read the reasons after `unknown`. --test and --entry leave out what cannot be measured, \
+             and --run makes new traces",
+        ),
+    }
 }
 
 /// A number with a space after each group of three digits.
