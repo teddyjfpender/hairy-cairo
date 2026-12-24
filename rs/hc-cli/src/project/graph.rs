@@ -79,6 +79,15 @@ fn filename_part(name: &str) -> Result<()> {
     Ok(())
 }
 
+/// Scarb prints warnings about the manifest on standard output, before the JSON.
+fn document(output: &str) -> Result<(&str, Value)> {
+    let start = if output.starts_with('{') { Some(0) } else { output.find("\n{").map(|n| n + 1) };
+    let start =
+        start.with_context(|| format!("Scarb printed no metadata, but this: {}", output.trim()))?;
+    let (warnings, json) = output.split_at(start);
+    Ok((warnings, serde_json::from_str(json).context("invalid Scarb metadata")?))
+}
+
 impl Selection {
     /// The default targets of a manifest, or of some packages in its workspace.
     pub(crate) fn of(manifest_path: PathBuf, package: Vec<String>, profile: String) -> Self {
@@ -145,8 +154,11 @@ impl Selection {
             String::from_utf8_lossy(&output.stderr),
             String::from_utf8_lossy(&output.stdout)
         );
-        let doc: Value =
-            serde_json::from_slice(&output.stdout).context("invalid Scarb metadata")?;
+        let (warnings, doc) = document(std::str::from_utf8(&output.stdout)?)?;
+        // With --locked, Scarb runs once more on a private copy, and would warn again.
+        if local == self.locked {
+            eprint!("{warnings}");
+        }
         ensure!(
             doc["version"] == 1
                 && doc["current_profile"] == self.profile
@@ -269,10 +281,14 @@ impl Snapshot {
             if private == path {
                 continue;
             }
-            let name = self
-                .paths
-                .get(&path)
-                .with_context(|| format!("unbound native source {}", source.display()))?;
+            let Some(name) = self.paths.get(&path) else {
+                ensure!(
+                    !crate::corelib(&path),
+                    "HC_CORELIB names another core library than Scarb does. Run `unset HC_CORELIB` \
+                     before you compile a Scarb project"
+                );
+                bail!("unbound native source {}", source.display());
+            };
             files.insert(name.clone());
         }
         ensure!(!files.is_empty(), "no Scarb inputs loaded");
@@ -359,5 +375,23 @@ impl Workspace {
             json!({"components":graph,"cfg":unit["cfg"],"compiler":unit["compiler_config"],
                            "params":unit["target"]["params"]}),
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn warnings_come_before_the_metadata() {
+        let read = |text| document(text).expect("metadata");
+        assert_eq!(read("{\"version\": 1}\n"), ("", json!({"version": 1})));
+        let warnings = "warn: unknown manifest field `lib.path`\nwarn: {}\n";
+        let text = format!("{warnings}{{\n  \"version\": 1\n}}\n");
+        assert_eq!(read(&text), (warnings, json!({"version": 1})));
+        for bad in ["", "warn: x\n", "warn: x\n{", "{} {}"] {
+            assert!(document(bad).is_err(), "{bad:?}");
+        }
+        assert!(format!("{:#}", document("warn: x\n").expect_err("no JSON")).contains("warn: x"));
     }
 }

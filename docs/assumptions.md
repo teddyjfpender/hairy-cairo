@@ -24,6 +24,7 @@ A name in `code` appears in reports or in the [policy file](../tools/trust-polic
 | `checker` | The program `hc-check` does what its Lean source says. This includes the Lean compiler, the C compiler, the operating system and your computer. | It could accept a wrong program |
 | Our definitions | Our Lean text says correctly what Sierra and CASM mean. For a claim about the source, also what Cairo means. Tests compare these definitions with the official tools on examples. There is no proof, and nobody compares the meaning of your own source. The specification of a stored file is our text too. | The proof is right, but about another language |
 | The machine | Every run that the proof system accepts is a run of our machine model, for the code that was checked. For ordinary instructions, we connect the model to published CPU rules. For the newer Blake2s and QM31 instructions we have only our own rules. No deployed verifier was compared. | A prover could show a run that our proofs do not cover, with a wrong result |
+| The programs of `hc` | `hc` starts other programs: `hc-hs`, `hc-check`, `hc-oracle`, Scarb, and any program that a variable such as `HC_CLASS_CHECK` names. They run with your rights, and nothing isolates them. They must not change `hc`, the programs that it starts, or the private files of a run. `hc` compares the private files after the checks, but not the programs. | One of them could replace `hc-check`, and then no report is worth anything |
 | `run` | The code in memory is exactly this CASM. The function starts at its entry with its arguments in place, and it returns. Addresses and the length of the run stay below the limits in the theorem. | The claim says nothing about that run |
 
 Programs with these common features also depend on:
@@ -42,11 +43,17 @@ not know their names, so `hc-check` compares the names of the source with those 
 `total.cairo`. If `hc` got this wrong, the claim would be about another file, or a front end could present functions
 of another module as those of your file.
 
-The front end `hc-hs` does not have to be trusted for the file or for the names. `hc` reads the file itself and gives
-its bytes to the checker. A claim about the source is possible only if the program is this one file and the core
-library. `hc` finds the files of a program from its text, by the lines `mod NAME;`, and `hc-check` refuses a file that
-declares any module. The list of files from `hc-hs` can only stop a run: it is an error if the list lacks the first
-file, or has a file that no `mod` line leads to.
+The answers of the front end `hc-hs` do not have to be trusted for the file or for the names. `hc` reads the files of
+all targets itself, before it starts any program except Scarb, and the checker gets the bytes that `hc` read. When the
+last program has ended, `hc` reads the files again, and a difference is an error. So a program that changes your files
+during a run, and perhaps restores them, cannot get a claim about another text than the one that `hc` read first. This
+holds only if the programs leave each other alone, as the table above says.
+
+A claim about the source is possible only if the program is this one file and the core library. `hc` finds the files of
+a program from its text, by the lines `mod NAME;`, and `hc-check` refuses a file that declares any module. The list of
+files from `hc-hs` can only stop a run: it is an error if the list lacks the first file, or has a Cairo file that no
+`mod` line leads to. There is one exception. If you set the variable `HC_CORELIB`, the list may have the files in that
+directory, because they are the core library that you chose. The report names the variable.
 
 For a Scarb project, Scarb counts too. `hc` asks it for the targets, for the first file and the name of each package,
 for its dependencies, and whether the program has a gas counter. A program with a dependency gets no claim about the

@@ -12,8 +12,8 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 
-pub(crate) use self::graph::{Selection, Workspace};
-use self::graph::{Snapshot, package, string};
+pub(crate) use self::graph::{Selection, Snapshot, Workspace};
+use self::graph::{package, string};
 use crate::engine::store::Store;
 use crate::scratch::Scratch;
 use crate::{

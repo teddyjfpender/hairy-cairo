@@ -24,7 +24,9 @@ Find your message in a table. For problems with the build, see
 | `the list of files from the front end hc-hs does not fit the program` | `hc-hs` read other files than the ones that belong to your program. Nothing was proved. Do the same as for an untrusted answer. |
 | `hc-oracle gave another Sierra program` | The two programs that read a contract class do not agree. Nothing was proved. Do the same as for an untrusted answer. |
 | `second-backend failed` | Our two compilers made different CASM. Nothing was proved. This is a fault in one of them. Please report it, with the program. |
-| `the source changed during compilation` | An editor or another program wrote to the file. Run it again. |
+| `changed during the run` | An editor or another program wrote to a file of your program. In a workspace it can be a file of any member. Run it again. |
+| `HC_CORELIB names another core library` | A Scarb project uses the core library of Scarb. Run `unset HC_CORELIB`. |
+| `Scarb printed no metadata` | The text after it comes from Scarb. Try `scarb metadata --format-version 1` in the directory of the project. |
 | `expected Scarb and Cairo 2.22.0` | See [Build a Scarb project](install.md#build-a-scarb-project). |
 | `opening ...`, `reading ...` | The file is missing, or you may not read it. |
 | `destination already exists` | The directory after `-o` exists, for example because you ran the same command before. Nothing is overwritten. Remove the directory, or give another name. |

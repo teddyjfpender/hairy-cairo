@@ -409,6 +409,13 @@ fn compile_cairo(
     Ok(())
 }
 
+/// Whether a file belongs to the core library that `HC_CORELIB` names. Without this variable `hc-hs`
+/// reads no files of a core library.
+fn corelib(path: &Path) -> bool {
+    let set = std::env::var_os("HC_CORELIB").and_then(|dir| Path::new(&dir).canonicalize().ok());
+    set.is_some_and(|dir| path.starts_with(dir))
+}
+
 fn canonical(value: &serde_json::Value) -> Result<Vec<u8>> {
     Ok((hc_core::to_canonical(value)? + "\n").into_bytes())
 }

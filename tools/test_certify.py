@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
+import hashlib
 import itertools
 import json
 import os
@@ -80,6 +81,13 @@ def stand_in(plan_file: str, args: list[str]) -> int:
             path.write_bytes(own)
     if mode.startswith("project "):
         return dishonest(plan["real"], args, json.loads(Path(mode.removeprefix("project ")).read_text()))
+    if mode.startswith("member "):
+        return other_member(plan["real"], args, json.loads(Path(mode.removeprefix("member ")).read_text()))
+    if mode.startswith("append "):
+        # Change a file of the user, and give the honest answer.
+        with Path(mode.removeprefix("append ")).open("a") as file:
+            file.write("\n")
+        return subprocess.run([plan["real"], *args]).returncode
     if mode == "edit source":
         path = Path(args[1])
         done = subprocess.run([plan["real"], *args]).returncode
@@ -156,6 +164,24 @@ def dishonest(real: str, args: list[str], plan) -> int:
     sys.stdout.buffer.write(done.stdout)
     print("\n".join(lines), file=sys.stderr)
     return done.returncode
+
+
+def other_member(real: str, args: list[str], plan) -> int:
+    """A front end that changes a file of another member of the workspace, and perhaps restores it."""
+    path, compiled = Path(plan["path"]), Path(plan["state"])
+    if args[0] == "compile":
+        if plan["restore"] == "second backend" and compiled.exists():
+            path.write_text(TEN)
+        return subprocess.run([real, *args]).returncode
+    metadata = json.loads(Path(os.environ["HC_SCARB_METADATA"]).read_text())
+    done = subprocess.run([real, *args]).returncode
+    if metadata["compilation_units"][0]["target"]["name"] == plan["during"]:
+        path.write_text(TWELVE)
+    else:
+        compiled.touch()
+        if plan["restore"] == "front end":
+            path.write_text(TEN)
+    return done
 
 
 def altered(value):
@@ -457,6 +483,8 @@ def lying_projects(t: Tests) -> None:
         ("stray file", (TEN, TWELVE, {}), {lib: "mod old;\n"}, [], [], stray),
         ("stray file in a comment", ("// mod old;\n" + TEN, TWELVE, {}), {lib: "mod old;\n"}, [], [], stray),
         ("stray file beside the right program", (TEN, TWELVE, {}), {}, [], [old], stray),
+        ("stray file in another corelib/src", (TEN, TWELVE, {"src/corelib/src/x.cairo": TWELVE}), {}, [],
+         ["src/corelib/src/x.cairo"], stray),
         ("hidden stray file", (TEN, TWELVE, {}), {lib: "mod old;\n"}, [old], [], None),
         ("another text", (TEN, TWELVE, {}), {lib: TWELVE}, [], [], None),
         ("declared module", ("mod old;\n" + TEN, TWELVE, {}), {}, [], [], None),
@@ -473,7 +501,12 @@ def lying_projects(t: Tests) -> None:
         for case in cases:
             t.later(lying_project, t, env, flags, *case)
         t.later(honest_project, t, env, flags)
+        for restore in ("front end", "second backend", None):
+            t.later(writing_front_end, t, env, flags, "one", "two", restore)
+        t.later(writing_front_end, t, env, flags, "two", "one", None)
+        t.later(late_change, t, env, flags)
     t.later(module_files, t, env)
+    t.later(scarb_messages, t, env)
 
 
 def lying_project(t, env, flags, label, given, texts, hide, show, error) -> None:
@@ -493,6 +526,60 @@ def lying_project(t, env, flags, label, given, texts, hide, show, error) -> None
     if not error:
         require(all(c["status"] in ("refused", "not applicable") for c in report["units"][0]["checks"]
                     if c["id"] in SOURCE_CHECKS), f"{where}: a check about the source accepts")
+
+
+def writing_front_end(t, env, flags, during, member, restore) -> None:
+    """hc reads all members before the front end runs, and compares them after the last program."""
+    root = own_folder(t)
+    program(root, "Scarb.toml", '[workspace]\nmembers = ["one", "two"]\n')
+    for name in ("one", "two"):
+        program(root, f"{name}/Scarb.toml", PACKAGE.format(name))
+        program(root, f"{name}/src/lib.cairo", TEN)
+    path = root / member / "src/lib.cairo"
+    plan = program(root, "plan.json", json.dumps({"path": str(path), "state": str(root / "compiled"), "during": during,
+                                                  "restore": restore}))
+    env = env | {"HC_HS": t.fake(t.args.hs, compile_cairo=f"member {plan}", compile=f"member {plan}")}
+    # Only this one leaves the right text at each comparison. hc then has the right text, and refuses the program.
+    hidden = restore == "front end"
+    for claim in ("source-to-casm-exact", None):
+        path.write_text(TEN)
+        (root / "compiled").unlink(missing_ok=True)
+        required = ["--require", claim] if claim else []
+        result = "error" if not hidden else "not-certified" if claim else "certified"
+        report = t.certify(root, *flags, *required, result=result, env=env)
+        where = f"{member} changed during {during}, restored by {restore}, {flags}"
+        require(not report["source_covered"], f"{where}: {report['claims']}")
+        require(hidden or "changed during the run" in " ".join(report["reasons"]), f"{where}: {report['reasons']}")
+        if hidden:
+            unit = next(u for u in report["units"] if u["name"] == f"{member}.lib.{member}")
+            require(path.read_text() == TEN and unit["sources"] == {str(path): hashlib.sha256(TEN.encode()).hexdigest()},
+                    f"{where}: the report names another text")
+            require(all(c["status"] in ("refused", "not applicable") for c in unit["checks"] if c["id"] in SOURCE_CHECKS),
+                    f"{where}: a check about the source accepts")
+
+
+def late_change(t, env, flags) -> None:
+    """The last programs change the input. Every kind of input is compared after them."""
+    root, alone = bank(t, TEN), program(own_folder(t), "p.cairo", TEN)
+    for given, path in ((root, root / "src/lib.cairo"), (root, root / "Scarb.toml"),
+                        (alone, alone)):
+        checker = t.fake(t.args.checker, source_casm=f"append {path}")
+        reasons = " ".join(t.certify(given, *flags, result="error", env=env | {"HC_CHECK": checker})["reasons"])
+        require("changed during the run" in reasons, f"{path}: {reasons}")
+
+
+def scarb_messages(t, env) -> None:
+    """Scarb prints warnings before its answer. HC_CORELIB cannot be used with a project."""
+    root = bank(t, TEN)
+    with (root / "Scarb.toml").open("a") as file:
+        file.write('path = "src/other.cairo"\n\n[experimental-features]\n')
+    done = subprocess.run([t.args.hc, "certify", root, "--require", "source-to-casm-exact", "--json"], env=env,
+                          capture_output=True, text=True)
+    require(done.returncode == 0 and json.loads(done.stdout)["result"] == "certified", f"warnings of Scarb: {done}")
+    require("unknown manifest field `lib.path`" in done.stderr, f"hc hides the warnings of Scarb: {done.stderr}")
+    library = str(corelib())
+    reasons = " ".join(t.certify(bank(t, TEN), result="error", env=env | {"HC_CORELIB": library})["reasons"])
+    require("unset HC_CORELIB" in reasons, f"a project with HC_CORELIB: {reasons}")
 
 
 def honest_project(t, env, flags) -> None:
@@ -848,12 +935,15 @@ def odd_inputs(t: Tests) -> None:
     require(row(report, "source-casm")["status"] == "not applicable", "a loop without a gas counter")
 
 
+def corelib() -> Path:
+    return Path(os.environ.get("HC_CORELIB", Path.home() / f".cache/hairy-cairo/cairo-{UPSTREAM_VERSION}/corelib/src"))
+
+
 def own_library(t: Tests) -> None:
     """A core library in another place, also below the program. Its files are not files of the program."""
-    cache = Path(os.environ.get("HC_CORELIB", Path.home() / f".cache/hairy-cairo/cairo-{UPSTREAM_VERSION}/corelib/src"))
     folder = own_folder(t)
     for name in ("library", "app/library"):
-        shutil.copytree(cache, folder / name)
+        shutil.copytree(corelib(), folder / name)
         path = program(folder, "app/p.cairo", TEN)
         report = t.certify(path, "--require", "source-to-casm-exact", result="certified",
                            env=t.tools(HC_CORELIB=str(folder / name)))
@@ -867,9 +957,12 @@ def file_names(t: Tests) -> None:
     require(row(report, "source-names")["receipt"]["module"] == "crate_dir", "the module of lib.cairo")
     check = row(t.certify(program(own_folder(t), "core.cairo", TEN), result="certified"), "source-check-metered")
     require(check["status"] == "refused" and "core.cairo" in check["help"], f"core.cairo: {check}")
-    for listed, reason in (([], "the list lacks it"), (["stray.cairo"], "no `mod` line leads to it")):
+    for listed, reason in (([], "the list lacks it"), (["stray.cairo"], "no `mod` line leads to it"),
+                           (["corelib/src/stray.cairo"], "no `mod` line leads to it")):
         folder = own_folder(t)
-        path, _ = program(folder, "p.cairo", TEN), program(folder, "stray.cairo", TEN)
+        path = program(folder, "p.cairo", TEN)
+        for name in listed:
+            program(folder, name, TEN)
         plan = program(folder, "plan.json", json.dumps({"texts": {}, "hide": [] if listed else [str(path)],
                                                         "show": [str(folder / name) for name in listed]}))
         env = t.tools(HC_HS=t.fake(t.args.hs, compile_cairo=f"project {plan}"))
@@ -903,6 +996,10 @@ def class_reader(t: Tests, class_file: Path) -> None:
     """hc reads the class itself. An hc-oracle that gives another program proves nothing."""
     unit = t.certify(class_file, result="certified")["units"][0]
     require("class" in {a["name"] for a in unit["assumptions"]}, "the report does not name the class reader")
+    copy = program(own_folder(t), "copy.contract_class.json", class_file.read_text())
+    checker = t.fake(t.args.checker, sierra_casm_complete=f"append {copy}")
+    reasons = " ".join(t.certify(copy, result="error", env=t.tools(HC_CHECK=checker))["reasons"])
+    require("changed during the run" in reasons, f"a class that changes: {reasons}")
     other = class_file.with_name("minimal_contract__minimal_contract.contract_class.json")
     modes = [f"other {other}", "crash", "exit 0", "inside input.sierra.json statements",
              "inside input.sierra.json type_declarations", "inside input.sierra.json limit",

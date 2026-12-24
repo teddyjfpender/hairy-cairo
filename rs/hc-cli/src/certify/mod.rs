@@ -17,12 +17,12 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
 
 use self::checks::{Check, Checker, Session, Status};
 use self::claims::Claim;
-use self::unit::{Refusal, Stop, TARGET, Unit};
+use self::unit::{Program, Refusal, Stop, TARGET, Unit};
 use crate::engine::store::Store;
 use crate::project::Selection;
 
@@ -138,7 +138,36 @@ enum Outcome {
     Checked(Box<Unit>, Vec<Check>),
 }
 
+/// Compile and check every program of the input.
+///
+/// The files of all targets are read before any program except Scarb starts, and compared after the
+/// last one has ended. So a program that runs for one target cannot choose the text of another.
 fn examine(options: &Options, input: &Input) -> Result<Vec<Outcome>> {
+    let name = options.path.display().to_string();
+    let workspace;
+    let mut programs = Vec::new();
+    match input {
+        Input::File => {
+            programs.push((name.clone(), Ok(Program::file(&options.path, !options.no_gas)?)));
+        }
+        Input::Project(manifest) => {
+            let (package, profile) = (options.package.clone(), options.profile.clone());
+            workspace = Selection::of(manifest.clone(), package, profile).resolve()?;
+            let typed = manifest.parent().unwrap_or(Path::new(""));
+            for key in workspace.units.keys() {
+                let program = match Program::target(&workspace, key, !options.no_gas, typed) {
+                    Err(Stop::Error(e)) => return Err(e),
+                    Err(Stop::Refused(why)) => Err(why),
+                    Ok(program) => Ok(program),
+                };
+                programs.push((key.clone(), program));
+            }
+        }
+        Input::Class(..) if options.no_gas => {
+            bail!("a contract class always has a gas counter. Remove --no-gas");
+        }
+        Input::Class(..) => {}
+    }
     let checker = Checker::find();
     let mut rows = Vec::new();
     let mut add = |name: &str, built: Result<Unit, Stop>| -> Result<()> {
@@ -156,23 +185,24 @@ fn examine(options: &Options, input: &Input) -> Result<Vec<Outcome>> {
         rows.push(Outcome::Checked(Box::new(unit), checks));
         Ok(())
     };
-    let name = options.path.display().to_string();
-    match input {
-        Input::File => add(&name, unit::file(&options.path, !options.no_gas))?,
-        Input::Class(bytes, class) => {
-            if options.no_gas {
-                bail!("a contract class always has a gas counter. Remove --no-gas");
+    if let Input::Class(bytes, class) = input {
+        add(&name, unit::class(&options.path, bytes.clone(), class))?;
+        let after = std::fs::read(&options.path).context("reading the class again")?;
+        ensure!(after == *bytes, "{name} changed during the run");
+    }
+    let mut compiled = Vec::new();
+    for (name, program) in programs {
+        match program {
+            Ok(program) => {
+                add(&name, program.compile())?;
+                compiled.push(program);
             }
-            add(&name, unit::class(&options.path, bytes.clone(), class))?;
+            Err(why) => add(&name, Err(Stop::Refused(why)))?,
         }
-        Input::Project(manifest) => {
-            let (package, profile) = (options.package.clone(), options.profile.clone());
-            let workspace = Selection::of(manifest.clone(), package, profile).resolve()?;
-            let typed = manifest.parent().unwrap_or(Path::new(""));
-            for key in workspace.units.keys() {
-                add(key, unit::target(&workspace, key, !options.no_gas, typed))?;
-            }
-        }
+    }
+    // No program runs after this. The report and the kept files come from memory.
+    for program in &compiled {
+        program.unchanged()?;
     }
     Ok(rows)
 }

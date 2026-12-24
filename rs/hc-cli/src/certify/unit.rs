@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 
 use super::place::{File, Map, Place, declaration, position};
 use super::tree;
-use crate::project::Workspace;
+use crate::project::{Snapshot, Workspace};
 use crate::scratch::Scratch;
 use crate::{Failure, FrontInput, Frontend, Rejected, canonical, lir, oracle, process};
 
@@ -267,7 +267,9 @@ fn front(failure: Failure, typed: &Path) -> Stop {
     // An exit code alone is no refusal. The front end must say what is wrong with the program.
     match message.and_then(|message| diagnostic(&message, STAGE, typed)) {
         Some(why) => Stop::Refused(Box::new(why)),
-        None => Stop::Error(e.context("the front end hc-hs gave no answer about the program")),
+        None => {
+            Stop::Error(e.context("the front end hc-hs gave no usable answer about the program"))
+        }
     }
 }
 
@@ -329,13 +331,6 @@ fn lowered(
     Ok(Lowered { work, sierra: bytes, lir, cert, sources })
 }
 
-/// Whether a file belongs to the core library, which the front end can read too.
-fn library(path: &Path) -> bool {
-    let set = std::env::var_os("HC_CORELIB").and_then(|dir| Path::new(&dir).canonicalize().ok());
-    set.is_some_and(|dir| path.starts_with(dir))
-        || path.ancestors().any(|dir| dir.ends_with("corelib/src"))
-}
-
 /// The first file of each crate with the name of the crate. The crate to compile comes first.
 type Crates = [(String, PathBuf)];
 
@@ -362,7 +357,7 @@ fn agree(
     }
     for path in read {
         if files.iter().all(|(file, _)| *file != path) {
-            if library(&path) {
+            if crate::corelib(&path) {
                 continue;
             }
             return Err(wrong(&path, "is in the list, but no `mod` line leads to it"));
@@ -386,76 +381,108 @@ fn agree(
     Ok(())
 }
 
-/// Compile a program between two readings of all its files, which must give the same bytes.
-fn compile(
-    crates: &Crates,
-    typed: &Path,
-    run: impl FnOnce(&lir::Capture<'_>) -> Result<FrontInput, Failure>,
-) -> Result<(Lowered, Vec<File>), Stop> {
-    let load = || -> Result<Vec<(PathBuf, File)>> {
-        let mut files = Vec::new();
-        for (krate, main) in crates {
-            files.extend(tree::read(krate, main, typed)?);
-        }
-        Ok(files)
-    };
-    let files = load()?;
-    let result = lowered(typed, run)?;
-    agree(&result.sources, crates, &files, typed)?;
-    if load()? != files {
-        return Err(anyhow::anyhow!("the source changed during compilation").into());
-    }
-    Ok((result, files.into_iter().map(|(_, file)| file).collect()))
+/// A program in Cairo. `hc` reads all its files before it starts any program except Scarb, so nothing
+/// that `hc` starts later can choose the text that the report names.
+pub(super) struct Program<'a> {
+    name: String,
+    metered: bool,
+    typed: &'a Path,
+    crates: Vec<(String, PathBuf)>,
+    files: Vec<(PathBuf, File)>,
+    origin: Origin<'a>,
 }
 
-/// Compile one Cairo file with the modules that it declares.
-pub(super) fn file(path: &Path, metered: bool) -> Result<Unit, Stop> {
-    let main = path.canonicalize().with_context(|| format!("opening {}", path.display()))?;
-    let typed = path.parent().unwrap_or(Path::new(""));
-    let stem = main.file_stem().context("missing file name")?.to_string_lossy();
-    let dir = main.parent().and_then(Path::file_name).map(|name| name.to_string_lossy());
-    let krate = match dir {
-        // The crate of a file lib.cairo has the name of the directory.
-        Some(dir) if stem == "lib" => dir.into_owned(),
-        _ => format!("{stem}::{stem}"),
-    };
-    let (result, files) = compile(&[(krate, main)], typed, |capture| {
-        crate::frontend_bytes(path, Frontend::Native, metered, TARGET, Some(capture))
-    })?;
-    result.unit(path.display().to_string(), metered, files)
+enum Origin<'a> {
+    File(&'a Path),
+    /// A target of a workspace, with the digests of its files and its dependencies.
+    Target(&'a Workspace, &'a Value, Box<(Snapshot, Value)>),
 }
 
-/// Compile one target of a Scarb workspace.
-pub(super) fn target(
-    workspace: &Workspace,
-    key: &str,
-    gas: bool,
-    typed: &Path,
-) -> Result<Unit, Stop> {
-    let scarb = &workspace.units[key];
-    crate::project::supported(key, scarb).map_err(|e| match e {
-        Failure::Unsupported(reason) => Stop::Refused(Box::new(Refusal {
-            stage: "Scarb project",
-            reason,
-            place: None,
-            help: Some(
-                "This command compiles library targets without plugins. For a Starknet contract, \
-                 build it with Scarb and give the .contract_class.json file to this command.",
-            ),
-        })),
-        Failure::Other(e) => Stop::Error(e),
-    })?;
-    let enabled = scarb["compiler_config"]["enable_gas"].as_bool();
-    let metered = enabled.context("missing Scarb enable_gas")? && gas;
-    let (before, graph) = workspace.snapshot(scarb)?;
-    let (result, files) = compile(&workspace.crates(scarb)?, typed, |capture| {
-        workspace.front(scarb, metered, Some(capture)).map(|(input, _)| input)
-    })?;
-    let (after, same) = workspace.snapshot(scarb)?;
-    if before != after || graph != same {
-        return Err(anyhow::anyhow!("the project changed during compilation").into());
+fn load(crates: &Crates, typed: &Path) -> Result<Vec<(PathBuf, File)>> {
+    let mut files = Vec::new();
+    for (krate, main) in crates {
+        files.extend(tree::read(krate, main, typed)?);
     }
-    result.unit(key.to_owned(), metered, files)
+    Ok(files)
+}
+
+impl<'a> Program<'a> {
+    /// Read one Cairo file with the modules that it declares.
+    pub(super) fn file(path: &'a Path, metered: bool) -> Result<Self> {
+        let main = path.canonicalize().with_context(|| format!("opening {}", path.display()))?;
+        let typed = path.parent().unwrap_or(Path::new(""));
+        let stem = main.file_stem().context("missing file name")?.to_string_lossy();
+        let dir = main.parent().and_then(Path::file_name).map(|name| name.to_string_lossy());
+        let krate = match dir {
+            // The crate of a file lib.cairo has the name of the directory.
+            Some(dir) if stem == "lib" => dir.into_owned(),
+            _ => format!("{stem}::{stem}"),
+        };
+        let crates = vec![(krate, main)];
+        let files = load(&crates, typed)?;
+        let (name, origin) = (path.display().to_string(), Origin::File(path));
+        Ok(Self { name, metered, typed, crates, files, origin })
+    }
+
+    /// Read one target of a Scarb workspace.
+    pub(super) fn target(
+        workspace: &'a Workspace,
+        key: &str,
+        gas: bool,
+        typed: &'a Path,
+    ) -> Result<Self, Stop> {
+        let scarb = &workspace.units[key];
+        crate::project::supported(key, scarb).map_err(|e| match e {
+            Failure::Unsupported(reason) => Stop::Refused(Box::new(Refusal {
+                stage: "Scarb project",
+                reason,
+                place: None,
+                help: Some(
+                    "This command compiles library targets without plugins. For a Starknet \
+                     contract, build it with Scarb and give the .contract_class.json file to this \
+                     command.",
+                ),
+            })),
+            Failure::Other(e) => Stop::Error(e),
+        })?;
+        let enabled = scarb["compiler_config"]["enable_gas"].as_bool();
+        let metered = enabled.context("missing Scarb enable_gas")? && gas;
+        let origin = Origin::Target(workspace, scarb, Box::new(workspace.snapshot(scarb)?));
+        let crates = workspace.crates(scarb)?;
+        let files = load(&crates, typed)?;
+        Ok(Self { name: key.to_owned(), metered, typed, crates, files, origin })
+    }
+
+    /// Read everything again. A difference makes the whole run useless, whoever made it.
+    pub(super) fn unchanged(&self) -> Result<()> {
+        let same = load(&self.crates, self.typed)? == self.files
+            && match &self.origin {
+                // A link could now lead to another file.
+                Origin::File(path) => path.canonicalize()? == self.crates[0].1,
+                Origin::Target(workspace, scarb, before) => {
+                    workspace.crates(scarb)? == self.crates
+                        && workspace.snapshot(scarb)? == **before
+                }
+            };
+        ensure!(same, "the source of {} changed during the run", self.name);
+        Ok(())
+    }
+
+    pub(super) fn compile(&self) -> Result<Unit, Stop> {
+        let result = lowered(self.typed, |capture| match self.origin {
+            Origin::File(path) => {
+                crate::frontend_bytes(path, Frontend::Native, self.metered, TARGET, Some(capture))
+            }
+            Origin::Target(workspace, scarb, _) => {
+                workspace.front(scarb, self.metered, Some(capture)).map(|(input, _)| input)
+            }
+        })?;
+        agree(&result.sources, &self.crates, &self.files, self.typed)?;
+        // `examine` compares once more after the last program. This one stops a bad run early.
+        self.unchanged()?;
+        let files = self.files.iter().map(|(_, file)| file.clone()).collect();
+        result.unit(self.name.clone(), self.metered, files)
+    }
 }
 
 /// The gas that Starknet takes before it calls an entry point.
