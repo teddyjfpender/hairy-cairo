@@ -7,6 +7,7 @@ mod body;
 mod branches;
 mod certificate;
 mod contract;
+mod deploy;
 mod divisions;
 mod emit;
 mod front;
@@ -149,46 +150,88 @@ impl Options {
     }
 }
 
+/// Whether to write a bundle or to check one, with the class file that will be declared.
+#[derive(Clone, Copy)]
+pub(crate) enum Mode<'a> {
+    Build,
+    Verify(Option<&'a Path>),
+}
+
+/// The pipeline for contracts. `source` is a class, Sierra or Cairo.
+fn contract(
+    mut store: Store,
+    source: &Path,
+    dir: &Path,
+    options: &Options,
+    mode: Mode,
+) -> Result<()> {
+    // Any other file is Sierra.
+    let cairo = source.is_dir() || source.extension().is_some_and(|e| e == "cairo" || e == "toml");
+    let mut original = None;
+    let origin = if cairo && !options.sierra {
+        front::origin(&store, source)?
+    } else {
+        let bytes = fs::read(source).with_context(|| format!("reading {}", source.display()))?;
+        original = deploy::Original::read(&store, source, &bytes)?;
+        let sierra = match &original {
+            Some(class) => fs::read(&class.decoded.files[0])?,
+            None => bytes,
+        };
+        front::Origin { path: source, sierra, facts: vec![] }
+    };
+    ensure!(
+        original.is_none() || options.entry_costs.is_none(),
+        "a contract class has the entry points itself. Remove --entry-costs"
+    );
+    if matches!(mode, Mode::Verify(_)) {
+        same_source(&store, source, &origin.sierra, options)?;
+    }
+    let written = lab::written(&options.pattern)?;
+    let settings = contract::Options {
+        written: &written,
+        entry_costs: original
+            .as_ref()
+            .map(|class| &class.decoded.files[1])
+            .or(options.entry_costs.as_ref()),
+        source: (!origin.facts.is_empty()).then_some(source),
+        rules: options.rules(),
+        allow_dearer: options.allow_dearer,
+        refund_yield: options.refund_yield,
+        require_rewrite: options.require_rewrite,
+        quiet: false,
+        payer: contract::Payer::Host,
+    };
+    let mut report = contract::run(&mut store, &origin, &settings)?;
+    store.json("manifest.json", &report)?;
+    if let Mode::Verify(class) = mode {
+        report["class"] = match class {
+            Some(path) => original
+                .as_ref()
+                .context(
+                    "--class needs the original contract class in --against, because a Sierra program \
+                     does not have the selectors and the ABI",
+                )?
+                .declares(&store, path)?,
+            None => json!("not compared"),
+        };
+    }
+    store.finish(dir)?;
+    println!("{report}");
+    Ok(())
+}
+
 pub(crate) fn run(
     source: &Path,
     dir: &Path,
     options: &Options,
-    verify: bool,
+    mode: Mode<'_>,
 ) -> Result<(), Failure> {
     options.validate()?;
-    let mut store = Store::open(dir, verify)?;
+    let store = Store::open(dir, matches!(mode, Mode::Verify(_)))?;
     if options.contract {
-        // Any other file is Sierra.
-        let cairo =
-            source.is_dir() || source.extension().is_some_and(|e| e == "cairo" || e == "toml");
-        let origin = if cairo && !options.sierra {
-            front::origin(&store, source)?
-        } else {
-            let sierra =
-                fs::read(source).with_context(|| format!("reading {}", source.display()))?;
-            front::Origin { path: source, sierra, facts: vec![] }
-        };
-        if verify {
-            same_source(&store, source, &origin.sierra, options)?;
-        }
-        let written = lab::written(&options.pattern)?;
-        let settings = contract::Options {
-            written: &written,
-            entry_costs: options.entry_costs.as_ref(),
-            source: (!origin.facts.is_empty()).then_some(source),
-            rules: options.rules(),
-            allow_dearer: options.allow_dearer,
-            refund_yield: options.refund_yield,
-            require_rewrite: options.require_rewrite,
-            quiet: false,
-            payer: contract::Payer::Host,
-        };
-        let report = contract::run(&mut store, &origin, &settings)?;
-        store.json("manifest.json", &report)?;
-        store.finish(dir)?;
-        println!("{report}");
-        return Ok(());
+        return Ok(contract(store, source, dir, options, mode)?);
     }
+    let mut store = store;
     let bytes = if options.sierra {
         fs::read(source).with_context(|| format!("reading {}", source.display()))?
     } else {
@@ -201,7 +244,7 @@ pub(crate) fn run(
         )?
         .bytes
     };
-    if verify {
+    if matches!(mode, Mode::Verify(_)) {
         same_source(&store, source, &bytes, options)?;
     }
     let report = pipeline(&mut store, &bytes, options)?;
