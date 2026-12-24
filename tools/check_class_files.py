@@ -170,11 +170,11 @@ def check_compiled(tools, path):
     answer(tools.save("hints.casm.json", {**good, "hints": []}), 0)
     # Another kind of file gives no answer at all.
     report = json.loads(tools.run(*certify, path, expect=2).stdout)
-    require(report["result"] == "error" and "not a compiled class" in report["reasons"][0], f"{report['reasons']}")
+    require(report["code"] == "usage" and "not a compiled class" in report["reasons"][0], f"{report['reasons']}")
     source = tools.tmp / "main.cairo"
     source.write_text("fn main() -> felt252 { 1 }\n")
     report = json.loads(tools.run(hc, "certify", source, "--json", "--casm", code, expect=2).stdout)
-    require("--casm needs a contract class" in report["reasons"][0], f"{report['reasons']}")
+    require(report["code"] == "usage" and "--casm needs a contract class" in report["reasons"][0], f"{report['reasons']}")
     # Without the file the report says that nobody compared one.
     report = json.loads(tools.run(hc, "certify", path, "--json").stdout)
     require(any("--casm" in gap for gap in report["not_covered"]), f"{report['not_covered']}")

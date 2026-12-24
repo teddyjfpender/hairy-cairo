@@ -205,6 +205,7 @@ def check_measure(t: Tests) -> None:
 
 def check_damage(t: Tests) -> None:
     root = t.fresh()
+    t.run(root / "Scarb.toml", code=ERROR, says="is not a directory")
     next((root / "snfoundry_trace").glob("*values.json")).unlink()
     t.run(root, code=UNKNOWN)
     t.run(root, "--allow-unknown")

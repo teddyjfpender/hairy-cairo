@@ -259,6 +259,14 @@ def later(path: Path, seconds: int = 100) -> None:
     os.utime(path, (then, then))
 
 
+def check_directory(t: Tests) -> None:
+    """A file in place of the project is a wrong argument."""
+    root = t.fresh()
+    for args in ([root / SOURCE], ["diff", root, root / SOURCE]):
+        t.run(*args, code=ERROR, says="is not a directory")
+        t.run(*args, code=ERROR, says="code: usage")
+
+
 def check_stale(t: Tests) -> None:
     """Traces say nothing about a source that changed after the tests."""
     says = "changed after the tests ran"
@@ -543,6 +551,7 @@ def main() -> None:
         check_lines(tests)
         check_damage(tests)
         check_filters(tests)
+        check_directory(tests)
         check_stale(tests)
         check_run(tests)
         check_no_code(tests)

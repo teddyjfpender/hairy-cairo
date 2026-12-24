@@ -12,8 +12,7 @@ use hc_sierra::SierraProgram;
 use serde_json::{Value, json};
 
 use super::store::Store;
-use crate::class::{Decoded, abi, decode, is_class, points, position};
-use crate::problem::{Code, Problem};
+use crate::class::{Decoded, abi, decode, is_class, parse, points, position};
 use crate::report::Basis;
 use crate::{identity, names};
 
@@ -41,11 +40,8 @@ impl Original {
     /// Whether `path` is this class with the verified program in place of its own.
     pub(super) fn declares(&self, store: &Store, path: &Path) -> Result<Value> {
         let bytes = fs::read(path).with_context(|| format!("reading {}", path.display()))?;
-        let new = read(store, path, &bytes, "declared")?;
-        let new = new.ok_or_else(|| {
-            let reason = format!("{} is not a contract class", path.display());
-            Problem::new(Code::Usage, reason, "give the *.contract_class.json to --class")
-        })?;
+        parse(path, &bytes)?;
+        let new = read(store, path, &bytes, "declared")?.context("a class that is none")?;
         let verified = hc_sierra::parse_json(store.bytes("program.sierra.json")?)?;
         if let Some(what) = other(&verified, &new.decoded.program) {
             bail!("{} has another program than the bundle: {what}", path.display());

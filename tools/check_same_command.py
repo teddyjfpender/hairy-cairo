@@ -509,8 +509,15 @@ def check_errors(tools, base, pool):
     empty.mkdir()
     (tools.tmp / "bad.contract_class.json").write_text("{}")
     (tools.tmp / "worse.contract_class.json").write_text("{")
+    (tools.tmp / "casm.compiled_contract_class.json").write_text('{"bytecode": []}')
+    wrong = ("bad.contract_class.json", "is not a contract class"), ("worse.contract_class.json", "is not a contract class"), \
+        ("casm.compiled_contract_class.json", "is a compiled class")
+    # Each command that takes a class refuses another file with the same words.
+    for name, says in wrong:
+        for args in (("same", base, tools.tmp / name), ("bound", tools.tmp / name), ("certify", tools.tmp / name)):
+            report = tools.failed(*args, code="usage")
+            require(says in str(report) and "*.contract_class.json" in report["next"], f"{args}: {report}")
     for args in ([base], [base, base, "--timeout", "0"], [base, tools.tmp / "absent"], [base, empty], [empty, empty],
-                 [base, tools.tmp / "bad.contract_class.json"], [base, tools.tmp / "worse.contract_class.json"],
                  [base, base, "--entry", "absent"]):
         code, out, err = tools.same(*args)
         require(code == ERROR and err and not out, f"exit code {code} for {args}: {out}{err}")

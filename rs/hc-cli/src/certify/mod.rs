@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result};
 use serde_json::{Value, json};
 
 use self::checks::{Check, Checker, Session, Status};
@@ -28,7 +28,7 @@ use crate::engine::store::Store;
 use crate::exit::{ERROR, FINDING};
 use crate::fresh;
 use crate::identity;
-use crate::problem;
+use crate::problem::{self, Code, Problem};
 use crate::project::Selection;
 
 #[derive(Debug, clap::Args)]
@@ -123,13 +123,18 @@ impl Input {
     }
 
     fn read(path: &Path) -> Result<Self> {
+        let wrong = |what: &str| {
+            let next =
+                "give a .cairo file, the directory of a Scarb project or a *.contract_class.json";
+            Problem::new(Code::Usage, format!("{} {what}", path.display()), next)
+        };
         let meta = path.metadata().with_context(|| format!("opening {}", path.display()))?;
         if meta.is_dir() {
             let manifest = path.join("Scarb.toml");
             if manifest.is_file() {
                 return Ok(Self::Project(manifest));
             }
-            bail!("{} has no Scarb.toml. Give a .cairo file or a Scarb project", path.display());
+            return Err(wrong("has no Scarb.toml").into());
         }
         if path.file_name().is_some_and(|name| name == "Scarb.toml") {
             return Ok(Self::Project(path.to_path_buf()));
@@ -137,16 +142,10 @@ impl Input {
         match path.extension().and_then(|x| x.to_str()) {
             Some("cairo") => return Ok(Self::File),
             Some("json") => {}
-            _ => bail!("expected a .cairo file, a Scarb project or a .contract_class.json file"),
+            _ => return Err(wrong("has no name that ends with .cairo or .json").into()),
         }
         let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
-        let class: Value = serde_json::from_slice(&bytes).context("the input is not valid JSON")?;
-        if class.get("bytecode").is_some() {
-            bail!("this is a compiled class. Give the .contract_class.json file from Scarb");
-        }
-        if !crate::class::is_class(&class) {
-            bail!("this JSON file is not a contract class");
-        }
+        let class = crate::class::parse(path, &bytes)?;
         Ok(Self::Class(bytes, Box::new(class)))
     }
 }
@@ -180,13 +179,15 @@ fn examine(options: &Options, input: &Input) -> Result<Vec<Outcome>> {
     };
     let name = options.path.display().to_string();
     if options.casm.is_some() && !matches!(input, Input::Class(..)) {
-        bail!("--casm needs a contract class. Give the .contract_class.json file from Scarb");
+        let next = "give the *.contract_class.json that Scarb writes into target/dev";
+        return Err(Problem::new(Code::Usage, "--casm needs a contract class", next).into());
     }
     match input {
         Input::File => add(&name, unit::file(&options.path, !options.no_gas))?,
         Input::Class(bytes, class) => {
             if options.no_gas {
-                bail!("a contract class always has a gas counter. Remove --no-gas");
+                let reason = "a contract class always has a gas counter";
+                return Err(Problem::new(Code::Usage, reason, "remove --no-gas").into());
             }
             add(&name, unit::class(&options.path, bytes.clone(), class))?;
         }

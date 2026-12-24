@@ -49,15 +49,7 @@ impl Class {
     /// Reads a class file, and decodes its program into the new directory `scratch`.
     pub(super) fn read(path: &Path, scratch: &Path) -> Result<Self> {
         let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
-        let class: Value = serde_json::from_slice(&bytes)
-            .with_context(|| format!("{} is not valid JSON", path.display()))?;
-        if class.get("sierra_program").is_none() {
-            bail!(
-                "{} has no Sierra program. This command takes Sierra classes, which Scarb writes as \
-                 *.contract_class.json",
-                path.display()
-            );
-        }
+        let class = crate::class::parse(path, &bytes)?;
         let abi = crate::class::abi(&class);
         // The other program must read the same bytes, even if a build changes the file now.
         let copy = scratch.with_extension("class.json");

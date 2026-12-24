@@ -362,7 +362,7 @@ def check_damage(t: Tests, root: Path) -> None:
     t.run(path, "--set", "loop@x=-1", code=ERROR)
     t.run(path, "--prices", "0.1.0", code=ERROR, says="0.14.5")
     t.run(root / "absent.json", code=ERROR)
-    t.run(root / "src/lib.cairo", code=ERROR)
+    t.failed(root / "src/lib.cairo", code="usage", says="is not a contract class")
     bad = t.path("class.json")
     whole = json.loads(path.read_text())
     bad.write_text(json.dumps(dict(whole, sierra_program=whole["sierra_program"][:-9])))

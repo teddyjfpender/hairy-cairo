@@ -167,6 +167,11 @@ impl Project {
     pub(super) fn read(directory: &Path, filter: &Filter) -> Result<Self> {
         let root =
             directory.canonicalize().with_context(|| format!("opening {}", directory.display()))?;
+        if !root.is_dir() {
+            let reason = format!("{} is not a directory", directory.display());
+            let next = "give the directory of a Scarb package with its tests";
+            return Err(Problem::new(Code::Usage, reason, next).into());
+        }
         let start = SystemTime::now();
         if filter.run {
             run_tests(&root, filter.release)?;
