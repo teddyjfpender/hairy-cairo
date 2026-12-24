@@ -145,7 +145,8 @@ spec/HairyCairoSpec/Math Address Align Array Boolean Bounded BoundedArithmetic C
 # value-level meaning of Sierra that the claim is about, and Improve/Graph is the checker. The rest
 # is proof. The premise Improve/Reserve.Lossless (a called contract returns any extra gas that it
 # got) is an argument of the theorems and off by default.
-spec/HairyCairoSpec/Improve Controls Facts Graph GraphSound Laws Lead Line Lockstep Names Operations Region Relation Reserve Values
+# Improve/Alike states when two programs do the same without regard to gas.
+spec/HairyCairoSpec/Improve Alike Controls Facts Graph GraphSound Laws Lead Line Lockstep Names Operations Region Relation Reserve Shapes Values
 spec/HairyCairoSpec/Opt Bounds Compact Convolution Direct Division DivisionCost DivisorSharing Fold Ledger Lift Limbs Loop MergeCost PaidTail Poly
 spec/HairyCairoSpec/Opt Power Product Recurrence Rules Schedule SecondOrder Sort SquareCost Unroll Wide WideFold WideLower ZeroRange
 spec/HairyCairoSpec/Refine AllPaths Automatic AutomaticVariant AutomaticOption AutomaticOutcome AutomaticByte AutomaticOutcomeMatch AutomaticRules AutomaticSigned AutomaticTrim AutomaticWide AutomaticDomain AutomaticRecursion AutomaticRelational Area Charged ChargedCalls ChargedLocal ChargedLocalSteps ChargedNetwork ChargedNetworkCalls ChargedNetworkSteps ChargedRanges ChargedSteps ChargedWidths ExecutionTree Manhattan MathAddress MathComposite MathDowncast MathNarrowing OutcomeSteps SignedMix LocalWitness MathAlign MathArray MathArrayTrace Ownership OwnershipCode OwnershipRun OwnershipFresh MathBoolean MathBounded MathBoundedArithmetic MathCast MathPacked MathReinterpret MathEnumeration MathField MathFrame MathGasRead MathJump MathLocalBox MathLocalStore MathPairConstant MathRedeposit MathScalarConstant MathSigned MathStore MathStoreCursor MathStoreResult MathStruct MathStructural MathTracking MathUnsigned MathWordWitness OwnershipCell OwnershipToken OwnershipShape OwnershipArray OwnershipComposed OwnershipAbstract WriteOnce OwnershipRegion OwnershipFrame OwnershipFrameSound ArenaCheck ArenaLog DictFlow DictRun Sized Recorded ArrayFlow AutomaticInterval AutomaticInverse AutomaticBook AutomaticBookCalls AutomaticBookMoves AutomaticSafe AutomaticSafeRules AutomaticSafeCalls CallSite
@@ -208,6 +209,10 @@ checker/HairyCairoChecker/Matching Accepted Blocks ControlsCompiled Operations P
 checker/HairyCairoChecker/LirSierra Blocks Builtins Data Format Motion Numeric Placement Ranges Replay Signature System
 # Improve/Read gives Sierra names their meaning. Improve/Build proposes graphs and is not trusted.
 checker/HairyCairoChecker/Improve Build Read Run Verdict
+# Same/Meaning gives Sierra names their meaning when two programs are compared for equal behaviour. Its
+# premise World.Shaped is an argument of Same/Verdict.same_sound. Same/Build and Same/Know propose graphs
+# and are not trusted. Same/Report writes the answer.
+checker/HairyCairoChecker/Same Build Know Meaning Renumber Report Verdict
 # Optimization chains the checkers of the rewrites and hands the end points to Improve/Verdict. Its
 # tables name the checker of each rule, and check_improves ties a comparison of gas to Improve.improves.
 checker/HairyCairoChecker Optimization
