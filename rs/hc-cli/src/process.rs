@@ -64,11 +64,14 @@ pub(crate) fn bounded(command: &mut Command, limit: Duration) -> io::Result<Outp
     Ok(Output { status, stdout, stderr })
 }
 
+/// The error of a program that took too long begins like this.
+pub(crate) const LATE: &str = "stopped after the time limit";
+
 fn stop(child: &mut Child, limit: Duration) -> io::Result<Output> {
     // `kill` succeeds for a child that has ended but was not waited for.
     child.kill()?;
     child.wait()?;
-    let text = format!("stopped after the time limit of {} s", limit.as_secs());
+    let text = format!("{LATE} of {} s", limit.as_secs());
     Err(io::Error::new(ErrorKind::TimedOut, text))
 }
 

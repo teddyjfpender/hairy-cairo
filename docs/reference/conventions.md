@@ -56,6 +56,7 @@ It can change at any time.
 | `format` | `hc-COMMAND/v1`, for example `hc-bound/v1`, and `hc-gas-diff/v1` for `hc gas diff`. The manifest of `hc optimize` and `hc verify` has the format of its bundle, such as `hc-optimization/contract/v1`. |
 | `result` | The answer in a word. Each command has its own words. |
 | `exit_code` | The exit code of the command |
+| `next` | One step that you can do now, as text, or `null`. The text report ends with it. |
 | `basis` | How a part is known, with a word of the next table |
 
 With `--json`, an error is JSON too, with the format [`hc-error/v1`](../errors.md#for-programs).

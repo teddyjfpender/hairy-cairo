@@ -236,6 +236,7 @@ fn show(
     verify: bool,
 ) -> Result<()> {
     report["result"] = json!(summary::result(&report));
+    report["next"] = json!(summary::next(&report));
     let sink = Sink { json: options.json, file: options.report.as_ref(), inputs: &[source, dir] };
     sink.finish(report, 0, |report| summary::text(report, dir, verify))?;
     Ok(())
