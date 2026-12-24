@@ -18,6 +18,7 @@ mod together;
 mod tree;
 mod types;
 mod what_if;
+mod wide;
 
 use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
@@ -250,8 +251,10 @@ fn advise(options: &Options) -> Result<ExitCode> {
             (gas >= options.min_saving.max(1)).then_some((one, gas))
         })
         .collect();
-    let across = across::repeated(&costs, &project, &library, &trees, &editable);
-    skipped.extend(across.into_iter().filter(|(_, gas)| *gas >= options.min_saving.max(1)));
+    let mut notes = across::repeated(&costs, &project, &library, &trees, &editable);
+    let wanted = |file: usize, node| editable[file] && !in_tests(&trees[file], node);
+    notes.extend(wide::values(&costs, &project, &library, &types, &trees, wanted));
+    skipped.extend(notes.into_iter().filter(|(_, gas)| *gas >= options.min_saving.max(1)));
     let mut good = choose(&mut costs, &project, &trees, found, options.min_saving);
     let hidden = good.len().saturating_sub(options.limit);
     good.truncate(options.limit);

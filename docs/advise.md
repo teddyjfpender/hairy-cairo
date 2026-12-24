@@ -76,6 +76,11 @@ A place that looks like one of these and gets no edit is listed under `Not sugge
 and the reason. Small storage variables that one function reads together are listed there too. They
 can become members of a packed struct, but that changes the storage layout and needs your decision.
 
+Storage variables of the type `u256` are listed for each file. A `u256` takes two slots, and a `u128` takes one. The
+gas is half of what the reads and writes of these variables cost in the measured call that pays most for them. Checks
+and conversions change the gas a little more. A `u128` cannot hold all values of a `u256`, so this is your decision,
+and only for a new contract.
+
 The same list names a storage variable, an entry of a map, or the execution info, that several functions of one
 measured call read. You can often read it once and pass it on. `hc advise` does not check whether
 the value can change between the functions, so check that yourself. For a map, such as `self.schedules[..]`, the list
