@@ -654,9 +654,10 @@ impl Search<'_, '_> {
             "calldata": input.args.iter().flatten().map(hex).collect::<Vec<_>>(),
             "storage": stored(&input.storage),
             "state": match &input.before {
-                Some(_) => "made by calls",
-                None if self.kind == "constructor" => "new contract",
-                None => "chosen",
+                Some(steps) if !steps.is_empty() => "made by calls",
+                None if self.kind != "constructor" => "chosen",
+                // Its constructor, or the first call without one.
+                _ => "new contract",
             },
             "calls": self.calls.show(input.before.as_ref().map_or(&[][..], |steps| steps)),
             "answers": answers.collect::<Vec<_>>(),

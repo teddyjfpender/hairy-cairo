@@ -145,7 +145,8 @@ CHANGED = {
 READS = {
     "two reads swapped": ("sum", [("    let first = small(4);\n    let second = small(5);",
                                    "    let second = small(5);\n    let first = small(4);")]),
-    "a read that serves twice": ("pay", [("store(3, (paid + amount).into());\n    call",
+    "a read that serves twice": ("pay", [("let paid: u128", "let _paid: u128"),
+                                         ("store(3, (paid + amount).into());\n    call",
                                           "let again: u128 = load(3).try_into().expect('StoreU128 - non u128');\n"
                                           "    store(3, (again + amount).into());\n    call")]),
     "a read before a check": ("set_limit", [
@@ -267,7 +268,9 @@ class Tools:
                 require(0 <= search["made"] <= search["inputs"], f"states made by calls: {search}")
             if "difference" in row:
                 input_ = row["difference"]["input"]
-                require((input_["state"] == "made by calls") == bool(input_.get("calls")), f"the state: {input_}")
+                require(input_["state"] in ("chosen", "new contract", "made by calls")
+                        and (input_["state"] == "made by calls") == bool(input_.get("calls"))
+                        and (input_["state"] != "new contract" or not input_["storage"]), f"the state: {input_}")
         for side in ("old", "new"):
             for found, path in ((c["identity"].get(side), c.get(side)) for c in report["classes"]):
                 # The network knows no class without an ABI, so it has no hash.
@@ -363,7 +366,7 @@ def check_states(tools, base, pool):
     require(shown["state"] == "made by calls", f"another state: {shown}")
     last = [call for call in shown["calls"] if call["name"] == "set_limit"][-1]
     require(50 < int(last["arguments"][0]["felts"][0], 16) <= 60, f"not the border: {shown['calls']}")
-    require("make a test of these calls" in report["next"], report["next"])
+    require("with the calls before it" in report["next"], report["next"])
     _, out, _ = tools.same(*paths)
     require("These calls of the old version make the state before it:" in out and "set_limit(value = 0x3" in out, out)
 
@@ -695,7 +698,7 @@ mkdir -p "$2/dev" && cp {new} "$2/dev/app_C.contract_class.json"
     for command, args in (("same", [base, chosen]), ("bound", [chosen]), ("certify", [chosen])):
         report = tools.failed(command, *args, code="stale-class", env=env)
         # A build without the option would leave this file as it is.
-        require(f"run `scarb --target-dir {root}/out build` in {root} " in report["next"], f"{command}: {report['next']}")
+        require(f"run `SCARB_TARGET_DIR={root}/out scarb build` in {root} " in report["next"], f"{command}: {report['next']}")
     # As the old version it can be a copy of the whole directory.
     tools.report(chosen, base, "--entry", "limit", expect=FINE, env=env)
     age(source, 5)

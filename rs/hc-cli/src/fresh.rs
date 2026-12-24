@@ -78,15 +78,16 @@ impl Place {
     /// The command that makes this file again. Without the profile and the directory, Scarb would write
     /// another file, and this one would stay old.
     fn build(&self) -> String {
-        let mut command = "scarb".to_owned();
-        if self.profile != "dev" {
-            command = format!("{command} --profile {}", word(&self.profile));
-        }
+        let mut command = String::new();
         if !self.usual {
-            let output = word(&self.output.display().to_string());
-            command = format!("{command} --target-dir {output}");
+            let output = self.output.display().to_string();
+            command = format!("SCARB_TARGET_DIR={} ", word(&output));
         }
-        command + if self.test { " build --test" } else { " build" }
+        command += "scarb ";
+        if self.profile != "dev" {
+            command = format!("{command}--profile {} ", word(&self.profile));
+        }
+        command + if self.test { "build --test" } else { "build" }
     }
 }
 
@@ -408,7 +409,7 @@ mod tests {
             assert_eq!(place.root, root.canonicalize()?);
             assert_eq!((place.usual, place.profile.as_str()), (false, "dev"));
             let output = place.output.display();
-            assert_eq!(place.build(), format!("scarb --target-dir {output} build"));
+            assert_eq!(place.build(), format!("SCARB_TARGET_DIR={output} scarb build"));
             let built = changed(&class).context("a time")?;
             assert_eq!(newer(&place.root, &place.output, built).len(), 1);
             // The old version of a comparison can be a copy of the whole directory.

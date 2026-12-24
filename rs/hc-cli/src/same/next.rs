@@ -72,8 +72,8 @@ pub(super) fn step(options: &Options, rows: &[&Value]) -> Option<String> {
             )
         } else {
             format!(
-                "read `difference` of {}. The input and the calls before it show the change. If it is \
-                 not meant, undo it. If it is, make a test of these calls",
+                "read `difference` of {}. The input, with the calls before it, shows the change. If it \
+                 is not meant, undo it. If it is, make a test of it",
                 listed(&made)
             )
         });
@@ -173,7 +173,7 @@ mod tests {
         let text = step(&options(), &[&chosen]).unwrap_or_default();
         assert!(text.contains("difference` of a. The search chose the storage"));
         let text = step(&options(), &[&chosen, &made]).unwrap_or_default();
-        assert!(text.contains("difference` of b. The input and the calls before it show"));
+        assert!(text.contains("difference` of b. The input, with the calls before it, shows"));
     }
 
     #[test]

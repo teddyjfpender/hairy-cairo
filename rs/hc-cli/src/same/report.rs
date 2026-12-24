@@ -98,7 +98,7 @@ fn difference(out: &mut String, value: &Value) {
         let shown = if field.is_array() { felts(field) } else { text_of(field).to_owned() };
         let _ = writeln!(out, "        {} = {shown}", name.replace('_', " "));
     }
-    let made = input["state"] == "made by calls";
+    let made = matches!(text_of(&input["state"]), "made by calls" | "new contract");
     if !made {
         for pair in list(&input["storage"]) {
             let _ =
