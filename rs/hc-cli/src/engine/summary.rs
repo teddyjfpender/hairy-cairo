@@ -67,7 +67,10 @@ fn contract(out: &mut String, manifest: &Value) {
     }
     let pair = |key: &str| (&manifest[key][0], &manifest[key][1]);
     let (old, new) = pair("estimated_gas");
-    let text = format!("{old} -> {new} gas, the charges in the code added up");
+    let text = format!(
+        "{old} -> {new} gas: each charge times an estimate of how often it runs. This ranks versions \
+         and predicts no call"
+    );
     line(out, Basis::Estimated.word(), &text);
     let ((old, new), (before, after)) = (pair("words"), pair("statements"));
     let text = format!("{old} -> {new} words of CASM, {before} -> {after} Sierra statements");
@@ -75,10 +78,22 @@ fn contract(out: &mut String, manifest: &Value) {
 }
 
 fn offchain(out: &mut String, manifest: &Value) {
-    if manifest["lowering"]["base"] == "complete" {
-        let text = "the CASM of the original program follows its Sierra, under the assumptions of \
-                    the checker";
-        line(out, Basis::Proved.word(), text);
+    let (basis, text) = match manifest["lowering"]["base"].as_str() {
+        Some("complete") => (
+            Basis::Proved.word(),
+            "the CASM of the original program follows its Sierra, under the assumptions of the checker",
+        ),
+        Some("partial") => (
+            "unknown",
+            "whether the CASM of the original program follows its Sierra: some statements have no proof",
+        ),
+        _ => ("unknown", "whether the CASM of --ir belongs to this Sierra: nothing checks it"),
+    };
+    line(out, basis, text);
+    if manifest["steps"].as_array().is_some_and(|steps| !steps.is_empty()) {
+        let text = "whether the new CASM does the same: a checker accepted each change, and no theorem \
+                    covers a whole change";
+        line(out, "unknown", text);
     }
     line(out, "size", &format!("{} words of CASM", manifest["output_words"]));
 }
@@ -155,11 +170,18 @@ mod tests {
             "gas": false, "rewrites": ["loop"], "result": "optimized", "output_words": 9,
             "lowering": {"base": "partial"}, "steps": [{"rule": "loop", "checker": "o1-loop"}],
         });
-        assert!(!text(&manifest, Path::new("out"), true).contains("proved"));
-        manifest["lowering"]["base"] = json!("complete");
+        let shown = text(&manifest, Path::new("out"), true);
+        assert!(!shown.contains("proved") && shown.contains("some statements have no proof"));
+        manifest["lowering"]["base"] = json!("given");
         assert!(
-            text(&manifest, Path::new("out"), true).contains("proved     the CASM of the original")
+            text(&manifest, Path::new("out"), true).contains("unknown    whether the CASM of --ir")
         );
+        manifest["lowering"]["base"] = json!("complete");
+        let shown = text(&manifest, Path::new("out"), true);
+        assert!(shown.contains("proved     the CASM of the original"));
+        assert!(shown.contains("unknown    whether the new CASM does the same"));
+        manifest["steps"] = json!([]);
+        assert!(!text(&manifest, Path::new("out"), true).contains("the new CASM"));
     }
 
     #[test]

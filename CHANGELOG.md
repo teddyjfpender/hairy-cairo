@@ -72,8 +72,8 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 - `hc same` proves callers of a recursive function that take its result apart and build it again, where compiler
   versions differ. See the [measurement](docs/spec/29-same-behaviour.md#296-measurements) with Cairo 2.18 and 2.22.
 - `hc bound` has a second name for each parameter that stays the same when lines move, and `conditional` in the JSON.
-- [What stands behind each claim](docs/spec/30-claims-of-commands.md) of `hc gas`, `advise`, `bound`, `op`, `rule` and
-  `same`. A test fails if one of them prints a claim or writes a JSON field that the page does not explain.
+- [What stands behind each claim](docs/spec/30-claims-of-commands.md) of `hc gas`, `advise`, `bound`, `op`, `rule`,
+  `same`, `diff`, `optimize` and `verify`. A test fails if one of them prints a claim or writes a JSON field that the page does not explain.
 - `hc bound` says how strong each limit is: `limit_basis` in the JSON, and the first line of each entry point.
 - The JSON of `hc advise --measure` has the measured L2 gas alone, as `l2_gas_saving`, and the tests that passed without
   gas to compare, as `passed_without_gas`.
@@ -117,7 +117,10 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
   class. Before, a function with several ways to return could stay undecided.
 - `hc gas --run` and `hc advise --run` show the error of the compiler if the project does not build. Before, they
   replaced the last gas report and said that it names no test.
-- `hc verify` says why a bundle does not belong to the source: the front end, the mode, or another program.
+- `hc verify` says why a bundle does not belong to the source: the front end, the mode, or another program. If a front
+  end refuses or does not support the source, it gives an error (exit code 2 or 3) and no longer says `refused`.
+- `hc optimize` and `hc verify` say `unknown` if the CASM of an off-chain program is not proved to follow its Sierra, and
+  that no theorem covers a whole change of CASM. The estimated gas of a contract says that it predicts no call.
 
 ### Removed
 

@@ -1,7 +1,7 @@
 # 30. What each command claims
 
 This chapter lists each text, word and JSON field of `hc gas`, `hc advise`, `hc bound`, `hc op`, `hc rule`,
-`hc same` and `hc diff` that states a proof, a limit, a measurement or a saving. It says what is behind it, and what it does not
+`hc same`, `hc diff`, `hc optimize` and `hc verify` that states a proof, a limit, a measurement or a saving. It says what is behind it, and what it does not
 say. `hc certify` has the same in [Read a report](../guide/read-a-report.md).
 
 The list comes from the source code. `tools/test_claims.py` is a part of `make lint`. It reads the texts in the code
@@ -255,6 +255,38 @@ proved. The report has a line for each of these.
 | `Rows to print for each list. The JSON has all of them`, `and … more, see --limit and --json`, `New version, of the same kind` | - | What an option or an argument does | - |
 | `test the behaviour of the changed entry points: hc same … …`, `hc same … …`, `compare classes with a readable ABI, as scarb build writes them`, `compare two files from the same profile, and with the same inlining-strategy in Scarb.toml`, `use the same enable-gas in Scarb.toml` | - | The next step. The result and the likely cause choose it. | That the changes are intended |
 
+## `hc optimize` and `hc verify`
+
+| Text | Basis | What is behind it | What it does not say |
+| --- | --- | --- | --- |
+| `in the meaning of Sierra, … entry point… with the same results and requests and never more gas, until …`, `never_dearer`, `gas` | proved | `HairyCairoChecker.Improve.improves_sound`, on the first and the last program. `engine/certificate.rs verify` runs `hc-check optimization` with the charges of both. The field has the object of the checker, with the entry points and the theorem. [Chapter 25](25-improvement.md) has the claim and its premises. | Anything about CASM, or about a call after the old program ran out of gas. That it saves something. An entry point outside the list. |
+| `nothing says that the new program never costs more (--allow-dearer)` | - | `--allow-dearer` skips the comparison, and `never_dearer` is `null` | That it costs more |
+| `the gas of these was not compared: …`, `not_compared`, `…: not compared: … uses a builtin before it withdraws gas` | unknown | `engine/front.rs entries`, for Cairo source. For Sierra the field is `null`, because the caller lists the entry points. | That they cost the same |
+| `… -> … gas: each charge times an estimate of how often it runs. This ranks versions and predicts no call`, `estimated_gas`, `…: … gas by the estimate, … words`, `… cheaper by the estimate` | estimated | `engine/price.rs contract`: the charges of the official compiler, times a guess from the shape of the code | What a call costs. A version with a lower number can cost more in your calls, if `never_dearer` is `null`. |
+| `words`, `… -> … words of CASM` | compared | `engine/price.rs contract`: the CASM of the official compiler for both programs | - |
+| `… settings, … different programs` | compared | `engine/front.rs`: the versions of the front end by their SHA-256 | That they behave differently |
+| `the CASM of the original program follows its Sierra, under the assumptions of the checker` | proved | `HairyCairoChecker.V1.check_range_open` through `hc-check sierra-casm-complete`. `certify/claims.rs COMPLETE` has the claim in words. | Anything about the new program. That a run exists or ends. `hc certify` lists the assumptions. |
+| `whether the CASM of the original program follows its Sierra: some statements have no proof` | unknown | `lowering.base` is `partial`: `hc-check` accepted the other statements. `--require-complete` refuses this. | That one of them is wrong |
+| `…: accepted: sierra-casm v1 (partial),` | - | The answer that `hc optimize` expects from `hc-check` for a partial certificate. It is not printed. | - |
+| `whether the CASM of --ir belongs to this Sierra: nothing checks it`, `Start from this structured CASM for the given Sierra. The report then says nothing about the lowering` | unknown | `lowering.base` is `given` | - |
+| `whether the new CASM does the same: a checker accepted each change, and no theorem covers a whole change` | unknown | `HairyCairoChecker.Optimization.core`: a few checkers have a theorem about their core, and none about the whole step. [The reference](../reference/optimizer.md) has the trusted parts of each rule. | That a change is wrong |
+| `… (checked by …)`, `steps` | - | `hc-check optimization` ran the named checker in this run. The report has its row, with `theorem` and `core`. | That the change is proved, or that it saves steps |
+| `… Sierra-to-CASM proof scopes: …` | - | The receipt of `hc-check`, on standard error: how many statements each proof covers | That an `external_*` scope is proved. It is an assumption. |
+| `… is the original class with this program: the program, the entry points, the ABI and the versions are equal`, `equal` | compared | `engine/deploy.rs declares`: the file of `--class` with the original class and the verified program. A difference is an error. | That the network accepts the class. That the file in your deployment is this one. |
+| `no class file was compared. Give the one that you will declare with --class`, `not compared` | unknown | `--class` was not given | - |
+| `unchanged`, `rewrites`, `removed_jumps` | - | No rule found a change that the checker accepted and the estimate or the samples preferred | That the program cannot get cheaper |
+| `hc verify: … passes, …` | - | Every check of this table ran again, against the source of `--against`, and the bundle has the same files | More than the lines below it |
+| `none` | - | No rule changed the program | - |
+| `…: refused the call at row …: …`, `…: refused …: …` | - | Standard error: `hc-check` refused a version, and the search went on without it | That the version is wrong |
+| `Make a contract or an off-chain program cheaper, and check each change.` | - | What the command tries. The lines above say what it reached. | That the result is cheaper in every call |
+| `Check the output of hc optimize again, against a source that you choose.`, `The original, which you trust`, `Also compare the class file that you will declare with the verified program. Everything else in it must be as in the original class` | - | Options of `hc verify` | - |
+| `Compile without a gas counter. This is another program, and more checks can accept it`, `Requires complete lowering evidence`, `Enable checked stack and branch compaction`, `Enable a second checked lowering with a six-cell u128 product verifier`, `Check the short product verifier`, `Refuse a partial Sierra-to-CASM certificate`, `Refuse a program whose proof uses an assumption named external_*`, `Fail with exit code 1 if no change was accepted`, `Use only these rules, or none`, `Compare requires native Sierra to agree with the selected Cairo version after renumbering declarations` | - | Options. Without the check that one asks for, the command stops with an error. | - |
+| `skip the comparison of gas and keep all accepted rewrites. By default a site is refused if it can cost more gas on some path` | - | `--allow-dearer`. The default is the first row. | - |
+| `Leave out a refund site that saves less gas than this for each new statement, by an estimate, unless the others need it. If it only helps calls that panic, it has to save fifty times that` | estimated | `--refund-yield`, `engine/refund.rs` | How much a site saves |
+| `measure your own calls with both programs, because the gas here is an estimate`, `run your own inputs with both programs, because no check compares the steps`, `Check it with hc verify and your own source. docs/reference/optimizer.md says what each check covers`, `compare the source with the one that was optimized`, `give hc verify the options of hc optimize: …`, `add --allow-dearer, which skips the comparison of gas`, `add --entry-costs FILE, or --allow-dearer to skip the comparison` | - | Advice. The result or the error chooses the text. | - |
+| `--report cannot be a file in the bundle …`, `the comparison of gas needs --entry-costs with the price of each entry point`, `has no checker of its own, so it cannot be used with --allow-dearer`, `their order differs`, `… … differs`, `o2-casm/v0 cannot represent`, `verify` | - | Parts of error messages, and the name of the command in them | - |
+| `sierra-casm-complete`, `u128_mul_guarantee_verify`, `limit` | - | The names of a mode of `hc-check`, of an operation, and of a field that `hc-hs` writes for a loop. They are not printed. | - |
+
 ## Fields without a claim
 
 These fields name things, or stand around the fields of the tables. `basis` has a word or a sentence from the tables, and
@@ -269,11 +301,11 @@ These fields name things, or stand around the fields of the tables. `basis` has 
 `tests`, `text`, `title`, `together`, `warnings`, `what`, `why`.
 
 `hc op` sends these to the official runner, and `hc rule` writes the last ones into the programs that it tries. `hc gas --run` saves `files` and `report` next to the traces. No report
-has them:
+has them. `hc optimize` writes `first`, `inline_below`, `passes` and `sites` into a file for the checker:
 
 `files`, `report`, `args`, `bytecode`, `hints`, `honest`, `outputs`, `preset`, `debug_name`, `entry_point`, `funcs`, `id`,
 `libfunc_declarations`, `param_types`, `params`, `results`, `ret_types`, `signature`, `target`, `ty`,
-`type_declarations`, `version`.
+`type_declarations`, `version`, `first`, `inline_below`, `passes`, `sites`.
 
 ## Exit codes
 
@@ -288,4 +320,6 @@ has them:
 | `hc op` | No check failed. A check that did not run says `unknown`, and an open goal does not count. | A check failed, or Lean refuses a proof by hand | - |
 | `hc rule` | For each rule a use ran, and no run speaks against it | A run has another result or more gas, or Lean refuses a proof by hand | No use of a rule ran |
 | `hc diff` | Every entry point and the ABI are equal, or only names changed | An entry point or the ABI changed | An ABI cannot be read, and there is no other change |
+| `hc optimize` | A bundle was written, with or without a change | `hc-check` refuses the CASM of the original, or `--require-rewrite`, `--require-complete` or `--reject-external` is not met | Our front end or our compiler does not support the source |
+| `hc verify` | Every check passed again, and the bundle has the same files | A check refuses the bundle, or `--class` or an option such as `--require-rewrite` is not met | As above |
 | `hc same` | Every entry point is the same, by proof, or `--expect` accepts its answer | A difference was measured that `--expect` does not accept | Another answer that `--expect` does not accept |

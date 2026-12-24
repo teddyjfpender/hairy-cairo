@@ -1,9 +1,9 @@
-"""Check that docs/spec/30-claims-of-commands.md explains every claim of seven commands.
+"""Check that docs/spec/30-claims-of-commands.md explains every claim of these commands.
 
 Usage: python3 -I tools/test_claims.py [--list COMMAND]
 
-The commands are `hc gas`, `advise`, `bound`, `op`, `rule`, `same` and `diff`. This needs no build. It reads the
-text in their source code, and the words that the pages of a command share:
+The commands are `hc gas`, `advise`, `bound`, `op`, `rule`, `same`, `diff`, `optimize` and `verify`. This needs
+no build. It reads the text in their source code, and the words that the pages of a command share:
 
   * each word of CLAIM in a printed text is part of code in the first column of the command's table, or of
     the table for all commands. So a new claim, or a claim word more in an old sentence, fails here
@@ -41,10 +41,11 @@ COMMANDS = {
     "hc rule": ["engine/lab/[!w]*.rs"],
     "hc same": ["same/*.rs"],
     "hc diff": ["diff/*.rs", "lines.rs"],
+    "hc optimize and hc verify": [f"engine/{name}.rs" for name in ("mod", "summary", "contract", "front", "deploy")],
 }
 SHARED = ["report.rs", "exit.rs", "fresh.rs", "summary.rs"]
-# Options of Starknet Foundry and Scarb in the texts.
-FOREIGN = {"--tracked-resource", "--save-trace-data", "--gas-report"}
+# Options of clap, Starknet Foundry and Scarb in the texts.
+FOREIGN = {"--help", "--tracked-resource", "--save-trace-data", "--gas-report"}
 # The receipt of `hc-check gas-limit`, which `hc bound` prints.
 RECEIPT = "checker/HairyCairoChecker/Gas/Limit.lean"
 
@@ -61,7 +62,7 @@ NAMES = re.compile(r"[\w/-]+/v\d|sierra-same|class-differ|gas-limit|limits\.json
                    r"|withdraw_gas_all|safe_divmod|Quot\.sound|into try_into .*")
 # Calls whose text is an error or a panic.
 ERRORS = {"bail!", "ensure!", "anyhow!", "context", "with_context", "expect", "panic!", "assert!", "debug_assert!",
-          "Unsupported", "Problem::new", "No::new"}
+          "Unsupported", "Problem::new", "No::new", "No::because"}
 TOKEN = re.compile(r"""(?P<help>///[^\n]*)|//[^\n]*|/\*.*?\*/|\bpub\b(?:\([^)]*\))?"""
                    r"""|\#!?\[(?:[^\[\]]|\[[^\[\]]*\])*\]|b?r(?P<hash>\#*)"(?P<raw>.*?)"(?P=hash)"""
                    r"""|b?"(?P<text>(?:\\.|[^"\\])*)"|b?'(?:\\[^\n]{1,9}?|[^\\'])'"""
@@ -166,18 +167,27 @@ def codes(cell: str) -> list[str]:
     return [" ".join(code.split()) for code in re.findall(r"`([^`]+)`", cell)]
 
 
+def inline(title: str) -> str:
+    """The options of these commands that stand in main.rs, as the source of a struct."""
+    source = (SOURCE / "main.rs").read_text()
+    found = [re.search(rf"^    {part.split()[1].capitalize()} {{\n(.*?)^    }},", source, re.M | re.S)
+             for part in title.split(" and ")]
+    return "".join(f"struct Options {{\n{block[1]}}}\n" for block in found if block)
+
+
 def printed() -> dict[str, set[str]]:
     """What each command can print. `hc gas diff` is a part of `hc gas`."""
     found = {}
-    helps = dict(re.findall(r"((?:^ *///[^\n]*\n)+) *(\w+)\(", (SOURCE / "main.rs").read_text(), re.M))
+    # Between the help and the name of a command there can be an attribute.
+    helps = dict(re.findall(r"((?:^ *///[^\n]*\n)+)(?:^ *#\[command\([^\]]*\)\]\n)? *(\w+) ?[({]", (SOURCE / "main.rs").read_text(), re.M))
     helps = {name.lower(): " ".join(re.sub(r"^ *///", "", text, flags=re.M).split()) for text, name in helps.items()}
     for title, patterns in COMMANDS.items():
         files = [file for pattern in patterns for file in sorted(SOURCE.glob(pattern))]
-        found[title] = set().union(*(texts(file.read_text()) for file in files))
-        name = title.split()[1]
-        if not files or name not in helps:
-            fail(PAGE, f"cannot find the source or the help of {title}")
-        found[title].add(helps.get(name, ""))
+        found[title] = set().union(texts(inline(title)), *(texts(file.read_text()) for file in files))
+        for name in {part.split()[1] for part in title.split(" and ")}:
+            if not files or name not in helps:
+                fail(PAGE, f"cannot find the source or the help of hc {name}")
+            found[title].add(plain(helps.get(name, "")))
     lean = (REPO / RECEIPT).read_text()
     receipt = re.findall(r'"([^"\n]+)"', lean[lean.index("let assumptions := ["):])
     found["hc bound"] |= {text for text in receipt if not named(text) and "/v1" not in text}
@@ -233,11 +243,11 @@ def check(page: str, found: dict[str, set[str]]) -> int:
     return sum(map(len, known.values()))
 
 
-def options(files: list[Path]) -> set[str]:
-    """The long options that these files declare."""
+def options(sources: list[str]) -> set[str]:
+    """The long options that this code declares."""
     out = set()
-    for file in files:
-        for args, field in re.findall(r"#\[arg\(([^\]]*)\)\]\s*(?:pub(?:\([^)]*\))?\s+)?(\w+):", tested(file.read_text())):
+    for source in sources:
+        for args, field in re.findall(r"#\[arg\(([^\]]*)\)\]\s*(?:pub(?:\([^)]*\))?\s+)?(\w+):", tested(source)):
             if long := re.search(r"\blong\b(?:\s*=\s*\"([\w-]+)\")?", args):
                 out.add("--" + (long[1] or field.replace("_", "-")))
     return out
@@ -245,7 +255,7 @@ def options(files: list[Path]) -> set[str]:
 
 def named_options(page: str, found: dict[str, set[str]]) -> None:
     """A text or a row must not name an option that has another name now."""
-    known = options([*SOURCE.rglob("*.rs")])
+    known = options([file.read_text() for file in SOURCE.rglob("*.rs")])
     for title, texts_ in found.items():
         # A text without a space is an argument for another program.
         for text in sorted(text for text in texts_ if " " in text):
@@ -254,7 +264,8 @@ def named_options(page: str, found: dict[str, set[str]]) -> None:
     rows = tables(page)
     for title, patterns in COMMANDS.items():
         files = [file for pattern in patterns for file in SOURCE.glob(pattern)]
-        own = options([*files, *(SOURCE / name for name in SHARED), SOURCE / "gas/mod.rs"])
+        files += [*(SOURCE / name for name in SHARED), SOURCE / "gas/mod.rs"]
+        own = options([inline(title), *(file.read_text() for file in files)])
         cells = [cell for row in rows.get(title, []) for cell in row[1:]]
         cells += [cell for row in rows.get("Exit codes", []) if row[0].strip("`") in title.split(" and ") for cell in row]
         for name in sorted({name for cell in cells for name in re.findall(r"`(--[a-z][a-z-]+)", cell)} - own):
@@ -285,7 +296,7 @@ def exits(page: str) -> None:
     rows = {row[0].strip("`"): row[1:] for row in tables(page).get("Exit codes", []) if row[0].startswith("`")}
     for title, patterns in COMMANDS.items():
         code = "".join(tested(file.read_text()) for pattern in patterns for file in SOURCE.glob(pattern))
-        both = ("FINDING|Verdict::Finding", "UNKNOWN|Verdict::Unknown")
+        both = ("FINDING|Verdict::Finding|No::because", "UNKNOWN|Verdict::Unknown|Failure::error")
         uses = [re.search(rf"\b(?:{name})\b", code) is not None for name in both]
         names = title.split(" and ")
         if missing := [name for name in names if len(rows.get(name, [])) != 3]:
