@@ -65,7 +65,7 @@ Some rules that keep the answer honest:
 [`hc same`](../same.md) compares the behaviour of two builds, and [`hc gas diff`](../gas.md) the gas of the tests.
 Check out the old version next to the new one, build both with the profile that you declare, and compare:
 
-<!-- not run: it needs a project with a history and Starknet Foundry -->
+<!-- not run: it names a file of yours -->
 ```sh
 git worktree add ../before origin/main
 (cd ../before && "$HC_SCARB" --release build) && "$HC_SCARB" --release build
