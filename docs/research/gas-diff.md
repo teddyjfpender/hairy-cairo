@@ -77,8 +77,9 @@ wrong report was printed.
 * One commit calls two classes without a name. The gas report shortens their hashes, and the first
   version could not tell them apart.
 
-**The cause was in another contract.** In 206b1f50 and b224c61c the first version said only that a
-called contract costs another amount. The report now also names the largest cause in that contract.
+**The cause was in another contract.** In 206b1f50, and in b224c61c after the first repair, the
+command said only that a called contract costs another amount. The report now also names the largest
+cause in that contract.
 
 ## The misses that remain
 
