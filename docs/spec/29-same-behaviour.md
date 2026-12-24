@@ -106,6 +106,11 @@ fail in the same way. Two expressions are equal if they have the same form after
 use next to it: other operands, the other branch, a bound that is off by one, two different failures in
 another order, a system call moved before a check, and forged facts, results and ranks in the graph.
 
+For a function that calls itself the search has to guess in which ways it returns. It first guesses that
+both versions return the same and that nothing more is known. If this is not enough for an entry point, it
+searches once more and collects the ways, with the enum variants and constants in the results. A caller that
+takes a result apart and builds it again needs this, and compiler versions differ there.
+
 The search gives up on an entry point after 300,000 nodes and names the place that it reached.
 
 ## 29.4 What is not decided
