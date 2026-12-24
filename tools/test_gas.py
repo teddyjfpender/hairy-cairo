@@ -471,6 +471,12 @@ def check_gate(t: Tests) -> None:
     require(json.loads(report.read_text())["result"] == "error"
             and summary.read_text().startswith("### hc gas: no report"), "files of an earlier run")
     t.run(old, "--report", str(t.scratch / "no/directory"), code=ERROR, says="writing")
+    # Neither file replaces a source of one of the packages.
+    for option in ("--report", "--markdown"):
+        for args in ((old,), ("diff", t.fresh(), old)):
+            source = (old / SOURCE).read_bytes()
+            t.run(*args, option, str(old / SOURCE), code=ERROR, says="would replace a project input")
+            require((old / SOURCE).read_bytes() == source, f"{option} changed a source")
     print("test_gas: limits of single entry points, and files for a pull request")
 
 

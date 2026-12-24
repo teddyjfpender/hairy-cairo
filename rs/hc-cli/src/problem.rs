@@ -125,8 +125,22 @@ const fn word(exit: u8) -> &'static str {
     }
 }
 
-/// The error as JSON.
+/// The exit code of an error, which is `other` unless the error is an answer: no, or not known
+/// because the command does not support the input.
+fn exit_of(error: &Error, other: u8) -> u8 {
+    let unsupported = |problem: &Problem| problem.code == Code::Unsupported;
+    if error.is::<No>() {
+        FINDING
+    } else if error.downcast_ref::<Problem>().is_some_and(unsupported) {
+        UNKNOWN
+    } else {
+        other
+    }
+}
+
+/// The error as JSON. `exit` is the code for an error that is no answer.
 pub(crate) fn json(command: &str, exit: u8, error: &Error) -> Value {
+    let exit = exit_of(error, exit);
     let (code, next) = code(error);
     json!({
         "format": FORMAT, "command": command, "result": word(exit), "exit_code": exit,
@@ -134,11 +148,10 @@ pub(crate) fn json(command: &str, exit: u8, error: &Error) -> Value {
     })
 }
 
-/// Print an error of `hc COMMAND` in the form that the caller asked for. The answer no has an exit
-/// code of its own.
+/// Print an error of `hc COMMAND` in the form that the caller asked for, and give its exit code.
 pub(crate) fn print(command: &str, as_json: bool, exit: u8, error: &Error) -> ExitCode {
     let no = error.is::<No>();
-    let exit = if no { FINDING } else { exit };
+    let exit = exit_of(error, exit);
     let (code, next) = code(error);
     if as_json {
         let text = format!("{}\n", json(command, exit, error));

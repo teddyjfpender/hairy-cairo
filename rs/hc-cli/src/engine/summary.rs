@@ -100,6 +100,19 @@ pub(super) fn text(manifest: &Value, bundle: &Path, verify: bool) -> String {
     } else {
         offchain(&mut out, manifest);
     }
+    let class = &manifest["class"];
+    if let Some(path) = class["path"].as_str() {
+        let hash = class["class_hash"].as_str().unwrap_or("not known without an ABI");
+        let text = format!(
+            "{path} is the original class with this program: the program, the entry points, the ABI \
+             and the versions are equal"
+        );
+        line(&mut out, Basis::Compared.word(), &text);
+        line(&mut out, Basis::Reported.word(), &format!("class hash {hash}"));
+    } else if !class.is_null() {
+        let text = "no class file was compared. Give the one that you will declare with --class";
+        line(&mut out, "unknown", text);
+    }
     line(&mut out, "rules", &rules(manifest));
     if !verify && result == "optimized" {
         out += "Check it with hc verify and your own source. docs/reference/optimizer.md says what \

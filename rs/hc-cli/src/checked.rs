@@ -171,7 +171,7 @@ impl Policy {
         if let Some(receipt) = &self.receipt {
             files.sort_by_key(|(path, _)| path == receipt);
         }
-        crate::output::write(sources, files, root)
+        crate::output::write(sources, files, root.as_slice())
     }
 
     pub(crate) fn check(

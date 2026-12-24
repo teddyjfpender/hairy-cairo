@@ -39,8 +39,8 @@ pub(super) struct Options {
 }
 
 impl Options {
-    pub(super) fn packages(&self) -> Vec<PathBuf> {
-        vec![self.old.clone(), self.new.clone()]
+    pub(super) fn packages(&self) -> [&std::path::Path; 2] {
+        [&self.old, &self.new]
     }
 }
 

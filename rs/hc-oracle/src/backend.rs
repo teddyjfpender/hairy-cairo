@@ -26,10 +26,21 @@ use cairo_lang_starknet_classes::{
 use cairo_lang_utils::ordered_hash_map::OrderedHashMap;
 use num_bigint::BigInt;
 
+/// Read a class for its program and entry points. The network gives the ABI as text, which the official
+/// type does not take, so the result has no ABI.
+pub(crate) fn read_class(source: &[u8]) -> Result<ContractClass> {
+    let mut class: serde_json::Value =
+        serde_json::from_slice(source).context("not a contract class")?;
+    if let Some(abi) = class.get_mut("abi") {
+        abi.take();
+    }
+    serde_json::from_value(class).context("not a contract class")
+}
+
 /// Compile one serialized Starknet Sierra class with this oracle's pinned wrapper.
 /// This does not consult the independent backend or any pre-existing CASM output.
 pub fn recompile_class(source: &[u8]) -> Result<String> {
-    let class: ContractClass = serde_json::from_slice(source)?;
+    let class = read_class(source)?;
     let extracted = class.extract_sierra_program(false)?;
     let casm = CasmContractClass::from_contract_class(class, extracted, false, usize::MAX)?;
     Ok(serde_json::to_string(&casm)? + "\n")
@@ -308,7 +319,7 @@ impl Trial {
     /// Extract both backend inputs before calling either compiler. This also
     /// permits a rejection comparison if the reference wrapper cannot lower.
     pub fn extract_class(source: &[u8]) -> Result<Self> {
-        let class: ContractClass = serde_json::from_slice(source)?;
+        let class = read_class(source)?;
         let extracted = class.extract_sierra_program(false)?;
         Self::from_entries(&class, &extracted.program)
     }

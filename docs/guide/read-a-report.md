@@ -84,7 +84,15 @@ The line `Also assumes:` under a claim names an assumption that only this claim 
 We wrote both. Tests compare the model with the official compiler on examples. Nothing compares them for your
 program.
 
-## Versions and replaced programs
+## Files, versions and replaced programs
+
+For a contract class, the lines `Class hash:` and `File sha256:` say which class the report is about. The last lines of every
+report have the digests of `hc`, `hc-check` and `hc-oracle`. **Keep them with your notes.** Somebody who gets the same
+digests has checked the same file with the same programs. The class hash belongs to the ABI as `sncast` writes it.
+
+`Entry points of the class` lists every selector. A name stands there only if its hash is the selector. A line `WARNING:`
+under it says that the class file gives the function a name with another selector. The network does not look at
+such names, but a reader can be misled.
 
 For a contract class, the line `Versions:` repeats the versions of Sierra and of the compiler that the class names.
 Anybody can write them there, and nothing checks them. The checks always use the rules of Cairo 2.22.0.
@@ -176,6 +184,7 @@ accepts is enough. The program can still be certified without any of them.
 
 | Text | Why | What to do |
 | --- | --- | --- |
+| `is not the certified code` | You used `--casm`, and that compiled class has other words or entry points. The text names the first difference. | The claims do not cover that file. A class from another compiler version often differs. Compile the same Sierra with Cairo 2.22.0 and compare again. |
 | `the required claim ... was not reached` | You used `--require` and the program does not have the claim | Find the check of that claim in the report, and read its reason |
 | `--reject-external refuses the assumption` | The proof uses an assumption whose name starts with `external_` | Read about it in [Assumptions](../assumptions.md). Leave the option out if you accept it. |
 | `the checker did not accept the step from Sierra to CASM` | See [above](#the-step-from-sierra-to-casm-was-refused) | |

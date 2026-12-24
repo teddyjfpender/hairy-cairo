@@ -12,6 +12,7 @@ use super::names;
 use super::place::Place;
 use super::unit::{CLASS, Refusal, TARGET, Unit};
 use crate::fresh;
+use crate::identity;
 
 /// Changes when a field is removed or gets another meaning. New fields can appear without that.
 pub(super) const FORMAT: &str = "hc-certify/v1";
@@ -99,7 +100,10 @@ pub(super) fn unit(unit: &Unit, checks: &[Check], trusted: bool) -> Value {
     let entries: Vec<Value> = unit
         .entries
         .iter()
-        .map(|e| json!({"kind": e.kind, "selector": e.selector, "name": e.name}))
+        .map(|e| {
+            json!({"kind": e.kind, "selector": e.selector, "name": e.name,
+                   "false_name": e.false_name})
+        })
         .collect();
     json!({
         "name": unit.name, "metered": unit.metered, "refusal": null,
@@ -120,7 +124,7 @@ pub(super) fn refused(name: &str, why: &Refusal) -> Value {
 }
 
 /// What nobody should read into the report.
-pub(super) fn gaps(reached: &[Claim], class: bool) -> Vec<&'static str> {
+pub(super) fn gaps(reached: &[Claim], class: bool, compared: bool) -> Vec<&'static str> {
     let mut rows = Vec::new();
     if !reached.iter().any(|claim| claim.covers_source()) {
         rows.push(if class {
@@ -152,10 +156,16 @@ pub(super) fn gaps(reached: &[Claim], class: bool) -> Vec<&'static str> {
              leaves them out without a message.",
         );
     }
-    rows.push(
+    rows.push(if compared {
+        "The hints of the compiled class. They cannot make a false run valid, but a class with other \
+         hints can fail to run."
+    } else if class {
+        "The compiled class of Scarb or the network. To compare it with the code that was checked \
+         here, give it with --casm."
+    } else {
         "The official compiler. Its output for the same source can differ from the CASM that was \
-         checked here.",
-    );
+         checked here."
+    });
     rows.push("Anything outside the program, such as the network, fees and other contracts.");
     rows
 }
@@ -297,6 +307,21 @@ fn unit_text(out: &mut String, unit: &Value) {
         }
         explained(out, row);
     }
+    let points = list(unit, "entry_points");
+    if !points.is_empty() {
+        let _ = writeln!(out, "\n  Entry points of the class ({})", points.len());
+    }
+    for row in points {
+        let selector = clean(string(row, "selector"));
+        let kind = string(row, "kind");
+        // Without a name that fits the selector, the selector is all that is known.
+        let name = row["name"].as_str().map_or_else(|| "(no name)".to_owned(), clean);
+        let _ = writeln!(out, "  {kind:<11} {name}\n    selector {selector}");
+        if let Some(name) = row["false_name"].as_str() {
+            let text = format!("the class calls it {name}, but that name has another selector.");
+            paragraph(out, "    WARNING: ", 4, &text);
+        }
+    }
 }
 
 /// Whether every program has one proof from its Cairo source to CASM.
@@ -367,6 +392,12 @@ pub(super) fn text(report: &Value) -> String {
     } else {
         let _ = writeln!(out, ", Cairo {cairo}");
     }
+    let identity = &input["identity"];
+    if identity.is_object() {
+        let hash = identity["class_hash"].as_str().unwrap_or("not known without an ABI");
+        let _ = writeln!(out, "  Class hash: {}", clean(hash));
+        let _ = writeln!(out, "  File sha256: {}", clean(string(identity, "file_sha256")));
+    }
     for row in list(report, "overrides") {
         let text = format!("{}={}", string(row, "name"), string(row, "value"));
         paragraph(&mut out, "  Set in the environment: ", 4, &text);
@@ -379,6 +410,10 @@ pub(super) fn text(report: &Value) -> String {
     }
     for row in list(report, "not_covered") {
         paragraph(&mut out, "  * ", 4, row.as_str().unwrap_or_default());
+    }
+    if !list(report, "programs").is_empty() {
+        out.push('\n');
+        out.push_str(&identity::text(&report["programs"]));
     }
     out
 }

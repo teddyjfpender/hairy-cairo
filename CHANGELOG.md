@@ -23,7 +23,14 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 - `hc bound` gives an upper limit of the gas of an entry point for all inputs. See
   [Limit the gas of an entry point](docs/bound.md), which says what is proved.
 - `hc same` tells for each entry point of two contract classes whether the behaviour is the same. See
-  [the guide](docs/same.md).
+  [the guide](docs/same.md). For an entry point without a proof, the report says how many inputs came to the change, and
+  warns if none did. The search also chooses the account, the block, the signature and all other fields of the
+  transaction, and tries constants that only one version has.
+- `hc verify --class` compares the class that you will declare with the verified program and with the original class.
+  `hc optimize --contract` and `hc verify --contract` take a contract class directly, without `hc-oracle class-inputs`.
+- `hc certify --casm` compares a compiled class from Scarb or the network with the code that was certified.
+- The reports of `hc certify` and `hc same` have the class hash and the digest of each class, and the digests of the
+  programs that made the report. `hc version` prints the commit.
 - `hc op` tests a new Sierra operation, and `hc rule` a rewrite rule. See the
   [operation workbench](docs/operation-workbench.md) and the [optimization lab](docs/optimization-lab.md).
   `hc optimize --contract` has two new rules for operations on constants and repeated operations, and takes your own
@@ -75,6 +82,10 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 
 ### Changed
 
+- `hc certify` and `hc same` show a name for an entry point only if its hash is the selector. Before, a class file could show
+  any name. A name that does not fit is now a warning.
+- The counts of `hc same` include the entry points of a class that only one version has.
+- `hc certify` and the other commands for classes accept a class from the network, whose ABI is text.
 - `hc gas` and `hc advise` stop with exit code 2 if the source changed after the tests ran. Before, they gave the gas of
   the old program to the lines of the new one, with a warning. An `--entry` that no call has is an error, too.
 - `hc gas`, `hc gas diff` and `hc advise` name the tests that fail, and end with exit code 1. Before, a change that broke

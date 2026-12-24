@@ -30,7 +30,7 @@ use self::class::Unsupported;
 use self::project::Filter;
 use crate::exit::{ERROR, FINDING, UNKNOWN};
 use crate::problem::{self, Code, Problem};
-use crate::summary;
+use crate::report::Sink;
 
 #[derive(Debug, clap::Args)]
 #[command(args_conflicts_with_subcommands = true)]
@@ -61,11 +61,15 @@ struct Output {
     /// Print the full report as JSON.
     #[arg(long)]
     json: bool,
+    /// Also write the JSON report to a file.
+    #[arg(long, value_name = "FILE")]
+    report: Option<PathBuf>,
+    /// Also write a short summary in Markdown to a file, for a pull request.
+    #[arg(long, value_name = "FILE")]
+    markdown: Option<PathBuf>,
     /// Exit with 0 and not with 3 if something is unknown. The report still names it.
     #[arg(long)]
     allow_unknown: bool,
-    #[command(flatten)]
-    files: summary::Options,
 }
 
 /// What a report means for the exit code.
@@ -95,53 +99,40 @@ impl Verdict {
 }
 
 pub(crate) fn run(options: &Options) -> ExitCode {
-    let output = match &options.command {
-        Some(Sub::Diff(diff)) => &diff.output,
-        None => &options.output,
+    let (output, inputs) = match &options.command {
+        Some(Sub::Diff(diff)) => (&diff.output, diff.packages().to_vec()),
+        None => (&options.output, vec![options.path.as_path()]),
     };
-    let inputs = match &options.command {
-        Some(Sub::Diff(diff)) => diff.packages(),
-        None => vec![options.path.clone()],
+    let sink = Sink {
+        command: "gas",
+        json: output.json,
+        report: output.report.as_ref(),
+        markdown: output.markdown.as_ref(),
+        inputs,
     };
-    let printed = output.files.open(&inputs).and_then(|files| {
-        let made = match &options.command {
-            Some(Sub::Diff(diff)) => diff::run(diff),
-            None => report::run(&options.path, &options.filter),
-        };
-        let (verdict, value) = files.or_failed(made, |error| described("gas", error))?;
-        let (code, lines) = (verdict.code(output.allow_unknown), output.lines);
-        if options.command.is_some() {
-            files.finish(value, code, output.json, |value| diff::text(value, lines), markdown::diff)
-        } else {
-            let text = |value: &Value| report::text(value, lines);
-            files.finish(value, code, output.json, text, markdown::report)
+    let code = |(verdict, value): (Verdict, Value)| (value, verdict.code(output.allow_unknown));
+    let printed = match &options.command {
+        Some(Sub::Diff(diff)) => sink.run(
+            || diff::run(diff).map(code).map_err(known),
+            |value| diff::text(value, output.lines),
+            markdown::diff,
+        ),
+        None => sink.run(
+            || report::run(&options.path, &options.filter).map(code).map_err(known),
+            |value| report::text(value, output.lines),
+            markdown::report,
+        ),
+    };
+    printed.unwrap_or_else(|error| problem::print("gas", output.json, ERROR, &error))
+}
+
+/// What a command does not support is not a fault, and has the exit code for unknown.
+fn known(error: anyhow::Error) -> anyhow::Error {
+    match error.downcast_ref::<Unsupported>() {
+        Some(why) => {
+            Problem { code: Code::Unsupported, reason: why.to_string(), next: None }.into()
         }
-    });
-    match printed {
-        Ok(code) => code,
-        Err(error) => failed("gas", output.json, &error),
-    }
-}
-
-/// An error as JSON. What a command does not support is not a fault, and has the code for unknown.
-fn described(command: &str, error: &anyhow::Error) -> Value {
-    let Some(why) = error.downcast_ref::<Unsupported>() else {
-        return problem::json(command, ERROR, error);
-    };
-    let problem = Problem { code: Code::Unsupported, reason: why.to_string(), next: None };
-    problem::json(command, UNKNOWN, &problem.into())
-}
-
-/// Print an error, and give its exit code.
-fn failed(command: &str, json: bool, error: &anyhow::Error) -> ExitCode {
-    let unsupported = error.downcast_ref::<Unsupported>().map(|why| Problem {
-        code: Code::Unsupported,
-        reason: why.to_string(),
-        next: None,
-    });
-    match unsupported {
-        Some(problem) => problem::print(command, json, UNKNOWN, &problem.into()),
-        None => problem::print(command, json, ERROR, error),
+        None => error,
     }
 }
 

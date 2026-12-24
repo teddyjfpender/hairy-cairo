@@ -171,16 +171,28 @@ exec {shlex.quote(str(args.check))} "$@"
         require("passes, optimized" in shown and "  proved " in shown and "loop (checked by o1-loop)" in shown, shown)
         made = json.loads(run(*verify, env=offline).stdout)
         require(made == read(report) and (made["result"], made["exit_code"]) == ("optimized", 0), "two reports")
-        run(*verify, "--report", good / "report.json", env=offline, status=2)
-        require(not (good / "report.json").exists(), "a report in the bundle")
+        for file in (good / "report.json", work / "other/../good/report.json"):
+            (work / "other").mkdir(exist_ok=True)
+            run(*verify, "--report", file, env=offline, status=2)
+            require(not (good / "report.json").exists(), "a report in the bundle")
         for more, tools, status, result, code in (
                 (["--rules", "loop"], offline, 1, "refused", "refused"),
                 (["--rules", "o3"], offline, 2, "error", None),
                 ([], offline | {"HC_CHECK": "/unavailable"}, 2, "error", "missing-program")):
-            answer = json.loads(run(*verify, *more, env=tools, status=status).stdout)
+            answer = json.loads(run(*verify, *more, "--report", report, env=tools, status=status).stdout)
+            require(answer == read(report), f"{more}: the file has not the error: {read(report)}")
             require((answer["format"], answer["command"], answer["result"], answer["exit_code"])
                     == ("hc-error/v1", "verify", result, status), f"{more}: {answer}")
             require(answer["reason"] and code in (None, answer["code"]), f"{more}: {answer}")
+
+        # A file that the manifest does not list, and a bundle that is not there.
+        (good / "notes.txt").write_text("x")
+        answer = json.loads(run(*verify, env=offline, status=1).stdout)
+        (good / "notes.txt").unlink()
+        require(answer["code"] == "refused" and "notes.txt" in answer["reason"], str(answer))
+        absent = [args.hc, "verify", "--json", work / "absent", "--against", source, *FLAGS]
+        answer = json.loads(run(*absent, env=offline, status=2).stdout)
+        require(str(work / "absent") in answer["reason"], str(answer))
 
         def reject(name, edit, *, status=1):
             nonlocal count
