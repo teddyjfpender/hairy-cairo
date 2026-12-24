@@ -52,7 +52,7 @@ my_u64_sqrt (conformance/operations/recreated.sierra-ops:42, not part of Cairo)
   compared  official   400 runs give the same results as u64_sqrt
   compared  official   main costs 1010 gas, u64_sqrt 1180 (other code)
   measured  main       8 steps, 3 range checks, 0 memory holes, price 1010 gas, 400 inputs ended here
-  proved    the meaning, for every input and every dishonest prover, by Lean. ...
+  proved    each run that ends has the stated meaning, also with a dishonest prover, by Lean. ...
 ```
 
 If you leave out `put rc bounded`, the tool gives the line and a run that cairo-vm accepts:
