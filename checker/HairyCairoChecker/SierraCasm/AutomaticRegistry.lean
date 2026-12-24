@@ -236,8 +236,8 @@ private def tupleOf (p : Sierra) (fields : List Nat) : Option Nat := do
   guard (p.typeSize n == some fields.length)
   return n
 
-/-- Resolve the nominal Shape declaration and all three of its payloads.
-No other user enum is selected by the widths alone. -/
+/-- Resolve the nominal Shape declaration and all three of its payloads. Only the
+certificates of named programs use it. Typing reads the declaration (`variantAt`). -/
 def variantLayout (p : Sierra) : Option Variant := do
   let [(n,d)] := p.types.filter fun (_,t) => t.generic == "Enum" && userId t == some shapeTag | none
   let word ← uniqueType p "u32" typeArg []
@@ -248,15 +248,22 @@ def variantLayout (p : Sierra) : Option Variant := do
     guard (p.declared.lookup i == some [true,true,true,i == unit])
   return ⟨n,pair,unit,32⟩
 
-private def variantAt (p : Sierra) (n : Nat) : Option Variant := do
-  let v ← variantLayout p
-  guard (v.id == n)
-  return v
+/-- Read a three-way enum from its own declaration: a word, a pair of the same
+word, and unit, for any unsigned width. The name plays no part. The enum keeps
+its declared id in its type, and a second declaration of it is refused. -/
+def variantAt (p : Sierra) (n : Nat) : Option Variant := do
+  let d ← p.types.lookup n
+  let [word,pair,unit] ← members d "Enum" | none
+  let bits ← widths.find? fun b => uniqueType p s!"u{b}" typeArg [] == some word
+  guard (tupleOf p [word,word] == some pair && tupleOf p [] == some unit && p.typeSize n == some 3)
+  guard ((p.types.filter fun (_,t) => userId t == userId d && members t "Enum" == members d "Enum").length == 1)
+  for i in [n,word,pair,unit] do
+    guard (p.declared.lookup i == some [true,true,true,i == unit])
+  return ⟨n,pair,unit,bits⟩
 
 /-- Semantic type recovered from a declaration and checked against its actual layout. -/
 def domain (p : Sierra) (n : Nat) : Option Ty :=
-  if (p.types.lookup n).any fun d => d.generic == "Enum" && userId d == some shapeTag then
-    (variantAt p n).map Variant.ty
+  if let some v := variantAt p n then some v.ty
   else decode p 64 4096 n <|> do
     guard (divisorId p == some n)
     return .divisor256 n

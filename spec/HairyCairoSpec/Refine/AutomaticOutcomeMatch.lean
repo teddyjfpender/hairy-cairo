@@ -79,6 +79,38 @@ def Flow.callOrdinary {goal : Post} {rs : List Ty}
       exact resume.blind ((fit.drop args).setAll xs valid) ((other.drop args).setAll xs valid)
         ((same.drop args).setAll xs valid.length valid.length .refl)
     | _ => rfl
+  sites := joinSites callee.sites resume.sites
+  says V :=
+    match callee.run (Env.ofList ps ((V.get args).getD [])) with
+    | .success values => resume.says ((V.drop args).setAll xs values)
+    | _ => 0
+  told := by
+    intro V append H vs fit on run
+    obtain ⟨inputs,read,typed⟩ := fit.get ht
+    simp only [read, Option.getD_some]
+    obtain ⟨admitted,all⟩ := callee.valid _ (typed.env ps)
+    obtain ⟨_, zs, get, inner, _, tail⟩ := run.called hp
+    cases read.symm.trans get
+    cases eq : callee.run (Env.ofList ps inputs) with
+    | success values =>
+      rw [eq] at admitted all
+      cases (all H).success.mp inner.unrecorded
+      have valid : Typed rs zs := admitted
+      exact resume.told ((fit.drop args).setAll xs valid) (joinSites_all on).2 tail
+    | _ => rw [eq] at admitted; contradiction
+  mute := by
+    intro V W fit other same
+    obtain ⟨inputs,got,typed⟩ := fit.get ht
+    have admitted := (callee.valid _ (typed.env ps)).1
+    rw [← same.get ht read, got]
+    simp only [Option.getD_some]
+    cases eq : callee.run (Env.ofList ps inputs) with
+    | success outs =>
+      rw [eq] at admitted
+      have valid : Typed rs outs := admitted
+      exact resume.mute ((fit.drop args).setAll xs valid) ((other.drop args).setAll xs valid)
+        ((same.drop args).setAll xs valid.length valid.length .refl)
+    | _ => rfl
 
 /-- A certified two-arm match. The error is a panic marker and one array
 represented by its two pointers. Each arm can have different padding. -/
@@ -103,6 +135,22 @@ theorem ResultMatch.success {w : Nat} {v : Value} (test : ResultMatch P i x good
     simp [tail, eq]
   · rw [removeHead]
     exact next
+
+/-- A recorded execution goes on with the same payload. -/
+theorem ResultMatch.resumeSuccess {w : Nat} {v : Value} {append : Nat → Bool}
+    (test : ResultMatch P i x good j bad w) (length : v.length = w)
+    (run : Returns (Placed append P) H i (V.set x (0 :: (List.replicate (2-w) 0 ++ v))) vs) :
+    Returns (Placed append P) H (i+1) ((V.drop [x]).set good v) vs := by
+  obtain ⟨_, _, _, _, _, get, pre, rel, _, branch, _, tail⟩ := run.invoked test
+  have known : (V.set x (0 :: (List.replicate (2-w) 0 ++ v))).get [x] =
+      some [0 :: (List.replicate (2-w) 0 ++ v)] := by simp [Env.get, Env.find?_set]
+  cases known.symm.trans get
+  have eq : max w 2 - w = 2 - w := by omega
+  have own : (enumMatch2 (max w 2) w 2).rel 0 [0 :: (List.replicate (2-w) 0 ++ v)] [v] :=
+    ⟨0, _, rfl, .inl ⟨rfl,rfl,by simp [eq]⟩⟩
+  obtain ⟨rfl, rfl⟩ := enumMatch2_det _ _ _ _ _ _ _ _ pre own rel
+  cases branch
+  rwa [removeHead] at tail
 
 /-- Raw failure passes the actual payload, preserving the free address even
 when the second pointer wraps to zero in the field. -/
@@ -249,6 +297,72 @@ def Flow.matchResult {child parent : Nat} {data result : Ty}
         have guard := (liveRc fit args r x q).setAll [good] proper
         simp
         exact success.blind guard ((liveRc other args r x q).setAll [good] proper)
+          ((((same.drop args).set _ _ fun _ => rfl).drop [x]).set _ _ fun _ => rfl)
+  sites := joinSites callee.sites success.sites
+  says V :=
+    match callee.run (Env.ofList ps ((V.get args).getD [])) with
+    | .success [[q], raw] =>
+      success.says ((afterMatch V args r x [q]).set good (raw.tail.drop (2-data.cells.length)))
+    | .failure _ _ => callee.says (Env.ofList ps ((V.get args).getD []))
+    | _ => 0
+  told := by
+    intro V append H vs fit on run
+    obtain ⟨inputs,hv,typed⟩ := fit.get ht
+    simp only [hv, Option.getD_some]
+    obtain ⟨admitted,all⟩ := callee.valid _ (typed.env ps)
+    obtain ⟨_, zs, get, inner, _, tail⟩ := run.called hp
+    cases hv.symm.trans get
+    cases eq : callee.run (Env.ofList ps inputs) with
+    | payload =>
+      rw [eq] at admitted
+      contradiction
+    | panic _ _ _ =>
+      rw [eq] at admitted
+      contradiction
+    | success values =>
+      rw [eq] at admitted all
+      cases (all H).success.mp inner.unrecorded
+      obtain ⟨rc,cells,present,legal,raw⟩ := admitted.success
+      cases rc with
+      | none => contradiction
+      | some q =>
+        subst zs
+        have proper : Typed [data] [cells] := .cons (Ty.ofFlat flat legal) .nil
+        have next := test.resumeSuccess legal.length tail
+        simp
+        exact success.told ((liveRc fit args r x q).setAll [good] proper) (joinSites_all on).2 next
+    | failure rc pad =>
+      have word := callee.told (typed.env ps) (joinSites_all on).1 inner
+      rw [eq] at admitted word
+      obtain ⟨present, rfl⟩ := (show rc.isSome = true ∧ pad = data.cells.length - 2 from admitted)
+      cases rc with
+      | none => contradiction
+      | some q =>
+        obtain ⟨p, rfl, word⟩ := word
+        have read : (afterMatch V args r x [q]).find? r = some [q] := by
+          simp [afterMatch, Env.find?_drop, Env.find?_set, distinct]
+        exact ⟨p, (test.failure (failure _ q p (liveRc fit args r x q) read H)).unique tail.unrecorded, word⟩
+  mute := by
+    intro V W fit other same
+    obtain ⟨vs,hv,typed⟩ := fit.get ht
+    have admitted := (callee.valid _ (typed.env ps)).1
+    rw [← same.get ht read, hv]
+    simp only [Option.getD_some]
+    cases eq : callee.run (Env.ofList ps vs) with
+    | payload => rfl
+    | failure _ _ => rfl
+    | panic _ _ _ => rfl
+    | success values =>
+      rw [eq] at admitted
+      obtain ⟨rc,cells,present,legal,raw⟩ := admitted.success
+      cases rc with
+      | none => contradiction
+      | some q =>
+        subst values
+        have proper : Typed [data] [cells] := .cons (Ty.ofFlat flat legal) .nil
+        have guard := (liveRc fit args r x q).setAll [good] proper
+        simp
+        exact success.mute guard ((liveRc other args r x q).setAll [good] proper)
           ((((same.drop args).set _ _ fun _ => rfl).drop [x]).set _ _ fun _ => rfl)
 
 end HairyCairoSpec.Refine.TypedFlow

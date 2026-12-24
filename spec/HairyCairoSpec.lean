@@ -182,6 +182,15 @@ import HairyCairoSpec.Gas.Path
 import HairyCairoSpec.Refine.AutomaticRelational
 import HairyCairoSpec.Refine.AutomaticSafe
 import HairyCairoSpec.Refine.AutomaticSafeRules
+import HairyCairoSpec.SourceSierra.CutPoint
+import HairyCairoSpec.SourceSierra.Execute
+import HairyCairoSpec.SourceSierra.Length
+import HairyCairoSpec.SourceSierra.Machine
+import HairyCairoSpec.SourceSierra.Operation
+import HairyCairoSpec.SourceSierra.Search
+import HairyCairoSpec.SourceSierra.Shape
+import HairyCairoSpec.SourceSierra.Symbolic
+import HairyCairoSpec.SourceSierra.Term
 import HairyCairoSpec.Target.Controls
 import HairyCairoSpec.Target.ControlsDuty
 import HairyCairoSpec.Target.ControlsEndToEnd
@@ -194,6 +203,7 @@ import HairyCairoSpec.Target.EndToEnd
 import HairyCairoSpec.Target.Forward
 import HairyCairoSpec.Target.Levels
 import HairyCairoSpec.Target.Platform
+import HairyCairoSpec.Target.Words
 import HairyCairoSpec.Simulation.Controls
 import HairyCairoSpec.Simulation.ControlsCasm
 import HairyCairoSpec.Simulation.ControlsProgram
@@ -210,6 +220,8 @@ import HairyCairoSpec.EndToEnd.Controls
 import HairyCairoSpec.EndToEnd.DirectControls
 import HairyCairoSpec.EndToEnd.Link
 import HairyCairoSpec.EndToEnd.LinkControls
+import HairyCairoSpec.Cairo.Cells
+import HairyCairoSpec.Cairo.LoopExamples
 import HairyCairoSpec.Air.Controls
 import HairyCairoSpec.Air.Run
 import HairyCairoSpec.Air.Code

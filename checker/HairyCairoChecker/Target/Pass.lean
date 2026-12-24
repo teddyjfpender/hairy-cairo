@@ -40,22 +40,36 @@ def unwrap (sized : Option Nat) (v : List Felt) : List Felt :=
   | some n => v.drop (v.length - n)
   | none => v
 
-/-- The size of the value inside the panic result `t`, or `none` for any other type. -/
+/-- The size of the value inside the panic result `t`, or `none` for any other type. The type must have
+the name and the identifier of a corelib panic result: a user enum of the same form is an ordinary
+value, whose selector and padding are shown. -/
 def wrapped (p : V1.Sierra) (mode : Semantic.Mode) (f : SFunc) (t : Nat) : Option Nat :=
-  match mode with
-  | .deterministic =>
-    if (Automatic.domain p t).isSome then none
-    else (Automatic.successLayout p t).map fun x => x.1.cells.length
-  | .family =>
-    match Typing.declaredPost p f with
-    | some (.result id data _) | some (.panicking _ (some (id, data))) => if id = t then some data.cells.length else none
-    | _ => none
+  if (p.types.lookup t).any AutomaticBook.corePanicResult then
+    match mode with
+    | .deterministic =>
+      if (Automatic.domain p t).isSome then none
+      else (Automatic.successLayout p t).map fun x => x.1.cells.length
+    | .family =>
+      match Typing.declaredPost p f with
+      | some (.result id data _) | some (.panicking _ (some (id, data))) =>
+        if id = t then some data.cells.length else none
+      | _ => none
+  else none
 
 /-- The returned value, without the range-check pointer, the gas counter and the wrapper of a panic
 result. The runner reports the same cells. -/
 def returned (p : V1.Sierra) (mode : Semantic.Mode) (f : SFunc) (vs : List Sierra.Value) : List Felt :=
   (f.rets.zip vs).flatMap fun (t, v) =>
     if isRc p t || isGas p t then [] else unwrap (wrapped p mode f t) v
+
+/-- **Only a corelib panic result is unwrapped**, in both modes. Any other type is shown with all its
+cells, whatever its form. -/
+theorem wrapped_core {p : V1.Sierra} {mode : Semantic.Mode} {f : SFunc} {t n : Nat}
+    (h : wrapped p mode f t = some n) : (p.types.lookup t).any AutomaticBook.corePanicResult = true := by
+  unfold wrapped at h
+  split at h
+  · assumption
+  · cases h
 
 /-- The gas counter that comes back, or zero for a function without one. -/
 def gasLeft (p : V1.Sierra) (f : SFunc) (vs : List Sierra.Value) : Nat :=

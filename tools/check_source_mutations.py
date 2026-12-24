@@ -91,6 +91,12 @@ DICT_DEMO = MIX_CHECK.with_name("DictionaryControls.lean")
 DICT_TRACE = MIX_CHECK.with_name("DictionaryRun.lean")
 RECORDED = BASE / "Refine/Recorded.lean"
 RECORDED_CHECK = MIX_CHECK.with_name("Recorded.lean")
+WORDS = BASE / "Target/Words.lean"
+WORDS_CHECK = Path("checker/HairyCairoChecker/Target/Words.lean")
+SIERRA_CLAIM = Path("checker/HairyCairoChecker/SourceSierra/Claim.lean")
+SIERRA_RECORDED = SIERRA_CLAIM.with_name("Recorded.lean")
+SIERRA_CASM = SIERRA_CLAIM.with_name("EndToEnd.lean")
+SIERRA_METERED = SIERRA_CLAIM.with_name("WholeMetered.lean")
 ARRAY_FLOW = BASE / "Refine/ArrayFlow.lean"
 ARRAY_CHECK = MIX_CHECK.with_name("ArrayContents.lean")
 ARRAY_DEMO = MIX_CHECK.with_name("ArrayControls.lean")
@@ -427,6 +433,11 @@ open HairyCairoSpec.Source.Addition
     DICT_TRACE: "",
     RECORDED: "",
     RECORDED_CHECK: "",
+    WORDS: "",
+    WORDS_CHECK: "",
+    SIERRA_RECORDED: "",
+    SIERRA_CASM: "",
+    SIERRA_METERED: "",
     ARRAY_FLOW: "",
     ARRAY_CHECK: "",
     ARRAY_DEMO: "",
@@ -647,6 +658,30 @@ MUTANTS = [
     # claims at a return, and the operation of each libfunc.
     (RECORDED, "append_stored", "vals = [[a, b], v] → Stored H b v", "vals = [[a, b], v] → Stored H a v"),
     (RECORDED_CHECK, "append_at", 'fun d => d.generic == "array_append"', 'fun d => d.generic == "array_new"'),
+    # Panic words: the address of the element, the offset of the end pointer,
+    # which appends must be checked and recorded, the word the flow computes,
+    # the cells that the reader takes, and whether it compares them.
+    (RECORDED, "append_placed", "vals = [[a, b], v] → H.Cells b.val v", "vals = [[a, b], v] → H.Cells a.val v"),
+    (RECORDED, "append_placed", "(·.2 == 0)", "(·.2 == 1)"),
+    (RECORDED_CHECK, "annot_placed", "all fun i => !appendsAt p i ||", "all fun i => appendsAt p i ||"),
+    (MEMO, "panicWord_told", "if w.sites.all (appendsAt p) then some", "if w.sites.all (fun _ => true) then some"),
+    (OUTCOME, "MakePayload.speaks", "| out => ∃ p, vs = out.render p ∧ heap p.val = some w",
+     "| out => ∃ p, vs = out.render p ∧ heap (p + 1).val = some w"),
+    (WORDS, "payload_one", "(List.range (b - a).val).mapM", "(List.range ((b - a).val + 1)).mapM"),
+    (WORDS_CHECK, "spoken_told", "| .outcome _, some ws => ⟨.panicked ws, 0⟩", "| .outcome _, some _ => ⟨.panicked [], 0⟩"),
+    (WORDS_CHECK, "spoken_told", "| .outcome (.panic vs _ _), some ws => ⟨.panicked ws, gasLeft p i.f vs⟩",
+     "| .outcome (.panic vs _ _), some ws => ⟨.panicked ws, 0⟩"),
+    (WHOLE_PASS, "wrapped_core", "if (p.types.lookup t).any AutomaticBook.corePanicResult then",
+     "if (p.types.lookup t).isSome then"),
+    # From source bytes to CASM: what a recorded append says, which appends must be recorded, the words that a claim
+    # compares, and the only message that a run out of gas may have.
+    (SIERRA_RECORDED, "placed_runs", "ctx.heap.read e v.length = some v", "ctx.heap.read a v.length = some v"),
+    (SIERRA_RECORDED, "placed_runs", "!isAppend p md i || appendsAt p i", "!isAppend p md i || true"),
+    (SIERRA_CASM, "PanicWords.last", "words.length < PRIME ∧ ∃ front", "True ∧ ∃ front"),
+    (SIERRA_CASM, "PanicWords.last", "heap ((a.val + k) % PRIME) = some x", "heap ((a.val + k + 1) % PRIME) = some x"),
+    (SIERRA_CASM, "Validated.exactWords", "(full → PanicWords heap vs.flatten words)", "(False → PanicWords heap vs.flatten words)"),
+    (SIERRA_CASM, "withWords_blur", "| .panicked g => ⟨.panicked ws, g⟩", "| .panicked g => ⟨.panicked [], g⟩"),
+    (SIERRA_METERED, "panic_told", "w = Cairo.gasMessage ∧ ∃ k", "True ∧ ∃ k"),
     (ARRAY_FLOW, "Op.effect", "| .append, e => (e.ins.getD 1 []).length", "| .append, _ => 0"),
     (ARRAY_FLOW, "payload_valid", "if s = sel then if p = pad then a else .plain else b.payload", "if s = sel then a else b.payload"),
     (ARRAY_FLOW, "Op.step", "[(2, .array n (c.meet d))]", "[(2, .array n c)]"),
@@ -1268,7 +1303,10 @@ MUTANTS = [
     (TRIM, "decrement16", "[scalar positive16, scalar", "[scalar belowMax16, scalar"),
     (TRIM, "positiveTo16", "coerce positive16 (.word 16)", "coerce positive16 (.word 8)"),
     (TRIM, "belowMaxTo16", "coerce belowMax16 (.word 16)", "coerce belowMax16 (.word 8)"),
-    (OUTCOME_MATCH, "Flow.callOrdinary", "setAll xs values)", "setAll xs values.reverse)"),
+    (OUTCOME_MATCH, "Flow.callOrdinary", "resume.run ((V.drop args).setAll xs values)",
+     "resume.run ((V.drop args).setAll xs values.reverse)"),
+    (OUTCOME_MATCH, "Flow.callOrdinary", "resume.says ((V.drop args).setAll xs values)",
+     "resume.says ((V.drop args).setAll xs values.reverse)"),
     (OUTCOME_MATCH, "Flow.callOrdinary", "resume.run ((V.drop args)", "resume.run ((V.drop ps)"),
     (OUTCOME, "Post.Admit.length", "| .ordinary ts => ts.length", "| .ordinary _ => 2"),
     # General interval rules: each output range must contain every result.
@@ -1325,10 +1363,15 @@ MUTANTS = [
     (SAFE_RULES, "indexes_small", "decide (hi < count)", "decide (hi ≤ count)"),
     (OUTCOME_MATCH, "FailurePath.dropSaved", "(fun _ => dropValue) [z]", "(fun _ => dropValue) [bad]"),
     (OUTCOME_MATCH, "ResultMatch.success", "[(i+1,[good]),(j,[bad])]", "[(i+1,[bad]),(j,[good])]"),
-    (OUTCOME_MATCH, "ResultMatch.failure", "enumMatch2 (max w 2) w 2", "enumMatch2 (max w 2) w 1"),
+    (OUTCOME_MATCH, "ResultMatch.failure", "(fun _ => enumMatch2 (max w 2) w 2)", "(fun _ => enumMatch2 (max w 2) w 1)"),
     (OUTCOME_MATCH, "FailurePath.wrap", "Total P H i (V.set bad [p,p+1])", "Total P H i (V.set bad [p,p+2])"),
-    (OUTCOME_MATCH, "Flow.matchResult", "raw.tail.drop (2-data.cells.length)", "raw.tail.drop 0"),
-    (OUTCOME_MATCH, "Flow.matchResult", "afterMatch V args r x [q]).set good", "afterMatch V args r x [q+1]).set good"),
+    (OUTCOME_MATCH, "Flow.matchResult", "dataCells := raw.tail.drop (2-data.cells.length)", "dataCells := raw.tail.drop 0"),
+    (OUTCOME_MATCH, "Flow.matchResult", "success.run ((afterMatch V args r x [q]).set good",
+     "success.run ((afterMatch V args r x [q+1]).set good"),
+    (OUTCOME_MATCH, "Flow.matchResult", "| .failure _ _ => callee.says (Env.ofList ps ((V.get args).getD []))",
+     "| .failure _ _ => 0"),
+    (OUTCOME_MATCH, "Flow.matchResult", "success.says ((afterMatch V args r x [q])",
+     "success.says ((afterMatch V args r x [q+1])"),
     (OUTCOME_MATCH, "Flow.matchResult", ".failure rc _ => .failure rc", ".failure rc _ => .failure (some 0)"),
     (OUTCOME_MATCH, "Flow.matchResult", ".failure rc (result.cells.length-2)", ".failure rc (data.cells.length-2)"),
     (OUTCOME, "Family.success", "| .success values => values", "| .success values => values.reverse"),
@@ -1713,7 +1756,9 @@ PROOFS = {
           "Move.sound", "payload_tokens", "lastWrite_append", "opOf_sound", "twice_track", "refuse_open",
           "typedB_sound", "liveB_sound", "rangeB_sound", "realB_sound", "visitsB_sound", "enforced",
           "append_stored", "append_at", "Op.effect", "payload_valid", "Op.step", "Plan.contents",
-          "demo_runs", "refuse_width"}
+          "demo_runs", "refuse_width",
+          "append_placed", "annot_placed", "panicWord_told", "MakePayload.speaks", "payload_one", "spoken_told",
+          "wrapped_core", "placed_runs", "PanicWords.last", "Validated.exactWords", "withWords_blur", "panic_told"}
 
 
 def trial(path, original, obligation, before, after):
@@ -1754,6 +1799,10 @@ def main():
     sources[POINT] = include_bridge((ROOT / DISTANCE).read_text(), sources[POINT], "Math.Manhattan")
     sources[MIX_BODY] = include_bridge((ROOT / MIX_MATH).read_text(), sources[MIX_BODY], "Math.SignedMix")
     sources[SCALAR_CORE] = include_bridge((ROOT / PLAIN).read_text(), sources[SCALAR_CORE], "Source.PlainField")
+    # The claim about Sierra is compiled together with its composition with the CASM pass.
+    sources[SIERRA_CASM] = include_bridge(
+        (ROOT / SIERRA_CLAIM).read_text(), sources[SIERRA_CASM].replace(
+            "import HairyCairoChecker.SourceSierra.Claim\n", "import HairyCairoSpec.SourceSierra.Claim\n"), "SourceSierra.Claim")
     for path, controls in ((E2E_CLAIM, "Controls"), (E2E_DIRECT, "DirectControls")):
         sources[path] = include_bridge(sources[path], (ROOT / path.with_name(f"{controls}.lean")).read_text(),
                                        f"EndToEnd.{path.stem}")

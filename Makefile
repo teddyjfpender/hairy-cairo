@@ -76,11 +76,11 @@ CERTS      := $(SCRATCH)/certs
 
 .PHONY: help setup check-corelib lean audit-axioms hs rs lint lint-rs lint-hs lint-structure test test-rs \
         test-hs test-lean test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-vm-agreement test-host test-publication assurance-coverage \
-        test-target obligation-frontier corpus conform bench check ci readiness proof-gaps call-ready package libfuncs pin-corpus forge clean runners fuzz-o2 \
+        test-target test-source-sierra source-report obligation-frontier corpus conform bench check ci readiness proof-gaps call-ready package libfuncs pin-corpus forge clean runners fuzz-o2 \
         legacy-2.19.6 setup-legacy rs-legacy forge-legacy
 
 help:
-	@echo "targets: setup lean audit-axioms hs rs lint test test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-vm-agreement test-host test-publication assurance-coverage contract-qualification obligation-frontier conform bench check ci readiness call-ready package libfuncs pin-corpus forge clean runners fuzz-o2 legacy-2.19.6 setup-legacy rs-legacy forge-legacy"
+	@echo "targets: setup lean audit-axioms hs rs lint test test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-vm-agreement test-host test-publication assurance-coverage contract-qualification obligation-frontier source-report conform bench check ci readiness call-ready package libfuncs pin-corpus forge clean runners fuzz-o2 legacy-2.19.6 setup-legacy rs-legacy forge-legacy"
 
 ## setup: warm the caches for the offline gate. Resolve the 2.22.0 compiler under
 ## rs/rust-toolchain.toml, including the independent VM runners. setup-legacy also
@@ -490,6 +490,18 @@ test-target: conform
 	$(PYTHON) tools/check_matching.py --suite chain --hs "$(HC_HS)" --rust $(abspath $(HC)) \
 	  --oracle $(abspath $(HC_ORACLE)) $(CHAIN_ARGS)
 
+## test-source-sierra: source bytes against Sierra from both front ends, and down to CASM
+## (docs/spec/24-source-to-sierra.md). Add SOURCE_SIERRA_ARGS=--update after a review.
+test-source-sierra: corpus lean hs rs
+	$(PYTHON) tools/check_source_sierra.py --checker $(abspath $(HC_CHECK)) --oracle $(abspath $(HC_ORACLE)) \
+	  --rust $(abspath $(HC)) --hs "$(HC_HS)" $(SOURCE_SIERRA_ARGS)
+
+## source-report: the corpus programs with a claim from Cairo source to CASM, by strength, and
+## what blocks the others. Reads the recorded results of test-source-sierra. Informational: no gate or
+## count uses it. Add SOURCE_REPORT_ARGS=--json for the data.
+source-report: corpus
+	@$(PYTHON) tools/source_to_casm_report.py $(SOURCE_REPORT_ARGS)
+
 ## proof-gaps: explain uncovered positions in the pinned Sierra regression floor
 proof-gaps: corpus
 	$(PYTHON) tools/proof_gaps.py
@@ -502,7 +514,7 @@ call-ready:
 	  --output $(SCRATCH)/call-ready-programs.json $(CALL_READY_ARGS)
 
 ## check: the gate
-check: lint lean audit-axioms hs rs test conform assurance-coverage test-target
+check: lint lean audit-axioms hs rs test conform assurance-coverage test-target test-source-sierra
 	@echo "make check: all green"
 
 ## obligation-frontier: rank the blockers behind production-preflight from an

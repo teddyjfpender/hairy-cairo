@@ -210,6 +210,80 @@ takes AP alignments from the kernel-checked certificate. The coverage gate
 therefore changes the certificate and the cost row together at every aligned
 statement and requires the installed checker to refuse each change.
 
+### Cairo source semantics (specification surface)
+
+[Chapter 20](20-cairo-source-semantics.md) defines a fragment of Cairo source.
+Its values, operation table, core syntax, evaluator, input domain and outcome
+relation are trusted **specification**: an error there changes what a source
+claim means. They add no axiom, trusted assumption or opt-in policy.
+
+The same holds for the reader that connects it to source bytes. Its lexer, the
+rule that writes a tree as text (`toks`, with the precedence table) and its
+elaborator are trusted specification. Its parser is not trusted, with one caveat:
+the tree must write back exactly the tokens of the file, but no proof says that only
+one tree does. Were there two that elaborate differently, the parser would choose.
+A tree cannot use a keyword as a name, which excludes the pairs that were found, and
+a tool checks small trees ([20.6](20-cairo-source-semantics.md)). The output of the elaborator is typed
+a second time by `Program.check`. A proof shows that no admitted run of a program
+that passes is stuck. The check does not find a wrong program of the right type.
+
+`Ty.cells` and `Ending.fold`, the cells that a runner sees, are specification too.
+Gas is not derived from the source: a `Tariff` is an input of each metered claim,
+and no proof here says that a given tariff is the one of a real artifact.
+
+The evidence for both is a differential run against the pinned 2.22.0 compiler,
+which covers only the texts, inputs and budgets tested. No receipt uses this
+semantics. The check of [chapter 24](24-source-to-sierra.md) does.
+
+### From source bytes to Sierra (specification surface)
+
+[Chapter 24](24-source-to-sierra.md) relates the bytes of a Cairo file to a Sierra program, and to the CASM compiled from it.
+Its claims add no axiom, trusted assumption or opt-in policy. The definitions below are trusted **specification**,
+because an error in them changes a claim. For the claims down to CASM, the lists were compared with the definitions that
+the conclusions of the five theorems of 24.4 reach in these modules. The rows marked *Sierra only* are not among
+those: in the claims down to CASM they are steps of the proof.
+
+| File | Definitions | For |
+| --- | --- | --- |
+| [Claim.lean](../../checker/HairyCairoChecker/SourceSierra/Claim.lean) | `Call`, `declOf`, `userArgs`, `shown`, `source`, `Link` | Which calls there are, and the Sierra call of each |
+| | `panics`, `panicResult`, `valueSize`, `results`, `selector` | Which results are panic results, and how their cells are read |
+| | `panicForm`, `implicitsFirst`, `panicsRead`, `readable`, `PanicWords`, `Reads`, `Follows`, `Straight`, `Stops`, `Validated` | *Sierra only.* The relation, the results it can read, the words of a panic, and which runs stop |
+| [Recorded.lean](../../checker/HairyCairoChecker/SourceSierra/Recorded.lean) | `recorded`, with `recordSem`, `recordStmt` and `isAppend` | *Sierra only.* The runs of the claim |
+| [Length.lean](../../spec/HairyCairoSpec/SourceSierra/Length.lean) | `Runs` | *Sierra only.* The beginning of a run, for `Stops` |
+| [ClaimMetered.lean](../../checker/HairyCairoChecker/SourceSierra/ClaimMetered.lean) | `MeteredCall`, `stopAt`, `EndsMetered`, `sourceMetered`, `MeteredLink` | The calls and endings with a gas counter |
+| | `FollowsMetered`, `ValidatedMetered` | *Sierra only.* The relation with a gas counter |
+| | `meteredLook`, `meteredView` | How a CASM run with gas is read, with and without the words |
+| [WholeMetered.lean](../../checker/HairyCairoChecker/SourceSierra/WholeMetered.lean) | `Roomy`, `meteredCalls` | The headroom premise, and the calls of the claim down to CASM |
+| [EndToEnd.lean](../../checker/HairyCairoChecker/SourceSierra/EndToEnd.lean) | `acomap`, `calls` | The machine calls of the source calls |
+
+The claims down to CASM also use these definitions of [chapter 21](21-target-progress.md).
+
+| File | Definitions |
+| --- | --- |
+| [Target/Artifact.lean](../../checker/HairyCairoChecker/Target/Artifact.lean) | `Artifact`, `Input`, `isRc`, `widths`, `abi` |
+| [Target/Pass.lean](../../checker/HairyCairoChecker/Target/Pass.lean) | `isGas`, `wrapped`, `unwrap`, `returned`, `gasLeft`, `price`, `exactly`, `blurred`, `exactView`, `blurredView` |
+| [Target/Words.lean](../../checker/HairyCairoChecker/Target/Words.lean) | `spoken` |
+| [Target/Readout.lean](../../checker/HairyCairoChecker/Target/Readout.lean) | `readout` and what it uses: `Seen`, `group`, `admits`, `candidates`, `address`, `explains`, `decode` |
+| [Target/Metered.lean](../../checker/HairyCairoChecker/Target/Metered.lean), [Target/Length.lean](../../checker/HairyCairoChecker/Target/Length.lean) | `headroom` with `goalOf`, and `stepBound` |
+| [spec Target/Words.lean](../../spec/HairyCairoSpec/Target/Words.lean) | `Look`, `payload`, `lastWords`, `platformWith` |
+| [spec Target/EndToEnd.lean](../../spec/HairyCairoSpec/Target/EndToEnd.lean) | `Blurred`, `blur`, `UpToPanicData`, `SoundOnly`, `honestly`, `anywhere`, `atMost` |
+| [spec Target/Platform.lean](../../spec/HairyCairoSpec/Target/Platform.lean), [Semantics.lean](../../spec/HairyCairoSpec/Target/Semantics.lean) | `platform`, `Loading`, `Legal`, and the rules of an accepted run |
+
+All of them rest on the source semantics above, the approved statement of [chapter 19](19-end-to-end.md), and the CASM step.
+The claims without the CASM part rest on the accepted Sierra meaning (`strictMeaning`). `appendsPlaced`, `Whole`, `WholeMetered`
+and the exploration are **not** trusted: they are checks, and theorems derive the claims from them. The same holds
+for `withWords` and `wordsIn`, which only proofs use.
+
+Three things stay with the reader of a claim.
+
+- The table says which Sierra function belongs to which source function. The debug names that suggest it prove nothing.
+- The words of a panic are compared in `Whole.exactWords` and `WholeMetered.wordsSoundOnly`. That compiled code writes
+  them to memory is proved from the decided check `appendsPlaced`, and no claim assumes it. `Whole.upToPanicData` and
+  `WholeMetered.soundOnly` hide the words. For a claim about Sierra alone, the words hold for runs that record their appends.
+- With a gas counter no claim says when a run is out of gas, or that a run exists. A user panic with the
+  word `Out of gas` is not told apart from it. If the source has a loop or recursion, no claim about Sierra
+  says that a run ends.
+
 ## 2.3 Source review inventory
 
 The [reviewed file list](../../tools/trusted-sources.txt) and
@@ -430,7 +504,9 @@ Neither adds an assumption. The end-to-end claims for whole programs
 (section 21.12) are conditional on the same fields, because they are the
 rules of that platform. Two weaker claims have their own names.
 `UpToPanicData` does not compare the words of a panic, and `SoundOnly`
-does not say that an accepted run exists.
+does not say that an accepted run exists. `Passes.exactWords` compares
+the words, for the programs of section 21.13, with no further premise
+on the run.
 
 These claims are also indexed by the gas cost table. The table fixes the
 gas amounts of the source program, so the reader of a claim must supply
@@ -1433,6 +1509,12 @@ evidence is missing, for example `array_get: missing bridge`. They are in
 neither release's column. With them the gate has 2691 open lines with every
 policy off, 2607 under `arena.validated`, 2123 under the first two memory ids,
 2087 with `alloc.entry` as well, and 2003 under all four.
+
+These two tables were measured before the merge with the whole-program target branch. On 22 December 2026 the
+merged tree gave, for 2.22.0 with the 109 lines without a release prefix and without the native replay
+step, 1283 open lines with every policy off, 923 under all four memory ids, and 689 under all 21 contracts of
+the policy file. On the older tree the first two were 1402 and 1042. The other views have not been measured
+again, and 2.19.6 has not.
 
 ### Real runs of the corpus
 
