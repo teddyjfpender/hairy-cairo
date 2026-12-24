@@ -91,7 +91,7 @@ CORE = [
 ]
 # Top-level entries the canonical tree allows (11 §11.1); `build/` is ignored build output.
 TOP_LEVEL = {
-    "README.md", "LICENSE", "LICENSES", "THIRD_PARTY.md", "SPEC.md", "REQUIREMENTS.md", "REQUIREMENTS.addendum.md", "Makefile", ".gitignore", ".git", "build",
+    "README.md", "CONTRIBUTING.md", "CHANGELOG.md", "LICENSE", "LICENSES", "THIRD_PARTY.md", "SPEC.md", "REQUIREMENTS.md", "REQUIREMENTS.addendum.md", "Makefile", ".gitignore", ".git", "build",
     "docs", "spec", "checker", "libfuncs", "hs", "rs", "conformance", "bench", "tools",
 }
 IGNORED_TOP_LEVEL = {".DS_Store"}
@@ -101,7 +101,7 @@ DOC_CHAPTERS = [
     "09-conformance-and-forgeries", "10-benchmarks", "11-layout-and-dependency-rules",
     "12-coding-standards", "13-roadmap", "14-risks", "15-front-end",
 ]
-DOCS_OWNED = ["SPEC.md", "REQUIREMENTS.md", "docs/adr/README.md", "docs/adr/0000-template.md"] + [f"docs/spec/{c}.md" for c in DOC_CHAPTERS]
+DOCS_OWNED = ["CONTRIBUTING.md", "CHANGELOG.md", "docs/README.md", "SPEC.md", "REQUIREMENTS.md", "docs/adr/README.md", "docs/adr/0000-template.md"] + [f"docs/spec/{c}.md" for c in DOC_CHAPTERS]
 HS_PACKAGES = ["hc-core", "hc-sierra", "hc-casm", "hc-compile", "hc-cert", "hc-opt", "hc-front", "hc-cli"]
 RS_CRATES = ["hc-core", "hc-sierra", "hc-casm", "hc-compile", "hc-oracle", "hc-conform", "hc-bench", "hc-cli"]
 # DEP-9: the packages each Haskell package may depend on (a DAG; 11 §11.3).

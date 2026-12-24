@@ -1,0 +1,115 @@
+# Compiler commands and policies
+
+This page is for people who need more control than [`hc certify`](../certify.md) gives. It covers the
+commands that `hc certify` runs for you, the choice of the front end, and the proof policies. The
+[guide](../README.md) is the place to start.
+
+## Run a program
+
+Run these commands from the root of the hairy-cairo checkout:
+
+```sh
+export PATH="$PWD/build/bin:$PATH"
+```
+
+[Install the tools](../guide/install.md) and put them on your `PATH`. Then run these commands
+from the repository root. The example uses the native compiler, compares gas
+amounts with a wallet solved from the pinned local cost table, then runs in the
+pinned VM.
+
+```sh
+mkdir -p build/example
+hc compile-cairo conformance/corpus/loop_sum/program.cairo \
+  -o build/example/main.sierra.json
+hc-oracle gas-costs build/example/main.sierra.json \
+  -o build/example/costs.json
+hc compile build/example/main.sierra.json -o build/example/main.casm.json \
+  --require-complete --costs build/example/costs.json --receipt build/example/receipt.json \
+  --o2-ir build/example/main.ir.json --cert-v1 build/example/proof.json --gas-meta build/example/gas.json
+hc-check sierra-casm-complete build/example/main.sierra.json \
+  build/example/main.casm.json build/example/proof.json \
+  --costs build/example/costs.json --meta build/example/gas.json --json
+o2-run run build/example/main.sierra.json --casm build/example/main.ir.json --available-gas 1099511627776
+```
+
+## Choose a front end
+
+| Rust `hc` option | What happens |
+| --- | --- |
+| `--frontend native` (default) | Compile with `hc-hs`, independently of the upstream compiler. |
+| `--frontend upstream` | Compile with the pinned oracle for the selected profile. |
+| `--frontend compare` | Run both. Emit the native bytes only if the Sierra documents agree after renumbering concrete declarations. |
+
+For example, to require agreement on the program above, run
+
+```sh
+hc compile-cairo conformance/corpus/loop_sum/program.cairo \
+  --frontend compare -o build/example/compared.sierra.json
+```
+
+Comparison preserves declaration order, user type hashes, debug names,
+variables, all statement operands and targets, function entries and signatures.
+A difference reports `OBL-FRONTEND` and withholds all output. Both front
+ends must accept the same source. Use an unchanged source tree during the
+build. The policy applies to `compile-cairo`, `optimize` and `verify`. Request
+it again when replaying a bundle. Gas costs and receipts bind to the native
+Sierra bytes. Agreement with the pinned compiler is a compatibility check.
+It provides no proof of the source semantics.
+
+## Choose the verification policy
+
+For a build that must pass verification, use Rust's `hc compile --require-complete`
+with versioned Sierra JSON, or `hc compile-cairo --casm FILE --require-complete`.
+The driver compares the Rust and Haskell lowerings, including hints and certificates.
+It withholds all new output until the Lean kernel accepts every statement and returns
+a [receipt](../adr/0025-receipts.md) matching the exact input and output bytes.
+Metered builds need trusted `--costs` for the precise Sierra input. For unmetered
+off-chain code, select `--no-gas`. Ordinary compilation permits partial certificates.
+
+The guarantee starts at Sierra. A complete proof can depend on runtime contracts.
+The driver prints the scope counts and records them when given `--receipt FILE`.
+Add `--reject-external` to refuse the scopes named `external_*`, including
+syscalls and host diagnostics. [Typing, memory and range-check assumptions](../../checker/README.md#soundness)
+still apply. Trust the selected executables and cost authority. Re-run the checker
+on the original inputs to confirm any unsigned receipt.
+
+For the [automatic typing fragment](../spec/automatic-typing.md), add
+`--require-typed --receipt FILE --cert-v1 FILE` and save `--gas-meta FILE`
+for metered programs. This also requires `--require-complete`. The stronger
+check proves progress and eliminates the failed-precondition alternative
+for admitted Sierra inputs. Machine execution still has explicit premises.
+
+For an unmetered field function, add `--prove-entry NAME --proof-id ID`
+and `--proof-receipt FILE` to a typed `compile-cairo` build with `--casm FILE`.
+The [automatic proof workflow](../spec/automatic-proofs.md) constructs
+executions for every field input and checks the returned cell against
+the supplied source. It refuses when a rule or obligation is missing.
+
+Run `make test-products` to check both native products against the independent
+Lean semantics. The [whole-unit workflow](../spec/product-proofs.md) can also
+compare compiler revisions or require fewer VM steps for every input.
+
+To check a **closed source** and a concrete execution, supply a new directory
+and the original file. The second command works with the checker alone.
+
+```sh
+src=conformance/probes/equality/runtime.cairo
+hc compile-closed "$src" --target-cairo 2.22.0 -o build/example/closed
+hc verify-closed build/example/closed --against "$src" --target-cairo 2.22.0
+```
+
+Use `--pipeline upstream` on both commands with a separate directory to
+audit the pinned compiler. The [verdict table](../spec/18-independent-assurance.md#evidence-levels)
+separates semantic correctness, compatibility and provenance. There is
+no production receipt for general Cairo.
+
+Use `compile-sierra` on either CLI for a textual `.sierra` or versioned
+`.sierra.json` input. Add `--claims registry` to request the full set of
+available claims for Sierra. `--o2-ir` writes structured instructions for
+[off-chain optimisation](../../bench/o2/README.md) when the format can represent
+the program. Rebuild bytecode from a structured document with
+`hc assemble-ir build/example/main.ir.json -o build/example/rebuilt.casm.json`.
+This checks the instruction encoding, layout and hint structure. A separate
+checker replay establishes whether an optimisation is accepted.
+The [benchmark board](../../bench/board/BOARD.md) measures checked
+rewrites and records their limits.

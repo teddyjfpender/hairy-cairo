@@ -138,7 +138,7 @@ def main() -> int:
             verify_tree(path.parent, release)
     except (ValueError, OSError, tarfile.TarError) as error:
         print(f"corelib verification failed: {error}\n"
-              "Move any damaged cache aside and run make setup.", file=sys.stderr)
+              "If the cache is damaged, move it aside. Then run make install or make setup again.", file=sys.stderr)
         return 1
     print(f"verified Cairo {release.version} archive and corelib at {release.target / 'corelib'}")
     return 0

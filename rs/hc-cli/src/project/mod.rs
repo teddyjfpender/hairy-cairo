@@ -5,13 +5,15 @@
 mod graph;
 mod locked;
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 
-use self::graph::{Selection, Workspace, package, string};
+pub(crate) use self::graph::{Selection, Workspace};
+use self::graph::{Snapshot, package, string};
 use crate::engine::store::Store;
 use crate::scratch::Scratch;
 use crate::{
@@ -103,7 +105,7 @@ fn bind(store: &mut Store, dir: &Path, key: &str, suffix: &str) -> Result<PathBu
     Ok(store.path(&name))
 }
 
-fn supported(key: &str, unit: &Value) -> Result<(), Failure> {
+pub(crate) fn supported(key: &str, unit: &Value) -> Result<(), Failure> {
     let plugins = unit["cairo_plugins"].as_array().context("missing plugin list")?;
     if !plugins.is_empty() {
         return Err(Failure::Unsupported(format!(
@@ -118,14 +120,21 @@ fn supported(key: &str, unit: &Value) -> Result<(), Failure> {
     Ok(())
 }
 
+/// The inputs of a unit, and the names of the ones that the front end read.
+pub(crate) struct Loaded {
+    snapshot: Snapshot,
+    graph: Value,
+    files: BTreeSet<String>,
+}
+
 impl Workspace {
-    fn build_unit(
+    /// Run the front end on one unit. Every file that it read must be part of the snapshot.
+    pub(crate) fn front(
         &self,
-        store: &mut Store,
-        key: &str,
         unit: &Value,
-        policy: &Evidence,
-    ) -> Result<Value, Failure> {
+        gas: bool,
+        capture: Option<&lir::Capture<'_>>,
+    ) -> Result<(FrontInput, Loaded), Failure> {
         let (snapshot, graph) = self.snapshot(unit)?;
         let pkg = package(&self.metadata, string(unit, "package")?)?;
         let source = Path::new(string(pkg, "manifest_path")?);
@@ -135,19 +144,32 @@ impl Workspace {
         selected["compilation_units"] = json!([unit]);
         fs::write(&metadata, serde_json::to_vec(&selected).context("encoding metadata")?)
             .context("staging selected compilation unit")?;
-        let options = policy.backend(self, key, unit, store)?;
-        let gas = !options.no_gas;
-        let proof = lir::Options::project(key, policy.require_lir);
-        let capture = proof.capture(Frontend::Native, &options)?.context("missing project LIR")?;
-        let FrontInput { bytes, sources } = frontend_with_metadata(
+        let input = frontend_with_metadata(
             source,
             Frontend::Native,
             gas,
             self.target,
-            Some(&capture),
+            capture,
             Some(&metadata),
         )?;
-        let loaded = snapshot.loaded(&sources, &metadata)?;
+        let files = snapshot.loaded(&input.sources, &metadata)?;
+        Ok((input, Loaded { snapshot, graph, files }))
+    }
+
+    fn build_unit(
+        &self,
+        store: &mut Store,
+        key: &str,
+        unit: &Value,
+        policy: &Evidence,
+    ) -> Result<Value, Failure> {
+        let pkg = package(&self.metadata, string(unit, "package")?)?;
+        let options = policy.backend(self, key, unit, store)?;
+        let gas = !options.no_gas;
+        let proof = lir::Options::project(key, policy.require_lir);
+        let capture = proof.capture(Frontend::Native, &options)?.context("missing project LIR")?;
+        let (FrontInput { bytes, .. }, Loaded { snapshot, graph, files: loaded }) =
+            self.front(unit, gas, Some(&capture))?;
         let program = hc_sierra::parse_json(&bytes).context("expected native Sierra")?;
         let entries =
             policy.entry_costs.as_ref().map(|dir| bind(store, dir, key, "entries")).transpose()?;

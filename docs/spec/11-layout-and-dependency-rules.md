@@ -8,8 +8,10 @@ that is not listed (ignored build output: `build/`, `.lake/`, `target/`, `dist-n
 
 ```
 hairy-cairo/
-  README.md  LICENSE  LICENSES/  THIRD_PARTY.md  SPEC.md  REQUIREMENTS.md  Makefile  .gitignore
-  docs/
+  README.md  CONTRIBUTING.md  CHANGELOG.md  LICENSE  LICENSES/  THIRD_PARTY.md  SPEC.md  REQUIREMENTS.md  Makefile  .gitignore
+  docs/         README.md index, how-it-works.md, assumptions.md and other pages for users
+    guide/      one page per task, with commands that tools/test_docs.py runs; examples/
+    reference/  longer pages for users
     spec/       00-overview … 15-front-end (numbered, kebab-case, one chapter per file)
     adr/        NNNN-kebab-title.md, README.md index, 0000-template.md
   spec/         Lean package HairyCairoSpec

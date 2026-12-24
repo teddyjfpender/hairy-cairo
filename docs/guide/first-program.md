@@ -1,0 +1,172 @@
+# Certify your first program
+
+In this page you compile a small program, read what is proved about it, run it, and see a refusal.
+It takes about five minutes after [the installation](install.md).
+
+Run the commands from the root of the hairy-cairo checkout:
+
+```sh
+export PATH="$PWD/build/bin:$PATH"
+mkdir -p build/guide
+cd build/guide
+```
+
+## Certify a program
+
+Save this program as `total.cairo`. It adds the numbers from 1 to 10.
+
+```cairo file=total.cairo
+fn main() -> felt252 {
+    let mut total = 0;
+    let mut i = 1;
+    while i != 11 {
+        total += i;
+        i += 1;
+    }
+    total
+}
+```
+
+`hc certify` compiles it and runs every check. The option `-o` keeps the compiled files.
+
+```sh
+hc certify total.cairo -o total
+```
+
+The report has five parts. The first one is the answer:
+
+```text
+CERTIFIED: Sierra to CASM
+  Claims: lowered-to-sierra, sierra-to-casm, typed-family
+  The Cairo source is NOT covered.
+  Input: total.cairo (cairo file), Cairo 2.22.0
+...
+```
+
+*Sierra* is the form of a program between Cairo and machine code. *CASM* is the machine code that the
+Cairo virtual machine (VM) runs. So the proof is about the second half of the compilation, and the
+report says that the first half is not covered.
+
+The other parts are:
+
+| Part | What it tells you |
+| --- | --- |
+| `What is proved` | Each *claim*, which is a fact that a check has proved, with its limits |
+| `What the proofs assume` | Facts that the proofs use and do not prove |
+| `Checks` | Every check, with the reason if it refused |
+| `What this report does not cover` | What you must not read into the result |
+
+[Read a report](read-a-report.md) explains every word that can appear there.
+
+## Run it
+
+The directory `total` has the compiled files. `o2-run` runs a program in the official Cairo VM. A
+program with a gas counter needs an amount of gas:
+
+```sh
+ls total
+o2-run run total/sierra.json --available-gas 100000 | grep -o '"status.*'
+```
+
+```text
+casm.json
+cert.json
+costs.json
+gas.json
+lir-cert.json
+lir.json
+program.cairo
+report.json
+sierra.json
+"status":"success","steps":129,"values":["55"]}
+```
+
+The sum is 55. This command shows one run. It compiles the Sierra again with the official compiler, so it
+does not test our CASM.
+
+## Check it again without the compiler
+
+The proof does not depend on the compiler. Anybody who has the files can ask the checker alone:
+
+```sh
+hc-check sierra-casm-complete total/sierra.json total/casm.json total/cert.json \
+  --meta total/gas.json --costs total/costs.json | grep -o 'accepted: [^;]*;'
+```
+
+```text
+accepted: sierra-casm v1 (complete), 75 certified, 15 glue, 0 uncertified, 3 hint sites checked, proof scopes [gas_metadata=6, range_check=2, allocation=1];
+```
+
+`cert.json` is the *certificate*: notes from the compiler that tell the checker which piece of CASM belongs
+to which Sierra statement. The checker does not trust them. It refuses a certificate that does not fit.
+
+## See a refusal
+
+Save this program as `wrong.cairo`. It returns a `felt252` where it promises a `u32`.
+
+```cairo file=wrong.cairo
+fn main(x: felt252) -> u32 {
+    x + 1
+}
+```
+
+```sh
+hc certify wrong.cairo; echo "exit code $?"
+```
+
+```text
+NOT CERTIFIED
+  wrong.cairo: refused at Cairo to Sierra
+  Input: wrong.cairo (cairo file), Cairo 2.22.0
+
+Program: wrong.cairo
+  Refused at Cairo to Sierra: FE-SEM-1: expected core::integer::u32, found core::felt252
+      at wrong.cairo:2:5
+      Correct the program at this place. If the official compiler accepts it, the fault is
+      in this compiler.
+exit code 1
+```
+
+## Ask for a stronger claim
+
+The checker can read the Cairo source of a few simple programs. Then the proof starts at the source. Save
+this one as `double.cairo`:
+
+```cairo file=double.cairo
+fn main(x: felt252) -> felt252 {
+    x + x
+}
+```
+
+With `--require`, the command fails if a claim is not reached:
+
+```sh
+hc certify double.cairo --require source-to-casm-exact
+```
+
+```text
+CERTIFIED: Cairo source to CASM (exact)
+  Claims: lowered-to-sierra, sierra-to-casm, typed, typed-family, source-to-casm,
+    source-to-casm-exact
+...
+```
+
+The first program does not get that far. The checker proves its results only up to the addresses of new
+memory, so `typed` fails and `typed-family` holds:
+
+```sh
+hc certify total.cairo --require typed-family > /dev/null; echo "exit code $?"
+hc certify total.cairo --require typed | head -n 2
+```
+
+```text
+exit code 0
+NOT CERTIFIED
+  total.cairo: the required claim typed was not reached
+```
+
+## Next
+
+* [Certify a contract](certify-a-contract.md)
+* [Use hc certify in CI](ci.md)
+* [Optimize for gas](optimize.md)

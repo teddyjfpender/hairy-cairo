@@ -1,0 +1,378 @@
+"""Check the documentation against the tools and the records.
+
+Usage: python3 -I tools/test_docs.py [--write]
+       python3 -I tools/test_docs.py [--write] --run TOOL... [--page NAME]
+
+Without `--run`, which needs no build:
+  * every link between files of this repository leads to a file and to a heading that exists
+  * the README stays short, and its coverage table is the one that the records give
+  * no other page of the user documentation states a coverage number
+  * the pages explain every claim, strength, state, assumption and refusal that `hc certify` can print
+
+With `--run`, each page of the guide is one shell session in a new directory that looks like a
+checkout, with TOOL... as its build/bin. A block of commands must exit with 0 and print exactly the
+`text` block that follows it, or nothing if there is none. A line `...` stands for any lines. In
+docs/reference, a block without a `text` block may print anything. These comments change one block:
+
+  <!-- not run: REASON -->     only for the reasons in NOT_RUN
+  <!-- needs: hc optimize --contract -->
+                              the block runs only if this build has the option. Until then, the page
+                              must say so. Afterwards it must not.
+
+A block that starts with ```cairo file=NAME is saved under that name, which the text must mention.
+`--write` replaces the coverage table and the printed output. Review the change.
+"""
+
+from __future__ import annotations
+
+import argparse
+from collections import Counter
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from urllib.parse import unquote
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _common import REPO, UPSTREAM_VERSION  # noqa: E402
+
+RECORD = REPO / "conformance/certify-coverage.json"
+README_LINES = 120
+GUIDE = ["README.md", "docs/certify.md", *sorted(str(p.relative_to(REPO)) for p in (REPO / "docs/guide").glob("*.md"))]
+REFERENCE = sorted(str(p.relative_to(REPO)) for p in (REPO / "docs/reference").glob("*.md"))
+USER_PAGES = GUIDE + ["docs/README.md", "docs/how-it-works.md", "docs/assumptions.md", "docs/honest-runs.md",
+                      "CHANGELOG.md", "CONTRIBUTING.md"]
+NOT_RUN = {
+    "tools/test_install.py tests this command",
+    "it names a file of yours",
+    "it changes your toolchains",
+}
+MISSING = "This build does not have this option."
+COMMENT = re.compile(r"<!-- (not run|needs): (.*?) -->")
+# Codes of checks that `hc certify` does not run: optimizers, experiments and other commands.
+OTHER_COMMANDS = re.compile(
+    r"OBL-(AREA|AUTO-(BYTE|VERSION)|CHARGED|CONTROLS|ENTRY-RUN|FRONTEND|FUNDED|GAS-COMPOSE|MANHATTAN|MOVE|NETWORK"
+    r"|O[12]|OUTCOME|QUALIFY|REPR|SIGNED-MIX|SIM|SRC-(BIND|COMPAT|INVOCATION|POLICY|RESOURCES)|TARGET|TYPED-RUN)\b")
+NUMBER = re.compile(r"\b\d[\d,]* (?:of (?:the )?\d|(?:corpus |test |example )?(?:programs|contracts|classes|entry points)\b)"
+                    r"|\b\d+(?:\.\d+)? ?%")
+
+errors: list[str] = []
+
+
+def fail(where, text) -> None:
+    errors.append(f"{where}: {text}")
+
+
+def read(name: str) -> str:
+    return (REPO / name).read_text(encoding="utf-8")
+
+
+# --- links ----------------------------------------------------------------------------------------
+
+def prose(text: str) -> str:
+    """The text without code, which can contain anything that looks like a link."""
+    return re.sub(r"`[^`\n]*`", "", re.sub(r"^```.*?^```", "", text, flags=re.S | re.M))
+
+
+def anchors(text: str) -> set[str]:
+    """The names that GitHub gives to the headings."""
+    seen: Counter = Counter()
+    found = set(re.findall(r'<a (?:id|name)="([^"]+)"', text))
+    for heading in re.findall(r"^#{1,6}\s+(.*?)\s*#*$", re.sub(r"^```.*?^```", "", text, flags=re.S | re.M), re.M):
+        plain = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", heading).replace("`", "").replace("*", "")
+        name = re.sub(r"[^\w\- ]", "", plain.lower()).replace(" ", "-")
+        found.add(f"{name}-{seen[name]}" if seen[name] else name)
+        seen[name] += 1
+    return found
+
+
+def links() -> int:
+    listed = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "*.md"], cwd=REPO,
+                            capture_output=True, text=True, check=True).stdout.splitlines()
+    names = {name: anchors(read(name)) for name in listed if (REPO / name).is_file()}
+    count = 0
+    for name in names:
+        for target in re.findall(r"\]\(\s*<?([^)\s>]+)", prose(read(name))):
+            if re.match(r"[a-z]+:", target):
+                continue
+            count += 1
+            path, _, anchor = target.partition("#")
+            file = Path(os.path.normpath((REPO / name).parent / unquote(path))) if path else REPO / name
+            if not file.is_relative_to(REPO) or not file.exists():
+                fail(name, f"the link {target} leads to no file")
+            elif anchor and file.suffix == ".md" and anchor not in names[str(file.relative_to(REPO))]:
+                fail(name, f"the link {target} leads to no heading")
+    index = read("docs/README.md")
+    for page in USER_PAGES + REFERENCE:
+        if page not in ("README.md", "docs/README.md") and Path(os.path.relpath(page, "docs")).as_posix() not in index:
+            fail("docs/README.md", f"the index does not list {page}")
+    return count
+
+
+# --- coverage -------------------------------------------------------------------------------------
+
+def table() -> str:
+    record = json.loads(RECORD.read_text())
+    rows = [("Test programs, with a gas counter", record["with-gas"]),
+            ("The same programs, without a gas counter", record["without-gas"]),
+            ("Starknet example contracts", record["classes"])]
+    out = ["| Input | Total | Certified (Sierra to CASM) | Also a proof about the possible results | "
+           "Also a proof from the Cairo source, by reading it | The same, for a stored file |",
+           "| --- | ---: | ---: | ---: | ---: | ---: |"]
+    for title, group in rows:
+        has = Counter(claim for row in group.values() for claim in row["claims"])
+        strengths = [row.get("source") for row in group.values() if "source-to-casm" in row["claims"]]
+        stored = strengths.count("exact, stored file")
+        if None in strengths:
+            raise ValueError("the record does not say how the checker read a source")
+        source = "- | -" if group is record["classes"] else f"{len(strengths) - stored} | {stored}"
+        out.append(f"| {title} | {len(group)} | {has['sierra-to-casm']} | {has['typed-family']} | {source} |")
+    refused = [row["compiler"] for row in record["with-gas"].values() if "compiler" in row]
+    extern = sum("extern types and functions outside core" in text for text in refused)
+    if len(refused) != extern:
+        raise ValueError("the text under the coverage table does not explain every refused program")
+    out += ["", f"The compiler refuses {extern} test programs, because they declare `extern` functions, which Cairo "
+            "reserves for its", f"core library. All inputs are for Cairo {record['cairo']}."]
+    return "\n".join(out)
+
+
+def coverage(write: bool) -> None:
+    text = read("README.md")
+    parts = re.split(r"(<!-- coverage: .*? -->\n|\n<!-- end of coverage -->)", text)
+    if len(parts) != 5:
+        fail("README.md", "the marks around the coverage table are missing")
+        return
+    if parts[2] != table():
+        if write:
+            parts[2] = table()
+            (REPO / "README.md").write_text("".join(parts), encoding="utf-8")
+        else:
+            fail("README.md", "the coverage table is not the one that conformance/certify-coverage.json gives. "
+                 "Run tools/test_docs.py --write")
+    if len(text.splitlines()) > README_LINES:
+        fail("README.md", f"{len(text.splitlines())} lines, the limit is {README_LINES}")
+    for page in USER_PAGES:
+        body = read(page)
+        if page == "README.md":
+            body = parts[0] + parts[4]
+        for found in NUMBER.finditer(re.sub(r"^```.*?^```", "", body, flags=re.S | re.M)):
+            fail(page, f"states the number \"{found[0]}\". Coverage numbers belong to the table in the README")
+
+
+# --- words of the report --------------------------------------------------------------------------
+
+def spans(name: str, columns: int = 1) -> set[str]:
+    """Code in the first columns of the tables of a page."""
+    found = set()
+    for line in read(name).splitlines():
+        if line.startswith("| "):
+            found.update(re.findall(r"`([^`]+)`", "|".join(line.split("|")[1:columns + 1])))
+    return found
+
+
+def explained(reason: str, keys: set[str]) -> bool:
+    return any(key.rstrip("*") in reason for key in keys)
+
+
+def words() -> None:
+    report, assumptions = spans("docs/guide/read-a-report.md"), spans("docs/assumptions.md", 2)
+    claims = read("rs/hc-cli/src/certify/claims.rs")
+    names = set(re.findall(r'Self::\w+ => "([a-z-]+)"', claims)) | set(re.findall(r'strength: "([^"]+)"', claims))
+    names |= set(re.findall(r'Self::\w+ => "([a-z ]+)"', read("rs/hc-cli/src/certify/checks.rs")))
+    if len(names) < 20:
+        fail("tools/test_docs.py", "cannot read the words of the report from claims.rs and checks.rs")
+    for name in sorted(names - report):
+        fail("docs/guide/read-a-report.md", f"no table explains `{name}`")
+
+    scopes = set(re.findall(r'^        "([a-z0-9_]+)" => ', claims, re.M)) | {"run", "checker", "costs", "class"}
+    policy = json.loads(read("tools/trust-policy.json"))
+    ids = {row["id"] for row in policy["contracts"]}
+    if len(scopes) < 15 or policy["enabled"]:
+        fail("tools/test_docs.py", "cannot read the assumptions, or one is enabled by default")
+    for name in sorted((scopes | ids) - assumptions):
+        fail("docs/assumptions.md", f"no table explains `{name}`")
+
+    texts = re.search(r"const TEXTS.*?\];", claims, re.S)[0]
+    reasons = set(re.findall(r'\(\s*"([^"]+)",\s*"', texts))
+    if len(reasons) < 10:
+        fail("tools/test_docs.py", "cannot read the known refusals from claims.rs")
+    record = json.loads(RECORD.read_text())
+    for group in ("with-gas", "without-gas", "classes"):
+        for row in record[group].values():
+            for text in [*row["refused"].values(), *([row["compiler"]] if "compiler" in row else [])]:
+                reasons.update(text.removeprefix("OBL-SEMANTIC: ").split(" / "))
+    listed = subprocess.run(["git", "ls-files", "checker", "rs/hc-cli/src", "hs"], cwd=REPO, capture_output=True,
+                            text=True, check=True).stdout.splitlines()
+    for name in listed:
+        if name.endswith((".lean", ".rs", ".hs")) and "test" not in name:
+            reasons.update(re.findall(r"\b(?:OBL(?:-[A-Z0-9]+)+|FE-[A-Z]+-\d)(?![\w-])", read(name)))
+    unknown = {re.sub(r"\d+", "N", text) for text in reasons
+               if not OTHER_COMMANDS.match(text) and text != "OBL-X" and not explained(text, report)}
+    for text in sorted(unknown):
+        fail("docs/guide/read-a-report.md", f"no table explains the refusal \"{text}\"")
+
+
+# --- commands -------------------------------------------------------------------------------------
+
+BLOCK = re.compile(r"^```(\w*)([^\n]*)\n(.*?)^```$", re.S | re.M)
+
+
+class Block:
+    def __init__(self, page: str, text: str, match: re.Match, following: re.Match | None):
+        self.where = f"{page}:{text.count(chr(10), 0, match.start()) + 1}"
+        self.body = match[3]
+        before = text[:match.start()].rstrip().rsplit("\n", 1)[-1]
+        mark = COMMENT.fullmatch(before)
+        self.mark = mark.groups() if mark else None
+        joined = following and following[1] == "text" and not re.search(
+            r"^(#|\|)", text[match.end():following.start()], re.M)
+        self.expected = following[3] if joined else None
+        self.span = following.span(3) if joined else None
+
+
+def blocks(page: str) -> list[Block]:
+    """The commands of a page. Files that the reader has to save become commands too."""
+    text, found = read(page), []
+    matches = list(BLOCK.finditer(text))
+    for match, following in zip(matches, [*matches[1:], None]):
+        if match[1] == "cairo" and (name := re.fullmatch(r" file=([\w.]+)", match[2])):
+            if f"`{name[1]}`" not in text[:match.start()].rsplit("\n\n", 2)[-2]:
+                fail(page, f"the text before the program does not say to save it as `{name[1]}`")
+            block = Block(page, text, match, None)
+            block.body = f"cat > {name[1]} <<'END_OF_FILE'\n{match[3]}END_OF_FILE\n"
+            found.append(block)
+        elif match[1] in ("sh", "bash", "console"):
+            found.append(Block(page, text, match, following))
+    return found
+
+
+def matches(expected: str, printed: str) -> bool:
+    parts = re.split(r"^ *\.\.\.\n", expected, flags=re.M)
+    return re.fullmatch(r"(?:[^\n]*\n)*?".join(map(re.escape, parts)), printed) is not None
+
+
+def checkout(root: Path, tools: list[Path]) -> None:
+    """A directory with the files that the guide uses. Commands may write to it."""
+    shutil.copytree(REPO / "docs", root / "docs")
+    for name in ("bench", "conformance", "tools"):
+        (root / name).symlink_to(REPO / name)
+    (root / "build/bin").mkdir(parents=True)
+    for tool in tools:
+        # `hc` looks for the other programs next to itself, so a symbolic link is not enough.
+        try:
+            os.link(tool, root / "build/bin" / tool.name)
+        except OSError:
+            shutil.copy2(tool, root / "build/bin" / tool.name)
+
+
+def session(root: Path, steps: list[Block]) -> list[tuple[int, str]]:
+    """Run blocks in one shell. Each one starts with the variables and directory of the one before."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("HC_")}
+    script = root / "session.sh"
+    done = [root / f"out.{n}" for n in range(len(steps))]
+    script.write_text("".join(f"{{ {step.body}}} > {file} 2>&1 < /dev/null\necho $? > {file}.code\n"
+                              for step, file in zip(steps, done)))
+    subprocess.run(["bash", script], cwd=root, env=env, check=False, stdout=subprocess.DEVNULL)
+    return [(int(code.read_text()) if (code := Path(f"{f}.code")).exists() else -1,
+             f.read_text(errors="replace") if f.exists() else "the session ended before this block") for f in done]
+
+
+def has(root: Path, option: str) -> bool:
+    *command, flag = option.split()
+    command[0] = str(root / "build/bin" / command[0])
+    text = subprocess.run([*command, "--help"], capture_output=True, text=True, check=True).stdout
+    return f" {flag} " in text
+
+
+def run_page(page: str, tools: list[Path], write: bool) -> int:
+    with tempfile.TemporaryDirectory(prefix="hc-docs-") as work:
+        root = Path(work).resolve()
+        checkout(root, tools)
+        steps = []
+        for block in blocks(page):
+            kind, value = block.mark or (None, None)
+            if kind == "not run":
+                if value not in NOT_RUN:
+                    fail(block.where, f"unknown reason not to run a block: {value}")
+            elif kind == "needs" and not has(root, value):
+                if MISSING not in read(page):
+                    fail(block.where, f"this build has no {value}, and the page does not say \"{MISSING}\"")
+            else:
+                if kind == "needs" and MISSING in read(page):
+                    fail(block.where, f"this build has {value}. Remove \"{MISSING}\" and show the output")
+                steps.append(block)
+        text = read(page)
+        for block, (code, printed) in reversed(list(zip(steps, session(root, steps)))):
+            printed = printed.replace(str(root), "/path/to/hairy-cairo")
+            if code:
+                fail(block.where, f"exit code {code}:\n{printed[-1500:]}")
+            elif block.expected is None:
+                if printed and page not in REFERENCE:
+                    fail(block.where, f"no `text` block shows this output:\n{printed[-1500:]}")
+            elif not matches(block.expected, printed):
+                if write and "...\n" not in block.expected:
+                    text = text[:block.span[0]] + printed + text[block.span[1]:]
+                else:
+                    fail(block.where, f"the page shows another output than this one:\n{printed[-6000:]}")
+        if write:
+            (REPO / page).write_text(text, encoding="utf-8")
+        return len(steps)
+
+
+def run_workflow(tools: list[Path]) -> int:
+    """The step of the CI example that uses hc, with the directories that its other steps make."""
+    text = read("docs/guide/examples/certify.yml")
+    step = re.search(r"- name: Certify\n.*?run: \|\n((?: {10}[^\n]*\n)+)", text, re.S)
+    with tempfile.TemporaryDirectory(prefix="hc-docs-") as work:
+        root = Path(work).resolve()
+        checkout(root / "hairy-cairo", tools)
+        shutil.copytree(REPO / "docs/guide/examples/library", root / "project")
+        script = "set -e\n" + re.sub(r"^ {10}", "", step[1], flags=re.M)
+        env = {k: v for k, v in os.environ.items() if not k.startswith("HC_")}
+        done = subprocess.run(["bash", "-c", script], cwd=root, env=env, capture_output=True, text=True)
+        reports = list(root.glob("*.json"))
+        if done.returncode or not reports or json.loads(reports[0].read_text())["result"] != "certified":
+            fail("docs/guide/examples/certify.yml", f"exit code {done.returncode}:\n{done.stdout}{done.stderr}")
+    return 1
+
+
+def versions() -> None:
+    """The CI example installs the toolchains that the installation page names."""
+    example = read("docs/guide/examples/certify.yml")
+    for version in re.findall(r"(?:toolchain install|install ghc|install cabal) (?:[\w/-]+:)?v?(\d[\d.]+)", example):
+        if version not in read("docs/guide/install.md"):
+            fail("docs/guide/examples/certify.yml", f"docs/guide/install.md does not name the version {version}")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--write", action="store_true", help="replace the coverage table and the printed output")
+    parser.add_argument("--run", nargs="+", type=lambda text: Path(text).resolve(), metavar="TOOL")
+    parser.add_argument("--page", help="run only this page")
+    args = parser.parse_args()
+    if json.loads(RECORD.read_text())["cairo"] != UPSTREAM_VERSION:
+        fail(RECORD.relative_to(REPO), "the record is for another version of Cairo")
+    if args.run:
+        pages = [page for page in GUIDE + REFERENCE if args.page in (None, page)]
+        count = sum(run_page(page, args.run, args.write) for page in pages) + run_workflow(args.run)
+        summary = f"docs: {count} blocks of commands on {len(pages)} pages gave the output shown"
+    else:
+        coverage(args.write)
+        words()
+        versions()
+        for page in GUIDE + REFERENCE:
+            blocks(page)
+        summary = f"docs: {links()} links, the coverage table and the words of the report are correct"
+    for text in errors:
+        print(f"error: {text}", file=sys.stderr)
+    if not errors:
+        print(summary)
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

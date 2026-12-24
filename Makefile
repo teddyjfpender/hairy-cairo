@@ -1,5 +1,7 @@
 # hairy-cairo: one entry point for every build, lint, test, conformance and benchmark step.
 #
+#   make install  check the prerequisites, then build and install the tools a user needs
+#   make doctor   check the prerequisites only
 #   make setup    once: verify corelib and prepare locked Rust, Haskell and Lean dependencies
 #   make check    lint + every build + axiom audit + every test + conformance  (the gate)
 #   make ci       check and qualify a relocatable host preview in a clean checkout
@@ -52,6 +54,9 @@ HC_HS       = $(shell cd hs && $(HS_ENV) $(CABAL) list-bin --offline hc-hs)
 HC_SYNTAX   = $(shell cd hs && $(HS_ENV) $(CABAL) list-bin --offline hc-syntax)
 HC_OPT      = $(shell cd hs && $(HS_ENV) $(CABAL) list-bin --offline hc-opt:exe:hc-opt)
 
+# The programs that make install installs. The commands in the guide use only these.
+USER_TOOLS  = $(HC) $(HC_CHECK) $(HC_ORACLE) $(RUNNERS)/release/o2-run $(HC_HS) $(HC_OPT)
+
 CORPUS     := build/targets/2.22.0/corpus
 PROFILE    := conformance/profiles/2.22.0
 FORGERIES  := conformance/forgeries
@@ -61,12 +66,24 @@ RECIPES    := $(FORGERIES)/sierra-casm
 SCRATCH    := build/conform
 CERTS      := $(SCRATCH)/certs
 
-.PHONY: help setup check-corelib lean audit-axioms hs rs lint lint-rs lint-hs lint-structure test test-rs \
-        test-hs front-passes test-lean test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-vm-agreement test-host test-publication assurance-coverage \
+.PHONY: help install doctor need-python setup check-corelib lean audit-axioms hs rs lint lint-rs lint-hs lint-structure test test-rs \
+        test-hs front-passes test-lean test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-vm-agreement test-host test-publication test-docs write-docs assurance-coverage \
         test-target test-source-sierra source-report obligation-frontier corpus described-goals check-descriptions conform bench check ci readiness proof-gaps call-ready package libfuncs pin-corpus forge clean runners fuzz-o2
 
 help:
-	@echo "targets: setup lean audit-axioms hs rs lint test test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-vm-agreement test-host test-publication assurance-coverage contract-qualification obligation-frontier described-goals source-report conform bench check ci readiness call-ready package libfuncs pin-corpus forge clean runners fuzz-o2"
+	@echo "targets: install doctor setup lean audit-axioms hs rs lint test test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-vm-agreement test-host test-publication test-docs write-docs assurance-coverage contract-qualification obligation-frontier described-goals source-report conform bench check ci readiness call-ready package libfuncs pin-corpus forge clean runners fuzz-o2"
+
+## install: check the prerequisites, then build and install the tools in PREFIX/bin (default build/bin).
+## No test suite is built. JOBS=N limits parallel work, OFFLINE=1 forbids downloads (docs/guide/install.md).
+install: need-python
+	@$(PYTHON) tools/install.py $(if $(PREFIX),--prefix "$(PREFIX)") $(if $(JOBS),--jobs $(JOBS)) $(if $(OFFLINE),--offline)
+
+need-python:
+	@command -v $(firstword $(PYTHON)) >/dev/null || { echo "error: Python is missing. Install version 3.12 or newer from https://www.python.org/downloads/" >&2; exit 1; }
+
+## doctor: report missing or wrong prerequisites, and how to get them. Builds nothing.
+doctor: need-python
+	@$(PYTHON) tools/install.py --check-only
 
 ## setup: warm the caches for the offline gate. Resolve the 2.22.0 compiler under
 ## rs/rust-toolchain.toml, including the independent VM runners.
@@ -110,7 +127,9 @@ lint: lint-structure lint-rs lint-hs
 lint-structure:
 	$(PYTHON) tools/lint_structure.py
 	$(PYTHON) tools/test_package.py
+	$(PYTHON) tools/test_install.py
 	$(PYTHON) tools/test_lean_policy.py
+	$(PYTHON) tools/test_docs.py
 
 lint-rs:
 	cd rs && $(CARGO) fmt --all -- --check
@@ -312,6 +331,9 @@ conform: rs hs lean runners check-corelib corpus
 	$(PYTHON) tools/test_readiness.py
 	$(PYTHON) tools/check_gas.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK) --check-driver --report $(SCRATCH)/proof-gaps.json
 	$(PYTHON) tools/check_strict.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK)
+	$(PYTHON) tools/test_certify.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK)
+	$(PYTHON) tools/certify_coverage.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK)
+	$(PYTHON) tools/test_docs.py --run $(USER_TOOLS)
 	$(PYTHON) tools/check_lir.py --hs $(HC_HS) --checker $(HC_CHECK) --oracle $(HC_ORACLE) --target-cairo 2.22.0 --suite corpus
 	$(PYTHON) tools/check_lir_chain.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK) --report $(SCRATCH)/lir-chain.json
 	$(PYTHON) tools/check_proof_scopes.py $(HC_ORACLE) $(HC_CHECK) $(HC) $(HC_HS)
@@ -387,6 +409,18 @@ conform: rs hs lean runners check-corelib corpus
 	O2_RUN="$(or $(O2_RUN),$(abspath $(RUNNERS))/release/o2-run)" $(PYTHON) $(FORGERIES)/review3/run.py
 	$(PYTHON) $(FORGERIES)/review4/regress.py
 	$(PYTHON) tools/check_readiness.py --work $(SCRATCH) --write --require gas
+
+## test-docs: run the commands of the guide and compare what they print. Part of conform.
+test-docs: rs hs lean runners check-corelib
+	$(PYTHON) tools/fetch_scarb.py --verify-only
+	$(PYTHON) tools/test_docs.py
+	$(PYTHON) tools/test_docs.py --run $(USER_TOOLS)
+
+## write-docs: measure the coverage again, and replace the table and the output in the documents.
+write-docs: rs hs lean runners check-corelib
+	$(PYTHON) tools/certify_coverage.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK) --write
+	$(PYTHON) tools/test_docs.py --write
+	$(PYTHON) tools/test_docs.py --write --run $(USER_TOOLS)
 
 ## readiness: reconcile proof, native, gas and optimized evidence from the last conformance run
 readiness:

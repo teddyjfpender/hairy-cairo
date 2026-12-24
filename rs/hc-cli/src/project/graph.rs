@@ -47,9 +47,9 @@ pub(crate) struct Selection {
     locked: bool,
 }
 
-pub(super) struct Workspace {
+pub(crate) struct Workspace {
     pub(super) metadata: Value,
-    pub(super) units: BTreeMap<String, Value>,
+    pub(crate) units: BTreeMap<String, Value>,
     pub(super) root: PathBuf,
     pub(super) profile: String,
     pub(super) target: CairoTarget,
@@ -80,9 +80,27 @@ fn filename_part(name: &str) -> Result<()> {
 }
 
 impl Selection {
+    /// The default targets of a manifest, or of some packages in its workspace.
+    pub(crate) fn of(manifest_path: PathBuf, package: Vec<String>, profile: String) -> Self {
+        Self {
+            manifest_path,
+            scarb: None,
+            target_cairo: Some(CairoTarget::V2_22_0),
+            package,
+            target_name: None,
+            target_kind: None,
+            profile,
+            features: Vec::new(),
+            all_features: false,
+            no_default_features: false,
+            locked: false,
+        }
+    }
+
     fn metadata(&self, manifest: &Path, target: CairoTarget, local: bool) -> Result<Value> {
         let tool = self.scarb.clone().unwrap_or_else(|| tool("HC_SCARB", "scarb"));
-        let release = Command::new(&tool).arg("--version").output().context("cannot run Scarb")?;
+        let release = crate::process::output(Command::new(&tool).arg("--version"))
+            .with_context(|| format!("cannot run {} (set HC_SCARB)", tool.display()))?;
         let version = std::str::from_utf8(&release.stdout)?;
         let mut lines = version.lines().map(|s| s.split(" (").next().unwrap_or(s));
         let sierra = match target {
@@ -93,7 +111,8 @@ impl Selection {
                 && lines.next() == Some(format!("scarb {target}").as_str())
                 && lines.next() == Some(format!("cairo: {target}").as_str())
                 && lines.next() == Some(format!("sierra: {sierra}").as_str()),
-            "expected Scarb and Cairo {target} with Sierra {sierra}"
+            "expected Scarb and Cairo {target} with Sierra {sierra} from {} (set HC_SCARB)",
+            tool.display()
         );
         let mut command = Command::new(&tool);
         command
@@ -118,7 +137,8 @@ impl Selection {
         if self.no_default_features {
             command.arg("--no-default-features");
         }
-        let output = command.output().context("running offline Scarb metadata")?;
+        let output =
+            crate::process::output(&mut command).context("running offline Scarb metadata")?;
         ensure!(
             output.status.success(),
             "Scarb metadata failed: {}{}",
@@ -137,7 +157,7 @@ impl Selection {
         Ok(doc)
     }
 
-    pub(super) fn resolve(&self) -> Result<Workspace> {
+    pub(crate) fn resolve(&self) -> Result<Workspace> {
         let manifest = self.manifest_path.canonicalize().context("resolving Scarb manifest")?;
         let target = self.target_cairo.unwrap_or(CairoTarget::DEFAULT);
         let metadata = if self.locked {
@@ -205,7 +225,7 @@ impl Selection {
 /// Bind every module under the target directory, including conditionally
 /// inactive files. A new module or edited dependency also invalidates replay.
 #[derive(PartialEq, Eq, Default)]
-pub(super) struct Snapshot {
+pub(crate) struct Snapshot {
     pub(super) files: BTreeMap<String, String>,
     paths: BTreeMap<PathBuf, String>,
 }
@@ -261,7 +281,7 @@ impl Snapshot {
 }
 
 impl Workspace {
-    pub(super) fn snapshot(&self, unit: &Value) -> Result<(Snapshot, Value)> {
+    pub(crate) fn snapshot(&self, unit: &Value) -> Result<(Snapshot, Value)> {
         let mut result = Snapshot::default();
         result.file(&self.root.join("Scarb.toml"), "workspace/Scarb.toml".into())?;
         let lock = self.root.join("Scarb.lock");

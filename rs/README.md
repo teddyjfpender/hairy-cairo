@@ -5,7 +5,7 @@ The Rust compiler driver, independent Sierra backend and pinned upstream oracle.
 | Crate | Role | May link upstream? |
 |-------|------|--------------------|
 | `hc-core` | resource reports, certificate envelope, canonical JSON, digests | no |
-| `hc-sierra` | Sierra program model: textual section reader and versioned-JSON reader | no |
+| `hc-sierra` | Sierra program model: textual section reader, versioned-JSON reader and contract class reader | no |
 | `hc-casm` | instruction model and encoding (mirrors `spec/HairyCairoSpec/Casm`); assembly-level instructions, operands and hints with upstream's renderings | no |
 | `hc-compile` | Sierra→CASM lowering, gas and AP metadata, structured CASM and `hc-cert/sierra-casm/v1` certificates | no |
 | `hc-cli` | `hc` drives `compile-cairo`, `compile`, `optimize`, `verify` and `assemble-ir` | no |
@@ -32,7 +32,7 @@ hc-conform forgeries --checker <hc-check> --scratch <dir> [--envelopes <dir>]...
 hc-bench --programs <dir>... --cost-table <table.json> --out <scoreboard.json> [--repeat N]
 ```
 
-For [complete verification](../README.md#choose-the-verification-policy), add
+For [complete verification](../docs/reference/commands.md#choose-the-verification-policy), add
 `--require-complete` and either `--costs FILE` or `--no-gas`. The driver selects
 registry claims, compares both backends, validates any structured output by
 reassembly and checks the Lean receipt before publishing. `--receipt FILE`

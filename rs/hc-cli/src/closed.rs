@@ -29,7 +29,10 @@ pub(crate) enum Pipeline {
 }
 
 fn invoke(cmd: &mut Command, name: &str) -> Result<Vec<u8>> {
-    let output = cmd.output().with_context(|| format!("cannot run {name}"))?;
+    let program = cmd.get_program().to_owned();
+    let output = cmd
+        .output()
+        .with_context(|| format!("cannot run {} for {name}", Path::new(&program).display()))?;
     ensure!(
         output.status.success(),
         "{name} rejected ({}): {}",
