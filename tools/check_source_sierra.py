@@ -34,9 +34,8 @@ Wrong programs must be refused:
   recursion. For a source with a loop it is accepted, and the result must say what the claim covers.
 * `stale` is a Sierra program that returns an old range-check pointer. The claim about Sierra does not compare
   that pointer, so the check accepts it. The pinned compiler refuses to compile it.
-* `ORDERS` are texts whose result depends on the order of evaluation. The Sierra of the pinned compiler must be
-  accepted, and `main` must give the recorded values. The native front end compiles three of them to other
-  values, and the check must refuse those.
+* `ORDERS` are texts whose result depends on the order of evaluation. On both front ends `main` must give the
+  recorded values, and the Sierra must be accepted.
 * `sierra_mutants` and `source_mutants` change one place in an accepted corpus program or its text. An
   accepted mutant must be in `survivors` of tools/source_sierra.json, which lists them for review.
 
@@ -220,13 +219,22 @@ def probe(out, body, before=""):
             f"fn main() -> {out} {{\n    f(1)\n}}\n")
 
 
-# The text, the values of `main`, and the values that the native front end gives if they are wrong.
+INLINED = "#[inline(always)]\nfn g(ref y: felt252) -> felt252 {\n    y += 1;\n    y\n}\n"
+STRUCT = "#[derive(Copy, Drop)]\nstruct S {\n    a: felt252,\n    b: felt252,\n}\n"
+DIGITS = "fn digits(a: felt252, b: felt252) -> felt252 {\n    a * 10 + b\n}\n"
+# The text and the values of `main`.
 ORDERS = {
-    "tuple": (probe(PAIR, "(x, { x = 7; x })"), (7, 7), (1, 7)),
-    "operator": (probe("felt252", "x - { x = 7; x }"), (1 - 7,), None),
-    "nested tuple": (probe(f"(felt252, {PAIR})", "(x, (x, { x = 3; x }))"), (3, 3, 3), (1, 1, 3)),
-    "inlined calls": (probe(TRIPLE, "(g(ref x), x, g(ref x))", "#[inline(always)]\nfn g(ref y: felt252) -> felt252 {\n"
-                            "    y += 1;\n    y\n}\n"), (2, 3, 3), (2, 2, 3)),
+    "tuple": (probe(PAIR, "(x, { x = 7; x })"), (7, 7)),
+    "nested tuple": (probe(f"(felt252, {PAIR})", "(x, (x, { x = 3; x }))"), (3, 3, 3)),
+    "inlined calls": (probe(TRIPLE, "(g(ref x), x, g(ref x))", INLINED), (2, 3, 3)),
+    "computed member": (probe(PAIR, "(x + 0, { x = 7; x })"), (1, 7)),
+    "blocks": (probe(TRIPLE, "({ x += 1; x }, { x += 1; x }, { x += 1; x })"), (4, 4, 4)),
+    "whole struct": (probe(f"(S, {PAIR})", "let mut s = S { a: x, b: 2 };\n    (s, (s.b, { s.a = 9; x }))", STRUCT),
+                     (9, 2, 2, 1)),
+    "struct literal": (probe("S", "S { a: x, b: { x = 7; x } }", STRUCT), (1, 7)),
+    "struct literal, other order": (probe("S", "S { b: { x = 7; x }, a: x }", STRUCT), (7, 7)),
+    "operator": (probe("felt252", "x - { x = 7; x }"), (1 - 7,)),
+    "arguments": (probe("felt252", "digits(x, { x = 7; x })", DIGITS), (17,)),
 }
 
 
@@ -796,20 +804,16 @@ def stale(job):
 def order(job):
     """One text whose result depends on the order of evaluation."""
     name, route, options = job
-    text, values, wrong = ORDERS[name]
-    wrong = wrong if route == "native" else None
+    text, values = ORDERS[name]
     with tempfile.TemporaryDirectory(dir=options.scratch) as directory:
         source, program = Path(directory) / "program.cairo", Path(directory) / "program.json"
         source.write_text(text)
         sierra(route, source, program, options)
         run_, answer = witness(program, options), verdict(options, "source-sierra", source, program)
-        expected = [str(v % PRIME) for v in wrong or values]
+        expected = [str(v % PRIME) for v in values]
         require(run_ == {"status": "success", "values": expected}, f"order: {name} {route}: {run_}")
-        if wrong is None:
-            require(short(answer) == "exact", f"order: {name} {route}: {answer}")
-        else:
-            require("not proved that the Sierra result" in answer.get("reason", ""), f"order: {name} {route}: {answer}")
-    return int(wrong is not None)
+        require(short(answer) == "exact", f"order: {name} {route}: {answer}")
+    return 0
 
 
 def cause(text):

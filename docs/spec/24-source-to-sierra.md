@@ -83,17 +83,22 @@ result without its name.
 
 The meaning of the source is the one of [chapter 20](20-cairo-source-semantics.md): it reads the bytes.
 Its evaluation order is part of the claim, and it is not always from left to right (20.3). A tuple reads a
-variable only after all its members have run. An operator reads its left operand at once. The Sierra of the
-pinned compiler is accepted for these four functions, and `main` gives the same values. The native front end
-compiles three of them to other values. **That is an open bug of the native front end**, and the check refuses
-its Sierra. `g(ref y)` adds 1 to `y`, returns it and is inlined.
+variable only after all its members have run. An operator, a call and a struct
+literal read each operand at once. Both front ends follow this order, and the check accepts their Sierra for
+these functions. `ORDERS` in `tools/check_source_sierra.py` has these and more. `g(ref y)` adds 1 to `y`, returns
+it and is inlined.
 
-| With `x = 1` | Source semantics and pinned compiler | Native front end |
-| --- | --- | --- |
-| `(x, { x = 7; x })` | `(7, 7)` | `(1, 7)`, refused |
-| `x - { x = 7; x }` | `-6` | `-6`, accepted |
-| `(x, (x, { x = 3; x }))` | `(3, (3, 3))` | `(1, (1, 3))`, refused |
-| `(g(ref x), x, g(ref x))` | `(2, 3, 3)` | `(2, 2, 3)`, refused |
+| With `x = 1` | Value |
+| --- | --- |
+| `(x, { x = 7; x })` | `(7, 7)` |
+| `(x + 0, { x = 7; x })` | `(1, 7)` |
+| `x - { x = 7; x }` | `-6` |
+| `S { a: x, b: { x = 7; x } }` | `S { a: 1, b: 7 }` |
+| `(x, (x, { x = 3; x }))` | `(3, (3, 3))` |
+| `(g(ref x), x, g(ref x))` | `(2, 3, 3)` |
+
+The native front end refuses one form (`FE-SEM-0`): a tuple member that is a block with `let`-`else` and ends with a
+variable that a later member changes.
 
 **Runs that never return.** `Follows` speaks about finished runs, so alone it holds for a program that never
 returns. `Stops` closes this gap for a `Straight` source. It bounds the number of statements in the beginning of
