@@ -19,6 +19,9 @@ Python 3 (standard library only). Always run isolated: `python3 -I tools/<script
 | `check_gas.py` | compare metered registry claims and all gas amounts against the pinned oracle and Lean, add `--check-driver` for strict publication checks |
 | `check_strict.py` | replay complete builds from both front ends and reject stale receipts, disagreement and overlapping outputs |
 | `test_certify.py` | `make conform`: replace each tool of [`hc certify`](../docs/certify.md) by one that forges, truncates, crashes or hangs, and check that the report claims nothing more. Options test its adapters with programs of other branches |
+| `test_gas.py` | `make conform`: run [`hc gas`](../docs/gas.md) on saved Starknet Foundry traces, compare the sums, and check that damaged traces and reports give the documented exit codes |
+| `gen_gas_fixture.py` | needs Starknet Foundry: write the saved traces for `test_gas.py` |
+| `gen_gas_prices.py` | needs a network: write the Starknet price tables of `hc gas` from the published blockifier crates; `--check` compares |
 | `check_budgets.py` | locate witnessed gas transitions near the ordinary output for native and pinned Sierra, then compare both at identical budgets |
 | `test_budgets.py` | exercise transition search and reject losses of individual gas or outcome matches |
 | `check_scarb.py` | build a workspace from the 19 pinned Cairo examples and a local consumer through both backends, then verify and execute |

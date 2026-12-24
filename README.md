@@ -40,6 +40,19 @@ error. A certified program is not audited. For most programs the proof starts at
 Sierra and does not cover the Cairo source. [Check a program](docs/certify.md)
 describes the claims, the options for CI and the JSON report.
 
+## Find where gas goes
+
+```sh
+hc gas path/to/package --run
+hc gas diff path/to/old path/to/new --max-increase 1%
+```
+
+The first command gives the gas of your Starknet Foundry tests to source lines,
+also the gas that a call pays for lines that it did not run. The second one names
+the edits behind each change, and can fail in CI. Every total is compared with the
+gas report of Foundry. These are measurements and not proofs.
+[Find where gas goes](docs/gas.md) describes the reports.
+
 ## What hairy-cairo is and is not
 
 hairy-cairo is a **certifying compiler with a verified validator**. The compilers

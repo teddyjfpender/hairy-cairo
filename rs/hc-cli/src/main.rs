@@ -10,6 +10,7 @@ mod checked;
 mod closed;
 mod compare;
 mod derive;
+mod gas;
 mod lir;
 mod output;
 mod process;
@@ -39,6 +40,8 @@ enum Command {
     /// Compile a Cairo file, a Scarb project or a contract class, run every available check, and
     /// report what is proved. Exit code 0 is certified, 1 is not certified, 2 is an error.
     Certify(certify::Options),
+    /// Show which source lines use the gas of saved Starknet Foundry tests, or compare two versions.
+    Gas(gas::Options),
     /// Build native artifacts for an offline Scarb workspace.
     Build(project::Options),
     /// Validate a closed comparison against original Cairo bytes before emitting a bundle.
@@ -570,8 +573,8 @@ fn compile(
 
 fn run(command: Command) -> Result<(), Failure> {
     match command {
-        // `main` runs this command, because it has exit codes of its own.
-        Command::Certify(_) => {}
+        // `main` runs these commands, because they have exit codes of their own.
+        Command::Certify(_) | Command::Gas(_) => {}
         Command::Build(options) => project::run(&options)?,
         Command::CompileClosed { source, out, target_cairo, pipeline } => {
             closed::process(&source, &out, target_cairo, pipeline, false)?;
@@ -657,9 +660,14 @@ fn run(command: Command) -> Result<(), Failure> {
 }
 
 fn main() -> ExitCode {
-    let command = Cli::parse().command;
-    if let Command::Certify(options) = &command {
-        return certify::run(options);
+    let command = match Cli::try_parse() {
+        Ok(cli) => cli.command,
+        Err(error) => return gas::usage(&error).unwrap_or_else(|| error.exit()),
+    };
+    match &command {
+        Command::Certify(options) => return certify::run(options),
+        Command::Gas(options) => return gas::run(options),
+        _ => {}
     }
     match run(command) {
         Ok(()) => ExitCode::SUCCESS,

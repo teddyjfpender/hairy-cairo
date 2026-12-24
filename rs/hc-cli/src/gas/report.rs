@@ -1,0 +1,270 @@
+//! The report of `hc gas` as JSON, and the text for people, which is made only from the JSON.
+
+use std::collections::{BTreeMap, HashMap};
+use std::fmt::Write;
+use std::path::Path;
+
+use anyhow::Context;
+use serde_json::{Map, Value, json};
+
+use super::prices::Prices;
+use super::project::{Call, Filter, Project};
+use super::source::Place;
+use super::walk::{Gas, Kind};
+use super::{Made, Verdict};
+
+/// Changes when a field is removed or gets another meaning. New fields can appear without that.
+pub(super) const FORMAT: &str = "hc-gas/v1";
+
+/// Gas of one source line.
+#[derive(Clone, Debug, Default)]
+struct Line {
+    kinds: BTreeMap<Kind, i64>,
+    /// Gas of this line and of all that it calls, without the gas for lines that did not run.
+    inclusive: i64,
+}
+
+pub(super) fn kinds(sums: &BTreeMap<Kind, i64>) -> Value {
+    let row = Kind::ALL
+        .iter()
+        .map(|kind| (kind.name().to_owned(), json!(sums.get(kind).copied().unwrap_or(0))));
+    Value::Object(row.collect::<Map<_, _>>())
+}
+
+pub(super) fn sum<'a>(gas: impl IntoIterator<Item = &'a Gas>) -> BTreeMap<Kind, i64> {
+    let mut sums = BTreeMap::new();
+    for (&(_, kind), &amount) in gas.into_iter().flatten() {
+        *sums.entry(kind).or_default() += amount;
+    }
+    sums
+}
+
+/// Gas belongs to the innermost line of its chain. The lines around it count it as inclusive.
+fn by_line(project: &Project, calls: &[&Gas]) -> Vec<(Option<Place>, Line)> {
+    let mut lines: BTreeMap<Option<Place>, Line> = BTreeMap::new();
+    for (&(chain, kind), &amount) in calls.iter().copied().flatten() {
+        let places = project.sources.chain(chain);
+        let own = lines.entry(project.sources.shown(chain).map(|at| places[at])).or_default();
+        *own.kinds.entry(kind).or_default() += amount;
+        if kind != Kind::NotRun {
+            for &place in places {
+                lines.entry(Some(place)).or_default().inclusive += amount;
+            }
+        }
+    }
+    let mut rows: Vec<_> = lines.into_iter().collect();
+    rows.sort_by_key(|(place, line)| (-line.kinds.values().sum::<i64>(), *place));
+    rows
+}
+
+/// Source text of a line, for reading only.
+#[derive(Default)]
+pub(super) struct Texts(HashMap<u32, Vec<String>>);
+
+impl Texts {
+    pub(super) fn line(&mut self, project: &Project, place: Place) -> Option<String> {
+        let lines = self.0.entry(place.file).or_insert_with(|| {
+            let path = &project.sources.files[place.file as usize].path;
+            let text = std::fs::read_to_string(path).unwrap_or_default();
+            text.lines().map(|line| line.trim().to_owned()).collect()
+        });
+        lines.get(place.line as usize - 1).cloned()
+    }
+}
+
+fn line(project: &Project, texts: &mut Texts, place: Option<Place>, line: &Line) -> Value {
+    json!({
+        "file": place.map(|at| &project.sources.files[at.file as usize].name),
+        "line": place.map(|at| at.line),
+        "text": place.and_then(|at| texts.line(project, at)),
+        "gas": kinds(&line.kinds),
+        "inclusive": line.inclusive,
+    })
+}
+
+fn call(call: &Call) -> Value {
+    let (gas, unknown) = match &call.gas {
+        Ok(gas) => (kinds(&sum([gas])), Value::Null),
+        Err(reason) => (Value::Null, json!(reason)),
+    };
+    json!({"test": call.key.test, "number": call.key.number, "total": call.total,
+           "gas": gas, "unknown": unknown})
+}
+
+pub(super) fn prices(prices: &Prices) -> Value {
+    json!({"starknet": prices.starknet, "source": prices.source,
+           "max_class_felts": prices.max_class_felts})
+}
+
+/// What each kind of number rests on.
+fn basis() -> Value {
+    json!({
+        "total": "compared: equal to the gas report of Starknet Foundry",
+        "gas": "measured: from the machine trace, and the sum was compared with the total",
+        "not_run": "measured: paid by the call for lines that it did not run",
+    })
+}
+
+pub(super) fn untraced(project: &Project) -> Value {
+    project.untraced.iter().map(|(test, why)| json!({"test": test, "reason": why})).collect()
+}
+
+pub(super) fn run(path: &Path, filter: &Filter) -> Made {
+    let project = Project::read(path, filter)?;
+    let table = project.prices.first().context("no price table")?;
+    let calls = project.calls(table)?;
+    let mut entries: BTreeMap<String, Vec<&Call>> = BTreeMap::new();
+    for call in &calls {
+        entries.entry(call.key.entry()).or_default().push(call);
+    }
+    let mut texts = Texts::default();
+    let rows: Vec<Value> = entries
+        .iter()
+        .map(|(name, calls)| {
+            let known: Vec<&Gas> = calls.iter().filter_map(|call| call.gas.as_ref().ok()).collect();
+            let lines: Vec<Value> = by_line(&project, &known)
+                .into_iter()
+                .map(|(place, row)| line(&project, &mut texts, place, &row))
+                .collect();
+            json!({
+                "entry": name, "measured_calls": known.len(), "gas": kinds(&sum(known)),
+                "calls": calls.iter().map(|c| call(c)).collect::<Vec<_>>(), "lines": lines,
+            })
+        })
+        .collect();
+    let unknown = calls.iter().any(|call| call.gas.is_err()) || !project.untraced.is_empty();
+    let verdict = if unknown || calls.is_empty() { Verdict::Unknown } else { Verdict::Complete };
+    let report = json!({
+        "format": FORMAT, "status": verdict.name(), "basis": basis(), "tests": project.tests,
+        "prices": prices(table), "entries": rows, "untraced": untraced(&project),
+        "warnings": project.warnings,
+    });
+    Ok((verdict, report))
+}
+
+/// A number with a space after each group of three digits.
+pub(super) fn number(value: i64) -> String {
+    let digits = value.unsigned_abs().to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(' ');
+        }
+        out.push(c);
+    }
+    if value < 0 { format!("-{out}") } else { out }
+}
+
+fn int(value: &Value) -> i64 {
+    value.as_i64().unwrap_or(0)
+}
+
+pub(super) fn list<'a>(value: &'a Value, key: &str) -> &'a [Value] {
+    value[key].as_array().map_or(&[], Vec::as_slice)
+}
+
+pub(super) fn place(row: &Value) -> String {
+    match (row["file"].as_str(), row["line"].as_u64()) {
+        (Some(file), Some(line)) => format!("{file}:{line}"),
+        _ => "(no single line)".into(),
+    }
+}
+
+/// Unknown parts and warnings, which every text report ends with.
+pub(super) fn gaps(report: &Value, out: &mut String) {
+    let untraced = list(report, "untraced");
+    for row in untraced.iter().take(10) {
+        let (test, why) = (row["test"].as_str(), row["reason"].as_str());
+        let _ = writeln!(out, "unknown: test {}: {}", test.unwrap_or("?"), why.unwrap_or("?"));
+    }
+    if untraced.len() > 10 {
+        let _ = writeln!(out, "unknown: {} more tests, see --json", untraced.len() - 10);
+    }
+    for warning in list(report, "warnings") {
+        let _ = writeln!(out, "warning: {}", warning.as_str().unwrap_or("?"));
+    }
+}
+
+fn entry(row: &Value, limit: usize, out: &mut String) {
+    let calls = list(row, "calls");
+    let known = int(&row["measured_calls"]);
+    let _ = writeln!(out, "\n{}  ({} calls)", row["entry"].as_str().unwrap_or("?"), calls.len());
+    let mut reasons: BTreeMap<&str, usize> = BTreeMap::new();
+    for why in calls.iter().filter_map(|call| call["unknown"].as_str()) {
+        *reasons.entry(why).or_default() += 1;
+    }
+    for (why, count) in reasons {
+        let _ = writeln!(out, "  unknown for {count} calls: {why}");
+    }
+    if known == 0 {
+        return;
+    }
+    let mean = |value: &Value| number(int(value).div_euclid(known));
+    let all: i64 = Kind::ALL.iter().map(|kind| int(&row["gas"][kind.name()])).sum();
+    let _ = writeln!(out, "  gas for one call (mean)  {:>13}", number(all.div_euclid(known)));
+    for kind in Kind::ALL {
+        let value = &row["gas"][kind.name()];
+        if int(value) != 0 {
+            let name = if kind == Kind::NotRun { "lines that did not run" } else { kind.name() };
+            let _ = writeln!(out, "    {name:<22} {:>13}", mean(value));
+        }
+    }
+    let lines = list(row, "lines");
+    let _ = writeln!(out, "  {:>12} {:>13} {:>12}  line", "gas", "with calls", "not run");
+    for line in lines.iter().take(limit) {
+        let own: i64 = Kind::ALL[..6].iter().map(|kind| int(&line["gas"][kind.name()])).sum();
+        let _ = writeln!(
+            out,
+            "  {:>12} {:>13} {:>12}  {}  {}",
+            number(own.div_euclid(known)),
+            mean(&line["inclusive"]),
+            mean(&line["gas"]["not_run"]),
+            place(line),
+            line["text"].as_str().unwrap_or("")
+        );
+    }
+    if lines.len() > limit {
+        let _ = writeln!(out, "  ... {} more lines (--lines, --json)", lines.len() - limit);
+    }
+}
+
+pub(super) fn text(report: &Value, limit: usize) -> String {
+    let mut out = String::new();
+    let _ = writeln!(
+        out,
+        "hc gas: {}, {} tests\ncompared: every total is equal to the gas report of Starknet \
+         Foundry (prices of Starknet {})\nmeasured: the gas of each line, from the saved traces",
+        report["status"].as_str().unwrap_or("?"),
+        report["tests"],
+        report["prices"]["starknet"].as_str().unwrap_or("?"),
+    );
+    for row in list(report, "entries") {
+        entry(row, limit, &mut out);
+    }
+    gaps(report, &mut out);
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn groups_digits() {
+        assert_eq!(number(0), "0");
+        assert_eq!(number(-1_234_567), "-1 234 567");
+        assert_eq!(number(100), "100");
+    }
+
+    #[test]
+    fn a_report_without_lines_is_text_too() {
+        let report = json!({"format": FORMAT, "status": "unknown", "tests": 1,
+            "prices": {"starknet": "0.14.2"},
+            "entries": [{"entry": "A.f", "measured_calls": 0,
+                         "calls": [{"unknown": "no class"}], "lines": []}],
+            "untraced": [{"test": "t", "reason": "fuzz"}]});
+        let text = text(&report, 5);
+        assert!(text.contains("unknown for 1 calls: no class"));
+        assert!(text.contains("unknown: test t: fuzz"));
+    }
+}

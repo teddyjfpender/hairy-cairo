@@ -17,6 +17,8 @@ Everything hairy-cairo emits is compared against something it does not control.
 * [Direct Sierra](sierra/README.md) exercises coupons, size-estimation calls and
   all widths of the second limb verifier. Together the suites invoke the 287
   generic IDs that the pinned oracle reports.
+* `gas/` holds two versions of a small contract and what Starknet Foundry saved for their tests, for
+  `tools/test_gas.py`. `tools/gen_gas_fixture.py` writes `saved.json.gz`.
 * `forgeries/` — inputs the checker must reject; see `forgeries/README.md`.
 * [Memory probes](probes/memory/README.md) preserve exploratory inputs outside the pinned corpus.
 * `dishonest-memory/` holds the sources of the executions with a dishonest allocator in the
