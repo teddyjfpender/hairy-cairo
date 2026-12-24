@@ -83,14 +83,14 @@ Run `make install` again after `git pull`. It rebuilds only what changed.
 
 ## Time and disk space
 
-Allow about 10 GiB of disk space. A test build used 8.2 GiB in the checkout. The
-Haskell package cache took 1.3 GiB more and the Rust crate archives 0.2 GiB. The
-installed programs take 0.65 GiB of the 8.2 GiB.
+Allow about 10 GiB of disk space. One first build used 4.9 GiB in the checkout. The
+Haskell package cache took 1.3 GiB more and the Rust crates 0.2 GiB. The checkout of
+an earlier test build used 8.2 GiB.
 
-We have not timed a first build from nothing. One build took 13 minutes at two jobs, on
-a busy machine with Apple silicon. It built the Haskell packages, but the Rust
-dependencies and the Lean checker were already compiled. Expect a first build to take
-longer. A repeated `make install` after a small change took 25 seconds.
+A first build from nothing took 42 minutes. This was one build at two jobs, on a busy
+machine with Apple silicon. The toolchains were already installed, and every download
+cache was empty. Your time will differ. A repeated `make install` after a small change
+took 25 seconds.
 
 ## Build a Scarb project
 
