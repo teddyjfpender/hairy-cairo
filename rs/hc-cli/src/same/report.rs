@@ -97,9 +97,9 @@ fn difference(out: &mut String, value: &Value) {
 }
 
 fn entry(out: &mut String, row: &Value) {
-    let evidence = row["evidence"].as_str().unwrap_or("-");
+    let basis = row["basis"].as_str().unwrap_or("-");
     let (result, kind) = (text_of(&row["result"]), text_of(&row["kind"]));
-    let _ = writeln!(out, "  {result:<14} {evidence:<9} {kind:<11} {}", text_of(&row["name"]));
+    let _ = writeln!(out, "  {result:<14} {basis:<9} {kind:<11} {}", text_of(&row["name"]));
     if result == "no counterpart" {
         let _ = writeln!(out, "      only in the {} class", text_of(&row["only_in"]));
     }
@@ -184,7 +184,7 @@ mod tests {
 
     #[test]
     fn an_undecided_row_never_says_changed() {
-        let row = json!({ "result": "not decided", "evidence": null, "kind": "external", "name": "f",
+        let row = json!({ "result": "not decided", "basis": null, "kind": "external", "name": "f",
             "obstacle": { "reason": "other operands of storage_write_syscall",
                 "old": { "statement": 4, "function": "a::f", "file": "src/lib.cairo", "line": 9 },
                 "new": { "statement": 5, "function": "a::f", "file": null, "line": null } },

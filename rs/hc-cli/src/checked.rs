@@ -10,6 +10,7 @@ use anyhow::{Context, Result, ensure};
 use hc_core::{CairoTarget, sha256_hex};
 use serde_json::{Value, json};
 
+use crate::exit::No;
 use crate::scratch::Scratch;
 use crate::{Backend, ClaimsArg, canonical, tool};
 
@@ -65,12 +66,12 @@ pub(crate) fn require_complete(program: &hc_sierra::SierraProgram, cert: &Value)
     if total > locations.len() {
         locations.push(format!("and {} more", total - locations.len()));
     }
-    anyhow::bail!(
+    Err(No::new(format!(
         "OBL-COMPLETE: --require-complete refuses partial Sierra-to-CASM evidence. \
          Unproved Sierra statements ({total}/{}): {}",
         claims.len(),
         locations.join(", ")
-    )
+    )))
 }
 
 pub(crate) struct Evidence<'a> {
@@ -352,7 +353,9 @@ impl Evidence<'_> {
         );
         if reject_external {
             for name in scopes.keys() {
-                ensure!(!name.starts_with("external_"), "--reject-external refuses {name}");
+                if name.starts_with("external_") {
+                    return Err(No::new(format!("--reject-external refuses {name}")));
+                }
             }
         }
         Ok(scopes.clone())

@@ -14,6 +14,7 @@ use super::caps::{Caps, Path};
 use super::count::{self, Cost, Counter, Item, Step};
 use super::program::{Entry, Program};
 use super::{Options, proof};
+use crate::report::Basis;
 
 /// Changes when a field is removed or gets another meaning. New fields can appear without that.
 const FORMAT: &str = "hc-bound/v1";
@@ -148,7 +149,7 @@ struct Job<'a> {
 
 impl Job<'_> {
     fn basis(&self) -> &'static str {
-        if self.proved { "proved" } else { "computed" }
+        if self.proved { Basis::Proved.word() } else { Basis::Estimated.word() }
     }
 
     fn value(&self, name: &str) -> Option<i64> {
@@ -220,12 +221,12 @@ impl Job<'_> {
         Ok(json!({
             "entry": entry.name, "kind": entry.kind, "selector": entry.selector,
             "limit": limit, "fixed": fixed,
-            "computed_limit": limit.map(|limit| limit - fixed + feasible),
-            "computed_fixed": feasible,
+            "estimated_limit": limit.map(|limit| limit - fixed + feasible),
+            "estimated_fixed": feasible,
             "parts": [
-                {"what": "entry charge", "gas": program.class.entry_gas, "basis": "protocol"},
+                {"what": "entry charge", "gas": program.class.entry_gas, "basis": Basis::Reported.word()},
                 {"what": "the program without repetitions of loops", "gas": cap, "basis": self.basis()},
-                {"what": "repetitions of loops, events and payloads", "gas": cost.gas, "basis": "computed"},
+                {"what": "repetitions of loops, events and payloads", "gas": cost.gas, "basis": Basis::Estimated.word()},
             ],
             "counted": items, "parameters": parameters,
             "new_slots": {
@@ -273,11 +274,11 @@ fn basis() -> Value {
     json!({
         "proved": "hc-check accepted these numbers: a theorem in Lean says that the Sierra program \
                    takes at most this gas from its counter, under the listed assumptions",
-        "computed": "by hc bound, for all inputs, and not proved: how often a counted loop runs, \
-                     the lengths of events, and the prices of system calls",
-        "computed_limit": "a lower limit that no proof covers. It leaves out paths that hc bound \
-                           finds impossible",
-        "protocol": "a constant of the named Starknet version",
+        "estimated": "calculated by hc bound for all inputs, and not proved: how often a counted loop \
+                      runs, the lengths of events, and the prices of system calls",
+        "estimated_limit": "a lower limit that no proof covers. It leaves out paths that hc bound \
+                            finds impossible",
+        "reported": "a constant of the named Starknet version",
         "limit": "for a call that returns, with a value or a panic. The gas of the transaction \
                   around it, new storage slots and data gas are not in it",
     })
@@ -336,7 +337,7 @@ pub(super) fn run(options: &Options) -> Made {
         ));
     }
     let report = json!({
-        "format": FORMAT, "status": verdict.name(), "basis": basis(),
+        "format": FORMAT, "result": verdict.name(), "basis": basis(),
         "class": {
             "file": options.class.display().to_string(), "sha256": program.digest,
             "compiler": program.class.compiler, "statements": program.class.statements.len(),
@@ -436,9 +437,9 @@ fn entry(row: &Value, limit: usize, out: &mut String) {
             number(int(&slots["gas_each"])),
         );
     }
-    let gas = number(int(&row["computed_fixed"]));
+    let gas = number(int(&row["estimated_fixed"]));
     path(
-        &format!("the dearest path that was found, {gas} gas (computed):"),
+        &format!("the dearest path that was found, {gas} gas (estimated):"),
         list(row, "path"),
         limit,
         out,
@@ -460,7 +461,7 @@ pub(super) fn text(report: &Value, limit: usize) -> String {
     let _ = writeln!(
         out,
         "hc bound: {}, prices of Starknet {}",
-        word(report, "status"),
+        word(report, "result"),
         word(&report["prices"], "starknet")
     );
     if proof["status"] == "proved" {
@@ -475,7 +476,7 @@ pub(super) fn text(report: &Value, limit: usize) -> String {
     } else {
         let _ = writeln!(out, "nothing is proved: {}", word(proof, "reason"));
     }
-    out += "computed: how often loops run, the lengths of events, the prices of system calls\n";
+    out += "estimated: how often loops run, the lengths of events, the prices of system calls\n";
     for row in list(report, "entries") {
         entry(row, limit, &mut out);
     }

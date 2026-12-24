@@ -13,15 +13,15 @@ command only reads files. It sends no transaction and needs no network.
 
 ## The answers
 
-| Answer | Evidence | Meaning |
+| Answer | Basis | Meaning |
 | --- | --- | --- |
 | `same` | proved | A checker proved in Lean 4 accepts a proof for this entry point: for all arguments and all states, both versions make the same system calls with the same data in the same order, end in the same way and return the same data |
 | `different` | measured | The official Cairo runner showed other behaviour on the input in the report |
 | `not decided` | none | There is no proof, and the search found no difference. This says nothing about the behaviour |
 | `no counterpart` | compared | Only one version has the entry point |
 
-The exit code is 0 if all entry points are the same, 1 if a difference was shown, 2 if something is
-not decided or has no counterpart, and 3 on an error.
+The exit code is 0 if all entry points are the same, 1 if a difference was shown, 2 on an error, and 3
+if something is not decided or has no counterpart.
 
 **Gas is not compared.** One version can run out of gas where the other does not. The proof is about the
 Sierra programs in the classes, not about the machine code that the network makes of them.
@@ -82,10 +82,11 @@ unstable-add-statements-code-locations-debug-info = true
 | Option | Effect |
 | --- | --- |
 | `--entry NAME` | Compare only this entry point, by name or selector. Can be given more than once |
-| `--json` | Print the report as JSON |
+| `--json`, `--report FILE` | The report as JSON, on standard output or also in a file |
+| `--allow-unknown` | Exit code 0 instead of 3. The report still names what is not decided. |
 | `--no-search` | Only prove. Nothing is run, so no answer is `different` |
 | `--inputs COUNT` | Inputs to try for each entry point without a proof (2000) |
-| `--seconds SECONDS` | Time for each entry point, once for the proof and once for the search (30) |
+| `--timeout SECONDS` | Time for each entry point, once for the proof and once for the search (30) |
 | `--seed NUMBER` | Another seed tries other inputs. The same seed tries the same ones |
 | `--jobs COUNT` | Programs that run at the same time |
 
@@ -98,22 +99,23 @@ need more than the default.
 hc same main/target/dev pr/target/dev --json > same.json
 ```
 
-Exit code 1 means a shown difference. Exit code 2 needs a reader. A pull request that is meant to change some
+Exit code 1 means a shown difference. Exit code 3 needs a reader. A pull request that is meant to change some
 entry points can check the others with `--entry`.
 
-The JSON has the format `hc/same/v1`:
+The JSON has the format `hc-same/v1`:
 
 | Field | Content |
 | --- | --- |
 | `result` | `same`, `different` or `not decided` for all classes together |
 | `counts` | Number of entry points for each answer |
 | `classes[].abi` | Whether the two ABIs are equal (compared) |
-| `classes[].entry_points[]` | `kind`, `selector`, `name`, `result` and `evidence` |
+| `classes[].entry_points[]` | `kind`, `selector`, `name`, `result` and `basis` |
 | `...obstacle` | The `reason`, and for each version `statement`, `function`, `file` and `line` |
 | `...search` | How many inputs were tried, how many `agreed`, and why others showed nothing |
 | `...difference` | `what` differs, the whole `input`, and what the `old` and the `new` version did |
 
 A field can be added within a version. The meaning of a field does not change within a version.
+[Conventions](reference/conventions.md) has the codes, fields and words that all commands share.
 
 ## For compiler engineers
 

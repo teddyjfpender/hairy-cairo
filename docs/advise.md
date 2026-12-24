@@ -18,8 +18,7 @@ It never changes a file of your project. Review each patch before you apply it.
 
 | Word | Meaning |
 | --- | --- |
-| `inferred` | A rule on the source text found the place and decided that the edit is safe. This is not proved. |
-| `estimated` | The saving, from the measured gas of the lines in your tests |
+| `estimated` | A rule on the source text found the place and decided that the edit is safe. The saving comes from the measured gas of the lines in your tests. |
 | `measured` | With `--measure`: a copy with the patch was built, your tests ran, and their gas was compared |
 
 Nothing in this report is proved. A saving holds for the calls that your tests make. A path that no
@@ -88,12 +87,14 @@ that price and rounds.
 
 ## JSON and exit codes
 
-`--json` prints `hc-advice/v1`. Each suggestion has `kind`, `file`, `line`, `title`, `reason`,
+`--json` prints `hc-advise/v1`, and `--report FILE` writes it to a file. `result` is `complete` or `unknown`. Each suggestion has `kind`, `file`, `line`, `title`, `reason`,
 `assumes`, `safety`, `saving`, `patch`, `overlaps` and `measured`. `safety` is `same-value`,
 `gas-only` or `breaks-stored-data`.
 
 | Code | Meaning |
 | --- | --- |
 | 0 | The report is complete. It can have suggestions. |
-| 2 | Unknown: some calls or tests could not be measured. `--allow-unknown` turns this into 0. |
-| 3 | An error, without a report |
+| 2 | An error, without a report |
+| 3 | Unknown: some calls or tests could not be measured. `--allow-unknown` turns this into 0. |
+
+[Conventions](reference/conventions.md) has the codes, fields and words that all commands share.

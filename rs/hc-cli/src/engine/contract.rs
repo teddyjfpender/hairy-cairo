@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 use hc_core::CairoTarget;
 use hc_sierra::{BranchTarget, SierraProgram, Statement};
 use serde_json::{Value, json};
@@ -21,6 +21,7 @@ use super::refund;
 use super::rules::{self, CONTRACT, Contract, Sites};
 use super::search::{self, Choice, Limits, Open, Space};
 use super::store::{Store, encode};
+use crate::exit::No;
 
 /// What the command line says about a contract.
 pub(super) struct Options<'a> {
@@ -614,7 +615,7 @@ pub(super) fn run(store: &mut Store, origin: &Origin<'_>, options: &Options<'_>)
         sites.insert("traces", removed);
     }
     if options.require_rewrite && sites.is_empty() {
-        bail!("no supported Sierra rewrite");
+        return Err(No::new("no supported Sierra rewrite"));
     }
     let mut report = json!({
         "format": "hc-optimization/contract/v1", "gas": "repriced",

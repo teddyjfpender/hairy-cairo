@@ -18,10 +18,9 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _common import REPO  # noqa: E402
+from _common import ERROR, FINDING, FINE, REPO, UNKNOWN, envelope  # noqa: E402
 
 BASE = REPO / "conformance/gas"
-FINE, FINDING, UNKNOWN, ERROR = 0, 1, 2, 3
 SOURCE = "src/lib.cairo"
 
 
@@ -85,7 +84,9 @@ class Tests:
         return str(wrapper)
 
     def json(self, *args: object, code: int = FINE) -> dict:
-        return json.loads(self.run(*args, "--json", code=code))
+        file = self.scratch / "report.json"
+        printed = self.run(*args, "--json", "--report", file, code=code)
+        return envelope(printed, "gas-diff" if args[0] == "diff" else "gas", code, file)
 
 
 def line(root: Path, text: str) -> int:
@@ -96,7 +97,7 @@ def line(root: Path, text: str) -> int:
 def check_lines(t: Tests) -> None:
     root = t.fresh()
     report = t.json(root)
-    require(report["format"] == "hc-gas/v1" and report["status"] == "complete", "status")
+    require(report["result"] == "complete", "status")
     entries = {row["entry"]: row for row in report["entries"]}
     for name, row in entries.items():
         total = sum(call["total"] for call in row["calls"])
@@ -209,7 +210,7 @@ def check_damage(t: Tests) -> None:
 def check_diff(t: Tests) -> None:
     old, new = t.fresh(), t.fresh("new")
     report = t.json("diff", old, new)
-    require(report["format"] == "hc-gas-diff/v1" and report["status"] == "complete", "status")
+    require(report["result"] == "complete", "status")
     entries = {row["entry"].removeprefix("Till."): row for row in report["entries"]}
     for name, row in entries.items():
         change = sum(call["change"] for call in row["calls"])
@@ -223,7 +224,7 @@ def check_diff(t: Tests) -> None:
 
     require(first("pay") == ("measured", "assert(self.total.read() >= amount, 'wrong total');"),
             f"pay: {first('pay')}")
-    require(first("repeat") == ("inferred by name", "const ROUNDS: u32 = 5;"),
+    require(first("repeat") == ("estimated by name", "const ROUNDS: u32 = 5;"),
             f"repeat: {first('repeat')}")
     require(first("fee") == ("measured", "whole * 7 / 9 + whole / 11 + 1"), f"fee: {first('fee')}")
     require(entries["fee"]["causes"][0]["gas"]["not_run"] > 0, "the small fee pays for the edit")
@@ -236,7 +237,7 @@ def check_diff(t: Tests) -> None:
     require(not entries["hash"]["causes"], "hash did not change")
     sizes = report["classes"][0]
     require(sizes["old"]["casm_felts"] < sizes["new"]["casm_felts"], "class size")
-    t.run("diff", old, new, code=FINE, says="inferred by name")
+    t.run("diff", old, new, code=FINE, says="estimated by name")
     t.run("diff", old, new, "--max-increase", "0", code=FINDING, says="OVER THE LIMIT")
     t.run("diff", new, old, "--max-increase", "0", code=FINE)
     t.run("diff", old, new, "--max-increase", "1000%", code=FINE)

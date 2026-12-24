@@ -17,6 +17,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _common import ERROR, FINDING, FINE, UNKNOWN, envelope  # noqa: E402
 from check_sierra_traces import require  # noqa: E402
 
 BASE = """
@@ -147,14 +148,14 @@ class Tools:
         return done.returncode, done.stdout, done.stderr
 
     def report(self, *args, expect):
-        code, out, err = self.same(*args, "--json")
+        file = self.tmp / "report.json"
+        code, out, err = self.same(*args, "--json", "--report", file)
         require(code == expect, f"exit code {code} and not {expect}: {err or out[:2000]}")
-        report = json.loads(out)
-        require(report["format"] == "hc/same/v1", "unexpected format")
+        report = envelope(out, "same", code, file)
         rows = [row for c in report["classes"] for row in c["entry_points"]]
         for row in rows:
-            evidence = {"same": "proved", "different": "measured", "not decided": None, "no counterpart": "compared"}
-            require(row["evidence"] == evidence[row["result"]], f"wrong evidence: {row}")
+            basis = {"same": "proved", "different": "measured", "not decided": None, "no counterpart": "compared"}
+            require(row["basis"] == basis[row["result"]], f"wrong basis: {row}")
             require(("difference" in row) == (row["result"] == "different"), f"a result without an input: {row}")
             require(("obstacle" in row) or row["result"] in ("same", "no counterpart"), f"no obstacle: {row}")
         return report, {row["name"]: row for row in rows}
@@ -162,10 +163,10 @@ class Tools:
 
 def check_edits(tools, base):
     for name, edits in HARMLESS.items():
-        _, rows = tools.report(base, tools.pack("new", edited(edits)), expect=0)
+        _, rows = tools.report(base, tools.pack("new", edited(edits)), expect=FINE)
         require(sorted(rows) == sorted(ENTRIES), f"{name}: unexpected entry points {sorted(rows)}")
     for name, (entry, what, edits, calldata) in CHANGED.items():
-        _, rows = tools.report(base, tools.pack("new", edited(edits)), expect=1)
+        _, rows = tools.report(base, tools.pack("new", edited(edits)), expect=FINDING)
         for other, row in rows.items():
             require(row["result"] == ("different" if other == entry else "same"), f"{name}: {other} is {row['result']}")
         shown = rows[entry]["difference"]
@@ -173,30 +174,30 @@ def check_edits(tools, base):
         require(shown["old"] != shown["new"], f"{name}: the runs agree")
         require(calldata is None or shown["input"]["calldata"] == calldata, f"{name}: {shown['input']}")
         # Without the search nothing is called different.
-        _, rows = tools.report(base, tools.tmp / "new.contract_class.json", "--no-search", expect=2)
+        _, rows = tools.report(base, tools.tmp / "new.contract_class.json", "--no-search", expect=UNKNOWN)
         require(rows[entry]["result"] == "not decided" and "search" not in rows[entry], f"{name}: {rows[entry]}")
     for name, (entry, edits) in OPEN.items():
-        _, rows = tools.report(base, tools.pack("new", edited(edits)), expect=2)
+        _, rows = tools.report(base, tools.pack("new", edited(edits)), expect=UNKNOWN)
         require(rows[entry]["result"] == "not decided", f"{name}: {rows[entry]['result']}")
         search = rows[entry]["search"]
-        require(search["evidence"] == "measured" and search["agreed"] > 100, f"{name}: {search}")
+        require(search["basis"] == "measured" and search["agreed"] > 100, f"{name}: {search}")
 
 
 def check_report(tools, base):
     border = edited(CHANGED["a border"][2])
     new = tools.pack("new", border)
     code, out, _ = tools.same(base, new)
-    require(code == 1 and "value = 0x64\n" in out and "('too much')" in out, f"unexpected text:\n{out}")
+    require(code == FINDING and "value = 0x64\n" in out and "('too much')" in out, f"unexpected text:\n{out}")
     require("1 different (measured)" in out and "Gas is not compared" in out, f"unexpected text:\n{out}")
     # The same seed gives the same report.
     require(tools.same(base, new, "--json") == tools.same(base, new, "--json"), "two runs differ")
     # A single entry point, by name and by selector.
-    report, rows = tools.report(base, new, "--entry", "limit", expect=0)
+    report, rows = tools.report(base, new, "--entry", "limit", expect=FINE)
     require(list(rows) == ["limit"] and report["counts"]["same"] == 1, "--entry does not select")
-    tools.report(base, new, "--entry", rows["limit"]["selector"], expect=0)
+    tools.report(base, new, "--entry", rows["limit"]["selector"], expect=FINE)
     # Without an ABI the names come from the functions, and the search still finds the border.
     bare = tools.pack("bare", BASE, abi=None), tools.pack("bare2", border, abi=None)
-    _, rows = tools.report(*bare, expect=1)
+    _, rows = tools.report(*bare, expect=FINDING)
     require(rows["set_limit"]["difference"]["input"]["calldata"][0] == "0x64", "no border without an ABI")
     # The network gives the ABI as text.
     data = json.loads(base.read_text())
@@ -204,10 +205,10 @@ def check_report(tools, base):
     del data["sierra_program_debug_info"]
     text = tools.tmp / "text.contract_class.json"
     text.write_text(json.dumps(data))
-    report, _ = tools.report(base, text, expect=0)
+    report, _ = tools.report(base, text, expect=FINE)
     require(report["classes"][0]["abi"]["result"] == "equal", "an ABI as text is not equal")
     # An entry point of one class only.
-    _, rows = tools.report(base, tools.pack("less", BASE, entries=ENTRIES[1:]), expect=2)
+    _, rows = tools.report(base, tools.pack("less", BASE, entries=ENTRIES[1:]), expect=UNKNOWN)
     require(rows["limit"]["result"] == "no counterpart" and rows["limit"]["only_in"] == "old", "a lost entry point")
     # The place of an obstacle is the innermost line outside the core library.
     places = {str(n): [["/x/registry/std/v2.22.0/core/src/lib.cairo", {"start": {"line": 3}}],
@@ -215,16 +216,17 @@ def check_report(tools, base):
     lines = tools.pack("lines", BASE, places=places), tools.pack("lines2", border, places=places)
     _, out, _ = tools.same(*lines, "--no-search")
     require("/work/src/lib.cairo:" in out and "Scarb.toml" not in out, f"unexpected text:\n{out}")
-    obstacle = tools.report(*lines, "--no-search", expect=2)[1]["set_limit"]["obstacle"]
+    obstacle = tools.report(*lines, "--no-search", expect=UNKNOWN)[1]["set_limit"]["obstacle"]
     for side in (obstacle["old"], obstacle["new"]):
         require(side["line"] == side["statement"] + 1 and side["function"].startswith("c::c::"), f"{obstacle}")
-    _, out, _ = tools.same(base, new, "--no-search")
+    code, out, _ = tools.same(base, new, "--no-search", "--allow-unknown")
+    require(code == FINE, f"exit code {code} with --allow-unknown")
     require("(statement " in out and "Scarb.toml" in out, f"unexpected text:\n{out}")
     # Two directories.
     for side, text in (("one", BASE), ("two", border)):
         tools.pack(f"{side}/app_Limit", text)
     tools.pack("one/app_Old", BASE)
-    report, _ = tools.report(tools.tmp / "one", tools.tmp / "two", expect=1)
+    report, _ = tools.report(tools.tmp / "one", tools.tmp / "two", expect=FINDING)
     require([(c["name"], c["result"]) for c in report["classes"]]
             == [("app_Limit", "different"), ("app_Old", "no counterpart")], "unexpected classes")
 
@@ -234,11 +236,11 @@ def check_errors(tools, base):
     empty.mkdir()
     (tools.tmp / "bad.contract_class.json").write_text("{}")
     (tools.tmp / "worse.contract_class.json").write_text("{")
-    for args in ([base], [base, base, "--seconds", "0"], [base, tools.tmp / "absent"], [base, empty], [empty, empty],
+    for args in ([base], [base, base, "--timeout", "0"], [base, tools.tmp / "absent"], [base, empty], [empty, empty],
                  [base, tools.tmp / "bad.contract_class.json"], [base, tools.tmp / "worse.contract_class.json"],
                  [base, base, "--entry", "absent"]):
         code, out, err = tools.same(*args)
-        require(code == 3 and err and not out, f"exit code {code} for {args}: {out}{err}")
+        require(code == ERROR and err and not out, f"exit code {code} for {args}: {out}{err}")
     # A checker that fails, that has another format, and that answers for other functions.
     new = tools.pack("new", edited(CHANGED["a border"][2]))
     answers = ("exit 1", "echo '{\"format\":\"hc-check/same/v2\",\"functions\":[]}'",
@@ -250,11 +252,11 @@ def check_errors(tools, base):
         stub.write_text(f"#!/bin/sh\n{answer}\n")
         stub.chmod(0o755)
         code, out, err = tools.same(base, new, "--entry", "limit", env={"HC_CHECK": str(stub)}.items())
-        require(code == 3 and not out, f"exit code {code} for the checker `{answer}`: {out}{err}")
+        require(code == ERROR and not out, f"exit code {code} for the checker `{answer}`: {out}{err}")
     # A checker that crashes proves nothing.
     stub.write_text("#!/bin/sh\nkill -9 $$\n")
     code, out, err = tools.same(base, base, "--no-search", env={"HC_CHECK": str(stub)}.items())
-    require(code == 2 and "4 not decided" in out, f"exit code {code} for a checker that crashes: {out}{err}")
+    require(code == UNKNOWN and "4 not decided" in out, f"exit code {code} for a checker that crashes: {out}{err}")
 
 
 def main():

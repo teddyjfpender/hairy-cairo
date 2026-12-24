@@ -19,11 +19,10 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _common import REPO  # noqa: E402
+from _common import ERROR, FINE, REPO, UNKNOWN, envelope  # noqa: E402
 from test_gas import unpack  # noqa: E402
 
 BASE = REPO / "conformance/advice"
-FINE, UNKNOWN, ERROR = 0, 2, 3
 ALL = ("--min-saving", "100", "--limit", "100")
 
 # One entry for each function with a place to improve. Sharing an address is right in two traps.
@@ -101,8 +100,9 @@ class Tests:
 def check_suggestions(t: Tests) -> None:
     root = t.fresh()
     before = digests(root)
-    report = json.loads(t.run(root, *ALL, "--json"))
-    require(report["format"] == "hc-advice/v1" and report["status"] == "complete", "status")
+    file = t.scratch / "report.json"
+    report = envelope(t.run(root, *ALL, "--json", "--report", str(file)), "advise", FINE, file)
+    require(report["result"] == "complete", "status")
     found = report["suggestions"]
     names = sorted((row["kind"], row["function"]) for row in found)
     require(names == SUGGESTED, f"suggestions differ:\n{names}\n{SUGGESTED}")

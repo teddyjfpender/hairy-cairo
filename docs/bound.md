@@ -16,9 +16,9 @@ names, use the setting for `Scarb.toml` from [Prepare a package](gas.md#prepare-
 ```
 fixed_choice  (external)
   at most 98 910 gas for all inputs
-           10 000  protocol  entry charge
+           10 000  reported  entry charge
            12 110  proved    the program without repetitions of loops
-           76 800  computed  repetitions of loops, events and payloads
+           76 800  estimated repetitions of loops, events and payloads
            25 600  of that: event-data@src/lib.cairo:50, 5 felts of 5 120 gas
            51 200  of that: event-keys@src/lib.cairo:50, 5 felts of 10 240 gas
 ```
@@ -50,16 +50,16 @@ The limit then holds only for calls that stay within this value. `hc bound` does
 Two loops on one line, and one function for several types, share a parameter. Its value is then the
 sum, and its price the higher one.
 
-## What is proved and what is computed
+## What is proved and what is estimated
 
 | Part | Basis |
 | --- | --- |
 | Gas that the program takes from its counter on any path, without repetitions of loops: steps, builtins, and the price of each system call | **Proved** in Lean, for the Sierra program |
 | Gas that one repetition of a loop adds at most | **Proved** in Lean, for the Sierra program |
-| How often a loop with a known end repeats | Computed |
-| The number of felts in an event, a message or calldata, and rounds of Keccak | Computed |
-| `computed_limit` in the JSON, and the path in the report | Computed |
-| The entry charge, and the prices of system calls and builtins | Constants of the Starknet version in the report |
+| How often a loop with a known end repeats | **Estimated** |
+| The number of felts in an event, a message or calldata, and rounds of Keccak | **Estimated** |
+| `estimated_limit` in the JSON, and the path in the report | **Estimated** |
+| The entry charge, and the prices of system calls and builtins | **Reported**: constants of the Starknet version in the report |
 
 The theorem is `HairyCairoChecker.Gas.Limit.Capped.sound`. `hc bound` proposes the numbers, and
 `hc-check gas-limit` checks them for each class. It uses the composed gas ledger of this repository.
@@ -77,10 +77,10 @@ The report lists what the theorem assumes:
 The theorem is not joined to a theorem about the CASM of the class, or to the Cairo source.
 
 If the composed ledger refuses a class, the report says `nothing is proved` with the reason, and
-marks each number as computed. One known cause is a loop that carries a dictionary. It also happens
+marks each number as estimated. One known cause is a loop that carries a dictionary. It also happens
 with `--no-check`, or without `hc-check`. `HC_CHECK` and `HC_ORACLE` can name the programs.
 
-`computed_limit` is lower than `limit` when the program cannot take the dearest path, for example
+`estimated_limit` is lower than `limit` when the program cannot take the dearest path, for example
 because a condition has a known result. No proof covers this difference.
 
 ## What is not in the limit
@@ -104,8 +104,8 @@ repeated, so limits with parameters are tested too. A run above a limit fails th
 | --- | --- |
 | 0 | Every entry point has a limit, and none is above `--max`. |
 | 1 | A limit is above `--max`, or already the part without parameters is. |
-| 2 | A parameter has no value, or the class has an operation that this version does not know. |
-| 3 | An error: a file is damaged, an option is wrong, or `hc-check` gave an unexpected answer. |
+| 2 | An error: a file is damaged, an option is wrong, or `hc-check` gave an unexpected answer. |
+| 3 | Unknown: a parameter has no value, or the class has an operation that this version does not know. |
 
 | Option | Effect |
 | --- | --- |
@@ -115,8 +115,9 @@ repeated, so limits with parameters are tested too. A run above a limit fails th
 | `--prices VERSION` | Starknet 0.14.0 to 0.14.5, or a file with one price table. The newest is the default. |
 | `--runs COUNT` | Follow a loop with a known end for at most this many repetitions. A longer loop is a parameter. |
 | `--no-check` | Do not run `hc-check`. Nothing is then proved. |
-| `--allow-unknown` | Exit code 0 instead of 2. The report still names the parameters. |
-| `--lines COUNT`, `--json` | Lines of text for each path, or all data as JSON |
+| `--allow-unknown` | Exit code 0 instead of 3. The report still names the parameters. |
+| `--lines COUNT` | Lines of text for each path |
+| `--json`, `--report FILE` | All data as JSON, on standard output or also in a file |
 
 `--max` does not look at `proof`. A gate that needs the proved part must also require
 `proof.status` to be `proved`.
@@ -124,16 +125,17 @@ repeated, so limits with parameters are tested too. A run above a limit fails th
 ## JSON
 
 The format is `hc-bound/v1`. New fields can be added. A field that is removed or changes its meaning
-gives a new version. All amounts are integers in units of L2 gas.
+gives a new version. All amounts are integers in units of L2 gas. [Conventions](reference/conventions.md) has the
+fields and words that all commands share.
 
 | Field | Meaning |
 | --- | --- |
-| `status` | `complete`, `finding` or `unknown` |
+| `result` | `complete`, `finding` or `unknown` |
 | `proof` | `status` is `proved`, `refused` or `not_run`, with the `reason`, or with the `theorem`, the `assumptions` and the `receipt` |
 | `prices` | The Starknet version of the price table and its source |
 | `entries[].limit`, `.fixed` | The limit or null, and the part of it without parameters |
-| `entries[].computed_limit`, `.computed_fixed` | The same without paths that `hc bound` finds impossible |
-| `entries[].parts[]` | `what`, `gas` and `basis`: `protocol`, `proved` or `computed` |
+| `entries[].estimated_limit`, `.estimated_fixed` | The same without paths that `hc bound` finds impossible |
+| `entries[].parts[]` | `what`, `gas` and `basis`: `reported`, `proved` or `estimated` |
 | `entries[].counted[]` | Known repetitions and lengths: `name`, `unit`, `count`, `gas_each`, `gas` |
 | `entries[].parameters[]` | `name`, `unit`, `meaning`, `gas_each`, `value` or null, `gas`, and `includes`: what each repetition contains |
 | `entries[].path[]`, `.path_not_run` | Gas on each line of the dearest path that was found, and gas on it that pays for other paths |

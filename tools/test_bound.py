@@ -24,10 +24,9 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _common import REPO  # noqa: E402
+from _common import ERROR, FINDING, FINE, REPO, UNKNOWN, envelope  # noqa: E402
 
 BASE = REPO / "conformance/bound"
-FINE, FINDING, UNKNOWN, ERROR = 0, 1, 2, 3
 PRIME = 2**251 + 17 * 2**192 + 1
 RUNNER = str(BASE / "runner-prices.json")
 FOUNDRY = "0.14.3"  # The prices of Starknet Foundry 0.62.1.
@@ -162,7 +161,9 @@ class Tests:
         return done.stdout
 
     def json(self, *args: object, code: int = FINE, **env: str) -> dict:
-        return json.loads(self.run(*args, "--json", code=code, **env))
+        file = self.scratch / "report.json"
+        printed = self.run(*args, "--json", "--report", file, code=code, **env)
+        return envelope(printed, "bound", code, file)
 
     def path(self, name: str) -> Path:
         self.count += 1
@@ -182,7 +183,7 @@ def with_parameters(row: dict, calls: dict[int, int], cells: list[str]) -> tuple
                 return None
             # The words are its only input, and a panic comes before the system call.
             more += each["gas_each"] * (int(cells[0]) // 17 if cells else 0)
-    return row["fixed"] + more, row["computed_fixed"] + more
+    return row["fixed"] + more, row["estimated_fixed"] + more
 
 
 def check_random(t: Tests, path: Path, count: int) -> list[float]:
@@ -269,7 +270,7 @@ def check_foundry(t: Tests, root: Path, report: str) -> None:
         inner = sum(sum_ for other, (_, sum_) in calls.items() if other not in (name, "constructor"))
         if name == "open_deploy":
             inner = calls["constructor"][0]
-        limit, computed = row["fixed"], row["computed_fixed"]
+        limit, computed = row["fixed"], row["estimated_fixed"]
         for each in row["parameters"]:
             values = [value for key, value in OPEN.get(test, {}).items() if key in each["name"]]
             more = inner if each["unit"] == "gas" else max(values, default=0) * each["gas_each"]
@@ -287,12 +288,12 @@ def check_command(t: Tests, root: Path) -> None:
     path = root / LIMITS
     prices = ("--prices", FOUNDRY)
     text = t.run(path, "--entry", "fixed_while", *prices, code=FINE)
-    for part in ("proved", "computed", "at most", "src/lib.cairo:", "storage slot"):
+    for part in ("proved", "estimated", "at most", "src/lib.cairo:", "storage slot"):
         require(part in text, f"no {part!r} in {text}")
     row = t.json(path, "--entry", "fixed_while", *prices)["entries"][0]
     require(sum(part["gas"] for part in row["parts"]) == row["limit"], "the parts do not add up")
     lines = sum(line["gas"] for line in row["path"]) + row["path_not_run"]
-    require(lines == row["computed_limit"], "the path does not add up")
+    require(lines == row["estimated_limit"], "the path does not add up")
     require(row["new_slots"]["at_most"] == 12, f"new slots: {row['new_slots']}")
     same = t.json(path, "--entry", row["selector"], *prices)["entries"][0]
     require(same == row, "the selector gives another report")

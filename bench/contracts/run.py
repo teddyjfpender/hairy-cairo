@@ -111,7 +111,7 @@ def execute(args, name, index, work):
         bundle = args.bundle_root / name / "bundle"
         costs = work / "costs.json"
         call(args.oracle, "gas-costs", src, "--entry-costs", entries, "-o", costs)
-        report = json.loads(call(args.hc, "verify", bundle, "--against", src, "--sierra",
+        report = json.loads(call(args.hc, "verify", "--json", bundle, "--against", src, "--sierra",
                                  "--preserve-gas", "--costs", costs, "--entry-costs", entries,
                                  *(["--compact-products"] if args.compact_products else []),
                                  *(["--compact-arithmetic"] if args.compact_arithmetic else []),

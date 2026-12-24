@@ -33,6 +33,12 @@ pub(super) struct Options {
     pub(super) output: Output,
 }
 
+impl Options {
+    pub(super) fn packages(&self) -> [&std::path::Path; 2] {
+        [&self.old, &self.new]
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Limit {
     Gas(i64),
@@ -108,7 +114,7 @@ impl Sides {
         });
         let line = cause.line.map(|(file, line)| self.lines(file, &[line], false));
         json!({
-            "basis": cause.basis.text(), "inferred": matches!(cause.basis, Basis::Condition | Basis::Name | Basis::Branches),
+            "basis": cause.basis.text(), "estimated": matches!(cause.basis, Basis::Condition | Basis::Name | Basis::Branches),
             "known": cause.basis != Basis::Unknown, "edit": edit, "name": cause.name, "line": line,
             "change": sums.values().sum::<i64>(), "gas": kinds(sums), "calls": calls,
         })
@@ -217,7 +223,7 @@ fn follow(entries: &[Value], cause: &Value) -> Option<Value> {
         let entry = entries.iter().find(|entry| entry["entry"] == name)?;
         at = list(entry, "causes").first().filter(|cause| int(&cause["change"]) != 0)?;
         if at["basis"] != Basis::Called.text() {
-            return Some(json!({"entry": name, "basis": at["basis"], "inferred": at["inferred"],
+            return Some(json!({"entry": name, "basis": at["basis"], "estimated": at["estimated"],
                                "known": at["known"], "edit": at["edit"], "line": at["line"],
                                "name": at["name"]}));
         }
@@ -320,7 +326,7 @@ pub(super) fn run(options: &Options) -> Made {
         all.retain(|row| seen.insert(row.to_string()));
     }
     let report = json!({
-        "format": FORMAT, "status": verdict.name(), "prices": prices(&table),
+        "format": FORMAT, "result": verdict.name(), "prices": prices(&table),
         "basis": {"total": "compared: equal to the gas report of Starknet Foundry",
                   "change": "measured: the causes add up to the change of the measured calls"},
         "calls_over_limit": over, "entries": entries, "classes": sides.classes(&calls),
@@ -443,7 +449,7 @@ pub(super) fn text(report: &Value, limit: usize) -> String {
         out,
         "hc gas diff: {}\ncompared: every total is equal to the gas report of Starknet Foundry \
          (prices of Starknet {})",
-        report["status"].as_str().unwrap_or("?"),
+        report["result"].as_str().unwrap_or("?"),
         report["prices"]["starknet"].as_str().unwrap_or("?"),
     );
     for row in list(report, "entries") {

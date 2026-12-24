@@ -2,9 +2,8 @@
 //!
 //! The limit has two parts. `caps` limits what the program itself takes from the gas counter on
 //! any path, and `hc-check` checks these numbers against a theorem. `count` finds how often a loop
-//! runs and how long an event is. That part is computed and not proved, and what does not follow
-//! from the program is a named parameter. Exit code 0 means that there is a limit, 1 that it is
-//! above `--max`, 2 that a parameter has no value or something is unknown, 3 an error.
+//! runs and how long an event is. That part is estimated and not proved, and what does not follow
+//! from the program is a named parameter.
 
 mod caps;
 mod count;
@@ -13,7 +12,6 @@ mod proof;
 mod report;
 mod value;
 
-use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -22,7 +20,8 @@ use serde_json::Value;
 
 use super::class::Unsupported;
 use super::prices::Prices;
-use super::{ERROR, FINDING, UNKNOWN, Verdict};
+use super::{ERROR, UNKNOWN, Verdict};
+use crate::report::Sink;
 
 /// Loops are followed run by run, and each run is a nested call.
 const STACK: usize = 1 << 30;
@@ -46,16 +45,19 @@ pub(crate) struct Options {
     /// Follow a loop with a known end for at most this many runs.
     #[arg(long, value_name = "COUNT", default_value_t = 2000)]
     runs: u32,
-    /// Print at most this many lines of each path.
+    /// Print at most this many source lines in each list.
     #[arg(long, value_name = "COUNT", default_value_t = 10)]
     lines: usize,
-    /// Print the report as JSON. It has all lines.
+    /// Print the full report as JSON.
     #[arg(long)]
     json: bool,
-    /// Do not run hc-check. All numbers are then only computed.
+    /// Also write the JSON report to a file.
+    #[arg(long, value_name = "FILE")]
+    report: Option<PathBuf>,
+    /// Do not run hc-check. Nothing in the report is then proved.
     #[arg(long)]
     no_check: bool,
-    /// Do not fail when a parameter has no value. The report still names it.
+    /// Exit with 0 and not with 3 if something is unknown. The report still names it.
     #[arg(long)]
     allow_unknown: bool,
 }
@@ -91,7 +93,7 @@ pub(crate) fn run(options: &Options) -> ExitCode {
         .spawn(move || report::run(&owned))
         .context("starting a thread")
         .and_then(|thread| thread.join().map_err(|_| anyhow::anyhow!("internal error"))?);
-    match made.and_then(|(verdict, value)| print(options, verdict, &value)) {
+    match made.and_then(|(verdict, value)| print(options, verdict, value)) {
         Ok(code) => code,
         Err(error) => {
             if let Some(why) = error.downcast_ref::<Unsupported>() {
@@ -104,17 +106,10 @@ pub(crate) fn run(options: &Options) -> ExitCode {
     }
 }
 
-fn print(options: &Options, verdict: Verdict, value: &Value) -> Result<ExitCode> {
-    let text = if options.json {
-        serde_json::to_string(value)? + "\n"
-    } else {
+fn print(options: &Options, verdict: Verdict, value: Value) -> Result<ExitCode> {
+    let sink =
+        Sink { json: options.json, file: options.report.as_ref(), inputs: &[&options.class] };
+    sink.finish(value, verdict.code(options.allow_unknown), |value| {
         report::text(value, options.lines)
-    };
-    std::io::stdout().lock().write_all(text.as_bytes()).context("writing the report")?;
-    Ok(match verdict {
-        Verdict::Complete => ExitCode::SUCCESS,
-        Verdict::Finding => ExitCode::from(FINDING),
-        Verdict::Unknown if options.allow_unknown => ExitCode::SUCCESS,
-        Verdict::Unknown => ExitCode::from(UNKNOWN),
     })
 }

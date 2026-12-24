@@ -18,13 +18,17 @@ mod path;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::process::ExitCode;
 
 use anyhow::{Context, Result, anyhow, ensure};
 use hc_compile::describe::meaning::{Instance, Workbench, read, split};
 use hc_compile::describe::{Descriptions, TEXT};
 use hc_compile::registry::Registry;
+use serde_json::json;
 
 use crate::canonical;
+use crate::exit::FINDING;
+use crate::report::{self, Sink, say};
 use crate::scratch::Scratch;
 
 /// A problem and the line of the description where it shows.
@@ -51,7 +55,7 @@ pub(crate) struct Options {
     /// The description, with `meaning` and `try` blocks (docs/operation-workbench.md).
     file: PathBuf,
     /// Write a page and a Lean goal for every operation, and report.json, into this directory.
-    #[arg(short = 'o')]
+    #[arg(short = 'o', long, value_name = "DIR")]
     out: Option<PathBuf>,
     /// The built `spec` directory of this repository: check each Lean goal, and try to prove it.
     #[arg(long, value_name = "SPEC")]
@@ -59,15 +63,21 @@ pub(crate) struct Options {
     /// A directory with Lean proofs by hand, as `NAME.lean`: lemmas and `theorem proof : Goal`.
     #[arg(long, value_name = "DIR", requires = "lean")]
     proofs: Option<PathBuf>,
-    /// Inputs per specialisation.
-    #[arg(long, default_value_t = 400)]
-    runs: usize,
-    /// Of these, inputs on which to look for a dishonest run.
-    #[arg(long, default_value_t = 60)]
+    /// Run each operation on this many inputs.
+    #[arg(long, value_name = "COUNT", default_value_t = 400)]
+    inputs: usize,
+    /// Look for a dishonest run on this many of them.
+    #[arg(long, value_name = "COUNT", default_value_t = 60)]
     search: usize,
-    /// Another seed gives other random inputs.
-    #[arg(long, default_value_t = 1)]
+    /// The same seed gives the same inputs.
+    #[arg(long, value_name = "NUMBER", default_value_t = 1)]
     seed: u64,
+    /// Print the full report as JSON.
+    #[arg(long)]
+    json: bool,
+    /// Also write the JSON report to a file.
+    #[arg(long, value_name = "FILE")]
+    report: Option<PathBuf>,
 }
 
 /// The descriptions of a file on top of the shipped ones, and its workbench blocks.
@@ -226,20 +236,29 @@ impl Origin {
     }
 }
 
-/// Runs the workbench. False if a check failed.
-pub(crate) fn run(options: &Options) -> Result<bool> {
+/// The format of the report, as `--json` prints it and as `--out` writes it.
+const FORMAT: &str = "hc-op/v1";
+
+/// Runs the workbench. The answer is no if a check failed.
+pub(crate) fn run(options: &Options) -> Result<ExitCode> {
+    report::live(!options.json);
     let bench = Bench::read(&options.file)?;
     let scratch = Scratch::new(&std::env::temp_dir())?;
     let dir = scratch.path(".");
     let mut reports = Vec::new();
     for instance in &bench.extra.instances {
         let report = check::Job { bench: &bench, instance, options, dir: &dir }.run()?;
-        print!("{}", report.text(&bench));
+        say(report.text(&bench).trim_end());
         reports.push(report);
     }
+    let fine = reports.iter().all(|r| r.failures.is_empty());
+    let (result, code) = if fine { ("complete", 0) } else { ("finding", FINDING) };
+    let doc = json!({"format": FORMAT, "result": result, "exit_code": code, "file": bench.name(),
+                     "operations": document::rows(&bench, &reports)});
     if let Some(dir) = &options.out {
-        document::write(dir, &bench, &reports)?;
-        println!("wrote {}", dir.display());
+        document::write(dir, &bench, &reports, &doc)?;
+        say(format!("wrote {}", dir.display()));
     }
-    Ok(reports.iter().all(|r| r.failures.is_empty()))
+    let sink = Sink { json: options.json, file: options.report.as_ref(), inputs: &[&options.file] };
+    sink.finish(doc, code, |_| String::new())
 }

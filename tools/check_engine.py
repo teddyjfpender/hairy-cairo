@@ -67,7 +67,7 @@ def main():
 
         def build(name, *flags, status=0, **tools):
             out = work / name
-            p = run(args.hc, "optimize", source, "-o", out, *FLAGS, *flags, status=status, env=env | tools)
+            p = run(args.hc, "optimize", "--json", source, "-o", out, *FLAGS, *flags, status=status, env=env | tools)
             require(status == 0 or not out.exists(), f"{name}: a failed run wrote output")
             return p, out
 
@@ -89,7 +89,7 @@ def main():
         nested = work / "nested.sierra.json"
         run(args.oracle, "compile", ROOT / "build/targets/2.22.0/corpus/nested_arrays/program.cairo",
             "--no-gas", "-o", nested)
-        p = run(args.hc, "optimize", nested, "-o", work / "nested", *FLAGS, "--rules", "loop", env=env)
+        p = run(args.hc, "optimize", "--json", nested, "-o", work / "nested", *FLAGS, "--rules", "loop", env=env)
         require(json.loads(p.stdout)["rewrites"] == ["loop"] and p.stderr.count("loop: refused") == 1,
                 f"lost the loops next to a refused one: {p.stderr}")
 
@@ -145,11 +145,11 @@ exec {shlex.quote(str(args.check))} "$@"
         silent.write_text("#!/bin/sh\nexit 1\n")
         silent.chmod(0o700)
         for tool in ("true", silent, "/unavailable"):
-            build("broken", "--rules", "o2", status=1, HC_CHECK=str(tool))
-            build("broken", "--rules", "o2", status=1, HC_OPT=str(tool))
+            build("broken", "--rules", "o2", status=2, HC_CHECK=str(tool))
+            build("broken", "--rules", "o2", status=2, HC_OPT=str(tool))
             count += 2
-        build("unknown", "--rules", "o3", status=1)
-        build("mixed", "--rules", "none,o2", status=1)
+        build("unknown", "--rules", "o3", status=2)
+        build("mixed", "--rules", "none,o2", status=2)
         build("nothing", "--rules", "none", "--require-rewrite", status=1)
         count += 3
 
@@ -161,7 +161,7 @@ exec {shlex.quote(str(args.check))} "$@"
 
         # Replay needs no rule, and refuses changed bundles even with new digests.
         offline = dict(env, HC_OPT="/unavailable", HC_ORACLE="/unavailable", HC_HS="/unavailable")
-        verify = [args.hc, "verify", good, "--against", source, *FLAGS]
+        verify = [args.hc, "verify", "--json", good, "--against", source, *FLAGS]
         run(*verify, env=offline)
         run(*verify, "--rules", "loop,o2", env=offline, status=1)
 

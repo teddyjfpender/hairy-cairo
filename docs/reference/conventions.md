@@ -1,0 +1,72 @@
+# Conventions of the `hc` commands
+
+These rules hold for the commands with a report: `certify`, `same`, `gas`, `gas diff`, `advise`, `bound`,
+`optimize`, `verify`, `op` and `rule`. [Which command do I need?](../guide/README.md) leads to each of them.
+
+## Exit codes
+
+| Code | Meaning | Examples |
+| --- | --- | --- |
+| 0 | Yes, or the report is complete | Certified, all entry points are the same, no limit is exceeded |
+| 1 | No: there is a finding | Not certified, a difference was shown, a call is over the limit, a check refused a bundle |
+| 2 | Error: the command gives no answer | A wrong option, a damaged file, a tool that is missing |
+| 3 | Unknown: a part could not be decided, measured or read | `hc same` has an entry point that is not decided |
+
+If there is a finding and also something unknown, the code is 1. `--allow-unknown` turns 3 into 0. The report
+still names what is unknown. `hc certify`, `hc optimize`, `hc verify`, `hc op` and `hc rule` do not use 3: what
+they cannot prove is not certified, and what the checker does not accept is not used.
+
+The [single steps](commands.md), such as `hc compile`, use 0, 1 for every error, and 3 for a program that they do
+not support. A wrong option is 2 there too.
+
+## Options
+
+| Option | Meaning |
+| --- | --- |
+| `--json` | Print the full report as JSON on standard output, and nothing else there |
+| `--report FILE` | Also write the JSON report to a file. It never replaces an input. |
+| `-o DIR`, `--out DIR` | Write other results, such as a program or pages, to a directory |
+| `--entry NAME` | Only this entry point |
+| `--allow-unknown` | Exit with 0 and not with 3 if something is unknown |
+| `--timeout SECONDS` | A limit for time |
+| `--inputs COUNT`, `--seed NUMBER` | How many inputs to run, and the seed that chooses them. The same seed gives the same inputs. |
+| `--limit COUNT`, `--lines COUNT` | How much of the report to print |
+
+An option that is not in a command's `--help` does not apply to it.
+
+## Text
+
+The report goes to standard output. Messages go to standard error and start with a word:
+
+| Word | Meaning |
+| --- | --- |
+| `error:` | The command stops, with exit code 2, or 1 for a single step |
+| `refused:` | The answer is no, and there is no report. The exit code is 1. |
+| `unknown:` | The command stops, with exit code 3 |
+| `warning:` | The command goes on |
+
+Do not read the text with a program. It can change at any time.
+
+## JSON
+
+| Field | Meaning |
+| --- | --- |
+| `format` | `hc-COMMAND/v1`, for example `hc-bound/v1`, and `hc-gas-diff/v1` for `hc gas diff`. The manifest of `hc optimize` and `hc verify` has the format of its bundle, such as `hc-optimization/contract/v1`. |
+| `result` | The answer in a word. Each command has its own words. |
+| `exit_code` | The exit code of the command |
+| `basis` | How a part is known, with a word of the next table |
+
+A new field can come at any time. A field that goes away or gets another meaning gives a new version.
+
+## How a part is known
+
+| Word | Meaning |
+| --- | --- |
+| `proved` | The checker or Lean accepted it, for all inputs, under the assumptions that the report names |
+| `measured` | A run or a saved trace gave it. It holds for these inputs only. |
+| `compared` | Two files, programs or numbers were compared |
+| `estimated` | It was calculated without a proof, or a rule suggests it. It can be wrong. |
+| `reported` | It comes from the input, another program or the protocol, and was not checked here |
+
+`unknown` stands where the command does not know, and says nothing about your program. `hc certify` uses
+finer words for its [claims](../certify.md).

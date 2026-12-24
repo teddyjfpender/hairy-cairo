@@ -25,15 +25,7 @@ use super::harness::{Harness, build};
 use super::inputs::{Argument, Input, Inputs, Random};
 use super::path::{Code, Path as Route, Segment, Value, reduce};
 use super::{Bench, Located, Options};
-
-/// How a line of the report is known.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Basis {
-    /// Two independent descriptions of the same thing agree.
-    Compared,
-    /// Observed on runs or in the emitted code.
-    Measured,
-}
+use crate::report::Basis;
 
 /// What one branch costs.
 #[derive(Debug, Clone)]
@@ -87,8 +79,8 @@ impl Report {
             format!("{file}:{}", f.line.unwrap_or(self.line))
         };
         for (basis, what, text) in &self.checks {
-            let basis = if *basis == Basis::Compared { "compared" } else { "measured" };
-            let _ = writeln!(out, "  {basis}  {what:<10} {text}");
+            let basis = basis.word();
+            let _ = writeln!(out, "  {basis:<9} {what:<10} {text}");
         }
         for b in &self.branches {
             let _ = writeln!(out, "  measured  {:<10} {}", b.name(), b.cost());
@@ -129,7 +121,7 @@ impl Report {
             "operation": self.name,
             "line": self.line,
             "checks": self.checks.iter().map(|(basis, what, text)| json!({
-                "basis": if *basis == Basis::Compared { "compared" } else { "measured" },
+                "basis": basis.word(),
                 "check": what, "result": text})).collect::<Vec<_>>(),
             "branches": self.branches.iter().map(branch).collect::<Vec<_>>(),
             "failures": self.failures.iter().map(|f| json!({"line": f.line, "why": f.why}))
@@ -298,7 +290,7 @@ impl Job<'_> {
         };
         self.lean(&runs, report)?;
         let (mut cases, mut undefined) = (Vec::new(), 0);
-        for input in inputs.generate(4 * self.options.runs, &mut Random(self.options.seed)) {
+        for input in inputs.generate(4 * self.options.inputs, &mut Random(self.options.seed)) {
             match meaning.evaluate(&self.bench.ds, &inputs.names(&input), &ranges) {
                 Ok(Some(expected)) => cases.push((input, expected)),
                 Ok(None) => undefined += 1,
@@ -309,7 +301,7 @@ impl Job<'_> {
                 }
             }
         }
-        let cases = balanced(cases, self.options.runs);
+        let cases = balanced(cases, self.options.inputs);
         let outcomes = runs.honest(&cases)?;
         if runs.compare(&cases, &outcomes, report) {
             let mut text =

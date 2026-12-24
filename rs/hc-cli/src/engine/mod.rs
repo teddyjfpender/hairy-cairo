@@ -26,6 +26,7 @@ mod rules;
 mod search;
 mod share;
 pub(crate) mod store;
+mod summary;
 mod tail;
 mod widths;
 
@@ -40,6 +41,8 @@ use hc_sierra::SierraProgram;
 use serde_json::{Value, json};
 
 use crate::checked::Evidence;
+use crate::exit::No;
+use crate::report::Sink;
 use crate::{Failure, Frontend, frontend_bytes, tool};
 use store::Store;
 
@@ -51,7 +54,7 @@ pub(crate) struct Options {
     /// Cairo lowering and metadata profile (2.22.0).
     #[arg(long, value_name = "VERSION")]
     target_cairo: Option<CairoTarget>,
-    /// Select the off-chain, unmetered execution model explicitly.
+    /// Compile without a gas counter. This is another program, and more checks can accept it.
     #[arg(long)]
     no_gas: bool,
     /// Rewrite the Sierra of a contract. The network compiles it with the stock compiler, so the
@@ -72,26 +75,26 @@ pub(crate) struct Options {
     #[arg(long, requires = "preserve_gas", conflicts_with = "compact_products")]
     compact_arithmetic: bool,
     /// Trusted hc-oracle gas-costs table for the exact source, also required on replay.
-    #[arg(long, requires = "preserve_gas")]
+    #[arg(long, value_name = "FILE", requires = "preserve_gas")]
     costs: Option<PathBuf>,
     /// The price of each Starknet entry point, by statement. For --contract, or for Sierra input
     /// with --preserve-gas and v2 trusted costs.
-    #[arg(long)]
+    #[arg(long, value_name = "FILE")]
     entry_costs: Option<PathBuf>,
     /// Supply versioned Sierra JSON directly, skipping the Cairo front end.
     #[arg(long, conflicts_with = "frontend")]
     sierra: bool,
     /// Select the Cairo front end. Compare requires native Sierra to agree with
     /// the selected Cairo version after renumbering declarations. Native is the default.
-    #[arg(long, value_enum)]
+    #[arg(long, value_name = "NAME", value_enum)]
     frontend: Option<Frontend>,
     /// Refuse a partial Sierra-to-CASM certificate at any included lowering.
     #[arg(long)]
     require_complete: bool,
-    /// Refuse any external_* proof scope in a complete lowering.
+    /// Refuse a program whose proof uses an assumption named `external_*`.
     #[arg(long, requires = "require_complete")]
     reject_external: bool,
-    /// Refuse a build with no accepted optimization.
+    /// Fail with exit code 1 if no change was accepted.
     #[arg(long)]
     require_rewrite: bool,
     /// Use only these rules, or none. The order is fixed. On replay, refuse any other rule.
@@ -116,8 +119,14 @@ pub(crate) struct Options {
     allow_dearer: bool,
     /// Leave out a refund site that saves less gas than this for each new statement, by an estimate,
     /// unless the others need it. If it only helps calls that panic, it has to save fifty times that.
-    #[arg(long, default_value_t = 100, requires = "contract")]
+    #[arg(long, value_name = "GAS", default_value_t = 100, requires = "contract")]
     refund_yield: u32,
+    /// Print the full report as JSON.
+    #[arg(long)]
+    json: bool,
+    /// Also write the JSON report to a file.
+    #[arg(long, value_name = "FILE")]
+    report: Option<PathBuf>,
 }
 
 impl Options {
@@ -126,7 +135,13 @@ impl Options {
     }
 
     /// The three groups of rules exclude each other, and each has its own inputs.
-    fn validate(&self) -> Result<()> {
+    fn validate(&self, dir: &Path) -> Result<()> {
+        // A bundle has only the files that hc verify checks.
+        ensure!(
+            self.report.as_ref().is_none_or(|file| !file.starts_with(dir)),
+            "--report cannot be a file in the bundle {}",
+            dir.display()
+        );
         let groups = [self.no_gas, self.preserve_gas, self.contract];
         ensure!(
             groups.iter().filter(|on| **on).count() == 1,
@@ -154,8 +169,10 @@ pub(crate) fn run(
     options: &Options,
     verify: bool,
 ) -> Result<(), Failure> {
-    options.validate()?;
+    options.validate(dir)?;
     let mut store = Store::open(dir, verify)?;
+    // A bundle that does not pass is the answer no, and not a fault of this command.
+    let judged = |error| if verify { No::from_check(error) } else { error };
     if options.contract {
         // Any other file is Sierra.
         let cairo =
@@ -178,11 +195,10 @@ pub(crate) fn run(
             require_rewrite: options.require_rewrite,
             quiet: false,
         };
-        let report = contract::run(&mut store, &origin, &settings)?;
-        store.json("manifest.json", &report)?;
-        store.finish(dir)?;
-        println!("{report}");
-        return Ok(());
+        let report = contract::run(&mut store, &origin, &settings).map_err(judged)?;
+        store.json("manifest.json", &report).map_err(judged)?;
+        store.finish(dir).map_err(judged)?;
+        return Ok(show(report, source, dir, options, verify)?);
     }
     let bytes = if options.sierra {
         fs::read(source).with_context(|| format!("reading {}", source.display()))?
@@ -196,9 +212,22 @@ pub(crate) fn run(
         )?
         .bytes
     };
-    let report = pipeline(&mut store, &bytes, options)?;
-    store.finish(dir)?;
-    println!("{report}");
+    let report = pipeline(&mut store, &bytes, options).map_err(judged)?;
+    store.finish(dir).map_err(judged)?;
+    Ok(show(report, source, dir, options, verify)?)
+}
+
+/// Print the manifest of a bundle that passed, with what it means in a word.
+fn show(
+    mut report: Value,
+    source: &Path,
+    dir: &Path,
+    options: &Options,
+    verify: bool,
+) -> Result<()> {
+    report["result"] = json!(summary::result(&report));
+    let sink = Sink { json: options.json, file: options.report.as_ref(), inputs: &[source, dir] };
+    sink.finish(report, 0, |report| summary::text(report, dir, verify))?;
     Ok(())
 }
 
@@ -261,12 +290,13 @@ fn check_complete(
         cmd.arg("--no-gas");
     }
     let output = cmd.arg("--json").output().context("cannot run hc-check (set HC_CHECK)")?;
-    ensure!(
-        output.status.success(),
-        "hc-check rejected {stage} lowering ({}): {}",
-        output.status,
-        String::from_utf8_lossy(&output.stderr).trim()
-    );
+    if !output.status.success() {
+        let why = String::from_utf8_lossy(&output.stderr);
+        let why = format!("hc-check rejected {stage} lowering ({}): {}", output.status, why.trim());
+        // A status without a reason is a broken program and not an answer.
+        let answer = output.status.code() == Some(1) && why.contains(": rejected: ");
+        return Err(if answer { No::new(why) } else { anyhow!(why) });
+    }
     let scopes = if compact {
         evidence.verify_compact_receipt(
             &output.stdout,
@@ -485,7 +515,9 @@ fn pipeline(store: &mut Store, source: &[u8], options: &Options) -> Result<Value
         casm = ir::assemble_o2(&end.doc, PRODUCER).map_err(anyhow::Error::msg)?;
         store.json("output.ir.json", &end.doc)?;
     }
-    ensure!(!options.require_rewrite || !rewrites.is_empty(), "no checked rewrite available");
+    if options.require_rewrite && rewrites.is_empty() {
+        return Err(No::new("no checked rewrite available"));
+    }
     store.json("output.casm.json", &casm)?;
     let report = json!({
         "format": if options.compact_arithmetic {"hc-offchain/arithmetic/v1"} else if options.compact_products {"hc-offchain/products/v1"} else if options.preserve_gas {"hc-offchain/metered/v1"} else {"hc-offchain/v1"},

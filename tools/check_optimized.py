@@ -43,12 +43,12 @@ def reject_changes(hc, env, work, target):
     moved = work / "relocated result"
     shutil.copytree(bundle, moved)
     flags = ["--target-cairo", target, "--no-gas", "--sierra", "--require-complete", "--require-rewrite"]
-    args = [hc, "verify", moved, "--against", trusted, *flags]
+    args = [hc, "verify", "--json", moved, "--against", trusted, *flags]
     standalone = dict(env)
     for key in ("HC_OPT", "HC_HS", "HC_ORACLE"):
         standalone[key] = "/unavailable/optimizer"
     invoke(*args, env=standalone)
-    invoke(hc, "verify", moved, "--against", trusted, "--target-cairo", OTHER_VERSION, *flags[2:],
+    invoke(hc, "verify", "--json", moved, "--against", trusted, "--target-cairo", OTHER_VERSION, *flags[2:],
            env=standalone, success=False)
     for flag in ("--standalone", "--memory-profile"):
         invoke(env["O2_RUN"], "run", trusted, "--arg", "1", flag, "--available-gas", "1000", success=False)
@@ -70,22 +70,22 @@ def reject_changes(hc, env, work, target):
         invoke(*args, env=dict(bad, HC_TEST_MODE=mode), success=False)
     external = work / "native-pedersen_chain"
     s = external / "base.sierra.json"
-    invoke(hc, "verify", external, "--against", s, *flags, env=standalone)
-    invoke(hc, "verify", external, "--against", s, *flags, "--reject-external",
+    invoke(hc, "verify", "--json", external, "--against", s, *flags, env=standalone)
+    invoke(hc, "verify", "--json", external, "--against", s, *flags, "--reject-external",
            env=standalone, success=False)
     denied = work / "external-denied"
-    invoke(hc, "optimize", s, "-o", denied, *flags, "--reject-external", env=env, success=False)
+    invoke(hc, "optimize", "--json", s, "-o", denied, *flags, "--reject-external", env=env, success=False)
     if denied.exists():
         raise ValueError("published a bundle under a rejected external scope")
     other = work / "native-fib" / "base.sierra.json"
-    invoke(hc, "verify", moved, "--against", other, *flags, env=standalone, success=False)
-    invoke(hc, "verify", moved, "--against", trusted, "--sierra", env=standalone, success=False)
+    invoke(hc, "verify", "--json", moved, "--against", other, *flags, env=standalone, success=False)
+    invoke(hc, "verify", "--json", moved, "--against", trusted, "--sierra", env=standalone, success=False)
     invalid = work / "failed"
-    invoke(hc, "optimize", trusted, "-o", invalid, *flags, env=dict(env, HC_CHECK="true"), success=False)
-    invoke(hc, "optimize", trusted, "-o", invalid, "--sierra", env=env, success=False)
+    invoke(hc, "optimize", "--json", trusted, "-o", invalid, *flags, env=dict(env, HC_CHECK="true"), success=False)
+    invoke(hc, "optimize", "--json", trusted, "-o", invalid, "--sierra", env=env, success=False)
     if invalid.exists():
         raise ValueError("published an unchecked build")
-    invoke(hc, "optimize", trusted, "-o", moved, *flags, env=env, success=False)
+    invoke(hc, "optimize", "--json", trusted, "-o", moved, *flags, env=env, success=False)
     if {f.name: f.read_bytes() for f in moved.iterdir()} != original:
         raise ValueError("overwrote an existing directory")
 
@@ -146,7 +146,7 @@ def reject_changes(hc, env, work, target):
         moved = work / f"native-{name}"
         original = {f.name: f.read_bytes() for f in moved.iterdir()}
         trusted.write_bytes(original["base.sierra.json"])
-        args = [hc, "verify", moved, "--against", trusted, *flags]
+        args = [hc, "verify", "--json", moved, "--against", trusted, *flags]
         invoke(*args, env=standalone)
         change("fold.ir.json", bad_pc)
         change("fold.cert.json", lambda d: d.update(count=0))
@@ -161,14 +161,14 @@ def compare(args, work, env, mode, name, source):
         flags.extend(["--frontend", "upstream"])
     else:
         env = dict(env, HC_ORACLE="/disabled/native-must-be-independent")
-    built = json.loads(invoke(args.hc, "optimize", source, "-o", dest, *flags, env=env))
+    built = json.loads(invoke(args.hc, "optimize", "--json", source, "-o", dest, *flags, env=env))
     if not built["lowering"] or set(built["lowering"].values()) != {"complete"}:
         raise ValueError(f"{dest}: incomplete lowering")
     for stage in built["lowering"]:
         doc = json.loads((dest / f"{stage}.cert.json").read_bytes())
         if doc["upstream"] != f"cairo-lang-{args.target}" or doc["scope"] != "complete":
             raise ValueError(f"{dest}: wrong Cairo version or scope in {stage} certificate")
-    control = [args.hc, "verify", dest, "--against", source, *flags]
+    control = [args.hc, "verify", "--json", dest, "--against", source, *flags]
     if json.loads(invoke(*control, env=env)) != built:
         raise ValueError(f"{dest}: replay summary changed")
     if name in ("fib", "felt_loop", "poseidon_chain", "pedersen_chain"):
@@ -251,7 +251,7 @@ fn main(n: felt252) -> felt252 { generate(n) }
         flags = ["--target-cairo", args.target, "--no-gas", "--require-complete",
                  "--require-rewrite", "--frontend", mode, "--reject-external"]
         setup = env if mode == "upstream" else dict(env, HC_ORACLE="/disabled/native")
-        built = json.loads(invoke(args.hc, "optimize", src, "-o", bundle, *flags, env=setup))
+        built = json.loads(invoke(args.hc, "optimize", "--json", src, "-o", bundle, *flags, env=setup))
         cert = bundle / "fold.cert.json"
         plan = json.loads(cert.read_bytes())
         prime = 2**251 + 17*2**192 + 1
@@ -260,7 +260,7 @@ fn main(n: felt252) -> felt252 { generate(n) }
                 or [int(plan[k]) for k in ("first", "second", "recent", "older", "bias")]
                 != [7, 13, prime-5, 3, 17]):
             raise ValueError(f"{mode}: missing or incorrect second-order plan")
-        replay = [args.hc, "verify", bundle, "--against", src, *flags]
+        replay = [args.hc, "verify", "--json", bundle, "--against", src, *flags]
         offline = dict(setup, HC_OPT="/disabled/hc-opt")
         if json.loads(invoke(*replay, env=offline)) != built:
             raise ValueError(f"{mode}: replay changed the second-order plan")
@@ -293,11 +293,11 @@ def check_merge_bundle(args, work, env):
         bundle = work / f"sort-{mode}"
         flags = ["--target-cairo", args.target, "--no-gas", "--require-complete", "--require-rewrite", "--frontend", mode]
         setup = env if mode == "upstream" else dict(env, HC_ORACLE="/disabled/native")
-        built = json.loads(invoke(args.hc, "optimize", src, "-o", bundle, *flags, env=setup))
+        built = json.loads(invoke(args.hc, "optimize", "--json", src, "-o", bundle, *flags, env=setup))
         if (built["rewrites"] != ["fold"] or built["lowering"] != {"base": "complete"}
                 or json.loads((bundle / "fold.cert.json").read_bytes())["kind"] != "merge"):
             raise ValueError(f"{mode} missing complete sort rewrite")
-        check = [args.hc, "verify", bundle, "--against", src, *flags]
+        check = [args.hc, "verify", "--json", bundle, "--against", src, *flags]
         if json.loads(invoke(*check, env=dict(setup, HC_OPT="/disabled/hc-opt"))) != built:
             raise ValueError(f"{mode} changed sort on replay")
         for n in sizes:
@@ -322,12 +322,12 @@ def check_ledger_bundle(args, work, env):
         bundle = work / f"ledger-{mode}"
         flags = ["--target-cairo", args.target, "--no-gas", "--require-rewrite", "--require-complete", "--frontend", mode]
         setup = env if mode == "upstream" else dict(env, HC_ORACLE="/disabled/native")
-        built = json.loads(invoke(args.hc, "optimize", src, "-o", bundle, *flags, env=setup))
+        built = json.loads(invoke(args.hc, "optimize", "--json", src, "-o", bundle, *flags, env=setup))
         cert = bundle / "fold.cert.json"
         plan = json.loads(cert.read_bytes())
         if built["rewrites"] != ["fold"] or (plan["kind"], plan["rate"], plan["fee"]) != ("ledger", 10, 1):
             raise ValueError(f"{mode} missing guarded transfer batch")
-        replay = [args.hc, "verify", bundle, "--against", src, *flags]
+        replay = [args.hc, "verify", "--json", bundle, "--against", src, *flags]
         offline = dict(setup, HC_OPT="/disabled/hc-opt")
         if json.loads(invoke(*replay, env=offline)) != built:
             raise ValueError(f"{mode} changed transfer batch on replay")
@@ -365,10 +365,10 @@ def check_wide_bundle(args, work, env):
         bundle = work / f"wide-{mode}"
         flags = ["--target-cairo", args.target, "--no-gas", "--require-complete", "--require-rewrite", "--frontend", mode]
         setup = env if mode == "upstream" else dict(env, HC_ORACLE="/disabled/native")
-        report = json.loads(invoke(args.hc, "optimize", src, "-o", bundle, *flags, env=setup))
+        report = json.loads(invoke(args.hc, "optimize", "--json", src, "-o", bundle, *flags, env=setup))
         if report["rewrites"] != ["fold"] or report["lowering"] != {"base": "complete"}:
             raise ValueError(f"{mode}: missing complete guarded product sum")
-        replay = [args.hc, "verify", bundle, "--against", src, *flags]
+        replay = [args.hc, "verify", "--json", bundle, "--against", src, *flags]
         if json.loads(invoke(*replay, env=dict(setup, HC_OPT="/disabled/hc-opt"))) != report:
             raise ValueError(f"{mode}: replay changed the product sum")
         for values in samples:
@@ -389,7 +389,7 @@ def check_superopt(args, work, env):
     plain = work / "upstream-generics_traits"
     base = plain / "base.sierra.json"
     flags = ["--target-cairo", args.target, "--no-gas", "--sierra", "--require-complete", "--require-rewrite"]
-    command = [args.hc, "verify", plain, "--against", base, *flags]
+    command = [args.hc, "verify", "--json", plain, "--against", base, *flags]
     offline = dict(env, HC_OPT="/disabled/hc-opt", HC_ORACLE="/disabled/oracle")
     summary = json.loads(invoke(*command, env=offline))
     if "compact" not in summary["rewrites"]:
@@ -485,10 +485,10 @@ def check_product_bundle(args, work, env):
     invoke(args.oracle, "compile", src, "--no-gas", "-o", s)
     flags = ["--target-cairo", args.target, "--no-gas", "--sierra", "--require-complete", "--require-rewrite"]
     bundle = work / "scale"
-    res = json.loads(invoke(args.hc, "optimize", s, "-o", bundle, *flags, env=env))
+    res = json.loads(invoke(args.hc, "optimize", "--json", s, "-o", bundle, *flags, env=env))
     if res["rewrites"] != ["product"] or res["lowering"] != {"base": "complete"}:
         raise ValueError(f"missing checked product: {res}")
-    replay = [args.hc, "verify", bundle, "--against", s, *flags]
+    replay = [args.hc, "verify", "--json", bundle, "--against", s, *flags]
     offline = dict(env, HC_OPT="/unavailable/hc-opt")
     if json.loads(invoke(*replay, env=offline)) != res:
         raise ValueError("product replay changed the report")
@@ -538,7 +538,7 @@ def check_portfolio(args, work, env):
         if result["winner"] != "power":
             raise ValueError(f"{name}: unexpected selection for long inputs")
         chosen = output / result["winner"]
-        invoke(args.hc, "verify", chosen, "--against", src, "--target-cairo", args.target,
+        invoke(args.hc, "verify", "--json", chosen, "--against", src, "--target-cairo", args.target,
                "--no-gas", "--rules", "loop,o2", "--require-complete", env=env, success=False)
         bad = output / "incorrect-result.json"
         invoke(args.runner, "standalone", chosen / "base.sierra.json", "--casm", chosen / "output.ir.json",
@@ -687,8 +687,8 @@ def main():
         src = cases["felt_loop"]
         both = ["--target-cairo", args.target, "--frontend", "compare", "--no-gas",
                 "--require-complete", "--require-rewrite"]
-        result = invoke(args.hc, "optimize", src, "-o", compiled, *both, env=env)
-        replay = [args.hc, "verify", compiled, "--against", src, *both]
+        result = invoke(args.hc, "optimize", "--json", src, "-o", compiled, *both, env=env)
+        replay = [args.hc, "verify", "--json", compiled, "--against", src, *both]
         if result != invoke(*replay, env=env):
             raise ValueError("compared front ends changed on replay")
         invoke(*replay, env=dict(env, HC_ORACLE="/disabled/compare"), success=False)

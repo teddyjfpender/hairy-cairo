@@ -1,8 +1,7 @@
 //! `hc gas`: which source lines use the gas of saved Starknet Foundry tests.
 //!
 //! The totals are Foundry's. This command reads the machine traces that Foundry saves, gives every
-//! unit of gas to a source line, and stops if the sum differs from Foundry's own report. Exit code
-//! 0 means that all calls were measured, 1 a finding, 2 that something is unknown, 3 an error.
+//! unit of gas to a source line, and stops if the sum differs from Foundry's own report.
 
 pub(crate) mod advise;
 pub(crate) mod bound;
@@ -17,19 +16,16 @@ mod report;
 mod source;
 mod walk;
 
-use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use serde_json::Value;
 
 use self::class::Unsupported;
 use self::project::Filter;
-
-const FINDING: u8 = 1;
-const UNKNOWN: u8 = 2;
-pub(crate) const ERROR: u8 = 3;
+use crate::exit::{ERROR, FINDING, UNKNOWN};
+use crate::report::Sink;
 
 #[derive(Debug, clap::Args)]
 #[command(args_conflicts_with_subcommands = true)]
@@ -54,13 +50,16 @@ enum Sub {
 /// How to print a report.
 #[derive(Clone, Debug, clap::Args)]
 struct Output {
-    /// Print at most this many lines for each entry point.
+    /// Print at most this many source lines in each list.
     #[arg(long, value_name = "COUNT", default_value_t = 10)]
     lines: usize,
-    /// Print the report as JSON. It has all lines.
+    /// Print the full report as JSON.
     #[arg(long)]
     json: bool,
-    /// Do not fail when some calls or tests cannot be measured. The report still names them.
+    /// Also write the JSON report to a file.
+    #[arg(long, value_name = "FILE")]
+    report: Option<PathBuf>,
+    /// Exit with 0 and not with 3 if something is unknown. The report still names it.
     #[arg(long)]
     allow_unknown: bool,
 }
@@ -81,6 +80,14 @@ impl Verdict {
             Self::Unknown => "unknown",
         }
     }
+
+    fn code(self, allow_unknown: bool) -> u8 {
+        match self {
+            Self::Unknown if !allow_unknown => UNKNOWN,
+            Self::Complete | Self::Unknown => 0,
+            Self::Finding => FINDING,
+        }
+    }
 }
 
 pub(crate) fn run(options: &Options) -> ExitCode {
@@ -92,22 +99,16 @@ pub(crate) fn run(options: &Options) -> ExitCode {
         Some(Sub::Diff(diff)) => diff::run(diff),
         None => report::run(&options.path, &options.filter),
     };
+    let (inputs, text): (Vec<&Path>, fn(&Value, usize) -> String) = match &options.command {
+        Some(Sub::Diff(diff)) => (diff.packages().to_vec(), diff::text),
+        None => (vec![&options.path], report::text),
+    };
+    let sink = Sink { json: output.json, file: output.report.as_ref(), inputs: &inputs };
     let printed = made.and_then(|(verdict, value)| {
-        let text = if output.json {
-            (serde_json::to_string(&value)? + "\n").into_bytes()
-        } else if matches!(options.command, Some(Sub::Diff(_))) {
-            diff::text(&value, output.lines).into_bytes()
-        } else {
-            report::text(&value, output.lines).into_bytes()
-        };
-        std::io::stdout().lock().write_all(&text).context("writing the report")?;
-        Ok(verdict)
+        sink.finish(value, verdict.code(output.allow_unknown), |value| text(value, output.lines))
     });
     match printed {
-        Ok(Verdict::Complete) => ExitCode::SUCCESS,
-        Ok(Verdict::Finding) => ExitCode::from(FINDING),
-        Ok(Verdict::Unknown) if output.allow_unknown => ExitCode::SUCCESS,
-        Ok(Verdict::Unknown) => ExitCode::from(UNKNOWN),
+        Ok(code) => code,
         Err(error) => {
             if let Some(why) = error.downcast_ref::<Unsupported>() {
                 eprintln!("unknown: {why}");
