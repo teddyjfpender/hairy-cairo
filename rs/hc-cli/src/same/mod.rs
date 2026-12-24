@@ -10,6 +10,8 @@ mod compare;
 mod expected;
 mod markdown;
 mod report;
+mod shown;
+mod words;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

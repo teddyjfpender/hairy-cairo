@@ -5,10 +5,14 @@
 //! and only after running it again. What counts is what others can see: the result or the panic,
 //! the changed storage, and the events, messages and calls in their order, with the storage that a
 //! called contract can see. Gas does not count, and a run without enough gas shows nothing.
+//! A difference that needs different answers to different calls of the two versions counts less (see
+//! `parting`), and the report says so.
 
 mod abi;
 mod draw;
 mod host;
+mod parting;
+mod places;
 mod reach;
 
 use std::collections::{BTreeMap, HashSet, VecDeque};
@@ -32,6 +36,8 @@ use serde_json::{Value, json};
 use self::abi::{Abi, Param};
 use self::draw::{Draw, Pool, Random, fit};
 use self::host::{Answer, Call, Effect, Host, Input, Kind, fields};
+use self::parting::parting;
+use self::places::Hashes;
 use self::reach::Reach;
 use crate::run::AVAILABLE_GAS;
 
@@ -41,6 +47,10 @@ pub const FORMAT: &str = "hc-meta/class-differ/v1";
 const MAX_STEPS: usize = 1_000_000;
 /// The difference between two runs that both fail.
 const PANIC: &str = "the panic data";
+/// Why an input counts as unknown.
+const LOST: &str = "a difference that did not come back";
+/// Different calls of the two versions that can get the same answer.
+const JOINED: usize = 16;
 /// Inputs that may be spent on a larger difference than that.
 const LARGER: usize = 500;
 /// Runs that may be spent on a simpler input.
@@ -87,6 +97,16 @@ enum Outcome {
     Panicked(Vec<Felt252>),
     /// The run did not end, or ran out of gas.
     Unknown(String),
+}
+
+/// One run of an entry point.
+struct Run {
+    outcome: Outcome,
+    /// Statements that ran.
+    ran: Vec<usize>,
+    /// What it did until it ended or failed.
+    effects: Vec<Effect>,
+    hashes: Hashes,
 }
 
 /// One contract class, ready to run.
@@ -173,9 +193,8 @@ fn name_results(program: &mut Program, entries: impl Iterator<Item = usize>) {
 }
 
 impl Entry<'_> {
-    /// Runs the entry point, and adds the answers that it needed to the input. The second result
-    /// has the statements that ran.
-    fn run(&self, input: &mut Input, selector: Felt252, draw: &Draw) -> (Outcome, Vec<usize>) {
+    /// Runs the entry point, and adds the answers that it needed to the input.
+    fn run(&self, input: &mut Input, selector: Felt252, draw: &Draw) -> Run {
         let calldata = input.args.iter().flatten().map(|value| Arg::Value(*value)).collect();
         let mut user_args = self.processor.user_args.clone();
         let arrays = user_args.iter_mut().flatten().filter(|arg| matches!(arg, Arg::Array(_)));
@@ -205,6 +224,7 @@ impl Entry<'_> {
             draw: draw.clone(),
             written: BTreeMap::new(),
             effects: vec![],
+            hashes: Hashes::default(),
         };
         let result = catch_unwind(AssertUnwindSafe(|| {
             self.side.runner.run_function_with_prepared_starknet_context(
@@ -215,13 +235,20 @@ impl Entry<'_> {
         }));
         let changed = host.changed();
         *input = host.input;
+        let (effects, hashes) = (host.effects, host.hashes);
         let result = match result {
-            Ok(Ok(result)) => result,
+            Ok(Ok(result)) => Ok(result),
             Ok(Err(error)) if error.to_string().contains("no remaining steps") => {
-                return (Outcome::Unknown(format!("more than {MAX_STEPS} steps")), vec![]);
+                Err(format!("more than {MAX_STEPS} steps"))
             }
-            Ok(Err(_)) => return (Outcome::Unknown("the machine stopped".into()), vec![]),
-            Err(_) => return (Outcome::Unknown("the runner stopped".into()), vec![]),
+            Ok(Err(_)) => Err("the machine stopped".into()),
+            Err(_) => Err("the runner stopped".into()),
+        };
+        let result = match result {
+            Ok(result) => result,
+            Err(why) => {
+                return Run { outcome: Outcome::Unknown(why), ran: vec![], effects, hashes };
+            }
         };
         let ran = result.profiling_info.iter().flat_map(|info| {
             info.sierra_statement_weights.iter_sorted().map(|(statement, _)| statement.0)
@@ -233,11 +260,11 @@ impl Entry<'_> {
             }
             RunResultValue::Panic(data) => Outcome::Panicked(data),
             RunResultValue::Success(span) => match returned(&span, &result.memory) {
-                Some(data) => Outcome::Returned(data, changed, host.effects),
+                Some(data) => Outcome::Returned(data, changed, effects.clone()),
                 None => Outcome::Unknown("a result of an unknown form".into()),
             },
         };
-        (outcome, ran)
+        Run { outcome, ran, effects, hashes }
     }
 }
 
@@ -349,10 +376,35 @@ impl Search<'_> {
     }
 
     /// Runs both classes on one input, which gets all answers that they need.
-    fn both(&self, input: &mut Input, draw: &Draw) -> (Outcome, Outcome) {
-        let (old, _) = self.old.run(input, self.selector, draw);
-        let (new, _) = self.new.run(input, self.selector, draw);
+    fn both(&self, input: &mut Input, draw: &Draw) -> (Run, Run) {
+        let old = self.old.run(input, self.selector, draw);
+        let new = self.new.run(input, self.selector, draw);
         (old, new)
+    }
+
+    /// The same difference or a larger one, with one answer for calls that differ. False if the difference
+    /// needs different answers.
+    fn join(&self, input: &mut Input) -> bool {
+        let mut other = input.clone();
+        for _ in 0..JOINED {
+            let draw = self.draw(&other, 0, false);
+            let (old, new) = self.both(&mut other, &draw);
+            let Some(place) = parting(&old, &new) else { return true };
+            if !place.apart(&other) {
+                return true;
+            }
+            let joined = [false, true].into_iter().find_map(|from_new| {
+                let mut next = other.clone();
+                place.join(&mut next, from_new);
+                let draw = self.draw(&next, 0, false);
+                let (old, new) = self.both(&mut next, &draw);
+                difference(&old.outcome, &new.outcome).map(|_| next)
+            });
+            let Some(next) = joined else { return false };
+            other = next;
+            input.clone_from(&other);
+        }
+        false
     }
 
     /// Arguments that follow the types of an ABI.
@@ -562,7 +614,9 @@ impl Search<'_> {
             left -= 1;
             let draw = self.draw(&other, 0, false);
             let (old, new) = self.both(&mut other, &draw);
-            if difference(&old, &new).is_some_and(|other| kind(&other) == kind(what)) {
+            if difference(&old.outcome, &new.outcome)
+                .is_some_and(|other| kind(&other) == kind(what))
+            {
                 *input = other;
             }
         };
@@ -611,8 +665,8 @@ impl Search<'_> {
 
     /// Tries an input and says what differs. The input is kept if a class ran a new statement.
     fn attempt(&mut self, input: &mut Input, draw: &Draw, found: &mut Found) -> Option<String> {
-        let (old, ran) = self.old.run(input, self.selector, draw);
-        let (new, ran_new) = self.new.run(input, self.selector, draw);
+        let (Run { outcome: old, ran, .. }, Run { outcome: new, ran: ran_new, .. }) =
+            self.both(input, draw);
         let what = difference(&old, &new);
         let nothing = match (&old, &new) {
             (Outcome::Unknown(why), _) | (_, Outcome::Unknown(why)) => Some(why.clone()),
@@ -685,29 +739,39 @@ impl Search<'_> {
             let seed = self.random.next();
             let draw = self.draw(&input, seed, wild);
             runs += 1;
-            let Some(what) = self.attempt(&mut input, &draw, &mut found) else { continue };
-            if what == PANIC && !shown.is_null() {
+            if self.attempt(&mut input, &draw, &mut found).is_none() {
                 continue;
             }
-            let input = self.simplify(input, &what);
+            let joined = self.join(&mut input);
+            let Some(mut what) = self.again(&input) else {
+                *found.unknown.entry(LOST.into()).or_default() += 1;
+                continue;
+            };
+            // A call that fails in both classes matters less than one that ends well in one, and so does a
+            // difference that needs two answers.
+            if (what == PANIC || !joined) && !shown.is_null() {
+                continue;
+            }
+            let mut input = self.simplify(input, &what);
+            // A simpler input can have a simple answer for one of the calls only.
+            let joined = self.join(&mut input);
             // Run it again without any answer that is not in the input.
             let mut again = input.clone();
             let draw = self.draw(&again, 0, false);
             let (old, new) = self.both(&mut again, &draw);
             if again == input
-                && let Some(what) = difference(&old, &new)
+                && let Some(found_again) = difference(&old.outcome, &new.outcome)
             {
-                shown = json!({ "what": what, "input": self.show(&input),
-                    "old": outcome(&old), "new": outcome(&new) });
-                if what != PANIC {
+                what = found_again;
+                shown = self.shown(&what, &input, old, new);
+                if what != PANIC && joined {
                     break;
                 }
-                // A call that fails in both classes matters less than one that ends well in one.
                 end = end.min(runs + LARGER);
                 found.near.push(input);
                 continue;
             }
-            *found.unknown.entry("a difference that did not come back".into()).or_default() += 1;
+            *found.unknown.entry(LOST.into()).or_default() += 1;
         }
         let ended_by = match () {
             () if !shown.is_null() => "difference",
@@ -717,6 +781,28 @@ impl Search<'_> {
         let mut report = self.report(runs, &found, &shown);
         report["ended_by"] = json!(ended_by);
         report
+    }
+
+    /// What differs for this input, with answers for all calls.
+    fn again(&self, input: &Input) -> Option<String> {
+        let mut input = input.clone();
+        let draw = self.draw(&input, 0, false);
+        let (old, new) = self.both(&mut input, &draw);
+        difference(&old.outcome, &new.outcome)
+    }
+
+    /// A difference for the report.
+    fn shown(&self, what: &str, input: &Input, old: Run, new: Run) -> Value {
+        let changed = [&old, &new].into_iter().filter_map(|run| match &run.outcome {
+            Outcome::Returned(_, storage, _) => Some(storage.keys()),
+            _ => None,
+        });
+        let addresses: Vec<_> = input.storage.keys().chain(changed.flatten()).copied().collect();
+        let first = parting::first(&old, &new, input);
+        let (a, b) = (outcome(&old.outcome), outcome(&new.outcome));
+        let places = old.hashes.with(new.hashes).places(addresses.iter());
+        json!({ "what": what, "input": self.show(input), "old": a, "new": b, "first": first,
+            "places": places })
     }
 
     fn report(&self, inputs: usize, found: &Found, difference: &Value) -> Value {
@@ -796,20 +882,23 @@ fn outcome(outcome: &Outcome) -> Value {
         Outcome::Unknown(why) => json!({ "ending": "unknown", "reason": why }),
         Outcome::Panicked(data) => json!({ "ending": "panic", "data": felts(data) }),
         Outcome::Returned(data, storage, effects) => {
-            let effects = effects.iter().map(|effect| match effect {
-                Effect::Event(keys, data) => {
-                    json!({ "kind": "event", "keys": felts(keys), "data": felts(data) })
-                }
-                Effect::Message(to, data) => {
-                    json!({ "kind": "message", "to": hex(to), "data": felts(data) })
-                }
-                Effect::Call(call, storage) => json!({ "kind": call.kind,
-                    "target": hex(&call.target), "selector": hex(&call.selector),
-                    "calldata": felts(&call.calldata), "storage": pairs(storage.iter()) }),
-            });
             json!({ "ending": "return", "data": felts(data), "storage": pairs(storage.iter()),
-                "effects": effects.collect::<Vec<_>>() })
+                "effects": effects.iter().map(show_effect).collect::<Vec<_>>() })
         }
+    }
+}
+
+fn show_effect(effect: &Effect) -> Value {
+    match effect {
+        Effect::Event(keys, data) => {
+            json!({ "kind": "event", "keys": felts(keys), "data": felts(data) })
+        }
+        Effect::Message(to, data) => {
+            json!({ "kind": "message", "to": hex(to), "data": felts(data) })
+        }
+        Effect::Call(call, storage) => json!({ "kind": call.kind,
+            "target": hex(&call.target), "selector": hex(&call.selector),
+            "calldata": felts(&call.calldata), "storage": pairs(storage.iter()) }),
     }
 }
 

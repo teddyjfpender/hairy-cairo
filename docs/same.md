@@ -88,6 +88,40 @@ These things count as a difference: the returned data, the panic data, the stora
 the messages to L1 and the calls in their order, and the storage at the time of a call, which the called
 contract can see.
 
+### Names of storage and entry points
+
+```
+      What differs: the storage at 0x65c8…f526 (balances[0xca11]). The input:
+        ...
+      storage balances[0xca11] (at 0x65c8…f526): old 0x1, new 0x2
+```
+
+The network knows a storage variable and an entry point only by the hash of its name. `hc same` looks for the names in
+the ABIs, in the debug information, in the source files that a class names, and in the Scarb workspace that built the class. A
+word counts only if its hash is the address or the selector, so a name in a report is never a guess. For an entry of a map the runs
+record which map and which keys the address was made of. `allowances[0x1, 0x2]` has two keys, or one key of
+two felts such as a `u256`. `+ 1` is the second felt of a value. An address without a name stays a number. To find it, compare
+from the directory of the project, or build with [the setting for source lines](#not-decided).
+
+### Two versions that call another contract differently
+
+If both versions make the same call, they get the same answer. If the new version calls with other arguments, its call is
+another question. The search first tries one answer for both, so that what you see comes from your code:
+
+```
+      What differs: a call. The input:
+        ...
+        call of swap_exact(0x1) at 0x70 returns 0x1234567
+        call of swap_exact(0x1, 0x5) at 0x70 returns 0x1234567
+      The first event, message or call that differs:
+        old: call of swap_exact(0x1) at 0x70
+        new: call of swap_exact(0x1, 0x5) at 0x70
+```
+
+Sometimes there is a difference only if the two calls get different answers, for example if both versions fail with what the other
+contract returned. Then the report says `These two calls got different answers, which the search made up`. Look at the
+two calls and not at what follows them: whether the real contract answers them differently is not known here.
+
 ## Not decided
 
 The new version of this example has a hidden door. Line 94 puts the check of the owner into
@@ -228,6 +262,9 @@ The JSON has the format `hc-same/v1`:
 | `...search.statements` | For each version, how many statements any input `ran`, of `all` that the entry point can reach, `lines_not_run`, and `lines_one_way` for the lines with a branch that no input took |
 | `...search.chosen`, `fixed` | What the inputs varied, and what they did not |
 | `...difference` | `what` differs, the whole `input`, and what the `old` and the `new` version did |
+| `...difference.first` | Null, or the first event, message or call of the `old` and the `new` version that differs. If one of them panics, only calls count. `other_answers` says whether the two calls got different answers and the difference needs that. It is null if they are not two calls |
+| `...difference.names` | Names of storage addresses and selectors in this difference. Each one has the right hash |
+| `...difference.places` | For addresses in maps: the `root` of the map, the felts of the `keys`, and the `offset` in the value |
 
 A field can be added within a version. The meaning of a field does not change within a version.
 [Conventions](reference/conventions.md) has the codes, fields and words that all commands share, also for an error.

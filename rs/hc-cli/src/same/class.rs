@@ -36,6 +36,8 @@ pub(super) struct Class {
     pub(super) entries: BTreeMap<Key, usize>,
     pub(super) abi: Value,
     pub(super) has_places: bool,
+    /// Source files that the class names.
+    pub(super) sources: BTreeSet<PathBuf>,
     /// The class hash and the digest of the file.
     pub(super) identity: Value,
     names: BTreeMap<String, String>,
@@ -111,19 +113,18 @@ impl Class {
             }
         }
         let names = interface(&abi);
-        let places: BTreeMap<usize, Place> = class
-            .pointer(PLACES)
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-            .filter_map(|(at, list)| Some((at.parse().ok()?, innermost(list)?)))
-            .collect();
+        let lists = || class.pointer(PLACES).and_then(Value::as_object).into_iter().flatten();
+        let places: BTreeMap<usize, Place> =
+            lists().filter_map(|(at, list)| Some((at.parse().ok()?, innermost(list)?))).collect();
+        let entries_of = lists().flat_map(|(_, list)| list.as_array().into_iter().flatten());
+        let sources = entries_of.filter_map(|entry| written(entry[0].as_str()?)).collect();
         Ok(Self {
             path: path.to_owned(),
             sierra,
             entries,
             abi,
             has_places: !places.is_empty(),
+            sources,
             identity,
             names,
             outgoing: outgoing(&program),
@@ -131,6 +132,11 @@ impl Class {
             by_position,
             places,
         })
+    }
+
+    /// What the debug information calls the functions.
+    pub(super) fn functions(&self) -> impl Iterator<Item = &str> {
+        self.by_position.iter().map(String::as_str)
     }
 
     /// Whether an entry point can run code of another contract.
@@ -234,15 +240,21 @@ struct Place {
     generated: bool,
 }
 
+/// The file of a place. Code from a macro has the path of its file, and the macro in brackets. The core
+/// library is left out.
+fn written(path: &str) -> Option<PathBuf> {
+    let path = path.split('[').next()?;
+    let library = ["/registry/std/", "/corelib/src/"].iter().any(|part| path.contains(part));
+    (!library).then(|| PathBuf::from(path))
+}
+
 /// The innermost place outside the core library, if possible in code that somebody wrote. The compiler
 /// lists the places from the inside out.
 fn innermost(list: &Value) -> Option<Place> {
     let mut places = list.as_array()?.iter().filter_map(|entry| {
-        // Code from a macro has the path of its file, and the macro in brackets.
-        let path = entry[0].as_str()?.split('[').next()?;
-        let library = ["/registry/std/", "/corelib/src/"].iter().any(|part| path.contains(part));
+        let file = short(written(entry[0].as_str()?)?.to_str()?);
         let line = entry.pointer("/1/start/line")?.as_u64()? + 1;
-        (!library).then(|| Place { file: short(path), line, generated: entry[2] == true })
+        Some(Place { file, line, generated: entry[2] == true })
     });
     let first = places.next()?;
     if first.generated {

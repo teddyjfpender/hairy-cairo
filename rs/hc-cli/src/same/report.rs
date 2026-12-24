@@ -5,16 +5,16 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use super::callbacks;
+use super::{callbacks, shown};
 use crate::places::setting;
 use crate::{fresh, identity};
 
-fn text_of(value: &Value) -> &str {
+pub(super) fn text_of(value: &Value) -> &str {
     value.as_str().unwrap_or_default()
 }
 
 /// Felts in one line. A short string is shown as text too.
-fn felts(value: &Value) -> String {
+pub(super) fn felts(value: &Value) -> String {
     let list: Vec<&str> = value.as_array().into_iter().flatten().map(text_of).collect();
     let shown = list.iter().take(24).map(|felt| match readable(felt) {
         Some(text) => format!("{felt} ('{text}')"),
@@ -73,7 +73,7 @@ fn plural(n: usize) -> &'static str {
     if n == 1 { "" } else { "s" }
 }
 
-fn list(value: &Value) -> impl Iterator<Item = &Value> {
+pub(super) fn list(value: &Value) -> impl Iterator<Item = &Value> {
     value.as_array().into_iter().flatten()
 }
 
@@ -83,7 +83,7 @@ fn words(value: &Value) -> String {
 
 fn difference(out: &mut String, value: &Value) {
     let input = &value["input"];
-    let _ = writeln!(out, "      What differs: {}. The input:", text_of(&value["what"]));
+    let _ = writeln!(out, "      What differs: {}. The input:", shown::what(value));
     if input["types"] == "no ABI" {
         let _ = writeln!(out, "        calldata = {}", felts(&input["calldata"]));
     } else {
@@ -99,16 +99,18 @@ fn difference(out: &mut String, value: &Value) {
         let _ = writeln!(out, "        {} = {shown}", name.replace('_', " "));
     }
     for pair in list(&input["storage"]) {
-        let _ = writeln!(out, "        storage at {} = {}", text_of(&pair[0]), text_of(&pair[1]));
+        let place = shown::storage(value, text_of(&pair[0]));
+        let _ = writeln!(out, "        storage {place} = {}", text_of(&pair[1]));
     }
     for answer in list(&input["answers"]) {
         let verb = if answer["fails"] == true { "fails with" } else { "returns" };
-        let (kind, target) = (text_of(&answer["kind"]), text_of(&answer["target"]));
-        let _ = writeln!(out, "        {kind} of {target} {verb} {}", felts(&answer["data"]));
+        let call = shown::effect(value, answer);
+        let _ = writeln!(out, "        {call} {verb} {}", felts(&answer["data"]));
     }
     for side in ["old", "new"] {
         let _ = writeln!(out, "      {side}: {}", ending(&value[side]));
     }
+    shown::details(out, value);
     if list(&input["storage"]).next().is_some() {
         let _ = writeln!(
             out,

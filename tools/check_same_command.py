@@ -148,6 +148,43 @@ HIDDEN = ("    assert(value <= 100, 'too much');",
           "    assert(value <= 100, 'too much');\n"
           "    if core::pedersen::pedersen(value.into(), 1) == 5 { return array![1].span(); }", "array![1]", "array![2]")
 
+# The names `balances` and `swap_exact` are in the source file only. The class has their hashes.
+MARKET = """
+#[feature("corelib-internal-use")]
+use core::starknet::{SyscallResultTrait, StorageAddress};
+#[feature("corelib-internal-use")]
+use core::starknet::storage_access::{storage_address_from_base_and_offset, storage_base_address_from_felt252};
+#[feature("corelib-internal-use")]
+use core::starknet::syscalls::{call_contract_syscall, storage_read_syscall, storage_write_syscall};
+
+const BALANCES: felt252 = 0x25b1ef8ee6544359221f3cf316f768360e83448109193bdcef77f52a79d95c4;
+const SWAP_EXACT: felt252 = 0x34770f7e915c38e45c0d12b02d00535c39f4bc8a44649ab35181b984793bc18;
+
+fn place(who: felt252, at: u8) -> StorageAddress {
+    storage_address_from_base_and_offset(storage_base_address_from_felt252(core::pedersen::pedersen(BALANCES, who)), at)
+}
+fn ask(amount: felt252) -> felt252 {
+    let amounts = array![amount FEE].span();
+    let answer = call_contract_syscall(0x70.try_into().unwrap(), SWAP_EXACT, amounts).unwrap_syscall();
+    *answer.at(0)
+}
+fn deposit(mut data: Span<felt252>) -> Span<felt252> {
+    let who = *data.pop_front().expect('bad input');
+    let before = storage_read_syscall(0, place(who, 0)).unwrap_syscall();
+    storage_write_syscall(0, place(who, 0), before + 1).unwrap_syscall();
+    storage_write_syscall(0, place(who, 1), COUNT).unwrap_syscall();
+    array![].span()
+}
+fn swap(mut data: Span<felt252>) -> Span<felt252> {
+    let answer = ask(*data.pop_front().expect('bad input'));
+    if answer != 0x1234567 { core::panic_with_felt252(answer) }
+    array![].span()
+}
+fn quote(mut data: Span<felt252>) -> Span<felt252> {
+    core::panic_with_felt252(ask(*data.pop_front().expect('bad input')))
+}
+"""
+
 
 def run(*command):
     done = subprocess.run([str(part) for part in command], capture_output=True, text=True, check=False)
@@ -432,6 +469,49 @@ def check_report(tools, base, pool):
     require("1 class without a counterpart: app_Old (only old)" in out, f"a lost class is not in the text:\n{out}")
 
 
+def check_shown(tools, base, pool):
+    """What a reader needs to judge a difference: names, and the calls whose answers the search made up."""
+    source, names = tools.tmp / "market.cairo", ("deposit", "swap", "quote")
+    source.write_text("struct Storage { balances: Map<felt252, Entry> }\ntrait IPool { fn swap_exact(); }\n")
+    places = {"0": [[str(source), {"start": {"line": 0, "col": 0}, "end": {"line": 0, "col": 1}}, False]]}
+    abi = [{"type": "function", "name": name, "inputs": [{"name": "value", "type": "core::felt252"}]} for name in names]
+    old, new = (tools.pack(side, MARKET.replace("FEE", fee).replace("COUNT", count), abi, names, places)
+                for side, fee, count in (("old", "", "7"), ("new", ", 5", "8")))
+    summary = tools.tmp / "shown.md"
+    _, rows = tools.report(old, new, expect=FINDING)
+    _, out, _ = tools.same(old, new, "--markdown", summary)
+
+    # An entry of a map, and the second felt of its value.
+    found = rows["deposit"]["difference"]
+    who, at = found["input"]["calldata"][0], found["what"].removeprefix("the storage at ")
+    require(found["names"][at] == f"balances[{who}] + 1", f"the name of {at}: {found}")
+    require(found["places"][at]["keys"] == [who] and found["first"] is None, f"the place of {at}: {found}")
+    require(f"      storage balances[{who}] + 1 (at {at}): old 0x7, new 0x8\n" in out, f"no values:\n{out}")
+    # Brackets have a meaning in Markdown.
+    require(f"the storage at {at} (balances\\[{who}\\] + 1)" in summary.read_text(), f"no name:\n{summary.read_text()}")
+
+    # With one answer for both calls the runs go on, and the call is the difference.
+    found = rows["swap"]["difference"]
+    old_call, new_call = found["first"]["old"], found["first"]["new"]
+    require(found["what"] == "a call" and found["first"]["other_answers"] is False, f"two answers: {found}")
+    require(new_call["calldata"] == [*old_call["calldata"], "0x5"], f"the calls: {found['first']}")
+    require(len({json.dumps(row["data"]) for row in found["input"]["answers"]}) == 1, f"the answers: {found['input']}")
+    require(f"        old: call of swap_exact({old_call['calldata'][0]}) at 0x70\n" in out
+            and f"        new: call of swap_exact({old_call['calldata'][0]}, 0x5) at 0x70\n" in out, f"no calls:\n{out}")
+
+    # Both fail with the answer, so the difference is only that the search chose two of them. It says so.
+    found = rows["quote"]["difference"]
+    require(found["what"] == "the panic data" and found["first"]["other_answers"] is True, f"no warning: {found}")
+    require(out.count("These two calls got different answers, which the search made up") == 1, f"no warning:\n{out}")
+    require("the panic data (if two different calls of other contracts get different answers)" in summary.read_text(),
+            f"no warning:\n{summary.read_text()}")
+
+    # Without the word nobody claims a name, but the map and the key are known.
+    source.write_text("struct Storage { funds: u8 }")
+    found = tools.report(old, new, "--entry", "deposit", expect=FINDING)[1]["deposit"]["difference"]
+    require(found["names"] == {} and found["places"], f"a name from nowhere: {found}")
+
+
 def check_callbacks(tools, base, pool):
     """An entry point that is the same can still give another result: a contract that it calls can call a changed one."""
     new, summary = tools.pack("new", edited(CHANGED["a border"][2])), tools.tmp / "callbacks.md"
@@ -452,7 +532,8 @@ def check_callbacks(tools, base, pool):
     for args in ([base, base], [base, base, "--entry", "pay"], [base, new, "--entry", "limit"]):
         report, _ = tools.report(*args, expect=FINE)
         _, out, _ = tools.same(*args, "--markdown", summary)
-        require(report["classes"][0]["callbacks"] is None and "allback" not in out + summary.read_text(), f"callbacks for {args}")
+        require(report["classes"][0]["callbacks"] is None and "Callbacks:" not in out
+                and "is the same, but call" not in summary.read_text(), f"callbacks for {args}")
     # Another contract of the same comparison can be the one that is called.
     for side, text in ("calls/old", BASE), ("calls/new", edited(CHANGED["a border"][2])):
         tools.pack(f"{side}/app_Changed", text, entries=("set_limit",))
@@ -639,7 +720,7 @@ mkdir -p "$2/dev" && cp {new} "$2/dev/app_C.contract_class.json"
 
 GROUPS = {"harmless": check_harmless, "changed": check_changed, "open": check_open, "hidden": check_hidden,
           "report": check_report, "names": check_names, "identity": check_identity,
-          "callbacks": check_callbacks, "expected": check_expected, "errors": check_errors, "stale": check_stale}
+          "shown": check_shown, "callbacks": check_callbacks, "expected": check_expected, "errors": check_errors, "stale": check_stale}
 
 
 def main():

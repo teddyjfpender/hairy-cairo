@@ -10,6 +10,7 @@ use std::fmt::Write;
 use hc_sierra::json::{GenericArg, SierraProgram, Statement, next_statement};
 use serde_json::{Value, json};
 
+use super::report::{list, text_of};
 use crate::summary::code;
 
 /// Operations that run code of another contract or class.
@@ -55,14 +56,6 @@ pub(super) fn outgoing(program: &SierraProgram) -> BTreeSet<usize> {
         }
     }
     found
-}
-
-fn list(value: &Value) -> impl Iterator<Item = &Value> {
-    value.as_array().into_iter().flatten()
-}
-
-fn text_of(value: &Value) -> &str {
-    value.as_str().unwrap_or_default()
 }
 
 /// An entry point with a proof that takes the answers of other contracts as given.

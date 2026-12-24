@@ -116,6 +116,11 @@ fn newer(root: &Path, output: &Path, built: SystemTime) -> Vec<PathBuf> {
     found
 }
 
+/// The source files of the workspace that a file of Scarb comes from.
+pub(crate) fn sources(file: &Path) -> Vec<PathBuf> {
+    Place::of(file).map_or_else(Vec::new, |p| newer(&p.root, &p.output, SystemTime::UNIX_EPOCH))
+}
+
 /// Is it the same program? Debug data can differ.
 fn same(old: &[u8], new: &[u8]) -> bool {
     let read = |bytes| serde_json::from_slice::<Value>(bytes).ok();

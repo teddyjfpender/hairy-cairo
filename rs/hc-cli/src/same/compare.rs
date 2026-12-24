@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 
 use super::Options;
 use super::class::{Class, Key};
+use super::words::Words;
 use crate::{names, process, report::Basis, scratch::Scratch, tool};
 
 /// What the checker prints and what the search writes.
@@ -268,7 +269,13 @@ fn differences(
             None => Ok(vec![]),
         }
     })?;
-    for (key, mut row) in found.into_inner().map_err(lost)? {
+    let found = found.into_inner().map_err(lost)?;
+    let words = if found.iter().any(|(_, row)| !row["difference"].is_null()) {
+        Words::of([old, new])
+    } else {
+        Words::default()
+    };
+    for (key, mut row) in found {
         let Some(answer) = answers.get_mut(&key) else { continue };
         let difference = row["difference"].take();
         answer["search"] = json!({
@@ -284,6 +291,7 @@ fn differences(
             answer["result"] = json!("different");
             answer["basis"] = json!(Basis::Measured.word());
             answer["difference"] = difference;
+            answer["difference"]["names"] = words.names(&answer["difference"]);
         }
     }
     Ok(())

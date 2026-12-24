@@ -4,16 +4,9 @@ use std::fmt::Write;
 
 use serde_json::Value;
 
-use super::callbacks;
+use super::report::{list, text_of};
+use super::{callbacks, shown};
 use crate::summary::{code, plain, table};
-
-fn list(value: &Value) -> impl Iterator<Item = &Value> {
-    value.as_array().into_iter().flatten()
-}
-
-fn text_of(value: &Value) -> &str {
-    value.as_str().unwrap_or_default()
-}
 
 /// `Contract.entry_point`, or only the contract.
 fn name(row: &Value) -> String {
@@ -53,7 +46,10 @@ pub(super) fn expected(report: &Value) -> String {
 fn reason(row: &Value) -> String {
     match text_of(&row["result"]) {
         "different" => {
-            format!("{} (on the input in the report)", text_of(&row["difference"]["what"]))
+            let difference = &row["difference"];
+            let apart = "if two different calls of other contracts get different answers";
+            let when = if shown::apart(difference) { apart } else { "on the input in the report" };
+            format!("{} ({when})", shown::what(difference))
         }
         "no counterpart" => format!("only in the {} version", text_of(&row["only_in"])),
         _ => {
