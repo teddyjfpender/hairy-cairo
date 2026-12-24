@@ -470,6 +470,21 @@ fn write_syntax(list: &Path, output: &Path) -> Result<()> {
     write_json(output, &hc_oracle::syntax::syntax(&paths)?)
 }
 
+fn write_casm(input: &Path, output: &Path, no_gas: bool, costs: Option<&Path>) -> Result<()> {
+    let program = sierra::read_json(input)?;
+    let config = (!no_gas).then(|| entry_config(&program, costs, output)).transpose()?;
+    let artifact = casm::sierra_to_casm_config(&program, config)?;
+    write(output, &(serde_json::to_string_pretty(&artifact)? + "\n"))
+}
+
+fn write_gas_meta(input: &Path, output: &Path, costs: Option<&Path>) -> Result<()> {
+    let program = sierra::read_json(input)?;
+    let bytes = std::fs::read(input)?;
+    let config = entry_config(&program, costs, output)?;
+    let meta = certificate::gas_meta_with_config(&program, &bytes, config)?;
+    write(output, &(hc_core::to_canonical(&meta)? + "\n"))
+}
+
 fn main() -> Result<()> {
     match Cli::parse().command {
         Command::Compile { source, output, text, corelib, no_gas } => {
@@ -496,12 +511,7 @@ fn main() -> Result<()> {
         Command::ClassDiffer(args) => class_differ(&args)?,
         Command::ClassRepack(args) => repack(&args)?,
         Command::Casm { sierra: input, output, no_gas, entry_costs } => {
-            let program = sierra::read_json(&input)?;
-            let config = (!no_gas)
-                .then(|| entry_config(&program, entry_costs.as_deref(), &output))
-                .transpose()?;
-            let artifact = casm::sierra_to_casm_config(&program, config)?;
-            write(&output, &(serde_json::to_string_pretty(&artifact)? + "\n"))?;
+            write_casm(&input, &output, no_gas, entry_costs.as_deref())?;
         }
         Command::Run { sierra: input, entry, args, no_gas, available_gas, trace } => {
             let program = sierra::read_json(&input)?;
@@ -551,13 +561,7 @@ fn main() -> Result<()> {
             write(&output, &(cert + "\n"))?;
         }
         Command::GasMeta { sierra: input, output, entry_costs } => {
-            let program = sierra::read_json(&input)?;
-            let bytes = std::fs::read(&input)?;
-            let config = entry_config(&program, entry_costs.as_deref(), &output)?;
-            let meta = hc_core::to_canonical(&certificate::gas_meta_with_config(
-                &program, &bytes, config,
-            )?)?;
-            write(&output, &(meta + "\n"))?;
+            write_gas_meta(&input, &output, entry_costs.as_deref())?;
         }
         Command::GasCosts { sierra: input, output, entry_costs } => {
             write_gas_costs(&input, &output, entry_costs.as_deref())?;
