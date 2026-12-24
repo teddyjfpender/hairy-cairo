@@ -37,8 +37,7 @@ CERTIFIED: Sierra to CASM
   Input: target/dev/counter_Counter.contract_class.json (contract class)
   Versions: the class names Sierra 1.10.0 and compiler 2.22.0. The checks use the rules of
     Cairo 2.22.0.
-  Class hash: 0x...
-  File sha256: ...
+  Class hash: 0x051c44a73a54b0e7013f849aefb804ca41b47ec77979c69c685b53be683c79fe
 ...
   * class: hc reads the Sierra program and the entry points from the class file correctly.
     hc-oracle reads the file too, and this run stops if the two differ. The checker sees
@@ -67,6 +66,7 @@ NOT CERTIFIED
       counter.starknet-contract.counter
       This command compiles library targets without plugins. For a Starknet contract, build
       it with Scarb and give the .contract_class.json file to this command.
+...
 exit code 1
 ```
 
@@ -90,13 +90,13 @@ network runs. Compare it with the code that was certified:
 
 ```sh
 hc-oracle class-casm target/dev/counter_Counter.contract_class.json -o compiled.json
-hc certify target/dev/counter_Counter.contract_class.json --casm compiled.json | grep -A 3 compiled-class
+hc certify target/dev/counter_Counter.contract_class.json --casm compiled.json | grep -A 2 compiled-class
 ```
 
 ```text
   accepted         compiled-class
-      compiled.json has the certified bytecode and entry points. Its hints were not compared, and
-      the claim holds for any hints.
+      compiled.json has the certified bytecode and entry points. Its hints were not
+      compared, and the claim holds for any hints.
 ```
 
 Here `hc-oracle` makes the file with the official library, because the example leaves out `casm = true`. For a class that is

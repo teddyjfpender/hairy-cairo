@@ -222,7 +222,7 @@ class Tools:
         for side in ("old", "new"):
             for found, path in ((c["identity"].get(side), c.get(side)) for c in report["classes"]):
                 # The network knows no class without an ABI, so it has no hash.
-                whole = found is None or "abi" in json.loads(Path(path).read_text())
+                whole = found is None or json.loads(Path(path).read_text()).get("abi") is not None
                 require(found is None or found["file_sha256"] and bool(found["class_hash"]) == whole, f"no identity: {found}")
         for program, name in zip(report["programs"], ("hc", "hc-check", "hc-oracle"), strict=True):
             require(program["name"] == name, f"unexpected program {program}")
