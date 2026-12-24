@@ -199,19 +199,24 @@ impl Project {
             self.tests -= 1;
             return Ok(());
         }
-        let mut last = None;
+        // The table that explains most rows says best what is wrong.
+        let mut last: Option<(usize, Result<String>)> = None;
         let mut left = Vec::new();
         for prices in std::mem::take(&mut self.prices) {
             match report.difference(test, trace, &prices) {
                 Ok(None) => left.push(prices),
-                Ok(Some(difference)) => last = last.or(Some(Ok(difference))),
+                Ok(Some((rows, why))) => {
+                    if last.as_ref().is_none_or(|(most, _)| rows > *most) {
+                        last = Some((rows, Ok(why)));
+                    }
+                }
                 // An old table does not know every system call.
-                Err(error) => last = last.or(Some(Err(error))),
+                Err(error) => last = last.or(Some((0, Err(error)))),
             }
         }
         self.prices = left;
         if self.prices.is_empty() {
-            let difference = last.unwrap_or_else(|| Ok("none".into()))?;
+            let difference = last.map_or_else(|| Ok("none".into()), |(_, why)| why)?;
             bail!(
                 "the totals differ from the gas report with every known price table. \
                  Run the tests again, or this Foundry version has new prices. First difference: \
