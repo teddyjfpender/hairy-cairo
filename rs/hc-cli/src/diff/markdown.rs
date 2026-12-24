@@ -76,7 +76,7 @@ fn class(out: &mut String, class: &Value) {
 }
 
 pub(super) fn markdown(report: &Value) -> String {
-    let mut out = format!("### Contract classes: {}\n\n", text_of(&report["result"]));
+    let mut out = format!("### hc diff: {}\n\n", text_of(&report["result"]));
     let mut equal = vec![];
     for row in list(&report["classes"]) {
         match text_of(&row["result"]) {

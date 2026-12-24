@@ -609,6 +609,12 @@ def check_causes(tools, base):
 
 
 def check_errors(tools, base):
+    # The summary of a failed run says so, and does not keep an older one.
+    summary = tools.tmp / "failed.md"
+    summary.write_text("equal")
+    code, _, err = tools.command("diff", base, tools.tmp / "absent", "--markdown", summary)
+    require(code == ERROR and "absent does not exist" in err, f"exit code {code}: {err}")
+    require("hc diff: no report" in summary.read_text(), f"unexpected:\n{summary.read_text()}")
     empty = tools.tmp / "empty"
     empty.mkdir()
     (tools.tmp / "bad.contract_class.json").write_text("{}")
