@@ -7,7 +7,8 @@ Without `--run`, which needs no build:
   * every link between files of this repository leads to a file and to a heading that exists
   * the README stays short, and its coverage table is the one that the records give
   * no other page of the user documentation states a coverage number
-  * the pages explain every claim, strength, state, assumption and refusal that `hc certify` can print
+  * the pages explain every claim, strength, state, assumption and refusal that `hc certify` can print, and
+    docs/errors.md every code of an error
 
 With `--run`, each page of the guide is one shell session in a new directory that looks like a
 checkout, with TOOL... as its build/bin. A block of commands must exit with 0 and print exactly the
@@ -209,6 +210,13 @@ def words() -> None:
         fail("tools/test_docs.py", "cannot read the words of the report from claims.rs and checks.rs")
     for name in sorted(names - report):
         fail("docs/guide/read-a-report.md", f"no table explains `{name}`")
+
+    codes = set(re.findall(r'Self::\w+ => "([a-z-]+)"', read("rs/hc-cli/src/problem.rs")))
+    listed = spans("docs/errors.md")
+    if not {"usage", "stale-class", "other"} <= codes:
+        fail("tools/test_docs.py", "cannot read the codes of errors from problem.rs")
+    for name in sorted(codes - listed):
+        fail("docs/errors.md", f"no table explains the code `{name}`")
 
     scopes = set(re.findall(r'^        "([a-z0-9_]+)" => ', claims, re.M))
     fixed = set(re.findall(r'Assumption::fixed\(\s*"(\w+)"', claims)) | set(re.findall(r'const \w+: &str = "(\w+)";', claims))

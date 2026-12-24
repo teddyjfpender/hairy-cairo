@@ -203,6 +203,21 @@ def check_damage(t: Tests) -> None:
     for args in (["--lines", "x"], ["--unheard"], [t.scratch / "nowhere"], ["diff", "."]):
         t.run(*args, code=ERROR)
     t.run("--help", code=FINE, says="--run")
+    # With --run, a project that does not build gives the error of the compiler. The report of the last
+    # run stays.
+    root = t.fresh()
+    saved = {path: path.read_bytes() for path in (root / "snfoundry_trace").iterdir()}
+    forge = t.scratch / "snforge"
+    forge.write_text("#!/bin/sh\necho 'error[E1001]: Missing token.'\necho ' --> src/lib.cairo:9:1'\n"
+                     "echo '[ERROR] Failed to build test artifacts'\nexit 2\n")
+    forge.chmod(0o755)
+    for command in ("gas", "advise"):
+        done = subprocess.run([t.hc, command, str(root), "--run", "--json"], capture_output=True, text=True,
+                              env=dict(os.environ, HC_ORACLE=t.oracle, SNFORGE=str(forge)))
+        error = json.loads(done.stdout)
+        require(done.returncode == error["exit_code"] == ERROR and error["code"] == "build-failed"
+                and "E1001" in error["reason"] and "src/lib.cairo:9:1" in error["reason"], f"{command}: {done}")
+    require({path: path.read_bytes() for path in saved} == saved, "a failed build changed the saved run")
     print("test_gas: damaged input is unknown or an error")
 
 

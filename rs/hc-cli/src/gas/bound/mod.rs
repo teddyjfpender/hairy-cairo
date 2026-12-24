@@ -20,9 +20,9 @@ use std::process::ExitCode;
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
 
-use super::class::Unsupported;
 use super::prices::Prices;
-use super::{ERROR, FINDING, UNKNOWN, Verdict};
+use super::{FINDING, UNKNOWN, Verdict};
+use crate::fresh;
 
 /// Loops are followed run by run, and each run is a nested call.
 const STACK: usize = 1 << 30;
@@ -34,7 +34,8 @@ pub(crate) struct Options {
     /// Name or selector of an entry point. Without it, the report has all entry points.
     #[arg(long, value_name = "NAME")]
     entry: Vec<String>,
-    /// Give a parameter of the report a value, such as loop@src/lib.cairo:12=100.
+    /// Give a parameter of the report a value, such as loop@src/lib.cairo:12=100. The limit then
+    /// holds only for calls that stay within the value.
     #[arg(long, value_name = "NAME=VALUE", value_parser = setting)]
     set: Vec<(String, i64)>,
     /// Fail with exit code 1 if a limit is above this.
@@ -58,6 +59,8 @@ pub(crate) struct Options {
     /// Do not fail when a parameter has no value. The report still names it.
     #[arg(long)]
     allow_unknown: bool,
+    #[command(flatten)]
+    fresh: fresh::Stale,
 }
 
 fn setting(text: &str) -> Result<(String, i64), String> {
@@ -93,14 +96,7 @@ pub(crate) fn run(options: &Options) -> ExitCode {
         .and_then(|thread| thread.join().map_err(|_| anyhow::anyhow!("internal error"))?);
     match made.and_then(|(verdict, value)| print(options, verdict, &value)) {
         Ok(code) => code,
-        Err(error) => {
-            if let Some(why) = error.downcast_ref::<Unsupported>() {
-                eprintln!("unknown: {why}");
-                return ExitCode::from(UNKNOWN);
-            }
-            eprintln!("error: {error:#}");
-            ExitCode::from(ERROR)
-        }
+        Err(error) => super::failed("bound", options.json, &error),
     }
 }
 

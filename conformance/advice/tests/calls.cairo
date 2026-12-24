@@ -87,6 +87,7 @@ fn trap_keys() {
     shop.good_address(user(2), 7);
     assert_eq!(shop.trap_new_key(array![user(1), user(2)].span()), 12);
     assert_eq!(shop.trap_shadow(user(1), user(2)), 12);
+    assert_eq!(shop.trap_two_functions(user(1)), 7);
     // The two keys are the same place.
     assert_eq!(shop.trap_other_key(user(1), user(1)), 11);
 }

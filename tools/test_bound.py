@@ -164,6 +164,15 @@ class Tests:
     def json(self, *args: object, code: int = FINE, **env: str) -> dict:
         return json.loads(self.run(*args, "--json", code=code, **env))
 
+    def failed(self, *args: object, code: str, says: str) -> None:
+        """An error with `--json` is JSON too, with a code and a next step."""
+        command = [self.hc, "bound", *map(str, args), "--json"]
+        done = subprocess.run(command, capture_output=True, text=True, timeout=600,
+                              env=dict(os.environ, HC_ORACLE=self.oracle, HC_CHECK=self.checker))
+        error = json.loads(done.stdout)
+        require(done.returncode == error["exit_code"] == ERROR and not done.stderr, f"{command}: {done}")
+        require(error["code"] == code and says in error["reason"] and error["next"], f"{command}: {error}")
+
     def path(self, name: str) -> Path:
         self.count += 1
         return self.scratch / f"{self.count}-{name}"
@@ -303,9 +312,24 @@ def check_command(t: Tests, root: Path) -> None:
     require(row["limit"] is None and row["new_slots"]["at_most"] is None, "open_count has a limit")
     t.run(path, "--entry", "open_count", "--allow-unknown", code=FINE, says="no limit yet")
     (each,) = row["parameters"]
-    done = t.json(path, "--entry", "open_count", "--set", f"{each['name']}=40")["entries"][0]
+    value = ("--entry", "open_count", "--set", f"{each['name']}=40")
+    whole = t.json(path, *value)
+    (done,) = whole["entries"]
     require(done["limit"] == row["fixed"] + 40 * each["gas_each"], "a set value")
     require(done["new_slots"]["at_most"] == 40 + 1, f"new slots: {done['new_slots']}")
+    # That limit holds only below the value, and nothing checks it. A limit without values says the
+    # opposite.
+    require(whole["conditional"] is done["conditional"] is True, "a limit with --set is conditional")
+    text = t.run(path, *value, code=FINE, says="only for calls that stay within the values set below")
+    require("for all inputs" not in text and "under the values of --set" in text, text)
+    free = t.json(path, "--entry", "fixed_while")
+    require(free["conditional"] is free["entries"][0]["conditional"] is False, "nothing was set")
+    t.run(path, "--entry", "fixed_while", code=FINE, says="for all inputs")
+    # A name with a function and without a line means the same parameter.
+    (steady,) = each["steady_names"]
+    require("open_count" in steady and ".cairo" not in steady, f"a name with a place: {steady}")
+    again = t.json(path, "--entry", "open_count", "--set", f"{steady}=40")["entries"][0]
+    require(again["limit"] == done["limit"], "another limit with the other name")
     # More runs than allowed give a parameter, and never a wrong number.
     row = t.json(path, "--entry", "fixed_while", "--runs", "5", code=UNKNOWN)["entries"][0]
     require([each["unit"] for each in row["parameters"]] == ["times"], "a loop that was cut")
@@ -320,7 +344,13 @@ def check_command(t: Tests, root: Path) -> None:
 def check_damage(t: Tests, root: Path) -> None:
     path = root / LIMITS
     t.run(path, "--entry", "absent", code=ERROR, says="fixed_while")
+    t.failed(path, "--entry", "absent", code="unknown-entry-point", says="fixed_while")
     t.run(path, "--entry", "fixed_read", "--set", "loop@x=1", code=ERROR, says="loop@x")
+    # The error lists the names that the report has.
+    (each,) = t.json(path, "--entry", "open_count", code=UNKNOWN)["entries"][0]["parameters"]
+    for name in (each["name"], *each["steady_names"]):
+        t.failed(path, "--entry", "open_count", "--set", "loop@x=1", code="unknown-parameter", says=name)
+    t.failed(path, "--runs", "many", code="usage", says="many")
     t.run(path, "--set", "loop@x=-1", code=ERROR)
     t.run(path, "--prices", "0.1.0", code=ERROR, says="0.14.5")
     t.run(root / "absent.json", code=ERROR)

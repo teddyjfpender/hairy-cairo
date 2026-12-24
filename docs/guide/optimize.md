@@ -64,7 +64,8 @@ verified
 | `--require-rewrite` | Fail if no change was accepted |
 | `--reject-external` | Fail if a proof uses an assumption named `external_*` |
 
-Use the same options for `hc optimize` and `hc verify`.
+Use the same options for `hc optimize` and `hc verify`. With another source or other options, `hc verify` stops with
+[`other-input`](../errors.md) and says what differs.
 
 ## A program that keeps its gas
 

@@ -85,21 +85,26 @@ fn parts<T: Clone>(list: &[T], jobs: usize) -> Vec<Vec<T>> {
     list.chunks(list.len().div_ceil(jobs).max(1)).map(<[T]>::to_vec).collect()
 }
 
-/// Ask the checker about these pairs. The answers have the order of the pairs.
-fn prove(old: &Class, new: &Class, pairs: &[Pair], seconds: u64) -> Result<Option<Vec<Value>>> {
+/// What the checker said about some pairs: an answer for each in their order, or why it gave none.
+type Proofs = std::result::Result<Vec<Value>, String>;
+
+/// Ask the checker about these pairs.
+fn prove(old: &Class, new: &Class, pairs: &[Pair], seconds: u64) -> Result<Proofs> {
     let mut command = Command::new(tool("HC_CHECK", "hc-check"));
     command.arg("sierra-same").arg(&old.sierra).arg(&new.sierra);
     command.args(pairs.iter().map(|pair| format!("{}:{}", pair.old, pair.new)));
     let limit = START + seconds * u64::try_from(pairs.len())?;
     let run = match process::bounded(&mut command, Duration::from_secs(limit)) {
         Ok(run) => run,
-        Err(error) if error.kind() == ErrorKind::TimedOut => return Ok(None),
+        Err(error) if error.kind() == ErrorKind::TimedOut => {
+            return Ok(Err(format!("the checker did not answer in time (--seconds {seconds})")));
+        }
         Err(error) => return Err(error).context("cannot run hc-check (set HC_CHECK)"),
     };
     if !matches!(run.status.code(), Some(0 | 2)) {
         // A crash in one entry point must not hide the others.
         if run.status.code().is_none() {
-            return Ok(None);
+            return Ok(Err(format!("the checker crashed ({})", run.status)));
         }
         bail!("hc-check: {}", String::from_utf8_lossy(&run.stderr).trim());
     }
@@ -117,7 +122,7 @@ fn prove(old: &Class, new: &Class, pairs: &[Pair], seconds: u64) -> Result<Optio
             bail!("hc-check answered for other functions");
         }
     }
-    Ok(Some(rows))
+    Ok(Ok(rows))
 }
 
 fn undecided(old: &Class, new: &Class, row: &Value) -> Value {
@@ -187,22 +192,21 @@ fn proofs(old: &Class, new: &Class, pairs: &[Pair], options: &Options) -> Result
     let answers = Mutex::new(Answers::new());
     share(options.jobs(), parts(pairs, options.jobs()), |batch| {
         let found = prove(old, new, &batch, options.seconds)?;
-        if found.is_none() && batch.len() > 1 {
+        if found.is_err() && batch.len() > 1 {
             return Ok(parts(&batch, 2));
         }
         let mut answers = answers.lock().map_err(lost)?;
-        let Some(rows) = found else {
-            let reason = format!(
-                "the checker did not answer within {} s for each entry point",
-                options.seconds
-            );
-            for pair in batch {
-                let obstacle = json!({ "reason": reason, "old": null, "new": null });
-                let row =
-                    json!({ "result": "not decided", "evidence": null, "obstacle": obstacle });
-                answers.insert(pair.key, row);
+        let rows = match found {
+            Ok(rows) => rows,
+            Err(reason) => {
+                for pair in batch {
+                    let obstacle = json!({ "reason": reason, "old": null, "new": null });
+                    let row =
+                        json!({ "result": "not decided", "evidence": null, "obstacle": obstacle });
+                    answers.insert(pair.key, row);
+                }
+                return Ok(vec![]);
             }
-            return Ok(vec![]);
         };
         for (pair, row) in batch.into_iter().zip(rows) {
             let proved = row["result"] == "same" && row["evidence"] == "proved";

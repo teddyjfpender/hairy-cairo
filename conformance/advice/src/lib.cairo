@@ -36,6 +36,7 @@ pub trait IShop<T> {
     fn trap_branch(self: @T, amount: u256) -> u256;
     fn trap_product(self: @T, amount: u256, days: u32) -> u256;
     fn trap_neighbours(self: @T) -> u64;
+    fn trap_two_functions(self: @T, user: ContractAddress) -> u128;
     fn poke(ref self: T);
 }
 
@@ -266,6 +267,10 @@ mod Shop {
             self.closes_at.read() - self.opens_at.read()
         }
 
+        fn trap_two_functions(self: @ContractState, user: ContractAddress) -> u128 {
+            self.balances.read(user) + self.half(user)
+        }
+
         fn poke(ref self: ContractState) {
             self.bump();
         }
@@ -280,6 +285,11 @@ mod Shop {
         fn bump(ref self: ContractState) -> u128 {
             self.total.write(self.total.read() + 1);
             0
+        }
+
+        fn half(self: @ContractState, account: ContractAddress) -> u128 {
+            let entry = self.balances.entry(account);
+            entry.read() / 2
         }
 
         fn outer_bump(ref self: ContractState) {

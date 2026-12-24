@@ -70,8 +70,9 @@ that both programs keep their meaning. Statements, variables and functions need 
 because the graph pairs any with any. Only the function in question is an entry point. Unused
 functions play no part.
 
-The search ([`Same/Build.lean`](../../checker/HairyCairoChecker/Same/Build.lean) and
-[`Same/Join.lean`](../../checker/HairyCairoChecker/Same/Join.lean)) is not trusted. It proposes a graph,
+The search ([`Same/Build.lean`](../../checker/HairyCairoChecker/Same/Build.lean),
+[`Same/Join.lean`](../../checker/HairyCairoChecker/Same/Join.lean) and
+[`Same/Twin.lean`](../../checker/HairyCairoChecker/Same/Twin.lean)) is not trusted. It proposes a graph,
 and `accepts` in [`Same/Graph.lean`](../../spec/HairyCairoSpec/Same/Graph.lean) checks it. `same_sound` rests on
 the proof in [`Same/GraphSound.lean`](../../spec/HairyCairoSpec/Same/GraphSound.lean).
 
@@ -106,7 +107,13 @@ fail in the same way. Two expressions are equal if they have the same form after
 use next to it: other operands, the other branch, a bound that is off by one, two different failures in
 another order, a system call moved before a check, and forged facts, results and ranks in the graph.
 
-The search gives up on an entry point after 300,000 nodes and names the place that it reached.
+Two functions with the same code, down to the functions that they call, need no search.
+`Same/Twin.lean` pairs each statement with itself, with one way to return for each call. The check is the
+same. So every entry point of a class is the same as itself, and so is one that an edit did not reach,
+unless it uses something that is never decided, such as a read of the gas that is left (29.2).
+
+For all other functions, the search gives up on an entry point after 300,000 nodes and names the place that it
+reached.
 
 ## 29.4 What is not decided
 

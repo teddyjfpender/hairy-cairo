@@ -13,7 +13,7 @@ use hc_core::sha256_hex;
 use serde_json::Value;
 
 use crate::scratch::Scratch;
-use crate::{EDITIONS, certify, oracle, process};
+use crate::{EDITIONS, certify, oracle, problem, process};
 
 pub(crate) const ERROR: u8 = 2;
 
@@ -183,9 +183,6 @@ pub(crate) fn run(options: &Options) -> ExitCode {
             }
             ExitCode::from(u8::from(answer["status"] != "returned"))
         }
-        Err(e) => {
-            eprintln!("error: {e:#}");
-            ExitCode::from(ERROR)
-        }
+        Err(e) => problem::print("run", options.json, ERROR, &e),
     }
 }

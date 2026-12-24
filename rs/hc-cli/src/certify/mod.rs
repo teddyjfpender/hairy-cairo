@@ -27,6 +27,8 @@ pub(crate) use self::report::FORMAT;
 use self::unit::{Program, Refusal, Stop, TARGET, Unit};
 use crate::EDITIONS;
 use crate::engine::store::Store;
+use crate::fresh;
+use crate::problem;
 use crate::project::Selection;
 use crate::run::Code;
 
@@ -66,7 +68,11 @@ pub(crate) struct Options {
     /// Scarb profile.
     #[arg(long, default_value = "dev")]
     profile: String,
+    #[command(flatten)]
+    fresh: fresh::Stale,
 }
+
+pub(crate) const ERROR: u8 = Verdict::Error.code();
 
 enum Input {
     File,
@@ -177,9 +183,9 @@ pub(crate) fn compile_only(
         Err(Stop::Refused(why)) => {
             let place = why.place.as_ref().map(Place::json).unwrap_or_default();
             let at = report::location(&place).map_or(String::new(), |at| format!(" {at}"));
-            let mut help = String::new();
-            report::paragraph(&mut help, "  ", 2, why.help.as_deref().unwrap_or_default());
-            bail!("refused at {}: {}{at}\n{}", why.stage, why.reason, help.trim_end())
+            let reason = format!("refused at {}: {}{at}", why.stage, why.reason);
+            let next = why.help.map(|help| help.into_owned());
+            Err(problem::Problem { code: problem::Code::BuildFailed, reason, next }.into())
         }
     };
     match &input {
@@ -453,7 +459,9 @@ fn render(options: &Options, kind: &str, summary: &Summary, rows: &[Outcome]) ->
     let gaps = if checked { report::gaps(claims, class) } else { Vec::new() };
     json!({
         "format": FORMAT, "hc": env!("CARGO_PKG_VERSION"), "cairo": TARGET.version(),
-        "input": {"path": options.path.display().to_string(), "kind": kind, "versions": null},
+        "input": {"path": options.path.display().to_string(), "kind": kind, "versions": null,
+                  "source_check": null},
+        "code": null, "next": null,
         "overrides": overrides(kind),
         "result": summary.verdict.name(), "exit_code": summary.verdict.code(),
         "reasons": summary.reasons,
@@ -496,9 +504,14 @@ fn publish(options: &Options, report: &Value, rows: &[Outcome]) -> Result<()> {
     Ok(())
 }
 
+/// The report on an error has the code and the next step that all commands use.
 fn failure(options: &Options, kind: &str, error: &anyhow::Error) -> Value {
     let (verdict, reasons) = (Verdict::Error, vec![format!("{error:#}")]);
-    render(options, kind, &Summary { verdict, reasons, claims: Vec::new() }, &[])
+    let mut report = render(options, kind, &Summary { verdict, reasons, claims: Vec::new() }, &[]);
+    let (code, next) = problem::code(error);
+    report["code"] = json!(code.name());
+    report["next"] = json!(next);
+    report
 }
 
 pub(crate) fn run(options: &Options) -> ExitCode {
@@ -506,15 +519,23 @@ pub(crate) fn run(options: &Options) -> ExitCode {
     let input = Input::read(&options.path);
     let kind = input.as_ref().map_or("unknown", Input::kind);
     let versions = input.as_ref().map_or(Value::Null, Input::versions);
-    let rows = input.and_then(|input| examine(options, &input));
+    let mut source = Value::Null;
+    let rows = input.and_then(|input| {
+        if matches!(input, Input::Class(..)) {
+            source = fresh::Check::new(&options.fresh).file(&options.path)?;
+        }
+        examine(options, &input)
+    });
     let mut report = match &rows {
         Ok(rows) => render(options, kind, &summarize(options, rows), rows),
         Err(e) => failure(options, kind, e),
     };
     report["input"]["versions"] = versions.clone();
+    report["input"]["source_check"] = source.clone();
     if let Err(e) = publish(options, &report, rows.as_deref().unwrap_or_default()) {
         report = failure(options, kind, &e);
         report["input"]["versions"] = versions;
+        report["input"]["source_check"] = source;
     }
     let text = if options.json { format!("{report}\n") } else { report::text(&report) };
     if let Err(e) = std::io::stdout().lock().write_all(text.as_bytes()) {

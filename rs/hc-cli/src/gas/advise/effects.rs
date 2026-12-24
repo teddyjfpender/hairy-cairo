@@ -223,6 +223,11 @@ impl Scope {
         self.state.contains(name)
     }
 
+    /// The storage path that a variable holds.
+    pub(super) fn path(&self, name: &str) -> Option<Node> {
+        self.paths.get(name).copied()
+    }
+
     /// The storage place that an expression names, without `read` and `write`.
     pub(super) fn cell(&self, tree: &Tree, node: Node) -> Option<Cell> {
         match tree.view(node) {

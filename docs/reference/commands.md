@@ -70,7 +70,7 @@ Sierra has no such names. `hc run` does not call contracts.
 
 With `--json` the answer has the fields `function`, `status` (`returned`, `panicked` or `stopped`), `text`, `values` (the
 cells of the result), `steps` and `gas`. `gas` is `null` if the function has no gas counter. What the program prints goes
-to standard error then.
+to standard error then. An error has the [form of all commands](../errors.md).
 
 ## Warnings and editions
 

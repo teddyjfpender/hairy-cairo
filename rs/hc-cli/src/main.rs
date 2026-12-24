@@ -10,10 +10,12 @@ mod closed;
 mod compare;
 mod derive;
 mod engine;
+mod fresh;
 mod gas;
 mod lir;
 mod op;
 mod output;
+mod problem;
 mod process;
 mod project;
 mod run;
@@ -722,15 +724,26 @@ fn execute(command: Command) -> Result<(), Failure> {
     Ok(())
 }
 
-/// A usage error of a command with exit codes of its own has its code for errors. Help is not an error.
+/// A usage error of a command with exit codes of its own has its code for errors, and its form is
+/// JSON if the caller wants JSON. Help is not an error.
 fn usage(error: &clap::Error) -> Option<ExitCode> {
-    let code = match std::env::args_os().nth(1)?.to_str()? {
+    let command = std::env::args_os().nth(1)?.to_str()?.to_owned();
+    let code = match command.as_str() {
         "gas" | "advise" | "bound" => gas::ERROR,
         "same" => same::ERROR,
+        "run" => run::ERROR,
+        "certify" => certify::ERROR,
         _ => return None,
     };
     if !error.use_stderr() {
         return None;
+    }
+    if std::env::args_os().any(|argument| argument == "--json") {
+        let text = error.to_string();
+        let reason = text.lines().next().unwrap_or_default().trim_start_matches("error: ");
+        let next = format!("`hc {command} --help` lists the arguments");
+        let problem = problem::Problem::new(problem::Code::Usage, reason, next);
+        return Some(problem::print(&command, true, code, &problem.into()));
     }
     let _ = error.print();
     Some(ExitCode::from(code))
@@ -750,15 +763,24 @@ fn main() -> ExitCode {
         Command::Same(options) => return same::run(options),
         _ => {}
     }
+    let name = std::env::args().nth(1).unwrap_or_default();
     match execute(command) {
         Ok(()) => ExitCode::SUCCESS,
         Err(Failure::Unsupported(why)) => {
             eprintln!("{why}");
             ExitCode::from(EXIT_UNSUPPORTED)
         }
-        Err(Failure::Other(e)) => {
-            eprintln!("error: {e:#}");
-            ExitCode::FAILURE
-        }
+        Err(Failure::Other(e)) => problem::print(&name, false, 1, &e),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::CommandFactory;
+
+    /// A release build does not look for two options or groups with one name.
+    #[test]
+    fn the_command_line_is_consistent() {
+        super::Cli::command().debug_assert();
     }
 }

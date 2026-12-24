@@ -115,6 +115,14 @@ class Tests:
         require(done.returncode == 2 and not done.stdout and done.stderr.startswith("error: ") and text in done.stderr,
                 f"hc run {args}: exit {done.returncode}, expected `{text}`: {done.stdout}{done.stderr}")
 
+    def error(self, *args) -> dict:
+        """An error in the form that all commands share."""
+        done = self.call("run", *args, "--json")
+        require(done.returncode == 2 and not done.stderr, f"hc run {args}: {done}")
+        answer = json.loads(done.stdout)
+        require((answer["format"], answer["command"], answer["exit_code"]) == ("hc-error/v1", "run", 2), f"{answer}")
+        return answer
+
 
 def calls(t: Tests, path: Path, *options) -> None:
     for name, args, code, text in CALLS:
@@ -185,6 +193,10 @@ def choices(t: Tests, source: Path) -> None:
     broken = t.work / "broken.cairo"
     broken.write_text("fn main() -> u32 { y }\n")
     t.refuse(broken, text=f"{broken}:1:20")
+    answer = t.error(broken)
+    require(answer["code"] == "build-failed" and "official compiler" in answer["next"], f"a refused program: {answer}")
+    require(t.error(source, "--entry", "missing")["code"] == "other", "an unknown function")
+    require(t.error(source, "--entries", "x")["code"] == "usage", "an unknown option")
     t.refuse(t.work / "absent.cairo", text="absent.cairo")
     contract = t.work / "contract.cairo"
     contract.write_text("#[starknet::contract]\nmod c {\n    #[storage]\n    struct Storage { x: u32 }\n"

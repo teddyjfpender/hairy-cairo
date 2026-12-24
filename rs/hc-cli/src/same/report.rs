@@ -5,6 +5,7 @@ use std::fmt::Write;
 use serde_json::Value;
 
 use super::class::SETTING;
+use crate::fresh;
 
 fn text_of(value: &Value) -> &str {
     value.as_str().unwrap_or_default()
@@ -135,6 +136,12 @@ pub(super) fn text(report: &Value) -> String {
                 "  no counterpart: only in the {} version",
                 text_of(&class["only_in"])
             );
+        }
+        for side in ["old", "new"] {
+            let file = text_of(&class[side]);
+            if let Some(warning) = fresh::warning(file, &class["source_check"][side]) {
+                let _ = writeln!(out, "  warning: {warning}");
+            }
         }
         if class["abi"]["result"] == "not equal" {
             let _ = writeln!(out, "  The ABIs are not equal (compared).");
