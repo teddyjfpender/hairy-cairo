@@ -82,6 +82,8 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 
 ### Changed
 
+- `hc-check` starts about four times faster and is a sixth of its size, because the Lean compiler is no longer in it.
+  `hc certify` starts it eight times or more, so it takes about half of the time on a small program.
 - `hc certify` and `hc same` show a name for an entry point only if its hash is the selector. Before, a class file could show
   any name. A name that does not fit is now a warning.
 - The counts of `hc same` include the entry points of a class that only one version has.
@@ -117,7 +119,8 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 - `hc advise --measure` no longer adds estimated storage gas to the line `measured`, and gives `tests fail` if a fuzz test
   does not pass any more. The report says which amounts are means.
 - `hc op` calls the cost of a branch `estimated`, names what it did not compare, and says `unknown` if it did not search
-  for dishonest runs. `hc rule` says that `never more gas` is about Sierra and ends where the old code runs out of gas.
+  for dishonest runs. It no longer accepts an unfinished proof by hand if the file prints the axioms of a finished
+  lemma before. `hc rule` says that `never more gas` is about Sierra and ends where the old code runs out of gas.
 - `hc same` proves that every entry point that it supports is the same as itself, and as one with equal code in another
   class. Before, a function with several ways to return could stay undecided.
 - `hc gas --run` and `hc advise --run` show the error of the compiler if the project does not build. Before, they

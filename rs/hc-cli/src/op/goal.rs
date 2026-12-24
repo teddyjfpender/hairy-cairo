@@ -307,18 +307,60 @@ impl Goal {
         ensure!(stated, "Lean refuses the goal: {}", first(&out));
         let proof = supplied.map_or_else(|| format!("{}{PROOF}", self.start), str::to_owned);
         // The proof must be one of this goal, and Lean names its axioms, `sorryAx` among them.
-        let end = "\nexample : Operation.Goal := Operation.proof\n#print axioms Operation.proof\n";
-        let (holds, out) = check(self.file(name, Some(&proof)) + end)?;
-        let list = out.split_once("depends on axioms: [").and_then(|(_, l)| l.split_once(']'));
-        let trusted = match list {
-            Some((axioms, _)) => axioms.split(',').all(|a| AXIOMS.contains(&a.trim())),
-            None => out.contains("does not depend on any axioms"),
-        };
+        let file = self.file(name, Some(&proof));
+        let answer = unused(&file);
+        let end = format!(
+            "\ntheorem {answer} : Operation.Goal := Operation.proof\n#print axioms {answer}\n"
+        );
+        let (holds, out) = check(file + &end)?;
+        let trusted = trusted(&out, &answer);
         ensure!(
             supplied.is_none() || (holds && trusted),
             "Lean refuses the supplied proof: {}",
             first(&out)
         );
         Ok((holds && trusted).then_some(proof))
+    }
+}
+
+/// A name that is not in the text.
+fn unused(text: &str) -> String {
+    let mut name = "answer".to_owned();
+    while text.contains(&name) {
+        name.push('_');
+    }
+    name
+}
+
+/// Whether Lean says that this theorem needs no axiom but those of Lean. A proof can print the axioms
+/// of its lemmas too, and these say nothing about the theorem.
+fn trusted(said: &str, theorem: &str) -> bool {
+    let Some((_, says)) = said.split_once(&format!("'{theorem}' ")) else { return false };
+    if says.starts_with("does not depend on any axioms") {
+        return true;
+    }
+    let list = says.strip_prefix("depends on axioms: [").and_then(|list| list.split_once(']'));
+    list.is_some_and(|(axioms, _)| axioms.split(',').all(|a| AXIOMS.contains(&a.trim())))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{trusted, unused};
+
+    #[test]
+    fn only_the_axioms_of_the_proof_count() {
+        let lemma = "'lemma' depends on axioms: [propext]\n'other' does not depend on any axioms\n";
+        assert!(trusted(
+            &format!("{lemma}'answer' depends on axioms: [propext,\n Quot.sound]"),
+            "answer"
+        ));
+        assert!(trusted("'answer' does not depend on any axioms", "answer"));
+        assert!(!trusted(
+            &format!("{lemma}'answer' depends on axioms: [propext, sorryAx]"),
+            "answer"
+        ));
+        // A file that ends early gets no answer.
+        assert!(!trusted(lemma, "answer"));
+        assert_eq!(unused("theorem answer : True"), "answer_");
     }
 }
