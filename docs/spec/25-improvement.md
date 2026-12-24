@@ -272,6 +272,9 @@ What a user has to supply, besides loaded code and total memory that is indexed 
 | `Honest.host` | the records of the system calls are the answers of one host | `starknet_os.syscall_io`, `starknet_os.syscall_gas` |
 | `Lossless` | a called contract returns extra gas | as in section 25.2 |
 
+The conclusion speaks of the rows and prices of the old program in the pair. `Pair.read` takes them from
+its Sierra.
+
 `Join.ok` is a computation on the new program. It finds the type of each live variable, requires at most
 one gas counter among them, and compares each interpreted operation with its raw relation, its types
 and its amounts. The table of signatures comes from `hc-oracle signatures` and is not trusted for these
@@ -283,8 +286,9 @@ operations. For the others it says how the claim reads their cells.
 
 `Improve/JoinCases.lean` proves the part about single operations: each row marked *lemma* above, and the
 functions (`Join.agrees_pure`, `Join.agrees_withdraw`, `Join.agrees_refund`, `Join.agrees_function`). The
-work on them led to one correction. `withdraw_gas_all` reads its prices through a pointer, so an entry point must
-not take such a pointer as an argument (`Join.entrance`). Open are:
+work on them led to two corrections of `Join.ok`. `withdraw_gas_all` reads its prices through a pointer, so an
+entry point must not take such a pointer as an argument (`Join.entrance`). And the compared rows must be those
+of the Sierra program that the CASM checker accepted. Open are:
 
 - the induction over the raw run, with these invariants: variables have their types, values are read as
   contents, the live counter is the wallet, and each pointer to prices is the one of the runner;
@@ -295,7 +299,8 @@ not take such a pointer as an argument (`Join.entrance`). Open are:
 invocation off the certified references, and lets the machine of the comparison compute along. All 95
 programs that `ok` accepts agree at each of 137,244 invocations, with 3,895 withdrawals; the other five read
 the gas counter or use the cheatcode. Each interpreted operation occurs in some run. The test also changes a
-result, a price, an operation, a type, the number of counters or the table of prices, 546 times in all. It notices each change
+result, a price, an operation, a type, a row, the number of counters or the table of prices, 641 times in
+all. It notices each change
 but one, which has no effect on that run. For the 27 system calls it writes records of its own, with
 both outcomes. The first version of the statement also required that appends have no offset
 (`fixedAppends`). The measurement below showed that contracts fail this, and memory that is indexed by

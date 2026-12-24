@@ -39,7 +39,7 @@ REFUSED = {
 FORGED = {
     "result of a sum or product", "result of a division", "record of the bitwise builtin", "gas counter",
     "a word outside its type", "types of the results, by the check", "two gas counters, by the check",
-    "a foreign price table, by the check",
+    "a foreign price table, by the check", "other rows, by the check",
     "amounts, by the check", "amounts, by the walk", "another operation, by the check",
     "another operation, by the walk"}
 # The change exchanges sums and products. Here both give the same numbers.

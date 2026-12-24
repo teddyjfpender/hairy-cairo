@@ -307,6 +307,9 @@ private def forge (J : Join) (R : RunContext) (f : SFunc) (run : Run) : List (St
     { g with params := g.params ++ [(1000001, t)] } }
   let foreign (t : Nat) : Join := { J with pair := { J.pair with new := { J.pair.new with
     sierra := handed J.pair.new.sierra t, listing := listed (handed J.pair.new.sierra t) f.entry } } }
+  let rows := J.pair.new.listing.rows
+  let other : Join := { J with pair := { J.pair with new := { J.pair.new with
+    listing := { J.pair.new.listing with rows := rows.set! 0 (.skip 0) } } } }
   let twice : Join := { J with pair := { J.pair with new := { J.pair.new with sierra := double J.pair.new.sierra } } }
   changed "result of a sum or product" (isOp [.addOver, .subOver, .feltAdd, .feltMul]) ++
   changed "result of a division" (isOp [.divRem, .wideDiv]) ++
@@ -314,7 +317,7 @@ private def forge (J : Join) (R : RunContext) (f : SFunc) (run : Run) : List (St
   changed "gas counter" gas ++
   (tamper J (isOp [.addOver, .subOver, .divRem, .bits]) run (Felt.ofNat' (2 ^ 128))).toList.map
     (fun r => ("a word outside its type", fails J r)) ++
-  [("types of the results, by the check", !lied.ok)] ++
+  [("types of the results, by the check", !lied.ok), ("other rows, by the check", !other.ok)] ++
   (if counter == 0 then [] else [("two gas counters, by the check", !twice.ok)]) ++
   (table.toList.map fun t => ("a foreign price table, by the check", !(foreign t).ok)) ++
   (if ran gas then [("amounts, by the check", !{ J with pair := wrong }.ok),

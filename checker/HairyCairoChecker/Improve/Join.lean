@@ -557,11 +557,12 @@ def refusals (T : Array (Option Typing)) : List (String × Nat) :=
       | none => out
     | _, _ => out
 
-/-- **The check of the declarations.** Every reachable statement has operands of the declared types,
-at most one gas counter is live, and each operation agrees with its raw relation. -/
+/-- **The check of the declarations.** The compared rows are those of the Sierra program, every
+reachable statement has operands of the declared types, at most one gas counter is live, and each
+operation agrees with its raw relation. -/
 def ok : Bool :=
   let T := J.typing
-  J.starts T && (List.range J.pair.new.listing.rows.size).all (J.types T) && (J.refusals T).isEmpty
+  J.pair.new.listing.rows == (Matching.listing J.code).rows && J.starts T && (List.range J.pair.new.listing.rows.size).all (J.types T) && (J.refusals T).isEmpty
 
 /-- The join of a comparison with the amounts that its prices give. -/
 def ofPair (x : Pair) (md : Meta) (signature : Std.HashMap Nat Signature) : Join :=
