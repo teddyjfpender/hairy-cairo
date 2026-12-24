@@ -297,7 +297,9 @@ fn hairy_cairo(
     json: String,
     oracle: &casm::CasmArtifact,
 ) -> Result<Option<String>> {
-    let (parsed, compiled) = match hc_compile::compile_sierra_json(json.as_bytes()) {
+    let parsed = hc_sierra::parse_json(json.as_bytes())?;
+    // The program has no gas statements, so there is no gas to solve for.
+    let compiled = match hc_compile::compile_with_gas(&parsed, false) {
         Ok(ok) => ok,
         Err(e) if e.is_unsupported() => return Ok(Some(format!("unsupported: {e}"))),
         Err(e) => return Ok(Some(format!("compile error: {e}"))),
@@ -311,8 +313,9 @@ fn hairy_cairo(
     let Some(checker) = cfg.checker.filter(|p| p.is_file()) else {
         return Ok(Some("not checked (no hc-check: --checker missing or not built)".into()));
     };
-    let cert =
-        hc_compile::certificate::v1(&parsed, &compiled).map_err(|e| anyhow::anyhow!("{e}"))?;
+    let claims = hc_compile::certificate::Claims::Registry;
+    let cert = hc_compile::certificate::v1_with(&parsed, &compiled, claims)
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
     let dir = cfg.scratch.join(name);
     std::fs::create_dir_all(&dir)?;
     let files = [
@@ -326,6 +329,7 @@ fn hairy_cairo(
     let out = Command::new(checker)
         .arg("sierra-casm")
         .args(files.iter().map(|(p, _)| p))
+        .arg("--no-gas")
         .output()
         .with_context(|| format!("running {}", checker.display()))?;
     Ok(match out.status.code() {
