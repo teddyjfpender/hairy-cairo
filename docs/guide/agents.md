@@ -22,6 +22,7 @@ Do not take silence or exit code 0 of another tool for an answer. If the field `
 | Question | Command |
 | --- | --- |
 | Is the compiled code right for its Sierra? | [`hc certify`](../certify.md) |
+| Which entry points did the edit reach, and does it break callers? | [`hc diff`](../diff.md) |
 | Did the behaviour change? | [`hc same`](../same.md) with the class from before the edit |
 | Where does the gas go, and why is a version dearer? | [`hc gas`](../gas.md), `hc gas diff` |
 | What can be cheaper? | [`hc advise`](../advise.md), then apply `together.patch` |
@@ -56,6 +57,7 @@ Repeat the label of the report, and its conditions:
 These sentences are easy to get wrong:
 
 * `hc same` does not compare gas, and its proof ends at Sierra.
+* `changed` in `hc diff` does not say that the behaviour changed, and `equal` there compares Sierra and not gas.
 * `no difference` on many inputs is not a proof. A wrong branch that no input reached looks the same.
 * A limit with `conditional: true` holds only below the values of `--set`.
 * A certificate says that the compiled code does what its Sierra does. It does not find a fault in your logic. Write tests for that.

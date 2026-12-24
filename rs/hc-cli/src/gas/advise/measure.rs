@@ -16,7 +16,7 @@ use crate::scratch::Scratch;
 const LEFT_OUT: [&str; 5] =
     ["target", "snfoundry_trace", ".snfoundry_cache", ".git", "node_modules"];
 
-/// What Foundry prints for a passed test.
+/// The gas that Foundry prints for a passed test.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct Gas {
     pub(super) l2: i64,
@@ -26,14 +26,15 @@ pub(super) struct Gas {
 
 #[derive(Debug, Default)]
 struct Run {
-    passed: BTreeMap<String, Gas>,
+    /// A fuzz test has a range of gas, which says nothing about one change.
+    passed: BTreeMap<String, Option<Gas>>,
     failed: Vec<String>,
 }
 
 #[derive(Debug)]
 pub(super) enum Outcome {
-    /// Gas of each test before and after.
-    Measured(BTreeMap<String, (Gas, Gas)>),
+    /// Gas of each test before and after, and the number of tests that pass without such a number.
+    Measured(BTreeMap<String, (Gas, Gas)>, usize),
     /// Tests that passed before and do not now.
     TestsFail(Vec<String>),
     /// The text is the first error.
@@ -84,11 +85,9 @@ fn read(output: &str) -> Run {
         let line = line.trim();
         if let Some(rest) = line.strip_prefix("[PASS] ") {
             let name = rest.split_whitespace().next().unwrap_or_default();
-            // A fuzz test has a range of gas, which says nothing about one change.
-            if let (Some(l2), Some(l1_data)) = (number(rest, "l2_gas"), number(rest, "l1_data_gas"))
-            {
-                run.passed.insert(name.to_owned(), Gas { l2, l1_data });
-            }
+            let gas = number(rest, "l2_gas").zip(number(rest, "l1_data_gas"));
+            let gas = gas.map(|(l2, l1_data)| Gas { l2, l1_data });
+            run.passed.insert(name.to_owned(), gas);
         } else if let Some(rest) = line.strip_prefix("[FAIL] ") {
             run.failed.push(rest.split_whitespace().next().unwrap_or_default().to_owned());
         }
@@ -167,10 +166,13 @@ impl Bench {
         if !failed.is_empty() {
             return Ok(Outcome::TestsFail(failed));
         }
-        let pairs = self.before.passed.iter();
-        Ok(Outcome::Measured(
-            pairs.map(|(test, &old)| (test.clone(), (old, run.passed[test]))).collect(),
-        ))
+        let pair = |(test, old): (&String, &Option<Gas>)| {
+            Some((test.clone(), (*old)?, (*run.passed.get(test)?)?))
+        };
+        let pairs = self.before.passed.iter().filter_map(pair);
+        let pairs: BTreeMap<_, _> = pairs.map(|(test, old, new)| (test, (old, new))).collect();
+        let without = self.before.passed.len() - pairs.len();
+        Ok(Outcome::Measured(pairs, without))
     }
 }
 
@@ -184,7 +186,9 @@ mod tests {
             "\u{1b}[32m[PASS]\u{1b}[0m a::pays (l1_gas: ~0, l1_data_gas: ~96, l2_gas: ~526260)\n\
              [PASS] a::fuzz (runs: 256, gas: {max: ~1})\n[FAIL] a::breaks\n",
         );
-        assert_eq!(run.passed["a::pays"], Gas { l2: 526_260, l1_data: 96 });
-        assert_eq!((run.passed.len(), run.failed), (1, vec!["a::breaks".to_owned()]));
+        assert_eq!(run.passed["a::pays"], Some(Gas { l2: 526_260, l1_data: 96 }));
+        // A change can break a fuzz test, so its name counts.
+        assert_eq!(run.passed["a::fuzz"], None);
+        assert_eq!((run.passed.len(), run.failed), (2, vec!["a::breaks".to_owned()]));
     }
 }

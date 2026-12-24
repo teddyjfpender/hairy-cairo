@@ -470,11 +470,11 @@ def check_expected(tools, base, pool):
     # With --entry the report has nothing about the other lines.
     listed.write_text(everything)
     code, out, _ = tools.same(old, new, *few, "--expect", listed, "--entry", "sum")
-    require(code == 0 and "no longer needed" not in out, f"exit code {code}:\n{out}")
-    # A line that is no longer needed is a note and no failure.
+    require(code == 0 and "not used" not in out, f"exit code {code}:\n{out}")
+    # A line that fits no answer is a note and no failure.
     judge(everything + "Limit.pay\n", FINE, unused=["Limit.pay"])
     code, out, _ = tools.same(old, new, *few, "--expect", listed, "--report", report, "--markdown", summary)
-    require(code == 0 and "no longer needed: line 4, `Limit.pay`" in out, f"exit code {code}:\n{out}")
+    require(code == 0 and "not used: line 4, `Limit.pay`" in out, f"exit code {code}:\n{out}")
     require("1 different (measured)" in out, "an expected change is still a difference")
     data, text = json.loads(report.read_text()), summary.read_text()
     require(data == json.loads(tools.same(old, new, *few, "--expect", listed, "--json")[1]), "two reports differ")

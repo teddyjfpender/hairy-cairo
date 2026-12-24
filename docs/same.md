@@ -8,6 +8,8 @@ hc same old/target/dev/app_Vault.contract_class.json new/target/dev/app_Vault.co
 hc same old/target/dev new/target/dev
 ```
 
+[`hc diff`](diff.md) is quicker and lists what changed, without an answer about the behaviour.
+
 With two directories it compares all `*.contract_class.json` files that have the same name. The
 command sends no transaction and needs no network.
 
@@ -27,7 +29,8 @@ the same class. [Errors with a code](errors.md#a-class-file-that-is-older-than-i
 The exit code is 0 if all entry points are the same, 1 if a difference was shown, 2 on an error, and 3
 if something is not decided or has no counterpart.
 
-**Gas is not compared.** One version can run out of gas where the other does not. The proof is about the
+**Gas is not compared.** One version can run out of gas where the other does not, and it can give the contracts that
+it calls another amount. The proof is about the
 Sierra programs in the classes, not about the machine code that the network makes of them.
 The end of the report says what a proof rests on, and [chapter 29](spec/29-same-behaviour.md) has the exact claim.
 
@@ -176,8 +179,9 @@ hc same main/target/release pr/target/release --expect expected-changes.txt --ma
 The name of the package before the contract, as in `app_Vault`, can be left out if only one contract fits. With
 this option the exit codes 0, 1 and 3 are about entry points that the file does not expect. The answers do not
 change: an expected difference is still `different`. Prefer `= not decided` for code that you did not mean to
-change. Then a difference that a later run finds is not hidden. Lines that are no longer needed are
-listed and do not fail. Remove them, or they hide a later change.
+change. Then a difference that a later run finds is not hidden. Lines that fit no answer are listed and do not
+fail. The entry point can be the same now, have another answer, or be gone. Remove or correct such a line, or it
+hides a later change.
 
 The JSON has the format `hc-same/v1`:
 

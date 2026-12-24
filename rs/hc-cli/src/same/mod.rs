@@ -24,11 +24,12 @@ use crate::{fresh, identity, scratch::Scratch};
 
 /// Format of the JSON report.
 const FORMAT: &str = "hc-same/v1";
-const SUFFIX: &str = ".contract_class.json";
+pub(crate) const SUFFIX: &str = ".contract_class.json";
 const CLAIM: &str = "Same means: the two Sierra programs make the same system calls with the same \
     data in the same order, end in the same way and return the same data, for all arguments and \
     all states. The proof is about Sierra, not about the machine code.";
-const GAS: &str = "Gas is not compared. One version can run out of gas where the other does not.";
+const GAS: &str = "Gas is not compared. One version can run out of gas where the other does not, and it \
+    can give the contracts that it calls another amount.";
 /// What a proof rests on besides Lean.
 const TRUSTED: [&str; 3] = [
     "hc-check does what its Lean source says. The theorem same_sound is proved in Lean. The binary, \
@@ -104,8 +105,8 @@ fn answer(options: &Options) -> Result<(Value, u8)> {
         open = overall(rows.iter());
         let unused = judged.as_ref().is_some_and(|judged| judged["unused"] != json!([]));
         let remove = unused.then_some(
-            "remove the lines of --expect that are no longer needed, because they can hide a later \
-             change",
+            "remove or correct the lines of --expect that fit no answer, because they can hide a \
+             later change",
         );
         value["next"] = json!(next(rows.iter()).or(remove));
     }
@@ -138,7 +139,7 @@ pub(crate) fn run(options: &Options) -> ExitCode {
 }
 
 /// The classes in a directory, by file name.
-fn classes(directory: &Path) -> Result<BTreeMap<String, PathBuf>> {
+pub(crate) fn classes(directory: &Path) -> Result<BTreeMap<String, PathBuf>> {
     let mut found = BTreeMap::new();
     let entries =
         std::fs::read_dir(directory).with_context(|| format!("reading {}", directory.display()))?;

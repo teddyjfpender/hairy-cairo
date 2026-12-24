@@ -96,12 +96,17 @@ pub(super) fn prices(prices: &Prices) -> Value {
            "max_class_felts": prices.max_class_felts})
 }
 
+/// Foundry's report has no single call, only these numbers for each test and entry point.
+pub(super) const TOTAL: &str = "compared: the number of calls and their least, greatest and mean \
+                                gas agree with the gas report of Starknet Foundry";
+
 /// What each kind of number rests on.
 fn basis() -> Value {
     json!({
-        "total": "compared: equal to the gas report of Starknet Foundry",
+        "total": TOTAL,
         "gas": "measured: from the machine trace, and the sum was compared with the total",
-        "not_run": "measured: paid by the call for lines that it did not run",
+        "not_run": "measured: paid by the call for lines that it did not run. If the call gets a \
+                    part back, a rule of this report takes the same share from each of these lines",
     })
 }
 
@@ -273,9 +278,8 @@ pub(super) fn text(report: &Value, limit: usize) -> String {
     let mut out = String::new();
     let _ = writeln!(
         out,
-        "hc gas: {}, {} tests, Scarb profile {}\ncompared: every total is equal to the gas report \
-         of Starknet Foundry (prices of Starknet {})\nmeasured: the gas of each line, from the \
-         saved traces",
+        "hc gas: {}, {} tests, Scarb profile {}\n{TOTAL} (prices of Starknet {})\n\
+         measured: the gas of each line, from the saved traces",
         report["result"].as_str().unwrap_or("?"),
         report["tests"],
         profiles(&report["profiles"]),

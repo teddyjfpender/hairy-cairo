@@ -168,6 +168,22 @@ def mistakes(runs: Runs, scratch: Path) -> None:
         runs.expect(f"finds: {m.name}", done.returncode == 1 and bool(found), done.stdout + done.stderr)
 
 
+def unfinished(runs: Runs, scratch: Path) -> None:
+    """A proof with `sorry` is none, also if the file prints the axioms of a finished lemma before."""
+    if not runs.args.lean:
+        print("skip an unfinished proof: needs --lean")
+        return
+    folder = scratch / "unfinished"
+    folder.mkdir()
+    lemma = "theorem lemma1 (a b : Nat) : (a + b = b + a) = True := by simp [Nat.add_comm]\n#print axioms lemma1\n"
+    for name, end in (("sorry", "theorem proof : Goal := by\n  sorry\n"),
+                      ("an early end", "theorem proof : True := trivial\n#print axioms proof\n#exit\n")):
+        (folder / "my_u64_sqrt.lean").write_text(f"{lemma}\n{end}")
+        done = runs.op(SAMPLES / FILE, "--inputs", "20", "--search", "1", "--lean", str(runs.args.lean), "--proofs", str(folder))
+        found = [line for line in done.stdout.splitlines() if "Lean refuses the supplied proof" in line]
+        runs.expect(f"refuses a proof with {name}", done.returncode == 1 and len(found) == 1, done.stdout + done.stderr)
+
+
 def programs(runs: Runs, scratch: Path) -> None:
     """`hc compile --operations` leaves other code alone, and never comes with a certificate."""
     program = REPO / "conformance" / "corpus" / "loop_sum" / "program.sierra.json"
@@ -217,6 +233,7 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as name:
         samples(runs, Path(name))
         mistakes(runs, Path(name))
+        unfinished(runs, Path(name))
         programs(runs, Path(name))
     measurement(runs)
     for failure in runs.failures:

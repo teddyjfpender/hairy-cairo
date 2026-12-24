@@ -90,11 +90,14 @@ impl Limit {
         for limit in limits {
             let Some(name) = &limit.name else { continue };
             if !entries.iter().any(|entry| limit.is_for(entry)) {
-                let reason = format!(
-                    "--max-increase names `{name}`, and no compared call has this entry point"
-                );
-                let next = "use a name from the report without this limit, or remove it";
-                return Err(Problem::new(Code::UnknownEntryPoint, reason, next).into());
+                return Err(Problem::new(
+                    Code::UnknownEntryPoint,
+                    format!(
+                        "--max-increase names `{name}`, and no compared call has this entry point"
+                    ),
+                    "use a name from the report without this limit, or remove it",
+                )
+                .into());
             }
         }
         for entry in entries {

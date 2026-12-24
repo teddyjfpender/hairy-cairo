@@ -394,7 +394,7 @@ impl Project {
                 let sum: i64 = gas.values().sum();
                 ensure!(
                     sum == total,
-                    "test {}, {}, call {}: the lines add up to {sum} gas, and Foundry reports \
+                    "test {}, {}, call {}: the lines add up to {sum} gas, and the trace gives \
                      {total}. No result can be trusted",
                     raw.key.test,
                     raw.key.entry(),

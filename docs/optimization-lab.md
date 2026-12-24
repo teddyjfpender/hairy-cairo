@@ -34,7 +34,7 @@ rs/target/release/hc rule conformance/rules/samples.rules --on build/lab.sierra.
     reported  1 use in 1 program
     measured  equal results on 10 inputs
     measured  path 1: 2720 -> 1710 gas with the code around it, 10 inputs
-    proved    equal results and never more gas, for all inputs
+    proved    equal results and never more gas, for all inputs, until the old code runs out of gas. ...
 ```
 
 The same file has a rule with swapped operands, one that is dearer, and one that is right but has no
@@ -42,7 +42,7 @@ proof:
 
 ```text
   u8_overflowing_sub(a, b)
-    measured  wrong on 28 of 35 inputs. The smallest: a = 1, b = 0
+    measured  wrong on 28 of 35 inputs. The smallest found: a = 1, b = 0
     measured    before (0, 1), after (1, 255)
     refused   by the checker: OBL-IMPROVE: the programs differ at function 0, old row 2, new row 2
 ```
@@ -112,8 +112,8 @@ rs/target/release/hc rule --mine --on DIR .. --limit 10
 The search looks for an operation that runs again on the same operands, that has only constant
 operands, whose types leave one outcome, that has 0 or 1 as an operand, for a storage read of the same
 address, and for a match on a value that was just computed. It ranks them by the gas of the recorded
-calls and by the number of programs. That gas is the price of the operation at its cheapest branch
-times its runs, so it is an upper bound: the replacement can cost something too. Where the language
+calls and by the number of programs. That gas is the price of the operation at its dearest branch
+times its runs. The replacement can cost something too, so it is not a forecast of the saving. Where the language
 can say it, the report has a rule to start from.
 
 ## Limits

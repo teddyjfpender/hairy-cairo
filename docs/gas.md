@@ -100,8 +100,10 @@ runs, Foundry reports 0 gas, and so does this report. That is no unknown call.
 
 Nothing here is proved, and the report never says so.
 
-For each call the command adds up the gas of all lines and compares the sum with Foundry's total.
-If one unit is missing it prints no report and ends with exit code 2. The prices come from the
+For each call the command adds up the gas of all lines and compares the sum with the total that the trace gives.
+Foundry's gas report has no number for a single call. So the command also compares, for each test and entry point,
+the number of calls and the least and greatest total, which must be equal, and the mean, which can differ by 1 because
+of rounding. If one unit is missing it prints no report and ends with exit code 2. The prices come from the
 Cairo compiler library and from the published constants of Starknet. `hc gas` picks the newest
 price table that gives every total of your gas report.
 

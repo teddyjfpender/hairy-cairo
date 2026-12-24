@@ -21,6 +21,13 @@ use crate::{class, process, scratch::Scratch};
 pub(super) const SIERRA: &str = "class/input.sierra.json";
 pub(super) const COSTS: &str = "costs.json";
 
+/// Whether the price of a system call depends on its arguments or on another contract. `count` has to
+/// count something for these, and for no others.
+pub(super) fn varies(name: &str, price: Syscall) -> bool {
+    let known = ["EmitEvent", "Keccak", "CallContract", "LibraryCall", "Deploy", "MetaTxV0"];
+    price.per_felt != 0 || known.contains(&name)
+}
+
 pub(super) struct Function {
     pub(super) entry: usize,
     pub(super) name: Option<String>,
@@ -153,6 +160,28 @@ impl Program {
             Role::Call(entry) => self.by_entry.get(&entry).copied(),
             _ => None,
         }
+    }
+
+    /// Whether a call of a function can reach something that `count` has to count: a repetition, or a
+    /// system call whose price depends on its arguments or on another contract.
+    pub(super) fn counts(&self, function: usize) -> Result<bool> {
+        let (mut open, mut seen) = (vec![function], vec![false; self.functions.len()]);
+        while let Some(index) = open.pop() {
+            if std::mem::replace(&mut seen[index], true) {
+                continue;
+            }
+            let f = &self.functions[index];
+            if f.recursive {
+                return Ok(true);
+            }
+            for &at in &f.order {
+                match self.syscall(at)? {
+                    Some((name, price)) if varies(name, price) => return Ok(true),
+                    _ => open.extend(self.callee(at)),
+                }
+            }
+        }
+        Ok(false)
     }
 
     /// The price of the system call at a statement.
