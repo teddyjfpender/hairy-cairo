@@ -13,7 +13,7 @@ use hc_sierra::Statement;
 
 use super::super::walk::Kind;
 use super::caps::{Caps, Lines, Path, own};
-use super::program::{Program, targets};
+use super::program::{Program, targets, varies};
 use super::value::{Known, Types};
 
 /// Something that costs gas once for each unit, on top of the limits of `caps`.
@@ -382,6 +382,12 @@ impl<'a> Counter<'a> {
     /// What a system call costs above its base price.
     fn charge(&self, at: usize, args: &[Known], cost: &mut Cost) -> Result<()> {
         let Some((name, price)) = self.program.syscall(at)? else { return Ok(()) };
+        if name == "StorageWrite" {
+            cost.writes += 1;
+        }
+        if !varies(name, price) {
+            return Ok(());
+        }
         let length = |from_end: usize| {
             let index = args.len().checked_sub(from_end)?;
             args.get(index)?.length()
@@ -407,11 +413,7 @@ impl<'a> Counter<'a> {
                 count(Item::Call(at), None)?;
                 count(Item::Felts(at), length(2))?;
             }
-            _ if price.per_felt != 0 => count(Item::Felts(at), length(1))?,
-            _ => {}
-        }
-        if name == "StorageWrite" {
-            cost.writes += 1;
+            _ => count(Item::Felts(at), length(1))?,
         }
         Ok(())
     }

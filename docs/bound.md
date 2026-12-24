@@ -15,13 +15,17 @@ names, use the setting for `Scarb.toml` from [Prepare a package](gas.md#prepare-
 
 ```
 fixed_choice  (external)
-  at most 98 910 gas for all inputs
+  at most 98 910 gas for all inputs, if the call returns (estimated)
            10 000  reported  entry charge
            12 110  proved    the program without repetitions of loops
            76 800  estimated repetitions of loops, events and payloads
            25 600  of that: event-data@src/lib.cairo:50, 5 felts of 5 120 gas
            51 200  of that: event-keys@src/lib.cairo:50, 5 felts of 10 240 gas
 ```
+
+A limit is as strong as its weakest part, so the limit of an entry point with loops, events or calls of other contracts
+is `estimated`. For other entry points the first line ends with `(proved, if the prices are right)`: the theorem covers
+the program, and the entry charge and the prices of system calls are constants of the Starknet version.
 
 If the limit depends on something that the program does not decide, there is no limit yet:
 
@@ -42,7 +46,7 @@ longer says `for all inputs`:
 
 ```
 open_count  (external)
-  at most 2 832 150 gas, but only for calls that stay within the values set below. Nothing checked them
+  at most 2 832 150 gas (estimated), but only for calls that stay within the values set below. Nothing checked them
 ```
 
 A name with a line changes when lines move. The report gives a second name for a parameter that does not, such as
@@ -97,7 +101,8 @@ because a condition has a known result. No proof covers this difference.
 
 * The transaction around the call: validation, the fee transfer, calldata, signature and data gas.
 * The gas for a storage slot that was empty before. The transaction pays it, not the call. The
-  report gives the most slots that the call can write, and the price of each.
+  report estimates how many slots the code of this contract writes at most, and gives the price of each. It does not
+  count what called contracts write.
 * A call that runs out of gas. The limit is for a call that returns, with a value or a panic.
 
 The entry point pays for a panic too, so a call that ends with a panic is below the limit.
@@ -123,9 +128,9 @@ experiments that change Sierra, so many of them are alike.
 | Random calls above a limit | 0 | 0 |
 
 How loose the limits are: take for each entry point the random call that came nearest to
-`computed_limit`. In the median class of the first column, half of the entry points came to 97% of
+`estimated_limit`. In the median class of the first column, half of the entry points came to 97% of
 it or more, and in the worst class to 35%. For the variants this is 95% and 9%. Random input often
-misses the dearest path, so the limits can be nearer than that. `limit` and `computed_limit` differ
+misses the dearest path, so the limits can be nearer than that. `limit` and `estimated_limit` differ
 by less than 0.1% in 19 of 20 entry points without a parameter. Where a loop costs less at its end
 than in the middle, `limit` can be twice as high.
 
@@ -171,10 +176,11 @@ fields and words that all commands share, also for an error.
 | `proof` | `status` is `proved`, `refused` or `not_run`, with the `reason`, or with the `theorem`, the `assumptions` and the `receipt` |
 | `prices` | The Starknet version of the price table and its source |
 | `entries[].limit`, `.fixed` | The limit or null, and the part of it without parameters |
+| `entries[].limit_basis` | The weakest basis of the parts: `estimated`, or `reported` if only the constants of the Starknet version are not proved |
 | `entries[].estimated_limit`, `.estimated_fixed` | The same without paths that `hc bound` finds impossible |
 | `entries[].parts[]` | `what`, `gas` and `basis`: `reported`, `proved` or `estimated` |
 | `entries[].counted[]` | Known repetitions and lengths: `name`, `unit`, `count`, `gas_each`, `gas` |
 | `entries[].parameters[]` | `name`, `steady_names` without lines, `unit`, `meaning`, `gas_each`, `value` or null, `gas`, and `includes`: what each repetition contains |
 | `entries[].path[]`, `.path_not_run` | Gas on each line of the dearest path that was found, and gas on it that pays for other paths |
 | `entries[].loops[]` | `name`, `gas` and `lines` of the dearest repetition of each loop |
-| `entries[].new_slots` | `at_most` (or null), `gas_each`, `gas` |
+| `entries[].new_slots` | `at_most` (or null), `gas_each`, `gas`, and the `basis`, which is always `estimated` |
