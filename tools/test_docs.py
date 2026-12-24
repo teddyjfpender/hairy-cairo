@@ -319,7 +319,7 @@ def has(root: Path, option: str) -> bool:
     *command, flag = option.split()
     command[0] = str(root / "build/bin" / command[0])
     text = subprocess.run([*command, "--help"], capture_output=True, text=True, check=True).stdout
-    return f" {flag} " in text
+    return re.search(rf"(?<![\w-]){re.escape(flag)}(?![\w-])", text) is not None
 
 
 def run_page(page: str, tools: list[Path], write: bool) -> int:

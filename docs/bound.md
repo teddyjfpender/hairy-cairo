@@ -84,6 +84,24 @@ limit of a loop that repeats n times is about n + 1 bodies, and a call that retu
 Two loops on one line, and one function for several types, share a parameter. Its value is then the
 sum, and its price the higher one.
 
+## Compare two classes
+
+`--against OLD` gives one line for each entry point: the limit in the other class, the limit in this one, and the
+change. Use it after `hc optimize`, or for two versions of a contract:
+
+```sh
+hc bound cheaper.contract_class.json --against target/dev/shop_Shop.contract_class.json --allow-unknown
+```
+
+```
+            old           new       change  entry point
+      2 301 300     2 286 410      -14 890  swap, and 2 parameters
+         55 990        55 590         -400  total_shares
+```
+
+These are limits without the parameters, and not the gas of a call. A call that does not take the dearest path can
+change by another amount. [`hc gas diff`](gas.md) measures calls.
+
 ## What is proved and what is estimated
 
 | Part | Basis |
@@ -170,6 +188,7 @@ for the felts of an event. They do not prove a limit.
 | `--entry NAME` | Name or selector. Can be repeated. |
 | `--set NAME=VALUE` | Give a parameter a value. Can be repeated. |
 | `--max GAS` | The highest limit to accept |
+| `--against CLASS` | [Compare](#compare-two-classes) with the limits of another class. Not with `--set`. |
 | `--prices VERSION` | Starknet 0.14.0 to 0.14.5, or a file with one price table. The newest is the default. |
 | `--runs COUNT` | Follow a loop with a known end for at most this many repetitions. A longer loop is a parameter. |
 | `--no-check` | Do not run `hc-check`. Nothing is then proved. |
@@ -201,5 +220,6 @@ fields and words that all commands share, also for an error.
 | `entries[].counted[]` | Known repetitions and lengths: `name`, `unit`, `count`, `gas_each`, `gas` |
 | `entries[].parameters[]` | `name`, `steady_names` without lines, `unit`, `meaning`, `gas_each`, `value` or null, `gas`, `includes`: what each repetition contains, and for a loop `last_run`: gas of the run that does not repeat, which is a part of `fixed` |
 | `entries[].path[]`, `.path_not_run` | Gas on each line of the dearest path that was found, and gas on it that pays for other paths |
+| `against` | Null, or with `--against` the `class` and `proof` of the other class, and `entries[]` with `old`, `new` and `change` of the limit without parameters, and the parameters of both |
 | `entries[].loops[]` | `name`, `gas` and `lines` of the dearest repetition of each loop |
 | `entries[].new_slots` | `at_most` (or null), `gas_each`, `gas` |

@@ -349,6 +349,41 @@ def check_command(t: Tests, root: Path) -> None:
     print("test_bound: the command gives a limit, a parameter or a finding")
 
 
+def check_against(t: Tests, root: Path) -> None:
+    """`--against` puts the limits of two classes side by side, by selector."""
+    whole = json.loads((root / LIMITS).read_text())
+    path, old = root / LIMITS, t.path("old.contract_class.json")
+    # The old class has one entry point less, and another one runs the code of a dearer one.
+    points = {row["entry"]: row["selector"] for row in t.json(path, "--allow-unknown")["entries"]}
+    rows = whole["entry_points_by_type"]["EXTERNAL"]
+    by_name = {name: next(row for row in rows if int(row["selector"], 16) == int(selector, 16))
+               for name, selector in points.items() if name != "constructor"}
+    cheap, dear = by_name["fixed_read"], by_name["fixed_while"]
+    changed = [dict(row, function_idx=dear["function_idx"]) if row is cheap else row
+               for row in rows if row is not by_name["open_count"]]
+    old.write_text(json.dumps(dict(whole, entry_points_by_type=dict(whole["entry_points_by_type"],
+                                                                    EXTERNAL=changed))))
+    report = t.json(path, "--against", old, "--allow-unknown", "--prices", FOUNDRY)
+    found = {row["entry"]: row for row in report["against"]["entries"]}
+    require(report["against"]["proof"]["status"] == "proved" and set(found) == set(points), "all entry points")
+    for name, row in found.items():
+        limit = next(one["fixed"] for one in report["entries"] if one["entry"] == name)
+        require(row["new"] == limit, f"{name}: {row}")
+        if name == "open_count":
+            require(row["old"] is row["change"] is None and row["new_parameters"], f"{name}: {row}")
+        elif name == "fixed_read":
+            require(row["change"] == row["new"] - row["old"] < 0, f"{name}: {row}")
+            require(row["old"] == found["fixed_while"]["old"], f"{name}: {row}")
+        else:
+            require(row["change"] == 0 and row["old"] == limit, f"{name}: {row}")
+    text = t.run(path, "--against", old, "--entry", "fixed_read", code=FINE, says="old           new")
+    require("fixed_while" not in text and "dearest path" not in text, text)
+    t.run(path, "--entry", "fixed_read", "--against", old, "--max", "1", code=FINDING)
+    t.run(path, "--against", old, "--set", "loop@x=1", code=ERROR, says="cannot be used with")
+    t.run(path, "--against", root / "absent.json", code=ERROR, says="absent.json")
+    print("test_bound: limits of two classes are compared by entry point")
+
+
 def check_prices(t: Tests) -> None:
     """A package with a saved test run says which prices that run has."""
     base = REPO / "conformance/gas"
@@ -467,6 +502,7 @@ def main() -> None:
         for name in (LIMITS, COUNTS):
             check_random(t, root / name, options.calls)
         check_command(t, root)
+        check_against(t, root)
         check_prices(t)
         check_damage(t, root)
         check_forged(t, root)
