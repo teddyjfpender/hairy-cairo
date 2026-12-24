@@ -14,6 +14,7 @@ mod patch;
 mod report;
 mod rules;
 mod suggest;
+mod together;
 mod tree;
 mod types;
 mod what_if;
@@ -27,6 +28,7 @@ use anyhow::{Context, Result};
 use self::cost::{Costs, PerCall};
 use self::effects::Library;
 use self::suggest::{Here, Skipped, Suggestion};
+use self::together::Together;
 use self::tree::Tree;
 use self::types::Types;
 use super::project::{Filter, Project};
@@ -49,10 +51,12 @@ pub(crate) struct Options {
     /// Show at most this many suggestions.
     #[arg(long, value_name = "COUNT", default_value_t = 20)]
     limit: usize,
-    /// Try each shown patch on a copy of the project: build it, run all tests, compare the gas.
+    /// Try each shown patch, and the one for all together, on a copy of the project: build it, run
+    /// all tests, compare the gas.
     #[arg(long)]
     measure: bool,
-    /// Write one patch file for each shown suggestion into this new directory.
+    /// Write a patch file for each shown suggestion into this new directory, and one for those that go
+    /// together.
     #[arg(long, value_name = "DIRECTORY")]
     patches: Option<PathBuf>,
     /// Print the report as JSON.
@@ -69,7 +73,7 @@ struct Advice {
     suggestion: Suggestion,
     saving: PerCall,
     measured: Option<measure::Outcome>,
-    /// Numbers of suggestions above that change the same text.
+    /// Numbers of the other suggestions that change the same text.
     overlaps: Vec<usize>,
 }
 
@@ -82,6 +86,7 @@ struct Advised<'a> {
     /// Price of a storage slot that was empty before the transaction.
     new_slot: i64,
     good: Vec<Advice>,
+    together: Option<Together>,
     skipped: Vec<(Skipped, i64)>,
     /// Places that the rules found and that no measured call runs.
     unused: usize,
@@ -197,11 +202,20 @@ fn choose(
             continue;
         }
         costs.take(project, trees, one.file, &one.rule);
-        let clash = |other: &Advice| patch::overlap(&other.suggestion.edits, &one.edits);
-        let overlaps = (0..good.len()).filter(|&at| clash(&good[at])).map(|at| at + 1).collect();
-        good.push(Advice { suggestion: one, saving, measured: None, overlaps });
+        good.push(Advice { suggestion: one, saving, measured: None, overlaps: Vec::new() });
     }
     good
+}
+
+/// Tell each suggestion which others change the same text.
+fn compare(good: &mut [Advice]) {
+    for at in 0..good.len() {
+        let clash = |other: &usize| {
+            let edits = |at: usize| good[at].suggestion.edits.as_slice();
+            *other != at && patch::overlap(edits(*other), edits(at))
+        };
+        good[at].overlaps = (0..good.len()).filter(clash).map(|other| other + 1).collect();
+    }
 }
 
 fn advise(options: &Options) -> Result<Verdict> {
@@ -238,11 +252,18 @@ fn advise(options: &Options) -> Result<Verdict> {
     let mut good = choose(&mut costs, &project, &trees, found, options.min_saving);
     let hidden = good.len().saturating_sub(options.limit);
     good.truncate(options.limit);
+    compare(&mut good);
+    let has = |file: usize, name: &str| trees[file].identifiers(0).any(|other| other == name);
+    let mut together = Together::new(&good, has);
+    skipped.sort_by_key(|&(_, gas)| std::cmp::Reverse(gas));
     let (base, names) = base(&project);
     if options.measure && !good.is_empty() {
         let bench = measure::Bench::new(&base, &project.root, options.filter.test.as_deref())?;
         for one in &mut good {
             one.measured = Some(bench.run(&one.suggestion.edits, &names, &trees)?);
+        }
+        if let Some(all) = &mut together {
+            all.measured = Some(bench.run(&all.edits, &names, &trees)?);
         }
     }
     let advised = Advised {
@@ -252,6 +273,7 @@ fn advise(options: &Options) -> Result<Verdict> {
         costs,
         new_slot: table.new_slot,
         good,
+        together,
         skipped,
         unused,
         hidden,

@@ -291,6 +291,21 @@ pub(super) fn plain(text: &str) -> String {
     out
 }
 
+/// The start of the first error of the compiler.
+pub(super) fn first_error(output: &str) -> String {
+    let text = plain(output);
+    let lines = text.lines().skip_while(|line| !line.trim_start().starts_with("error"));
+    let lines: Vec<&str> = lines.take(6).map(str::trim_end).collect();
+    lines.join("\n").trim_end().to_owned()
+}
+
+/// Did a test run, or did the project not build?
+pub(super) fn ran(output: &str) -> bool {
+    let start =
+        |line: &str| ["[PASS]", "[FAIL]"].iter().any(|word| line.trim_start().starts_with(word));
+    plain(output).lines().any(start)
+}
+
 impl Report {
     pub(super) fn parse(output: &str) -> Result<Self> {
         let mut report = Self::default();
@@ -452,6 +467,14 @@ mod tests {
         for title in ["class 0x4ad3…6e4b", "class 0x0767…206a", "Token", "class 0x04ad"] {
             assert!(!shortens(title, class), "{title}");
         }
+    }
+
+    #[test]
+    fn tells_a_build_error_from_a_test_that_fails() {
+        let text = "Compiling a\n\u{1b}[31merror\u{1b}[0m: bad\n --> a\n\n";
+        assert_eq!(first_error(text), "error: bad\n --> a");
+        assert!(!ran(text) && ran(TEXT) && ran("[FAIL] a::b\n"));
+        assert_eq!(first_error(TEXT), "");
     }
 
     #[test]
