@@ -93,7 +93,7 @@ def gate(args, work):
         save(path, doc)
         p = tool(args, *verify, status=1)
         path.write_bytes(kept)
-        return p.stderr
+        return p.stderr + p.stdout
 
     def number(doc):
         t = next(t for t in doc["type_declarations"] if t["long_id"]["generic_id"] == "Const"

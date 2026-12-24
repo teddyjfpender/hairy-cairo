@@ -12,6 +12,7 @@ use super::search::Limits;
 use super::{
     branches, divisions, hash_cse, inline, joins, narrow, pattern, products, reuse, share, tail,
 };
+use crate::problem::{Code, Problem};
 
 /// How a rule for contracts finds its sites.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -191,13 +192,14 @@ pub(super) const OFFCHAIN: [Offchain; 8] = [
 
 /// Check a list of rule names from the command line.
 pub(super) fn known(names: &[String], all: &[&str]) -> Result<()> {
-    for name in names {
-        ensure!(
-            name == "none" || all.contains(&name.as_str()),
-            "unknown rule {name}, expected none or some of {}",
-            all.join(", ")
-        );
+    let usage = |reason: String| {
+        Err(Problem::new(Code::Usage, reason, "correct the names after --rules").into())
+    };
+    if let Some(name) = names.iter().find(|n| *n != "none" && !all.contains(&n.as_str())) {
+        return usage(format!("unknown rule {name}, expected none or some of {}", all.join(", ")));
     }
-    ensure!(names.len() == 1 || names.iter().all(|n| n != "none"), "none excludes other rules");
+    if names.len() > 1 && names.iter().any(|n| n == "none") {
+        return usage("none excludes other rules".into());
+    }
     Ok(())
 }

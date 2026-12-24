@@ -124,8 +124,9 @@ enum Command {
         options: Backend,
     },
     /// Make a contract or an off-chain program cheaper, and check each change.
-    ///
-    /// Choose one of --contract, --no-gas and --preserve-gas. docs/guide/optimize.md says which.
+    #[command(
+        after_help = "Choose one of --contract, --no-gas and --preserve-gas. docs/guide/optimize.md says which."
+    )]
     Optimize {
         /// Cairo file, project, or versioned Sierra JSON with --sierra.
         source: PathBuf,
