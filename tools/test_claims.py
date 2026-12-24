@@ -1,8 +1,8 @@
-"""Check that docs/spec/30-claims-of-commands.md explains every claim of six commands.
+"""Check that docs/spec/30-claims-of-commands.md explains every claim of seven commands.
 
 Usage: python3 -I tools/test_claims.py [--list COMMAND]
 
-The commands are `hc gas`, `advise`, `bound`, `op`, `rule` and `same`. This needs no build. It reads the
+The commands are `hc gas`, `advise`, `bound`, `op`, `rule`, `same` and `diff`. This needs no build. It reads the
 text in their source code, and the words that the pages of a command share:
 
   * each word of CLAIM in a printed text is part of code in the first column of the command's table, or of
@@ -40,6 +40,7 @@ COMMANDS = {
     "hc op": ["op/*.rs", "engine/lab/worth.rs"],
     "hc rule": ["engine/lab/[!w]*.rs"],
     "hc same": ["same/*.rs"],
+    "hc diff": ["diff/*.rs", "lines.rs"],
 }
 SHARED = ["report.rs", "exit.rs", "fresh.rs", "summary.rs"]
 # Options of Starknet Foundry and Scarb in the texts.

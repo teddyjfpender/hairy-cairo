@@ -90,6 +90,10 @@ JSON files have everything else.
 `expected-changes.txt` [lists the entry points](../same.md#in-ci) that the pull request changes on purpose. If gas may
 grow for one of them, add a limit such as `--max-increase Vault.deposit=20000`.
 
+To show a reviewer which entry points, parts of the ABI and sizes changed, add
+`hc diff ../before/target/release target/release --markdown diff.md`. [`hc diff`](../diff.md) ends with exit code 1 for every
+change, so do not fail the job for that.
+
 ## Contracts
 
 Build the contract first and check the class file:
