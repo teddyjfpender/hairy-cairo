@@ -179,6 +179,22 @@ enum Command {
         #[arg(short, long)]
         output: PathBuf,
     },
+    /// Write what each statement of a contract class costs (`hc-meta/class-gas/v1`), for
+    /// `hc gas`.
+    ClassGas {
+        /// Sierra contract class (JSON).
+        source: PathBuf,
+        #[arg(short, long)]
+        output: PathBuf,
+    },
+    /// Write the functions, declarations and statements of Cairo files (`hc-meta/outline/v1`),
+    /// for `hc gas diff`. The input is a JSON list of paths, because the list can be long.
+    Outline {
+        /// JSON file with a list of paths.
+        list: PathBuf,
+        #[arg(short, long)]
+        output: PathBuf,
+    },
     /// Print upstream's size of every sized type of a Sierra JSON program, as a JSON object
     /// from type id to cells (types upstream gives no size are absent).
     TypeSizes { sierra: PathBuf },
@@ -313,6 +329,20 @@ fn class_inputs(source: &Path, output: &Path) -> Result<()> {
     Ok(())
 }
 
+/// These reports have empty fields, which canonical JSON has no form for.
+fn write_json(output: &Path, value: &serde_json::Value) -> Result<()> {
+    write(output, &(serde_json::to_string(value)? + "\n"))
+}
+
+fn write_class_gas(source: &Path, output: &Path) -> Result<()> {
+    write_json(output, &hc_oracle::class_gas::class_gas(&std::fs::read(source)?)?)
+}
+
+fn write_outline(list: &Path, output: &Path) -> Result<()> {
+    let paths: Vec<PathBuf> = serde_json::from_slice(&std::fs::read(list)?)?;
+    write_json(output, &hc_oracle::outline::outlines(&paths)?)
+}
+
 fn main() -> Result<()> {
     match Cli::parse().command {
         Command::Compile { source, output, text, corelib, no_gas } => {
@@ -395,6 +425,8 @@ fn main() -> Result<()> {
         Command::GasCosts { sierra: input, output, entry_costs } => {
             write_gas_costs(&input, &output, entry_costs.as_deref())?;
         }
+        Command::ClassGas { source, output } => write_class_gas(&source, &output)?,
+        Command::Outline { list, output } => write_outline(&list, &output)?,
         Command::TypeSizes { sierra: input } => {
             let program = sierra::read_json(&input)?;
             let sizes = certificate::v1::type_sizes(&program)?;
