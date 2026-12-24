@@ -168,8 +168,8 @@ replaces u256_less
 
 `hc op FILE --on DIR` looks for places in contracts where all of these lines run on the same values. The
 first line has to run before the others. A place does not count if other code needs a result that the
-new operation does not give. Every operand of the new operation needs its name in one of
-the lines. `0(q, r) = u128_safe_divmod(a, b)` gives names to the results of branch 0, for later lines
+new operation does not give. Every operand of the new operation needs its name in one of the lines.
+`0(q, r) = u128_safe_divmod(a, b)` gives names to the results of branch 0, for later lines
 or because the operation gives them too. Lines have the form of [a rewrite rule](optimization-lab.md), so
 `downcast<A, B>(x)` fits all types. `DIR` has the same files as for `hc rule --on`:
 `input.sierra.json`, and `visits.json` with the runs of each statement in recorded calls.
@@ -184,10 +184,10 @@ For an operation that compares two `u256` values with one range check, for 670 o
             these lines. That saves 22580 to 96780 gas, 0.01% to 0.08% of the gas of all recorded lines. ...
 ```
 
-So this operation is right and not worth its proof on these calls. This is an estimate, and it needs seconds. The gas of today is the declared price of each branch times its
-recorded runs. The operation counts with its cheapest and its dearest branch, so the saving is a
-range. Stores and jumps around the code are left out, and no program is changed or run. Nothing checks
-that the lines compute what `meaning` says. A measurement needs changed programs, as
+On these calls the operation is hardly worth a proof. This is an estimate, and it needs seconds. The gas
+of today is the declared price of each branch times its recorded runs. The operation counts with its
+cheapest and its dearest branch, so the saving is a range. Stores and jumps around the code are left out,
+and no program is changed or run. Nothing checks that the lines compute what `meaning` says. A measurement needs changed programs, as
 [for u256_checked_mul](../bench/operations/README.md). `report.json` has the numbers for each program.
 
 ## Compile a program with it
@@ -212,5 +212,5 @@ The new operation multiplies two `u256` values and leaves by a second branch on 
 it. On [377 recorded contract calls](../bench/operations/README.md), it would save 8.36% of the gas of
 the official compiler's code, and 3.22% on top of `hc optimize --contract`.
 
-`make check-operations` runs the samples and 17 seeded mistakes, such as a dead end, a missing range check, a wrong
+`make check-operations` runs the samples and 16 seeded mistakes, such as a dead end, a missing range check, a wrong
 `ap` change, a wrong price and swapped branches. Each must fail at the right line.

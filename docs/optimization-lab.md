@@ -44,7 +44,7 @@ between two operations, and one that is right but has no proof:
   u8_overflowing_sub(a, b)
     measured  wrong on 28 of 35 inputs. The smallest: a = 1, b = 0
     measured    before (0, 1), after (1, 255)
-    refused   by the checker: OBL-IMPROVE: the programs differ at function 0, old row 2, new row 2
+    refused   by the checker: OBL-IMPROVE: the programs differ at function 0, old row 0, new row 0
 ```
 
 In `before` and `after` the first number is the branch, as an enum of the branches stores it, and the

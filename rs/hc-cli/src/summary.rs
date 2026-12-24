@@ -12,7 +12,9 @@ use serde_json::Value;
 /// Rows of a table in a pull request. A comment on GitHub has a limit.
 const ROWS: usize = 100;
 
+// Without a group, because clap would give it the name of the command's own options.
 #[derive(Clone, Debug, Default, clap::Args)]
+#[group(skip)]
 pub(crate) struct Options {
     /// Also write the JSON report to this file.
     #[arg(long, value_name = "FILE")]

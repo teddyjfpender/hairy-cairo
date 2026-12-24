@@ -124,8 +124,18 @@ impl Equation {
     /// An error says why the rule is not an equation of this form.
     pub(in crate::engine) fn of(rule: &Rule) -> Result<Self> {
         ensure!(rule.when.is_empty(), "an equation has no conditions as in `when`");
-        let Then::Known(arm) = &rule.then else {
-            bail!("an equation is about an operation that `then` gives a branch and results");
+        ensure!(rule.with.is_empty(), "an equation has no new operations as in `with`");
+        let arm = match &rule.then {
+            Then::Known(arm) => arm,
+            Then::Compute => {
+                bail!(
+                    "an equation has the results in its text, and `then compute` finds them later"
+                )
+            }
+            Then::Op(..) => bail!(
+                "an equation gives the branch and the results of `find`, and this rule runs \
+                 another operation in its place"
+            ),
         };
         let mut terms = Terms::default();
         let mut runs = Vec::new();
@@ -305,8 +315,13 @@ mod tests {
             ),
             (
                 "find felt252_add(x, 0)\nthen felt252_mul(x, 1) {0(z) => 0(z)}",
-                "a branch and results",
+                "runs another operation in its place",
             ),
+            (
+                "find felt252_mul(x, 2)\nwith w = felt252_add(x, x)\nthen 0(w)",
+                "no new operations as in `with`",
+            ),
+            ("find felt252_add(x, y)\nwhen const x\nwhen const y\nthen compute", "conditions"),
         ] {
             let said = equation(&format!("rule r\n{rule}\n")).err().expect("no equation");
             assert!(said.contains(why), "{said}");
