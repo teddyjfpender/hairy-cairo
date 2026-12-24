@@ -23,6 +23,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import traceback
 
@@ -620,6 +621,25 @@ def source_adapters(t: Tests) -> None:
         t.later(adapter_refusal, t, path, name.replace("_", "-"), "failed", played(good, name, 1))
 
 
+def single_reads(t: Tests) -> None:
+    """The checker reads each file once. A pipe gives its text only once, so a second reading never ends."""
+    for path, flags, costs in ((CORPUS / "loop_sum/program.cairo", [], ["--costs", "costs.json"]),
+                               (program(t.work, "once.cairo", TEN), ["--no-gas"], ["--no-gas"])):
+        kept = own_folder(t) / "kept"
+        t.certify(path, *flags, "-o", kept, result="certified")
+        files = ["program.cairo", "sierra.json", "casm.json", "cert.json", "costs.json"]
+        for command in (["source-sierra", *files[:2], *costs], ["source-casm", *files, *flags]):
+            pipes = own_folder(t)
+            for name in {*files} & {*command}:
+                os.mkfifo(pipes / name)
+                threading.Thread(target=(pipes / name).write_bytes, args=[(kept / name).read_bytes()], daemon=True).start()
+            first, second = (subprocess.run(
+                [t.args.checker, *[place / word if word in files else word for word in command], "--json"],
+                capture_output=True, text=True, timeout=120) for place in (kept, pipes))
+            require(first.returncode == second.returncode == 0 and first.stdout == second.stdout,
+                    f"{command} from pipes: {first} {second}")
+
+
 def adapter_refusal(t, path, name, status, env) -> None:
     report = t.certify(path, result="certified", env=env)
     require(row(report, name)["status"] == status, f"{name}: expected {status}")
@@ -993,6 +1013,7 @@ def main() -> None:
         usage(t, class_file)
         files(t)
         source_adapters(t)
+        single_reads(t)
         stored_files(t)
         read_names(t)
         pairing(t)

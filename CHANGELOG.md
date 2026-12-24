@@ -42,6 +42,8 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 - `hc certify` finds the files of a program itself, from its `mod` lines and from Scarb. Before, a faulty front end could
   leave out the first file of a Scarb project and get a claim about another file. A list from the front end that does not
   fit is an error now, and a project with a dependency gets no claim about the source.
+- `hc-check source-sierra` and `hc-check source-casm` read each file once, so the digests in a receipt always belong to
+  the text that was checked.
 - `hc certify` accepts a core library in any directory that `HC_CORELIB` names, and can prove a file named `lib.cairo`
   from its source. The report names the functions that are only parts of others.
 - `hc certify` refuses a program that reads a file outside its directory through a symbolic link.
