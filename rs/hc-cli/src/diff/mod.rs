@@ -296,6 +296,7 @@ fn sizes(old: &Class, new: &Class) -> Result<Value> {
     let reason = before.as_ref().err().or(after.as_ref().err()).map(|error| format!("{error:#}"));
     let both = |of: &dyn Fn(&Class) -> usize| json!({ "old": of(old), "new": of(new) });
     let program = |class: &Class| class.program.sierra.statements.len();
+    let (starknet, limit) = gas::largest_class()?;
     Ok(json!({
         "sierra_felts": both(&Class::felts),
         "statements": both(&program),
@@ -304,7 +305,7 @@ fn sizes(old: &Class, new: &Class) -> Result<Value> {
         "casm_felts": {
             "old": before.ok(), "new": after.ok(), "basis": Basis::Reported.word(), "reason": reason,
         },
-        "casm_limit": gas::largest_class()?,
+        "casm_limit": { "starknet": starknet, "felts": limit },
     }))
 }
 

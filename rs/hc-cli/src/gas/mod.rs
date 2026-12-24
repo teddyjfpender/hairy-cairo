@@ -20,7 +20,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use anyhow::{Context, Result};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use self::class::Unsupported;
 use self::project::Filter;
@@ -91,12 +91,10 @@ impl Verdict {
     }
 }
 
-/// The longest machine code that the newest Starknet version with prices here accepts.
-pub(crate) fn largest_class() -> Result<Value> {
-    let tables = prices::Prices::all()?;
-    let newest =
-        tables.first().map(|t| json!({ "starknet": t.starknet, "felts": t.max_class_felts }));
-    newest.context("there are no prices")
+/// The newest Starknet version with prices here, and the longest machine code that it accepts.
+pub(crate) fn largest_class() -> Result<(String, u64)> {
+    let newest = prices::Prices::all()?.into_iter().next().context("there are no prices")?;
+    Ok((newest.starknet, newest.max_class_felts))
 }
 
 pub(crate) fn run(options: &Options) -> ExitCode {
