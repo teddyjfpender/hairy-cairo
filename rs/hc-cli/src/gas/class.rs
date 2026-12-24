@@ -295,11 +295,7 @@ fn facts(path: &Path) -> Result<Facts> {
     let scratch = Scratch::new(&std::env::temp_dir())?;
     let output = scratch.path("class-gas.json");
     let run = process::output(
-        Command::new(crate::oracle())
-            .arg("class-gas")
-            .arg(path)
-            .arg("-o")
-            .arg(&output),
+        Command::new(crate::oracle()).arg("class-gas").arg(path).arg("-o").arg(&output),
     )
     .context("cannot run hc-oracle (set HC_ORACLE)")?;
     if !run.status.success() {

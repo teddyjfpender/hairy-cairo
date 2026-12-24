@@ -101,6 +101,10 @@ inductive Op where
   | addOver
   /-- `u128_overflowing_sub`. -/
   | subOver
+  /-- `u8_overflowing_add` and the same for the other words of `bits` bits, below 128. -/
+  | addWord (bits : Nat)
+  /-- `u8_overflowing_sub` and the same for the other words of `bits` bits, below 128. -/
+  | subWord (bits : Nat)
   /-- `u128_is_zero`. -/
   | isZero
   /-- `u256_is_zero`. -/
@@ -147,6 +151,10 @@ def Op.run : Op → List Val → Option (Nat × List Val)
       some (if a + b < wordBound then 0 else 1, [rc, .word ((a + b) % wordBound)]) else none
   | .subOver, [rc, .word a, .word b] => if a < wordBound ∧ b < wordBound then
       some (if a < b then 1 else 0, [rc, .word ((wordBound + a - b) % wordBound)]) else none
+  | .addWord w, [rc, .word a, .word b] => if a < 2 ^ w ∧ b < 2 ^ w then
+      some (if a + b < 2 ^ w then 0 else 1, [rc, .word ((a + b) % 2 ^ w)]) else none
+  | .subWord w, [rc, .word a, .word b] => if a < 2 ^ w ∧ b < 2 ^ w then
+      some (if a < b then 1 else 0, [rc, .word ((2 ^ w + a - b) % 2 ^ w)]) else none
   | .isZero, [.word a] => if a < wordBound then
       some (if a = 0 then (0, []) else (1, [.word a])) else none
   | .wideZero, [x] => x.limbs.map fun l => if l = (0, 0) then (0, []) else (1, [x])
@@ -235,8 +243,8 @@ inductive Decl where
   | known (op : Op)
   /-- A system call, with the number of results on each branch. -/
   | syscall (widths : List Nat)
-  /-- A function of its operands, such as a hash. The first `cursors` operands are builtin cursors
-  that come back first. -/
+  /-- A function of its operands, such as a hash. They fix the branch and its results. The first
+  `cursors` operands are builtin cursors that come back first on every branch. -/
   | function (cursors : Nat)
   /-- `felt252_dict_squash`, which also returns gas that earlier accesses paid for. -/
   | squash
@@ -253,8 +261,8 @@ structure Others where
   run : Nat → List Val → Option (Nat × List Val)
   /-- Honest results are accepted. -/
   sound : ∀ {lib vs b outs}, run lib vs = some (b, outs) → accept lib vs b outs
-  /-- The results of a declaration that is a function, after its cursors. -/
-  apply : Nat → List Val → Option (List Val)
+  /-- The branch and the results of a declaration that is a function, after its cursors. -/
+  apply : Nat → List Val → Option (Nat × List Val)
   /-- What a squash of these operands returns. The log of accesses is part of the dictionary, so
   the operands fix the number of repeated accesses. -/
   earned : Nat → List Val → Nat
@@ -270,7 +278,7 @@ def Others.Shaped (o : Others) (decl : Nat → Option Decl) : Prop :=
 
 /-- The results of a function, with its cursors. -/
 def Others.call (o : Others) (lib cursors : Nat) (vs : List Val) : Option (Nat × List Val) :=
-  (o.apply lib (vs.drop cursors)).map fun ys => (0, vs.take cursors ++ ys)
+  (o.apply lib (vs.drop cursors)).map fun r => (r.1, vs.take cursors ++ r.2)
 
 /-- The meaning of each declaration. An undeclared one is stuck. -/
 def model (o : Others) (decl : Nat → Option Decl) : Model Val := fun lib =>

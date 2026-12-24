@@ -194,10 +194,11 @@ def alone (decl : Nat → Option Decl) (p : Listing) (i : Nat) (held : Opened) (
     (names : Names) (facts : Facts) (fresh : Nat) : Option Alone :=
   match p.rows[i]? with
   | some (.skip t) => some ⟨t, ps, [], [], held⟩
-  | some (.op lib _ args [(t, xs)]) => do
+  | some (.op lib _ args brs) => do
     let d ← decl lib
     let cs ← ps.reads args
-    let (rs, new, more) ← d.solo lib cs names facts fresh xs.length
+    let (b, rs, new, more) ← d.solo lib cs names facts fresh (brs.map (·.2.length))
+    let (t, xs) ← brs[b]?
     if rs.length = xs.length ∧ xs.Nodup then some ⟨t, ps.bind args xs rs, new, more, held⟩ else none
   | some (.call entry params args xs) =>
     if args.length = params.length ∧ params.Nodup ∧ (ps.reads args).isSome
@@ -206,14 +207,6 @@ def alone (decl : Nat → Option Decl) (p : Listing) (i : Nat) (held : Opened) (
     | (pc, xs) :: held => if args.length = xs.length ∧ xs.Nodup ∧ (ps.reads args).isSome
         then some ⟨pc, ps.shift (.leave args xs), [], [], held⟩ else none
     | [] => none
-  -- A match on a value that is known to be a variant has one way out.
-  | some (.op lib _ args brs) => do
-    let some (.known (.pick n)) := decl lib | none
-    let [c] ← ps.reads args | none
-    let (i, e) ← (names.of c).variant
-    let (t, xs) ← brs[i]?
-    let (r, new) := names.content fresh e
-    if i < n ∧ xs.length = 1 ∧ xs.Nodup then some ⟨t, ps.bind args xs [r], new, [], held⟩ else none
   | _ => none
 
 /-- The refund of `p` at statement `i`, with its site. The wallet moves, the values stay. -/
@@ -386,7 +379,7 @@ def Node.branch (n : Node) (d : Decl) (s s' : Nat) (lib : Nat) (args args' cs : 
     m.src = br.1 ∧ m.tgt = br'.1 ∧ br.2.length = br'.2.length ∧ br.2.Nodup ∧ br'.2.Nodup ∧
       n.exit.le m.exit ∧ d.pays (t.cost s) (t'.cost s') n.here b m.here ∧
       m.fits (n.old.bind args br.2 l.1) (n.new.bind args' br'.2 l.1) n.held n.held' (l.2 ++ n.facts)
-        (d.names lib cs n.names n.fresh br.2.length ++ n.names)
+        (d.names lib b cs n.names n.fresh br.2.length ++ n.names)
   | none => false
 
 /-- The node after a call. -/

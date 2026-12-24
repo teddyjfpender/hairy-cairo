@@ -107,6 +107,23 @@ parameter and never a guess. Lean checks the gas that the program itself takes.
 How often a loop runs is computed and not proved.
 [Limit the gas of an entry point](docs/bound.md) says exactly which part is which.
 
+## Change the compiler
+
+```sh
+hc op my_operation.libfuncs
+hc rule my_rules.txt --on path/to/programs
+```
+
+`hc op` checks a new Sierra operation or a changed template from one description. It compares both
+backends, checks the price, runs edge cases on the VM, searches for wrong results that a dishonest
+prover could get accepted, and states what must be proved in Lean. See the
+[operation workbench](docs/operation-workbench.md).
+
+`hc rule` tries a rewrite of Sierra that a short text describes. It says where the rule applies, what
+each path saves, whether the proved checker accepts it for all inputs, and the smallest input that
+speaks against it. `hc rule --mine --on DIR` looks for operations that a rule could save. See the
+[optimization lab](docs/optimization-lab.md).
+
 ## What hairy-cairo is and is not
 
 hairy-cairo is a **certifying compiler with a verified validator**. The compilers are not proved correct. Each

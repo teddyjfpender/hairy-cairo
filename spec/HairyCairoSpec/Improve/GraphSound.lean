@@ -142,9 +142,9 @@ theorem alone_glide {i fresh : Nat} {held : Opened} {ps : Places} {names : Names
   · rename_i t row
     cases h
     exact ⟨e, _, .skip row, _, φ, ⟨fs, rfl, rfl, rfl⟩, fun _ _ => rfl, v, hold, hf⟩
-  · rename_i lib site args t xs row
+  · rename_i lib site args brs row
     simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-    obtain ⟨d, hd, cs, hr, ⟨rs, new, more⟩, hs, h⟩ := h
+    obtain ⟨d, hd, cs, hr, ⟨b, rs, new, more⟩, hs, ⟨t, xs⟩, br, h⟩ := h
     split at h
     · rename_i c
       obtain ⟨len, nodup⟩ := c
@@ -152,9 +152,9 @@ theorem alone_glide {i fresh : Nat} {held : Opened} {ps : Places} {names : Names
       obtain ⟨get, mem⟩ := reads_sound v hr
       have cl : ∀ c ∈ cs, c < fresh := fun c m => by obtain ⟨x, mx, rfl⟩ := mem c m; exact small x mx
       obtain ⟨act, outs, ψ, hact, gives, res, same, hnew, hmore⟩ :=
-        d.solo_sound hd hs hold hf belowFs cl below len
+        d.solo_sound hd hs hold hf belowFs cl below
       have width : outs.length = xs.length := by rw [← res, List.length_map, len]
-      refine ⟨_, _, .pass row hact get gives rfl width, _, ψ, ⟨fs, rfl, rfl, rfl⟩, same,
+      refine ⟨_, _, .pass row hact get gives br width, _, ψ, ⟨fs, rfl, rfl, rfl⟩, same,
         bind_sound v small same res width nodup, fun x m => ?_, fun x m => ?_⟩
       rotate_left
       · rcases List.mem_append.mp m with m | m
@@ -231,41 +231,6 @@ theorem alone_glide {i fresh : Nat} {held : Opened} {ps : Places} {names : Names
             rw [find_setAll_not no, l]
         | d + 2 => cases s; exact l
       · cases h
-  · rename_i lib site args brs _ row
-    simp only [Option.bind_eq_bind] at h
-    split at h
-    · rename_i n hd
-      obtain ⟨cs, hr, h⟩ := Option.bind_eq_some_iff.mp h
-      split at h
-      · rename_i c
-        simp only [Option.bind_eq_some_iff] at h
-        obtain ⟨⟨i, x⟩, hx, ⟨t, xs⟩, hb, h⟩ := h
-        split at h
-        · rename_i c'
-          obtain ⟨lt, one, nodup⟩ := c'
-          cases h
-          obtain ⟨get, mem⟩ := reads_sound v hr
-          have cl : c < fresh := by
-            obtain ⟨y, my, e⟩ := mem c (by simp); exact e ▸ small y my
-          obtain ⟨w, hw, value⟩ := Ex.variant_eval hx (Names.of_eval hold c)
-          obtain ⟨res, hnew⟩ := Names.content_sound (vs := [w]) (j := 0) hold below hw
-            (Ex.variant_under hx (Names.of_under cl below)) rfl
-          have run : Op.run (.pick n) [φ c] = some (i, [w]) := by simp [value, Op.run, lt]
-          have same : ∀ c < fresh, extend φ fresh [w] c = φ c := fun c lt => extend_old lt
-          have act : model o decl lib = some (Op.act (.pick n)) := by simp only [model, hd]
-          have gives : (Op.act (.pick n)).Gives [φ c] i [w] :=
-            ⟨run, fun b outs g => by cases run.symm.trans g; exact ⟨rfl, rfl⟩⟩
-          refine ⟨_, _, .pass row act get gives hb one.symm, _, extend φ fresh [w],
-            ⟨fs, rfl, rfl, rfl⟩, same, bind_sound v small same (congrArg ([·]) res) one.symm nodup,
-            fun x m => ?_, fun x m => ?_⟩
-          · rcases List.mem_append.mp m with m | m
-            · exact hnew x m
-            · rw [Ex.eval_congr same (below x m).2, same _ (below x m).1]; exact hold x m
-          · rw [List.nil_append] at m
-            rw [same _ (belowFs x m).1]; exact (hf x m).congr same (belowFs x m).2
-        · cases h
-      · cases h
-    · cases h
   · cases h
 
 /-- The refund happens, and the places are right afterwards. -/
@@ -461,15 +426,16 @@ theorem Decl.learn_sound {d : Decl} {lib : Nat} (hd : decl lib = some d) {act : 
       have call : o.call lib k (cs.map φ) = some (b, outs) := by
         cases does with
         | pure g => split at g <;> exact g
-      obtain ⟨ys, _, e⟩ := Option.map_eq_some_iff.mp call
+      obtain ⟨⟨b', ys⟩, _, e⟩ := Option.map_eq_some_iff.mp call
       cases e
+      dsimp only at len ⊢
       have width : ((cs.map φ).take k).length = k := by simp; omega
       rw [List.map_append]
       congr 1
       · rw [← List.map_take]
         exact List.map_congr_left fun c m => extend_old (small c (List.mem_of_mem_take m))
       · refine List.ext_getElem? fun j => ?_
-        rw [List.length_append, width] at len
+        simp only [List.length_append, width] at len
         by_cases lt : j < ys.length
         · rw [List.map_map, List.getElem?_map, List.getElem?_range (by omega), Option.map_some,
             List.getElem?_eq_getElem lt]

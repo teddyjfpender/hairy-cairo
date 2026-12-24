@@ -27,6 +27,10 @@ Everything hairy-cairo emits is compared against something it does not control.
 * `bound/` holds two contracts for `tools/test_bound.py`: functions named `fixed_...` have a gas limit
   for all inputs, and functions named `open_...` have a parameter. `tools/gen_bound_fixture.py` writes
   `saved.json.gz`. `runner-prices.json` has the system call prices of the Cairo runner.
+* `operations/` holds the samples and hand-written proofs of the
+  [operation workbench](../docs/operation-workbench.md). `make check-operations` runs them.
+* `rules/` holds the samples of the [optimization lab](../docs/optimization-lab.md). `make check-rules`
+  runs them.
 * `forgeries/` — inputs the checker must reject; see `forgeries/README.md`.
 * [Memory probes](probes/memory/README.md) preserve exploratory inputs outside the pinned corpus.
 * `dishonest-memory/` holds the sources of the executions with a dishonest allocator in the

@@ -1366,6 +1366,7 @@ dependencies = [
  "hc-core",
  "hc-sierra",
  "num-bigint",
+ "num-traits",
  "serde",
  "serde_json",
 ]

@@ -1127,6 +1127,15 @@ private def runValues (sierra index : String) (args : List String) : IO UInt32 :
   | .ok out => IO.println (toString out); return 0
   | .error reason => IO.eprintln s!"{sierra}: rejected: {reason}"; return 1
 
+-- How the improvement checker reads each libfunc of a program, for `hc rule`. One line each, with
+-- the id. It decides nothing.
+private def showMeanings (sierra : String) : IO UInt32 := do
+  match V1.Sierra.parse (← readJson sierra) with
+  | .error reason => IO.eprintln s!"{sierra}: rejected: {reason}"; return 1
+  | .ok p =>
+    for (id, kind) in Improve.kinds p do IO.println s!"{id} {kind}"
+    return 0
+
 -- Contract qualification of one execution (issue #44). The memory image and
 -- the declared builtin segments are bound by sha256; the verdict is the
 -- proved `segmentValidB` (`HairyCairoChecker.V1.Qualify.segmentValidB_sound`).
@@ -1239,6 +1248,7 @@ def main (args : List String) : IO UInt32 := do
         | hc-check sierra-values <sierra> <function index> <word>... \
         | hc-check optimization <cert> [--costs <source-costs> <result-costs>] \
         | hc-check sierra-improves <source> <candidate> <costs> <candidate-costs> \
+        | hc-check sierra-meanings <sierra> \
         | hc-check sierra-casm-funded <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --meta <m> --costs <c> --json \
         | hc-check sierra-casm-safe <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --meta <m> --costs <c> --json \
         | hc-check sierra-casm-semantic <sierra> <casm> <cert> [--lir <lir> <lir-cert>] [--runs <batch>] --meta <m> --costs <c> --json \
@@ -1335,6 +1345,7 @@ def main (args : List String) : IO UInt32 := do
     | "sierra-values" :: sierra :: index :: args => runValues sierra index args
     | ["optimization", cert] => checkOptimization cert none
     | ["optimization", cert, "--costs", old, new] => checkOptimization cert (some (old, new))
+    | ["sierra-meanings", sierra] => showMeanings sierra
     | ["sierra-improves", old, new, costs, costs'] => checkImproves old new costs costs'
     | ["casm-o2", old, new, cert] =>
       match ← checkCasmO2 old new cert with

@@ -54,11 +54,7 @@ pub(super) fn outlines(paths: &[PathBuf]) -> Result<Vec<Outline>> {
     let (list, output) = (scratch.path("list.json"), scratch.path("outline.json"));
     std::fs::write(&list, serde_json::to_vec(&present)?)?;
     let run = process::output(
-        Command::new(crate::oracle())
-            .arg("outline")
-            .arg(&list)
-            .arg("-o")
-            .arg(&output),
+        Command::new(crate::oracle()).arg("outline").arg(&list).arg("-o").arg(&output),
     )
     .context("cannot run hc-oracle (set HC_ORACLE)")?;
     if !run.status.success() {

@@ -68,10 +68,10 @@ CERTS      := $(SCRATCH)/certs
 
 .PHONY: help install doctor need-python setup check-corelib lean audit-axioms hs rs lint lint-rs lint-hs lint-structure test test-rs \
         test-hs front-passes test-lean test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-vm-agreement test-host test-publication test-docs write-docs assurance-coverage \
-        test-target test-source-sierra source-report obligation-frontier corpus described-goals check-descriptions conform bench check ci readiness proof-gaps call-ready package libfuncs pin-corpus forge clean runners fuzz-o2
+        test-target test-source-sierra source-report obligation-frontier corpus described-goals check-descriptions check-operations check-rules conform bench check ci readiness proof-gaps call-ready package libfuncs pin-corpus forge clean runners fuzz-o2
 
 help:
-	@echo "targets: install doctor setup lean audit-axioms hs rs lint test test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-vm-agreement test-host test-publication test-docs write-docs assurance-coverage contract-qualification obligation-frontier described-goals source-report conform bench check ci readiness call-ready package libfuncs pin-corpus forge clean runners fuzz-o2"
+	@echo "targets: install doctor setup lean audit-axioms hs rs lint test test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-vm-agreement test-host test-publication test-docs write-docs assurance-coverage contract-qualification obligation-frontier described-goals source-report check-operations check-rules conform bench check ci readiness call-ready package libfuncs pin-corpus forge clean runners fuzz-o2"
 
 ## install: check the prerequisites, then build and install the tools in PREFIX/bin (default build/bin).
 ## No test suite is built. JOBS=N limits parallel work, OFFLINE=1 forbids downloads (docs/guide/install.md).
@@ -316,6 +316,16 @@ check-descriptions: rs hs corpus
 	  $(foreach f,$(wildcard conformance/descriptions/refused/*.sierra),--refused $(f)) \
 	  --haskell "$(HC_HS)" --scratch $(SCRATCH) $(DESCRIPTION_ARGS)
 
+## check-operations: the operation workbench `hc op` on its samples, and on seeded mistakes that it
+## must find. OPERATION_ARGS=--every also tries the Lean goals of the shipped operations.
+check-operations: rs hs lean
+	$(PYTHON) tools/test_operation_workbench.py --hc $(HC) --hc-hs "$(HC_HS)" --hc-oracle $(HC_ORACLE) \
+	  --lean spec $(OPERATION_ARGS)
+
+## check-rules: the optimization lab `hc rule` on a good, a wrong, a dearer and two unproved rules
+check-rules: rs lean
+	$(PYTHON) tools/test_optimization_lab.py --hc $(HC) --hc-oracle $(HC_ORACLE) --hc-check $(HC_CHECK)
+
 ## conform: oracle byte-equality; the checker's type sizes against upstream's; differential (each implementation's CASM against the oracle's,
 ## its v1 certificate against the oracle's byte for byte, and through hc-check); M0 envelopes;
 ## forgeries (every claimed one must be rejected); the fixed review counterexamples (review 2-4;
@@ -324,6 +334,8 @@ check-descriptions: rs hs corpus
 conform: rs hs lean runners check-corelib corpus
 	$(PYTHON) tools/check_type_sizes.py $(HC_CHECK) $(HC_ORACLE)
 	$(MAKE) check-descriptions
+	$(MAKE) check-operations
+	$(MAKE) check-rules
 	$(PYTHON) tools/check_sierra.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK)
 	$(PYTHON) tools/test_proof_gaps.py
 	$(PYTHON) tools/test_external_proofs.py
