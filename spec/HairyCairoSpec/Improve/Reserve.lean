@@ -82,8 +82,8 @@ structure Matched (p q : Listing) (k k' : Nat → Nat) (S : Paired V) (v : Reser
     f.2.length = f'.2.length ∧ ∃ c, v.here c ≤ 0 ∧ 0 ≤ v.exit c ∧
       ∀ args : List V, args.length = f.2.length →
         S c f.1 (.ofList f.2 args) [] f'.1 (.ofList f'.2 args) [] [] []
-  /-- Every pair has a move that the reserve covers. -/
-  steps : Steps M decode p q S (v.Pays k k') rank rank'
+  /-- Every pair has a move that the reserve covers. All activations return the same. -/
+  steps : Steps M decode p q S (v.Pays k k') (fun _ x y => x = y) rank rank'
 
 /-- Returning to these callers while ahead by `x` keeps every later amount. -/
 def Held (v : Reserve) (x : Int) : List Nat → Prop
@@ -340,7 +340,8 @@ theorem Matched.cheaper (h : Matched M decode p q k k' S v rank rank') :
     obtain ⟨pc', env', fs', wal'⟩ := s'
     simp only at w1 w2 rel; subst w1 w2
     obtain ⟨x, sx, r⟩ := simulate (Steps.flip h.steps) (carries_back (hon := w) (decode := decode) good)
-      len c [] _ _ _ _ _ _ _ _ _ _ rel .nil (.start a b rfl) y t run fin
+      len c [] _ _ _ _ _ _ _ _ _ _ _ rel (.nil fun _ _ h => h.symm) (fun _ _ => id)
+      (.start a b rfl) y t run fin
     exact ⟨x, ⟨w, _, st', sx⟩, r⟩
   follow := by
     rintro i y ⟨w, s', st, len, t, run, fin⟩
@@ -349,16 +350,16 @@ theorem Matched.cheaper (h : Matched M decode p q k k' S v rank rank') :
     obtain ⟨pc', env', fs', wal'⟩ := s'
     simp only at w1 w2 rel; subst w1 w2
     obtain ⟨x, sx, r⟩ := simulate (pf := k) (Steps.flip h.steps) (carries_open (hon := w))
-      len c [] _ _ _ _ _ _ _ _ _ _ rel .nil rfl y t run fin
+      len c [] _ _ _ _ _ _ _ _ _ _ _ rel (.nil fun _ _ h => h.symm) (fun _ _ => id) rfl y t run fin
     exact ⟨x, ⟨w, _, st', sx⟩, r⟩
 
 /-- While the old program cannot get stuck in open runs, neither can the new one. Here `P` is the
 new program. -/
-theorem unstuck {P Q : Listing} {A : Arrow V → Nat → Nat → Prop} {pd pf : Nat → Nat}
-    {host : EndToEnd.Env Request Reply} (st : Steps M decode P Q S A rank rank') :
+theorem unstuck {P Q : Listing} {A : Arrow V → Nat → Nat → Prop} {T : Yields V} {pd pf : Nat → Nat}
+    {host : EndToEnd.Env Request Reply} (st : Steps M decode P Q S A T rank rank') :
     ∀ (len c : Nat) (ms : List Nat) (i : Nat) (e : Refine.Env V) (fs : List (Frame V)) (j : Nat)
-      (e' : Refine.Env V) (fs' r r' : List (Frame V)) (w w' : Wallet),
-      S c i e fs j e' fs' r r' → Under S ms r r' → Echo w.history w'.history →
+      (e' : Refine.Env V) (fs' r r' : List (Frame V)) (w w' : Wallet) (R : List V → List V → Prop),
+      S c i e fs j e' fs' r r' → Under S A T R ms r r' → (∀ x y, T c x y → R x y) → Echo w.history w'.history →
       (values M decode ⟨true, true⟩ host pf Q).Safe ⟨j, e', fs', w'⟩ → ∀ (es : List Mark) (t : State V),
       (values M decode ⟨true, true⟩ host pd P).Steps len ⟨i, e, fs, w⟩ es t →
       ¬ (values M decode ⟨true, true⟩ host pd P).Stuck t := by
@@ -369,17 +370,17 @@ theorem unstuck {P Q : Listing} {A : Arrow V → Nat → Nat → Prop} {pd pf : 
   induction hr : rank' c using Nat.strongRecOn generalizing c with
   | ind n ih' =>
   subst hr
-  intro ms i e fs j e' fs' r r' w w' s under rel safe es t run
+  intro ms i e fs j e' fs' r r' w w' R s under gives rel safe es t run
   rcases st s with ⟨rowP, rowQ, same, get, get', next⟩ |
-    ⟨rowP, rowQ, get, get', arity, arity', width, ar, start, next⟩ |
+    ⟨rowP, rowQ, get, get', arity, arity', ar, start, next⟩ |
     ⟨rowP, rowQ, get, get', arity, arity', width, ar, cp, cq, size, next⟩ | ⟨cp, cq, ar, next⟩ |
-    ⟨rowP, rowQ, get, get', rfl, rfl, ar⟩ | ⟨glide, less, ar, next⟩ | ⟨glide, less, ar, next⟩ |
+    ⟨rowP, rowQ, get, get', rfl, rfl, yields, ar⟩ | ⟨glide, less, ar, next⟩ | ⟨glide, less, ar, next⟩ |
     ⟨glide, less, ar, next⟩ | ⟨glide, less, ar, next⟩
   case right =>
-    exact ih' _ less _ rfl ms _ _ _ _ _ _ _ _ w w' next under rel
+    exact ih' _ less _ rfl ms _ _ _ _ _ _ _ _ w w' _ next under (fun x y => gives x y ∘ ar.2 x y) rel
       (safe.after (.one (glide.step (m := ⟨true, true⟩)))) es t run
   case regainRight site _ _ _ =>
-    exact ih' _ less _ rfl ms _ _ _ _ _ _ _ _ w (w'.regain pf site) next under rel
+    exact ih' _ less _ rfl ms _ _ _ _ _ _ _ _ w (w'.regain pf site) _ next under (fun x y => gives x y ∘ ar.2 x y) rel
       (safe.after (.one (glide.step (m := ⟨true, true⟩)))) es t run
   case line ok _ _ _ =>
     cases ok with
@@ -390,7 +391,8 @@ theorem unstuck {P Q : Listing} {A : Arrow V → Nat → Nat → Prop} {pd pf : 
       rcases cp.leave run with ⟨_, _, live⟩ | ⟨env, l, _, x, lt, rest⟩
       · exact live rfl rfl
       · obtain ⟨env', _, x', go⟩ := cq.arrive (free := true) (host := host) (price := pf) (k := fs') (w := w')
-        exact ih l lt _ ms _ _ _ _ _ _ _ _ w w' (next _ _ x x') under rel (safe.after go) _ _ rest
+        exact ih l lt _ ms _ _ _ _ _ _ _ _ w w' _ (next _ _ x x') under (fun x y => gives x y ∘ ar.2 x y) rel
+          (safe.after go) _ _ rest
   case op =>
     cases run with
     | refl =>
@@ -415,13 +417,13 @@ theorem unstuck {P Q : Listing} {A : Arrow V → Nat → Nat → Prop} {pd pf : 
         cases Option.some.inj (rowP.symm.trans row)
         cases Option.some.inj (get.symm.trans got)
         obtain ⟨_, _, next⟩ := next _ hact
-        rcases next _ _ ⟨_, _, _, _, _, _, _, does⟩ with ⟨no, _⟩ | ⟨_, _, _, _, m, br1, br2, wide, _, next⟩
+        rcases next _ _ ⟨_, _, _, _, _, _, _, does⟩ with ⟨no, _⟩ | ⟨_, _, _, _, m, br1, br2, wide, ar, next⟩
         · cases no.symm.trans br
         cases Option.some.inj (br1.symm.trans br)
         obtain ⟨_, w1, d, rel', _⟩ := does.other (pf := pf) (w' := w') rel
         have one : (values M decode ⟨true, true⟩ host pf Q).step ⟨j, e', fs', w'⟩ _ _ :=
           .op rowQ (same.trans hact) get' d br2 (hlen.trans wide)
-        exact ih _ (Nat.lt_succ_self _) _ ms _ _ _ _ _ _ _ _ _ w1 (next hlen) under rel'
+        exact ih _ (Nat.lt_succ_self _) _ ms _ _ _ _ _ _ _ _ _ w1 _ (next hlen) under (fun x y => gives x y ∘ ar.2 x y) rel'
           (safe.after (.one one)) _ _ run
       | call row | ret row | skip row => cases rowP.symm.trans row
   case call =>
@@ -434,8 +436,11 @@ theorem unstuck {P Q : Listing} {A : Arrow V → Nat → Nat → Prop} {pd pf : 
         cases Option.some.inj (get.symm.trans got)
         have one : (values M decode ⟨true, true⟩ host pf Q).step ⟨j, e', fs', w'⟩ _ _ :=
           .call rowQ get' arity'
-        exact ih _ (Nat.lt_succ_self _) _ (_ :: ms) _ _ _ _ _ _ _ _ _ w' (start _ _)
-          (.cons (f' := ⟨j + 1, e'.drop _, _⟩) (l' := fs') width next under) rel
+        exact ih _ (Nat.lt_succ_self _) _ (_ :: ms) _ _ _ _ _ _ _ _ _ w' _ (start _ _)
+          (.cons (R' := R) (f' := ⟨j + 1, e'.drop _, _⟩) (l' := fs') (fun outs outs' t =>
+            let ⟨len, next⟩ := next outs outs' t
+            ⟨len, fun h => let ⟨m', ar, keeps, s⟩ := next h
+              ⟨m', ar, fun x y => gives x y ∘ keeps x y, s⟩⟩) under) (fun _ _ => id) rel
           (safe.after (.one one)) _ _ run
       | op row | ret row | skip row => cases rowP.symm.trans row
   case swap res =>
@@ -459,16 +464,17 @@ theorem unstuck {P Q : Listing} {A : Arrow V → Nat → Nat → Prop} {pd pf : 
           rcases (cp.returns _ rfl ⟨true, true⟩ host pd _ _ _).split rfl rfl run with
             ⟨_, _, live⟩ | ⟨_, l, rfl, le, rest⟩
           · exact live rfl (by rintro _ rfl; exact size _ rfl)
-          · exact ih l (Nat.lt_succ_of_le le) _ ms _ _ _ _ _ _ _ _ _ w' (next _ (size _ rfl)) under rel
-              (safe'.after go) _ _ rest
+          · exact ih l (Nat.lt_succ_of_le le) _ ms _ _ _ _ _ _ _ _ _ w' _ (next _ (size _ rfl)) under
+              (fun x y => gives x y ∘ ar.2 x y) rel (safe'.after go) _ _ rest
       | op row | ret row | skip row => cases rowP.symm.trans row
   case ret =>
     cases run with
     | refl =>
       cases under with
       | nil => exact fun stuck => stuck.1 _ ⟨_, _, rowP, get, rfl, rfl⟩
-      | cons width next under =>
+      | cons next under =>
         intro stuck
+        have width := (next _ _ (gives _ _ yields)).1
         refine safe 0 [] _ (.refl _) ⟨?_, ?_⟩
         · rintro o ⟨_, _, _, _, no, _⟩; cases no
         · intro _ _ a
@@ -477,7 +483,7 @@ theorem unstuck {P Q : Listing} {A : Arrow V → Nat → Nat → Prop} {pd pf : 
             cases Option.some.inj (rowQ.symm.trans row)
             cases Option.some.inj (get'.symm.trans got)
             cases top
-            exact stuck.2 _ _ (.ret rowP get rfl (hlen.trans width.symm))
+            exact stuck.2 _ _ (.ret rowP get rfl (width.mpr hlen))
           | op row | call row | skip row => cases rowQ.symm.trans row
     | cons a run =>
       cases a with
@@ -487,10 +493,12 @@ theorem unstuck {P Q : Listing} {A : Arrow V → Nat → Nat → Prop} {pd pf : 
         simp only at top
         subst top
         cases under with
-        | @cons _ _ _ f' _ l' _ _ width next under =>
+        | @cons _ R' _ _ _ f' _ l' _ _ next under =>
+          obtain ⟨width, next⟩ := next _ _ (gives _ _ yields)
+          obtain ⟨m', _, gives', next⟩ := next hlen
           have one : (values M decode ⟨true, true⟩ host pf Q).step ⟨j, e', f' :: l', w'⟩ _ _ :=
-            .ret rowQ get' rfl (hlen.trans width)
-          exact ih _ (Nat.lt_succ_self _) _ _ _ _ _ _ _ _ _ _ _ w' (next _ hlen) under rel
+            .ret rowQ get' rfl (width.mp hlen)
+          exact ih _ (Nat.lt_succ_self _) _ _ _ _ _ _ _ _ _ _ _ w' R' next under gives' rel
             (safe.after (.one one)) _ _ run
       | op row | call row | skip row => cases rowP.symm.trans row
   case left =>
@@ -498,13 +506,15 @@ theorem unstuck {P Q : Listing} {A : Arrow V → Nat → Nat → Prop} {pd pf : 
     | refl => exact not_stuck (glide.step (m := ⟨true, true⟩))
     | cons a run =>
       obtain ⟨rfl, rfl⟩ := glide.only a
-      exact ih _ (Nat.lt_succ_self _) _ ms _ _ _ _ _ _ _ _ _ w' next under rel safe _ _ run
+      exact ih _ (Nat.lt_succ_self _) _ ms _ _ _ _ _ _ _ _ _ w' _ next under
+        (fun x y => gives x y ∘ ar.2 x y) rel safe _ _ run
   case regainLeft =>
     cases run with
     | refl => exact not_stuck (glide.step (m := ⟨true, true⟩))
     | cons a run =>
       obtain ⟨rfl, rfl⟩ := glide.only a
-      exact ih _ (Nat.lt_succ_self _) _ ms _ _ _ _ _ _ _ _ (w.regain pd _) w' next under rel safe _ _ run
+      exact ih _ (Nat.lt_succ_self _) _ ms _ _ _ _ _ _ _ _ (w.regain pd _) w' _ next under
+        (fun x y => gives x y ∘ ar.2 x y) rel safe _ _ run
 
 /-- **The honest half.** -/
 theorem Matched.realizes (h : Matched M decode p q k k' S v rank rank') :
@@ -516,7 +526,8 @@ theorem Matched.realizes (h : Matched M decode p q k k' S v rank rank') :
     obtain ⟨pc', env', fs', wal'⟩ := s'
     simp only at w1 w2 rel; subst w1 w2
     obtain ⟨⟨es, o⟩, sx, r⟩ := simulate h.steps (carries_on (hon := true) (decode := decode) good)
-      len c [] _ _ _ _ _ _ _ _ _ _ rel .nil (.start a b rfl)
+      len c [] _ _ _ _ _ _ _ _ _ _ _ rel (.nil fun _ _ => id) (fun _ _ => id)
+      (.start a b rfl)
       (y.1, some y.2) t run (by rintro _ ⟨⟩; exact fin)
     have r := r solvent
     obtain ⟨_, ⟨no, _⟩ | ⟨_, o', _, e', _⟩⟩ := r.solvent solvent
@@ -531,7 +542,8 @@ theorem Matched.realizes (h : Matched M decode p q k k' S v rank rank') :
     obtain ⟨pc, env, fs, wal⟩ := s
     obtain ⟨pc', env', fs', wal'⟩ := s'
     simp only at w1 w2 rel; subst w1 w2
-    exact unstuck (Steps.flip h.steps) len c [] _ _ _ _ _ _ _ _ _ _ rel .nil rfl (steady _ st') _ _ run
+    exact unstuck (Steps.flip h.steps) len c [] _ _ _ _ _ _ _ _ _ _ _ rel (.nil fun _ _ h => h.symm)
+      (fun _ _ => id) rfl (steady _ st') _ _ run
 
 variable (M) in
 /-- Every operation of `p` can go on whether gas suffices or not. -/

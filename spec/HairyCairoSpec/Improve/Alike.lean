@@ -298,29 +298,39 @@ def Tariff.none : Tariff := ⟨fun _ => 0, fun _ => []⟩
 
 variable {M : Model V} {S : Paired V} {k k' : Nat → Nat} {v : Reserve} {rank rank' : Nat → Nat}
 
-/-- Evidence for one pair of functions, whatever it says about gas, shows the same behaviour. -/
-theorem Matched.alike {p q : Listing} (h : Matched M decode p q k k' S v rank rank') {j : Nat}
-    {f f' : Nat × List Nat} (hf : p.funcs[j]? = some f) (hf' : q.funcs[j]? = some f') :
+/-- **Functions that move in step do the same**, if they return the same at the end. Whatever the
+evidence says about gas plays no part. -/
+theorem Steps.alike {p q : Listing} {A : Arrow V → Nat → Nat → Prop} {T : Yields V}
+    (h : Steps M decode p q S A T rank rank') {f f' : Nat × List Nat}
+    (arity : f.2.length = f'.2.length) {c : Nat} (same : ∀ x y, T c x y → x = y)
+    (start : ∀ args : List V, args.length = f.2.length →
+      S c f.1 (.ofList f.2 args) [] f'.1 (.ofList f'.2 args) [] [] []) :
     Alike decode ⟨M, p, f.1, f.2⟩ ⟨M, q, f'.1, f'.2⟩ := by
-  obtain ⟨arity, c, _, _, start⟩ := h.entry j f f' hf hf'
   refine ⟨arity, ?_, ?_, ?_⟩
   · rintro honest host args price gas price' gas' x len ⟨n, t, run, fin⟩
-    obtain ⟨y, sy, r⟩ := simulate (pf := price') h.steps
-      (carries_open (hon := honest)) n c [] _ _ _ _ _ _ _ _ ⟨gas, []⟩ ⟨gas', []⟩ (start args len) .nil rfl
-      x t run fin
+    obtain ⟨y, sy, r⟩ := simulate (pf := price') h
+      (carries_open (hon := honest)) n c [] _ _ _ _ _ _ _ _ ⟨gas, []⟩ ⟨gas', []⟩ _
+      (start args len) (.nil same) (fun _ _ => id) rfl x t run fin
     exact ⟨y, sy, r.symm⟩
   · rintro honest host args price gas price' gas' y len ⟨n, t, run, fin⟩
-    exact simulate (pf := price') (Steps.flip h.steps)
-      (carries_open (hon := honest)) n c [] _ _ _ _ _ _ _ _ ⟨gas, []⟩ ⟨gas', []⟩ (start args len) .nil rfl
-      y t run fin
+    exact simulate (pf := price') (Steps.flip h)
+      (carries_open (hon := honest)) n c [] _ _ _ _ _ _ _ _ ⟨gas, []⟩ ⟨gas', []⟩ _
+      (start args len) (.nil fun x y t => (same y x t).symm) (fun _ _ => id) rfl y t run fin
   · intro host args price gas price' gas' len
     constructor
     · intro safe n es t run
-      exact unstuck (Steps.flip h.steps) n c [] _ _ _ _ _ _ _ _ ⟨gas', []⟩ ⟨gas, []⟩ (start args len) .nil
-        rfl safe es t run
+      exact unstuck (Steps.flip h) n c [] _ _ _ _ _ _ _ _ ⟨gas', []⟩ ⟨gas, []⟩ _ (start args len)
+        (.nil fun x y t => (same y x t).symm) (fun _ _ => id) rfl safe es t run
     · intro safe n es t run
-      exact unstuck h.steps n c [] _ _ _ _ _ _ _ _ ⟨gas, []⟩ ⟨gas', []⟩ (start args len) .nil
-        rfl safe es t run
+      exact unstuck h n c [] _ _ _ _ _ _ _ _ ⟨gas, []⟩ ⟨gas', []⟩ _ (start args len)
+        (.nil same) (fun _ _ => id) rfl safe es t run
+
+/-- Evidence for one pair of functions, whatever it says about gas, shows the same behaviour. -/
+theorem Matched.alike {p q : Listing} (h : Matched M decode p q k k' S v rank rank') {j : Nat}
+    {f f' : Nat × List Nat} (hf : p.funcs[j]? = some f) (hf' : q.funcs[j]? = some f') :
+    Alike decode ⟨M, p, f.1, f.2⟩ ⟨M, q, f'.1, f'.2⟩ :=
+  let ⟨arity, _, _, _, start⟩ := h.entry j f f' hf hf'
+  Steps.alike h.steps arity (fun _ _ => id) start
 
 /-- **An accepted graph shows the same behaviour** for each pair of entry points, whatever the
 declarations do that the verifier does not interpret. -/

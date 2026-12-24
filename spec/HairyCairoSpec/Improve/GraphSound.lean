@@ -854,7 +854,8 @@ theorem accepted {t t' : Tariff} {laws : Array Law} {swaps : Array Swap} {nodes 
               simp only [decide_eq_true_eq] at this
               obtain ⟨m1, m2, w, nd, nd', ex, pay, fit⟩ := this
               refine ⟨brs[b].1, brs[b].2, brs'[b].1, brs'[b].2, next[b],
-                List.getElem?_eq_getElem lt, List.getElem?_eq_getElem (l1 ▸ lt), w, ⟨?_, ?_⟩, fun len => ?_⟩
+                List.getElem?_eq_getElem lt, List.getElem?_eq_getElem (l1 ▸ lt), w,
+                ⟨⟨?_, ?_⟩, fun _ _ => id⟩, fun len => ?_⟩
               · simp only [at_, hm]; exact Lead.le_sound π ex
               · simp only [at_, hm]
                 exact Decl.pays_sound hd hact pay (t.cost_worth π _) (t'.cost_worth π _)
@@ -894,9 +895,11 @@ theorem accepted {t t' : Tariff} {laws : Array Law} {swaps : Array Swap} {nodes 
         simp only [Node.enters, decide_eq_true_eq] at ent'
         have res' := res
         simp only [Node.resumes, decide_eq_true_eq] at res'
-        refine .call row row' g g' width (width.trans ent'.2.2.2.2.2.2.2.2.2.2) res'.2.2.1 ⟨?_, ?_, ?_⟩
-          (fun K K' => enters_sound ha ent width K K')
-          (fun outs l => resumes_sound hm res below s s' hold hn' v v' l)
+        refine .call row row' g g' width (width.trans ent'.2.2.2.2.2.2.2.2.2.2) ⟨?_, ?_, ?_⟩
+          (fun K K' => enters_sound ha ent width K K') fun outs _ same => by
+            cases same
+            exact ⟨by rw [res'.2.2.1], fun l => ⟨resume, ⟨Int.le_refl _, Int.le_refl _⟩,
+              fun _ _ => id, resumes_sound hm res below s s' hold hn' v v' l⟩⟩
         · simp only [at_, ha]; exact Lead.le_sound π pay
         · have := Lead.le_sound π pay'
           rw [Lead.worth_add, Lead.worth_sub] at this
@@ -947,7 +950,7 @@ theorem accepted {t t' : Tariff} {laws : Array Law} {swaps : Array Swap} {nodes 
               · cases this
           have res' := res
           simp only [Node.resumes, decide_eq_true_eq] at res'
-          refine .swap row row' g g' width width' res'.2.2.1 ⟨?_, ?_⟩
+          refine .swap row row' g g' width width' res'.2.2.1 ⟨⟨?_, ?_⟩, fun _ _ => id⟩
             (tree_computes knows sok.1 width) (same ▸ tree_computes knows sok.2 width')
             (fun outs h => (Dec.eval_width l.wide h).trans wid)
             (fun outs l => resumes_sound hm res below s s' hold hn' v v' l)
@@ -968,7 +971,7 @@ theorem accepted {t t' : Tariff} {laws : Array Law} {swaps : Array Swap} {nodes 
         rw [h1, List.map_eq_nil_iff] at hh
         rw [h2, List.map_eq_nil_iff] at hh'
         subst hh hh'
-        exact .ret row row' g g' rfl rfl (by simp only [Reserve.Pays, at_]; exact Lead.le_sound π pay)
+        exact .ret row row' g g' rfl rfl rfl (by simp only [Reserve.Pays, at_]; exact Lead.le_sound π pay)
       · cases ok
     · -- the old program alone
       rename_i next _
@@ -979,8 +982,8 @@ theorem accepted {t t' : Tariff} {laws : Array Law} {swaps : Array Swap} {nodes 
         obtain ⟨e2, k2, glide, es2, ψ, side, same, vals, names, facts⟩ :=
           alone_glide (o := o) ha s v b1 hn' bn hold bf
         refine .left (m := next) glide (by simp only [at_, hm]; exact rk)
-          ⟨by simp only [at_, hm]; exact Lead.le_sound π pay,
-            by simp only [at_, hm]; exact Lead.le_sound π ex⟩ ?_
+          ⟨⟨by simp only [at_, hm]; exact Lead.le_sound π pay,
+            by simp only [at_, hm]; exact Lead.le_sound π ex⟩, fun _ _ => id⟩ ?_
         rw [← m1, ← m2]
         refine fits_sound hm fit side s' facts names vals fun x mx => ?_
         rw [same _ (b2 x mx)]; exact v' x mx
@@ -994,8 +997,8 @@ theorem accepted {t t' : Tariff} {laws : Array Law} {swaps : Array Swap} {nodes 
         obtain ⟨e2, k2, glide, es2, ψ, side, same, vals, names, facts⟩ :=
           alone_glide (o := o) ha s' v' b2 hn' bn hold bf
         refine .right (m := next) glide (by simp only [at_, hm]; exact rk)
-          ⟨by simp only [at_, hm]; exact Lead.le_sound π pay,
-            by simp only [at_, hm]; exact Lead.le_sound π ex⟩ ?_
+          ⟨⟨by simp only [at_, hm]; exact Lead.le_sound π pay,
+            by simp only [at_, hm]; exact Lead.le_sound π ex⟩, fun _ _ => id⟩ ?_
         rw [← m1, ← m2]
         refine fits_sound hm fit s side facts names (fun x mx => ?_) vals
         rw [same _ (b1 x mx)]; exact v x mx
@@ -1008,11 +1011,11 @@ theorem accepted {t t' : Tariff} {laws : Array Law} {swaps : Array Swap} {nodes 
         obtain ⟨m1, m2, rk, pay, ex, fit⟩ := ok
         obtain ⟨e2, es2, glide, side, vals⟩ := regains_sound (o := o) ha s' v' b2
         refine .regainRight (m := next) glide (by simp only [at_, hm]; exact rk)
-          ⟨by
+          ⟨⟨by
             have := Lead.le_sound π pay
             rw [Lead.worth_add, Tariff.cost_worth] at this
             simp only [at_, hm, Option.map_some, Option.getD_some]; omega,
-            by simp only [at_, hm]; exact Lead.le_sound π ex⟩ ?_
+            by simp only [at_, hm]; exact Lead.le_sound π ex⟩, fun _ _ => id⟩ ?_
         rw [← m1, ← m2]
         exact fits_sound hm fit s side hold hn' v vals
       · cases ok
@@ -1024,11 +1027,11 @@ theorem accepted {t t' : Tariff} {laws : Array Law} {swaps : Array Swap} {nodes 
         obtain ⟨m1, m2, rk, pay, ex, fit⟩ := ok
         obtain ⟨e2, es2, glide, side, vals⟩ := regains_sound (o := o) ha s v b1
         refine .regainLeft (m := next) glide (by simp only [at_, hm]; exact rk)
-          ⟨by
+          ⟨⟨by
             have := Lead.le_sound π pay
             rw [Lead.worth_sub, Tariff.cost_worth] at this
             simp only [at_, hm, Option.map_some, Option.getD_some]; omega,
-            by simp only [at_, hm]; exact Lead.le_sound π ex⟩ ?_
+            by simp only [at_, hm]; exact Lead.le_sound π ex⟩, fun _ _ => id⟩ ?_
         rw [← m1, ← m2]
         exact fits_sound hm fit side s' hold hn' vals v'
       · cases ok
@@ -1049,8 +1052,8 @@ theorem accepted {t t' : Tariff} {laws : Array Law} {swaps : Array Swap} {nodes 
           (vars_rep hn' b2 v')
         rw [← needs_sound needs] at new
         refine .line (m := next) old new
-          ⟨by simp only [at_, hm]; exact Lead.le_sound π pay,
-            by simp only [at_, hm]; exact Lead.le_sound π ex⟩ fun e2 e2' x x' => ?_
+          ⟨⟨by simp only [at_, hm]; exact Lead.le_sound π pay,
+            by simp only [at_, hm]; exact Lead.le_sound π ex⟩, fun _ _ => id⟩ fun e2 e2' x x' => ?_
         rw [← m1, ← m2]
         exact lands_sound below hold hn' hm land s s' v v' x x'
       · cases ok
