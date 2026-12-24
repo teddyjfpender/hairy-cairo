@@ -57,6 +57,7 @@ Repeat the label of the report, and its conditions:
 These sentences are easy to get wrong:
 
 * `hc same` does not compare gas, and its proof ends at Sierra.
+* `changed` in `hc diff` does not say that the behaviour changed, and `equal` there compares Sierra and not gas.
 * `no difference` on many inputs is not a proof. A wrong branch that no input reached looks the same.
 * A limit with `conditional: true` holds only below the values of `--set`.
 * A certificate says that the compiled code does what its Sierra does. It does not find a fault in your logic. Write tests for that.

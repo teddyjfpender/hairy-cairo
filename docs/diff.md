@@ -133,7 +133,8 @@ Rows have a fixed order, so the same two files always give the same report.
 
 ## How it was tested
 
-`tools/check_diff_command.py` changes a contract in known ways: edits of its source, single statements at random, and parts
-of the ABI. The command must find each change in the entry points that reach it and in no others.
+`tools/check_diff_command.py` changes a contract in known ways: edits of its source, single statements and numbers in
+the program at random, and parts of the ABI. The command must find each change in the entry points that reach it and
+in no others.
 [The ecosystem set](../bench/ecosystem/README.md#compare-the-builds) has the answers for real contracts that were built with
 several compiler versions and profiles.

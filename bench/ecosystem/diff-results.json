@@ -1,0 +1,92 @@
+{
+ "format": "hc-ecosystem-diff/v1",
+ "pairs": 532,
+ "without_files": 0,
+ "groups": {
+  "2.10.1 to 2.22.0": {
+   "ABI change compatible": 4,
+   "ABI changed": 1,
+   "cause compiler version": 1,
+   "classes": 1,
+   "classes changed": 1,
+   "entry points changed": 20
+  },
+  "2.11.4 to 2.22.0": {
+   "ABI change compatible": 26,
+   "ABI changed": 7,
+   "ABI equal": 15,
+   "cause compiler version": 22,
+   "classes": 22,
+   "classes changed": 22,
+   "entry points changed": 487
+  },
+  "2.12.2 to 2.22.0": {
+   "ABI change compatible": 3,
+   "ABI changed": 1,
+   "cause compiler version": 1,
+   "classes": 1,
+   "classes changed": 1,
+   "entry points changed": 75
+  },
+  "2.14.0 to 2.22.0": {
+   "ABI equal": 23,
+   "cause compiler version": 23,
+   "classes": 23,
+   "classes changed": 23,
+   "entry points changed": 388
+  },
+  "2.15.0 to 2.22.0": {
+   "ABI equal": 15,
+   "cause compiler version": 15,
+   "classes": 15,
+   "classes changed": 15,
+   "entry points changed": 283
+  },
+  "2.16.1 to 2.22.0": {
+   "ABI equal": 10,
+   "cause compiler version": 10,
+   "classes": 10,
+   "classes changed": 10,
+   "entry points changed": 377
+  },
+  "2.18.0 to 2.22.0": {
+   "ABI equal": 125,
+   "cause compiler version": 94,
+   "cause shared code": 1,
+   "classes": 125,
+   "classes changed": 109,
+   "classes renamed": 16,
+   "entry points changed": 1113,
+   "entry points equal": 6,
+   "entry points renamed": 486
+  },
+  "2.20.0 to 2.22.0": {
+   "ABI equal": 64,
+   "cause compiler version": 17,
+   "classes": 64,
+   "classes changed": 29,
+   "classes equal": 3,
+   "classes renamed": 32,
+   "entry points changed": 200,
+   "entry points equal": 122,
+   "entry points renamed": 536
+  },
+  "2.21.0 to 2.22.0": {
+   "ABI equal": 5,
+   "classes": 5,
+   "classes changed": 5,
+   "entry points changed": 8,
+   "entry points equal": 12,
+   "entry points renamed": 30
+  },
+  "dev to release": {
+   "ABI equal": 266,
+   "cause build profile": 178,
+   "classes": 266,
+   "classes changed": 180,
+   "classes equal": 86,
+   "entry points changed": 3001,
+   "entry points equal": 1142
+  }
+ }
+}

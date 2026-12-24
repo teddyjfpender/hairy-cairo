@@ -2,7 +2,7 @@
 
 Compile a small contract and edited versions of it with the pinned Cairo 2.22.0 compiler, and pack them as
 contract classes. An edit has to be found in the entry points that reach it and in no others. Then change
-single statements of the program at random: no entry point that reaches one may be called equal. Another
+single statements and declarations of the program at random, with the same rule. Another
 numbering of the same program has to be equal, and so has a program with the names of operations of older
 compilers. Plant changes in the ABI and compare what the command says about them with a table. Last, test
 the exit codes, the JSON, the text, the Markdown, two directories and wrong input. Run after building hc
@@ -306,6 +306,42 @@ def mutate(program, at, way, dice):
 WAYS = ("operation", "arguments", "results", "targets", "values of a return")
 
 
+def declared(program, statements):
+    """The numbers of the operations and types that a set of statements uses, in all depths."""
+    operations = {row["id"]["id"]: row["long_id"] for row in program["libfunc_declarations"]}
+    types = {row["id"]["id"]: row["long_id"] for row in program["type_declarations"]}
+    calls = [program["statements"][at].get("Invocation") for at in statements]
+    used = {call["libfunc_id"]["id"] for call in calls if call}
+    starts = [f for f in program["funcs"] if f["entry_point"] in statements]
+    todo = [ty["id"] for f in starts for ty in f["signature"]["param_types"] + f["signature"]["ret_types"]]
+    todo += [arg["Type"]["id"] for number in used for arg in operations[number]["generic_args"] if "Type" in arg]
+    seen = set()
+    while todo:
+        number = todo.pop()
+        if number not in seen:
+            seen.add(number)
+            todo += [arg["Type"]["id"] for arg in types[number]["generic_args"] if "Type" in arg]
+    return {("libfunc_declarations", number) for number in used} | {("type_declarations", number) for number in seen}
+
+
+def check_declarations(tools, base, program, packed, users, dice, count):
+    """Add one to a number in a declaration: the value of a constant, a border or the place of a variant."""
+    uses = {entry: declared(program, statements) for entry, statements in users.items()}
+    places = [(key, at, position) for key in ("libfunc_declarations", "type_declarations")
+              for at, row in enumerate(program[key]) for position, arg in enumerate(row["long_id"]["generic_args"])
+              if "Value" in arg and any((key, row["id"]["id"]) in used for used in uses.values())]
+    for key, at, position in dice.sample(places, min(count, len(places))):
+        changed = copy.deepcopy(program)
+        row = changed[key][at]
+        sign, digits = row["long_id"]["generic_args"][position]["Value"]
+        more = sum(digit << (32 * i) for i, digit in enumerate(digits)) * (-1 if sign < 0 else 1) + 1
+        digits = [abs(more) >> shift & 0xffffffff for shift in range(0, abs(more).bit_length(), 32)]
+        row["long_id"]["generic_args"][position]["Value"] = [(more > 0) - (more < 0), digits]
+        _, rows = tools.report(base, packed("mutant", changed), expect=FINDING)
+        want = {entry: "changed" if (key, row["id"]["id"]) in used else "equal" for entry, used in uses.items()}
+        require(results(rows) == want, f"{row}: {results(rows)} and not {want}")
+
+
 def numbered(program, dice):
     """The same program with other numbers and another order of its functions."""
     out = copy.deepcopy(program)
@@ -401,6 +437,7 @@ def check_programs(tools, count):
         _, rows = tools.report(base, packed("mutant", changed), expect=FINDING)
         want = {entry: "changed" if at in users[entry] else "equal" for entry in ENTRIES}
         require(results(rows) == want, f"statement {at}, {way}: {results(rows)} and not {want}")
+    check_declarations(tools, base, program, packed, users, dice, count // 3)
 
 
 def with_abi(tools, base, name, abi):
@@ -615,6 +652,7 @@ def main():
         check_edits(tools, base)
         check_programs(tools, args.mutants)
     print(f"hc diff: {len(EDITS) + 3} edits of the source and {args.mutants} of single statements found where they are, "
+          f"with {args.mutants // 3} of numbers in declarations, "
           f"{len(ABIS)} edits of the ABI judged")
 
 
