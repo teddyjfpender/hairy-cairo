@@ -23,7 +23,7 @@ mod walk;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use serde_json::Value;
 
 use self::class::Unsupported;
@@ -96,6 +96,12 @@ impl Verdict {
             Self::Finding => FINDING,
         }
     }
+}
+
+/// The newest Starknet version with prices here, and the longest machine code that it accepts.
+pub(crate) fn largest_class() -> Result<(String, u64)> {
+    let newest = prices::Prices::all()?.into_iter().next().context("there are no prices")?;
+    Ok((newest.starknet, newest.max_class_felts))
 }
 
 pub(crate) fn run(options: &Options) -> ExitCode {

@@ -31,6 +31,8 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 - `hc certify --casm` compares a compiled class from Scarb or the network with the code that was certified.
 - The reports of `hc certify` and `hc same` have the class hash and the digest of each class, and the digests of the
   programs that made the report. `hc version` prints the commit.
+- `hc diff` lists what changed between two versions of a contract: the entry points that reach other code, the ABI with
+  the effect on callers, and the size. It is a comparison and not a proof. See [the guide](docs/diff.md).
 - `hc op` tests a new Sierra operation, and `hc rule` a rewrite rule. See the
   [operation workbench](docs/operation-workbench.md) and the [optimization lab](docs/optimization-lab.md).
   `hc optimize --contract` has two new rules for operations on constants and repeated operations, and takes your own
