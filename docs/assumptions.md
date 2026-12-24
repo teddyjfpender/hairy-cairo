@@ -38,9 +38,24 @@ Programs with these common features also depend on:
 
 For a claim about the source, one more small part of `hc` counts. The theorems number the functions of a file and do
 not know their names, so `hc-check` compares the names of the source with those of the Sierra program (the check
-`source-names`). `hc` tells it which module the file holds, such as `total::total` for `total.cairo`. If `hc` got this
-wrong, a front end could present functions of another module as those of your file. The front end itself does not have
-to be trusted for the names.
+`source-names`). `hc` chooses the file and tells the checker which module it holds, such as `total::total` for
+`total.cairo`. If `hc` got this wrong, the claim would be about another file, or a front end could present functions
+of another module as those of your file.
+
+The front end `hc-hs` does not have to be trusted for the file or for the names. `hc` reads the file itself and gives
+its bytes to the checker. A claim about the source is possible only if the program is this one file and the core
+library. `hc` finds the files of a program from its text, by the lines `mod NAME;`, and `hc-check` refuses a file that
+declares any module. The list of files from `hc-hs` can only stop a run: it is an error if the list lacks the first
+file, or has a file that no `mod` line leads to.
+
+For a Scarb project, Scarb counts too. `hc` asks it for the targets, for the first file and the name of each package,
+for its dependencies, and whether the program has a gas counter. A program with a dependency gets no claim about the
+source. `hc` checks that Scarb says it has version 2.22.0, and that each first file lies in the directory of its
+package. It does not compare the rest with `Scarb.toml`. If Scarb gave a wrong answer, the report could be about
+another file, target or setting than the one you mean. The report names the target, and in JSON also the files.
+
+The report also has facts that no proof covers and no claim uses. Places in the source come from the front end. The
+names of the entry points of a class come from its debug information.
 
 ## Opt-in
 

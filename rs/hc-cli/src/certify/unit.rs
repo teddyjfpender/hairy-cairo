@@ -2,7 +2,7 @@
 //!
 //! A program that the compiler refuses gives a `Refusal`. Every other failure is an error.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -13,6 +13,7 @@ use hc_sierra::SierraProgram;
 use serde_json::{Value, json};
 
 use super::place::{File, Map, Place, declaration, position};
+use super::tree;
 use crate::project::Workspace;
 use crate::scratch::Scratch;
 use crate::{Failure, FrontInput, Frontend, Rejected, canonical, lir, oracle, process};
@@ -60,7 +61,7 @@ pub(super) struct Unit {
     pub(super) metered: bool,
     work: Scratch,
     files: BTreeMap<&'static str, Vec<u8>>,
-    /// Digests of the user's source files.
+    /// Digests of the user's source files. `hc` finds them, not the front end.
     pub(super) sources: BTreeMap<String, String>,
     pub(super) program: SierraProgram,
     pub(super) budgets: Option<BTreeMap<usize, i64>>,
@@ -174,7 +175,7 @@ fn tool(command: &mut Command, name: &str) -> Result<()> {
 }
 
 /// Show a path the way the user would type it. `typed` is the directory of the input.
-fn display(path: &Path, typed: &Path) -> String {
+pub(super) fn display(path: &Path, typed: &Path) -> String {
     let full = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
     let near = if typed.as_os_str().is_empty() { Path::new(".") } else { typed };
     let rest = near.canonicalize().ok().and_then(|dir| full.strip_prefix(dir).ok());
@@ -270,7 +271,7 @@ fn front(failure: Failure, typed: &Path) -> Stop {
     }
 }
 
-/// What the front end made, in bytes, with the list of the files that it read.
+/// What the front end made, in bytes, with the list of the files that it claims to have read.
 struct Lowered {
     work: Scratch,
     sierra: Vec<u8>,
@@ -302,7 +303,8 @@ impl Lowered {
             map: Map { files, lowered: Some(lowered) },
             entries: Vec::new(),
         };
-        // The source checks read one file. A program with more files does not reach them.
+        // The source checks read one file. A program with more files or crates does not reach them.
+        // The text of that file is what `hc` read, whatever the front end compiled.
         if let Some(source) = source {
             unit.put(SOURCE, source)?;
         }
@@ -322,105 +324,105 @@ fn lowered(
     let capture = lir::Capture::new(&output, &witness)?;
     let FrontInput { bytes, sources } = run(&capture).map_err(|e| front(e, typed))?;
     let (lir, cert) = capture.read()?;
+    // The first path is the input. `hc` puts it there, so it says nothing about the front end.
+    let sources = sources.into_iter().skip(1).collect();
     Ok(Lowered { work, sierra: bytes, lir, cert, sources })
 }
 
-/// The Cairo files that the front end read, without the core library.
-fn read_by_user(sources: &[PathBuf]) -> Result<BTreeSet<PathBuf>> {
-    let mut files = BTreeSet::new();
+/// Whether a file belongs to the core library, which the front end can read too.
+fn library(path: &Path) -> bool {
+    let set = std::env::var_os("HC_CORELIB").and_then(|dir| Path::new(&dir).canonicalize().ok());
+    set.is_some_and(|dir| path.starts_with(dir))
+        || path.ancestors().any(|dir| dir.ends_with("corelib/src"))
+}
+
+/// The first file of each crate with the name of the crate. The crate to compile comes first.
+type Crates = [(String, PathBuf)];
+
+/// Compare the list of the front end with the files that `hc` found from the text of the program.
+fn agree(
+    sources: &[PathBuf],
+    crates: &Crates,
+    files: &[(PathBuf, File)],
+    typed: &Path,
+) -> Result<(), Stop> {
+    let mut read = Vec::new();
     // The list also has the metadata of the project, which is a private file.
     for source in sources.iter().filter(|path| path.extension().is_some_and(|x| x == "cairo")) {
-        let path = source.canonicalize()?;
-        if !path.ancestors().any(|dir| dir.ends_with("corelib/src")) {
-            files.insert(path);
-        }
+        read.push(source.canonicalize().with_context(|| format!("opening {}", source.display()))?);
     }
-    Ok(files)
-}
-
-/// The report lists the files of the user. A file that a symbolic link brings in from another
-/// directory would be missing there, so such a program is refused.
-fn complete(sources: &[PathBuf], listed: &BTreeSet<PathBuf>, typed: &Path) -> Result<(), Stop> {
-    let read = read_by_user(sources)?;
-    let Some(path) = read.difference(listed).next() else { return Ok(()) };
-    Err(Stop::Refused(Box::new(Refusal {
-        stage: "Cairo to Sierra",
-        reason: format!(
-            "the program reads {}, which is outside its directory",
-            display(path, typed)
-        ),
-        place: None,
-        help: Some(
-            "A symbolic link leads to that file. Put the file itself into the directory of the \
-             program.",
-        ),
-    })))
-}
-
-/// The files of the user: the ones next to or below the given directory. The library is apart.
-fn own(sources: &[PathBuf], root: &Path) -> Result<BTreeSet<PathBuf>> {
-    let mut files = read_by_user(sources)?;
-    files.retain(|path| path.starts_with(root));
-    Ok(files)
-}
-
-/// The module that a file holds, below the crate whose first file is `main`.
-fn module(krate: &str, main: &Path, path: &Path) -> String {
-    let rest = main.parent().and_then(|dir| path.strip_prefix(dir).ok());
-    let parts = rest.map(|rest| rest.with_extension("")).unwrap_or_default();
-    let mut name = krate.to_owned();
-    if path != main {
-        for part in &parts {
-            name += "::";
-            name += &part.to_string_lossy();
-        }
-    }
-    name
-}
-
-fn read(path: &Path, typed: &Path, module: String) -> Result<File> {
-    let text = fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
-    Ok(File { name: display(path, typed), module, text })
-}
-
-/// Compile one Cairo file. The bytes on disk must be the same before and after, for every file
-/// that the front end read.
-pub(super) fn file(path: &Path, metered: bool) -> Result<Unit, Stop> {
-    let main = path.canonicalize().with_context(|| format!("opening {}", path.display()))?;
-    let root = main.parent().context("missing directory")?;
-    let typed = path.parent().unwrap_or(Path::new(""));
-    let stem = main.file_stem().context("missing file name")?.to_string_lossy().into_owned();
-    let krate = format!("{stem}::{stem}");
-    let compile = || {
-        lowered(typed, |capture| {
-            crate::frontend_bytes(path, Frontend::Native, metered, TARGET, Some(capture))
-        })
+    let wrong = |path: &Path, why: &str| {
+        let path = display(path, typed);
+        let list = "the list of files from the front end hc-hs does not fit the program";
+        Stop::Error(anyhow::anyhow!("{list}: {path} {why}"))
     };
-    let load = |paths: &BTreeSet<PathBuf>| -> Result<Vec<File>> {
-        paths.iter().map(|path| read(path, typed, module(&krate, &main, path))).collect()
-    };
-    let texts = |files: &[File]| files.iter().map(|f| f.text.clone()).collect::<Vec<_>>();
-    let mut files = load(&BTreeSet::from([main.clone()]))?;
-    let mut result = compile()?;
-    let paths = own(&result.sources, root)?;
-    complete(&result.sources, &paths, typed)?;
-    if paths.len() > 1 {
-        // The list is known only now. Compile again between two readings of all files.
-        files = load(&paths)?;
-        let again = compile()?;
-        if again.sierra != result.sierra || own(&again.sources, root)? != paths {
-            return Err(anyhow::anyhow!("two runs of the front end gave different programs").into());
-        }
-        result = again;
+    let main = &crates.first().context("the program has no crate")?.1;
+    if !read.contains(main) {
+        return Err(wrong(main, "is the first file, and the list lacks it"));
     }
-    if texts(&load(&paths)?) != texts(&files) {
+    for path in read {
+        if files.iter().all(|(file, _)| *file != path) {
+            if library(&path) {
+                continue;
+            }
+            return Err(wrong(&path, "is in the list, but no `mod` line leads to it"));
+        }
+        let inside = |main: &Path| main.parent().is_some_and(|dir| path.starts_with(dir));
+        if !crates.iter().any(|(_, main)| inside(main)) {
+            return Err(Stop::Refused(Box::new(Refusal {
+                stage: "Cairo to Sierra",
+                reason: format!(
+                    "the program reads {}, which is outside its directory",
+                    display(&path, typed)
+                ),
+                place: None,
+                help: Some(
+                    "A symbolic link or a `path` attribute leads to that file. Put the file itself \
+                     into the directory of the program.",
+                ),
+            })));
+        }
+    }
+    Ok(())
+}
+
+/// Compile a program between two readings of all its files, which must give the same bytes.
+fn compile(
+    crates: &Crates,
+    typed: &Path,
+    run: impl FnOnce(&lir::Capture<'_>) -> Result<FrontInput, Failure>,
+) -> Result<(Lowered, Vec<File>), Stop> {
+    let load = || -> Result<Vec<(PathBuf, File)>> {
+        let mut files = Vec::new();
+        for (krate, main) in crates {
+            files.extend(tree::read(krate, main, typed)?);
+        }
+        Ok(files)
+    };
+    let files = load()?;
+    let result = lowered(typed, run)?;
+    agree(&result.sources, crates, &files, typed)?;
+    if load()? != files {
         return Err(anyhow::anyhow!("the source changed during compilation").into());
     }
-    result.unit(path.display().to_string(), metered, files)
+    Ok((result, files.into_iter().map(|(_, file)| file).collect()))
 }
 
-fn text<'a>(value: &'a Value, key: &str) -> Result<&'a str> {
-    value[key].as_str().with_context(|| format!("missing Scarb {key}"))
+/// Compile one Cairo file with the modules that it declares.
+pub(super) fn file(path: &Path, metered: bool) -> Result<Unit, Stop> {
+    let main = path.canonicalize().with_context(|| format!("opening {}", path.display()))?;
+    let typed = path.parent().unwrap_or(Path::new(""));
+    let stem = main.file_stem().context("missing file name")?.to_string_lossy();
+    let dir = main.parent().and_then(Path::file_name).map(|name| name.to_string_lossy());
+    let krate = match dir {
+        // The crate of a file lib.cairo has the name of the directory.
+        Some(dir) if stem == "lib" => dir.into_owned(),
+        _ => format!("{stem}::{stem}"),
+    };
+    let (result, files) = compile(&[(krate, main)], typed, |capture| {
+        crate::frontend_bytes(path, Frontend::Native, metered, TARGET, Some(capture))
+    })?;
+    result.unit(path.display().to_string(), metered, files)
 }
 
 /// Compile one target of a Scarb workspace.
@@ -446,22 +448,9 @@ pub(super) fn target(
     let enabled = scarb["compiler_config"]["enable_gas"].as_bool();
     let metered = enabled.context("missing Scarb enable_gas")? && gas;
     let (before, graph) = workspace.snapshot(scarb)?;
-    let result = lowered(typed, |capture| {
+    let (result, files) = compile(&workspace.crates(scarb)?, typed, |capture| {
         workspace.front(scarb, metered, Some(capture)).map(|(input, _)| input)
     })?;
-    let (mut files, mut listed) = (Vec::new(), BTreeSet::new());
-    for item in scarb["components_data"].as_array().context("missing Scarb components")? {
-        let main = Path::new(text(item, "source_path")?).canonicalize().context("Scarb source")?;
-        let krate = text(item, "name")?;
-        if krate == "core" {
-            continue;
-        }
-        for path in own(&result.sources, main.parent().context("missing directory")?)? {
-            files.push(read(&path, typed, module(krate, &main, &path))?);
-            listed.insert(path);
-        }
-    }
-    complete(&result.sources, &listed, typed)?;
     let (after, same) = workspace.snapshot(scarb)?;
     if before != after || graph != same {
         return Err(anyhow::anyhow!("the project changed during compilation").into());
@@ -572,12 +561,5 @@ mod tests {
             .expect("one");
         assert_eq!((refusal.reason.as_str(), refusal.place), ("FE-SEM-0: no function", None));
         assert!(diagnostic("hc-hs: internal error", "s", Path::new("")).is_none());
-    }
-
-    #[test]
-    fn module_names() {
-        let main = Path::new("/p/src/lib.cairo");
-        assert_eq!(module("a", main, main), "a");
-        assert_eq!(module("a", main, Path::new("/p/src/b/c.cairo")), "a::b::c");
     }
 }

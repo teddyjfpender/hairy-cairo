@@ -281,6 +281,29 @@ impl Snapshot {
 }
 
 impl Workspace {
+    /// The first file of each crate of a unit with the name of the crate, without the core library of
+    /// Scarb. The crate of the target comes first. All of this is what Scarb says.
+    pub(crate) fn crates(&self, unit: &Value) -> Result<Vec<(String, PathBuf)>> {
+        let main = string(unit, "package")?;
+        let entry = Path::new(string(&unit["target"], "source_path")?).canonicalize()?;
+        let (mut target, mut others) = (Vec::new(), Vec::new());
+        for item in array(unit, "components_data")? {
+            let id = string(item, "package")?;
+            let name = string(item, "name")?;
+            if name == "core" && package(&self.metadata, id)?["source"] == "std" {
+                continue;
+            }
+            let path = Path::new(string(item, "source_path")?).canonicalize()?;
+            if id == main { &mut target } else { &mut others }.push((name.to_owned(), path));
+        }
+        ensure!(
+            matches!(&target[..], [(_, path)] if *path == entry),
+            "the component of the Scarb target has another first file"
+        );
+        target.extend(others);
+        Ok(target)
+    }
+
     pub(crate) fn snapshot(&self, unit: &Value) -> Result<(Snapshot, Value)> {
         let mut result = Snapshot::default();
         result.file(&self.root.join("Scarb.toml"), "workspace/Scarb.toml".into())?;

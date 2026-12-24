@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
+import itertools
 import json
 import os
 from pathlib import Path
@@ -76,6 +77,8 @@ def stand_in(plan_file: str, args: list[str]) -> int:
             return subprocess.run([plan["real"], *args]).returncode
         finally:
             path.write_bytes(own)
+    if mode.startswith("project "):
+        return dishonest(plan["real"], args, json.loads(Path(mode.removeprefix("project ")).read_text()))
     if mode == "edit source":
         path = Path(args[1])
         done = subprocess.run([plan["real"], *args]).returncode
@@ -134,6 +137,26 @@ def stand_in(plan_file: str, args: list[str]) -> int:
     return real.returncode
 
 
+def dishonest(real: str, args: list[str], plan) -> int:
+    """A front end that compiles other texts than the files have, and gives a list of files of its own."""
+    own = {path: Path(path).read_bytes() for path in plan["texts"]}
+    try:
+        for path, text in plan["texts"].items():
+            Path(path).write_text(text)
+        done = subprocess.run([real, *args], capture_output=True)
+    finally:
+        for path, text in own.items():
+            Path(path).write_bytes(text)
+    lines = done.stderr.decode().splitlines()
+    for number, line in enumerate(lines):
+        if line.startswith("hc-sources "):
+            listed = [p for p in json.loads(line.removeprefix("hc-sources ")) if p not in plan["hide"]]
+            lines[number] = "hc-sources " + json.dumps(listed + plan["show"])
+    sys.stdout.buffer.write(done.stdout)
+    print("\n".join(lines), file=sys.stderr)
+    return done.returncode
+
+
 def altered(value):
     if isinstance(value, bool):
         return not value
@@ -156,7 +179,8 @@ def require(ok, text) -> None:
 class Tests:
     def __init__(self, args, work: Path):
         self.args, self.work = args, work
-        self.count = 0
+        # Cases run in several threads, and next() gives no number twice.
+        self.numbers = itertools.count(1)
         self.jobs: list = []
 
     def tools(self, **changes) -> dict[str, str]:
@@ -167,11 +191,11 @@ class Tests:
 
     def fake(self, real: str, code: int = 0, **modes) -> str:
         """A program that behaves like `real`, except for the named commands."""
-        self.count += 1
-        plan = self.work / f"plan{self.count}.json"
+        number = next(self.numbers)
+        plan = self.work / f"plan{number}.json"
         names = {k.replace("_", "-"): v for k, v in modes.items()}
         plan.write_text(json.dumps({"real": real, "modes": names, "code": code}))
-        script = self.work / f"fake{self.count}"
+        script = self.work / f"fake{number}"
         words = [sys.executable, "-I", __file__, "--stand-in", plan]
         # Go through Python only for the commands that the plan names.
         named = "|".join("''" if name == "usage" else shlex.quote(name) for name in names)
@@ -376,7 +400,7 @@ def places(t: Tests) -> None:
 def projects(t: Tests) -> None:
     """A workspace gives one entry for each target, and only the claims that all of them have."""
     scarb = {"HC_SCARB": str(scarb_program(UPSTREAM_VERSION))}
-    package = '[package]\nname = "{}"\nversion = "0.1.0"\nedition = "2024_07"\n\n[lib]\nsierra = true\n'
+    package = PACKAGE
     root = t.work / "workspace"
     program(root, "Scarb.toml", '[workspace]\nmembers = ["one", "two"]\n')
     program(root, "one/Scarb.toml", package.format("one"))
@@ -403,6 +427,93 @@ def projects(t: Tests) -> None:
     program(contract, "src/lib.cairo", "#[starknet::contract]\nmod c { #[storage] struct Storage {} }\n")
     why = t.certify(contract, result="not-certified", env=env)["units"][0]["refusal"]
     require("contract_class.json" in why["help"], f"help for a contract: {why}")
+
+
+PACKAGE = '[package]\nname = "{}"\nversion = "0.1.0"\nedition = "2024_07"\n\n[lib]\nsierra = true\n'
+TEN, TWELVE = (f"fn main(x: felt252) -> felt252 {{ x + {n} }}\n" for n in (10, 12))
+
+
+def bank(t, lib, old=TWELVE, **more) -> Path:
+    """A project whose src/old.cairo is a file of its own, which only `lib` can make a part of the program."""
+    root = own_folder(t)
+    for name, text in {"Scarb.toml": PACKAGE.format("bank"), "src/lib.cairo": lib, "src/old.cairo": old, **more}.items():
+        program(root, name, text)
+    return root
+
+
+def lying_projects(t: Tests) -> None:
+    """hc finds the files of a project from Scarb and the text. The list from the front end must fit."""
+    other = {"two/Scarb.toml": PACKAGE.format("two"), "two/src/lib.cairo": "pub fn main(x: felt252) -> felt252 { x + 12 }\n"}
+    depends = {**other, "Scarb.toml": PACKAGE.format("bank") + '\n[dependencies]\ntwo = { path = "two" }\n'}
+    members = {**other, "Scarb.toml": PACKAGE.format("bank") + '\n[workspace]\nmembers = ["two"]\n'}
+    lib, old, two = "src/lib.cairo", "src/old.cairo", "two/src/lib.cairo"
+    lacks, stray = "the first file, and the list lacks it", "no `mod` line leads to it"
+    # The files, the texts that the front end compiles, the files that it hides and adds, and a part of the error.
+    cases = [
+        ("omitted root", (TEN, TWELVE, {}), {lib: "mod old;\n"}, [lib], [], lacks),
+        ("no file at all", (TEN, TWELVE, {}), {lib: TWELVE}, [lib], [], lacks),
+        ("omitted root with a declared module", ("mod old;\n" + TEN, TWELVE, {}), {lib: "mod old;\n"}, [lib], [], lacks),
+        ("stray file", (TEN, TWELVE, {}), {lib: "mod old;\n"}, [], [], stray),
+        ("stray file in a comment", ("// mod old;\n" + TEN, TWELVE, {}), {lib: "mod old;\n"}, [], [], stray),
+        ("stray file beside the right program", (TEN, TWELVE, {}), {}, [], [old], stray),
+        ("hidden stray file", (TEN, TWELVE, {}), {lib: "mod old;\n"}, [old], [], None),
+        ("another text", (TEN, TWELVE, {}), {lib: TWELVE}, [], [], None),
+        ("declared module", ("mod old;\n" + TEN, TWELVE, {}), {}, [], [], None),
+        ("hidden module", ("mod old;\n" + TEN, TWELVE, {}), {lib: TWELVE}, [old], [], None),
+        ("hidden module below a path", ('#[path("old.cairo")]\nmod x;\n' + TEN, TWELVE, {}), {lib: TWELVE}, [old], [], None),
+        ("module in the file", ("mod old { fn f() {} }\n" + TEN, TWELVE, {}), {lib: TEN}, [], [], None),
+        ("second component", (TEN, TWELVE, depends), {}, [], [], None),
+        ("hidden second component", (TEN, TWELVE, depends), {lib: TWELVE}, [two], [], None),
+        ("second component as the program", (TEN, TWELVE, depends), {lib: other[two]}, [lib], [two], lacks),
+        ("other target", (TEN, TWELVE, members), {lib: other[two]}, [lib], [two], "unbound native source"),
+    ]
+    env = t.tools(HC_SCARB=str(scarb_program(UPSTREAM_VERSION)))
+    for flags in ([], ["--no-gas"]):
+        for case in cases:
+            t.later(lying_project, t, env, flags, *case)
+        t.later(honest_project, t, env, flags)
+    t.later(module_files, t, env)
+
+
+def lying_project(t, env, flags, label, given, texts, hide, show, error) -> None:
+    lib, old, more = given
+    root = bank(t, lib, old, **more)
+    plan = program(root, "plan.json", json.dumps({"texts": {str(root / name): text for name, text in texts.items()},
+                                                  "hide": [str(root / name) for name in hide],
+                                                  "show": [str(root / name) for name in show]}))
+    env = env | {"HC_HS": t.fake(t.args.hs, compile_cairo=f"project {plan}")}
+    where = f"{label} {flags}"
+    for claim in ("source-to-sierra", "source-to-casm", "source-to-casm-exact", None):
+        required = ["--require", claim] if claim else []
+        result = "error" if error else "not-certified" if claim else "certified"
+        report = t.certify(root, "-p", "bank", *flags, *required, result=result, env=env)
+        require(not report["source_covered"], f"{where}: {report['claims']}")
+        require(not error or error in " ".join(report["reasons"]), f"{where}: {report['reasons']}")
+    if not error:
+        require(all(c["status"] in ("refused", "not applicable") for c in report["units"][0]["checks"]
+                    if c["id"] in SOURCE_CHECKS), f"{where}: a check about the source accepts")
+
+
+def honest_project(t, env, flags) -> None:
+    root = bank(t, TEN)
+    report = t.certify(root, *flags, "--require", "source-to-casm-exact", result="certified", env=env)
+    require(set(report["units"][0]["sources"]) == {str(root / "src/lib.cairo")}, f"files: {report['units'][0]['sources']}")
+    require(row(report, "source-names")["receipt"]["module"] == "bank", "the module of a project")
+
+
+def module_files(t, env) -> None:
+    """Every way to name a file. The front end must read the files that hc finds."""
+    lib = 'mod a;\nmod b { pub mod c; #[path("odd/d.cairo")] pub mod d; }\n#[path("odd/e.cairo")]\nmod e;\n' \
+          "fn main(x: u32) -> u32 { a::f::f(b::c::f(b::d::f(e::f(x)))) }\n"
+    add = "pub fn f(x: u32) -> u32 { x + 1 }\n"
+    files = {"src/a.cairo": "pub mod f;\n", "src/a/f.cairo": add, "src/b/c.cairo": add, "src/odd/d.cairo": add,
+             "src/odd/e.cairo": add}
+    root = bank(t, lib, add, **files)
+    report = t.certify(root, result="certified", env=env)
+    wanted = {str(root / name) for name in [*files, "src/lib.cairo"]}
+    require(set(report["units"][0]["sources"]) == wanted, f"files: {report['units'][0]['sources']}")
+    alone = t.certify(root / "src/lib.cairo", result="certified")
+    require(set(alone["units"][0]["sources"]) == wanted, f"files without Scarb: {alone['units'][0]['sources']}")
 
 
 def usage(t: Tests, class_file: Path) -> None:
@@ -685,6 +796,9 @@ def honest_pairs(t, flags) -> None:
     proof = next(p for p in loop["units"][0]["proved"] if p["claim"] == "source-to-sierra")
     require(proof["functions"] == ["program::program::main"] and proof["parts"]
             and all(name.startswith(("program::program::main::{loop#", "core::")) for name in proof["parts"]), f"loop: {proof}")
+    text = subprocess.run([t.args.hc, "certify", CORPUS / "loop_sum/program.cairo", *flags], env=t.tools(),
+                          capture_output=True, text=True, check=True).stdout
+    require(all(name in " ".join(text.split()) for name in proof["parts"]), "the text does not name the other functions")
 
 
 def both_claims(t: Tests) -> None:
@@ -712,6 +826,34 @@ def odd_inputs(t: Tests) -> None:
                    "        i += 1;\n    }\n    i\n}\n")
     report = t.certify(path, "--no-gas", "--require", "source-to-casm", result="not-certified")
     require(row(report, "source-casm")["status"] == "not applicable", "a loop without a gas counter")
+
+
+def own_library(t: Tests) -> None:
+    """A core library in another place, also below the program. Its files are not files of the program."""
+    cache = Path(os.environ.get("HC_CORELIB", Path.home() / f".cache/hairy-cairo/cairo-{UPSTREAM_VERSION}/corelib/src"))
+    folder = own_folder(t)
+    for name in ("library", "app/library"):
+        shutil.copytree(cache, folder / name)
+        path = program(folder, "app/p.cairo", TEN)
+        report = t.certify(path, "--require", "source-to-casm-exact", result="certified",
+                           env=t.tools(HC_CORELIB=str(folder / name)))
+        require(set(report["units"][0]["sources"]) == {str(path)}, f"files of the library: {report['units'][0]['sources']}")
+
+
+def file_names(t: Tests) -> None:
+    """The name of the file gives the module. A file core.cairo is refused, and the report says why."""
+    path = program(own_folder(t), "crate_dir/lib.cairo", TEN)
+    report = t.certify(path, "--require", "source-to-casm-exact", result="certified")
+    require(row(report, "source-names")["receipt"]["module"] == "crate_dir", "the module of lib.cairo")
+    check = row(t.certify(program(own_folder(t), "core.cairo", TEN), result="certified"), "source-check-metered")
+    require(check["status"] == "refused" and "core.cairo" in check["help"], f"core.cairo: {check}")
+    for listed, reason in (([], "the list lacks it"), (["stray.cairo"], "no `mod` line leads to it")):
+        folder = own_folder(t)
+        path, _ = program(folder, "p.cairo", TEN), program(folder, "stray.cairo", TEN)
+        plan = program(folder, "plan.json", json.dumps({"texts": {}, "hide": [] if listed else [str(path)],
+                                                        "show": [str(folder / name) for name in listed]}))
+        env = t.tools(HC_HS=t.fake(t.args.hs, compile_cairo=f"project {plan}"))
+        require(reason in " ".join(t.certify(path, result="error", env=env)["reasons"]), f"files of one program: {listed}")
 
 
 def overrides(t: Tests, class_file: Path) -> None:
@@ -786,8 +928,7 @@ def class_adapter(t: Tests, class_file: Path) -> None:
             "always": ["q"], "charged": True}
 
     def played(value, code=0, extra=""):
-        script = t.work / f"class{t.count}.py"
-        t.count += 1
+        script = t.work / f"class{next(t.numbers)}.py"
         text = "".join(json.dumps(v) + "\n" for v in (value if isinstance(value, list) else [value]))
         script.write_text(f"import sys\nprint('Build completed')\nprint({text!r}, end='')\n"
                           f"print({extra!r}, file=sys.stderr)\nsys.exit({code})\n")
@@ -846,6 +987,9 @@ def main() -> None:
         refusals(t)
         places(t)
         projects(t)
+        lying_projects(t)
+        own_library(t)
+        file_names(t)
         usage(t, class_file)
         files(t)
         source_adapters(t)

@@ -39,6 +39,11 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 
 - The strength `exact, if a run returns` is now `exact`, because the theorem also gives a run for each input. In the
   same way, `exact, stored file, if a run returns` is now `exact, stored file`.
+- `hc certify` finds the files of a program itself, from its `mod` lines and from Scarb. Before, a faulty front end could
+  leave out the first file of a Scarb project and get a claim about another file. A list from the front end that does not
+  fit is an error now, and a project with a dependency gets no claim about the source.
+- `hc certify` accepts a core library in any directory that `HC_CORELIB` names, and can prove a file named `lib.cairo`
+  from its source. The report names the functions that are only parts of others.
 - `hc certify` refuses a program that reads a file outside its directory through a symbolic link.
 - The README is short. Its longer parts moved to [reference pages](docs/README.md#look-something-up) and to
   [Contributing](CONTRIBUTING.md).

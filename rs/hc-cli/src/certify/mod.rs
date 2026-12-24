@@ -9,6 +9,7 @@ mod claims;
 mod names;
 mod place;
 mod report;
+mod tree;
 mod unit;
 
 use std::io::Write;
