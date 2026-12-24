@@ -107,7 +107,7 @@ meaning my_u256_less
 SMALL = """extension my_small_less
 op my_small_less()
   in rc: RangeCheck, [al, ah]: u256, [bl, bh]: u256
-  out rc: RangeCheck add ; ap 3 ; cost 5 rc 1
+  out rc: RangeCheck add ; ap 3 ; cost 3 rc 1
   out @Less rc: RangeCheck add ; ap 3 ; cost 5 rc 1
 code
   ge, less, x = tmp
@@ -127,9 +127,26 @@ meaning my_small_less
   take @Less
 """
 
+# The shipped comparison, with a condition that nothing in a program checks.
+ASSUMES = """extension assumes
+op u64_eq()
+  in a: u64, b?: u64
+  out ; ap 1 ; cost 2
+  out @Equal ; ap 1 ; cost 3
+code
+  diff := a - b
+  ifnz diff NotEqual
+  goto Equal
+  at NotEqual
+
+meaning u64_eq
+  given a < 2^63
+  take @Equal if a == b
+  take
+"""
+
 MISTAKES = [
     Mistake("dead end that only rare inputs reach", LESS, [], "  fail", "no honest run"),
-    Mistake("hint that does not exist", LESS, [("TestLessThan(", "TestLess(")], "hint TestLess", "no hint TestLess"),
     Mistake("missing range check, in a branch", FILE,
             [("  put rc wrapped\n", ""), (OVER, OVER.replace("add, wr", "same(0), wr").replace("cost 5 rc 1", "cost 4"))],
             "ifnz fits Fits", "a dishonest prover can end in @Over"),
@@ -249,10 +266,18 @@ def wording(runs: Runs, scratch: Path) -> None:
                        "--proofs", str(proofs))
         rows = {r["operation"]: r for r in json.loads((out / "report.json").read_text())["operations"]}
         left = [r["left_to_prove"] for r in rows.values() if not r["proved"]]
-        runs.expect("the open goals are in the report", bool(left) and all(x and "\u22a2" in x for x in left),
-                    done.stdout + done.stderr)
+        whole = bool(left) and all(x and "Goal.lean" not in x and len(x.splitlines()) > 12 for x in left)
+        runs.expect("the open goals are in the report", whole, done.stdout + done.stderr + "\n".join(map(str, left)))
         runs.expect("a proof that belongs to no operation gets a note", "my_sqrt.lean: no operation" in done.stdout,
                     done.stdout + done.stderr)
+    # The names of hints are those of the pinned compiler.
+    other = scratch / "hint.sierra-ops"
+    other.write_text(LESS.replace("TestLessThan(", "TestLess("))
+    line = next(i for i, text in enumerate(LESS.splitlines(), 1) if "hint " in text)
+    done = runs.op(other)
+    runs.expect("an unknown hint has its line and the list",
+                done.returncode != 0 and f"{other}:{line}: no hint TestLess." in done.stderr
+                and "TestLessThan(lhs, rhs)" in done.stderr, done.stdout + done.stderr)
     # A missing tool is named with the variable that sets it.
     env = runs.env | {"HC_HS": str(scratch / "missing-hs")}
     command = [str(runs.args.hc), "op", str(file)]
@@ -292,14 +317,14 @@ def estimate(runs: Runs, scratch: Path) -> None:
     holds = holds and found["saves"]["gas"] == [-700, 300] and found["saves"]["steps"] == [-7, 3]
     runs.expect("the estimate is price times runs", holds and "  estimate  worth" in text, text)
     # The product is checked by a cast, and the program goes on with the result.
-    pair = "  0(p) = u64_wide_mul(a, b)\n  0({}) = downcast<A, B>(p)\n"
-    text, found = ask(pair.format("r"))
+    pair = "  0(p) = u64_wide_mul(a, b)\n  0(diff) = downcast<A, B>(p)\n"
+    text, found = ask(pair)
     uses = len(places["u64_wide_mul"])
     runs.expect("a result that other code needs is not lost",
                 found and [found["uses"], found["not_counted"]] == [0, uses] and "other code needs" in text, text)
-    with_result = EQUAL.replace("  out ; ap 1", "  out r: u8 same(0) ; ap 1").replace("like u8_eq\n  ", "")
-    with_result = with_result.replace("take\n", "take => a\n")
-    text, found = ask(pair.format("r"), with_result)
+    with_result = EQUAL.replace("  out ; ap 1", "  out diff: felt252 tmp(0) ; ap 1").replace("like u8_eq\n  ", "")
+    with_result = with_result.replace("take\n", "take => felt(a - b)\n")
+    text, found = ask(pair, with_result)
     runs.expect("a result that the operation gives is not lost",
                 found and [found["uses"], found["not_counted"]] == [uses, 0], text)
     for name, lines, says in [("unknown operation", "  u64_equal(a, b)\n", "no operation u64_equal"),
@@ -325,7 +350,7 @@ def programs(runs: Runs, scratch: Path) -> None:
         same = plain["bytecode"] == other["bytecode"] and plain["producer"] != other["producer"]
     runs.expect("a program without the operations compiles to the same code", same, done.stderr)
     small = scratch / "assumes.sierra-ops"
-    small.write_text(EQUAL.replace("my_u8", "u64").replace("u8", "u64").replace("  take @", "  given a < 2^63\n  take @"))
+    small.write_text(ASSUMES)
     _, done = compiled("assumes", "--operations", str(small))
     runs.expect("a condition that nothing checks gives a warning",
                 done.returncode == 0 and "only if a < 2^63" in done.stderr, done.stderr)

@@ -138,7 +138,8 @@ impl Lines {
             let mut now = of.line;
             let _ = write!(out, "rule {}", of.operation.to_lowercase().replace('_', "-"));
             let mut put = |at: usize, line: String| {
-                out.push_str(&"\n".repeat(at - now));
+                // The last line can be there twice, as `given` and as `find`.
+                out.push_str(&"\n".repeat((at - now).max(1)));
                 now = at;
                 out.push_str(&line);
             };
@@ -199,11 +200,11 @@ struct Place {
 fn places(
     lines: &Lines,
     gives: &BTreeSet<String>,
-    doc: &Value,
+    program: &Program,
 ) -> Result<BTreeMap<(usize, usize), Place>> {
     let mut out: BTreeMap<(usize, usize), Place> = BTreeMap::new();
     for (k, rule) in lines.rules.iter().enumerate() {
-        for found in pattern::uses(rule, doc)? {
+        for found in pattern::uses(rule, &program.doc)? {
             let first = found.given.first().copied().unwrap_or(found.call);
             let place = if k == 0 {
                 out.entry((found.function, first)).or_default()
@@ -218,9 +219,9 @@ fn places(
             for (b, results) in step.outs.iter().enumerate() {
                 // The builtins come first and have no names.
                 let names = lines.named[k].as_ref().filter(|n| n.0 == b).map(|n| &n.1);
-                let skip = names.map_or(0, |n| results.len().saturating_sub(n.len()));
-                for (j, x) in results.iter().enumerate() {
-                    let name = names.and_then(|n| n.get(j.checked_sub(skip)?));
+                let builtins = program.types.lead(&step.info.outs[b]);
+                for (j, x) in results.iter().skip(builtins).enumerate() {
+                    let name = names.and_then(|n| n.get(j));
                     // Some operations hand on an operand.
                     if !step.args.contains(x) && name.is_none_or(|n| !gives.contains(n)) {
                         place.lost.insert(*x);
@@ -233,30 +234,75 @@ fn places(
     Ok(out)
 }
 
-/// What the recorded runs of a statement cost.
-fn spent(p: &SierraProgram, registry: &Registry, program: &Program, at: usize) -> Result<Span> {
-    let runs = |i: usize| program.visits.get(&i).copied().unwrap_or(0);
-    let Statement::Invoke(call) = &p.statements[at] else { return Ok(Span::default()) };
-    let lf = registry.libfunc(call.libfunc).context("unknown operation")?;
-    let prices = fixed_prices(lf).into_iter().map(|p| p.as_ref().map(Cost::new));
-    let prices = prices.collect::<Option<Vec<_>>>().with_context(|| {
-        let name = p.libfuncs.iter().find(|d| d.id == call.libfunc).map(|d| &*d.long.generic);
-        format!("{} has no fixed price", name.unwrap_or("an operation"))
-    })?;
-    // Each branch of a match starts at a statement of its own.
-    let after: Vec<_> = call
+/// A program with the statements that a jump leads to.
+struct Code<'a> {
+    p: &'a SierraProgram,
+    marks: BTreeSet<usize>,
+    registry: Registry,
+}
+
+impl<'a> Code<'a> {
+    fn new(p: &'a SierraProgram) -> Result<Self> {
+        let registry = Registry::new(p).map_err(|e| anyhow!("{e}"))?;
+        let calls = p.statements.iter().filter_map(|s| match s {
+            Statement::Invoke(call) => Some(&call.branches),
+            Statement::Return(_) => None,
+        });
+        let marks = calls.flatten().filter_map(|b| match b.target {
+            BranchTarget::Statement(i) => Some(i),
+            BranchTarget::Fallthrough => None,
+        });
+        Ok(Self { p, marks: marks.collect(), registry })
+    }
+}
+
+/// How often each branch of a statement was taken. Statements without code have no recorded runs, so
+/// this reads on to the next one with code, and gives one unknown branch the runs that are left.
+fn taken(code: &Code<'_>, visits: &BTreeMap<usize, u64>, at: usize) -> Option<Vec<u64>> {
+    let Statement::Invoke(call) = &code.p.statements[at] else { return None };
+    let to = |target: &BranchTarget, at: usize| match target {
+        BranchTarget::Fallthrough => at + 1,
+        BranchTarget::Statement(i) => *i,
+    };
+    let known: Vec<Option<u64>> = call
         .branches
         .iter()
-        .map(|b| match b.target {
-            BranchTarget::Fallthrough => runs(at + 1),
-            BranchTarget::Statement(i) => runs(i),
+        .map(|b| {
+            let mut i = to(&b.target, at);
+            loop {
+                if let Some(n) = visits.get(&i) {
+                    return Some(*n);
+                }
+                // Other ways can reach the code behind a jump, and code that one leads to.
+                let Statement::Invoke(next) = &code.p.statements[i] else { return None };
+                let falls = matches!(next.branches.as_slice(), [b] if b.target == BranchTarget::Fallthrough);
+                if !falls || code.marks.contains(&(i + 1)) {
+                    return None;
+                }
+                i += 1;
+            }
         })
         .collect();
-    if prices.len() == after.len() && prices.len() > 1 && after.iter().sum::<u64>() == runs(at) {
-        let each = prices.iter().zip(after).map(|(c, n)| Span([*c, *c]).times(n));
+    let rest = visits.get(&at).copied().unwrap_or(0).checked_sub(known.iter().flatten().sum())?;
+    let open = known.iter().filter(|n| n.is_none()).count();
+    (rest == 0 || open == 1).then(|| known.into_iter().map(|n| n.unwrap_or(rest)).collect())
+}
+
+/// What the recorded runs of a statement cost.
+fn spent(code: &Code<'_>, program: &Program, at: usize) -> Result<Span> {
+    let runs = program.visits.get(&at).copied().unwrap_or(0);
+    let Statement::Invoke(call) = &code.p.statements[at] else { return Ok(Span::default()) };
+    let lf = code.registry.libfunc(call.libfunc).context("unknown operation")?;
+    let prices = fixed_prices(lf).into_iter().map(|p| p.as_ref().map(Cost::new));
+    let prices = prices.collect::<Option<Vec<_>>>().with_context(|| {
+        let name = code.p.libfuncs.iter().find(|d| d.id == call.libfunc).map(|d| &*d.long.generic);
+        format!("{} has no fixed price", name.unwrap_or("an operation"))
+    })?;
+    if let Some(taken) = taken(code, &program.visits, at).filter(|t| t.len() == prices.len()) {
+        let each = prices.iter().zip(taken).map(|(c, n)| Span([*c, *c]).times(n));
         return Ok(each.fold(Span::default(), Span::plus));
     }
-    Ok(Span::of(prices).unwrap_or_default().times(runs(at)))
+    Ok(Span::of(prices).unwrap_or_default().times(runs))
 }
 
 /// What one program says.
@@ -277,14 +323,14 @@ struct Row {
 fn row(source: &Source, lines: &Lines, gives: &BTreeSet<String>, price: Span) -> Result<Row> {
     let program = source.read()?;
     let p = hc_sierra::parse_json(&program.bytes)?;
-    let registry = Registry::new(&p).map_err(|e| anyhow!("{e}"))?;
+    let code = Code::new(&p)?;
     let readers = pattern::readers(&program.doc)?;
     let (mut uses, mut kept, mut runs) = (0, 0, 0);
     let mut functions = BTreeSet::new();
     let mut before = Span::default();
     // Two places can share a statement. It counts once.
     let mut seen = BTreeSet::new();
-    for ((function, first), place) in places(lines, gives, &program.doc)? {
+    for ((function, first), place) in places(lines, gives, &program)? {
         let all: BTreeSet<usize> = place.lines.iter().flatten().copied().collect();
         if place.lost.iter().any(|x| readers[function].beyond(*x, &all)) {
             kept += 1;
@@ -294,7 +340,7 @@ fn row(source: &Source, lines: &Lines, gives: &BTreeSet<String>, price: Span) ->
         functions.insert(function);
         runs += program.visits.get(&first).copied().unwrap_or(0);
         for at in all.into_iter().filter(|at| seen.insert(*at)) {
-            before = before.plus(spent(&p, &registry, &program, at)?);
+            before = before.plus(spent(&code, &program, at)?);
         }
     }
     Ok(Row {

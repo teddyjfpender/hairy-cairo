@@ -303,7 +303,10 @@ mod tests {
                 "given 0() = u128_is_zero(x)\nfind u128_overflowing_add(x, y)\nthen 0(y)",
                 "no result",
             ),
-            ("find felt252_add(x, 0)\nthen felt252_mul(x, 1)", "a branch and results"),
+            (
+                "find felt252_add(x, 0)\nthen felt252_mul(x, 1) {0(z) => 0(z)}",
+                "a branch and results",
+            ),
         ] {
             let said = equation(&format!("rule r\n{rule}\n")).err().expect("no equation");
             assert!(said.contains(why), "{said}");

@@ -320,7 +320,7 @@ fn meanings(sierra: &Path) -> Result<BTreeMap<String, String>> {
 }
 
 /// What is missing before the checker can accept a use that it refused.
-fn needs(of: &Use, files: [&Path; 2], notes: &mut Notes) -> Result<()> {
+fn needs(rule: &Rule, of: &Use, files: [&Path; 2], notes: &mut Notes) -> Result<()> {
     let names: BTreeSet<_> = of.steps.iter().map(|s| s.info.name.clone()).collect();
     let mut kinds = meanings(files[0])?;
     let old: BTreeSet<_> = kinds.keys().cloned().collect();
@@ -352,8 +352,15 @@ fn needs(of: &Use, files: [&Path; 2], notes: &mut Notes) -> Result<()> {
     if known {
         notes.say(
             "needs",
-            "a proved equation in spec/HairyCairoSpec/Improve/Rules.lean: every \
-            operation has a meaning. --lean SPEC writes it and tries to prove it",
+            match pattern::Equation::of(rule) {
+                Ok(_) => "a proved equation in spec/HairyCairoSpec/Improve/Rules.lean: every \
+                          operation has a meaning. --lean SPEC writes it and tries to prove it"
+                    .to_owned(),
+                Err(why) => format!(
+                    "a new kind of step in spec/HairyCairoSpec/Improve/Graph.lean, with its proof. \
+                     An equation is not enough: {why:#}"
+                ),
+            },
         );
     }
     Ok(())
@@ -422,7 +429,7 @@ fn judge(rule: &Rule, (doc, types): (&Value, &Types), of: &Use) -> Result<Verdic
         Some(why) => {
             v.notes.say("refused", format!("by the checker: {why}"));
             if !v.wrong && !v.dearer {
-                needs(of, programs, &mut v.notes)?;
+                needs(rule, of, programs, &mut v.notes)?;
             }
         }
     }

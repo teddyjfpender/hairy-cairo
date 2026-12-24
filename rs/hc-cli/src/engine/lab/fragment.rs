@@ -62,14 +62,19 @@ impl Builder<'_> {
         out
     }
 
-    /// The value `x` as a variable of type `t`.
-    fn take(&mut self, path: &mut Route, x: u32, t: u64) -> Result<u64> {
+    /// The value `x` as a variable of type `t`. The last taker gets the variable itself, as in a
+    /// program from Cairo. A copy would keep alive what a rule makes needless.
+    fn take(&mut self, path: &mut Route, x: u32, t: u64, last: bool) -> Result<u64> {
         if let Some(n) = self.of.constants.get(&x) {
             let kind = self.constant(t, n);
             let var = self.one("const_as_immediate", &[ty(kind)], &[]);
             return Ok(self.one("store_temp", &[ty(t)], &[var]));
         }
         let (var, from) = *path.values.get(&x).context("a value without a source")?;
+        if last {
+            path.values.remove(&x);
+            return self.convert(var, from, t);
+        }
         let (kept, copy) = (self.fresh(), self.fresh());
         self.sheet.op("dup", &[ty(from)], &[var], &[kept, copy]);
         path.values.insert(x, (kept, from));
@@ -114,7 +119,7 @@ impl Builder<'_> {
         {
             return Ok(());
         }
-        let copy = self.take(path, x, inner)?;
+        let copy = self.take(path, x, inner, false)?;
         let name = types.long.get(&inner).map_or("", |long| long.0.as_str());
         let (name, args) = match name {
             "BoundedInt" => ("bounded_int_is_zero".to_owned(), vec![ty(inner)]),
@@ -169,8 +174,11 @@ impl Builder<'_> {
         for t in &info.params[..lead] {
             args.push(*path.cursors.get(t).context("missing builtin")?);
         }
-        for (x, t) in step.args.iter().zip(&info.params).skip(lead) {
-            args.push(self.take(&mut path, *x, *t)?);
+        for (i, (x, t)) in step.args.iter().zip(&info.params).enumerate().skip(lead) {
+            let mut later =
+                of.steps[k + 1..].iter().flat_map(|s| &s.args).chain(&step.args[i + 1..]);
+            let last = !later.any(|y| y == x);
+            args.push(self.take(&mut path, *x, *t, last)?);
         }
         let params = info
             .args

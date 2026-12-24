@@ -76,9 +76,9 @@ mod tests {
 
     #[test]
     fn messages_have_the_lines_of_the_proof() {
-        let out = "/tmp/Goal.lean:9:2: error: unknown\n  more\n/tmp/Goal.lean:3:0: here";
+        let out = "work/Goal.lean:9:2: error: unknown\n  more\nwork/Goal.lean:3:0: here";
         assert_eq!(
-            located(out, "/tmp/Goal.lean", 5, "Goal.lean", "proofs/x.lean"),
+            located(out, "work/Goal.lean", 5, "Goal.lean", "proofs/x.lean"),
             "proofs/x.lean:4:2: error: unknown\n  more\nGoal.lean:3:0: here"
         );
     }

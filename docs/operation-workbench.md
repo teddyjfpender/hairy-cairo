@@ -167,21 +167,24 @@ replaces u256_less
 ```
 
 `hc op FILE --on DIR` looks for places in contracts where all of these lines run on the same values. The
-first line has to run before the others. Every operand of the new operation needs its name in one of
+first line has to run before the others. A place does not count if other code needs a result that the
+new operation does not give. Every operand of the new operation needs its name in one of
 the lines. `0(q, r) = u128_safe_divmod(a, b)` gives names to the results of branch 0, for later lines
 or because the operation gives them too. Lines have the form of [a rewrite rule](optimization-lab.md), so
 `downcast<A, B>(x)` fits all types. `DIR` has the same files as for `hc rule --on`:
 `input.sierra.json`, and `visits.json` with the runs of each statement in recorded calls.
 
+For an operation that compares two `u256` values with one range check, for 670 or 870 gas, on the
+[377 recorded calls](../bench/contracts/REPRICE.md):
+
 ```text
-  compared  places     48 uses of the code in `replaces`, in 31 functions, in 6 of 12 programs. 2 more are not
-            counted: other code needs a result that the operation does not give
-  measured  recorded   the first of these lines runs 1234 times in 377 recorded calls
-  estimate  worth      ... gas, ... steps, ... range checks for these lines. That saves ... gas, ... of the gas
-            of all recorded lines. ...
+  compared  places     84 uses of the code in `replaces`, in 54 functions, in 10 of 12 programs
+  measured  recorded   the first of these lines runs 371 times in 377 recorded calls
+  estimate  worth      345350 -> 248570 to 322770 gas, 3023 -> 2226 to 2968 steps, 615 -> 371 range checks for
+            these lines. That saves 22580 to 96780 gas, 0.01% to 0.08% of the gas of all recorded lines. ...
 ```
 
-This is an estimate, and it needs seconds. The gas of today is the declared price of each branch times its
+So this operation is right and not worth its proof on these calls. This is an estimate, and it needs seconds. The gas of today is the declared price of each branch times its
 recorded runs. The operation counts with its cheapest and its dearest branch, so the saving is a
 range. Stores and jumps around the code are left out, and no program is changed or run. Nothing checks
 that the lines compute what `meaning` says. A measurement needs changed programs, as

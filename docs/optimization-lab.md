@@ -167,9 +167,17 @@ If the automatic proof does not get through, the report shows the numbers that a
 ```
 
 Here the goal is false for equal numbers, the runs show it too, and the rule should ask for the other
-branch. For a goal that is true, `--proof FILE` writes a Lean file with the statement. `lake env lean FILE` in `spec` shows
-what is left. Finish the proof there and run the same command again. Lean then checks that the file
-proves the equation of the rule, without other axioms.
+branch.
+
+For a goal that is true, `--proof FILE` writes a Lean file with the statement. `lake env lean FILE` in
+`spec` shows what is left. Finish the proof there and run the same command again. Lean then checks that
+the file proves the equation of the rule, without other axioms. For example, this proves that dividing
+by `b` and then by `c` gives the same as in the other order:
+
+```lean
+  equation_numbers
+  constructor <;> simp only [Nat.div_div_eq_div_mul, Nat.mul_comm]
+```
 
 The form covers sums, differences and short divisions of `u8` to `u128`, `bitwise`, sums and products in
 the field, `u128s_from_felt252` and `u128_is_zero`, with numbers and named values as operands. It has no

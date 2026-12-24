@@ -365,7 +365,10 @@ macro "equation_numbers" : tactic => `(tactic| (
   equation_simp
   intros
   subst_vars
-  try equation_simp))
+  try equation_simp
+  -- Several operations can say what one operand is.
+  all_goals try simp_all only [Val.word.injEq, and_true, true_and]
+  all_goals try subst_vars))
 
 /-- The remainder is below the divisor, or a hypothesis says so. -/
 macro "equation_side" : tactic => `(tactic|

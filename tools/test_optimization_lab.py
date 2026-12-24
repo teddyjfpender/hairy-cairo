@@ -27,7 +27,7 @@ SAMPLES = {
     "swapped-sub": (False, True, False, ["The smallest: a = 1, b = 0", "before (0, 1), after (1, 255)"]),
     "doubled": (False, False, True, ["dearer with a = 0"]),
     "undone-add": (True, False, False, ["never more gas, for all inputs"]),
-    "negated-match": (False, False, False, ["equal results", "a proved equation"]),
+    "negated-match": (False, False, False, ["equal results", "500 -> 300 gas", "a new kind of step"]),
 }
 # Text of a rule file, and what the message must say.
 BROKEN = [
@@ -36,7 +36,7 @@ BROKEN = [
     ("rule x\nfind u8_eq(a, b)\nwhen a <\nthen 0()", "line 3"),
     ("rule x\nfind u8_eq(a, b)", "x"),
     ("rule refund\nfind u8_eq(a, b)\nthen 0()", "the name refund is taken"),
-    ("rule x\nfind u8_equal(a, b)\nthen 0()", "line 2: no operation u8_equal"),
+    ("rule x\nfind u8_equal(a, b)\nthen 0()", "line 2: Cairo has no operation u8_equal. The nearest name is u8_eq"),
     ("rule x\ngiven 0(c) = u8_overflowing_sbu(a, b)\nfind u8_eq(a, b)\nthen 0()", "u8_overflowing_sub"),
     ("rule x\nfind u8_eq(a, b)\nthen 2()", "line 3: u8_eq has no branch 2"),
 ]
@@ -60,19 +60,24 @@ given 0(w) = u128_overflowing_sub(b, a)
 find u128_safe_divmod(a, b)
 then 0(0, a)
 """
-# Right, but not found by the automatic proof, and a proof by hand.
-HALVES = """\
-rule halves
-given 0(q, r) = u32_safe_divmod(a, 2)
-find u32_safe_divmod(q, 2)
-then u32_safe_divmod(a, 4) {0(x, y) => 0(x, y)}
+# Right, but another operation takes the place of the old one, which an equation cannot say.
+SUM = """\
+rule sum
+find felt252_mul(x, 2)
+then felt252_add(x, x) {0(z) => 0(z)}
 """
-MASKED = """\
-rule masked
-given 0(x, y, z) = bitwise(a, b)
-find bitwise(x, b)
-then 0(x, 0, 0)
+# Right, but the numbers are not linear, so the proof is by hand.
+ORDER = """\
+rule division-order
+given 0(q, r) = u128_safe_divmod(a, b)
+given 0(q2, r2) = u128_safe_divmod(q, c)
+given 0(p, s) = u128_safe_divmod(a, c)
+given 0(p2, s2) = u128_safe_divmod(p, b)
+given 0(m, t) = u128_safe_divmod(p2, e)
+find u128_safe_divmod(q2, e)
+then 0(m, t)
 """
+BY_HAND = "equation_numbers\n  constructor <;> simp only [Nat.div_div_eq_div_mul, Nat.mul_comm]\n"
 TWICE = """\
 rule twice
 given 0(x, y, z) = bitwise(a, b)
@@ -151,7 +156,8 @@ def patterns(lab: Lab) -> None:
     """A rule file can be used at once, and only proved uses stay."""
     file = RULES / "samples.rules"
     report = json.loads(lab.optimize("all", "--rules", "none", "--pattern", file).stdout)
-    require(set(report["rewrites"]) - {"traces"} == {"same-divmod"}, f"unexpected rewrites {report['rewrites']}")
+    require(set(report["rewrites"]) - {"traces"} == {"same-divmod", "undone-add"},
+            f"unexpected rewrites {report['rewrites']}")
     bundle = lab.work / "all"
     verify = [lab.hc, "verify", bundle, "--against", lab.program, "--contract", "--entry-costs", lab.entries]
     lab.run([*verify, "--rules", "none", "--pattern", file])
@@ -204,7 +210,7 @@ def library(lab: Lab) -> None:
     found = {c["candidate"]: c for c in mined["candidates"]}
     states = [c["open"] for c in mined["candidates"]]
     require(states == sorted(states, reverse=True) and any(states), "the open candidates do not come first")
-    negated = found.get("a match on a value of bool_not_impl", {})
+    negated = found.get("a match on the result of bool_not_impl", {})
     require(negated.get("open") and "enum_match_v2" in (negated.get("rule") or ""), f"no rule for it: {negated}")
     want = "u32_safe_divmod again on the same operands"
     require(want in found and want in text, f"the search misses it: {sorted(found)}")
@@ -243,6 +249,9 @@ def whole(lab: Lab) -> None:
     require(report["complete"] and not report["whole_programs"] and "\nprogram" not in text, text)
     _, [report] = lab.rule("again", "--judge", 1)
     require(report["complete"] and len(report["whole_programs"]) == 1, "the whole program is missing")
+    # Nothing gives the prices of the entry points here, so they are solved from the functions.
+    notes = " ".join(n["text"] for n in report["whole_programs"][0]["notes"])
+    require("solved price" in notes and "price 0 " not in notes, f"no price: {notes}")
 
 
 def equations(lab: Lab, spec: Path) -> None:
@@ -259,11 +268,27 @@ def equations(lab: Lab, spec: Path) -> None:
         text, proof = ask(name, part + "\n", code=int(wrong))
         require(proof["proved"] != wrong, f"{name}: {proof}")
         require(not wrong or "= \u2191" not in text and "\u22a2" in text, f"{name}: no goal is left in\n{text}")
-    text, proof = ask("halves", HALVES)
+    text, proof = ask("sum", SUM)
     require(proof["equation"] is None and "no form as an equation" in text, text)
     # A new equation comes with an entry for the library of the checker.
     text, proof = ask("twice", TWICE)
     require(proof["proved"] and "def twice : Equation where" in text, text)
+    # The start of a proof by hand has the open goal. Lean refuses it until it is finished.
+    file = lab.work / "order.lean"
+    text, proof = ask("order", ORDER, "--proof", file)
+    require(not proof["proved"] and "\u22a2" in text and file.exists(), text)
+    rule = lab.work / "order.rules"
+    command = [lab.hc, "rule", rule, "--on", lab.program, "--judge", 0, "--lean", spec, "--proof", file]
+    refused = lab.run(command, 1)
+    require("Lean refuses the supplied proof" in refused.stderr and "order.lean:" in refused.stderr, refused.stderr)
+    started = file.read_text()
+    file.write_text(started.replace("equation_numbers\n", BY_HAND))
+    text, proof = ask("order", ORDER, "--proof", file)
+    require(proof["proved"], text)
+    # A proof of something else does not count.
+    file.write_text(started.replace("[var 0, var 1]", "[var 1, var 0]").replace("equation_numbers\n", "sorry\n"))
+    refused = lab.run(command, 1)
+    require("Lean refuses the supplied proof" in refused.stderr, refused.stderr)
 
 
 def broken(lab: Lab) -> None:
