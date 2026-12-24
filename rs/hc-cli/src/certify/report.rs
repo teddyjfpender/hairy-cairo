@@ -361,7 +361,8 @@ pub(super) fn text(report: &Value) -> String {
     for reason in list(report, "reasons") {
         paragraph(&mut out, "  ", 2, reason.as_str().unwrap_or_default());
     }
-    if let Some(next) = report["next"].as_str() {
+    // A refusal has its advice next to it.
+    if let Some(next) = report["next"].as_str().filter(|_| report["result"] == "error") {
         paragraph(&mut out, "  Next: ", 4, next);
     }
     let input = &report["input"];

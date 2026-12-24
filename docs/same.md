@@ -150,6 +150,7 @@ The JSON has the format `hc/same/v1`:
 | Field | Content |
 | --- | --- |
 | `result` | `same`, `different` or `not decided` for all classes together |
+| `next` | What to do with the answer, or `null` if all are the same |
 | `counts` | Number of entry points for each answer, with those of a class that only one side has |
 | `class_counts` | How many classes were compared, and how many have no counterpart |
 | `programs`, `trusted` | The programs of this run with their digests, and what a proof rests on |

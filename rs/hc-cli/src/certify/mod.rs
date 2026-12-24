@@ -335,6 +335,24 @@ fn summarize(options: &Options, rows: &[Outcome]) -> Summary {
     Summary { verdict, reasons, claims: claims.unwrap_or_default() }
 }
 
+/// The advice for the refusal that kept a program from a certificate.
+fn next(verdict: Verdict, units: &[Value], missing: &[&str]) -> Value {
+    if verdict != Verdict::NotCertified {
+        return Value::Null;
+    }
+    let help = |unit: &Value| {
+        let checks = unit["checks"].as_array().into_iter().flatten();
+        let offers = |check: &Value| {
+            let claims = check["offers"].as_array().into_iter().flatten();
+            claims.filter_map(Value::as_str).any(|claim| missing.contains(&claim))
+        };
+        let mut found = checks.filter(|check| offers(check)).map(|check| &check["help"]);
+        let refusal = Some(&unit["refusal"]["help"]).filter(|help| !help.is_null());
+        refusal.or_else(|| found.find(|help| !help.is_null())).cloned()
+    };
+    units.iter().find_map(help).unwrap_or(Value::Null)
+}
+
 /// An error proves nothing, so its report has no claims.
 fn render(options: &Options, kind: &str, summary: &Summary, rows: &[Outcome]) -> Value {
     let compared = options.casm.is_some();
@@ -348,6 +366,17 @@ fn render(options: &Options, kind: &str, summary: &Summary, rows: &[Outcome]) ->
             }
         })
         .collect();
+    let needed = options.require.iter().filter(|claim| !claims.contains(claim));
+    let mut missing: Vec<&str> = needed.map(|claim| claim.name()).collect();
+    if missing.is_empty() {
+        missing.push(Claim::SierraToCasm.name());
+    }
+    let (code, next) = if summary.verdict == Verdict::Error {
+        let (code, next) = problem::check(&summary.reasons);
+        (json!(code.name()), json!(next))
+    } else {
+        (Value::Null, next(summary.verdict, &units, &missing))
+    };
     let class = kind == "contract class";
     // A list of gaps helps only next to a proof.
     let checked = rows.iter().any(|row| matches!(row, Outcome::Checked(..)));
@@ -356,7 +385,7 @@ fn render(options: &Options, kind: &str, summary: &Summary, rows: &[Outcome]) ->
         "format": report::FORMAT, "hc": env!("CARGO_PKG_VERSION"), "cairo": TARGET.version(),
         "input": {"path": options.path.display().to_string(), "kind": kind, "versions": null,
                   "source_check": null},
-        "code": null, "next": null,
+        "code": code, "next": next,
         "overrides": overrides(kind),
         "result": summary.verdict.name(), "exit_code": summary.verdict.code(),
         "reasons": summary.reasons,

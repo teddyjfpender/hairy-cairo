@@ -214,7 +214,12 @@ class Tests:
                 f"{where}expected {result}, got {done.returncode}: {report['result']} {report['reasons']}")
         require(set(report) == TOP and report["format"] == "hc-certify/v1", f"{where}JSON fields")
         require(report["production"] is False, f"{where}production")
-        require((report["code"] is not None) == (result == "error" and not report["units"]), f"{where}code")
+        require((report["code"] is not None) == (result == "error"), f"{where}code")
+        # The next step of a refusal is its advice. An error without a cause of its own has none.
+        given = [u["refusal"]["help"] for u in report["units"] if u["refusal"]]
+        require(result == "certified" and report["next"] is None or result == "error"
+                or not given or report["next"] == given[0], f"{where}next step: {report['next']}")
+        require(result != "error" or report["next"] or report["code"] == "other", f"{where}no next step")
         for unit in report["units"]:
             require(set(unit) == UNIT, f"{where}unit fields")
             places = [unit["refusal"]] if unit["refusal"] else []

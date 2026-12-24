@@ -157,9 +157,9 @@ fn report(options: &Options) -> Result<Value> {
     let class_counts = json!({ "compared": rows.len() - lonely, "no counterpart": lonely });
     let tools = tools.join().map_err(|_| anyhow::anyhow!("reading the programs"))?;
     Ok(json!({
-        "format": FORMAT, "result": result, "claim": CLAIM, "gas": GAS, "trusted": TRUSTED,
-        "old": old, "new": new, "classes": rows, "counts": counts, "class_counts": class_counts,
-        "programs": tools,
+        "format": FORMAT, "result": result, "next": next(result, &counts), "claim": CLAIM, "gas": GAS,
+        "trusted": TRUSTED, "old": old, "new": new, "classes": rows, "counts": counts,
+        "class_counts": class_counts, "programs": tools,
     }))
 }
 
@@ -201,6 +201,27 @@ fn single_class(
     row["identity"][side] = class.identity;
     row["source_check"][side] = source;
     Ok(row)
+}
+
+/// What to do with the answer, or nothing if every entry point is the same.
+fn next(result: &str, counts: &BTreeMap<&str, usize>) -> Option<&'static str> {
+    let has = |result| counts.get(result).is_some_and(|&count| count > 0);
+    if has("different") {
+        Some(
+            "look at `difference` of each different entry point. If the change is not meant, undo it. \
+             If it is, add a test for it",
+        )
+    } else if has("not decided") {
+        Some(
+            "nothing is known about the entry points that are not decided. Read the code at \
+             `obstacle` and the lines in `search` that no input ran, and test it, or compare after \
+             each small edit",
+        )
+    } else if result != "same" {
+        Some("check that the classes and entry points of only one version are meant")
+    } else {
+        None
+    }
 }
 
 fn compare_classes(

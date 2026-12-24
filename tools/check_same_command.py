@@ -227,6 +227,7 @@ class Tools:
         for program, name in zip(report["programs"], ("hc", "hc-check", "hc-oracle"), strict=True):
             require(program["name"] == name, f"unexpected program {program}")
         require(report["trusted"], "the report does not say what it trusts")
+        require((report["next"] is None) == (report["result"] == "same"), f"next step: {report['next']}")
         return report, {row["name"]: row for row in rows}
 
 
