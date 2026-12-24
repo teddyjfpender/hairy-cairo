@@ -5,7 +5,7 @@ use std::fmt::Write;
 use serde_json::Value;
 
 use super::class::SETTING;
-use crate::identity;
+use crate::{fresh, identity};
 
 fn text_of(value: &Value) -> &str {
     value.as_str().unwrap_or_default()
@@ -262,6 +262,11 @@ fn class(out: &mut String, class: &Value) {
             text_of(&class[side]),
             text_of(&identity["file_sha256"])
         );
+    }
+    for side in ["old", "new"] {
+        if let Some(warning) = fresh::warning(text_of(&class[side]), &class["source_check"][side]) {
+            let _ = writeln!(out, "  WARNING: {warning}");
+        }
     }
     if class["result"] == "no counterpart" {
         let _ = writeln!(

@@ -9,6 +9,7 @@ use anyhow::{Context, Result, ensure};
 use super::patch;
 use super::suggest::Edit;
 use super::tree::Tree;
+use crate::gas::foundry;
 use crate::scratch::Scratch;
 
 /// Directories that the tests do not need.
@@ -78,7 +79,7 @@ fn number(line: &str, name: &str) -> Option<i64> {
 
 fn read(output: &str) -> Run {
     let mut run = Run::default();
-    for line in crate::gas::foundry::plain(output).lines() {
+    for line in foundry::plain(output).lines() {
         let line = line.trim();
         if let Some(rest) = line.strip_prefix("[PASS] ") {
             let name = rest.split_whitespace().next().unwrap_or_default();
@@ -94,12 +95,6 @@ fn read(output: &str) -> Run {
     run
 }
 
-fn first_error(output: &str) -> String {
-    let text = crate::gas::foundry::plain(output);
-    let mut lines = text.lines().skip_while(|line| !line.trim_start().starts_with("error"));
-    lines.by_ref().take(6).map(str::trim_end).collect::<Vec<_>>().join("\n")
-}
-
 /// `only` is the text that the names of the tests must contain.
 fn test(package: &Path, only: Option<&str>) -> Result<Result<Run, String>> {
     let program = std::env::var_os("SNFORGE").unwrap_or_else(|| "snforge".into());
@@ -112,7 +107,7 @@ fn test(package: &Path, only: Option<&str>) -> Result<Result<Run, String>> {
     let text = String::from_utf8_lossy(&output.stdout).into_owned();
     let run = read(&text);
     if run.passed.is_empty() && run.failed.is_empty() {
-        return Ok(Err(first_error(&(text + &String::from_utf8_lossy(&output.stderr)))));
+        return Ok(Err(foundry::first_error(&(text + &String::from_utf8_lossy(&output.stderr)))));
     }
     Ok(Ok(run))
 }
@@ -183,6 +178,5 @@ mod tests {
         );
         assert_eq!(run.passed["a::pays"], Gas { l2: 526_260, l1_data: 96 });
         assert_eq!((run.passed.len(), run.failed), (1, vec!["a::breaks".to_owned()]));
-        assert_eq!(first_error("x\nerror: bad\n --> a\n"), "error: bad\n --> a");
     }
 }

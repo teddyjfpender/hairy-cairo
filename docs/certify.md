@@ -154,6 +154,7 @@ hc certify . --require typed-family --report certify.json
 | `-o DIR` | Write the compiled files, the certificates and the report to a new directory. Nothing is written if the program is not certified. |
 | `--timeout SECONDS` | Stop each tool after this time. The default is 600. |
 | `-p PACKAGE`, `--profile NAME` | Choose packages and the profile of a Scarb project. |
+| `--allow-stale` | Accept a class file that is [older than its source](errors.md#a-class-file-that-is-older-than-its-source), with a warning. |
 
 A Scarb project can have several targets. All of them must be certified, and the claims of the report
 are the ones that every target has. Only library targets without compiler plugins are supported. To
@@ -171,11 +172,12 @@ are `null`.
 | Field | Content |
 | --- | --- |
 | `format`, `hc`, `cairo` | The version of this format, of `hc` and of Cairo |
-| `input` | `path` and `kind`. For a class, `versions` has the versions of `sierra` and `compiler` that the class names. Nothing checks them. `identity` has the `class_hash` and the `file_sha256` of the class. |
+| `input` | `path` and `kind`. For a class, `versions` has the versions of `sierra` and `compiler` that the class names. Nothing checks them. `identity` has the `class_hash` and the `file_sha256` of the class. `source_check` says [whether the class file still belongs to its source](errors.md#a-class-file-that-is-older-than-its-source). |
 | `programs` | The programs `hc`, `hc-check` and `hc-oracle` of this run, each with its `sha256`, and the `commit` of `hc` if the build knew it |
 | `overrides` | The variables such as `HC_CHECK` that replaced a program or the core library in this run, each with `name` and `value` |
 | `result`, `exit_code` | `certified` and 0, `not-certified` and 1, or `error` and 2 |
 | `reasons` | Why the program is not certified, as text |
+| `code`, `next` | For an error that stopped the run, its [code](errors.md) and the next step as text |
 | `claims` | The claims that every program in the input has |
 | `required` | Each required `claim`, and whether it was `reached` |
 | `reject_external` | Whether that option was used |
@@ -200,7 +202,8 @@ Each entry of `units` has these fields:
 A `place` has `file`, `line`, `column`, `function` and `inside`. Lines and columns start at 1.
 `inside` names a library function when the place is a call to it.
 
-A wrong option also ends with exit code 2, but it prints a usage message in place of a report.
+A wrong option also ends with exit code 2, but it prints a usage message in place of a report. With `--json` that
+is an [error as JSON](errors.md#for-programs).
 
 ## What you trust
 

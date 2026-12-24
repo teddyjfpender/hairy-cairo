@@ -1,5 +1,5 @@
 import Std.Data.TreeMap
-import HairyCairoChecker.Same.Join
+import HairyCairoChecker.Same.Twin
 
 /-! # Find a graph that shows the same behaviour
 
@@ -606,9 +606,9 @@ inductive Answer (x : Ready p q) (f f' : SFunc) where
 
 private def rejected (f f' : SFunc) : Obstacle := .at f.entry f'.entry "the checker rejects the graph"
 
-/-- Compare pairs of functions. One graph serves all pairs that the search can follow. If the checker
-does not accept it, each pair gets a graph of its own. -/
-def answers (x : Ready p q) (g : Guide) (pairs : List (SFunc × SFunc)) :
+/-- Compare pairs of functions with the search. One graph serves all pairs that it can follow. If the
+checker does not accept it, each pair gets a graph of its own. -/
+private def searched (x : Ready p q) (g : Guide) (pairs : List (SFunc × SFunc)) :
     List ((f : SFunc × SFunc) × Answer x f.1 f.2) := Id.run do
   let mut w : Work := {}
   let mut found := #[]
@@ -642,5 +642,38 @@ def answers (x : Ready p q) (g : Guide) (pairs : List (SFunc × SFunc)) :
         let bad := graph.nodes.find? fun n =>
           !HairyCairoSpec.Same.Node.ok x.decl x.old x.new graph.posts graph.nodes n
         .undecided ((bad.map fun n => { rejected f.1 f.2 with old := n.src, new := n.tgt }).getD (rejected f.1 f.2))⟩
+
+/-- Pairs of functions with the same code. No answer leaves the pair to the search. -/
+private def twins (x : Ready p q) (g : Guide) (pairs : List (SFunc × SFunc)) :
+    List ((f : SFunc × SFunc) × Option (Answer x f.1 f.2)) := Id.run do
+  let mut t : Twins := {}
+  let mut found := #[]
+  for (f, f') in pairs do
+    let equal := g.old.digest[f.entry]? == g.new.digest[f'.entry]?
+    let made := if equal then
+      t.add x.decl x.old x.new (f.entry, f.params.map (·.1)) (f'.entry, f'.params.map (·.1)) f.rets.length else none
+    t := (made.map (·.1)).getD t
+    found := found.push ((f, f'), made.map (·.2))
+  let graph : Graph := ⟨t.nodes, t.posts⟩
+  if h : x.nodesOk graph = true then
+    return found.toList.map fun (f, first) => ⟨f, first.bind fun first =>
+      if e : Ready.entryOk graph f.1 f.2 first = true then some (.same graph first h e) else none⟩
+  return found.toList.map fun (f, _) => ⟨f, none⟩
+
+/-- Compare pairs of functions. Only functions whose code changed, or something that they call, need the
+search. -/
+def answers (x : Ready p q) (g : Guide) (pairs : List (SFunc × SFunc)) :
+    List ((f : SFunc × SFunc) × Answer x f.1 f.2) := Id.run do
+  let quick := twins x g pairs
+  let mut rest := searched x g ((quick.filter (·.2.isNone)).map (·.1))
+  let mut out := #[]
+  for ⟨f, a⟩ in quick do
+    match a, rest with
+    | some a, _ => out := out.push ⟨f, a⟩
+    | none, r :: more =>
+      out := out.push r
+      rest := more
+    | none, [] => out := out.push ⟨f, .undecided (rejected f.1 f.2)⟩
+  return out.toList
 
 end HairyCairoChecker.Same

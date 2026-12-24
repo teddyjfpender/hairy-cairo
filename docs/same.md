@@ -9,7 +9,11 @@ hc same old/target/dev new/target/dev
 ```
 
 With two directories it compares all `*.contract_class.json` files that have the same name. The
-command only reads files. It sends no transaction and needs no network.
+command sends no transaction and needs no network.
+
+It compares class files, not sources. If a source next to a class file is newer, it stops unless a new build gives
+the same class. [Errors with a code](errors.md#a-class-file-that-is-older-than-its-source) says how, and what
+`--allow-stale` does.
 
 ## The answers
 
@@ -127,6 +131,7 @@ unstable-add-statements-code-locations-debug-info = true
 | `--seconds SECONDS` | Time for each entry point, once for the proof and once for the search (30) |
 | `--seed NUMBER` | Another seed tries other inputs. The same seed tries the same ones |
 | `--jobs COUNT` | Programs that run at the same time |
+| `--allow-stale` | Accept a class file that is older than its source, with a warning |
 
 If the time runs out, the entry point is `not decided`. Entry points that check long signatures can
 need more than the default.
@@ -151,6 +156,7 @@ The JSON has the format `hc/same/v1`:
 | `classes[].identity` | `class_hash` and `file_sha256` of each version |
 | `classes[].abi` | Whether the two ABIs are equal (compared) |
 | `classes[].abi_gaps` | For each version, entry points that the ABI names and the class does not have, and the other way round |
+| `classes[].source_check` | For `old` and `new`, [whether the file still belongs to its source](errors.md#a-class-file-that-is-older-than-its-source) |
 | `classes[].entry_points[]` | `kind`, `selector`, `name`, `result` and `evidence` |
 | `...false_name` | A name that the class file gives the entry point although its hash is another selector, or null |
 | `...obstacle` | The `reason`, and for each version `statement`, `function`, `file` and `line`. The line belongs to the statement `line_statement`. `operands` has a different constant of each version, or null |
@@ -160,7 +166,8 @@ The JSON has the format `hc/same/v1`:
 | `...search.chosen`, `fixed` | What the inputs varied, and what they did not |
 | `...difference` | `what` differs, the whole `input`, and what the `old` and the `new` version did |
 
-A field can be added within a version. The meaning of a field does not change within a version.
+A field can be added within a version. The meaning of a field does not change within a version. An error has the
+[same form as in other commands](errors.md#for-programs).
 
 ## For compiler engineers
 

@@ -3,9 +3,10 @@
 Compile a small contract and edited versions of it with the pinned Cairo 2.22.0 compiler, and pack
 them as contract classes. A harmless edit has to be proved. An edit that changes the behaviour must
 come with an input that shows it, or stay undecided, and is never called the same. An edit without a
-visible effect is never called different. Then test the exit codes, the JSON, the source lines, two
-directories, and answers of other programs that the command has to refuse. Run after building hc,
-hc-oracle and hc-check.
+visible effect is never called different. A class is always the same as itself. Then test the exit
+codes, the JSON, the source lines, two directories, and answers of other programs that the command has
+to refuse. Last, test that `hc same`, `hc bound` and `hc certify` refuse a class file that is older than
+another version of its source. Run after building hc, hc-oracle and hc-check.
 """
 
 import argparse
@@ -73,8 +74,20 @@ fn sum(mut data: Span<felt252>) -> Span<felt252> {
     assert(second < 1000, 'second');
     array![first.into() + second.into()].span()
 }
+fn earned(total: u256, now: u64) -> u256 {
+    if now < 100 { return 0; }
+    if now > 1000 { return total; }
+    total * now.into() / 900
+}
+fn left(mut data: Span<felt252>) -> Span<felt252> {
+    let info = get_execution_info_syscall().unwrap_syscall().unbox();
+    let now = info.block_info.unbox().block_timestamp;
+    let left = earned(number(ref data).into(), now) - number(ref data).into();
+    array![left.low.into(), left.high.into()].span()
+}
 """
-ENTRIES = ("limit", "set_limit", "pay", "upgrade", "sum")
+FINE, FINDING, UNKNOWN, ERROR, CERTIFY_ERROR = 0, 1, 2, 3, 2
+ENTRIES = ("limit", "set_limit", "pay", "upgrade", "sum", "left")
 ABI = [{"type": "interface", "name": "ILimit", "items": [
     {"type": "function", "name": "limit", "inputs": [], "outputs": [], "state_mutability": "view"},
     {"type": "function", "name": "set_limit", "inputs": [{"name": "value", "type": "core::integer::u128"}]},
@@ -83,7 +96,10 @@ ABI = [{"type": "interface", "name": "ILimit", "items": [
         {"name": "amount", "type": "core::integer::u128"}]},
     {"type": "function", "name": "upgrade", "inputs": [
         {"name": "class", "type": "core::starknet::class_hash::ClassHash"}]},
-    {"type": "function", "name": "sum", "inputs": []}]}]
+    {"type": "function", "name": "sum", "inputs": []},
+    {"type": "function", "name": "left", "inputs": [
+        {"name": "total", "type": "core::integer::u128"},
+        {"name": "paid", "type": "core::integer::u128"}]}]}]
 SENDER = "info.caller_address.into() == load(2), 'not owner');\n    store(1"
 CALL = "    store(3, (paid + amount).into());\n    call_contract_syscall("
 # Each edit replaces some texts by others. All entry points have to be proved.
@@ -150,7 +166,7 @@ class Tools:
     def pack(self, name, text, abi=ABI, entries=ENTRIES, places=None):
         """A contract class at the path `name`."""
         source, sierra, out = self.tmp / "c.cairo", self.tmp / "c.json", self.tmp / f"{name}.contract_class.json"
-        out.parent.mkdir(exist_ok=True)
+        out.parent.mkdir(parents=True, exist_ok=True)
         source.write_text(text)
         run(self.oracle, "compile", source, "-o", sierra)
         options = [part for entry in entries for part in ("--entry", f"external:c::c::{entry}")]
@@ -166,12 +182,25 @@ class Tools:
         return out
 
     def same(self, *args, env=()):
-        done = subprocess.run([self.hc, "same", *map(str, args)], capture_output=True, text=True,
+        return self.command("same", *args, env=env)
+
+    def command(self, *args, env=()):
+        done = subprocess.run([self.hc, *map(str, args)], capture_output=True, text=True,
                               env={**self.env, **dict(env)}, timeout=600, check=False)
         return done.returncode, done.stdout, done.stderr
 
-    def report(self, *args, expect):
-        code, out, err = self.same(*args, "--json")
+    def failed(self, *args, code, exit_code=ERROR, env=()):
+        """An error has the same code in both forms, a reason, and a next step."""
+        status, out, err = self.command(*args, "--json", env=env)
+        report = json.loads(out)
+        require(status == exit_code == report["exit_code"] and not err, f"{args}: exit code {status}: {out}{err}")
+        require(report["result"] == "error" and report["code"] == code, f"{args}: not {code}: {out}")
+        reason = report["reason"] if "reason" in report else report["reasons"][0]
+        require(reason and (report["next"] or code == "other"), f"{args}: no next step: {out}")
+        return report
+
+    def report(self, *args, expect, env=(), more=()):
+        code, out, err = self.same(*args, *more, "--json", env=env)
         require(code == expect, f"exit code {code} and not {expect}: {err or out[:2000]}")
         report = json.loads(out)
         require(report["format"] == "hc/same/v1", "unexpected format")
@@ -372,6 +401,10 @@ def check_errors(tools, base):
                  [base, base, "--entry", "absent"]):
         code, out, err = tools.same(*args)
         require(code == 3 and err and not out, f"exit code {code} for {args}: {out}{err}")
+        tools.failed("same", *args, code="usage" if args in ([base], [base, base, "--seconds", "0"])
+                     else "unknown-entry-point" if "absent" in args else "other")
+    report = tools.failed("same", base, base, code="missing-program", env={"HC_CHECK": "/nowhere/hc-check"}.items())
+    require("hc-check" in report["reason"], f"another program: {report}")
     # A checker that fails, that has another format, and that answers for other functions.
     new = tools.pack("new", edited(CHANGED["a border"][2]))
     answers = ("exit 1", "echo '{\"format\":\"hc-check/same/v2\",\"functions\":[]}'",
@@ -387,7 +420,71 @@ def check_errors(tools, base):
     # A checker that crashes proves nothing.
     stub.write_text("#!/bin/sh\nkill -9 $$\n")
     code, out, err = tools.same(base, base, "--no-search", env={"HC_CHECK": str(stub)}.items())
-    require(code == 2 and f"{len(ENTRIES)} not decided" in out, f"exit code {code} for a checker that crashes: {out}{err}")
+    require(code == 2 and f"{len(ENTRIES)} not decided" in out and "the checker crashed" in out,
+            f"exit code {code} for a checker that crashes: {out}{err}")
+
+
+def check_stale(tools, base):
+    """A class file next to a newer source is used only if the source still gives this class."""
+    root = tools.tmp / "project"
+    (root / "src").mkdir(parents=True)
+    source = root / "src/lib.cairo"
+    # A stand-in for Scarb writes the class that the test wants to be the new one.
+    scarb, new = tools.tmp / "scarb", tools.tmp / "new.contract_class.json"
+    scarb.write_text(f"""#!/bin/sh
+echo "$@" >> {tools.tmp}/scarb.log
+test -f {new} || {{ echo "error: no such trait"; exit 1; }}
+while [ "$1" != --target-dir ]; do shift; done
+mkdir -p "$2/dev" && cp {new} "$2/dev/app_C.contract_class.json"
+""")
+    scarb.chmod(0o755)
+    env = {"HC_SCARB": str(scarb)}.items()
+    built = tools.pack("project/target/dev/app_C", BASE)
+    (root / "Scarb.toml").write_text("[package]\n")
+    source.write_text("// the source")
+
+    def age(path, seconds):
+        os.utime(path, (built.stat().st_mtime + seconds,) * 2)
+
+    def checks(expect, **more):
+        report, _ = tools.report(base, built, "--entry", "limit", expect=0, **more)
+        found = report["classes"][0]["source_check"]
+        require(found["old"]["result"] == "unknown" and not found["old"]["newer"], f"a loose file: {found}")
+        require((found["new"]["result"], found["new"]["newer"]) == expect, f"unexpected: {found}")
+
+    age(root / "Scarb.toml", -5)
+    age(source, -5)
+    checks(("current", []))
+    require(not (tools.tmp / "scarb.log").exists(), "a build without a newer source")
+    # The file is older, and a new build gives the same program. Only debug data differs.
+    age(source, 5)
+    data = json.loads(built.read_text())
+    del data["sierra_program_debug_info"]
+    new.write_text(json.dumps(data))
+    checks(("current", ["src/lib.cairo"]), env=env)
+    # Another program, a source with an error, and no Scarb.
+    commands = {"same": ([base, built], ERROR), "bound": ([built], ERROR), "certify": ([built], CERTIFY_ERROR)}
+    tools.pack("new", edited(CHANGED["a border"][2]))
+    log = (tools.tmp / "scarb.log").read_text()
+    for reason in ("makes another class", "error: no such trait", "cannot run scarb"):
+        if reason.startswith("error"):
+            new.unlink()
+        if reason.startswith("cannot"):
+            env = {"HC_SCARB": "/nowhere/scarb"}.items()
+        for command, (args, exit_code) in commands.items():
+            report = tools.failed(command, *args, code="stale-class", exit_code=exit_code, env=env)
+            text = report["reason"] if command != "certify" else report["reasons"][0]
+            require(reason in text and "src/lib.cairo" in text and "scarb build" in report["next"], f"{report}")
+            _, out, err = tools.command(command, *args, env=env)
+            require("scarb build" in " ".join((out + err).split()), f"{command}: no next step: {out}{err}")
+            require(command == "certify" or "\ncode: stale-class\n" in err, f"{command}: no code: {err}")
+    require(len((tools.tmp / "scarb.log").read_text()) > len(log), "no build")
+    # The option skips the build, and both forms of the report say so.
+    log = (tools.tmp / "scarb.log").read_text()
+    checks(("unknown", ["src/lib.cairo"]), env=env, more=["--allow-stale"])
+    _, out, _ = tools.same(base, built, "--entry", "limit", "--allow-stale")
+    require("WARNING: " in out and "might not be about the source" in out, f"no warning: {out}")
+    require(log == (tools.tmp / "scarb.log").read_text(), "--allow-stale started a build")
 
 
 def main():
@@ -406,8 +503,9 @@ def main():
         check_names(tools, base)
         check_identity(tools, base)
         check_errors(tools, base)
+        check_stale(tools, base)
     print(f"hc same: {len(HARMLESS)} harmless edits proved, {len(CHANGED)} changed ones shown by an input, "
-          f"{len(OPEN)} not decided")
+          f"{len(OPEN)} not decided, and an old class file is refused")
 
 
 if __name__ == "__main__":

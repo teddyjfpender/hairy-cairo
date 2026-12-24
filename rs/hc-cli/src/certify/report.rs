@@ -11,6 +11,7 @@ use super::claims::{self, Claim};
 use super::names;
 use super::place::Place;
 use super::unit::{CLASS, Refusal, TARGET, Unit};
+use crate::fresh;
 use crate::identity;
 
 /// Changes when a field is removed or gets another meaning. New fields can appear without that.
@@ -360,6 +361,13 @@ pub(super) fn text(report: &Value) -> String {
     for reason in list(report, "reasons") {
         paragraph(&mut out, "  ", 2, reason.as_str().unwrap_or_default());
     }
+    if let Some(next) = report["next"].as_str() {
+        paragraph(&mut out, "  Next: ", 4, next);
+    }
+    let input = &report["input"];
+    if let Some(warning) = fresh::warning(string(input, "path"), &input["source_check"]) {
+        paragraph(&mut out, "  Warning: ", 4, &warning);
+    }
     if report["result"] == "certified" {
         paragraph(&mut out, "  Claims: ", 4, &names("claims"));
         if !report["source_covered"].as_bool().unwrap_or(false) {
@@ -369,7 +377,6 @@ pub(super) fn text(report: &Value) -> String {
             paragraph(&mut out, "  ", 2, text);
         }
     }
-    let input = &report["input"];
     let _ = write!(out, "  Input: {} ({})", clean(string(input, "path")), string(input, "kind"));
     let cairo = TARGET.version();
     if let Some(versions) = input["versions"].as_object() {

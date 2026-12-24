@@ -192,6 +192,20 @@ impl Program {
         }
     }
 
+    /// A name for a statement that does not change when lines move: its function, and how many
+    /// operations of this kind come before it there. Functions without a name have none.
+    pub(super) fn steady(&self, statement: usize) -> Option<String> {
+        let function = self.functions.iter().filter(|f| f.entry <= statement);
+        let function = function.max_by_key(|f| f.entry)?;
+        let kind = |at: usize| match self.class.statements[at].role {
+            Role::Call(_) => "",
+            _ => self.class.operation(at),
+        };
+        let wanted = kind(statement);
+        let number = (function.entry..=statement).filter(|&at| kind(at) == wanted).count();
+        Some(format!("{}#{number}", steady(function.name.as_deref()?)))
+    }
+
     pub(super) fn has_places(&self) -> bool {
         self.class.statements.iter().any(|row| row.chain != NOWHERE)
     }
@@ -260,6 +274,21 @@ impl Search<'_> {
     }
 }
 
+/// The name of a function without what an edit elsewhere can change. The compiler writes
+/// `a::f::{loop#0}` for the first loop of `f`, and more braces for a specialized copy.
+pub(super) fn steady(name: &str) -> String {
+    let (path, inner) = name.split_once("::{").unwrap_or((name, ""));
+    let mut out = path.to_owned();
+    for part in inner.split("::{") {
+        if let Some((kind, number)) = part.split('}').next().and_then(|part| part.split_once('#'))
+            && let Ok(number) = number.parse::<usize>()
+        {
+            out = format!("{out}.{kind}{}", number + 1);
+        }
+    }
+    out
+}
+
 /// Function names from the debug information, which a class can leave out. Nothing checks them.
 fn names(class: &Value) -> HashMap<u64, String> {
     let rows = class["sierra_program_debug_info"]["user_func_names"].as_array();
@@ -318,4 +347,17 @@ fn order(sierra: &SierraProgram, entry: usize) -> Result<Vec<usize>> {
     }
     out.reverse();
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_steady_name_has_no_position() {
+        assert_eq!(steady("a::B::f"), "a::B::f");
+        assert_eq!(steady("a::f::{loop#0}"), "a::f.loop1");
+        assert_eq!(steady("a::f::{loop#1}::{closure#0}"), "a::f.loop2.closure1");
+        assert_eq!(steady("a::f::{loop#0}{NotSpecialized, { 0, 0 }, }"), "a::f.loop1");
+    }
 }

@@ -25,7 +25,9 @@ use self::checks::{Check, Checker, Session, Status};
 use self::claims::Claim;
 use self::unit::{Refusal, Stop, TARGET, Unit};
 use crate::engine::store::Store;
+use crate::fresh;
 use crate::identity;
+use crate::problem;
 use crate::project::Selection;
 
 #[derive(Debug, clap::Args)]
@@ -64,7 +66,11 @@ pub(crate) struct Options {
     /// Scarb profile.
     #[arg(long, default_value = "dev")]
     profile: String,
+    #[command(flatten)]
+    fresh: fresh::Stale,
 }
+
+pub(crate) const ERROR: u8 = Verdict::Error.code();
 
 enum Input {
     File,
@@ -348,7 +354,9 @@ fn render(options: &Options, kind: &str, summary: &Summary, rows: &[Outcome]) ->
     let gaps = if checked { report::gaps(claims, class, compared) } else { Vec::new() };
     json!({
         "format": report::FORMAT, "hc": env!("CARGO_PKG_VERSION"), "cairo": TARGET.version(),
-        "input": {"path": options.path.display().to_string(), "kind": kind, "versions": null},
+        "input": {"path": options.path.display().to_string(), "kind": kind, "versions": null,
+                  "source_check": null},
+        "code": null, "next": null,
         "overrides": overrides(kind),
         "result": summary.verdict.name(), "exit_code": summary.verdict.code(),
         "reasons": summary.reasons,
@@ -390,9 +398,14 @@ fn publish(options: &Options, report: &Value, rows: &[Outcome]) -> Result<()> {
     Ok(())
 }
 
+/// The report on an error has the code and the next step that all commands use.
 fn failure(options: &Options, kind: &str, error: &anyhow::Error) -> Value {
     let (verdict, reasons) = (Verdict::Error, vec![format!("{error:#}")]);
-    render(options, kind, &Summary { verdict, reasons, claims: Vec::new() }, &[])
+    let mut report = render(options, kind, &Summary { verdict, reasons, claims: Vec::new() }, &[]);
+    let (code, next) = problem::code(error);
+    report["code"] = json!(code.name());
+    report["next"] = json!(next);
+    report
 }
 
 pub(crate) fn run(options: &Options) -> ExitCode {
@@ -402,14 +415,21 @@ pub(crate) fn run(options: &Options) -> ExitCode {
     let versions = input.as_ref().map_or(Value::Null, Input::versions);
     let programs = identity::tools();
     let named = input.as_ref().map_or(Ok(Value::Null), |input| input.identity(options));
-    let rows = input.and_then(|input| examine(options, &input));
+    let mut source = Value::Null;
+    let rows = input.and_then(|input| {
+        if matches!(input, Input::Class(..)) {
+            source = fresh::Check::new(&options.fresh).file(&options.path)?;
+        }
+        examine(options, &input)
+    });
     // A report about a file has to say which one.
-    let rows = named.and_then(|named| rows.map(|rows| (rows, named)));
+    let rows = rows.and_then(|rows| named.map(|named| (rows, named)));
     let programs = programs.join().unwrap_or_default();
     let named = rows.as_ref().map_or(Value::Null, |(_, named)| named.clone());
     let rows = rows.map(|(rows, _)| rows);
     let complete = |mut report: Value| {
         report["input"]["versions"] = versions.clone();
+        report["input"]["source_check"] = source.clone();
         report["input"]["identity"] = named.clone();
         report["programs"] = programs.clone();
         report

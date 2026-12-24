@@ -17,7 +17,8 @@ use std::process::ExitCode;
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
-use crate::{identity, scratch::Scratch};
+use crate::problem::{self, Code, Problem};
+use crate::{fresh, identity, scratch::Scratch};
 
 /// Format of the JSON report.
 const FORMAT: &str = "hc/same/v1";
@@ -64,6 +65,8 @@ pub(crate) struct Options {
     /// Programs that run at the same time. The default is half of the processors, up to 4.
     #[arg(long, value_name = "COUNT", value_parser = clap::value_parser!(u16).range(1..=256))]
     jobs: Option<u16>,
+    #[command(flatten)]
+    fresh: fresh::Stale,
 }
 
 impl Options {
@@ -86,13 +89,7 @@ pub(crate) fn run(options: &Options) -> ExitCode {
             _ => 2,
         })
     });
-    done.map_or_else(
-        |error| {
-            eprintln!("error: {error:#}");
-            ExitCode::from(ERROR)
-        },
-        ExitCode::from,
-    )
+    done.map_or_else(|error| problem::print("same", options.json, ERROR, &error), ExitCode::from)
 }
 
 /// The classes in a directory, by file name.
@@ -116,15 +113,16 @@ fn classes(directory: &Path) -> Result<BTreeMap<String, PathBuf>> {
 fn report(options: &Options) -> Result<Value> {
     let (old, new) = (&options.old, &options.new);
     let tools = identity::tools();
+    let mut check = fresh::Check::new(&options.fresh);
     let mut rows = Vec::new();
     if old.is_dir() && new.is_dir() {
         let (olds, news) = (classes(old)?, classes(new)?);
         let names: std::collections::BTreeSet<_> = olds.keys().chain(news.keys()).collect();
         for name in names {
             rows.push(match (olds.get(name), news.get(name)) {
-                (Some(a), Some(b)) => compare_classes(name, a, b, options)?,
-                (Some(path), None) => single_class(name, path, "old", options)?,
-                (None, Some(path)) => single_class(name, path, "new", options)?,
+                (Some(a), Some(b)) => compare_classes(name, a, b, &mut check, options)?,
+                (Some(path), None) => single_class(name, path, "old", &mut check, options)?,
+                (None, Some(path)) => single_class(name, path, "new", &mut check, options)?,
                 (None, None) => continue,
             });
         }
@@ -133,12 +131,17 @@ fn report(options: &Options) -> Result<Value> {
     } else {
         let name = new.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
         let name = name.strip_suffix(SUFFIX).unwrap_or(&name);
-        rows.push(compare_classes(name, old, new, options)?);
+        rows.push(compare_classes(name, old, new, &mut check, options)?);
     }
     if !options.entry.is_empty() {
         rows.retain(|row| row["entry_points"].as_array().is_some_and(|list| !list.is_empty()));
         if rows.is_empty() {
-            bail!("no class has an entry point {}", options.entry.join(", "));
+            return Err(Problem::new(
+                Code::UnknownEntryPoint,
+                format!("no class has an entry point {}", options.entry.join(", ")),
+                "leave out --entry to see all entry points",
+            )
+            .into());
         }
     }
     let mut counts = BTreeMap::from(
@@ -180,7 +183,14 @@ fn overall<'a>(mut rows: impl Iterator<Item = &'a Value> + Clone) -> &'static st
 }
 
 /// A class that only one version has. Nothing of it was compared.
-fn single_class(name: &str, path: &Path, side: &str, options: &Options) -> Result<Value> {
+fn single_class(
+    name: &str,
+    path: &Path,
+    side: &str,
+    check: &mut fresh::Check,
+    options: &Options,
+) -> Result<Value> {
+    let source = check.file(path)?;
     let scratch = Scratch::new(&std::env::temp_dir())?;
     let class = class::Class::read(path, &scratch.path(side))?;
     let mut row = json!({
@@ -189,10 +199,18 @@ fn single_class(name: &str, path: &Path, side: &str, options: &Options) -> Resul
     });
     row[side] = json!(class.path);
     row["identity"][side] = class.identity;
+    row["source_check"][side] = source;
     Ok(row)
 }
 
-fn compare_classes(name: &str, old: &Path, new: &Path, options: &Options) -> Result<Value> {
+fn compare_classes(
+    name: &str,
+    old: &Path,
+    new: &Path,
+    check: &mut fresh::Check,
+    options: &Options,
+) -> Result<Value> {
+    let sources = [check.file(old)?, check.file(new)?];
     let scratch = Scratch::new(&std::env::temp_dir())?;
     let old = class::Class::read(old, &scratch.path("old"))?;
     let new = class::Class::read(new, &scratch.path("new"))?;
@@ -203,6 +221,7 @@ fn compare_classes(name: &str, old: &Path, new: &Path, options: &Options) -> Res
         "source_places": { "old": old.has_places, "new": new.has_places },
         "identity": { "old": old.identity, "new": new.identity },
         "abi_gaps": { "old": gaps(&old), "new": gaps(&new) },
+        "source_check": { "old": sources[0], "new": sources[1] },
         "entry_points": rows,
     }))
 }
