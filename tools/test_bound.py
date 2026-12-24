@@ -1,12 +1,14 @@
 """Check `hc bound`: no run of an entry point may use more gas than its limit.
 
-Usage: python3 -I tools/test_bound.py HC_ORACLE HC HC_CHECK [--calls COUNT] [CLASS ...]
+Usage: python3 -I tools/test_bound.py HC_ORACLE HC HC_CHECK [--only GROUP,...] [--list] [--calls COUNT] [CLASS ...]
 
 tools/gen_bound_fixture.py wrote the classes and the gas that Starknet Foundry reports. The same
 classes run here with random input on the official Cairo runner, which has its own prices
 (conformance/bound/runner-prices.json). With CLASS files, only those get random input.
 
 A run says how often each loop repeated, so a limit with parameters is tested too.
+
+HC_CHECK_JOBS programs run at the same time (2 if it is not set). `--only` is for work on one part. The gate runs all.
 """
 
 from __future__ import annotations
@@ -14,6 +16,7 @@ from __future__ import annotations
 import argparse
 import gzip
 import hashlib
+import itertools
 import json
 import os
 from pathlib import Path
@@ -25,6 +28,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _common import ERROR, FINDING, FINE, REPO, UNKNOWN, envelope  # noqa: E402
+from _groups import Pool, Selection  # noqa: E402
 
 BASE = REPO / "conformance/bound"
 PRIME = 2**251 + 17 * 2**192 + 1
@@ -147,7 +151,8 @@ class Values:
 class Tests:
     def __init__(self, oracle: str, hc: str, checker: str, scratch: Path) -> None:
         self.oracle, self.hc, self.checker = (str(Path(x).resolve()) for x in (oracle, hc, checker))
-        self.scratch, self.count = scratch, 0
+        # The groups run at the same time, and next() gives no number twice.
+        self.scratch, self.numbers = scratch, itertools.count(1)
 
     def run(self, *args: object, code: int, says: str = "", **env: str) -> str:
         command = [self.hc, "bound", *map(str, args)]
@@ -161,7 +166,7 @@ class Tests:
         return done.stdout
 
     def json(self, *args: object, code: int = FINE, **env: str) -> dict:
-        file = self.scratch / "report.json"
+        file = self.path("report.json")
         printed = self.run(*args, "--json", "--report", file, code=code, **env)
         return envelope(printed, "bound", code, file)
 
@@ -175,8 +180,7 @@ class Tests:
         require(error["code"] == code and says in error["reason"] and error["next"], f"{command}: {error}")
 
     def path(self, name: str) -> Path:
-        self.count += 1
-        return self.scratch / f"{self.count}-{name}"
+        return self.scratch / f"{next(self.numbers)}-{name}"
 
 
 def with_parameters(row: dict, calls: dict[int, int], cells: list[str]) -> tuple[int, int] | None:
@@ -373,7 +377,7 @@ def check_damage(t: Tests, root: Path) -> None:
     print("test_bound: damaged input is unknown or an error")
 
 
-def check_forged(t: Tests, root: Path) -> None:
+def check_forged(t: Tests, root: Path, pool: Pool) -> None:
     """`hc-check gas-limit` must refuse every proposal with a limit that is too low."""
     # The command deletes its files, so a stand-in for the checker keeps them.
     kept, fake = t.path("kept"), t.path("hc-check")
@@ -387,8 +391,9 @@ def check_forged(t: Tests, root: Path) -> None:
     entries = dict(found["proof"]["receipt"]["limits"])
 
     def check(value: dict) -> tuple[int, str]:
-        (kept / "limits.json").write_text(json.dumps(value))
-        files = [str(kept / f"{name}.json") for name in ("sierra", "costs", "limits")]
+        proposal = t.path("limits.json")
+        proposal.write_text(json.dumps(value))
+        files = [str(kept / "sierra.json"), str(kept / "costs.json"), str(proposal)]
         done = subprocess.run([t.checker, "gas-limit", *files, "--json"], capture_output=True,
                               text=True, timeout=600)
         return done.returncode, done.stdout + done.stderr
@@ -416,19 +421,32 @@ def check_forged(t: Tests, root: Path) -> None:
     forged["no limits"] = dict(limits, cap=[])
     forged["another format"] = dict(limits, format="hc-cert/gas-limit/v0")
     forged["an unknown field"] = dict(limits, note="x")
-    for what, value in forged.items():
-        code, says = check(value)
+    for what, (code, says) in zip(forged, pool.map(check, forged.values()), strict=True):
         reason = next((text for start, text in REASONS.items() if what.startswith(start)), TOO_LOW)
         require(code == 1 and f"rejected: {reason}" in says, f"{what}: exit code {code}, {says}")
     print(f"test_bound: hc-check refuses {len(forged)} forged proposals")
 
 
+GROUPS = {
+    "foundry": lambda t, root, saved, calls, pool: check_foundry(t, root, saved["report"]),
+    "random-limits": lambda t, root, saved, calls, pool: check_random(t, root / LIMITS, calls),
+    "random-counts": lambda t, root, saved, calls, pool: check_random(t, root / COUNTS, calls),
+    "command": lambda t, root, saved, calls, pool: check_command(t, root),
+    "damage": lambda t, root, saved, calls, pool: check_damage(t, root),
+    "forged": lambda t, root, saved, calls, pool: check_forged(t, root, pool),
+}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n", maxsplit=1)[0])
+    selection = Selection(parser, list(GROUPS))
     parser.add_argument("tools", nargs=3, metavar=("HC_ORACLE", "HC", "HC_CHECK"))
     parser.add_argument("classes", nargs="*", type=Path)
     parser.add_argument("--calls", type=int, default=240)
     options = parser.parse_args()
+    selection.read(options.only)
+    if options.classes and options.only:
+        parser.error("--only names groups of the saved classes, and CLASS files are no part of them")
     with tempfile.TemporaryDirectory() as scratch:
         t = Tests(*options.tools, Path(scratch))
         if options.classes:
@@ -443,12 +461,11 @@ def main() -> None:
         for name, value in saved["classes"].items():
             (root / name).parent.mkdir(parents=True, exist_ok=True)
             (root / name).write_text(json.dumps(value).replace("@ROOT@", str(root)))
-        check_foundry(t, root, saved["report"])
-        for name in (LIMITS, COUNTS):
-            check_random(t, root / name, options.calls)
-        check_command(t, root)
-        check_damage(t, root)
-        check_forged(t, root)
+        pool = Pool()
+        for group in selection.chosen:
+            pool.submit(group, GROUPS[group], t, root, saved, options.calls, pool)
+        pool.finish()
+    selection.summary("test_bound: all groups passed")
 
 
 if __name__ == "__main__":

@@ -69,6 +69,8 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 
 ### Changed
 
+- `hc-check` starts about four times faster and is a sixth of its size, because the Lean compiler is no longer in it.
+  `hc certify` starts it eight times or more, so it takes about half of the time on a small program.
 - `hc certify` and `hc same` show a name for an entry point only if its hash is the selector. Before, a class file could show
   any name. A name that does not fit is now a warning.
 - The counts of `hc same` include the entry points of a class that only one version has.
