@@ -14,6 +14,7 @@ mod lir;
 mod output;
 mod process;
 mod project;
+mod run;
 mod scratch;
 
 use std::collections::BTreeMap;
@@ -39,6 +40,9 @@ enum Command {
     /// Compile a Cairo file, a Scarb project or a contract class, run every available check, and
     /// report what is proved. Exit code 0 is certified, 1 is not certified, 2 is an error.
     Certify(certify::Options),
+    /// Run a function in the official Cairo VM: of a directory from `hc certify -o`, a Cairo file or
+    /// a Scarb project. Exit code 0 is a result, 1 is a panic, 2 is an error.
+    Run(run::Options),
     /// Build native artifacts for an offline Scarb workspace.
     Build(project::Options),
     /// Validate a closed comparison against original Cairo bytes before emitting a bundle.
@@ -153,6 +157,12 @@ enum Frontend {
 struct SourceOptions {
     #[command(flatten)]
     proof: derive::Options,
+    /// Compile a program that has warnings, and print them.
+    #[arg(long)]
+    allow_warnings: bool,
+    /// The edition of a .cairo file, for example 2024_07. The default is 2023_01.
+    #[arg(long, value_name = "NAME", value_parser = EDITIONS)]
+    edition: Option<String>,
     /// Also write textual Sierra.
     #[arg(long)]
     text: Option<PathBuf>,
@@ -227,6 +237,46 @@ impl std::error::Error for Rejected {}
 struct FrontInput {
     bytes: Vec<u8>,
     sources: Vec<PathBuf>,
+    /// The warnings of the front end, in its own words.
+    warnings: Vec<String>,
+}
+
+impl FrontInput {
+    /// Show the warnings to the user of a command that has no report of its own.
+    fn warn(&self) {
+        for warning in &self.warnings {
+            eprintln!("{warning}");
+        }
+    }
+}
+
+/// The editions of Cairo 2.22.0. The first one is the default of the official compiler for a file
+/// without a manifest.
+const EDITIONS: [&str; 5] = ["2023_01", "2023_10", "2023_11", "2024_07", "2025_12"];
+
+/// How a front end reads a program.
+#[derive(Clone, Copy)]
+struct Reading<'a> {
+    gas: bool,
+    target: CairoTarget,
+    /// Compile a program that has warnings, as Scarb does.
+    allow_warnings: bool,
+    /// The edition of a file without a manifest. The official compiler uses the first one.
+    edition: Option<&'a str>,
+    /// What Scarb says about one target.
+    metadata: Option<&'a Path>,
+}
+
+impl Reading<'_> {
+    /// Refuse a program that has warnings, as `cairo-compile` does.
+    const fn strict(gas: bool, target: CairoTarget) -> Self {
+        Self { gas, target, allow_warnings: false, edition: None, metadata: None }
+    }
+
+    /// Accept a program that has warnings. They say nothing about the correctness of the output.
+    const fn lenient(gas: bool, target: CairoTarget) -> Self {
+        Self { allow_warnings: true, ..Self::strict(gas, target) }
+    }
 }
 
 fn tool(var: &str, command: &str) -> PathBuf {
@@ -252,27 +302,16 @@ fn oracle() -> PathBuf {
 fn frontend_bytes(
     source: &Path,
     mode: Frontend,
-    gas: bool,
-    target: CairoTarget,
+    reading: &Reading<'_>,
     capture: Option<&lir::Capture<'_>>,
 ) -> Result<FrontInput, Failure> {
-    frontend_with_metadata(source, mode, gas, target, capture, None)
-}
-
-fn frontend_with_metadata(
-    source: &Path,
-    mode: Frontend,
-    gas: bool,
-    target: CairoTarget,
-    capture: Option<&lir::Capture<'_>>,
-    metadata: Option<&Path>,
-) -> Result<FrontInput, Failure> {
+    let target = reading.target;
     let (var, command, subcommand) = match mode {
         Frontend::Native => ("HC_HS", "hc-hs", "compile-cairo"),
         Frontend::Upstream => ("HC_ORACLE", "hc-oracle", "compile"),
         Frontend::Compare => {
-            let mut native = frontend_bytes(source, Frontend::Native, gas, target, capture)?;
-            let upstream = frontend_bytes(source, Frontend::Upstream, gas, target, None)?;
+            let mut native = frontend_bytes(source, Frontend::Native, reading, capture)?;
+            let upstream = frontend_bytes(source, Frontend::Upstream, reading, None)?;
             compare::require_match(&native.bytes, &upstream.bytes).with_context(|| {
                 format!("OBL-FRONTEND: native and Cairo {target} Sierra comparison failed")
             })?;
@@ -300,15 +339,21 @@ fn frontend_with_metadata(
         .args(["-o", "-"]);
     if matches!(mode, Frontend::Native) {
         proc.arg("--with-sources").args(["--target-cairo", target.version()]);
-        if let Some(path) = metadata {
+        if let Some(path) = reading.metadata {
             proc.env("HC_SCARB_METADATA", path);
         }
         if let Some(capture) = capture {
             capture.request(&mut proc);
         }
     }
-    if !gas {
+    if !reading.gas {
         proc.arg("--no-gas");
+    }
+    if reading.allow_warnings {
+        proc.arg("--allow-warnings");
+    }
+    if let Some(edition) = reading.edition {
+        proc.args(["--edition", edition]);
     }
     let output =
         process::output(&mut proc).with_context(|| format!("cannot run {command} (set {var})"))?;
@@ -321,7 +366,15 @@ fn frontend_with_metadata(
         return Err(anyhow::Error::new(rejected).into());
     }
     let mut sources = vec![source.to_path_buf()];
-    if matches!(mode, Frontend::Native) {
+    let messages = String::from_utf8_lossy(&output.stderr);
+    let native = matches!(mode, Frontend::Native);
+    // The official compiler shows the line of each warning below it.
+    let warnings = messages
+        .lines()
+        .filter(|line| !native || line.starts_with("warning: "))
+        .map(str::to_owned)
+        .collect();
+    if native {
         let report = output
             .stderr
             .split(|&b| b == b'\n')
@@ -331,7 +384,7 @@ fn frontend_with_metadata(
             serde_json::from_slice(report).context("hc-hs returned invalid source paths")?;
         sources.extend(files);
     }
-    Ok(FrontInput { bytes: output.stdout, sources })
+    Ok(FrontInput { bytes: output.stdout, sources, warnings })
 }
 
 fn compile_cairo(
@@ -362,8 +415,14 @@ fn compile_cairo(
     let target = options.target_cairo.unwrap_or(CairoTarget::DEFAULT);
     let proof_input = source_options.proof.snapshot(source)?;
     let capture = source_options.lir.capture(frontend, options)?;
-    let FrontInput { bytes, mut sources } =
-        frontend_bytes(source, frontend, !options.no_gas, target, capture.as_ref())?;
+    let reading = Reading {
+        allow_warnings: source_options.allow_warnings,
+        edition: source_options.edition.as_deref(),
+        ..Reading::strict(!options.no_gas, target)
+    };
+    let input = frontend_bytes(source, frontend, &reading, capture.as_ref())?;
+    input.warn();
+    let FrontInput { bytes, mut sources, .. } = input;
     sources.extend(source_options.entry_costs.iter().cloned());
     options.policy.protect(&mut sources);
     if matches!(frontend, Frontend::Upstream) && options.policy.require_complete {
@@ -537,10 +596,10 @@ fn compile(
     Ok(files)
 }
 
-fn run(command: Command) -> Result<(), Failure> {
+fn execute(command: Command) -> Result<(), Failure> {
     match command {
-        // `main` runs this command, because it has exit codes of its own.
-        Command::Certify(_) => {}
+        // `main` runs these commands, because they have exit codes of their own.
+        Command::Certify(_) | Command::Run(_) => {}
         Command::Build(options) => project::run(&options)?,
         Command::CompileClosed { source, out, target_cairo, pipeline } => {
             closed::process(&source, &out, target_cairo, pipeline, false)?;
@@ -626,10 +685,12 @@ fn run(command: Command) -> Result<(), Failure> {
 
 fn main() -> ExitCode {
     let command = Cli::parse().command;
-    if let Command::Certify(options) = &command {
-        return certify::run(options);
+    match &command {
+        Command::Certify(options) => return certify::run(options),
+        Command::Run(options) => return run::run(options),
+        _ => {}
     }
-    match run(command) {
+    match execute(command) {
         Ok(()) => ExitCode::SUCCESS,
         Err(Failure::Unsupported(why)) => {
             eprintln!("{why}");

@@ -41,6 +41,17 @@ env | grep '^HC_' || echo "no variable starts with HC_"
 no variable starts with HC_
 ```
 
+## `hc run` stops
+
+| Message | What to do |
+| --- | --- |
+| `Choose one with --entry` | The program has no function `main`, or the name fits several functions. The message lists them with their parameters. |
+| `does not fit the type` | An argument is too large or of another kind. `hc run` checks this, because the compiled code does not. |
+| `hc run cannot pass a value of the type` | Enums other than `bool`, dictionaries and boxes cannot be arguments. Write a small function that makes the value. |
+| ``has a `ref` parameter`` | Write a function that makes the value, calls this one and returns what you want to see. |
+| `gas before it starts` | Give more with `--available-gas`, or leave the option out. |
+| `is not the file that was certified` | A file in the directory changed after the report. Run `hc certify` again. |
+
 ## The result is not what I expected
 
 **The report has fewer claims than yesterday.** Compare the `Checks` part of both reports. A new operation or a
@@ -53,6 +64,12 @@ use its result for the program with gas.
 
 **The official compiler gives other CASM.** Our compiler makes its own Sierra from your source, so the CASM can
 differ. The proof is about the files that `hc certify` made. Keep them with `-o`.
+
+**Scarb refuses a file that is certified.** A single file is read with the edition `2023_01`, which ignores a missing
+`pub`. Give the [edition](../certify.md#the-edition-of-a-file) of your project: `--edition 2025_12`.
+
+**`hc certify` refuses a program that Scarb accepts.** The front end `hc-hs` is our own, and it does not know all of
+Cairo. See [The compiler refused](read-a-report.md#the-compiler-refused).
 
 **The optimizer changed nothing.** That is a normal result. See [Optimize for gas](optimize.md#when-nothing-changes).
 

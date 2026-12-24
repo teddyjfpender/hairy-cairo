@@ -320,6 +320,12 @@ impl Workspace {
         Ok(target)
     }
 
+    /// The edition that the manifest of a unit names.
+    pub(crate) fn edition(&self, unit: &Value) -> Result<String> {
+        let pkg = package(&self.metadata, string(unit, "package")?)?;
+        Ok(string(pkg, "edition")?.to_owned())
+    }
+
     pub(crate) fn snapshot(&self, unit: &Value) -> Result<(Snapshot, Value)> {
         let mut result = Snapshot::default();
         result.file(&self.root.join("Scarb.toml"), "workspace/Scarb.toml".into())?;

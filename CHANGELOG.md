@@ -17,6 +17,12 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 - `hc optimize --contract` rewrites the Sierra of a contract so that it never costs more gas, up to the point
   where the old program runs out of gas. `hc verify` checks the result again. See
   [Optimize for gas](docs/guide/optimize.md#contracts-and-never-dearer).
+- `hc run` runs a function of a certified program, of a Cairo file or of a Scarb library in the official Cairo VM. It
+  takes arguments and shows results as you write them in Cairo, such as `[1, 2]`, and a panic with its words. See
+  [Run it](docs/guide/first-program.md#run-it).
+- `hc certify --edition` chooses the edition of a single file, and the report names the edition. The fields `notes`,
+  `edition` and `warnings` of the JSON report are new.
+- `print!`, `println!` and `x.print()` compile, so the usual first program works.
 - `make install` checks the toolchains, builds only the tools that a user needs, and tries them once.
   `make doctor` runs only the check. See [Install](docs/guide/install.md).
 - A guide for users, with a page for [each task](docs/README.md), an
@@ -34,6 +40,15 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 
 ### Changed
 
+- A warning such as an unused variable no longer stops `hc certify`, `hc optimize` and `hc verify`. The report or the
+  standard error lists it. `hc compile-cairo` and `hc-oracle compile` still refuse it, and have the new option
+  `--allow-warnings`.
+- An error comes before a warning. Before, a misspelt name was reported as an unused variable at another place.
+- `use after move` is reported at the second use, with the name of the value and the place of the move. Before, the place
+  was the first use, which is correct on its own.
+- The report of `hc certify` says at the top that `hc` made the checked code, and that the code of `scarb build` is not
+  covered. For a file with a Starknet contract it says that the report is not about the class.
+- For the executable that `scarb new` makes, `hc certify` and `hc build` say how to make a library of it.
 - Most programs without a gas counter no longer get `source-to-casm` or `source-to-casm-exact`. **A script that uses
   `--require` with one of them has to ask for `source-to-casm-honest`**, which is a weaker claim.
 

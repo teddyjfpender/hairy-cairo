@@ -13,6 +13,9 @@ names under "What the proofs assume".
 | `NOT CERTIFIED` | 1 | The compiler or the checker refused, or a claim that you required is missing. Go to [Refusals](#refusals). |
 | `ERROR: this run proves nothing` | 2 | Something broke. Go to [Troubleshooting](troubleshooting.md). |
 
+The lines below it that start with `Note:` say which code the report is about. The usual one is that `hc` made the
+code. The code that `scarb build` makes from the same source is other code, and the report says nothing about it.
+
 *Sierra* is the form of a program between Cairo and machine code. *CASM* is the machine code that the
 Cairo virtual machine (VM) runs.
 
@@ -92,12 +95,17 @@ Anybody can write them there, and nothing checks them. The checks always use the
 A line `Set in the environment: HC_...` says that a variable replaced one of the installed programs, or the core
 library. If you got the report from somebody else, ask what that program was. `HC_SCARB` is normal for a Scarb project.
 
+## Warnings
+
+A list `Warnings of the front end` has things that look like a mistake, such as `unused variable`. They do not change
+the result. The official compiler has the same warnings, and Scarb shows them too.
+
 ## States of a check
 
 | State | Meaning | What to do |
 | --- | --- | --- |
 | `accepted` | The check proved its claim | Nothing |
-| `refused` | The check looked at the program and could not prove its claim | See [Refusals](#refusals). It matters only if you need the claim. |
+| `refused` | The check looked at the program and could not prove its claim | See [Refusals](#refusals). In a certified report it only means one claim less. |
 | `not applicable` | The check is for another kind of input, such as one single source file | Nothing |
 | `not available` | This build has no such check | Nothing. A later version can have it. |
 | `not run` | An earlier check already decided the result | Look at the first refusal |
@@ -117,13 +125,15 @@ These stop the run. There is no CASM and no claim.
 | Text | Why | What to do |
 | --- | --- | --- |
 | `FE-SYN-*` | The text is not valid Cairo, or a module file is missing (`FE-SYN-6`) | Correct the place that the report names |
-| `FE-SEM-1` | A name, type or ownership rule is broken | Correct the program. If the official compiler accepts it, report a fault in ours. |
+| `FE-SEM-1` | A name, type or ownership rule is broken, or our front end does not know something that is right | Look at the place. If you see no mistake, ask the official compiler: `scarb build`, or `hc-oracle compile FILE.cairo -o FILE.sierra.json` for one file. If it accepts the program, please report a fault in ours. |
+| `E3001: use after move` | A value without `Copy` is used again. The place is the second use, and the text names the first one, which moved the value. | Use `@value` or `value.clone()` at the first place |
+| `(a warning, accepted with --allow-warnings)` | `Scarb.toml` has `allow-warnings = false`, and the program has a warning | Correct it, or remove that line |
 | `FE-SEM-0: no non-generic free function` | There is nothing to compile: the program is empty, or it has only types, traits or generic functions. The compiler compiles a generic function only where another function calls it. | Add a function without generic parameters that calls your code with concrete types |
-| `FE-SEM-0`, `FE-LOW-0` | Our compiler does not support this part of Cairo yet | Write it in another way, or build with Scarb and check a contract class |
+| `FE-SEM-0`, `FE-LOW-0` | Our compiler does not support this part of Cairo yet. The program can be right. | Write it in another way, or build with Scarb and check a contract class |
 | `FE-LOW-1` | Our compiler accepted the types and then could not go on | This is most often a fault in our compiler. Please report it, with the program. |
 | `extern types and functions outside core` | The program declares an `extern` function, which Cairo reserves for its core library | Use the public function of the core library |
 | `OBL-PROJECT-PLUGIN` | The Scarb target needs a plugin, for example a Starknet contract | [Build it and check the class file](certify-a-contract.md) |
-| `OBL-PROJECT-TARGET` | The Scarb target is not a library, for example an executable | Move the code to a `[lib]` target, or choose another package with `-p` |
+| `OBL-PROJECT-TARGET` | The Scarb target is not a library. `scarb new` makes an executable. | In `Scarb.toml`, write `[lib]` in place of `[executable]` and remove `cairo_execute`. In the source, remove `#[executable]`. Or choose another package with `-p`. |
 
 ### The step from Sierra to CASM was refused
 

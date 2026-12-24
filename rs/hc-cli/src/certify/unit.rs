@@ -2,6 +2,7 @@
 //!
 //! A program that the compiler refuses gives a `Refusal`. Every other failure is an error.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -15,9 +16,12 @@ use serde_json::{Value, json};
 use super::place::{File, Map, Place, declaration, position};
 use super::tree;
 use crate::project::{Snapshot, Workspace};
+use crate::run::Code;
 use crate::scratch::Scratch;
-use crate::{Failure, FrontInput, Frontend, Rejected, canonical, lir, oracle, process};
+use crate::{Failure, FrontInput, Frontend, Reading, Rejected, canonical, lir, oracle, process};
 
+/// The stage of the front end in a report.
+const FRONT: &str = "Cairo to Sierra";
 pub(super) const TARGET: CairoTarget = CairoTarget::V2_22_0;
 pub(super) const SOURCE: &str = "program.cairo";
 pub(super) const SIERRA: &str = "sierra.json";
@@ -35,7 +39,13 @@ pub(super) struct Refusal {
     pub(super) stage: &'static str,
     pub(super) reason: String,
     pub(super) place: Option<Place>,
-    pub(super) help: Option<&'static str>,
+    pub(super) help: Option<Cow<'static, str>>,
+}
+
+/// What the front end says about a program that it accepts.
+pub(super) struct Warning {
+    pub(super) text: String,
+    pub(super) place: Option<Place>,
 }
 
 pub(super) enum Stop {
@@ -59,6 +69,9 @@ pub(super) struct Entry {
 pub(super) struct Unit {
     pub(super) name: String,
     pub(super) metered: bool,
+    /// The edition of the Cairo source. A class does not name one.
+    pub(super) edition: Option<String>,
+    pub(super) warnings: Vec<Warning>,
     work: Scratch,
     files: BTreeMap<&'static str, Vec<u8>>,
     /// Digests of the user's source files. `hc` finds them, not the front end.
@@ -70,6 +83,20 @@ pub(super) struct Unit {
 }
 
 impl Unit {
+    /// The files with a Starknet contract. `hc` compiles their functions as an ordinary program.
+    pub(super) fn contracts(&self) -> impl Iterator<Item = &str> {
+        let contract = |line: &str| line.trim_start().starts_with("#[starknet::contract]");
+        let files = self.map.files.iter().filter(move |file| file.text.lines().any(contract));
+        files.map(|file| file.name.as_str())
+    }
+
+    /// What a runner needs.
+    pub(super) fn code(self) -> Result<Code> {
+        let bytes = |name| self.bytes(name).map(<[u8]>::to_vec).context("a file is missing");
+        let (sierra, casm) = (bytes(SIERRA)?, bytes(CASM)?);
+        Ok(Code { name: self.name, metered: self.metered, sierra, casm })
+    }
+
     pub(super) fn path(&self, name: &str) -> PathBuf {
         self.work.path(name)
     }
@@ -137,7 +164,9 @@ impl Unit {
                     stage: "Sierra to CASM",
                     reason,
                     place: None,
-                    help: Some("The compiler does not support an operation in this program."),
+                    help: Some(
+                        "The compiler does not support an operation in this program.".into(),
+                    ),
                 })),
                 Failure::Other(e) => Stop::Error(e.context("compiling Sierra to CASM")),
             },
@@ -218,7 +247,7 @@ fn outer(file: &Path, text: &str, start: usize, typed: &Path) -> Option<Place> {
 }
 
 /// Read `FILE: CODE (bytes S-E): FILE:LINE:COLUMN: TEXT`. The inner place can be absent.
-fn diagnostic(message: &str, stage: &'static str, typed: &Path) -> Option<Refusal> {
+fn message<'a>(message: &'a str, typed: &Path) -> Option<(&'a str, &'a str, Option<Place>)> {
     let (head, rest) = message.split_once(" (bytes ")?;
     let (file, code) = head.rsplit_once(": ")?;
     let (span, text) = rest.split_once("): ")?;
@@ -240,23 +269,32 @@ fn diagnostic(message: &str, stage: &'static str, typed: &Path) -> Option<Refusa
         let place = (start < stop).then(|| outer(Path::new(file), text, start, typed)).flatten();
         (place, text)
     };
+    Some((code, text, place))
+}
+
+/// Read a refusal, and say what the user can do.
+fn diagnostic(output: &str, typed: &Path) -> Option<Refusal> {
+    let (code, text, place) = message(output, typed)?;
     let help = if text.starts_with("no non-generic free function") {
         "There is nothing to compile. The compiler starts from functions without generic \
          parameters, and compiles a generic function only where such a function calls it. Add a \
          function that calls your code with concrete types."
+    } else if text.ends_with("--allow-warnings)") {
+        "This is only a warning, but Scarb.toml has allow-warnings = false."
     } else if matches!(code, "FE-SEM-0" | "FE-LOW-0") {
-        "This compiler does not support this part of Cairo yet. The official compiler may accept \
-         the program."
+        "The front end of hc does not support this part of Cairo yet. Your program can still be \
+         right, and the official compiler may accept it."
     } else {
-        "Correct the program at this place. If the official compiler accepts it, the fault is in \
-         this compiler."
+        "Look at this place first. If it is right, the fault can also be in the front end of hc, \
+         which does not know all of Cairo. The official compiler decides: run scarb build in a Scarb \
+         project, or hc-oracle compile FILE.cairo -o FILE.sierra.json for one file."
     };
-    Some(Refusal { stage, reason: format!("{code}: {text}"), place, help: Some(help) })
+    let reason = format!("{code}: {text}");
+    Some(Refusal { stage: FRONT, reason, place, help: Some(help.into()) })
 }
 
 /// Separate a refusal of the program from a failure of the tool.
 fn front(failure: Failure, typed: &Path) -> Stop {
-    const STAGE: &str = "Cairo to Sierra";
     let (message, e) = match failure {
         Failure::Unsupported(message) => (Some(message.clone()), anyhow::anyhow!(message)),
         Failure::Other(e) => {
@@ -265,12 +303,20 @@ fn front(failure: Failure, typed: &Path) -> Stop {
         }
     };
     // An exit code alone is no refusal. The front end must say what is wrong with the program.
-    match message.and_then(|message| diagnostic(&message, STAGE, typed)) {
+    match message.and_then(|message| diagnostic(&message, typed)) {
         Some(why) => Stop::Refused(Box::new(why)),
         None => {
             Stop::Error(e.context("the front end hc-hs gave no usable answer about the program"))
         }
     }
+}
+
+/// A warning in the same form. One of another form is shown as it is.
+fn warning(line: &str, typed: &Path) -> Warning {
+    let line = line.trim_start_matches("warning: ");
+    let read = message(line, typed);
+    let (text, place) = read.map_or((line, None), |(_, text, place)| (text, place));
+    Warning { text: text.to_owned(), place }
 }
 
 /// What the front end made, in bytes, with the list of the files that it claims to have read.
@@ -280,10 +326,12 @@ struct Lowered {
     lir: Vec<u8>,
     cert: Vec<u8>,
     sources: Vec<PathBuf>,
+    warnings: Vec<Warning>,
 }
 
 impl Lowered {
-    fn unit(self, name: String, metered: bool, files: Vec<File>) -> Result<Unit, Stop> {
+    fn unit(self, input: &Program<'_>) -> Result<Unit, Stop> {
+        let files: Vec<File> = input.files.iter().map(|(_, file)| file.clone()).collect();
         let program = hc_sierra::parse_json(&self.sierra).context("invalid Sierra from hc-hs")?;
         let lowered = (
             serde_json::from_slice(&self.lir).context("invalid lowered form from hc-hs")?,
@@ -295,8 +343,10 @@ impl Lowered {
         let source = only.as_ref().ok().map(|[file]| file.text.clone().into_bytes());
         let files = only.map_or_else(|files| files, Vec::from);
         let mut unit = Unit {
-            name,
-            metered,
+            name: input.name.clone(),
+            metered: input.metered,
+            edition: Some(input.edition.clone()),
+            warnings: self.warnings,
             work: self.work,
             files: BTreeMap::new(),
             sources,
@@ -324,11 +374,12 @@ fn lowered(
     let work = Scratch::new(&std::env::temp_dir())?;
     let (output, witness) = (work.path("front.lir.json"), work.path("front.cert.json"));
     let capture = lir::Capture::new(&output, &witness)?;
-    let FrontInput { bytes, sources } = run(&capture).map_err(|e| front(e, typed))?;
+    let FrontInput { bytes, sources, warnings } = run(&capture).map_err(|e| front(e, typed))?;
     let (lir, cert) = capture.read()?;
     // The first path is the input. `hc` puts it there, so it says nothing about the front end.
     let sources = sources.into_iter().skip(1).collect();
-    Ok(Lowered { work, sierra: bytes, lir, cert, sources })
+    let warnings = warnings.iter().map(|line| warning(line, typed)).collect();
+    Ok(Lowered { work, sierra: bytes, lir, cert, sources, warnings })
 }
 
 /// The first file of each crate with the name of the crate. The crate to compile comes first.
@@ -365,7 +416,7 @@ fn agree(
         let inside = |main: &Path| main.parent().is_some_and(|dir| path.starts_with(dir));
         if !crates.iter().any(|(_, main)| inside(main)) {
             return Err(Stop::Refused(Box::new(Refusal {
-                stage: "Cairo to Sierra",
+                stage: FRONT,
                 reason: format!(
                     "the program reads {}, which is outside its directory",
                     display(&path, typed)
@@ -373,7 +424,8 @@ fn agree(
                 place: None,
                 help: Some(
                     "A symbolic link or a `path` attribute leads to that file. Put the file itself \
-                     into the directory of the program.",
+                     into the directory of the program."
+                        .into(),
                 ),
             })));
         }
@@ -386,6 +438,7 @@ fn agree(
 pub(super) struct Program<'a> {
     name: String,
     metered: bool,
+    edition: String,
     typed: &'a Path,
     crates: Vec<(String, PathBuf)>,
     files: Vec<(PathBuf, File)>,
@@ -408,7 +461,7 @@ fn load(crates: &Crates, typed: &Path) -> Result<Vec<(PathBuf, File)>> {
 
 impl<'a> Program<'a> {
     /// Read one Cairo file with the modules that it declares.
-    pub(super) fn file(path: &'a Path, metered: bool) -> Result<Self> {
+    pub(super) fn file(path: &'a Path, metered: bool, edition: &str) -> Result<Self> {
         let main = path.canonicalize().with_context(|| format!("opening {}", path.display()))?;
         let typed = path.parent().unwrap_or(Path::new(""));
         let stem = main.file_stem().context("missing file name")?.to_string_lossy();
@@ -421,7 +474,7 @@ impl<'a> Program<'a> {
         let crates = vec![(krate, main)];
         let files = load(&crates, typed)?;
         let (name, origin) = (path.display().to_string(), Origin::File(path));
-        Ok(Self { name, metered, typed, crates, files, origin })
+        Ok(Self { name, metered, edition: edition.to_owned(), typed, crates, files, origin })
     }
 
     /// Read one target of a Scarb workspace.
@@ -432,16 +485,18 @@ impl<'a> Program<'a> {
         typed: &'a Path,
     ) -> Result<Self, Stop> {
         let scarb = &workspace.units[key];
+        let help = if scarb["target"]["kind"] == crate::project::EXECUTABLE {
+            "If the program is one file, you can also give that .cairo file to this command."
+        } else {
+            "This command compiles library targets without plugins. For a Starknet contract, build \
+             it with Scarb and give the .contract_class.json file to this command."
+        };
         crate::project::supported(key, scarb).map_err(|e| match e {
             Failure::Unsupported(reason) => Stop::Refused(Box::new(Refusal {
                 stage: "Scarb project",
                 reason,
                 place: None,
-                help: Some(
-                    "This command compiles library targets without plugins. For a Starknet \
-                     contract, build it with Scarb and give the .contract_class.json file to this \
-                     command.",
-                ),
+                help: Some(help.into()),
             })),
             Failure::Other(e) => Stop::Error(e),
         })?;
@@ -450,7 +505,8 @@ impl<'a> Program<'a> {
         let origin = Origin::Target(workspace, scarb, Box::new(workspace.snapshot(scarb)?));
         let crates = workspace.crates(scarb)?;
         let files = load(&crates, typed)?;
-        Ok(Self { name: key.to_owned(), metered, typed, crates, files, origin })
+        let edition = workspace.edition(scarb)?;
+        Ok(Self { name: key.to_owned(), metered, edition, typed, crates, files, origin })
     }
 
     /// Read everything again. A difference makes the whole run useless, whoever made it.
@@ -471,7 +527,9 @@ impl<'a> Program<'a> {
     pub(super) fn compile(&self) -> Result<Unit, Stop> {
         let result = lowered(self.typed, |capture| match self.origin {
             Origin::File(path) => {
-                crate::frontend_bytes(path, Frontend::Native, self.metered, TARGET, Some(capture))
+                let edition = Some(self.edition.as_str());
+                let reading = Reading { edition, ..Reading::lenient(self.metered, TARGET) };
+                crate::frontend_bytes(path, Frontend::Native, &reading, Some(capture))
             }
             Origin::Target(workspace, scarb, _) => {
                 workspace.front(scarb, self.metered, Some(capture)).map(|(input, _)| input)
@@ -480,8 +538,7 @@ impl<'a> Program<'a> {
         agree(&result.sources, &self.crates, &self.files, self.typed)?;
         // `examine` compares once more after the last program. This one stops a bad run early.
         self.unchanged()?;
-        let files = self.files.iter().map(|(_, file)| file.clone()).collect();
-        result.unit(self.name.clone(), self.metered, files)
+        result.unit(self)
     }
 }
 
@@ -530,6 +587,8 @@ pub(super) fn class(path: &Path, bytes: Vec<u8>, class: &Value) -> Result<Unit, 
     let mut unit = Unit {
         name: path.display().to_string(),
         metered: true,
+        edition: None,
+        warnings: Vec::new(),
         work,
         files: BTreeMap::new(),
         sources: BTreeMap::new(),

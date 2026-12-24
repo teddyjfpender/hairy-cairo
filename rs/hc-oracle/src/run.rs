@@ -206,14 +206,23 @@ pub(crate) fn prepare_casm<'a>(
     casm: &CasmProgram,
     max_steps: usize,
 ) -> Result<(CairoHintProcessor<'a>, PreparedStarknetContext, usize)> {
-    let builder =
-        RunnableBuilder::new(program.clone(), Some(MetadataComputationConfig::default()))?;
-    let (processor, prepared) = runner.prepare_starknet_context(
-        function,
-        vec![],
-        Some(AVAILABLE_GAS),
-        StarknetState::default(),
-    )?;
+    prepare_call(runner, function, program, casm, vec![], Some(AVAILABLE_GAS), max_steps)
+}
+
+/// As [`prepare_casm`], with arguments, and without gas metadata if there is no gas.
+pub(crate) fn prepare_call<'a>(
+    runner: &'a SierraCasmRunner,
+    function: &Function,
+    program: &Program,
+    casm: &CasmProgram,
+    args: Vec<Arg>,
+    gas: Option<usize>,
+    max_steps: usize,
+) -> Result<(CairoHintProcessor<'a>, PreparedStarknetContext, usize)> {
+    let config = gas.map(|_| MetadataComputationConfig::default());
+    let builder = RunnableBuilder::new(program.clone(), config)?;
+    let (processor, prepared) =
+        runner.prepare_starknet_context(function, args, gas, StarknetState::default())?;
     let header = builder.create_wrapper_info(function, EntryCodeConfig::testing())?.header;
     splice(&builder, &header, processor, prepared, casm, max_steps)
 }
@@ -327,7 +336,30 @@ pub fn run_casm(
         None,
     )?;
     let function = runner.find_function(entry_suffix)?;
-    let (mut processor, prepared, _) = prepare_casm(&runner, function, program, casm, max_steps)?;
+    let (processor, prepared, _) = prepare_casm(&runner, function, program, casm, max_steps)?;
+    Ok(match finish(&runner, function, processor, prepared) {
+        Ended::RunnerPanic => CasmRun::RunnerPanic,
+        Ended::StepLimit => CasmRun::StepLimit,
+        Ended::VmError(why) => CasmRun::VmError(why),
+        Ended::Returned(result) => returned(&result)?,
+    })
+}
+
+/// How a prepared run ended.
+pub(crate) enum Ended {
+    Returned(Box<RunResultStarknet>),
+    VmError(String),
+    StepLimit,
+    RunnerPanic,
+}
+
+/// Runs a prepared program to its end.
+pub(crate) fn finish(
+    runner: &SierraCasmRunner,
+    function: &Function,
+    mut processor: CairoHintProcessor<'_>,
+    prepared: PreparedStarknetContext,
+) -> Ended {
     // A forged frame can make the runner's result reader panic; that is an outcome, not a crash,
     // so the panic message is silenced for the duration of the run.
     let hook = std::panic::take_hook();
@@ -336,18 +368,18 @@ pub fn run_casm(
         runner.run_function_with_prepared_starknet_context(function, &mut processor, prepared)
     }));
     std::panic::set_hook(hook);
-    Ok(match outcome {
-        Err(_) => CasmRun::RunnerPanic,
+    match outcome {
+        Err(_) => Ended::RunnerPanic,
         Ok(Err(err)) => {
             let text = err.to_string();
             if text.contains("RunResources has no remaining steps") {
-                CasmRun::StepLimit
+                Ended::StepLimit
             } else {
-                CasmRun::VmError(text.lines().next().unwrap_or_default().to_owned())
+                Ended::VmError(text.lines().next().unwrap_or_default().to_owned())
             }
         }
-        Ok(Ok(result)) => returned(&result)?,
-    })
+        Ok(Ok(result)) => Ended::Returned(Box::new(result)),
+    }
 }
 
 /// The outcome of a run that returned: status, values, steps and the gas counter left.

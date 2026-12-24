@@ -35,9 +35,9 @@ from fetch_scarb import executable as scarb_program  # noqa: E402
 
 CORPUS = REPO / "conformance/corpus"
 PREFIX = "HairyCairoChecker.V1.SourceSierra."
-TOP = {"format", "hc", "cairo", "input", "result", "exit_code", "reasons", "claims", "required",
+TOP = {"format", "hc", "cairo", "input", "result", "exit_code", "reasons", "notes", "claims", "required",
        "reject_external", "source_covered", "production", "units", "not_covered", "overrides"}
-UNIT = {"name", "metered", "refusal", "functions", "statements", "entry_points", "sources", "sha256",
+UNIT = {"name", "metered", "edition", "warnings", "refusal", "functions", "statements", "entry_points", "sources", "sha256",
         "proved", "assumptions", "checks"}
 CHECK = {"id", "status", "reason", "help", "place", "receipt", "claims", "offers"}
 PROVED = {"claim", "strength", "checked_by", "proved", "limits", "functions", "parts", "headroom", "runs", "theorem",
@@ -412,6 +412,91 @@ def refusals(t: Tests) -> None:
     require(not report["source_covered"], "a check of one file covers two files")
     for name in ("source-check-metered", "source-sierra", "source-casm"):
         require(row(report, name)["status"] == "not applicable", f"{name} with two source files")
+
+
+def printed(t: Tests, *args) -> str:
+    """The report for people, as one line."""
+    done = subprocess.run([t.args.hc, "certify", *map(str, args)], env=t.tools(), capture_output=True, text=True)
+    return " ".join(done.stdout.split())
+
+
+def warnings(t: Tests) -> None:
+    """A warning does not stop a program, as in Scarb. An error comes before the warning that it causes."""
+    path = program(t.work, "hints/unused.cairo", "fn main() -> u32 {\n    let count = 2;\n    1\n}\n")
+    place = {"file": str(path), "line": 2, "column": 9, "function": None, "inside": None}
+    unit = t.certify(path, result="certified")["units"][0]
+    require(unit["warnings"] == [{"text": "unused variable count", "place": place}], f"warnings: {unit['warnings']}")
+    require(f"unused variable count, at {path}:2:9" in printed(t, path), "the text hides a warning")
+    many = "".join(f"    let x{n} = {n}_u32;\n" for n in range(12))
+    path = program(t.work, "hints/many.cairo", f"fn main() -> u32 {{\n{many}    1\n}}\n")
+    require(len(t.certify(path, result="certified")["units"][0]["warnings"]) == 12, "all warnings in JSON")
+    shown = printed(t, path)
+    require("unused variable x9" in shown and "x10" not in shown and "and 2 more" in shown, f"many warnings: {shown}")
+    path = program(t.work, "hints/typo.cairo", "fn main() -> u32 {\n    let count = 2;\n    conut\n}\n")
+    why = t.certify(path, result="not-certified")["units"][0]["refusal"]
+    require("conut" in why["reason"] and why["place"]["line"] == 3, f"a warning hides the error: {why}")
+    require("Correct the program" not in why["help"] and "hc-oracle compile" in why["help"], f"blame: {why['help']}")
+    moved = "fn f(a: Array<u32>) -> u32 {\n    let b = a;\n    a.len() + b.len()\n}\nfn main() -> u32 { f(array![1]) }\n"
+    why = t.certify(program(t.work, "hints/moved.cairo", moved), result="not-certified")["units"][0]["refusal"]
+    require(why["place"]["line"] == 3 and "`a`, moved at 2:13" in why["reason"], f"place of a move: {why}")
+    # The other commands keep the strict default of the official compiler, and have an option.
+    for front in ("native", "upstream"):
+        source, sierra = t.work / "hints/unused.cairo", t.work / f"hints/{front}.json"
+        command = [t.args.hc, "compile-cairo", source, "-o", sierra, "--frontend", front]
+        done = subprocess.run(command, env=t.tools(), capture_output=True, text=True)
+        require(done.returncode == 1 and not sierra.exists(), f"{front}: a warning without the option: {done}")
+        done = subprocess.run([*command, "--allow-warnings"], env=t.tools(), capture_output=True, text=True)
+        require(done.returncode == 0 and sierra.exists(), f"{front}: an allowed warning: {done}")
+        require("warning" in done.stderr.lower() and "count" in done.stderr, f"{front} hides a warning: {done.stderr}")
+    env = t.tools(HC_SCARB=str(scarb_program(UPSTREAM_VERSION)))
+    root = t.work / "hints/project"
+    program(root, "src/lib.cairo", "fn main() -> u32 {\n    let count = 2;\n    1\n}\n")
+    program(root, "Scarb.toml", PACKAGE.format("p"))
+    unit = t.certify(root, result="certified", env=env)["units"][0]
+    require(len(unit["warnings"]) == 1 and unit["edition"] == "2024_07", f"a project: {unit}")
+    program(root, "Scarb.toml", PACKAGE.format("p") + "\n[cairo]\nallow-warnings = false\n")
+    why = t.certify(root, result="not-certified", env=env)["units"][0]["refusal"]
+    require("allow-warnings = false" in why["help"], f"a strict project: {why}")
+
+
+def first_lines(t: Tests) -> None:
+    """The report says at the top which code and which edition it is about, and what a new user can do."""
+    private = "mod bank {\n    fn secret() -> u32 { 7 }\n}\nfn main() -> u32 { bank::secret() }\n"
+    path = program(t.work, "hints/private.cairo", private)
+    report = t.certify(path, result="certified")
+    notes = " ".join(report["notes"])
+    require(report["units"][0]["edition"] == "2023_01" and "--edition" in notes and "`pub`" in notes, f"edition: {notes}")
+    require("hc made the code that was checked" in notes and "Scarb" in notes, f"whose code: {notes}")
+    shown = printed(t, path)
+    require(shown.index("hc made the code") < shown.index("What is proved"), "the note comes too late")
+    why = t.certify(path, "--edition", "2025_12", result="not-certified")["units"][0]["refusal"]
+    require("private" in why["reason"] and why["place"]["line"] == 4, f"a later edition: {why}")
+    public = program(t.work, "hints/public.cairo", private.replace("fn secret", "pub fn secret"))
+    report = t.certify(public, "--edition", "2025_12", "-o", t.work / "hints/out", result="certified")
+    require(report["units"][0]["edition"] == "2025_12" and len(report["notes"]) == 1, f"notes: {report['notes']}")
+    require(str(t.work / "hints/out") in report["notes"][0], f"the directory of the code: {report['notes']}")
+    contract = "#[starknet::contract]\nmod c {\n    #[storage]\n    struct Storage { x: u32 }\n" \
+               "    #[external(v0)]\n    fn f(self: @ContractState) -> u32 { 1 }\n}\n"
+    notes = " ".join(t.certify(program(t.work, "hints/contract.cairo", contract), result="certified")["notes"])
+    require("NOT about the class" in notes and ".contract_class.json" in notes, f"a contract: {notes}")
+    printing = 'fn main() -> u32 {\n    let x = 5_u32;\n    println!("Hello, {x}!");\n    x\n}\n'
+    t.certify(program(t.work, "hints/hello.cairo", printing), result="certified")
+    # `scarb new` makes an executable.
+    env = t.tools(HC_SCARB=str(scarb_program(UPSTREAM_VERSION)))
+    root = t.work / "hints/executable"
+    manifest = '[package]\nname = "hello"\nversion = "0.1.0"\nedition = "2025_12"\n\n[executable]\n\n[cairo]\n' \
+               'enable-gas = false\n\n[dependencies]\ncairo_execute = "2.22.0"\n'
+    program(root, "Scarb.toml", manifest)
+    program(root, "src/lib.cairo", '#[executable]\nfn main() {\n    println!("Hello, World!");\n}\n')
+    why = t.certify(root, result="not-certified", env=env)["units"][0]["refusal"]
+    require("[lib]" in why["reason"] and "is an executable" in why["reason"], f"an executable: {why}")
+    # The advice works.
+    program(root, "Scarb.toml", manifest.replace("[executable]", "[lib]").replace('cairo_execute = "2.22.0"\n', ""))
+    program(root, "src/lib.cairo", 'fn main() {\n    println!("Hello, World!");\n}\n')
+    t.certify(root, result="certified", env=env)
+    for args in ((root, "--edition", "2024_07"),):
+        reasons = t.certify(*args, result="error", env=env)["reasons"]
+        require("Scarb.toml" in " ".join(reasons), f"the edition of a project: {reasons}")
 
 
 def places(t: Tests) -> None:
@@ -1102,6 +1187,8 @@ def main() -> None:
                       "fn main(x: u32, y: u32) -> (u32, bool) { x.overflowing_add(y) }\n")
         closed = REPO / "conformance/probes/equality/runtime.cairo"
         refusals(t)
+        warnings(t)
+        first_lines(t)
         places(t)
         projects(t)
         lying_projects(t)

@@ -37,7 +37,7 @@ use hc_sierra::SierraProgram;
 use serde_json::{Value, json};
 
 use crate::checked::Evidence;
-use crate::{Failure, Frontend, frontend_bytes, tool};
+use crate::{Failure, Frontend, Reading, frontend_bytes, tool};
 use store::Store;
 
 const PRODUCER: &str = "hc 0.0.0";
@@ -177,14 +177,12 @@ pub(crate) fn run(
     let bytes = if options.sierra {
         fs::read(source).with_context(|| format!("reading {}", source.display()))?
     } else {
-        frontend_bytes(
-            source,
-            options.frontend.unwrap_or(Frontend::Native),
-            options.preserve_gas,
-            options.target_cairo.unwrap_or(CairoTarget::DEFAULT),
-            None,
-        )?
-        .bytes
+        let target = options.target_cairo.unwrap_or(CairoTarget::DEFAULT);
+        let reading = Reading::lenient(options.preserve_gas, target);
+        let mode = options.frontend.unwrap_or(Frontend::Native);
+        let input = frontend_bytes(source, mode, &reading, None)?;
+        input.warn();
+        input.bytes
     };
     let report = pipeline(&mut store, &bytes, options)?;
     store.finish(dir)?;

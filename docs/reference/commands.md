@@ -56,6 +56,31 @@ it again when replaying a bundle. Gas costs and receipts bind to the native
 Sierra bytes. Agreement with the pinned compiler is a compatibility check.
 It provides no proof of the source semantics.
 
+## Run one function
+
+[`hc run`](../guide/first-program.md#run-it) runs a function in the official VM with the CASM of `hc`. Its exit code is
+0 for a result, 1 for a panic or a stop, and 2 for an error. It gives no proof. The argument is
+
+* a directory from `hc certify -o`. `hc run` compares the files with the digests in `report.json` first.
+* a Cairo file or a Scarb project. `hc run` compiles it, and nothing checks the code.
+
+Write a value as in Cairo. A struct is written as a tuple of its members in order, and `u256` as one number. The result
+of a struct has no names of members, and an enum that is not of the core library shows the number of its variant, because
+Sierra has no such names. `hc run` does not call contracts.
+
+With `--json` the answer has the fields `function`, `status` (`returned`, `panicked` or `stopped`), `text`, `values` (the
+cells of the result), `steps` and `gas`. `gas` is `null` if the function has no gas counter. What the program prints goes
+to standard error then.
+
+## Warnings and editions
+
+`hc compile-cairo`, `hc-hs compile-cairo` and `hc-oracle compile` refuse a program with a warning, as `cairo-compile`
+does. With `--allow-warnings` they compile it and print the warnings on standard error. `hc certify`, `hc run`,
+`hc optimize` and `hc verify` always allow warnings. For a Scarb project the setting `allow-warnings` of `Scarb.toml`
+decides in `hc certify`, `hc run` and `hc build`.
+
+With `--edition NAME` these three commands read a single file with another edition than `2023_01`.
+
 ## Choose the verification policy
 
 For a build that must pass verification, use Rust's `hc compile --require-complete`

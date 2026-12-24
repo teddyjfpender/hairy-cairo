@@ -31,14 +31,12 @@ fn main() -> felt252 {
 }
 ```
 
-Then check it:
+Then check it. The output below is real, with lines left out where you see `...`:
 
 ```sh
 export PATH="$PWD/build/bin:$PATH"
 hc certify total.cairo
 ```
-
-This is the real output, with lines left out where you see `...`:
 
 ```text
 CERTIFIED: Sierra to CASM
@@ -57,7 +55,8 @@ What this report does not cover
 ...
 ```
 
-`hc certify` also takes a Scarb project or a contract class. [Continue here](docs/guide/first-program.md).
+`hc` compiled the file itself, and the report is about that code, not about the output of `scarb build`. `hc run total.cairo`
+runs the program. `hc certify` also takes a Scarb project or a contract class. [Continue here](docs/guide/first-program.md).
 
 ## What a certificate means
 
