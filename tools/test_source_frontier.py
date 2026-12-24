@@ -170,6 +170,14 @@ class Record(unittest.TestCase):
         frontier.checked(RECORD, CLAIMS)
         self.assertEqual(frontier.RECORD.read_text(), frontier.encoded(RECORD))
 
+    def test_first_step(self):
+        """For the programs of the first step both halves of the claim are accepted. Only their composition is missing."""
+        for name, found in frontier.table(RECORD, CLAIMS, "with-gas").items():
+            if set(found) != {"no-counter"}:
+                continue
+            step = RECORD["programs"][name]["with-gas"]
+            self.assertEqual((step["counter"], step["follows"], step["gates"]["typed"]), (False, None, None), name)
+
     def test_page(self):
         text = frontier.PAGE.read_text(encoding="utf-8")
         self.assertEqual(text, frontier.filled(text, frontier.pages(RECORD, CLAIMS)),
@@ -193,8 +201,10 @@ class Record(unittest.TestCase):
             ("u256_divmod", lambda x: x.update(source={}, reader=None) or x["with-gas"].update(rule={}), "no claim and no reason"),
             ("loop_sum", lambda x: x["with-gas"].update(typing={"arrays": ["drop"]}), "the typing gate accepts"),
             ("u32_math", lambda x: x["with-gas"].update(advice={"advice": ["drop"]}), "the advice is complete"),
+            ("bitwise_ops", lambda x: x["with-gas"].update(rule={}), "the step to Sierra says"),
+            ("loop_sum", lambda x: x["with-gas"].update(rule={"arrays": ["drop"]}), "the step to Sierra says"),
             ("loop_sum", lambda x: x.update(source={"for": ["why"]}, reader="why"), "a claim for a file that the reader refuses"),
-            ("div_rem", lambda x: x["with-gas"].update(rule={"nothing": ["drop"]}), "still needs"),
+            ("div_rem", lambda x: x["with-gas"].update(rule={"nothing": ["drop"]}, follows="why"), "still needs"),
         ):
             wrong = deepcopy(RECORD)
             change(wrong["programs"][name])

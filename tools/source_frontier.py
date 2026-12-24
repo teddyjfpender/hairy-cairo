@@ -180,6 +180,15 @@ class Tools:
     def gaps(self, source, *files):
         return json.loads(self.run(self.options.checker, "source-gaps", source, *files, "--json"))
 
+    def follows(self, source, sierra, *gas):
+        """The refusal of the step from the source to Sierra, or `None`."""
+        done = subprocess.run([self.options.checker, "source-sierra", str(source), str(sierra), *map(str, gas), "--json"],
+                              capture_output=True, text=True, timeout=600)
+        answer = json.loads(done.stdout)
+        if done.returncode != (0 if answer["result"] == "accepted" else 1):
+            raise ValueError(f"source-sierra: exit code {done.returncode}")
+        return None if answer["result"] == "accepted" else shortened(answer["reason"])
+
     def source(self, text, folder):
         """The needs of a file, and the refusal of the reader."""
         dumped = folder / "expanded.cairo"
@@ -276,6 +285,9 @@ class Tools:
                     files, priced = (sierra, "--no-gas"), False
                 found = self.gaps(path, *files)
                 row[mode] = {"priced": priced} | self.steps(sierra, found["steps"], row["source"])
+                if row["reader"] is None:
+                    counted = mode == "with-gas" and row[mode]["counter"]
+                    row[mode]["follows"] = self.follows(path, sierra, *(("--costs", costs) if counted else ("--no-gas",)))
                 if priced:
                     row[mode]["gates"] = {gate: answer.get("refused") and shortened(answer["refused"])
                                           for gate, answer in found["gates"].items()}
@@ -452,7 +464,11 @@ def checked(record, claims):
             raise ValueError(f"{name}: the reader and the walk differ")
         for mode in ("with-gas", "without-gas"):
             step = row[mode]
-            if step == "same" or not step.get("gates"):
+            if step == "same":
+                continue
+            if "follows" in step and (step["follows"] is None) != (not step["rule"] and not row["ref-and-values"]):
+                raise ValueError(f"{name}, {mode}: the step to Sierra says {step['follows']}, and the gaps are {step['rule']}")
+            if not step.get("gates"):
                 continue
             gates = step["gates"]
             if gates["typed"] is None and (step["typing"] or step["signature"]):

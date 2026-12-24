@@ -5,7 +5,8 @@
 one reason and hides the others. This page lists all the reasons that we can find, for each program and both gas modes,
 and ranks the missing pieces of work by the programs that they finish.
 
-This is a plan, not evidence. Nothing here is a claim about a program, and no gate uses the counts.
+This is a plan, not evidence. Nothing here is a claim about a program. `make conform` checks only that the record and the
+tables are up to date.
 
 The tables come from [the record](../../conformance/source-frontier.json). `make source-frontier` measures everything
 again and compares it. Add `SOURCE_FRONTIER_ARGS=--write` to replace the record and the tables.
@@ -16,7 +17,7 @@ The claims have different strengths, so each one has a ranking of its own, and n
 
 | Goal | Programs | What it says | What stays open |
 | --- | --- | --- | --- |
-| With gas | compiled with gas | Every accepted run follows the source, at every placement of memory | A run that ends with `Out of gas`. For two programs, `i128_ops` and `sint_ops`, the claim is exact |
+| With gas | compiled with gas | Every accepted run follows the source, at every placement of memory | A run that ends with `Out of gas`. For `i128_ops` and `sint_ops` the claim is exact. It comes from an older check that reads a few simple forms |
 | Without gas | compiled without gas | The same. **No program has this claim today** | That a run exists |
 | Without gas, honest | compiled without gas | A run exists for each call and follows the source | Every run with another placement of memory, such as the packed runs of the official prover |
 
@@ -47,12 +48,13 @@ Why this order:
    with gas and has no loop, its Sierra usually has no gas counter. The gas gate refuses it, although the typing gate
    accepts it. The theorems `Covered.soundOnly` and `Covered.wordsSoundOnly` already speak about every accepted run of
    such a program at every placement of memory, and they need no advice of the reference prover. Only the composition with
-   the claim from the source is missing. The same composition gives the first claims without gas at every placement.
-2. **Operations on values.** These pieces need no arrays and no loops, and each one finishes some programs. Contracts
-   need `u256` too.
-3. **The gas gate.** It finishes few programs alone, but almost every program after this step has a loop, and nothing
-   there can finish without it. The gas gate accepts only a few shapes of programs. Without gas, a program with a call
-   cycle has no costs at all, so no step to CASM can speak about it.
+   the claim from the source is missing. For every program that this step finishes with gas, the checker accepts both
+   halves today. The same composition gives the first claims without gas at every placement.
+2. **Operations on values.** These pieces need no arrays and no loops, and each one finishes some programs. Seven of the
+   contracts need `u256` too.
+3. **The gas gate.** With gas it finishes only three more programs, but 47 of the 68 programs that are left after step 2 need
+   it. Without gas, 45 of 77 need it, and it finishes ten of them. The gas gate accepts only a few shapes of programs.
+   Without gas, a program with a call cycle has no costs at all, so no step to CASM can speak about it.
 4. **Arrays and loops over them.** No piece of this group finishes a program alone. More programs need `arrays` than any
    other piece of the source language, and all contracts do, because calldata is an array. `ref-and-values` is here because
    the reader does not keep the order of the parameters, and most contracts have such functions.
@@ -305,6 +307,7 @@ The run stops if one of these checks fails:
 
 * The walk finds a reason exactly when the reader refuses the file.
 * The declarations without a reason, put together, are a text that the reader accepts.
+* If the reader accepts a file, the real step to Sierra runs. It accepts exactly the programs without a gap in its rules.
 * A program that the typing gate accepts has no gap in the typing table. The same holds for the advice.
 * A program without a claim has a reason, and a program with a claim has none, compared with
   [the coverage record](../../conformance/certify-coverage.json).
