@@ -196,6 +196,19 @@ class Repriced(unittest.TestCase):
         self.assertEqual(totals(calls, "gas_consumed"), (177672024, 115299527))
         self.assertEqual(totals([r["report"] for r in rows.values()], "words"), (397656, 399865))
 
+    def test_heldout(self):
+        """Classes that no setting was chosen on, with synthetic calls. None costs more."""
+        expected = {"ekubo": (10, 0, (237, 9115187, 8362097, 1), (342, 57875044, 32456762, 56), (148623, 149918)),
+                    "others": (21, 7, (753, 74695021, 74631251, 22), (254, 122642075, 89379411, 76), (232843, 235157))}
+        for group, wanted in expected.items():
+            rows = read(HERE / f"heldout-{group}.json")["contracts"].values()
+            found = [len(rows), sum(not r["calls"] for r in rows)]
+            for status in ("success", "panic"):
+                pairs = [c["gas_consumed"] for r in rows for c in r["calls"] if c["status"] == status]
+                self.assertTrue(all(new <= old for old, new in pairs))
+                found.append((len(pairs), *map(sum, zip(*pairs, strict=True)), sum(new < old for old, new in pairs)))
+            self.assertEqual((*found, totals(rows, "words")), wanted)
+
     def test_never_dearer_probes(self):
         """The claim ends where the old program runs out of gas. After that the new one can use more."""
         found = {}

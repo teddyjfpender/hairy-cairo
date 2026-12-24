@@ -185,8 +185,12 @@ real use. What they test is that no call becomes dearer and that results and eff
 | | `refund` | | same | | to 89,513,621 | +1.3% |
 
 - No call costs more in any row, and all results and effects agree.
-- Successful calls save 8.3% in the Ekubo classes and 0.1% in the others. The large savings above come
-  from contracts with much wide arithmetic, not from contracts in general.
+- Successful calls save 8.3% in the Ekubo classes and 0.1% in the others. **All of the Ekubo saving is one
+  call**, `maybe_mint_and_place_limit_order` in Positions, from 903,072 to 149,982 gas. The other 236
+  tie. In the other group 22 of 753 calls save a little. The large savings above come from contracts
+  with much wide arithmetic, not from contracts in general.
+- The rows "all" are saved in [heldout-ekubo.json](heldout-ekubo.json) and
+  [heldout-others.json](heldout-others.json). They are exploratory and have no lowering receipt.
 - Seven of the 21 other classes use an older Sierra version. The checker accepted their programs, but
   `class-repack` refuses to build them with this compiler, so they did not run.
 - One class has a function of 31,521 statements. A replay takes 1.5 to 5 minutes, even
