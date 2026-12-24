@@ -259,6 +259,41 @@ def later(path: Path, seconds: int = 100) -> None:
     os.utime(path, (then, then))
 
 
+def check_fuzz(t: Tests) -> None:
+    """Foundry never saves a trace of a fuzz test. Nobody can close this gap, so a gate must still work."""
+    line = ("[PASS] till_tests::any_{} (runs: 4, (l1_gas: {{max: ~0, min: ~0, mean: ~0, std deviation: ~0}}, "
+            "l2_gas: {{max: ~839320, min: ~833500, mean: ~836410, std deviation: ~2910}}))\n")
+
+    def fuzzed(version: str, *numbers: int) -> Path:
+        root = t.fresh(version)
+        report = root / "snfoundry_trace/gas-report.txt"
+        report.write_text("".join(line.format(n) for n in numbers) + report.read_text())
+        return root
+
+    old, new, summary = fuzzed("old", 1), fuzzed("new", 1, 2), t.scratch / "fuzz.md"
+    plain = t.json(t.fresh())
+    report = t.json(old)
+    require(report["result"] == "complete" and report["fuzz_tests"] == ["till_tests::any_1"]
+            and not report["untraced"], f"a package with a fuzz test is {report['result']}")
+    require(report["entries"] == plain["entries"] and plain["fuzz_tests"] == [], "a fuzz test changed other numbers")
+    says = "not measured: 1 fuzz test. Foundry saves no trace of a test with many inputs"
+    t.run(old, "--markdown", summary, code=FINE, says=says)
+    require(says in summary.read_text(), f"no word about the fuzz test:\n{summary.read_text()}")
+    names = ["till_tests::any_1", "till_tests::any_2"]
+    report = t.json("diff", old, new)
+    require(report["result"] == "complete" and report["fuzz_tests"] == names, f"hc gas diff: {report['result']}")
+    # The limits still count.
+    report = t.json("diff", old, new, "--max-increase", "0", code=FINDING)
+    require(report["calls_over_limit"] > 0, "no call over the limit")
+    # Fuzz tests alone measure nothing, and another test without a trace is still a gap.
+    report = t.json(old, "--test", "any_1", code=UNKNOWN)
+    require([row["test"] for row in report["untraced"]] == names[:1] and not report["fuzz_tests"], f"alone: {report}")
+    trace = next(path for path in (old / "snfoundry_trace").iterdir() if "repeats" in path.name)
+    trace.unlink()
+    require(len(t.json(old, code=UNKNOWN)["untraced"]) == 1, "a lost trace")
+    print("test_gas: fuzz tests are listed, and do not make a gate useless")
+
+
 def check_stale(t: Tests) -> None:
     """Traces say nothing about a source that changed after the tests."""
     says = "changed after the tests ran"
@@ -543,6 +578,7 @@ def main() -> None:
         check_lines(tests)
         check_damage(tests)
         check_filters(tests)
+        check_fuzz(tests)
         check_stale(tests)
         check_run(tests)
         check_no_code(tests)

@@ -123,6 +123,8 @@ pub(super) struct Project {
     pub(super) tests: usize,
     /// Tests without a trace, with the reason.
     pub(super) untraced: Vec<(String, String)>,
+    /// Fuzz tests. Foundry never saves a trace of one, so nothing of them can be compared.
+    pub(super) fuzzed: Vec<String>,
     /// Contract and function of every call, also of those that the filter leaves out.
     names: BTreeSet<(String, String)>,
 }
@@ -191,6 +193,7 @@ impl Project {
             prices: Prices::all()?,
             tests: 0,
             untraced: Vec::new(),
+            fuzzed: Vec::new(),
             names: BTreeSet::new(),
         };
         project.sources.exact = filter.exact;
@@ -199,9 +202,13 @@ impl Project {
             if filter.test.as_ref().is_some_and(|text| !test.contains(text)) {
                 continue;
             }
+            if report.fuzzed.contains(test) {
+                project.fuzzed.push(test.clone());
+                continue;
+            }
             let file = trace_file(&traces, test);
             if !file.is_file() {
-                let why = "Foundry saved no trace. It saves none for fuzz tests";
+                let why = "Foundry saved no trace";
                 project.untraced.push((test.clone(), why.into()));
                 continue;
             }
@@ -209,6 +216,11 @@ impl Project {
                 Trace::read(&file).with_context(|| format!("reading {}", file.display()))?;
             project.tests += 1;
             project.add(test, &trace, &report, filter, &mut walkers)?;
+        }
+        // Fuzz tests alone measure nothing, and that must not look complete.
+        if project.tests + project.untraced.len() == 0 {
+            let why = "Foundry saves no trace of a fuzz test, and there is no other test";
+            project.untraced.extend(project.fuzzed.drain(..).map(|test| (test, why.into())));
         }
         ensure!(project.tests + project.untraced.len() > 0, "no test has this name");
         project.sources.find_attributes();

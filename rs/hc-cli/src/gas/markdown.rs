@@ -5,7 +5,7 @@ use std::fmt::Write;
 use serde_json::Value;
 
 use super::diff::{percent, signed};
-use super::report::{count, int, list, number, place, profiles};
+use super::report::{count, int, list, not_measured, number, place, profiles};
 use super::walk::Kind;
 use crate::summary::{code, plain, table};
 
@@ -25,6 +25,9 @@ fn foot(report: &Value, profile: &str, unknown: usize) -> String {
     }
     for warning in list(report, "warnings") {
         let _ = writeln!(out, "Warning: {}.\n", plain(text_of(warning)));
+    }
+    if let Some(line) = not_measured(report) {
+        let _ = writeln!(out, "{line}.\n");
     }
     let _ = writeln!(
         out,

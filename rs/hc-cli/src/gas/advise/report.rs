@@ -227,7 +227,8 @@ impl Advised<'_> {
             "next": self.next(), "together": self.together(),
             "not_shown": self.hidden, "not_run": self.unused, "skipped": skipped,
             "broken_files": self.broken, "unknown": unknown,
-            "untraced": crate::gas::report::untraced(self.project), "warnings": [],
+            "untraced": crate::gas::report::untraced(self.project),
+            "fuzz_tests": crate::gas::report::fuzzed(&[self.project]), "warnings": [],
         })
     }
 
@@ -454,6 +455,9 @@ pub(super) fn text(report: &Value) -> String {
     }
     for row in list(&report["untraced"]) {
         let _ = writeln!(out, "unknown: test {}: {}", word(&row["test"]), word(&row["reason"]));
+    }
+    if let Some(line) = crate::gas::report::not_measured(report) {
+        let _ = writeln!(out, "{line}");
     }
     for file in list(&report["broken_files"]) {
         let _ = writeln!(out, "unknown: {}: the parser reports an error", word(file));

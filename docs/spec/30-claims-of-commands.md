@@ -47,7 +47,8 @@ to compare the row with what it names.
 | `measured: the gas of each line, from the saved traces`, `measured: from the machine trace, and the sum was compared with the total`, `inclusive`, `gas` | measured | `gas/walk.rs`: each step, builtin and withdrawal of the trace, with the prices of the Starknet version. `gas/project.rs price` stops if the lines do not add up to the total. | What another input costs. Which line gets gas for code that the compiler joined is what the compiler wrote into the class. |
 | `measured: paid by the call for lines that it did not run. If the call gets a part back, a rule of this report takes the same share from each of these lines`, `not_run` | measured | The sum is measured. `gas/walk.rs shrink` divides it. | That one of these lines alone is the reason |
 | `unknown for …: …`, `… could not be measured`, `unknown: test …:`, `unknown: … more tests`, `untraced` | unknown | The reason follows. Exit code 3 | That these calls cost nothing. They are not in the sums. |
-| `Foundry saved a call that failed in place of the test`, `Foundry saved no trace. It saves none for fuzz tests`, `the trace has an unknown layout` | unknown | `gas/project.rs`: what is in the trace file | - |
+| `Foundry saved a call that failed in place of the test`, `Foundry saved no trace`, `Foundry saves no trace of a fuzz test, and there is no other test`, `the trace has an unknown layout` | unknown | `gas/project.rs`: what is in the trace file | - |
+| `not measured: …. …`, `fuzz test`, `Foundry saves no trace of a test with many inputs`, `fuzz_tests` | reported | Foundry's gas report gives a number of runs for these tests. The exit code does not depend on them. | That an entry point which only they call costs nothing, or that its gas did not change. It is not in the report. |
 | `it was measured in Cairo steps. Use --tracked-resource sierra-gas` | unknown | The trace has no Sierra gas | - |
 | `measured_calls` | measured | The number of calls whose gas is known | The number of all calls. `calls` has that. |
 | `measured: on the edited lines` | measured | `gas/cause.rs`: both versions have the gas of these lines | That each edit there costs something |
@@ -107,6 +108,7 @@ to compare the row with what it names.
 | `changes the same text as`, `overlaps` | compared | Two edits overlap | - |
 | `Leave out suggestions that save less gas than this`, `on a copy of the project: build it, run all tests, compare the gas`, `and the one for all together`, `with the saved traces` | - | What an option or the command does | - |
 | `unknown: …:`, `unknown: test …:`, `broken_files`, `untraced` | unknown | Calls, tests or files that could not be read. Exit code 3 | - |
+| `fuzz_tests` | reported | Fuzz tests, as in `hc gas` | That a change saves nothing in code which only they call |
 | `run the tests, compare with hc gas diff, and ask again` | - | The result and the exit code choose this text. It is advice and no result. `rs/hc-cli/src/report.rs` prints it as `next`. | That a patch is right for your program. The reader has to judge what it `assumes`. |
 
 ## `hc bound`

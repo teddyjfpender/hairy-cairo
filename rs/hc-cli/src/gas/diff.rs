@@ -13,7 +13,7 @@ use super::limit::{Limit, limit};
 use super::prices::Prices;
 use super::project::{Call, Filter, Key, Project};
 use super::report::{
-    TOTAL, count, gaps, int, kinds, list, next, number, place, prices, profiles, untraced,
+    TOTAL, count, fuzzed, gaps, int, kinds, list, next, number, place, prices, profiles, untraced,
 };
 use super::walk::Kind;
 use super::{Made, Output, Verdict};
@@ -327,7 +327,8 @@ pub(super) fn run(options: &Options) -> Made {
                               reported: a constant of the Starknet version"},
         "calls_over_limit": over, "entries": entries, "classes": sides.classes(&calls),
         "new_calls": keys(&calls.1, &before), "removed_calls": keys(&calls.0, &after),
-        "untraced": missing, "warnings": warnings, "next": next(verdict),
+        "untraced": missing, "fuzz_tests": fuzzed(&[&sides.old, &sides.new]), "warnings": warnings,
+        "next": next(verdict),
     });
     Ok((verdict, report))
 }

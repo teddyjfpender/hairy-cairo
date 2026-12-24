@@ -179,8 +179,9 @@ The report also has the size of each class before and after, next to the limit o
 | `--json` | All data as JSON |
 | `--report FILE`, `--markdown FILE` | Also write the JSON report, or a short summary for a pull request, to a file |
 
-Foundry saves no trace for fuzz tests. They are unknown, so a package with fuzz tests needs `--test`
-or `--allow-unknown`.
+Starknet Foundry saves no trace of a fuzz test. Such tests are counted in a line `not measured`, and listed in `fuzz_tests`.
+They do not change the result, so a gate works in a package that has some. An entry point that only fuzz
+tests call is not in the report. If there are no other tests, the result is `unknown`.
 
 ## JSON
 
@@ -198,6 +199,7 @@ commands share.
 | `entries[].calls[]` | `test`, `number` (which call of this entry point in the test), `total`, `ran` (false if no code ran), `gas` by kind, `unknown` (the reason) |
 | `entries[].lines[]` | `file`, `line`, `text`, `gas` by kind with `not_run`, `inclusive` |
 | `untraced[]` | Tests without a usable trace, with the `reason` |
+| `fuzz_tests[]` | Names of the fuzz tests, which are not measured |
 | `warnings[]` | Empty in this version |
 
 | Field of `hc-gas-diff/v1` | Meaning |

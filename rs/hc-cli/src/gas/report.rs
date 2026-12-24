@@ -1,6 +1,6 @@
 //! The report of `hc gas` as JSON, and the text for people, which is made only from the JSON.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
 use std::path::Path;
 
@@ -114,6 +114,12 @@ pub(super) fn untraced(project: &Project) -> Value {
     project.untraced.iter().map(|(test, why)| json!({"test": test, "reason": why})).collect()
 }
 
+/// Fuzz tests of one or two versions.
+pub(super) fn fuzzed(projects: &[&Project]) -> Value {
+    let names: BTreeSet<_> = projects.iter().flat_map(|project| &project.fuzzed).collect();
+    json!(names)
+}
+
 pub(super) fn run(path: &Path, filter: &Filter) -> Made {
     let project = Project::read(path, filter)?;
     filter.require_used(&project)?;
@@ -143,7 +149,8 @@ pub(super) fn run(path: &Path, filter: &Filter) -> Made {
     let report = json!({
         "format": FORMAT, "result": verdict.name(), "basis": basis(), "tests": project.tests,
         "prices": prices(table), "profiles": project.profiles(), "entries": rows,
-        "untraced": untraced(&project), "warnings": [], "next": next(verdict),
+        "untraced": untraced(&project), "fuzz_tests": fuzzed(&[&project]), "warnings": [],
+        "next": next(verdict),
     });
     Ok((verdict, report))
 }
@@ -191,6 +198,13 @@ pub(super) fn place(row: &Value) -> String {
     }
 }
 
+/// The fuzz tests of a report. They are no gap that a user could close, so they do not make it unknown.
+pub(super) fn not_measured(report: &Value) -> Option<String> {
+    let tests = list(report, "fuzz_tests").len();
+    let why = "Foundry saves no trace of a test with many inputs";
+    (tests > 0).then(|| format!("not measured: {}. {why}", count(tests, "fuzz test")))
+}
+
 /// Unknown parts and warnings, which every text report ends with.
 pub(super) fn gaps(report: &Value, out: &mut String) {
     let untraced = list(report, "untraced");
@@ -200,6 +214,9 @@ pub(super) fn gaps(report: &Value, out: &mut String) {
     }
     if untraced.len() > 10 {
         let _ = writeln!(out, "unknown: {} more tests, see --json", untraced.len() - 10);
+    }
+    if let Some(line) = not_measured(report) {
+        let _ = writeln!(out, "{line}");
     }
     for warning in list(report, "warnings") {
         let _ = writeln!(out, "warning: {}", warning.as_str().unwrap_or("?"));
