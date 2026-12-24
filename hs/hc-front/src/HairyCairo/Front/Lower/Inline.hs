@@ -1,7 +1,7 @@
 -- | Expand eligible calls after checking ownership in the original
 -- functions. The argument bindings are ordinary Core lets. Ref arguments
 -- denote caller bindings, read after all explicit values are evaluated.
-module HairyCairo.Front.Lower.Inline (inlineCalls, reachable, variables) where
+module HairyCairo.Front.Lower.Inline (inlineCalls, referenceLimit, reachable, variables) where
 
 import Control.Monad.State.Strict (State, evalState, get, put)
 import Data.Functor.Identity (Identity (..))
@@ -128,8 +128,13 @@ exposeSuccess e = case exprKind e of
 
 type Expansion = State (Int,Int)
 
-inlineCalls :: (Expr -> Expr) -> [Int] -> [FnDecl] -> [FnDecl]
-inlineCalls simplify sizes fns
+-- | The reference compiler inlines a function without an attribute if its
+-- body has fewer words than this.
+referenceLimit :: Int
+referenceLimit = 120
+
+inlineCalls :: Int -> (Expr -> Expr) -> [Int] -> [FnDecl] -> [FnDecl]
+inlineCalls limit simplify sizes fns
   | Map.null eligible = fns
   | otherwise = map expand fns
   where
@@ -141,7 +146,7 @@ inlineCalls simplify sizes fns
       InlineNever -> False
       InlineHint -> True
       InlineAlways -> True
-      InlineDefault -> maybe False (< 120) (Map.lookup (fnName f) measured)
+      InlineDefault -> maybe False (< limit) (Map.lookup (fnName f) measured)
     -- A non-terminal return must leave the innermost call only. Keep
     -- scalar literal exits inside a private delimiter and put argument
     -- evaluation outside it. Leave ref effects and computed exits as

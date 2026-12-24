@@ -22,7 +22,7 @@ import HairyCairo.Front.Lower.Builder
 import HairyCairo.Front.Lower.Circuit (circuit)
 import HairyCairo.Front.Lower.Effects (arrayFront, inferEffects, redeposit, withdrawalArms)
 import HairyCairo.Front.Lower.IR
-import HairyCairo.Front.Lower.Inline (inlineCalls, reachable)
+import HairyCairo.Front.Lower.Inline (inlineCalls, reachable, referenceLimit)
 import HairyCairo.Front.Lower.Lint (lintLowered)
 import HairyCairo.Front.Lower.Numeric
 import HairyCairo.Front.Lower.Passes
@@ -48,10 +48,11 @@ lowerWithEstimator estimate = lowerFor estimate defaultOptions
 data Options = Options
   { optPasses :: [Pass]
   , optPrices :: Maybe (S.Program -> Maybe Costs)
+  , optInline :: Int -- ^ size in words from which a function stays a call
   }
 
 defaultOptions :: Options
-defaultOptions = Options [] Nothing
+defaultOptions = Options [] Nothing referenceLimit
 
 lowerFor :: Maybe (LProgram -> Maybe [Int]) -> Options -> Bool -> Program -> Either FrontError LProgram
 lowerFor estimate options metered core = do
@@ -89,7 +90,7 @@ lowerFor estimate options metered core = do
       called = Set.fromList [q | f <- declarations, q <- calls (fnBody f), q /= fnName f]
       reprice f next = fnInline f == InlineDefault && Set.member (fnName f) called && f /= next
       expand remaining sizes old bodies =
-        let next = map foldByteFields (inlineCalls foldScalars (fromMaybe [] sizes) declarations)
+        let next = map foldByteFields (inlineCalls (optInline options) foldScalars (fromMaybe [] sizes) declarations)
             buildOne prior loweredBody f = if f == prior then pure loweredBody else compile f
         in if next == old then pure (old,bodies) else do
           updated <- sequence (zipWith3 buildOne old bodies next)
