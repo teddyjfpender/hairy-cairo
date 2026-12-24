@@ -14,8 +14,7 @@ use serde_json::{Value, json};
 const ROWS: usize = 100;
 
 #[derive(Clone, Debug, Default, clap::Args)]
-// The commands that use it have a group with this name already.
-#[group(skip)]
+#[group(id = "summary_options")]
 pub(crate) struct Options {
     /// Also write the JSON report to a file.
     #[arg(long, value_name = "FILE")]
