@@ -24,6 +24,8 @@ inductive Head where
   | known (op : Op)
   /-- The value inside a variant. -/
   | payload
+  /-- The function of a declaration in `Decl.total`. -/
+  | full (lib results : Nat)
 deriving DecidableEq, Repr
 
 /-- Operations with one branch and no builtin. -/
@@ -54,10 +56,12 @@ def Head.compute (o : Others) : Head → List Val → Option (List Val)
     | _ => none
   | .payload, [.variant _ v] => some [v]
   | .payload, _ => none
+  | .full i n, vs => some (fit n (o.apply i vs))
 
 /-- The number of cursors, and what computes the other results. -/
 def Decl.head (lib : Nat) : Decl → Option (Nat × Head)
   | .function k => some (k, .lib lib)
+  | .total k n => some (k, .full lib n)
   | .known op => if op.plain then some (0, .known op) else none
   | _ => none
 
@@ -72,6 +76,13 @@ theorem Decl.head_gives {o : Others} {decl : Nat → Option Decl} {lib k : Nat} 
     have : o.call lib k (pre ++ vs) = some (0, pre ++ ys) := by
       simp only [Head.compute] at c
       simp [Others.call, ← len, c]
+    exact ⟨this, fun b outs g => by cases this.symm.trans g; exact ⟨rfl, rfl⟩⟩
+  · rename_i n
+    cases e
+    refine ⟨_, by simp only [model, hd]; rfl, ?_⟩
+    have : (o.full n).call lib k (pre ++ vs) = some (0, pre ++ ys) := by
+      simp only [Head.compute, Option.some.injEq] at c
+      simp [Others.call, Others.full, ← len, c]
     exact ⟨this, fun b outs g => by cases this.symm.trans g; exact ⟨rfl, rfl⟩⟩
   · split at e
     · rename_i op plain
@@ -112,6 +123,18 @@ def Val.items : Val → List Val
 theorem Val.items_list : ∀ vs : List Val, (Val.list vs).items = vs
   | [] => rfl
   | v :: vs => by simp only [list, items, items_list vs]
+
+/-- It has `n` results for all operands. -/
+def Head.sure (n : Nat) : Head → Bool
+  | .full _ m => m = n
+  | _ => false
+
+theorem Head.sure_sound {o : Others} {n : Nat} {h : Head} (s : h.sure n = true) (vs : List Val) :
+    ∃ ys, h.compute o vs = some ys ∧ ys.length = n := by
+  unfold sure at s; split at s
+  · cases of_decide_eq_true s
+    exact ⟨_, rfl, fit_length ..⟩
+  · cases s
 
 /-- Its value, if the computation succeeds. -/
 def Ex.eval (o : Others) (φ : Nat → Val) : Ex → Option Val
@@ -484,7 +507,7 @@ def Decl.solo (d : Decl) (lib : Nat) (cs : List Nat) (ns : Names) (fs : Facts) (
   | d, cs => match d.head lib with
     | some (k, h) =>
       let args := Ex.list ((cs.drop k).map ns.of)
-      if k ≤ cs.length ∧ k ≤ n ∧ ns.any (·.2.knows h (n - k) args) then
+      if k ≤ cs.length ∧ k ≤ n ∧ (h.sure (n - k) || ns.any (·.2.knows h (n - k) args)) then
         some (cs.take k ++ (List.range (n - k)).map fun j => ns.class (fresh + j) (.app h (n - k) j args),
           (List.range (n - k)).flatMap fun j => Names.new (fresh + j) (.app h (n - k) j args), [])
       else none
@@ -567,11 +590,15 @@ theorem Decl.solo_sound {d : Decl} {lib n : Nat} {cs rs : List Nat} {new : Names
       · rename_i c
         obtain ⟨k1, k2, c⟩ := c
         cases h
-        obtain ⟨x, mx, kn⟩ := List.any_eq_true.mp c
-        obtain ⟨a, ys, ha, hy, width⟩ := Ex.knows_sound kn (hold x mx)
-        rw [Names.list_eval hold] at ha
-        cases ha
-        rw [Val.items_list] at hy
+        obtain ⟨ys, hy, width⟩ : ∃ ys, hh.compute o ((cs.drop k).map φ) = some ys ∧ ys.length = n - k := by
+          rcases Bool.or_eq_true _ _ ▸ c with c | c
+          · exact Head.sure_sound c _
+          · obtain ⟨x, mx, kn⟩ := List.any_eq_true.mp c
+            obtain ⟨a, ys, ha, hy, width⟩ := Ex.knows_sound kn (hold x mx)
+            rw [Names.list_eval hold] at ha
+            cases ha
+            rw [Val.items_list] at hy
+            exact ⟨ys, hy, width⟩
         obtain ⟨act, hact, gives⟩ := Decl.head_gives hd he (pre := (cs.take k).map φ)
           (by simp [k1]) hy
         have bel := args (cs.drop k) fun c m => small c (List.mem_of_mem_drop m)
@@ -650,6 +677,14 @@ theorem Decl.names_sound {d : Decl} {lib n b : Nat} {cs : List Nat} (hd : decl l
             cases does with
             | pure g => split at g <;> exact g
           obtain ⟨ys, hy, e⟩ := Option.map_eq_some_iff.mp call
+          cases e
+          exact ⟨ys, by rw [List.map_take], by rw [List.map_drop]; exact hy⟩
+        · cases he
+          simp only [model, hd, Option.some.injEq] at hact
+          subst hact
+          obtain ⟨ys, hy, e⟩ := Option.map_eq_some_iff.mp (show Others.call _ lib k (cs.map φ) = some (b, outs) by
+            cases does with
+            | pure g => split at g <;> exact g)
           cases e
           exact ⟨ys, by rw [List.map_take], by rw [List.map_drop]; exact hy⟩
         · split at he

@@ -105,6 +105,9 @@ structure Plan where
   keep : Bool
   /-- Paths that meet share their continuation although they know different things. -/
   meet : Bool
+  /-- One program may run a function before the other one does. The names of all results are kept
+  until then. -/
+  ahead : Bool
 
 /-- Why the walk stopped. -/
 structure Obstacle where
@@ -160,7 +163,7 @@ private def key (plan : Plan) (k : Know) : UInt64 :=
 private def limit : Nat := 200000
 
 private def arrive (plan : Plan) (root src tgt : Nat) (held held' : Opened) (know : Know) : M Nat := do
-  let know := trim know
+  let know := trim plan.ahead know
   let key : Key := ⟨root, src, tgt, held, held', key plan know⟩
   let w ← get
   match w.index[key]? with
@@ -175,7 +178,7 @@ private def arrive (plan : Plan) (root src tgt : Nat) (held held' : Opened) (kno
     return i
   | some i =>
     let some s := w.spots[i]? | throw ⟨src, tgt, "unreachable"⟩
-    set { w with spots := w.spots.set! i { s with know := meet s.know know } }
+    set { w with spots := w.spots.set! i { s with know := meet plan.ahead s.know know } }
     return i
 
 private def startOf (plan : Plan) (entry entry' : Nat) (ps ps' : List Nat) : M Nat := do
@@ -221,8 +224,26 @@ private def step (x : Ready p q) (g : Guide) (plan : Plan) (i : Nat) : M Unit :=
   if let some (_, a) := regains x.decl x.new tgt held' n.new then
     settle (.regain (← arrive plan root src a.to held a.held ⟨n.old, a.places, n.facts, n.names⟩))
     return
-  if (isCall row).isNone then if ← moveOld then return
-  if (isCall row').isNone then if ← moveNew then return
+  -- A function that the other program has not run yet waits for it.
+  let waits (names : Names) (ps : Places) : Option Row → Bool
+    | some (.op lib _ args [(_, xs)]) => match x.decl lib >>= (·.head lib), ps.reads args with
+      | some (k, h), some cs => h.sure (xs.length - k) &&
+        !(names.any (·.2.knows h (xs.length - k) (Ex.list ((cs.drop k).map names.of))))
+      | _, _ => false
+    | _ => false
+  let late := waits n.names n.old row
+  let late' := waits n.names n.new row'
+  if (isCall row).isNone && !late then if ← moveOld then return
+  if (isCall row').isNone && !late' then if ← moveNew then return
+  if plan.ahead then
+    -- Unless both run the same function on the same values, the first one to wait goes ahead.
+    let same := match row, row' with
+      | some (.op lib _ args _), some (.op lib' _ args' _) =>
+        lib == lib' && n.old.reads args == n.new.reads args'
+      | _, _ => false
+    unless same do
+      if late then if ← moveOld then return
+      if late' then if ← moveNew then return
   let both (args args' : List Nat) : Option (List Nat) := do
     let cs ← n.old.reads args
     if n.new.reads args' == some cs then some cs else none
@@ -301,7 +322,7 @@ def build (x : Ready p q) (g : Guide) (plan : Plan) (f f' : SFunc) : Except Obst
   return ⟨nodes, first⟩
 
 /-- The searches, in order. -/
-def plans : List Plan := [⟨true, true⟩, ⟨false, true⟩, ⟨true, false⟩]
+def plans : List Plan := [⟨true, true, false⟩, ⟨false, true, false⟩, ⟨true, true, true⟩, ⟨false, true, true⟩, ⟨true, false, false⟩]
 
 /-- The answer for two functions. -/
 inductive Answer (x : Ready p q) (f f' : SFunc) where

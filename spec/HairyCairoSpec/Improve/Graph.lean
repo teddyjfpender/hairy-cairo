@@ -300,7 +300,7 @@ def Node.fresh (x : Node) : Nat :=
 def Decl.learn (d : Decl) (cs : List Nat) (fs : Facts) (fresh b n : Nat) : List Nat × Facts :=
   match d with
   | .known op => op.learn cs fs fresh b n
-  | .function k => if cs.length < k then ((List.range n).map (fresh + ·), []) else
+  | .function k | .total k _ => if cs.length < k then ((List.range n).map (fresh + ·), []) else
     (cs.take k ++ (List.range (n - k)).map (fresh + k + ·), [])
   | _ => ((List.range n).map (fresh + ·), [])
 

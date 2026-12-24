@@ -138,13 +138,16 @@ def idlers : List String := ["jump", "branch_align", "enable_ap_tracking", "disa
   "revoke_ap_tracking", "finalize_locals"]
 
 /-- Libfuncs with one branch whose results depend on their operands alone, with the number of
-builtin cursors, which come first and come back first. Their builtins leave the prover no choice. -/
-def functions : List (String × Nat) := [("pedersen", 1), ("hades_permutation", 1),
-  ("storage_base_address_from_felt252", 1), ("storage_base_address_const", 0),
-  ("storage_address_from_base_and_offset", 0), ("contract_address_const", 0),
-  ("class_hash_const", 0), ("felt252_sub", 0), ("bool_to_felt252", 0), ("bounded_int_sub", 0),
-  ("array_append", 0), ("array_len", 0), ("span_from_tuple", 0), ("null", 0), ("nullable_from_box", 0),
-  ("const_as_immediate", 0), ("const_as_box", 0)]
+builtin cursors, which come first and come back first, and of the other results. Their builtins leave
+the prover no choice, and they have a result for all operands of their types. -/
+def functions : List (String × Nat × Nat) := [("pedersen", 1, 1), ("hades_permutation", 1, 3),
+  ("storage_base_address_from_felt252", 1, 1), ("storage_base_address_const", 0, 1),
+  ("storage_address_from_base_and_offset", 0, 1), ("contract_address_const", 0, 1),
+  ("class_hash_const", 0, 1), ("felt252_add", 0, 1), ("felt252_sub", 0, 1), ("felt252_mul", 0, 1),
+  ("bool_to_felt252", 0, 1), ("bounded_int_add", 0, 1), ("bounded_int_sub", 0, 1),
+  ("bounded_int_mul", 0, 1), ("bitwise", 1, 3), ("array_append", 0, 1), ("array_len", 0, 1),
+  ("span_from_tuple", 0, 1), ("null", 0, 1), ("nullable_from_box", 0, 1),
+  ("const_as_immediate", 0, 1), ("const_as_box", 0, 1)]
 
 /-- Libfuncs of 2.22.0 that read the gas that is left or move it out of the wallet, and calls that
 the reader cannot follow. -/
@@ -177,7 +180,7 @@ def classify : Term → Option HairyCairoSpec.Improve.Decl
     if keepers.contains g then known .keep else
     if idlers.contains g then known .nothing else
     let other := match functions.lookup g with
-      | some k => some (.function k)
+      | some (k, n) => some (.total k n)
       | none => some .other
     match g, args with
     | "store_local", _ => known .store
@@ -207,9 +210,6 @@ def classify : Term → Option HairyCairoSpec.Improve.Decl
       | some ts => known (.pick ts.length)
       | none => other
     | "bool_not_impl", _ => known .not
-    -- Sums and products of numbers with known ranges are those of the field.
-    | "bounded_int_add", _ | "felt252_add", _ => known .feltAdd
-    | "bounded_int_mul", _ | "felt252_mul", _ => known .feltMul
     | "withdraw_gas", _ | "withdraw_gas_all", _ => known .withdraw
     | "redeposit_gas", _ => known .refund
     | "felt252_dict_squash", _ => some .squash

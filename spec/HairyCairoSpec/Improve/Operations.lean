@@ -238,6 +238,9 @@ inductive Decl where
   /-- A function of its operands, such as a hash. The first `cursors` operands are builtin cursors
   that come back first. -/
   | function (cursors : Nat)
+  /-- A function that has `results` results for all operands of its types. For other operands they are
+  `Val.nil`. So one program may run it although the other has not. -/
+  | total (cursors results : Nat)
   /-- `felt252_dict_squash`, which also returns gas that earlier accesses paid for. -/
   | squash
   /-- Any other operation. It neither reads nor changes the gas counter. -/
@@ -272,6 +275,22 @@ def Others.Shaped (o : Others) (decl : Nat → Option Decl) : Prop :=
 def Others.call (o : Others) (lib cursors : Nat) (vs : List Val) : Option (Nat × List Val) :=
   (o.apply lib (vs.drop cursors)).map fun ys => (0, vs.take cursors ++ ys)
 
+/-- Exactly `n` values. -/
+def fit (n : Nat) (ys : Option (List Val)) : List Val :=
+  match ys with
+  | some ys => if ys.length = n then ys else .replicate n .nil
+  | none => .replicate n .nil
+
+theorem fit_length (n : Nat) (ys : Option (List Val)) : (fit n ys).length = n := by
+  unfold fit; split
+  · split
+    · assumption
+    · exact List.length_replicate
+  · exact List.length_replicate
+
+/-- Every function has `n` results. -/
+def Others.full (o : Others) (n : Nat) : Others := { o with apply := fun lib vs => some (fit n (o.apply lib vs)) }
+
 /-- The meaning of each declaration. An undeclared one is stuck. -/
 def model (o : Others) (decl : Nat → Option Decl) : Model Val := fun lib =>
   match decl lib with
@@ -279,6 +298,8 @@ def model (o : Others) (decl : Nat → Option Decl) : Model Val := fun lib =>
   | some (.syscall _) => some (.ask (o.request lib) (o.reply lib))
   | some (.function n) =>
     some (.pure (fun vs b outs => o.call lib n vs = some (b, outs)) (o.call lib n) id)
+  | some (.total k n) =>
+    some (.pure (fun vs b outs => (o.full n).call lib k vs = some (b, outs)) ((o.full n).call lib k) id)
   | some .squash => some (.earn (o.accept lib) (o.run lib) o.sound (o.earned lib))
   | some .other => some (.pure (o.accept lib) (o.run lib) o.sound)
   | none => none

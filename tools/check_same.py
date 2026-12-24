@@ -135,7 +135,7 @@ def renumbered(doc):
                     y["id"] = table[key](y["id"])
                 else:
                     walk(y, table)
-    far = lambda n: 5000 - 3 * n
+    far = lambda n: 10**8 - 3 * n
     for row in doc["type_declarations"] + doc["libfunc_declarations"]:
         row["id"]["id"] = far(row["id"]["id"])
     table = {"Type": far, "UserFunc": lambda n: n + 77, "libfunc_id": far, "ty": far}
@@ -163,29 +163,42 @@ def forgeries(args, work, doc):
     at = position(doc, "total")
     start = doc["funcs"][at]["entry_point"]
     end = min([f["entry_point"] for f in doc["funcs"] if f["entry_point"] > start] + [len(doc["statements"])])
-    count = 0
     judge(args, work, doc, doc, True, "one function", [(at, at)])
+    signature = {f["id"]["id"]: (f["signature"]["param_types"], f["signature"]["ret_types"]) for f in doc["funcs"]}
+    callee = lambda lib: lib["generic_args"][0]["UserFunc"]["id"]
+    seen = {}
+
+    def forge(label, change):
+        new = deepcopy(doc)
+        change(new)
+        judge(args, work, doc, new, False, label, [(at, at)])
+        kind = label.split(": ")[1]
+        seen[kind] = seen.get(kind, 0) + 1
+
+    def swap(i, lib):
+        return lambda new: new["statements"][i]["Invocation"].update(libfunc_id=identifier(lib))
+
     for i in range(start, end):
         use = doc["statements"][i].get("Invocation")
         if use is None:
             continue
-        name = libs[use["libfunc_id"]["id"]]["generic_id"]
-        other = {"u128_overflowing_sub": "u128_overflowing_add", "u128_overflowing_add": "u128_overflowing_sub"}
-        if name in other:
-            new = deepcopy(doc)
-            lib = next((n for n, d in libs.items() if d["generic_id"] == other[name]), None)
-            require(lib is not None, f"no libfunc {other[name]}")
-            new["statements"][i]["Invocation"]["libfunc_id"] = identifier(lib)
-            judge(args, work, doc, new, False, f"{i}: another operation", [(at, at)])
-            count += 1
-        if name == "u128_overflowing_sub":
-            new = deepcopy(doc)
-            operands = new["statements"][i]["Invocation"]["args"]
-            operands[1], operands[2] = operands[2], operands[1]
-            judge(args, work, doc, new, False, f"{i}: swapped operands", [(at, at)])
-            count += 1
-    require(count >= 3, f"only {count} changes")
-    return count
+        lib = libs[use["libfunc_id"]["id"]]
+        name = lib["generic_id"]
+        if name == "u128_overflowing_add":
+            other = next(n for n, d in libs.items() if d["generic_id"] == "u128_overflowing_sub")
+            forge(f"{i}: another operation", swap(i, other))
+        if name == "const_as_immediate":
+            def change(new, t=lib["generic_args"][0]["Type"]["id"]):
+                row = next(d for d in new["type_declarations"] if d["id"]["id"] == t)
+                row["long_id"]["generic_args"][1] = {"Value": [1, [77]]}
+            forge(f"{i}: another constant", change)
+        if name == "function_call":
+            other = next((n for n, d in libs.items() if d["generic_id"] == name and callee(d) != callee(lib)
+                          and signature[callee(d)] == signature[callee(lib)]), None)
+            if other is not None:
+                forge(f"{i}: another callee", swap(i, other))
+    require(set(seen) == {"another operation", "another constant", "another callee"}, f"forgeries: {seen}")
+    return sum(seen.values())
 
 
 # The numbers of parameters and of the results of each branch, where the class fixes them.
@@ -193,11 +206,11 @@ FORMS = {
     "keep": lambda ns: (1, [1]), "store": lambda ns: (2, [1]), "nothing": lambda ns: (0, [0]),
     "drop": lambda ns: (1, [0]), "dup": lambda ns: (1, [2]), "const": lambda ns: (0, [1]),
     "build": lambda ns: (ns[0], [1]), "split": lambda ns: (1, ns), "init": lambda ns: (1, [1]),
-    "pick": lambda ns: (1, [1] * ns[0]), "not": lambda ns: (1, [1]), "sum": lambda ns: (2, [1]),
-    "product": lambda ns: (2, [1]), "refund": lambda ns: (1, [1]),
+    "pick": lambda ns: (1, [1] * ns[0]), "not": lambda ns: (1, [1]),
+    "refund": lambda ns: (1, [1]),
 }
 # Libfuncs of 2.22.0 that the checker leaves out.
-REFUSED = {"function_call", "coupon_call"}
+REFUSED = {"function_call", "coupon_call", "cheatcode"}
 
 
 def declarations(args, path, seen):
@@ -216,8 +229,8 @@ def declarations(args, path, seen):
         elif kind == "syscall":
             good = shape[1] == numbers and params[:2] == results[0][:2] == results[1][:2]
         elif kind == "function":
-            k, = numbers
-            good = len(results) == 1 and params[:k] == results[0][:k]
+            k, n = numbers
+            good = len(results) == 1 and params[:k] == results[0][:k] and len(results[0]) == k + n
         elif kind == "withdraw":
             good = len(results) == 2 and params[:2] == results[0] == results[1]
         elif kind == "refused":

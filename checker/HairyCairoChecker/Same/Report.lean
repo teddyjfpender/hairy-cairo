@@ -41,15 +41,15 @@ def declarations (p : Sierra) : Json :=
   let kind : Option HairyCairoSpec.Improve.Decl → String × List Nat
     | none => ("refused", [])
     | some (.syscall widths) => ("syscall", widths)
-    | some (.function n) => ("function", [n])
+    | some (.function n) => ("known", [n])
+    | some (.total k n) => ("function", [k, n])
     | some .squash => ("squash", [])
     | some .other => ("other", [])
     | some (.known op) => match op with
       | .keep => ("keep", []) | .store => ("store", []) | .nothing => ("nothing", [])
       | .drop => ("drop", []) | .dup => ("dup", []) | .const _ => ("const", [])
       | .build n => ("build", [n]) | .split n => ("split", [n]) | .init i => ("init", [i])
-      | .pick n => ("pick", [n]) | .not => ("not", []) | .feltAdd => ("sum", [])
-      | .feltMul => ("product", []) | .withdraw => ("withdraw", []) | .refund => ("refund", [])
+      | .pick n => ("pick", [n]) | .not => ("not", []) | .withdraw => ("withdraw", []) | .refund => ("refund", [])
       | _ => ("known", [])
   Json.arr <| (p.libfuncs.map fun (lib, d) =>
     let (k, ns) := kind (spelled p lib >>= classify)

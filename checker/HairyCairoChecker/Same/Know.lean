@@ -54,26 +54,36 @@ private def known (e : Ex) : Bool := (variant e).isSome || (halves e).isSome || 
 
 private def named (names : Names) (e : Ex) : Option Nat := (names.find? (·.2 = e)).map (·.1)
 
-/-- A name with the new numbers. `top` is the name itself and not a part of one. -/
-private partial def carry (names : Names) (ids : Nat → Option Nat) (top : Bool) (e : Ex)
+/-- More than the depth of all names that occur. -/
+private def deep : Nat := 1000
+
+/-- A name with the new numbers. `top` is the name itself and not a part of one. With `all`, the
+operands of functions also keep numbers when they have gone. A name that is nested deeper than `fuel`
+is forgotten. -/
+private def carry (fuel : Nat) (all : Bool) (names : Names) (ids : Nat → Option Nat) (top : Bool) (e : Ex)
     (n : Numbers Ex) : Option (Ex × Numbers Ex) :=
+  match fuel with
+  | 0 => none
+  | fuel + 1 =>
   match e with
   | .lit _ | .nil => some (e, n)
   | .cons x y => do
-    let (x, n) ← carry names ids false x n
-    let (y, n) ← carry names ids false y n
+    let (x, n) ← carry fuel all names ids false x n
+    let (y, n) ← carry fuel all names ids false y n
     return (x.pair y, n)
   | .app (.known (.init i)) 1 0 (.cons x (.lit .nil)) => do
-    let (x, n) ← carry names ids false x n
+    let (x, n) ← carry fuel all names ids false x n
     return (x.wrap i, n)
   | e =>
-    match e.rename ids with
-    | some y => some (y, n)
-    | none =>
+    match e.rename ids, all, e with
+    | some y, _, _ => some (y, n)
+    | none, true, .app h m j x =>
+      if e.size > 64 then none else (carry fuel all names ids false x n).map fun r => (.app h m j r.1, r.2)
+    | _, _, _ =>
       if top then none else
       -- A value that is gone may have a known shape.
       match e, names.find? fun a => .cls a.1 == e && a.2.shaped with
-      | .cls c, some a => carry (names.filter (·.1 != c)) ids false a.2 n
+      | .cls c, some a => carry fuel all (names.filter (·.1 != c)) ids false a.2 n
       | _, _ =>
       match (names.filter (·.2 = e)).findSome? fun a => ids a.1 with
       | some c => some (.cls c, n)
@@ -81,8 +91,9 @@ private partial def carry (names : Names) (ids : Nat → Option Nat) (top : Bool
         let (c, n) := n.get e
         some (.cls c, n)
 
-/-- Number the classes by first use, and forget what no live variable needs. -/
-def trim (k : Know) : Know := Id.run do
+/-- Number the classes by first use, and forget what no live variable needs. With `all`, one program
+may be ahead of the other, and names find the results that only one of them has. -/
+def trim (all : Bool) (k : Know) : Know := Id.run do
   let mut ids : Std.HashMap Nat Nat := {}
   let mut old := #[]
   let mut new := #[]
@@ -120,31 +131,42 @@ def trim (k : Know) : Know := Id.run do
     for (c, e) in k.names do
       unless known e == shapes do continue
       let some n := ids[c]? | continue
+      -- Both programs have the result, so neither has to find it by its name.
+      if all && !shapes && old.any (·.2 == n) && new.any (·.2 == n) then continue
       let id := fun c => ids[c]? <|> parts.parts[Ex.cls c]?
-      let some (e, more) := carry (k.names.filter (·.1 != c)) id true e parts | continue
+      let some (e, more) := carry deep all (k.names.filter (·.1 != c)) id true e parts | continue
       parts := more
       unless e == .cls n || names.contains (n, e) do names := names.push (n, e)
   return ⟨old.toList, new.toList, facts.toList, names.toList⟩
 
-/-- The common form of two names, where `ids` numbers pairs of classes. -/
-private partial def common (ids : Std.HashMap (Nat × Nat) Nat) (ns ns' : Names) (top : Bool) (x y : Ex)
-    (n : Numbers (Ex × Ex)) : Option (Ex × Numbers (Ex × Ex)) :=
+/-- The common form of two names, where `ids` numbers pairs of classes. A name that is nested deeper
+than `fuel` is forgotten. -/
+private def common (fuel : Nat) (all : Bool) (ids : Std.HashMap (Nat × Nat) Nat) (ns ns' : Names) (top : Bool)
+    (x y : Ex) (n : Numbers (Ex × Ex)) : Option (Ex × Numbers (Ex × Ex)) :=
+  match fuel with
+  | 0 => none
+  | fuel + 1 =>
   match variant x, variant y with
   | some (i, a), some (j, b) =>
     if i == j then
       if x == y && (x matches .lit _) then some (x, n)
-      else (common ids ns ns' false a b n).map fun r => (r.1.wrap i, r.2)
+      else (common fuel all ids ns ns' false a b n).map fun r => (r.1.wrap i, r.2)
     else part n
   | _, _ => match halves x, halves y with
     | some (a, as), some (b, bs) => do
-      let (h, n) ← common ids ns ns' false a b n
-      let (t, n) ← common ids ns ns' false as bs n
+      let (h, n) ← common fuel all ids ns ns' false a b n
+      let (t, n) ← common fuel all ids ns ns' false as bs n
       return (h.pair t, n)
     | _, _ =>
       if x == y && (x matches .lit _ | .nil) then some (x, n) else
       match plain x y with
       | some e => some (e, n)
-      | none => part n
+      | none => match all, x, y with
+        | true, .app h m j a, .app h' m' j' b =>
+          if h = h' ∧ m = m' ∧ j = j' then
+            (common fuel all ids ns ns' false a b n).map fun r => (.app h m j r.1, r.2)
+          else part n
+        | _, _, _ => part n
 where
   plain : Ex → Ex → Option Ex
     | .cls a, .cls b => (ids[(a, b)]? <|> n.parts[(Ex.cls a, Ex.cls b)]?).map .cls
@@ -172,7 +194,7 @@ private def weaken (ids : Std.HashMap (Nat × Nat) Nat) : Fact → Fact → Opti
   | _, _ => none
 
 /-- What holds in both. -/
-def meet (x y : Know) : Know := Id.run do
+def meet (all : Bool) (x y : Know) : Know := Id.run do
   let mut ids : Std.HashMap (Nat × Nat) Nat := {}
   let mut sides := #[]
   for (a, b) in [(x.old, y.old), (x.new, y.new)] do
@@ -199,7 +221,7 @@ def meet (x y : Know) : Know := Id.run do
         if a == c && known e == shapes then
           for (b, e') in y.names do
             if b == d then
-              if let some (h, more) := common ids x.names y.names true e e' parts then
+              if let some (h, more) := common deep all ids x.names y.names true e e' parts then
                 parts := more
                 unless h == .cls n || names.contains (n, h) do names := names.push (n, h)
   return ⟨sides[0]!, sides[1]!, facts.toList, names.toList⟩
