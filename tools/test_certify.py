@@ -34,7 +34,7 @@ from fetch_scarb import executable as scarb_program  # noqa: E402
 CORPUS = REPO / "conformance/corpus"
 PREFIX = "HairyCairoChecker.V1.SourceSierra."
 TOP = {"format", "hc", "cairo", "input", "result", "exit_code", "reasons", "claims", "required",
-       "reject_external", "source_covered", "production", "units", "not_covered", "overrides"}
+       "reject_external", "source_covered", "production", "units", "not_covered", "overrides", "programs"}
 UNIT = {"name", "metered", "refusal", "functions", "statements", "entry_points", "sources", "sha256",
         "proved", "assumptions", "checks"}
 CHECK = {"id", "status", "reason", "help", "place", "receipt", "claims", "offers"}

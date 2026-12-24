@@ -37,6 +37,8 @@ CERTIFIED: Sierra to CASM
   Input: target/dev/counter_Counter.contract_class.json (contract class)
   Versions: the class names Sierra 1.10.0 and compiler 2.22.0. The checks use the rules of
     Cairo 2.22.0.
+  Class hash: 0x...
+  File sha256: ...
 ...
   * class: hc reads the Sierra program and the entry points from the class file correctly.
     hc-oracle reads the file too, and this run stops if the two differ. The checker sees
@@ -74,11 +76,33 @@ exit code 1
 | --- | --- |
 | Which CASM was checked? | The one that hairy-cairo makes from the Sierra of the class. Two of our compilers must agree on it. |
 | Is it the Sierra of my class? | `hc` and `hc-oracle` unpack it from the file, and both must get the same program. This is a comparison and not a proof. The report lists it as `class`. |
-| Is it the CASM that the network runs? | The network compiles the Sierra with its own compiler. The report does not compare the two. |
+| Is it the CASM that the network runs? | The network compiles the Sierra with its own compiler. [Compare the two](#compare-the-compiled-class) with `--casm`. |
+| Which class is the report about? | The class hash and the digest of the file are at the top, and the digests of the programs that made the report are at the end. |
 | What about storage, events and calls to other contracts? | The proof takes the replies of Starknet as given. The report lists this as `external_system`. |
 | Is a whole call covered, with its calldata and result? | No. That is the claim `contract-class`. This build has no check for it. |
 | Is the Cairo source covered? | No. A class does not contain it. |
 | Can I get `typed` for a contract? | Not today. These checks need names that a class does not have. They refuse with `OBL-SIERRA-FORMAT`. |
+
+### Compare the compiled class
+
+Scarb can write the compiled class too, with `casm = true` for the target in `Scarb.toml`. It is the kind of file that the
+network runs. Compare it with the code that was certified:
+
+```sh
+hc-oracle class-casm target/dev/counter_Counter.contract_class.json -o compiled.json
+hc certify target/dev/counter_Counter.contract_class.json --casm compiled.json | grep -A 3 compiled-class
+```
+
+```text
+  accepted         compiled-class
+      compiled.json has the certified bytecode and entry points. Its hints were not compared, and
+      the claim holds for any hints.
+```
+
+Here `hc-oracle` makes the file with the official library, because the example leaves out `casm = true`. For a class that is
+already deployed, use the compiled class that you got from a node.
+
+### Refuse replies from outside
 
 To refuse a contract that relies on replies from outside, add `--reject-external`:
 

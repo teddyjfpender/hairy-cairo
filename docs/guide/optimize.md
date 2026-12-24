@@ -129,23 +129,22 @@ limited set of patterns, and your program may not have one of them.
 
 A contract can only get cheaper if its *Sierra* changes, because the network compiles the Sierra. The
 [example](examples/vault/src/lib.cairo) is a small vault. It takes a fee with a division by a constant, and it
-reads and writes the balance of the same caller. Build it with Scarb, and get its Sierra and the price of each entry point:
+reads and writes the balance of the same caller. Build it with Scarb:
 
 ```sh
 export HC_SCARB="$(python3 -I tools/fetch_scarb.py --target-cairo 2.22.0)"
 cp -R docs/guide/examples/vault build/guide/vault
 cd build/guide/vault
 "$HC_SCARB" --quiet build
-hc-oracle class-inputs target/dev/vault_Vault.contract_class.json -o inputs
 ```
 
-Then optimize it, and check the result against the Sierra that you chose yourself:
+Then optimize its class. `hc` takes the Sierra and the entry points from that file. Check the result against the class that
+you chose yourself:
 
 <!-- needs: hc optimize --contract -->
 ```sh
-hc optimize inputs/input.sierra.json --contract --entry-costs inputs/input.entries.json \
-  -o cheaper > /dev/null 2>&1
-hc verify cheaper --against inputs/input.sierra.json --contract --entry-costs inputs/input.entries.json \
+hc optimize target/dev/vault_Vault.contract_class.json --contract -o cheaper > /dev/null 2>&1
+hc verify cheaper --against target/dev/vault_Vault.contract_class.json --contract \
   | grep -oE '"(estimated_gas|never_dearer|rewrites)":([{][^}]*[}]|[[][^]]*[]])'
 ```
 
@@ -161,21 +160,50 @@ because they need a builtin before they first withdraw gas.
 `estimated_gas` is an estimate for the old and the new program, and not a measurement: it adds up the charges in
 the code. Measure real calls before you decide.
 
+### Check the file that you declare
+
 Put the new Sierra into a class with the same interface. This is the file that you could declare:
 
 ```sh
 hc-oracle class-repack target/dev/vault_Vault.contract_class.json cheaper/program.sierra.json \
   --pass-gas --compute -o cheaper.contract_class.json
+```
+
+**The verdict above is about the bundle `cheaper`, and not about this file.** If somebody gives you a class and a bundle, the
+class can have another program in it. So give the class to `hc verify` with `--class`:
+
+<!-- needs: hc verify --class -->
+```sh
+hc verify cheaper --against target/dev/vault_Vault.contract_class.json --contract \
+  --class cheaper.contract_class.json | grep -oE '"(equal|evidence)":("[^"]*"|[[][^]]*[]])'
+```
+
+```text
+"equal":["program","entry points","ABI","versions"]
+"evidence":"compared"
+```
+
+The command fails and names the difference if the class has another program than the bundle, or another ABI, another entry
+point or another function behind a selector than the original. Without `--class` the field `class` says `not compared`.
+
+Three commands look at three different things, and none replaces another:
+
+| Command | What it answers | What it does not know |
+| --- | --- | --- |
+| `hc verify cheaper --against OLD --contract --class NEW` | Is `NEW` the old class with the verified, never dearer program? | The CASM |
+| `hc certify NEW` | Does the CASM follow the Sierra of `NEW`? | The old contract. **It also accepts a class with other behaviour.** |
+| [`hc same OLD NEW`](../same.md) | Does each entry point behave as before? It needs nothing from the optimizer. | Gas, and entry points that it cannot decide |
+
+```sh
 hc certify cheaper.contract_class.json | head -n 2
+hc same target/dev/vault_Vault.contract_class.json cheaper.contract_class.json | grep proved
 ```
 
 ```text
 CERTIFIED: Sierra to CASM
   Claims: sierra-to-casm
+...
 ```
-
-`hc certify` checks the step from the new Sierra to CASM. It does not know the old program. `hc verify` compares
-the two Sierra programs. You need both.
 
 ### What to expect
 

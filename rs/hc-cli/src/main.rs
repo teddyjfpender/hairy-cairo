@@ -6,12 +6,15 @@
 
 mod certify;
 mod checked;
+mod class;
 mod closed;
 mod compare;
 mod derive;
 mod engine;
 mod gas;
+mod identity;
 mod lir;
+mod names;
 mod op;
 mod output;
 mod process;
@@ -132,9 +135,14 @@ enum Command {
     Verify {
         /// Directory written by hc optimize.
         bundle: PathBuf,
-        /// Trusted Cairo file, project, or versioned Sierra JSON with --sierra.
+        /// The original, which you trust: a Cairo file or project, versioned Sierra JSON with --sierra,
+        /// or with --contract a contract class.
         #[arg(long)]
         against: PathBuf,
+        /// Also compare the class file that you will declare with the verified program. Everything
+        /// else in it must be as in the original class, which --against has to name.
+        #[arg(long, value_name = "FILE", requires = "contract")]
+        class: Option<PathBuf>,
         #[command(flatten)]
         options: engine::Options,
     },
@@ -599,9 +607,12 @@ fn run(command: Command) -> Result<(), Failure> {
         Command::CompileCairo { source, out, frontend, source_options, options } => {
             compile_cairo(&source, &out, frontend, &source_options, &options)?;
         }
-        Command::Optimize { source, out, options } => engine::run(&source, &out, &options, false)?,
-        Command::Verify { bundle, against, options } => {
-            engine::run(&against, &bundle, &options, true)?;
+        Command::Optimize { source, out, options } => {
+            engine::run(&source, &out, &options, engine::Mode::Build)?;
+        }
+        Command::Verify { bundle, against, class, options } => {
+            let mode = engine::Mode::Verify(class.as_deref());
+            engine::run(&against, &bundle, &options, mode)?;
         }
         Command::AssembleIr { path, out } => {
             let bytes =
@@ -646,8 +657,9 @@ fn run(command: Command) -> Result<(), Failure> {
         }
         Command::Version => {
             println!(
-                "hc 0.0.0 (experimental Sierra->CASM compiler, Sierra v1, upstream cairo-lang {}, target 2.22.0)",
-                CairoTarget::DEFAULT
+                "hc 0.0.0 (experimental Sierra->CASM compiler, Sierra v1, upstream cairo-lang {}, target 2.22.0)\ncommit {}",
+                CairoTarget::DEFAULT,
+                identity::commit()
             );
         }
     }
