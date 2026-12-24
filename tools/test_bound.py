@@ -24,10 +24,9 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _common import REPO  # noqa: E402
+from _common import ERROR, FINDING, FINE, REPO, UNKNOWN, envelope  # noqa: E402
 
 BASE = REPO / "conformance/bound"
-FINE, FINDING, UNKNOWN, ERROR = 0, 1, 2, 3
 PRIME = 2**251 + 17 * 2**192 + 1
 RUNNER = str(BASE / "runner-prices.json")
 FOUNDRY = "0.14.3"  # The prices of Starknet Foundry 0.62.1.
@@ -49,6 +48,12 @@ OPEN = {
 CLOSE = ("fixed_events", "fixed_while", "fixed_keccak", "fixed_range", "fixed_event",
          "fixed_message", "fixed_break_late", "fixed_sha", "fixed_span", "fixed_choice_high",
          "fixed_curve")
+
+# Entry points without a loop and without a system call that has another price for other arguments. The
+# theorem covers the program, and the rest are constants of the Starknet version.
+SURE = {"fixed_read", "fixed_curve", "fixed_pair", "constructor"}
+# A message to L1 has a price for each felt from Starknet 0.14.4 on.
+SURE_BEFORE = SURE | {"fixed_message"}
 
 # Why `hc-check gas-limit` refuses a forged proposal.
 TOO_LOW = "OBL-GAS-LIMIT: statement "
@@ -162,7 +167,9 @@ class Tests:
         return done.stdout
 
     def json(self, *args: object, code: int = FINE, **env: str) -> dict:
-        return json.loads(self.run(*args, "--json", code=code, **env))
+        file = self.scratch / "report.json"
+        printed = self.run(*args, "--json", "--report", file, code=code, **env)
+        return envelope(printed, "bound", code, file)
 
     def failed(self, *args: object, code: str, says: str) -> None:
         """An error with `--json` is JSON too, with a code and a next step."""
@@ -191,7 +198,7 @@ def with_parameters(row: dict, calls: dict[int, int], cells: list[str]) -> tuple
                 return None
             # The words are its only input, and a panic comes before the system call.
             more += each["gas_each"] * (int(cells[0]) // 17 if cells else 0)
-    return row["fixed"] + more, row["computed_fixed"] + more
+    return row["fixed"] + more, row["estimated_fixed"] + more
 
 
 def check_random(t: Tests, path: Path, count: int) -> list[float]:
@@ -278,7 +285,7 @@ def check_foundry(t: Tests, root: Path, report: str) -> None:
         inner = sum(sum_ for other, (_, sum_) in calls.items() if other not in (name, "constructor"))
         if name == "open_deploy":
             inner = calls["constructor"][0]
-        limit, computed = row["fixed"], row["computed_fixed"]
+        limit, computed = row["fixed"], row["estimated_fixed"]
         for each in row["parameters"]:
             values = [value for key, value in OPEN.get(test, {}).items() if key in each["name"]]
             more = inner if each["unit"] == "gas" else max(values, default=0) * each["gas_each"]
@@ -296,13 +303,14 @@ def check_command(t: Tests, root: Path) -> None:
     path = root / LIMITS
     prices = ("--prices", FOUNDRY)
     text = t.run(path, "--entry", "fixed_while", *prices, code=FINE)
-    for part in ("proved", "computed", "at most", "src/lib.cairo:", "storage slot"):
+    for part in ("proved", "estimated", "at most", "src/lib.cairo:", "storage slot"):
         require(part in text, f"no {part!r} in {text}")
     row = t.json(path, "--entry", "fixed_while", *prices)["entries"][0]
     require(sum(part["gas"] for part in row["parts"]) == row["limit"], "the parts do not add up")
     lines = sum(line["gas"] for line in row["path"]) + row["path_not_run"]
-    require(lines == row["computed_limit"], "the path does not add up")
+    require(lines == row["estimated_limit"], "the path does not add up")
     require(row["new_slots"]["at_most"] == 12, f"new slots: {row['new_slots']}")
+    require(row["limit_basis"] == "estimated" and "for all inputs, if the call returns (estimated)" in text, text)
     same = t.json(path, "--entry", row["selector"], *prices)["entries"][0]
     require(same == row, "the selector gives another report")
     t.run(path, "--entry", "fixed_while", *prices, "--max", row["limit"], code=FINE)
@@ -336,6 +344,15 @@ def check_command(t: Tests, root: Path) -> None:
     # More runs than allowed give a parameter, and never a wrong number.
     row = t.json(path, "--entry", "fixed_while", "--runs", "5", code=UNKNOWN)["entries"][0]
     require([each["unit"] for each in row["parameters"]] == ["times"], "a loop that was cut")
+    for version, want in ((FOUNDRY, SURE_BEFORE), ("0.14.4", SURE)):
+        rows = t.json(path, "--prices", version, "--allow-unknown")["entries"]
+        rows = [row for row in rows if row["limit_basis"] == "reported"]
+        sure = {row["entry"] for row in rows}
+        require(sure == want and not any(row["counted"] or row["parameters"] for row in rows), f"{version}: {sure}")
+    says = "for all inputs, if the call returns (proved, if the prices are right)"
+    t.run(path, "--entry", "fixed_read", *prices, code=FINE, says=says)
+    rows = t.json(path, *prices, "--allow-unknown", "--no-check")["entries"]
+    require({row["limit_basis"] for row in rows} == {"estimated"}, "a limit without a check")
     # Without the checker nothing is proved.
     found = t.json(path, "--entry", "fixed_read", HC_CHECK="/nowhere/hc-check")
     require(found["proof"]["status"] == "not_run", "a proof without a checker")

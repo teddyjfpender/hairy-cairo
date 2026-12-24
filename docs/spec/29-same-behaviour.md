@@ -144,7 +144,7 @@ its use. It adds three things to `hc-check sierra-same`.
 are equal. An entry point of one class only gets the answer `no counterpart`. A name is shown only if its hash is the
 selector, and `false_name` has a name of the class file that fails this test. `same` is printed only for
 an answer of `hc-check` with the evidence `proved` for exactly the two functions that were asked for. If
-the checker fails, answers for other functions or has another format, the command stops with exit code 3.
+the checker fails, answers for other functions or has another format, the command stops with exit code 2.
 A checker that crashes or runs out of time leaves the entry point undecided.
 
 **A search for a difference.** For each entry point without a proof, `hc-oracle class-differ` runs both

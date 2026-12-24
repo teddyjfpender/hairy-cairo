@@ -10,8 +10,9 @@ Add `--json`. A report and an error then both come on the standard output. Read 
 | Field | Meaning |
 | --- | --- |
 | `format` | Which report it is. `hc-error/v1` is an [error](../errors.md) without a report. |
-| `result`, in some reports `status` | The answer in one word |
-| `next` | What to do now, or `null` if nothing is left to do. `hc gas` and `hc gas diff` do not have it. |
+| `result` | The answer in one word |
+| `exit_code` | [The exit code](../reference/conventions.md#exit-codes): 0 yes or complete, 1 no, 2 error, 3 unknown |
+| `next` | What to do now, or `null` if nothing is left to do |
 | `code` | For an error, a word that does not change. [The table](../errors.md) explains it. |
 
 Do not take silence or exit code 0 of another tool for an answer. If the field `format` is missing, there is no answer.
@@ -47,7 +48,9 @@ Repeat the label of the report, and its conditions:
 | --- | --- | --- |
 | proved | "proved for all inputs, under the assumptions in the report" | "the contract is correct" or "safe". The claim is only the one that the report names. |
 | measured | "in these tests" or "on this input" | anything about other inputs |
-| computed, estimated, inferred | "calculated" or "expected" | "proved" |
+| compared | "equal" or "different", for these files or programs | how a program behaves |
+| estimated | "calculated" or "expected" | "proved" |
+| reported | "the input says" or "the protocol says" | that it was checked |
 | not decided, unknown | "there is no answer" | "nothing changed" or "no problem found" |
 
 These sentences are easy to get wrong:

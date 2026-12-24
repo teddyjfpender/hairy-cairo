@@ -212,7 +212,7 @@ fn search(out: &mut String, search: &Value) {
         let _ = writeln!(
             out,
             "      The time limit ended this search, so another run can try another number of \
-             inputs\n      (--inputs, --seconds)."
+             inputs\n      (--inputs, --timeout)."
         );
     }
     let ran = |side: &str| {
@@ -263,9 +263,9 @@ fn search(out: &mut String, search: &Value) {
 }
 
 fn entry(out: &mut String, row: &Value) {
-    let evidence = row["evidence"].as_str().unwrap_or("-");
+    let basis = row["basis"].as_str().unwrap_or("-");
     let (result, kind) = (text_of(&row["result"]), text_of(&row["kind"]));
-    let _ = writeln!(out, "  {result:<14} {evidence:<9} {kind:<11} {}", text_of(&row["name"]));
+    let _ = writeln!(out, "  {result:<14} {basis:<9} {kind:<11} {}", text_of(&row["name"]));
     if result != "same" && row["name"] != row["selector"] {
         let _ = writeln!(out, "      selector {}", text_of(&row["selector"]));
     }
@@ -370,7 +370,7 @@ fn longer(report: &Value) -> Option<String> {
     let entries: Vec<String> = names.iter().map(|name| format!("--entry {name}")).collect();
     (!names.is_empty()).then(|| {
         format!(
-            "hc same {} {} {} --inputs 100000 --seconds 600",
+            "hc same {} {} {} --inputs 100000 --timeout 600",
             text_of(&report["old"]),
             text_of(&report["new"]),
             entries.join(" ")
@@ -439,9 +439,6 @@ pub(super) fn text(report: &Value) -> String {
             "To see source lines, add this to Scarb.toml and build again:\n{setting}"
         );
     }
-    if let Some(next) = report["next"].as_str() {
-        let _ = writeln!(out, "next: {next}");
-    }
     out + &identity::text(&report["programs"])
 }
 
@@ -460,7 +457,7 @@ mod tests {
 
     #[test]
     fn an_undecided_row_never_says_changed() {
-        let row = json!({ "result": "not decided", "evidence": null, "kind": "external", "name": "f",
+        let row = json!({ "result": "not decided", "basis": null, "kind": "external", "name": "f",
             "obstacle": { "reason": "other operands of storage_write_syscall",
                 "old": { "statement": 4, "function": "a::f", "file": "src/lib.cairo", "line": 9 },
                 "new": { "statement": 5, "function": "a::f", "file": null, "line": null } },
@@ -508,7 +505,7 @@ mod tests {
 
     #[test]
     fn a_false_name_is_not_shown_as_a_name() {
-        let row = json!({ "result": "no counterpart", "evidence": "compared", "only_in": "new",
+        let row = json!({ "result": "no counterpart", "basis": "compared", "only_in": "new",
             "kind": "external", "name": "0x29", "selector": "0x29", "false_name": "get_version" });
         let mut out = String::new();
         entry(&mut out, &row);

@@ -32,6 +32,7 @@ While you work, run only the part that you changed:
 | Rust files in `rs/` | `make rs lint-rs test-rs` |
 | Haskell files in `hs/` | `make hs test-hs` |
 | Documents | `python3 -I tools/test_docs.py`, then `make test-docs` |
+| A text or a JSON field of `hc gas`, `advise`, `bound`, `op`, `rule` or `same` | `python3 -I tools/test_claims.py`. A new claim needs a row in [the table](docs/spec/30-claims-of-commands.md) |
 | The layout, a Makefile rule or a tool | `make lint-structure` |
 
 Run the whole `make check` before you propose the change, and say in the proposal on which commit it passed.

@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 
 use super::Options;
 use super::class::{Class, Key};
-use crate::{names, process, scratch::Scratch, tool};
+use crate::{names, process, report::Basis, scratch::Scratch, tool};
 
 /// What the checker prints and what the search writes.
 const PROOF: &str = "hc-check/same/v1";
@@ -97,7 +97,7 @@ fn prove(old: &Class, new: &Class, pairs: &[Pair], seconds: u64) -> Result<Proof
     let run = match process::bounded(&mut command, Duration::from_secs(limit)) {
         Ok(run) => run,
         Err(error) if error.kind() == ErrorKind::TimedOut => {
-            return Ok(Err(format!("the checker did not answer in time (--seconds {seconds})")));
+            return Ok(Err(format!("the checker did not answer in time (--timeout {seconds})")));
         }
         Err(error) => return Err(error).context("cannot run hc-check (set HC_CHECK)"),
     };
@@ -140,7 +140,7 @@ fn undecided(old: &Class, new: &Class, row: &Value) -> Value {
     };
     let operand = |side: &str| obstacle.get(format!("{side}_operand")).cloned().unwrap_or_default();
     json!({
-        "result": "not decided", "evidence": null,
+        "result": "not decided", "basis": null,
         "obstacle": { "reason": obstacle["reason"], "old": at(old, "old"), "new": at(new, "new"),
             "operands": { "old": operand("old"), "new": operand("new") } },
     })
@@ -157,10 +157,10 @@ fn search(
     let mut command = Command::new(crate::oracle());
     command.arg("class-differ").arg(&old.path).arg(&new.path).arg("-o").arg(output);
     command.args(["--inputs", &options.inputs.to_string()]);
-    command.args(["--seconds", &options.seconds.to_string(), "--seed", &options.seed.to_string()]);
+    command.args(["--seconds", &options.timeout.to_string(), "--seed", &options.seed.to_string()]);
     command.args(batch.iter().flat_map(|(_, target)| ["--entry", target]));
     // One input can take long, so the limit leaves room.
-    let limit = START + 2 * options.seconds * u64::try_from(batch.len())?;
+    let limit = START + 2 * options.timeout * u64::try_from(batch.len())?;
     let run = match process::bounded(&mut command, Duration::from_secs(limit)) {
         Ok(run) => run,
         Err(error) if error.kind() == ErrorKind::TimedOut => return Ok(None),
@@ -201,7 +201,7 @@ fn lost<T>(_: T) -> anyhow::Error {
 fn proofs(old: &Class, new: &Class, pairs: &[Pair], options: &Options) -> Result<Answers> {
     let answers = Mutex::new(Answers::new());
     share(options.jobs(), parts(pairs, options.jobs()), |batch| {
-        let found = prove(old, new, &batch, options.seconds)?;
+        let found = prove(old, new, &batch, options.timeout)?;
         if found.is_err() && batch.len() > 1 {
             return Ok(parts(&batch, 2));
         }
@@ -212,7 +212,7 @@ fn proofs(old: &Class, new: &Class, pairs: &[Pair], options: &Options) -> Result
                 for pair in batch {
                     let obstacle = json!({ "reason": reason, "old": null, "new": null });
                     let row =
-                        json!({ "result": "not decided", "evidence": null, "obstacle": obstacle });
+                        json!({ "result": "not decided", "basis": null, "obstacle": obstacle });
                     answers.insert(pair.key, row);
                 }
                 return Ok(vec![]);
@@ -221,7 +221,7 @@ fn proofs(old: &Class, new: &Class, pairs: &[Pair], options: &Options) -> Result
         for (pair, row) in batch.into_iter().zip(rows) {
             let proved = row["result"] == "same" && row["evidence"] == "proved";
             let row = if proved {
-                json!({ "result": "same", "evidence": "proved" })
+                json!({ "result": "same", "basis": Basis::Proved.word() })
             } else {
                 undecided(old, new, &row)
             };
@@ -272,7 +272,7 @@ fn differences(
         let Some(answer) = answers.get_mut(&key) else { continue };
         let difference = row["difference"].take();
         answer["search"] = json!({
-            "evidence": "measured", "runner": row["facts"]["runner"], "seed": options.seed,
+            "basis": Basis::Measured.word(), "runner": row["facts"]["runner"], "seed": options.seed,
             "inputs": row["inputs"], "agreed": row["agreed"], "returned": row["returned"],
             "made": row["made"],
             "panics": row["panics"], "unknown": row["unknown"], "reached": row["reached"],
@@ -283,7 +283,7 @@ fn differences(
         });
         if !difference.is_null() {
             answer["result"] = json!("different");
-            answer["evidence"] = json!("measured");
+            answer["basis"] = json!(Basis::Measured.word());
             answer["difference"] = difference;
         }
     }
@@ -347,7 +347,7 @@ fn coverage(class: &Class, statements: &Value) -> Value {
 }
 
 fn lonely(side: &str) -> Value {
-    json!({ "result": "no counterpart", "evidence": "compared", "only_in": side })
+    json!({ "result": "no counterpart", "basis": Basis::Compared.word(), "only_in": side })
 }
 
 /// Whether the user asked for this entry point, by its name or its selector.

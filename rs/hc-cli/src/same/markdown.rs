@@ -40,7 +40,7 @@ pub(super) fn expected(report: &Value) -> String {
     for line in list(&judged["unused"]) {
         let _ = writeln!(
             out,
-            "  no longer needed: line {}, `{}`. It is the same now, or no version has it.",
+            "  not used: line {}, `{}`. No answer that is not `same` fits it.",
             line["line"],
             text_of(&line["text"])
         );
@@ -115,7 +115,7 @@ pub(super) fn markdown(report: &Value) -> String {
     for line in list(&judged["unused"]) {
         let _ = writeln!(
             out,
-            "Line {} of {} is no longer needed: {}\n",
+            "Line {} of {} is not used, because no answer fits it: {}\n",
             line["line"],
             code(text_of(&judged["file"])),
             code(text_of(&line["text"]))

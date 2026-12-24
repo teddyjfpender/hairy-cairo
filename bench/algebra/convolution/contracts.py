@@ -158,8 +158,8 @@ def execute(args, path, name, tmp):
         out = tmp / version
         # Enforce the gas boundary. A metered call to the unmetered proposer is a failure.
         env = dict(os.environ, HC_CHECK=str(checker), HC_OPT="/disabled/metered")
-        data, build = call(compiler, "optimize", src, "-o", out, *flags, env=env)
-        replay, verify = call(compiler, "verify", out, "--against", src, *flags, env=env)
+        data, build = call(compiler, "optimize", "--json", src, "-o", out, *flags, env=env)
+        replay, verify = call(compiler, "verify", "--json", out, "--against", src, *flags, env=env)
         report = json.loads(data)
         if report != json.loads(replay) or report["lowering"]["base"] != "complete":
             raise RuntimeError("incomplete bundle")

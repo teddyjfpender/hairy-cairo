@@ -17,17 +17,18 @@ the same class. [Errors with a code](errors.md#a-class-file-that-is-older-than-i
 
 ## The answers
 
-| Answer | Evidence | Meaning |
+| Answer | Basis | Meaning |
 | --- | --- | --- |
 | `same` | proved | A checker proved in Lean 4 accepts a proof for this entry point: for all arguments and all states, both versions make the same system calls with the same data in the same order, end in the same way and return the same data |
 | `different` | measured | The official Cairo runner showed other behaviour on the input in the report |
 | `not decided` | none | There is no proof, and the search found no difference. This says nothing about the behaviour |
 | `no counterpart` | compared | Only one version has the entry point, or the whole class |
 
-The exit code is 0 if all entry points are the same, 1 if a difference was shown, 2 if something is
-not decided or has no counterpart, and 3 on an error.
+The exit code is 0 if all entry points are the same, 1 if a difference was shown, 2 on an error, and 3
+if something is not decided or has no counterpart.
 
-**Gas is not compared.** One version can run out of gas where the other does not. The proof is about the
+**Gas is not compared.** One version can run out of gas where the other does not, and it can give the contracts that
+it calls another amount. The proof is about the
 Sierra programs in the classes, not about the machine code that the network makes of them.
 The end of the report says what a proof rests on, and [chapter 29](spec/29-same-behaviour.md) has the exact claim.
 
@@ -126,14 +127,14 @@ unstable-add-statements-code-locations-debug-info = true
 | Option | Effect |
 | --- | --- |
 | `--entry NAME` | Compare only this entry point, by name or selector. Can be given more than once |
-| `--json` | Print the report as JSON |
+| `--json`, `--report FILE` | The report as JSON, on standard output or also in a file |
+| `--allow-unknown` | Exit code 0 instead of 3. The report still names what is not decided. |
 | `--no-search` | Only prove. Nothing is run, so no answer is `different` |
 | `--inputs COUNT` | Inputs to try for each entry point without a proof (2000) |
-| `--seconds SECONDS` | Time for each entry point, once for the proof and once for the search (30) |
+| `--timeout SECONDS` | Time for each entry point, once for the proof and once for the search (30) |
 | `--seed NUMBER` | Another seed tries other inputs. The same seed tries the same ones |
 | `--jobs COUNT` | Programs that run at the same time |
 | `--expect FILE` | The entry points that you mean to change. See [In CI](#in-ci) |
-| `--report FILE` | Also write the JSON report to this file |
 | `--markdown FILE` | Also write a short summary for a pull request to this file |
 | `--allow-stale` | Accept a class file that is older than its source, with a warning |
 
@@ -146,11 +147,11 @@ need more than the default.
 hc same main/target/release pr/target/release --report same.json --markdown same.md
 ```
 
-Exit code 1 means a shown difference. Exit code 2 needs a reader. The Markdown file has a table with every entry
+Exit code 1 means a shown difference. Exit code 3 needs a reader. The Markdown file has a table with every entry
 point that is not `same`. If the command ends with an error, both files have the error.
 
 **To get the same report from each run**, let the number of inputs end the search and not the time, for example with
-`--inputs 300 --seconds 600`. A busy computer tries fewer inputs in the same time. The report says when the time ended
+`--inputs 300 --timeout 600`. A busy computer tries fewer inputs in the same time. The report says when the time ended
 a search.
 
 **A pull request that changes behaviour on purpose** says so in a file, which a reviewer sees in the same pull
@@ -174,12 +175,13 @@ hc same main/target/release pr/target/release --expect expected-changes.txt --ma
 | `Contract` | A class that only one version has. It does not cover entry points of a class in both versions |
 
 The name of the package before the contract, as in `app_Vault`, can be left out if only one contract fits. With
-this option the exit codes 0, 1 and 2 are about entry points that the file does not expect. The answers do not
+this option the exit codes 0, 1 and 3 are about entry points that the file does not expect. The answers do not
 change: an expected difference is still `different`. Prefer `= not decided` for code that you did not mean to
-change. Then a difference that a later run finds is not hidden. Lines that are no longer needed are
-listed and do not fail. Remove them, or they hide a later change.
+change. Then a difference that a later run finds is not hidden. Lines that fit no answer are listed and do not
+fail. The entry point can be the same now, have another answer, or be gone. Remove or correct such a line, or it
+hides a later change.
 
-The JSON has the format `hc/same/v1`:
+The JSON has the format `hc-same/v1`:
 
 | Field | Content |
 | --- | --- |
@@ -193,7 +195,7 @@ The JSON has the format `hc/same/v1`:
 | `classes[].abi` | Whether the two ABIs are equal (compared) |
 | `classes[].abi_gaps` | For each version, entry points that the ABI names and the class does not have, and the other way round |
 | `classes[].source_check` | For `old` and `new`, [whether the file still belongs to its source](errors.md#a-class-file-that-is-older-than-its-source) |
-| `classes[].entry_points[]` | `kind`, `selector`, `name`, `result` and `evidence` |
+| `classes[].entry_points[]` | `kind`, `selector`, `name`, `result` and `basis` |
 | `...false_name` | A name that the class file gives the entry point although its hash is another selector, or null |
 | `...obstacle` | The `reason`, and for each version `statement`, `function`, `file` and `line`. The line belongs to the statement `line_statement`. `operands` has a different constant of each version, or null |
 | `...search` | `inputs` that were tried, how many `agreed`, how many of those `returned`, the most frequent `panics`, and in `unknown` why others showed nothing. It was `ended_by` its number of `inputs`, by `time` or by a `difference` |
@@ -202,8 +204,8 @@ The JSON has the format `hc/same/v1`:
 | `...search.chosen`, `fixed` | What the inputs varied, and what they did not |
 | `...difference` | `what` differs, the whole `input`, and what the `old` and the `new` version did |
 
-A field can be added within a version. The meaning of a field does not change within a version. An error has the
-[same form as in other commands](errors.md#for-programs).
+A field can be added within a version. The meaning of a field does not change within a version.
+[Conventions](reference/conventions.md) has the codes, fields and words that all commands share, also for an error.
 
 ## For compiler engineers
 

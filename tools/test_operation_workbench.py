@@ -20,7 +20,9 @@ import tempfile
 from pathlib import Path
 from typing import NamedTuple
 
-REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _common import FINE, REPO, envelope  # noqa: E402
+
 SAMPLES = REPO / "conformance" / "operations"
 
 
@@ -124,7 +126,7 @@ class Runs:
 def samples(runs: Runs, scratch: Path) -> None:
     """The samples pass. Of the operations that are not in Cairo, Lean proves all."""
     for file, new, size in [
-        ("official.sierra-ops", False, ["--runs", "80", "--search", "16"]),
+        ("official.sierra-ops", False, ["--inputs", "80", "--search", "16", "--json"]),
         ("recreated.sierra-ops", True, []),
         ("u256_checked_mul.sierra-ops", True, []),
     ]:
@@ -134,7 +136,8 @@ def samples(runs: Runs, scratch: Path) -> None:
         runs.expect(f"{file} passes", done.returncode == 0, done.stdout + done.stderr)
         if done.returncode != 0:
             continue
-        rows = json.loads((out / "report.json").read_text())["operations"]
+        report = (out / "report.json").read_text()
+        rows = envelope(done.stdout if "--json" in size else report, "op", FINE, out / "report.json")["operations"]
         proved = [r["operation"] for r in rows if r["proved"]]
         print(f"     {len(rows)} specialisations, Lean proves {len(proved)}")
         if lean:

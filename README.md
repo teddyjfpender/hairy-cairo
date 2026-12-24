@@ -107,7 +107,7 @@ columns. These are different claims, so do not add them up.
 
 ## Documentation
 
-- **Use it:** [install](docs/guide/install.md), [first program](docs/guide/first-program.md), [certify a
+- **Use it:** [which command do I need?](docs/guide/README.md), [install](docs/guide/install.md), [first program](docs/guide/first-program.md), [certify a
   contract](docs/guide/certify-a-contract.md), [read a report](docs/guide/read-a-report.md), [optimize for
   gas](docs/guide/optimize.md), [use it in CI](docs/guide/ci.md), [troubleshooting](docs/guide/troubleshooting.md)
 - **More commands:** [`hc gas`](docs/gas.md) shows the gas of your tests by source line, [`hc advise`](docs/advise.md)
