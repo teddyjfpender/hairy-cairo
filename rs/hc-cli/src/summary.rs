@@ -44,6 +44,10 @@ impl Options {
             );
             File::create(path).map(Some).with_context(|| format!("writing {}", path.display()))
         };
+        ensure!(
+            self.report.is_none() || self.report != self.markdown,
+            "--report and --markdown need two files"
+        );
         Ok(Files { report: make(&self.report)?, markdown: make(&self.markdown)? })
     }
 }

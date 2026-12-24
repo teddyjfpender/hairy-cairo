@@ -92,7 +92,8 @@ fn answer(options: &Options) -> Result<u8> {
     let files = options.files.open(&inputs)?;
     let judged = report(options).and_then(|mut value| {
         let classes = value["classes"].as_array().map_or(&[][..], Vec::as_slice);
-        value["expected"] = json!(expected.map(|list| list.judge(classes)).transpose()?);
+        value["expected"] =
+            json!(expected.map(|list| list.judge(classes, options.entry.is_empty())).transpose()?);
         Ok(value)
     });
     let value = files.or_failed(judged, |error| problem::json("same", ERROR, error))?;

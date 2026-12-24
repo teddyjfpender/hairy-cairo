@@ -302,6 +302,16 @@ def check_expected(tools, base):
     # A line for one answer does not accept another one, and a class is not all its entry points.
     judge("Limit.set_limit = not decided\nLimit.sum\nOld", 1, unexpected=["set_limit"])
     judge("Limit\nOld", 1, unexpected=["set_limit", "sum"], unused=["Limit"])
+    # A full name does not cover another class that ends like it.
+    tools.pack("before/Limit", BASE)
+    tools.pack("after/Limit", BASE)
+    judge(everything, 1, unexpected=["set_limit", "sum"], unused=["Limit.set_limit", "Limit.sum = not decided"])
+    for side in (old, new):
+        (side / "Limit.contract_class.json").unlink()
+    # With --entry the report has nothing about the other lines.
+    listed.write_text(everything)
+    code, out, _ = tools.same(old, new, *few, "--expect", listed, "--entry", "sum")
+    require(code == 0 and "no longer needed" not in out, f"exit code {code}:\n{out}")
     # A line that is no longer needed is a note and no failure.
     judge(everything + "Limit.pay\n", 0, unused=["Limit.pay"])
     code, out, _ = tools.same(old, new, *few, "--expect", listed, "--report", report, "--markdown", summary)
@@ -326,7 +336,7 @@ def check_expected(tools, base):
     code, _, _ = tools.same(base, tools.tmp / "absent", "--report", report)
     require(code == 3 and json.loads(report.read_text())["result"] == "error", "the report of an earlier run")
     before = base.read_bytes()
-    for args in (["--report", base], ["--markdown", base], ["--report", tools.tmp / "no/such/directory"]):
+    for args in (["--report", base], ["--markdown", base], ["--report", report, "--markdown", report], ["--report", tools.tmp / "no/such/directory"]):
         code, out, err = tools.same(base, base, *args)
         require(code == 3 and err and not out and base.read_bytes() == before, f"exit code {code} for {args}")
     for text in ("Limit.sum = same", "Limit sum", "a.b.c", ".sum"):

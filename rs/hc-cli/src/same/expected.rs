@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 
 /// The answers that a line can name.
@@ -81,8 +81,24 @@ impl Line {
             || name.strip_suffix(self.class.as_str()).is_some_and(|package| package.ends_with('_'))
     }
 
-    fn accepts(&self, change: &Change<'_>) -> bool {
-        self.is_class(change.class)
+    /// The class that this line means. A full name comes before the end of another one.
+    fn class_in<'a>(&self, classes: &[&'a str]) -> Result<Option<&'a str>> {
+        let fits: Vec<&str> = classes.iter().copied().filter(|name| self.is_class(name)).collect();
+        if let Some(full) = fits.iter().find(|name| **name == self.class) {
+            return Ok(Some(full));
+        }
+        ensure!(
+            fits.len() < 2,
+            "`{}` can be {}. Write the full name",
+            self.class,
+            fits.join(" or ")
+        );
+        Ok(fits.first().copied())
+    }
+
+    /// Does this line, which means `class`, expect the change?
+    fn accepts(&self, class: Option<&str>, change: &Change<'_>) -> bool {
+        class == Some(change.class)
             && self.only.is_none_or(|only| only == change.result)
             && match (&self.entry, change.entry) {
                 (None, None) => true,
@@ -103,20 +119,14 @@ impl Expected {
         Ok(Self { file: path.display().to_string(), lines: lines.collect::<Result<_>>()? })
     }
 
-    /// Compare the list with the answers.
-    pub(super) fn judge(&self, classes: &[Value]) -> Result<Value> {
-        for line in &self.lines {
-            let names = classes.iter().filter_map(|class| class["name"].as_str());
-            let names: Vec<&str> = names.filter(|name| line.is_class(name)).collect();
-            if names.len() > 1 && !names.contains(&line.class.as_str()) {
-                let place = format!("{}:{}", self.file, line.number);
-                bail!(
-                    "{place}: `{}` can be {}. Write the full name",
-                    line.class,
-                    names.join(" or ")
-                );
-            }
-        }
+    /// Compare the list with the answers. If the report has only some entry points, `all` is false, and
+    /// a line for another one is not called unused.
+    pub(super) fn judge(&self, classes: &[Value], all: bool) -> Result<Value> {
+        let names: Vec<&str> = classes.iter().filter_map(|class| class["name"].as_str()).collect();
+        let means = self.lines.iter().map(|line| {
+            line.class_in(&names).with_context(|| format!("{}:{}", self.file, line.number))
+        });
+        let means = means.collect::<Result<Vec<_>>>()?;
         let mut used = vec![false; self.lines.len()];
         let (mut accepted, mut unexpected) = (Vec::new(), Vec::new());
         for change in changes(classes) {
@@ -126,8 +136,9 @@ impl Expected {
                 "kind": change.entry.map(|row| &row["kind"]),
                 "selector": change.entry.map(|row| &row["selector"]),
             });
-            let lines: Vec<usize> =
-                (0..self.lines.len()).filter(|&at| self.lines[at].accepts(&change)).collect();
+            let lines: Vec<usize> = (0..self.lines.len())
+                .filter(|&at| self.lines[at].accepts(means[at], &change))
+                .collect();
             if let Some(&first) = lines.first() {
                 row["line"] = json!(self.lines[first].number);
                 accepted.push(row);
@@ -138,7 +149,7 @@ impl Expected {
                 used[at] = true;
             }
         }
-        let unused = self.lines.iter().zip(used).filter(|(_, used)| !used);
+        let unused = self.lines.iter().zip(used).filter(|(_, used)| all && !used);
         let unused: Vec<Value> =
             unused.map(|(line, _)| json!({ "line": line.number, "text": line.text })).collect();
         Ok(json!({
@@ -147,18 +158,19 @@ impl Expected {
     }
 }
 
-/// Everything that is not the same. A class that only one version has counts once.
+/// Everything that is not the same, also an answer that this list does not know. A class that only one
+/// version has counts once.
 fn changes(classes: &[Value]) -> Vec<Change<'_>> {
     let mut found = Vec::new();
     for class in classes {
         let name = class["name"].as_str().unwrap_or_default();
-        let result = |row: &'_ Value| ANSWERS.into_iter().find(|answer| row["result"] == *answer);
         if class["result"] == "no counterpart" {
             found.push(Change { class: name, entry: None, result: "no counterpart" });
             continue;
         }
         for row in class["entry_points"].as_array().into_iter().flatten() {
-            if let Some(result) = result(row) {
+            if row["result"] != "same" {
+                let result = row["result"].as_str().unwrap_or("no answer");
                 found.push(Change { class: name, entry: Some(row), result });
             }
         }
@@ -194,13 +206,13 @@ mod tests {
     #[test]
     fn a_line_accepts_what_it_names_and_nothing_else() {
         let judged =
-            list("# why\nVault.pay\nVault.sum = different # not this\nOld").judge(&classes());
+            list("# why\nVault.pay\nVault.sum = different # not this\nOld").judge(&classes(), true);
         let judged = judged.unwrap();
         assert_eq!(names(&judged, "accepted"), ["pay", "app_Old"]);
         assert_eq!(names(&judged, "unexpected"), ["sum"]);
         assert_eq!(judged["unused"], json!([{ "line": 3, "text": "Vault.sum = different" }]));
         let judged =
-            list("app_Vault.sum = not decided\nault.pay\nVault").judge(&classes()).unwrap();
+            list("app_Vault.sum = not decided\nault.pay\nVault").judge(&classes(), true).unwrap();
         assert_eq!(names(&judged, "accepted"), ["sum"]);
         assert_eq!(names(&judged, "unexpected"), ["pay", "app_Old"]);
     }
@@ -211,7 +223,28 @@ mod tests {
             assert!(line(1, text).is_err(), "{text}");
         }
         let two = [json!({ "name": "a_Vault" }), json!({ "name": "b_Vault" })];
-        assert!(list("Vault.pay").judge(&two).is_err());
-        assert!(list("a_Vault.pay").judge(&two).is_ok());
+        assert!(list("Vault.pay").judge(&two, true).is_err());
+        assert!(list("a_Vault.pay").judge(&two, true).is_ok());
+    }
+
+    #[test]
+    fn a_full_name_does_not_cover_a_class_with_the_same_end() {
+        let class = |name: &str| {
+            json!({ "name": name, "result": "different", "entry_points": [
+                { "name": "pay", "selector": "0x1", "kind": "external", "result": "different" }] })
+        };
+        let judged = list("Vault.pay").judge(&[class("Vault"), class("app_Vault")], true).unwrap();
+        assert_eq!(judged["accepted"][0]["class"], "Vault");
+        assert_eq!(judged["unexpected"][0]["class"], "app_Vault");
+    }
+
+    #[test]
+    fn an_answer_that_nobody_knows_is_not_expected() {
+        let class = json!({ "name": "Vault", "result": "?", "entry_points": [
+            { "name": "pay", "selector": "0x1", "kind": "external", "result": "?" }] });
+        let judged = list("Vault.sum").judge(std::slice::from_ref(&class), false).unwrap();
+        assert_eq!(judged["unexpected"][0]["result"], "?");
+        assert_eq!(judged["unused"], json!([]));
+        assert_eq!(list("Vault.sum").judge(&[class], true).unwrap()["unused"][0]["line"], 1);
     }
 }
