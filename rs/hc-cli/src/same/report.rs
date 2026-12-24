@@ -121,6 +121,10 @@ fn entry(out: &mut String, row: &Value) {
                 out,
                 "      measured: no difference on {agreed} of {inputs} inputs (official runner)"
             );
+            let _ = writeln!(
+                out,
+                "      This is not evidence that they are the same: many inputs can fail before the change."
+            );
         }
     }
 }

@@ -61,6 +61,7 @@ contract can see.
       old: src/vault.cairo:41 (statement 1530)
       new: src/vault.cairo:44 (statement 1498)
       measured: no difference on 2000 of 2000 inputs (official runner)
+      This is not evidence that they are the same: many inputs can fail before the change.
 ```
 
 The two places are the first ones that the proof could not match. The cause is often there or shortly
