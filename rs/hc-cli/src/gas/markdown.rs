@@ -4,7 +4,7 @@ use std::fmt::Write;
 
 use serde_json::Value;
 
-use super::diff::{percent, signed};
+use super::diff::{SAVED, percent, signed};
 use super::report::{count, int, list, not_measured, number, place, profiles};
 use super::walk::Kind;
 use crate::summary::{code, plain, table};
@@ -136,6 +136,9 @@ pub(super) fn diff(report: &Value) -> String {
     let moved = ["new_calls", "removed_calls"].map(|key| list(report, key).len());
     if moved != [0, 0] {
         let _ = writeln!(out, "Not compared: {} new and {} removed calls.\n", moved[0], moved[1]);
+    }
+    if report["saved_report"] == true {
+        let _ = writeln!(out, "{SAVED}.\n");
     }
     let [old, new] = ["old", "new"].map(|side| profiles(&report["profiles"][side]));
     let profile = if old == new { new } else { format!("{old} before and {new} after") };

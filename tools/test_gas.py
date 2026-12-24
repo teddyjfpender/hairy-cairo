@@ -294,6 +294,63 @@ def check_fuzz(t: Tests) -> None:
     print("test_gas: fuzz tests are listed, and do not make a gate useless")
 
 
+def check_saved(t: Tests) -> None:
+    """The old version can be a report that a job on the main branch saved. Nobody has to run its tests again."""
+    old, new, base = t.fresh(), t.fresh("new"), t.scratch / "base.json"
+    t.run(old, "--report", base, code=FINE)
+    limits = "--max-increase", "0", "--max-increase", "pay=1000%"
+    for options in ((), limits, ("--entry", "pay", *limits[:2]), ("--test", "relays")):
+        code = FINDING if "--max-increase" in options else FINE
+        full = t.json("diff", old, new, *options, code=code)
+        short = t.json("diff", base, new, *options, code=code)
+        require(short["saved_report"] and not full["saved_report"] and not short["classes"], "which kind of report")
+        for row in full["entries"]:
+            row["causes"] = []
+        same = "entries", "new_calls", "removed_calls", "calls_over_limit", "warnings", "result", "profiles", "prices"
+        for key in same:
+            require(full[key] == short[key], f"{options}: {key} is {short[key]}, not {full[key]}")
+        require(bool(short["entries"]) and ("to see the causes" in (short["next"] or "")) == (code == FINDING),
+                f"next: {short['next']}")
+    summary = t.scratch / "saved.md"
+    says = "the old totals come from a saved report"
+    text = t.run("diff", base, new, "--markdown", summary, code=FINE, says=says)
+    require("causes, added up" not in text and says in summary.read_text(), f"no word about causes: {text}")
+
+    def damaged(change) -> Path:
+        value = json.loads(base.read_text())
+        change(value)
+        path = t.scratch / "damaged.json"
+        path.write_text(json.dumps(value))
+        return path
+
+    def call(value: dict) -> dict:
+        return value["entries"][0]["calls"][0]
+
+    # A gate must not take a damaged report for a cheap version.
+    for change in (lambda v: call(v).pop("total"), lambda v: call(v).update(total="5"), lambda v: v.pop("entries"),
+                   lambda v: call(v).update(total=-1), lambda v: v["entries"][0]["calls"].append(call(v)),
+                   lambda v: call(v).pop("test"), lambda v: v.pop("prices")):
+        t.run("diff", damaged(change), new, "--allow-unknown", code=ERROR, says="is damaged")
+    for text in ("", "[]", t.run("diff", old, new, "--json", code=FINE)):
+        (t.scratch / "other.json").write_text(text)
+        t.run("diff", t.scratch / "other.json", new, code=ERROR, says="is no report of `hc gas`")
+    # Other prices would look like a change of the program.
+    prices = damaged(lambda v: v["prices"].update(starknet="0.1.0"))
+    t.run("diff", prices, new, code=UNKNOWN, says="has prices of Starknet 0.1.0")
+    # What was unknown or failed in the old version stays so.
+    row = {"test": "till_tests::other", "reason": "Foundry saved no trace"}
+    report = t.json("diff", damaged(lambda v: v["untraced"].append(row)), new, code=UNKNOWN)
+    require(report["untraced"] == [row], f"the gap of the saved report: {report['untraced']}")
+    failed = damaged(lambda v: v["failed_tests"].append({"test": "till_tests::other"}))
+    report = t.json("diff", failed, new, code=UNKNOWN)
+    require(report["failed_tests"] == [{"test": "till_tests::other", "version": "old"}], "a test that failed before")
+    before = base.read_bytes()
+    t.run("diff", base, new, "--report", base, code=ERROR, says="overlapping input or output")
+    require(base.read_bytes() == before, "the saved report was replaced")
+    t.run("diff", base, new, "--entry", "nothing", code=ERROR, says="no saved call has the entry point")
+    print("test_gas: a saved report can stand for the old version")
+
+
 def check_stale(t: Tests) -> None:
     """Traces say nothing about a source that changed after the tests."""
     says = "changed after the tests ran"
@@ -670,6 +727,7 @@ def main() -> None:
         check_damage(tests)
         check_filters(tests)
         check_fuzz(tests)
+        check_saved(tests)
         check_stale(tests)
         check_run(tests)
         check_no_code(tests)

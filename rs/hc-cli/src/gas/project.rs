@@ -40,13 +40,13 @@ pub(super) struct Filter {
 }
 
 /// `name` is a function, or a contract with a function.
-fn means(name: &str, contract: &str, function: &str) -> bool {
+pub(super) fn means(name: &str, contract: &str, function: &str) -> bool {
     name == function
         || name.strip_suffix(function).and_then(|n| n.strip_suffix('.')) == Some(contract)
 }
 
 impl Filter {
-    fn selects(&self, contract: &str, function: &str) -> bool {
+    pub(super) fn selects(&self, contract: &str, function: &str) -> bool {
         self.entry.is_empty() || self.entry.iter().any(|name| means(name, contract, function))
     }
 

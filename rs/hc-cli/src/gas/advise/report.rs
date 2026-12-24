@@ -234,7 +234,7 @@ impl Advised<'_> {
             "broken_files": self.broken, "unknown": unknown,
             "failed_tests": crate::gas::report::failed_tests(self.project),
             "untraced": crate::gas::report::untraced(self.project),
-            "fuzz_tests": crate::gas::report::fuzzed(&[self.project]), "warnings": self.project.warnings,
+            "fuzz_tests": self.project.fuzzed, "warnings": self.project.warnings,
         })
     }
 

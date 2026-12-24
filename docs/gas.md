@@ -154,6 +154,23 @@ the tests do not pass. A test that fails only in the old version is unknown.
 
 Tests can miss a change of behaviour. [`hc same`](same.md) compares the two contract classes for all inputs.
 
+### Without the old version
+
+The old version can be a saved report. Then its tests do not run again:
+
+<!-- not run: the two commands need two versions of a package -->
+```sh
+hc gas . --run --report base.json                    # on the main branch
+hc gas diff base.json . --run --max-increase 1%      # on the branch of the change
+```
+
+All totals, limits and exit codes are the same as with two directories. A saved report has no source, so the
+command does not say why a total changed, and there are no class sizes. Compare two directories for that. Save the
+report again after an update of Starknet Foundry or of the compiler: if the prices are of another Starknet version,
+the result is `unknown`, and a change of the compiler is not visible in the report.
+
+### Causes
+
 Each change has a cause:
 
 | Label | Meaning |
@@ -230,6 +247,7 @@ commands share.
 | `entries[].calls[]` | `test`, `number`, `old`, `new`, `change`, `over_limit`, `unknown`, `failed` (`old` and `new`: it ended with a panic) |
 | `entries[].causes[]` | `basis`, `estimated`, `known`, `change`, `gas` by kind, `calls`, `edit` (`old` and `new` lines), `name` (the edited declaration or the called entry points), `uses` (what the line names, if that only depends on the edited declaration), `line` (the line that did not change), `through` (the largest cause in the called contract) |
 | `profiles` | The Scarb profiles of the `old` and the `new` test classes |
+| `saved_report` | True if the old version is a saved report. `causes` and `classes` are then empty. |
 | `classes[]` | `contract` with the `old` and `new` size in felts |
 | `failed_tests[]` | Each `test` that does not pass, with the `version`: `new` or `old` |
 | `new_calls[]`, `removed_calls[]` | Calls that exist in only one version. `test_failed` is true if the test does not pass in the other one. |

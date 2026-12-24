@@ -1,6 +1,6 @@
 //! The report of `hc gas` as JSON, and the text for people, which is made only from the JSON.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write;
 use std::path::Path;
 
@@ -115,12 +115,6 @@ pub(super) fn untraced(project: &Project) -> Value {
     project.untraced.iter().map(|(test, why)| json!({"test": test, "reason": why})).collect()
 }
 
-/// Fuzz tests of one or two versions.
-pub(super) fn fuzzed(projects: &[&Project]) -> Value {
-    let names: BTreeSet<_> = projects.iter().flat_map(|project| &project.fuzzed).collect();
-    json!(names)
-}
-
 /// Tests that Foundry reports as failed. They have no gas.
 pub(super) fn failed_tests(project: &Project) -> Value {
     project.failed.iter().map(|test| json!({"test": test})).collect()
@@ -167,7 +161,7 @@ pub(super) fn run(path: &Path, filter: &Filter) -> Made {
         "format": FORMAT, "result": verdict.name(), "basis": basis(), "tests": project.tests,
         "prices": prices(table), "profiles": project.profiles(), "entries": rows,
         "failed_tests": failed_tests(&project), "untraced": untraced(&project),
-        "fuzz_tests": fuzzed(&[&project]), "warnings": project.warnings,
+        "fuzz_tests": project.fuzzed, "warnings": project.warnings,
         "next": next(verdict, &project.failed),
     });
     Ok((verdict, report))
