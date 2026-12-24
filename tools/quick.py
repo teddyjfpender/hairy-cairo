@@ -41,6 +41,9 @@ RULES = [
      "test_certify.py:report"),
     (f"{CLI}/certify/checks.rs {CLI}/checked.rs {CLI}/process.rs {CLI}/lir.rs", "test_certify.py:backend,source"),
     (f"{CLI}/same/* rs/hc-oracle/src/differ/*", "check_same_command.py"),
+    (f"{CLI}/certify/compiled.rs {CLI}/class.rs {CLI}/identity.rs {CLI}/engine/deploy.rs rs/hc-oracle/src/class_hash.rs",
+     "check_class_files.py"),
+    (f"{CLI}/names.rs {CLI}/class.rs", "check_same_command.py:names,identity"),
     (f"{CLI}/fresh.rs", "check_same_command.py:stale"),
     (f"{CLI}/gas/*", "test_gas.py"),
     (f"{CLI}/gas/advise/*", "test_advise.py"),
@@ -59,10 +62,14 @@ RULES = [
     ("tools/_groups.py", "test_quick.py"),
     ("tools/_stand_in.py", "test_certify.py:mismatches,lying-projects,forged-lir-sierra"),
 ]
-# Seconds for a whole run with HC_CHECK_JOBS=4 on a Mac with 18 cores, measured on 24 December 2026. They give the order.
-# A changed script without a time here does not run, because it could take hours.
-SECONDS = {"lint_structure.py": 3, "test_lint_structure.py": 5, "test_quick.py": 2, "test_package.py": 1,
-           "test_install.py": 5, "test_lean_policy.py": 1, "test_docs.py": 1}
+# Seconds for a whole run with HC_CHECK_JOBS=4, measured on 24 December 2026 on a Mac with 18 cores and much other work
+# (a load of 90 to 160). They only give the order. A changed script without a time does not run, because it could take hours.
+SECONDS = {"lint_structure.py": 4, "test_lint_structure.py": 7, "test_quick.py": 2, "test_package.py": 1, "test_install.py": 4,
+           "test_lean_policy.py": 1, "test_docs.py": 1, "run_checker_tests.py": 13, "check_class_files.py": 25,
+           "test_docs.py --run": 32, "test_advise.py": 37, "test_gas.py": 43, "check_same.py": 115,
+           "check_same_command.py": 156, "check_improvement.py": 173, "test_bound.py": 207, "test_certify.py": 366}
+# A changed script that takes longer does not run either.
+LONG = 240
 # What a script needs built, from the variables in its command.
 BUILDS = {"HC": "rs", "HC_ORACLE": "rs", "HC_CONFORM": "rs", "RS_BIN": "rs", "HC_HS": "hs", "HC_OPT": "hs", "HC_SYNTAX": "hs",
           "HC_CHECK": "lean", "RUNNERS": "runners", "USER_TOOLS": "rs hs lean runners", "CORPUS": "corpus"}
@@ -185,7 +192,7 @@ def plan(files: list[str], known: dict[str, str], values: dict[str, str]) -> tup
         if match := re.fullmatch(r"tools/(\w+\.py)", file):
             twin = [name for name in (match[1], f"test_{match[1]}") if name in known and (REPO / "tools" / name).is_file()]
             for name in twin:
-                if name in SECONDS:
+                if SECONDS.get(name, LONG) < LONG:
                     want(name)
                 else:
                     untimed.append(name)
@@ -218,7 +225,7 @@ def plan(files: list[str], known: dict[str, str], values: dict[str, str]) -> tup
             tests.append(script(name, groups or set(), known, values))
     # One step for each name, the short ones first. Without a time a step comes last.
     tests = sorted({step.name: step for step in tests}.values(), key=lambda step: SECONDS.get(step.name, 10**4))
-    lint += [step for step in tests if not step.needs and step.name in SECONDS]
+    lint += [step for step in tests if not step.needs and SECONDS.get(step.name, LONG) < 10]
     tests = [step for step in tests if step not in lint]
     needs = {build for build, patterns in SOURCES.items() if any(fits(file, patterns) for file in files)}
     needs |= {build for step in tests for build in step.needs}
@@ -292,7 +299,7 @@ def main() -> int:
     show("Not run after a failure", skipped)
     show("Only some groups", [step.title() for step in steps if step.groups and results.get(step.name)])
     show("No quick test knows these files", unknown)
-    show("Changed scripts that can take long. Run them yourself", untimed)
+    show("Changed scripts that take long. Run them yourself", untimed)
     left = left_out(makefile, whole)
     LOGS.mkdir(parents=True, exist_ok=True)
     (LOGS / "not-run.txt").write_text("".join(f"make {target}: {name}\n" for target, names in left.items() for name in names))
