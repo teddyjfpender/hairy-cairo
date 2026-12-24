@@ -253,11 +253,10 @@ fn unit_text(out: &mut String, unit: &Value) {
         if !functions.is_empty() {
             paragraph(out, "      Functions: ", 6, &functions.join(", "));
         }
-        if let count @ 1.. = list(row, "parts").len() {
-            let text = format!(
-                "{count} of the Sierra program, such as loops and library code. The claim does not \
-                 name a result for them alone."
-            );
+        // Such a name can have a comma of its own.
+        let parts: Vec<&str> = list(row, "parts").iter().filter_map(Value::as_str).collect();
+        if !parts.is_empty() {
+            let text = format!("{}. The claim gives no result for them alone.", parts.join("; "));
             paragraph(out, "      Other functions: ", 6, &text);
         }
         if let Some(rooms) = row["headroom"].as_object() {

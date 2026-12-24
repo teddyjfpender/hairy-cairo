@@ -93,8 +93,8 @@ The claims about the source have these strengths:
 Under each claim about the source, the line `Functions` lists the functions that it covers, by their full names in
 the Sierra program. The check `source-names` found them: it reads the source and the Sierra, and each function of the
 file must have exactly one Sierra function with its full name, and no other function of the file may be there. The
-line `Other functions` counts the rest of the Sierra program: loops, instances of generic functions, methods and
-library code. The claim gives no result for them alone. In the JSON report these are the fields `functions` and
+line `Other functions` names the rest of the Sierra program: loops, instances of generic functions, methods and
+library code. They are told apart by their names alone, and the claim gives no result for them. In the JSON report these are the fields `functions` and
 `parts`. For `source-to-sierra` the line `Runs`
 says if the check also proved that every run stops. If not, the claim is only about runs that end.
 
@@ -109,7 +109,7 @@ says if the check also proved that every run stops. If not, the claim is only ab
 | `sierra-casm-safe` | Cairo source with gas, if the check above refuses | `safe-typing` |
 | `sierra-casm-typed` | programs without gas, and contract classes | `typed` |
 | `sierra-casm-outcomes` | the same, if the check above refuses | `typed-family` |
-| `source-names` | one source file | None. Without it, or if it names other functions, no claim about the source counts. |
+| `source-names` | one source file, without a module or a dependency | None. Without it, or if it names other functions, no claim about the source counts. |
 | `source-check-metered` | one source file, with gas: a few simple forms, or a stored file | `source-to-casm-exact` |
 | `source-check-open`, `source-prove`, `source-check` | one source file, without gas | `source-to-casm-exact` |
 | `source-sierra` | one source file | `source-to-sierra` |
@@ -185,7 +185,7 @@ Each entry of `units` has these fields:
 | `refusal` | `null`, or the `stage`, `reason`, `help` and `place` of a refusal by the compiler |
 | `functions`, `statements` | The size of the Sierra program |
 | `entry_points` | For a class: `kind`, `selector` and `name`. The name is debug information that nothing checks. |
-| `sources`, `sha256` | SHA-256 digests of the source files and of the compiled files |
+| `sources`, `sha256` | SHA-256 digests of the source files and of the compiled files. The source files are all that the `mod` lines lead to, also a file that `#[cfg(test)]` leaves out. |
 | `proved` | For each accepted check: `claim`, `strength`, `checked_by`, `proved`, `limits`, `premises`, `functions`, `headroom`, `runs`, `theorem`. `premises` names the assumptions that only this claim needs. |
 | `assumptions` | For each assumption: `name`, `count`, `external`, `text` |
 | `checks` | For each check: `id`, `status`, `reason`, `help`, `place`, `claims`, `offers`, `receipt` |

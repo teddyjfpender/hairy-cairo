@@ -386,8 +386,9 @@ pub(super) fn explain(reason: &str) -> Option<&'static str> {
         (
             "OBL-SRC-NAMES",
             "The compiled functions are not exactly the functions of your source, with the same \
-             names and in the same order. Your program is not at fault. The front end hc-hs is, or \
-             a program that replaced it.",
+             names and in the same order. If your file is named core.cairo, give it another name: \
+             this check takes its functions for the core library. Otherwise the front end hc-hs is \
+             at fault, or a program that replaced it.",
         ),
         (
             "OBL-SRC-FRAGMENT",
