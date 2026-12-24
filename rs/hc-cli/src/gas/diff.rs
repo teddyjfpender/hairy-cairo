@@ -153,11 +153,15 @@ impl Sides {
         let found = self.edits.causes((&self.old.sources, before), (&self.new.sources, after));
         let total = |call: &Call, name: &String| call.callees.get(name).copied().unwrap_or(0);
         let names: BTreeSet<&String> = old.callees.keys().chain(new.callees.keys()).collect();
-        let changed: Vec<&str> = names
+        let mut changed: Vec<&str> = names
             .into_iter()
             .filter(|name| total(old, name) != total(new, name))
             .map(String::as_str)
             .collect();
+        changed.sort_by_key(|name| {
+            let name = (*name).to_owned();
+            -(total(new, &name) - total(old, &name)).abs()
+        });
         for (mut cause, sums) in found {
             if cause.basis == Basis::Called && !changed.is_empty() {
                 cause.name = Some(changed.join(", "));
@@ -192,6 +196,27 @@ fn keys(calls: &[Call], other: &BTreeMap<&Key, &Call>) -> Value {
                "total": call.total})
     })
     .collect()
+}
+
+/// The largest cause inside a called contract. `follow` leaves a row that only says that a call
+/// costs another amount, and goes to the row of that entry point.
+fn follow(entries: &[Value], cause: &Value) -> Option<Value> {
+    let mut at = cause;
+    // Calls can be in a circle.
+    for _ in 0..entries.len() {
+        if at["basis"] != Basis::Called.text() {
+            return None;
+        }
+        let name = at["name"].as_str()?.split(", ").next()?;
+        let entry = entries.iter().find(|entry| entry["entry"] == name)?;
+        at = list(entry, "causes").first().filter(|cause| int(&cause["change"]) != 0)?;
+        if at["basis"] != Basis::Called.text() {
+            return Some(json!({"entry": name, "basis": at["basis"], "inferred": at["inferred"],
+                               "known": at["known"], "edit": at["edit"], "line": at["line"],
+                               "name": at["name"]}));
+        }
+    }
+    None
 }
 
 /// Calls are paired by position. If a test makes another number of calls to an entry point, a pair
@@ -241,10 +266,19 @@ pub(super) fn run(options: &Options) -> Made {
             entries.entry(key.entry()).or_default().push((old, call));
         }
     }
-    let entries: Vec<Value> = entries
+    let mut entries: Vec<Value> = entries
         .iter()
         .map(|(name, pairs)| sides.entry(name, pairs, options.max_increase))
         .collect();
+    let through: Vec<Vec<Option<Value>>> = entries
+        .iter()
+        .map(|entry| list(entry, "causes").iter().map(|cause| follow(&entries, cause)).collect())
+        .collect();
+    for (entry, through) in entries.iter_mut().zip(through) {
+        for (i, found) in through.into_iter().enumerate() {
+            entry["causes"][i]["through"] = found.unwrap_or(Value::Null);
+        }
+    }
     let rows = || entries.iter().flat_map(|entry| list(entry, "calls"));
     let mut warnings = Vec::new();
     for (side, project) in [("old", &sides.old), ("new", &sides.new)] {
@@ -308,25 +342,26 @@ fn percent(old: i64, new: i64) -> String {
     format!("{sign}{}.{:02}%", share / 100, share % 100)
 }
 
+/// The line of a cause, with its text.
+fn shown(row: &Value) -> String {
+    let edit = &row["edit"];
+    let (at, removed) = match (&row["line"], &edit["new"]) {
+        (Value::Null, Value::Null) if edit["old"].is_object() => (&edit["old"], "removed: "),
+        (Value::Null, new) => (new, ""),
+        (line, _) => (line, ""),
+    };
+    format!("{}  {removed}{}", place(at), at["text"].as_str().unwrap_or(""))
+}
+
 fn cause(row: &Value, out: &mut String) {
     let edit = &row["edit"];
     let basis = row["basis"].as_str().unwrap_or("?");
-    let mut at = row["line"].clone();
-    if at.is_null() {
-        at = if edit["new"].is_null() { edit["old"].clone() } else { edit["new"].clone() };
-    }
-    let removed = if row["line"].is_null() && edit["new"].is_null() && edit["old"].is_object() {
-        "removed: "
-    } else {
-        ""
-    };
     let not_run = int(&row["gas"]["not_run"]);
     let _ = write!(
         out,
-        "  {:>13}  {}  {removed}{}\n                 {basis}",
+        "  {:>13}  {}\n                 {basis}",
         signed(int(&row["change"])),
-        place(&at),
-        at["text"].as_str().unwrap_or("")
+        shown(row)
     );
     if row["line"].is_object() && edit.is_object() {
         let source = if edit["new"].is_null() { &edit["old"] } else { &edit["new"] };
@@ -338,6 +373,16 @@ fn cause(row: &Value, out: &mut String) {
     }
     if not_run != 0 {
         let _ = write!(out, "; {} of it for lines that did not run", signed(not_run));
+    }
+    let through = &row["through"];
+    if through.is_object() {
+        let _ = write!(
+            out,
+            "\n                 the largest cause in {}: {}\n                 {}",
+            through["entry"].as_str().unwrap_or("?"),
+            shown(through),
+            through["basis"].as_str().unwrap_or("?")
+        );
     }
     out.push('\n');
 }
