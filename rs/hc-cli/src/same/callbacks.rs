@@ -10,6 +10,7 @@ use std::fmt::Write;
 use hc_sierra::json::{GenericArg, SierraProgram, Statement, next_statement};
 use serde_json::{Value, json};
 
+use super::APART;
 use super::report::{list, text_of};
 use crate::summary::code;
 
@@ -91,6 +92,14 @@ fn names(rows: &Value, show: impl Fn(&Value) -> String) -> String {
     line
 }
 
+/// The entry points that call out. The weaker proof is no proof that they are the same, so it is named.
+fn callers(callbacks: &Value, name: impl Fn(&str) -> String) -> String {
+    names(&callbacks["callers"], |row| {
+        let weaker = if row["result"] == APART { format!(" ({APART})") } else { String::new() };
+        name(text_of(&row["name"])) + &weaker
+    })
+}
+
 /// What a called contract can call back, for a sentence.
 fn changed(callbacks: &Value, name: impl Fn(&str) -> String) -> String {
     let mut parts = Vec::new();
@@ -116,7 +125,7 @@ pub(super) fn text(class: &Value) -> String {
     format!(
         "  Callbacks: these are the same, but they call other contracts, and a proof takes the answers as given:\n      \
          {}\n    If a called contract calls this one back, their results can change too. It can call:\n      {}\n",
-        names(&callbacks["callers"], |row| text_of(&row["name"]).to_owned()),
+        callers(callbacks, str::to_owned),
         changed(callbacks, str::to_owned)
     )
 }
@@ -132,7 +141,7 @@ pub(super) fn markdown(report: &Value) -> String {
              given. If a called contract calls this one back, their results can change too. It can call {}.\n",
             code(text_of(&class["name"])),
             {
-                let callers = names(&callbacks["callers"], |row| code(text_of(&row["name"])));
+                let callers = callers(callbacks, code);
                 let one = list(&callbacks["callers"]).count() == 1;
                 format!("{callers} {}", if one { "is" } else { "are" })
             },
@@ -161,9 +170,12 @@ pub(super) fn elsewhere(report: &Value) -> String {
         return String::new();
     }
     let noun = if count == 1 { "entry point is" } else { "entry points are" };
+    let rows = list(&report["classes"]).flat_map(|class| list(&class["entry_points"]));
+    let weaker = rows.filter(|row| trusting(row)).any(|row| row["result"] == APART);
+    let weaker = if weaker { ", or the same apart from reads," } else { "" };
     format!(
-        "{count} {noun} the same but can call a contract of another class. If that class changed here, the \
-         results can change too.\n"
+        "{count} {noun} the same{weaker} but can call a contract of another class. If that class changed here, \
+         the results can change too.\n"
     )
 }
 
@@ -173,7 +185,7 @@ mod tests {
 
     fn row(name: &str, kind: &str, result: &str, calls_out: bool) -> Value {
         let basis = match result {
-            "same" => json!("proved"),
+            "same" | APART => json!("proved"),
             "different" => json!("measured"),
             _ => Value::Null,
         };
@@ -218,6 +230,10 @@ mod tests {
     #[test]
     fn a_change_of_another_class_counts_too() {
         let class = |name: &str, rows: &[Value]| json!({ "name": name, "entry_points": rows });
+        let weaker =
+            [row("run", "external", APART, true), row("pay", "external", "different", false)];
+        let weaker = json!({ "callbacks": of(&weaker, 0) });
+        assert!(text(&weaker).contains("run (same apart from reads)"));
         let same = class("a", &[row("run", "external", "same", true)]);
         let changed = class("b", &[row("run", "external", "not decided", true)]);
         assert!(

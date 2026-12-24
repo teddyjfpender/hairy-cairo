@@ -132,7 +132,7 @@ These harmless changes are not proved today:
 
 - another order of system calls, storage accesses or events. The claim itself says that the order is the
   same, so this is a limit of the claim, too. A check that moves over a storage read is an example, because
-  a run that fails then shows another list of system calls;
+  a run that fails then shows another list of system calls. A weaker claim leaves the reads out (29.7);
 - a loop in another form, such as `while` for `for`, or a loop that one compilation unrolled. The number of
   withdrawals of gas differs, and with little gas one program can stop where the other goes on;
 - another order of operations whose result a prover can choose, such as two multiplications of `u128`;
@@ -163,7 +163,11 @@ the inputs. The time limit can cut the list short. The inputs come from these pl
   it, so some inputs are plain felts of any number. If no input came to the obstacle of the proof, half of the inputs are;
 - the constants that the two entry points can reach. Those that only one of them has are tried for each argument, for
   the caller, the other fields and the storage;
-- earlier inputs that ran new statements or came to the obstacle.
+- earlier inputs that ran new statements or came to the obstacle;
+- for about half of the inputs, a state that the old class made. Its constructor and up to 12 calls of its entry points run
+  one after the other on the official runner, with inputs from the same places. Entry points that write come first, and
+  among them those that share a constant with the one in question. This gives states that the search could not
+  choose, such as a hash in one slot of a value in another one.
 
 The answer has the counts that a reader needs to judge a search without a difference: how many inputs agreed, on how many
 both versions returned, the most frequent panics, how many inputs came to the statement of each version where the proof
@@ -181,10 +185,14 @@ storage at the time of a call. A panic undoes everything but its data. The input
 once more, with all answers fixed, before it is reported. These runs show nothing:
 
 - a run that runs out of gas, takes more than 1,000,000 steps or stops the machine;
-- two runs that both panic, one of them because a stored value does not fit its type.
+- two runs of which one panics because a stored value that the search chose does not fit its type, if this version is the first
+  to look at the value. The search changes the value into one that fits and runs both versions again. A value that the old
+  version read and accepted stays, so a new version with a narrower type is still `different`.
 
-`different` is a measurement, not a theorem. The search chooses the state, and nothing shows that the contract
-can come into it. What counts as a difference here is less than the claim of 29.1 fixes: two storage
+`different` is a measurement, not a theorem. The report says whether the old class made the state by the calls that it lists, or
+the search chose it. Nothing shows that the contract can come into a chosen state. The search goes on for a while after such a
+difference, and prefers one in a state that the class made, and one where both versions return. In a made state,
+the callers, times and answers of other contracts are still a choice of the search. What counts as a difference here is less than the claim of 29.1 fixes: two storage
 writes in another order do not count, but there is no proof for them either. So the answers `same` and
 `different` exclude each other, up to gas, and `tools/check_same_command.py` tests both.
 
@@ -215,3 +223,31 @@ profile of Scarb:
   not decided. This count includes entry points whose code is equal in both builds, so it is not comparable
   with the first one. The search found no difference in the 10. As a test of the proofs it also ran the 118 proved
   entry points: they agreed on all 17,570 inputs that both runs ended on.
+
+## 29.7 The same apart from reads
+
+Most savings of gas come from fewer storage reads, and the claim of 29.1 cannot hold for them: a version that
+reads a slot once makes other system calls than one that reads it twice. With the word `steady-reads` after the
+pairs `hc-check sierra-same` proves a weaker claim, and its answer has another name, `same apart from reads`.
+
+**The premise.** `storage_read_syscall` is a function of the system pointer, the address domain and the address.
+`get_execution_info_syscall` and its versions 2 and 3 are functions without operands. They succeed, and return the
+gas and the system pointer as they were. All other system calls return a new system pointer that can depend on their
+data and their answer. In words: a read succeeds and changes nothing, two reads of one address without another system call between
+them give the same, and the execution info is the same during the whole call. This is a premise about the
+network and not a theorem. The report repeats it in the field `premise`.
+
+**The claim.** `same_sound` is the same theorem, for the declarations with `Reads.steady` in
+[`Same/Meaning.lean`](../../checker/HairyCairoChecker/Same/Meaning.lean). So the claim is that of 29.1 without
+these four system calls: the storage writes, events, contract calls and all other system calls are the same in the same order
+with the same data, and so are the ending and the returned data. The meaning of a read stays open, so the proof holds
+for all contents of the storage, also for a contract that is called and calls back, because a call
+returns a new system pointer.
+
+**What it leaves out.** One version may read places that the other does not read, and may read in another order. The
+proof does not tell how many reads there are. On the network a read fails if the gas is over, or if it names an address domain other
+than 0, which stops the transaction. Runs with such a read are left out, like all runs that end because of the gas.
+
+A read cannot move over a storage write or another call, even if the addresses differ, because the proof knows nothing about
+what a call changes. The kernel tests in `Same/Controls.lean` refuse this, and also a read of another address and
+a read with another system pointer.

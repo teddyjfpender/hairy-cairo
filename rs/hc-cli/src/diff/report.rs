@@ -224,7 +224,8 @@ pub(super) fn part(row: &Value) -> String {
     }
 }
 
-fn interface(out: &mut String, abi: &Value, limit: usize) {
+/// What changed in an ABI, with up to `limit` rows of each list.
+pub(crate) fn interface(out: &mut String, abi: &Value, limit: usize) {
     match text_of(&abi["result"]) {
         "equal" if abi["present"] == false => {
             let _ = writeln!(out, "  ABI: neither class has one");

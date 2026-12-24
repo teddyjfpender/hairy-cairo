@@ -62,8 +62,11 @@ These sentences are easy to get wrong:
 * A limit with `conditional: true` holds only below the values of `--set`.
 * A certificate says that the compiled code does what its Sierra does. It does not find a fault in your logic. Write tests for that.
 * A patch of `hc advise` with `breaks-stored-data` is not for a deployed contract.
-* A removed storage read or system call is a visible change for `hc same`, so it does not prove a patch of `hc advise` that
-  removes one. For such a patch there are your tests and the assumption that `hc advise` names.
+* A removed storage read is a visible change for `hc same`, so a patch of `hc advise` that removes one is `not decided`. `next` then
+  has the command with `--ignore-reads`. Its answer `same apart from reads` is proved too, but it assumes that a storage
+  read succeeds and changes nothing. Repeat this assumption with the answer.
+* `different` with `state: chosen` is a fact about a state that the search chose. With `state: made by calls` the contract came
+  into the state by the calls in the report.
 
 ## What a reader needs to check it
 

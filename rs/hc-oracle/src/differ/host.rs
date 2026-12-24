@@ -27,6 +27,7 @@ use cairo_vm::vm::vm_core::VirtualMachine;
 
 use super::draw::Draw;
 use super::places::Hashes;
+use super::state::Step;
 
 /// The values that a field of the execution info can have.
 #[derive(Clone, Copy, Debug)]
@@ -109,6 +110,8 @@ pub struct Input {
     pub answers: BTreeMap<Call, Answer>,
     /// Fields of the execution info that do not have their usual value.
     pub info: BTreeMap<&'static str, Vec<Felt252>>,
+    /// The calls of the old version that make this storage. None if the search chose it.
+    pub(super) before: Option<Arc<Vec<Step>>>,
 }
 
 impl Input {
@@ -159,6 +162,8 @@ pub(super) struct Host<'a> {
     pub(super) draw: Draw,
     /// Values written by the run.
     pub(super) written: BTreeMap<Felt252, Felt252>,
+    /// Places of the storage before the run that it read, in their order.
+    pub(super) reads: Vec<Felt252>,
     pub(super) effects: Vec<Effect>,
     /// Hashes that the run has made before it used the storage.
     pub(super) hashes: Hashes,
@@ -175,6 +180,12 @@ impl Host<'_> {
         if let Some(value) = self.written.get(&key) {
             return *value;
         }
+        self.reads.push(key);
+        self.before(key)
+    }
+
+    /// The value before the run.
+    fn before(&mut self, key: Felt252) -> Felt252 {
         let draw = &self.draw;
         *self.input.storage.entry(key).or_insert_with(|| draw.stored(&key))
     }
@@ -212,7 +223,7 @@ impl Host<'_> {
                 let key = *buffer.next_felt252()?;
                 let value = *buffer.next_felt252()?;
                 // The old value is part of the input, because a change is relative to it.
-                self.read(key);
+                self.before(key);
                 self.written.insert(key, value);
                 buffer.write_data([gas, Felt252::ZERO].into_iter())?;
             }

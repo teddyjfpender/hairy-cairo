@@ -9,7 +9,7 @@
 use serde_json::{Value, json};
 
 use super::host::{Answer, Call, Effect, Input};
-use super::{Outcome, Run, show_effect};
+use super::run::{Outcome, Run, show_effect};
 
 /// Two different calls at the same place.
 #[derive(Clone, Debug, PartialEq, Eq)]

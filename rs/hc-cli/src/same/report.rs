@@ -5,9 +5,9 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use super::{callbacks, shown};
+use super::{APART, callbacks, settled, shown};
 use crate::places::setting;
-use crate::{fresh, identity};
+use crate::{diff, fresh, identity};
 
 pub(super) fn text_of(value: &Value) -> &str {
     value.as_str().unwrap_or_default()
@@ -98,9 +98,12 @@ fn difference(out: &mut String, value: &Value) {
         let shown = if field.is_array() { felts(field) } else { text_of(field).to_owned() };
         let _ = writeln!(out, "        {} = {shown}", name.replace('_', " "));
     }
-    for pair in list(&input["storage"]) {
-        let place = shown::storage(value, text_of(&pair[0]));
-        let _ = writeln!(out, "        storage {place} = {}", text_of(&pair[1]));
+    let made = matches!(text_of(&input["state"]), "made by calls" | "new contract");
+    if !made {
+        for pair in list(&input["storage"]) {
+            let place = shown::storage(value, text_of(&pair[0]));
+            let _ = writeln!(out, "        storage {place} = {}", text_of(&pair[1]));
+        }
     }
     for answer in list(&input["answers"]) {
         let verb = if answer["fails"] == true { "fails with" } else { "returns" };
@@ -111,11 +114,42 @@ fn difference(out: &mut String, value: &Value) {
         let _ = writeln!(out, "      {side}: {}", ending(&value[side]));
     }
     shown::details(out, value);
-    if list(&input["storage"]).next().is_some() {
+    if made {
+        before(out, &input["calls"]);
+    } else if list(&input["storage"]).next().is_some() {
         let _ = writeln!(
             out,
             "      The search chose the storage. Check that the contract can come into this state."
         );
+    }
+}
+
+/// The calls that bring the contract into the state of an input.
+fn before(out: &mut String, calls: &Value) {
+    if list(calls).next().is_none() {
+        let _ = writeln!(out, "      This is the first call of a new contract.");
+        return;
+    }
+    let _ = writeln!(out, "      These calls of the old version make the state before it:");
+    for (at, call) in list(calls).enumerate() {
+        let arguments = list(&call["arguments"]).map(|argument| {
+            format!("{} = {}", text_of(&argument["name"]), felts(&argument["felts"]))
+        });
+        let _ = writeln!(
+            out,
+            "        {}. {}({}), caller {}, block timestamp {}",
+            at + 1,
+            text_of(&call["name"]),
+            arguments.collect::<Vec<_>>().join(", "),
+            text_of(&call["caller"]),
+            text_of(&call["block_timestamp"])
+        );
+        for answer in list(&call["answers"]) {
+            let verb = if answer["fails"] == true { "fails with" } else { "returns" };
+            let (kind, target) = (text_of(&answer["kind"]), text_of(&answer["target"]));
+            let _ =
+                writeln!(out, "           {kind} of {target} {verb} {}", felts(&answer["data"]));
+        }
     }
 }
 
@@ -167,6 +201,12 @@ fn search(out: &mut String, search: &Value) {
     }
     for (why, times) in search["unknown"].as_object().into_iter().flatten() {
         let _ = writeln!(out, "      {times} more showed nothing: {why}.");
+    }
+    if let Some(made) = search["made"].as_u64() {
+        let _ = writeln!(
+            out,
+            "      {made} of these inputs began in a state that calls of the old version make."
+        );
     }
     let _ = writeln!(
         out,
@@ -230,7 +270,7 @@ fn entry(out: &mut String, row: &Value) {
     let basis = row["basis"].as_str().unwrap_or("-");
     let (result, kind) = (text_of(&row["result"]), text_of(&row["kind"]));
     let _ = writeln!(out, "  {result:<14} {basis:<9} {kind:<11} {}", text_of(&row["name"]));
-    if result != "same" && row["name"] != row["selector"] {
+    if !settled(row) && row["name"] != row["selector"] {
         let _ = writeln!(out, "      selector {}", text_of(&row["selector"]));
     }
     if let Some(name) = row["false_name"].as_str() {
@@ -241,6 +281,14 @@ fn entry(out: &mut String, row: &Value) {
     }
     if result == "no counterpart" {
         let _ = writeln!(out, "      only in the {} class", text_of(&row["only_in"]));
+    }
+    for change in list(&row["abi_changes"]) {
+        let _ = writeln!(
+            out,
+            "      ABI: {} changed ({} for users of the old one)",
+            text_of(&change["what"]),
+            text_of(&change["effect"])
+        );
     }
     if result == "different" {
         difference(out, &row["difference"]);
@@ -278,10 +326,12 @@ fn class(out: &mut String, class: &Value) {
             text_of(&identity["file_sha256"])
         );
     }
-    for side in ["old", "new"] {
-        if let Some(warning) = fresh::warning(text_of(&class[side]), &class["source_check"][side]) {
-            let _ = writeln!(out, "  WARNING: {warning}");
-        }
+    // The old version is often a copy that was kept, so only the new one should be the source.
+    let check = |side: &str| (text_of(&class[side]).to_owned(), &class["source_check"][side]);
+    let ((old, old_check), (new, new_check)) = (check("old"), check("new"));
+    let warnings = [fresh::warning(&old, old_check), fresh::unproved(&new, new_check)];
+    for warning in warnings.iter().flatten() {
+        let _ = writeln!(out, "  WARNING: {warning}");
     }
     if class["result"] == "no counterpart" {
         let _ = writeln!(
@@ -290,8 +340,9 @@ fn class(out: &mut String, class: &Value) {
             text_of(&class["only_in"])
         );
     }
-    if class["abi"]["result"] == "not equal" {
-        let _ = writeln!(out, "  The ABIs are not equal (compared).");
+    // A class without a counterpart has no comparison.
+    if !matches!(text_of(&class["abi"]["result"]), "" | "equal") {
+        diff::abi_text(out, &class["abi"], usize::MAX);
     }
     for side in ["old", "new"] {
         let gaps = &class["abi_gaps"][side];
@@ -322,24 +373,12 @@ fn scope(out: &mut String, search: &Value) {
     );
 }
 
-/// The command that tries more inputs for the entry points that are not decided.
-fn longer(report: &Value) -> Option<String> {
-    let rows = list(&report["classes"]).flat_map(|class| list(&class["entry_points"]));
-    let mut names: Vec<&str> = rows
-        .filter(|row| row["result"] == "not decided" && !row["search"].is_null())
-        .map(|row| text_of(&row["name"]))
-        .collect();
-    names.sort_unstable();
-    names.dedup();
-    let entries: Vec<String> = names.iter().map(|name| format!("--entry {name}")).collect();
-    (!names.is_empty()).then(|| {
-        format!(
-            "hc same {} {} {} --inputs 100000 --timeout 600",
-            text_of(&report["old"]),
-            text_of(&report["new"]),
-            entries.join(" ")
-        )
-    })
+/// The part of the counts about the weaker proof, if there is one.
+pub(super) fn apart(report: &Value) -> String {
+    match report["counts"][APART].as_u64() {
+        None | Some(0) => String::new(),
+        Some(count) => format!("{count} {APART} (proved), "),
+    }
 }
 
 pub(super) fn text(report: &Value) -> String {
@@ -367,8 +406,9 @@ pub(super) fn text(report: &Value) -> String {
     let count = |key: &str| report["counts"][key].as_u64().unwrap_or(0);
     let _ = writeln!(
         out,
-        "{} same (proved), {} different (measured), {} not decided, {} without a counterpart",
+        "{} same (proved), {}{} different (measured), {} not decided, {} without a counterpart",
         count("same"),
+        apart(report),
         count("different"),
         count("not decided"),
         count("no counterpart")
@@ -388,12 +428,13 @@ pub(super) fn text(report: &Value) -> String {
     if let Some(search) = searched {
         scope(&mut out, search);
     }
-    if let Some(command) = longer(report) {
-        let _ = writeln!(out, "To try more inputs:\n  {command}");
+    let _ = writeln!(out, "{}", text_of(&report["claim"]));
+    if let Some(claim) = report["claim_apart_from_reads"].as_str() {
+        let _ = writeln!(out, "{claim}");
     }
     out += &callbacks::elsewhere(report);
-    let _ = writeln!(out, "{}\n{}", text_of(&report["claim"]), text_of(&report["gas"]));
-    if count("same") > 0 {
+    let _ = writeln!(out, "{}", text_of(&report["gas"]));
+    if count("same") + count(APART) > 0 {
         let _ = writeln!(out, "What a proof rests on besides Lean:");
         for item in list(&report["trusted"]) {
             let _ = writeln!(out, "  * {}", text_of(item));

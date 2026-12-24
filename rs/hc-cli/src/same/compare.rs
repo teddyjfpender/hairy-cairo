@@ -11,9 +11,9 @@ use std::time::Duration;
 use anyhow::{Context, Result, anyhow, bail};
 use serde_json::{Value, json};
 
-use super::Options;
 use super::class::{Class, Key};
 use super::words::Words;
+use super::{APART, Options, SAME, settled};
 use crate::{names, process, report::Basis, scratch::Scratch, tool};
 
 /// What the checker prints and what the search writes.
@@ -89,11 +89,12 @@ fn parts<T: Clone>(list: &[T], jobs: usize) -> Vec<Vec<T>> {
 /// What the checker said about some pairs: an answer for each in their order, or why it gave none.
 type Proofs = std::result::Result<Vec<Value>, String>;
 
-/// Ask the checker about these pairs.
-fn prove(old: &Class, new: &Class, pairs: &[Pair], seconds: u64) -> Result<Proofs> {
+/// Ask the checker about these pairs. `steady` asks for the weaker claim that leaves out the reads.
+fn prove(old: &Class, new: &Class, pairs: &[Pair], steady: bool, seconds: u64) -> Result<Proofs> {
     let mut command = Command::new(tool("HC_CHECK", "hc-check"));
     command.arg("sierra-same").arg(&old.sierra).arg(&new.sierra);
     command.args(pairs.iter().map(|pair| format!("{}:{}", pair.old, pair.new)));
+    command.args(steady.then_some("steady-reads"));
     let limit = START + seconds * u64::try_from(pairs.len())?;
     let run = match process::bounded(&mut command, Duration::from_secs(limit)) {
         Ok(run) => run,
@@ -198,11 +199,18 @@ fn lost<T>(_: T) -> anyhow::Error {
     anyhow!("a worker stopped")
 }
 
-/// The answers of the checker for all pairs.
-fn proofs(old: &Class, new: &Class, pairs: &[Pair], options: &Options) -> Result<Answers> {
+/// The answers of the checker for these pairs, about the claim `same` or, with `steady`, the weaker one.
+fn proofs(
+    old: &Class,
+    new: &Class,
+    pairs: &[Pair],
+    steady: bool,
+    options: &Options,
+) -> Result<Answers> {
+    let claim = if steady { APART } else { SAME };
     let answers = Mutex::new(Answers::new());
     share(options.jobs(), parts(pairs, options.jobs()), |batch| {
-        let found = prove(old, new, &batch, options.timeout)?;
+        let found = prove(old, new, &batch, steady, options.timeout)?;
         if found.is_err() && batch.len() > 1 {
             return Ok(parts(&batch, 2));
         }
@@ -220,9 +228,9 @@ fn proofs(old: &Class, new: &Class, pairs: &[Pair], options: &Options) -> Result
             }
         };
         for (pair, row) in batch.into_iter().zip(rows) {
-            let proved = row["result"] == "same" && row["evidence"] == "proved";
+            let proved = row["result"] == claim && row["evidence"] == "proved";
             let row = if proved {
-                json!({ "result": "same", "basis": Basis::Proved.word() })
+                json!({ "result": claim, "basis": Basis::Proved.word() })
             } else {
                 undecided(old, new, &row)
             };
@@ -244,7 +252,7 @@ fn differences(
 ) -> Result<()> {
     let mut open = Vec::new();
     for pair in pairs {
-        let Some(row) = answers.get(&pair.key).filter(|row| row["result"] != "same") else {
+        let Some(row) = answers.get(&pair.key).filter(|row| !settled(row)) else {
             continue;
         };
         let Key { kind, selector } = &pair.key;
@@ -281,6 +289,7 @@ fn differences(
         answer["search"] = json!({
             "basis": Basis::Measured.word(), "runner": row["facts"]["runner"], "seed": options.seed,
             "inputs": row["inputs"], "agreed": row["agreed"], "returned": row["returned"],
+            "made": row["made"],
             "panics": row["panics"], "unknown": row["unknown"], "reached": row["reached"],
             "statements": { "old": coverage(old, &row["statements"]["old"]),
                 "new": coverage(new, &row["statements"]["new"]) },
@@ -319,7 +328,18 @@ pub(super) fn entry_points(
         Some(Pair { key: key.clone(), old, new })
     };
     let pairs: Vec<Pair> = keys.iter().filter_map(pair).collect();
-    let mut answers = proofs(old, new, &pairs, options)?;
+    let mut answers = proofs(old, new, &pairs, false, options)?;
+    if options.ignore_reads {
+        let open = |pair: &&Pair| answers.get(&pair.key).is_some_and(|row| !settled(row));
+        let open: Vec<Pair> = pairs.iter().filter(open).cloned().collect();
+        // An answer says what stopped the proof of the stronger claim.
+        for (key, row) in proofs(old, new, &open, true, options)? {
+            if let Some(answer) = answers.get_mut(&key).filter(|_| settled(&row)) {
+                answer["result"] = row["result"].clone();
+                answer["basis"] = row["basis"].clone();
+            }
+        }
+    }
     if !options.no_search {
         differences(old, new, &pairs, scratch, options, &mut answers)?;
     }

@@ -27,6 +27,8 @@ pub(super) struct Reach {
     pub(super) branches: Vec<(usize, Vec<usize>)>,
     /// Constants of the operations and of their types.
     pub(super) constants: BTreeSet<Felt252>,
+    /// Whether it can write into the storage.
+    pub(super) writes: bool,
 }
 
 impl Reach {
@@ -56,6 +58,7 @@ impl Reach {
             let Some(Statement::Invocation(call)) = program.get_statement(at) else { continue };
             todo.extend(call.branches.iter().map(|branch| at.next(branch.target)));
             let Some(op) = ops.get(&call.libfunc_id) else { continue };
+            reach.writes |= op.generic_id.0 == "storage_write_syscall";
             let steady = STEADY.iter().any(|name| op.generic_id.0.starts_with(name));
             if call.branches.len() > 1 && !steady {
                 let ways = call.branches.iter().map(|branch| first(at.next(branch.target)));
@@ -130,5 +133,6 @@ mod tests {
         let code = [true, false, false, true, false, false, true, true];
         let reach = Reach::of(&program, 0, &code);
         assert_eq!(reach.branches, [(0, vec![3, 6])]);
+        assert!(!reach.writes);
     }
 }

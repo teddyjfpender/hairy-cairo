@@ -26,7 +26,7 @@ private def show_ (names : Nat → Option Term) : Nat → HairyCairoSpec.Same.Ex
   | _, .lit v => value v
   | n + 1, .app h xs =>
     let f : HairyCairoSpec.Same.Fn → String
-      | .lib i _ => match names i with
+      | .lib i _ | .sole i _ => match names i with
         | some (.decl g _) => g
         | _ => "?"
       | .fn f => ((reprStr f).splitOn "Fun.").getLastD ""
@@ -57,9 +57,14 @@ private def statements (path : List Nat) : Json :=
     fun n : Nat => (n : Json)
 
 /-- Compare the functions at these positions, and tell whether all are the same. With `full` an
-obstacle comes with the values that both programs hold there. -/
-def report (p q : Sierra) (pairs : List (Nat × Nat)) (full : Bool := false) : Except String (Bool × Json) := do
-  let x ← ready p q
+obstacle comes with the values that both programs hold there. An answer with steady reads has another
+name, because it says less. -/
+def report (reads : Reads) (p q : Sierra) (pairs : List (Nat × Nat)) (full : Bool := false) :
+    Except String (Bool × Json) := do
+  let x ← ready reads p q
+  let word := match reads with
+    | .calls => "same"
+    | .steady => "same apart from reads"
   let mut fs := #[]
   for (i, j) in pairs do
     let some f := p.funcs[i]? | throw s!"OBL-SAME: the first program has no function {i}"
@@ -71,7 +76,7 @@ def report (p q : Sierra) (pairs : List (Nat × Nat)) (full : Bool := false) : E
     let ids := [("old", Json.num i), ("new", Json.num j)]
     match a.2 with
     | .same .. =>
-      rows := rows.push <| Json.mkObj <| ids ++ [("result", .str "same"), ("evidence", .str "proved")]
+      rows := rows.push <| Json.mkObj <| ids ++ [("result", .str word), ("evidence", .str "proved")]
     | .undecided why =>
       all := false
       rows := rows.push <| Json.mkObj <| ids ++ [("result", .str "not decided"), ("obstacle",
@@ -83,14 +88,21 @@ def report (p q : Sierra) (pairs : List (Nat × Nat)) (full : Bool := false) : E
             | none => []) ++ match why.state with
             | some s => if full then [("state", explain x.merged.name s)] else []
             | none => [])]
-  return (all, Json.mkObj [("format", .str "hc-check/same/v1"),
+  let premise := match reads with
+    | .calls => []
+    | .steady => [("premise", Json.str "The proof takes it that a storage read succeeds and changes nothing, \
+      that its answer depends only on the address and on the other system calls before it, and that the \
+      execution info is the same during the whole call. The two programs may read other places, and in \
+      another order.")]
+  return (all, Json.mkObj <| [("format", .str "hc-check/same/v1"),
     ("exception", .str "Both programs were compared without gas. A run that runs out of gas in one \
-      program need not do so in the other."),
-    ("functions", .arr rows)])
+      program need not do so in the other.")] ++ premise ++
+    [("functions", .arr rows)])
 
 /-- What `classify` says about each libfunc: its kind, the number of cursors that come first and the
-number of results on each branch. A test compares them with the signatures of the pinned compiler. -/
-def declarations (p : Sierra) : Json :=
+number of results on each branch. For a read of the state the number of operands that it does not look at
+comes before. A test compares them with the signatures of the pinned compiler. -/
+def declarations (reads : Reads) (p : Sierra) : Json :=
   let named : HairyCairoSpec.Same.Fun → String
     | .keep => "keep" | .second => "second" | .copy => "copy" | .nothing => "nothing" | .const _ => "const"
     | .build _ => "build" | .split _ => "split" | .init .. => "init" | .pick _ => "pick" | .not => "not"
@@ -101,15 +113,16 @@ def declarations (p : Sierra) : Json :=
     | .front _ => "front" | .tag _ => "tag" | .halves => "halves" | .which => "which"
   let kind : Option HairyCairoSpec.Same.Decl → String × List Nat
     | none => ("refused", [])
-    | some (.sure k (.fn f)) => (named f, k :: f.widths)
-    | some (.sure k (.lib _ ws)) => ("function", k :: ws)
+    | some (.sure k (.fn f) _) => (named f, k :: f.widths)
+    | some (.sure k (.lib _ ws) _) => ("function", k :: ws)
+    | some (.sure k (.sole _ ws) h) => ("read", h :: k :: ws)
     | some (.other _) => ("other", [])
     | some (.syscall widths) => ("syscall", widths)
     | some .withdraw => ("withdraw", [])
     | some .refund => ("refund", [])
     | some .squash => ("squash", [])
   Json.arr <| (p.libfuncs.map fun (lib, d) =>
-    let (k, ns) := kind (spelled p lib >>= classify lib)
+    let (k, ns) := kind (spelled p lib >>= classify reads lib)
     Json.arr #[.num lib, .str d.generic, .str k, .arr (ns.map fun n : Nat => (n : Json)).toArray]).toArray
 
 end HairyCairoChecker.Same

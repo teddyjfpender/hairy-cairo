@@ -4,8 +4,9 @@ use std::fmt::Write;
 
 use serde_json::Value;
 
-use super::report::{list, text_of};
-use super::{callbacks, shown};
+use super::report::{apart, list, text_of};
+use super::{APART, callbacks, shown};
+use crate::diff;
 use crate::summary::{code, plain, table};
 
 /// `Contract.entry_point`, or only the contract.
@@ -52,6 +53,7 @@ fn reason(row: &Value) -> String {
             format!("{} ({when})", shown::what(difference))
         }
         "no counterpart" => format!("only in the {} version", text_of(&row["only_in"])),
+        APART => "proved, but the storage reads can differ".to_owned(),
         _ => {
             let obstacle = &row["obstacle"];
             let new = &obstacle["new"];
@@ -95,8 +97,9 @@ pub(super) fn markdown(report: &Value) -> String {
     rows.sort_by_key(|(expected, _)| *expected);
     let rows: Vec<Vec<String>> = rows.into_iter().map(|(_, cells)| cells).collect();
     let mut out = format!(
-        "### Behaviour: {} same (proved), {} different (measured), {} not decided, {} without a counterpart\n\n",
+        "### Behaviour: {} same (proved), {}{} different (measured), {} not decided, {} without a counterpart\n\n",
         count("same"),
+        apart(report),
         count("different"),
         count("not decided"),
         count("no counterpart")
@@ -108,6 +111,12 @@ pub(super) fn markdown(report: &Value) -> String {
         }
         out += &table(&head, &rows);
         out.push('\n');
+    }
+    for class in list(&report["classes"]) {
+        if !matches!(text_of(&class["abi"]["result"]), "" | "equal") {
+            let _ = writeln!(out, "#### {}\n", plain(text_of(&class["name"])));
+            diff::abi_markdown(&mut out, &class["abi"]);
+        }
     }
     for line in list(&judged["unused"]) {
         let _ = writeln!(
@@ -122,6 +131,10 @@ pub(super) fn markdown(report: &Value) -> String {
     if count("not decided") > 0 {
         out += "Not decided says nothing about the behaviour. ";
     }
-    let _ = writeln!(out, "{} {}", text_of(&report["claim"]), text_of(&report["gas"]));
+    out += text_of(&report["claim"]);
+    if let Some(claim) = report["claim_apart_from_reads"].as_str() {
+        let _ = write!(out, " {claim}");
+    }
+    let _ = writeln!(out, " {}", text_of(&report["gas"]));
     out
 }
