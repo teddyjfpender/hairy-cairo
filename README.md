@@ -281,6 +281,16 @@ out of gas. [Chapter 25](docs/spec/25-improvement.md) states the claim and that 
 gets a new hash and new withdrawal thresholds. [The measurements](bench/contracts/REPRICE.md) cover
 377 simulated calls.
 
+### Compare two versions of a contract
+
+`hc same OLD NEW` tells for each entry point of two contract classes whether the behaviour is the same.
+`same` is proved, `different` comes with an input on which the official runner shows it, and everything
+else is `not decided`. Gas is not compared. [The guide](docs/same.md) explains the answers.
+
+```sh
+rs/target/release/hc same old/target/dev new/target/dev
+```
+
 ### Optimize metered code
 
 The [metered route](docs/adr/0042-metered-compaction.md) keeps the Sierra

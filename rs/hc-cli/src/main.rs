@@ -11,7 +11,9 @@ mod derive;
 mod engine;
 mod lir;
 mod output;
+mod process;
 mod project;
+mod same;
 mod scratch;
 
 use std::collections::BTreeMap;
@@ -119,6 +121,8 @@ enum Command {
         #[command(flatten)]
         options: engine::Options,
     },
+    /// Compare the behaviour of two versions of a contract, entry point by entry point.
+    Same(same::Options),
     /// Assemble structured CASM into bytecode and rendered hints. This does not verify optimizations.
     AssembleIr {
         /// Structured o2-casm/v0 document.
@@ -544,6 +548,7 @@ fn run(command: Command) -> Result<(), Failure> {
         Command::Verify { bundle, against, options } => {
             engine::run(&against, &bundle, &options, true)?;
         }
+        Command::Same(_) => return Err(anyhow!("hc same has its own exit codes").into()),
         Command::AssembleIr { path, out } => {
             let bytes =
                 std::fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
@@ -586,7 +591,14 @@ fn run(command: Command) -> Result<(), Failure> {
 }
 
 fn main() -> ExitCode {
-    match run(Cli::parse().command) {
+    let command = match Cli::try_parse() {
+        Ok(cli) => cli.command,
+        Err(error) => return same::usage(&error).unwrap_or_else(|| error.exit()),
+    };
+    if let Command::Same(options) = &command {
+        return same::run(options);
+    }
+    match run(command) {
         Ok(()) => ExitCode::SUCCESS,
         Err(Failure::Unsupported(why)) => {
             eprintln!("{why}");

@@ -1,0 +1,88 @@
+//! Start the other programs of the toolchain with a time limit.
+
+use std::io::{self, ErrorKind, Read};
+use std::process::{Child, Command, Output, Stdio};
+use std::sync::mpsc::{Sender, channel};
+use std::thread;
+use std::time::{Duration, Instant};
+
+type Stream = (usize, io::Result<Vec<u8>>);
+
+fn drain(index: usize, stream: Option<impl Read + Send + 'static>, done: Sender<Stream>) {
+    thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let result = stream.map_or(Ok(0), |mut stream| stream.read_to_end(&mut bytes));
+        // The receiver is gone after a time limit, and then nobody needs the bytes.
+        let _ = done.send((index, result.map(|_| bytes)));
+    });
+}
+
+/// Run a program without input and collect its output. A program over the limit is killed,
+/// and the error has the kind `TimedOut`.
+pub(crate) fn bounded(command: &mut Command, limit: Duration) -> io::Result<Output> {
+    let mut child =
+        command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+    let (sender, receiver) = channel();
+    drain(0, child.stdout.take(), sender.clone());
+    drain(1, child.stderr.take(), sender);
+    let start = Instant::now();
+    let mut streams = [None, None];
+    // A program that ends closes its streams. Another process that it left behind can keep them
+    // open, and the limit covers that case too.
+    while streams.iter().any(Option::is_none) {
+        match receiver.recv_timeout(limit.saturating_sub(start.elapsed())) {
+            Ok((index, bytes)) => streams[index] = Some(bytes?),
+            Err(_) => return stop(&mut child, limit),
+        }
+    }
+    let status = loop {
+        if let Some(status) = child.try_wait()? {
+            break status;
+        }
+        if start.elapsed() >= limit {
+            return stop(&mut child, limit);
+        }
+        thread::sleep(Duration::from_millis(1));
+    };
+    let [stdout, stderr] = streams.map(Option::unwrap_or_default);
+    Ok(Output { status, stdout, stderr })
+}
+
+fn stop(child: &mut Child, limit: Duration) -> io::Result<Output> {
+    // `kill` succeeds for a child that has ended but was not waited for.
+    child.kill()?;
+    child.wait()?;
+    let text = format!("stopped after the time limit of {} s", limit.as_secs());
+    Err(io::Error::new(ErrorKind::TimedOut, text))
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    fn shell(script: &str) -> Command {
+        let mut command = Command::new("/bin/sh");
+        command.args(["-c", script]);
+        command
+    }
+
+    #[test]
+    fn collects_both_streams_and_the_status() -> io::Result<()> {
+        let done = bounded(&mut shell("echo out; echo err >&2; exit 7"), Duration::from_secs(20))?;
+        assert_eq!((done.stdout, done.stderr), (b"out\n".to_vec(), b"err\n".to_vec()));
+        assert_eq!(done.status.code(), Some(7));
+        Ok(())
+    }
+
+    #[test]
+    fn stops_a_program_over_the_limit() {
+        // The last script ends at once, but the program that it started keeps the streams open.
+        for script in ["exec sleep 30", "exec >&- 2>&-; exec sleep 30", "sleep 30 & exit 0"] {
+            let start = Instant::now();
+            let error =
+                bounded(&mut shell(script), Duration::from_millis(50)).expect_err("a time limit");
+            assert_eq!(error.kind(), ErrorKind::TimedOut);
+            assert!(start.elapsed() < Duration::from_secs(20));
+        }
+    }
+}

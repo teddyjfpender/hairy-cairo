@@ -3,10 +3,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use cairo_lang_casm::assembler::AssembledCairoProgram;
 use cairo_lang_sierra::ids::ConcreteTypeId;
 use cairo_lang_sierra::program::{Function, GenericArg, LibfuncDeclaration, Program};
+use cairo_lang_sierra_generator::canonical_id_replacer::CanonicalReplacer;
+use cairo_lang_sierra_generator::replace_ids::SierraIdReplacer;
 use cairo_lang_sierra_to_casm::{
     compiler::{SierraToCasmConfig, compile},
     metadata::{MetadataComputationConfig, calc_metadata},
@@ -15,7 +17,8 @@ use cairo_lang_sierra_type_size::ProgramRegistryInfo;
 use cairo_lang_starknet_classes::{
     allowed_libfuncs::ListSelector,
     casm_contract_class::{CasmContractClass, ENTRY_POINT_COST},
-    contract_class::ContractClass,
+    contract_class::{ContractClass, ContractEntryPoint, ContractEntryPoints},
+    keccak::starknet_keccak,
 };
 use cairo_lang_utils::ordered_hash_map::OrderedHashMap;
 use num_bigint::BigInt;
@@ -27,6 +30,35 @@ pub fn recompile_class(source: &[u8]) -> Result<String> {
     let extracted = class.extract_sierra_program(false)?;
     let casm = CasmContractClass::from_contract_class(class, extracted, false, usize::MAX)?;
     Ok(serde_json::to_string(&casm)? + "\n")
+}
+
+/// Make a contract class from a Sierra program. Each entry point is a kind and the name of a
+/// function, whose last part gives the selector. The functions need the signature of an entry
+/// point: a span of felts in and out. This serves tests of tools that read classes.
+pub fn pack_class(
+    program: &Program,
+    entries: &[(String, String)],
+    abi: Option<serde_json::Value>,
+) -> Result<Vec<u8>> {
+    let mut points = ContractEntryPoints::default();
+    for (kind, name) in entries {
+        let index = program.funcs.iter().position(|f| f.id.debug_name.as_deref() == Some(name));
+        let function_idx = index.with_context(|| format!("no function {name}"))?;
+        let list = match kind.as_str() {
+            "external" => &mut points.external,
+            "constructor" => &mut points.constructor,
+            "l1_handler" => &mut points.l1_handler,
+            _ => bail!("unknown kind {kind}"),
+        };
+        let short = name.rsplit("::").next().unwrap_or(name);
+        list.push(ContractEntryPoint { selector: starknet_keccak(short.as_bytes()), function_idx });
+    }
+    // A class numbers its declarations in order.
+    let program = CanonicalReplacer::from_program(program).apply(program);
+    let class = ContractClass::new(&program, points, None, OrderedHashMap::default())?;
+    let mut json = serde_json::to_value(class)?;
+    json["abi"] = abi.unwrap_or_default();
+    Ok(serde_json::to_vec(&json)?)
 }
 
 fn is_gas(program: &Program, ty: &ConcreteTypeId) -> bool {

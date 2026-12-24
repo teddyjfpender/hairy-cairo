@@ -1367,6 +1367,7 @@ dependencies = [
  "hc-sierra",
  "num-bigint",
  "serde_json",
+ "sha3 0.10.9",
 ]
 
 [[package]]

@@ -10,7 +10,7 @@ programs may come from separate compilations. The answer for each pair is one of
 
 The exit code is 0 if all pairs are the same, 2 if one is not decided and 3 on an error. The JSON has the format
 `hc-check/same/v1`. With the word `explain` after the pairs, it also has what both programs hold at the
-obstacle. The command works on Sierra files.
+obstacle. This command works on Sierra files. `hc same` compares contract classes (29.5).
 
 ## 29.1 The claim
 
@@ -122,3 +122,49 @@ These harmless changes are not proved today:
   position, so both functions need the same number of them;
 - arithmetic identities other than those above, such as another way to bracket a product;
 - some pairs of functions where the search does not find how the results belong together.
+
+## 29.5 Contract classes: `hc same`
+
+`hc same OLD NEW` compares all entry points of two contract classes. The [guide](../same.md) describes
+its use. It adds three things to `hc-check sierra-same`.
+
+**Pairing.** The official library decodes both classes. Entry points belong together if kind and selector
+are equal. An entry point of one class only gets the answer `no counterpart`. `same` is printed only for
+an answer of `hc-check` with the evidence `proved` for exactly the two functions that were asked for. If
+the checker fails, answers for other functions or has another format, the command stops with exit code 3.
+A checker that crashes or runs out of time leaves the entry point undecided.
+
+**A search for a difference.** For each entry point without a proof, `hc-oracle class-differ` runs both
+classes on the official runner (`cairo-lang-runner` 2.22.0) with the same inputs. Storage, answers of called
+contracts, the caller, the block and the signature are part of the input. The official hint processor executes
+all other system calls. Inputs come from the types in the ABI, the borders of these types, constants of the two
+programs, and earlier inputs that ran new statements or came to the obstacle of the proof. The seed fixes them.
+The time limit can cut the list short.
+
+**The answer `different`** needs an input on which both runs end and show something else: the returned data
+or the panic data, the changed storage, the events, messages, calls and other changes of state in their order, or the
+storage at the time of a call. A panic undoes everything but its data. The input is made simpler and then run
+once more, with all answers fixed, before it is reported. These runs show nothing:
+
+- a run that runs out of gas, takes more than 1,000,000 steps or stops the machine;
+- two runs that both panic, one of them because a stored value does not fit its type.
+
+`different` is a measurement, not a theorem. The search chooses the state, and nothing shows that the contract
+can come into it. What counts as a difference here is less than the claim of 29.1 fixes: two storage
+writes in another order do not count, but there is no proof for them either. So the answers `same` and
+`different` exclude each other, up to gas, and `tools/check_same_command.py` tests both.
+
+## 29.6 Measurements
+
+Two samples, both with Cairo 2.22.0 classes. They say how often the command gives an answer, and are no part
+of the claim.
+
+**Edits of two contracts.** 23 harmless edits, such as a new helper, an inlined function or a match for an
+assertion, change 29 entry points: 21 are proved, 8 are not decided and none is called different. 11 edits
+change the behaviour of 22 entry points: none is proved. With 2000 inputs for each, the search shows a
+difference for 12 of them and for 8 of the 11 edits. It misses edits behind checks that such inputs seldom pass.
+
+**Debug against release builds.** 6 contracts of public projects, each compiled with the `dev` and the `release` profile of
+Scarb: of 128 entry points 118 are proved and 10 are not decided. The search found no difference in them. As a
+test of the proofs it also ran the 118 proved entry points: they agreed on all 17,570 inputs that both runs
+ended on.

@@ -1,0 +1,181 @@
+//! `hc same`: do two versions of a contract behave in the same way?
+//!
+//! For each entry point the answer is `same`, which the Lean checker proves, `different`, which
+//! comes with an input on which the official runner shows it, or `not decided`. Exit code 0 means
+//! that all entry points are the same, 1 that a difference was shown, 2 that something is not
+//! decided, 3 an error.
+
+mod class;
+mod compare;
+mod report;
+
+use std::collections::BTreeMap;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use anyhow::{Context, Result, bail};
+use serde_json::{Value, json};
+
+use crate::scratch::Scratch;
+
+/// Format of the JSON report.
+const FORMAT: &str = "hc/same/v1";
+const SUFFIX: &str = ".contract_class.json";
+const CLAIM: &str = "Same means: the two Sierra programs make the same system calls with the same \
+    data in the same order, end in the same way and return the same data, for all arguments and \
+    all states. The proof is about Sierra, not about the machine code.";
+const GAS: &str = "Gas is not compared. One version can run out of gas where the other does not.";
+
+#[derive(Debug, clap::Args)]
+pub(crate) struct Options {
+    /// Old version: a Sierra class (`*.contract_class.json`), or a directory with such files.
+    old: PathBuf,
+    /// New version, of the same kind.
+    new: PathBuf,
+    /// Only this entry point, by name or selector. Can be given more than once.
+    #[arg(long, value_name = "NAME")]
+    entry: Vec<String>,
+    /// Print the report as JSON.
+    #[arg(long)]
+    json: bool,
+    /// Do not run entry points that are not proved to look for a difference.
+    #[arg(long)]
+    no_search: bool,
+    /// Inputs to try for each entry point that is not proved.
+    #[arg(long, value_name = "COUNT", default_value_t = 2000)]
+    inputs: usize,
+    /// Time limit for each entry point, once for the proof and once for the search.
+    #[arg(long, value_name = "SECONDS", default_value_t = 30, value_parser = clap::value_parser!(u64).range(1..=86400))]
+    seconds: u64,
+    /// The same seed gives the same inputs.
+    #[arg(long, default_value_t = 1)]
+    seed: u64,
+    /// Programs that run at the same time. The default is half of the processors, up to 4.
+    #[arg(long, value_name = "COUNT", value_parser = clap::value_parser!(u16).range(1..=256))]
+    jobs: Option<u16>,
+}
+
+impl Options {
+    fn jobs(&self) -> usize {
+        self.jobs.map_or_else(
+            || std::thread::available_parallelism().map_or(1, |n| (n.get() / 2).clamp(1, 4)),
+            usize::from,
+        )
+    }
+}
+
+/// Usage errors of this command have its exit code for errors. Help is not an error.
+pub(crate) fn usage(error: &clap::Error) -> Option<ExitCode> {
+    let here = std::env::args_os().nth(1).is_some_and(|arg| arg == "same");
+    if !here || !error.use_stderr() {
+        return None;
+    }
+    let _ = error.print();
+    Some(ExitCode::from(3))
+}
+
+pub(crate) fn run(options: &Options) -> ExitCode {
+    let done = report(options).and_then(|value| {
+        let text =
+            if options.json { serde_json::to_string(&value)? + "\n" } else { report::text(&value) };
+        std::io::stdout().lock().write_all(text.as_bytes()).context("writing the report")?;
+        Ok(match value["result"].as_str() {
+            Some("same") => 0,
+            Some("different") => 1,
+            _ => 2,
+        })
+    });
+    done.map_or_else(
+        |error| {
+            eprintln!("error: {error:#}");
+            ExitCode::from(3)
+        },
+        ExitCode::from,
+    )
+}
+
+/// The classes in a directory, by file name.
+fn classes(directory: &Path) -> Result<BTreeMap<String, PathBuf>> {
+    let mut found = BTreeMap::new();
+    let entries =
+        std::fs::read_dir(directory).with_context(|| format!("reading {}", directory.display()))?;
+    for entry in entries {
+        let path = entry?.path();
+        let name = path.file_name().map(|name| name.to_string_lossy().into_owned());
+        if let Some(name) = name.as_deref().and_then(|name| name.strip_suffix(SUFFIX)) {
+            found.insert(name.to_owned(), path);
+        }
+    }
+    if found.is_empty() {
+        bail!("{} has no files *{SUFFIX}. Run scarb build first", directory.display());
+    }
+    Ok(found)
+}
+
+fn report(options: &Options) -> Result<Value> {
+    let (old, new) = (&options.old, &options.new);
+    let mut rows = Vec::new();
+    if old.is_dir() && new.is_dir() {
+        let (olds, news) = (classes(old)?, classes(new)?);
+        let names: std::collections::BTreeSet<_> = olds.keys().chain(news.keys()).collect();
+        for name in names {
+            rows.push(match (olds.get(name), news.get(name)) {
+                (Some(a), Some(b)) => compare_classes(name, a, b, options)?,
+                (a, _) => json!({
+                    "name": name, "result": "no counterpart", "evidence": "compared",
+                    "only_in": if a.is_some() { "old" } else { "new" }, "entry_points": [],
+                }),
+            });
+        }
+    } else if old.is_dir() || new.is_dir() {
+        bail!("give two class files or two directories");
+    } else {
+        let name = new.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+        let name = name.strip_suffix(SUFFIX).unwrap_or(&name);
+        rows.push(compare_classes(name, old, new, options)?);
+    }
+    if !options.entry.is_empty() {
+        rows.retain(|row| row["entry_points"].as_array().is_some_and(|list| !list.is_empty()));
+        if rows.is_empty() {
+            bail!("no class has an entry point {}", options.entry.join(", "));
+        }
+    }
+    let mut counts = BTreeMap::from(
+        ["same", "different", "not decided", "no counterpart"].map(|result| (result, 0usize)),
+    );
+    for row in rows.iter().filter_map(|row| row["entry_points"].as_array()).flatten() {
+        if let Some(count) = row["result"].as_str().and_then(|result| counts.get_mut(result)) {
+            *count += 1;
+        }
+    }
+    let result = overall(rows.iter());
+    Ok(json!({
+        "format": FORMAT, "result": result, "claim": CLAIM, "gas": GAS,
+        "old": old, "new": new, "classes": rows, "counts": counts,
+    }))
+}
+
+/// The answer for several rows together.
+fn overall<'a>(mut rows: impl Iterator<Item = &'a Value> + Clone) -> &'static str {
+    if rows.clone().any(|row| row["result"] == "different") {
+        "different"
+    } else if rows.all(|row| row["result"] == "same") {
+        "same"
+    } else {
+        "not decided"
+    }
+}
+
+fn compare_classes(name: &str, old: &Path, new: &Path, options: &Options) -> Result<Value> {
+    let scratch = Scratch::new(&std::env::temp_dir())?;
+    let old = class::Class::read(old, &scratch.path("old"))?;
+    let new = class::Class::read(new, &scratch.path("new"))?;
+    let rows = compare::entry_points(&old, &new, &scratch, options)?;
+    Ok(json!({
+        "name": name, "result": overall(rows.iter()), "old": old.path, "new": new.path,
+        "abi": { "result": if old.abi == new.abi { "equal" } else { "not equal" }, "evidence": "compared" },
+        "source_places": { "old": old.has_places, "new": new.has_places },
+        "entry_points": rows,
+    }))
+}
