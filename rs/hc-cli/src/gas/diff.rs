@@ -11,7 +11,7 @@ use super::cause::{Basis, Cause, Edits};
 use super::class::{Class, Unsupported};
 use super::prices::Prices;
 use super::project::{Call, Filter, Key, Project};
-use super::report::{failures, gaps, kinds, list, number, place, prices, untraced};
+use super::report::{failures, gaps, kinds, list, next, number, place, prices, untraced};
 use super::walk::Kind;
 use super::{Made, Output, Verdict};
 
@@ -368,7 +368,7 @@ pub(super) fn run(options: &Options) -> Made {
         "calls_over_limit": over, "entries": entries, "classes": sides.classes(&calls),
         "new_calls": keys(&calls.1, &before, &sides.old.failed),
         "removed_calls": keys(&calls.0, &after, &sides.new.failed),
-        "failed_tests": failed, "untraced": missing, "warnings": warnings,
+        "failed_tests": failed, "untraced": missing, "warnings": warnings, "next": next(verdict, &sides.new.failed),
     });
     Ok((verdict, report))
 }

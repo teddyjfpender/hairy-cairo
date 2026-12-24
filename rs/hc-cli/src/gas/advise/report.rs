@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use super::cost::PerCall;
 use super::measure::Outcome;
-use super::suggest::{Edit, Safety};
+use super::suggest::{Edit, Safety, Suggestion};
 use super::{Advice, Advised, patch};
 use crate::gas::Verdict;
 use crate::gas::prices::Prices;
@@ -111,6 +111,11 @@ impl Advised<'_> {
         }
     }
 
+    /// Where `--patches` wrote a file.
+    fn file(&self, name: &str) -> Value {
+        self.patches.as_ref().map_or(Value::Null, |directory| json!(directory.join(name)))
+    }
+
     fn patch(&self, edits: &[Edit]) -> Result<String> {
         let mut out = String::new();
         for (file, edits) in patch::by_file(edits) {
@@ -118,6 +123,31 @@ impl Advised<'_> {
             out += &patch::unified(&name.display().to_string(), &self.trees[file].text, &edits);
         }
         Ok(out)
+    }
+
+    /// What to do with the report, or nothing if it has no place to change.
+    fn next(&self) -> Option<String> {
+        if !self.project.failed.is_empty() {
+            return Some(crate::gas::report::FAILED.into());
+        }
+        let apply = "run the tests, compare with `hc gas diff`, and ask again";
+        if self.together.is_some() {
+            Some(self.patches.as_ref().map_or_else(
+                || format!("write the patches with --patches DIR, apply DIR/{TOGETHER} with `git apply`, {apply}"),
+                |directory| format!("apply {} with `git apply`, {apply}", directory.join(TOGETHER).display()),
+            ))
+        } else if self.good.iter().any(|one| one.suggestion.safety != Safety::Layout) {
+            Some(format!("apply the `patch` of the suggestion with `git apply`, {apply}"))
+        } else if !self.good.is_empty() {
+            Some("use the patch only if no deployed contract has data in the old layout".into())
+        } else if !self.skipped.is_empty() {
+            Some(
+                "read the places in `skipped`. They need your decision, and no patch is certain"
+                    .into(),
+            )
+        } else {
+            None
+        }
     }
 
     fn row(&self, number: usize, advice: &Advice) -> Value {
@@ -144,6 +174,7 @@ impl Advised<'_> {
             "measured": self.outcome(&advice.saving, advice.measured.as_ref()),
             "overlaps": advice.overlaps,
             "patch": self.patch(&one.edits).unwrap_or_default(),
+            "patch_file": self.file(&file_name(number, one)),
         })
     }
 
@@ -164,6 +195,7 @@ impl Advised<'_> {
             },
             "measured": self.outcome(&all.saving, all.measured.as_ref()),
             "patch": self.patch(&all.edits).unwrap_or_default(),
+            "patch_file": self.file(TOGETHER),
         })
     }
 
@@ -188,7 +220,7 @@ impl Advised<'_> {
             "tests": self.project.tests, "prices": crate::gas::report::prices(prices),
             "patch_directory": base,
             "suggestions": self.good.iter().enumerate().map(|(i, one)| self.row(i + 1, one)).collect::<Vec<_>>(),
-            "together": self.together(),
+            "next": self.next(), "together": self.together(),
             "not_shown": self.hidden, "not_run": self.unused, "skipped": skipped,
             "broken_files": self.broken, "unknown": unknown,
             "failed_tests": crate::gas::report::failed_tests(self.project),
@@ -216,8 +248,7 @@ impl Advised<'_> {
                     "# WARNING: a deployed contract cannot read its old data after this change\n";
             }
             let _ = writeln!(head, "# safe if: {}", one.assumes);
-            let end = if layout { "-BREAKS-STORED-DATA" } else { "" };
-            write(format!("{:02}-{}{end}.patch", i + 1, one.kind), head, &one.edits)?;
+            write(file_name(i + 1, one), head, &one.edits)?;
         }
         if let Some(all) = &self.together {
             let head = format!(
@@ -232,6 +263,11 @@ impl Advised<'_> {
 
 /// The file with the patch for all suggestions that go together.
 const TOGETHER: &str = "together.patch";
+
+fn file_name(number: usize, one: &Suggestion) -> String {
+    let end = if one.safety == Safety::Layout { "-BREAKS-STORED-DATA" } else { "" };
+    format!("{number:02}-{}{end}.patch", one.kind)
+}
 
 /// A list of numbers as text.
 fn numbers_of(value: &Value) -> String {
@@ -312,8 +348,9 @@ fn estimated(out: &mut String, saving: &Value) {
 fn together(out: &mut String, all: &Value) {
     let _ = writeln!(
         out,
-        "\nTogether: {} in one patch ({TOGETHER} with --patches, `together` in the JSON)",
-        numbers_of(&all["numbers"])
+        "\nTogether: {} in one patch ({})",
+        numbers_of(&all["numbers"]),
+        all["patch_file"].as_str().unwrap_or("--patches DIR writes it")
     );
     estimated(out, &all["saving"]);
     measured(out, &all["measured"]);
@@ -357,6 +394,10 @@ fn suggestion(out: &mut String, row: &Value) {
             "   changes the same text as {}. Apply one, run the tests, and ask again",
             numbers_of(&row["overlaps"])
         );
+    }
+    if let Some(file) = row["patch_file"].as_str() {
+        let _ = writeln!(out, "   patch: {file}");
+        return;
     }
     for line in word(&row["patch"]).lines() {
         let _ = writeln!(out, "   | {line}");

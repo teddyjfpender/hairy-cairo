@@ -15,6 +15,17 @@ pub(super) fn result(manifest: &Value) -> &'static str {
     if none { "unchanged" } else { "optimized" }
 }
 
+/// What no check says. It is the same for `hc optimize` and `hc verify`.
+pub(super) fn next(manifest: &Value) -> Option<&'static str> {
+    if result(manifest) == "unchanged" {
+        None
+    } else if manifest["gas"] == "repriced" {
+        Some("measure your own calls with both programs, because the gas here is an estimate")
+    } else {
+        Some("run your own inputs with both programs, because no check compares the steps")
+    }
+}
+
 /// The rules, with the number of places that each one changed or with the check of each one.
 fn rules(manifest: &Value) -> String {
     let rows: Vec<String> = if let Value::Object(rows) = &manifest["rewrites"] {
@@ -56,7 +67,7 @@ fn contract(out: &mut String, manifest: &Value) {
     }
     let pair = |key: &str| (&manifest[key][0], &manifest[key][1]);
     let (old, new) = pair("estimated_gas");
-    let text = format!("{old} -> {new} gas, the charges in the code added up. Measure real calls");
+    let text = format!("{old} -> {new} gas, the charges in the code added up");
     line(out, Basis::Estimated.word(), &text);
     let ((old, new), (before, after)) = (pair("words"), pair("statements"));
     let text = format!("{old} -> {new} words of CASM, {before} -> {after} Sierra statements");
@@ -69,11 +80,7 @@ fn offchain(out: &mut String, manifest: &Value) {
                     the checker";
         line(out, Basis::Proved.word(), text);
     }
-    let text = format!(
-        "{} words of CASM. Run your own inputs to compare the steps",
-        manifest["output_words"]
-    );
-    line(out, "size", &text);
+    line(out, "size", &format!("{} words of CASM", manifest["output_words"]));
 }
 
 fn text_of(value: &Value) -> &str {

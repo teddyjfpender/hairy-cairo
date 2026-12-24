@@ -84,6 +84,8 @@ struct Advised<'a> {
     project: &'a Project,
     trees: &'a [Tree],
     names: Vec<Option<PathBuf>>,
+    /// Where the patch files go.
+    patches: Option<PathBuf>,
     costs: Costs<'a>,
     /// Price of a storage slot that was empty before the transaction.
     new_slot: i64,
@@ -271,6 +273,7 @@ fn advise(options: &Options) -> Result<ExitCode> {
         project: &project,
         trees: &trees,
         names,
+        patches: options.patches.clone(),
         costs,
         new_slot: table.new_slot,
         good,

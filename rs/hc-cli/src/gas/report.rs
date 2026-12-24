@@ -7,11 +7,11 @@ use std::path::Path;
 use anyhow::Context;
 use serde_json::{Map, Value, json};
 
-use super::Made;
 use super::prices::Prices;
 use super::project::{Call, Filter, Project};
 use super::source::Place;
 use super::walk::{Gas, Kind};
+use super::{Made, Verdict};
 
 /// Changes when a field is removed or gets another meaning. New fields can appear without that.
 pub(super) const FORMAT: &str = "hc-gas/v1";
@@ -154,9 +154,30 @@ pub(super) fn run(path: &Path, filter: &Filter) -> Made {
         "format": FORMAT, "result": verdict.name(), "basis": basis(), "tests": project.tests,
         "prices": prices(table), "entries": rows, "failed_tests": failed_tests(&project),
         "untraced": untraced(&project),
-        "warnings": project.warnings,
+        "warnings": project.warnings, "next": next(verdict, &project.failed),
     });
     Ok((verdict, report))
+}
+
+pub(super) const FAILED: &str = "correct the tests in `failed_tests` or the change that broke them, and run \
+                                 all tests again";
+
+/// What to do about calls that could not be measured. `hc gas diff` has more to say about a finding.
+pub(super) fn next(verdict: Verdict, failed: &[String]) -> Option<&'static str> {
+    if !failed.is_empty() {
+        return Some(FAILED);
+    }
+    match verdict {
+        Verdict::Complete => None,
+        Verdict::Finding => Some(
+            "look at the edits in `causes` of each call over the limit, or accept them with a higher \
+             --max-increase",
+        ),
+        Verdict::Unknown => Some(
+            "read the reasons after `unknown`. --test and --entry leave out what cannot be measured, \
+             and --run makes new traces",
+        ),
+    }
 }
 
 /// A number with a space after each group of three digits.

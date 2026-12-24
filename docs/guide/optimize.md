@@ -29,9 +29,10 @@ hc optimize bench/o1/workloads/felt_loop.cairo --no-gas --require-complete --req
 ```text
 hc optimize: optimized, written to build/guide/loop
   proved     the CASM of the original program follows its Sierra, under the assumptions of the checker
-  size       98 words of CASM. Run your own inputs to compare the steps
+  size       98 words of CASM
   rules      loop (checked by o1-loop), o2 (checked by casm-o2), power (checked by casm-power)
 Check it with hc verify and your own source. docs/reference/optimizer.md says what each check covers.
+next: run your own inputs with both programs, because no check compares the steps
 ```
 
 The [program](../../bench/o1/workloads/felt_loop.cairo) has one loop. Compare the steps before and after:
@@ -158,15 +159,16 @@ hc verify cheaper --against inputs/input.sierra.json --contract --entry-costs in
 ```text
 hc verify: cheaper passes, optimized
   proved     in the meaning of Sierra, 2 entry points with the same results and requests and never more gas, until the old program runs out of gas
-  estimated  111482 -> 100208 gas, the charges in the code added up. Measure real calls
+  estimated  111482 -> 100208 gas, the charges in the code added up
   compared   1381 -> 1366 words of CASM, 874 -> 938 Sierra statements
   rules      divisions 1, narrow 1, refund 1, reuse 1
+next: measure your own calls with both programs, because the gas here is an estimate
 ```
 
 The line `proved` is the verdict of the checker for these entry points, and says where it stops. With `--json` it is
 the field `never_dearer`. If you give Cairo source in place of Sierra, a line `unknown` (`not_compared`) names the
 entry points that the verdict leaves out, because they need a builtin before they first withdraw gas. The line
-`estimated` (`estimated_gas`) is not a measurement. Measure real calls before you decide.
+`estimated` (`estimated_gas`) is not a measurement.
 
 Put the new Sierra into a class with the same interface. This is the file that you could declare:
 

@@ -22,6 +22,9 @@ def envelope(printed: str, command: str, code: int, file: Path | None = None) ->
     report = json.loads(printed)
     if report["format"] != f"hc-{command}/v1" or not isinstance(report["result"], str):
         raise ValueError(f"hc {command}: format {report['format']}, result {report.get('result')}")
+    # Success can have a next step, and everything else needs one.
+    if "next" not in report or not (code == 0 or report["next"]):
+        raise ValueError(f"hc {command}: no next step for exit code {code}")
     if report["exit_code"] != code:
         raise ValueError(f"hc {command}: the report says exit code {report['exit_code']}, and it was {code}")
     if file is not None and json.loads(file.read_text()) != report:

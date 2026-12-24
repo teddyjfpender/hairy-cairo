@@ -304,11 +304,13 @@ def check_failed(t: Tests) -> None:
     for args in ([new], [new, "--allow-unknown"], [new, "--test", "repeats"]):
         report = t.json(*args, code=FINDING)
         require(report["failed_tests"] == [{"test": name}], f"{args}: {report['failed_tests']}")
+        require("correct the tests" in report["next"], f"next: {report['next']}")
     t.run(new, code=FINDING, says=f"failed: test {name} does not pass")
     # A gate fails with and without a limit, and also if an unknown part is accepted.
     for args in ([], ["--max-increase", "1000%"], ["--allow-unknown"]):
         report = t.json("diff", old, new, *args, code=FINDING)
         require(report["failed_tests"] == [{"test": name, "version": "new"}], f"{report['failed_tests']}")
+        require("correct the tests" in report["next"], f"next: {report['next']}")
         lost = [row for row in report["removed_calls"] if row["test"] == name]
         require(lost and all(row["test_failed"] for row in lost), "calls of the failed test")
     text = t.run("diff", old, new, code=FINDING, says=f"failed: test {name} does not pass in the new version")
