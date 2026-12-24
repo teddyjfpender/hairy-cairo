@@ -11,7 +11,7 @@ use super::cause::{Basis, Cause, Edits};
 use super::class::{Class, Unsupported};
 use super::prices::Prices;
 use super::project::{Call, Filter, Key, Project};
-use super::report::{gaps, kinds, list, number, place, prices, untraced};
+use super::report::{gaps, kinds, list, number, place, prices, profiles, untraced};
 use super::walk::Kind;
 use super::{Made, Output, Verdict};
 
@@ -109,7 +109,8 @@ impl Sides {
         let line = cause.line.map(|(file, line)| self.lines(file, &[line], false));
         json!({
             "basis": cause.basis.text(), "inferred": matches!(cause.basis, Basis::Condition | Basis::Name | Basis::Branches),
-            "known": cause.basis != Basis::Unknown, "edit": edit, "name": cause.name, "line": line,
+            "known": cause.basis != Basis::Unknown, "edit": edit, "name": cause.name,
+            "uses": cause.uses, "line": line,
             "change": sums.values().sum::<i64>(), "gas": kinds(sums), "calls": calls,
         })
     }
@@ -219,7 +220,7 @@ fn follow(entries: &[Value], cause: &Value) -> Option<Value> {
         if at["basis"] != Basis::Called.text() {
             return Some(json!({"entry": name, "basis": at["basis"], "inferred": at["inferred"],
                                "known": at["known"], "edit": at["edit"], "line": at["line"],
-                               "name": at["name"]}));
+                               "name": at["name"], "uses": at["uses"]}));
         }
     }
     None
@@ -252,16 +253,21 @@ fn shifted(old: &[Call], new: &[Call]) -> Option<String> {
 }
 
 pub(super) fn run(options: &Options) -> Made {
-    let mut old = Project::read(&options.old, &options.filter).context("the old version")?;
-    let mut new = Project::read(&options.new, &options.filter).context("the new version")?;
+    let filter = &options.filter;
+    let old = Project::read(&options.old, filter).context("the old version")?;
+    let new = Project::read(&options.new, filter).context("the new version")?;
     if old.root == new.root {
         bail!("OLD and NEW are the same directory. Traces of one version replace the other's");
     }
+    if let (Some(name), None) = (filter.unused(&new), filter.unused(&old)) {
+        bail!(
+            "the new version has no call of the entry point `{name}`, and the old one has. It was \
+             removed or has another name, so there is nothing to compare"
+        );
+    }
+    filter.require_used(&new)?;
     let table = table(&old, &new)?;
     let calls = (old.calls(&table)?, new.calls(&table)?);
-    for project in [&mut old, &mut new] {
-        project.sources.add_packages().context("looking for source files")?;
-    }
     let edits = Edits::between(&old.sources, &new.sources)?;
     let sides = Sides { old, new, edits };
     let before: BTreeMap<&Key, &Call> = calls.0.iter().map(|call| (&call.key, call)).collect();
@@ -287,8 +293,8 @@ pub(super) fn run(options: &Options) -> Made {
     }
     let rows = || entries.iter().flat_map(|entry| list(entry, "calls"));
     let mut warnings = Vec::new();
-    for (side, project) in [("old", &sides.old), ("new", &sides.new)] {
-        warnings.extend(project.warnings.iter().map(|text| format!("{side} version: {text}")));
+    if entries.is_empty() {
+        warnings.push("the two versions have no call in common, so nothing was compared".into());
     }
     for file in sides.edits.broken() {
         warnings
@@ -301,6 +307,14 @@ pub(super) fn run(options: &Options) -> Made {
     if versions(&sides.old) != versions(&sides.new) {
         warnings
             .push("the compiler version changed, and that can change the gas of any line".into());
+    }
+    let profiles = (sides.old.profiles(), sides.new.profiles());
+    if profiles.0 != profiles.1 {
+        warnings.push(
+            "the tests of the two versions ran with different Scarb profiles, and that can change \
+             the gas of any line"
+                .into(),
+        );
     }
     let gap = |project: &Project| !project.untraced.is_empty();
     let unknown = gap(&sides.old)
@@ -321,6 +335,7 @@ pub(super) fn run(options: &Options) -> Made {
     }
     let report = json!({
         "format": FORMAT, "status": verdict.name(), "prices": prices(&table),
+        "profiles": {"old": profiles.0, "new": profiles.1},
         "basis": {"total": "compared: equal to the gas report of Starknet Foundry",
                   "change": "measured: the causes add up to the change of the measured calls"},
         "calls_over_limit": over, "entries": entries, "classes": sides.classes(&calls),
@@ -372,7 +387,8 @@ fn cause(row: &Value, out: &mut String) {
     if row["line"].is_object() && edit.is_object() {
         let source = if edit["new"].is_null() { &edit["old"] } else { &edit["new"] };
         let name = row["name"].as_str().map(|name| format!("`{name}` ")).unwrap_or_default();
-        let _ = write!(out, " ({name}{})", place(source));
+        let uses = row["uses"].as_str().map(|uses| format!(", through `{uses}`"));
+        let _ = write!(out, " ({name}{}{})", place(source), uses.unwrap_or_default());
     }
     if let (Some(name), true) = (row["name"].as_str(), edit.is_null()) {
         let _ = write!(out, " ({name})");
@@ -439,11 +455,13 @@ fn entry(row: &Value, limit: usize, out: &mut String) {
 
 pub(super) fn text(report: &Value, limit: usize) -> String {
     let mut out = String::new();
+    let [old, new] = ["old", "new"].map(|side| profiles(&report["profiles"][side]));
     let _ = writeln!(
         out,
-        "hc gas diff: {}\ncompared: every total is equal to the gas report of Starknet Foundry \
-         (prices of Starknet {})",
+        "hc gas diff: {}, Scarb profile {}\ncompared: every total is equal to the gas report of \
+         Starknet Foundry (prices of Starknet {})",
         report["status"].as_str().unwrap_or("?"),
+        if new == old { new } else { format!("{old} before and {new} after") },
         report["prices"]["starknet"].as_str().unwrap_or("?"),
     );
     for row in list(report, "entries") {

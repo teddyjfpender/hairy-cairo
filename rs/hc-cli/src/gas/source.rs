@@ -1,14 +1,23 @@
 //! Places in source files, and the chains of places that one Sierra statement comes from.
 //!
-//! The compiler writes the chain into a class if the project asks for it (see [`SETTING`]). The
+//! The compiler writes the chain into a class if the project asks for it (see [`setting`]). The
 //! places of the core library are left out, so its work counts for the line that called it.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 
+/// The Scarb profile that built a class: `dev` for `target/dev/app.contract_class.json`.
+pub(super) fn profile(class: &Path) -> Option<String> {
+    let mut parts = class.parent()?.iter().rev();
+    let name = parts.next()?.to_str()?;
+    (parts.next()? == "target").then(|| name.to_owned())
+}
+
 /// The Scarb setting that puts source places into a class.
-pub(super) const SETTING: &str =
-    "[profile.dev.cairo]\nunstable-add-statements-code-locations-debug-info = true";
+pub(super) fn setting(class: &Path) -> String {
+    let profile = profile(class).unwrap_or_else(|| "dev".into());
+    format!("[profile.{profile}.cairo]\nunstable-add-statements-code-locations-debug-info = true")
+}
 
 /// A line of a file. The file is an index into [`Sources::files`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -57,6 +66,8 @@ pub(super) struct Sources {
     by_chain: HashMap<Vec<Place>, Chain>,
     joined: HashMap<(Chain, Chain), Chain>,
     attributes: HashSet<Place>,
+    /// See [`Self::packages`].
+    packages: BTreeSet<PathBuf>,
 }
 
 impl Sources {
@@ -72,6 +83,7 @@ impl Sources {
             by_chain: HashMap::from([(Vec::new(), NOWHERE)]),
             joined: HashMap::new(),
             attributes: HashSet::new(),
+            packages: BTreeSet::new(),
         }
     }
 
@@ -162,16 +174,26 @@ impl Sources {
         self.root.join(name)
     }
 
+    /// The name of a file of the project in reports.
+    pub(super) fn name_of(&self, path: &Path) -> String {
+        name(&self.root, path).map_or_else(|| path.display().to_string(), |(name, _)| name)
+    }
+
+    /// Directories of the packages whose code the calls used, and of the tested package.
+    pub(super) fn packages(&self) -> &BTreeSet<PathBuf> {
+        &self.packages
+    }
+
     /// Add every source file of the packages that are in use. A file with only declarations has
     /// no gas, and an edit in it can still be a cause.
     pub(super) fn add_packages(&mut self) -> std::io::Result<()> {
-        let mut packages = std::collections::BTreeSet::from([self.root.clone()]);
+        self.packages.insert(self.root.clone());
         for file in self.files.iter().filter(|file| !file.dependency) {
             let package =
                 file.path.ancestors().skip(1).find(|dir| dir.join("Scarb.toml").is_file());
-            packages.extend(package.map(Path::to_path_buf));
+            self.packages.extend(package.map(Path::to_path_buf));
         }
-        let mut todo: Vec<PathBuf> = packages.into_iter().collect();
+        let mut todo: Vec<PathBuf> = self.packages.iter().cloned().collect();
         while let Some(directory) = todo.pop() {
             let mut entries: Vec<_> =
                 std::fs::read_dir(&directory)?.collect::<std::io::Result<_>>()?;

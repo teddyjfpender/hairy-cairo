@@ -332,7 +332,7 @@ pub(super) fn run(options: &Options) -> Made {
         warnings.push(format!(
             "the class has no source places, so this report names functions. Add this to \
              Scarb.toml and build again:\n{}",
-            super::super::source::SETTING
+            super::super::source::setting(&options.class)
         ));
     }
     let report = json!({

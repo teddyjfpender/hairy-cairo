@@ -95,5 +95,5 @@ that price and rounds.
 | Code | Meaning |
 | --- | --- |
 | 0 | The report is complete. It can have suggestions. |
-| 2 | Unknown: some calls or tests could not be measured. `--allow-unknown` turns this into 0. |
+| 2 | Unknown: some calls or tests could not be measured. `--allow-unknown` turns this into 0. Or the source changed after the tests ran: then there is no report, because the patches would not fit. |
 | 3 | An error, without a report |

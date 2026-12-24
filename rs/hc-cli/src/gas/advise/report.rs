@@ -165,11 +165,12 @@ impl Advised<'_> {
         json!({
             "format": FORMAT, "status": verdict.name(), "basis": basis(),
             "tests": self.project.tests, "prices": crate::gas::report::prices(prices),
+            "profiles": self.project.profiles(),
             "patch_directory": base,
             "suggestions": self.good.iter().enumerate().map(|(i, one)| self.row(i + 1, one)).collect::<Vec<_>>(),
             "not_shown": self.hidden, "not_run": self.unused, "skipped": skipped,
             "broken_files": self.broken, "unknown": unknown,
-            "untraced": crate::gas::report::untraced(self.project), "warnings": self.project.warnings,
+            "untraced": crate::gas::report::untraced(self.project), "warnings": [],
         })
     }
 
@@ -339,9 +340,6 @@ pub(super) fn text(report: &Value) -> String {
     }
     for file in list(&report["broken_files"]) {
         let _ = writeln!(out, "unknown: {}: the parser reports an error", word(file));
-    }
-    for warning in list(&report["warnings"]) {
-        let _ = writeln!(out, "warning: {}", word(warning));
     }
     let _ = writeln!(
         out,
