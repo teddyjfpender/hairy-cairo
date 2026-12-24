@@ -87,7 +87,7 @@ Allow about 10 GiB of disk space. One first build used 4.9 GiB in the checkout. 
 Haskell package cache took 1.3 GiB more and the Rust crates 0.2 GiB. The checkout of
 an earlier test build used 8.2 GiB.
 
-A first build from nothing took 42 minutes. This was one build at two jobs, on a busy
+Two first builds from nothing took 42 and 47 minutes, at two jobs on a busy
 machine with Apple silicon. The toolchains were already installed, and every download
 cache was empty. Your time will differ. A repeated `make install` after a small change
 took 25 seconds.

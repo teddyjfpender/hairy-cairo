@@ -121,10 +121,15 @@ def table() -> str:
             ("The same programs, without a gas counter", record["without-gas"]),
             ("Starknet example contracts", record["classes"])]
     out = ["| Input | Total | Certified (Sierra to CASM) | Also a proof about the possible results | "
-           "Also a proof from the Cairo source |", "| --- | ---: | ---: | ---: | ---: |"]
+           "Also a proof from the Cairo source, by reading it | The same, for a stored file |",
+           "| --- | ---: | ---: | ---: | ---: | ---: |"]
     for title, group in rows:
         has = Counter(claim for row in group.values() for claim in row["claims"])
-        source = "-" if group is record["classes"] else has["source-to-casm"]
+        strengths = [row.get("source") for row in group.values() if "source-to-casm" in row["claims"]]
+        stored = strengths.count("exact, stored file")
+        if None in strengths:
+            raise ValueError("the record does not say how the checker read a source")
+        source = "- | -" if group is record["classes"] else f"{len(strengths) - stored} | {stored}"
         out.append(f"| {title} | {len(group)} | {has['sierra-to-casm']} | {has['typed-family']} | {source} |")
     refused = [row["compiler"] for row in record["with-gas"].values() if "compiler" in row]
     extern = sum("extern types and functions outside core" in text for text in refused)
@@ -183,7 +188,7 @@ def words() -> None:
     for name in sorted(names - report):
         fail("docs/guide/read-a-report.md", f"no table explains `{name}`")
 
-    scopes = set(re.findall(r'^        "([a-z0-9_]+)" => ', claims, re.M)) | {"run", "checker", "costs"}
+    scopes = set(re.findall(r'^        "([a-z0-9_]+)" => ', claims, re.M)) | {"run", "checker", "costs", "class"}
     policy = json.loads(read("tools/trust-policy.json"))
     ids = {row["id"] for row in policy["contracts"]}
     if len(scopes) < 15 or policy["enabled"]:

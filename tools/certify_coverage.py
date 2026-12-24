@@ -36,6 +36,10 @@ def certify(hc: str, env: dict[str, str], path: Path, *flags: str) -> dict:
     unit = report["units"][0]
     row = {"claims": report["claims"], "result": report["result"],
            "refused": {c["id"]: c["reason"] for c in unit["checks"] if c["status"] == "refused"}}
+    # The strength says if the checker read the source or only knows this one file.
+    source = [p["strength"] for p in unit["proved"] if p["claim"].startswith("source-to-casm")]
+    if source:
+        row["source"] = source[0]
     if unit["refusal"]:
         row["compiler"] = unit["refusal"]["reason"]
     if unit["entry_points"]:

@@ -112,8 +112,21 @@ pub(super) const SOURCE_METERED: Grant = Grant {
     strength: "exact",
     proved: "For every input, each function of the source file has one result, and a CASM run that \
              returns and meets the assumptions gives that result.",
-    limits: "The meaning of the source is the model of Cairo in this checker. The model was not \
-             compared with the official compiler. The claim does not say that a CASM run exists.",
+    limits: "The meaning of the source is the model of Cairo in this checker. Tests compare the \
+             model with the official compiler on examples, and not on your program. The claim does \
+             not say that a CASM run exists.",
+};
+
+/// The checker knows the bytes of a few files, and each has a specification of its own.
+pub(super) const SOURCE_STORED: Grant = Grant {
+    strength: "exact, stored file",
+    proved: "This source file is, byte for byte, one of the few files that are stored in the \
+             checker. For every input, each of its functions has one result, and a CASM run that \
+             returns and meets the assumptions gives that result.",
+    limits: "The checker did not work out the meaning of the source. It is a specification that we \
+             wrote by hand for this one file. After any change, also of a comment, this proof no \
+             longer applies. The claim does not say that a CASM run exists.",
+    ..SOURCE_METERED
 };
 
 pub(super) const SOURCE_CLOSED: Grant = Grant {
@@ -121,8 +134,8 @@ pub(super) const SOURCE_CLOSED: Grant = Grant {
     strength: "exact, one run",
     proved: "The program has no input. Its complete CASM run was replayed, and it returns the \
              result that the source has.",
-    limits: "The meaning of the source is the model of Cairo in this checker. The model was not \
-             compared with the official compiler.",
+    limits: "The meaning of the source is the model of Cairo in this checker. Tests compare the \
+             model with the official compiler on examples, and not on your program.",
 };
 
 pub(super) const SOURCE_FIELD: Grant = Grant {
@@ -238,7 +251,12 @@ fn scope(name: &str) -> &'static str {
         "external_cheatcode" => "The test host gives valid answers to cheatcodes.",
         "external_circuit" => "The builtins for modular arithmetic compute correct results.",
         "external_debug" => "Debug output is valid. It is not checked.",
-        "external_dictionary" => "The list of accesses to each dictionary is consistent.",
+        "external_dictionary" => {
+            "Each dictionary keeps its own list of accesses, and the caller checks the table of all \
+             dictionaries after the run. Without that check, a read can return a value from another \
+             dictionary: we have an accepted run in which a new dictionary returns 42 where the \
+             source gives 0."
+        }
         "external_empty_enum" => "Nobody passes a value of a type that has no values.",
         "external_random" => "The runner chooses the start point of elliptic curve sums correctly.",
         "external_rc96" => "The range check for 96-bit numbers is valid.",
@@ -246,8 +264,15 @@ fn scope(name: &str) -> &'static str {
         "external_system" => {
             "Starknet gives valid replies to system calls. Their effects are not checked."
         }
-        "gas_metadata" => "The gas charges agree with the declared gas model.",
-        "range_check" => "Every cell of the range check builtin holds a number below 2^128.",
+        "gas_metadata" => {
+            "The gas charges agree with the declared gas model. With two or more dictionaries, the \
+             official runner breaks one rule of this model in some runs, and the gas counter can \
+             then be too high."
+        }
+        "range_check" => {
+            "Every cell of the range check builtin holds a number below 2^128, and the program gets \
+             the right part of that memory."
+        }
         "runtime_return" => "The runner continues correctly after the function returns.",
         "runtime_table" => "The runner supplies the correct table of builtin prices.",
         _ => "This version of hc has no text for this assumption. Read the trust base document.",
@@ -255,7 +280,7 @@ fn scope(name: &str) -> &'static str {
 }
 
 /// The premises of every accepted lowering, then the ones that the checker counted.
-pub(super) fn assumptions(scopes: &Value, metered: bool) -> Vec<Assumption> {
+pub(super) fn assumptions(scopes: &Value, metered: bool, class: bool) -> Vec<Assumption> {
     let mut rows = vec![
         Assumption::fixed(
             "run",
@@ -269,6 +294,14 @@ pub(super) fn assumptions(scopes: &Value, metered: bool) -> Vec<Assumption> {
              Its binary, the Lean compiler and your computer are not.",
         ),
     ];
+    if class {
+        rows.push(Assumption::fixed(
+            "class",
+            "hc reads the Sierra program and the entry points from the class file correctly. \
+             hc-oracle reads the file too, and this run stops if the two differ. The checker sees \
+             only the result.",
+        ));
+    }
     if metered {
         rows.push(Assumption::fixed(
             "costs",
@@ -288,8 +321,8 @@ pub(super) fn explain(reason: &str) -> Option<&'static str> {
     const TEXTS: &[(&str, &str)] = &[
         (
             "OBL-SRC-SCOPE",
-            "The checker reads the Cairo source of only a few kinds of programs. This is not one of \
-             them. It is not a fault in your program.",
+            "The checker can read only a small part of Cairo, and it knows a few stored files by \
+             their exact text. This program is neither. It is not a fault in your program.",
         ),
         (
             "OBL-SRC-FRAGMENT",

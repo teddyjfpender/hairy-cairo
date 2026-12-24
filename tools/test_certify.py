@@ -68,6 +68,8 @@ def stand_in(plan_file: str, args: list[str]) -> int:
         done = subprocess.run([plan["real"], *args]).returncode
         path.write_text(path.read_text() + "\n// changed\n")
         return done
+    if mode.startswith("other "):
+        args = [args[0], mode.removeprefix("other "), *args[2:]]
     real = subprocess.run([plan["real"], *args], capture_output=True)
     output = real.stdout
     if mode.startswith("file "):
@@ -77,6 +79,22 @@ def stand_in(plan_file: str, args: list[str]) -> int:
         key = mode.split()[2]
         value[key] = altered(value[key])
         target.write_text(json.dumps(value, separators=(",", ":"), sort_keys=True) + "\n")
+    elif mode.startswith("inside "):
+        # The same for a file in a directory that the tool writes.
+        target = Path(args[args.index("-o") + 1]) / mode.split()[1]
+        value = json.loads(target.read_bytes())
+        key = mode.split()[2]
+        if key == "names":
+            value["funcs"][0]["id"]["debug_name"] = "main"
+        elif key == "limit":
+            value["statements"][-1] = {"Return": []}
+        elif key == "moved":
+            value["7"] = value.pop("0")
+        else:
+            value[key] = altered(value[key])
+        target.write_text(json.dumps(value, separators=(",", ":")))
+    elif mode.startswith("other "):
+        pass
     elif mode == "truncated":
         output = output[:len(output) // 2]
     elif mode == "twice":
@@ -286,6 +304,7 @@ def refusals(t: Tests) -> None:
         ("type.cairo", "fn main() -> u32 {\n    let x: felt252 = 1; x\n}\n", (2, 25), "FE-SEM-1"),
         ("syntax.cairo", "fn main() -> u32 {\n    1 +\n}\n", (3, 1), "FE-SYN"),
         ("empty.cairo", "", None, "FE-SEM-0"),
+        ("generic.cairo", "fn f<T, +Drop<T>>(x: T) {}\n", None, "FE-SEM-0"),
         ("module.cairo", "mod absent;\nfn main() {}\n", (1, 1), "FE-SYN-6"),
     ]
     for name, text, place, code in cases:
@@ -293,6 +312,7 @@ def refusals(t: Tests) -> None:
         report = t.certify(path, result="not-certified")
         why = report["units"][0]["refusal"]
         require(why["reason"].startswith(code) and why["help"], f"{name}: {why}")
+        require(("nothing to compile" in why["help"]) == (code == "FE-SEM-0"), f"{name}: {why['help']}")
         found = why["place"] and (why["place"]["line"], why["place"]["column"])
         require(place is None or found == place, f"{name}: expected {place}, got {why}")
         require(place is None or why["place"]["file"] == str(path), f"{name}: wrong file")
@@ -432,6 +452,46 @@ def adapter_refusal(t, path, name, status, env) -> None:
     require(row(report, name)["status"] == status, f"{name}: expected {status}")
 
 
+def stored_files(t: Tests) -> None:
+    """The report says whether the checker read the source or only knows this one file."""
+    path = CORPUS / "felt_arith/program.cairo"
+    general = "fn main(x: felt252) -> felt252 { x + 1 }\n"
+    for file, strength in ((path, "exact, stored file"), (program(t.work, "general.cairo", general), "exact")):
+        report = t.certify(file, "--require", "source-to-casm-exact", result="certified")
+        found = [p["strength"] for p in report["units"][0]["proved"] if p["claim"] == "source-to-casm-exact"]
+        require(found == [strength], f"{file}: {found}")
+    copy = program(t.work, "comment.cairo", path.read_text() + "// a comment\n")
+    report = t.certify(copy, result="certified")
+    require(not report["source_covered"], "a changed stored file keeps its proof")
+
+
+def class_reader(t: Tests, class_file: Path) -> None:
+    """hc reads the class itself. An hc-oracle that gives another program proves nothing."""
+    unit = t.certify(class_file, result="certified")["units"][0]
+    require("class" in {a["name"] for a in unit["assumptions"]}, "the report does not name the class reader")
+    other = class_file.with_name("minimal_contract__minimal_contract.contract_class.json")
+    modes = [f"other {other}", "crash", "exit 0", "inside input.sierra.json statements",
+             "inside input.sierra.json type_declarations", "inside input.sierra.json limit",
+             "inside input.sierra.json names", "inside input.entries.json 0", "inside input.entries.json moved"]
+    for mode in modes:
+        oracle = t.fake(t.args.oracle, class_inputs=mode)
+        t.later(lying_reader, t, class_file, mode, t.tools(HC_ORACLE=oracle))
+    # A changed class is another program for both readers, or no program at all.
+    value = json.loads(class_file.read_text())
+    words = value["sierra_program"]
+    for name, changed in (("cut", words[:-1]), ("longer", [*words, "0x0"]), ("word", ["0x1", *words])):
+        bad = program(t.work, f"{name}.contract_class.json", json.dumps({**value, "sierra_program": changed}))
+        t.later(t.certify, bad, result="error")
+
+
+def lying_reader(t, class_file, mode, env) -> None:
+    try:
+        reasons = " ".join(t.certify(class_file, result="error", env=env)["reasons"])
+        require(mode in ("crash", "exit 0") or "another Sierra program or other entry points" in reasons, reasons)
+    except ValueError as e:
+        raise ValueError(f"class-inputs with {mode}: {e}") from e
+
+
 def class_adapter(t: Tests, class_file: Path) -> None:
     plain = t.certify(class_file, result="certified")
     require(row(plain, "contract-class")["status"] == "not available", "class check without a program")
@@ -530,6 +590,8 @@ def main() -> None:
         usage(t, class_file)
         files(t)
         source_adapters(t)
+        stored_files(t)
+        class_reader(t, class_file)
         class_adapter(t, class_file)
         no_answers(t, loop)
         mismatches(t, loop)

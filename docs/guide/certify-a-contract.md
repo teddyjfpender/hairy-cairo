@@ -3,7 +3,8 @@
 `hc certify` checks a *contract class*. That is the JSON file that Scarb, the Cairo package manager,
 writes for each contract. This page builds a small counter contract and checks it.
 
-What you get: a proof that the compiled code follows the Sierra in the class. What you do not get: a proof
+What you get: a proof that the compiled code follows the Sierra that `hc` reads from the class. You trust `hc`
+for the reading. A second program reads the class too, and a difference is an error. What you do not get: a proof
 about the Cairo source of the contract, about a whole transaction, or that the contract is safe to deploy.
 
 ## Prepare
@@ -34,6 +35,10 @@ CERTIFIED: Sierra to CASM
   Claims: sierra-to-casm
   The Cairo source is NOT covered.
   Input: target/dev/counter_Counter.contract_class.json (contract class), Cairo 2.22.0
+...
+  * class: hc reads the Sierra program and the entry points from the class file correctly.
+    hc-oracle reads the file too, and this run stops if the two differ. The checker sees
+    only the result.
 ...
   * external_system (3x), external: Starknet gives valid replies to system calls. Their
     effects are not checked.
@@ -66,6 +71,7 @@ exit code 1
 | Question | Answer |
 | --- | --- |
 | Which CASM was checked? | The one that hairy-cairo makes from the Sierra of the class. Two of our compilers must agree on it. |
+| Is it the Sierra of my class? | `hc` and `hc-oracle` unpack it from the file, and both must get the same program. This is a comparison and not a proof. The report lists it as `class`. |
 | Is it the CASM that the network runs? | The network compiles the Sierra with its own compiler. The report does not compare the two. |
 | What about storage, events and calls to other contracts? | The proof takes the replies of Starknet as given. The report lists this as `external_system`. |
 | Is a whole call covered, with its calldata and result? | No. That is the claim `contract-class`. This build has no check for it. |

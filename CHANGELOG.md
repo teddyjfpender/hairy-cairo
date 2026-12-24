@@ -10,7 +10,8 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 
 - `hc certify` compiles a Cairo file, a Scarb library or a contract class, runs every check of the build, and
   reports what is proved, what is assumed and what is not covered. It has a JSON report and exit codes for CI.
-  See [the reference](docs/certify.md).
+  See [the reference](docs/certify.md). It reads a contract class itself and stops if the official code in
+  `hc-oracle` reads another program.
 - `make install` checks the toolchains, builds only the tools that a user needs, and tries them once.
   `make doctor` runs only the check. See [Install](docs/guide/install.md).
 - A guide for users, with a page for [each task](docs/README.md), an

@@ -2,7 +2,7 @@
 
 This repository has a model of the Cairo machine, `Casm.Step`, and compares runs with a second one,
 [cairo-vm-lean](https://github.com/starknet-innovation/cairo-vm-lean/tree/3872c12d1f53dc989317445f3b208240f1d177c3)
-at commit `3872c12d`. This chapter maps one onto the other, gives a Lean witness for each
+at commit `3872c12d`. Its repository is not public. This chapter maps one onto the other, gives a Lean witness for each
 difference, and says which model should be the target. It also covers `Air.Step`, our model over field
 elements ([19.7](19-end-to-end.md)).
 

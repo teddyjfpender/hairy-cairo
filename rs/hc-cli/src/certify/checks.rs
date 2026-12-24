@@ -532,6 +532,16 @@ impl Session<'_> {
                     ),
                 "the receipt has unknown calls or an unknown kind of metering"
             );
+            // Only the general readers name a model. Every other program is a stored file.
+            let grant = if verdict["program"] == "derived" {
+                claims::SOURCE_METERED
+            } else {
+                claims::SOURCE_STORED
+            };
+            ensure!(
+                (verdict["program"] == "derived") == verdict.get("source_model").is_some(),
+                "the receipt does not say how the source was read"
+            );
             let mut extra = json!({
                 "format": "hc-check/source-metered/v2", "every_invocation": true,
                 "metering": verdict["metering"], "direct_calls": verdict["direct_calls"],
@@ -544,10 +554,11 @@ impl Session<'_> {
                 extra["source_model"] = model.clone();
             }
             let fields = self.all_entries(verdict, extra)?;
-            Ok((claims::SOURCE_METERED, self.source(backend, fields)))
+            Ok((grant, self.source(backend, fields)))
         })
     }
 
+    /// This check knows one file for each width of an unsigned integer.
     fn source_open(&self, check: Check, backend: &Value) -> Check {
         let mut command = self.source_command(check.id);
         self.artifacts(&mut command);
@@ -563,7 +574,7 @@ impl Session<'_> {
                 "function_id": verdict["function_id"],
             });
             let fields = self.all_entries(verdict, extra)?;
-            Ok((claims::SOURCE_METERED, self.source(backend, fields)))
+            Ok((claims::SOURCE_STORED, self.source(backend, fields)))
         })
     }
 

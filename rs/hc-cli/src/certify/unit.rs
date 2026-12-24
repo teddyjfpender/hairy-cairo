@@ -239,7 +239,11 @@ fn diagnostic(message: &str, stage: &'static str, typed: &Path) -> Option<Refusa
         let place = (start < stop).then(|| outer(Path::new(file), text, start, typed)).flatten();
         (place, text)
     };
-    let help = if matches!(code, "FE-SEM-0" | "FE-LOW-0") {
+    let help = if text.starts_with("no non-generic free function") {
+        "There is nothing to compile. The compiler starts from functions without generic \
+         parameters, and compiles a generic function only where such a function calls it. Add a \
+         function that calls your code with concrete types."
+    } else if matches!(code, "FE-SEM-0" | "FE-LOW-0") {
         "This compiler does not support this part of Cairo yet. The official compiler may accept \
          the program."
     } else {
@@ -436,7 +440,27 @@ pub(super) fn target(
     result.unit(key.to_owned(), metered, files)
 }
 
+/// The gas that Starknet takes before it calls an entry point.
+const ENTRY_POINT_COST: i64 = 10_000;
+
+/// Read the Sierra and the entry points of a class without `hc-oracle`. The keys of the map are
+/// the first statements of the functions that the entry points name.
+fn decode(class: &Value) -> Result<(Value, SierraProgram, BTreeMap<usize, i64>)> {
+    let sierra = hc_sierra::class_sierra(&class["sierra_program"]).map_err(anyhow::Error::msg)?;
+    let program = hc_sierra::parse_json(&serde_json::to_vec(&sierra)?)?;
+    let mut budgets = BTreeMap::new();
+    for (_, point) in points(class)? {
+        let index = point["function_idx"].as_u64().and_then(|n| usize::try_from(n).ok());
+        let function = index.and_then(|n| program.functions.get(n));
+        budgets
+            .insert(function.context("an entry point names no function")?.entry, ENTRY_POINT_COST);
+    }
+    Ok((sierra, program, budgets))
+}
+
 /// Compile the Sierra of a contract class. The Cairo source is not part of a class.
+///
+/// Two programs read the class. The checks get what this one read, and `hc-oracle` must agree.
 pub(super) fn class(path: &Path, bytes: Vec<u8>, class: &Value) -> Result<Unit, Stop> {
     let work = Scratch::new(&std::env::temp_dir())?;
     let (input, out) = (work.path(CLASS), work.path("class"));
@@ -445,23 +469,46 @@ pub(super) fn class(path: &Path, bytes: Vec<u8>, class: &Value) -> Result<Unit, 
     command.arg("class-inputs").arg(&input).arg("-o").arg(&out);
     tool(&mut command, "hc-oracle (set HC_ORACLE)")
         .context("reading the Sierra program of the class")?;
-    let sierra = fs::read(out.join("input.sierra.json")).context("hc-oracle wrote no Sierra")?;
+    let (sierra, program, entry_costs) =
+        decode(class).context("reading the Sierra program of the class")?;
+    let other = fs::read(out.join("input.sierra.json")).context("hc-oracle wrote no Sierra")?;
+    let other: Value = serde_json::from_slice(&other).context("invalid Sierra from hc-oracle")?;
     let budgets = fs::read_to_string(out.join("input.entries.json"))
         .context("hc-oracle wrote no entry points")?;
+    let budgets = hc_core::entry::parse(&budgets).map_err(anyhow::Error::msg)?;
+    if other != sierra || budgets != entry_costs {
+        return Err(anyhow::anyhow!(
+            "hc-oracle gave another Sierra program or other entry points than the class has"
+        )
+        .into());
+    }
     let mut unit = Unit {
         name: path.display().to_string(),
         metered: true,
         work,
         files: BTreeMap::new(),
         sources: BTreeMap::new(),
-        program: hc_sierra::parse_json(&sierra).context("invalid Sierra from hc-oracle")?,
-        budgets: Some(hc_core::entry::parse(&budgets).map_err(anyhow::Error::msg)?),
+        program,
+        budgets: Some(budgets),
         map: Map { files: Vec::new(), lowered: None },
         entries: entries(class)?,
     };
     unit.put(CLASS, bytes)?;
-    unit.put(SIERRA, sierra)?;
+    unit.put(SIERRA, serde_json::to_vec(&sierra).context("encoding Sierra")?)?;
     unit.finish()
+}
+
+/// The rows of the three lists of entry points, with their kinds.
+fn points(class: &Value) -> Result<Vec<(&'static str, &Value)>> {
+    let mut rows = Vec::new();
+    for (key, kind) in
+        [("EXTERNAL", "external"), ("L1_HANDLER", "l1-handler"), ("CONSTRUCTOR", "constructor")]
+    {
+        let points = class["entry_points_by_type"][key].as_array();
+        let points = points.with_context(|| format!("the class has no list {key}"))?;
+        rows.extend(points.iter().map(|point| (kind, point)));
+    }
+    Ok(rows)
 }
 
 fn entries(class: &Value) -> Result<Vec<Entry>> {
@@ -471,17 +518,11 @@ fn entries(class: &Value) -> Result<Vec<Entry>> {
         // Drop the generic arguments, then the modules.
         full.split("::<").next()?.rsplit("::").next().map(str::to_owned)
     };
-    let mut rows = Vec::new();
-    for (key, kind) in
-        [("EXTERNAL", "external"), ("L1_HANDLER", "l1-handler"), ("CONSTRUCTOR", "constructor")]
-    {
-        let points = class["entry_points_by_type"][key].as_array();
-        for point in points.with_context(|| format!("the class has no list {key}"))? {
-            let selector = point["selector"].as_str().context("missing selector")?.to_owned();
-            rows.push(Entry { kind, selector, name: name(&point["function_idx"]) });
-        }
-    }
-    Ok(rows)
+    let entry = |(kind, point): (&'static str, &Value)| {
+        let selector = point["selector"].as_str().context("missing selector")?.to_owned();
+        Ok(Entry { kind, selector, name: name(&point["function_idx"]) })
+    };
+    points(class)?.into_iter().map(entry).collect()
 }
 
 #[cfg(test)]

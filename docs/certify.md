@@ -30,6 +30,8 @@ that it is safe to use.
 | claim | One fact that a check can prove. Each claim has a name. |
 | strength | How much an accepted check says about its claim. |
 | assumption | A fact that a proof uses and does not prove. |
+| admissible input | Arguments that fit the parameter types of a function, such as a number below 256 for a `u8`. A claim about them says nothing about other arguments. |
+| stored file | One of a few source files that the checker knows by their exact text. We wrote a specification by hand for each one. |
 | receipt | The answer of the checker, with the digests of the files that it read. |
 
 ## The answer
@@ -73,11 +75,13 @@ Every certified program has `sierra-to-casm`. The other claims are extra.
 | `source-to-casm-exact` | The same, with exact results | That the model of Cairo in the checker matches the official compiler |
 | `contract-class` | The checker accepts every entry point of a contract class against its model of a Starknet call | Anything about the Cairo source |
 
-`source-to-sierra` and `source-to-casm` have three strengths:
+The claims about the source have these strengths:
 
 | Strength | Meaning |
 | --- | --- |
 | `exact` | The results are the same. |
+| `exact, one run` | The same, for a program without input, whose only run was replayed. |
+| `exact, stored file` | The same, but only because the file is a stored file. The meaning comes from its specification and not from a general reader. Any change of the file ends this proof. |
 | `panic-results` | The results are the same, but the data of a panic is not compared. |
 | `sound-only` | A result without a panic is the result of the source. A panic can also stand for a run that has no gas left. |
 
@@ -192,6 +196,10 @@ These limits remain:
   the variables whose names start with `HC_`, because they replace the installed programs.
 * Some facts in a receipt cannot be compared with anything, because only the checker knows them. The
   counts of the assumptions and the names of the theorems are examples.
+* For a contract class, you trust that `hc` reads the Sierra program and the entry points correctly.
+  `hc-oracle` reads the class too, with the code of the official compiler. If the two differ, the run is an
+  error. The checker sees only the Sierra that `hc` read, so its receipt has the digest of that Sierra and not of
+  the class. The report has both digests, and names this assumption `class`.
 * The gas costs come from `hc-oracle`, which contains the official compiler. Nothing proves them.
 * The answer of the check for contract classes has no digests. `hc certify` compares its entry points
   and its number of statements with the class.

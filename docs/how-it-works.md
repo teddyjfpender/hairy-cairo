@@ -50,6 +50,10 @@ flowchart LR
 | `hc-check` and the meaning of Sierra and CASM | **Yes** | It could accept a wrong program |
 | Gas costs | **Yes**, for programs with gas | The amounts of gas could be wrong |
 
+A contract class needs one more step, which is not in the diagram. The class holds its Sierra in a packed form,
+and `hc` unpacks it. **You have to trust this step**: if it is wrong, the proof is about another program. To make
+a fault less likely, the official code in `hc-oracle` unpacks the class too, and any difference stops the run.
+
 ## What the checker does
 
 The certificate says which words of the CASM belong to each Sierra statement, and where each variable is in
@@ -79,13 +83,15 @@ The operations have proofs of their own, such as the division above. Lean checks
 the checker is built. The checks in `make check` refuse a proof with a gap or with an additional axiom.
 
 The part after "or" is the open case. Another check follows the types of the values. If it accepts, the
-report has the claim `typed` or `typed-family`, and the open case cannot happen for valid inputs.
+report has the claim `typed` or `typed-family`, and the open case cannot happen for arguments that fit the
+parameter types.
 
 ## What the theorem does not say
 
 * **That a run exists or ends.** Few claims say so.
 * **That the Sierra matches your source**, unless the report has a claim about the source. Those claims use our own
-  model of Cairo, and only a few kinds of programs have them.
+  model of Cairo, and only a few kinds of programs have them. For a few files that the checker knows by their
+  exact text, the meaning is a specification that we wrote for that one file.
 * **That the program is what you want.** A correct translation of a wrong program is a wrong program.
 * **Anything about the network.** The replies of Starknet are an assumption. The network also compiles the
   Sierra again with its own compiler.

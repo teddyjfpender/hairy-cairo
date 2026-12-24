@@ -22,7 +22,7 @@ A name in `code` appears in reports or in the [policy file](../tools/trust-polic
 | --- | --- | --- |
 | Lean | The core of Lean checks proofs correctly. Our proofs may use its three standard axioms (`propext`, `Classical.choice`, `Quot.sound`) and no others. | The proofs could be worth nothing |
 | `checker` | The program `hc-check` does what its Lean source says. This includes the Lean compiler, the C compiler, the operating system and your computer. | It could accept a wrong program |
-| Our definitions | Our Lean text says correctly what Sierra and CASM mean. For a claim about the source, also what Cairo means. We compare it with the official tools by tests, not by proof. | The proof is right, but about another language |
+| Our definitions | Our Lean text says correctly what Sierra and CASM mean. For a claim about the source, also what Cairo means. Tests compare these definitions with the official tools on examples. There is no proof, and nobody compares the meaning of your own source. The specification of a stored file is our text too. | The proof is right, but about another language |
 | The machine | Every run that the proof system accepts is a run of our machine model, for the code that was checked. For ordinary instructions, we connect the model to published CPU rules. For the newer Blake2s and QM31 instructions we have only our own rules. No deployed verifier was compared. | A prover could show a run that our proofs do not cover, with a wrong result |
 | `run` | The code in memory is exactly this CASM. The function starts at its entry with its arguments in place, and it returns. Addresses and the length of the run stay below the limits in the theorem. | The claim says nothing about that run |
 
@@ -31,6 +31,7 @@ Programs with these common features also depend on:
 | Name | Used by | In plain words | If it is false |
 | --- | --- | --- | --- |
 | `costs` | Programs with a gas counter | The table of gas costs from the official compiler is correct | The program charges other amounts than it should |
+| `class` | Contract classes | `hc` reads the Sierra program and the entry points from the class file correctly. `hc-oracle` reads the file too, and a difference is an error. | The proof is about another Sierra program than the one in your class |
 | `gas_metadata` | Programs with a gas counter | The charges agree with the gas model. System calls and dictionaries add two rules, which are listed below. | The gas counter could show a wrong amount |
 | `range_check` (`air.range_check`) | Almost every use of integers, arrays or gas | Each cell of the range check builtin holds a number below 2^128, and the program gets the right part of that memory. For a contract, the second half depends on the Starknet operating system, and nobody has reviewed that part yet. | Integers could overflow without notice, and checks of a length or of gas could be passed wrongly |
 

@@ -284,7 +284,8 @@
     "source-to-casm-exact"
    ],
    "refused": {},
-   "result": "certified"
+   "result": "certified",
+   "source": "exact, stored file"
   },
   "bounded_guarantees": {
    "claims": [],
@@ -403,7 +404,8 @@
     "source-to-casm-exact"
    ],
    "refused": {},
-   "result": "certified"
+   "result": "certified",
+   "source": "exact, stored file"
   },
   "debug_branch": {
    "claims": [],
@@ -546,7 +548,8 @@
     "source-to-casm-exact"
    ],
    "refused": {},
-   "result": "certified"
+   "result": "certified",
+   "source": "exact, stored file"
   },
   "felt_compare": {
    "claims": [
@@ -593,7 +596,8 @@
     "source-to-casm-exact"
    ],
    "refused": {},
-   "result": "certified"
+   "result": "certified",
+   "source": "exact, stored file"
   },
   "gas_with_builtins": {
    "claims": [
@@ -652,7 +656,8 @@
     "source-to-casm-exact"
    ],
    "refused": {},
-   "result": "certified"
+   "result": "certified",
+   "source": "exact"
   },
   "i8_math": {
    "claims": [
@@ -968,7 +973,8 @@
     "source-to-casm-exact"
    ],
    "refused": {},
-   "result": "certified"
+   "result": "certified",
+   "source": "exact"
   },
   "small_checks": {
    "claims": [
@@ -991,7 +997,8 @@
     "source-to-casm-exact"
    ],
    "refused": {},
-   "result": "certified"
+   "result": "certified",
+   "source": "exact, stored file"
   },
   "sn_calls": {
    "claims": [

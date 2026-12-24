@@ -2,7 +2,6 @@
 
 hairy-cairo compiles Cairo programs and gives a proof about each result. You run one command. It
 tells you what is proved about your compiled program, what the proof assumes and what it does not cover.
-
 It supports Cairo 2.22.0. It is experimental, nobody has audited it, and no result is meant for production.
 
 ## Start
@@ -15,7 +14,8 @@ make install
 ```
 
 It checks for Python, Rust, GHC, cabal and Lean first. If one is missing, it says how to get it and builds
-nothing. The first build takes a while. Only macOS on Apple silicon is tested. See [Install](docs/guide/install.md).
+nothing. The first build needs about 10 GiB of disk space. It took 42 and 47 minutes in our two tests. Only
+macOS on Apple silicon is tested. See [Install](docs/guide/install.md).
 
 Save this program as `total.cairo`:
 
@@ -47,7 +47,8 @@ CERTIFIED: Sierra to CASM
 ...
   What the proofs assume
 ...
-  * range_check (2x): Every cell of the range check builtin holds a number below 2^128.
+  * range_check (2x): Every cell of the range check builtin holds a number below 2^128, and
+    the program gets the right part of that memory.
 ...
 What this report does not cover
   * The step from the Cairo source to Sierra. The report starts at Sierra.
@@ -55,8 +56,7 @@ What this report does not cover
 ...
 ```
 
-`hc certify` also takes a Scarb project or a contract class. [Your first program](docs/guide/first-program.md)
-goes on from here.
+`hc certify` also takes a Scarb project or a contract class. [Continue here](docs/guide/first-program.md).
 
 ## What a certificate means
 
@@ -64,8 +64,8 @@ goes on from here.
 Cairo virtual machine runs. A certificate connects the two:
 
 - **It means:** take any run of the CASM that returns and meets the assumptions in the report. Its result is one
-  that the Sierra program allows, or the Sierra program reaches an operation with a value of the wrong type. If
-  the report has the claim `typed` or `typed-family`, the second case cannot happen for valid inputs.
+  that the Sierra program allows, or the Sierra program reaches an operation with a value of the wrong type. With
+  the claim `typed` or `typed-family`, the second case cannot happen for arguments of the right types.
 - **It does not mean** that your program is correct or safe, that a run ends, or that the Sierra matches your
   Cairo source. A few programs also have a proof from the source. The first line of the report says which.
 
@@ -88,23 +88,25 @@ proved sound in Lean checks them against the meaning of the input.
   trusted base are assumptions until they are proved. No receipt is
   production-ready yet (`production: false`).
 
-A proof must cover every run that a prover could get accepted, and not only the runs of an honest virtual
-machine. [Honest runs and accepted runs](docs/honest-runs.md) has an example.
+In short: Lean checks the proof about the validator. The decision about your program comes from the compiled
+program `hc-check`, which you have to trust. A proof must cover every run that a prover could get accepted, and
+not only [the runs of an honest virtual machine](docs/honest-runs.md).
 
 ## Coverage
 
 <!-- coverage: made from conformance/certify-coverage.json by tools/test_docs.py --write -->
-| Input | Total | Certified (Sierra to CASM) | Also a proof about the possible results | Also a proof from the Cairo source |
-| --- | ---: | ---: | ---: | ---: |
-| Test programs, with a gas counter | 100 | 89 | 34 | 7 |
-| The same programs, without a gas counter | 100 | 89 | 29 | 0 |
-| Starknet example contracts | 17 | 17 | 0 | - |
+| Input | Total | Certified (Sierra to CASM) | Also a proof about the possible results | Also a proof from the Cairo source, by reading it | The same, for a stored file |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Test programs, with a gas counter | 100 | 89 | 34 | 2 | 5 |
+| The same programs, without a gas counter | 100 | 89 | 29 | 0 | 0 |
+| Starknet example contracts | 17 | 17 | 0 | - | - |
 
 The compiler refuses 11 test programs, because they declare `extern` functions, which Cairo reserves for its
 core library. All inputs are for Cairo 2.22.0.
 <!-- end of coverage -->
 
-These are test programs that we chose. They say little about how many of your programs will be accepted.
+We chose these test programs, so they say little about yours. A *stored file* is one that the checker knows by
+its exact text, with a specification that we wrote for it. Any change of that file ends its proof from the source.
 
 ## Documentation
 

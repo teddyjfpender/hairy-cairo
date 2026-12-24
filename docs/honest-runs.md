@@ -8,7 +8,10 @@ produce. So we use three models of the Cairo machine:
 | --- | --- | --- |
 | The published CPU relation of [Avigad et al.](https://arxiv.org/abs/2109.14534) | Which CPU steps the proof system allows, over field elements | The target for claims about compiled code |
 | `Casm.Step` | Our own machine model | Internal proofs. For checked code, steps of the published relation are proved to be steps of it. |
-| [cairo-vm-lean](https://github.com/starknet-innovation/cairo-vm-lean) | What an honest VM does | An independent cross-check. Its successful runs are proved to be runs of `Casm.Step`. |
+| cairo-vm-lean, a separate project | What an honest VM does | A cross-check. Its successful runs are proved to be runs of `Casm.Step`. |
+
+The repository of cairo-vm-lean is not public, so you cannot inspect it or repeat this cross-check. No result
+of `hc certify` depends on it.
 
 > **Example.** A cell holds the plain number `21`, and other data sits at
 > address 21. cairo-vm-lean refuses to read through that cell, because a number

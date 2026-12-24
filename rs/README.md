@@ -5,7 +5,7 @@ The Rust compiler driver, independent Sierra backend and pinned upstream oracle.
 | Crate | Role | May link upstream? |
 |-------|------|--------------------|
 | `hc-core` | resource reports, certificate envelope, canonical JSON, digests | no |
-| `hc-sierra` | Sierra program model: textual section reader and versioned-JSON reader | no |
+| `hc-sierra` | Sierra program model: textual section reader, versioned-JSON reader and contract class reader | no |
 | `hc-casm` | instruction model and encoding (mirrors `spec/HairyCairoSpec/Casm`); assembly-level instructions, operands and hints with upstream's renderings | no |
 | `hc-compile` | Sierra→CASM lowering, gas and AP metadata, structured CASM and `hc-cert/sierra-casm/v1` certificates | no |
 | `hc-cli` | `hc` drives `compile-cairo`, `compile`, `optimize`, `verify` and `assemble-ir` | no |

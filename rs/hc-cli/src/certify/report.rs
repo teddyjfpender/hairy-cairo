@@ -9,7 +9,7 @@ use super::adapters;
 use super::checks::{Check, Status};
 use super::claims::{self, Claim};
 use super::place::Place;
-use super::unit::{Refusal, TARGET, Unit};
+use super::unit::{CLASS, Refusal, TARGET, Unit};
 
 /// Changes when a field is removed or gets another meaning. New fields can appear without that.
 pub(super) const FORMAT: &str = "hc-certify/v1";
@@ -66,7 +66,8 @@ fn assumed(unit: &Unit, checks: &[Check]) -> Vec<Value> {
         row.and_then(|c| c.receipt.as_ref())
     };
     let Some(base) = receipt("sierra-casm-complete") else { return Vec::new() };
-    let mut rows = claims::assumptions(&base["proof_scopes"], unit.metered);
+    let mut rows =
+        claims::assumptions(&base["proof_scopes"], unit.metered, unit.bytes(CLASS).is_some());
     rows.extend(receipt("contract-class").map(adapters::premises).into_iter().flatten());
     rows.iter().map(claims::Assumption::json).collect()
 }
@@ -118,6 +119,12 @@ pub(super) fn gaps(reached: &[Claim], class: bool) -> Vec<&'static str> {
         rows.push("The rules of a Starknet call. The claims are about functions, not about calls.");
     }
     rows.push("Whether the program does what you want. This is not an audit.");
+    if !class {
+        rows.push(
+            "Generic functions that nothing in the program calls with concrete types. The compiler \
+             leaves them out without a message.",
+        );
+    }
     rows.push(
         "The official compiler. Its output for the same source can differ from the CASM that was \
          checked here.",

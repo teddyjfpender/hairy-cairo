@@ -23,7 +23,7 @@ A claim is one fact that a check has proved.
 | Claim | In plain words |
 | --- | --- |
 | `sierra-to-casm` | If the CASM returns, its result is one that the Sierra allows. One other case stays open: the Sierra reaches an operation with a value of the wrong type. Every certified program has this claim. |
-| `typed-family` | That other case cannot happen for valid inputs. The possible results of each function are known exactly, and they differ only in the addresses of new memory. |
+| `typed-family` | That other case cannot happen for [admissible inputs](#admissible-inputs). The possible results of each function are known exactly, and they differ only in the addresses of new memory. |
 | `typed` | The same, and there is exactly one result. It includes `typed-family`. |
 | `safe-typing` | No value has the wrong type. It does not say that a result exists, or that there is only one. |
 | `lowered-to-sierra` | The Sierra matches the last form of the program inside the compiler. That form is not compared with your source. |
@@ -33,6 +33,10 @@ A claim is one fact that a check has proved.
 | `contract-class` | Every entry point of a contract class is accepted against a model of a Starknet call |
 
 This build has no check that can give `source-to-sierra` or `contract-class`.
+
+<a id="admissible-inputs"></a>An *admissible input* is a list of arguments that fit the parameter types of the
+function. For example, an argument for a `u8` is a number below 256. The claims say nothing about other
+arguments. CASM does not check the arguments that a caller puts in place.
 
 Under each claim, the line `Limits:` says what it leaves out. The limit that is easiest to miss: except where
 the report says otherwise, **no claim says that a run exists or ends**. A proof about results says nothing
@@ -47,8 +51,9 @@ The word in brackets after a claim is its strength.
 | `conditional` | It holds for each run that returns and meets the assumptions, with the open case about types | Trusting the step to machine code |
 | `safe-typed-returns` | Values keep their types. Nothing about how many results there are. | Ruling out the open case |
 | `exact-up-to-allocation` | All possible results are known. Only addresses of new memory can differ. The contents of panic data can be left out. | Most programs that use panics, loops or arrays |
-| `deterministic` | Exactly one result for each valid input | Programs whose result must be unique |
+| `deterministic` | Exactly one result for each admissible input | Programs whose result must be unique |
 | `exact` | For a claim about the source: the same results as the source. For `lowered-to-sierra`: the two forms match. | The best that this tool gives |
+| `exact, stored file` | The same results as a specification that we wrote by hand for this one file. The checker knows a few files by their exact text. It did not work out the meaning of your source. | Examples of ours. After any change of the file, also of a comment, this proof is gone. |
 | `exact, one run` | The program has no input. Its only run was replayed and has the result of the source. | Programs without input |
 | `panic-results` | The same results as the source. If one panics, the other one panics, but the panic data is not compared. | Programs whose callers do not read panic data |
 | `sound-only` | A result without a panic is the result of the source. A panic can stand for any panic of the source, or for a run that has no gas left. | Trusting a successful result, and nothing about a failed one |
@@ -57,8 +62,9 @@ No check of this build gives `panic-results` or `sound-only`. Checks of the sour
 development use them. With such a check the report also prints the `Gas headroom` of each function: the
 claim holds only if the gas counter stays that far below its limit.
 
-"The source" always means the model of Cairo inside the checker. We wrote that model. It is not the official
-compiler.
+"The source" means the model of Cairo inside the checker, or for a stored file the specification of that file.
+We wrote both. Tests compare the model with the official compiler on examples. Nothing compares them for your
+program.
 
 ## States of a check
 
@@ -86,6 +92,7 @@ These stop the run. There is no CASM and no claim.
 | --- | --- | --- |
 | `FE-SYN-*` | The text is not valid Cairo, or a module file is missing (`FE-SYN-6`) | Correct the place that the report names |
 | `FE-SEM-1` | A name, type or ownership rule is broken | Correct the program. If the official compiler accepts it, report a fault in ours. |
+| `FE-SEM-0: no non-generic free function` | There is nothing to compile: the program is empty, or it has only types, traits or generic functions. The compiler compiles a generic function only where another function calls it. | Add a function without generic parameters that calls your code with concrete types |
 | `FE-SEM-0`, `FE-LOW-0` | Our compiler does not support this part of Cairo yet | Write it in another way, or build with Scarb and check a contract class |
 | `FE-LOW-1` | Our compiler accepted the types and then could not go on | This is most often a fault in our compiler. Please report it, with the program. |
 | `extern types and functions outside core` | The program declares an `extern` function, which Cairo reserves for its core library | Use the public function of the core library |
@@ -125,7 +132,7 @@ Few programs pass these checks today, and most reports have such a line. The pro
 
 | Text | Why | What to do |
 | --- | --- | --- |
-| `OBL-SRC-SCOPE`, `OBL-SRC-FRAGMENT` | The checker reads the source of only a few kinds of programs | Nothing is wrong. Functions on `felt252` without loops have the best chance. |
+| `OBL-SRC-SCOPE`, `OBL-SRC-FRAGMENT` | The checker can read only a small part of Cairo, and it knows a few stored files by their exact text. Your program is neither. | Nothing is wrong. Functions on `felt252` without loops have the best chance. |
 | `OBL-SRC-*` | The source and the compiled program do not fit the narrow form that the check expects | The same. If the check accepted an earlier build of the same source, report it. |
 | `unsupported character`, `expected fn, found` | The reader of the check without gas knows only simple functions, without `use`, types in angle brackets or strings | The same |
 | `noncanonical word`, `incomplete instruction list` | The check does not read all instructions in this CASM | The same |
