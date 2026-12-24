@@ -101,8 +101,13 @@ Neither backend links it.
 the official compiler, so a program could succeed with one and run out of gas
 with the other. Older versions did this on some test programs. The checks of
 `make conform` found no difference on the corpus in the last run, at the gas
-budgets that they try. That is a test and not a proof. For gas-sensitive
-builds, select `--frontend upstream`. See the
+budgets that they try. That is a test and not a proof.
+
+The corpus was used to develop this front end. On 113 random programs with a lot of nested field arithmetic, it
+did worse: its Sierra used more gas than the official one in all 226 runs, 24% more in total and 63% more in the
+worst run. The results were the same. That was an ad hoc test on 24 December 2026, whose generator is not in this
+repository. For gas-sensitive builds, select `--frontend upstream` and then use [the
+optimizer](../guide/optimize.md). See the
 [measured transitions](../../bench/portfolio/README.md#metered-compatibility).
 
 The [metered backend benchmarks](../../bench/backend/README.md) include repeatable

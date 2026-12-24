@@ -172,30 +172,37 @@ real use. What they test is that no call becomes dearer and that results and eff
 
 | Classes | Rewrite | Successful calls | Gas | Failing calls | Gas | CASM words |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Ekubo, 10 | all | 237 | 9,115,187 to 8,362,097 | 342 | 57,875,044 to 32,456,762 | +0.9% |
+| Ekubo, 10 | all | 237 | 9,115,187 to 8,205,642 | 342 | 57,875,044 to 32,856,634 | +3.9% |
+| | all but `joins` | | to 8,362,097 | | to 32,456,762 | +0.9% |
 | | both products | | to 8,673,747 | | to 48,163,364 | +0.8% |
 | | `divisions` | | same | | same | -0.9% |
 | | `reuse` | | same | | to 57,628,944 | -0.2% |
 | | `share` | | same | | same | 0.0% |
 | | `refund` | | same | | to 33,185,866 | +0.6% |
-| Others, 21 | all | 753 | 74,695,021 to 74,631,251 | 254 | 122,642,075 to 89,379,411 | +1.0% |
+| Others, 21 | all | 753 | 74,695,021 to 74,023,811 | 254 | 122,642,075 to 88,953,971 | +2.1% |
+| | all but `joins` | | to 74,631,251 | | to 89,379,411 | +1.0% |
 | | both products | | same | | same | 0.0% |
 | | `divisions` | | same | | same | -0.1% |
 | | `reuse` | | to 74,631,251 | | to 122,507,865 | -0.1% |
 | | `share` | | same | | same | -0.1% |
 | | `refund` | | same | | to 89,513,621 | +1.3% |
 
-- No call costs more in any row, and all results and effects agree.
-- Successful calls save 8.3% in the Ekubo classes and 0.1% in the others. **All of the Ekubo saving is one
-  call**, `maybe_mint_and_place_limit_order` in Positions, from 903,072 to 149,982 gas. The other 236
-  tie. In the other group 22 of 753 calls save a little. The large savings above come from contracts
-  with much wide arithmetic, not from contracts in general.
+- No call costs more in any row, and all results and effects agree. The rows "all" are from the code of commit
+  `27ec6141`. The others are older runs, from before `joins`.
+- Successful calls save 10.0% in the Ekubo classes and 0.9% in the others. **Most of the Ekubo saving is one
+  call**, `maybe_mint_and_place_limit_order` in Positions, from 903,072 to 131,012 gas. Of the other 236, 68 save
+  something and 168 tie. In the other group 356 of 753 calls save a little and 397 tie. Over both groups the
+  median call saves nothing. The large savings above come from contracts with much wide arithmetic, not from
+  contracts in general.
+- `joins` makes many calls a little cheaper and the code longer. Its largest growth here is Ekubo Oracle, by 11.7% in
+  all, where 20 successful calls save 1,500 gas together. On the failing Ekubo calls the run with `joins` uses
+  slightly more gas than the older one, but never more than the original.
 - The rows "all" are saved in [heldout-ekubo.json](heldout-ekubo.json) and
   [heldout-others.json](heldout-others.json). They are exploratory and have no lowering receipt.
 - Seven of the 21 other classes use an older Sierra version. The checker accepted their programs, but
   `class-repack` refuses to build them with this compiler, so they did not run.
 - One class has a function of 31,521 statements. A replay takes 1.5 to 5 minutes, even
-  for an unchanged program, and the search took about 20 minutes. All others replay in under 6
+  for an unchanged program, and the search took about 20 minutes in the older run. All others replay in under 10
   seconds.
 
 ## Low budgets

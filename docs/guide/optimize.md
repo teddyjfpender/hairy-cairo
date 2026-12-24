@@ -96,6 +96,21 @@ verified
 
 The gas is the same and the steps are fewer. With one unit of gas less, both programs panic.
 
+## Which front end to use
+
+A front end turns the Cairo source into Sierra. `hc` has its own one, and it is the default for a Cairo file. **If gas
+matters to you, start from the official front end, and then use the optimizer.** On random programs with much
+arithmetic, our front end used about a quarter more gas than the official one, and it was never cheaper. The
+optimizer does not promise to win that back. [The reference](../reference/coverage.md#status-reports) has the
+numbers.
+
+| Your input | What to do |
+| --- | --- |
+| A contract | Build it with Scarb, and optimize the Sierra of its class, as [below](#contracts-and-never-dearer). Scarb uses the official front end. |
+| A Cairo file with `--no-gas` | Add `--frontend upstream` to `hc optimize` and to `hc verify` |
+| A Cairo file with `--contract` | This always starts from our front end, and "never dearer" compares with the output of *that*. The option `--frontend` is refused. |
+| A Sierra file from `hc-oracle compile` | This is already from the official front end |
+
 ## What is checked, and what is not
 
 * The step from Sierra to CASM of the *original* program is proved as in [`hc certify`](read-a-report.md#claims).
@@ -141,6 +156,8 @@ hc verify cheaper --against inputs/input.sierra.json --contract --entry-costs in
 ```
 
 `never_dearer` is the verdict of the checker for these entry points. Its field `until` says where it stops.
+If you give Cairo source in place of Sierra, `not_compared` names the entry points that the verdict leaves out,
+because they need a builtin before they first withdraw gas.
 `estimated_gas` is an estimate for the old and the new program, and not a measurement: it adds up the charges in
 the code. Measure real calls before you decide.
 
@@ -159,6 +176,13 @@ CERTIFIED: Sierra to CASM
 
 `hc certify` checks the step from the new Sierra to CASM. It does not know the old program. `hc verify` compares
 the two Sierra programs. You need both.
+
+### What to expect
+
+On contracts that we did not use to tune the optimizer, the typical successful call saved **nothing or very little**.
+Large savings came from a few contracts with much wide arithmetic. The code usually gets longer, in the worst case that
+we saw by more than a tenth. So measure your own calls, and compare the size with the limit of the network.
+[The results](../spec/28-results.md) have the numbers.
 
 ### What the promise says
 

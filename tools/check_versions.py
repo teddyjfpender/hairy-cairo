@@ -28,6 +28,9 @@ ROOT = Path(__file__).resolve().parents[1]
 CURVE = ROOT / "bench/front/curve.cairo"
 INPUTS = [["0", "3", "5"], ["1", "0", "0"], ["2", "3", "5"], ["9", "7", "1234"], ["40", "999", "123455"],
           ["7", str(2**127), "1"], ["3", "1", str(2**128 - 1)]]
+MIXED = """pub fn plain(x: u32) -> u32 { x + 1 }
+pub fn hashed(x: felt252) -> felt252 { let (a, _, _) = core::poseidon::hades_permutation(x, 1, 2); a }
+"""
 # A front end that is right only with its default settings, which give the original.
 WRONG = """#!{python} -I
 import json, subprocess, sys
@@ -115,6 +118,16 @@ def gate(args, work):
     require(all(refused), "a forgery without a reason")
     # Facts are only for estimates, but a bundle still has to hold the ones of its source.
     require("base.facts.json" in refused[2], refused[2])
+
+    # The report names the entry points that the comparison leaves out, and so does the replay.
+    require(report["not_compared"] == [], f"left out: {report['not_compared']}")
+    mixed = work / "mixed.cairo"
+    mixed.write_text(MIXED)
+    report, log = optimize(args, mixed, work / "mixed")
+    require(len(report["never_dearer"]["entries"]) == 1, f"compared: {report['never_dearer']}")
+    require(report["not_compared"] == ["mixed::mixed::hashed"] and "not compared: mixed::mixed::hashed" in log, str(report))
+    replay = tool(args, "verify", work / "mixed", "--against", mixed, "--contract")
+    require(json.loads(replay.stdout)["not_compared"] == report["not_compared"], replay.stdout)
 
     # The checker refuses versions that compute something else. Nothing wrong gets into the result.
     record = work / "wrong.log"

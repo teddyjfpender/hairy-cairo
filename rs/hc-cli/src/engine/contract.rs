@@ -489,11 +489,15 @@ pub(super) fn run(store: &mut Store, origin: &Origin<'_>, options: &Options<'_>)
         .transpose()?
         .unwrap_or_default();
     let mut loops = Loops::new();
+    // The caller lists the entry points of a Sierra program. For Cairo source, name the ones left out.
+    let mut not_compared = Value::Null;
     let entries = if options.source.is_some() {
         ensure!(entries.is_empty(), "the prices for Cairo source follow from the program");
         store.put("base.facts.json", origin.facts.clone())?;
         loops = front::loops(&origin.facts)?;
-        front::entries(store, origin)?
+        let (entries, left) = front::entries(store, origin)?;
+        not_compared = json!(left);
+        entries
     } else {
         entries
     };
@@ -550,7 +554,8 @@ pub(super) fn run(store: &mut Store, origin: &Origin<'_>, options: &Options<'_>)
     }
     let mut report = json!({
         "format": "hc-optimization/contract/v1", "gas": "repriced",
-        "never_dearer": basis["comparison"], "steps": basis["steps"],
+        "never_dearer": basis["comparison"], "not_compared": not_compared,
+        "steps": basis["steps"],
         "rewrites": sites, "removed_jumps": removed,
         "statements": [old.statements.len(), new.statements.len()],
         "words": ends.map(|p| p.words), "estimated_gas": ends.map(|p| p.cost),

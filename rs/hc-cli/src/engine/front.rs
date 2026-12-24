@@ -89,8 +89,8 @@ pub(super) fn origin<'a>(store: &Store, path: &'a Path) -> Result<Origin<'a>> {
 /// The entry points and what the original needs at each of them. A caller of the new program pays the
 /// same. The comparison has no price for a builtin at an entry point, so a function that needs one
 /// before its first withdrawal is left out. Then the checker refuses a change of that function, unless
-/// another entry point calls it.
-pub(super) fn entries(store: &Store, origin: &Origin<'_>) -> Result<Costs> {
+/// another entry point calls it. The second result has the names of these functions.
+pub(super) fn entries(store: &Store, origin: &Origin<'_>) -> Result<(Costs, Vec<String>)> {
     let facts: Value = serde_json::from_slice(&origin.facts)?;
     let ids: BTreeSet<_> = facts["entries"]
         .as_array()
@@ -100,7 +100,7 @@ pub(super) fn entries(store: &Store, origin: &Origin<'_>) -> Result<Costs> {
         .collect::<Result<_>>()?;
     let program = hc_sierra::parse_json(&origin.sierra)?;
     let needs = price::needs(&store.path("base.sierra.json"), &store.path("price.cert.json"))?;
-    let mut out = Costs::new();
+    let (mut out, mut left) = (Costs::new(), Vec::new());
     for f in program.functions.iter().filter(|f| ids.contains(&f.id)) {
         let need = needs.get(&f.entry).context("an entry point without a price")?;
         if need.builtins == 0 {
@@ -108,10 +108,11 @@ pub(super) fn entries(store: &Store, origin: &Origin<'_>) -> Result<Costs> {
         } else {
             let name = program.function_names.get(&f.id).map_or("an entry point", String::as_str);
             eprintln!("{NAME}: not compared: {name} uses a builtin before it withdraws gas");
+            left.push(name.to_owned());
         }
     }
     ensure!(!out.is_empty(), "each entry point uses a builtin before it withdraws gas");
-    Ok(out)
+    Ok((out, left))
 }
 
 /// Everything that the front end writes for one program, without repetition.

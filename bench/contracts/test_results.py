@@ -208,7 +208,7 @@ class Repriced(unittest.TestCase):
     def test_heldout(self):
         """Classes that no setting was chosen on, with synthetic calls. None costs more."""
         expected = {"ekubo": (10, 0, (237, 9115187, 8205642, 69), (342, 57875044, 32856634, 180), (148623, 154486)),
-                    "others": (21, 7, (753, 74695021, 74631251, 22), (254, 122642075, 89379411, 76), (232843, 235157))}
+                    "others": (21, 7, (753, 74695021, 74023811, 356), (254, 122642075, 88953971, 214), (232843, 237840))}
         for group, wanted in expected.items():
             rows = read(HERE / f"heldout-{group}.json")["contracts"].values()
             found = [len(rows), sum(not r["calls"] for r in rows)]

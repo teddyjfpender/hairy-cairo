@@ -32,13 +32,15 @@ The verdict says so in each place where it appears. `hc-check` prints
 
 and a line of JSON with the fields `claim`, `semantics`, `until`, `entries` (the function ids of the
 entry points that were compared) and `theorem`. The report of `hc optimize --contract` copies that
-object into `never_dearer`.
+object into `never_dearer`. For Cairo source, its field `not_compared` has the names of the entry points that are not in
+the comparison, because they need a builtin before they withdraw gas. For Sierra it is `null`: there, the caller lists the
+entry points.
 
 **The exception.** Where `p` runs out of gas, `q` can run on. It can then succeed, make requests that
 `p` never reached, or fail later and use more gas than `p` did. "Never costs more" in this
-repository always means up to that point. [155 probes](../../bench/contracts/REPRICE.md#low-budgets) at tight
-budgets show it: 87 failed in both programs, and 20 of those used more gas in the new one, for
-example 703,707 in place of 10,000. In 18 of the 20 the effects before the failure differ too. A
+repository always means up to that point. [350 probes](../../bench/contracts/REPRICE.md#low-budgets) at tight
+budgets show it: 231 failed in both programs, and 28 of those used more gas in the new one, for
+example 702,217 in place of 10,000. In 24 of the 28 the effects before the failure differ too. A
 program for which that matters should keep the original charges.
 
 ## 25.2 What the claim is about

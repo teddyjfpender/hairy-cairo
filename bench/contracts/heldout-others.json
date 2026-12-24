@@ -71,7 +71,7 @@
       "dropped": 0,
       "refused": 0,
       "rewrites": {},
-      "verify_seconds": 0.7,
+      "verify_seconds": 0.2,
       "words": [
         70,
         70
@@ -82,61 +82,61 @@
         {
           "gas_consumed": [
             1133410,
-            1133410
+            1118060
           ],
           "name": "constructor",
           "status": "success",
           "steps": [
             6671,
-            6671
+            6607
           ]
         },
         {
           "gas_consumed": [
             59340,
-            59340
+            59110
           ],
           "name": "is_operation",
           "status": "success",
           "steps": [
             355,
-            355
+            353
           ]
         },
         {
           "gas_consumed": [
             60840,
-            60840
+            60510
           ],
           "name": "is_operation_pending",
           "status": "success",
           "steps": [
             356,
-            356
+            353
           ]
         },
         {
           "gas_consumed": [
             58540,
-            58540
+            58310
           ],
           "name": "is_operation_ready",
           "status": "success",
           "steps": [
             341,
-            341
+            339
           ]
         },
         {
           "gas_consumed": [
             58540,
-            58540
+            58310
           ],
           "name": "is_operation_done",
           "status": "success",
           "steps": [
             341,
-            341
+            339
           ]
         },
         {
@@ -154,7 +154,7 @@
         {
           "gas_consumed": [
             56240,
-            56240
+            56210
           ],
           "name": "get_operation_state",
           "status": "success",
@@ -202,97 +202,97 @@
         {
           "gas_consumed": [
             451220,
-            451220
+            447530
           ],
           "name": "schedule",
           "status": "success",
           "steps": [
             2784,
-            2784
+            2763
           ]
         },
         {
           "gas_consumed": [
             413320,
-            413320
+            412240
           ],
           "name": "schedule_batch",
           "status": "panic",
           "steps": [
             1786,
-            1786
+            1780
           ]
         },
         {
           "gas_consumed": [
             244510,
-            244510
+            243240
           ],
           "name": "cancel",
           "status": "panic",
           "steps": [
             1015,
-            1015
+            1006
           ]
         },
         {
           "gas_consumed": [
             567340,
-            567340
+            563990
           ],
           "name": "execute",
           "status": "panic",
           "steps": [
             2190,
-            2190
+            2181
           ]
         },
         {
           "gas_consumed": [
             518400,
-            518400
+            515650
           ],
           "name": "execute_batch",
           "status": "panic",
           "steps": [
             2267,
-            2267
+            2258
           ]
         },
         {
           "gas_consumed": [
             145180,
-            145180
+            144480
           ],
           "name": "update_delay",
           "status": "panic",
           "steps": [
             265,
-            265
+            261
           ]
         },
         {
           "gas_consumed": [
             50730,
-            50730
+            50630
           ],
           "name": "supports_interface",
           "status": "success",
           "steps": [
             302,
-            302
+            301
           ]
         },
         {
           "gas_consumed": [
             100410,
-            100410
+            100050
           ],
           "name": "has_role",
           "status": "success",
           "steps": [
             687,
-            687
+            684
           ]
         },
         {
@@ -310,49 +310,49 @@
         {
           "gas_consumed": [
             334720,
-            334720
+            331090
           ],
           "name": "grant_role",
           "status": "success",
           "steps": [
             1949,
-            1949
+            1931
           ]
         },
         {
           "gas_consumed": [
             335820,
-            335820
+            332020
           ],
           "name": "revoke_role",
           "status": "success",
           "steps": [
             1970,
-            1970
+            1948
           ]
         },
         {
           "gas_consumed": [
             120610,
-            120610
+            120250
           ],
           "name": "renounce_role",
           "status": "success",
           "steps": [
             766,
-            766
+            763
           ]
         },
         {
           "gas_consumed": [
             101210,
-            101210
+            100850
           ],
           "name": "hasRole",
           "status": "success",
           "steps": [
             695,
-            695
+            692
           ]
         },
         {
@@ -370,85 +370,85 @@
         {
           "gas_consumed": [
             335520,
-            335520
+            331890
           ],
           "name": "grantRole",
           "status": "success",
           "steps": [
             1957,
-            1957
+            1939
           ]
         },
         {
           "gas_consumed": [
             336620,
-            336620
+            332820
           ],
           "name": "revokeRole",
           "status": "success",
           "steps": [
             1978,
-            1978
+            1956
           ]
         },
         {
           "gas_consumed": [
             121410,
-            121410
+            121050
           ],
           "name": "renounceRole",
           "status": "success",
           "steps": [
             774,
-            774
+            771
           ]
         },
         {
           "gas_consumed": [
             59340,
-            59340
+            59110
           ],
           "name": "is_operation",
           "status": "success",
           "steps": [
             355,
-            355
+            353
           ]
         },
         {
           "gas_consumed": [
             60840,
-            60840
+            60510
           ],
           "name": "is_operation_pending",
           "status": "success",
           "steps": [
             356,
-            356
+            353
           ]
         },
         {
           "gas_consumed": [
             58540,
-            58540
+            58310
           ],
           "name": "is_operation_ready",
           "status": "success",
           "steps": [
             341,
-            341
+            339
           ]
         },
         {
           "gas_consumed": [
             58540,
-            58540
+            58310
           ],
           "name": "is_operation_done",
           "status": "success",
           "steps": [
             341,
-            341
+            339
           ]
         },
         {
@@ -466,7 +466,7 @@
         {
           "gas_consumed": [
             56240,
-            56240
+            56210
           ],
           "name": "get_operation_state",
           "status": "success",
@@ -514,97 +514,97 @@
         {
           "gas_consumed": [
             443300,
-            443300
+            441920
           ],
           "name": "schedule",
           "status": "panic",
           "steps": [
             1830,
-            1830
+            1823
           ]
         },
         {
           "gas_consumed": [
             354970,
-            354970
+            353890
           ],
           "name": "schedule_batch",
           "status": "panic",
           "steps": [
             1530,
-            1530
+            1523
           ]
         },
         {
           "gas_consumed": [
             244510,
-            244510
+            243240
           ],
           "name": "cancel",
           "status": "panic",
           "steps": [
             1015,
-            1015
+            1006
           ]
         },
         {
           "gas_consumed": [
             556880,
-            556880
+            553530
           ],
           "name": "execute",
           "status": "panic",
           "steps": [
             2127,
-            2127
+            2117
           ]
         },
         {
           "gas_consumed": [
             455050,
-            455050
+            452300
           ],
           "name": "execute_batch",
           "status": "panic",
           "steps": [
             1827,
-            1827
+            1817
           ]
         },
         {
           "gas_consumed": [
             145180,
-            145180
+            144480
           ],
           "name": "update_delay",
           "status": "panic",
           "steps": [
             265,
-            265
+            261
           ]
         },
         {
           "gas_consumed": [
             50730,
-            50730
+            50630
           ],
           "name": "supports_interface",
           "status": "success",
           "steps": [
             302,
-            302
+            301
           ]
         },
         {
           "gas_consumed": [
             100410,
-            100410
+            100050
           ],
           "name": "has_role",
           "status": "success",
           "steps": [
             687,
-            687
+            684
           ]
         },
         {
@@ -622,49 +622,49 @@
         {
           "gas_consumed": [
             334720,
-            334720
+            331090
           ],
           "name": "grant_role",
           "status": "success",
           "steps": [
             1949,
-            1949
+            1931
           ]
         },
         {
           "gas_consumed": [
             335820,
-            335820
+            332020
           ],
           "name": "revoke_role",
           "status": "success",
           "steps": [
             1970,
-            1970
+            1948
           ]
         },
         {
           "gas_consumed": [
             237430,
-            237430
+            235520
           ],
           "name": "renounce_role",
           "status": "panic",
           "steps": [
             256,
-            256
+            253
           ]
         },
         {
           "gas_consumed": [
             101210,
-            101210
+            100850
           ],
           "name": "hasRole",
           "status": "success",
           "steps": [
             695,
-            695
+            692
           ]
         },
         {
@@ -682,85 +682,85 @@
         {
           "gas_consumed": [
             335520,
-            335520
+            331890
           ],
           "name": "grantRole",
           "status": "success",
           "steps": [
             1957,
-            1957
+            1939
           ]
         },
         {
           "gas_consumed": [
             336620,
-            336620
+            332820
           ],
           "name": "revokeRole",
           "status": "success",
           "steps": [
             1978,
-            1978
+            1956
           ]
         },
         {
           "gas_consumed": [
             238230,
-            238230
+            236320
           ],
           "name": "renounceRole",
           "status": "panic",
           "steps": [
             264,
-            264
+            261
           ]
         },
         {
           "gas_consumed": [
             59340,
-            59340
+            59110
           ],
           "name": "is_operation",
           "status": "success",
           "steps": [
             355,
-            355
+            353
           ]
         },
         {
           "gas_consumed": [
             60840,
-            60840
+            60510
           ],
           "name": "is_operation_pending",
           "status": "success",
           "steps": [
             356,
-            356
+            353
           ]
         },
         {
           "gas_consumed": [
             58540,
-            58540
+            58310
           ],
           "name": "is_operation_ready",
           "status": "success",
           "steps": [
             341,
-            341
+            339
           ]
         },
         {
           "gas_consumed": [
             58540,
-            58540
+            58310
           ],
           "name": "is_operation_done",
           "status": "success",
           "steps": [
             341,
-            341
+            339
           ]
         },
         {
@@ -778,7 +778,7 @@
         {
           "gas_consumed": [
             56240,
-            56240
+            56210
           ],
           "name": "get_operation_state",
           "status": "success",
@@ -826,97 +826,97 @@
         {
           "gas_consumed": [
             464810,
-            464810
+            461120
           ],
           "name": "schedule",
           "status": "success",
           "steps": [
             2878,
-            2878
+            2857
           ]
         },
         {
           "gas_consumed": [
             584100,
-            584100
+            581010
           ],
           "name": "schedule_batch",
           "status": "success",
           "steps": [
             3824,
-            3824
+            3809
           ]
         },
         {
           "gas_consumed": [
             244510,
-            244510
+            243240
           ],
           "name": "cancel",
           "status": "panic",
           "steps": [
             1015,
-            1015
+            1006
           ]
         },
         {
           "gas_consumed": [
             576120,
-            576120
+            572770
           ],
           "name": "execute",
           "status": "panic",
           "steps": [
             2237,
-            2237
+            2227
           ]
         },
         {
           "gas_consumed": [
             599310,
-            599310
+            596560
           ],
           "name": "execute_batch",
           "status": "panic",
           "steps": [
             2801,
-            2801
+            2791
           ]
         },
         {
           "gas_consumed": [
             145180,
-            145180
+            144480
           ],
           "name": "update_delay",
           "status": "panic",
           "steps": [
             265,
-            265
+            261
           ]
         },
         {
           "gas_consumed": [
             50730,
-            50730
+            50630
           ],
           "name": "supports_interface",
           "status": "success",
           "steps": [
             302,
-            302
+            301
           ]
         },
         {
           "gas_consumed": [
             100410,
-            100410
+            100050
           ],
           "name": "has_role",
           "status": "success",
           "steps": [
             687,
-            687
+            684
           ]
         },
         {
@@ -934,49 +934,49 @@
         {
           "gas_consumed": [
             334720,
-            334720
+            331090
           ],
           "name": "grant_role",
           "status": "success",
           "steps": [
             1949,
-            1949
+            1931
           ]
         },
         {
           "gas_consumed": [
             335820,
-            335820
+            332020
           ],
           "name": "revoke_role",
           "status": "success",
           "steps": [
             1970,
-            1970
+            1948
           ]
         },
         {
           "gas_consumed": [
             120610,
-            120610
+            120250
           ],
           "name": "renounce_role",
           "status": "success",
           "steps": [
             766,
-            766
+            763
           ]
         },
         {
           "gas_consumed": [
             101210,
-            101210
+            100850
           ],
           "name": "hasRole",
           "status": "success",
           "steps": [
             695,
-            695
+            692
           ]
         },
         {
@@ -994,85 +994,85 @@
         {
           "gas_consumed": [
             335520,
-            335520
+            331890
           ],
           "name": "grantRole",
           "status": "success",
           "steps": [
             1957,
-            1957
+            1939
           ]
         },
         {
           "gas_consumed": [
             236810,
-            236810
+            236010
           ],
           "name": "revokeRole",
           "status": "success",
           "steps": [
             1442,
-            1442
+            1435
           ]
         },
         {
           "gas_consumed": [
             121410,
-            121410
+            121050
           ],
           "name": "renounceRole",
           "status": "success",
           "steps": [
             774,
-            774
+            771
           ]
         },
         {
           "gas_consumed": [
             59340,
-            59340
+            59110
           ],
           "name": "is_operation",
           "status": "success",
           "steps": [
             355,
-            355
+            353
           ]
         },
         {
           "gas_consumed": [
             60840,
-            60840
+            60510
           ],
           "name": "is_operation_pending",
           "status": "success",
           "steps": [
             356,
-            356
+            353
           ]
         },
         {
           "gas_consumed": [
             58540,
-            58540
+            58310
           ],
           "name": "is_operation_ready",
           "status": "success",
           "steps": [
             341,
-            341
+            339
           ]
         },
         {
           "gas_consumed": [
             58540,
-            58540
+            58310
           ],
           "name": "is_operation_done",
           "status": "success",
           "steps": [
             341,
-            341
+            339
           ]
         },
         {
@@ -1090,7 +1090,7 @@
         {
           "gas_consumed": [
             56240,
-            56240
+            56210
           ],
           "name": "get_operation_state",
           "status": "success",
@@ -1138,97 +1138,97 @@
         {
           "gas_consumed": [
             464810,
-            464810
+            461120
           ],
           "name": "schedule",
           "status": "success",
           "steps": [
             2878,
-            2878
+            2857
           ]
         },
         {
           "gas_consumed": [
             618300,
-            618300
+            614310
           ],
           "name": "schedule_batch",
           "status": "success",
           "steps": [
             4056,
-            4056
+            4032
           ]
         },
         {
           "gas_consumed": [
             244510,
-            244510
+            243240
           ],
           "name": "cancel",
           "status": "panic",
           "steps": [
             1015,
-            1015
+            1006
           ]
         },
         {
           "gas_consumed": [
             576120,
-            576120
+            572770
           ],
           "name": "execute",
           "status": "panic",
           "steps": [
             2237,
-            2237
+            2227
           ]
         },
         {
           "gas_consumed": [
             599310,
-            599310
+            596560
           ],
           "name": "execute_batch",
           "status": "panic",
           "steps": [
             2801,
-            2801
+            2791
           ]
         },
         {
           "gas_consumed": [
             145180,
-            145180
+            144480
           ],
           "name": "update_delay",
           "status": "panic",
           "steps": [
             265,
-            265
+            261
           ]
         },
         {
           "gas_consumed": [
             50730,
-            50730
+            50630
           ],
           "name": "supports_interface",
           "status": "success",
           "steps": [
             302,
-            302
+            301
           ]
         },
         {
           "gas_consumed": [
             100410,
-            100410
+            100050
           ],
           "name": "has_role",
           "status": "success",
           "steps": [
             687,
-            687
+            684
           ]
         },
         {
@@ -1246,49 +1246,49 @@
         {
           "gas_consumed": [
             237320,
-            237320
+            236250
           ],
           "name": "grant_role",
           "status": "success",
           "steps": [
             1455,
-            1455
+            1445
           ]
         },
         {
           "gas_consumed": [
             236010,
-            236010
+            235210
           ],
           "name": "revoke_role",
           "status": "success",
           "steps": [
             1434,
-            1434
+            1427
           ]
         },
         {
           "gas_consumed": [
             120610,
-            120610
+            120250
           ],
           "name": "renounce_role",
           "status": "success",
           "steps": [
             766,
-            766
+            763
           ]
         },
         {
           "gas_consumed": [
             101210,
-            101210
+            100850
           ],
           "name": "hasRole",
           "status": "success",
           "steps": [
             695,
-            695
+            692
           ]
         },
         {
@@ -1306,85 +1306,85 @@
         {
           "gas_consumed": [
             238120,
-            238120
+            237050
           ],
           "name": "grantRole",
           "status": "success",
           "steps": [
             1463,
-            1463
+            1453
           ]
         },
         {
           "gas_consumed": [
             236810,
-            236810
+            236010
           ],
           "name": "revokeRole",
           "status": "success",
           "steps": [
             1442,
-            1442
+            1435
           ]
         },
         {
           "gas_consumed": [
             221220,
-            221220
+            217860
           ],
           "name": "renounceRole",
           "status": "success",
           "steps": [
             1310,
-            1310
+            1292
           ]
         },
         {
           "gas_consumed": [
             59340,
-            59340
+            59110
           ],
           "name": "is_operation",
           "status": "success",
           "steps": [
             355,
-            355
+            353
           ]
         },
         {
           "gas_consumed": [
             60840,
-            60840
+            60510
           ],
           "name": "is_operation_pending",
           "status": "success",
           "steps": [
             356,
-            356
+            353
           ]
         },
         {
           "gas_consumed": [
             58540,
-            58540
+            58310
           ],
           "name": "is_operation_ready",
           "status": "success",
           "steps": [
             341,
-            341
+            339
           ]
         },
         {
           "gas_consumed": [
             58540,
-            58540
+            58310
           ],
           "name": "is_operation_done",
           "status": "success",
           "steps": [
             341,
-            341
+            339
           ]
         },
         {
@@ -1402,7 +1402,7 @@
         {
           "gas_consumed": [
             56240,
-            56240
+            56210
           ],
           "name": "get_operation_state",
           "status": "success",
@@ -1450,97 +1450,97 @@
         {
           "gas_consumed": [
             464810,
-            464810
+            461120
           ],
           "name": "schedule",
           "status": "success",
           "steps": [
             2878,
-            2878
+            2857
           ]
         },
         {
           "gas_consumed": [
             584100,
-            584100
+            581010
           ],
           "name": "schedule_batch",
           "status": "success",
           "steps": [
             3824,
-            3824
+            3809
           ]
         },
         {
           "gas_consumed": [
             244510,
-            244510
+            243240
           ],
           "name": "cancel",
           "status": "panic",
           "steps": [
             1015,
-            1015
+            1006
           ]
         },
         {
           "gas_consumed": [
             576120,
-            576120
+            572770
           ],
           "name": "execute",
           "status": "panic",
           "steps": [
             2237,
-            2237
+            2227
           ]
         },
         {
           "gas_consumed": [
             599310,
-            599310
+            596560
           ],
           "name": "execute_batch",
           "status": "panic",
           "steps": [
             2801,
-            2801
+            2791
           ]
         },
         {
           "gas_consumed": [
             145180,
-            145180
+            144480
           ],
           "name": "update_delay",
           "status": "panic",
           "steps": [
             265,
-            265
+            261
           ]
         },
         {
           "gas_consumed": [
             50730,
-            50730
+            50630
           ],
           "name": "supports_interface",
           "status": "success",
           "steps": [
             302,
-            302
+            301
           ]
         },
         {
           "gas_consumed": [
             100410,
-            100410
+            100050
           ],
           "name": "has_role",
           "status": "success",
           "steps": [
             687,
-            687
+            684
           ]
         },
         {
@@ -1558,49 +1558,49 @@
         {
           "gas_consumed": [
             334720,
-            334720
+            331090
           ],
           "name": "grant_role",
           "status": "success",
           "steps": [
             1949,
-            1949
+            1931
           ]
         },
         {
           "gas_consumed": [
             236010,
-            236010
+            235210
           ],
           "name": "revoke_role",
           "status": "success",
           "steps": [
             1434,
-            1434
+            1427
           ]
         },
         {
           "gas_consumed": [
             220420,
-            220420
+            217060
           ],
           "name": "renounce_role",
           "status": "success",
           "steps": [
             1302,
-            1302
+            1284
           ]
         },
         {
           "gas_consumed": [
             101210,
-            101210
+            100850
           ],
           "name": "hasRole",
           "status": "success",
           "steps": [
             695,
-            695
+            692
           ]
         },
         {
@@ -1618,54 +1618,55 @@
         {
           "gas_consumed": [
             335520,
-            335520
+            331890
           ],
           "name": "grantRole",
           "status": "success",
           "steps": [
             1957,
-            1957
+            1939
           ]
         },
         {
           "gas_consumed": [
             236810,
-            236810
+            236010
           ],
           "name": "revokeRole",
           "status": "success",
           "steps": [
             1442,
-            1442
+            1435
           ]
         },
         {
           "gas_consumed": [
             121410,
-            121410
+            121050
           ],
           "name": "renounceRole",
           "status": "success",
           "steps": [
             774,
-            774
+            771
           ]
         }
       ],
       "class_bytes": [
         4259076,
-        332403
+        336685
       ],
       "class_sha256": "629b4d79654d07959b6198dd2d971a0e1729e35b19a89c2bba5787312f7e8dce",
       "dropped": 0,
-      "refused": 8,
+      "refused": 6,
       "rewrites": {
-        "refund": 30
+        "joins": 17,
+        "refund": 31
       },
-      "verify_seconds": 3.3,
+      "verify_seconds": 1.7,
       "words": [
         11978,
-        12282
+        12349
       ]
     },
     "1a846801900ccd52": {
@@ -1673,7 +1674,7 @@
       "class_sha256": "e37fc886128d6f16019c58a1e71d06b4e100e9eced66ebf28a09b285e0fe33b7",
       "refused": 4,
       "rewrites": {},
-      "verify_seconds": 0.6,
+      "verify_seconds": 0.3,
       "words": [
         1533,
         1533
@@ -1683,11 +1684,13 @@
       "calls": [],
       "class_sha256": "bbdc4e2d9fc745dd52c085c1afd6f24a9d6b9d9ca23c2582675d49e749dad95d",
       "refused": 0,
-      "rewrites": {},
-      "verify_seconds": 1.1,
+      "rewrites": {
+        "joins": 2
+      },
+      "verify_seconds": 0.3,
       "words": [
         1789,
-        1789
+        1814
       ]
     },
     "39a9269e7166f40a": {
@@ -1695,13 +1698,13 @@
         {
           "gas_consumed": [
             262400,
-            262400
+            261800
           ],
           "name": "constructor",
           "status": "success",
           "steps": [
             611,
-            611
+            605
           ]
         },
         {
@@ -1731,61 +1734,61 @@
         {
           "gas_consumed": [
             27940,
-            27940
+            27640
           ],
           "name": "__validate__",
           "status": "panic",
           "steps": [
             159,
-            159
+            156
           ]
         },
         {
           "gas_consumed": [
             9880,
-            9880
+            9380
           ],
           "name": "is_valid_signature",
           "status": "success",
           "steps": [
             97,
-            97
+            92
           ]
         },
         {
           "gas_consumed": [
             25930,
-            25930
+            25830
           ],
           "name": "supports_interface",
           "status": "success",
           "steps": [
             67,
-            67
+            66
           ]
         },
         {
           "gas_consumed": [
             17540,
-            17540
+            17240
           ],
           "name": "__validate_declare__",
           "status": "panic",
           "steps": [
             65,
-            65
+            62
           ]
         },
         {
           "gas_consumed": [
             21930,
-            21930
+            21630
           ],
           "name": "__validate_deploy__",
           "status": "panic",
           "steps": [
             104,
-            104
+            101
           ]
         },
         {
@@ -1827,7 +1830,7 @@
         {
           "gas_consumed": [
             113960,
-            113960
+            113360
           ],
           "name": "add_signers",
           "status": "panic",
@@ -1839,7 +1842,7 @@
         {
           "gas_consumed": [
             113960,
-            113960
+            113360
           ],
           "name": "remove_signers",
           "status": "panic",
@@ -1863,7 +1866,7 @@
         {
           "gas_consumed": [
             73650,
-            73650
+            73550
           ],
           "name": "change_quorum",
           "status": "panic",
@@ -1875,13 +1878,13 @@
         {
           "gas_consumed": [
             9880,
-            9880
+            9380
           ],
           "name": "isValidSignature",
           "status": "success",
           "steps": [
             97,
-            97
+            92
           ]
         },
         {
@@ -1935,61 +1938,61 @@
         {
           "gas_consumed": [
             19810,
-            19810
+            19510
           ],
           "name": "__validate__",
           "status": "panic",
           "steps": [
             87,
-            87
+            84
           ]
         },
         {
           "gas_consumed": [
             8110,
-            8110
+            7610
           ],
           "name": "is_valid_signature",
           "status": "success",
           "steps": [
             80,
-            80
+            75
           ]
         },
         {
           "gas_consumed": [
             25930,
-            25930
+            25830
           ],
           "name": "supports_interface",
           "status": "success",
           "steps": [
             67,
-            67
+            66
           ]
         },
         {
           "gas_consumed": [
             17540,
-            17540
+            17240
           ],
           "name": "__validate_declare__",
           "status": "panic",
           "steps": [
             65,
-            65
+            62
           ]
         },
         {
           "gas_consumed": [
             21930,
-            21930
+            21630
           ],
           "name": "__validate_deploy__",
           "status": "panic",
           "steps": [
             104,
-            104
+            101
           ]
         },
         {
@@ -2031,7 +2034,7 @@
         {
           "gas_consumed": [
             113960,
-            113960
+            113360
           ],
           "name": "add_signers",
           "status": "panic",
@@ -2043,7 +2046,7 @@
         {
           "gas_consumed": [
             113960,
-            113960
+            113360
           ],
           "name": "remove_signers",
           "status": "panic",
@@ -2067,7 +2070,7 @@
         {
           "gas_consumed": [
             73650,
-            73650
+            73550
           ],
           "name": "change_quorum",
           "status": "panic",
@@ -2079,13 +2082,13 @@
         {
           "gas_consumed": [
             8110,
-            8110
+            7610
           ],
           "name": "isValidSignature",
           "status": "success",
           "steps": [
             80,
-            80
+            75
           ]
         },
         {
@@ -2139,61 +2142,61 @@
         {
           "gas_consumed": [
             36070,
-            36070
+            35770
           ],
           "name": "__validate__",
           "status": "panic",
           "steps": [
             231,
-            231
+            228
           ]
         },
         {
           "gas_consumed": [
             14640,
-            14640
+            14040
           ],
           "name": "is_valid_signature",
           "status": "success",
           "steps": [
             139,
-            139
+            133
           ]
         },
         {
           "gas_consumed": [
             25930,
-            25930
+            25830
           ],
           "name": "supports_interface",
           "status": "success",
           "steps": [
             67,
-            67
+            66
           ]
         },
         {
           "gas_consumed": [
             17540,
-            17540
+            17240
           ],
           "name": "__validate_declare__",
           "status": "panic",
           "steps": [
             65,
-            65
+            62
           ]
         },
         {
           "gas_consumed": [
             21930,
-            21930
+            21630
           ],
           "name": "__validate_deploy__",
           "status": "panic",
           "steps": [
             104,
-            104
+            101
           ]
         },
         {
@@ -2235,7 +2238,7 @@
         {
           "gas_consumed": [
             113960,
-            113960
+            113360
           ],
           "name": "add_signers",
           "status": "panic",
@@ -2247,7 +2250,7 @@
         {
           "gas_consumed": [
             113960,
-            113960
+            113360
           ],
           "name": "remove_signers",
           "status": "panic",
@@ -2271,7 +2274,7 @@
         {
           "gas_consumed": [
             73650,
-            73650
+            73550
           ],
           "name": "change_quorum",
           "status": "panic",
@@ -2283,13 +2286,13 @@
         {
           "gas_consumed": [
             14640,
-            14640
+            14040
           ],
           "name": "isValidSignature",
           "status": "success",
           "steps": [
             139,
-            139
+            133
           ]
         },
         {
@@ -2343,61 +2346,61 @@
         {
           "gas_consumed": [
             36070,
-            36070
+            35770
           ],
           "name": "__validate__",
           "status": "panic",
           "steps": [
             231,
-            231
+            228
           ]
         },
         {
           "gas_consumed": [
             14640,
-            14640
+            14040
           ],
           "name": "is_valid_signature",
           "status": "success",
           "steps": [
             139,
-            139
+            133
           ]
         },
         {
           "gas_consumed": [
             25930,
-            25930
+            25830
           ],
           "name": "supports_interface",
           "status": "success",
           "steps": [
             67,
-            67
+            66
           ]
         },
         {
           "gas_consumed": [
             17540,
-            17540
+            17240
           ],
           "name": "__validate_declare__",
           "status": "panic",
           "steps": [
             65,
-            65
+            62
           ]
         },
         {
           "gas_consumed": [
             21930,
-            21930
+            21630
           ],
           "name": "__validate_deploy__",
           "status": "panic",
           "steps": [
             104,
-            104
+            101
           ]
         },
         {
@@ -2439,7 +2442,7 @@
         {
           "gas_consumed": [
             113960,
-            113960
+            113360
           ],
           "name": "add_signers",
           "status": "panic",
@@ -2451,7 +2454,7 @@
         {
           "gas_consumed": [
             113960,
-            113960
+            113360
           ],
           "name": "remove_signers",
           "status": "panic",
@@ -2475,7 +2478,7 @@
         {
           "gas_consumed": [
             73650,
-            73650
+            73550
           ],
           "name": "change_quorum",
           "status": "panic",
@@ -2487,13 +2490,13 @@
         {
           "gas_consumed": [
             14640,
-            14640
+            14040
           ],
           "name": "isValidSignature",
           "status": "success",
           "steps": [
             139,
-            139
+            133
           ]
         },
         {
@@ -2547,61 +2550,61 @@
         {
           "gas_consumed": [
             36070,
-            36070
+            35770
           ],
           "name": "__validate__",
           "status": "panic",
           "steps": [
             231,
-            231
+            228
           ]
         },
         {
           "gas_consumed": [
             14640,
-            14640
+            14040
           ],
           "name": "is_valid_signature",
           "status": "success",
           "steps": [
             139,
-            139
+            133
           ]
         },
         {
           "gas_consumed": [
             25930,
-            25930
+            25830
           ],
           "name": "supports_interface",
           "status": "success",
           "steps": [
             67,
-            67
+            66
           ]
         },
         {
           "gas_consumed": [
             17540,
-            17540
+            17240
           ],
           "name": "__validate_declare__",
           "status": "panic",
           "steps": [
             65,
-            65
+            62
           ]
         },
         {
           "gas_consumed": [
             21930,
-            21930
+            21630
           ],
           "name": "__validate_deploy__",
           "status": "panic",
           "steps": [
             104,
-            104
+            101
           ]
         },
         {
@@ -2643,7 +2646,7 @@
         {
           "gas_consumed": [
             113960,
-            113960
+            113360
           ],
           "name": "add_signers",
           "status": "panic",
@@ -2655,7 +2658,7 @@
         {
           "gas_consumed": [
             113960,
-            113960
+            113360
           ],
           "name": "remove_signers",
           "status": "panic",
@@ -2679,7 +2682,7 @@
         {
           "gas_consumed": [
             73650,
-            73650
+            73550
           ],
           "name": "change_quorum",
           "status": "panic",
@@ -2691,13 +2694,13 @@
         {
           "gas_consumed": [
             14640,
-            14640
+            14040
           ],
           "name": "isValidSignature",
           "status": "success",
           "steps": [
             139,
-            139
+            133
           ]
         },
         {
@@ -2727,18 +2730,19 @@
       ],
       "class_bytes": [
         325500,
-        226474
+        230605
       ],
       "class_sha256": "ff98bfeeae5d60eae7082ce7ff364054be21407925f3890fbd6eec5ca394d29c",
       "dropped": 0,
       "refused": 3,
       "rewrites": {
+        "joins": 9,
         "reuse": 2
       },
-      "verify_seconds": 2.7,
+      "verify_seconds": 1.3,
       "words": [
         10139,
-        10060
+        10231
       ]
     },
     "4b703fb123e03233": {
@@ -2782,13 +2786,13 @@
         {
           "gas_consumed": [
             39170,
-            39170
+            38970
           ],
           "name": "game_over_batch",
           "status": "success",
           "steps": [
             191,
-            191
+            189
           ]
         },
         {
@@ -2806,13 +2810,13 @@
         {
           "gas_consumed": [
             42990,
-            42990
+            42190
           ],
           "name": "token_description",
           "status": "success",
           "steps": [
             327,
-            327
+            320
           ]
         },
         {
@@ -2842,13 +2846,13 @@
         {
           "gas_consumed": [
             55770,
-            55770
+            54970
           ],
           "name": "token_description_batch",
           "status": "success",
           "steps": [
             446,
-            446
+            439
           ]
         },
         {
@@ -2866,25 +2870,25 @@
         {
           "gas_consumed": [
             83212,
-            83212
+            82812
           ],
           "name": "settings_exist",
           "status": "success",
           "steps": [
             316,
-            316
+            312
           ]
         },
         {
           "gas_consumed": [
             99652,
-            99652
+            99252
           ],
           "name": "settings_exist_batch",
           "status": "success",
           "steps": [
             474,
-            474
+            470
           ]
         },
         {
@@ -2902,61 +2906,61 @@
         {
           "gas_consumed": [
             118292,
-            118292
+            118092
           ],
           "name": "settings_details",
           "status": "success",
           "steps": [
             470,
-            470
+            468
           ]
         },
         {
           "gas_consumed": [
             136722,
-            136722
+            136522
           ],
           "name": "settings_details_batch",
           "status": "success",
           "steps": [
             647,
-            647
+            645
           ]
         },
         {
           "gas_consumed": [
             43740,
-            43740
+            43350
           ],
           "name": "objective_exists",
           "status": "success",
           "steps": [
             92,
-            92
+            88
           ]
         },
         {
           "gas_consumed": [
             68610,
-            68610
+            68320
           ],
           "name": "completed_objective",
           "status": "success",
           "steps": [
             145,
-            145
+            142
           ]
         },
         {
           "gas_consumed": [
             59070,
-            59070
+            58680
           ],
           "name": "objective_exists_batch",
           "status": "success",
           "steps": [
             239,
-            239
+            235
           ]
         },
         {
@@ -2974,25 +2978,25 @@
         {
           "gas_consumed": [
             71160,
-            71160
+            70170
           ],
           "name": "objectives_details",
           "status": "success",
           "steps": [
             354,
-            354
+            345
           ]
         },
         {
           "gas_consumed": [
             88490,
-            88490
+            87500
           ],
           "name": "objectives_details_batch",
           "status": "success",
           "steps": [
             520,
-            520
+            511
           ]
         },
         {
@@ -3070,13 +3074,13 @@
         {
           "gas_consumed": [
             25930,
-            25930
+            25830
           ],
           "name": "supports_interface",
           "status": "success",
           "steps": [
             67,
-            67
+            66
           ]
         },
         {
@@ -3142,13 +3146,13 @@
         {
           "gas_consumed": [
             42990,
-            42990
+            42190
           ],
           "name": "token_description",
           "status": "success",
           "steps": [
             327,
-            327
+            320
           ]
         },
         {
@@ -3202,13 +3206,13 @@
         {
           "gas_consumed": [
             83212,
-            83212
+            82812
           ],
           "name": "settings_exist",
           "status": "success",
           "steps": [
             316,
-            316
+            312
           ]
         },
         {
@@ -3238,13 +3242,13 @@
         {
           "gas_consumed": [
             118292,
-            118292
+            118092
           ],
           "name": "settings_details",
           "status": "success",
           "steps": [
             470,
-            470
+            468
           ]
         },
         {
@@ -3262,25 +3266,25 @@
         {
           "gas_consumed": [
             43740,
-            43740
+            43350
           ],
           "name": "objective_exists",
           "status": "success",
           "steps": [
             92,
-            92
+            88
           ]
         },
         {
           "gas_consumed": [
             68610,
-            68610
+            68320
           ],
           "name": "completed_objective",
           "status": "success",
           "steps": [
             145,
-            145
+            142
           ]
         },
         {
@@ -3310,13 +3314,13 @@
         {
           "gas_consumed": [
             71160,
-            71160
+            70170
           ],
           "name": "objectives_details",
           "status": "success",
           "steps": [
             354,
-            354
+            345
           ]
         },
         {
@@ -3418,13 +3422,13 @@
         {
           "gas_consumed": [
             25930,
-            25930
+            25830
           ],
           "name": "supports_interface",
           "status": "success",
           "steps": [
             67,
-            67
+            66
           ]
         },
         {
@@ -3466,13 +3470,13 @@
         {
           "gas_consumed": [
             67210,
-            67210
+            66810
           ],
           "name": "game_over_batch",
           "status": "success",
           "steps": [
             276,
-            276
+            272
           ]
         },
         {
@@ -3490,13 +3494,13 @@
         {
           "gas_consumed": [
             42990,
-            42990
+            42190
           ],
           "name": "token_description",
           "status": "success",
           "steps": [
             327,
-            327
+            320
           ]
         },
         {
@@ -3526,13 +3530,13 @@
         {
           "gas_consumed": [
             102170,
-            102170
+            100570
           ],
           "name": "token_description_batch",
           "status": "success",
           "steps": [
             804,
-            804
+            790
           ]
         },
         {
@@ -3550,25 +3554,25 @@
         {
           "gas_consumed": [
             83212,
-            83212
+            82812
           ],
           "name": "settings_exist",
           "status": "success",
           "steps": [
             316,
-            316
+            312
           ]
         },
         {
           "gas_consumed": [
             187344,
-            187344
+            186544
           ],
           "name": "settings_exist_batch",
           "status": "success",
           "steps": [
             831,
-            831
+            823
           ]
         },
         {
@@ -3586,61 +3590,61 @@
         {
           "gas_consumed": [
             118292,
-            118292
+            118092
           ],
           "name": "settings_details",
           "status": "success",
           "steps": [
             470,
-            470
+            468
           ]
         },
         {
           "gas_consumed": [
             261094,
-            261094
+            260694
           ],
           "name": "settings_details_batch",
           "status": "success",
           "steps": [
             1174,
-            1174
+            1170
           ]
         },
         {
           "gas_consumed": [
             43740,
-            43740
+            43350
           ],
           "name": "objective_exists",
           "status": "success",
           "steps": [
             92,
-            92
+            88
           ]
         },
         {
           "gas_consumed": [
             68610,
-            68610
+            68320
           ],
           "name": "completed_objective",
           "status": "success",
           "steps": [
             145,
-            145
+            142
           ]
         },
         {
           "gas_consumed": [
             107290,
-            107290
+            106510
           ],
           "name": "objective_exists_batch",
           "status": "success",
           "steps": [
             372,
-            372
+            364
           ]
         },
         {
@@ -3658,25 +3662,25 @@
         {
           "gas_consumed": [
             71160,
-            71160
+            70170
           ],
           "name": "objectives_details",
           "status": "success",
           "steps": [
             354,
-            354
+            345
           ]
         },
         {
           "gas_consumed": [
             165830,
-            165830
+            163850
           ],
           "name": "objectives_details_batch",
           "status": "success",
           "steps": [
             932,
-            932
+            914
           ]
         },
         {
@@ -3754,13 +3758,13 @@
         {
           "gas_consumed": [
             25930,
-            25930
+            25830
           ],
           "name": "supports_interface",
           "status": "success",
           "steps": [
             67,
-            67
+            66
           ]
         },
         {
@@ -3802,13 +3806,13 @@
         {
           "gas_consumed": [
             67210,
-            67210
+            66810
           ],
           "name": "game_over_batch",
           "status": "success",
           "steps": [
             276,
-            276
+            272
           ]
         },
         {
@@ -3826,13 +3830,13 @@
         {
           "gas_consumed": [
             42990,
-            42990
+            42190
           ],
           "name": "token_description",
           "status": "success",
           "steps": [
             327,
-            327
+            320
           ]
         },
         {
@@ -3862,13 +3866,13 @@
         {
           "gas_consumed": [
             102170,
-            102170
+            100570
           ],
           "name": "token_description_batch",
           "status": "success",
           "steps": [
             804,
-            804
+            790
           ]
         },
         {
@@ -3886,25 +3890,25 @@
         {
           "gas_consumed": [
             83212,
-            83212
+            82812
           ],
           "name": "settings_exist",
           "status": "success",
           "steps": [
             316,
-            316
+            312
           ]
         },
         {
           "gas_consumed": [
             187344,
-            187344
+            186544
           ],
           "name": "settings_exist_batch",
           "status": "success",
           "steps": [
             831,
-            831
+            823
           ]
         },
         {
@@ -3922,61 +3926,61 @@
         {
           "gas_consumed": [
             118292,
-            118292
+            118092
           ],
           "name": "settings_details",
           "status": "success",
           "steps": [
             470,
-            470
+            468
           ]
         },
         {
           "gas_consumed": [
             261094,
-            261094
+            260694
           ],
           "name": "settings_details_batch",
           "status": "success",
           "steps": [
             1174,
-            1174
+            1170
           ]
         },
         {
           "gas_consumed": [
             43740,
-            43740
+            43350
           ],
           "name": "objective_exists",
           "status": "success",
           "steps": [
             92,
-            92
+            88
           ]
         },
         {
           "gas_consumed": [
             68610,
-            68610
+            68320
           ],
           "name": "completed_objective",
           "status": "success",
           "steps": [
             145,
-            145
+            142
           ]
         },
         {
           "gas_consumed": [
             107290,
-            107290
+            106510
           ],
           "name": "objective_exists_batch",
           "status": "success",
           "steps": [
             372,
-            372
+            364
           ]
         },
         {
@@ -3994,25 +3998,25 @@
         {
           "gas_consumed": [
             71160,
-            71160
+            70170
           ],
           "name": "objectives_details",
           "status": "success",
           "steps": [
             354,
-            354
+            345
           ]
         },
         {
           "gas_consumed": [
             165830,
-            165830
+            163850
           ],
           "name": "objectives_details_batch",
           "status": "success",
           "steps": [
             932,
-            932
+            914
           ]
         },
         {
@@ -4090,13 +4094,13 @@
         {
           "gas_consumed": [
             25930,
-            25930
+            25830
           ],
           "name": "supports_interface",
           "status": "success",
           "steps": [
             67,
-            67
+            66
           ]
         },
         {
@@ -4138,13 +4142,13 @@
         {
           "gas_consumed": [
             67210,
-            67210
+            66810
           ],
           "name": "game_over_batch",
           "status": "success",
           "steps": [
             276,
-            276
+            272
           ]
         },
         {
@@ -4162,13 +4166,13 @@
         {
           "gas_consumed": [
             42990,
-            42990
+            42190
           ],
           "name": "token_description",
           "status": "success",
           "steps": [
             327,
-            327
+            320
           ]
         },
         {
@@ -4198,13 +4202,13 @@
         {
           "gas_consumed": [
             125430,
-            125430
+            122030
           ],
           "name": "token_description_batch",
           "status": "success",
           "steps": [
             1006,
-            1006
+            976
           ]
         },
         {
@@ -4222,25 +4226,25 @@
         {
           "gas_consumed": [
             83212,
-            83212
+            82812
           ],
           "name": "settings_exist",
           "status": "success",
           "steps": [
             316,
-            316
+            312
           ]
         },
         {
           "gas_consumed": [
             187344,
-            187344
+            186544
           ],
           "name": "settings_exist_batch",
           "status": "success",
           "steps": [
             831,
-            831
+            823
           ]
         },
         {
@@ -4258,61 +4262,61 @@
         {
           "gas_consumed": [
             118292,
-            118292
+            118092
           ],
           "name": "settings_details",
           "status": "success",
           "steps": [
             470,
-            470
+            468
           ]
         },
         {
           "gas_consumed": [
             261094,
-            261094
+            260694
           ],
           "name": "settings_details_batch",
           "status": "success",
           "steps": [
             1174,
-            1174
+            1170
           ]
         },
         {
           "gas_consumed": [
             43740,
-            43740
+            43350
           ],
           "name": "objective_exists",
           "status": "success",
           "steps": [
             92,
-            92
+            88
           ]
         },
         {
           "gas_consumed": [
             68610,
-            68610
+            68320
           ],
           "name": "completed_objective",
           "status": "success",
           "steps": [
             145,
-            145
+            142
           ]
         },
         {
           "gas_consumed": [
             107290,
-            107290
+            106510
           ],
           "name": "objective_exists_batch",
           "status": "success",
           "steps": [
             372,
-            372
+            364
           ]
         },
         {
@@ -4330,25 +4334,25 @@
         {
           "gas_consumed": [
             71160,
-            71160
+            70170
           ],
           "name": "objectives_details",
           "status": "success",
           "steps": [
             354,
-            354
+            345
           ]
         },
         {
           "gas_consumed": [
             165830,
-            165830
+            163850
           ],
           "name": "objectives_details_batch",
           "status": "success",
           "steps": [
             932,
-            932
+            914
           ]
         },
         {
@@ -4426,30 +4430,31 @@
         {
           "gas_consumed": [
             25930,
-            25930
+            25830
           ],
           "name": "supports_interface",
           "status": "success",
           "steps": [
             67,
-            67
+            66
           ]
         }
       ],
       "class_bytes": [
         558667,
-        558767
+        565485
       ],
       "class_sha256": "1509507c52fcc09caf4cfd88c66cc1815b2607538a033c60858960f4b771a641",
       "dropped": 24,
-      "refused": 5,
+      "refused": 3,
       "rewrites": {
-        "refund": 5
+        "joins": 20,
+        "refund": 6
       },
-      "verify_seconds": 8.3,
+      "verify_seconds": 2.9,
       "words": [
         23447,
-        23488
+        23657
       ]
     },
     "5a4895ac94cae0f2": {
@@ -4457,13 +4462,13 @@
         {
           "gas_consumed": [
             768232,
-            768232
+            762332
           ],
           "name": "constructor",
           "status": "success",
           "steps": [
             4633,
-            4633
+            4614
           ]
         },
         {
@@ -4493,85 +4498,85 @@
         {
           "gas_consumed": [
             64700,
-            64700
+            64600
           ],
           "name": "is_operator",
           "status": "success",
           "steps": [
             395,
-            395
+            394
           ]
         },
         {
           "gas_consumed": [
             491260,
-            491260
+            486320
           ],
           "name": "transfer",
           "status": "success",
           "steps": [
             2624,
-            2624
+            2599
           ]
         },
         {
           "gas_consumed": [
             502050,
-            502050
+            497110
           ],
           "name": "transfer_from",
           "status": "success",
           "steps": [
             2707,
-            2707
+            2682
           ]
         },
         {
           "gas_consumed": [
             198930,
-            198930
+            196400
           ],
           "name": "approve",
           "status": "success",
           "steps": [
             1196,
-            1196
+            1186
           ]
         },
         {
           "gas_consumed": [
             138490,
-            138490
+            130380
           ],
           "name": "set_operator",
           "status": "success",
           "steps": [
             809,
-            809
+            801
           ]
         },
         {
           "gas_consumed": [
             120531,
-            120531
+            120311
           ],
           "name": "name",
           "status": "success",
           "steps": [
             753,
-            753
+            750
           ]
         },
         {
           "gas_consumed": [
             120531,
-            120531
+            120311
           ],
           "name": "symbol",
           "status": "success",
           "steps": [
             753,
-            753
+            750
           ]
         },
         {
@@ -4589,13 +4594,13 @@
         {
           "gas_consumed": [
             48630,
-            48630
+            48530
           ],
           "name": "supports_interface",
           "status": "success",
           "steps": [
             281,
-            281
+            280
           ]
         },
         {
@@ -4625,61 +4630,61 @@
         {
           "gas_consumed": [
             64700,
-            64700
+            64600
           ],
           "name": "is_operator",
           "status": "success",
           "steps": [
             395,
-            395
+            394
           ]
         },
         {
           "gas_consumed": [
             451730,
-            70120
+            69720
           ],
           "name": "transfer",
           "status": "panic",
           "steps": [
             476,
-            483
+            480
           ]
         },
         {
           "gas_consumed": [
             710200,
-            323190
+            321110
           ],
           "name": "transfer_from",
           "status": "panic",
           "steps": [
             1756,
-            1763
+            1754
           ]
         },
         {
           "gas_consumed": [
             190400,
-            190400
+            189700
           ],
           "name": "approve",
           "status": "panic",
           "steps": [
             477,
-            477
+            474
           ]
         },
         {
           "gas_consumed": [
             134960,
-            134960
+            134460
           ],
           "name": "set_operator",
           "status": "panic",
           "steps": [
             325,
-            325
+            324
           ]
         },
         {
@@ -4721,13 +4726,13 @@
         {
           "gas_consumed": [
             48630,
-            48630
+            48530
           ],
           "name": "supports_interface",
           "status": "success",
           "steps": [
             281,
-            281
+            280
           ]
         },
         {
@@ -4757,7 +4762,7 @@
         {
           "gas_consumed": [
             64700,
-            64700
+            64600
           ],
           "name": "is_operator",
           "status": "success",
@@ -4769,61 +4774,61 @@
         {
           "gas_consumed": [
             461730,
-            461730
+            459890
           ],
           "name": "transfer",
           "status": "panic",
           "steps": [
             1015,
-            1015
+            1009
           ]
         },
         {
           "gas_consumed": [
             472520,
-            472520
+            470680
           ],
           "name": "transfer_from",
           "status": "panic",
           "steps": [
             1098,
-            1098
+            1092
           ]
         },
         {
           "gas_consumed": [
             198930,
-            198930
+            196400
           ],
           "name": "approve",
           "status": "success",
           "steps": [
             1196,
-            1196
+            1186
           ]
         },
         {
           "gas_consumed": [
             138490,
-            138490
+            130380
           ],
           "name": "set_operator",
           "status": "success",
           "steps": [
             810,
-            810
+            801
           ]
         },
         {
           "gas_consumed": [
             120531,
-            120531
+            120311
           ],
           "name": "name",
           "status": "success",
           "steps": [
             753,
-            753
+            750
           ]
         },
         {
@@ -4853,13 +4858,13 @@
         {
           "gas_consumed": [
             48630,
-            48630
+            48530
           ],
           "name": "supports_interface",
           "status": "success",
           "steps": [
             281,
-            281
+            280
           ]
         },
         {
@@ -4889,61 +4894,61 @@
         {
           "gas_consumed": [
             64700,
-            64700
+            64600
           ],
           "name": "is_operator",
           "status": "success",
           "steps": [
             395,
-            395
+            394
           ]
         },
         {
           "gas_consumed": [
             491260,
-            491260
+            486320
           ],
           "name": "transfer",
           "status": "success",
           "steps": [
             2624,
-            2624
+            2599
           ]
         },
         {
           "gas_consumed": [
             472520,
-            472520
+            470680
           ],
           "name": "transfer_from",
           "status": "panic",
           "steps": [
             1098,
-            1098
+            1092
           ]
         },
         {
           "gas_consumed": [
             198930,
-            198930
+            196400
           ],
           "name": "approve",
           "status": "success",
           "steps": [
             1196,
-            1196
+            1186
           ]
         },
         {
           "gas_consumed": [
             138490,
-            138490
+            130380
           ],
           "name": "set_operator",
           "status": "success",
           "steps": [
             810,
-            810
+            801
           ]
         },
         {
@@ -4985,13 +4990,13 @@
         {
           "gas_consumed": [
             48630,
-            48630
+            48530
           ],
           "name": "supports_interface",
           "status": "success",
           "steps": [
             281,
-            281
+            280
           ]
         },
         {
@@ -5021,61 +5026,61 @@
         {
           "gas_consumed": [
             64700,
-            64700
+            64600
           ],
           "name": "is_operator",
           "status": "success",
           "steps": [
             395,
-            395
+            394
           ]
         },
         {
           "gas_consumed": [
             461730,
-            461730
+            459890
           ],
           "name": "transfer",
           "status": "panic",
           "steps": [
             1015,
-            1015
+            1009
           ]
         },
         {
           "gas_consumed": [
             472520,
-            472520
+            470680
           ],
           "name": "transfer_from",
           "status": "panic",
           "steps": [
             1098,
-            1098
+            1092
           ]
         },
         {
           "gas_consumed": [
             198930,
-            198930
+            196400
           ],
           "name": "approve",
           "status": "success",
           "steps": [
             1196,
-            1196
+            1186
           ]
         },
         {
           "gas_consumed": [
             138490,
-            138490
+            130380
           ],
           "name": "set_operator",
           "status": "success",
           "steps": [
             810,
-            810
+            801
           ]
         },
         {
@@ -5117,30 +5122,31 @@
         {
           "gas_consumed": [
             48630,
-            48630
+            48530
           ],
           "name": "supports_interface",
           "status": "success",
           "steps": [
             281,
-            281
+            280
           ]
         }
       ],
       "class_bytes": [
         3339241,
-        284015
+        289530
       ],
       "class_sha256": "e7bd5998930293ecf1de1336a5e2f7735c3a88217ee8edcf458599c501cc346d",
       "dropped": 0,
-      "refused": 16,
+      "refused": 9,
       "rewrites": {
-        "refund": 25
+        "joins": 10,
+        "refund": 32
       },
-      "verify_seconds": 3.2,
+      "verify_seconds": 1.6,
       "words": [
         10086,
-        10387
+        10557
       ]
     },
     "636e820554e66ca9": {
@@ -5148,7 +5154,7 @@
         {
           "gas_consumed": [
             154980,
-            150530
+            150470
           ],
           "name": "mint",
           "status": "success",
@@ -5208,25 +5214,25 @@
         {
           "gas_consumed": [
             114640,
-            114630
+            114050
           ],
           "name": "transfer",
           "status": "panic",
           "steps": [
             222,
-            222
+            217
           ]
         },
         {
           "gas_consumed": [
             104450,
-            104440
+            103860
           ],
           "name": "transfer_from",
           "status": "panic",
           "steps": [
             228,
-            228
+            223
           ]
         },
         {
@@ -5244,7 +5250,7 @@
         {
           "gas_consumed": [
             154980,
-            150530
+            150470
           ],
           "name": "mint",
           "status": "success",
@@ -5304,25 +5310,25 @@
         {
           "gas_consumed": [
             231070,
-            226720
+            225960
           ],
           "name": "transfer",
           "status": "success",
           "steps": [
             365,
-            362
+            355
           ]
         },
         {
           "gas_consumed": [
             220880,
-            216530
+            215770
           ],
           "name": "transfer_from",
           "status": "success",
           "steps": [
             371,
-            368
+            361
           ]
         },
         {
@@ -5340,7 +5346,7 @@
         {
           "gas_consumed": [
             154980,
-            150530
+            150470
           ],
           "name": "mint",
           "status": "success",
@@ -5400,25 +5406,25 @@
         {
           "gas_consumed": [
             114640,
-            114630
+            114050
           ],
           "name": "transfer",
           "status": "panic",
           "steps": [
             222,
-            222
+            217
           ]
         },
         {
           "gas_consumed": [
             104450,
-            104440
+            103860
           ],
           "name": "transfer_from",
           "status": "panic",
           "steps": [
             228,
-            228
+            223
           ]
         },
         {
@@ -5436,7 +5442,7 @@
         {
           "gas_consumed": [
             154980,
-            150530
+            150470
           ],
           "name": "mint",
           "status": "success",
@@ -5496,25 +5502,25 @@
         {
           "gas_consumed": [
             247710,
-            243360
+            242700
           ],
           "name": "transfer",
           "status": "success",
           "steps": [
             380,
-            377
+            371
           ]
         },
         {
           "gas_consumed": [
             237520,
-            233170
+            232510
           ],
           "name": "transfer_from",
           "status": "success",
           "steps": [
             386,
-            383
+            377
           ]
         },
         {
@@ -5532,7 +5538,7 @@
         {
           "gas_consumed": [
             154980,
-            150530
+            150470
           ],
           "name": "mint",
           "status": "success",
@@ -5592,25 +5598,25 @@
         {
           "gas_consumed": [
             247710,
-            243360
+            242700
           ],
           "name": "transfer",
           "status": "success",
           "steps": [
             380,
-            377
+            371
           ]
         },
         {
           "gas_consumed": [
             121090,
-            121080
+            120600
           ],
           "name": "transfer_from",
           "status": "panic",
           "steps": [
             243,
-            243
+            239
           ]
         },
         {
@@ -5628,18 +5634,20 @@
       ],
       "class_bytes": [
         141817,
-        96300
+        97268
       ],
       "class_sha256": "1bcad9c81dca519cbec2ad0420164571200436f7bfc501c9681229bb22b86577",
       "dropped": 0,
       "refused": 6,
       "rewrites": {
+        "joins": 4,
+        "refund": 1,
         "reuse": 3
       },
-      "verify_seconds": 1.8,
+      "verify_seconds": 0.8,
       "words": [
         5038,
-        4983
+        5019
       ]
     },
     "6d73fb162713213d": {
@@ -5647,49 +5655,49 @@
         {
           "gas_consumed": [
             215192,
-            215192
+            214452
           ],
           "name": "constructor",
           "status": "success",
           "steps": [
             1291,
-            1291
+            1282
           ]
         },
         {
           "gas_consumed": [
             207640,
-            207640
+            207240
           ],
           "name": "schedule_reenter",
           "status": "success",
           "steps": [
             1038,
-            1038
+            1033
           ]
         },
         {
           "gas_consumed": [
             392880,
-            392880
+            388500
           ],
           "name": "unsafe_mint",
           "status": "success",
           "steps": [
             1979,
-            1979
+            1965
           ]
         },
         {
           "gas_consumed": [
             401300,
-            401300
+            396820
           ],
           "name": "unsafe_burn",
           "status": "success",
           "steps": [
             2066,
-            2066
+            2049
           ]
         },
         {
@@ -5731,37 +5739,37 @@
         {
           "gas_consumed": [
             525350,
-            525350
+            522770
           ],
           "name": "transfer",
           "status": "panic",
           "steps": [
             955,
-            955
+            949
           ]
         },
         {
           "gas_consumed": [
             840660,
-            255460
+            254190
           ],
           "name": "transfer_from",
           "status": "panic",
           "steps": [
             819,
-            826
+            822
           ]
         },
         {
           "gas_consumed": [
             158610,
-            158610
+            157670
           ],
           "name": "approve",
           "status": "success",
           "steps": [
             915,
-            915
+            911
           ]
         },
         {
@@ -5827,49 +5835,49 @@
         {
           "gas_consumed": [
             841660,
-            256460
+            255190
           ],
           "name": "transferFrom",
           "status": "panic",
           "steps": [
             829,
-            836
+            832
           ]
         },
         {
           "gas_consumed": [
             112110,
-            112110
+            111810
           ],
           "name": "schedule_reenter",
           "status": "success",
           "steps": [
             622,
-            622
+            619
           ]
         },
         {
           "gas_consumed": [
             604800,
-            31300
+            31060
           ],
           "name": "unsafe_mint",
           "status": "panic",
           "steps": [
             256,
-            263
+            265
           ]
         },
         {
           "gas_consumed": [
             604800,
-            31300
+            31060
           ],
           "name": "unsafe_burn",
           "status": "panic",
           "steps": [
             256,
-            263
+            265
           ]
         },
         {
@@ -5911,37 +5919,37 @@
         {
           "gas_consumed": [
             629900,
-            56700
+            56060
           ],
           "name": "transfer",
           "status": "panic",
           "steps": [
             367,
-            374
+            373
           ]
         },
         {
           "gas_consumed": [
             840660,
-            255460
+            252840
           ],
           "name": "transfer_from",
           "status": "panic",
           "steps": [
             916,
-            923
+            916
           ]
         },
         {
           "gas_consumed": [
             147610,
-            147610
+            146670
           ],
           "name": "approve",
           "status": "panic",
           "steps": [
             368,
-            368
+            367
           ]
         },
         {
@@ -6007,229 +6015,49 @@
         {
           "gas_consumed": [
             841660,
-            256460
+            253840
           ],
           "name": "transferFrom",
           "status": "panic",
           "steps": [
             926,
-            933
+            926
           ]
         },
         {
           "gas_consumed": [
             303260,
-            303260
+            302760
           ],
           "name": "schedule_reenter",
           "status": "success",
           "steps": [
             1461,
-            1461
-          ]
-        },
-        {
-          "gas_consumed": [
-            392880,
-            392880
-          ],
-          "name": "unsafe_mint",
-          "status": "success",
-          "steps": [
-            1979,
-            1979
-          ]
-        },
-        {
-          "gas_consumed": [
-            500250,
-            500250
-          ],
-          "name": "unsafe_burn",
-          "status": "panic",
-          "steps": [
-            847,
-            847
-          ]
-        },
-        {
-          "gas_consumed": [
-            73700,
-            73700
-          ],
-          "name": "total_supply",
-          "status": "success",
-          "steps": [
-            372,
-            372
-          ]
-        },
-        {
-          "gas_consumed": [
-            86660,
-            86660
-          ],
-          "name": "balance_of",
-          "status": "success",
-          "steps": [
-            458,
-            458
-          ]
-        },
-        {
-          "gas_consumed": [
-            101120,
-            101120
-          ],
-          "name": "allowance",
-          "status": "success",
-          "steps": [
-            559,
-            559
-          ]
-        },
-        {
-          "gas_consumed": [
-            525350,
-            525350
-          ],
-          "name": "transfer",
-          "status": "panic",
-          "steps": [
-            955,
-            955
-          ]
-        },
-        {
-          "gas_consumed": [
-            840660,
-            255460
-          ],
-          "name": "transfer_from",
-          "status": "panic",
-          "steps": [
-            819,
-            826
-          ]
-        },
-        {
-          "gas_consumed": [
-            158610,
-            158610
-          ],
-          "name": "approve",
-          "status": "success",
-          "steps": [
-            915,
-            915
-          ]
-        },
-        {
-          "gas_consumed": [
-            65241,
-            65241
-          ],
-          "name": "name",
-          "status": "success",
-          "steps": [
-            468,
-            468
-          ]
-        },
-        {
-          "gas_consumed": [
-            65241,
-            65241
-          ],
-          "name": "symbol",
-          "status": "success",
-          "steps": [
-            468,
-            468
-          ]
-        },
-        {
-          "gas_consumed": [
-            8570,
-            8570
-          ],
-          "name": "decimals",
-          "status": "success",
-          "steps": [
-            73,
-            73
-          ]
-        },
-        {
-          "gas_consumed": [
-            74200,
-            74200
-          ],
-          "name": "totalSupply",
-          "status": "success",
-          "steps": [
-            377,
-            377
-          ]
-        },
-        {
-          "gas_consumed": [
-            87360,
-            87360
-          ],
-          "name": "balanceOf",
-          "status": "success",
-          "steps": [
-            465,
-            465
-          ]
-        },
-        {
-          "gas_consumed": [
-            841660,
-            256460
-          ],
-          "name": "transferFrom",
-          "status": "panic",
-          "steps": [
-            829,
-            836
-          ]
-        },
-        {
-          "gas_consumed": [
-            303170,
-            303170
-          ],
-          "name": "schedule_reenter",
-          "status": "success",
-          "steps": [
-            1454,
             1454
           ]
         },
         {
           "gas_consumed": [
             392880,
-            392880
+            388500
           ],
           "name": "unsafe_mint",
           "status": "success",
           "steps": [
             1979,
-            1979
+            1965
           ]
         },
         {
           "gas_consumed": [
             500250,
-            500250
+            498070
           ],
           "name": "unsafe_burn",
           "status": "panic",
           "steps": [
             847,
-            847
+            844
           ]
         },
         {
@@ -6271,37 +6099,37 @@
         {
           "gas_consumed": [
             525350,
-            525350
+            522770
           ],
           "name": "transfer",
           "status": "panic",
           "steps": [
             955,
-            955
+            949
           ]
         },
         {
           "gas_consumed": [
             840660,
-            255460
+            254190
           ],
           "name": "transfer_from",
           "status": "panic",
           "steps": [
             819,
-            826
+            822
           ]
         },
         {
           "gas_consumed": [
             158610,
-            158610
+            157670
           ],
           "name": "approve",
           "status": "success",
           "steps": [
             915,
-            915
+            911
           ]
         },
         {
@@ -6367,49 +6195,49 @@
         {
           "gas_consumed": [
             841660,
-            256460
+            255190
           ],
           "name": "transferFrom",
           "status": "panic",
           "steps": [
             829,
-            836
+            832
           ]
         },
         {
           "gas_consumed": [
-            303260,
-            303260
+            303170,
+            302670
           ],
           "name": "schedule_reenter",
           "status": "success",
           "steps": [
-            1461,
-            1461
+            1454,
+            1447
           ]
         },
         {
           "gas_consumed": [
             392880,
-            392880
+            388500
           ],
           "name": "unsafe_mint",
           "status": "success",
           "steps": [
             1979,
-            1979
+            1965
           ]
         },
         {
           "gas_consumed": [
-            401300,
-            401300
+            500250,
+            498070
           ],
           "name": "unsafe_burn",
-          "status": "success",
+          "status": "panic",
           "steps": [
-            2066,
-            2066
+            847,
+            844
           ]
         },
         {
@@ -6451,37 +6279,217 @@
         {
           "gas_consumed": [
             525350,
-            525350
+            522770
           ],
           "name": "transfer",
           "status": "panic",
           "steps": [
             955,
-            955
+            949
           ]
         },
         {
           "gas_consumed": [
             840660,
-            255460
+            254190
           ],
           "name": "transfer_from",
           "status": "panic",
           "steps": [
             819,
-            826
+            822
           ]
         },
         {
           "gas_consumed": [
             158610,
-            158610
+            157670
           ],
           "name": "approve",
           "status": "success",
           "steps": [
             915,
-            915
+            911
+          ]
+        },
+        {
+          "gas_consumed": [
+            65241,
+            65241
+          ],
+          "name": "name",
+          "status": "success",
+          "steps": [
+            468,
+            468
+          ]
+        },
+        {
+          "gas_consumed": [
+            65241,
+            65241
+          ],
+          "name": "symbol",
+          "status": "success",
+          "steps": [
+            468,
+            468
+          ]
+        },
+        {
+          "gas_consumed": [
+            8570,
+            8570
+          ],
+          "name": "decimals",
+          "status": "success",
+          "steps": [
+            73,
+            73
+          ]
+        },
+        {
+          "gas_consumed": [
+            74200,
+            74200
+          ],
+          "name": "totalSupply",
+          "status": "success",
+          "steps": [
+            377,
+            377
+          ]
+        },
+        {
+          "gas_consumed": [
+            87360,
+            87360
+          ],
+          "name": "balanceOf",
+          "status": "success",
+          "steps": [
+            465,
+            465
+          ]
+        },
+        {
+          "gas_consumed": [
+            841660,
+            255190
+          ],
+          "name": "transferFrom",
+          "status": "panic",
+          "steps": [
+            829,
+            832
+          ]
+        },
+        {
+          "gas_consumed": [
+            303260,
+            302760
+          ],
+          "name": "schedule_reenter",
+          "status": "success",
+          "steps": [
+            1461,
+            1454
+          ]
+        },
+        {
+          "gas_consumed": [
+            392880,
+            388500
+          ],
+          "name": "unsafe_mint",
+          "status": "success",
+          "steps": [
+            1979,
+            1965
+          ]
+        },
+        {
+          "gas_consumed": [
+            401300,
+            396820
+          ],
+          "name": "unsafe_burn",
+          "status": "success",
+          "steps": [
+            2066,
+            2049
+          ]
+        },
+        {
+          "gas_consumed": [
+            73700,
+            73700
+          ],
+          "name": "total_supply",
+          "status": "success",
+          "steps": [
+            372,
+            372
+          ]
+        },
+        {
+          "gas_consumed": [
+            86660,
+            86660
+          ],
+          "name": "balance_of",
+          "status": "success",
+          "steps": [
+            458,
+            458
+          ]
+        },
+        {
+          "gas_consumed": [
+            101120,
+            101120
+          ],
+          "name": "allowance",
+          "status": "success",
+          "steps": [
+            559,
+            559
+          ]
+        },
+        {
+          "gas_consumed": [
+            525350,
+            522770
+          ],
+          "name": "transfer",
+          "status": "panic",
+          "steps": [
+            955,
+            949
+          ]
+        },
+        {
+          "gas_consumed": [
+            840660,
+            254190
+          ],
+          "name": "transfer_from",
+          "status": "panic",
+          "steps": [
+            819,
+            822
+          ]
+        },
+        {
+          "gas_consumed": [
+            158610,
+            157670
+          ],
+          "name": "approve",
+          "status": "success",
+          "steps": [
+            915,
+            911
           ]
         },
         {
@@ -6547,45 +6555,47 @@
         {
           "gas_consumed": [
             748110,
-            748110
+            743550
           ],
           "name": "transferFrom",
           "status": "panic",
           "steps": [
             2178,
-            2178
+            2163
           ]
         }
       ],
       "class_bytes": [
         3727363,
-        332034
+        337863
       ],
       "class_sha256": "83e03532c3248b3af385500b88604fe78de09e7f3ccc65778dee44c933520d14",
       "dropped": 5,
-      "refused": 17,
+      "refused": 14,
       "rewrites": {
-        "refund": 25
+        "joins": 17,
+        "refund": 29
       },
-      "verify_seconds": 2.6,
+      "verify_seconds": 2.4,
       "words": [
         12454,
-        12721
+        12903
       ]
     },
     "775ff3e20c395e32": {
       "calls": [],
       "class_sha256": "f283325afe0c409999fc1d67fc1f7c10f787de0218abacd30ee7ab21e6e66aca",
-      "refused": 3,
+      "refused": 2,
       "rewrites": {
         "divisions": 3,
-        "refund": 1,
+        "joins": 10,
+        "refund": 2,
         "reuse": 1
       },
-      "verify_seconds": 2.1,
+      "verify_seconds": 2.8,
       "words": [
         8450,
-        8234
+        8516
       ]
     },
     "838022be3081e940": {
@@ -6641,25 +6651,25 @@
         {
           "gas_consumed": [
             28810,
-            28810
+            28710
           ],
           "name": "has_properties",
           "status": "success",
           "steps": [
             132,
-            132
+            131
           ]
         },
         {
           "gas_consumed": [
             55690,
-            55690
+            55590
           ],
           "name": "balance_of",
           "status": "success",
           "steps": [
             102,
-            102
+            101
           ]
         },
         {
@@ -6713,25 +6723,25 @@
         {
           "gas_consumed": [
             25700,
-            25700
+            25600
           ],
           "name": "has_properties",
           "status": "success",
           "steps": [
             103,
-            103
+            102
           ]
         },
         {
           "gas_consumed": [
             55690,
-            55690
+            55590
           ],
           "name": "balance_of",
           "status": "success",
           "steps": [
             102,
-            102
+            101
           ]
         },
         {
@@ -6785,25 +6795,25 @@
         {
           "gas_consumed": [
             31920,
-            31920
+            31820
           ],
           "name": "has_properties",
           "status": "success",
           "steps": [
             161,
-            161
+            160
           ]
         },
         {
           "gas_consumed": [
             55690,
-            55690
+            55590
           ],
           "name": "balance_of",
           "status": "success",
           "steps": [
             102,
-            102
+            101
           ]
         },
         {
@@ -6857,25 +6867,25 @@
         {
           "gas_consumed": [
             31920,
-            31920
+            31820
           ],
           "name": "has_properties",
           "status": "success",
           "steps": [
             161,
-            161
+            160
           ]
         },
         {
           "gas_consumed": [
             55690,
-            55690
+            55590
           ],
           "name": "balance_of",
           "status": "success",
           "steps": [
             102,
-            102
+            101
           ]
         },
         {
@@ -6929,42 +6939,43 @@
         {
           "gas_consumed": [
             31920,
-            31920
+            31820
           ],
           "name": "has_properties",
           "status": "success",
           "steps": [
             161,
-            161
+            160
           ]
         },
         {
           "gas_consumed": [
             55690,
-            55690
+            55590
           ],
           "name": "balance_of",
           "status": "success",
           "steps": [
             102,
-            102
+            101
           ]
         }
       ],
       "class_bytes": [
         118546,
-        77727
+        78305
       ],
       "class_sha256": "670a1d5de91d4a2586e39c71e64bf5b61dbbeede17d0199e13590a13a6837e2c",
       "dropped": 0,
       "refused": 2,
       "rewrites": {
+        "joins": 2,
         "reuse": 1
       },
-      "verify_seconds": 1.0,
+      "verify_seconds": 1.4,
       "words": [
         3486,
-        3457
+        3479
       ]
     },
     "8dba18cee8847330": {
@@ -6972,13 +6983,13 @@
         {
           "gas_consumed": [
             323942,
-            318312
+            317832
           ],
           "name": "constructor",
           "status": "success",
           "steps": [
             649,
-            636
+            632
           ]
         },
         {
@@ -7056,7 +7067,7 @@
         {
           "gas_consumed": [
             35770,
-            35770
+            35740
           ],
           "name": "total_supply",
           "status": "success",
@@ -7068,7 +7079,7 @@
         {
           "gas_consumed": [
             43540,
-            43540
+            43510
           ],
           "name": "balance_of",
           "status": "success",
@@ -7080,7 +7091,7 @@
         {
           "gas_consumed": [
             49400,
-            49400
+            49370
           ],
           "name": "allowance",
           "status": "success",
@@ -7092,7 +7103,7 @@
         {
           "gas_consumed": [
             63680,
-            63620
+            63500
           ],
           "name": "transfer",
           "status": "panic",
@@ -7104,7 +7115,7 @@
         {
           "gas_consumed": [
             211380,
-            200360
+            198920
           ],
           "name": "transfer_from",
           "status": "panic",
@@ -7164,7 +7175,7 @@
         {
           "gas_consumed": [
             35770,
-            35770
+            35740
           ],
           "name": "totalSupply",
           "status": "success",
@@ -7176,7 +7187,7 @@
         {
           "gas_consumed": [
             43540,
-            43540
+            43510
           ],
           "name": "balanceOf",
           "status": "success",
@@ -7188,13 +7199,13 @@
         {
           "gas_consumed": [
             173520,
-            173460
+            173100
           ],
           "name": "transferFrom",
           "status": "panic",
           "steps": [
             374,
-            375
+            373
           ]
         },
         {
@@ -7272,7 +7283,7 @@
         {
           "gas_consumed": [
             35770,
-            35770
+            35740
           ],
           "name": "total_supply",
           "status": "success",
@@ -7284,7 +7295,7 @@
         {
           "gas_consumed": [
             43540,
-            43540
+            43510
           ],
           "name": "balance_of",
           "status": "success",
@@ -7296,7 +7307,7 @@
         {
           "gas_consumed": [
             49400,
-            49400
+            49370
           ],
           "name": "allowance",
           "status": "success",
@@ -7308,7 +7319,7 @@
         {
           "gas_consumed": [
             159770,
-            148750
+            147350
           ],
           "name": "transfer",
           "status": "panic",
@@ -7320,13 +7331,13 @@
         {
           "gas_consumed": [
             258620,
-            247600
+            245960
           ],
           "name": "transfer_from",
           "status": "panic",
           "steps": [
             195,
-            195
+            193
           ]
         },
         {
@@ -7380,7 +7391,7 @@
         {
           "gas_consumed": [
             35770,
-            35770
+            35740
           ],
           "name": "totalSupply",
           "status": "success",
@@ -7392,7 +7403,7 @@
         {
           "gas_consumed": [
             43540,
-            43540
+            43510
           ],
           "name": "balanceOf",
           "status": "success",
@@ -7404,13 +7415,13 @@
         {
           "gas_consumed": [
             258620,
-            247600
+            245960
           ],
           "name": "transferFrom",
           "status": "panic",
           "steps": [
             195,
-            195
+            193
           ]
         },
         {
@@ -7488,7 +7499,7 @@
         {
           "gas_consumed": [
             35770,
-            35770
+            35740
           ],
           "name": "total_supply",
           "status": "success",
@@ -7500,7 +7511,7 @@
         {
           "gas_consumed": [
             43540,
-            43540
+            43510
           ],
           "name": "balance_of",
           "status": "success",
@@ -7512,7 +7523,7 @@
         {
           "gas_consumed": [
             49400,
-            49400
+            49370
           ],
           "name": "allowance",
           "status": "success",
@@ -7524,7 +7535,7 @@
         {
           "gas_consumed": [
             63680,
-            63620
+            63500
           ],
           "name": "transfer",
           "status": "panic",
@@ -7536,7 +7547,7 @@
         {
           "gas_consumed": [
             211380,
-            200360
+            198920
           ],
           "name": "transfer_from",
           "status": "panic",
@@ -7596,7 +7607,7 @@
         {
           "gas_consumed": [
             35770,
-            35770
+            35740
           ],
           "name": "totalSupply",
           "status": "success",
@@ -7608,7 +7619,7 @@
         {
           "gas_consumed": [
             43540,
-            43540
+            43510
           ],
           "name": "balanceOf",
           "status": "success",
@@ -7620,13 +7631,13 @@
         {
           "gas_consumed": [
             173520,
-            173460
+            173100
           ],
           "name": "transferFrom",
           "status": "panic",
           "steps": [
             374,
-            375
+            373
           ]
         },
         {
@@ -7704,7 +7715,7 @@
         {
           "gas_consumed": [
             35770,
-            35770
+            35740
           ],
           "name": "total_supply",
           "status": "success",
@@ -7716,7 +7727,7 @@
         {
           "gas_consumed": [
             43540,
-            43540
+            43510
           ],
           "name": "balance_of",
           "status": "success",
@@ -7728,7 +7739,7 @@
         {
           "gas_consumed": [
             49400,
-            49400
+            49370
           ],
           "name": "allowance",
           "status": "success",
@@ -7740,7 +7751,7 @@
         {
           "gas_consumed": [
             63680,
-            63620
+            63500
           ],
           "name": "transfer",
           "status": "panic",
@@ -7752,13 +7763,13 @@
         {
           "gas_consumed": [
             173520,
-            173460
+            173100
           ],
           "name": "transfer_from",
           "status": "panic",
           "steps": [
             374,
-            375
+            373
           ]
         },
         {
@@ -7812,7 +7823,7 @@
         {
           "gas_consumed": [
             35770,
-            35770
+            35740
           ],
           "name": "totalSupply",
           "status": "success",
@@ -7824,7 +7835,7 @@
         {
           "gas_consumed": [
             43540,
-            43540
+            43510
           ],
           "name": "balanceOf",
           "status": "success",
@@ -7836,7 +7847,7 @@
         {
           "gas_consumed": [
             211380,
-            200360
+            198920
           ],
           "name": "transferFrom",
           "status": "panic",
@@ -7920,7 +7931,7 @@
         {
           "gas_consumed": [
             35770,
-            35770
+            35740
           ],
           "name": "total_supply",
           "status": "success",
@@ -7932,7 +7943,7 @@
         {
           "gas_consumed": [
             43540,
-            43540
+            43510
           ],
           "name": "balance_of",
           "status": "success",
@@ -7944,7 +7955,7 @@
         {
           "gas_consumed": [
             49400,
-            49400
+            49370
           ],
           "name": "allowance",
           "status": "success",
@@ -7956,7 +7967,7 @@
         {
           "gas_consumed": [
             63680,
-            63620
+            63500
           ],
           "name": "transfer",
           "status": "panic",
@@ -7968,7 +7979,7 @@
         {
           "gas_consumed": [
             211380,
-            200360
+            198920
           ],
           "name": "transfer_from",
           "status": "panic",
@@ -8028,7 +8039,7 @@
         {
           "gas_consumed": [
             35770,
-            35770
+            35740
           ],
           "name": "totalSupply",
           "status": "success",
@@ -8040,7 +8051,7 @@
         {
           "gas_consumed": [
             43540,
-            43540
+            43510
           ],
           "name": "balanceOf",
           "status": "success",
@@ -8052,30 +8063,31 @@
         {
           "gas_consumed": [
             306170,
-            295150
+            294250
           ],
           "name": "transferFrom",
           "status": "success",
           "steps": [
             573,
-            548
+            540
           ]
         }
       ],
       "class_bytes": [
         167757,
-        168335
+        170412
       ],
       "class_sha256": "66abd1910b2676d30c0207432921a85413e94c5bbd59245b1f211847c19f4e15",
       "dropped": 0,
       "refused": 1,
       "rewrites": {
+        "joins": 5,
         "reuse": 2
       },
       "verify_seconds": 1.8,
       "words": [
         8212,
-        8108
+        8183
       ]
     },
     "9a7b2dad5aa9c7d5": {
@@ -8083,13 +8095,13 @@
         {
           "gas_consumed": [
             129520,
-            129520
+            129220
           ],
           "name": "constructor",
           "status": "success",
           "steps": [
             682,
-            682
+            679
           ]
         },
         {
@@ -8119,37 +8131,37 @@
         {
           "gas_consumed": [
             156230,
-            156230
+            155630
           ],
           "name": "accept_ownership",
           "status": "panic",
           "steps": [
             298,
-            298
+            295
           ]
         },
         {
           "gas_consumed": [
             150630,
-            150630
+            150030
           ],
           "name": "transfer_ownership",
           "status": "success",
           "steps": [
             765,
-            765
+            759
           ]
         },
         {
           "gas_consumed": [
             173630,
-            173630
+            173030
           ],
           "name": "renounce_ownership",
           "status": "success",
           "steps": [
             846,
-            846
+            840
           ]
         },
         {
@@ -8167,37 +8179,37 @@
         {
           "gas_consumed": [
             156730,
-            156730
+            156130
           ],
           "name": "acceptOwnership",
           "status": "panic",
           "steps": [
             303,
-            303
+            300
           ]
         },
         {
           "gas_consumed": [
             140230,
-            140230
+            139630
           ],
           "name": "transferOwnership",
           "status": "panic",
           "steps": [
             352,
-            352
+            349
           ]
         },
         {
           "gas_consumed": [
             158130,
-            158130
+            157530
           ],
           "name": "renounceOwnership",
           "status": "panic",
           "steps": [
             314,
-            314
+            311
           ]
         },
         {
@@ -8227,37 +8239,37 @@
         {
           "gas_consumed": [
             156230,
-            156230
+            155630
           ],
           "name": "accept_ownership",
           "status": "panic",
           "steps": [
             298,
-            298
+            295
           ]
         },
         {
           "gas_consumed": [
             139630,
-            139630
+            139030
           ],
           "name": "transfer_ownership",
           "status": "panic",
           "steps": [
             346,
-            346
+            343
           ]
         },
         {
           "gas_consumed": [
             157630,
-            157630
+            157030
           ],
           "name": "renounce_ownership",
           "status": "panic",
           "steps": [
             309,
-            309
+            306
           ]
         },
         {
@@ -8275,37 +8287,37 @@
         {
           "gas_consumed": [
             156730,
-            156730
+            156130
           ],
           "name": "acceptOwnership",
           "status": "panic",
           "steps": [
             303,
-            303
+            300
           ]
         },
         {
           "gas_consumed": [
             140230,
-            140230
+            139630
           ],
           "name": "transferOwnership",
           "status": "panic",
           "steps": [
             352,
-            352
+            349
           ]
         },
         {
           "gas_consumed": [
             158130,
-            158130
+            157530
           ],
           "name": "renounceOwnership",
           "status": "panic",
           "steps": [
             314,
-            314
+            311
           ]
         },
         {
@@ -8335,37 +8347,37 @@
         {
           "gas_consumed": [
             156230,
-            156230
+            155630
           ],
           "name": "accept_ownership",
           "status": "panic",
           "steps": [
             298,
-            298
+            295
           ]
         },
         {
           "gas_consumed": [
             139630,
-            139630
+            139030
           ],
           "name": "transfer_ownership",
           "status": "panic",
           "steps": [
             346,
-            346
+            343
           ]
         },
         {
           "gas_consumed": [
             157630,
-            157630
+            157030
           ],
           "name": "renounce_ownership",
           "status": "panic",
           "steps": [
             309,
-            309
+            306
           ]
         },
         {
@@ -8383,37 +8395,37 @@
         {
           "gas_consumed": [
             156730,
-            156730
+            156130
           ],
           "name": "acceptOwnership",
           "status": "panic",
           "steps": [
             303,
-            303
+            300
           ]
         },
         {
           "gas_consumed": [
             140230,
-            140230
+            139630
           ],
           "name": "transferOwnership",
           "status": "panic",
           "steps": [
             352,
-            352
+            349
           ]
         },
         {
           "gas_consumed": [
             158130,
-            158130
+            157530
           ],
           "name": "renounceOwnership",
           "status": "panic",
           "steps": [
             314,
-            314
+            311
           ]
         },
         {
@@ -8443,37 +8455,37 @@
         {
           "gas_consumed": [
             156230,
-            156230
+            155630
           ],
           "name": "accept_ownership",
           "status": "panic",
           "steps": [
             298,
-            298
+            295
           ]
         },
         {
           "gas_consumed": [
             139630,
-            139630
+            139030
           ],
           "name": "transfer_ownership",
           "status": "panic",
           "steps": [
             346,
-            346
+            343
           ]
         },
         {
           "gas_consumed": [
             157630,
-            157630
+            157030
           ],
           "name": "renounce_ownership",
           "status": "panic",
           "steps": [
             309,
-            309
+            306
           ]
         },
         {
@@ -8491,37 +8503,37 @@
         {
           "gas_consumed": [
             156730,
-            156730
+            156130
           ],
           "name": "acceptOwnership",
           "status": "panic",
           "steps": [
             303,
-            303
+            300
           ]
         },
         {
           "gas_consumed": [
             140230,
-            140230
+            139630
           ],
           "name": "transferOwnership",
           "status": "panic",
           "steps": [
             352,
-            352
+            349
           ]
         },
         {
           "gas_consumed": [
             158130,
-            158130
+            157530
           ],
           "name": "renounceOwnership",
           "status": "panic",
           "steps": [
             314,
-            314
+            311
           ]
         },
         {
@@ -8551,37 +8563,37 @@
         {
           "gas_consumed": [
             156230,
-            156230
+            155630
           ],
           "name": "accept_ownership",
           "status": "panic",
           "steps": [
             298,
-            298
+            295
           ]
         },
         {
           "gas_consumed": [
             139630,
-            139630
+            139030
           ],
           "name": "transfer_ownership",
           "status": "panic",
           "steps": [
             346,
-            346
+            343
           ]
         },
         {
           "gas_consumed": [
             157630,
-            157630
+            157030
           ],
           "name": "renounce_ownership",
           "status": "panic",
           "steps": [
             309,
-            309
+            306
           ]
         },
         {
@@ -8599,52 +8611,54 @@
         {
           "gas_consumed": [
             156730,
-            156730
+            156130
           ],
           "name": "acceptOwnership",
           "status": "panic",
           "steps": [
             303,
-            303
+            300
           ]
         },
         {
           "gas_consumed": [
             140230,
-            140230
+            139630
           ],
           "name": "transferOwnership",
           "status": "panic",
           "steps": [
             352,
-            352
+            349
           ]
         },
         {
           "gas_consumed": [
             158130,
-            158130
+            157530
           ],
           "name": "renounceOwnership",
           "status": "panic",
           "steps": [
             314,
-            314
+            311
           ]
         }
       ],
       "class_bytes": [
         806720,
-        63116
+        63550
       ],
       "class_sha256": "2ddfad21d0d9bf7b986ae9019ec143ae4c3e9a40aca5766acbf94b81ab48cfbe",
       "dropped": 0,
-      "refused": 3,
-      "rewrites": {},
-      "verify_seconds": 0.8,
+      "refused": 2,
+      "rewrites": {
+        "joins": 2
+      },
+      "verify_seconds": 1.0,
       "words": [
         2419,
-        2419
+        2435
       ]
     },
     "a5b2791f468bad3d": {
@@ -8652,13 +8666,13 @@
         {
           "gas_consumed": [
             182752,
-            182752
+            182532
           ],
           "name": "constructor",
           "status": "success",
           "steps": [
             956,
-            956
+            952
           ]
         },
         {
@@ -8724,37 +8738,37 @@
         {
           "gas_consumed": [
             145280,
-            145280
+            143820
           ],
           "name": "total_assets",
           "status": "success",
           "steps": [
             707,
-            707
+            705
           ]
         },
         {
           "gas_consumed": [
             327036,
-            327036
+            319326
           ],
           "name": "convert_to_shares",
           "status": "success",
           "steps": [
             1953,
-            1953
+            1941
           ]
         },
         {
           "gas_consumed": [
             327236,
-            327236
+            319526
           ],
           "name": "convert_to_assets",
           "status": "success",
           "steps": [
             1956,
-            1956
+            1942
           ]
         },
         {
@@ -8772,13 +8786,13 @@
         {
           "gas_consumed": [
             332436,
-            332436
+            324726
           ],
           "name": "preview_deposit",
           "status": "success",
           "steps": [
             2008,
-            2008
+            1994
           ]
         },
         {
@@ -8796,55 +8810,55 @@
         {
           "gas_consumed": [
             332636,
-            332636
+            324926
           ],
           "name": "preview_mint",
           "status": "success",
           "steps": [
             2011,
-            2011
+            1997
           ]
         },
         {
           "gas_consumed": [
             393606,
-            393606
+            385896
           ],
           "name": "max_withdraw",
           "status": "success",
           "steps": [
             2249,
-            2249
+            2235
           ]
         },
         {
           "gas_consumed": [
             332436,
-            332436
+            324726
           ],
           "name": "preview_withdraw",
           "status": "success",
           "steps": [
             2009,
-            2009
+            1995
           ]
         },
         {
           "gas_consumed": [
             1721728,
-            424596
+            416666
           ],
           "name": "withdraw",
           "status": "panic",
           "steps": [
             2470,
-            2480
+            2463
           ]
         },
         {
           "gas_consumed": [
             90870,
-            90870
+            90850
           ],
           "name": "max_redeem",
           "status": "success",
@@ -8856,25 +8870,25 @@
         {
           "gas_consumed": [
             332636,
-            332636
+            324926
           ],
           "name": "preview_redeem",
           "status": "success",
           "steps": [
             2010,
-            2010
+            1996
           ]
         },
         {
           "gas_consumed": [
             1419692,
-            122360
+            122120
           ],
           "name": "redeem",
           "status": "panic",
           "steps": [
             721,
-            731
+            728
           ]
         },
         {
@@ -8916,37 +8930,37 @@
         {
           "gas_consumed": [
             357540,
-            357540
+            356200
           ],
           "name": "transfer",
           "status": "panic",
           "steps": [
             805,
-            805
+            799
           ]
         },
         {
           "gas_consumed": [
             567000,
-            281900
+            281100
           ],
           "name": "transfer_from",
           "status": "panic",
           "steps": [
             822,
-            829
+            823
           ]
         },
         {
           "gas_consumed": [
             167510,
-            167510
+            161330
           ],
           "name": "approve",
           "status": "success",
           "steps": [
             941,
-            941
+            937
           ]
         },
         {
@@ -9048,37 +9062,37 @@
         {
           "gas_consumed": [
             145280,
-            145280
+            143820
           ],
           "name": "total_assets",
           "status": "success",
           "steps": [
             707,
-            707
+            705
           ]
         },
         {
           "gas_consumed": [
             327036,
-            327036
+            319326
           ],
           "name": "convert_to_shares",
           "status": "success",
           "steps": [
             1954,
-            1954
+            1940
           ]
         },
         {
           "gas_consumed": [
             327236,
-            327236
+            319526
           ],
           "name": "convert_to_assets",
           "status": "success",
           "steps": [
             1956,
-            1956
+            1942
           ]
         },
         {
@@ -9096,13 +9110,13 @@
         {
           "gas_consumed": [
             332436,
-            332436
+            324726
           ],
           "name": "preview_deposit",
           "status": "success",
           "steps": [
             2008,
-            2008
+            1994
           ]
         },
         {
@@ -9120,55 +9134,55 @@
         {
           "gas_consumed": [
             332636,
-            332636
+            324926
           ],
           "name": "preview_mint",
           "status": "success",
           "steps": [
             2011,
-            2011
+            1997
           ]
         },
         {
           "gas_consumed": [
             393606,
-            393606
+            385896
           ],
           "name": "max_withdraw",
           "status": "success",
           "steps": [
             2249,
-            2249
+            2235
           ]
         },
         {
           "gas_consumed": [
             332436,
-            332436
+            324726
           ],
           "name": "preview_withdraw",
           "status": "success",
           "steps": [
             2009,
-            2009
+            1995
           ]
         },
         {
           "gas_consumed": [
             1470792,
-            1470792
+            1452012
           ],
           "name": "withdraw",
           "status": "panic",
           "steps": [
             4998,
-            4998
+            4957
           ]
         },
         {
           "gas_consumed": [
             90870,
-            90870
+            90850
           ],
           "name": "max_redeem",
           "status": "success",
@@ -9180,25 +9194,25 @@
         {
           "gas_consumed": [
             332636,
-            332636
+            324926
           ],
           "name": "preview_redeem",
           "status": "success",
           "steps": [
             2010,
-            2010
+            1996
           ]
         },
         {
           "gas_consumed": [
             1168756,
-            1168756
+            1157666
           ],
           "name": "redeem",
           "status": "panic",
           "steps": [
             3250,
-            3250
+            3223
           ]
         },
         {
@@ -9240,37 +9254,37 @@
         {
           "gas_consumed": [
             347540,
-            73330
+            72860
           ],
           "name": "transfer",
           "status": "panic",
           "steps": [
             370,
-            377
+            374
           ]
         },
         {
           "gas_consumed": [
             567000,
-            281900
+            279750
           ],
           "name": "transfer_from",
           "status": "panic",
           "steps": [
             919,
-            926
+            917
           ]
         },
         {
           "gas_consumed": [
             156510,
-            156510
+            156110
           ],
           "name": "approve",
           "status": "panic",
           "steps": [
             370,
-            370
+            367
           ]
         },
         {
@@ -9372,37 +9386,37 @@
         {
           "gas_consumed": [
             145280,
-            145280
+            143820
           ],
           "name": "total_assets",
           "status": "success",
           "steps": [
             707,
-            707
+            705
           ]
         },
         {
           "gas_consumed": [
             327036,
-            327036
+            319326
           ],
           "name": "convert_to_shares",
           "status": "success",
           "steps": [
             1954,
-            1954
+            1940
           ]
         },
         {
           "gas_consumed": [
             327236,
-            327236
+            319526
           ],
           "name": "convert_to_assets",
           "status": "success",
           "steps": [
             1956,
-            1956
+            1942
           ]
         },
         {
@@ -9420,13 +9434,13 @@
         {
           "gas_consumed": [
             332436,
-            332436
+            324726
           ],
           "name": "preview_deposit",
           "status": "success",
           "steps": [
             2008,
-            2008
+            1994
           ]
         },
         {
@@ -9444,55 +9458,55 @@
         {
           "gas_consumed": [
             332636,
-            332636
+            324926
           ],
           "name": "preview_mint",
           "status": "success",
           "steps": [
             2011,
-            2011
+            1997
           ]
         },
         {
           "gas_consumed": [
             393606,
-            393606
+            385896
           ],
           "name": "max_withdraw",
           "status": "success",
           "steps": [
             2249,
-            2249
+            2235
           ]
         },
         {
           "gas_consumed": [
             332436,
-            332436
+            324726
           ],
           "name": "preview_withdraw",
           "status": "success",
           "steps": [
             2009,
-            2009
+            1995
           ]
         },
         {
           "gas_consumed": [
             1721728,
-            424596
+            416666
           ],
           "name": "withdraw",
           "status": "panic",
           "steps": [
             2470,
-            2480
+            2463
           ]
         },
         {
           "gas_consumed": [
             90870,
-            90870
+            90850
           ],
           "name": "max_redeem",
           "status": "success",
@@ -9504,25 +9518,25 @@
         {
           "gas_consumed": [
             332636,
-            332636
+            324926
           ],
           "name": "preview_redeem",
           "status": "success",
           "steps": [
             2010,
-            2010
+            1996
           ]
         },
         {
           "gas_consumed": [
             1419692,
-            122360
+            122120
           ],
           "name": "redeem",
           "status": "panic",
           "steps": [
             721,
-            731
+            728
           ]
         },
         {
@@ -9564,37 +9578,37 @@
         {
           "gas_consumed": [
             357540,
-            357540
+            356200
           ],
           "name": "transfer",
           "status": "panic",
           "steps": [
             805,
-            805
+            799
           ]
         },
         {
           "gas_consumed": [
             567000,
-            281900
+            281100
           ],
           "name": "transfer_from",
           "status": "panic",
           "steps": [
             822,
-            829
+            823
           ]
         },
         {
           "gas_consumed": [
             167510,
-            167510
+            161330
           ],
           "name": "approve",
           "status": "success",
           "steps": [
             941,
-            941
+            937
           ]
         },
         {
@@ -9696,37 +9710,37 @@
         {
           "gas_consumed": [
             145280,
-            145280
+            143820
           ],
           "name": "total_assets",
           "status": "success",
           "steps": [
             707,
-            707
+            705
           ]
         },
         {
           "gas_consumed": [
             327036,
-            327036
+            319326
           ],
           "name": "convert_to_shares",
           "status": "success",
           "steps": [
             1954,
-            1954
+            1940
           ]
         },
         {
           "gas_consumed": [
             327236,
-            327236
+            319526
           ],
           "name": "convert_to_assets",
           "status": "success",
           "steps": [
             1956,
-            1956
+            1942
           ]
         },
         {
@@ -9744,13 +9758,13 @@
         {
           "gas_consumed": [
             332436,
-            332436
+            324726
           ],
           "name": "preview_deposit",
           "status": "success",
           "steps": [
             2008,
-            2008
+            1994
           ]
         },
         {
@@ -9768,43 +9782,43 @@
         {
           "gas_consumed": [
             332636,
-            332636
+            324926
           ],
           "name": "preview_mint",
           "status": "success",
           "steps": [
             2011,
-            2011
+            1997
           ]
         },
         {
           "gas_consumed": [
             393606,
-            393606
+            385896
           ],
           "name": "max_withdraw",
           "status": "success",
           "steps": [
             2249,
-            2249
+            2235
           ]
         },
         {
           "gas_consumed": [
             332436,
-            332436
+            324726
           ],
           "name": "preview_withdraw",
           "status": "success",
           "steps": [
             2009,
-            2009
+            1995
           ]
         },
         {
           "gas_consumed": [
             90870,
-            90870
+            90850
           ],
           "name": "max_redeem",
           "status": "success",
@@ -9816,25 +9830,25 @@
         {
           "gas_consumed": [
             332636,
-            332636
+            324926
           ],
           "name": "preview_redeem",
           "status": "success",
           "steps": [
             2010,
-            2010
+            1996
           ]
         },
         {
           "gas_consumed": [
             1419692,
-            122360
+            122120
           ],
           "name": "redeem",
           "status": "panic",
           "steps": [
             721,
-            731
+            728
           ]
         },
         {
@@ -9876,37 +9890,37 @@
         {
           "gas_consumed": [
             357540,
-            357540
+            356200
           ],
           "name": "transfer",
           "status": "panic",
           "steps": [
             805,
-            805
+            799
           ]
         },
         {
           "gas_consumed": [
             567000,
-            281900
+            281100
           ],
           "name": "transfer_from",
           "status": "panic",
           "steps": [
             822,
-            829
+            823
           ]
         },
         {
           "gas_consumed": [
             167510,
-            167510
+            161330
           ],
           "name": "approve",
           "status": "success",
           "steps": [
             941,
-            941
+            937
           ]
         },
         {
@@ -10008,37 +10022,37 @@
         {
           "gas_consumed": [
             145280,
-            145280
+            143820
           ],
           "name": "total_assets",
           "status": "success",
           "steps": [
             707,
-            707
+            705
           ]
         },
         {
           "gas_consumed": [
             327036,
-            327036
+            319326
           ],
           "name": "convert_to_shares",
           "status": "success",
           "steps": [
             1953,
-            1953
+            1941
           ]
         },
         {
           "gas_consumed": [
             327236,
-            327236
+            319526
           ],
           "name": "convert_to_assets",
           "status": "success",
           "steps": [
             1956,
-            1956
+            1942
           ]
         },
         {
@@ -10056,13 +10070,13 @@
         {
           "gas_consumed": [
             332436,
-            332436
+            324726
           ],
           "name": "preview_deposit",
           "status": "success",
           "steps": [
             2007,
-            2007
+            1995
           ]
         },
         {
@@ -10080,55 +10094,55 @@
         {
           "gas_consumed": [
             332636,
-            332636
+            324926
           ],
           "name": "preview_mint",
           "status": "success",
           "steps": [
             2011,
-            2011
+            1997
           ]
         },
         {
           "gas_consumed": [
             393606,
-            393606
+            385896
           ],
           "name": "max_withdraw",
           "status": "success",
           "steps": [
             2249,
-            2249
+            2235
           ]
         },
         {
           "gas_consumed": [
             332436,
-            332436
+            324726
           ],
           "name": "preview_withdraw",
           "status": "success",
           "steps": [
             2009,
-            2009
+            1995
           ]
         },
         {
           "gas_consumed": [
             1721728,
-            424596
+            416666
           ],
           "name": "withdraw",
           "status": "panic",
           "steps": [
             2470,
-            2480
+            2463
           ]
         },
         {
           "gas_consumed": [
             90870,
-            90870
+            90850
           ],
           "name": "max_redeem",
           "status": "success",
@@ -10140,25 +10154,25 @@
         {
           "gas_consumed": [
             332636,
-            332636
+            324926
           ],
           "name": "preview_redeem",
           "status": "success",
           "steps": [
             2010,
-            2010
+            1996
           ]
         },
         {
           "gas_consumed": [
             1419692,
-            122360
+            122120
           ],
           "name": "redeem",
           "status": "panic",
           "steps": [
             721,
-            731
+            728
           ]
         },
         {
@@ -10200,37 +10214,37 @@
         {
           "gas_consumed": [
             357540,
-            357540
+            356200
           ],
           "name": "transfer",
           "status": "panic",
           "steps": [
             805,
-            805
+            799
           ]
         },
         {
           "gas_consumed": [
             567000,
-            281900
+            281100
           ],
           "name": "transfer_from",
           "status": "panic",
           "steps": [
             822,
-            829
+            823
           ]
         },
         {
           "gas_consumed": [
             167510,
-            167510
+            161330
           ],
           "name": "approve",
           "status": "success",
           "steps": [
             941,
-            941
+            937
           ]
         },
         {
@@ -10272,18 +10286,19 @@
       ],
       "class_bytes": [
         4861855,
-        384464
+        396114
       ],
       "class_sha256": "7a280731923203b0c66d30d828f92dba883beb9baeae4cbbf6e2d2ddaae3afe6",
       "dropped": 16,
-      "refused": 17,
+      "refused": 10,
       "rewrites": {
-        "refund": 51
+        "joins": 19,
+        "refund": 58
       },
-      "verify_seconds": 3.3,
+      "verify_seconds": 3.4,
       "words": [
         14248,
-        14862
+        15300
       ]
     },
     "b26998e4746adb02": {
@@ -10291,39 +10306,42 @@
       "class_sha256": "d1b2b13b3574e9ac6cdd8d43238b87a5185e47d7c5ea0ec85d807ec7028c9cd5",
       "refused": 7,
       "rewrites": {
+        "joins": 3,
         "refund": 25,
         "share": 16
       },
-      "verify_seconds": 164.7,
+      "verify_seconds": 156.1,
       "words": [
         47548,
-        47504
+        47535
       ]
     },
     "bed9188f8d34574b": {
       "calls": [],
       "class_sha256": "995c99f6568cee40849c55b2134ed31f2f963393f865c893606758faaa35bc9d",
-      "refused": 17,
+      "refused": 13,
       "rewrites": {
-        "refund": 21
+        "joins": 17,
+        "refund": 25
       },
-      "verify_seconds": 2.8,
+      "verify_seconds": 3.0,
       "words": [
         11160,
-        11338
+        11527
       ]
     },
     "ccc3f5a5b2beda45": {
       "calls": [],
       "class_sha256": "17be68c92f933c66c48a3b74e044b82b83fc28a3e74cf48232fc4952f689353f",
-      "refused": 15,
+      "refused": 9,
       "rewrites": {
-        "refund": 10
+        "joins": 9,
+        "refund": 16
       },
-      "verify_seconds": 2.3,
+      "verify_seconds": 3.8,
       "words": [
         10368,
-        10473
+        10642
       ]
     },
     "da9c6832f355aa8b": {
@@ -10379,7 +10397,7 @@
         {
           "gas_consumed": [
             106720,
-            106720
+            106620
           ],
           "name": "hash_proposal",
           "status": "success",
@@ -10391,13 +10409,13 @@
         {
           "gas_consumed": [
             1094820,
-            1094820
+            1089690
           ],
           "name": "state",
           "status": "panic",
           "steps": [
             2160,
-            2160
+            2148
           ]
         },
         {
@@ -10415,61 +10433,61 @@
         {
           "gas_consumed": [
             158990,
-            158990
+            157220
           ],
           "name": "proposal_snapshot",
           "status": "success",
           "steps": [
             1116,
-            1116
+            1110
           ]
         },
         {
           "gas_consumed": [
             163460,
-            163460
+            161590
           ],
           "name": "proposal_deadline",
           "status": "success",
           "steps": [
             1141,
-            1141
+            1133
           ]
         },
         {
           "gas_consumed": [
             159090,
-            159090
+            157320
           ],
           "name": "proposal_proposer",
           "status": "success",
           "steps": [
             1117,
-            1117
+            1111
           ]
         },
         {
           "gas_consumed": [
             158990,
-            158990
+            157220
           ],
           "name": "proposal_eta",
           "status": "success",
           "steps": [
             1116,
-            1116
+            1110
           ]
         },
         {
           "gas_consumed": [
             11670,
-            11670
+            11570
           ],
           "name": "proposal_needs_queuing",
           "status": "success",
           "steps": [
             104,
-            104
+            103
           ]
         },
         {
@@ -10511,85 +10529,85 @@
         {
           "gas_consumed": [
             71040,
-            71040
+            70940
           ],
           "name": "has_voted",
           "status": "success",
           "steps": [
             421,
-            421
+            420
           ]
         },
         {
           "gas_consumed": [
             1459050,
-            1459050
+            1453270
           ],
           "name": "queue",
           "status": "panic",
           "steps": [
             2884,
-            2884
+            2872
           ]
         },
         {
           "gas_consumed": [
             1458940,
-            1458940
+            1453270
           ],
           "name": "execute",
           "status": "panic",
           "steps": [
             2890,
-            2890
+            2878
           ]
         },
         {
           "gas_consumed": [
             2685010,
-            1200650
+            1195420
           ],
           "name": "cancel",
           "status": "panic",
           "steps": [
             2884,
-            2891
+            2879
           ]
         },
         {
           "gas_consumed": [
             1610270,
-            1132230
+            1126800
           ],
           "name": "cast_vote",
           "status": "panic",
           "steps": [
             2336,
-            2343
+            2328
           ]
         },
         {
           "gas_consumed": [
             1636620,
-            1158580
+            1152930
           ],
           "name": "cast_vote_with_reason",
           "status": "panic",
           "steps": [
             2580,
-            2587
+            2569
           ]
         },
         {
           "gas_consumed": [
             1644240,
-            1166200
+            1160450
           ],
           "name": "cast_vote_with_reason_and_params",
           "status": "panic",
           "steps": [
             2644,
-            2651
+            2633
           ]
         },
         {
@@ -10607,13 +10625,13 @@
         {
           "gas_consumed": [
             76100,
-            76100
+            75100
           ],
           "name": "relay",
           "status": "panic",
           "steps": [
             371,
-            371
+            365
           ]
         },
         {
@@ -10631,13 +10649,13 @@
         {
           "gas_consumed": [
             49030,
-            49030
+            48930
           ],
           "name": "supports_interface",
           "status": "success",
           "steps": [
             285,
-            285
+            284
           ]
         },
         {
@@ -10691,13 +10709,13 @@
         {
           "gas_consumed": [
             1094820,
-            1094820
+            1089690
           ],
           "name": "state",
           "status": "panic",
           "steps": [
             2160,
-            2160
+            2148
           ]
         },
         {
@@ -10715,61 +10733,61 @@
         {
           "gas_consumed": [
             158990,
-            158990
+            157220
           ],
           "name": "proposal_snapshot",
           "status": "success",
           "steps": [
             1116,
-            1116
+            1110
           ]
         },
         {
           "gas_consumed": [
             163460,
-            163460
+            161590
           ],
           "name": "proposal_deadline",
           "status": "success",
           "steps": [
             1141,
-            1141
+            1133
           ]
         },
         {
           "gas_consumed": [
             159090,
-            159090
+            157320
           ],
           "name": "proposal_proposer",
           "status": "success",
           "steps": [
             1117,
-            1117
+            1111
           ]
         },
         {
           "gas_consumed": [
             158990,
-            158990
+            157220
           ],
           "name": "proposal_eta",
           "status": "success",
           "steps": [
             1116,
-            1116
+            1110
           ]
         },
         {
           "gas_consumed": [
             11670,
-            11670
+            11570
           ],
           "name": "proposal_needs_queuing",
           "status": "success",
           "steps": [
             104,
-            104
+            103
           ]
         },
         {
@@ -10811,85 +10829,85 @@
         {
           "gas_consumed": [
             71040,
-            71040
+            70940
           ],
           "name": "has_voted",
           "status": "success",
           "steps": [
             421,
-            421
+            420
           ]
         },
         {
           "gas_consumed": [
             1396540,
-            1396540
+            1390860
           ],
           "name": "queue",
           "status": "panic",
           "steps": [
             2452,
-            2452
+            2440
           ]
         },
         {
           "gas_consumed": [
             1396430,
-            1396430
+            1390860
           ],
           "name": "execute",
           "status": "panic",
           "steps": [
             2458,
-            2458
+            2446
           ]
         },
         {
           "gas_consumed": [
             2622500,
-            1138140
+            1133010
           ],
           "name": "cancel",
           "status": "panic",
           "steps": [
             2452,
-            2459
+            2447
           ]
         },
         {
           "gas_consumed": [
             1610270,
-            1132230
+            1126800
           ],
           "name": "cast_vote",
           "status": "panic",
           "steps": [
             2336,
-            2343
+            2328
           ]
         },
         {
           "gas_consumed": [
             1636620,
-            1158580
+            1152930
           ],
           "name": "cast_vote_with_reason",
           "status": "panic",
           "steps": [
             2580,
-            2587
+            2569
           ]
         },
         {
           "gas_consumed": [
             1644240,
-            1166200
+            1160450
           ],
           "name": "cast_vote_with_reason_and_params",
           "status": "panic",
           "steps": [
             2644,
-            2651
+            2633
           ]
         },
         {
@@ -10907,13 +10925,13 @@
         {
           "gas_consumed": [
             76100,
-            76100
+            75100
           ],
           "name": "relay",
           "status": "panic",
           "steps": [
             371,
-            371
+            365
           ]
         },
         {
@@ -10931,13 +10949,13 @@
         {
           "gas_consumed": [
             49030,
-            49030
+            48930
           ],
           "name": "supports_interface",
           "status": "success",
           "steps": [
             285,
-            285
+            284
           ]
         },
         {
@@ -10979,7 +10997,7 @@
         {
           "gas_consumed": [
             188470,
-            188470
+            188270
           ],
           "name": "hash_proposal",
           "status": "success",
@@ -10991,13 +11009,13 @@
         {
           "gas_consumed": [
             1094820,
-            1094820
+            1089690
           ],
           "name": "state",
           "status": "panic",
           "steps": [
             2160,
-            2160
+            2148
           ]
         },
         {
@@ -11015,61 +11033,61 @@
         {
           "gas_consumed": [
             158990,
-            158990
+            157220
           ],
           "name": "proposal_snapshot",
           "status": "success",
           "steps": [
             1116,
-            1116
+            1110
           ]
         },
         {
           "gas_consumed": [
             163460,
-            163460
+            161590
           ],
           "name": "proposal_deadline",
           "status": "success",
           "steps": [
             1141,
-            1141
+            1133
           ]
         },
         {
           "gas_consumed": [
             159090,
-            159090
+            157320
           ],
           "name": "proposal_proposer",
           "status": "success",
           "steps": [
             1117,
-            1117
+            1111
           ]
         },
         {
           "gas_consumed": [
             158990,
-            158990
+            157220
           ],
           "name": "proposal_eta",
           "status": "success",
           "steps": [
             1116,
-            1116
+            1110
           ]
         },
         {
           "gas_consumed": [
             11670,
-            11670
+            11570
           ],
           "name": "proposal_needs_queuing",
           "status": "success",
           "steps": [
             104,
-            104
+            103
           ]
         },
         {
@@ -11111,85 +11129,85 @@
         {
           "gas_consumed": [
             71040,
-            71040
+            70940
           ],
           "name": "has_voted",
           "status": "success",
           "steps": [
             421,
-            421
+            420
           ]
         },
         {
           "gas_consumed": [
             1540800,
-            1540800
+            1534920
           ],
           "name": "queue",
           "status": "panic",
           "steps": [
             3426,
-            3426
+            3414
           ]
         },
         {
           "gas_consumed": [
             1540690,
-            1540690
+            1534920
           ],
           "name": "execute",
           "status": "panic",
           "steps": [
             3432,
-            3432
+            3420
           ]
         },
         {
           "gas_consumed": [
             2766760,
-            1282400
+            1277070
           ],
           "name": "cancel",
           "status": "panic",
           "steps": [
             3426,
-            3433
+            3421
           ]
         },
         {
           "gas_consumed": [
             1610270,
-            1132230
+            1126800
           ],
           "name": "cast_vote",
           "status": "panic",
           "steps": [
             2336,
-            2343
+            2328
           ]
         },
         {
           "gas_consumed": [
             1636620,
-            1158580
+            1152930
           ],
           "name": "cast_vote_with_reason",
           "status": "panic",
           "steps": [
             2580,
-            2587
+            2569
           ]
         },
         {
           "gas_consumed": [
             1644240,
-            1166200
+            1160450
           ],
           "name": "cast_vote_with_reason_and_params",
           "status": "panic",
           "steps": [
             2644,
-            2651
+            2633
           ]
         },
         {
@@ -11207,13 +11225,13 @@
         {
           "gas_consumed": [
             76100,
-            76100
+            75100
           ],
           "name": "relay",
           "status": "panic",
           "steps": [
             371,
-            371
+            365
           ]
         },
         {
@@ -11231,13 +11249,13 @@
         {
           "gas_consumed": [
             49030,
-            49030
+            48930
           ],
           "name": "supports_interface",
           "status": "success",
           "steps": [
             285,
-            285
+            284
           ]
         },
         {
@@ -11279,7 +11297,7 @@
         {
           "gas_consumed": [
             188470,
-            188470
+            188270
           ],
           "name": "hash_proposal",
           "status": "success",
@@ -11291,13 +11309,13 @@
         {
           "gas_consumed": [
             1094820,
-            1094820
+            1089690
           ],
           "name": "state",
           "status": "panic",
           "steps": [
             2160,
-            2160
+            2148
           ]
         },
         {
@@ -11315,61 +11333,61 @@
         {
           "gas_consumed": [
             158990,
-            158990
+            157220
           ],
           "name": "proposal_snapshot",
           "status": "success",
           "steps": [
             1116,
-            1116
+            1110
           ]
         },
         {
           "gas_consumed": [
             163460,
-            163460
+            161590
           ],
           "name": "proposal_deadline",
           "status": "success",
           "steps": [
             1141,
-            1141
+            1133
           ]
         },
         {
           "gas_consumed": [
             159090,
-            159090
+            157320
           ],
           "name": "proposal_proposer",
           "status": "success",
           "steps": [
             1117,
-            1117
+            1111
           ]
         },
         {
           "gas_consumed": [
             158990,
-            158990
+            157220
           ],
           "name": "proposal_eta",
           "status": "success",
           "steps": [
             1116,
-            1116
+            1110
           ]
         },
         {
           "gas_consumed": [
             11670,
-            11670
+            11570
           ],
           "name": "proposal_needs_queuing",
           "status": "success",
           "steps": [
             104,
-            104
+            103
           ]
         },
         {
@@ -11411,85 +11429,85 @@
         {
           "gas_consumed": [
             71040,
-            71040
+            70940
           ],
           "name": "has_voted",
           "status": "success",
           "steps": [
             421,
-            421
+            420
           ]
         },
         {
           "gas_consumed": [
             1540800,
-            1540800
+            1534920
           ],
           "name": "queue",
           "status": "panic",
           "steps": [
             3426,
-            3426
+            3414
           ]
         },
         {
           "gas_consumed": [
             1540690,
-            1540690
+            1534920
           ],
           "name": "execute",
           "status": "panic",
           "steps": [
             3432,
-            3432
+            3420
           ]
         },
         {
           "gas_consumed": [
             2766760,
-            1282400
+            1277070
           ],
           "name": "cancel",
           "status": "panic",
           "steps": [
             3426,
-            3433
+            3421
           ]
         },
         {
           "gas_consumed": [
             1610270,
-            1132230
+            1126800
           ],
           "name": "cast_vote",
           "status": "panic",
           "steps": [
             2336,
-            2343
+            2328
           ]
         },
         {
           "gas_consumed": [
             1636620,
-            1158580
+            1152930
           ],
           "name": "cast_vote_with_reason",
           "status": "panic",
           "steps": [
             2580,
-            2587
+            2569
           ]
         },
         {
           "gas_consumed": [
             1644240,
-            1166200
+            1160450
           ],
           "name": "cast_vote_with_reason_and_params",
           "status": "panic",
           "steps": [
             2644,
-            2651
+            2633
           ]
         },
         {
@@ -11507,13 +11525,13 @@
         {
           "gas_consumed": [
             76100,
-            76100
+            75100
           ],
           "name": "relay",
           "status": "panic",
           "steps": [
             371,
-            371
+            365
           ]
         },
         {
@@ -11531,13 +11549,13 @@
         {
           "gas_consumed": [
             49030,
-            49030
+            48930
           ],
           "name": "supports_interface",
           "status": "success",
           "steps": [
             285,
-            285
+            284
           ]
         },
         {
@@ -11579,7 +11597,7 @@
         {
           "gas_consumed": [
             188470,
-            188470
+            188270
           ],
           "name": "hash_proposal",
           "status": "success",
@@ -11591,13 +11609,13 @@
         {
           "gas_consumed": [
             1094820,
-            1094820
+            1089690
           ],
           "name": "state",
           "status": "panic",
           "steps": [
             2160,
-            2160
+            2148
           ]
         },
         {
@@ -11615,61 +11633,61 @@
         {
           "gas_consumed": [
             158990,
-            158990
+            157220
           ],
           "name": "proposal_snapshot",
           "status": "success",
           "steps": [
             1116,
-            1116
+            1110
           ]
         },
         {
           "gas_consumed": [
             163460,
-            163460
+            161590
           ],
           "name": "proposal_deadline",
           "status": "success",
           "steps": [
             1141,
-            1141
+            1133
           ]
         },
         {
           "gas_consumed": [
             159090,
-            159090
+            157320
           ],
           "name": "proposal_proposer",
           "status": "success",
           "steps": [
             1117,
-            1117
+            1111
           ]
         },
         {
           "gas_consumed": [
             158990,
-            158990
+            157220
           ],
           "name": "proposal_eta",
           "status": "success",
           "steps": [
             1116,
-            1116
+            1110
           ]
         },
         {
           "gas_consumed": [
             11670,
-            11670
+            11570
           ],
           "name": "proposal_needs_queuing",
           "status": "success",
           "steps": [
             104,
-            104
+            103
           ]
         },
         {
@@ -11711,85 +11729,85 @@
         {
           "gas_consumed": [
             71040,
-            71040
+            70940
           ],
           "name": "has_voted",
           "status": "success",
           "steps": [
             421,
-            421
+            420
           ]
         },
         {
           "gas_consumed": [
             1540800,
-            1540800
+            1534920
           ],
           "name": "queue",
           "status": "panic",
           "steps": [
             3426,
-            3426
+            3414
           ]
         },
         {
           "gas_consumed": [
             1540690,
-            1540690
+            1534920
           ],
           "name": "execute",
           "status": "panic",
           "steps": [
             3432,
-            3432
+            3420
           ]
         },
         {
           "gas_consumed": [
             2766760,
-            1282400
+            1277070
           ],
           "name": "cancel",
           "status": "panic",
           "steps": [
             3426,
-            3433
+            3421
           ]
         },
         {
           "gas_consumed": [
             1610270,
-            1132230
+            1126800
           ],
           "name": "cast_vote",
           "status": "panic",
           "steps": [
             2336,
-            2343
+            2328
           ]
         },
         {
           "gas_consumed": [
             1636620,
-            1158580
+            1152930
           ],
           "name": "cast_vote_with_reason",
           "status": "panic",
           "steps": [
             2580,
-            2587
+            2569
           ]
         },
         {
           "gas_consumed": [
             1644240,
-            1166200
+            1160450
           ],
           "name": "cast_vote_with_reason_and_params",
           "status": "panic",
           "steps": [
             2644,
-            2651
+            2633
           ]
         },
         {
@@ -11807,13 +11825,13 @@
         {
           "gas_consumed": [
             76100,
-            76100
+            75100
           ],
           "name": "relay",
           "status": "panic",
           "steps": [
             371,
-            371
+            365
           ]
         },
         {
@@ -11831,43 +11849,45 @@
         {
           "gas_consumed": [
             49030,
-            49030
+            48930
           ],
           "name": "supports_interface",
           "status": "success",
           "steps": [
             285,
-            285
+            284
           ]
         }
       ],
       "class_bytes": [
         7559849,
-        630790
+        640145
       ],
       "class_sha256": "cb990bffb72846627c4c6abf951d5558946bc1b0eb17478d7a2082384680c924",
       "dropped": 25,
-      "refused": 17,
+      "refused": 12,
       "rewrites": {
-        "refund": 74
+        "joins": 27,
+        "refund": 80
       },
-      "verify_seconds": 6.1,
+      "verify_seconds": 9.5,
       "words": [
         22605,
-        23434
+        23726
       ]
     },
     "e6241fe8b41c660f": {
       "calls": [],
       "class_sha256": "1f4cee9397d616ba28029c98e23397e32b37c5cb8c27008022b6a6e16e2c95d2",
-      "refused": 17,
+      "refused": 12,
       "rewrites": {
-        "refund": 11
+        "joins": 10,
+        "refund": 16
       },
-      "verify_seconds": 2.6,
+      "verify_seconds": 4.2,
       "words": [
         10093,
-        10203
+        10361
       ]
     },
     "f2eaf3e6712a4b57": {
@@ -11941,7 +11961,7 @@
       "dropped": 0,
       "refused": 0,
       "rewrites": {},
-      "verify_seconds": 3.5,
+      "verify_seconds": 3.6,
       "words": [
         7926,
         7926
@@ -11964,61 +11984,61 @@
         {
           "gas_consumed": [
             182150,
-            182150
+            182050
           ],
           "name": "balance_of_batch",
           "status": "success",
           "steps": [
             1242,
-            1242
+            1240
           ]
         },
         {
           "gas_consumed": [
             609530,
-            609530
+            607190
           ],
           "name": "safe_transfer_from",
           "status": "panic",
           "steps": [
             1362,
-            1362
+            1357
           ]
         },
         {
           "gas_consumed": [
             627710,
-            627710
+            625370
           ],
           "name": "safe_batch_transfer_from",
           "status": "panic",
           "steps": [
             1541,
-            1541
+            1536
           ]
         },
         {
           "gas_consumed": [
             64500,
-            64500
+            64400
           ],
           "name": "is_approved_for_all",
           "status": "success",
           "steps": [
             393,
-            393
+            392
           ]
         },
         {
           "gas_consumed": [
             127330,
-            127330
+            126930
           ],
           "name": "set_approval_for_all",
           "status": "panic",
           "steps": [
             261,
-            261
+            260
           ]
         },
         {
@@ -12036,13 +12056,13 @@
         {
           "gas_consumed": [
             48430,
-            48430
+            48330
           ],
           "name": "supports_interface",
           "status": "success",
           "steps": [
             279,
-            279
+            278
           ]
         },
         {
@@ -12072,49 +12092,49 @@
         {
           "gas_consumed": [
             307820,
-            307820
+            305900
           ],
           "name": "safe_transfer_from",
           "status": "panic",
           "steps": [
             535,
-            535
+            537
           ]
         },
         {
           "gas_consumed": [
             294420,
-            294420
+            292500
           ],
           "name": "safe_batch_transfer_from",
           "status": "panic",
           "steps": [
             450,
-            450
+            452
           ]
         },
         {
           "gas_consumed": [
             64500,
-            64500
+            64400
           ],
           "name": "is_approved_for_all",
           "status": "success",
           "steps": [
             393,
-            393
+            392
           ]
         },
         {
           "gas_consumed": [
             120590,
-            120590
+            119590
           ],
           "name": "set_approval_for_all",
           "status": "success",
           "steps": [
             724,
-            724
+            714
           ]
         },
         {
@@ -12132,13 +12152,13 @@
         {
           "gas_consumed": [
             48430,
-            48430
+            48330
           ],
           "name": "supports_interface",
           "status": "success",
           "steps": [
             279,
-            279
+            278
           ]
         },
         {
@@ -12156,61 +12176,61 @@
         {
           "gas_consumed": [
             319950,
-            319950
+            319750
           ],
           "name": "balance_of_batch",
           "status": "success",
           "steps": [
             2072,
-            2072
+            2068
           ]
         },
         {
           "gas_consumed": [
             609530,
-            609530
+            607190
           ],
           "name": "safe_transfer_from",
           "status": "panic",
           "steps": [
             1362,
-            1362
+            1357
           ]
         },
         {
           "gas_consumed": [
             659290,
-            659290
+            656950
           ],
           "name": "safe_batch_transfer_from",
           "status": "panic",
           "steps": [
             1805,
-            1805
+            1800
           ]
         },
         {
           "gas_consumed": [
             64500,
-            64500
+            64400
           ],
           "name": "is_approved_for_all",
           "status": "success",
           "steps": [
             393,
-            393
+            392
           ]
         },
         {
           "gas_consumed": [
             127330,
-            127330
+            126930
           ],
           "name": "set_approval_for_all",
           "status": "panic",
           "steps": [
             261,
-            261
+            260
           ]
         },
         {
@@ -12228,13 +12248,13 @@
         {
           "gas_consumed": [
             48430,
-            48430
+            48330
           ],
           "name": "supports_interface",
           "status": "success",
           "steps": [
             279,
-            279
+            278
           ]
         },
         {
@@ -12252,49 +12272,49 @@
         {
           "gas_consumed": [
             319950,
-            319950
+            319750
           ],
           "name": "balance_of_batch",
           "status": "success",
           "steps": [
             2072,
-            2072
+            2068
           ]
         },
         {
           "gas_consumed": [
             609530,
-            609530
+            607190
           ],
           "name": "safe_transfer_from",
           "status": "panic",
           "steps": [
             1362,
-            1362
+            1357
           ]
         },
         {
           "gas_consumed": [
             64500,
-            64500
+            64400
           ],
           "name": "is_approved_for_all",
           "status": "success",
           "steps": [
             393,
-            393
+            392
           ]
         },
         {
           "gas_consumed": [
             127330,
-            127330
+            126930
           ],
           "name": "set_approval_for_all",
           "status": "panic",
           "steps": [
             261,
-            261
+            260
           ]
         },
         {
@@ -12312,13 +12332,13 @@
         {
           "gas_consumed": [
             48430,
-            48430
+            48330
           ],
           "name": "supports_interface",
           "status": "success",
           "steps": [
             279,
-            279
+            278
           ]
         },
         {
@@ -12336,61 +12356,61 @@
         {
           "gas_consumed": [
             319950,
-            319950
+            319750
           ],
           "name": "balance_of_batch",
           "status": "success",
           "steps": [
             2072,
-            2072
+            2068
           ]
         },
         {
           "gas_consumed": [
             609530,
-            609530
+            607190
           ],
           "name": "safe_transfer_from",
           "status": "panic",
           "steps": [
             1362,
-            1362
+            1357
           ]
         },
         {
           "gas_consumed": [
             659290,
-            659290
+            656950
           ],
           "name": "safe_batch_transfer_from",
           "status": "panic",
           "steps": [
             1805,
-            1805
+            1800
           ]
         },
         {
           "gas_consumed": [
             64500,
-            64500
+            64400
           ],
           "name": "is_approved_for_all",
           "status": "success",
           "steps": [
             393,
-            393
+            392
           ]
         },
         {
           "gas_consumed": [
             127330,
-            127330
+            126930
           ],
           "name": "set_approval_for_all",
           "status": "panic",
           "steps": [
             261,
-            261
+            260
           ]
         },
         {
@@ -12408,30 +12428,31 @@
         {
           "gas_consumed": [
             48430,
-            48430
+            48330
           ],
           "name": "supports_interface",
           "status": "success",
           "steps": [
             279,
-            279
+            278
           ]
         }
       ],
       "class_bytes": [
         3127213,
-        275037
+        280745
       ],
       "class_sha256": "cf46317e1669cb3c1f0d014a0e698ef5569c923ec4020401bdfae59c3b0621ce",
       "dropped": 2,
-      "refused": 16,
+      "refused": 10,
       "rewrites": {
-        "refund": 8
+        "joins": 15,
+        "refund": 13
       },
-      "verify_seconds": 2.5,
+      "verify_seconds": 4.8,
       "words": [
         9794,
-        9886
+        10077
       ]
     }
   },
