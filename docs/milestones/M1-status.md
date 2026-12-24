@@ -449,8 +449,8 @@ Commands for review 3 (on the fix commit's tree, before committing; macOS aarch6
 
 ## Commands
 
-**Integration r4 (`main`).** Logs in the session scratch directory
-(`/private/tmp/claude-501/s/832703196465/scratchpad/int_*`).
+**Integration r4 (`main`).** The logs were in a private scratch directory
+and are not kept.
 
 | Command | Result |
 |---------|--------|

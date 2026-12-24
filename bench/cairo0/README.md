@@ -122,10 +122,13 @@ Read from the numbers above; each is a hypothesis for the optimiser to confirm o
   `ret`, the modern runner counts from the call into `::main`); the difference is a few steps,
   not checked further, and only visible on the smallest workloads.
 
+In `results.json`, `$WORK` stands for the scratch directory of the recorded run, and `~` for the home
+directory.
+
 ## Reproduce
 
 ```
-V=/private/tmp/claude-501/s/832703196465/scratchpad/snin           # any scratch dir
+V=/path/to/scratch   # any new directory
 uv venv --python 3.10 $V/venv-cairo0/env
 uv pip install --python $V/venv-cairo0/env/bin/python cairo-lang   # resolved 0.14.0.1
 $V/venv-cairo0/env/bin/python -I c0_run.py cairo0/fib.cairo
