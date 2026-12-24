@@ -50,14 +50,16 @@ class Tracked(unittest.TestCase):
     def test_build_output(self):
         # The first one is the directory that a merge once added.
         names = ["rs/oracle-219/target/release/libx.rlib", "rs/target/.rustc_info.json", "hs/dist-newstyle/cache/plan.json",
-                 "spec/.lake/build/x.trace", "build/report.json", "tools/__pycache__/a.txt", "lib/x.o", "lib/x.olean"]
+                 "spec/.lake/build/x.trace", "build/report.json", "tools/__pycache__/a.txt", "lib/x.o", "lib/x.olean",
+                 "rs/x/build/out.txt", "bin/x.exe", "web/x.wasm", "lib/x.jar"]
         for name in names:
             self.add(name, "x")
         self.assertEqual(sorted(self.problems()), sorted(f"{name} is build output" for name in names))
 
     def test_compiled(self):
-        self.add("bin/tool", b"\xcf\xfa\xed\xfe" + bytes(20))
-        self.assertEqual(self.problems(), ["bin/tool is a compiled program"])
+        for start in (b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe", b"\0asm"):
+            self.add("bin/tool", start + bytes(20))
+            self.assertEqual(self.problems(), ["bin/tool is a compiled program"])
 
     def test_size(self):
         self.add("data/ok.json", b" " * lint_structure.MAX_TRACKED)
@@ -67,13 +69,18 @@ class Tracked(unittest.TestCase):
 
     def test_private_paths(self):
         for n, path in enumerate((HOME, LINUX, SCRATCH, SHARED, FOLDERS, "C:" + "\\Us" + "ers\\x")):
-            for text in (f"one\nsee {path}/x.json", f'{{"command": "{path}/run"}}', f"file://{path}/x", f"--lib={path}/x"):
+            for text in (f"one\nsee {path}/x.json", f'{{"command": "{path}/run"}}', f"file://{path}/x", f"--lib={path}/x",
+                         f"cc -I{path}/x", f"cc -L{path}/x", f'{{"log": "error\\n{path}/x"}}', f"\x1b[1;31m{path}/x",
+                         f"\\u001b[0m{path}/x", '"' + path.replace("/", "\\/") + '\\/x"'):
                 with self.subTest(text=text):
                     self.add(f"f{n}.txt", text)
                     found = self.problems()
                     self.assertEqual(len(found), 1, found)
                     self.assertIn("private path", found[0])
             self.add(f"f{n}.txt", "clean")
+        self.add("folded.txt", "projects/" + HOME.replace("/", "-") + "-code/x")
+        self.assertEqual(len(self.problems()), 1)
+        self.add("folded.txt", "clean")
         self.add("binary.dat", b"\0\xff" + HOME.encode() + b"/x\0")
         self.assertEqual(len(self.problems()), 1)
 

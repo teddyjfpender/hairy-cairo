@@ -175,17 +175,20 @@ SKIP_DIRS = {".git", ".lake", "target", "dist-newstyle", "__pycache__"}
 # The other checks skip build directories. This one reads the list of git, so that it sees a build
 # directory that somebody added.
 BUILD_OUTPUT = re.compile(
-    r"(^|/)(target|dist-newstyle|\.lake|__pycache__|node_modules|\.venv)/|^build/"
-    r"|\.(o|a|so|dylib|rlib|rmeta|hi|dyn_o|dyn_hi|olean|ilean|pyc)$"
+    r"(^|/)(target|build|dist-newstyle|\.lake|__pycache__|node_modules|\.venv)/"
+    r"|\.(o|a|so|dylib|rlib|rmeta|hi|dyn_o|dyn_hi|olean|ilean|pyc|exe|dll|wasm|jar|class)$"
 )
-# The first bytes of programs for Linux and macOS.
-COMPILED = (b"\x7fELF", b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe", b"!<arch>\n")
+# The first bytes of programs for Linux and macOS, with 64 and 32 bits, and of WebAssembly.
+COMPILED = (b"\x7fELF", b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe", b"\xca\xfe\xba\xbe", b"\0asm", b"!<arch>\n")
 MAX_TRACKED = 20 * 10**6
 # Absolute paths below a home directory or a temporary directory. A relative path such as a/tmp/b, a
-# URL and a placeholder such as $WORK/tmp are no matches.
+# URL and a placeholder such as $WORK/tmp are no matches. A letter may stand before the path if it ends a
+# compiler flag such as -I, an escape such as \n, or a colour code. JSON may write \/ for a slash, and some
+# tools write a whole path with - for each slash.
 PRIVATE_PATH = re.compile(
-    rb"(?<![\w.})~-])/(?:(?:Users|home)/[\w.-]+|(?:private/)?(?:tmp|var/folders|var/tmp)/[\w.-])"
-    rb"|\b[A-Za-z]:\\{1,2}Users\\"
+    rb"(?:(?<![\w.})~\\-])|(?<=[^\w-]-[A-Z])|(?<=\\[nrt])|(?<=[\[;]\dm)|(?<=[\[;]\d\dm)|(?<=[\[;]\d\d\dm))"
+    rb"\\?/(?:(?:Users|home)\\?/[\w.-]+|(?:private\\?/)?(?:tmp|var\\?/folders|var\\?/tmp)\\?/[\w.-])"
+    rb"|[A-Za-z]:\\{1,2}Users\\|(?<!\w)-Users-\w+-"
 )
 
 errors: list[str] = []
