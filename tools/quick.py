@@ -211,6 +211,9 @@ def plan(files: list[str], known: dict[str, str], values: dict[str, str]) -> tup
                                                        "--", "-D", "warnings"], cwd=REPO / "rs"),
                       Step(f"cargo test {match[1]}", ["cargo", "test", "--offline", "--locked", "-p", match[1]], {"rs", "check-corelib"},
                            cwd=REPO / "rs")]
+        if fits(file, "rs/Cargo.* rs/*.toml") and file.count("/") == 1:
+            found = True
+            tests += [Step("make lint-rs", ["make", "lint-rs"]), Step("make test-rs", ["make", "test-rs"], {"rs", "check-corelib"})]
         if match := re.match(r"hs/(hc-\w+)/", file):
             found = True
             tests.append(Step(f"cabal test {match[1]}", ["env", *values.get("HS_ENV", "").split(), f"HC_CHECK={REPO / values['HC_CHECK']}",

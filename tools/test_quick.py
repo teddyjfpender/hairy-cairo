@@ -182,6 +182,8 @@ class Quick(unittest.TestCase):
         # One file needs the whole script, so all of it runs.
         self.assertIn("test_bound.py", names(["checker/HairyCairoChecker/Gas/Any.lean", "rs/hc-cli/src/gas/bound/mod.rs"]))
         self.assertIn("test_docs.py --run --only docs/certify.md", names(["docs/certify.md"]))
+        self.assertIn("make test-rs", names(["rs/Cargo.lock"]))
+        self.assertNotIn("make test-rs", names(["rs/hc-core/Cargo.toml"]))
 
     def test_a_failed_build_stops_its_tests(self):
         with tempfile.TemporaryDirectory() as temp:
