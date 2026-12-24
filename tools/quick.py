@@ -75,6 +75,8 @@ BUILDS = {"HC": "rs", "HC_ORACLE": "rs", "HC_CONFORM": "rs", "RS_BIN": "rs", "HC
           "HC_CHECK": "lean", "RUNNERS": "runners", "USER_TOOLS": "rs hs lean runners", "CORPUS": "corpus"}
 # A target of the Makefile, and the files that go into it.
 SOURCES = {"rs": "rs/* libfuncs/*", "hs": "hs/*", "lean": "checker/* spec/*", "runners": "bench/o1/runner/* bench/o2/runner/*"}
+# `make corpus` compiles all programs again, which tests these files. For other changes the digests of the old result are enough.
+CORPUS_SOURCES = "rs/hc-oracle/* rs/hc-conform/* rs/hc-core/* rs/Cargo.* conformance/corpus/* conformance/profiles/* tools/release_corpus.py"
 
 
 @dataclass
@@ -84,9 +86,10 @@ class Step:
     needs: set[str] = field(default_factory=set)
     groups: list[str] | None = None
     cwd: Path = REPO
+    note: str = ""
 
     def title(self) -> str:
-        return f"{self.name} --only {','.join(self.groups)}" if self.groups else self.name
+        return f"{self.name} --only {','.join(self.groups)}" if self.groups else self.name + self.note
 
 
 def fits(file: str, patterns: str) -> bool:
@@ -231,6 +234,10 @@ def plan(files: list[str], known: dict[str, str], values: dict[str, str]) -> tup
     needs |= {build for step in tests for build in step.needs}
     builds = [Step(f"make {name}", ["make", name], {"rs"} if name == "corpus" else set())
               for name in ("check-corelib", "rs", "hs", "runners", "lean", "corpus") if name in needs]
+    for step in builds:
+        if step.name == "make corpus" and not any(fits(file, CORPUS_SOURCES) for file in files):
+            step.command = ["sh", "-c", "python3 -I tools/release_corpus.py --verify-only || make corpus"]
+            step.note = ", or only its digests if it exists"
     return [*lint, *builds, *tests], unknown, sorted(set(untimed))
 
 

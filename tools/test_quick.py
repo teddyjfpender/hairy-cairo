@@ -169,6 +169,12 @@ class Quick(unittest.TestCase):
                      "cargo test hc-cli", "check_same.py", "check_same_command.py"):
             self.assertIn(name, order)
 
+    def test_the_corpus_is_made_again_if_its_tools_change(self):
+        for file, again in (("tools/check_improvement.py", False), ("rs/hc-oracle/src/lib.rs", True), ("conformance/corpus/fib/program.cairo", True)):
+            steps = quick.plan([file, "tools/check_improvement.py"], KNOWN, VALUES)[0]
+            (corpus,) = [step for step in steps if step.name == "make corpus"]
+            self.assertEqual(corpus.command == ["make", "corpus"], again, file)
+
     def test_groups_add_up(self):
         self.assertIn("test_certify.py --only class,source", names(["rs/hc-cli/src/certify/adapters.rs"]))
         self.assertIn("test_bound.py --only command,forged", names(["checker/HairyCairoChecker/Gas/Any.lean"]))
