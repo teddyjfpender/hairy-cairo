@@ -63,6 +63,10 @@ pub(crate) struct Options {
     report: Option<PathBuf>,
 }
 
+/// What the theorem behind `hc-check sierra-improves` says (docs/spec/25-improvement.md).
+const IMPROVES: &str = "equal results and never more gas, for all inputs, until the old code runs \
+                        out of gas. This is about Sierra and not about CASM";
+
 /// The rules of these files, for `hc optimize --pattern`.
 pub(super) fn written(files: &[PathBuf]) -> Result<Vec<Contract>> {
     let mut out: Vec<Contract> = Vec::new();
@@ -201,7 +205,13 @@ impl Notes {
     }
 
     fn json(&self) -> Value {
-        self.0.iter().map(|(word, text)| json!({"basis": word, "text": text})).collect()
+        let basis = |word: &str| {
+            use Basis::{Compared, Estimated, Measured, Proved, Reported};
+            let all = [Proved, Measured, Compared, Estimated, Reported];
+            all.iter().any(|basis| basis.word() == word).then(|| word.to_owned())
+        };
+        let row = |(word, text): &(&'static str, String)| json!({"word": word, "basis": basis(word), "text": text});
+        self.0.iter().map(row).collect()
     }
 }
 
@@ -367,7 +377,7 @@ fn judge(rule: &Rule, program: &Program, of: &Use) -> Result<Verdict> {
                 "hc-check accepts a use that runs refute. Please report this as a soundness bug"
             );
             v.proved = true;
-            v.notes.add(Basis::Proved, "equal results and never more gas, for all inputs");
+            v.notes.add(Basis::Proved, IMPROVES);
         }
         Some(why) => {
             v.notes.say("refused", format!("by the checker: {why}"));
@@ -409,7 +419,7 @@ fn report(
         let s = alone.shrink(types, files, samples.swap_remove(at), wrong)?;
         v.notes.add(
             Basis::Measured,
-            format!("wrong on {bad} of {total}. The smallest: {}", alone.show(&s.input)),
+            format!("wrong on {bad} of {total}. The smallest found: {}", alone.show(&s.input)),
         );
         v.notes.add(
             Basis::Measured,
@@ -511,7 +521,7 @@ fn whole(rule: &Contract, program: &Program) -> Result<Notes> {
         notes.add(
             Basis::Proved,
             format!(
-                "{} of {} accepted together: equal results and never more gas",
+                "{} of {} accepted together: {IMPROVES}",
                 trial.kept.len(),
                 count(offered, "use")
             ),
@@ -564,7 +574,10 @@ fn whole(rule: &Contract, program: &Program) -> Result<Notes> {
     let used = usize::try_from(used)?;
     notes.add(
         Basis::Estimated,
-        format!("the cheapest program with all rules has {} of this one", count(used, "use")),
+        format!(
+            "the best program that was found with all rules has {} of this one",
+            count(used, "use")
+        ),
     );
     Ok(notes)
 }
@@ -606,6 +619,9 @@ fn attempt(rule: &Rule, all: &[Source], options: &Options) -> Result<(bool, Valu
     }
     for (i, why) in found.unread.iter().take(3) {
         places.say("not read", format!("{}: {why}", all[*i].name));
+    }
+    if found.unread.len() > 3 {
+        places.say("not read", format!("{} more", found.unread.len() - 3));
     }
     say("\nplaces");
     places.print("  ");

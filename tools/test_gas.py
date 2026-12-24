@@ -128,7 +128,7 @@ def check_lines(t: Tests) -> None:
     rows = {row["line"]: row["gas"] for row in cheap["lines"]}
     require(rows[at]["not_run"] > 0 and rows[at]["computation"] == 0, "the line did not run")
     require(dear["gas"]["not_run"] < cheap["gas"]["not_run"], "the dear branch ran")
-    text = t.run(root, code=FINE, says="compared: every total is equal to the gas report")
+    text = t.run(root, code=FINE, says="least, greatest and mean gas agree with the gas report")
     require("measured: the gas of each line" in text and f"{SOURCE}:{at}" in text, "text")
     print("test_gas: lines add up to the totals of Foundry")
 

@@ -44,14 +44,15 @@ rs/target/release/hc op conformance/operations/recreated.sierra-ops \
 ```text
 my_u64_sqrt (conformance/operations/recreated.sierra-ops:42, not part of Cairo)
   compared  backends   the Rust and Haskell backends emit the same 9 words and 1 hint
-  compared  signature  the places of 2 outputs and the ap changes match the code
-  compared  price      every price is that of the dearest path, of 1 path
+  compared  signature  the places of 2 outputs and 1 ap change match the code
+  compared  price      each price has the steps and range checks of the dearest path, of 1 path
   measured  runs       400 runs on cairo-vm agree with the meaning
   measured  dishonest  none found on 60 inputs. ... This is a search, not a proof
   measured  checks     3 of 3 lines with range checks are needed: ...
   compared  official   400 runs give the same results as u64_sqrt
   compared  official   main costs 1010 gas, u64_sqrt 1180 (other code)
-  measured  main       8 steps, 3 range checks, 0 memory holes, price 1010 gas, 400 inputs ended here
+  estimated main       8 steps, 3 range checks, 0 memory holes, price 1010 gas
+  measured  main       400 inputs ended here
   proved    each run that ends has the stated meaning, also with a dishonest prover, by Lean. ...
 ```
 
@@ -89,13 +90,14 @@ does not check it. A later one has to, as `u128_mul_guarantee_verify` does for
 | Line | Basis | Meaning |
 |---|---|---|
 | `backends` | compared | Two independent compilers emit the same words and hints. |
-| `signature` | compared | The declared places of the outputs and the `ap` changes match the code. |
-| `price` | compared | The price of each branch is the cost of its dearest path. Too low and too high both fail. |
+| `signature` | compared | The declared places of the outputs and the `ap` changes match the code. The line counts those that it does not compare, such as an output that is a parameter. |
+| `price` | compared | The price of each branch has the steps and range checks of its dearest path. Too low and too high both fail. The line names what it does not compare, such as other builtins. |
 | `runs` | measured | Honest runs on cairo-vm give the results of `meaning`. Inputs are the limits of the types, values near the constants of the code, related values and random ones. `--seed` changes them. |
-| `dishonest` | measured | A search for memory that passes all assertions and range checks with a wrong result. |
+| `dishonest` | measured | A search for memory that passes all assertions and range checks with a wrong result. The basis is `unknown` if the search could not run. The exit code is still 0. |
 | `checks` | measured | The same search with one line of range checks left out. |
 | `official` | compared | Results and prices of the operation after `like`. |
-| `proved` | proved | Lean accepted a proof of the goal for all inputs. |
+| the label of a branch | estimated, measured | What the paths of the emitted code cost, and how many inputs ended there. |
+| `proved` | proved | Lean accepted a proof of the goal: no run that ends has a wrong result, for all inputs that `given` allows. |
 
 A failure starts with `FAIL`, has the line of the description, and makes the exit code 1. A `note`
 fails nothing. An error, such as a file that cannot be read, has the exit code 2.

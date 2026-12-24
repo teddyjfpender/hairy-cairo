@@ -11,7 +11,7 @@ use super::cause::{Basis, Cause, Edits};
 use super::class::{Class, Unsupported};
 use super::prices::Prices;
 use super::project::{Call, Filter, Key, Project};
-use super::report::{gaps, kinds, list, next, number, place, prices, untraced};
+use super::report::{TOTAL, gaps, kinds, list, next, number, place, prices, untraced};
 use super::walk::Kind;
 use super::{Made, Output, Verdict};
 
@@ -327,8 +327,10 @@ pub(super) fn run(options: &Options) -> Made {
     }
     let report = json!({
         "format": FORMAT, "result": verdict.name(), "prices": prices(&table),
-        "basis": {"total": "compared: equal to the gas report of Starknet Foundry",
-                  "change": "measured: the causes add up to the change of the measured calls"},
+        "basis": {"total": TOTAL,
+                  "change": "measured: the causes add up to the change of the measured calls",
+                  "classes": "compared: the sizes were counted in both classes. The limit is \
+                              reported: a constant of the Starknet version"},
         "calls_over_limit": over, "entries": entries, "classes": sides.classes(&calls),
         "new_calls": keys(&calls.1, &before), "removed_calls": keys(&calls.0, &after),
         "untraced": missing, "warnings": warnings, "next": next(verdict),
@@ -447,8 +449,7 @@ pub(super) fn text(report: &Value, limit: usize) -> String {
     let mut out = String::new();
     let _ = writeln!(
         out,
-        "hc gas diff: {}\ncompared: every total is equal to the gas report of Starknet Foundry \
-         (prices of Starknet {})",
+        "hc gas diff: {}\n{TOTAL} (prices of Starknet {})",
         report["result"].as_str().unwrap_or("?"),
         report["prices"]["starknet"].as_str().unwrap_or("?"),
     );
@@ -457,7 +458,7 @@ pub(super) fn text(report: &Value, limit: usize) -> String {
     }
     let classes = list(report, "classes");
     if !classes.is_empty() {
-        out.push_str("\nclass size (measured)\n");
+        out.push_str("\nclass size (compared)\n");
     }
     let most = int(&report["prices"]["max_class_felts"]);
     for class in classes {

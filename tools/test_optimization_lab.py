@@ -24,8 +24,8 @@ from _common import REPO, envelope  # noqa: E402
 RULES = REPO / "conformance" / "rules"
 # For each sample: proved, wrong, dearer, and pieces of its report.
 SAMPLES = {
-    "same-divmod": (True, False, False, ["never more gas, for all inputs"]),
-    "swapped-sub": (False, True, False, ["The smallest: a = 1, b = 0", "before (0, 1), after (1, 255)"]),
+    "same-divmod": (True, False, False, ["never more gas, for all inputs, until the old code runs out of gas"]),
+    "swapped-sub": (False, True, False, ["The smallest found: a = 1, b = 0", "before (0, 1), after (1, 255)"]),
     "doubled": (False, False, True, ["dearer with a = 0"]),
     "undone-add": (False, False, False, ["equal results", "a law for this equation"]),
     "negated-match": (False, False, False, ["equal results", "a law for this equation"]),

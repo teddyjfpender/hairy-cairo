@@ -29,9 +29,13 @@ fn basis() -> Value {
     json!({
         "place": "estimated: rules on the source text found it. Nothing is proved",
         "saving": "estimated: from the measured gas of the lines that the edit removes",
+        "assumes": "estimated: what a rule needs to be safe, and `safety` is the kind of the rule",
         "measured": "measured: the edit was built, and the project's tests ran on a copy",
-        "new_slot": "reported: the price of the protocol for each slot that was empty",
-        "total": "compared: equal to the gas report of Starknet Foundry",
+        "new_slots_saving": "estimated: the measured saving that the lines do not explain, divided \
+                             by the price of a slot. `saving` leaves out the gas of these slots",
+        "new_slot": "estimated: the slots that the rule saves, times the price of the protocol for a slot \
+                     that was empty",
+        "total": crate::gas::report::TOTAL,
     })
 }
 
@@ -81,7 +85,7 @@ impl Advised<'_> {
             None => Value::Null,
             Some(Outcome::NoBuild(error)) => json!({"result": "does not build", "error": error}),
             Some(Outcome::TestsFail(tests)) => json!({"result": "tests fail", "tests": tests}),
-            Some(Outcome::Measured(tests)) => {
+            Some(Outcome::Measured(tests, without)) => {
                 let mut expected: BTreeMap<&str, i64> = BTreeMap::new();
                 for (&at, gas) in saving {
                     *expected.entry(&self.costs.calls[at].key.test).or_default() += gas;
@@ -104,7 +108,9 @@ impl Advised<'_> {
                 }
                 let mut out = numbers(sums);
                 out["result"] = json!("tests pass");
-                out["passed"] = json!(tests.len());
+                out["l2_gas_saving"] = json!(sums[0] + sums[2] * self.new_slot);
+                out["passed"] = json!(tests.len() + without);
+                out["passed_without_gas"] = json!(without);
                 out["tests"] = json!(rows);
                 out
             }
@@ -296,21 +302,24 @@ fn measured(out: &mut String, value: &Value) {
     match word(&value["result"]) {
         "" => {}
         "tests pass" => {
-            let _ = writeln!(
-                out,
-                "   measured: {} gas less in the tests, estimated {} in their calls. {} tests pass",
-                gas(&value["saving"]),
-                gas(&value["estimate"]),
-                value["passed"],
-            );
-            if value["new_slots_saving"] != json!(0) || value["l1_data_saving"] != json!(0) {
-                let _ = writeln!(
-                    out,
-                    "   measured: the tests fill {} fewer new storage slots, and use {} less L1 data gas",
-                    value["new_slots_saving"],
-                    gas(&value["l1_data_saving"])
+            let mut line = format!("   measured: {} gas less", gas(&value["l2_gas_saving"]));
+            if value["l1_data_saving"] != json!(0) {
+                let _ = write!(line, " and {} L1 data gas less", gas(&value["l1_data_saving"]));
+            }
+            let _ = write!(line, " in the tests. {} tests pass", value["passed"]);
+            if value["passed_without_gas"] != json!(0) {
+                let _ = write!(
+                    line,
+                    ", {} of them without gas to compare",
+                    value["passed_without_gas"]
                 );
             }
+            let _ =
+                write!(line, "\n   estimated: {} of it in their calls", gas(&value["estimate"]));
+            if value["new_slots_saving"] != json!(0) {
+                let _ = write!(line, ", and {} fewer new storage slots", value["new_slots_saving"]);
+            }
+            let _ = writeln!(out, "{line}");
         }
         "tests fail" => {
             let _ = writeln!(
@@ -335,7 +344,7 @@ fn estimated(out: &mut String, saving: &Value) {
             word(&entry["entry"]),
             match entry["calls"].as_i64() {
                 Some(1) | None => String::new(),
-                Some(calls) => format!(" (mean of {calls} calls)"),
+                Some(calls) => format!(" (mean of the {calls} calls that get cheaper)"),
             }
         );
     }
@@ -369,7 +378,7 @@ fn suggestion(out: &mut String, row: &Value) {
     if row["saving"]["dearer_calls"] != json!(0) {
         let _ = writeln!(
             out,
-            "   estimated: {} of the calls get dearer, by {} gas",
+            "   estimated: {} of the calls get dearer, by a mean of {} gas",
             row["saving"]["dearer_calls"],
             gas(&row["saving"]["dearer_by"])
         );
@@ -378,7 +387,7 @@ fn suggestion(out: &mut String, row: &Value) {
     if row["saving"]["new_slot"] != json!(0) {
         let _ = writeln!(
             out,
-            "   also: {} gas less in the transaction that stores a new value",
+            "   estimated: also {} gas less in a transaction that stores a new value",
             gas(&row["saving"]["new_slot"])
         );
     }

@@ -25,7 +25,8 @@ pub(crate) const SUFFIX: &str = ".contract_class.json";
 const CLAIM: &str = "Same means: the two Sierra programs make the same system calls with the same \
     data in the same order, end in the same way and return the same data, for all arguments and \
     all states. The proof is about Sierra, not about the machine code.";
-const GAS: &str = "Gas is not compared. One version can run out of gas where the other does not.";
+const GAS: &str = "Gas is not compared. One version can run out of gas where the other does not, and it \
+    can give the contracts that it calls another amount.";
 
 #[derive(Debug, clap::Args)]
 pub(crate) struct Options {

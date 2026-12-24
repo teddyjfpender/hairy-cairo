@@ -184,6 +184,15 @@ impl Job<'_> {
         set.find(|(key, _)| key == name || others.contains(key)).map(|(_, value)| *value)
     }
 
+    /// The weakest basis of the parts of a limit. The entry charge and the prices of system calls are
+    /// constants, so it is never better than reported.
+    fn limit_basis(&self, entry: &Entry) -> Result<&'static str> {
+        let function = self.program.by_entry.get(&entry.statement);
+        let function = *function.context("an entry point is not a function")?;
+        let sure = self.proved && !self.program.counts(function)?;
+        Ok(if sure { Basis::Reported } else { Basis::Estimated }.word())
+    }
+
     fn entry(&mut self, entry: &Entry, cost: &Cost, counter: &Counter<'_>) -> Result<Value> {
         let program = self.program;
         let known = rows(program, counter, cost.items.iter().map(|(k, v)| (k, *v)), false)?;
@@ -250,7 +259,7 @@ impl Job<'_> {
         let slot = program.prices.new_slot;
         Ok(json!({
             "entry": entry.name, "kind": entry.kind, "selector": entry.selector,
-            "limit": limit, "conditional": parameters.iter().any(|one| !one["value"].is_null()),
+            "limit": limit, "limit_basis": self.limit_basis(entry)?, "conditional": parameters.iter().any(|one| !one["value"].is_null()),
             "fixed": fixed,
             "estimated_limit": limit.map(|limit| limit - fixed + feasible),
             "estimated_fixed": feasible,
@@ -261,7 +270,7 @@ impl Job<'_> {
             ],
             "counted": items, "parameters": parameters,
             "new_slots": {
-                "at_most": writes, "gas_each": slot,
+                "at_most": writes, "basis": Basis::Estimated.word(), "gas_each": slot,
                 "gas": writes.and_then(|writes| writes.checked_mul(slot)),
             },
             "path": lines(&program.sources.borrow(), &path),
@@ -312,11 +321,14 @@ fn basis() -> Value {
                    takes at most this gas from its counter, under the listed assumptions",
         "estimated": "calculated by hc bound for all inputs, and not proved: how often a counted loop \
                       runs, the lengths of events, and the prices of system calls",
-        "estimated_limit": "a lower limit that no proof covers. It leaves out paths that hc bound \
-                            finds impossible",
+        "estimated_limit": "a limit that can be tighter, and that no proof covers. It leaves out \
+                            paths that hc bound finds impossible",
         "reported": "a constant of the named Starknet version",
         "limit": "for a call that returns, with a value or a panic. The gas of the transaction \
-                  around it, new storage slots and data gas are not in it",
+                  around it, new storage slots and data gas are not in it. `limit_basis` is the \
+                  weakest basis of its parts",
+        "new_slots": "estimated: storage writes of this code. Those of called contracts are not \
+                      counted",
         "conditional": "the limit holds only for calls that stay within the values given with \
                         --set. Nothing checked them",
     })
@@ -507,6 +519,15 @@ fn path(title: &str, rows: &[Value], limit: usize, out: &mut String) {
     }
 }
 
+/// How far the headline of an entry point is proved.
+fn strength(row: &Value) -> &'static str {
+    if row["limit_basis"] == Basis::Reported.word() {
+        "(proved, if the prices are right)"
+    } else {
+        "(estimated)"
+    }
+}
+
 fn entry(row: &Value, limit: usize, out: &mut String) {
     let name = row["entry"].as_str().unwrap_or(word(row, "selector"));
     let _ = writeln!(out, "\n{name}  ({})", word(row, "kind"));
@@ -514,13 +535,19 @@ fn entry(row: &Value, limit: usize, out: &mut String) {
         Some(gas) if row["conditional"] == true => {
             let _ = writeln!(
                 out,
-                "  at most {} gas, but only for calls that stay within the values set below. Nothing \
-                 checked them",
-                number(gas)
+                "  at most {} gas {}, but only for calls that stay within the values set below. \
+                 Nothing checked them",
+                number(gas),
+                strength(row)
             );
         }
         Some(gas) => {
-            let _ = writeln!(out, "  at most {} gas for all inputs", number(gas));
+            let _ = writeln!(
+                out,
+                "  at most {} gas for all inputs, if the call returns {}",
+                number(gas),
+                strength(row)
+            );
         }
         None => {
             let _ = writeln!(
@@ -572,8 +599,8 @@ fn entry(row: &Value, limit: usize, out: &mut String) {
         let count = slots["at_most"].as_i64().map_or("an unknown number of".into(), number);
         let _ = writeln!(
             out,
-            "  the transaction pays {} gas more for each storage slot that was empty before, for \
-             at most {count} slots",
+            "  the transaction pays {} gas more for each storage slot that was empty before. This \
+             code writes at most {count} slots (estimated, without called contracts)",
             number(int(&slots["gas_each"])),
         );
     }

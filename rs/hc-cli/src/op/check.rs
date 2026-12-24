@@ -1,6 +1,6 @@
 //! The checks of one specialisation.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::Path;
 use std::process::Command as Process;
@@ -47,7 +47,8 @@ pub(super) struct Report {
     pub(super) operation: String,
     pub(super) name: String,
     pub(super) line: usize,
-    pub(super) checks: Vec<(Basis, &'static str, String)>,
+    /// The word for how it is known, the check and its result.
+    pub(super) checks: Vec<(&'static str, &'static str, String)>,
     pub(super) failures: Vec<Located>,
     /// Advice that fails no check.
     pub(super) notes: Vec<Located>,
@@ -62,7 +63,12 @@ pub(super) struct Report {
 
 impl Report {
     fn good(&mut self, basis: Basis, what: &'static str, text: impl Into<String>) {
-        self.checks.push((basis, what, text.into()));
+        self.checks.push((basis.word(), what, text.into()));
+    }
+
+    /// A check that did not run says nothing about the operation.
+    fn open(&mut self, what: &'static str, text: impl Into<String>) {
+        self.checks.push(("unknown", what, text.into()));
     }
 
     fn bad(&mut self, line: impl Into<Option<usize>>, why: impl Into<String>) {
@@ -79,11 +85,12 @@ impl Report {
             format!("{file}:{}", f.line.unwrap_or(self.line))
         };
         for (basis, what, text) in &self.checks {
-            let basis = basis.word();
             let _ = writeln!(out, "  {basis:<9} {what:<10} {text}");
         }
         for b in &self.branches {
-            let _ = writeln!(out, "  measured  {:<10} {}", b.name(), b.cost());
+            let _ = writeln!(out, "  estimated {:<10} {}", b.name(), b.cost());
+            let ended = count(b.hits, "input");
+            let _ = writeln!(out, "  measured  {:<10} {ended} ended here", b.name());
         }
         let _ = writeln!(out, "  proved    {}", self.proved());
         for f in &self.notes {
@@ -123,7 +130,7 @@ impl Report {
             "operation": self.name,
             "line": self.line,
             "checks": self.checks.iter().map(|(basis, what, text)| json!({
-                "basis": basis.word(),
+                "basis": basis,
                 "check": what, "result": text})).collect::<Vec<_>>(),
             "branches": self.branches.iter().map(branch).collect::<Vec<_>>(),
             "failures": self.failures.iter().map(|f| json!({"line": f.line, "why": f.why}))
@@ -146,10 +153,9 @@ impl Branch {
             .as_ref()
             .map_or_else(String::new, |(p, _)| format!(", price {} gas", p.value()));
         format!(
-            "{steps} steps, {}, {}{price}, {} ended here",
+            "{steps} steps, {}, {}{price}",
             count(self.checks, "range check"),
-            count(self.holes, "memory hole"),
-            count(self.hits, "input")
+            count(self.holes, "memory hole")
         )
     }
 }
@@ -430,15 +436,21 @@ fn arguments(inputs: &Inputs, input: Option<&Input>) -> Vec<Option<Value>> {
 /// Compares what the signature says about each output's place with the emitted references.
 fn references(h: &Harness, statement: &StatementInfo, report: &mut Report) {
     let mut wrong = Vec::new();
-    let mut outputs = 0;
+    // Outputs and `ap` changes with a promise that this function can check, and all others.
+    let (mut outputs, mut moves) = ([0, 0], [0, 0]);
     for ((branch, sig), row) in
         statement.branches.iter().zip(&h.libfunc.sig.branches).zip(&mut report.branches)
     {
-        let ApChange::Known(ap) = branch.ap_change else { continue };
+        let ApChange::Known(ap) = branch.ap_change else {
+            outputs[1] += branch.refs.len();
+            moves[1] += 1;
+            continue;
+        };
         row.ap = Some(ap);
+        moves[usize::from(sig.ap_change != SierraApChange::Known(true))] += 1;
         let mut fresh: Vec<(usize, &[CellExpr])> = Vec::new();
         for (i, (cells, var)) in branch.refs.iter().zip(&sig.vars).enumerate() {
-            outputs += 1;
+            let mut checked = true;
             let all = |f: fn(&CellExpr) -> bool| cells.iter().all(f);
             let holds = match &var.reference {
                 RefInfo::NewTempVar(n) => {
@@ -461,8 +473,12 @@ fn references(h: &Harness, statement: &StatementInfo, report: &mut Report) {
                             )
                     )
                 }),
-                _ => true,
+                RefInfo::SameAsParam(_) | RefInfo::PartialParam(_) | RefInfo::Deferred(_) => {
+                    checked = false;
+                    true
+                }
             };
+            outputs[usize::from(!checked)] += 1;
             if !holds {
                 let shown = list(cells);
                 wrong.push((row.line, format!("output {i} is {shown}, not {:?}", var.reference)));
@@ -489,8 +505,21 @@ fn references(h: &Harness, statement: &StatementInfo, report: &mut Report) {
         }
     }
     if wrong.is_empty() {
-        let text =
-            format!("the places of {} and the ap changes match the code", count(outputs, "output"));
+        // The parts that there are, such as `2 outputs and 1 ap change`.
+        let parts = |i: usize| {
+            let all = [(outputs[i], "output"), (moves[i], "ap change")];
+            let some = all.into_iter().filter(|(n, _)| *n > 0).map(|(n, what)| count(n, what));
+            some.collect::<Vec<_>>().join(" and ")
+        };
+        let (closed, open) = (parts(0), parts(1));
+        let mut text = if closed.is_empty() {
+            "nothing that the workbench can compare".to_owned()
+        } else {
+            format!("the places of {closed} match the code")
+        };
+        if !open.is_empty() {
+            let _ = write!(text, ". Not compared: {open}");
+        }
         report.good(Basis::Compared, "signature", text);
     }
     for (line, why) in wrong {
@@ -505,6 +534,7 @@ fn costs(h: &Harness, inputs: &Inputs, paths: &[Route], report: &mut Report) {
         .filter_map(|a| if let Argument::Builtin(name) = a { Some(name.as_str()) } else { None })
         .collect();
     let mut wrong = Vec::new();
+    let mut open = BTreeSet::new();
     for (b, row) in report.branches.iter_mut().enumerate() {
         let mine: Vec<_> = paths.iter().filter(|p| p.branch == b).collect();
         let Some(low) = mine.iter().map(|p| p.steps).min() else {
@@ -519,7 +549,15 @@ fn costs(h: &Harness, inputs: &Inputs, paths: &[Route], report: &mut Report) {
         };
         let most = |kind: &str| mine.iter().map(|p| used(p, kind)).max().unwrap_or(0);
         row.checks = most("RangeCheck");
-        let Some((price, _)) = &row.price else { continue };
+        let Some((price, tokens)) = &row.price else {
+            open.insert(format!("the price of {}, which only a program fixes", row.name()));
+            continue;
+        };
+        let others = tokens.iter().filter(|(token, n)| **token != Token::Const && **n != 0);
+        open.extend(others.map(|(token, _)| format!("uses of {token:?}")));
+        if usize::try_from(price.holes).ok() != Some(row.holes) {
+            open.insert("memory holes".to_owned());
+        }
         let measured = [
             ("steps", price.steps, high),
             ("range checks", price.range_checks, row.checks),
@@ -571,8 +609,14 @@ fn costs(h: &Harness, inputs: &Inputs, paths: &[Route], report: &mut Report) {
         }
     }
     if wrong.is_empty() {
-        let text =
-            format!("every price is that of the dearest path, of {}", count(paths.len(), "path"));
+        let mut text = format!(
+            "each price has the steps and range checks of the dearest path, of {}",
+            count(paths.len(), "path")
+        );
+        if !open.is_empty() {
+            let open: Vec<_> = open.into_iter().collect();
+            let _ = write!(text, ". Not compared: {}", list(&open));
+        }
         report.good(Basis::Compared, "price", text);
     }
     wrong.dedup();
@@ -768,8 +812,7 @@ impl Runs<'_> {
         report: &mut Report,
     ) -> Result<()> {
         if let Some(name) = code.builtins.iter().find(|b| !b.starts_with("RangeCheck")) {
-            let text = format!("not searched for dishonest runs: it uses {name}");
-            report.good(Basis::Measured, "dishonest", text);
+            report.open("dishonest", format!("not searched for dishonest runs: it uses {name}"));
             return Ok(());
         }
         // Inputs from the whole list, and every branch of the honest result.
@@ -786,8 +829,7 @@ impl Runs<'_> {
             let paths = match code.paths(&arguments(self.inputs, Some(input))) {
                 Ok(paths) => paths,
                 Err(e) => {
-                    let text = format!("not searched for dishonest runs: {e}");
-                    report.good(Basis::Measured, "dishonest", text);
+                    report.open("dishonest", format!("not searched for dishonest runs: {e}"));
                     return Ok(());
                 }
             };
@@ -929,7 +971,7 @@ impl Runs<'_> {
             out.extend(near(&(BigInt::one() << bits)));
         }
         out.extend(self.inputs.constants().iter().cloned());
-        let mut seen = std::collections::BTreeSet::new();
+        let mut seen = BTreeSet::new();
         out.iter().map(reduce).filter(|v| seen.insert(v.clone())).take(96).collect()
     }
 
