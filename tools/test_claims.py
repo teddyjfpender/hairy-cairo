@@ -37,8 +37,8 @@ COMMANDS = {
     "hc gas and hc gas diff": ["gas/*.rs"],
     "hc advise": ["gas/advise/*.rs"],
     "hc bound": ["gas/bound/*.rs"],
-    "hc op": ["op/*.rs"],
-    "hc rule": ["engine/lab/*.rs"],
+    "hc op": ["op/*.rs", "engine/lab/worth.rs"],
+    "hc rule": ["engine/lab/[!w]*.rs"],
     "hc same": ["same/*.rs"],
 }
 SHARED = ["report.rs", "exit.rs", "fresh.rs", "summary.rs"]

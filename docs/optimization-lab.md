@@ -37,14 +37,14 @@ rs/target/release/hc rule conformance/rules/samples.rules --on build/lab.sierra.
     proved    equal results and never more gas, for all inputs, until the old code runs out of gas. ...
 ```
 
-The same file has a rule with swapped operands, one that is dearer, and one that is right but has no
-proof:
+The same file has a rule with swapped operands, one that is dearer, one whose proof needs an equation
+between two operations, and one that is right but has no proof:
 
 ```text
   u8_overflowing_sub(a, b)
     measured  wrong on 28 of 35 inputs. The smallest found: a = 1, b = 0
     measured    before (0, 1), after (1, 255)
-    refused   by the checker: OBL-IMPROVE: the programs differ at function 0, old row 2, new row 2
+    refused   by the checker: OBL-IMPROVE: the programs differ at function 0, old row 0, new row 0
 ```
 
 In `before` and `after` the first number is the branch, as an enum of the branches stores it, and the
@@ -53,7 +53,8 @@ results follow.
 ## The rule language
 
 A file has one or more rules. A rule starts with `rule NAME`. Lines that are set in continue the line
-above, and `#` starts a comment. Operands leave out builtins such as the range check: the engine
+above. `#` starts a comment, and the report shows the comments directly above and below `rule NAME`. An
+empty line separates a comment from the next rule. Operands leave out builtins such as the range check: the engine
 passes them on.
 
 | Line | Meaning |
@@ -75,6 +76,8 @@ passes them on.
   constant at the use, a generic argument, `min(x)` or `max(x)` for the range of a type, or a sum,
   difference, product, quotient, remainder or power (`^`) of these. `when const x` asks for a constant.
 
+An operation that does not exist, or a branch that it does not have, is an error with the line.
+
 [`library.rules`](../rs/hc-cli/src/engine/library.rules) has the rules that ship, and
 [`samples.rules`](../conformance/rules/samples.rules) those of the tests.
 
@@ -82,26 +85,112 @@ passes them on.
 
 | Word | Basis |
 | --- | --- |
-| `proved` | `hc-check sierra-improves` accepted it: for all inputs the results, requests and replies are equal and no path costs more gas, up to the point where the old program runs out ([chapter 25](spec/25-improvement.md)) |
+| `proved` | `hc-check sierra-improves` accepted it: for all inputs the results, requests and replies are equal and no path costs more gas, up to the point where the old program runs out ([chapter 25](spec/25-improvement.md)). Under `proof`, Lean accepted a proof of the equation, which says nothing about gas |
 | `measured` | Runs of the pinned compiler's code on its VM |
 | `estimated` | Calculated from solved prices. The solved price ranks versions and predicts no call |
 | `reported` | Read from the programs: where a rule applies, and how often recorded calls run it |
 
 `refused` gives the reason of the checker. It does not mean that the rule is wrong. `needs` says what
-is missing for a proof: a meaning for an operation, a law for the equation, or another claim, because
-the theorem keeps every request to the system. `not run` says why a use could not run by itself.
+is missing for a proof: a meaning for an operation, [an equation](#prove-a-rule), or another claim,
+because the theorem keeps every request to the system. `not run` says why a use could not run by itself,
+or why the rule does not rewrite it.
 
 For each kind of use, the lab writes a program with just the lines of the rule. Their operands are its
 arguments. It runs the program before and after on the ends of each range, the constants of the use
 and their neighbours, and makes a counterexample smaller while it still fails. If the checker ever
 accepted a use that a run refutes, the command would stop and say so.
 
+If no program has a use of the rule, the lab makes some from its text. It picks types, constants and
+branches that the rule allows, and marks such a use with `made from the text of the rule`. This tests
+the rule. It does not show that a contract has the pattern.
+
 `--on` takes Sierra files and directories. `input.entries.json` next to a program has the prices of its
 entry points. Without it, functions that nobody calls count as entry points with a high price.
 `visits.json` says how often recorded calls run each statement, and
 [`visits.py`](../bench/contracts/visits.py) writes it for the recorded calls of this repository.
-`--judge N` tries all uses in `N` whole programs, alone and together with the default rules. `--json`
-prints the report as JSON, `hc-rule/v1`, and `--report FILE` writes it to a file. The exit code is 1 if a run speaks against the rule, and 2 on an error.
+`--json` prints the report as JSON, `hc-rule/v1`, and `--report FILE` writes it to a file.
+
+The answers for each kind of use come first and take seconds. Then `--judge N` tries all uses together
+in `N` whole programs, 3 unless you say otherwise, alone and with the default rules. Each program goes
+through the whole optimizer several times, which takes minutes for a large contract. `--judge 0`
+leaves this out. Progress goes to standard error, and the file of `--report` has the finished parts at any
+time. Until the end its `result` is `null`. The field `complete` says whether programs are missing.
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | For each rule at least one kind of use ran, and no run speaks against it |
+| 1 | A run gives another result or costs more, or Lean refuses the file of `--proof` |
+| 2 | An error, such as a file that cannot be read |
+| 3 | Nothing could be tested for one of the rules. `--allow-unknown` makes it 0. |
+
+## Prove a rule
+
+The checker sees that an operation has a known outcome if its operands are constants, if the same
+operation has run before, or if its library has an equation for the case. An equation says: where these
+operations ran with these branches, this operation takes that branch and gives those results.
+
+```text
+rule add-back
+# a - b does not borrow, so adding b gives a.
+given 0(c) = u128_overflowing_sub(a, b)
+find u128_overflowing_add(c, b)
+then 0(a)
+```
+
+`hc rule FILE --on DIR --lean spec` writes the rule as an equation and lets Lean prove it. `spec` is the
+directory of this repository after `make lean`. The output has the text for the library:
+
+```text
+proof
+  proved    the equation, by Lean: `find` after the lines of `given` always takes the branch and gives the results of `then`. This says nothing about gas
+  next      add this to spec/HairyCairoSpec/Improve/Rules.lean, name it in `library` and build hc-check:
+     | /-- a - b does not borrow, so adding b gives a.
+     | `var 0` is a, `var 1` is b. -/
+     | def addBack : Equation where
+     |   op := .addOver
+     |   args := [res .subOver 0 1 0 [var 0, var 1], var 1]
+     |   branch := 0
+     |   results := [var 0]
+     |   sound := by equation
+```
+
+`next` is missing if the checker accepts every kind of use already, as for this rule, which is in the
+library. An entry cannot be written down without its proof, so a new one adds nothing to what is
+trusted. The checker's theorem holds for every list of equations. After `lake build` in `checker`, `hc rule`
+and `hc optimize --contract --pattern FILE` accept the uses that the equation covers.
+
+If the automatic proof does not get through, the report shows the numbers that are left:
+
+```text
+  open      the automatic proof does not get through. These are the numbers that are left. ...
+            unsolved goals
+            ...
+            a✝ : x✝ ≤ x✝¹
+            ⊢ 0 < x✝¹ ∧ 0 = x✝ / x✝¹ ∧ x✝ = x✝ % x✝¹
+```
+
+Here the goal is false for equal numbers, the runs show it too, and the rule should ask for the other
+branch.
+
+For a goal that is true, `--proof FILE` writes a Lean file with the statement. `lake env lean FILE` in
+`spec` shows what is left. Finish the proof there and run the same command again. Lean then checks that
+the file proves the equation of the rule, without other axioms. For example, this proves that dividing
+by `b` and then by `c` gives the same as in the other order:
+
+```lean
+  equation_numbers
+  constructor <;> simp only [Nat.div_div_eq_div_mul, Nat.mul_comm]
+```
+
+The form covers sums, differences and short divisions of `u8` to `u128`, `bitwise`, sums and products in
+the field, `u128s_from_felt252` and `u128_is_zero`, with numbers and named values as operands. It has no
+conditions and no replacement by another operation.
+
+An operand counts as any value, whatever its type. So the rule that `bitwise(x, 0)` gives 0 is right, and
+its goal is still false: nothing there says that `x` is below `2^128`. The same holds for a `u128` that
+becomes a `felt252` and comes back. Such a rule can have a proof if an earlier line of `given` has `x` as
+an operand of a checked sum, difference or division. The checker would need the types of the program
+for more.
 
 ## Find candidates
 
@@ -113,12 +202,17 @@ The search looks for an operation that runs again on the same operands, that has
 operands, whose types leave one outcome, that has 0 or 1 as an operand, for a storage read of the same
 address, and for a match on a value that was just computed. It ranks them by the gas of the recorded
 calls and by the number of programs. That gas is the price of the operation at its dearest branch
-times its runs. The replacement can cost something too, so it is not a forecast of the saving. Where the language
-can say it, the report has a rule to start from.
+times its runs, so it is an upper bound: the replacement can cost something too, and another line may
+still need the operation. Each candidate has its share of the gas of all recorded lines. Candidates
+that no shipped rule covers come first. The first lines give the sum of these, where an operation that
+two candidates name counts once. Where the language can say it, the report has a rule to start from.
 
 ## Limits
 
 - A rule replaces one operation. The operations before it stay, unless nothing else needs them.
+- `then OP(..) {..}` puts one operation in place of another. Its branches have to give the results that
+  the old ones gave, in the same order, and each old branch needs one. A result cannot be a constant or
+  a value from before. The report gives the line and the reason if a rule asks for more.
 - The matcher skips functions with loops inside one body. Sierra from Cairo has none.
 - The runs cover numbers, `bool` and structs of nothing. A use with arrays or other values does not run
   by itself, but the checker still decides about it in the whole program.
