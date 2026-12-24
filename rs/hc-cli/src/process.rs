@@ -37,6 +37,15 @@ pub(crate) fn tool(command: &mut Command, name: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// A word of a command line that a message shows, so that a shell reads it as it is.
+pub(crate) fn word(text: &str) -> String {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "-_./=:@%+,~".contains(c);
+    if !text.is_empty() && text.chars().all(plain) {
+        return text.to_owned();
+    }
+    format!("'{}'", text.replace('\'', "'\\''"))
+}
+
 type Stream = (usize, io::Result<Vec<u8>>);
 
 fn drain(index: usize, stream: Option<impl Read + Send + 'static>, done: Sender<Stream>) {

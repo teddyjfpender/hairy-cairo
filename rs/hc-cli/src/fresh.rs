@@ -19,7 +19,7 @@ use serde_json::{Value, json};
 
 use crate::problem::{Code, Problem};
 use crate::scratch::Scratch;
-use crate::{process, tool};
+use crate::{process, process::word, tool};
 
 /// A build that takes longer is a fault.
 const PATIENCE: Duration = Duration::from_secs(1800);
@@ -73,6 +73,20 @@ impl Place {
             name: file.file_name().map(PathBuf::from).unwrap_or_default(),
             test: file.file_name().is_some_and(|name| name.to_string_lossy().contains(".test.")),
         })
+    }
+
+    /// The command that makes this file again. Without the profile and the directory, Scarb would write
+    /// another file, and this one would stay old.
+    fn build(&self) -> String {
+        let mut command = "scarb".to_owned();
+        if self.profile != "dev" {
+            command = format!("{command} --profile {}", word(&self.profile));
+        }
+        if !self.usual {
+            let output = word(&self.output.display().to_string());
+            command = format!("{command} --target-dir {output}");
+        }
+        command + if self.test { " build --test" } else { " build" }
     }
 }
 
@@ -269,7 +283,7 @@ impl Check {
         let next = format!(
             "run `{}` in {} and then this command again. To use the old file on purpose, \
              add --allow-stale",
-            if place.test { "scarb build --test" } else { "scarb build" },
+            place.build(),
             place.root.display()
         );
         Err(Problem::new(Code::StaleClass, reason, next).into())
@@ -360,6 +374,16 @@ mod tests {
         let loose = scratch.path("loose/a/b/x.contract_class.json");
         let check = Check::new(&Stale::default()).file(&loose)?;
         assert_eq!(check["result"], "unknown");
+        // The next step makes the file again that was read, and not one of another profile.
+        for (file, command) in [
+            ("dev/app_C.contract_class.json", "scarb build"),
+            ("release/app_C.contract_class.json", "scarb --profile release build"),
+            ("dev/app_C.test.contract_class.json", "scarb build --test"),
+        ] {
+            let file = root.join("target").join(file);
+            write(&file, "{}", 60)?;
+            assert_eq!(Place::of(&file).context("the place")?.build(), command);
+        }
         // Neither has a copy that was kept to compare with.
         let kept = root.join("before/dev/app_C.contract_class.json");
         write(&kept, "{}", 60)?;
@@ -383,6 +407,8 @@ mod tests {
             let place = Place::of(&class).context("the place")?;
             assert_eq!(place.root, root.canonicalize()?);
             assert_eq!((place.usual, place.profile.as_str()), (false, "dev"));
+            let output = place.output.display();
+            assert_eq!(place.build(), format!("scarb --target-dir {output} build"));
             let built = changed(&class).context("a time")?;
             assert_eq!(newer(&place.root, &place.output, built).len(), 1);
             // The old version of a comparison can be a copy of the whole directory.

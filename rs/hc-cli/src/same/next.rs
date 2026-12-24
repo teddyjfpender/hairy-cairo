@@ -8,6 +8,7 @@ use serde_json::Value;
 
 use super::{Options, settled};
 use crate::fresh;
+use crate::process::word;
 
 /// Entry points named in one sentence.
 const SHOWN: usize = 3;
@@ -30,15 +31,6 @@ fn listed(rows: &[&Value]) -> String {
         return format!("{shown} and {} more", names.len() - SHOWN);
     }
     shown
-}
-
-/// A word of a command line.
-fn word(text: &str) -> String {
-    let plain = |c: char| c.is_ascii_alphanumeric() || "-_./=:@%+,~".contains(c);
-    if !text.is_empty() && text.chars().all(plain) {
-        return text.to_owned();
-    }
-    format!("'{}'", text.replace('\'', "'\\''"))
 }
 
 /// This command again for some entry points, with more options.

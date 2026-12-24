@@ -169,8 +169,8 @@ READS_CHANGED = {
 # The old version checks the type of a value that the new one no longer reads. The search can put a value
 # there that has not this type, but the contract cannot. The first texts go into both versions.
 IMPOSSIBLE = ([("array![first.into() + second.into()].span()", "array![first.into()].span()"),
-               ("    assert(second < 1000, 'second');\n", "")],
-              [("    let second = small(5);\n", "")])
+               ("    assert(second < 1000, 'second');\n", ""), ("let second", "let _second")],
+              [("    let _second = small(5);\n", "")])
 # A border that shows only in a state that the contract made itself, because of the hash.
 MADE = ([(" == load(2), 'not owner');\n    store(1, value.into());",
           " == load(2) || true, 'not owner');\n    store(1, value.into());\n"
@@ -693,7 +693,9 @@ mkdir -p "$2/dev" && cp {new} "$2/dev/app_C.contract_class.json"
     require("WARNING: nothing shows that" in out, f"no warning: {out}")
     (root / "out/CACHEDIR.TAG").write_text("# This file is a cache directory tag created by scarb.\n")
     for command, args in (("same", [base, chosen]), ("bound", [chosen]), ("certify", [chosen])):
-        tools.failed(command, *args, code="stale-class", env=env)
+        report = tools.failed(command, *args, code="stale-class", env=env)
+        # A build without the option would leave this file as it is.
+        require(f"run `scarb --target-dir {root}/out build` in {root} " in report["next"], f"{command}: {report['next']}")
     # As the old version it can be a copy of the whole directory.
     tools.report(chosen, base, "--entry", "limit", expect=FINE, env=env)
     age(source, 5)
