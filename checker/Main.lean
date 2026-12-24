@@ -1020,14 +1020,15 @@ private def checkImproves (old new costs costs' : String) : IO UInt32 := do
 -- decided, 3 if a file cannot be read.
 private def checkSame (old new : String) (pairs : List String) : IO UInt32 := do
   try
-    let some pairs := pairs.mapM fun s => match (s.splitOn ":").map String.toNat? with
+    let full := pairs.contains "explain"
+    let some pairs := (pairs.filter (· != "explain")).mapM fun s => match (s.splitOn ":").map String.toNat? with
         | [some i, some j] => some (i, j)
         | _ => none
       | throw (IO.userError "expected pairs of positions such as 3:4")
     let oj ← readJson old
     let nj ← readJson new
     let result : Except String (Bool × Json) := do
-      Same.report (← V1.Sierra.parse oj) (← V1.Sierra.parse nj) pairs
+      Same.report (← V1.Sierra.parse oj) (← V1.Sierra.parse nj) pairs full
     match result with
     | .ok (all, j) => IO.println j.compress; return if all then 0 else 2
     | .error reason => IO.eprintln reason; return 3

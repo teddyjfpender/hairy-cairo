@@ -148,8 +148,8 @@ spec/HairyCairoSpec/Math Address Align Array Boolean Bounded BoundedArithmetic C
 # Improve/Alike states when two programs do the same without regard to gas.
 spec/HairyCairoSpec/Improve Alike Controls Facts Graph GraphSound Laws Lead Line Lockstep Names Operations Region Relation Reserve Shapes Values
 # Same/Functions gives the value-level meaning of Sierra for hc same, and Same/Graph is its checker. The
-# rest is proof.
-spec/HairyCairoSpec/Same Expressions Functions Graph GraphSound
+# rest is proof, and Controls is test data.
+spec/HairyCairoSpec/Same Controls Expressions Functions Graph GraphSound
 spec/HairyCairoSpec/Opt Bounds Compact Convolution Direct Division DivisionCost DivisorSharing Fold Ledger Lift Limbs Loop MergeCost PaidTail Poly
 spec/HairyCairoSpec/Opt Power Product Recurrence Rules Schedule SecondOrder Sort SquareCost Unroll Wide WideFold WideLower ZeroRange
 spec/HairyCairoSpec/Refine AllPaths Automatic AutomaticVariant AutomaticOption AutomaticOutcome AutomaticByte AutomaticOutcomeMatch AutomaticRules AutomaticSigned AutomaticTrim AutomaticWide AutomaticDomain AutomaticRecursion AutomaticRelational Area Charged ChargedCalls ChargedLocal ChargedLocalSteps ChargedNetwork ChargedNetworkCalls ChargedNetworkSteps ChargedRanges ChargedSteps ChargedWidths ExecutionTree Manhattan MathAddress MathComposite MathDowncast MathNarrowing OutcomeSteps SignedMix LocalWitness MathAlign MathArray MathArrayTrace Ownership OwnershipCode OwnershipRun OwnershipFresh MathBoolean MathBounded MathBoundedArithmetic MathCast MathPacked MathReinterpret MathEnumeration MathField MathFrame MathGasRead MathJump MathLocalBox MathLocalStore MathPairConstant MathRedeposit MathScalarConstant MathSigned MathStore MathStoreCursor MathStoreResult MathStruct MathStructural MathTracking MathUnsigned MathWordWitness OwnershipCell OwnershipToken OwnershipShape OwnershipArray OwnershipComposed OwnershipAbstract WriteOnce OwnershipRegion OwnershipFrame OwnershipFrameSound ArenaCheck ArenaLog DictFlow DictRun Sized Recorded ArrayFlow AutomaticInterval AutomaticInverse AutomaticBook AutomaticBookCalls AutomaticBookMoves AutomaticSafe AutomaticSafeRules AutomaticSafeCalls CallSite
@@ -213,9 +213,9 @@ checker/HairyCairoChecker/LirSierra Blocks Builtins Data Format Motion Numeric P
 # Improve/Read gives Sierra names their meaning. Improve/Build proposes graphs and is not trusted.
 checker/HairyCairoChecker/Improve Build Read Run Verdict
 # Same/Meaning gives Sierra names their meaning when two programs are compared for equal behaviour. Its
-# premise World.Shaped is an argument of Same/Verdict.same_sound. Same/Build and Same/Know propose graphs
+# premise World.Shaped is an argument of Same/Verdict.same_sound. Same/Build and Same/Join propose graphs
 # and are not trusted. Same/Report writes the answer.
-checker/HairyCairoChecker/Same Build Know Meaning Renumber Report Verdict
+checker/HairyCairoChecker/Same Build Join Meaning Renumber Report Verdict
 # Optimization chains the checkers of the rewrites and hands the end points to Improve/Verdict. Its
 # tables name the checker of each rule, and check_improves ties a comparison of gas to Improve.improves.
 checker/HairyCairoChecker Optimization

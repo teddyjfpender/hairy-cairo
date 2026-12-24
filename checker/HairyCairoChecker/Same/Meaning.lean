@@ -1,4 +1,4 @@
-import HairyCairoSpec.Improve.Alike
+import HairyCairoSpec.Same.GraphSound
 import HairyCairoChecker.Matching.Blocks
 
 /-! # What a Sierra program means, whatever its numbers are
@@ -19,7 +19,8 @@ namespace HairyCairoChecker.Same
 
 open Lean (Json)
 open HairyCairoChecker.V1
-open HairyCairoSpec.Improve
+open HairyCairoSpec.Improve (Val Entry Model)
+open HairyCairoSpec.Same (Fn Fun Others)
 open HairyCairoSpec.EndToEnd (Answer Ending)
 open HairyCairoSpec (Felt)
 
@@ -137,17 +138,88 @@ def keepers : List String := ["store_temp", "rename", "unwrap_non_zero", "u8_to_
 def idlers : List String := ["jump", "branch_align", "enable_ap_tracking", "disable_ap_tracking",
   "revoke_ap_tracking", "finalize_locals"]
 
-/-- Libfuncs with one branch whose results depend on their operands alone, with the number of
-builtin cursors, which come first and come back first, and of the other results. Their builtins leave
-the prover no choice, and they have a result for all operands of their types. -/
-def functions : List (String × Nat × Nat) := [("pedersen", 1, 1), ("hades_permutation", 1, 3),
-  ("storage_base_address_from_felt252", 1, 1), ("storage_base_address_const", 0, 1),
-  ("storage_address_from_base_and_offset", 0, 1), ("contract_address_const", 0, 1),
-  ("class_hash_const", 0, 1), ("felt252_add", 0, 1), ("felt252_sub", 0, 1), ("felt252_mul", 0, 1),
-  ("bool_to_felt252", 0, 1), ("bounded_int_add", 0, 1), ("bounded_int_sub", 0, 1),
-  ("bounded_int_mul", 0, 1), ("bitwise", 1, 3), ("array_append", 0, 1), ("array_len", 0, 1),
-  ("span_from_tuple", 0, 1), ("null", 0, 1), ("nullable_from_box", 0, 1),
-  ("const_as_immediate", 0, 1), ("const_as_box", 0, 1)]
+/-- Libfuncs that are functions: the operands alone fix the branch and the results, no prover has a
+choice, and there is a result for all operands of the right types. Each row has the number of builtin
+cursors, which come first and come back first, and the number of other results on each branch.
+
+Left out are `ec_point_from_x_nz`, where a prover picks the sign of `y`, the `ec_state` operations, which
+start at a point that a prover picks, everything that leaves a check to a later `guarantee`, and
+the dictionaries and circuits. Such an operation has to run in both programs in the same order. -/
+def functions : List (Nat × List Nat × List String) := [
+  (0, [1], ["bool_and_impl", "bool_or_impl", "bool_xor_impl", "felt252_div",
+    "felt252_add_const", "felt252_sub_const", "felt252_mul_const", "felt252_div_const",
+    "storage_address_from_base_and_offset", "null",
+    "nullable_from_box", "nullable_forward_snapshot", "ec_point_zero", "ec_neg", "ec_neg_nz",
+    "sha256_state_handle_init", "sha256_state_handle_digest", "sha512_state_handle_init",
+    "sha512_state_handle_digest", "blake2s_compress", "blake2s_finalize", "const_as_immediate",
+    "const_as_box"]),
+  (0, [2], ["ec_point_unwrap"]),
+  (0, [0, 1], ["match_nullable", "ec_point_is_zero"]),
+  (0, [1, 0], ["ec_point_try_new_nz", "tuple_from_span"]),
+  (0, [2, 1], ["array_snapshot_pop_back"]),
+  (1, [1], ["pedersen", "u128_byte_reverse", "u8_sqrt", "u16_sqrt", "u32_sqrt", "u64_sqrt", "u128_sqrt"]),
+  (1, [3], ["hades_permutation", "bitwise", "u8_bitwise", "u16_bitwise", "u32_bitwise", "u64_bitwise"]),
+  (1, [2], ["bounded_int_div_rem"]),
+  (1, [1, 0], ["downcast", "i8_try_from_felt252", "i16_try_from_felt252", "i32_try_from_felt252",
+    "i64_try_from_felt252", "i128_try_from_felt252", "array_get", "array_slice"]),
+  (1, [1, 1], ["i8_diff", "i16_diff", "i32_diff", "i64_diff", "i128_diff", "bounded_int_constrain"]),
+  (1, [2, 1], ["array_snapshot_multi_pop_front", "array_snapshot_multi_pop_back"]),
+  (1, [1, 1, 1], ["i8_overflowing_add_impl", "i16_overflowing_add_impl", "i32_overflowing_add_impl",
+    "i64_overflowing_add_impl", "i128_overflowing_add_impl", "i8_overflowing_sub_impl",
+    "i16_overflowing_sub_impl", "i32_overflowing_sub_impl", "i64_overflowing_sub_impl",
+    "i128_overflowing_sub_impl"])]
+
+/-- The row of a function. -/
+def function (g : String) : Option (Nat × List Nat) :=
+  (functions.find? (·.2.2.contains g)).map fun x => (x.1, x.2.1)
+
+/-- Libfuncs that ask whether a number is zero. -/
+def zeros : List String := ["felt252_is_zero", "u8_is_zero", "u16_is_zero", "u32_is_zero", "u64_is_zero",
+  "u128_is_zero", "bounded_int_is_zero"]
+
+/-- Libfuncs that compare two numbers. -/
+def equals : List String := ["u8_eq", "u16_eq", "u32_eq", "u64_eq", "u128_eq", "i8_eq", "i16_eq",
+  "i32_eq", "i64_eq", "i128_eq"]
+
+/-- Conversions that keep a number below a bound and refuse all others. -/
+def bounds : List (String × Nat) := [("u8_try_from_felt252", 2 ^ 8), ("u16_try_from_felt252", 2 ^ 16),
+  ("u32_try_from_felt252", 2 ^ 32), ("u64_try_from_felt252", 2 ^ 64),
+  ("bytes31_try_from_felt252", 2 ^ 248), ("class_hash_try_from_felt252", 2 ^ 251),
+  ("contract_address_try_from_felt252", 2 ^ 251), ("storage_address_try_from_felt252", 2 ^ 251)]
+
+/-- Unsigned types with the number of their values. -/
+def unsigned : List (String × Nat) := [("u8", 2 ^ 8), ("u16", 2 ^ 16), ("u32", 2 ^ 32), ("u64", 2 ^ 64),
+  ("u128", 2 ^ 128)]
+
+/-- The least and the greatest number of a type of integers. -/
+def Term.range : Term → Option (Int × Int)
+  | .decl "BoundedInt" [.value a, .value b] => some (a, b)
+  | .decl "NonZero" [t] => t.range
+  | .decl g [] => match unsigned.lookup g with
+    | some n => some (0, n - 1)
+    | none => (unsigned.find? fun u => "i" ++ (u.1.drop 1).toString = g).map fun u => (-(u.2 / 2 : Nat), (u.2 / 2 : Nat) - 1)
+  | _ => none
+
+/-- The range of a type of natural numbers: the least one, and the first one above all. -/
+def Term.naturals (t : Term) : Option (Nat × Nat) :=
+  match t.range with
+  | some (.ofNat a, .ofNat b) => some (a, b + 1)
+  | _ => none
+
+/-- Arithmetic whose result is a number in a cell. A bounded number is kept as a field element, also if it
+is negative, so sums, differences and products are those of the field. -/
+def arithmetic (g : String) : Option (Nat × Fun) :=
+  if ["felt252_add", "bounded_int_add"].contains g then some (0, .add) else
+  if ["felt252_sub", "bounded_int_sub"].contains g then some (0, .sub) else
+  if ["felt252_mul", "bounded_int_mul", "u8_wide_mul", "u16_wide_mul", "u32_wide_mul", "u64_wide_mul",
+    "i8_wide_mul", "i16_wide_mul", "i32_wide_mul", "i64_wide_mul"].contains g then some (0, .mul) else
+  if ["u8_safe_divmod", "u16_safe_divmod", "u32_safe_divmod", "u64_safe_divmod",
+    "u128_safe_divmod"].contains g then some (1, .divide) else
+  match unsigned.find? (fun u => u.1 ++ "_overflowing_add" = g),
+      unsigned.find? (fun u => u.1 ++ "_overflowing_sub" = g) with
+  | some u, _ => some (1, .overAdd u.2)
+  | _, some u => some (1, .overSub u.2)
+  | _, _ => none
 
 /-- Libfuncs of 2.22.0 that read the gas that is left or move it out of the wallet, and calls that
 the reader cannot follow. -/
@@ -171,50 +243,100 @@ def syscalls : List (String × Nat) := [("call_contract", 1), ("deploy", 2), ("g
 def syscall (g : String) : Option Nat :=
   if g.endsWith "_syscall" then syscalls.lookup (g.dropEnd "_syscall".length).toString else none
 
-/-- What a libfunc does. -/
-def classify : Term → Option HairyCairoSpec.Improve.Decl
+/-- What a libfunc does. A function without a known meaning has the number 0 here. -/
+def describe : Term → Option HairyCairoSpec.Same.Decl
   | .decl g args =>
-    let known (op : Op) := some (Decl.known op)
+    let fn (f : Fun) : Option HairyCairoSpec.Same.Decl := some (.sure 0 (.fn f))
     if observers.contains g then none else
     if g.endsWith "_syscall" then (syscall g).map fun n => .syscall [2 + n, 3] else
-    if keepers.contains g then known .keep else
-    if idlers.contains g then known .nothing else
-    let other := match functions.lookup g with
-      | some (k, n) => some (.total k n)
-      | none => some .other
-    match g, args with
-    | "store_local", _ => known .store
-    | "dup", _ | "snapshot_take", _ => known .dup
-    | "drop", _ => known .drop
+    if keepers.contains g then fn .keep else
+    if idlers.contains g then fn .nothing else
+    if zeros.contains g then fn .isZero else
+    if equals.contains g then fn .equal else
+    let other : Option HairyCairoSpec.Same.Decl := match function g with
+      | some (k, ws) => some (.sure k (.lib 0 ws))
+      | none => match bounds.lookup g with
+        | some n => some (.sure 1 (.fn (.below n)))
+        | none => some (.other 0)
+    match arithmetic g with
+    | some (k, f) => some (.sure k (.fn f))
+    | none => match g, args with
+    | "store_local", _ => fn .second
+    | "dup", _ | "snapshot_take", _ => fn .copy
+    | "drop", _ => fn .nothing
     -- A slot that nothing has written has no content, and neither has the table of builtin costs.
-    | "alloc_local", _ | "get_builtin_costs", _ => known (.const .token)
-    | "array_new", _ => known (.const .nil)
+    | "alloc_local", _ | "get_builtin_costs", _ => fn (.const .token)
+    -- An array is the list of its elements, and so is a struct.
+    | "array_new", _ => fn (.const .nil)
+    | "array_append", _ => fn .append
+    | "array_len", _ => fn .length
+    | "array_pop_front", _ | "array_snapshot_pop_front", _ => fn (.front true)
+    | "array_pop_front_consume", _ => fn (.front false)
+    | "span_from_tuple", _ => fn .keep
     -- A box has its contents, so a boxed constant is that constant.
     | "const_as_immediate", [t] | "const_as_box", t :: _ => match t.constant with
-      | some v => known (.const v)
+      | some v => fn (.const v)
       | none => other
     | "felt252_const", [.value n] | "u8_const", [.value n] | "u16_const", [.value n]
-    | "u32_const", [.value n] | "u64_const", [.value n] | "u128_const", [.value n] =>
-      known (.const (cell n))
+    | "u32_const", [.value n] | "u64_const", [.value n] | "u128_const", [.value n]
+    | "i8_const", [.value n] | "i16_const", [.value n] | "i32_const", [.value n]
+    | "i64_const", [.value n] | "i128_const", [.value n] | "bytes31_const", [.value n]
+    | "class_hash_const", [.value n] | "contract_address_const", [.value n]
+    | "storage_base_address_const", [.value n] => fn (.const (cell n))
+    | "bounded_int_trim_min", [t] => match t.range with
+      | some (n, _) => fn (.trim (cell n))
+      | none => other
+    | "bounded_int_trim_max", [t] => match t.range with
+      | some (.ofNat _, .ofNat n) => fn (.trimLast (n + 1))
+      | some (_, n) => fn (.trim (cell n))
+      | none => other
+    | "bounded_int_wrap_non_zero", _ => fn .keep
+    -- Only natural numbers are in the order of their cells.
+    | "bounded_int_constrain", [t, .value (.ofNat n)] => match t.naturals with
+      | some _ => some (.sure 1 (.fn (.constrain n)))
+      | none => other
+    | "bounded_int_div_rem", [t, u] => match t.naturals, u.naturals with
+      | some _, some _ => some (.sure 1 (.fn .divide))
+      | _, _ => other
+    | "downcast", [t, u] => match t.naturals, u.naturals with
+      | some (a, _), some (c, d) => if c ≤ a then some (.sure 1 (.fn (.below d))) else other
+      | _, _ => other
+    | "storage_base_address_from_felt252", _ => some (.sure 1 (.fn .base))
+    | "u256_is_zero", _ => fn .wideZero
     | "struct_construct", [t] => match t.members "Struct" with
-      | some ts => known (.build ts.length)
+      | some ts => fn (.build ts.length)
       | none => other
     | "struct_deconstruct", [t] | "struct_snapshot_deconstruct", [t]
     | "struct_boxed_deconstruct", [t] => match t.bare.members "Struct" with
-      | some ts => known (.split ts.length)
+      | some ts => fn (.split ts.length)
       | none => other
-    | "enum_init", [_, .value (.ofNat i)] => known (.init i)
+    | "enum_init", [t, .value (.ofNat i)] => match t.members "Enum" with
+      | some ts => if i < ts.length then fn (.init (ts.length - 1) i) else other
+      | none => other
     -- One meaning for the match of 2.22.0 and the two of earlier releases.
     | "enum_match", [t] | "enum_match_v2", [t] | "enum_snapshot_match", [t] =>
       match t.bare.members "Enum" with
-      | some ts => known (.pick ts.length)
-      | none => other
-    | "bool_not_impl", _ => known .not
-    | "withdraw_gas", _ | "withdraw_gas_all", _ => known .withdraw
-    | "redeposit_gas", _ => known .refund
+      | some (_ :: ts) => fn (.pick ts.length)
+      | _ => other
+    | "bool_not_impl", _ => fn .not
+    | "bool_to_felt252", _ => fn .which
+    | "enum_from_bounded_int", [t] => match t.members "Enum" with
+      | some (_ :: ts) => if ts.all fun t => (t.members "Struct").any (·.isEmpty) then fn (.tag ts.length) else other
+      | _ => other
+    | "u128s_from_felt252", _ => some (.sure 1 (.fn .halves))
+    | "withdraw_gas", _ | "withdraw_gas_all", _ => some .withdraw
+    | "redeposit_gas", _ => some .refund
     | "felt252_dict_squash", _ => some .squash
     | _, _ => other
   | _ => none
+
+/-- The declaration with its own number. -/
+def numbered (lib : Nat) : HairyCairoSpec.Same.Decl → HairyCairoSpec.Same.Decl
+  | .sure k (.lib _ ws) => .sure k (.lib lib ws)
+  | d => d
+
+/-- What the libfunc with the number `lib` does. -/
+def classify (lib : Nat) (t : Term) : Option HairyCairoSpec.Same.Decl := (describe t).map (numbered lib)
 
 /-! ## Worlds -/
 
@@ -226,8 +348,8 @@ structure World where
   run : Term → List Val → Option (Nat × List Val)
   /-- Honest results are accepted. -/
   sound : ∀ {t vs b outs}, run t vs = some (b, outs) → accept t vs b outs
-  /-- The results of a function of its operands, after its cursors. -/
-  apply : Term → List Val → Option (List Val)
+  /-- The branch and the results of a function, after its cursors. -/
+  apply : Term → List Val → Nat × List Val
   /-- What a squash returns. -/
   earned : Term → List Val → Nat
   /-- What a system call sends. -/
@@ -237,7 +359,7 @@ structure World where
 
 /-- PREMISE. A system call can read each reply that is not garbled, and binds as many results as its
 declaration says. -/
-def World.Shaped (w : World) : Prop := ∀ t widths, classify t = some (.syscall widths) →
+def World.Shaped (w : World) : Prop := ∀ t widths, describe t = some (.syscall widths) →
   ∀ vs a, (w.request t vs).isSome → a ≠ .garbled →
     ∃ b outs, w.reply t vs a = some (b, outs) ∧ widths[b]? = some outs.length
 
@@ -254,7 +376,7 @@ def World.through (w : World) (name : Nat → Option Term) : Others :=
 
 /-- The meaning of all declarations with these names. -/
 def World.model (w : World) (name : Nat → Option Term) : Model Val :=
-  HairyCairoSpec.Improve.model (w.through name) fun lib => name lib >>= classify
+  HairyCairoSpec.Same.model (w.through name) fun lib => name lib >>= classify lib
 
 /-- Function `f` of the program `p` in the world `w`. Other functions of `p` matter only if `f` calls them. -/
 def entry (w : World) (p : Sierra) (f : SFunc) : Entry Val where
@@ -265,13 +387,30 @@ def entry (w : World) (p : Sierra) (f : SFunc) : Entry Val where
 
 theorem World.model_eq {w : World} {n n' : Nat → Option Term} {i j : Nat} (h : n i = n' j) :
     w.model n i = w.model n' j := by
-  have here (n : Nat → Option Term) (i : Nat) : w.model n i = w.model (fun _ => n i) 0 := rfl
-  rw [here n i, here n' j, h]
+  simp only [model, HairyCairoSpec.Same.model, h]
+  cases ht : n' j with
+  | none => rfl
+  | some t =>
+    simp only [Option.bind_some, Option.bind_eq_bind, classify]
+    cases describe t with
+    | none => rfl
+    | some d =>
+      cases d with
+      | sure k f => cases f <;> simp only [Option.map_some, numbered, HairyCairoSpec.Same.Fn.call,
+          HairyCairoSpec.Same.Fn.run, through, h, ht]
+      | _ => simp only [Option.map_some, numbered, through, h, ht]
 
 theorem World.through_shaped {w : World} (h : w.Shaped) (n : Nat → Option Term) :
-    (w.through n).Shaped fun lib => n lib >>= classify := by
+    (w.through n).Shaped fun lib => n lib >>= classify lib := by
   intro lib widths hd
   obtain ⟨t, ht, hd⟩ := Option.bind_eq_some_iff.mp hd
+  have hd : describe t = some (.syscall widths) := by
+    obtain ⟨d, hd, e⟩ := Option.map_eq_some_iff.mp hd
+    rw [hd]
+    unfold numbered at e
+    split at e
+    · cases e
+    · rw [e]
   have := h t widths hd
   simpa only [through, ht, Option.getD_some] using this
 

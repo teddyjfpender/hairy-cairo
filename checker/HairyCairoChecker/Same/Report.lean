@@ -11,48 +11,91 @@ namespace HairyCairoChecker.Same
 open Lean (Json)
 open HairyCairoChecker.V1
 
-/-- Compare the functions at these positions, and tell whether all are the same. -/
-def report (p q : Sierra) (pairs : List (Nat × Nat)) : Except String (Bool × Json) := do
+/-- A value, for a reader. -/
+private def value : HairyCairoSpec.Improve.Val → String
+  | .word n => if n < 2 ^ 64 then toString n else s!"0x{String.ofList (Nat.toDigits 16 n)}"
+  | .cons x y => s!"[{value x} . {value y}]"
+  | .variant i x => s!"variant {i} {value x}"
+  | .nil => "nil"
+  | _ => "?"
+
+/-- An expression, for a reader. -/
+private def show_ (names : Nat → Option Term) : Nat → HairyCairoSpec.Same.Ex → String
+  | 0, _ => "..."
+  | _, .atom c => s!"x{c}"
+  | _, .lit v => value v
+  | n + 1, .app h xs =>
+    let f : HairyCairoSpec.Same.Fn → String
+      | .lib i _ => match names i with
+        | some (.decl g _) => g
+        | _ => "?"
+      | .fn f => ((reprStr f).splitOn "Fun.").getLastD ""
+    let h := match h with
+      | .index g => s!"branch of {f g}"
+      | .result g j => if j == 0 then f g else s!"{f g}.{j}"
+      | .same => "equal" | .flip => "not" | .less => "less"
+    s!"{h}({", ".intercalate (xs.args.map (show_ names n))})"
+  | _, _ => "()"
+
+/-- What both programs hold at an obstacle. -/
+private def explain (names : Nat → Option Term) (s : State) : Json :=
+  let places (ps : HairyCairoSpec.Same.Places) := Json.arr (ps.map fun (x, e) =>
+    Json.str s!"{x.1}:{x.2} = {show_ names 7 e}").toArray
+  Json.mkObj [("old", places s.old), ("new", places s.new),
+    ("known", .arr (s.known.map fun (e, b) => Json.str s!"{show_ names 7 e} = {b}").toArray),
+    ("pending", .arr (s.pending.map fun ((e, b), k) =>
+      Json.str s!"{if k then "new" else "old"}: {show_ names 7 e} = {b}").toArray)]
+
+/-- Compare the functions at these positions, and tell whether all are the same. With `full` an
+obstacle comes with the values that both programs hold there. -/
+def report (p q : Sierra) (pairs : List (Nat × Nat)) (full : Bool := false) : Except String (Bool × Json) := do
   let x ← ready p q
-  let g := x.guide
-  let mut all := true
-  let mut rows := #[]
+  let mut fs := #[]
   for (i, j) in pairs do
     let some f := p.funcs[i]? | throw s!"OBL-SAME: the first program has no function {i}"
     let some f' := q.funcs[j]? | throw s!"OBL-SAME: the second program has no function {j}"
+    fs := fs.push (f, f')
+  let mut all := true
+  let mut rows := #[]
+  for ((i, j), a) in pairs.zip (answers x x.guide fs.toList) do
     let ids := [("old", Json.num i), ("new", Json.num j)]
-    match compare x g f f' with
-    | .same nodes _ _ =>
-      rows := rows.push <| Json.mkObj <| ids ++
-        [("result", .str "same"), ("evidence", .str "proved"), ("pairs", .num nodes.size)]
+    match a.2 with
+    | .same .. =>
+      rows := rows.push <| Json.mkObj <| ids ++ [("result", .str "same"), ("evidence", .str "proved")]
     | .undecided why =>
       all := false
       rows := rows.push <| Json.mkObj <| ids ++ [("result", .str "not decided"), ("obstacle",
-        Json.mkObj [("reason", .str why.reason), ("old_statement", .num why.old),
-          ("new_statement", .num why.new)])]
+        Json.mkObj <| [("reason", .str why.reason), ("old_statement", .num why.old),
+          ("new_statement", .num why.new)] ++ match why.state with
+            | some s => if full then [("state", explain x.merged.name s)] else []
+            | none => [])]
   return (all, Json.mkObj [("format", .str "hc-check/same/v1"),
     ("exception", .str "Both programs were compared without gas. A run that runs out of gas in one \
       program need not do so in the other."),
     ("functions", .arr rows)])
 
-/-- What `classify` says about each libfunc: its kind and the numbers that fix its form. A test
-compares them with the signatures of the pinned compiler. -/
+/-- What `classify` says about each libfunc: its kind, the number of cursors that come first and the
+number of results on each branch. A test compares them with the signatures of the pinned compiler. -/
 def declarations (p : Sierra) : Json :=
-  let kind : Option HairyCairoSpec.Improve.Decl → String × List Nat
+  let named : HairyCairoSpec.Same.Fun → String
+    | .keep => "keep" | .second => "second" | .copy => "copy" | .nothing => "nothing" | .const _ => "const"
+    | .build _ => "build" | .split _ => "split" | .init .. => "init" | .pick _ => "pick" | .not => "not"
+    | .equal => "equal" | .isZero => "is-zero" | .wideZero => "wide-zero" | .add => "add" | .sub => "sub"
+    | .mul => "mul" | .base => "base" | .below _ => "below"
+    | .constrain _ => "constrain" | .trim _ => "trim" | .trimLast _ => "trim-last" | .overSub _ => "over-sub" | .overAdd _ => "over-add"
+    | .divide => "divide" | .append => "append" | .length => "length"
+    | .front _ => "front" | .tag _ => "tag" | .halves => "halves" | .which => "which"
+  let kind : Option HairyCairoSpec.Same.Decl → String × List Nat
     | none => ("refused", [])
+    | some (.sure k (.fn f)) => (named f, k :: f.widths)
+    | some (.sure k (.lib _ ws)) => ("function", k :: ws)
+    | some (.other _) => ("other", [])
     | some (.syscall widths) => ("syscall", widths)
-    | some (.function n) => ("known", [n])
-    | some (.total k n) => ("function", [k, n])
+    | some .withdraw => ("withdraw", [])
+    | some .refund => ("refund", [])
     | some .squash => ("squash", [])
-    | some .other => ("other", [])
-    | some (.known op) => match op with
-      | .keep => ("keep", []) | .store => ("store", []) | .nothing => ("nothing", [])
-      | .drop => ("drop", []) | .dup => ("dup", []) | .const _ => ("const", [])
-      | .build n => ("build", [n]) | .split n => ("split", [n]) | .init i => ("init", [i])
-      | .pick n => ("pick", [n]) | .not => ("not", []) | .withdraw => ("withdraw", []) | .refund => ("refund", [])
-      | _ => ("known", [])
   Json.arr <| (p.libfuncs.map fun (lib, d) =>
-    let (k, ns) := kind (spelled p lib >>= classify)
+    let (k, ns) := kind (spelled p lib >>= classify lib)
     Json.arr #[.num lib, .str d.generic, .str k, .arr (ns.map fun n : Nat => (n : Json)).toArray]).toArray
 
 end HairyCairoChecker.Same

@@ -2,7 +2,7 @@ import HairyCairoChecker.Same.Renumber
 
 /-! # The verdict on two programs that should do the same
 
-`Ready.accepts` checks a graph for one pair of functions with `HairyCairoSpec.Improve.accepts`, and
+`Ready.accepts` checks a graph for one pair of functions with `HairyCairoSpec.Same.accepts`, and
 `same_sound` is the theorem behind it. The graph comes from `Same/Build.lean`, which is not
 trusted. The theorem is about the two Sierra programs as they were read, on values
 (`HairyCairoSpec.Improve.Values`), with the declarations as `Same/Meaning.lean` describes them. It
@@ -11,7 +11,8 @@ says nothing about CASM. -/
 namespace HairyCairoChecker.Same
 
 open HairyCairoChecker.V1
-open HairyCairoSpec.Improve
+open HairyCairoSpec.Improve (Val Entry Model Alike Mode values_renumber Listing.renumber)
+open HairyCairoSpec.Same (Node Deal)
 open HairyCairoSpec.EndToEnd (Ending)
 open HairyCairoSpec.Simulation (Listing)
 
@@ -22,9 +23,9 @@ structure Ready (p q : Sierra) where
   /-- They are right. -/
   right : merge p q = .ok merged
   /-- What the numbers do, as an array. -/
-  table : Array (Option HairyCairoSpec.Improve.Decl) := merged.table.terms.map classify
+  table : Array (Option HairyCairoSpec.Same.Decl) := merged.table.terms.mapIdx classify
   /-- It is the table of the numbers. -/
-  tabled : table = merged.table.terms.map classify := by rfl
+  tabled : table = merged.table.terms.mapIdx classify := by rfl
   /-- The first program with common numbers. -/
   old : Listing := Listing.renumber (merged.lib merged.old) (Matching.listing p)
   /-- It is that program. -/
@@ -43,21 +44,29 @@ def ready (p q : Sierra) : Except String (Ready p q) :=
 variable {p q : Sierra}
 
 /-- What a number does. -/
-def Ready.decl (x : Ready p q) (k : Nat) : Option HairyCairoSpec.Improve.Decl := (x.table[k]?).join
+def Ready.decl (x : Ready p q) (k : Nat) : Option HairyCairoSpec.Same.Decl := (x.table[k]?).join
 
-/-- A program with one entry point. Its other functions count only where they are called. -/
-def only (l : Listing) (f : SFunc) : Listing := { l with funcs := #[(f.entry, f.params.map (·.1))] }
+/-- A graph for many pairs of functions. -/
+structure Graph where
+  /-- The nodes. -/
+  nodes : Array Node
+  /-- The ways in which pairs of functions return. -/
+  posts : Array (List Deal)
+deriving Inhabited
+
+/-- Every node of the graph is right. -/
+def Ready.nodesOk (x : Ready p q) (g : Graph) : Bool :=
+  HairyCairoSpec.Same.nodesOk x.decl x.old x.new g.posts g.nodes
 
 /-- The checker accepts the graph with this first node for the functions `f` and `f'`. -/
-def Ready.accepts (x : Ready p q) (f f' : SFunc) (nodes : Array Node) (first : Nat) : Bool :=
-  HairyCairoSpec.Improve.accepts x.decl (only x.old f) (only x.new f') .none .none #[] #[] nodes 0
-    [first]
+def Ready.entryOk (g : Graph) (f f' : SFunc) (first : Nat) : Bool :=
+  HairyCairoSpec.Same.entryOk g.posts g.nodes first (f.entry, f.params.map (·.1)) (f'.entry, f'.params.map (·.1))
 
 private theorem lts_eq {w : World} {r : Sierra} {f : SFunc} {number : Nat → Nat} {name : Nat → Option Term}
     (h : ∀ lib, spelled r lib = name (number lib)) (decode : List Val → Ending) (m : Mode)
     (host : HairyCairoSpec.EndToEnd.Env HairyCairoSpec.EndToEnd.Request HairyCairoSpec.EndToEnd.Reply)
     (price : Nat → Nat) : (entry w r f).lts decode m host price =
-      (⟨w.model name, only (Listing.renumber number (Matching.listing r)) f, f.entry,
+      (⟨w.model name, Listing.renumber number (Matching.listing r), f.entry,
         f.params.map (·.1)⟩ : Entry Val).lts decode m host price :=
   values_renumber (M := w.model (spelled r)) (M' := w.model name) (f := number)
     (fun lib => World.model_eq (h lib)) rfl
@@ -66,17 +75,18 @@ private theorem lts_eq {w : World} {r : Sierra} {f : SFunc} {number : Nat → Na
 every host, at all prices and budgets, and for honest and dishonest provers: what one of them can
 show, the other can show with the same system calls, replies, ending and data (`Alike`). A run that
 fails a withdrawal of gas has a counterpart that fails the matching one. -/
-theorem same_sound (x : Ready p q) {f f' : SFunc} {nodes : Array Node} {first : Nat}
-    (h : x.accepts f f' nodes first = true) {w : World} (shaped : w.Shaped)
-    (decode : List Val → Ending) : Alike decode (entry w p f) (entry w q f') := by
-  have decl : x.decl = fun k => x.merged.name k >>= classify := by
+theorem same_sound (x : Ready p q) {f f' : SFunc} {g : Graph} {first : Nat}
+    (nodes : x.nodesOk g = true) (entry_ : Ready.entryOk g f f' first = true) {w : World}
+    (shaped : w.Shaped) (decode : List Val → Ending) : Alike decode (entry w p f) (entry w q f') := by
+  have decl : x.decl = fun k => x.merged.name k >>= classify k := by
     funext k
-    simp only [Ready.decl, x.tabled, Array.getElem?_map, Merged.name]
+    simp only [Ready.decl, x.tabled, Array.getElem?_mapIdx, Merged.name]
     cases x.merged.table.terms[k]? <;> rfl
-  unfold Ready.accepts at h
-  rw [decl, x.olds, x.news] at h
-  have base := accepted_alike h (w.through_shaped shaped x.merged.name) decode (j := 0)
-    (f := (f.entry, f.params.map (·.1))) (f' := (f'.entry, f'.params.map (·.1))) rfl rfl
+  unfold Ready.nodesOk at nodes
+  rw [decl, x.olds, x.news] at nodes
+  have base := HairyCairoSpec.Same.accepted (o := w.through x.merged.name)
+    (h := by simp only [HairyCairoSpec.Same.accepts, decide_eq_true_eq]; exact ⟨entry_, nodes⟩)
+    (w.through_shaped shaped x.merged.name) decode
   exact base.carry rfl rfl (lts_eq (fun lib => (merge_sound x.right lib).1) decode) rfl rfl
     (lts_eq (fun lib => (merge_sound x.right lib).2) decode)
 

@@ -2,8 +2,9 @@
 
 Compile small programs and changed versions of them with the pinned Cairo 2.22.0 compiler. Harmless
 changes have to be proved. A changed behaviour must never be: the answer is `not decided`. Then change
-one place of a proved Sierra program at a time. At last compare what the checker takes each libfunc to
-do with the signatures of the pinned compiler. Run after building hc-oracle, hc-check and the pinned
+one place of a proved Sierra program at a time. Then run one program for each libfunc that the checker
+computes, and compare what it returns with what the checker says. At last compare the class of each
+libfunc with the signatures of the pinned compiler. Run after building hc-oracle, hc-check and the pinned
 corpus.
 """
 
@@ -59,6 +60,15 @@ HARMLESS = {
     "a match for a condition": [
         ("if !order.open { return Result::Err('closed'); }",
          "match order.open { true => {}, false => { return Result::Err('closed'); } }")],
+    "calculations in another order": [
+        ("    let cost = order.price * order.amount;\n    assert(cost != 0, 'empty');\n    let fee = fee(cost, rate);\n",
+         "    let cost = order.price * order.amount;\n    let fee = if cost == 0 { 0 } else { fee(cost, rate) };\n"
+         "    assert(cost != 0, 'empty');\n")],
+    "a comparison with one": [("assert(cost != 0, 'empty')", "assert(cost >= 1, 'empty')")],
+    "a comparison turned round": [("assert(cost != 0, 'empty')", "assert(!(cost < 1), 'empty')")],
+    "a constant written as a sum": [("log.append(1)", "log.append(half(2))"), ("fn main(", "#[inline(never)]\nfn half(n: felt252) -> felt252 { n - 1 }\nfn main(")],
+    "a condition the other way round": [
+        ("if n == 0 { 0 } else { n + total(n - 1) }", "if n != 0 { total(n - 1) + n } else { 0 }")],
     "an unused function": [("fn main(", "#[inline(never)]\nfn extra(n: u128) -> u128 { n / 7 }\nfn main(")],
 }
 CHANGED = {
@@ -70,6 +80,8 @@ CHANGED = {
     "another order in the log": [("log.append(x.into()); log.append(1);", "log.append(1); log.append(x.into());")],
     "swapped arguments": [("fee(cost, rate)", "fee(rate, cost)")],
     "another sum": [("n + total(n - 1)", "n + n + total(n - 1)")],
+    "a comparison with two": [("assert(cost != 0, 'empty')", "assert(cost >= 2, 'empty')")],
+    "a check on another value": [("assert(cost != 0, 'empty')", "assert(order.price != 0, 'empty')")],
     "a rounding step": [("price * rate / 1000", "price / 1000 * rate")],
 }
 
@@ -101,8 +113,7 @@ def judge(args, work, old, new, same, label, pairs=None):
     for row, (i, j) in zip(out["functions"], pairs, strict=True):
         require((row["old"], row["new"]) == (i, j), f"{label}: {row}")
         if same:
-            require(row["result"] == "same" and row["evidence"] == "proved" and row["pairs"] > 0,
-                    f"{label}: {row}")
+            require(row["result"] == "same" and row["evidence"] == "proved", f"{label}: {row}")
         else:
             require(row["result"] == "not decided" and "evidence" not in row and row["obstacle"]["reason"]
                     and all(type(row["obstacle"][k]) is int for k in ("old_statement", "new_statement")),
@@ -158,20 +169,22 @@ def renumbered(doc):
 
 
 def forgeries(args, work, doc):
-    """Change one place of code that runs. `total` has no dead branches."""
+    """Change one place of `total`. It subtracts only from numbers above zero, so the message for a failed
+    subtraction is code that never runs. The checker sees that."""
     libs = {d["id"]["id"]: d["long_id"] for d in doc["libfunc_declarations"]}
     at = position(doc, "total")
     start = doc["funcs"][at]["entry_point"]
     end = min([f["entry_point"] for f in doc["funcs"] if f["entry_point"] > start] + [len(doc["statements"])])
     judge(args, work, doc, doc, True, "one function", [(at, at)])
     signature = {f["id"]["id"]: (f["signature"]["param_types"], f["signature"]["ret_types"]) for f in doc["funcs"]}
+    names = {f["id"]["id"]: f["id"]["debug_name"] for f in doc["funcs"]}
     callee = lambda lib: lib["generic_args"][0]["UserFunc"]["id"]
     seen = {}
 
-    def forge(label, change):
+    def forge(label, change, dead=False):
         new = deepcopy(doc)
         change(new)
-        judge(args, work, doc, new, False, label, [(at, at)])
+        judge(args, work, doc, new, dead, label, [(at, at)])
         kind = label.split(": ")[1]
         seen[kind] = seen.get(kind, 0) + 1
 
@@ -196,25 +209,31 @@ def forgeries(args, work, doc):
             other = next((n for n, d in libs.items() if d["generic_id"] == name and callee(d) != callee(lib)
                           and signature[callee(d)] == signature[callee(lib)]), None)
             if other is not None:
-                forge(f"{i}: another callee", swap(i, other))
-    require(set(seen) == {"another operation", "another constant", "another callee"}, f"forgeries: {seen}")
+                dead = str(int.from_bytes(b"u128_sub Overflow")) in names[callee(lib)]
+                forge(f"{i}: {'a callee that never runs' if dead else 'another callee'}", swap(i, other), dead)
+    require(set(seen) == {"another operation", "another constant", "another callee", "a callee that never runs"},
+            f"forgeries: {seen}")
     return sum(seen.values())
 
 
-# The numbers of parameters and of the results of each branch, where the class fixes them.
-FORMS = {
-    "keep": lambda ns: (1, [1]), "store": lambda ns: (2, [1]), "nothing": lambda ns: (0, [0]),
-    "drop": lambda ns: (1, [0]), "dup": lambda ns: (1, [2]), "const": lambda ns: (0, [1]),
-    "build": lambda ns: (ns[0], [1]), "split": lambda ns: (1, ns), "init": lambda ns: (1, [1]),
-    "pick": lambda ns: (1, [1] * ns[0]), "not": lambda ns: (1, [1]),
-    "refund": lambda ns: (1, [1]),
+# The number of operands of each function that the checker computes, after its cursors.
+OPERANDS = {
+    "keep": 1, "second": 2, "copy": 1, "const": 0, "split": 1, "init": 1, "pick": 1, "not": 1, "equal": 2,
+    "is-zero": 1, "wide-zero": 1, "add": 2, "sub": 2, "mul": 2, "base": 1, "below": 1, "constrain": 1,
+    "trim": 1, "trim-last": 1, "over-sub": 2, "over-add": 2, "divide": 2, "append": 2, "length": 1,
+    "front": 1, "tag": 1, "halves": 1, "which": 1,
 }
+MOVERS = {"keep", "second", "copy", "nothing", "build", "split", "init", "pick"}
+# Types that count what a program uses.
+CURSORS = {"RangeCheck", "RangeCheck96", "Pedersen", "Poseidon", "Bitwise", "EcOp", "GasBuiltin", "System",
+           "SegmentArena", "AddMod", "MulMod"}
 # Libfuncs of 2.22.0 that the checker leaves out.
 REFUSED = {"function_call", "coupon_call", "cheatcode"}
 
 
 def declarations(args, path, seen):
     """The class of each libfunc has the form that Cairo gives it."""
+    types = {d["id"]["id"]: d["long_id"]["generic_id"] for d in read(path)["type_declarations"]}
     ours = json.loads(run([args.checker, "sierra-declarations", path]).stdout)
     theirs = {s["id"]: s for s in json.loads(run([args.oracle, "signatures", path]).stdout)["signatures"]}
     for lib, name, kind, numbers in ours:
@@ -224,19 +243,26 @@ def declarations(args, path, seen):
         results = [[r["type"] for r in b["results"]] for b in theirs[lib]["branches"]]
         shape = (len(params), [len(r) for r in results])
         good = True
-        if kind in FORMS:
-            good = shape == FORMS[kind](numbers)
+        if kind in OPERANDS or kind in ("build", "nothing", "function"):
+            k, *widths = numbers
+            operands = len(params) - k
+            good = shape[1] == [k + n for n in widths] and all(b[:k] == params[:k] for b in results)
+            if kind == "nothing":
+                good &= operands in (0, 1)
+            elif kind != "function":
+                good &= operands == OPERANDS.get(kind, operands)
+            # Only libfuncs that move values of any type may have a cursor among the other operands.
+            good &= kind in MOVERS or not any(types[p] in CURSORS for p in params[k:])
+        elif kind == "refund":
+            good = shape == (1, [1])
         elif kind == "syscall":
             good = shape[1] == numbers and params[:2] == results[0][:2] == results[1][:2]
-        elif kind == "function":
-            k, n = numbers
-            good = len(results) == 1 and params[:k] == results[0][:k] and len(results[0]) == k + n
         elif kind == "withdraw":
             good = len(results) == 2 and params[:2] == results[0] == results[1]
         elif kind == "refused":
             good = name in REFUSED or name.startswith(("get_", "gas_", "coupon_"))
         else:
-            require(kind in ("other", "squash"), f"{path}: {name} has the class {kind}")
+            good = kind in ("other", "squash")
         require(good, f"{path}: {name} is taken as {kind} {numbers}, Cairo has {params} -> {results}")
         seen.setdefault(kind, set()).add(name)
 
@@ -268,7 +294,7 @@ def main():
     require(len(programs) > 1, f"no programs in {args.corpus}")
     libs = sum(map(len, seen.values()))
     print(f"same behaviour: {2 * len(HARMLESS) + 1} harmless changes proved, {len(CHANGED)} changed programs and "
-          f"{forged} forgeries not decided, {libs} libfuncs of {len(programs)} programs have the form that "
+          f"{forged - 1} forgeries not decided, {libs} libfuncs of {len(programs)} programs have the form that "
           "Cairo gives them")
 
 

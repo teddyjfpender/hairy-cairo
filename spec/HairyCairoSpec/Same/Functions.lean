@@ -211,11 +211,41 @@ inductive Fun where
   /-- `u8_try_from_felt252`, `contract_address_try_from_felt252`: branch 0 keeps a number below the
   bound, branch 1 is for all others. -/
   | below (bound : Nat)
+  /-- `bounded_int_constrain`: branch 0 for a number below the bound, branch 1 for all others. Both
+  keep it. -/
+  | constrain (bound : Nat)
+  /-- `bounded_int_trim_min`, and `bounded_int_trim_max` below zero: branch 0 for this number, branch 1
+  keeps all others. -/
+  | trim (v : Val)
+  /-- `bounded_int_trim_max` for numbers below the bound: branch 0 for the last one, branch 1 keeps all
+  others. It asks what `u8_overflowing_add` asks for a sum with 1. -/
+  | trimLast (bound : Nat)
+  /-- `u8_overflowing_sub` and so on, for numbers below the bound. Branch 1 is for a negative
+  difference, which wraps around. -/
+  | overSub (bound : Nat)
+  /-- `u8_overflowing_add` and so on. Branch 1 is for a sum that is not below the bound. -/
+  | overAdd (bound : Nat)
+  /-- Quotient and remainder of natural numbers. -/
+  | divide
+  /-- `array_append`. An array is the list of its elements, like a struct. -/
+  | append
+  /-- `array_len`. -/
+  | length
+  /-- `array_pop_front`: branch 0 gives the other elements and the first one, branch 1 is for an empty
+  array. `back` is for the versions that give the empty array back. -/
+  | front (back : Bool)
+  /-- `enum_from_bounded_int` for an enum with `n + 1` variants without values. -/
+  | tag (n : Nat)
+  /-- `u128s_from_felt252`: branch 0 for a number below 2^128, branch 1 with the high and the low part. -/
+  | halves
+  /-- The number of the variant of a `bool`. -/
+  | which
 deriving DecidableEq, Repr
 
 /-- The number of results on each branch. -/
 def Fun.widths : Fun → List Nat
-  | .keep | .second | .const _ | .build _ | .init _ _ | .not | .add | .sub | .mul | .base => [1]
+  | .keep | .second | .const _ | .build _ | .init _ _ | .not | .add | .sub | .mul | .base | .append
+  | .length | .which | .tag _ => [1]
   | .copy => [2]
   | .nothing => [0]
   | .split n => [n]
@@ -223,6 +253,11 @@ def Fun.widths : Fun → List Nat
   | .equal => [0, 0]
   | .isZero | .wideZero => [0, 1]
   | .below _ => [1, 0]
+  | .trim _ | .trimLast _ => [0, 1]
+  | .constrain _ | .overSub _ | .overAdd _ => [1, 1]
+  | .divide => [2]
+  | .halves => [1, 2]
+  | .front back => [2, if back then 1 else 0]
 
 /-- The sum of field elements. -/
 def plus : Val → Val → Val
@@ -245,7 +280,22 @@ def minus (x y : Val) : Val :=
     | .word a, .word b => if a < PRIME ∧ b < PRIME then .word ((a + PRIME - b) % PRIME) else .nil
     | _, _ => .nil
 
-/-- What a function does, before `fit`. -/
+/-- The order of numbers. Among other values only zero is below anything. -/
+def smaller : Val → Val → Bool
+  | .word a, .word b => a < b
+  | x, y => x = .word 0 ∧ y ≠ .word 0
+
+/-- An array with one more element at its end. -/
+def snoc : Val → Val → Val
+  | .cons x xs, y => .cons x (snoc xs y)
+  | _, y => .cons y .nil
+
+/-- The number of elements of an array. -/
+def count : Val → Nat
+  | .cons _ xs => count xs + 1
+  | _ => 0
+
+/-- What a function does, before `fitted`. -/
 def Fun.raw : Fun → List Val → Nat × List Val
   | .keep, [x] => (0, [x])
   | .second, [_, x] => (0, [x])
@@ -264,8 +314,45 @@ def Fun.raw : Fun → List Val → Nat × List Val
   | .sub, [x, y] => (0, [minus x y])
   | .mul, [x, y] => (0, [times x y])
   | .base, [.word a] => (0, [.word (a % baseBound)])
-  | .below n, [.word a] => if a < n then (0, [.word a]) else (1, [])
+  | .below n, [x] => if smaller x (.word n) then (0, [x]) else (1, [])
+  | .constrain n, [x] => (if smaller x (.word n) then 0 else 1, [x])
+  | .trim v, [x] => if x = v then (0, []) else (1, [x])
+  | .trimLast n, [x] => if smaller (plus x (.word 1)) (.word n) then (1, [x]) else (0, [])
+  | .overSub n, [x, y] => if smaller x y then (1, [plus (minus x y) (.word n)]) else (0, [minus x y])
+  | .overAdd n, [x, y] =>
+    if smaller (plus x y) (.word n) then (0, [plus x y]) else (1, [minus (plus x y) (.word n)])
+  | .append, [x, y] => (0, [snoc x y])
+  | .length, [x] => (0, [.word (count x % PRIME)])
+  | .front back, [x] => match x with
+    | .cons a xs => (0, [xs, a])
+    | _ => (1, if back then [x] else [])
+  | .tag n, [.word i] => (0, [closed n i .nil])
+  | .which, [x] => (0, [.word (opened 1 x).1])
+  | .halves, [x] => if smaller x (.word (2 ^ 128)) then (0, [x]) else match x with
+    | .word a => (1, [.word (a / 2 ^ 128), .word (a % 2 ^ 128)])
+    | _ => (1, [.nil, .nil])
+  | .divide, [.word a, .word b] => (0, [.word (a / b), .word (a % b)])
   | _, _ => (0, [])
+
+theorem smaller_one (x : Val) : smaller x (.word 1) = decide (x = .word 0) := by
+  cases x <;> simp [smaller]
+
+theorem zero_smaller (x : Val) : smaller (.word 0) x = !decide (x = .word 0) := by
+  cases x <;> simp [smaller, Nat.pos_iff_ne_zero]
+
+theorem smaller_zero (x : Val) : smaller x (.word 0) = false := by
+  cases x <;> simp [smaller]
+
+theorem smaller_self (x : Val) : smaller x x = false := by
+  cases x <;> simp [smaller]
+
+theorem snoc_cons (x y : Val) : ∃ a xs, snoc x y = .cons a xs := by
+  cases x <;> exact ⟨_, _, rfl⟩
+
+theorem count_snoc (x y : Val) : count (snoc x y) = count x + 1 := by
+  fun_induction Same.snoc x y with
+  | case1 x xs y ih => simp [count, ih]
+  | case2 x y h => cases x <;> first | rfl | exact (h _ _ rfl).elim
 
 /-- A branch that exists, with its number of results. -/
 def fitted (widths : List Nat) (r : Nat × List Val) : Nat × List Val :=

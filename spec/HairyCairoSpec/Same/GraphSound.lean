@@ -111,8 +111,15 @@ private theorem branched_sound {k : Nat} {f : Fn} {es : List Ex} {args : List Na
   obtain ⟨⟨to, xs⟩, br, len⟩ := Option.map_eq_some_iff.mp this
   have outsLen : ((es.map (·.val o φ)).take k ++ r.2).length = xs.length := by
     simp only [List.length_append, List.length_take, List.length_map, Nat.min_eq_left le]; exact len.symm
+  have knows : (learned (.make (.index f) (es.drop k)) r.1).1.val o φ =
+      .word (learned (.make (.index f) (es.drop k)) r.1).2 :=
+    learned_sound (by rw [Ex.make_val]; simp only [Head.run, hr])
+  have more : Known.Hold o φ (learned (.make (.index f) (es.drop k)) r.1 :: ks) := fun x m => by
+    rcases List.mem_cons.mp m with rfl | m
+    · exact knows
+    · exact hk x m
   refine ⟨to, xs, (es.map (·.val o φ)).take k ++ r.2, by simp [Fn.call, ← List.map_drop, hr], br, outsLen,
-    ?_, ?_⟩
+    ?_, fun x m => by obtain rfl := List.mem_singleton.mp m; exact knows⟩
   · refine bind_sound v ?_ outsLen (nd _ (List.mem_of_getElem? br))
     rw [List.map_append, List.map_take]
     congr 1
@@ -120,13 +127,10 @@ private theorem branched_sound {k : Nat} {f : Fn} {es : List Ex} {args : List Na
     simp only [List.map_map, List.getElem?_map]
     by_cases lt : j < xs.length - k
     · rw [List.getElem?_range lt, List.getElem?_eq_getElem (by simp only at len; omega)]
-      simp only [Option.map_some, Function.comp_apply, ks.close_sound hk, Ex.make_val, Head.run, hr]
+      simp only [Option.map_some, Function.comp_apply, Known.close_sound more, Ex.make_val, Head.run, hr]
       rw [List.getElem?_eq_getElem (by simp only at len; omega)]; rfl
     · rw [List.getElem?_eq_none (by simpa using lt), List.getElem?_eq_none (by simp only at len; omega)]
       rfl
-  · intro x m
-    obtain rfl := List.mem_singleton.mp m
-    exact learned_sound (by rw [Ex.make_val]; simp only [Head.run, hr])
 
 /-- One of the outcomes happens. -/
 theorem alone_sound {i : Nat} {held : Opened} {ps : Places} {ks : Known} {as : List Alone}
@@ -151,9 +155,13 @@ theorem alone_sound {i : Nat} {held : Opened} {ps : Places} {ks : Known} {as : L
       split at h
       · rename_i c
         obtain ⟨shape, le, full, nd⟩ := c
-        obtain ⟨to, xs, outs, call, br, len, vals, knows⟩ := branched_sound (args := args) (es := es)
-          (held := fs.map fun f => (f.pc, f.results)) hk v shape full (by rw [List.length_map] at width; omega)
+        have settled : (es.map ks.settled).map (·.val o φ) = es.map (·.val o φ) := by
+          rw [List.map_map]; exact List.map_congr_left fun x _ => ks.settled_sound hk x
+        obtain ⟨to, xs, outs, call, br, len, vals, knows⟩ := branched_sound (args := args)
+          (es := es.map ks.settled) (held := fs.map fun f => (f.pc, f.results)) hk v shape full
+          (by rw [List.length_map] at width ⊢; omega)
           (fun x m => by simpa using List.all_eq_true.mp nd x m)
+        rw [settled] at call
         have glide : Glide (model o decl) p i e (fs ++ r) to ((e.drop args).setAll xs outs) (fs ++ r) :=
           Glide.pass (act := .pure (fun vs b outs => f.call o k vs = (b, outs))
               (fun vs => some (f.call o k vs)) Option.some.inj) row (by simp only [model, hd]) get
