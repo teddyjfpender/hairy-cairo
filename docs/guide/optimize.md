@@ -171,11 +171,16 @@ hc certify cheaper.contract_class.json | head -n 2
 
 ```text
 CERTIFIED: Sierra to CASM
-  Claims: sierra-to-casm
+  Claims: sierra-to-casm, contract-entry-points
 ```
 
 `hc certify` checks the step from the new Sierra to CASM. It does not know the old program. `hc verify` compares
 the two Sierra programs. You need both.
+
+The old class has the claim `contract-class`, and the new one only
+[`contract-entry-points`](read-a-report.md#a-call-of-a-contract-was-refused). The optimizer replaced a division by an
+operation that the check of whole calls does not know yet, so one of the two entry points loses that claim. The rest of
+the report lists it.
 
 ### What to expect
 

@@ -72,7 +72,7 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 - With a gas counter, a proof from the source allows a run to panic with `Out of gas` wherever the source can run
   out of gas, also if there was enough.
 - The claims about calls of a contract do not say that a call ends or succeeds. They do not cover L1 handlers, and the
-  model of a call is ours. Many entry points of larger contracts are refused, most often because of a loop that uses
-  storage.
+  model of a call is ours. Many entry points of larger contracts are refused, for example because of a loop that uses
+  storage. A contract from `hc optimize --contract` can have fewer covered entry points than the original.
 - The promise "never dearer" of `hc optimize --contract` stops where the old program runs out of gas. It is about
   the meaning of the Sierra, and no theorem connects it with the CASM yet.

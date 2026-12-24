@@ -342,24 +342,27 @@ has no rule for something in the code. No run is replayed for any of these class
 
 ### The release classes
 
-The same check, without any change, on the 256 distinct release classes of
-[`bench/ecosystem`](../../bench/ecosystem/README.md). No Lean file names one of them. The answers are in
+`hc certify`, without any change, on the 256 distinct release classes of
+[`bench/ecosystem`](../../bench/ecosystem/README.md). It certifies the step from Sierra to CASM for all of them. The
+table is about whole calls. No Lean file names one of the classes. The answers are in
 [`release-classes.jsonl`](../../conformance/contract-class/release-classes.jsonl).
 
 | Result | Count |
 | --- | ---: |
-| Entry points accepted (external and constructor) | 2045 of 3934 |
+| Entry points accepted (external and constructor) | 2047 of 3934 |
 | Classes with at least one accepted entry point | 221 of 256 |
-| Classes with all entry points accepted | 36 |
+| Classes with all these entry points accepted | 36 |
+| Classes with the claim `contract-class`. One more has an L1 handler. | 35 |
 | Classes refused as a whole, with 338 entry points | 23 |
 
-Many of these classes are mocks or tests. Without the 138 whose module path contains `mock` or `test`, 1077
+Many of these classes are mocks or tests. Without the 138 whose module path contains `mock` or `test`, 1078
 entry points are accepted in 89 of 118 classes. Entry points of the same library code recur in many classes,
-so these are not 2045 different programs. L1 handlers are not checked (one class has one).
+so these are not 2047 different programs. The CASM of `hc` has the words of the official compiler for all 256 classes.
+No gate repeats this measurement, because it takes more than an hour. A few large classes need several minutes each.
 
 | Why refused | Entry points |
 | --- | ---: |
-| An integer from memory without a known range | 849 |
+| An integer from memory without a known range | 847 |
 | `withdraw_gas` on a counter without a known bound, or with a price table as an argument | 679 |
 | A call that needs an argument with a range or a bounded counter | 23 |
 
@@ -371,3 +374,7 @@ so these are not 2045 different programs. L1 handlers are not checked (one class
 These are the first reasons found, and others may be behind them. **Accepted entry points of this survey
 have no run as evidence.** `Certified.sound` holds for them, but it would also hold for an entry point that
 never finishes. Only the runs of section 26.8 and of the ERC20 class show that it is about something.
+
+A class that `hc optimize --contract` rewrote can lose entry points here. In the example of
+[the guide](../guide/optimize.md#contracts-and-never-dearer), the new division uses a form of `bounded_int_mul` that the
+check has no typing rule for.
