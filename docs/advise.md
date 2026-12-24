@@ -77,7 +77,7 @@ that price and rounds.
 
 `--json` prints `hc-advice/v1`. Each suggestion has `kind`, `file`, `line`, `title`, `reason`,
 `assumes`, `safety`, `saving`, `patch`, `overlaps` and `measured`. `safety` is `same-value`,
-`gas-only` or `layout`.
+`gas-only` or `breaks-stored-data`.
 
 | Code | Meaning |
 | --- | --- |
