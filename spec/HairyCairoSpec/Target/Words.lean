@@ -196,6 +196,30 @@ theorem SoundOnly.reread {dom : I → Prop}
   answers := h.answers
   sound d con fits shown := h.sound d con fits ((same.shows fits).mp shown)
 
+/-- **Soundness at every placement, with a reader that sees the memory**, from what each accepted run
+shows. No prover occurs, and the source may allow several outcomes of a call. -/
+theorem sound_looking {s : Source.Semantics P' I O} {price : I → Nat} {dom : I → Prop}
+    (source : s.admissible a) (legal : abi.legal b) (some_ : ∃ i, dom i)
+    (answers : ∀ i, dom i → ∃ o, s.possible a i o)
+    (shows : ∀ {i l e m n z}, dom i → (∀ a, (m a).isSome) → abi.entry b i e → Accepts abi b i l e m n z →
+      s.possible a i (look i m (result abi i m z)))
+    (paced : Paced abi b price) (settles : ∀ i o, dom i → s.possible a i o → fine o) (A : Interface I Q R) :
+    SoundOnly A atMost fine (tariff s fun i _ => price i) (platformWith abi look anywhere) dom a b where
+  real := ⟨source, legal, some_⟩
+  answers d := by
+    obtain ⟨o, run⟩ := answers _ d
+    exact ⟨[], o, trivial, rfl, run⟩
+  sound {i l m _ _ _} d _ fits shown := by
+    cases shown with
+    | refused no => cases no
+    | ran no acc eq =>
+      cases eq
+      obtain ⟨⟨total, entry, run⟩, _⟩ := accepts_iff.mp (⟨fits, ⟨acc.total, acc.loaded, acc.run, acc.halted, acc.rules⟩⟩ :
+        (platform (Q := Q) (R := R) abi (fun _ c => c) anywhere).fits b i l ∧
+          EndToEnd.Accepts (platform (Q := Q) (R := R) abi (fun _ c => c) anywhere) b i l m _ _)
+      have run' := shows d total entry run
+      exact ⟨settles _ _ d run', _, ⟨⟨rfl, run'⟩, rfl⟩, paced total entry run⟩
+
 /-! ## The source side -/
 
 /-- **From the recorded program to the program**, if each call has one answer and some recorded

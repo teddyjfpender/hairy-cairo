@@ -1,13 +1,21 @@
 import HairyCairoChecker.SourceSierra.Claim
+import HairyCairoChecker.Target.Words
 
 /-!
 # From source bytes to accepted CASM runs
 
 An accepted source check and an accepted Sierra-to-CASM pass compose. The result is the end-to-end
-statement of docs/spec/19-end-to-end.md with the bytes of the Cairo file on the source side. Two
-statements exist. `Validated.endToEnd` compares every outcome and needs a program that never panics.
-`Validated.upToPanicData` covers panics as well and hides their data, because the CASM pass does not
-yet say what the words of a panic are. See docs/spec/24-source-to-sierra.md.
+statement of docs/spec/19-end-to-end.md with the bytes of the Cairo file on the source side.
+
+| Theorem | Outcomes | Needs |
+| --- | --- | --- |
+| `Validated.endToEnd` | equal | Sierra types without panics |
+| `Validated.exactWords` | equal, with the words of a panic in memory | `appendsPlaced` |
+| `Validated.upToPanicData` | equal up to the words of a panic | |
+
+`exactWords` uses `Follows True`, the claim about runs that have their appends in memory. That is no
+premise here: each accepted run of the machine gives such a run (`accepted_recorded`), because the
+code of `array_append` is proved to write its element. See docs/spec/24-source-to-sierra.md.
 -/
 
 namespace HairyCairoChecker.V1.SourceSierra
@@ -71,72 +79,42 @@ theorem of_one {s : Semantics S J O} {t : Semantics P J O} {a : S} {b : P}
     obtain ⟨y, r⟩ := e.total j
     cases ht j _ _ (t.honest_possible r) q; exact r
 
-/-- **A pass from the source composes with the exact CASM pass.** -/
-theorem source_exact {p : Sierra} {table} {A : Target.Artifact} {ns : Array Nat}
-    (h : Passes p table A .deterministic ns) {s : Semantics S J EndToEnd.Outcome} {a : S} (g : J →
-      Input p)
-    (d : Defined s a) (hs : ∀ j x y, s.possible a j x → s.possible a j y → x = y)
-    (one : ∀ j, ∃ o, s.possible a j o ∧ ∃ H vs, Returns
-      ((Target.meaning p).code table) H (g j).f.entry
-      (Refine.Env.ofList ((g j).f.params.map Prod.fst) (g j).args) vs ∧
-        o = exactView p (g j) (some vs.flatten))
-    (H : Interface J Q R) :
-    EndToEnd H atMost Outcome.Settled (tariff s fun j _ => price p A ns (g j))
-      (platform (acomap (abi p) g) (fun j => exactView p (g j)) (acomap (abi p) g).honestly) a A
-        := by
-  have dn := h.covered.admitted.defined (exactView p)
-  have nonempty := d.inhabited
-  have det : ∀ j x y, ((sierra (Target.meaning p) (exactView p)).comap g).possible table j x →
-      ((sierra (Target.meaning p) (exactView p)).comap g).possible table j y → x = y := by
-    intro j x y hx hy
-    obtain ⟨o, _, only⟩ := h.covered.reads (exactly p) (g j)
-    exact ((only x).mp hx).trans ((only y).mp hy).symm
-  have up : Preserves s ((sierra (Target.meaning p) (exactView p)).comap g) a table :=
-    of_one d ⟨nonempty, dn.legal, fun j => dn.total (g j), fun j => dn.safe (g j)⟩ hs det one
-  have low := ((h.covered.whole h.planned).read (exactly p)).comap g nonempty
-  have both := up.trans low
-  rw [casm_comap] at both
-  refine endToEnd both (fun {i l e m n z} total en acc => ?_) (fun j o run => ?_) H
-  · obtain ⟨a1,a2,a3,a4,a5,a6,a7,a8,a9⟩ := acc
-    exact h.covered.contained.bounded h.paced total en ⟨a1,a2,a3,a4,a5,a6,a7,a8,a9⟩
-  · obtain ⟨x, _, only⟩ := h.covered.reads (exactly p) (g j)
-    have := ((up.possible_iff j o).mpr run)
-    exact (h.exact (Q := Unit) (R := Unit) ⟨fun _ _ _ _ => True, fun _ _ _ => (),
-      fun _ _ _ => trivial⟩).settles (i := g j) (tr := []) (o := o) trivial ⟨rfl, this⟩
-
-/-- **A pass from the source composes with the pass for panic results.** -/
-theorem source_blurred {p : Sierra} {table} {A : Target.Artifact} {ns : Array Nat} {mode :
+/-- **A pass from the source composes with the CASM pass**, under a reader `read` that may depend on
+the source call. Each outcome of the source must be what the reader makes of some Sierra run. Then it is
+what the reader makes of a result of the class, and the printed bound holds for every accepted run. -/
+theorem source_whole {p : Sierra} {table} {A : Target.Artifact} {ns : Array Nat} {mode :
     Semantic.Mode}
-    (h : Passes p table A mode ns) {s : Semantics S J Blurred} {a : S} (g : J → Input p)
+    (h : Passes p table A mode ns) {s : Semantics S J O} {a : S} (g : J → Input p)
+    (read : J → Seen → O)
     (d : Defined s a) (hs : ∀ j x y, s.possible a j x → s.possible a j y → x = y)
     (one : ∀ j, ∃ o, s.possible a j o ∧ ∃ H vs, Returns
       ((Target.meaning p).code table) H (g j).f.entry
       (Refine.Env.ofList ((g j).f.params.map Prod.fst) (g j).args) vs ∧
-        o = blurredView p mode (g j) (some vs.flatten))
-    (H : Interface J Q R) :
-    UpToPanicData H atMost (tariff s fun j _ => price p A ns (g j))
-      (platform (acomap (abi p) g) (fun j => blurredView p mode (g j)) (acomap (abi p)
-        g).honestly) a A := by
-  have dn := h.covered.admitted.defined (blurredView p mode)
-  have nonempty := d.inhabited
-  have det : ∀ j x y, ((sierra (Target.meaning p) (blurredView p mode)).comap g).possible table j
-    x →
-      ((sierra (Target.meaning p) (blurredView p mode)).comap g).possible table j y → x = y := by
-    intro j x y hx hy
-    obtain ⟨o, _, only⟩ := h.covered.reads (blurred p mode) (g j)
-    exact ((only x).mp hx).trans ((only y).mp hy).symm
-  have up : Preserves s ((sierra (Target.meaning p) (blurredView p mode)).comap g) a table :=
-    of_one d ⟨nonempty, dn.legal, fun j => dn.total (g j), fun j => dn.safe (g j)⟩ hs det one
-  have low := ((h.covered.whole h.planned).read (blurred p mode)).comap g nonempty
+        o = read j (readout p mode (g j) (some vs.flatten))) :
+    Preserves s (casm (acomap (abi p) g) (fun j c => read j (readout p mode (g j) c)) (prover p)) a A ∧
+    (∀ j o, s.possible a j o → ∃ x, Typing.Allowed p (g j).f x mode ∧ o = read j (.outcome x)) ∧
+    Paced (acomap (abi p) g) A fun j => price p A ns (g j) := by
+  have low := ((h.covered.whole h.planned).comap g d.inhabited).through read
+  have only : ∀ j, ∃ x, Typing.Allowed p (g j).f x mode ∧ ∀ o,
+      (((sierra (Target.meaning p) (readout p mode)).comap g).through read).possible table j o →
+        o = read j (.outcome x) := by
+    intro j
+    obtain ⟨x, allowed, only⟩ := h.covered.admitted.answer (g j)
+    refine ⟨x, allowed, ?_⟩
+    rintro _ ⟨seen, run, rfl⟩
+    rw [(only seen).mp run]
+  have up := of_one d low.source hs (fun j x y hx hy => by
+    obtain ⟨_, _, only⟩ := only j
+    exact (only x hx).trans (only y hy).symm) fun j => by
+      obtain ⟨o, possible, G, vs, run, eq⟩ := one j
+      exact ⟨o, possible, _, ⟨G, vs, run, rfl⟩, eq.symm⟩
   have both := up.trans low
-  rw [casm_comap] at both
-  refine endToEnd both (fun {i l e m n z} total en acc => ?_) (fun j o run => ?_) H
+  rw [casm_comap, casm_through] at both
+  refine ⟨both, fun j o run => ?_, fun {i l e m n z} total en acc => ?_⟩
+  · obtain ⟨x, allowed, only⟩ := only j
+    exact ⟨x, allowed, only o ((up.possible_iff j o).mpr run)⟩
   · obtain ⟨a1,a2,a3,a4,a5,a6,a7,a8,a9⟩ := acc
     exact h.covered.contained.bounded h.paced total en ⟨a1,a2,a3,a4,a5,a6,a7,a8,a9⟩
-  · obtain ⟨x, _, only⟩ := h.covered.reads (blurred p mode) (g j)
-    have := ((up.possible_iff j o).mpr run)
-    exact (h.upToPanicData (Q := Unit) (R := Unit) ⟨fun _ _ _ _ => True, fun _ _ _ => (),
-      fun _ _ _ => trivial⟩).settles (i := g j) (tr := []) (o := o) trivial ⟨rfl, this⟩
 
 /-! ## The source side is defined -/
 
@@ -270,10 +248,10 @@ theorem panicking_selector {id : Nat} {data : TypedFlow.Ty} {vs : List Sierra.Va
 
 /-- **The comparison of cells gives the comparison of views**, for a covered artifact. -/
 theorem Reads.blurred {i : Input p} {vs : List Sierra.Value} {o : EndToEnd.Outcome}
-    {seen : TypedFlow.Outcome} {heap : Sierra.Heap} (plain : readable p mode i.f = true)
+    {seen : TypedFlow.Outcome} {full : Prop} {heap : Sierra.Heap} (plain : readable p mode i.f = true)
     (allowed : Typing.Allowed p i.f seen mode) (sizes : vs.map List.length = widths p i.f)
     (h : readout p mode i (some vs.flatten) = .outcome seen)
-    (reads : Reads False p mode i.f heap vs o) : blur o = blurredView p mode i (some vs.flatten)
+    (reads : Reads full p mode i.f heap vs o) : blur o = blurredView p mode i (some vs.flatten)
       := by
   obtain ⟨x, same⟩ := readout_render_eq sizes h
   show _ = Target.blurred p mode i (readout p mode i (some vs.flatten))
@@ -383,11 +361,108 @@ theorem blur_exactly {o x : EndToEnd.Outcome} (h : blur o = .exactly x) : o = x 
   split at h <;> cases h
   rfl
 
-/-! ## The two end-to-end statements -/
+/-! ## Words in memory -/
+
+/-- The words that the two pointers of a panic enclose are those that `lastWords` reads. -/
+theorem PanicWords.last {m : Memory} {cells words : List Felt} (h : PanicWords m cells words) :
+    lastWords m cells = some words := by
+  obtain ⟨few, front, a, b, rfl, rfl, holds⟩ := h
+  rw [lastWords_append]
+  unfold payload
+  have far : (a + Felt.ofNat' words.length - a).val = words.length := by
+    have := a.isLt
+    rw [Felt.val_sub, Felt.val_add, Felt.val_ofNat', Nat.mod_eq_of_lt few,
+      Nat.add_mod_mod, show PRIME - a.val + (a.val + words.length) = PRIME + words.length by omega,
+      Nat.add_mod_left, Nat.mod_eq_of_lt few]
+  rw [far]
+  have at_ : ∀ k, m (a + Felt.ofNat' k).val = m ((a.val + k) % PRIME) := fun k => by
+    rw [Felt.val_add, Felt.val_ofNat', Nat.add_mod_mod]
+  simp only [at_]
+  clear few far at_
+  suffices ∀ (xs : List Felt) (n : Nat), (∀ (k : Nat) x, xs[k]? = some x → m ((a.val + (n + k)) % PRIME) = some x) →
+      (List.range xs.length).mapM (fun k => m ((a.val + (n + k)) % PRIME)) = some xs by
+    simpa using this words 0 (by simpa using holds)
+  intro xs
+  induction xs with
+  | nil => intros; rfl
+  | cons x xs ih =>
+    intro n holds
+    have rest := ih (n + 1) fun k y h => by
+      rw [Nat.add_assoc, Nat.add_comm 1 k]; exact holds (k + 1) y (by simpa using h)
+    rw [List.length_cons, List.range_succ_eq_map, List.mapM_cons, holds 0 x rfl, List.mapM_map]
+    have shift : ((fun k => m ((a.val + (n + k)) % PRIME)) ∘ Nat.succ) =
+        fun k => m ((a.val + (n + 1 + k)) % PRIME) := by
+      funext k
+      simp only [Function.comp, Nat.succ_eq_add_one, Nat.add_assoc, Nat.add_comm 1 k]
+    rw [shift, rest]
+    rfl
+
+/-- **One memory shows one message**, so a run cannot stand for two sources with different messages. -/
+theorem PanicWords.unique {m : Memory} {cells a b : List Felt} (h : PanicWords m cells a)
+    (g : PanicWords m cells b) : a = b := Option.some.inj (h.last.symm.trans g.last)
+
+/-- The words of an outcome. Any other ending has none. -/
+def wordsIn (o : EndToEnd.Outcome) : List Felt :=
+  match o.ending with
+  | .panicked ws => ws
+  | _ => []
+
+/-- Gives a panic these words. -/
+def withWords (ws : List Felt) : Blurred → EndToEnd.Outcome
+  | .exactly o => o
+  | .panicked g => ⟨.panicked ws, g⟩
+
+theorem withWords_blur (o : EndToEnd.Outcome) : withWords (wordsIn o) (blur o) = o := by
+  obtain ⟨e, g⟩ := o
+  cases e <;> rfl
+
+/-- **`spoken` reads what `blurredView` reads, and the words from the memory.** -/
+theorem spoken_withWords {i : Input p} {m : Memory} {cells ws : List Felt}
+    (h : ∀ g, blurredView p mode i (some cells) = .panicked g → lastWords m cells = some ws) :
+    spoken p mode i m (some cells) = withWords ws (blurredView p mode i (some cells)) := by
+  unfold spoken blurredView at *
+  simp only [Option.bind_some]
+  generalize readout p mode i (some cells) = seen at *
+  cases seen with
+  | outcome o =>
+    cases o with
+    | success => rfl
+    | payload => rw [h _ rfl]; rfl
+    | failure => rw [h _ rfl]; rfl
+    | panic => rw [h _ rfl]; rfl
+  | _ => rfl
+
+/-- **An accepted run of the machine is a Sierra run that has its appends in memory.** This is what
+`Follows True` speaks about. It rests on the checked code of `array_append` and on no assumption. -/
+theorem accepted_recorded {i : Input p} {l : Layout} {e n : Nat} {m : Memory} {z : Registers}
+    (h : Contained p A) (ok : appendsPlaced p A.md A.report.envs = true)
+    {render : Felt → List Sierra.Value} (a : Answers p A.md i render)
+    (total : ∀ a, (m a).isSome) (entry : (abi p).entry A i e) (acc : Accepts (abi p) A i l e m n z) :
+    ∃ vs, Returns (recorded True p A.md) ⟨m, l.base + A.casm.bytecode.toList.length⟩ i.f.entry
+        (Refine.Env.ofList (i.f.params.map Prod.fst) i.args) vs ∧
+      Returns (strictMeaning p A.md) ⟨m, l.base + A.casm.bytecode.toList.length⟩ i.f.entry
+        (Refine.Env.ofList (i.f.params.map Prod.fst) i.args) vs ∧
+      result (abi p) i m z = some vs.flatten :=
+  let ⟨vs, run, read⟩ := h.placed (Bool.and_eq_true_iff.mp ok).1 a acc entry total
+  ⟨vs, placed_runs ok run, run.unrecorded, read⟩
+
+/-! ## The end-to-end statements -/
 
 /-- The platform for calls that are given in source values. -/
 abbrev calls (p : V1.Sierra) (L : Link p src table) : Abi Target.Artifact (Call src) :=
   acomap (abi p) L.place
+
+/-- Every call has a Sierra run, and it shows the outcome of the source up to panic data. -/
+theorem Validated.runs (h : Passes p costs A mode ns) {L : Link p src table}
+    (follows : ∀ full, Follows full p A.md mode src L)
+    (plain : ∀ j, readable p mode (L.place j).f = true) (j : Call src) :
+    ∃ o, (source src).possible src j o ∧ ∃ H vs, Returns ((Target.meaning p).code costs) H
+      (L.place j).f.entry (Refine.Env.ofList ((L.place j).f.params.map Prod.fst) (L.place j).args) vs ∧
+        blur o = blurredView p mode (L.place j) (some vs.flatten) := by
+  obtain ⟨_, run⟩ := (h.covered.admitted.defined (blurredView p mode)).total (L.place j)
+  obtain ⟨G, vs, run, _⟩ := (sierra _ _).honest_possible run
+  obtain ⟨o, possible, same⟩ := (follows False).simulates h.covered plain j run
+  exact ⟨o, possible, G, vs, run, same⟩
 
 /-- **From source bytes to every accepted CASM run, with exact results.** For programs whose Sierra
 types have no panic. -/
@@ -397,22 +472,66 @@ theorem Validated.endToEnd (h : Passes p costs A .deterministic ns)
       (tariff (source src) fun j _ => price p A ns (L.place j))
       (platform (calls p L) (fun j => exactView p (L.place j)) (calls p L).honestly) src A := by
   obtain ⟨L, follows, plain, _⟩ := v.follows
-  refine ⟨L, source_exact h L.place (source_defined v.inhabited) source_unique (fun j => ?_) H⟩
-  obtain ⟨o, run⟩ := (h.covered.admitted.defined (exactView p)).total (L.place j)
-  obtain ⟨G, vs, run, _⟩ := (sierra _ _).honest_possible run
-  obtain ⟨o', possible, same⟩ := (follows False).simulates h.covered plain j run
-  refine ⟨o', possible, G, vs, run, ?_⟩
-  obtain ⟨seen, ⟨us, _, rfl, _⟩, only⟩ := h.covered.reads (fun _ s => s) (L.place j)
-  have saw : readout p .deterministic (L.place j) (some vs.flatten) = _ :=
-    (only _).mp ⟨G, vs, run, rfl⟩
-  show o' = exactly p _ _
-  rw [show blurredView p .deterministic (L.place j) (some vs.flatten) =
-    Target.blurred p .deterministic (L.place j)
-      (readout p .deterministic (L.place j) (some vs.flatten)) from rfl, saw] at same
-  rw [saw]
-  exact blur_exactly same
+  obtain ⟨whole, shape, paced⟩ := source_whole h L.place (fun j => exactly p (L.place j))
+    (source_defined v.inhabited) source_unique fun j => by
+      obtain ⟨o, possible, G, vs, run, same⟩ := Validated.runs h follows plain j
+      refine ⟨o, possible, G, vs, run, ?_⟩
+      obtain ⟨seen, ⟨us, _, rfl, _⟩, only⟩ := h.covered.reads (fun _ s => s) (L.place j)
+      have saw : readout p .deterministic (L.place j) (some vs.flatten) = _ :=
+        (only _).mp ⟨G, vs, run, rfl⟩
+      rw [show blurredView p .deterministic (L.place j) (some vs.flatten) =
+        Target.blurred p .deterministic (L.place j)
+          (readout p .deterministic (L.place j) (some vs.flatten)) from rfl, saw] at same
+      rw [saw]
+      exact blur_exactly same
+  refine ⟨L, HairyCairoSpec.Target.endToEnd whole paced (fun j o run => ?_) H⟩
+  obtain ⟨_, ⟨_, _, rfl, _⟩, rfl⟩ := shape j o run
+  trivial
 
-/-- **The same for programs that can panic, up to the data of a panic.** -/
+/-- **From source bytes to every accepted CASM run, with exact results and the words of each panic.**
+The words are read from the memory of the accepted run, between the two pointers that the panic result
+returns (`spoken`). `placed` is a check on the artifact. -/
+theorem Validated.exactWords (h : Passes p costs A mode ns)
+    (placed : appendsPlaced p A.md A.report.envs = true)
+    (v : Validated p A.md mode src table) (H : Interface (Call src) Q R) :
+    ∃ L : Link p src table, EndToEnd H atMost EndToEnd.Outcome.Settled
+      (tariff (source src) fun j _ => price p A ns (L.place j))
+      (platformWith (calls p L) (fun j => spoken p mode (L.place j)) (calls p L).honestly) src A := by
+  obtain ⟨L, follows, plain, _⟩ := v.follows
+  have d := source_defined v.inhabited
+  -- The source has one outcome for each call. Its words stand in for the memory until `reread`.
+  have some_ : ∀ j, ∃ o, (source src).possible src j o := fun j =>
+    (d.total j).imp fun _ run => (source src).honest_possible run
+  let said := fun j => wordsIn (some_ j).choose
+  have own : ∀ {j o}, (source src).possible src j o → o = withWords (said j) (blur o) := fun {j o} run => by
+    rw [source_unique j o _ run (some_ j).choose_spec]
+    exact (withWords_blur _).symm
+  obtain ⟨whole, shape, paced⟩ := source_whole h L.place
+    (fun j seen => withWords (said j) (Target.blurred p mode (L.place j) seen)) d source_unique fun j => by
+      obtain ⟨o, possible, G, vs, run, same⟩ := Validated.runs h follows plain j
+      exact ⟨o, possible, G, vs, run, (own possible).trans (congrArg _ same)⟩
+  refine ⟨L, (HairyCairoSpec.Target.endToEnd whole paced (fun j o run => ?_) H).reread ?_⟩
+  · obtain ⟨x, _, rfl⟩ := shape j o run
+    cases x <;> trivial
+  · intro j l e m n z total entry ⟨a1,a2,a3,a4,a5,a6,a7,a8,a9⟩
+    obtain ⟨seen, allowed, a⟩ := h.covered.admitted.answers (L.place j)
+    obtain ⟨vs, run, ret, read⟩ := accepted_recorded h.covered.contained placed a total entry
+      ⟨a1,a2,a3,a4,a5,a6,a7,a8,a9⟩
+    obtain ⟨sizes, o, possible, reads⟩ := follows True j _ vs run
+    obtain ⟨x, rfl⟩ := (a.exact _ _).mp ret
+    have same := reads.blurred (plain j) allowed sizes (readout_render allowed x (a.shape x))
+    show spoken p mode (L.place j) m (result (abi p) (L.place j) m z) =
+      withWords (said j) (blurredView p mode (L.place j) (result (abi p) (L.place j) m z))
+    rw [read]
+    refine spoken_withWords fun g saw => ?_
+    have words : said j = wordsIn o := congrArg wordsIn
+      (source_unique j _ _ (some_ j).choose_spec possible)
+    rw [words]
+    cases reads with
+    | returned => rw [← same] at saw; cases saw
+    | panicked _ _ told => exact (told trivial).last
+
+/-- **The same up to the data of a panic**, for an artifact without the check of its appends. -/
 theorem Validated.upToPanicData (h : Passes p costs A mode ns)
     (v : Validated p A.md mode src table) (H : Interface (Call src) Q R) :
     ∃ L : Link p src table, UpToPanicData H atMost
@@ -421,15 +540,17 @@ theorem Validated.upToPanicData (h : Passes p costs A mode ns)
         := by
   obtain ⟨L, follows, plain, _⟩ := v.follows
   have d := source_defined v.inhabited
-  refine ⟨L, source_blurred h L.place ⟨v.inhabited, d.legal, fun j => ?_, d.safe⟩ ?_ (fun j =>
-    ?_) H⟩
-  · obtain ⟨o, run⟩ := d.total j
-    exact ⟨_, o, run, rfl⟩
-  · rintro j _ _ ⟨a, ha, rfl⟩ ⟨b, hb, rfl⟩
-    rw [source_unique j a b ha hb]
-  · obtain ⟨o, run⟩ := (h.covered.admitted.defined (blurredView p mode)).total (L.place j)
-    obtain ⟨G, vs, run, _⟩ := (sierra _ _).honest_possible run
-    obtain ⟨o', possible, same⟩ := (follows False).simulates h.covered plain j run
-    exact ⟨_, ⟨o', possible, rfl⟩, G, vs, run, same⟩
+  obtain ⟨whole, shape, paced⟩ := source_whole h (s := (source src).map blur) (a := src) L.place
+    (fun j => Target.blurred p mode (L.place j))
+    ⟨v.inhabited, d.legal, fun j => (d.total j).elim fun o run => ⟨_, o, run, rfl⟩, d.safe⟩
+    (by
+      rintro j _ _ ⟨a, ha, rfl⟩ ⟨b, hb, rfl⟩
+      rw [source_unique j a b ha hb])
+    fun j => by
+      obtain ⟨o, possible, G, vs, run, same⟩ := Validated.runs h follows plain j
+      exact ⟨_, ⟨o, possible, rfl⟩, G, vs, run, same⟩
+  refine ⟨L, HairyCairoSpec.Target.endToEnd whole paced (fun j o run => ?_) H⟩
+  obtain ⟨x, _, rfl⟩ := shape j o run
+  cases x <;> trivial
 
 end HairyCairoChecker.V1.SourceSierra

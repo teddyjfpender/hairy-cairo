@@ -1,4 +1,5 @@
 import HairyCairoChecker.SierraCasm.Automatic
+import HairyCairoChecker.SierraCasm.Recorded
 import HairyCairoSpec.Refine.AllPaths
 
 /-!
@@ -7,8 +8,9 @@ import HairyCairoSpec.Refine.AllPaths
 The relation of `array_append` does not say that the element is in memory. The exact words of a
 panic need that. `recorded full` adds it to the accepted meaning under the proposition `full`. With
 `full := False` nothing is added, and `recorded_runs` shows that every run of the accepted meaning
-is a run of it. A claim with `full := True` speaks only about runs that record their appends, and
-the proof that the CASM does so belongs to the panic track. See docs/spec/24-source-to-sierra.md.
+is a run of it. A claim with `full := True` speaks only about runs that record their appends.
+Compiled code gives such a run: `placed_runs` starts from the execution that `check_sound_placed`
+proves for each accepted run of the machine. See docs/spec/24-source-to-sierra.md.
 -/
 
 namespace HairyCairoChecker.V1.SourceSierra
@@ -51,6 +53,49 @@ theorem recorded_runs {H : RunContext} {V : Refine.Env Refine.Value} {vs : List 
     · exact .invoke (sem := sem) (by simp only [recorded, a, Option.map_some, q]; rfl) b c d e f ih
   | @call i _ _ _ _ _ _ _ _ a b _ d _ ih ih' =>
     exact .call (by unfold recorded; rw [a]; simp only [Option.map_some]; split <;> rfl) b ih d ih'
+
+/-- **The checks on an artifact that give its appends in memory.** The end pointer of each append in the
+code is a cell without an offset, and each append of the accepted meaning is declared as `array_append`,
+since the CASM proof finds them by that name. -/
+def appendsPlaced (p : V1.Sierra) (md : Meta) (envs : Array (Option Env)) : Bool :=
+  fixedAppends p envs && (List.range p.stmts.size).all fun i => !isAppend p md i || appendsAt p i
+
+/-- **An execution with placed appends is a run of the recorded meaning.** Nothing is assumed about the
+memory: the element of each append is in the cells that its end pointer names. -/
+theorem placed_runs {envs : Array (Option Env)} (ok : appendsPlaced p md envs = true) {H : RunContext}
+    {V : Refine.Env Refine.Value} {vs : List Refine.Value} (h : Returns (placedStrict p md) H i V vs) :
+    Returns (recorded True p md) H i V vs := by
+  have named : ∀ j, isAppend p md j = true → appendsAt p j = true := by
+    intro j on
+    have small : j < p.stmts.size := Nat.lt_of_not_le fun out => by
+      simp [isAppend, sourceAt, Array.getElem?_eq_none out] at on
+    simpa [on] using List.all_eq_true.mp (Bool.and_eq_true_iff.mp ok).2 j (List.mem_range.mpr small)
+  clear ok
+  induction h with
+  | @ret i _ _ _ a b =>
+    obtain ⟨st, hs, eq⟩ := Option.map_eq_some_iff.mp a
+    cases st <;> cases eq
+    exact .ret (by unfold recorded; rw [hs]; simp only [Option.map_some]; split <;> rfl) b
+  | @invoke i _ _ _ _ _ _ _ _ _ _ a b c d e f _ ih =>
+    obtain ⟨st, hs, eq⟩ := Option.map_eq_some_iff.mp a
+    cases st with
+    | ret => cases eq
+    | call => cases eq
+    | invoke sem args brs =>
+      cases eq
+      have pre := Refine.recorded_pre ▸ c
+      by_cases q : isAppend p md i = true
+      · rw [named i q] at d
+        refine .invoke (sem := recordSem True sem)
+          (by simp only [recorded, hs, Option.map_some, q, ite_true]; rfl) b pre
+          ⟨d.1, fun _ x y v same => ?_⟩ e f ih
+        exact (d.2 x y v same).readFrom
+      · exact .invoke (sem := sem) (by simp only [recorded, hs, Option.map_some, q]; rfl) b pre
+          (Refine.recorded_rel d) e f ih
+  | @call i _ _ _ _ _ _ _ _ a b _ d _ ih ih' =>
+    obtain ⟨st, hs, eq⟩ := Option.map_eq_some_iff.mp a
+    cases st <;> cases eq
+    exact .call (by unfold recorded; rw [hs]; simp only [Option.map_some]; split <;> rfl) b ih d ih'
 
 /-- A return statement. -/
 theorem recorded_ret {xs : List Nat} (h : p.stmts[i]? = some (.ret xs)) :

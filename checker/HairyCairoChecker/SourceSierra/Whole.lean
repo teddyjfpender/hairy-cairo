@@ -7,8 +7,8 @@ import HairyCairoChecker.SourceSierra.Report
 `acceptWhole` decides the premises of the two end-to-end theorems for one source file, one Sierra
 program and one CASM artifact: the class of the artifact (`enroll`), the bound on its steps
 (`Covered.passes`), and the source claim (`check`) with the gas amounts of the artifact. An accepted
-result contains the proofs. `Whole.exact` and `Whole.upToPanicData` are the statements that they
-give. See docs/spec/24-source-to-sierra.md.
+result contains the proofs. `Whole.exact`, `Whole.exactWords` and `Whole.upToPanicData` are the
+statements that they give, and the report names the strongest one that holds. See docs/spec/24-source-to-sierra.md.
 -/
 
 namespace HairyCairoChecker.V1.SourceSierra
@@ -43,6 +43,16 @@ theorem Whole.exact (w : Whole src p costs casm) (plain : w.mode = .deterministi
       (platform (calls p L) (fun j => exactView p (L.place j)) (calls p L).honestly) src w.A :=
   Validated.endToEnd (plain ▸ w.passes) (plain ▸ w.valid) H
 
+/-- **What an accepted file means when it can panic.** Every accepted run of the machine gives the
+outcome of the source, and a panic has exactly the words of the source, read from the memory of that
+run. `placed` is a check on the code (`appendsPlaced`). -/
+theorem Whole.exactWords (w : Whole src p costs casm)
+    (placed : appendsPlaced p w.A.md w.A.report.envs = true) (H : Interface (Call src) Q R) :
+    ∃ L : Link p src w.table, EndToEnd H atMost EndToEnd.Outcome.Settled
+      (tariff (source src) fun j _ => price p w.A w.ns (L.place j))
+      (platformWith (calls p L) (fun j => spoken p w.mode (L.place j)) (calls p L).honestly) src w.A :=
+  Validated.exactWords w.passes placed w.valid H
+
 /-- **What every accepted file means.** The data of a panic is not compared here. -/
 theorem Whole.upToPanicData (w : Whole src p costs casm) (H : Interface (Call src) Q R) :
     ∃ L : Link p src w.table, UpToPanicData H atMost
@@ -60,11 +70,12 @@ def acceptWhole (src : ByteArray) (p : V1.Sierra) (costs : Gas.Costs) (casm : V1
   let ⟨valid⟩ ← check p A.md mode src table roles
   return ⟨A, same, mode, ns, table, passes, valid⟩
 
-/-- The report. -/
+/-- The report. Each theorem is named only if its premise was decided. -/
 def Whole.json (w : Whole src p costs casm) : Json :=
   let (claim, policy) := match w.mode with
     | .deterministic => ("Whole.exact", "exact")
-    | .family => ("Whole.upToPanicData", "panic-results")
+    | .family => if appendsPlaced p w.A.md w.A.report.envs then ("Whole.exactWords", "exact-words")
+      else ("Whole.upToPanicData", "panic-results")
   Json.mkObj [("result", .str "accepted"),
     ("claim", .str s!"HairyCairoChecker.V1.SourceSierra.{claim}"), ("policy", .str policy),
     ("table", .arr (w.table.map fun (e, k) => Json.arr #[.num e, .num k]).toArray)]

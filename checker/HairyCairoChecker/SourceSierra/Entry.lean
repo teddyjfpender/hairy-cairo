@@ -264,7 +264,7 @@ theorem returnedCells_den (w : World) (mode : Semantic.Mode) (f : SFunc) (outs :
 /-- The heap holds the words of the panic, and the last two cells point at them. -/
 def showsWords (fs : List Fact) (heap : List Stored) (cells : Cells) (d : List Term) : Bool :=
   match cells.reverse with
-  | b :: a :: _ => vanishes fs (.sub b (.add a (.num (d.length : Nat)))) &&
+  | b :: a :: _ => decide (d.length < 2 ^ 64) && vanishes fs (.sub b (.add a (.num (d.length : Nat)))) &&
       heap.any fun h => vanishes fs (.sub a h.start) && sameCells fs h.cells d
   | _ => false
 
@@ -276,11 +276,12 @@ theorem showsWords_sound {full : Prop} {H : RunContext} {w : World} {fs : List F
   split at ok
   case h_2 => cases ok
   next b a front rev =>
-  simp only [Bool.and_eq_true, List.any_eq_true] at ok
-  obtain ⟨last, h, m, start, same⟩ := ok
+  simp only [Bool.and_eq_true, List.any_eq_true, decide_eq_true_eq] at ok
+  obtain ⟨⟨few, last⟩, h, m, start, same⟩ := ok
   have e : cells = front.reverse ++ [a, b] := by
     rw [← List.reverse_reverse cells, rev]; simp
-  refine ⟨cellsDen w front.reverse, Felt.ofInt (a.eval w), Felt.ofInt (b.eval w), ?_, ?_, ?_⟩
+  refine ⟨?_, cellsDen w front.reverse, Felt.ofInt (a.eval w), Felt.ofInt (b.eval w), ?_, ?_, ?_⟩
+  · rw [words, List.length_map, PRIME_eq]; omega
   · rw [e]; exact SV.words_append
   · rw [ofInt_eq_iff.mpr (vanishes_sound k.1 last)]
     simp only [Term.eval, ofInt_add, Felt.ofInt_natCast, words, List.length_map]

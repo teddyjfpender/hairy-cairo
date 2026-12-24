@@ -147,9 +147,10 @@ def selector (p : Sierra) (mode : Semantic.Mode) (f : SFunc) (vs : List Sierra.V
   | some t, some v => if (valueSize p mode f t).isSome then v.headD 0 else 0
   | _, _ => 0
 
-/-- The last two cells point at an array in memory with exactly these words. -/
+/-- The last two cells point at an array in memory with exactly these words. There are fewer than
+`PRIME` of them, so the two pointers give their number. -/
 def PanicWords (heap : Sierra.Heap) (cells : List Felt) (words : List Felt) : Prop :=
-  ∃ front a b, cells = front ++ [a, b] ∧ b = a + Felt.ofNat' words.length ∧
+  words.length < PRIME ∧ ∃ front a b, cells = front ++ [a, b] ∧ b = a + Felt.ofNat' words.length ∧
     ∀ k x, words[k]? = some x → heap ((a.val + k) % PRIME) = some x
 
 /-- **The Sierra results show this outcome.** A return is compared cell by cell. A panic is compared

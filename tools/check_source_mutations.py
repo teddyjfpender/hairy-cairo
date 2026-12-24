@@ -93,6 +93,10 @@ RECORDED = BASE / "Refine/Recorded.lean"
 RECORDED_CHECK = MIX_CHECK.with_name("Recorded.lean")
 WORDS = BASE / "Target/Words.lean"
 WORDS_CHECK = Path("checker/HairyCairoChecker/Target/Words.lean")
+SIERRA_CLAIM = Path("checker/HairyCairoChecker/SourceSierra/Claim.lean")
+SIERRA_RECORDED = SIERRA_CLAIM.with_name("Recorded.lean")
+SIERRA_CASM = SIERRA_CLAIM.with_name("EndToEnd.lean")
+SIERRA_METERED = SIERRA_CLAIM.with_name("WholeMetered.lean")
 ARRAY_FLOW = BASE / "Refine/ArrayFlow.lean"
 ARRAY_CHECK = MIX_CHECK.with_name("ArrayContents.lean")
 ARRAY_DEMO = MIX_CHECK.with_name("ArrayControls.lean")
@@ -431,6 +435,9 @@ open HairyCairoSpec.Source.Addition
     RECORDED_CHECK: "",
     WORDS: "",
     WORDS_CHECK: "",
+    SIERRA_RECORDED: "",
+    SIERRA_CASM: "",
+    SIERRA_METERED: "",
     ARRAY_FLOW: "",
     ARRAY_CHECK: "",
     ARRAY_DEMO: "",
@@ -661,6 +668,15 @@ MUTANTS = [
      "| .outcome (.panic vs _ _), some ws => ⟨.panicked ws, 0⟩"),
     (WHOLE_PASS, "wrapped_core", "if (p.types.lookup t).any AutomaticBook.corePanicResult then",
      "if (p.types.lookup t).isSome then"),
+    # From source bytes to CASM: what a recorded append says, which appends must be recorded, the words that a claim
+    # compares, and the only message that a run out of gas may have.
+    (SIERRA_RECORDED, "placed_runs", "ctx.heap.read e v.length = some v", "ctx.heap.read a v.length = some v"),
+    (SIERRA_RECORDED, "placed_runs", "!isAppend p md i || appendsAt p i", "!isAppend p md i || true"),
+    (SIERRA_CASM, "PanicWords.last", "words.length < PRIME ∧ ∃ front", "True ∧ ∃ front"),
+    (SIERRA_CASM, "PanicWords.last", "heap ((a.val + k) % PRIME) = some x", "heap ((a.val + k + 1) % PRIME) = some x"),
+    (SIERRA_CASM, "Validated.exactWords", "(full → PanicWords heap vs.flatten words)", "(False → PanicWords heap vs.flatten words)"),
+    (SIERRA_CASM, "withWords_blur", "| .panicked g => ⟨.panicked ws, g⟩", "| .panicked g => ⟨.panicked [], g⟩"),
+    (SIERRA_METERED, "panic_told", "w = Cairo.gasMessage ∧ ∃ k", "True ∧ ∃ k"),
     (ARRAY_FLOW, "Op.effect", "| .append, e => (e.ins.getD 1 []).length", "| .append, _ => 0"),
     (ARRAY_FLOW, "payload_valid", "if s = sel then if p = pad then a else .plain else b.payload", "if s = sel then a else b.payload"),
     (ARRAY_FLOW, "Op.step", "[(2, .array n (c.meet d))]", "[(2, .array n c)]"),
@@ -1736,7 +1752,7 @@ PROOFS = {
           "append_stored", "append_at", "Op.effect", "payload_valid", "Op.step", "Plan.contents",
           "demo_runs", "refuse_width",
           "append_placed", "annot_placed", "panicWord_told", "MakePayload.speaks", "payload_one", "spoken_told",
-          "wrapped_core"}
+          "wrapped_core", "placed_runs", "PanicWords.last", "Validated.exactWords", "withWords_blur", "panic_told"}
 
 
 def trial(path, original, obligation, before, after):
@@ -1777,6 +1793,10 @@ def main():
     sources[POINT] = include_bridge((ROOT / DISTANCE).read_text(), sources[POINT], "Math.Manhattan")
     sources[MIX_BODY] = include_bridge((ROOT / MIX_MATH).read_text(), sources[MIX_BODY], "Math.SignedMix")
     sources[SCALAR_CORE] = include_bridge((ROOT / PLAIN).read_text(), sources[SCALAR_CORE], "Source.PlainField")
+    # The claim about Sierra is compiled together with its composition with the CASM pass.
+    sources[SIERRA_CASM] = include_bridge(
+        (ROOT / SIERRA_CLAIM).read_text(), sources[SIERRA_CASM].replace(
+            "import HairyCairoChecker.SourceSierra.Claim\n", "import HairyCairoSpec.SourceSierra.Claim\n"), "SourceSierra.Claim")
     for path, controls in ((E2E_CLAIM, "Controls"), (E2E_DIRECT, "DirectControls")):
         sources[path] = include_bridge(sources[path], (ROOT / path.with_name(f"{controls}.lean")).read_text(),
                                        f"EndToEnd.{path.stem}")

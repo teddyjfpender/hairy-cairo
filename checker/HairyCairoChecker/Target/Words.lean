@@ -184,21 +184,30 @@ theorem Contained.returns_placed (h : Contained p A) (fixed : fixedAppends p A.r
   · exact .inl ⟨vs, ret, by rw [stackRef_eval_ap (s := u) (t := ⟨l.fin, u.ap, l.old⟩) rfl]; exact stack⟩
   · exact .inr bad.unrecorded
 
+/-- The same for a call whose raw results are known, with the returned cells. -/
+theorem Contained.placed (h : Contained p A) (fixed : fixedAppends p A.report.envs = true)
+    {render : Felt → List Sierra.Value} (a : Answers p A.md i render)
+    (acc : Accepts (abi p) A i l e m n z) (entry : (abi p).entry A i e) (total : ∀ a, (m a).isSome) :
+    ∃ vs, Returns (placedStrict p A.md) ⟨m, l.base + A.casm.bytecode.toList.length⟩ i.f.entry
+        (Refine.Env.ofList (i.f.params.map Prod.fst) i.args) vs ∧
+      result (abi p) i m z = some vs.flatten := by
+  rcases h.returns_placed fixed acc entry total a.sizes with ⟨vs, ret, stack⟩ | bad
+  · refine ⟨vs, ret, ?_⟩
+    obtain ⟨x, rfl⟩ := (a.exact _ _).mp ret.unrecorded
+    have width : (abi p).width i = (render x).flatten.length := by
+      rw [List.length_flatten, a.shape x]; rfl
+    rw [result, width]
+    exact stack
+  · exact absurd bad (a.paths _).safe
+
 /-- The execution of an accepted run, for a covered program. -/
 theorem Covered.placed (h : Covered p table A mode) (fixed : fixedAppends p A.report.envs = true)
     (acc : Accepts (abi p) A i l e m n z) (entry : (abi p).entry A i e) (total : ∀ a, (m a).isSome) :
     ∃ vs, Returns (placedStrict p A.md) ⟨m, l.base + A.casm.bytecode.toList.length⟩ i.f.entry
         (Refine.Env.ofList (i.f.params.map Prod.fst) i.args) vs ∧
-      result (abi p) i m z = some vs.flatten := by
-  obtain ⟨o, _, a⟩ := h.admitted.answers i
-  rcases h.contained.returns_placed fixed acc entry total a.sizes with ⟨vs, ret, stack⟩ | bad
-  · refine ⟨vs, ret, ?_⟩
-    obtain ⟨x, rfl⟩ := (a.exact _ _).mp ret.unrecorded
-    have width : (abi p).width i = (o.render x).flatten.length := by
-      rw [List.length_flatten, a.shape x]; rfl
-    rw [result, width]
-    exact stack
-  · exact absurd bad (a.paths _).safe
+      result (abi p) i m z = some vs.flatten :=
+  let ⟨_, _, a⟩ := h.admitted.answers i
+  h.contained.placed fixed a acc entry total
 
 /-- The view that `spoken` agrees with on every accepted run. -/
 abbrev toldView (p : V1.Sierra) (md : Meta) (mode : Semantic.Mode) : View (Input p) EndToEnd.Outcome :=

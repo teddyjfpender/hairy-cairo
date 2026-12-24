@@ -17,8 +17,10 @@ import HairyCairoSpec.Cairo.SourceExamples
   no recursion. `forever_validated` is the limit: for a source with recursion the claim allows it.
 * `metered_ends`: which endings the claim with a gas counter allows. `less` has no gas site, so a
   program that always runs out of gas is wrong for it. A failure after the last site is no failure.
-* `any_panic` is the limit of the composed claim with a gas counter: for a call that reaches a gas site
-  it allows a panic with any words. `no_panic`: for a call that reaches none it allows none.
+* `only_gas_words`: the composed claim with words allows one panic for a call that returns and reaches
+  a gas site, the one with the words "Out of gas".
+* `any_panic` is the limit of the claim without words: it allows a panic with any words for that call.
+  `no_panic`: for a call that reaches no gas site it allows none.
 * `exits_ordered`: exchanged exits of a withdrawal, and a program that always runs out of gas, put a
   failure of Sierra next to a value of the source.
 * `lookalike_unreadable`: a type with the form of a panic result that is not the one of the corelib,
@@ -225,7 +227,20 @@ private theorem reads {text : String} {P : Cairo.Program} (r : Cairo.read (bytes
     P = program text := by
   simp only [program, r, Except.toOption, Option.getD_some]
 
-/-- **The limit of the composed claim.** `down(2)` returns 7, and the source side of
+/-- **A wrong message is wrong for the claim with words.** `down(2)` returns 7 and reaches a gas site. The
+source side of `WholeMetered.wordsSoundOnly` allows a panic for it with the words "Out of gas" only. -/
+theorem only_gas_words {j : MeteredCall (bytes downText)} (two : j.1.1 = ⟨0, [.felt 2], [], 0⟩)
+    (words : List Felt) (g : Nat) : (sourceMetered (bytes downText)).possible (bytes downText) j
+      ⟨.panicked words, g⟩ ↔ words = Cairo.gasMessage := by
+  obtain ⟨P, r, _⟩ := j.1.2
+  rw [panic_told r, two, reads r]
+  constructor
+  · rintro (h | ⟨h, _⟩)
+    · cases h.unique (.done 60 (some (.returned (.felt 7) [])) rfl (by decide +kernel))
+    · exact h
+  · exact fun h => .inr ⟨h, 2, .done 60 _ rfl (by decide +kernel)⟩
+
+/-- **The limit of the claim without words.** `down(2)` returns 7, and the source side of
 `WholeMetered.soundOnly` allows a panic with any words for it, because it reaches a gas site. -/
 theorem any_panic {j : MeteredCall (bytes downText)} (two : j.1.1 = ⟨0, [.felt 2], [], 0⟩)
     (words : List Felt) : ((sourceMetered (bytes downText)).map Target.blur).possible (bytes downText) j
@@ -496,7 +511,7 @@ theorem stop_runs : ∃ H vs, Refine.Returns (recorded True stop {}) H 0 [] vs �
     · refine step rfl (by decide) rfl rfl ⟨_, rfl⟩ ⟨rfl, _, rfl, rfl⟩ rfl ?_
       refine step rfl (by decide) rfl rfl ⟨_, rfl⟩ ⟨rfl, _, rfl, rfl⟩ rfl ?_
       exact .ret (recorded_ret rfl) rfl
-  · exact ⟨[1], 100, 101, rfl, by decide +kernel, fun
+  · exact ⟨by decide +kernel, [1], 100, 101, rfl, by decide +kernel, fun
       | 0, _, h => by cases h; rfl
       | _ + 1, _, h => by cases h⟩
 
