@@ -32,6 +32,8 @@ inductive Val where
   | due (a b hi lo : Nat)
   /-- A builtin cursor, the system pointer or the gas counter. -/
   | token
+  /-- `Same.Functions` only: stands in for a value of a wrong type. No typed value contains it. -/
+  | junk (count : Nat) (value : Val)
 deriving DecidableEq, Repr, Inhabited
 
 /-- A struct or array with these members. -/
