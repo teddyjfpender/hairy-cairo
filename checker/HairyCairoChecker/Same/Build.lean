@@ -170,7 +170,7 @@ private structure Work where
   /-- Pairs in progress whose guess was used. -/
   used : Std.HashSet Nat := {}
   /-- Pairs of functions that did not work out. -/
-  bad : Std.HashSet (Nat × Nat) := {}
+  bad : Std.HashMap (Nat × Nat) Obstacle := {}
   /-- The same with the arguments, for all entry points. -/
   failed : Std.HashMap Query Obstacle := {}
   /-- Nodes that the search may still make. -/
@@ -475,10 +475,9 @@ private def compare (x : Ready p q) (g : Guide) (fuel : Nat) (k : Query) (ps ps'
     unless r.done do modify fun w => { w with used := w.used.insert r.post }
     return r
   if !top then
-    if (← get).bad.contains (k.entry, k.entry') then
-      throw ⟨k.entry, k.entry', "two functions that do not match", none⟩
+    if let some why := (← get).bad[(k.entry, k.entry')]? then throw why
     if let some why := (← get).failed[k]? then
-      modify fun w => { w with bad := w.bad.insert (k.entry, k.entry') }
+      modify fun w => { w with bad := w.bad.insert (k.entry, k.entry') why }
       throw why
   -- A function that calls itself with values that keep growing has no common relation.
   let open_ := (← get).pairs.fold (init := 0) fun n q r =>
@@ -513,7 +512,7 @@ private def compare (x : Ready p q) (g : Guide) (fuel : Nat) (k : Query) (ps ps'
       let open_ := w.pairs.fold (init := false) fun b q r => b || (!r.done && q != k && w.used.contains r.post)
       modify fun w => { w with
         pairs := w.pairs.erase k
-        bad := if top then w.bad else w.bad.insert (k.entry, k.entry')
+        bad := if top then w.bad else w.bad.insert (k.entry, k.entry') why
         failed := if top || open_ || w.left == 0 then w.failed else w.failed.insert k { why with state := none } }
       throw why
     | .ok () =>
@@ -527,8 +526,9 @@ private def compare (x : Ready p q) (g : Guide) (fuel : Nat) (k : Query) (ps ps'
         known := []
         modify fun w => { w with posts := w.posts.set! post [] }
       else known := now
-  modify fun w => { w with pairs := w.pairs.erase k, bad := w.bad.insert (k.entry, k.entry') }
-  throw ⟨k.entry, k.entry', "the results of a recursive function are not understood", none⟩
+  let why : Obstacle := ⟨k.entry, k.entry', "the results of a recursive function are not understood", none⟩
+  modify fun w => { w with pairs := w.pairs.erase k, bad := w.bad.insert (k.entry, k.entry') why }
+  throw why
 
 end
 
