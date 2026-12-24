@@ -174,6 +174,7 @@ Program: wrong.cairo
       Look at this place first. If it is right, the fault can also be in the front end of
       hc, which does not know all of Cairo. The official compiler decides: run scarb build
       in a Scarb project, or hc-oracle compile FILE.cairo -o FILE.sierra.json for one file.
+...
 exit code 1
 ```
 
