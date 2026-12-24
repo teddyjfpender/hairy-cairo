@@ -5,7 +5,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 use super::tree::Tree;
-use super::what_if::Needs;
+use super::what_if::{Needs, Payer};
 use crate::gas::class::Class;
 use crate::gas::project::{Call, Project};
 use crate::gas::source::{Chain, Place};
@@ -32,7 +32,7 @@ pub(super) enum Rule {
     /// The code runs once in place of every time.
     Once(Vec<Range>),
     /// Calls that do not run the block pay for it.
-    NotRun(Range),
+    NotRun { block: Range, whole: bool },
     /// A type takes fewer storage slots. The range holds the code that reads and writes it.
     Slots { code: Range, before: i64, after: i64 },
     /// A fixed amount for each time that the code runs.
@@ -60,7 +60,7 @@ pub(super) struct Costs<'a> {
     /// A call that burns less than this at all choices of a block is not worth a computation.
     least: i64,
     /// Blocks of the chosen suggestions, which withdraw their own gas.
-    cuts: Vec<Block>,
+    cuts: Vec<(Block, Payer)>,
 }
 
 /// A block of the source: the file and the range.
@@ -90,6 +90,10 @@ fn range(tree: &Tree, place: Place) -> Option<Range> {
     let (line, column) = place.span.end;
     let start = tree.offset(place.line as usize, place.span.column as usize)?;
     Some((start, tree.offset(line as usize, column as usize)?))
+}
+
+fn payer(whole: bool) -> Payer {
+    if whole { Payer::Function } else { Payer::Block }
 }
 
 fn within(project: &Project, chain: Chain, blocks: &[Block], trees: &[Tree]) -> bool {
@@ -189,9 +193,9 @@ impl<'a> Costs<'a> {
         let ranges = match rule {
             Rule::All(ranges) | Rule::Once(ranges) => ranges.as_slice(),
             Rule::Hashes { inside, exact } => &[inside.as_slice(), exact].concat(),
-            Rule::NotRun(range) | Rule::Slots { code: range, .. } | Rule::Each(range, _) => {
-                std::slice::from_ref(range)
-            }
+            Rule::NotRun { block: range, .. }
+            | Rule::Slots { code: range, .. }
+            | Rule::Each(range, _) => std::slice::from_ref(range),
         };
         !self.inside(file, ranges).is_empty()
     }
@@ -266,7 +270,9 @@ impl<'a> Costs<'a> {
                 }
                 sums
             }
-            Rule::NotRun(range) => self.not_run(project, (file, *range), trees),
+            Rule::NotRun { block, whole } => {
+                self.not_run(project, ((file, *block), payer(*whole)), trees)
+            }
             Rule::Slots { code, before, after } => {
                 let mut sums = self.sum(&self.inside(file, &[*code]), |kind| kind == Kind::Storage);
                 for gas in sums.values_mut() {
@@ -281,23 +287,33 @@ impl<'a> Costs<'a> {
         }
     }
 
-    /// Which statements of a class are in one of the blocks.
-    fn marks(project: &Project, class: &Class, blocks: &[Block], trees: &[Tree]) -> Vec<bool> {
+    /// Who pays for each statement of a class. A block pays also for functions inside of it.
+    fn payers(
+        project: &Project,
+        class: &Class,
+        cuts: &[(Block, Payer)],
+        trees: &[Tree],
+    ) -> Vec<Payer> {
+        let find = |chain| {
+            let has = |wanted: Payer| {
+                let mut cuts = cuts.iter().filter(|(_, payer)| *payer == wanted);
+                cuts.any(|&(block, _)| within(project, chain, &[block], trees))
+            };
+            let mut kinds = [Payer::Block, Payer::Function].into_iter();
+            kinds.find(|&kind| has(kind)).unwrap_or(Payer::Before)
+        };
         let mut known = HashMap::new();
         let rows = class.statements.iter();
-        rows.map(|row| {
-            *known.entry(row.chain).or_insert_with(|| within(project, row.chain, blocks, trees))
-        })
-        .collect()
+        rows.map(|row| *known.entry(row.chain).or_insert_with(|| find(row.chain))).collect()
     }
 
     /// Compute the gaps of all choices with the chosen suggestions.
     fn update(&mut self, project: &Project, trees: &[Tree]) {
         for (class, choices) in &mut self.classes {
-            let none = vec![false; class.statements.len()];
-            let marks = Self::marks(project, class, &self.cuts, trees);
+            let none = vec![Payer::Before; class.statements.len()];
+            let payers = Self::payers(project, class, &self.cuts, trees);
             for token in 0..class.tokens.len() {
-                let mut needs = Needs::new(class, token, &marks);
+                let mut needs = Needs::new(class, token, &payers);
                 let mut plain = Needs::new(class, token, &none);
                 for (&(at, branch, _), choice) in
                     choices.iter_mut().filter(|(way, _)| way.2 == token)
@@ -326,19 +342,19 @@ impl<'a> Costs<'a> {
 
     /// What the calls burn less if the block withdraws its own gas. This follows the way in which
     /// the compiler charges, with the blocks of the chosen suggestions already changed.
-    fn not_run(&self, project: &Project, block: Block, trees: &[Tree]) -> PerCall {
+    fn not_run(&self, project: &Project, cut: (Block, Payer), trees: &[Tree]) -> PerCall {
         let mut sums = PerCall::new();
         let mut visits = 0;
         let mut after = self.cuts.clone();
-        after.push(block);
+        after.push(cut);
         for (class, choices) in &self.classes {
-            if !self.matters(choices, |chain| within(project, chain, &[block], trees)) {
+            if !self.matters(choices, |chain| within(project, chain, &[cut.0], trees)) {
                 continue;
             }
-            let none = vec![false; class.statements.len()];
-            let marks = Self::marks(project, class, &after, trees);
+            let none = vec![Payer::Before; class.statements.len()];
+            let payers = Self::payers(project, class, &after, trees);
             for token in 0..class.tokens.len() {
-                let mut needs = Needs::new(class, token, &marks);
+                let mut needs = Needs::new(class, token, &payers);
                 let mut plain = Needs::new(class, token, &none);
                 for (&(at, branch, _), choice) in choices.iter().filter(|(way, _)| way.2 == token) {
                     let [first, old] = choice.gap;
@@ -373,8 +389,8 @@ impl<'a> Costs<'a> {
 
     /// A chosen suggestion takes its gas, so that no other suggestion counts it again.
     pub(super) fn take(&mut self, project: &Project, trees: &[Tree], file: usize, rule: &Rule) {
-        if let Rule::NotRun(range) = rule {
-            self.cuts.push((file, *range));
+        if let Rule::NotRun { block, whole } = rule {
+            self.cuts.push(((file, *block), payer(*whole)));
             self.update(project, trees);
         }
     }

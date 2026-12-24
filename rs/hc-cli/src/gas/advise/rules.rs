@@ -63,8 +63,13 @@ pub(super) fn branches(here: &Here) -> Vec<Suggestion> {
             let (at, _) = tree.range(first);
             here.edit((at, at), format!("{statement} "))
         };
-        let mut one =
-            suggestion(here, "paid-not-run", block, Rule::NotRun((start, end)), vec![edit]);
+        let mut one = suggestion(
+            here,
+            "paid-not-run",
+            block,
+            Rule::NotRun { block: (start, end), whole },
+            vec![edit],
+        );
         one.title = if whole {
             format!("let `{}` withdraw its own gas", function.name)
         } else {
