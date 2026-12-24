@@ -71,7 +71,9 @@ class Tracked(unittest.TestCase):
         for n, path in enumerate((HOME, LINUX, SCRATCH, SHARED, FOLDERS, "C:" + "\\Us" + "ers\\x")):
             for text in (f"one\nsee {path}/x.json", f'{{"command": "{path}/run"}}', f"file://{path}/x", f"--lib={path}/x",
                          f"cc -I{path}/x", f"cc -L{path}/x", f'{{"log": "error\\n{path}/x"}}', f"\x1b[1;31m{path}/x",
-                         f"\\u001b[0m{path}/x", '"' + path.replace("/", "\\/") + '\\/x"'):
+                         f"\\u001b[0m{path}/x", '"' + path.replace("/", "\\/") + '\\/x"', f"-I{path}/x",
+                         f"cc -isystem{path}/x", f"\x1b[K{path}/x", f"\x1b[m{path}/x",
+                         "file%3A%2F%2F" + path.replace("/", "%2F") + "%2Fx", "?p=" + path.replace("/", "%2F")):
                 with self.subTest(text=text):
                     self.add(f"f{n}.txt", text)
                     found = self.problems()

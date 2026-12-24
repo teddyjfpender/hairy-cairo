@@ -183,11 +183,13 @@ COMPILED = (b"\x7fELF", b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe", b"\xca\xfe\xba
 MAX_TRACKED = 20 * 10**6
 # Absolute paths below a home directory or a temporary directory. A relative path such as a/tmp/b, a
 # URL and a placeholder such as $WORK/tmp are no matches. A letter may stand before the path if it ends a
-# compiler flag such as -I, an escape such as \n, or a colour code. JSON may write \/ for a slash, and some
-# tools write a whole path with - for each slash.
+# compiler flag such as -I, an escape such as \n or %20, or a colour code. JSON may write \/ for a slash, a URL
+# %2F, and some tools write a whole path with - for each slash.
 PRIVATE_PATH = re.compile(
-    rb"(?:(?<![\w.})~\\-])|(?<=[^\w-]-[A-Z])|(?<=\\[nrt])|(?<=[\[;]\dm)|(?<=[\[;]\d\dm)|(?<=[\[;]\d\d\dm))"
-    rb"\\?/(?:(?:Users|home)\\?/[\w.-]+|(?:private\\?/)?(?:tmp|var\\?/folders|var\\?/tmp)\\?/[\w.-])"
+    rb"(?:(?<![\w.})~\\-])|(?<=[^\w-]-[A-Z])|(?<=\A-[A-Z])|(?<=-isystem)|(?<=-iquote)|(?<=\\[nrt])|(?<=%[0-9A-F]{2})"
+    rb"|(?<=\[[Km])|(?<=[\[;]\dm)|(?<=[\[;]\d\dm)|(?<=[\[;]\d\d\dm))"
+    rb"(?:\\?/|%2F)(?:(?:Users|home)(?:\\?/|%2F)[\w.-]+"
+    rb"|(?:private(?:\\?/|%2F))?(?:tmp|var(?:\\?/|%2F)folders|var(?:\\?/|%2F)tmp)(?:\\?/|%2F)[\w.-])"
     rb"|[A-Za-z]:\\{1,2}Users\\|(?<!\w)-Users-\w+-"
 )
 
