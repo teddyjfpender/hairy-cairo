@@ -90,6 +90,38 @@ the ABI, entry selection and class packaging. A receipt records the
 digests, verifier verdict and scopes. Independent verification requires
 regenerating its linked artifacts and running the checker.
 
+## Compare the builds
+
+`hc diff` lists what differs between two builds of a class. [diff.py](diff.py) runs it on all pairs of builds of one
+module in one project, in both directions. No run failed, and both directions gave the same answers.
+
+| Builds | Modules | Entry points | Equal | Equal after renaming | Changed |
+|---|---:|---:|---:|---:|---:|
+| 2.10.1 to 2.16.1, and 2.22.0 | 72 | 1,630 | 0 | 0 | 1,630 |
+| 2.18.0, and 2.22.0 | 125 | 1,605 | 6 | 486 | 1,113 |
+| 2.20.0, and 2.22.0 | 64 | 858 | 122 | 536 | 200 |
+| 2.21.0, and 2.22.0 | 5 | 50 | 12 | 30 | 8 |
+| 2.22.0, dev and release | 266 | 4,143 | 1,142 | 0 | 3,001 |
+
+The source is the same in each pair. Some of the older builds have other versions of their dependencies. "Changed"
+means other Sierra and not another behaviour: a newer compiler or another profile writes other code for the same
+source. The command names the compiler version as a likely cause for 183 of the 266 pairs with an older compiler, and
+the build profile for 178 of the 266 pairs of profiles. In 86 pairs of profiles, both classes have the same program.
+
+`hc diff` proves nothing, so `hc same` tried to prove its answers for the classes that are not the same. It proved the
+same behaviour for all 140 entry points that are equal, and for 1,021 of the 1,052 that are equal after renaming. The other
+31 are not decided.
+
+The [counts](diff-results.json) are from 24 December 2026:
+
+```sh
+export HC_ORACLE="$PWD/build/bin/hc-oracle" HC_CHECK="$PWD/build/bin/hc-check"
+python3 -I bench/ecosystem/diff.py build/bin/hc "$work/artifacts" -o bench/ecosystem/diff-results.json --prove
+```
+
+`"$work/artifacts"` has a directory for each id of the [class observations](outputs.jsonl) with the file
+`input.contract_class.json`.
+
 ## Timing evidence
 
 The [preflight](preflight.jsonl) used two warmup pairs and one measured

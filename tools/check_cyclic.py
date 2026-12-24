@@ -159,8 +159,8 @@ def fallback(root, src, flags):
     )
     stub.chmod(0o700)
     out = root/"fallback"
-    call(HC, "optimize", src, "-o", out, *flags, env=dict(os.environ, HC_CHECK=str(stub)))
-    call(HC, "verify", out, "--against", src, *flags)
+    call(HC, "optimize", "--json", src, "-o", out, *flags, env=dict(os.environ, HC_CHECK=str(stub)))
+    call(HC, "verify", "--json", out, "--against", src, *flags)
     if (not (root/"refuse.called").is_file() or (out/"power.cert.json").exists() or
             digest(out/"base.ir.json") != digest(out/"output.ir.json")):
         raise RuntimeError("failed replay did not retain the incumbent")
@@ -180,9 +180,9 @@ def evaluate(root, target, n, kind):
                 continue
             environment.update(HC_CHECK=os.environ["BEFORE_CHECK"], HC_OPT=os.environ["BEFORE_OPT"])
         driver = os.environ["BEFORE_HC"] if name == "before" else HC
-        data, compile_ms = call(driver, "optimize", src, "-o", bundle, *flags, env=environment)
+        data, compile_ms = call(driver, "optimize", "--json", src, "-o", bundle, *flags, env=environment)
         built = json.loads(data)
-        replay, verify_ms = call(driver, "verify", bundle, "--against", src, *flags,
+        replay, verify_ms = call(driver, "verify", "--json", bundle, "--against", src, *flags,
                                  env=dict(environment, HC_OPT="/disabled/on-replay"))
         if json.loads(replay) != built or built["lowering"]["base"] != "complete":
             raise RuntimeError("incomplete or mismatched bundle")

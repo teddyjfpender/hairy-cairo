@@ -12,7 +12,9 @@ use super::class::{Class, Unsupported};
 use super::limit::{Limit, limit};
 use super::prices::Prices;
 use super::project::{Call, Filter, Key, Project};
-use super::report::{count, gaps, int, kinds, list, number, place, prices, profiles, untraced};
+use super::report::{
+    TOTAL, count, gaps, int, kinds, list, next, number, place, prices, profiles, untraced,
+};
 use super::walk::Kind;
 use super::{Made, Output, Verdict};
 use crate::problem::{Code, Problem};
@@ -34,6 +36,12 @@ pub(super) struct Options {
     max_increase: Vec<Limit>,
     #[command(flatten)]
     pub(super) output: Output,
+}
+
+impl Options {
+    pub(super) fn packages(&self) -> [&std::path::Path; 2] {
+        [&self.old, &self.new]
+    }
 }
 
 /// The newest price table that gives the totals of both gas reports.
@@ -77,7 +85,7 @@ impl Sides {
         });
         let line = cause.line.map(|(file, line)| self.lines(file, &[line], false));
         json!({
-            "basis": cause.basis.text(), "inferred": matches!(cause.basis, Basis::Condition | Basis::Name | Basis::Branches),
+            "basis": cause.basis.text(), "estimated": matches!(cause.basis, Basis::Condition | Basis::Name | Basis::Branches),
             "known": cause.basis != Basis::Unknown, "edit": edit, "name": cause.name,
             "uses": cause.uses, "line": line,
             "change": sums.values().sum::<i64>(), "gas": kinds(sums), "calls": calls,
@@ -188,7 +196,7 @@ fn follow(entries: &[Value], cause: &Value) -> Option<Value> {
         let entry = entries.iter().find(|entry| entry["entry"] == name)?;
         at = list(entry, "causes").first().filter(|cause| int(&cause["change"]) != 0)?;
         if at["basis"] != Basis::Called.text() {
-            return Some(json!({"entry": name, "basis": at["basis"], "inferred": at["inferred"],
+            return Some(json!({"entry": name, "basis": at["basis"], "estimated": at["estimated"],
                                "known": at["known"], "edit": at["edit"], "line": at["line"],
                                "name": at["name"], "uses": at["uses"]}));
         }
@@ -230,12 +238,15 @@ pub(super) fn run(options: &Options) -> Made {
         bail!("OLD and NEW are the same directory. Traces of one version replace the other's");
     }
     if let (Some(name), None) = (filter.unused(&new), filter.unused(&old)) {
-        let reason = format!(
-            "the new version has no call of the entry point `{name}`, and the old one has. It was \
-             removed or has another name, so there is nothing to compare"
-        );
-        let next = "use a name that both versions have";
-        return Err(Problem::new(Code::UnknownEntryPoint, reason, next).into());
+        return Err(Problem::new(
+            Code::UnknownEntryPoint,
+            format!(
+                "the new version has no call of the entry point `{name}`, and the old one has. It \
+                 was removed or has another name, so there is nothing to compare"
+            ),
+            "use a name that both versions have",
+        )
+        .into());
     }
     filter.require_used(&new)?;
     let table = table(&old, &new)?;
@@ -308,13 +319,15 @@ pub(super) fn run(options: &Options) -> Made {
         all.retain(|row| seen.insert(row.to_string()));
     }
     let report = json!({
-        "format": FORMAT, "status": verdict.name(), "prices": prices(&table),
+        "format": FORMAT, "result": verdict.name(), "prices": prices(&table),
         "profiles": {"old": profiles.0, "new": profiles.1},
-        "basis": {"total": "compared: equal to the gas report of Starknet Foundry",
-                  "change": "measured: the causes add up to the change of the measured calls"},
+        "basis": {"total": TOTAL,
+                  "change": "measured: the causes add up to the change of the measured calls",
+                  "classes": "compared: the sizes were counted in both classes. The limit is \
+                              reported: a constant of the Starknet version"},
         "calls_over_limit": over, "entries": entries, "classes": sides.classes(&calls),
         "new_calls": keys(&calls.1, &before), "removed_calls": keys(&calls.0, &after),
-        "untraced": missing, "warnings": warnings,
+        "untraced": missing, "warnings": warnings, "next": next(verdict),
     });
     Ok((verdict, report))
 }
@@ -446,9 +459,8 @@ pub(super) fn text(report: &Value, limit: usize) -> String {
     let [old, new] = ["old", "new"].map(|side| profiles(&report["profiles"][side]));
     let _ = writeln!(
         out,
-        "hc gas diff: {}, Scarb profile {}\ncompared: every total is equal to the gas report of \
-         Starknet Foundry (prices of Starknet {})",
-        report["status"].as_str().unwrap_or("?"),
+        "hc gas diff: {}, Scarb profile {}\n{TOTAL} (prices of Starknet {})",
+        report["result"].as_str().unwrap_or("?"),
         if new == old { new } else { format!("{old} before and {new} after") },
         report["prices"]["starknet"].as_str().unwrap_or("?"),
     );
@@ -457,7 +469,7 @@ pub(super) fn text(report: &Value, limit: usize) -> String {
     }
     let classes = list(report, "classes");
     if !classes.is_empty() {
-        out.push_str("\nclass size (measured)\n");
+        out.push_str("\nclass size (compared)\n");
     }
     let most = int(&report["prices"]["max_class_felts"]);
     for class in classes {

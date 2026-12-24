@@ -107,6 +107,7 @@ Honest expectations, so nobody is surprised later.
 | [27-optimizer](docs/spec/27-optimizer.md) | The one optimizer: rules, search, prices, certificate and refusals. |
 | [28-results](docs/spec/28-results.md) | Measured gas, dearer calls, low budgets, code lines, checking time and what is open. |
 | [29-same-behaviour](docs/spec/29-same-behaviour.md) | The claim that two programs do the same without regard to gas, its checker and `hc same`. |
+| [30-claims-of-commands](docs/spec/30-claims-of-commands.md) | What stands behind each claim that `hc gas`, `advise`, `bound`, `op`, `rule` and `same` print, and what it does not say. |
 
 Decisions with lasting consequences are recorded as ADRs in [docs/adr/](docs/adr/).
 

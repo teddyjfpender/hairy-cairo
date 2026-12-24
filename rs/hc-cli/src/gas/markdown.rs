@@ -28,8 +28,8 @@ fn foot(report: &Value, profile: &str, unknown: usize) -> String {
     }
     let _ = writeln!(
         out,
-        "Measured in Starknet Foundry tests, Scarb profile {profile}, prices of Starknet {}. The totals are \
-         those of its gas report.",
+        "Measured in Starknet Foundry tests, Scarb profile {profile}, prices of Starknet {}. The number \
+         of calls and their least, greatest and mean gas agree with its gas report.",
         text_of(&report["prices"]["starknet"])
     );
     out

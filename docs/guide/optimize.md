@@ -23,11 +23,16 @@ Run these commands from the root of the hairy-cairo checkout:
 export PATH="$PWD/build/bin:$PATH"
 mkdir -p build/guide
 hc optimize bench/o1/workloads/felt_loop.cairo --no-gas --require-complete --require-rewrite \
-  -o build/guide/loop 2> /dev/null | grep -o '"rewrites":[^]]*]'
+  -o build/guide/loop 2> /dev/null
 ```
 
 ```text
-"rewrites":["loop","o2","power"]
+hc optimize: optimized, written to build/guide/loop
+  proved     the CASM of the original program follows its Sierra, under the assumptions of the checker
+  size       98 words of CASM
+  rules      loop (checked by o1-loop), o2 (checked by casm-o2), power (checked by casm-power)
+Check it with hc verify and your own source. docs/reference/optimizer.md says what each check covers.
+next: run your own inputs with both programs, because no check compares the steps
 ```
 
 The [program](../../bench/o1/workloads/felt_loop.cairo) has one loop. Compare the steps before and after:
@@ -50,12 +55,14 @@ Check the result with the original source, which you choose yourself:
 
 ```sh
 hc verify build/guide/loop --against bench/o1/workloads/felt_loop.cairo \
-  --no-gas --require-complete --require-rewrite > /dev/null 2>&1 && echo verified
+  --no-gas --require-complete --require-rewrite 2> /dev/null | head -n 1
 ```
 
 ```text
-verified
+hc verify: build/guide/loop passes, optimized
 ```
+
+`hc verify` ends with exit code 1 if a check refuses the files. `--json` prints the full report of both commands.
 
 | Option | What it does |
 | --- | --- |
@@ -123,7 +130,7 @@ numbers.
 ## When nothing changes
 
 Without `--require-rewrite`, the command keeps the original code if it finds nothing better, and exits with 0. The
-report then has `"rewrites":[]`. With the option it fails. Both are normal. The optimizer knows a
+report then says `unchanged`. With the option it fails with exit code 1. Both are normal. The optimizer knows a
 limited set of patterns, and your program may not have one of them.
 
 ## Contracts and "never dearer"
@@ -145,21 +152,23 @@ you chose yourself:
 <!-- needs: hc optimize --contract -->
 ```sh
 hc optimize target/dev/vault_Vault.contract_class.json --contract -o cheaper > /dev/null 2>&1
-hc verify cheaper --against target/dev/vault_Vault.contract_class.json --contract \
-  | grep -oE '"(estimated_gas|never_dearer|rewrites)":([{][^}]*[}]|[[][^]]*[]])'
+hc verify cheaper --against target/dev/vault_Vault.contract_class.json --contract
 ```
 
 ```text
-"estimated_gas":[111482,100208]
-"never_dearer":{"claim":"never costs more","entries":[0,1],"semantics":"value-level Sierra","theorem":"HairyCairoChecker.Improve.improves_sound","until":"the old program runs out of gas"}
-"rewrites":{"divisions":1,"narrow":1,"refund":1,"reuse":1}
+hc verify: cheaper passes, optimized
+  proved     in the meaning of Sierra, 2 entry points with the same results and requests and never more gas, until the old program runs out of gas
+  estimated  111482 -> 100208 gas, the charges in the code added up
+  compared   1381 -> 1366 words of CASM, 874 -> 938 Sierra statements
+  unknown    no class file was compared. Give the one that you will declare with --class
+  rules      divisions 1, narrow 1, refund 1, reuse 1
+next: measure your own calls with both programs, because the gas here is an estimate
 ```
 
-`never_dearer` is the verdict of the checker for these entry points. Its field `until` says where it stops.
-If you give Cairo source in place of Sierra, `not_compared` names the entry points that the verdict leaves out,
-because they need a builtin before they first withdraw gas.
-`estimated_gas` is an estimate for the old and the new program, and not a measurement: it adds up the charges in
-the code. Measure real calls before you decide.
+The line `proved` is the verdict of the checker for these entry points, and says where it stops. With `--json` it is
+the field `never_dearer`. If you give Cairo source in place of Sierra, a line `unknown` (`not_compared`) names the
+entry points that the verdict leaves out, because they need a builtin before they first withdraw gas. The line
+`estimated` (`estimated_gas`) is not a measurement.
 
 ### Check the file that you declare
 
@@ -176,16 +185,15 @@ class can have another program in it. So give the class to `hc verify` with `--c
 <!-- needs: hc verify --class -->
 ```sh
 hc verify cheaper --against target/dev/vault_Vault.contract_class.json --contract \
-  --class cheaper.contract_class.json | grep -oE '"(equal|evidence)":("[^"]*"|[[][^]]*[]])'
+  --class cheaper.contract_class.json | grep "original class"
 ```
 
 ```text
-"equal":["program","entry points","ABI","versions"]
-"evidence":"compared"
+  compared   cheaper.contract_class.json is the original class with this program: the program, the entry points, the ABI and the versions are equal
 ```
 
 The command fails and names the difference if the class has another program than the bundle, or another ABI, another entry
-point or another function behind a selector than the original. Without `--class` the field `class` says `not compared`.
+point or another function behind a selector than the original. With `--json` this is the field `class`.
 
 Three commands look at three different things, and none replaces another:
 

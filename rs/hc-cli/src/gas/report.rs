@@ -96,12 +96,17 @@ pub(super) fn prices(prices: &Prices) -> Value {
            "max_class_felts": prices.max_class_felts})
 }
 
+/// Foundry's report has no single call, only these numbers for each test and entry point.
+pub(super) const TOTAL: &str = "compared: the number of calls and their least, greatest and mean \
+                                gas agree with the gas report of Starknet Foundry";
+
 /// What each kind of number rests on.
 fn basis() -> Value {
     json!({
-        "total": "compared: equal to the gas report of Starknet Foundry",
+        "total": TOTAL,
         "gas": "measured: from the machine trace, and the sum was compared with the total",
-        "not_run": "measured: paid by the call for lines that it did not run",
+        "not_run": "measured: paid by the call for lines that it did not run. If the call gets a \
+                    part back, a rule of this report takes the same share from each of these lines",
     })
 }
 
@@ -136,11 +141,26 @@ pub(super) fn run(path: &Path, filter: &Filter) -> Made {
     let unknown = calls.iter().any(|call| call.gas.is_err()) || !project.untraced.is_empty();
     let verdict = if unknown || calls.is_empty() { Verdict::Unknown } else { Verdict::Complete };
     let report = json!({
-        "format": FORMAT, "status": verdict.name(), "basis": basis(), "tests": project.tests,
+        "format": FORMAT, "result": verdict.name(), "basis": basis(), "tests": project.tests,
         "prices": prices(table), "profiles": project.profiles(), "entries": rows,
-        "untraced": untraced(&project), "warnings": [],
+        "untraced": untraced(&project), "warnings": [], "next": next(verdict),
     });
     Ok((verdict, report))
+}
+
+/// What to do about calls that could not be measured. `hc gas diff` has more to say about a finding.
+pub(super) fn next(verdict: Verdict) -> Option<&'static str> {
+    match verdict {
+        Verdict::Complete => None,
+        Verdict::Finding => Some(
+            "look at the edits in `causes` of each call over the limit, or accept them with a higher \
+             --max-increase",
+        ),
+        Verdict::Unknown => Some(
+            "read the reasons after `unknown`. --test and --entry leave out what cannot be measured, \
+             and --run makes new traces",
+        ),
+    }
 }
 
 /// A number with a space after each group of three digits.
@@ -258,10 +278,9 @@ pub(super) fn text(report: &Value, limit: usize) -> String {
     let mut out = String::new();
     let _ = writeln!(
         out,
-        "hc gas: {}, {} tests, Scarb profile {}\ncompared: every total is equal to the gas report \
-         of Starknet Foundry (prices of Starknet {})\nmeasured: the gas of each line, from the \
-         saved traces",
-        report["status"].as_str().unwrap_or("?"),
+        "hc gas: {}, {} tests, Scarb profile {}\n{TOTAL} (prices of Starknet {})\n\
+         measured: the gas of each line, from the saved traces",
+        report["result"].as_str().unwrap_or("?"),
         report["tests"],
         profiles(&report["profiles"]),
         report["prices"]["starknet"].as_str().unwrap_or("?"),
@@ -286,7 +305,7 @@ mod tests {
 
     #[test]
     fn a_report_without_lines_is_text_too() {
-        let report = json!({"format": FORMAT, "status": "unknown", "tests": 1,
+        let report = json!({"format": FORMAT, "result": "unknown", "tests": 1,
             "prices": {"starknet": "0.14.2"},
             "entries": [{"entry": "A.f", "measured_calls": 0,
                          "calls": [{"unknown": "no class"}], "lines": []}],

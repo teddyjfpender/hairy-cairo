@@ -44,6 +44,7 @@ RULES = [
     (f"{CLI}/certify/compiled.rs {CLI}/class.rs {CLI}/identity.rs {CLI}/engine/deploy.rs rs/hc-oracle/src/class_hash.rs",
      "check_class_files.py"),
     (f"{CLI}/names.rs {CLI}/class.rs", "check_same_command.py:names,identity"),
+    (f"{CLI}/diff/* {CLI}/lines.rs", "check_diff_command.py"),
     (f"{CLI}/fresh.rs", "check_same_command.py:stale"),
     (f"{CLI}/gas/*", "test_gas.py"),
     (f"{CLI}/gas/advise/*", "test_advise.py"),
