@@ -42,7 +42,7 @@ You can also run one part yourself:
 | Rust files in `rs/` | `make rs lint-rs test-rs` |
 | Haskell files in `hs/` | `make hs test-hs` |
 | Documents | `python3 -I tools/test_docs.py`, then `make test-docs` |
-| A text or a JSON field of `hc gas`, `advise`, `bound`, `op`, `rule` or `same` | `python3 -I tools/test_claims.py`. A new claim needs a row in [the table](docs/spec/30-claims-of-commands.md) |
+| A text or a JSON field of `hc gas`, `advise`, `bound`, `op`, `rule`, `same` or `diff` | `python3 -I tools/test_claims.py`. A new claim needs a row in [the table](docs/spec/30-claims-of-commands.md) |
 | The layout, a Makefile rule or a tool | `make lint-structure` |
 
 The slow test scripts have groups. `--list` shows them, and `--only` runs some of them on the tools that you built:
@@ -53,6 +53,7 @@ The slow test scripts have groups. `--list` shows them, and `--only` runs some o
 | `hc optimize`, or the checker for cheaper Sierra | `tools/check_improvement.py --only divisions`, for example |
 | `hc bound` | `tools/test_bound.py --only command,forged` |
 | `hc same` | `tools/check_same_command.py --only report` |
+| `hc diff` | `tools/check_diff_command.py --only abi`, for example |
 | A page with commands | `tools/test_docs.py --run ... --only docs/certify.md` |
 
 Start them with `python3 -I`, and take the other arguments from the rule `conform` of the `Makefile`. `HC_CHECK_JOBS=4`

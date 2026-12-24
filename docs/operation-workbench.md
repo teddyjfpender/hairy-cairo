@@ -146,8 +146,8 @@ For the rest the report says that nothing is proved. The file ends with a start 
    numbers: what the assertions of one path say, and what the meaning wants.
 3. Replace the open steps until Lean says nothing.
 4. Run `hc op` again with `--proofs DIR`. It checks the proof against the code of today and against the
-   axioms that Lean itself has. If a proof is missing, files in `DIR` that belong
-   to no operation get a note.
+   axioms that Lean itself has. If a proof is missing, a warning names the files in `DIR` that
+   belong to no operation.
 
 The limits of such a proof:
 
@@ -184,15 +184,15 @@ For an operation that compares two `u256` values with one range check, for 670 o
 ```text
   compared  places     84 uses of the code in `replaces`, in 54 functions, in 10 of 12 programs
   measured  recorded   the first of these lines runs 371 times in 377 recorded calls
-  estimate  worth      345350 -> 248570 to 322770 gas, 3023 -> 2226 to 2968 steps, 615 -> 371 range checks for
-            these lines. That saves 22580 to 96780 gas, 0.02% to 0.08% of the gas of all recorded lines. ...
+  estimated worth      345350 -> 248570 to 322770 gas, 3023 -> 2226 to 2968 steps, 615 -> 371 range checks for
+            these lines. That would save 22580 to 96780 gas, 0.02% to 0.08% of the gas of all recorded lines. ...
 ```
 
 On these calls the operation is hardly worth a proof. This is an estimate, and it needs seconds. The gas
 of today is the declared price of each branch times its recorded runs. The operation counts with its
 cheapest and its dearest branch, so the saving is a range. Stores and jumps around the code are left out,
-and no program is changed or run. Nothing checks that the lines compute what `meaning` says. A measurement needs changed programs, as
-[for u256_checked_mul](../bench/operations/README.md). `report.json` has the numbers for each program.
+and no program is changed or run. Nothing checks that the lines compute what `meaning` says. A measurement
+needs changed programs, as [for u256_checked_mul](../bench/operations/README.md). `report.json` has the numbers for each program.
 
 ## Compile a program with it
 

@@ -26,6 +26,7 @@ proved, measured or only estimated. `hc --help` has the same groups.
 
 | Question | Command |
 | --- | --- |
+| What changed in the code, the ABI and the size? | [`hc diff OLD NEW`](../diff.md). A quick list, and no proof. |
 | Does it still behave the same? | [`hc same OLD NEW`](../same.md) |
 | Does it use more gas, and which edit is the cause? | [`hc gas diff OLD NEW`](../gas.md#compare-two-versions) |
 | Did I lose a proof? | [`hc certify --require CLAIM`](ci.md) |
@@ -35,8 +36,9 @@ proved, measured or only estimated. `hc --help` has the same groups.
 | Question | Start with |
 | --- | --- |
 | What do I have to trust? | [Assumptions](../assumptions.md), and the list in each report of [`hc certify`](read-a-report.md) |
+| Which entry points changed in this upgrade? | [`hc diff`](../diff.md) |
 | Is a difference between two versions intended? | [`hc same`](../same.md). It shows an input for a difference. |
-| Is an optimized program right? | [`hc verify`](optimize.md), with a source that I choose |
+| Does the checker accept each change of an optimized program? | [`hc verify`](optimize.md), with a source that I choose |
 
 No command says that a contract is safe or does what you want.
 
