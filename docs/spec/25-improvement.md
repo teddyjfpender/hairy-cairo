@@ -90,7 +90,9 @@ records:
 
 One program may step alone if the step only moves values, makes a constant or a struct, or computes
 a value that already has a name (`Improve/Names.lean`). So the new program may drop a second hash of
-equal operands, but not a first one.
+equal operands, but not a first one. It may also take apart a struct, match on a variant or negate a
+boolean that a name describes (`Improve/Shapes.lean`). The builder of this chapter does not use
+these steps. [Chapter 29](29-same-behaviour.md) uses the same graph to compare behaviour without gas.
 
 A line is a short straight piece of each program (`Improve/Line.lean`). The checker runs both on
 symbols and requires equal values and equal conditions: if one can finish, so can the other. It
