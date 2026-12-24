@@ -1312,6 +1312,19 @@ def generate(seed: int, target=UPSTREAM_VERSION):
             (step(step(x, 1), 11), mix(7, x, step(seed, 3)))
         }""", unary(0, 1, 32, 2**32 - 32, 2**32 - 1))
     # The pinned compiler denies this deprecation warning at its CLI.
+    # Only one arm passes the deferred result of the first mask to a call.
+    # The other arm has to hold it in the same cell when they join.
+    yield Case("deferred_before_split", """
+        #[inline(never)]
+        fn mix(a: u64, b: u64) -> u64 { a ^ b }
+        fn main(a: u64, m: u64) -> u64 {
+            let v = (m / 3) & a;
+            if m % 2 == 1 {
+                if m % 4 == 0 { let _x = mix(mix(m, v), (a * a) % 9); }
+                let _y = mix(mix(m, v), (a * a) % 9);
+            }
+            a + m + ((m / 3) & a)
+        }""", ((5, 8), (5, 7), (6, 3), (2**32, 1), (2**64 - 1, 2)))
     yield Case("legacy_deprecated", "fn main() -> u32 { core::integer::u32_wrapping_add(1, 2) }",
                (), False, "warning[E2066]")
     negatives = {
