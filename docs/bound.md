@@ -11,6 +11,18 @@ hc bound target/dev/shop_Shop.contract_class.json --entry checkout --max 2000000
 Without `--entry` the report has every entry point. To see source lines and not only function
 names, use the setting for `Scarb.toml` from [Prepare a package](gas.md#prepare-a-package).
 
+## Prices
+
+Starknet versions have different prices for system calls and storage. `hc bound` uses the newest version that it
+knows. Starknet Foundry uses the version that it was built with, so a measured call can cost more than a limit with
+other prices. If the package has a saved test run, the report has a warning and names the version to use:
+
+```sh
+hc bound target/dev/shop_Shop.contract_class.json --entry checkout --prices 0.14.3
+```
+
+The report names its version in the first line. For a limit on a network, use the version that this network runs.
+
 ## Read the report
 
 ```
@@ -56,6 +68,18 @@ the names that do.
 | `event-keys@PLACE`, `event-data@PLACE` | Felts in the keys or the data of all events from here |
 | `keccak@PLACE` | Rounds of Keccak, each with 17 words of 64 bits |
 | `felts@PLACE` | Felts in the messages to L1, or in the constructor calldata, from here |
+
+The limit also has one run of the loop that does not repeat, at most the gas that the report names below the
+parameter:
+
+```
+                ?  unknown   loop@src/rewards.cairo:149: 2 032 820 gas for each of the repetitions ...
+                            besides these, the part above has one run without a repetition, 2 003 740 gas at most. ...
+```
+
+A loop can always go through its body once more and then stop with a panic, for example when `i += 1` overflows. So the
+limit of a loop that repeats n times is about n + 1 bodies, and a call that returns a value often costs one body less.
+`hc bound` does not give a separate limit for calls without a panic.
 
 Two loops on one line, and one function for several types, share a parameter. Its value is then the
 sum, and its price the higher one.
@@ -150,7 +174,7 @@ fields and words that all commands share, also for an error.
 | `entries[].estimated_limit`, `.estimated_fixed` | The same without paths that `hc bound` finds impossible |
 | `entries[].parts[]` | `what`, `gas` and `basis`: `reported`, `proved` or `estimated` |
 | `entries[].counted[]` | Known repetitions and lengths: `name`, `unit`, `count`, `gas_each`, `gas` |
-| `entries[].parameters[]` | `name`, `steady_names` without lines, `unit`, `meaning`, `gas_each`, `value` or null, `gas`, and `includes`: what each repetition contains |
+| `entries[].parameters[]` | `name`, `steady_names` without lines, `unit`, `meaning`, `gas_each`, `value` or null, `gas`, `includes`: what each repetition contains, and for a loop `last_run`: gas of the run that does not repeat, which is a part of `fixed` |
 | `entries[].path[]`, `.path_not_run` | Gas on each line of the dearest path that was found, and gas on it that pays for other paths |
 | `entries[].loops[]` | `name`, `gas` and `lines` of the dearest repetition of each loop |
 | `entries[].new_slots` | `at_most` (or null), `gas_each`, `gas` |

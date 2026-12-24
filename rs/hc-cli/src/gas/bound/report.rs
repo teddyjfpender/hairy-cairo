@@ -6,6 +6,7 @@ use std::fmt::Write;
 use anyhow::{Context, Result};
 use serde_json::{Value, json};
 
+use super::super::project::{Filter, Project};
 use super::super::report::{list, number, place};
 use super::super::source::{Chain, Sources};
 use super::super::walk::Kind;
@@ -220,9 +221,11 @@ impl Job<'_> {
                 .iter()
                 .map(|(name, row)| json!({"name": name, "unit": row.unit, "count": row.count}))
                 .collect();
+            let last =
+                row.functions.iter().map(|&f| self.caps.cap[program.functions[f].entry]).max();
             parameters.push(json!({
                 "name": name, "steady_names": others, "unit": row.unit, "meaning": row.meaning,
-                "gas_each": row.each,
+                "gas_each": row.each, "last_run": last,
                 "value": value, "gas": gas, "includes": inner, "statements": calls(program, &self.caps, row),
             }));
         }
@@ -369,6 +372,28 @@ fn require_names(options: &Options, rows: &[Value]) -> Result<()> {
     Err(Problem::new(Code::UnknownParameter, reason, next).into())
 }
 
+/// The saved test run of the package fits other prices than the default ones.
+fn other_prices(options: &Options, used: &str) -> Option<String> {
+    if options.prices.is_some() {
+        return None;
+    }
+    let class = options.class.canonicalize().ok()?;
+    let is_package = |path: &&std::path::Path| {
+        path.join("Scarb.toml").is_file() && path.join("snfoundry_trace/gas-report.txt").is_file()
+    };
+    let root = class.ancestors().skip(1).find(is_package)?;
+    // Traces that cannot be read are the matter of `hc gas`.
+    let project = Project::read(root, &Filter::default()).ok()?;
+    let fits: Vec<&str> = project.prices.iter().map(|table| table.starknet.as_str()).collect();
+    let first = fits.first().filter(|_| project.tests > 0 && !fits.contains(&used))?;
+    Some(format!(
+        "these are the prices of Starknet {used}, and the saved test run of this package has those of \
+         {}. A measured call can cost more than a limit with other prices. To compare them, use \
+         --prices {first}",
+        fits.join(", ")
+    ))
+}
+
 pub(super) fn run(options: &Options) -> Made {
     let source = fresh::Check::new(&options.fresh).file(&options.class)?;
     let program = Program::read(&options.class, super::prices(options.prices.as_deref())?)?;
@@ -414,6 +439,7 @@ pub(super) fn run(options: &Options) -> Made {
     };
     let mut warnings = Vec::new();
     warnings.extend(fresh::warning(&options.class.display().to_string(), &source));
+    warnings.extend(other_prices(options, &program.prices.starknet));
     if !program.has_places() {
         warnings.push(format!(
             "the class has no source places, so this report names functions. Add this to \
@@ -525,6 +551,15 @@ fn entry(row: &Value, limit: usize, out: &mut String) {
         }
         if let (Some(name), true) = (steady, item["value"].is_null()) {
             let _ = writeln!(out, "{:>28}or {name}, which stays when lines move", "");
+        }
+        if let Some(gas) = item["last_run"].as_i64() {
+            let _ = writeln!(
+                out,
+                "{:>28}besides these, the part above has one run without a repetition, {} gas at \
+                 most. It can go through the loop and end with a panic",
+                "",
+                number(gas)
+            );
         }
     }
     let slots = &row["new_slots"];

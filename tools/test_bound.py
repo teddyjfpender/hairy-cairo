@@ -25,6 +25,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _common import ERROR, FINDING, FINE, REPO, UNKNOWN, envelope  # noqa: E402
+from test_gas import unpack  # noqa: E402
 
 BASE = REPO / "conformance/bound"
 PRIME = 2**251 + 17 * 2**192 + 1
@@ -313,6 +314,9 @@ def check_command(t: Tests, root: Path) -> None:
     require(row["limit"] is None and row["new_slots"]["at_most"] is None, "open_count has a limit")
     t.run(path, "--entry", "open_count", "--allow-unknown", code=FINE, says="no limit yet")
     (each,) = row["parameters"]
+    # The part without parameters has one run of the loop that does not repeat.
+    require(0 < each["last_run"] <= row["fixed"], f"the last run of a loop: {each}")
+    t.run(path, "--entry", "open_count", code=UNKNOWN, says="one run without a repetition")
     value = ("--entry", "open_count", "--set", f"{each['name']}=40")
     whole = t.json(path, *value)
     (done,) = whole["entries"]
@@ -340,6 +344,22 @@ def check_command(t: Tests, root: Path) -> None:
     require(all(part["basis"] != "proved" for part in found["entries"][0]["parts"]), "basis")
     t.run(path, "--entry", "fixed_read", code=FINE, says="nothing is proved", HC_CHECK="/nowhere/x")
     print("test_bound: the command gives a limit, a parameter or a finding")
+
+
+def check_prices(t: Tests) -> None:
+    """A package with a saved test run says which prices that run has."""
+    base = REPO / "conformance/gas"
+    root = unpack(base / "old", json.loads(gzip.decompress((base / "saved.json.gz").read_bytes()))["old"],
+                  t.path("till"))
+    (path,) = root.glob("target/dev/*.contract_class.json")
+    warnings = t.json(path, "--allow-unknown", "--no-check")["warnings"]
+    require(any(f"--prices {FOUNDRY}" in text for text in warnings), f"no hint about the prices: {warnings}")
+    for prices in (FOUNDRY, "0.14.5"):
+        found = t.json(path, "--allow-unknown", "--no-check", "--prices", prices)
+        require(found["prices"]["starknet"] == prices and not found["warnings"], f"{found['warnings']}")
+    (root / "snfoundry_trace/gas-report.txt").write_text("damaged")
+    require(not t.json(path, "--allow-unknown", "--no-check")["warnings"], "a damaged run")
+    print("test_bound: other prices than those of the saved test run are named")
 
 
 def check_damage(t: Tests, root: Path) -> None:
@@ -444,6 +464,7 @@ def main() -> None:
         for name in (LIMITS, COUNTS):
             check_random(t, root / name, options.calls)
         check_command(t, root)
+        check_prices(t)
         check_damage(t, root)
         check_forged(t, root)
 
