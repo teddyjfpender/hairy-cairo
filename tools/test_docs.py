@@ -115,15 +115,15 @@ def links() -> int:
 
 # --- coverage -------------------------------------------------------------------------------------
 
-# Each program counts in the first column that fits. The first column covers every accepted run that
-# returns. A proof that holds only for an honest placement of memory never counts there. A proof by
+# Each program counts in the first column that fits. The first two columns cover every accepted run that
+# returns. A proof that does not say that a run exists never counts in the first one. A proof by
 # reading the source comes before one that holds only for a file with this exact text, so the last
 # column has the programs without any other proof.
-SOURCE = {"read": {"exact", "exact, one run"},
-          "honest": {"exact, honest placement", "exact-words, honest placement"},
+SOURCE = {"read": {"exact", "exact, one run", "exact-words"},
+          "open": {"exact, no run shown", "exact-words, no run shown"},
           "gas": {"sound-only-words", "sound-only"},
           "stored": {"exact, stored file"}}
-CLAIMS = {"read": "source-to-casm-exact", "honest": "source-to-casm-honest", "gas": "source-to-casm",
+CLAIMS = {"read": "source-to-casm-exact", "open": "source-to-casm", "gas": "source-to-casm",
           "stored": "source-to-casm-exact"}
 
 
@@ -132,19 +132,20 @@ def kind(row: dict) -> str:
     if not strengths or not set(strengths) <= set().union(*SOURCE.values()):
         raise ValueError(f"the record does not say how the checker read a source, or no column fits: {strengths}")
     name = next(name for name, words in SOURCE.items() if words & set(strengths))
-    if CLAIMS[name] not in row["claims"] or (name == "honest") == ("source-to-casm" in row["claims"]):
+    exact = bool({"read", "stored"} & {k for k, words in SOURCE.items() if words & set(strengths)})
+    if CLAIMS[name] not in row["claims"] or exact != ("source-to-casm-exact" in row["claims"]):
         raise ValueError(f"the claims {row['claims']} do not fit the strengths {strengths}")
     return name
 
 
 def table() -> str:
     record = json.loads(RECORD.read_text())
-    rows = [("Test programs, with a gas counter", record["with-gas"]),
-            ("The same programs, without a gas counter", record["without-gas"]),
+    rows = [("Test programs, compiled with gas (the default)", record["with-gas"]),
+            ("The same programs, compiled without gas", record["without-gas"]),
             ("Starknet example contracts", record["classes"])]
     out = ["| Input | Total | Certified (Sierra to CASM) | Also a proof about the possible results | "
            "Source to CASM: same results in every accepted run that returns | "
-           "Source to CASM: same results, **only for an honest placement of memory** | "
+           "Source to CASM: the same, but the proof does not show that a run exists | "
            "Source to CASM: open after `Out of gas` | Source to CASM: only for this exact file |",
            "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
     for title, group in rows:
@@ -157,7 +158,7 @@ def table() -> str:
         raise ValueError("the text under the coverage table does not explain every refused program")
     note = f"All inputs are for Cairo {record['cairo']}."
     if refused:
-        note += f" The compiler refuses {len(refused)} of them without a gas counter, because the program needs one."
+        note += f" The compiler refuses {len(refused)} of them without gas, because the program asks for its gas."
     out += ["", note]
     return "\n".join(out)
 
@@ -212,7 +213,7 @@ def words() -> None:
 
     scopes = set(re.findall(r'^        "([a-z0-9_]+)" => ', claims, re.M))
     fixed = set(re.findall(r'Assumption::fixed\(\s*"(\w+)"', claims)) | set(re.findall(r'const \w+: &str = "(\w+)";', claims))
-    if not {"run", "checker", "costs", "class", "honest_placement", "gas_headroom"} <= fixed:
+    if not {"run", "checker", "costs", "class", "gas_headroom"} <= fixed:
         fail("tools/test_docs.py", "cannot read the fixed assumptions from claims.rs")
     scopes |= fixed
     policy = json.loads(read("tools/trust-policy.json"))

@@ -127,13 +127,15 @@ class Needs(unittest.TestCase):
     def test_gas(self):
         needs = lambda x, goal="with-gas": set(frontier.needs(x, goal))  # noqa: E731
         self.assertEqual(needs(row()), set())
-        self.assertEqual(needs(row(counter=False)), {"no-counter"})
+        self.assertEqual(needs(row(counter=False)), set())
+        self.assertEqual(needs(row(counter=False, gates={"metered": "unsupported charged program", "runs": None, "typed": None})), set())
         gate = {"runs": "why", "typed": None}
         self.assertEqual(needs(row(gates=gate | {"metered": "unsupported charged program"})), {"charged"})
         self.assertEqual(needs(row(gates=gate | {"metered": "detached metadata or nonconstant charges"})), {"token-costs"})
-        self.assertEqual(needs(row(), "without-gas"), {"placement"})
-        self.assertEqual(needs(row(priced=False), "without-gas-honest"), {"loop-prices"})
-        self.assertEqual(needs(row(advice={"advice": ["alloc_local"]}), "without-gas-honest"), {"advice"})
+        self.assertEqual(needs(row(), "without-gas"), set())
+        self.assertEqual(needs(row(priced=False), "without-gas"), {"loop-prices"})
+        advice = row(advice={"advice": ["alloc_local"]})
+        self.assertEqual([needs(advice, goal) for goal in frontier.GOALS], [set(), set(), {"advice"}])
 
     def test_steps(self):
         found = frontier.needs(row("u256", rule={"u256": ["u256_safe_divmod"]}, typing={"layouts": ["enum_init"]},
@@ -170,13 +172,16 @@ class Record(unittest.TestCase):
         frontier.checked(RECORD, CLAIMS)
         self.assertEqual(frontier.RECORD.read_text(), frontier.encoded(RECORD))
 
-    def test_first_step(self):
-        """For the programs of the first step both halves of the claim are accepted. Only their composition is missing."""
-        for name, found in frontier.table(RECORD, CLAIMS, "with-gas").items():
-            if set(found) != {"no-counter"}:
-                continue
-            step = RECORD["programs"][name]["with-gas"]
-            self.assertEqual((step["counter"], step["follows"], step["gates"]["typed"]), (False, None, None), name)
+    def test_no_counter(self):
+        """If the program has no gas counter and the checker accepts both halves, it has the claim in both gas modes."""
+        done, seen = frontier.general_claims(CLAIMS), 0
+        for name, found in RECORD["programs"].items():
+            step = found["with-gas"]
+            if not step["counter"] and step.get("follows", "why") is None and step["gates"]["typed"] is None:
+                seen += 1
+                for goal in ("with-gas", "without-gas"):
+                    self.assertIn(name, done[goal], goal)
+        self.assertTrue(seen)
 
     def test_page(self):
         text = frontier.PAGE.read_text(encoding="utf-8")
@@ -212,12 +217,13 @@ class Record(unittest.TestCase):
                 frontier.checked(wrong, CLAIMS)
 
     def test_claims(self):
-        """A stored file is no claim here, and an honest claim is a claim of its own."""
+        """A stored file is no claim here, and a claim without a run does not count as one with a run."""
         claims = {"with-gas": {"a": {"claims": [], "source": ["exact, stored file"]},
                                "b": {"claims": ["source-to-casm"], "source": ["exact", "exact, stored file"]}},
-                  "without-gas": {"c": {"claims": ["source-to-casm-honest"], "source": ["exact"]}}}
+                  "without-gas": {"c": {"claims": ["source-to-casm"], "source": ["exact-words, no run shown"]},
+                                  "d": {"claims": ["source-to-casm"], "source": ["exact-words"]}, "e": {"claims": []}}}
         self.assertEqual(frontier.general_claims(claims),
-                         {"with-gas": {"b"}, "without-gas": set(), "without-gas-honest": {"c"}})
+                         {"with-gas": {"b"}, "without-gas": {"c", "d"}, "without-gas-run": {"d"}})
 
 
 class Text(unittest.TestCase):

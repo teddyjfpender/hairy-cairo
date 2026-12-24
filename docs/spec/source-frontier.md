@@ -17,9 +17,9 @@ The claims have different strengths, so each one has a ranking of its own, and n
 
 | Goal | Programs | What it says | What stays open |
 | --- | --- | --- | --- |
-| With gas | compiled with gas | Every accepted run follows the source, at every placement of memory | A run that ends with `Out of gas`. For `i128_ops` and `sint_ops` the claim is exact. It comes from an older check that reads a few simple forms |
-| Without gas | compiled without gas | The same. **No program has this claim today** | That a run exists |
-| Without gas, honest | compiled without gas | A run exists for each call and follows the source | Every run with another placement of memory, such as the packed runs of the official prover |
+| With gas | compiled with gas | Every accepted run follows the source, at every placement of memory | For a program with a gas counter: a run that ends with `Out of gas`, and that a run exists. For one without a counter: the same as in the next row |
+| Without gas | compiled without gas | The same | For some programs, that a run exists |
+| Without gas, with a run | compiled without gas | The same, and each call has an accepted run at an honest placement of memory | Nothing of the above |
 
 A program that is accepted only because the checker knows its exact file does not count for any goal.
 
@@ -31,57 +31,51 @@ The last three columns count the programs and contracts that have no known reaso
 <!-- frontier: order -->
 | Step | Work | Pieces | With gas | Without gas | Contracts (of 17) |
 | --- | --- | --- | --- | --- | --- |
-| 1 | One claim for programs without a counter | `placement`, `no-counter` | 20 | 15 | 0 |
-| 2 | Operations on values | `u256`, `u512`, `bitwise`, `integers`, `felt-division` | 32 | 23 | 0 |
-| 3 | The gas gate | `charged`, `token-costs`, `loop-prices` | 35 | 33 | 0 |
-| 4 | Arrays and loops over them | `arrays`, `array-arguments`, `for`, `snapshots`, `ref-and-values` | 44 | 42 | 0 |
-| 5 | Hashes and dictionaries | `hashes`, `dictionaries` | 55 | 53 | 0 |
-| 6 | Types with more parts | `layouts`, `strings`, `fixed-arrays`, `boxes` | 64 | 64 | 0 |
-| 7 | Declarations | `modules`, `moves`, `traits`, `generics`, `attributes`, `aliases`, `consts`, `defaults` | 67 | 67 | 0 |
-| 8 | Contracts | `syscalls`, `contracts`, `serde`, `curves` | 79 | 79 | 12 |
-| 9 | The rest | `bounded`, `circuits`, `closures`, `extern`, `gas`, `options`, `patterns`, `qm31`, `testing` | 100 | 100 | 17 |
+| 1 | Operations on values | `u256`, `u512`, `bitwise`, `integers`, `felt-division` | 32 | 23 | 0 |
+| 2 | The gas gate | `charged`, `token-costs`, `loop-prices` | 35 | 33 | 0 |
+| 3 | Arrays and loops over them | `arrays`, `array-arguments`, `for`, `snapshots`, `ref-and-values` | 44 | 42 | 0 |
+| 4 | Hashes and dictionaries | `hashes`, `dictionaries` | 55 | 53 | 0 |
+| 5 | Types with more parts | `layouts`, `strings`, `fixed-arrays`, `boxes` | 64 | 64 | 0 |
+| 6 | Declarations | `modules`, `moves`, `traits`, `generics`, `attributes`, `aliases`, `consts`, `defaults` | 67 | 67 | 0 |
+| 7 | Contracts | `syscalls`, `contracts`, `serde`, `curves` | 79 | 79 | 12 |
+| 8 | The rest | `bounded`, `circuits`, `closures`, `extern`, `gas`, `options`, `patterns`, `qm31`, `testing` | 100 | 100 | 17 |
 <!-- end of frontier -->
 
 Why this order:
 
-1. **One claim for programs without a counter.** This comes first because it needs no new rule. When a program is compiled
-   with gas and has no loop, its Sierra usually has no gas counter. The gas gate refuses it, although the typing gate
-   accepts it. The theorems `Covered.soundOnly` and `Covered.wordsSoundOnly` already speak about every accepted run of
-   such a program at every placement of memory, and they need no advice of the reference prover. Only the composition with
-   the claim from the source is missing. For every program that this step finishes with gas, the checker accepts both
-   halves today. The same composition gives the first claims without gas at every placement.
-2. **Operations on values.** These pieces need no arrays and no loops, and each one finishes some programs. Seven of the
+1. **Operations on values.** These pieces need no arrays and no loops, and each one finishes some programs. Seven of the
    contracts need `u256` too.
-3. **The gas gate.** With gas it finishes only three more programs, but 47 of the 68 programs that are left after step 2 need
+2. **The gas gate.** With gas it finishes only three more programs, but 47 of the 68 programs that are left after step 1 need
    it. Without gas, 45 of 77 need it, and it finishes ten of them. The gas gate accepts only a few shapes of programs.
    Without gas, a program with a call cycle has no costs at all, so no step to CASM can speak about it.
-4. **Arrays and loops over them.** No piece of this group finishes a program alone. More programs need `arrays` than any
+3. **Arrays and loops over them.** No piece of this group finishes a program alone. More programs need `arrays` than any
    other piece of the source language, and all contracts do, because calldata is an array. `ref-and-values` is here because
    the reader does not keep the order of the parameters, and most contracts have such functions.
-5. **Hashes and dictionaries**, then 6. **types with more parts.** They need arrays and the gas gate first.
-7. **Declarations** and 8. **contracts.** The test programs need these pieces rarely, and real code needs them always. The
-   declarations are work in the reader alone and do not depend on steps 1 to 6, so they can be done at the same time.
+4. **Hashes and dictionaries**, then 5. **types with more parts.** They need arrays and the gas gate first.
+6. **Declarations** and 7. **contracts.** The test programs need these pieces rarely, and real code needs them always. The
+   declarations are work in the reader alone and do not depend on steps 1 to 5, so they can be done at the same time.
 
-The greedy rankings below look only at the test programs. For the first two goals they start with step 1. The chosen
-order differs where a group shares one theorem or where contracts need a piece. The honest goal has one piece of its own,
-`advice`. We do not plan it here, because that claim says nothing about other placements of memory.
+The greedy rankings below look only at the test programs. The chosen order differs where a group shares one theorem or
+where contracts need a piece. The third goal has one piece of its own, `advice`. We do not plan it here, because without
+it every accepted run still follows the source.
+
+An earlier step 1 is done: one claim for programs without a gas counter, compiled with or without gas, at every placement
+of memory. It finished every program that the ranking gave as its upper bound
+([chapter 24](24-source-to-sierra.md#244-from-the-source-to-the-machine)).
 
 ## The pieces
 
 "With gas" and "Without gas" count the test programs that need the piece and do not have the claim. "Steps" says where it
 is missing: in the reader of the source (`source`), in the rules from the source to Sierra (`rule`), in the typing gate
-(`typing`), in the gas gate or the costs (`gas`), in the composed claim (`claim`), or because the program does not compile in
-one of the modes (`compiler`).
+(`typing`), in the gas gate or the costs (`gas`), or because the program does not compile in one of the modes (`compiler`).
 
 <!-- frontier: pieces -->
 | Piece | What it covers | With gas | Without gas | Steps | Contracts (of 17) |
 | --- | --- | --- | --- | --- | --- |
-| `placement` | runs at every placement of memory, without gas |  | 100 | claim 100 |  |
 | `arrays` | `Array` and `Span`, `array!` and their methods | 35 | 35 | source 31, rule 32, typing 35 | 17 |
 | `array-arguments` | arrays and spans as arguments of a function that the claim speaks about | 30 | 30 | source 18, typing 30 | 17 |
 | `snapshots` | snapshots: `@T`, `@x` and `*x` | 23 | 23 | source 21, typing 6 | 14 |
 | `loop-prices` | costs for loops and recursion without gas |  | 45 | gas 45 |  |
-| `no-counter` | programs without a gas counter, compiled with gas | 43 |  | gas 43 |  |
 | `for` | `for` over a range, an array or a span, and iterators | 21 | 21 | source 21, rule 2, typing 2 | 1 |
 | `generics` | generic functions and types, and explicit type arguments | 20 | 20 | source 20 | 15 |
 | `u256` | `u256`: values, literals, arithmetic and comparison | 20 | 20 | source 20, rule 8 | 7 |
@@ -130,97 +124,95 @@ finishes a program alone, that is the plain greedy step. "Finishes alone" counts
 ### With gas
 
 <!-- frontier: rank with-gas -->
-7 of 100 programs have this claim today.
+20 of 100 programs have this claim today.
 
 | Order | Piece | Needed by | Finishes alone | Finished with all above | New programs |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `no-counter` | 43 | 13 | 20 | `boolean_ops`, `conversions`, `div_rem`, `i128_math`, `i8_math`, `match_enum` and 7 more |
-| 2 | `u256` | 20 | 1 | 23 | `u256_divmod`, `u256_math`, `wide_mul` |
-| 3 | `u512` | 3 | 0 | 26 | `u256_inv_mod`, `u256_muldiv`, `u512_divmod` |
-| 4 | `bitwise` | 12 | 0 | 28 | `bitwise_ops`, `u8_math` |
-| 5 | `integers` | 7 | 0 | 30 | `integer_sqrt`, `uint_narrow` |
-| 6 | `felt-division` | 2 | 1 | 32 | `felt_arith`, `felt_div` |
-| 7 | `token-costs` | 14 | 0 | 34 | `bitwise_u256`, `shifts_pow2` |
-| 8 | `charged` | 33 | 0 | 35 | `amm_swap` |
-| 9 | `for` | 21 | 0 | 37 | `range_iterator`, `range_signed` |
-| 10 | `arrays` | 35 | 0 | 37 |  |
-| 11 | `array-arguments` | 30 | 0 | 39 | `erc20_supply_u256`, `u256_checked_math` |
-| 12 | `snapshots` | 23 | 0 | 44 | `array_ops`, `felt_compare`, `insertion_sort`, `nested_arrays`, `span_slice` |
-| 13 | `hashes` | 13 | 0 | 49 | `hash_mix`, `keccak_u256`, `merkle_claim`, `pedersen_hash`, `poseidon_hash` |
-| 14 | `dictionaries` | 7 | 0 | 54 | `account_multisig`, `dict_entries`, `dict_entry`, `dict_felt`, `tx_nonce_hash` |
-| 15 | `fixed-arrays` | 11 | 0 | 55 | `sha256_words` |
-| 16 | `layouts` | 9 | 0 | 56 | `enum_payloads` |
-| 17 | `strings` | 7 | 0 | 60 | `byte_array`, `bytes31_ops`, `panic_message`, `sha512_block` |
-| 18 | `boxes` | 9 | 0 | 62 | `blake_blocks`, `forward_snapshots` |
-| 19 | `syscalls` | 9 | 0 | 64 | `sn_exec_info`, `storage_roundtrip` |
-| 20 | `gas` | 4 | 0 | 66 | `gas_balance`, `gas_with_builtins` |
-| 21 | `generics` | 20 | 0 | 67 | `sn_storage` |
-| 22 | `attributes` | 13 | 0 | 68 | `sn_addresses` |
-| 23 | `extern` | 11 | 0 | 73 | `ap_revocation`, `boxes_spans`, `int_consts`, `legacy_constants`, `unreachable_branch` |
-| 24 | `curves` | 4 | 0 | 77 | `ec_ops`, `ec_points`, `sn_secp256k1`, `sn_secp256r1` |
-| 25 | `circuits` | 4 | 0 | 78 | `circuit_failure` |
-| 26 | `options` | 4 | 0 | 82 | `circuit_inverse`, `circuit_modmul`, `circuit_shared`, `option_result` |
-| 27 | `moves` | 5 | 0 | 84 | `boxed_enum_gas`, `snapshots_bytes31` |
-| 28 | `serde` | 3 | 0 | 86 | `multicall_calldata`, `serde_roundtrip` |
-| 29 | `ref-and-values` | 3 | 0 | 89 | `erc20_allowance`, `erc20_event_serde`, `erc20_transfer` |
-| 30 | `consts` | 2 | 0 | 91 | `sn_calls`, `sn_events` |
-| 31 | `testing` | 2 | 0 | 93 | `debug_branch`, `sn_cheatcode` |
-| 32 | `bounded` | 3 | 0 | 94 | `bounded_nonzero` |
-| 33 | `aliases` | 2 | 0 | 96 | `blake_guarantees`, `bounded_guarantees` |
-| 34 | `closures` | 1 | 1 | 97 | `closures` |
-| 35 | `defaults` | 1 | 0 | 98 | `nullable_box` |
-| 36 | `qm31` | 1 | 0 | 99 | `qm31_ops` |
-| 37 | `traits` | 1 | 0 | 100 | `generics_traits` |
-<!-- end of frontier -->
-
-### Without gas, every placement
-
-<!-- frontier: rank without-gas -->
-0 of 100 programs have this claim today.
-
-| Order | Piece | Needed by | Finishes alone | Finished with all above | New programs |
-| --- | --- | --- | --- | --- | --- |
-| 1 | `placement` | 100 | 15 | 15 | `boolean_ops`, `conversions`, `div_rem`, `i128_math`, `i128_ops`, `i8_math` and 9 more |
-| 2 | `loop-prices` | 45 | 0 | 20 | `loop_break`, `loop_sum`, `mutual_recursion`, `recursion_fib`, `u16_math` |
-| 3 | `bitwise` | 12 | 0 | 23 | `bitwise_ops`, `shifts_pow2`, `u8_math` |
-| 4 | `u256` | 20 | 0 | 26 | `amm_swap`, `bitwise_u256`, `u256_divmod` |
-| 5 | `u512` | 3 | 0 | 29 | `u256_inv_mod`, `u256_muldiv`, `u512_divmod` |
-| 6 | `for` | 21 | 0 | 31 | `range_iterator`, `range_signed` |
-| 7 | `dictionaries` | 7 | 0 | 33 | `dict_entry`, `dict_felt` |
-| 8 | `arrays` | 35 | 0 | 34 | `dict_entries` |
-| 9 | `hashes` | 13 | 0 | 35 | `pedersen_hash` |
-| 10 | `array-arguments` | 30 | 0 | 38 | `hash_mix`, `keccak_u256`, `poseidon_hash` |
-| 11 | `snapshots` | 23 | 0 | 46 | `account_multisig`, `array_ops`, `felt_compare`, `insertion_sort`, `merkle_claim`, `nested_arrays` and 2 more |
-| 12 | `integers` | 7 | 0 | 50 | `erc20_supply_u256`, `integer_sqrt`, `u256_checked_math`, `uint_narrow` |
-| 13 | `layouts` | 11 | 0 | 53 | `enum_payloads`, `u256_math`, `wide_mul` |
-| 14 | `strings` | 7 | 0 | 56 | `byte_array`, `bytes31_ops`, `panic_message` |
-| 15 | `fixed-arrays` | 11 | 0 | 58 | `sha256_words`, `sha512_block` |
-| 16 | `boxes` | 9 | 0 | 60 | `blake_blocks`, `forward_snapshots` |
-| 17 | `syscalls` | 9 | 0 | 62 | `sn_exec_info`, `storage_roundtrip` |
-| 18 | `generics` | 20 | 0 | 63 | `sn_storage` |
-| 19 | `curves` | 4 | 0 | 66 | `ec_ops`, `sn_secp256k1`, `sn_secp256r1` |
-| 20 | `gas` | 4 | 0 | 68 | `gas_balance`, `gas_with_builtins` |
-| 21 | `attributes` | 13 | 0 | 69 | `sn_addresses` |
-| 22 | `extern` | 11 | 0 | 75 | `ap_revocation`, `boxes_spans`, `ec_points`, `int_consts`, `legacy_constants`, `unreachable_branch` |
-| 23 | `circuits` | 4 | 0 | 76 | `circuit_failure` |
-| 24 | `options` | 4 | 0 | 80 | `circuit_inverse`, `circuit_modmul`, `circuit_shared`, `option_result` |
-| 25 | `moves` | 5 | 0 | 82 | `boxed_enum_gas`, `snapshots_bytes31` |
-| 26 | `serde` | 3 | 0 | 84 | `multicall_calldata`, `serde_roundtrip` |
-| 27 | `ref-and-values` | 3 | 0 | 87 | `erc20_allowance`, `erc20_event_serde`, `erc20_transfer` |
-| 28 | `consts` | 2 | 0 | 89 | `sn_calls`, `sn_events` |
-| 29 | `felt-division` | 2 | 0 | 91 | `felt_arith`, `felt_div` |
+| 1 | `u256` | 20 | 3 | 23 | `u256_divmod`, `u256_math`, `wide_mul` |
+| 2 | `u512` | 3 | 0 | 26 | `u256_inv_mod`, `u256_muldiv`, `u512_divmod` |
+| 3 | `bitwise` | 12 | 2 | 28 | `bitwise_ops`, `u8_math` |
+| 4 | `integers` | 7 | 0 | 30 | `integer_sqrt`, `uint_narrow` |
+| 5 | `felt-division` | 2 | 2 | 32 | `felt_arith`, `felt_div` |
+| 6 | `token-costs` | 14 | 0 | 34 | `bitwise_u256`, `shifts_pow2` |
+| 7 | `charged` | 33 | 0 | 35 | `amm_swap` |
+| 8 | `for` | 21 | 0 | 37 | `range_iterator`, `range_signed` |
+| 9 | `arrays` | 35 | 0 | 37 |  |
+| 10 | `array-arguments` | 30 | 0 | 39 | `erc20_supply_u256`, `u256_checked_math` |
+| 11 | `snapshots` | 23 | 0 | 44 | `array_ops`, `felt_compare`, `insertion_sort`, `nested_arrays`, `span_slice` |
+| 12 | `hashes` | 13 | 0 | 49 | `hash_mix`, `keccak_u256`, `merkle_claim`, `pedersen_hash`, `poseidon_hash` |
+| 13 | `dictionaries` | 7 | 0 | 54 | `account_multisig`, `dict_entries`, `dict_entry`, `dict_felt`, `tx_nonce_hash` |
+| 14 | `fixed-arrays` | 11 | 0 | 55 | `sha256_words` |
+| 15 | `layouts` | 9 | 0 | 56 | `enum_payloads` |
+| 16 | `strings` | 7 | 0 | 60 | `byte_array`, `bytes31_ops`, `panic_message`, `sha512_block` |
+| 17 | `boxes` | 9 | 0 | 62 | `blake_blocks`, `forward_snapshots` |
+| 18 | `syscalls` | 9 | 1 | 64 | `sn_exec_info`, `storage_roundtrip` |
+| 19 | `gas` | 4 | 0 | 66 | `gas_balance`, `gas_with_builtins` |
+| 20 | `generics` | 20 | 0 | 67 | `sn_storage` |
+| 21 | `attributes` | 13 | 0 | 68 | `sn_addresses` |
+| 22 | `extern` | 11 | 0 | 73 | `ap_revocation`, `boxes_spans`, `int_consts`, `legacy_constants`, `unreachable_branch` |
+| 23 | `curves` | 4 | 1 | 77 | `ec_ops`, `ec_points`, `sn_secp256k1`, `sn_secp256r1` |
+| 24 | `circuits` | 4 | 0 | 78 | `circuit_failure` |
+| 25 | `options` | 4 | 0 | 82 | `circuit_inverse`, `circuit_modmul`, `circuit_shared`, `option_result` |
+| 26 | `moves` | 5 | 0 | 84 | `boxed_enum_gas`, `snapshots_bytes31` |
+| 27 | `serde` | 3 | 0 | 86 | `multicall_calldata`, `serde_roundtrip` |
+| 28 | `ref-and-values` | 3 | 0 | 89 | `erc20_allowance`, `erc20_event_serde`, `erc20_transfer` |
+| 29 | `consts` | 2 | 0 | 91 | `sn_calls`, `sn_events` |
 | 30 | `testing` | 2 | 0 | 93 | `debug_branch`, `sn_cheatcode` |
 | 31 | `bounded` | 3 | 0 | 94 | `bounded_nonzero` |
 | 32 | `aliases` | 2 | 0 | 96 | `blake_guarantees`, `bounded_guarantees` |
-| 33 | `closures` | 1 | 0 | 97 | `closures` |
+| 33 | `closures` | 1 | 1 | 97 | `closures` |
 | 34 | `defaults` | 1 | 0 | 98 | `nullable_box` |
 | 35 | `qm31` | 1 | 0 | 99 | `qm31_ops` |
 | 36 | `traits` | 1 | 0 | 100 | `generics_traits` |
 <!-- end of frontier -->
 
-### Without gas, honest placement only
+### Without gas, every placement
 
-<!-- frontier: rank without-gas-honest -->
+<!-- frontier: rank without-gas -->
+15 of 100 programs have this claim today.
+
+| Order | Piece | Needed by | Finishes alone | Finished with all above | New programs |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `loop-prices` | 45 | 5 | 20 | `loop_break`, `loop_sum`, `mutual_recursion`, `recursion_fib`, `u16_math` |
+| 2 | `bitwise` | 12 | 2 | 23 | `bitwise_ops`, `shifts_pow2`, `u8_math` |
+| 3 | `u256` | 20 | 0 | 26 | `amm_swap`, `bitwise_u256`, `u256_divmod` |
+| 4 | `u512` | 3 | 0 | 29 | `u256_inv_mod`, `u256_muldiv`, `u512_divmod` |
+| 5 | `for` | 21 | 0 | 31 | `range_iterator`, `range_signed` |
+| 6 | `dictionaries` | 7 | 0 | 33 | `dict_entry`, `dict_felt` |
+| 7 | `arrays` | 35 | 0 | 34 | `dict_entries` |
+| 8 | `hashes` | 13 | 0 | 35 | `pedersen_hash` |
+| 9 | `array-arguments` | 30 | 0 | 38 | `hash_mix`, `keccak_u256`, `poseidon_hash` |
+| 10 | `snapshots` | 23 | 0 | 46 | `account_multisig`, `array_ops`, `felt_compare`, `insertion_sort`, `merkle_claim`, `nested_arrays` and 2 more |
+| 11 | `integers` | 7 | 0 | 50 | `erc20_supply_u256`, `integer_sqrt`, `u256_checked_math`, `uint_narrow` |
+| 12 | `layouts` | 11 | 0 | 53 | `enum_payloads`, `u256_math`, `wide_mul` |
+| 13 | `strings` | 7 | 0 | 56 | `byte_array`, `bytes31_ops`, `panic_message` |
+| 14 | `fixed-arrays` | 11 | 0 | 58 | `sha256_words`, `sha512_block` |
+| 15 | `boxes` | 9 | 0 | 60 | `blake_blocks`, `forward_snapshots` |
+| 16 | `syscalls` | 9 | 1 | 62 | `sn_exec_info`, `storage_roundtrip` |
+| 17 | `generics` | 20 | 0 | 63 | `sn_storage` |
+| 18 | `curves` | 4 | 1 | 66 | `ec_ops`, `sn_secp256k1`, `sn_secp256r1` |
+| 19 | `gas` | 4 | 1 | 68 | `gas_balance`, `gas_with_builtins` |
+| 20 | `attributes` | 13 | 0 | 69 | `sn_addresses` |
+| 21 | `extern` | 11 | 0 | 75 | `ap_revocation`, `boxes_spans`, `ec_points`, `int_consts`, `legacy_constants`, `unreachable_branch` |
+| 22 | `circuits` | 4 | 0 | 76 | `circuit_failure` |
+| 23 | `options` | 4 | 0 | 80 | `circuit_inverse`, `circuit_modmul`, `circuit_shared`, `option_result` |
+| 24 | `moves` | 5 | 0 | 82 | `boxed_enum_gas`, `snapshots_bytes31` |
+| 25 | `serde` | 3 | 0 | 84 | `multicall_calldata`, `serde_roundtrip` |
+| 26 | `ref-and-values` | 3 | 0 | 87 | `erc20_allowance`, `erc20_event_serde`, `erc20_transfer` |
+| 27 | `consts` | 2 | 0 | 89 | `sn_calls`, `sn_events` |
+| 28 | `felt-division` | 2 | 1 | 91 | `felt_arith`, `felt_div` |
+| 29 | `testing` | 2 | 0 | 93 | `debug_branch`, `sn_cheatcode` |
+| 30 | `bounded` | 3 | 0 | 94 | `bounded_nonzero` |
+| 31 | `aliases` | 2 | 0 | 96 | `blake_guarantees`, `bounded_guarantees` |
+| 32 | `closures` | 1 | 0 | 97 | `closures` |
+| 33 | `defaults` | 1 | 0 | 98 | `nullable_box` |
+| 34 | `qm31` | 1 | 0 | 99 | `qm31_ops` |
+| 35 | `traits` | 1 | 0 | 100 | `generics_traits` |
+<!-- end of frontier -->
+
+### Without gas, with a run for each call
+
+<!-- frontier: rank without-gas-run -->
 10 of 100 programs have this claim today.
 
 | Order | Piece | Needed by | Finishes alone | Finished with all above | New programs |

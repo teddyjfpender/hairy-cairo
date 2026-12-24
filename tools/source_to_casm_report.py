@@ -21,25 +21,27 @@ ROOT = Path(__file__).resolve().parents[1]
 CORPUS = ROOT / "build/targets/2.22.0/corpus"
 PLATFORM = ("the rules of the platform: `air.range_check`, the trace bound, placement and public memory; "
             "the printed table of functions; the Cairo semantics of chapter 20")
+NO_COUNTER = f"the Sierra has no gas counter, compiled with or without gas; {PLATFORM}"
+WORDS = "The words of the panic are read from the memory of the run and are those of the source"
+RUN = "every accepted run, at every placement of memory, gives the outcome of the source"
 # Strongest first. The theorem, what it says and what it needs.
 STRENGTHS = {
-    "exact": ("Whole.exact", "every accepted run at an **honest placement** gives the outcome of the source, and each "
-              "call has such a run. It says nothing about packed placements, which a verifier accepts too",
-              f"compiled without gas; {PLATFORM}"),
-    "exact-words": ("Whole.exactWords", "the same for a program that can panic, also only at an honest placement. The words of the panic are read from the "
-                    "memory of the run and are those of the source", f"compiled without gas; {PLATFORM}"),
-    "panic-results": ("Whole.upToPanicData", "the same, also only at an honest placement, but the words of a panic are not compared",
-                      f"compiled without gas; {PLATFORM}"),
+    "exact": ("Whole.exact", f"{RUN}, and each call has an accepted run at an honest placement", NO_COUNTER),
+    "exact-words": ("Whole.exactWords", f"the same for a program that can panic. {WORDS}", NO_COUNTER),
+    "panic-results": ("Whole.upToPanicData", "the same, but the words of a panic are not compared", NO_COUNTER),
+    "every-run-exact": ("EveryRun.exact", f"{RUN}. It does not say that a run exists", NO_COUNTER),
+    "every-run-exact-words": ("EveryRun.exactWords", f"the same for a program that can panic. {WORDS}", NO_COUNTER),
+    "every-run-panic-results": ("EveryRun.upToPanicData", "the same, but the words of a panic are not compared", NO_COUNTER),
     "sound-only-words": ("WholeMetered.wordsSoundOnly", "every accepted run returns what the source returns, or it panics "
                          "with the words of the source's panic, or it panics with `Out of gas` where the source reaches a "
                          "gas site, also if the source returns a value. It does not say that a run exists, or that the "
-                         "gas was too low", f"compiled with gas; the counter at the entry has the printed headroom; "
+                         "gas was too low", f"the Sierra has a gas counter; the counter at the entry has the printed headroom; "
                          f"{PLATFORM}. The CASM class has closed lists of panic result types, and for a single loop of "
                          "panic words"),
     "sound-only": ("WholeMetered.soundOnly", "every accepted run returns what the source returns, or it panics. A "
                    "panic with **any words** is allowed if the source panics or reaches a gas site, also where the "
                    "source returns a value. It does not say that a run exists, or that the gas was too low",
-                   f"compiled with gas; the counter at the entry has the printed headroom; {PLATFORM}. "
+                   f"the Sierra has a gas counter; the counter at the entry has the printed headroom; {PLATFORM}. "
                    "The CASM class has closed lists of panic result types, and for a single loop of panic words"),
 }
 ROUTES = [(front, back) for front in ("upstream", "native") for back in ("rust", "haskell")]
@@ -62,11 +64,16 @@ def text_of(name):
     return re.sub(r"//[^\n]*", "", text)
 
 
+def parts(row):
+    """What one front end gave: compiled without gas, and with gas, where the program has a gas counter or not."""
+    return [row, *(row[key] for key in ("with-gas", "metered") if key in row)]
+
+
 def claims(row):
     """The strength on each route of one program. Without a claim it is `None`."""
     found = {}
     for front, back in ROUTES:
-        kinds = [part.get("casm", {}).get(back) for part in (row[front], row[front].get("metered", {}))]
+        kinds = [part.get("casm", {}).get(back) for part in parts(row[front])]
         found[f"{front}, {back}"] = next((s for s in STRENGTHS if s in kinds), None)
     return found
 
@@ -83,7 +90,7 @@ def collect(results, classes):
     proved, partial, first, open_ = {}, {}, {}, []
     for name, row in sorted(results.items()):
         found = claims(row)
-        sierra = [part["sierra"].removesuffix(", only runs that end") for r in row.values() for part in (r, r.get("metered", r))]
+        sierra = [part["sierra"].removesuffix(", only runs that end") for r in row.values() for part in parts(r)]
         if any(found.values()):
             proved[name] = found
         if not all(found.values()) and any(s in STRENGTHS for s in sierra):
@@ -126,10 +133,10 @@ def markdown(report):
     out += ["", f"| Of {report['programs']} programs | " + " | ".join(f"{f}, {b}" for f, b in ROUTES) + " |",
             "| --- |" + " --- |" * len(ROUTES)]
     out += [f"| {s} | " + " | ".join(str(c[s]) for c in counts) + " |" for s in STRENGTHS]
-    out += ["", "The rows are different claims and have no total. The first two compare every outcome, the second with the "
-            "words of a panic. `panic-results` and `sound-only` hide the words. They are for code whose appends fail the "
-            "check `appendsPlaced`. The two sound-only claims do not say that a run exists: a program that always runs "
-            "out of gas at a gas site satisfies them. Their programs pass a CASM class with closed lists, and many "
+    out += ["", "The rows are different claims and have no total. The exact rows compare every outcome, with the words of a "
+            "panic where the program can panic. `panic-results`, `every-run-panic-results` and `sound-only` hide the "
+            "words. They are for code whose appends fail the check `appendsPlaced`. The `every-run` and sound-only claims "
+            "do not say that a run exists. A program that always runs out of gas at a gas site satisfies the sound-only ones. Their programs pass a CASM class with closed lists, and many "
             "ordinary loops do not (chapter 24, 24.7).", "",
             "## Source to Sierra only, on some route", "", "| Program | Routes and cause |", "| --- | --- |"]
     out += [f"| `{n}` | " + "; ".join(f"{r}: {why}" for r, why in row.items()) + " |"

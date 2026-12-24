@@ -17,7 +17,7 @@ pub(crate) enum Claim {
     SafeTyping,
     /// The Sierra follows the Cairo source.
     SourceToSierra,
-    /// The CASM follows the Cairo source, but only in runs with an honest placement of memory.
+    /// A weaker form of `source-to-casm`: only runs with an honest placement of memory.
     SourceToCasmHonest,
     /// The CASM follows the Cairo source in every accepted run, at any strength.
     SourceToCasm,
@@ -54,12 +54,11 @@ impl Claim {
     }
 }
 
-/// The premise of `source-to-casm-honest`, and the one of the claims that have a headroom.
-pub(super) const PLACEMENT: &str = "honest_placement";
+/// The premise of the claims that have a headroom.
 pub(super) const HEADROOM: &str = "gas_headroom";
 
 /// What the check `source-casm` can give.
-pub(super) const SOURCE_CASM: &[Claim] = &[Claim::SourceToCasm, Claim::SourceToCasmHonest];
+pub(super) const SOURCE_CASM: &[Claim] = CASM_EXACT.claims;
 
 /// What one accepted check gives. `proved` and `limits` belong to its theorem.
 #[derive(Debug, Clone, Copy)]
@@ -182,36 +181,67 @@ pub(super) const SIERRA_SOUND: Grant = Grant {
     ..SIERRA_EXACT
 };
 
-/// The theorems behind the next three grants are about `Abi.honestly`, and not about every placement
-/// that a verifier accepts. So they have a claim of their own.
+/// The next three grants cover every accepted run at every placement of memory. They also give a run for
+/// each input, at an honest placement (`Whole` in the Lean source).
 pub(super) const CASM_EXACT: Grant = Grant {
-    claims: &[Claim::SourceToCasmHonest],
-    strength: "exact, honest placement",
-    proved: "In runs with an honest placement of memory, the CASM of the listed functions gives the \
-             same results as the functions of the source.",
-    limits: "It does NOT cover every run that a verifier accepts. A verifier also accepts other \
-             placements of memory, and the official runner packs its memory before a proof. The \
-             assumption `honest_placement` below says which runs are covered. The meaning of the \
-             source is the model of Cairo in this checker.",
+    claims: &[Claim::SourceToCasmExact, Claim::SourceToCasm, Claim::SourceToCasmHonest],
+    strength: "exact",
+    proved: "For every input, a CASM run of each listed function exists, it returns, and it gives the \
+             result of the source. Any other run that returns and meets the assumptions gives the \
+             same result, wherever it puts its memory.",
+    limits: "That a run exists is shown only for an honest placement of memory, with much room \
+             between its parts. The meaning of the source is the model of Cairo in this checker. \
+             Tests compare the model with the official compiler on examples, and not on your program.",
 };
 
 pub(super) const CASM_WORDS: Grant = Grant {
-    strength: "exact-words, honest placement",
-    proved: "In runs with an honest placement of memory, the CASM of the listed functions gives the \
-             same results as the functions of the source. If one panics, the other one panics with \
-             the same words.",
+    strength: "exact-words",
+    proved: "For every input, a CASM run of each listed function exists, it returns, and it gives the \
+             result of the source. If the source panics, the run panics with the same words. Any \
+             other run that returns and meets the assumptions gives the same result, wherever it \
+             puts its memory.",
     ..CASM_EXACT
 };
 
 pub(super) const CASM_PANIC: Grant = Grant {
-    strength: "panic-results, honest placement",
-    proved: "In runs with an honest placement of memory, the CASM of the listed functions gives the \
-             same results as the functions of the source. If one panics, the other one panics.",
-    limits: "The panic data is not compared. It does NOT cover every run that a verifier accepts. A \
-             verifier also accepts other placements of memory, and the official runner packs its \
-             memory before a proof. The assumption `honest_placement` below says which runs are \
-             covered. The meaning of the source is the model of Cairo in this checker.",
-    ..CASM_EXACT
+    claims: &[Claim::SourceToCasm, Claim::SourceToCasmHonest],
+    strength: "panic-results",
+    proved: "For every input, a CASM run of each listed function exists, it returns, and it gives the \
+             result of the source. If the source panics, the run panics. Any other run that returns \
+             and meets the assumptions does the same, wherever it puts its memory.",
+    limits: "The panic data is not compared. That a run exists is shown only for an honest placement \
+             of memory, with much room between its parts. The meaning of the source is the model of \
+             Cairo in this checker.",
+};
+
+/// The same about every accepted run, without a run (`EveryRun` in the Lean source).
+pub(super) const CASM_EXACT_OPEN: Grant = Grant {
+    claims: &[Claim::SourceToCasm],
+    strength: "exact, no run shown",
+    proved: "If the CASM of a listed function returns and the run meets the assumptions, its result is \
+             the result of the source, wherever the run puts its memory.",
+    limits: "It does not say that a run exists. The checker does not know how a prover finds the \
+             values for some operation of this program. The meaning of the source is the model of \
+             Cairo in this checker.",
+};
+
+pub(super) const CASM_WORDS_OPEN: Grant = Grant {
+    strength: "exact-words, no run shown",
+    proved: "If the CASM of a listed function returns and the run meets the assumptions, its result is \
+             the result of the source, wherever the run puts its memory. If one panics, the other \
+             one panics with the same words.",
+    ..CASM_EXACT_OPEN
+};
+
+pub(super) const CASM_PANIC_OPEN: Grant = Grant {
+    strength: "panic-results, no run shown",
+    proved: "If the CASM of a listed function returns and the run meets the assumptions, its result is \
+             the result of the source, wherever the run puts its memory. If one panics, the other \
+             one panics.",
+    limits: "The panic data is not compared. It does not say that a run exists. The checker does not \
+             know how a prover finds the values for some operation of this program. The meaning of \
+             the source is the model of Cairo in this checker.",
+    ..CASM_EXACT_OPEN
 };
 
 pub(super) const CASM_SOUND_WORDS: Grant = Grant {
@@ -317,13 +347,6 @@ fn scope(name: &str) -> &'static str {
 /// A premise that only one claim of the report has.
 pub(super) fn special(name: &str) -> Assumption {
     let text = match name {
-        PLACEMENT => {
-            "Only for the claim source-to-casm-honest. The code, the stack and the memory of the \
-             range check builtin do not overlap, and the last two have room for 2^60 cells each. \
-             The official runner starts like this, but it packs the memory closer together before \
-             a proof. A verifier accepts that and other placements, and the claim says nothing \
-             about such a run. Claims that do not list this assumption cover it."
-        }
         HEADROOM => {
             "Only for the claim source-to-casm. When a function starts, its gas counter plus the \
              gas headroom that the report lists for it is below 2^64."

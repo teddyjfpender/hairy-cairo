@@ -15,6 +15,7 @@ import HairyCairoSpec.Cairo.SourceExamples
 * `false_invariant_refused`: wrong assumed endings of that function do not close.
 * `forever_wrong`: the claim is false for a program that never returns, if the source has no loop and
   no recursion. `forever_validated` is the limit: for a source with recursion the claim allows it.
+* `counter_decides`: a program without a gas counter never gets the weaker claims with one.
 * `metered_ends`: which endings the claim with a gas counter allows. `less` has no gas site, so a
   program that always runs out of gas is wrong for it. A failure after the last site is no failure.
 * `only_gas_words`: the composed claim with words allows one panic for a call that returns and reaches
@@ -28,8 +29,12 @@ import HairyCairoSpec.Cairo.SourceExamples
 * `stop_runs`: a run of a panicking program that records its appends, so a claim with
   `full := True` is not empty. It ends with the exact words of the panic in memory.
 
+spec/HairyCairoSpec/Target/ControlsEndToEnd.lean has the controls for the last step to CASM: a legal placement
+that is not honest (`packed_legal`), a program without any accepted run that satisfies a claim without a run
+(`idle_sound`), and a wrong message at any placement (`wrong_words_refused`).
+
 tools/check_source_sierra.py tests the compiled checker with compiled programs, including changed
-panic words and removed overflow checks. The kernel does not run the check for panic results,
+panic words and removed overflow checks. tools/check_source_runs.lean compares runs of the Cairo VM with the source. The kernel does not run the check for panic results,
 because their type is found by a Keccak hash whose loops do not reduce in the kernel.
 See docs/spec/24-source-to-sierra.md.
 -/
@@ -281,6 +286,10 @@ def paying (exits : Nat × Nat) : V1.Sierra where
   sizes := sizesOf [(0, ⟨"felt252", []⟩), (1, ⟨"RangeCheck", []⟩), (2, ⟨"GasBuiltin", []⟩),
     (3, ⟨"Const", [felt, json% {"Value": [1, [7]]}]⟩), (4, ⟨"Const", [felt, json% {"Value": [1, [8]]}]⟩)]
   declared := []
+
+/-- **Which claim a program gets.** Without a gas counter it has the claims of `Whole.lean`, also if it is compiled
+with gas. With one it has those of `WholeMetered.lean`. The compiler decides this, not the command line. -/
+theorem counter_decides : counted (paying (1, 4)) = true ∧ counted (down 7) = false := by decide
 
 /-- The endings that the exploration of `paying` lists for the function with this body: the last
 result of Sierra, and the value of the source. `none` is a source without gas. -/

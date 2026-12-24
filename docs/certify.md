@@ -73,7 +73,7 @@ Every certified program has `sierra-to-casm`. The other claims are extra.
 | `source-to-sierra` | The Sierra follows the Cairo source | Anything about the CASM |
 | `source-to-casm` | The CASM follows the Cairo source in every accepted run, at the strength that the report prints | More than that strength |
 | `source-to-casm-exact` | The same, with exact results | That the model of Cairo in the checker matches the official compiler |
-| `source-to-casm-honest` | The CASM follows the Cairo source in runs with an honest placement of memory (assumption `honest_placement`) | **Anything about other runs that a verifier accepts**, such as the packed runs of the official prover. It does not count as `source-to-casm`. |
+| `source-to-casm-honest` | A weaker form of `source-to-casm`: only runs with an honest placement of memory. A report never has it alone. | **Anything about other runs that a verifier accepts**, such as the packed runs of the official prover. It does not count as `source-to-casm`. |
 | `contract-class` | The checker accepts every entry point of a contract class against its model of a Starknet call | Anything about the Cairo source |
 
 The claims about the source have these strengths:
@@ -83,10 +83,11 @@ The claims about the source have these strengths:
 | `exact` | The results are the same. For a claim down to CASM, a run exists for each input, and any other run that returns has the same result. |
 | `exact, one run` | The same, for a program without input, whose only run was replayed. |
 | `exact, stored file` | The same, but only because the file is a stored file. The meaning comes from its specification and not from a general reader. Any change of the file ends this proof. |
-| `exact, honest placement` | A run exists for each input and the results are the same, but only for an honest placement of memory. |
-| `exact-words, honest placement` | The same, for a program that can panic. The words of the panic are the same too. |
-| `panic-results, honest placement` | The same, but the data of a panic is not compared. |
-| `panic-results` | From source to Sierra: the results are the same, but the data of a panic is not compared. |
+| `exact-words` | The same as `exact`, for a program that can panic. The words of the panic are the same too. |
+| `panic-results` | The results are the same, but the data of a panic is not compared. Down to CASM, a run exists for each input. |
+| `exact, no run shown` | Every accepted run has the result of the source, but the proof does not say that a run exists. |
+| `exact-words, no run shown` | The same, for a program that can panic. The words of the panic are the same too. |
+| `panic-results, no run shown` | The same, but the data of a panic is not compared. |
 | `sound-only-words` | For a program with a gas counter. A result without a panic is the result of the source. A panic has the words of the source, or `Out of gas` where the source can run out of gas. From there on the claim does not say if the gas was really too low. |
 | `sound-only` | The same, but any panic can stand there, with any words. |
 
@@ -113,7 +114,7 @@ says if the check also proved that every run stops. If not, the claim is only ab
 | `source-check-metered` | one source file, with gas: a few simple forms, or a stored file | `source-to-casm-exact` |
 | `source-check-open`, `source-prove`, `source-check` | one source file, without gas | `source-to-casm-exact` |
 | `source-sierra` | one source file | `source-to-sierra` |
-| `source-casm` | one source file | `source-to-casm` with gas, `source-to-casm-honest` without |
+| `source-casm` | one source file | `source-to-casm-exact` for most programs that it accepts without a gas counter, and `source-to-casm` for the others |
 | `contract-class` | contract classes | `contract-class` |
 
 Each check has one of these states: `accepted`, `refused`, `not applicable`, `not available`,

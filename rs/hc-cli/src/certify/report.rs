@@ -62,12 +62,8 @@ fn proved(unit: &Unit, checks: &[Check]) -> Vec<Value> {
 
 /// The premises that belong to the claim of this check and not to the others.
 fn special(check: &Check) -> Vec<&'static str> {
-    let honest = check.grant.is_some_and(|g| g.claims.contains(&Claim::SourceToCasmHonest));
     let room = check.receipt.as_ref().is_some_and(|r| r["headroom"].is_object());
-    [(honest, claims::PLACEMENT), (room, claims::HEADROOM)]
-        .into_iter()
-        .filter_map(|(needed, name)| needed.then_some(name))
-        .collect()
+    room.then_some(claims::HEADROOM).into_iter().collect()
 }
 
 fn assumed(unit: &Unit, checks: &[Check]) -> Vec<Value> {
@@ -127,14 +123,6 @@ pub(super) fn gaps(reached: &[Claim], class: bool) -> Vec<&'static str> {
         } else {
             "The step from the Cairo source to Sierra. The report starts at Sierra."
         });
-    } else if reached.contains(&Claim::SourceToCasmHonest)
-        && !reached.contains(&Claim::SourceToCasm)
-    {
-        rows.push(
-            "The Cairo source, for runs with another placement of memory than the assumption \
-             honest_placement describes. A verifier accepts such runs too, and no theorem joins the \
-             Cairo source and the CASM for them.",
-        );
     } else if !reached.iter().any(|claim| claim.reaches_casm()) {
         rows.push(
             "One proof from the Cairo source to CASM. There are two proofs that meet at Sierra, and \

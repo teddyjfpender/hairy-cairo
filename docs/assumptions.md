@@ -92,16 +92,15 @@ owns which part. So a dishonest prover can break them, and still get its run acc
 
 | Name in the report | Name in the policy | In plain words | If it is false |
 | --- | --- | --- | --- |
-| `honest_placement` | none | The code, the stack and the memory for range checks do not overlap, and the last two have room for 2^60 cells each. The official runner starts like this, but it packs its memory before a proof. | The claim `source-to-casm-honest` says nothing about the run. **This is the normal case for a run that is proved.** |
 | `allocation` | `alloc.segments` | New memory never overlaps memory that is in use | Two arrays or boxes can share memory |
 | none | `alloc.provenance` | A pointer stays inside the memory that it was made for | An array can end inside another one |
 | none | `alloc.entry` | The caller gives each array argument memory of its own | An array argument can overlap with other data |
 
 What this means for you:
 
-* Only the claim `source-to-casm-honest` needs `honest_placement`. Most programs without a gas counter
-  can get only this claim and not `source-to-casm`. The claims from Sierra to CASM do not need it: they hold for every placement that a
-  verifier accepts. A proof that the packed run gives the same result as the honest one is still missing.
+* No claim of a report assumes that a run puts its memory in the honest way. The claims from Sierra to CASM and the claim
+  `source-to-casm` hold for every placement that a verifier accepts. Only the part of a claim that says that a run
+  *exists* is about an [honest placement](guide/read-a-report.md#honest-placement).
 * `hc certify` prints `allocation` for programs that make arrays or boxes, and a panic also makes an array. The theorem behind
   `sierra-to-casm` does **not** need it: overlapping memory cannot change a value that the program returns from an
   array or a box, because memory never changes during a run.

@@ -17,7 +17,7 @@ use super::claims::{self, Assumption, Grant};
 use super::unit::{CASM, CERT, CLASS, COSTS, SIERRA, SOURCE, Unit};
 use crate::{oracle, process, tool};
 
-/// A row of the last part of the claim name, policy, whether the program has gas, and what the claim gives.
+/// The last part of the claim name, the policy, whether the program has a gas counter, and what the claim gives.
 type Row = (&'static str, &'static str, bool, Grant);
 
 const TO_SIERRA: &[Row] = &[
@@ -30,6 +30,9 @@ const TO_CASM: &[Row] = &[
     ("Whole.exact", "exact", false, claims::CASM_EXACT),
     ("Whole.exactWords", "exact-words", false, claims::CASM_WORDS),
     ("Whole.upToPanicData", "panic-results", false, claims::CASM_PANIC),
+    ("EveryRun.exact", "every-run-exact", false, claims::CASM_EXACT_OPEN),
+    ("EveryRun.exactWords", "every-run-exact-words", false, claims::CASM_WORDS_OPEN),
+    ("EveryRun.upToPanicData", "every-run-panic-results", false, claims::CASM_PANIC_OPEN),
     ("WholeMetered.wordsSoundOnly", "sound-only-words", true, claims::CASM_SOUND_WORDS),
     ("WholeMetered.soundOnly", "sound-only", true, claims::CASM_SOUND),
 ];
@@ -126,10 +129,10 @@ fn refused(stdout: &[u8], stderr: &[u8], digests: &Value) -> Result<String> {
 fn bind(unit: &Unit, verdict: &Value, digests: &Value, rows: &[Row]) -> Result<(Grant, Value)> {
     let grant = rows
         .iter()
-        .find(|(claim, policy, metered, _)| {
+        .find(|(claim, policy, counter, _)| {
             verdict["claim"].as_str().is_some_and(|name| name.ends_with(&format!(".{claim}")))
                 && verdict["policy"] == *policy
-                && *metered == unit.metered
+                && *counter == unit.counter()
         })
         .map(|(_, _, _, grant)| *grant)
         .context("the answer names a claim that this version of hc does not know")?;
@@ -145,10 +148,14 @@ fn bind(unit: &Unit, verdict: &Value, digests: &Value, rows: &[Row]) -> Result<(
             "the answer does not say which runs it covers"
         );
         expected["runs"] = verdict["runs"].clone();
-    } else if unit.metered {
+    } else if unit.counter() {
         let room = verdict["headroom"].as_object().context("the answer has no headroom")?;
         ensure!(room.values().all(Value::is_u64), "the answer has a wrong headroom");
         expected["headroom"] = verdict["headroom"].clone();
+    } else if grant.strength.ends_with("no run shown") {
+        let why = verdict["no_run"].as_str().unwrap_or_default();
+        ensure!(why.starts_with("OBL-TARGET: "), "the answer does not say why it shows no run");
+        expected["no_run"] = verdict["no_run"].clone();
     }
     Ok((grant, expected))
 }

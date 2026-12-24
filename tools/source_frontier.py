@@ -45,28 +45,24 @@ FORMAT = "hc-source-frontier/v1"
 PIECES = cairo.PIECES | {
     "bitwise": "`&`, `|` and `^` on integers: the rule from the source, and the types",
     "layouts": "more types of arguments, results and panic results in the typing gate",
-    "no-counter": "programs without a gas counter, compiled with gas",
     "charged": "more shapes of programs with a gas counter in the gas gate",
     "token-costs": "withdrawals that also pay for builtins",
     "loop-prices": "costs for loops and recursion without gas",
     "advice": "advice of the reference prover for locals, casts and division",
-    "placement": "runs at every placement of memory, without gas",
 }
 # The claims that the ranking aims at. They have different strengths, so nothing adds them up.
 GOALS = {
     "with-gas": "Compiled with gas. Every accepted run follows the source, at every placement of memory. "
-                "A run that ends with `Out of gas` stays open.",
+                "With a gas counter, a run that ends with `Out of gas` stays open.",
     "without-gas": "Compiled without gas. Every accepted run follows the source, at every placement of memory.",
-    "without-gas-honest": "Compiled without gas. A run exists for each call and follows the source, but only for an "
-                          "honest placement of memory.",
+    "without-gas-run": "Compiled without gas. The same, and a run exists for each call.",
 }
-# Where a piece is missing: the reader, the rules from the source to Sierra, the typing gate, the gas gate, the claim.
-STEPS = ("source", "rule", "typing", "gas", "claim", "compiler")
-MODE = {"with-gas": "with-gas", "without-gas": "without-gas", "without-gas-honest": "without-gas"}
+# Where a piece is missing: the reader, the rules from the source to Sierra, the typing gate, the gas gate, the compiler.
+STEPS = ("source", "rule", "typing", "gas", "compiler")
+MODE = {"with-gas": "with-gas", "without-gas": "without-gas", "without-gas-run": "without-gas"}
 
 # The order of work that we chose. docs/spec/source-frontier.md gives the reasons. A last step takes the rest.
 ORDER = [
-    ("One claim for programs without a counter", "placement no-counter"),
     ("Operations on values", "u256 u512 bitwise integers felt-division"),
     ("The gas gate", "charged token-costs loop-prices"),
     ("Arrays and loops over them", "arrays array-arguments for snapshots ref-and-values"),
@@ -369,12 +365,11 @@ def measure(options):
 
 def general_claims(claims):
     """The programs that have each claim today, because the checker read them. A stored file does not count."""
-    def found(mode, honest):
+    def found(mode, *other):
         return {name for name, row in claims[mode].items()
-                if any("stored file" not in x for x in row.get("source", ()))
-                and ("source-to-casm-honest" in row["claims"]) == honest}
-    return {"with-gas": found("with-gas", False), "without-gas": found("without-gas", False),
-            "without-gas-honest": found("without-gas", True)}
+                if any(not any(word in x for word in ("stored file", *other)) for x in row.get("source", ()))}
+    return {"with-gas": found("with-gas"), "without-gas": found("without-gas"),
+            "without-gas-run": found("without-gas", "no run shown")}
 
 
 def needs(row, goal):
@@ -384,9 +379,6 @@ def needs(row, goal):
         found[piece].add("source")
     if row["ref-and-values"]:
         found["ref-and-values"].add("rule")
-    if goal != "with-gas":
-        if goal == "without-gas":
-            found["placement"].add("claim")
     step = row.get(MODE[goal])
     if step == "same":
         step = row["with-gas"]
@@ -402,14 +394,13 @@ def needs(row, goal):
         found[piece].add("typing")
     gates = step.get("gates")
     if goal == "with-gas":
-        if not step["counter"]:
-            found["no-counter"].add("gas")
-        elif gates and gates["metered"]:
+        # Without a gas counter the program does not need this gate.
+        if step["counter"] and gates and gates["metered"]:
             piece = "token-costs" if "nonconstant charges" in gates["metered"] else "charged"
             found[piece].add("gas")
     elif not step["priced"]:
         found["loop-prices"].add("gas")
-    if goal == "without-gas-honest" and step["advice"]:
+    if goal == "without-gas-run" and step["advice"]:
         found["advice"].add("advice")
     if gates and gates["typed"] and not step["typing"] and not step["signature"]:
         found["layouts"].add("typing")
@@ -481,11 +472,8 @@ def checked(record, claims):
                 raise ValueError(f"{name}: a claim for a file that the reader refuses")
             if name not in done[goal] and not open_:
                 raise ValueError(f"{name}, {goal}: no claim and no reason")
-        honest = needs(row, "without-gas-honest")
-        if name in done["without-gas-honest"] and honest:
-            raise ValueError(f"{name}: has the claim without gas, but still needs {sorted(honest)}")
-        if name in done["with-gas"] and set(needs(row, "with-gas")) - {"no-counter"}:
-            raise ValueError(f"{name}: has the claim with gas, but still needs {sorted(needs(row, 'with-gas'))}")
+            if name in done[goal] and open_:
+                raise ValueError(f"{name}, {goal}: has the claim, but still needs {sorted(open_)}")
     used = {p for group in ("programs", "examples", "contracts") for row in record[group].values()
             for goal in GOALS for p in needs(row, goal)}
     planned = [x for _, words in ORDER for x in words.split()]

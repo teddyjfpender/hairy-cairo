@@ -557,59 +557,99 @@ def files(t: Tests) -> None:
 
 def source_adapters(t: Tests) -> None:
     """The two commands that read the source: real answers, then answers of a stand-in."""
-    path = program(t.work, "adapter.cairo", "fn main(x: felt252) -> felt252 { x + 1 }\n")
+    # Only the pinned form of a loop has a claim down to CASM, and then the program has a gas counter.
+    path = program(t.work, "adapter.cairo", (CORPUS / "loop_sum/program.cairo").read_text())
     plain = t.certify(path, "--require", "source-to-sierra,source-to-casm", result="certified")
-    old = t.certify(path, result="certified", env=t.tools(HC_CHECK=t.fake(t.args.checker, usage="usage")))
+    simple = program(t.work, "simple.cairo", "fn main(x: felt252) -> felt252 { x + 1 }\n")
+    old = t.certify(simple, result="certified", env=t.tools(HC_CHECK=t.fake(t.args.checker, usage="usage")))
     for name in ("source-names", "source-check-metered", "source-sierra", "source-casm"):
         require(row(old, name)["status"] == "not available", f"a checker without {name}")
     require(not old["source_covered"], "a claim about the source without the names of its functions")
     strengths = {("loop_sum",): ("sound-only", "sound-only-words"),
-                 ("div_rem", "--no-gas"): ("exact", "exact-words, honest placement"),
-                 ("panic_path", "--no-gas"): ("panic-results", "exact-words, honest placement"),
-                 ("boolean_ops", "--no-gas"): ("exact", "exact, honest placement")}
+                 ("div_rem",): ("exact", "exact-words"),
+                 ("struct_option",): ("panic-results", "exact-words, no run shown"),
+                 ("div_rem", "--no-gas"): ("exact", "exact-words"),
+                 ("panic_path", "--no-gas"): ("panic-results", "exact-words"),
+                 ("boolean_ops", "--no-gas"): ("exact", "exact"),
+                 ("sint_ops", "--no-gas"): ("exact", "exact, no run shown")}
     for (name, *flags), expected in strengths.items():
         report = t.certify(CORPUS / name / "program.cairo", *flags, result="certified")
         found = {p["checked_by"]: p for p in report["units"][0]["proved"]}
         got = tuple(found[check]["strength"] for check in ("source-sierra", "source-casm"))
         require(got == expected, f"{name}: {got}")
-        # A proof for an honest placement of memory never counts as one for every accepted run.
+        # A proof that shows no run, or that stops at `Out of gas`, never counts as an exact one.
+        exact = expected[1] in ("exact", "exact-words")
         claims = {c for c in report["claims"] if c.startswith("source-to-casm")}
-        require(claims == {"source-to-casm-honest" if flags else "source-to-casm"}, f"{name}: {claims}")
-        premise = "honest_placement" if flags else "gas_headroom"
-        require(found["source-casm"]["premises"] == [premise], f"{name}: premises of the claim")
-        assumed = {a["name"] for a in report["units"][0]["assumptions"]} & {"honest_placement", "gas_headroom"}
-        require(assumed == {premise}, f"{name}: {assumed} among the assumptions")
-        require(any("honest_placement" in text for text in report["not_covered"]) == bool(flags), f"{name}: gaps")
-        for claim in ("source-to-casm", "source-to-casm-exact") if flags else ("source-to-casm-honest",):
+        every = {"source-to-casm", "source-to-casm-exact", "source-to-casm-honest"}
+        require(claims == (every if exact else {"source-to-casm"}), f"{name}: {claims}")
+        # Only a program with a gas counter has a headroom.
+        counter = name == "loop_sum"
+        premises = ["gas_headroom"] if counter else []
+        require(found["source-casm"]["premises"] == premises, f"{name}: premises of the claim")
+        assumed = [a["name"] for a in report["units"][0]["assumptions"] if a["name"] == "gas_headroom"]
+        require(assumed == premises, f"{name}: {assumed} among the assumptions")
+        for claim in every - claims:
             t.later(t.certify, CORPUS / name / "program.cairo", *flags, "--require", claim, result="not-certified")
         require(found["source-sierra"]["runs"] in ("every run stops", "only runs that end"), f"{name}: runs")
-        require((found["source-casm"]["headroom"] is None) == bool(flags), f"{name}: headroom")
+        require((found["source-casm"]["headroom"] is not None) == counter, f"{name}: headroom")
+        shown = "It does not say that a run exists" not in found["source-casm"]["limits"]
+        require(shown == exact, f"{name}: the limits do not say whether a run exists")
+    stand_ins(t, path, plain, True)
+    stand_ins(t, simple, t.certify(simple, "--require", "source-to-sierra,source-to-casm", result="certified"), False)
+
+
+def stand_ins(t: Tests, path: Path, plain: dict, counter: bool) -> None:
+    """Answers of a stand-in for the two commands. A program that is compiled with gas can have a gas counter or not, and
+    only the claims for its own kind may count."""
     digests = plain["units"][0]["sha256"]
-    sierra = {"result": "accepted", "claim": PREFIX + "ValidatedMetered", "policy": "sound-only",
-              "runs": "every run stops", "table": [[0, 0]],
+    # A program without a gas counter has the claims of a program that is compiled without gas.
+    kind, policy = ("ValidatedMetered", "sound-only") if counter else ("Validated", "exact")
+    sierra = {"result": "accepted", "claim": PREFIX + kind, "policy": policy,
+              "runs": "only runs that end" if counter else "every run stops", "table": [[0, 0]],
               "source_sha256": digests["program.cairo"], "sierra_sha256": digests["sierra.json"]}
-    casm = {"result": "accepted", "claim": PREFIX + "WholeMetered.soundOnly", "policy": "sound-only",
-            "headroom": {"main": 7}, "table": [[0, 0]], "source_sha256": digests["program.cairo"],
+    casm = {"result": "accepted", "table": [[0, 0]], "source_sha256": digests["program.cairo"],
             "sierra_sha256": digests["sierra.json"], "casm_sha256": digests["casm.json"]}
+    # The end of the claim, the policy, the further fields, and the strength in the report.
+    metered = [("WholeMetered.soundOnly", "sound-only", {"headroom": {"main": 7}}, "sound-only"),
+               ("WholeMetered.wordsSoundOnly", "sound-only-words", {"headroom": {"main": 7}}, "sound-only-words")]
+    open_ = {"no_run": "OBL-TARGET: no advice"}
+    others = [("Whole.exact", "exact", {}, "exact"), ("Whole.exactWords", "exact-words", {}, "exact-words"),
+              ("Whole.upToPanicData", "panic-results", {}, "panic-results"),
+              ("EveryRun.exact", "every-run-exact", open_, "exact, no run shown"),
+              ("EveryRun.exactWords", "every-run-exact-words", open_, "exact-words, no run shown"),
+              ("EveryRun.upToPanicData", "every-run-panic-results", open_, "panic-results, no run shown")]
+    made = lambda rows: [({**casm, "claim": PREFIX + c, "policy": p, **more}, s) for c, p, more, s in rows]  # noqa: E731
+    own, wrong_kind = (made(x) for x in ((metered, others) if counter else (others, metered)))
+    other_sierra = {**sierra, "claim": PREFIX + ("Validated" if counter else "ValidatedMetered"),
+                    "policy": "exact" if counter else "sound-only"}
 
     def played(value, name, code=0):
         text = value if isinstance(value, str) else json.dumps(value, separators=(",", ":"), sort_keys=True)
         modes = {"source_sierra": "exit 3", "source_casm": "exit 3", name: "print " + text}
         return t.tools(HC_CHECK=t.fake(t.args.checker, code, **modes))
 
-    words = {**casm, "claim": PREFIX + "WholeMetered.wordsSoundOnly", "policy": "sound-only-words"}
-    for name, good, claim in (("source_sierra", sierra, "source-to-sierra"),
-                              ("source_casm", casm, "source-to-casm"), ("source_casm", words, "source-to-casm")):
+    cases = [("source_sierra", sierra, policy, [other_sierra])]
+    if not counter:
+        # The weaker claim of the same command, which is a real answer too.
+        cases.append(("source_sierra", {**sierra, "policy": "panic-results"}, "panic-results", [other_sierra]))
+    cases += [("source_casm", good, strength, [x for x, _ in wrong_kind]) for good, strength in own]
+    real = {(good["claim"], good["policy"]) for _, good, _, _ in cases}
+    for name, good, strength, foreign in cases:
+        claim = "source-to-sierra" if name == "source_sierra" else "source-to-casm"
         report = t.certify(path, "--require", claim, result="certified", env=played(good, name))
-        strengths = [p["strength"] for p in report["units"][0]["proved"] if p["claim"] == claim]
-        require(strengths == [good["policy"]], f"{claim}: {strengths}")
+        strengths = [p["strength"] for p in report["units"][0]["proved"] if p["checked_by"] == name.replace("_", "-")]
+        require(strengths == [strength], f"{good['claim']}: {strengths}")
+        # `source-check-metered` gives the simple program an exact claim of its own.
+        exact = name == "source_casm" and strength in ("exact", "exact-words")
+        found = [p["claim"] for p in report["units"][0]["proved"] if p["checked_by"] == "source-casm"]
+        require(found == ([] if name == "source_sierra" else ["source-to-casm-exact" if exact else "source-to-casm"]),
+                f"{good['claim']}: {found}")
         bad = [{**good, key: altered(value)} for key, value in good.items()]
         bad += [{**good, "table": table} for table in ([], [[0, 9]], [[0, 0], [1, 0]], [[0]], [["0", 0]])]
-        bad += [{**good, "policy": "exact-words"}, {**good, "claim": PREFIX + "Whole.exactWords", "policy": "exact-words"},
-                {**good, "claim": words["claim"] if good is casm else casm["claim"]},
-                {**good, "claim": PREFIX + "Validated", "policy": "exact"},
-                {**good, "claim": PREFIX + "Whole.exact", "policy": "exact"}, "", "{", {},
-                {k: v for k, v in good.items() if k != "table"}]
+        bad += foreign + [{**good, "claim": x["claim"]} for x, _ in own + wrong_kind if x["claim"] != good["claim"]]
+        bad += [{**good, "policy": x["policy"]} for x, _ in own + wrong_kind if (good["claim"], x["policy"]) not in real]
+        bad += [{**good, "no_run": 1}, {**good, "extra": "x"}, "", "{", {}]
+        bad += [{k: v for k, v in good.items() if k != key} for key in good if key in ("table", "no_run", "headroom", "runs")]
         for value in bad:
             t.later(t.certify, path, result="error", env=played(value, name))
         refused = {k: v for k, v in good.items() if k.endswith("sha256")}
@@ -629,11 +669,12 @@ def stored_files(t: Tests) -> None:
     """The report says whether the checker read the source or only knows this one file."""
     path = CORPUS / "felt_arith/program.cairo"
     general = "fn main(x: felt252) -> felt252 { x + 1 }\n"
-    for file, strength in ((path, "exact, stored file"),
-                           (program(t.work, "general.cairo", general), "exact")):
+    # The general program has the claim from the pass for simple programs and from the one for the whole language.
+    for file, strength, by in ((path, "exact, stored file", {"source-check-metered"}),
+                               (program(t.work, "general.cairo", general), "exact", {"source-check-metered", "source-casm"})):
         report = t.certify(file, "--require", "source-to-casm-exact", result="certified")
-        found = [p["strength"] for p in report["units"][0]["proved"] if p["claim"] == "source-to-casm-exact"]
-        require(found == [strength], f"{file}: {found}")
+        found = {p["checked_by"]: p["strength"] for p in report["units"][0]["proved"] if p["claim"] == "source-to-casm-exact"}
+        require(found == dict.fromkeys(by, strength), f"{file}: {found}")
     copy = program(t.work, "comment.cairo", path.read_text() + "// a comment\n")
     report = t.certify(copy, result="certified")
     require("source-to-casm-exact" not in report["claims"], "a changed stored file keeps its proof")
@@ -801,11 +842,13 @@ def honest_pairs(t, flags) -> None:
     require(all(name in " ".join(text.split()) for name in proof["parts"]), "the text does not name the other functions")
 
 
-def both_claims(t: Tests) -> None:
-    """A proof for every accepted run and one for an honest placement. The report must not deny the first."""
+def weaker_claims(t: Tests) -> None:
+    """The strongest claim down to CASM comes with its weaker forms, and the report then has no gap at the source."""
     path = program(t.work, "both.cairo", "fn main(x: felt252) -> felt252 { x + 1 }\n")
-    report = t.certify(path, "--no-gas", "--require", "source-to-casm-exact,source-to-casm-honest", result="certified")
-    require(not any("honest_placement" in text for text in report["not_covered"]), "a gap that a claim closes")
+    every = "source-to-casm-exact,source-to-casm,source-to-casm-honest"
+    for flags in ((), ("--no-gas",)):
+        report = t.certify(path, *flags, "--require", every, result="certified")
+        require(not any("Cairo source" in text for text in report["not_covered"]), "a gap that a claim closes")
 
 
 def odd_inputs(t: Tests) -> None:
@@ -996,7 +1039,7 @@ def main() -> None:
         stored_files(t)
         read_names(t)
         pairing(t)
-        both_claims(t)
+        weaker_claims(t)
         odd_inputs(t)
         overrides(t, class_file)
         class_reader(t, class_file)
@@ -1013,6 +1056,7 @@ def main() -> None:
             ((closed, "--no-gas"), ["source-check"]),
             ((loop, "--no-gas"), ["sierra-casm-outcomes", "source-sierra"]),
             ((CORPUS / "div_rem/program.cairo", "--no-gas"), ["source-sierra", "source-casm"]),
+            ((CORPUS / "sint_ops/program.cairo",), ["source-casm"]),
         ])
         count = t.finish()
         real_adapters(t)

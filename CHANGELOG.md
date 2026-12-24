@@ -23,9 +23,13 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
   [explanation without Lean](docs/how-it-works.md) and a draft list of [assumptions](docs/assumptions.md).
 - An [example workflow](docs/guide/examples/certify.yml) for GitHub Actions. We have not run it on GitHub.
 
-- `hc certify` separates proofs from the Cairo source that hold only for an honest placement of memory, as the new
-  claim `source-to-casm-honest`. It names the assumptions `honest_placement` and `gas_headroom`, the variables
-  such as `HC_CHECK` that replaced a program, and the versions that a contract class states.
+- `hc certify` proves more programs from the Cairo source to CASM: those that have no gas counter although they are compiled with
+  gas, which is the default. A program without loops usually has none. The proof covers every run that a verifier accepts, wherever it puts its memory.
+- The strengths `exact, no run shown`, `exact-words, no run shown` and `panic-results, no run shown` say that every accepted run follows the source,
+  but not that a run exists. Before, most of these programs had no claim from the source to CASM.
+- The claim `source-to-casm-honest` is a weaker form of `source-to-casm`, for runs with an honest placement of memory only.
+- `hc certify` names the assumption `gas_headroom`, the variables such as `HC_CHECK` that replaced a program, and the
+  versions that a contract class states.
 - `hc certify` checks that the compiled functions are the functions of the source with the same names, and lists them
   under each claim about the source. Before, a faulty front end could exchange or drop functions and still get such
   a claim. The check is `source-names`.
@@ -33,9 +37,6 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 - `hc-hs` reads, moves and assigns the members of a tuple, as in `q.0`.
 
 ### Changed
-
-- Most programs without a gas counter no longer get `source-to-casm` or `source-to-casm-exact`. **A script that uses
-  `--require` with one of them has to ask for `source-to-casm-honest`**, which is a weaker claim.
 
 - The strength `exact, if a run returns` is now `exact`, because the theorem also gives a run for each input. In the
   same way, `exact, stored file, if a run returns` is now `exact, stored file`.

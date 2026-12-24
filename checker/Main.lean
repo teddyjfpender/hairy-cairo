@@ -45,11 +45,13 @@ certificate chose its own semantics). Every v1 verdict names the metadata file i
 * `hc-check source-sierra <program.cairo> <program.sierra.json> --no-gas --json`: proves that every
   Sierra run shows the behaviour of the source text (`HairyCairoChecker/SourceSierra/Check.lean`).
 * `hc-check source-casm <program.cairo> <program.sierra.json> <casm.json> <cert.json> <costs.json>
-  --no-gas --json`: the same down to the CASM, but only for runs at an honest placement of memory. This holds
-  for its policies `exact`, `exact-words` and `panic-results` (`HairyCairoChecker/SourceSierra/Whole.lean`).
+  --no-gas --json`: the same down to the CASM, for every accepted run at every placement of memory. Its policies
+  `exact`, `exact-words` and `panic-results` also give each call a run at an honest placement. With `every-run-`
+  before the name no run is shown to exist, and `no_run` says why (`HairyCairoChecker/SourceSierra/Whole.lean`).
 * `hc-check source-sierra <program.cairo> <program.sierra.json> --costs <costs.json> --json` and
-  `source-casm` without `--no-gas`: the claims for a program with a gas counter. They are weaker, and they hold
-  at every placement of memory (`HairyCairoChecker/SourceSierra/ClaimMetered.lean`, `WholeMetered.lean`).
+  `source-casm` without `--no-gas`: the claims for a program that is compiled with gas. If it has no gas counter,
+  they are the claims above. If it has one, they are weaker, because a run can also stop with `Out of gas`
+  (`HairyCairoChecker/SourceSierra/ClaimMetered.lean`, `WholeMetered.lean`).
 * `hc-check source-gaps <program.cairo> [<program.sierra.json> (--no-gas | --costs <costs.json>)] --json` and
   `source-gaps <program.cairo> <program.sierra.json> <casm.json> <cert.json> <costs.json> --json`: a report
   for `tools/source_frontier.py` on everything that these steps miss, and not only on the first refusal
@@ -475,10 +477,10 @@ private def checkSourceCasm (metered : Bool) (source sierra casm cert costs : St
     let cert ← V1.Cert.parse t
     let (table, roles) ← V1.SourceSierra.suggested src s
     let costs ← Gas.Costs.parse k cert.upstream
-    if metered then
+    if metered && V1.SourceSierra.counted p then
       return (← V1.SourceSierra.acceptWholeMetered src p costs (← V1.Casm.parse c) cert digest
         table roles).json
-    return (← V1.SourceSierra.acceptWhole src p costs (← V1.Casm.parse c) cert table roles).json
+    return (← V1.SourceSierra.acceptEvery src p costs (← V1.Casm.parse c) cert digest table roles).json
   match result with
   | .ok j => IO.println (j.mergeObj (Json.mkObj digests)).compress; return 0
   | .error e =>

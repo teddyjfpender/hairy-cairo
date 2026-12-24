@@ -150,7 +150,7 @@ hc certify double.cairo --require source-to-casm-exact
 ```text
 CERTIFIED: Cairo source to CASM (exact)
   Claims: lowered-to-sierra, sierra-to-casm, typed, typed-family, source-to-sierra,
-    source-to-casm, source-to-casm-exact
+    source-to-casm-honest, source-to-casm, source-to-casm-exact
 ...
 ```
 
