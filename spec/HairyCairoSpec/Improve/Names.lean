@@ -204,18 +204,18 @@ def Ex.apply (h : Head) (n j : Nat) (x : Ex) : Ex :=
   | .known (.init i), 1, 0, .lit (.cons v .nil) => .lit (.variant i v)
   | h, n, j, x => .app h n j x
 
+theorem Ex.apply_eval {o : Others} {φ : Nat → Val} {h : Head} {n j : Nat} {x : Ex} :
+    (Ex.apply h n j x).eval o φ = (Ex.app h n j x).eval o φ := by
+  unfold apply; split
+  · rfl
+  · rfl
+
 /-- Put expressions for the classes. -/
 def Ex.subst (f : Nat → Option Ex) : Ex → Option Ex
   | .cls c => f c
   | .cons x y => (x.subst f).bind fun a => (y.subst f).map a.pair
   | .app h n j x => (x.subst f).map (.apply h n j)
   | e => some e
-
-theorem Ex.apply_eval {o : Others} {φ : Nat → Val} {h : Head} {n j : Nat} {x : Ex} :
-    (Ex.apply h n j x).eval o φ = (Ex.app h n j x).eval o φ := by
-  unfold apply; split
-  · rfl
-  · rfl
 
 /-- If the result has a value, so has every expression that was put in, and the classes may stand for
 these values. -/
@@ -311,16 +311,16 @@ theorem Names.of_eval {o : Others} {φ : Nat → Val} {ns : Names} (h : ns.Hold 
 /-- Put the names of the classes in. -/
 def Ex.expand (ns : Names) : Ex → Ex
   | .cls c => ns.of c
-  | .cons x y => .cons (x.expand ns) (y.expand ns)
-  | .app h n j x => .app h n j (x.expand ns)
+  | .cons x y => (x.expand ns).pair (y.expand ns)
+  | .app h n j x => .apply h n j (x.expand ns)
   | e => e
 
 theorem Ex.expand_eval {o : Others} {φ : Nat → Val} {ns : Names} (h : ns.Hold o φ) :
     ∀ e : Ex, (e.expand ns).eval o φ = e.eval o φ
   | .cls c => Names.of_eval h c
   | .lit _ | .nil => rfl
-  | .cons x y => by simp only [expand, eval, expand_eval h x, expand_eval h y]
-  | .app _ _ _ x => by simp only [expand, eval, expand_eval h x]
+  | .cons x y => by simp only [expand, Ex.pair_eval, eval, expand_eval h x, expand_eval h y]
+  | .app _ _ _ x => by rw [expand, Ex.apply_eval]; simp only [eval, expand_eval h x]
 
 /-- Class `c` has the name `e`, perhaps in another form. -/
 def Names.gives (ns : Names) (c : Nat) (e : Ex) : Bool :=
@@ -370,10 +370,10 @@ theorem Names.list_eval {o : Others} {φ : Nat → Val} {ns : Names} (h : ns.Hol
     simp only [List.map_cons, Ex.list, Ex.pair_eval, of_eval h, list_eval h cs, Option.bind_some,
       Option.map_some, Val.list]
 
-/-- The class with this name, or a new one. -/
+/-- The class with this name, perhaps in another form, or a new one. -/
 def Names.class (ns : Names) (fresh : Nat) : Ex → Nat
   | .cls c => c
-  | e => match ns.find? (·.2 = e) with
+  | e => match ns.find? (fun x => x.2 = e ∨ x.2.expand ns = e.expand ns) with
     | some x => x.1
     | none => fresh
 
@@ -388,7 +388,11 @@ theorem Names.class_cases {o : Others} {φ : Nat → Val} {ns : Names} (h : ns.H
       have := List.find?_some hx
       simp only [decide_eq_true_eq] at this
       have a := h _ (List.mem_of_find?_eq_some hx)
-      rw [this, ev] at a
+      have same : x.2.eval o φ = e.eval o φ := by
+        rcases this with rfl | this
+        · rfl
+        · rw [← Ex.expand_eval h x.2, this, Ex.expand_eval h e]
+      rw [same, ev] at a
       exact .inr ⟨(below _ (List.mem_of_find?_eq_some hx)).1, (Option.some.inj a).symm⟩
     · exact .inl rfl
 
