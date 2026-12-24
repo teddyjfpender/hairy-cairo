@@ -77,7 +77,7 @@ pub(super) fn branches(here: &Here) -> Vec<Suggestion> {
         );
         one.assumes =
             "The gas limit is high enough. With too little gas the call still fails, but \
-                       later. A call that runs this code pays a little more. Code that must not \
+                       later. A call that runs this code can pay a little more. Code that must not \
                        panic cannot use this."
                 .into();
         out.push(one);

@@ -217,6 +217,17 @@ impl Class {
         self.costs[self.statements[statement].cost][branch][token]
     }
 
+    /// Where the code of a statement ends.
+    pub(super) fn end(&self, statement: usize) -> usize {
+        self.statements.get(statement + 1).map_or(self.code_end, |next| next.pc)
+    }
+
+    /// Branches that must be paid before the next withdrawal. A withdrawal that fails is one.
+    pub(super) fn open(&self, statement: usize) -> std::ops::Range<usize> {
+        let row = &self.statements[statement];
+        if row.role == Role::Withdraw { 1..row.targets.len() } else { 0..row.targets.len() }
+    }
+
     /// The amount that the gas solver chose for this statement.
     pub(super) fn amount(&self, statement: usize, token: usize) -> i64 {
         self.amounts.get(&statement).map_or(0, |row| row[token])

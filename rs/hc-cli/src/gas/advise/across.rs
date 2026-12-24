@@ -57,7 +57,7 @@ pub(super) fn repeated(
         for node in tree.inside(function.body) {
             let Some(what) = target(tree, library, at, node) else { continue };
             let range = tree.range(node);
-            let gas = costs.saving(project, function.file, tree, &Rule::All(vec![range]));
+            let gas = costs.saving(project, function.file, trees, &Rule::All(vec![range]));
             if gas.values().any(|&gas| gas > 0) {
                 let (name, line) = (function.name.clone(), tree.line_of(node));
                 let file = what.starts_with("self.").then_some(function.file);

@@ -35,10 +35,18 @@ fn basis() -> Value {
     })
 }
 
+/// L1 data gas for one new storage slot.
+const SLOT_DATA: i64 = 32;
+
 /// Foundry adds the price of new storage slots to the gas of a test, and no call has it. One slot
-/// costs far more than any error of an estimate, so the rest gives their number.
-fn new_slots(rest: i64, price: i64) -> i64 {
-    if price == 0 { 0 } else { (rest + price / 2).div_euclid(price) }
+/// costs more than most errors of an estimate, so the rest gives their number. A slot also uses L1
+/// data gas, so there cannot be more of them than `data` allows.
+fn new_slots(rest: i64, price: i64, data: i64) -> i64 {
+    if price == 0 {
+        return 0;
+    }
+    let most = data / SLOT_DATA;
+    (rest + price / 2).div_euclid(price).clamp(most.min(0), most.max(0))
 }
 
 fn numbers([saving, estimate, slots, data]: [i64; 4]) -> Value {
@@ -83,9 +91,10 @@ impl Advised<'_> {
                 let (mut sums, mut rows) = ([0; 4], Vec::new());
                 for (test, (old, new)) in tests.iter().filter(|(test, _)| known(test)) {
                     let expected = expected.get(test.as_str()).copied().unwrap_or(0);
-                    let slots = new_slots(old.l2 - new.l2 - expected, self.new_slot);
+                    let data = old.l1_data - new.l1_data;
+                    let slots = new_slots(old.l2 - new.l2 - expected, self.new_slot, data);
                     let saving = old.l2 - new.l2 - slots * self.new_slot;
-                    let row = [saving, expected, slots, old.l1_data - new.l1_data];
+                    let row = [saving, expected, slots, data];
                     (0..4).for_each(|i| sums[i] += row[i]);
                     if row != [0; 4] {
                         let mut row = numbers(row);
@@ -205,7 +214,7 @@ fn measured(out: &mut String, value: &Value) {
         "tests pass" => {
             let _ = writeln!(
                 out,
-                "   measured: {} gas less in the calls of all tests, estimated {}. {} tests pass",
+                "   measured: {} gas less in the tests, estimated {} in their calls. {} tests pass",
                 gas(&value["saving"]),
                 gas(&value["estimate"]),
                 value["passed"],
@@ -340,4 +349,19 @@ pub(super) fn text(report: &Value) -> String {
         word(&report["patch_directory"])
     );
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn new_slots_need_data_gas() {
+        assert_eq!(new_slots(803_000, 402_000, 192), 2);
+        assert_eq!(new_slots(-401_000, 402_000, -96), -1);
+        // An estimate can be off by more than the price of a slot.
+        assert_eq!(new_slots(1_900_000, 402_000, 0), 0);
+        assert_eq!(new_slots(1_900_000, 0, 96), 0);
+        assert_eq!((gas(&json!(1_234_567)), gas(&json!(-50))), ("1 234 567".into(), "-50".into()));
+    }
 }

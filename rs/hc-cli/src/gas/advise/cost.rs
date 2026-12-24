@@ -1,11 +1,15 @@
 //! What a piece of source text costs, from the measured calls.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::Path;
+use std::rc::Rc;
 
 use super::tree::Tree;
+use super::what_if::Needs;
+use crate::gas::class::Class;
 use crate::gas::project::{Call, Project};
 use crate::gas::source::{Chain, Place};
-use crate::gas::walk::{Gap, Kind};
+use crate::gas::walk::{Gap, Kind, Lines};
 
 /// Start and end in bytes.
 pub(super) type Range = (usize, usize);
@@ -13,8 +17,9 @@ pub(super) type Range = (usize, usize);
 /// Gas by call. The index is the position in [`Costs::calls`].
 pub(super) type PerCall = BTreeMap<usize, i64>;
 
-/// Withdrawing gas in a branch costs about this much, from builds of small contracts.
-const WITHDRAW: i64 = 600;
+/// A withdrawal in a small function can change what the compiler inlines. In a measured project that
+/// cost up to 1300 gas for each run, so a saving of less than this for each choice is not certain.
+const LEAST_EACH: i64 = 2000;
 
 /// Which gas a change saves.
 #[derive(Clone, Debug)]
@@ -50,8 +55,35 @@ pub(super) struct Costs<'a> {
     chains: Vec<Vec<(Range, Chain)>>,
     gas: HashMap<Chain, Vec<(usize, Kind, i64)>>,
     runs: HashMap<Chain, Vec<(usize, u32)>>,
-    /// Gas that calls burned at a choice, with the call.
-    gaps: Vec<(usize, Gap)>,
+    /// The choices in each class that the calls made.
+    classes: Vec<(&'a Class, BTreeMap<Way, Choice>)>,
+    /// A call that burns less than this at all choices of a block is not worth a computation.
+    least: i64,
+    /// Blocks of the chosen suggestions, which withdraw their own gas.
+    cuts: Vec<Block>,
+}
+
+/// A block of the source: the file and the range.
+type Block = (usize, Range);
+
+/// Statement, branch and token of a choice.
+type Way = (usize, usize, usize);
+
+#[derive(Debug, Default)]
+struct Choice {
+    /// What makes another way dearer.
+    lines: Rc<Lines>,
+    calls: BTreeMap<usize, Burned>,
+    /// How much dearer the dearest way is: in the traces, and with the chosen suggestions.
+    gap: [i64; 2],
+}
+
+#[derive(Debug, Default)]
+struct Burned {
+    gas: i64,
+    /// How often the call made this choice, and how often no gas came back after it.
+    count: i64,
+    kept: i64,
 }
 
 fn range(tree: &Tree, place: Place) -> Option<Range> {
@@ -60,32 +92,50 @@ fn range(tree: &Tree, place: Place) -> Option<Range> {
     Some((start, tree.offset(line as usize, column as usize)?))
 }
 
+fn within(project: &Project, chain: Chain, blocks: &[Block], trees: &[Tree]) -> bool {
+    project.sources.chain(chain).iter().any(|&place| {
+        blocks.iter().any(|&(file, outer)| {
+            place.file as usize == file
+                && range(&trees[file], place).is_some_and(|inner| holds(outer, inner))
+        })
+    })
+}
+
 fn holds(outer: Range, inner: Range) -> bool {
     outer.0 <= inner.0 && inner.1 <= outer.1
 }
 
 impl<'a> Costs<'a> {
     /// `trees` has the tree of each file of the project, in its order.
-    pub(super) fn new(project: &Project, calls: &'a [Call], trees: &[Tree]) -> Self {
+    pub(super) fn new(project: &'a Project, calls: &'a [Call], trees: &[Tree], least: i64) -> Self {
         let mut costs = Self {
             calls,
             failed: HashSet::new(),
             chains: vec![Vec::new(); trees.len()],
             gas: HashMap::new(),
             runs: HashMap::new(),
-            gaps: Vec::new(),
+            classes: Vec::new(),
+            least,
+            cuts: Vec::new(),
         };
         for (at, call) in calls.iter().enumerate() {
             for (&(chain, kind), &amount) in call.gas.iter().flatten() {
                 costs.gas.entry(chain).or_default().push((at, kind, amount));
             }
         }
+        let mut numbers: HashMap<&Path, usize> = HashMap::new();
         for (at, walked) in project.walks().enumerate() {
             if walked.is_some_and(|walked| walked.failed) {
                 costs.failed.insert(at);
             }
-            let gaps = walked.iter().flat_map(|walked| &walked.gaps);
-            costs.gaps.extend(gaps.filter(|gap| gap.burned > 0).map(|gap| (at, gap.clone())));
+            let class = calls[at].class.as_deref().filter(|_| walked.is_some());
+            if let Some(class) = class {
+                let index = *numbers.entry(class).or_insert_with(|| {
+                    costs.classes.push((&project.classes[class], BTreeMap::new()));
+                    costs.classes.len() - 1
+                });
+                costs.choices(index, at, walked.iter().flat_map(|walked| &walked.gaps));
+            }
             for (&chain, &count) in walked.iter().flat_map(|walked| &walked.runs) {
                 costs.runs.entry(chain).or_default().push((at, count));
             }
@@ -104,7 +154,22 @@ impl<'a> Costs<'a> {
         for chains in &mut costs.chains {
             chains.sort_unstable_by_key(|&(range, chain)| (range, chain.0));
         }
+        costs.update(project, trees);
         costs
+    }
+
+    fn choices<'g>(&mut self, class: usize, call: usize, gaps: impl Iterator<Item = &'g Gap>) {
+        let choices = &mut self.classes[class].1;
+        for gap in gaps {
+            let choice = choices.entry((gap.at, gap.branch, gap.token)).or_default();
+            if choice.lines.is_empty() {
+                choice.lines = Rc::clone(&gap.lines);
+            }
+            let burned = choice.calls.entry(call).or_default();
+            burned.gas += gap.burned;
+            burned.count += 1;
+            burned.kept += i64::from(!gap.returned);
+        }
     }
 
     /// Chains with a place inside of one of the ranges.
@@ -175,9 +240,10 @@ impl<'a> Costs<'a> {
         &self,
         project: &Project,
         file: usize,
-        tree: &Tree,
+        trees: &[Tree],
         rule: &Rule,
     ) -> PerCall {
+        let tree = &trees[file];
         match rule {
             Rule::All(ranges) => self.sum(&self.inside(file, ranges), |_| true),
             Rule::Hashes { inside, exact } => {
@@ -200,7 +266,7 @@ impl<'a> Costs<'a> {
                 }
                 sums
             }
-            Rule::NotRun(range) => self.not_run(project, file, tree, *range),
+            Rule::NotRun(range) => self.not_run(project, (file, *range), trees),
             Rule::Slots { code, before, after } => {
                 let mut sums = self.sum(&self.inside(file, &[*code]), |kind| kind == Kind::Storage);
                 for gas in sums.values_mut() {
@@ -215,36 +281,83 @@ impl<'a> Costs<'a> {
         }
     }
 
-    /// The part of a gap that goes away when the block of `chains` withdraws its own gas. If
-    /// another way is nearly as dear, a call pays for that one then.
-    fn part(gap: &Gap, chains: &HashSet<Chain>) -> i64 {
-        if chains.contains(&gap.site) {
-            return 0;
-        }
-        let whole: i64 = gap.lines.iter().map(|(_, gas)| gas).sum();
-        let inside = gap.lines.iter().filter(|(chain, _)| chains.contains(chain));
-        let inside: i64 = inside.map(|(_, gas)| (*gas).max(0)).sum();
-        if whole <= 0 {
-            return 0;
-        }
-        // Gas that the call got back is not saved again.
-        gap.burned.min(inside * gap.burned / whole)
+    /// Which statements of a class are in one of the blocks.
+    fn marks(project: &Project, class: &Class, blocks: &[Block], trees: &[Tree]) -> Vec<bool> {
+        let mut known = HashMap::new();
+        let rows = class.statements.iter();
+        rows.map(|row| {
+            *known.entry(row.chain).or_insert_with(|| within(project, row.chain, blocks, trees))
+        })
+        .collect()
     }
 
-    fn not_run(&self, project: &Project, file: usize, tree: &Tree, range: Range) -> PerCall {
-        let chains = self.inside(file, &[range]);
+    /// Compute the gaps of all choices with the chosen suggestions.
+    fn update(&mut self, project: &Project, trees: &[Tree]) {
+        for (class, choices) in &mut self.classes {
+            let none = vec![false; class.statements.len()];
+            let marks = Self::marks(project, class, &self.cuts, trees);
+            for token in 0..class.tokens.len() {
+                let mut needs = Needs::new(class, token, &marks);
+                let mut plain = Needs::new(class, token, &none);
+                for (&(at, branch, _), choice) in
+                    choices.iter_mut().filter(|(way, _)| way.2 == token)
+                {
+                    choice.gap[1] = needs.gap(&mut plain, at, branch).unwrap_or(0);
+                    if self.cuts.is_empty() {
+                        choice.gap[0] = choice.gap[1];
+                    }
+                }
+            }
+        }
+    }
+
+    /// Choices where a block makes another way dearer, if some call burned enough at them.
+    fn matters(&self, choices: &BTreeMap<Way, Choice>, inside: impl Fn(Chain) -> bool) -> bool {
+        let mut most: BTreeMap<usize, i64> = BTreeMap::new();
+        for choice in choices.values() {
+            if choice.lines.iter().any(|&(chain, gas)| gas > 0 && inside(chain)) {
+                for (&call, burned) in &choice.calls {
+                    *most.entry(call).or_default() += burned.gas;
+                }
+            }
+        }
+        most.values().any(|&gas| gas >= self.least)
+    }
+
+    /// What the calls burn less if the block withdraws its own gas. This follows the way in which
+    /// the compiler charges, with the blocks of the chosen suggestions already changed.
+    fn not_run(&self, project: &Project, block: Block, trees: &[Tree]) -> PerCall {
         let mut sums = PerCall::new();
-        for (call, gap) in &self.gaps {
-            let part = Self::part(gap, &chains);
-            if part > 0 {
-                *sums.entry(*call).or_default() += part;
+        let mut visits = 0;
+        let mut after = self.cuts.clone();
+        after.push(block);
+        for (class, choices) in &self.classes {
+            if !self.matters(choices, |chain| within(project, chain, &[block], trees)) {
+                continue;
+            }
+            let none = vec![false; class.statements.len()];
+            let marks = Self::marks(project, class, &after, trees);
+            for token in 0..class.tokens.len() {
+                let mut needs = Needs::new(class, token, &marks);
+                let mut plain = Needs::new(class, token, &none);
+                for (&(at, branch, _), choice) in choices.iter().filter(|(way, _)| way.2 == token) {
+                    let [first, old] = choice.gap;
+                    let less = old - needs.gap(&mut plain, at, branch).unwrap_or(old);
+                    for (&call, burned) in choice.calls.iter().filter(|_| less != 0) {
+                        visits += burned.count;
+                        *sums.entry(call).or_default() += if first > 0 {
+                            burned.gas * less / first
+                        } else {
+                            burned.kept * less * class.prices[token]
+                        };
+                    }
+                }
             }
         }
-        if !sums.is_empty() {
-            for (call, count) in self.runs(project, file, range, tree) {
-                *sums.entry(call).or_default() -= count * WITHDRAW;
-            }
+        if sums.values().sum::<i64>() < visits * LEAST_EACH {
+            return PerCall::new();
         }
+        sums.retain(|_, gas| *gas != 0);
         sums
     }
 
@@ -259,13 +372,10 @@ impl<'a> Costs<'a> {
     }
 
     /// A chosen suggestion takes its gas, so that no other suggestion counts it again.
-    pub(super) fn take(&mut self, file: usize, rule: &Rule) {
-        let Rule::NotRun(range) = rule else { return };
-        let chains = self.inside(file, &[*range]);
-        for (_, gap) in &mut self.gaps {
-            gap.burned -= Self::part(gap, &chains);
-            gap.lines.retain(|(chain, gas)| *gas < 0 || !chains.contains(chain));
+    pub(super) fn take(&mut self, project: &Project, trees: &[Tree], file: usize, rule: &Rule) {
+        if let Rule::NotRun(range) = rule {
+            self.cuts.push((file, *range));
+            self.update(project, trees);
         }
-        self.gaps.retain(|(_, gap)| gap.burned > 0);
     }
 }

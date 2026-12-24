@@ -16,6 +16,7 @@ mod rules;
 mod suggest;
 mod tree;
 mod types;
+mod what_if;
 
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
@@ -184,7 +185,7 @@ fn choose(
     let mut open: Vec<(i64, PerCall, Suggestion)> = found
         .into_iter()
         .map(|one| {
-            let saving = costs.saving(project, one.file, &trees[one.file], &one.rule);
+            let saving = costs.saving(project, one.file, trees, &one.rule);
             (costs.best(&saving), saving, one)
         })
         .filter(|&(gas, ..)| gas >= least.max(1))
@@ -194,7 +195,7 @@ fn choose(
         // The last of equal ones is the first in the source.
         open.sort_by(|a, b| (a.0, b.2.file, b.2.line).cmp(&(b.0, a.2.file, a.2.line)));
         let Some((gas, _, one)) = open.pop() else { break };
-        let saving = costs.saving(project, one.file, &trees[one.file], &one.rule);
+        let saving = costs.saving(project, one.file, trees, &one.rule);
         let now = costs.best(&saving);
         if now < least.max(1) {
             continue;
@@ -203,7 +204,7 @@ fn choose(
             open.push((now, saving, one));
             continue;
         }
-        costs.take(one.file, &one.rule);
+        costs.take(project, trees, one.file, &one.rule);
         let clash = |other: &Advice| patch::overlap(&other.suggestion.edits, &one.edits);
         let overlaps = (0..good.len()).filter(|&at| clash(&good[at])).map(|at| at + 1).collect();
         good.push(Advice { suggestion: one, saving, measured: None, overlaps });
@@ -230,13 +231,13 @@ fn advise(options: &Options) -> Result<Verdict> {
     let broken = broken.map(|(file, _)| file.name.clone()).collect();
     let shown: Vec<&str> = files.iter().map(|file| file.name.as_str()).collect();
     let (found, skipped) = find(&library, &types, &trees, &editable, &shown);
-    let mut costs = Costs::new(&project, &calls, &trees);
+    let mut costs = Costs::new(&project, &calls, &trees, options.min_saving);
     let unused = found.iter().filter(|one| !costs.reaches(one.file, &one.rule)).count();
     let mut skipped: Vec<(Skipped, i64)> = skipped
         .into_iter()
         .filter_map(|one| {
             let rule = cost::Rule::All(one.ranges.clone());
-            let gas = costs.best(&costs.saving(&project, one.file, &trees[one.file], &rule));
+            let gas = costs.best(&costs.saving(&project, one.file, &trees, &rule));
             (gas >= options.min_saving.max(1)).then_some((one, gas))
         })
         .collect();

@@ -92,23 +92,27 @@ pub(super) struct Walked {
     pub(super) failed: bool,
     /// How often the code of a chain ran. Only `hc advise` asks for it.
     pub(super) runs: HashMap<Chain, u32>,
-    /// What each choice of a cheaper way burned. Only `hc advise` asks for it.
+    /// Each choice between ways through the program. Only `hc advise` asks for it.
     pub(super) gaps: Vec<Gap>,
 }
 
-/// Gas that a call paid at one choice for a dearer way.
+/// A choice that a call made, and the gas that it paid there for a dearer way.
 #[derive(Clone, Debug)]
 pub(super) struct Gap {
-    /// The place of the choice.
-    pub(super) site: Chain,
+    pub(super) at: usize,
+    pub(super) branch: usize,
+    /// Index of the token.
+    pub(super) token: usize,
     /// Gas that the call never got back.
     pub(super) burned: i64,
-    /// What makes the other way dearer. The sum is the gap before any gas was given back.
-    pub(super) lines: Vec<(Chain, i64)>,
+    /// The function gave some gas back after the choice, or withdrew less.
+    pub(super) returned: bool,
+    /// What makes the other way dearer, without the places of the callers.
+    pub(super) lines: Rc<Lines>,
 }
 
 /// Gas on lines, with a minus sign where the way taken is dearer on that line.
-type Lines = Vec<(Chain, i64)>;
+pub(super) type Lines = Vec<(Chain, i64)>;
 type Pool = BTreeMap<Chain, i64>;
 /// The least gas, and the branch that asks for it.
 type Need = (i64, Option<usize>);
@@ -122,7 +126,7 @@ pub(super) struct Walker {
     /// Lines on the dearest way through a function, by entry and token.
     bodies: HashMap<(usize, usize), Lines>,
     /// Lines that make another branch dearer, by statement, branch and token.
-    excess: HashMap<(usize, usize, usize), Lines>,
+    excess: HashMap<(usize, usize, usize), Rc<Lines>>,
 }
 
 struct Frame {
@@ -134,8 +138,11 @@ struct Frame {
 
 /// A redeposit takes the same share from each gap as from each line.
 fn scale(gaps: &mut [Gap], pool: i64, returned: i64) {
-    for gap in gaps.iter_mut().filter(|_| pool > 0) {
-        gap.burned -= gap.burned * returned / pool;
+    for gap in gaps {
+        gap.returned = true;
+        if pool > 0 {
+            gap.burned -= gap.burned * returned / pool;
+        }
     }
 }
 
@@ -144,12 +151,6 @@ impl Walker {
         let tokens = class.used_tokens();
         let needs = vec![vec![None; class.statements.len()]; tokens.len()];
         Self { class, tokens, needs, bodies: HashMap::new(), excess: HashMap::new() }
-    }
-
-    /// Branches that must be paid before the next withdrawal. A withdrawal that fails is one.
-    fn open(&self, statement: usize) -> std::ops::Range<usize> {
-        let row = &self.class.statements[statement];
-        if row.role == Role::Withdraw { 1..row.targets.len() } else { 0..row.targets.len() }
     }
 
     fn known(&self, statement: usize, t: usize) -> Result<i64> {
@@ -168,7 +169,7 @@ impl Walker {
             }
             let row = &self.class.statements[at];
             let callee = if let Role::Call(entry) = row.role { Some(entry) } else { None };
-            let after = self.open(at).map(|branch| row.targets[branch]).chain(callee);
+            let after = self.class.open(at).map(|branch| row.targets[branch]).chain(callee);
             let missing: Vec<usize> = after.filter(|&next| self.needs[t][next].is_none()).collect();
             if !missing.is_empty() {
                 // A second visit finds all needs, unless the program can loop without paying.
@@ -178,7 +179,7 @@ impl Walker {
                 continue;
             }
             let mut best: Need = (0, None);
-            for branch in self.open(at) {
+            for branch in self.class.open(at) {
                 let inner = callee.map_or(Ok(0), |entry| self.known(entry, t))?;
                 let own = self.class.cost(at, branch, self.tokens[t]);
                 let gas = own + self.known(row.targets[branch], t)? + inner;
@@ -245,9 +246,9 @@ impl Walker {
         branch: usize,
         t: usize,
         sources: &mut Sources,
-    ) -> Result<Lines> {
+    ) -> Result<Rc<Lines>> {
         if let Some(lines) = self.excess.get(&(at, branch, t)) {
-            return Ok(lines.clone());
+            return Ok(Rc::clone(lines));
         }
         let class = Rc::clone(&self.class);
         let targets = &class.statements[at].targets;
@@ -268,8 +269,8 @@ impl Walker {
         let mut pool = Pool::new();
         self.collect(&dear, t, 1, &mut pool, sources)?;
         self.collect(&taken, t, -1, &mut pool, sources)?;
-        let lines: Lines = pool.into_iter().filter(|&(_, gas)| gas != 0).collect();
-        self.excess.insert((at, branch, t), lines.clone());
+        let lines: Rc<Lines> = Rc::new(pool.into_iter().filter(|&(_, gas)| gas != 0).collect());
+        self.excess.insert((at, branch, t), Rc::clone(&lines));
         Ok(lines)
     }
 
@@ -299,8 +300,7 @@ impl Walker {
         let mut at = entry;
         loop {
             let row = &class.statements[at];
-            let end = class.statements.get(at + 1).map_or(class.code_end, |next| next.pc);
-            steps.pass(row.pc, end);
+            steps.pass(row.pc, class.end(at));
             if row.role == Role::Return {
                 self.burn(&pools, &mut out.gas);
                 self.close(&mut gaps, &mut out.gaps);
@@ -332,6 +332,7 @@ impl Walker {
                         if spare > 0 {
                             *pool.entry(chain).or_default() += spare;
                         } else {
+                            scale(&mut gaps[t], pool.values().sum(), -spare);
                             shrink(pool, -spare, operation)?;
                         }
                     }
@@ -340,15 +341,17 @@ impl Walker {
                         scale(&mut gaps[t], pool.values().sum(), amount);
                         shrink(pool, amount, operation)?;
                     }
-                    Role::Plain if row.targets.len() > 1 && self.need(at, t)?.0 != way => {
-                        let mut lines = self.dearer(at, branch, t, sources)?;
-                        for (inner, gas) in &mut lines {
-                            *inner = sources.join(base, *inner);
-                            *pool.entry(*inner).or_default() += *gas;
+                    Role::Plain if row.targets.len() > 1 => {
+                        let burned = self.need(at, t)?.0 - way;
+                        let lines = match burned {
+                            0 => Rc::default(),
+                            _ => self.dearer(at, branch, t, sources)?,
+                        };
+                        for &(line, gas) in lines.iter() {
+                            *pool.entry(sources.join(base, line)).or_default() += gas;
                         }
                         if sources.exact {
-                            let burned = lines.iter().map(|(_, gas)| gas).sum();
-                            gaps[t].push(Gap { site: chain, burned, lines });
+                            gaps[t].push(Gap { at, branch, token, burned, returned: false, lines });
                         }
                     }
                     _ => {}
@@ -387,7 +390,6 @@ impl Walker {
             let price = self.class.prices[token];
             for mut gap in gaps.drain(..) {
                 gap.burned *= price;
-                gap.lines.iter_mut().for_each(|(_, gas)| *gas *= price);
                 out.push(gap);
             }
         }
