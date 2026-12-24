@@ -9,6 +9,7 @@ import argparse
 import contextlib
 import io
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -132,6 +133,14 @@ class Quick(unittest.TestCase):
                         groups[script] = {line.split(" = ")[0] for line in out.splitlines()}
                     self.assertLessEqual(set(chosen.split(",")), groups[script])
         self.assertLessEqual(set(quick.SECONDS), set(KNOWN))
+
+    def test_no_group_is_forgotten(self):
+        # A merge can bring a new test without its name in GROUPS. Then nothing would call it.
+        for path in (REPO / "tools").glob("*.py"):
+            text = path.read_text()
+            if "from _groups import" in text and path.name != "test_quick.py":
+                unused = [name for name in re.findall(r"^def (\w+)", text, re.M) if len(re.findall(rf"\b{name}\b", text)) < 2]
+                self.assertEqual(unused, [], path.name)
 
     def test_commands_come_from_the_makefile(self):
         text = "a:\n\t$(PYTHON) tools/x.py $(HC) \\\n\t  --jobs $(or $(JOBS),4)\nb: a\n\tHC=$(HC) $(PYTHON) tools/y.py\n"
