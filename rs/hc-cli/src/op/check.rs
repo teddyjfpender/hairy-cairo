@@ -98,8 +98,10 @@ impl Report {
     /// What is proved, in words.
     pub(super) fn proved(&self) -> &'static str {
         if self.proof.is_some() {
-            "the meaning, for every input and every dishonest prover, by Lean. It is about \
-             arguments in a function's parameter cells, and no certificate uses it"
+            "each run that ends has the stated meaning, also with a dishonest prover, by Lean. \
+             Inputs that `given` excludes are not covered, and it is not proved that every input \
+             has a run. It is about arguments in a function's parameter cells, and no certificate \
+             uses it"
         } else {
             "nothing"
         }
