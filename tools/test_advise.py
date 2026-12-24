@@ -160,8 +160,11 @@ def check_together(t: Tests, report: dict) -> None:
 def check_patches(t: Tests) -> None:
     root = t.fresh()
     out = t.scratch / "patches"
-    t.run(root, *ALL, "--patches", str(out))
+    text = t.run(root, *ALL, "--patches", str(out), says=f"next: apply {out}/together.patch")
     patches = sorted(out.iterdir())
+    # The text names each file and does not repeat it.
+    require("   | " not in text and all(str(patch) in text for patch in patches), f"files: {text}")
+    require("   | " in t.run(root, *ALL), "no patch in the text without --patches")
     require(len(patches) == len(SUGGESTED) + 1, "one file for each suggestion, and one for all")
     require(patches[-1].name == "together.patch", f"no patch for all: {patches}")
     original = (root / "src/lib.cairo").read_text()

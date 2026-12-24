@@ -48,7 +48,8 @@ hc advise path/to/package --measure --patches advice
 git apply advice/together.patch
 ```
 
-The report has it under `Together`, with the estimated saving, the measured one, and the suggestions that are not in it:
+With `--patches`, the text report names the files and does not repeat their content. It has the common patch under
+`Together`, with the estimated saving, the measured one, and the suggestions that are not in it:
 
 * one that changes the same text as a dearer one. Both name each other. Ask again after the patch.
 * one that breaks stored data. That is your decision. The name of its patch file ends with `BREAKS-STORED-DATA`, and the
@@ -110,7 +111,7 @@ that price and rounds.
 `--json` prints `hc-advice/v1`. Each suggestion has `kind`, `file`, `line`, `title`, `reason`,
 `assumes`, `safety`, `saving`, `patch`, `overlaps` and `measured`. `safety` is `same-value`,
 `gas-only` or `breaks-stored-data`. `together` has the common patch: the `numbers` of its suggestions, `left_out` with a
-`reason` for each other one, `saving`, `measured` and `patch`. It is `null` if fewer than two suggestions go together.
+`reason` for each other one, `saving`, `measured` and `patch`. With `--patches`, `patch_file` is the path of the file. `together` is `null` if fewer than two suggestions go together.
 `next` is one step as text, or `null`. An error has the [same form as in other commands](errors.md#for-programs).
 
 | Code | Meaning |
