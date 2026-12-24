@@ -16,8 +16,9 @@ OTHER_VERSION = "2.21.0"
 # The exit codes of the commands for users (docs/reference/conventions.md).
 FINE, FINDING, ERROR, UNKNOWN = 0, 1, 2, 3
 
-# What `hc optimize` and `hc verify` add to the manifest of a bundle when they print it.
-ANSWER = ("result", "next", "exit_code")
+def manifest(report: dict) -> dict:
+    """The manifest of a bundle in the report of `hc optimize` or `hc verify`, without what the report adds."""
+    return {key: value for key, value in report.items() if key not in ("result", "next", "exit_code", "class")}
 
 
 def envelope(printed: str, command: str, code: int, file: Path | None = None) -> dict:

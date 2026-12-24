@@ -14,9 +14,12 @@ use serde_json::{Value, json};
 
 use super::place::{File, Map, Place, declaration, position};
 use super::tree;
+use crate::class::{Decoded, abi, decode, points, position as place_of};
+use crate::names::{false_name, from_debug, interface, normal};
+use crate::process::tool;
 use crate::project::Workspace;
 use crate::scratch::Scratch;
-use crate::{Failure, FrontInput, Frontend, Rejected, canonical, lir, oracle, process};
+use crate::{Failure, FrontInput, Frontend, Rejected, canonical, lir, oracle};
 
 pub(super) const TARGET: CairoTarget = CairoTarget::V2_22_0;
 pub(super) const SOURCE: &str = "program.cairo";
@@ -49,11 +52,16 @@ impl From<anyhow::Error> for Stop {
     }
 }
 
-/// An entry point of a contract class. The name is debug information, and nothing checks it.
+/// An entry point of a contract class.
 pub(super) struct Entry {
     pub(super) kind: &'static str,
     pub(super) selector: String,
+    /// A name whose hash is the selector.
     pub(super) name: Option<String>,
+    /// A name that the class gives the function, although its hash is another selector.
+    pub(super) false_name: Option<String>,
+    /// The position of the function in the program.
+    pub(super) function: usize,
 }
 
 pub(super) struct Unit {
@@ -67,6 +75,8 @@ pub(super) struct Unit {
     pub(super) budgets: Option<BTreeMap<usize, i64>>,
     pub(super) map: Map,
     pub(super) entries: Vec<Entry>,
+    /// The first word of each function in the CASM.
+    pub(super) starts: Vec<usize>,
 }
 
 impl Unit {
@@ -148,6 +158,9 @@ impl Unit {
         let cert = hc_compile::certificate::v1_for(TARGET, &self.program, &compiled, claims)
             .map_err(|e| anyhow::anyhow!("{e}"))?;
         let gas = hc_compile::certificate::gas_meta_for(TARGET, &self.program, &compiled, sierra);
+        let start = |f: &hc_sierra::Function| compiled.statements.get(f.entry).map(|s| s.start);
+        let starts: Option<_> = self.program.functions.iter().map(start).collect();
+        self.starts = starts.context("a function has no code")?;
         let mut casm = serde_json::to_vec(&artifact).context("encoding CASM")?;
         casm.push(b'\n');
         self.put(CASM, casm)?;
@@ -160,18 +173,6 @@ impl Unit {
         }
         Ok(self)
     }
-}
-
-/// Run a program of the toolchain that has no good reason to refuse.
-fn tool(command: &mut Command, name: &str) -> Result<()> {
-    let output = process::output(command).with_context(|| format!("cannot run {name}"))?;
-    ensure!(
-        output.status.success(),
-        "{name} failed ({}): {}",
-        output.status,
-        String::from_utf8_lossy(&output.stderr).trim()
-    );
-    Ok(())
 }
 
 /// Show a path the way the user would type it. `typed` is the directory of the input.
@@ -302,6 +303,7 @@ impl Lowered {
             budgets: None,
             map: Map { files, lowered: Some(lowered) },
             entries: Vec::new(),
+            starts: Vec::new(),
         };
         // The source checks read one file. A program with more files or crates does not reach them.
         // The text of that file is what `hc` read, whatever the front end compiled.
@@ -458,48 +460,12 @@ pub(super) fn target(
     result.unit(key.to_owned(), metered, files)
 }
 
-/// The gas that Starknet takes before it calls an entry point.
-const ENTRY_POINT_COST: i64 = 10_000;
-
-/// Read the Sierra and the entry points of a class without `hc-oracle`. The keys of the map are
-/// the first statements of the functions that the entry points name.
-fn decode(class: &Value) -> Result<(Value, SierraProgram, BTreeMap<usize, i64>)> {
-    let sierra = hc_sierra::class_sierra(&class["sierra_program"]).map_err(anyhow::Error::msg)?;
-    let program = hc_sierra::parse_json(&serde_json::to_vec(&sierra)?)?;
-    let mut budgets = BTreeMap::new();
-    for (_, point) in points(class)? {
-        let index = point["function_idx"].as_u64().and_then(|n| usize::try_from(n).ok());
-        let function = index.and_then(|n| program.functions.get(n));
-        budgets
-            .insert(function.context("an entry point names no function")?.entry, ENTRY_POINT_COST);
-    }
-    Ok((sierra, program, budgets))
-}
-
 /// Compile the Sierra of a contract class. The Cairo source is not part of a class.
-///
-/// Two programs read the class. The checks get what this one read, and `hc-oracle` must agree.
 pub(super) fn class(path: &Path, bytes: Vec<u8>, class: &Value) -> Result<Unit, Stop> {
     let work = Scratch::new(&std::env::temp_dir())?;
     let (input, out) = (work.path(CLASS), work.path("class"));
     fs::write(&input, &bytes).context("staging the class")?;
-    let mut command = Command::new(oracle());
-    command.arg("class-inputs").arg(&input).arg("-o").arg(&out);
-    tool(&mut command, "hc-oracle (set HC_ORACLE)")
-        .context("reading the Sierra program of the class")?;
-    let (sierra, program, entry_costs) =
-        decode(class).context("reading the Sierra program of the class")?;
-    let other = fs::read(out.join("input.sierra.json")).context("hc-oracle wrote no Sierra")?;
-    let other: Value = serde_json::from_slice(&other).context("invalid Sierra from hc-oracle")?;
-    let budgets = fs::read_to_string(out.join("input.entries.json"))
-        .context("hc-oracle wrote no entry points")?;
-    let budgets = hc_core::entry::parse(&budgets).map_err(anyhow::Error::msg)?;
-    if other != sierra || budgets != entry_costs {
-        return Err(anyhow::anyhow!(
-            "hc-oracle gave another Sierra program or other entry points than the class has"
-        )
-        .into());
-    }
+    let Decoded { sierra, program, prices, .. } = decode(class, &input, &out)?;
     let mut unit = Unit {
         name: path.display().to_string(),
         metered: true,
@@ -507,38 +473,29 @@ pub(super) fn class(path: &Path, bytes: Vec<u8>, class: &Value) -> Result<Unit, 
         files: BTreeMap::new(),
         sources: BTreeMap::new(),
         program,
-        budgets: Some(budgets),
+        budgets: Some(prices),
         map: Map { files: Vec::new(), lowered: None },
         entries: entries(class)?,
+        starts: Vec::new(),
     };
     unit.put(CLASS, bytes)?;
     unit.put(SIERRA, serde_json::to_vec(&sierra).context("encoding Sierra")?)?;
     unit.finish()
 }
 
-/// The rows of the three lists of entry points, with their kinds.
-fn points(class: &Value) -> Result<Vec<(&'static str, &Value)>> {
-    let mut rows = Vec::new();
-    for (key, kind) in
-        [("EXTERNAL", "external"), ("L1_HANDLER", "l1-handler"), ("CONSTRUCTOR", "constructor")]
-    {
-        let points = class["entry_points_by_type"][key].as_array();
-        let points = points.with_context(|| format!("the class has no list {key}"))?;
-        rows.extend(points.iter().map(|point| (kind, point)));
-    }
-    Ok(rows)
-}
-
 fn entries(class: &Value) -> Result<Vec<Entry>> {
-    let names = class["sierra_program_debug_info"]["user_func_names"].as_array();
-    let name = |index: &Value| {
-        let full = names?.iter().find(|row| row[0] == *index)?[1].as_str()?;
-        // Drop the generic arguments, then the modules.
-        full.split("::<").next()?.rsplit("::").next().map(str::to_owned)
+    let labels = class["sierra_program_debug_info"]["user_func_names"].as_array();
+    let label = |index: usize| {
+        labels?.iter().find(|row| row[0].as_u64() == u64::try_from(index).ok())?[1].as_str()
     };
+    let names = interface(&abi(class));
     let entry = |(kind, point): (&'static str, &Value)| {
         let selector = point["selector"].as_str().context("missing selector")?.to_owned();
-        Ok(Entry { kind, selector, name: name(&point["function_idx"]) })
+        let function = place_of(point)?;
+        let known = names.get(&normal(&selector)).cloned();
+        let name = known.or_else(|| from_debug(label(function)?, &selector));
+        let false_name = label(function).and_then(|label| false_name(label, &selector));
+        Ok(Entry { kind, selector, name, false_name, function })
     };
     points(class)?.into_iter().map(entry).collect()
 }

@@ -7,6 +7,7 @@ mod body;
 mod branches;
 mod certificate;
 mod contract;
+mod deploy;
 mod divisions;
 mod emit;
 mod front;
@@ -168,15 +169,34 @@ fn inside(file: &Path, dir: &Path) -> bool {
     }
 }
 
+/// Whether to write a bundle or to check one, with the class file that will be declared.
+#[derive(Clone, Copy)]
+pub(crate) enum Mode<'a> {
+    Build,
+    Verify(Option<&'a Path>),
+}
+
+impl Mode<'_> {
+    /// A bundle that does not pass is the answer no, and not a fault of `hc verify`.
+    fn judged(self, error: anyhow::Error) -> anyhow::Error {
+        if matches!(self, Self::Verify(_)) { No::from_check(error) } else { error }
+    }
+}
+
 /// `hc optimize`, or `hc verify` with the source that the user trusts.
-pub(crate) fn run(source: &Path, dir: &Path, options: &Options, verify: bool) -> ExitCode {
-    let command = if verify { "verify" } else { "optimize" };
+pub(crate) fn run(source: &Path, dir: &Path, options: &Options, mode: Mode<'_>) -> ExitCode {
+    let (command, class) = match mode {
+        Mode::Build => ("optimize", None),
+        Mode::Verify(class) => ("verify", class),
+    };
+    let mut inputs = vec![source, dir];
+    inputs.extend(class);
     let sink = Sink {
         command,
         json: options.json,
         report: options.report.as_ref(),
         markdown: None,
-        inputs: vec![source, dir],
+        inputs,
     };
     let usage = |reason: String| {
         let next = format!("`hc {command} --help` lists the options");
@@ -184,7 +204,13 @@ pub(crate) fn run(source: &Path, dir: &Path, options: &Options, verify: bool) ->
     };
     let make = || {
         options.validate().map_err(|error| usage(format!("{error:#}")))?;
-        let mut report = manifest(source, dir, options, verify)?;
+        let store = Store::open(dir, matches!(mode, Mode::Verify(_)))?;
+        let bundle = if options.contract {
+            contract(store, source, dir, options, mode)
+        } else {
+            offchain(store, source, dir, options, mode)
+        };
+        let mut report = bundle.map_err(|error| mode.judged(error))?;
         report["result"] = json!(summary::result(&report));
         report["next"] = json!(summary::next(&report));
         Ok((report, 0))
@@ -193,46 +219,80 @@ pub(crate) fn run(source: &Path, dir: &Path, options: &Options, verify: bool) ->
     let done = if options.report.as_ref().is_some_and(|file| inside(file, dir)) {
         Err(usage(format!("--report cannot be a file in the bundle {}", dir.display())))
     } else {
-        sink.run(make, |report| summary::text(report, dir, verify), |_| String::new())
+        let text = |report: &Value| summary::text(report, dir, matches!(mode, Mode::Verify(_)));
+        sink.run(make, text, |_| String::new())
     };
     done.unwrap_or_else(|error| problem::print(command, options.json, ERROR, &error))
 }
 
-/// Make a bundle or check one, and give its manifest.
-fn manifest(source: &Path, dir: &Path, options: &Options, verify: bool) -> Result<Value> {
-    let mut store = Store::open(dir, verify)?;
-    // A bundle that does not pass is the answer no, and not a fault of this command.
-    let judged = |error| if verify { No::from_check(error) } else { error };
-    if options.contract {
-        // Any other file is Sierra.
-        let cairo =
-            source.is_dir() || source.extension().is_some_and(|e| e == "cairo" || e == "toml");
-        let origin = if cairo && !options.sierra {
-            front::origin(&store, source)?
-        } else {
-            let sierra =
-                fs::read(source).with_context(|| format!("reading {}", source.display()))?;
-            front::Origin { path: source, sierra, facts: vec![] }
+/// The pipeline for contracts, which gives the manifest. `source` is a class, Sierra or Cairo.
+fn contract(
+    mut store: Store,
+    source: &Path,
+    dir: &Path,
+    options: &Options,
+    mode: Mode<'_>,
+) -> Result<Value> {
+    // Any other file is Sierra.
+    let cairo = source.is_dir() || source.extension().is_some_and(|e| e == "cairo" || e == "toml");
+    let mut original = None;
+    let origin = if cairo && !options.sierra {
+        front::origin(&store, source)?
+    } else {
+        let bytes = fs::read(source).with_context(|| format!("reading {}", source.display()))?;
+        original = deploy::Original::read(&store, source, &bytes)?;
+        let sierra = match &original {
+            Some(class) => fs::read(&class.decoded.files[0])?,
+            None => bytes,
         };
-        if verify {
-            same_source(&store, source, &origin.sierra, options)?;
-        }
-        let written = lab::written(&options.pattern)?;
-        let settings = contract::Options {
-            written: &written,
-            entry_costs: options.entry_costs.as_ref(),
-            source: (!origin.facts.is_empty()).then_some(source),
-            rules: options.rules(),
-            allow_dearer: options.allow_dearer,
-            refund_yield: options.refund_yield,
-            require_rewrite: options.require_rewrite,
-            quiet: false,
-        };
-        let report = contract::run(&mut store, &origin, &settings).map_err(judged)?;
-        store.json("manifest.json", &report).map_err(judged)?;
-        store.finish(dir).map_err(judged)?;
-        return Ok(report);
+        front::Origin { path: source, sierra, facts: vec![] }
+    };
+    if original.is_some() && options.entry_costs.is_some() {
+        let reason = "a contract class has the entry points itself";
+        bail!(Problem::new(Code::Usage, reason, "remove --entry-costs"));
     }
+    if matches!(mode, Mode::Verify(_)) {
+        same_source(&store, source, &origin.sierra, options)?;
+    }
+    let written = lab::written(&options.pattern)?;
+    let settings = contract::Options {
+        written: &written,
+        entry_costs: original
+            .as_ref()
+            .map(|class| &class.decoded.files[1])
+            .or(options.entry_costs.as_ref()),
+        source: (!origin.facts.is_empty()).then_some(source),
+        rules: options.rules(),
+        allow_dearer: options.allow_dearer,
+        refund_yield: options.refund_yield,
+        require_rewrite: options.require_rewrite,
+        quiet: false,
+    };
+    let mut report = contract::run(&mut store, &origin, &settings)?;
+    store.json("manifest.json", &report)?;
+    if let Mode::Verify(class) = mode {
+        report["class"] = match (class, &original) {
+            (Some(path), Some(original)) => original.declares(&store, path)?,
+            (Some(_), None) => {
+                let reason = "--class needs the original contract class in --against, because a \
+                              Sierra program does not have the selectors and the ABI";
+                bail!(Problem::new(Code::Usage, reason, "give the original class to --against"));
+            }
+            (None, _) => json!("not compared"),
+        };
+    }
+    store.finish(dir)?;
+    Ok(report)
+}
+
+/// The pipeline for off-chain programs, which gives the manifest.
+fn offchain(
+    mut store: Store,
+    source: &Path,
+    dir: &Path,
+    options: &Options,
+    mode: Mode<'_>,
+) -> Result<Value> {
     let bytes = if options.sierra {
         fs::read(source).with_context(|| format!("reading {}", source.display()))?
     } else {
@@ -246,11 +306,11 @@ fn manifest(source: &Path, dir: &Path, options: &Options, verify: bool) -> Resul
         .map_err(Failure::error)?
         .bytes
     };
-    if verify {
-        same_source(&store, source, &bytes, options).map_err(judged)?;
+    if matches!(mode, Mode::Verify(_)) {
+        same_source(&store, source, &bytes, options)?;
     }
-    let report = pipeline(&mut store, &bytes, options).map_err(judged)?;
-    store.finish(dir).map_err(judged)?;
+    let report = pipeline(&mut store, &bytes, options)?;
+    store.finish(dir)?;
     Ok(report)
 }
 

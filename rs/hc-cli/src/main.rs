@@ -7,6 +7,7 @@
 
 mod certify;
 mod checked;
+mod class;
 mod closed;
 mod compare;
 mod derive;
@@ -15,7 +16,9 @@ mod exit;
 mod fresh;
 mod gas;
 mod help;
+mod identity;
 mod lir;
+mod names;
 mod op;
 mod output;
 mod places;
@@ -144,9 +147,14 @@ enum Command {
     Verify {
         /// Directory written by hc optimize.
         bundle: PathBuf,
-        /// Trusted Cairo file, project, or versioned Sierra JSON with --sierra.
+        /// The original, which you trust: a Cairo file or project, versioned Sierra JSON with --sierra,
+        /// or with --contract a contract class.
         #[arg(long, value_name = "SOURCE")]
         against: PathBuf,
+        /// Also compare the class file that you will declare with the verified program. Everything
+        /// else in it must be as in the original class, which --against has to name.
+        #[arg(long, value_name = "FILE", requires = "contract")]
+        class: Option<PathBuf>,
         #[command(flatten)]
         options: engine::Options,
     },
@@ -658,14 +666,17 @@ fn run(command: Command) -> Result<(), Failure> {
             let instruction = hc_casm::decode(word).map_err(|err| anyhow!("{err}"))?;
             println!("{instruction:?}");
         }
-        Command::Version => {
-            println!(
-                "hc 0.0.0 (experimental Sierra->CASM compiler, Sierra v1, upstream cairo-lang {}, target 2.22.0)",
-                CairoTarget::DEFAULT
-            );
-        }
+        Command::Version => version(),
     }
     Ok(())
+}
+
+fn version() {
+    println!(
+        "hc 0.0.0 (experimental Sierra->CASM compiler, Sierra v1, upstream cairo-lang {}, target 2.22.0)\ncommit {}",
+        CairoTarget::DEFAULT,
+        identity::commit()
+    );
 }
 
 /// Print an error in the arguments. It is JSON if the caller wants JSON, and help is not an error.
@@ -701,10 +712,10 @@ fn main() -> ExitCode {
         Command::Op(options) => return op::run(options),
         Command::Rule(options) => return engine::lab::run(options),
         Command::Optimize { source, out, options } => {
-            return engine::run(source, out, options, false);
+            return engine::run(source, out, options, engine::Mode::Build);
         }
-        Command::Verify { bundle, against, options } => {
-            return engine::run(against, bundle, options, true);
+        Command::Verify { bundle, against, class, options } => {
+            return engine::run(against, bundle, options, engine::Mode::Verify(class.as_deref()));
         }
         _ => {}
     }

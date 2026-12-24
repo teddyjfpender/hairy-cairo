@@ -127,6 +127,11 @@ The command does not run `sierra-casm-funded` or the optimizer. It also does not
 with the original: [`hc verify`](guide/optimize.md#contracts-and-never-dearer) does that. Give the new class to
 `hc certify` to check its step from Sierra to CASM.
 
+A certificate is about the CASM that `hc` makes. To learn whether the compiled class of Scarb or of the network is the
+same code, give that file with `--casm`. The command compares the bytecode and, for each entry point, the selector,
+the first word and the builtins. This is a comparison and not a proof. Hints are not compared: the claims hold for any
+hints, but a class with other hints can fail to run.
+
 ## Use it in CI
 
 Name the claims that you need. The exit code is 1 when one of them is not reached:
@@ -143,6 +148,7 @@ hc certify . --require typed-family --report certify.json
 | `--require CLAIM` | Fail when the claim is not reached. Repeat it, or separate names by commas. |
 | `--reject-external` | Fail when the proof uses an assumption named `external_*`, such as the replies of system calls. |
 | `--no-gas` | Compile without a gas counter. This is another program. More checks can accept it. |
+| `--casm FILE` | For a contract class: also compare this compiled class (`*.compiled_contract_class.json`) with the code that was checked. Another bytecode or entry point gives exit code 1. |
 | `--json` | Print the report as JSON. |
 | `--report FILE` | Also write the JSON report to a file. |
 | `-o DIR` | Write the compiled files, the certificates and the report to a new directory. Nothing is written if the program is not certified. |
@@ -166,7 +172,8 @@ are `null`.
 | Field | Content |
 | --- | --- |
 | `format`, `hc`, `cairo` | The version of this format, of `hc` and of Cairo |
-| `input` | `path` and `kind`. For a class, `versions` has the versions of `sierra` and `compiler` that the class names. Nothing checks them. `source_check` says [whether the class file still belongs to its source](errors.md#a-class-file-that-is-older-than-its-source). |
+| `input` | `path` and `kind`. For a class, `versions` has the versions of `sierra` and `compiler` that the class names. Nothing checks them. `identity` has the `class_hash` and the `file_sha256` of the class. `source_check` says [whether the class file still belongs to its source](errors.md#a-class-file-that-is-older-than-its-source). |
+| `programs` | The programs `hc`, `hc-check` and `hc-oracle` of this run, each with its `sha256`, and the `commit` of `hc` if the build knew it |
 | `overrides` | The variables such as `HC_CHECK` that replaced a program or the core library in this run, each with `name` and `value` |
 | `result`, `exit_code` | `certified` and 0, `not-certified` and 1, or `error` and 2 |
 | `reasons` | Why the program is not certified, as text |
@@ -186,7 +193,7 @@ Each entry of `units` has these fields:
 | `name`, `metered` | The program, and whether it has a gas counter |
 | `refusal` | `null`, or the `stage`, `reason`, `help` and `place` of a refusal by the compiler |
 | `functions`, `statements` | The size of the Sierra program |
-| `entry_points` | For a class: `kind`, `selector` and `name`. The name is debug information that nothing checks. |
+| `entry_points` | For a class: `kind`, `selector`, `name` and `false_name`. A `name` always has this selector, because the selector is a hash of the name. A `false_name` is one that the class gives the function although its hash is another selector. |
 | `sources`, `sha256` | SHA-256 digests of the source files and of the compiled files. The source files are all that the `mod` lines lead to, also a file that `#[cfg(test)]` leaves out. |
 | `proved` | For each accepted check: `claim`, `strength`, `checked_by`, `proved`, `limits`, `premises`, `functions`, `headroom`, `runs`, `theorem`. `premises` names the assumptions that only this claim needs. |
 | `assumptions` | For each assumption: `name`, `count`, `external`, `text` |
@@ -215,6 +222,8 @@ These limits remain:
   `hc-oracle` reads the class too, with the code of the official compiler. If the two differ, the run is an
   error. The checker sees only the Sierra that `hc` read, so its receipt has the digest of that Sierra and not of
   the class. The report has both digests, and names this assumption `class`.
+* The class hash comes from `hc-oracle`. It covers the text of the ABI, and a class file from Scarb has the ABI only as
+  JSON. The hash is for the text that `sncast` writes. A tool that writes it in another way declares another hash.
 * The gas costs come from `hc-oracle`, which contains the official compiler. Nothing proves them.
 * The answer of the check for contract classes has no digests. `hc certify` compares its entry points
   and its number of statements with the class.
