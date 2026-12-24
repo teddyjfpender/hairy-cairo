@@ -617,6 +617,17 @@ end Join
 open V1 (Casm Cert RcAir RcTail)
 open HairyCairoSpec.Casm (Memory Registers Loaded RunS)
 
+/-- **Range-checked cells of a run hold numbers below `2^128`.** Either the CASM checker followed the
+range-check pointer through the whole program (`Report.rcSegment`), and the contracts of the builtin
+(`RcAir`) and of the runner (`RcTail`) hold for this call. Or the bound is given at each statement that the
+run reaches, as in `V1.check_sound`. The second form also covers programs that the first check refuses. -/
+def Ranged (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (k : V1.Report) (f : SFunc) (mem : Memory)
+    (base : Nat) (enabled : Bool) (s t : Registers) (N : Nat) : Prop :=
+  (k.rcSegment = true ∧ N < 2 ^ 64 ∧ RcAir p f mem s t ∧ RcTail k c mem base) ∨
+    ∀ m u i comp, RunS mem ((V1.annotOf p c cert md k.envs).Live mem enabled base s.fp) m s u →
+      u.pc = base + V1.pcOfCert cert i → i < p.stmts.size → V1.compAt p c cert md k.envs i = some comp →
+      RcHyp mem u comp
+
 /-- **The CASM of the new program does what the old Sierra program does, for no more gas.** Take any
 accepted run of the CASM from an entry point. Either the raw Sierra program applies an operation to
 operands outside its precondition, or there is a list `L` of the raw invocations of the run, and
@@ -624,14 +635,14 @@ under `Honest` the old program has a run with the same requests, replies and res
 ahead in gas, up to where it lacks gas (`Upto`).
 
 The premises, in order: the comparison and the join accept; the CASM checker accepts the new
-program with a complete certificate, range checks included; the call names an entry point of the
+program with a complete certificate; the call names an entry point of the
 comparison with arguments of its types; the code is loaded, memory is total and indexed by field
-elements, and the run goes from the entry to a return as in `V1.check_sound_rc`; and the host gives
-back extra gas (`Lossless`). -/
+elements, and the run goes from the entry to a return as in `V1.check_sound`; range-checked cells are in
+range (`Ranged`); and the host gives back extra gas (`Lossless`). -/
 def Joined : Prop :=
   ∀ (J : Join) (r : Summary) (c : Casm) (cert : Cert) (k : V1.Report),
     improves J.pair = .ok r → J.ok = true → J.shapes = shapeTable J.code →
-    V1.check J.code c cert J.md = .ok k → cert.complete = true → k.rcSegment = true →
+    V1.check J.code c cert J.md = .ok k → cert.complete = true →
   ∀ (f : SFunc) (entry j : Nat) (ss ts : List Shape) (args : List Value),
     (f, some entry) ∈ J.code.funcs.zip cert.entries →
     J.pair.new.listing.funcs[j]? = some (f.entry, f.params.map (·.1)) →
@@ -646,8 +657,8 @@ def Joined : Prop :=
     s.pc = base + entry → s.ap = s.fp →
     RefExpr.eval mem s (paramCells args.flatten.length) = some args.flatten →
     RunS mem live N s t → (V1.annotOf J.code c cert J.md k.envs).RetPc base t.pc → t.fp = s.fp →
-    (∀ m u, RunS mem live m s u → u.ap < 2 ^ 64) → N < 2 ^ 64 →
-    RcAir J.code f mem s t → RcTail k c mem base →
+    (∀ m u, RunS mem live m s u → u.ap < 2 ^ 64) →
+    Ranged J.code c cert J.md k f mem base enabled s t N →
     IllTyped J.program R f.entry V ∨
     ∃ vs L, V1.Host.Traced J.program Join.all R f.entry V vs L ∧
       (stackRef vs.flatten.length).eval mem t = some vs.flatten ∧
@@ -660,11 +671,11 @@ def Joined : Prop :=
 
 /-- If raw runs are runs on contents, then `Joined` holds. `Join.lifts` proves that they are. -/
 theorem joined_of_lifts (lifts : ∀ J : Join, J.ok = true → J.Lifts) : Joined := by
-  intro J r c cert k improved ok shapes checked complete segment f entry j ss ts args member named
+  intro J r c cert k improved ok shapes checked complete f entry j ss ts args member named
     takes gives fit sizes mem base s t N enabled live R V loaded small total field pc ap params run
-    final fp bound steps air tail
-  have rc := V1.check_rc checked complete segment member loaded small total pc ap run final fp bound
-    steps air tail
+    final fp bound ranged
+  have rc := ranged.elim (fun ⟨segment, steps, air, tail⟩ => V1.check_rc checked complete segment member loaded
+    small total pc ap run final fp bound steps air tail) id
   rcases V1.check_sound_recorded J.code c cert J.md k checked complete f entry member args sizes mem
       base s t N loaded (by omega) total pc ap params enabled run final fp bound rc with
     ⟨vs, ret, out, -⟩ | bad

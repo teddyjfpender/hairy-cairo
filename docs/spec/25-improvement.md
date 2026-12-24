@@ -250,7 +250,7 @@ The comparison refuses programs that read the counter (`get_unspent_gas` and the
 ### The statement
 
 `Joined` says: let `improves` accept a pair, `Join.ok` accept its declarations, and the CASM checker accept
-the new program with a complete certificate and its check of the range-check segment. Take any accepted
+the new program with a complete certificate. Take any accepted
 run of the CASM, from an entry point to its return, on arguments of the declared types. Then either
 
 - some operation of the raw run got operands outside its precondition (`IllTyped`), or
@@ -264,7 +264,7 @@ What a user has to supply, besides loaded code and total memory that is indexed 
 
 | Premise | Says | In the trust base |
 | --- | --- | --- |
-| `RcAir`, `RcTail` | cells of the range-check segment are below `2^128`; the runner puts a `ret` behind the code | as for every CASM claim |
+| `Ranged` | range-checked cells are below `2^128`. Either from the contracts `RcAir` and `RcTail`, if the check of the range-check segment passes, or for each statement of the run | `air.range_check`, `starknet_os.program_tail`; the second form as in `V1.check_sound` |
 | `Honest.typed` | each result is a value of its type. We expect that only cells from memory or from the host can violate it, and have not proved that | new |
 | `Honest.builtins` | records of the other builtins are right | `air.*` |
 | `Honest.costs` | the price table has small numbers | `runtime.builtin_costs` |
@@ -301,6 +301,7 @@ Still open:
   preconditions of their operations would remove both for most operations;
 - the use of builtins, about which the theorem says nothing;
 - runs that the reference prover can make: `Joined` starts from an accepted run and does not give one;
+- the check of the range-check segment, which refuses some `enum_match` (see the measurement);
 - receipts. No command prints this claim yet.
 
 ### Tests
@@ -313,5 +314,50 @@ result, a price, an operation, a type, a row, the number of counters or the tabl
 all. It notices each change
 but one, which has no effect on that run. For the 27 system calls it writes records of its own, with
 both outcomes. The first version of the statement also required that appends have no offset
-(`fixedAppends`). The measurement below showed that contracts fail this, and memory that is indexed by
-field elements makes it unnecessary.
+(`fixedAppends`). Two example contracts fail this, and memory that is indexed by field elements makes it
+unnecessary.
+
+### Measurement
+
+For the 12 recorded public classes and the 17 example classes, each optimized by `hc optimize --contract`, we
+checked the premises that do not depend on a run. All 29 pass: `improves` accepts the pair, `Join.ok` accepts
+every statement, and the CASM checker accepts the new program with a complete certificate. The check of the
+range-check segment passes for 22. In three of the other seven we looked for the cause: the check does not follow
+the code of some `enum_match`. Those seven need the second form of `Ranged`.
+
+The other columns count statements of the new program and say which premises about a run a class needs:
+`Honest.builtins` for the listed records, `Honest.host` for system calls, `Honest.refunds` for squashes, and
+`Honest.typed` and `Honest.costs` for all. Calls, jumps and returns are in the total only. No premise about a
+run was checked for these classes.
+
+| Class | Entry points | Statements | Interpreted | Uninterpreted | Gas | System calls | Squashes | Builtin records | Segment |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| death-mountain-renderer | 20 | 10,940 | 8,008 | 566 | 418 | 45 | 0 | pedersen, poseidon | yes |
+| ekubo | 38 | 38,202 | 29,420 | 1,044 | 1,181 | 142 | 0 | bitwise, pedersen | yes |
+| golden-token | 38 | 23,965 | 17,141 | 2,270 | 701 | 127 | 0 | bitwise, pedersen, poseidon | yes |
+| number-guess | 40 | 30,060 | 23,379 | 1,370 | 786 | 141 | 0 | pedersen, poseidon | yes |
+| openzeppelin | 19 | 6,091 | 4,475 | 244 | 207 | 40 | 0 | pedersen, poseidon | yes |
+| openzeppelin-account | 15 | 4,877 | 3,569 | 266 | 149 | 31 | 0 | ec op, pedersen, poseidon | yes |
+| openzeppelin-erc721 | 27 | 9,660 | 7,089 | 436 | 309 | 60 | 0 | pedersen, poseidon | yes |
+| openzeppelin-multisig | 22 | 7,916 | 5,921 | 327 | 205 | 66 | 0 | pedersen | yes |
+| prediction-market-clob | 67 | 51,282 | 40,624 | 1,649 | 1,304 | 271 | 0 | bitwise, pedersen, poseidon | yes |
+| prediction-market-controller | 14 | 24,414 | 18,252 | 1,027 | 854 | 90 | 0 | bitwise | yes |
+| vesu | 53 | 58,487 | 45,777 | 2,345 | 2,063 | 177 | 0 | bitwise, pedersen, poseidon | yes |
+| vesu-v2 | 53 | 48,924 | 37,616 | 1,588 | 1,762 | 179 | 0 | bitwise, pedersen | yes |
+| account | 5 | 1,226 | 815 | 101 | 30 | 6 | 0 | ec op | yes |
+| circuit_contract | 1 | 225 | 144 | 30 | 2 | 0 | 0 | add mod, mul mod, range check96 | yes |
+| erc20 | 12 | 3,228 | 2,332 | 175 | 121 | 28 | 0 | pedersen | yes |
+| hello_starknet | 2 | 260 | 174 | 14 | 7 | 3 | 0 | - | yes |
+| libfuncs_coverage | 1 | 12,727 | 8,600 | 1,085 | 311 | 33 | 3 | add mod, bitwise, ec op, mul mod, pedersen, poseidon, range check96 | no |
+| max_entrypoint | 1 | 848 | 608 | 87 | 7 | 0 | 0 | add mod, bitwise, ec op, mul mod, pedersen, poseidon, range check96 | yes |
+| minimal_contract | 1 | 52 | 32 | 4 | 2 | 0 | 0 | - | yes |
+| mintable | 16 | 4,407 | 3,184 | 250 | 156 | 40 | 0 | pedersen | no |
+| multi_component | 17 | 4,855 | 3,490 | 302 | 168 | 46 | 0 | pedersen | no |
+| new_syntax_test_contract | 4 | 831 | 575 | 46 | 27 | 11 | 0 | - | no |
+| ownable_erc20 | 14 | 3,587 | 2,576 | 200 | 130 | 33 | 0 | pedersen | no |
+| proxy | 4 | 309 | 209 | 10 | 10 | 7 | 0 | - | yes |
+| test_contract | 9 | 888 | 578 | 71 | 37 | 5 | 1 | - | yes |
+| token_bridge | 7 | 1,891 | 1,323 | 143 | 58 | 21 | 0 | - | no |
+| upgradable_counter | 5 | 1,023 | 709 | 68 | 30 | 14 | 0 | - | no |
+| with_erc20 | 12 | 3,243 | 2,341 | 181 | 121 | 28 | 0 | pedersen | yes |
+| with_ownable | 5 | 699 | 484 | 33 | 20 | 10 | 0 | - | yes |
