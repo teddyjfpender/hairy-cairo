@@ -107,10 +107,16 @@ The source is the same in each pair. Some of the older builds have other version
 means other Sierra and not another behaviour: a newer compiler or another profile writes other code for the same
 source. The command names the compiler version as a likely cause for 183 of the 266 pairs with an older compiler, and
 the build profile for 178 of the 266 pairs of profiles. In 86 pairs of profiles, both classes have the same program.
+
+`hc diff` proves nothing, so `hc same` tried to prove its answers for the classes that are not the same. It proved the
+same behaviour for all 140 entry points that are equal, and for 1,021 of the 1,052 that are equal after renaming. The other
+31 are not decided.
+
 The [counts](diff-results.json) are from 24 December 2026:
 
 ```sh
-python3 -I bench/ecosystem/diff.py build/bin/hc "$work/artifacts" -o bench/ecosystem/diff-results.json
+export HC_ORACLE="$PWD/build/bin/hc-oracle" HC_CHECK="$PWD/build/bin/hc-check"
+python3 -I bench/ecosystem/diff.py build/bin/hc "$work/artifacts" -o bench/ecosystem/diff-results.json --prove
 ```
 
 `"$work/artifacts"` has a directory for each id of the [class observations](outputs.jsonl) with the file

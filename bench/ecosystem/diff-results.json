@@ -58,7 +58,10 @@
    "classes renamed": 16,
    "entry points changed": 1113,
    "entry points equal": 6,
-   "entry points renamed": 486
+   "entry points renamed": 486,
+   "equal, and hc same says same": 6,
+   "renamed, and hc same says not decided": 17,
+   "renamed, and hc same says same": 469
   },
   "2.20.0 to 2.22.0": {
    "ABI equal": 64,
@@ -69,7 +72,10 @@
    "classes renamed": 32,
    "entry points changed": 200,
    "entry points equal": 122,
-   "entry points renamed": 536
+   "entry points renamed": 536,
+   "equal, and hc same says same": 122,
+   "renamed, and hc same says not decided": 14,
+   "renamed, and hc same says same": 522
   },
   "2.21.0 to 2.22.0": {
    "ABI equal": 5,
@@ -77,7 +83,9 @@
    "classes changed": 5,
    "entry points changed": 8,
    "entry points equal": 12,
-   "entry points renamed": 30
+   "entry points renamed": 30,
+   "equal, and hc same says same": 12,
+   "renamed, and hc same says same": 30
   },
   "dev to release": {
    "ABI equal": 266,

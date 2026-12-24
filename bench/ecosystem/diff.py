@@ -1,11 +1,14 @@
 """Run `hc diff` on all pairs of builds in this set, and count its answers.
 
-Usage: python3 -I bench/ecosystem/diff.py HC ARTIFACTS [-o FILE] [--jobs N]
+Usage: python3 -I bench/ecosystem/diff.py HC ARTIFACTS [-o FILE] [--jobs N] [--prove]
 
 ARTIFACTS has ID/input.contract_class.json for the ids in outputs.jsonl (see README.md). A pair is one
 module of one project in two builds: with the older compiler and with Cairo 2.22.0, or with the dev and
 the release profile of Cairo 2.22.0. Each pair runs in both directions, and both have to give the same
 answer. The size of the machine code is left out, so the command runs without the official compiler.
+
+With --prove, `hc same` tries to prove the entry points that are equal, or equal after renaming, in classes
+that are not the same. HC_ORACLE and HC_CHECK name its programs. This takes longer.
 """
 from __future__ import annotations
 
@@ -54,7 +57,23 @@ def answer(hc, old, new):
     return report
 
 
-def compare(hc, artifacts, pair):
+def prove(hc, old, new, rows):
+    """What `hc same` says about entry points that `hc diff` calls equal or renamed. It runs no search."""
+    count = Counter()
+    wanted = {row["selector"]: row["result"] for row in rows if row["result"] in ("equal", "renamed")}
+    if not wanted:
+        return count
+    options = [part for selector in wanted for part in ("--entry", selector)]
+    done = subprocess.run([hc, "same", old, new, "--json", "--no-search", "--jobs", "1", *options],
+                          capture_output=True, text=True, check=False)
+    if done.returncode not in (0, 1, 3):
+        raise ValueError(f"exit code {done.returncode} of hc same for {old} and {new}: {done.stdout[-500:]}{done.stderr[-500:]}")
+    for row in json.loads(done.stdout)["classes"][0]["entry_points"]:
+        count[f"{wanted[row['selector']]}, and hc same says {row['result']}"] += 1
+    return count
+
+
+def compare(hc, artifacts, pair, proofs):
     kind, name, *ids = pair
     old, new = (str(artifacts / i / "input.contract_class.json") for i in ids)
     report, back = answer(hc, old, new), answer(hc, new, old)
@@ -69,6 +88,8 @@ def compare(hc, artifacts, pair):
     count[f"ABI {whole['abi']['result']}"] = 1
     count.update(f"cause {row['cause']}" for row in whole["causes"])
     count.update(f"ABI change {row['effect']}" for row in whole["abi"].get("changes", []))
+    if proofs and not whole["identical"]:
+        count.update(prove(hc, old, new, whole["entry_points"]))
     return kind, count
 
 
@@ -78,13 +99,14 @@ def main():
     parser.add_argument("artifacts", type=Path)
     parser.add_argument("-o", "--output", type=Path)
     parser.add_argument("--jobs", type=int, default=2)
+    parser.add_argument("--prove", action="store_true")
     args = parser.parse_args()
     hc = str(args.hc.resolve())
     todo = pairs()
     here = [pair for pair in todo if all((args.artifacts / i / "input.contract_class.json").is_file() for i in pair[2:])]
     total = defaultdict(Counter)
     with ThreadPoolExecutor(args.jobs) as pool:
-        for kind, count in pool.map(lambda pair: compare(hc, args.artifacts, pair), here):
+        for kind, count in pool.map(lambda pair: compare(hc, args.artifacts, pair, args.prove), here):
             total[kind].update(count)
     result = {"format": "hc-ecosystem-diff/v1", "pairs": len(here), "without_files": len(todo) - len(here),
               "groups": {kind: {key: n for key, n in sorted(count.items()) if n} for kind, count in sorted(total.items())}}
