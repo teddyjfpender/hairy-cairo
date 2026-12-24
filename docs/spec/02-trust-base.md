@@ -515,6 +515,19 @@ gas amounts of the source program, so the reader of a claim must supply
 it, as for `hc-check --costs`. The amounts themselves are computed by the
 checked solver (`Priced`). An artifact cannot propose them.
 
+Claims about linked contracts take a host as an argument. [Chapter 26](26-starknet-host.md) defines
+one that follows the test host of the 2.22.0 runner. It adds no axiom or contract, but it is a
+definition that a reader must accept: a claim about it says nothing about a sequencer that behaves
+differently (section 26.6).
+
+`Starknet.Certified.sound` relates accepted runs of a contract class to its Sierra program. Its
+platform states field addresses, `air.range_check` and `starknet_os.program_tail` as rules. If the class
+uses them, it also states the segment contracts `air.pedersen`, `air.poseidon`, `air.bitwise`, `air.ec_op`
+and `air.range_check96` for each entry point, and the price table. The table rule names the exact prices of
+the 2.22.0 runner. This is more than `runtime.builtin_costs`, which only bounds them. The theorem takes the
+host contract `starknet cap` as a premise (section 26.8). The opt-in policies keep their defaults, and
+no receipt reads this theorem.
+
 The end-to-end platform `direct` states clause (1) again as
 [`EndToEnd.RangeRule`](../../spec/HairyCairoSpec/EndToEnd/Direct.lean), on the pointer cells named by
 the entry convention. It is a clause of the platform's rules, so a claim on `direct` is conditional

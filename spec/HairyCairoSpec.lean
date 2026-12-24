@@ -230,3 +230,11 @@ import HairyCairoSpec.EndToEnd.Field
 import HairyCairoSpec.Improve.Controls
 import HairyCairoSpec.Improve.GraphSound
 import HairyCairoSpec.Improve.Laws
+import HairyCairoSpec.Starknet.Host
+import HairyCairoSpec.Starknet.Laws
+import HairyCairoSpec.Starknet.Exec
+import HairyCairoSpec.Starknet.Run
+import HairyCairoSpec.Starknet.Reader
+import HairyCairoSpec.Starknet.Link
+import HairyCairoSpec.Starknet.Controls
+import HairyCairoSpec.Starknet.LinkControls
