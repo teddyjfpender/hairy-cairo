@@ -228,7 +228,7 @@ def rangeB (mem : Memory) (u : Registers) (c : Compiled) : Bool :=
   match c.rcBase with
   | none => true
   | some (cell, k) => (cell.read mem u).all fun p =>
-    (List.range (k + c.rcUses)).all fun j => (mem (p.val + j)).all fun v => decide (v.val < 2 ^ 128)
+    (List.range (k + c.rcUses.eval mem u)).all fun j => (mem (p.val + j)).all fun v => decide (v.val < 2 ^ 128)
 
 private theorem rangeB_sound {mem : Memory} {u : Registers} {c : Compiled} (h : rangeB mem u c = true) :
     RcHyp mem u c := by

@@ -42,23 +42,105 @@ Alternate lowering and optimization formats have their own obligations.
 
 ### Opt-in weaker typing contracts
 
-These are weaker contracts, not trusted assumptions. Each one is off by
-default, and the default gate in
-[check_release_coverage.py](../../tools/check_release_coverage.py) does not change.
-When a policy is enabled with `--policy NAME`, the rows it discharges are
-printed apart from the remaining issues. A run that passes only because of
-a policy still exits nonzero.
+These are weaker contracts, not trusted assumptions. Each one is opt-in and
+off by default in
+[check_release_coverage.py](../../tools/check_release_coverage.py), and only
+`--policy NAME` enables it. The switches for trusted external contracts
+(`--assume ID`, `--assume-all` and `HC_ASSUME`, below) never enable a weaker
+contract: it changes what is claimed, not what is assumed. The gate refuses
+a weaker contract's name in any of them, and `--policy` enables no trusted
+contract. Both kinds together discharge exactly the rows that each discharges
+alone. When a policy is enabled, the rows it discharges are printed apart from the remaining issues.
+A run that passes only because of a policy still exits nonzero.
 
 | Policy | Contract read | Discharges | Status |
 |--------|---------------|------------|--------|
-| `typed-family` (`sierra=exact-up-to-allocation`) | The all-functions `exact-family` receipt of `Semantic.Accepted.sound`, on both routes. `semantic.verify` has already recomputed it. Every function has exactly one typed outcome, exact up to the address of its terminal allocation. | "incomplete typing" for programs on the outcome floor | Opt-in, needs an explicit release decision |
-| relational (`safe-typed-returns`) | `SafeTypedReturns` in [AutomaticRelational.lean](../../spec/HairyCairoSpec/Refine/AutomaticRelational.lean): no ill-typed invocation, and every return meets its summary. It promises no return and no uniqueness. | Nothing yet | Specification only. The checker does not apply it, and there is no gate flag. |
+| `typed-family` (`exactness=exact-up-to-allocation`) | The `exactness` field of the all-functions semantic receipt, on both routes. | "incomplete typing" for programs on the outcome floor, and for a typed program whose native route is only exact up to allocation | Adopted as opt-in, off by default |
+| relational (`safe-typed-returns`) | `SafeTypedReturns` in [AutomaticRelational.lean](../../spec/HairyCairoSpec/Refine/AutomaticRelational.lean): no ill-typed invocation, and every return meets its summary. It promises no return and no uniqueness. | Nothing | Applied by `hc-check sierra-casm-safe`, with its own receipt format `hc-check/safe-typing/v1`. There is no gate flag, and the gate does not read this receipt. Arrays, boxes, dictionaries and circuit records claim only a cell count. |
 
-A policy reads a receipt; it never creates one. `typed-family` refuses a
-row unless the program has the family policy and neither route has a
-refusal. A deterministic or unknown receipt does not count.
+A policy reads a receipt; it never creates one.
 `SafeTypedReturns.of_total` shows that the deterministic contract implies
 the relational one, so a relational acceptance is never the stronger claim.
+
+#### The `exactness` receipt field
+
+Every accepted `hc-check/semantic/v1` receipt carries `exactness` and
+`exactness_theorem`. The checker computes both from the accepted proof with
+`Accepted.contract` in
+[Semantic.lean](../../checker/HairyCairoChecker/SierraCasm/Semantic.lean).
+No caller supplies them. Each value has its own proposition, which holds for
+every declared function and every admissible argument vector:
+
+| `exactness` | `exactness_theorem` | Claim |
+|-------------|---------------------|-------|
+| `deterministic` | `Accepted.deterministic_returns` | No execution is ill-typed, and there is one raw return, the same in every context. |
+| `exact-up-to-allocation` | `Accepted.returns_up_to_allocation` | No execution is ill-typed, and there is one typed outcome. The raw returns are exactly that outcome with every possible address for its terminal allocation. |
+
+`Exact.not_deterministic` proves that an outcome with an allocation refutes
+the deterministic claim. The labels cannot be exchanged. The gate reads the
+field through `semantic.exactness`. A missing field, an unknown value, or a
+value that does not match the policy and theorem makes the evidence invalid,
+with or without a policy. The complete receipt is also compared with the
+one expected for the program. The checker refuses an execution batch whose
+bindings restate the field. The separate funded receipt has a restricted
+entry domain and does not carry it.
+
+The default gate requires `deterministic` on every proved route. Native
+`u512_divmod` is only exact up to allocation although its reference is
+deterministic, so the default gate lists the program as incomplete typing.
+
+**What `typed-family` guarantees.** For each declared function and each
+admissible input: the selected branch, all ordinary values, the enum
+selector, the padding and the range-check pointer are unique. Only the
+address of the terminal panic allocation is free.
+
+**What it does not guarantee.** It is not raw determinism. It says nothing
+about the contents of the panic array, a panic reason, a fresh or
+non-wrapping allocation, or the existence of a machine run. It discharges
+only the "incomplete typing" row. The allocation, ownership, range-check and
+operation rows of the same program stay open.
+
+**Refused deterministic signatures.** The programs on the outcome floor also
+have refused signatures: the deterministic domain decoder has no result
+domain for the `(Panic, Array<felt252>)` tuple of their panic helpers. The
+coverage report measures the two routes separately, each on its own Sierra:
+`signature_refusals` for the reference and `native_signature_refusals` for
+the native program. The policy clears these rows too. `Accepted.signatures`
+proves why this is sound: under a family receipt every declared function,
+including one with no deterministic result domain, has decoded parameters, an
+admissible input, and a declared postcondition met by all its returns.
+
+The gate does not infer this from the receipt alone. On a route that is exact
+up to allocation, it accepts a refusal only when all of these hold:
+
+- the entry is declared exactly once in that route's program;
+- the function has one result, and that result is the only refused type of the
+  signature, so no parameter is refused;
+- the result is a `Struct` with the declared identity of `Tuple` and exactly
+  two members. The first is the memberless `Struct` with the declared identity
+  of `core::panics::Panic`. The second is `Array<felt252>`.
+
+The gate compares the same two identities as `layoutOf` in
+[AutomaticRegistry.lean](../../checker/HairyCairoChecker/SierraCasm/AutomaticRegistry.lean)
+and never reads a debug name. A deterministic route admits no refusal at all.
+Any other shape, a malformed refusal or an ambiguous type table keeps the row
+open. A report without either route's refusals is invalid evidence.
+
+**Naming assumption of the type-driven layout.** `corePanicResult` in
+[AutomaticBook.lean](../../checker/HairyCairoChecker/SierraCasm/AutomaticBook.lean)
+recognises a panic result by a debug name starting with
+`core::panics::PanicResult::<`, whose Starknet Keccak must equal the declared
+identifier. This assumes that no user crate can declare that path. The
+checker does not prove it, because Sierra does not record which crate
+declared a type. If it failed, a user enum could be labelled as a core panic
+result. The structure and value claims would still hold, because no proof
+reads the name. `Semantic.check` accepts
+programs through this layout when no named policy describes them. The receipt
+does not rely on the assumption: it claims an exact return family for the
+declared types and never that a type is Cairo's own `PanicResult`. A reader who
+draws that conclusion from the declared name relies on the assumption. The named
+layouts compare fixed identifiers of the same core paths, so reading one of
+their results as a core panic result rests on the same naming rule.
 
 ### Derived source programs (specification surface)
 
@@ -74,32 +156,59 @@ add no axiom, trusted assumption or opt-in policy. Everything else in the
 derived path is checked: the cover search, the call plan search and the
 declaration-to-function mapping only propose data, and
 [Derived](../../checker/HairyCairoChecker/Source/Derived.lean) replays it.
-The derived policy admits no backend proof scope (`Kind.required` is the
+The field policy admits no backend proof scope (`Kind.required` is the
 empty list), takes AP alignments from the kernel-checked certificate and
 refuses any gas statement (OBL-SRC-META). Receipts carry
 `source_model: "derived-core/v1"`. See
 [automatic proofs](automatic-proofs.md#metered-derived-programs).
 
-### Signed programs from generic laws (specification surface)
+### Integer-core source programs (specification surface)
 
-`i128_ops` is registered on 2.22.0 only, as the closed exact-source kind
-`Kind.signed128`. Its meaning is
-[SignedPrograms](../../spec/HairyCairoSpec/Source/SignedPrograms.lean): the
-exact text, the closed caller's literals and their values under the existing
-[SignedOps and SignedCast](../../spec/HairyCairoSpec/Source/SignedOps.lean)
-semantics. These are trusted **specification**. No axiom, trusted assumption
-or opt-in policy is added. The proofs are checked:
-[SignedPair](../../checker/HairyCairoChecker/Source/SignedPair.lean) (all
-ordered pairs of i128),
-[SignedConv](../../checker/HairyCairoChecker/Source/SignedConv.lean) (every
-field element, with the failure path's linear split supplied as witness atoms
-and its facts proved) and a closed caller whose frame
-[Composite](../../checker/HairyCairoChecker/Source/Composite.lean) only
-proposes and `SymbolicTrace.verify` replays. Entry offsets are read from the
-certificate and every range cursor is the fixed cell 4096 on both producer
-routes. The policy, like the derived one, takes AP alignments from the
-kernel-checked certificate; its permitted scopes are the five range-check
-sites of each route, compared exactly with the receipt.
+Units the field reader refuses are tried by a second reader. Its model,
+`derived-int/v1`, adds signed and unsigned words, Booleans, tuples and `Option`
+to the field fragment. `i128_ops` and `sint_ops` are proved this way; they have no
+closed kind, and the checker holds no text, literal or body of theirs. The meaning is
+[Core.Int](../../spec/HairyCairoSpec/Source/Core/Int.lean) (types, evaluation
+and range consumption),
+[IntReader](../../spec/HairyCairoSpec/Source/Core/IntReader.lean) (lexing,
+parsing, name resolution, typing, and the reading of `x += e;` as a new `let` of
+a felt252 local declared `mut` in the same block) and
+[IntProgram](../../spec/HairyCairoSpec/Source/Core/IntProgram.lean) (inputs,
+argument layout and the complete observation). Its signed operations are those
+of [SignedOps and SignedCast](../../spec/HairyCairoSpec/Source/SignedOps.lean).
+These files are trusted **specification**. No axiom, trusted assumption or
+opt-in policy is added.
+
+The unsigned operations are part of the specification, but no machine law covers
+them. A declaration that needs one is refused. They are tested, not proved,
+against compiled Sierra by `tools/check_int_semantics.lean`.
+
+The proofs are checked. Coverage is per operation, not per body:
+
+* [IntPaths](../../checker/HairyCairoChecker/Source/IntPaths.lean) evaluates the
+  body of a declaration with parameters on symbolic operands and lists its paths.
+  `sym_sound` proves that for every input one listed path has true branch answers,
+  the source value and the source range consumption.
+  [SignedSplit](../../checker/HairyCairoChecker/Source/SignedSplit.lean) proves
+  the range evidence of accepted and rejected conversions at every width;
+* [IntFrames](../../checker/HairyCairoChecker/Source/IntFrames.lean) searches for
+  the machine frame of each path. The search is not trusted. Every condition of
+  the frame must follow from the proved conditions of the path, its results must
+  equal the source terms, and `SymbolicTrace.verify` replays it;
+* a closed caller has a frame that
+  [Composite](../../checker/HairyCairoChecker/Source/Composite.lean) only
+  proposes and `SymbolicTrace.verify` replays. Its result must equal the
+  integer-core evaluation.
+
+The admitted range sites are computed, not listed. `IntDerived.required` lists
+the statements of covered declarations whose libfunc is named by an operation of
+the declaration (theorem `justified_exact`). The names are written by hand, and
+the theorem does not connect them to range evidence. That evidence is the replay
+of every active range cell. The backend report must equal the list. Entry offsets are read from the certificate, and every range cursor is
+the fixed cell 4096 on both producer routes. Like the field policy, this one
+takes AP alignments from the kernel-checked certificate. The coverage gate
+therefore changes the certificate and the cost row together at every aligned
+statement and requires the installed checker to refuse each change.
 
 ### Cairo source semantics (specification surface)
 
@@ -142,8 +251,8 @@ source has a loop or recursion, neither claim says that a Sierra run ends.
 
 Two things stay with the reader of a claim. The table says which Sierra function belongs to which
 source function, and the debug names that suggest it prove nothing. The exact words of a panic hold for
-runs that record their array appends, and no theorem says yet that compiled code does. The composed
-claims down to CASM hide the words.
+runs that record their array appends. [Section 21.13](21-target-progress.md) proves that compiled code does, for
+its class, but no theorem composes the two yet. The composed claims down to CASM hide the words.
 
 ## 2.3 Source review inventory
 
@@ -195,6 +304,15 @@ The [comparison tool](../../tools/check_sierra_sim.py) distinguishes
 three-way observations from narrower comparisons and explicit simulator
 gaps. The latter leave REQ-FID-3 open.
 
+The [type permission rules](../../spec/HairyCairoSpec/Sierra/TypeInfo.lean)
+restate upstream's `TypeInfo` for each generic type, in the same way as
+the [type sizes](../../spec/HairyCairoSpec/Sierra/TypeSize.lean). The
+layout domain of the [packet rules](mathematical-operations.md) uses them
+to decide which stores, drops and copies it admits. Review that table
+against upstream. The producer's `declared_type_info` grants nothing
+there: it must equal the recomputed permissions or the operation is
+refused. The packet law itself holds for every permission value.
+
 ### Runtime and host contracts
 
 The checker derives counts in `proof_scopes` from the checked sites.
@@ -207,7 +325,7 @@ One site can contribute several counts. The
 | `external_system`, `external_debug`, `external_cheatcode` | Handler replies and host effects, logging or test-host transcripts, buffer validity and freshness as applicable |
 | `external_air`, `external_random` | Builtin equations for the addressed records, or the EC sampling and allocation contract |
 | `external_rc96`, `external_circuit` | RangeCheck96, modular builtin segment equations, limb bounds and the applicable comparison contract |
-| `external_arena`, `external_dictionary`, `external_squash` | Arena counters, distinct starts and the link from each dictionary to its own arena entry (distinct starts alone are not enough, see [below](#honest-runs-and-accepted-executions)), contiguous consistent accesses, squash address, gas, registration and range-check bounds |
+| `external_arena`, `external_dictionary`, `external_squash` | Arena counters, segment starts (only an empty segment may share its start) and the link from each dictionary to its own arena entry (distinct starts alone are not enough, see [below](#honest-runs-and-accepted-executions)), contiguous consistent accesses, squash address, gas, registration and range-check bounds |
 | `external_empty_enum` | Uninhabited input on the dead path |
 | `external_boxed_guarantee` | Direct helper entry needs the canonical returned block contract. The checker follows the in-program consumers separately. |
 
@@ -221,12 +339,29 @@ the allocator, `range_check` identifies the standard range-check
 premise, and `deferred` and `comparison_token` describe obligations
 that depend on their consumers.
 
+### Direct calls
+
+Neither field about direct calls adds a trusted assumption.
+
+- `returned_calls` speaks only about a call that returns. The release gate
+  checks this field and never counts it.
+- `counted_calls` lists the calls whose callee is proved to return on
+  arguments of the declared types, with no ill-typed execution
+  (`CallCounted.Evidence.sound`). It exists only where a typing policy accepts
+  the whole program. The release gate counts these calls by default, as the
+  owner decided on 2026-12-22, and prints them as their own lines.
+
+The proved return is that of a Sierra execution. No machine run is
+constructed. Neither field speaks about the Cairo source, so the program's
+missing paired source proof stays an open line. See
+[What a direct call means](call-sites.md).
+
 ### Opt-in trusted contracts
 
 A trusted external contract never counts by default.
 [`tools/trust-policy.json`](../../tools/trust-policy.json)
-(`hc-trust-policy/v1`) declares each contract by a dotted id, pins the
-hash of the Lean module that states it and enables none. The release
+(`hc-trust-policy/v2`) declares each contract by a dotted id, pins the
+hash of every Lean module its premise depends on and enables none. The release
 gate (`tools/check_release_coverage.py`) counts the rows a contract
 discharges only under an explicit policy: `--assume ID[,ID]` or
 `--assume-all` (`make production-preflight HC_ASSUME=ID,ID`). It always
@@ -238,36 +373,76 @@ that each module hash matches and that every id and contract is named in
 `tools/trusted-sources.txt`, this page and
 [the assurance page](18-independent-assurance.md).
 
+**What `--assume-all` enables.** Exactly the 18 production ids:
+
+- AIR: `air.add_mod`, `air.bitwise`, `air.ec_op`, `air.mul_mod`,
+  `air.pedersen`, `air.poseidon`, `air.range_check`, `air.range_check96`
+- Allocator: `alloc.segments`, `alloc.provenance`
+- Runner: `runtime.builtin_costs`, `runtime.dict_squash`,
+  `runtime.ec_init_alloc`, `runtime.segment_arena`,
+  `runtime.segment_arena_gas`
+- Starknet OS: `starknet_os.program_tail`, `starknet_os.syscall_gas`,
+  `starknet_os.syscall_io`
+
+It never enables the test host (`host.cheatcode`), a caller
+requirement (`host.returned_block`, `alloc.entry`, `arena.validated`) or the
+weaker typing policy `typed-family`. A caller requirement counts only when
+`--assume` names it. The gate lists the statements that rest on one in every run. `runtime.dict_squash` is in the set and closes no line,
+because its rows also need a range-check interval that no row states.
+Assuming all 18 together is a planning view, not a claim that one run
+satisfies them. The pinned runner does not satisfy
+`runtime.segment_arena_gas` in a run with adjacent dictionaries (below).
+A test compares this list with the policy, so a new production id fails it
+until the list is reviewed.
+
+A line closed under `alloc.segments` or `alloc.provenance` is closed for
+honest runs of the Cairo VM only: a proof does not enforce either contract
+([Honest runs and accepted executions](#honest-runs-and-accepted-executions)).
+`alloc.entry` counts only with both, so its lines carry the same limit.
+The gate prints this whenever one of them is on.
+
 Every other declared id (the AIR, Starknet OS, runtime and host
 contracts) has its row and its premises in the tables under
 [AIR, Starknet OS, runtime and host contracts](#air-starknet-os-runtime-and-host-contracts)
 below. `make audit-axioms` also checks every id against its Lean label
 (`Kind.contractId`, `HostId.label`, `RangeContractId.label`,
-`AllocatorId.label`, `GasContractId.label`) and the cited theorem.
+`AllocatorId.label`, `EntryContractId.label`, `ArenaContractId.label`,
+`GasContractId.label`) and the cited theorem.
 
 | Id | Scopes | Contract | Premises, all assumed together |
 |----|--------|----------|--------------------------------|
-| `starknet_os.syscall_gas` | `gas_metadata` | `Gas.SyscallGasHost` ([`Gas/Host.lean`](../../spec/HairyCairoSpec/Gas/Host.lean)), a hypothesis of `Gas.Compose.Composed.discharges`; the receipt names it `STARKNET-SYSCALL-GAS-HOST` | (1) At every syscall invocation reached from the entry, the record read at the System pointer it passes has response gas at most its request gas, the OS's own cost paid from the gas handed over. (2) Used only by receipts with status `discharged-assuming-host`. (3) The receipt's priced entry bound holds |
-| `alloc.segments` | `allocation` | `Trust.AllocatorContract` ([`Trust/Allocator.lean`](../../spec/HairyCairoSpec/Trust/Allocator.lean)), consumed by `V1.Memory.writes_sound` ([`OwnershipMemory.lean`](../../checker/HairyCairoChecker/SierraCasm/OwnershipMemory.lean)); see the allocator contract below | The relocation, registers, bounded, allocations and heap clauses of the table below, assumed together for one trace |
-| `alloc.provenance` | `array ownership` | `Trust.SegmentProvenance` ([`Trust/Provenance.lean`](../../spec/HairyCairoSpec/Trust/Provenance.lean)), consumed by `V1.Memory.memory_sound`; counts only with `alloc.segments` | Every cell a step reads through a pointer derived from an `AllocSegment` base lies in that segment |
-| `alloc.entry` | `array ownership` | `Trust.EntryContract` ([`Trust/Entry.lean`](../../spec/HairyCairoSpec/Trust/Entry.lean)), consumed by `V1.Memory.calls_sound`; counts only with both ids above | The clauses `count`, `prior`, `apart`, `ends`, `held`, `arrays`, `opened` and `others` of [the entry contract](#arrays-that-cross-calls-allocentry-opt-in) |
-| `arena.validated` | `external_arena`, `external_dictionary`, `external_squash` | `Trust.ArenaCondition` ([`Trust/Arena.lean`](../../spec/HairyCairoSpec/Trust/Arena.lean)), consumed by `V1.Dictionaries.run_sound` | The clauses `field`, `opened`, `accepted` and `real` of [the arena condition](#whole-runs-with-dictionaries-arenavalidated-opt-in) |
-| `air.range_check` | `range_check` | `V1.RcAir` ([`RcSound.lean`](../../checker/HairyCairoChecker/SierraCasm/RcSound.lean)), consumed by `V1.check_rc` | (1) `RcAir`: the received `RangeCheck` pointer `P` is below `2^64`; the returned `RangeCheck` pointer `Q` satisfies `P ≤ Q` and `Q < 2^64`; and every cell from `P` up to but excluding `Q` is below `2^128`. (2) The run has fewer than `2^64` steps (`hN`). (3) The code is loaded with `base + \|bytecode\| + 2^32 < 2^64` (`hbase`) |
+| `starknet_os.syscall_gas` | `gas_metadata` | `Gas.SyscallGasHost` ([`Gas/Host.lean`](../../spec/HairyCairoSpec/Gas/Host.lean)), a hypothesis of `Gas.Compose.Composed.discharges`; the receipt names it `STARKNET-SYSCALL-GAS-HOST` | (1) At every syscall invocation reached from the entry, the record read at the System pointer it passes has response gas at most its request gas, the OS's own cost paid from the gas handed over. (2) Used only by receipts with status `conditional-on-contracts`. (3) The receipt's priced entry bound holds |
+| `runtime.segment_arena_gas` | `gas_metadata` | `Gas.ArenaHost` ([`Gas/Arena.lean`](../../spec/HairyCairoSpec/Gas/Arena.lean)), a hypothesis of `Gas.Compose.Composed.discharges`; the receipt names it `SEGMENT-ARENA-VALIDATED` | (1) The segment arena's table is validated: each row's start is at most its end and the next row starts one cell after it. (2) Every `felt252_dict_new` and `felt252_dict_squash` reached from the entry uses a row of that table. A program that only accesses a dictionary parameter needs premise (1) as well. (3) Used only by receipts with status `conditional-on-contracts`. (4) The receipt's priced entry bound holds, including the credit of dictionaries passed in |
+| `alloc.segments` | `allocation` | `Trust.AllocatorContract` ([`Trust/Allocator.lean`](../../spec/HairyCairoSpec/Trust/Allocator.lean)), consumed by `V1.Memory.writes_sound`; see the allocator contract below | The relocation, registers, bounded, allocations and heap clauses of the table below, assumed together for one trace |
+| `alloc.provenance` | `array ownership` | `Trust.SegmentProvenance` ([`Trust/Provenance.lean`](../../spec/HairyCairoSpec/Trust/Provenance.lean)), consumed with `Trust.AllocatorContract` by `V1.Memory.memory_sound`; see segment provenance below | Counts only together with `alloc.segments`. A `[[p] + k]` operand whose pointer was derived by executed copies and immediate offsets from the base an `AllocSegment` hint returned reads a cell of that segment |
+| `alloc.entry` | `array ownership` | `Trust.EntryContract` ([`Trust/Entry.lean`](../../spec/HairyCairoSpec/Trust/Entry.lean)), consumed with the two contracts above by `V1.Memory.calls_sound`; a caller requirement, not in `--assume-all`; see [arrays that cross calls](#arrays-that-cross-calls-allocentry-opt-in) | Counts only together with `alloc.segments` and `alloc.provenance`. The caller gives each owned array argument a segment of its own, made before the run, and every clause listed in the receipt's `calls.assumes` |
+| `arena.validated` | `external_arena`, `external_dictionary`, `external_squash` | `Trust.ArenaCondition` ([`Trust/Arena.lean`](../../spec/HairyCairoSpec/Trust/Arena.lean)), consumed by `V1.Dictionaries.run_sound`; a caller requirement, not in `--assume-all`; see [whole runs with dictionaries](#whole-runs-with-dictionaries-arenavalidated-opt-in) | The caller opened the arena, and the wrapper's arena check accepted the returned pointer in the same memory, with every clause listed in the receipt's `arena.assumes`. The receipt field's `name` is `SEGMENT-ARENA-VALIDATED`, like the assumption of `runtime.segment_arena_gas`. The two premises differ, and neither id enables the other |
+| `air.range_check` | `range_check` | `V1.RcAir` ([`RcSound.lean`](../../checker/HairyCairoChecker/SierraCasm/RcSound.lean)), consumed by `V1.check_rc` | (1) `RcAir`, on the received pointer `P` and the returned pointer `Q` of the entry function's `RangeCheck` cells (`rcAbi`): `P < 2^64`, `P <= Q`, `Q < 2^64`, and every cell of `[P, Q)` is below `2^128`. (2) The run has fewer than `2^64` steps (`hN`). (3) The code is loaded with `base + \|bytecode\| + 2^32 < 2^64` (`hbase`) |
 
 **Scope of `air.range_check`.** The AIR constrains the range-check
 builtin segment of the whole execution, from its base to the public
-`stop_ptr`. That justifies `RcAir` only for the **top-level entry
-function**, and only when the runner, Starknet OS or bootloader passes the
-segment base as the received pointer and ties the pointer the entry
-function returns in its `RangeCheck` slot to the public `stop_ptr`.
-Instantiating `RcAir` for a non-entry function, or for a run in which the
-returned pointer is not bound to `stop_ptr`, is not covered by the AIR or
-by this policy. Premise (2) rests on the proof system's maximum trace
+`stop_ptr`. That justifies `RcAir` in setting 1 below. Setting 2 needs more:
+
+1. **Program entry.** The runner or bootloader calls the function as the
+   **top-level entry function**, passes the segment base as the received
+   pointer and ties the pointer it returns in its `RangeCheck` slot to the
+   public `stop_ptr`. Then `[P, Q)` is the whole used segment.
+2. **Contract entry point.** The Starknet OS calls the function with a
+   pointer in the middle of the segment. The AIR alone does not give
+   `P <= Q`, so this needs the OS conditions in
+   [the next section](#contract-entry-points-receive-a-mid-segment-pointer),
+   which are **pending human review**.
+
+Instantiating `RcAir` for a function that the program itself calls, or for
+a run in which the returned pointer has neither binding, is not covered by
+the AIR or by this policy. `P <= Q` is an assumption about the run, not a
+fact proved from the code: `check_rc` uses it to place every site's cells
+inside `[P, Q)`. Premise (2) rests on the proof system's maximum trace
 length, which is far below `2^64` steps. Premise (3) is a placement fact
 that the loader must supply. The kernel's verdict and its open list are
 the receipt field `range_segment` (`discharged`, `open_obligations`,
-`theorem`, `receipt_theorem` and `assumption`, which names
-`HairyCairoChecker.V1.RcAir`). With the policy off, every `range_check`
+`theorem`, `receipt_theorem`, `assumption`, which names
+`HairyCairoChecker.V1.RcAir`, and `runtime_return`, described next). With the policy off, every `range_check`
 row stays open even when `discharged` is true.
 
 [Chapter 21](21-target-progress.md) states accepted runs of whole
@@ -314,14 +489,144 @@ the entry convention. It is a clause of the platform's rules, so a claim on `dir
 on this contract, with all of its clauses. No release gate reads such a claim. The theorem for compiled
 addition ([`Addition.endToEnd`](../../checker/HairyCairoChecker/EndToEnd/Addition.lean)) is one.
 
-Such a claim also assumes that `Casm.Step` has every run that the AIR accepts. This is not proved: `Step`
-has no successor for a wrapped address or a malformed instruction, and the AIR may have one
-([chapter 19](19-end-to-end.md), section 19.7).
+Such a claim also needs a premise about the machine ([chapter 19](19-end-to-end.md), section 19.7):
+
+- `Correct` and `EndToEnd` assume that `Casm.Step` has every run that the AIR accepts. `Step` has no
+  successor for a wrapped address or a malformed instruction, and the AIR may have one.
+- `FieldCorrect` assumes that the AIR allows no transition beyond
+  [`Air.Step`](../../spec/HairyCairoSpec/Air/Step.lean). This model is written from cited sources. It is not
+  derived from constraints and needs independent review. For code that passes `Air.Layout.check`,
+  `Layout.covers` proves that every run of the model is a run of `Casm.Step`. For code with calls or loops
+  it assumes a trace of at most `2^64` steps. For a pointer from memory at a negative offset it has the
+  premise `Deep`.
+
+`Air.Step` is not a second opinion on the opcode extensions. `Step.ext` takes `Casm.decode`,
+`Casm.extUpdates`, `Packed.Holds` and `Blake.compress` from the machine model, so an error in one of them is
+on both sides and no theorem of `Air/Bridge` can find it. Only `Step.cpu`, the original instruction set, is
+written separately. The optional `make test-vm-agreement` ([chapter 23](23-machine-models.md)) compares
+all of them with definitions from other projects. It also proves that every step of cairo-vm-lean is a step of
+`Casm.Step`, except that `fp` can differ after a `ret`. The converse is false, so `Casm.Step` allows more. No gate depends on it.
+
+`Addition.fieldCorrect` has the second form. No receipt field, trust policy or release gate reads either
+premise, so neither can reduce a count.
 
 A claim about linked contracts ([`EndToEnd.Linked`](../../spec/HairyCairoSpec/EndToEnd/Link.lean)) is
 about the `Host` it names: who runs a called contract, what the caller is told, and which writes
 survive. That a real system behaves like this host is an assumption. No contract in this chapter covers
 it, no such host is defined outside test data, and no receipt makes a linked claim.
+
+### Contract entry points receive a mid-segment pointer
+
+> **Pending human review.** This argument is informal. No Lean theorem
+> states or checks it. It was written from one checkout of the OS source
+> (below), not from the deployed OS program. A reviewer must confirm
+> conditions O1 to O6 against the OS version that proves the block before
+> anyone relies on `air.range_check` for a contract.
+
+Many contract calls share one range-check segment. Call number `i`
+receives `P_i`, which is where an earlier call stopped, and returns `Q_i`.
+Neither end is the segment base or `stop_ptr`. `RcAir` still needs
+`P_i < 2^64`, `P_i <= Q_i`, `Q_i < 2^64` and `[P_i, Q_i)` below `2^128`.
+
+Let `B` be the segment base, `T` where the contracts' part starts and `E`
+the pointer the OS returns. The AIR gives one fact: every cell of
+`[B, stop_ptr)` is below `2^128`, and `stop_ptr` is an address below
+`2^64`. What is needed from the OS:
+
+| | Condition | Where the source read here does it |
+|---|---|---|
+| O1 | The OS is itself run as a program entry: its received pointer is `B`, the pointer `E` it returns is `stop_ptr`, and the runner or bootloader checks `B <= E` | `%builtins` line and closing comment of `os.cairo` (the bootloader check is only stated there) |
+| O2 | `P_i` is the OS's current contract range-check pointer, passed in the cell that `rcAbi` names, and `Q_i` is read from the return slot that `rcAbi` names, on success and on failure alike. The class's builtin list and entry offset must therefore match the compiled function | `select_input_builtins` and `returned_builtin_ptrs_subset` in `execute_entry_point.cairo` |
+| O3 | After every call, including calls to Cairo 0 classes, the OS asserts that `Q_i - P_i`, as a field element, equals a cell `c_i` of its own | `update_builtin_ptrs` in `builtins.cairo`, which calls `validate_builtins` |
+| O4 | Between calls the OS only copies the contract pointer: the next call receives the last returned value, the first receives `T` and the last returned value is `E` | the uses of `selectable.range_check` in `core/os` |
+| O5 | The cells `c_i` lie in `[B, T)`, a part that only OS code advances | `txs_range_check_ptr` is separate from `range_check_ptr` in `os.cairo` and is relocated to start at `T` |
+| O6 | The OS proves `T <= E` without using the cells it is trying to justify: it asserts `E != B` and that the first cell `[B]` equals `E - T` | the last two assertions of `main` in `os.cairo` |
+
+The argument:
+
+1. By O1 and `E != B` (O6), `B < E = stop_ptr`, so `[B]` is inside the
+   checked segment and `E - T` is in `[0, 2^128)`. `B <= T` holds because
+   only OS code advances the pointer from `B` to `T` (O5). Both `T` and `E`
+   are addresses, so `T <= E`.
+2. So `[B, T)` is inside `[B, stop_ptr)`, and every `c_i` is below
+   `2^128` (O5).
+3. By O3 and O4, `T, Q_1, Q_2, ..., E` is a chain in which each step
+   adds, in the field, some `c_i` in `[0, 2^128)`. A proved trace has far
+   fewer than `2^64` calls, so the steps add up to less than `2^192`,
+   which is below the field prime. No step wraps, so the
+   chain is nondecreasing as integers.
+4. Hence `T <= P_i <= Q_i <= E = stop_ptr < 2^64`. These are the pointer
+   parts of `RcAir`, and `[P_i, Q_i)` is inside `[B, stop_ptr)`, which is
+   the value part.
+
+What can go wrong if a condition fails. Without O3 a contract that
+returns a smaller pointer makes the OS hand checked cells to the next
+call, and `RcAir` is false for it. Without O5 the check in O3 could rest
+on cells that no one range-checked, which is circular. If O2 fails, the
+theorem speaks about a different cell from the one the OS validates.
+
+Three points the reviewer should settle:
+
+- The source read is the `starkware/starknet/core/os` tree of a
+  fork of the Starknet sequencer repository (workspace version
+  `0.18.0-rc.1`, commit `86afb1a5`), plus `validate_builtins.cairo` from the
+  `cairo-lang` 0.14.1a0 package. Neither is pinned by this repository, and
+  neither was compared with a deployed OS program hash.
+- `B <= T` in step 1 relies on the OS's own Cairo 0 code never moving
+  its pointer backwards. This page does not prove it.
+- The bootloader's `B <= E` check (O1) was not read. It is taken from the
+  comment in `os.cairo`.
+
+The other premises are not affected. The run bound `N < 2^64` applies to
+one call, which is part of a proved trace. `hbase` is about where the OS
+loads the class bytecode. Calls executed outside a proof (a simulator or a
+test runner) have no AIR behind them and no justification here.
+
+### Helper calls and the runner's return word
+
+Some libfuncs call a bare `ret` outside the Sierra code to read `pc` or
+`fp`. The range-check pointer must be followed through that call.
+
+| Libfunc | Word called | Where the check gets the `ret` |
+|---|---|---|
+| `redeposit_gas`, `withdraw_gas` and `get_builtin_costs` with runtime prices, `local_into_box` | right after the bytecode | the runner writes it: `V1.RcTail` |
+| `const_as_box` | the first word of a constant segment | the bytecode |
+
+The exit walk (`callW` in `Refine/RcExits.lean`) follows a relative call
+by an immediate to a word at or past the end of the Sierra code that
+`rcRetAt` finds to be `ret`. It resumes after the call with `ap` two
+higher. It refuses a helper with any other word, a call into the Sierra
+code, a call further than the word after the bytecode, and an exit into
+the helpers' area. `tools/check_rc_plan.lean` holds a control for each.
+
+The word after the bytecode is not in the artifact. The segment check
+relies on it only when the receipt has a `runtime_return` row
+(`Report.rcTail`, `V1.rcTail_iff`), and `V1.check_rc` then takes
+`V1.RcTail` as a premise next to `V1.RcAir`. The receipt says so in
+`range_segment.runtime_return` (`required`, `assumption`, `policy`), and
+`inspect_range_segment` refuses a receipt whose `required` disagrees with
+the `runtime_return` rows. The gate drops the `range_check` rows of such
+an artifact only when both `air.range_check` and
+`starknet_os.program_tail` are assumed.
+
+One id covers both uses of that word. `starknet_os.program_tail` closes the
+`runtime_return` rows from `Trust.ProgramTail`
+(`program_tail_discharged`). It closes no `range_check` row by itself.
+`Host.rcTail_iff_programTail` proves that `V1.RcTail` and
+`Trust.ProgramTail` are the same statement for an artifact that calls the
+word, so the second use adds no assumption. The policy file lists it under
+`companions`, apart from `scopes`, so a contract row that names the id for
+`range_check` is still refused.
+
+**Jump tables stay refused.** `enum_match` and `enum_boxed_match` with
+more than two variants jump by a selector read from memory. Its validity
+is a typing fact. The simulation proves typing forward, from the range
+checks of earlier sites, and those range checks come from the pointer the
+whole run returns. A run with a bad selector could leave the table for
+any statement and return a smaller pointer, which would leave earlier
+windows outside the checked segment. The code alone does not exclude
+this, so these programs keep their `range_check` rows. On 2.22.0 this
+concerns `boxed_enum_gas`.
 
 ### Allocator contract (`alloc.segments`, opt-in)
 
@@ -497,9 +802,10 @@ proved of those reads. Only the `blake2s` row stays `unmodeled` there.
 
 The id `alloc.segments` follows the opt-in vocabulary of the trusted
 contracts policy ([`tools/trust-policy.json`](../../tools/trust-policy.json),
-format `hc-trust-policy/v1`, which declares the id and enables nothing). The
-policy pins by hash all 26 modules that fix the meaning of the declared premises and
-of the functions that read their sites and makers from an artifact.
+format `hc-trust-policy/v2`, which declares the id and enables nothing). The
+policy names the premise of every contract and model as a root, with the two
+functions that read the allocator's sites and makers from an artifact. It pins
+by hash every module that the meaning of a root depends on.
 [`check_trust_policy.lean`](../../tools/check_trust_policy.lean) derives that
 list from the definitions and refuses a missing or an unneeded pin. The
 ownership receipt
@@ -537,7 +843,15 @@ never close under `alloc.segments` alone. The default is off. The gate
 always prints the open-line count with the policy off and with the
 selected policy on.
 
-The measured effect is in the table under the append check below.
+**Array reads.** The gate also lists every operation that reads through an
+array descriptor in the program's array-ownership line. `Located` puts each
+cell such a read touches in one allocation. It does not say that this is the
+allocation of the array whose descriptor the operation was given, or that the
+descriptor's bounds are those of that array. No contract closes a read, so a
+line that lists one stays open under both ids.
+
+The measured effect on the ownership branch is in the table under the append
+check below.
 
 ### Segment provenance (`alloc.provenance`, opt-in)
 
@@ -600,9 +914,13 @@ these two contracts in any case: it may be the root of a run, and then no
 allocation of the run backs its argument. [The next section](#arrays-that-cross-calls-allocentry-opt-in)
 covers these programs under a third premise.
 
-Measured on both releases with `hc-check/ownership/v8` receipts (coverage regenerated with this checker, gate
-views from `check_release_coverage.gaps_both`, so without the
-policy-independent native replay step). Line counts are totals, with the
+Historical: measured on the ownership branch alone (current totals are in
+[release status](release-status.md)) with
+`hc-check/ownership/v8` receipts. The array-ownership
+counts below are lower than the current gate's, which also counts array
+reads (coverage regenerated with that checker, gate views from
+`check_release_coverage.gaps_both`, without the policy-independent native
+replay step). Line counts are totals, with the
 reference and native routes in parentheses:
 
 | Release | Policy | Allocation lines | Array-ownership lines | All open lines |
@@ -750,7 +1068,8 @@ corpus run ([below](#real-runs-of-the-corpus)). The entry function of every corp
 receives builtin pointers and gas, never an array. So those runs test the
 clauses about pointers, and `demo_entry` alone tests the promise about arrays.
 
-**Measured.** On 2.22.0 the 22 array-ownership lines that the two other memory
+**Measured on the ownership branch alone**, where the gate did not yet list array
+reads (current totals are in [release status](release-status.md)). On 2.22.0 the 22 array-ownership lines that the two other memory
 ids leave open (11 programs on each route) close under all three, and no
 array-ownership line is left. No other line changes, and with any of the three
 ids off the counts are those without `alloc.entry`. On 2.19.6 the 30 lines become 16:
@@ -784,7 +1103,10 @@ The evidence is kernel-checked. Both kinds of theorem are about `Casm.Step`:
   [sources](../../conformance/dishonest-memory) again on both routes. It
   requires the same bytecode and hint sites, a complete certificate, and that
   `Automatic.machineRun` accepts the same memory, so each run meets the
-  premises of the backend theorem.
+  premises of `V1.check_sound`. That theorem concludes that the Sierra
+  program returns these values **or** reaches an ill-typed invocation
+  (`IllTyped`). The typed theorem `Automatic.check_sound`, which has no such
+  alternative, does not apply: the typed check refuses these programs.
 
 | Accepted execution | `alloc.segments` | Both contracts | Returned values |
 |--------------------|------------------|----------------|-----------------|
@@ -851,11 +1173,18 @@ relation returns whatever the record holds.
 
 **Dictionaries need another premise.** In `dict_read` the two starts, 560 and
 563, are distinct and both contracts hold. What fails is
-`Squash.Registered`, the link from a dictionary to its own arena entry
-(`dict_unregistered`). It is part of the scopes `external_arena`,
-`external_dictionary` and `external_squash`. They stay external by default and
-under both memory contracts. Only the opt-in `arena.validated`, which is off by
-default, closes them, for runs that meet `ArenaCondition` (see
+`Squash.Registered` for the dictionary's own start
+(`dict_unregistered`): the squash finalized the slot of the other dictionary.
+The two arena contracts of the runner further down do not exclude this run either.
+`runtime.segment_arena` states counters and starts, which are right here.
+`runtime.dict_squash` asks for *some* registered start, and the start 563
+satisfies it, because the chosen slot is an empty segment
+(`dict_registered_empty`). So an `external_arena` line closed under
+`runtime.segment_arena` says nothing about which dictionary an access reads.
+That is the scope `external_dictionary`. By default and under both memory
+contracts `external_arena`, `external_dictionary` and `external_squash` stay
+external. Only the opt-in `arena.validated`, which is off by default and not
+part of `--assume-all`, closes all three, for runs that meet `ArenaCondition` (see
 [below](#whole-runs-with-dictionaries-arenavalidated-opt-in)). The next section
 says what establishes the link.
 
@@ -1052,19 +1381,19 @@ The receipt's `arena` field has the id, the premise, the theorem, `verified`
 from the signatures and `sites` from the statements. With
 `--assume arena.validated` it closes the `external_arena`,
 `external_dictionary` and `external_squash` lines of a program whose field is
-verified. No other id closes them, and this id closes nothing else. It is off
-by default.
+verified. No other id closes the last two (`runtime.segment_arena` also closes
+`external_arena`), and this id closes nothing else. It is off by default, and
+`--assume-all` leaves it out.
 
 The name `SEGMENT-ARENA-VALIDATED` says less than the premise. The wrapper's check
 gives `accepted` and nothing else. The field `assumes` therefore lists every clause,
 with the bounds of `real`, and `tools/check_trust_policy.lean` compares the names
 with the fields of `ArenaCondition`. The gate prints the list whenever the id is on.
 
-The name is that of the condition on the
-`codex/gas-composition` branch. The id differs from `runtime.segment_arena` and
-`runtime.dict_squash` of `codex/contract-qualification` on purpose: those
-premises assume more, for example that each squash uses a row of a validated
-table. When the branches meet, one id must not stand for both.
+Gas receipts use the same name for another premise, `Gas.ArenaHost`, whose id is
+`runtime.segment_arena_gas`. The ids `runtime.segment_arena` and
+`runtime.dict_squash` stand for `Trust.ArenaFresh` and `Trust.SquashRuntime`. All
+four are separate opt-ins, and the gate never takes one for another.
 
 **Real runs that meet every premise.** `Dictionaries.enforced`
 ([`SierraCasm/DictionaryRun.lean`](../../checker/HairyCairoChecker/SierraCasm/DictionaryRun.lean))
@@ -1102,7 +1431,8 @@ its kernel, computes them. The wrapper's own code is not certified. The tool
 compares its arena check with `arenaCheck` and leaves the rest of it to
 upstream. A cell the VM left empty counts as zero.
 
-Measured on both releases (coverage regenerated with this checker, gate views
+Historical: measured on the ownership branch alone (current totals are in
+[release status](release-status.md)), on both releases (coverage regenerated with that checker, gate views
 from `gaps_both`, so without the native replay step). The field is verified for
 all 7 programs with dictionaries, on both routes and both releases:
 `account_multisig`, `dict_entries`, `dict_entry`, `dict_felt`,
@@ -1239,17 +1569,48 @@ contract would discharge in a separate receipt field,
 `obligations` and `proof_scopes` are unchanged.
 
 The release gate (`tools/check_release_coverage.py`) counts a contract
-row only under an explicit policy: `--assume ID[,ID]` or `--assume-all`
-(`make … HC_ASSUME=ID,ID`). The default is off. The gate always prints
-the open lines with the policy off and with the requested policy on. A
-pass under a policy says `Coverage preflight passed under trusted
-contracts: <ids>`. A line closes only when every statement of that
+row only under an explicit policy: `--assume ID[,ID]`, `--assume-all`
+(every production id) or `--view NAME` (`make … HC_ASSUME=ID,ID`). The
+default is off. The gate always prints the open lines with the policy
+off and with the requested policy on, and per-scope counts for four
+views (issue #44): `no contracts` (the default exit criterion),
+`qualified only`, `all contracts (production)` and `test host`
+(informational). A pass under a policy says `Coverage preflight passed
+under trusted contracts: <ids>`. A line closes only when every statement of that
 scope on that (version, case, route) is discharged, and a statement
 counts only when all of its ids are assumed.
-[`tools/trust-policy.json`](../../tools/trust-policy.json) declares the
+[`tools/trust-policy.json`](../../tools/trust-policy.json)
+(`hc-trust-policy/v2`, validated by
+[`tools/trust_policy.py`](../../tools/trust_policy.py)) declares the
 ids and enables none. `make audit-axioms` checks it against the Lean
 labels, the cited theorems, the hash of the contract module and the
-table below.
+table below. Each id also records its qualification: `route` (`none`,
+`proved-reduction`, `air-derived`, `runtime-checked`, `audited`,
+`test-only` or `caller-requirement`), `production`, `reduces_to`, sha256-pinned `evidence`
+(`{repo, rev, file, sha256, theorem | check}`) and `audit` (`status`,
+`os_rev`). An id enters the `qualified only` view only if it is
+production, its route qualifies, every evidence pin validates (the file
+is available, its sha256 matches and a cited theorem is declared in it)
+and, for `runtime-checked`, the blocking runtime report
+(`contract-qualification.json`, `hc-contract-qualification/v1`, bound to
+the coverage file by sha256) shows every program passed with zero
+failures and no unexplained skips. The gate validates that report again
+(`check_contracts.review`): it must cover exactly the coverage file's
+2.22.0 executions and artifacts, use the same `hc-check` and the same
+`o2-run` binary (`--o2-run`, which `make production-preflight` passes),
+summarise its own records correctly and hold every negative control. A report with a
+defect qualifies nothing. A broken or unverifiable pin leaves
+the id unqualified; a missing report leaves `qualified only` equal to
+`no contracts`; a runtime failure in the report blocks every view.
+`host.cheatcode` is `production: false` (route `test-only`): it never
+counts in `--assume`, `--assume-all`, `qualified only` or
+`all contracts (production)`, only in the informational `test host`
+view. `host.returned_block`, `alloc.entry` and `arena.validated` are
+`production: false` with route `caller-requirement`: whoever calls the
+entry must meet them. They are in no view but `test host`, `--assume-all`
+leaves them out, and each counts only when `--assume` names it. The gate
+lists every program route whose lines rest on one in each run
+(`caller_requirements` in the `--summary` file).
 
 Every AIR row rests on
 [`Provenance.contract_discharged`](../../checker/HairyCairoChecker/Trust/Provenance.lean).
@@ -1324,7 +1685,7 @@ arguments, and a cheatcode relation) that the row quantifies over. The
 in-model frame already reads each reply from memory, so these contracts
 add little beyond "the reply is a function of the request". They become
 a substantive guarantee only once `HostAnswers` is tied to a model of
-the Starknet OS or of the test host, which is outside this branch.
+the Starknet OS or of the test host, which no contract here is.
 
 `runtime.ec_init_alloc` is about all boxes of one run together, so it is
 not a per-site guard. `Host.ec_init_holds` (cited through
@@ -1337,10 +1698,228 @@ below `2^64`.
 
 | Id | Scopes | Interface | Contract |
 |----|--------|-----------|----------|
-| `starknet_os.program_tail` | `runtime_return` | Runner footer, RET half only | The word after the loaded bytecode is RET (`ProgramTail`). The builtin-costs pointer after it is not stated |
+| `starknet_os.program_tail` | `runtime_return`; `range_check` only together with `air.range_check` | Runner footer, RET half only | The word after the loaded bytecode is RET (`ProgramTail`; for `range_check` the equivalent `V1.RcTail`, asked only for artifacts with a `runtime_return` row). The builtin-costs pointer after it is not stated |
 | `starknet_os.syscall_io` | `external_system` | Starknet OS syscall handler, gas excluded | Each logged request of `op` at System pointer `ptr` is answered with the transcript's flag and data, `io op ptr gas args`, for one opaque transcript per run (`SyscallIo`). The returned gas is free |
 | `runtime.ec_init_alloc` | `external_random` | Runner allocation of `ec_state_init` boxes | The boxes the run's `ec_state_init` invocations returned, taken from the exact log `Host.Traced`, are below `2^64` and pairwise disjoint (`EcInitAlloc` over `Host.ecBoxes`, applied in `Host.EcHolds`). The sampled point is constrained in-model; its distribution is not claimed. Allocation freshness against other allocations belongs to the allocator contract of the ownership work |
 | `host.cheatcode` | `external_cheatcode` | Test host | Each logged cheatcode record is a successful invocation of one fixed host relation (`CheatcodeAnswered`, the lift of `Cheatcode.Contract`) |
+
+#### Qualification status (issue #44)
+
+**A qualified id is checked on the tested runs, not proved for all
+runs.** The `qualified only` view closes a line because the contract was
+checked on one run of that program (`::main`, no arguments, one gas
+budget) with the pinned VM. The seven AIR ids have route
+`proved-reduction` to the model premise below, which is
+`runtime-checked`. Such an id counts only when the premise is itself
+qualified (`trust_policy.qualified`) and the id's own report row is
+clean, which needs every program that uses it to reach an instance of
+that builtin.
+
+**The evidence is per program, not per statement.** A closed line lists
+Sierra statements, and the view closes it once the program's one run
+reaches some instance of the builtin. Nothing checks or records that each
+listed statement was executed. Statements in branches not taken and in
+functions not called are counted without any evidence that they ran.
+
+The report counts only for the version it ran, 2.22.0
+(`check_release_coverage.qualified_policy`). Without `HC_CAIRO_VM_LEAN` the model pins cannot be
+checked, so no id qualifies and `qualified only` equals `no contracts`.
+`starknet_os.syscall_io` and `host.cheatcode` have no host model that
+gives their statement content: `trust_policy.NOT_MODELLED` refuses every
+qualifying route for them, and their runtime checks only look for
+failures. No id has been moved out of opt-in:
+the reduction still assumes the actual run is valid in the model, so
+retiring an id is left to the maintainer.
+
+**Model premise.** [`Trust/Model.lean`](../../spec/HairyCairoSpec/Trust/Model.lean)
+restates, Mathlib-free over the flat relocated heap, the builtin
+validity rules of cairo-vm-lean at `3872c12d1f53dc989317445f3b208240f1d177c3`
+(`Builtins/Contract.lean`, `RangeCheck.lean`, `Bitwise.lean`,
+`Pedersen.lean`, `Poseidon.lean`, `EcOp.lean`,
+`Modulo/Validation.lean`, `Modulo/Arithmetic.lean`; each file's sha256
+is an evidence pin of the model, checked when `HC_CAIRO_VM_LEAN` names
+the checkout). One `Rule` per family with `check_iff`: fixed-function
+rows over an uninterpreted function (Pedersen, Poseidon, EC-op) or
+`bitwiseOutputs` (Bitwise), `rangeRule` (RangeCheck96, and 128 bits for
+the `RcSegment` mirror), and `modRule` (seven-cell headers, offsets
+table, congruence and the `ValidFinal` chain). Every rule is implied by
+the model's rule after relocation and is weaker where no contract needs
+more (a hole is valid; no felt/relocatable typing; no bitwise input
+bound, which `bitwise_canonical` relates to the model's canonical
+`embed`; no `Valid64` on modulo pointers).
+[`Trust/Qualify.lean`](../../spec/HairyCairoSpec/Trust/Qualify.lean)
+proves `contracts_of_valid`: a `ModelValid` run (bounded heap, each
+segment below `2^64` and valid under its rule) satisfies `Contracts` for
+every instance below returned indices `c K ≤ n K`, by one theorem per
+family (`fixed_of_valid`, `range96_of_valid`, `batch_of_valid`, the last
+carrying the modulus, values pointer, offsets `+3` and `n − 1` along the
+model's final chain to every gate of a batch). In the checker,
+[`Trust/Qualify.lean`](../../checker/HairyCairoChecker/Trust/Qualify.lean)
+composes it with `check_sound_under` (`lifted_of_model`,
+`lifted_of_image`) and proves the runtime decision procedure
+`segmentValidB_sound`. The uninterpreted functions are read off the
+run's own segments (`fnsOf`), so a pass establishes functional
+consistency per segment, never a hash identity. `hc-check qualify
+<casm> <execution> <segments> --json` evaluates it on one witnessed
+image and segment table (`hc-builtin-segments/v1`, bound by sha256) and
+writes the receipt field `contract_qualification` (`scope:
+this-execution`, `discharges: []`): it never removes an obligation
+stated for all runs. `QualifyTests` holds kernel-checked positive and
+negative controls.
+
+| Id | Kind | Statement | Reduction | Qualification |
+|----|------|-----------|-----------|---------------|
+| `model.builtin_segments` | model premise (policy `models`) | `ModelValid F H b n` | `contracts_of_valid` ⇒ every `air.*` id (`implies`, checked by `make audit-axioms` against the Kind labels and the kernel type of the theorem, which must conclude `Contracts`) | `runtime-checked`: `segmentValidB_sound`; qualified only with a clean, bound `contract-qualification.json` for every 2.22.0 program that uses it. Evidence for those runs, not for all runs |
+
+**Runtime checks** (`make contract-qualification`, run by
+`make production-preflight`).
+[`tools/check_contracts.py`](../../tools/check_contracts.py) runs every
+2.22.0 execution of the coverage file once, on both routes, and writes
+`contract-qualification.json` (`scope: tested-runs`).
+
+1. `o2-run check-contracts`
+   ([`checks.rs`](../../bench/o2/runner/src/checks.rs)) runs the bound
+   CASM on cairo-vm 3.2.0, calls `verify_secure_runner`, recomputes every
+   builtin instance outside the VM and writes the relocated memory and
+   the segment table (`hc-builtin-segments/v1`).
+2. The driver derives the table and the memory again from the
+   unrelocated store and refuses any difference. This is needed:
+   `hc-check qualify` accepts a table that omits a segment or a row,
+   since it judges only the rows it is given.
+3. `hc-check qualify` evaluates `segmentValidB` on both files.
+4. With `HC_CAIRO_VM_LEAN`, the pinned cairo-vm-lean evaluates its own
+   builtin validity on the same store. That is the builtin clause of its
+   `validateEnd`. Hint-free programs also run through
+   `Dispatch.runProgram`, which ends in the complete `validateEnd`.
+   Programs with hints have only the builtin clause.
+
+The memory extends each builtin segment to whole instances, as a prover
+lays it out. The VM ends a segment at its last accessed cell, so when a
+program never reads the last instance's final outputs, that row would
+overlap the next segment in the VM's own relocation. The checked image is
+therefore the run's memory in that layout, with the unread outputs
+recomputed. Other unwritten cells are 0.
+
+Limits. All of `o2-run`'s output is an untrusted witness from one VM, and
+the store has no second producer for programs with hints. The dictionary
+checks compare the arena with the executed hints of the same run.
+`segmentValidB` accepts a wrong but consistent Pedersen, Poseidon or
+EC-op output (hash identity is not claimed). The recomputation in step 1
+and cairo-vm-lean refuse it. Each run also repeats negative controls:
+wrong values per builtin, forged tables, changed memory and a cheatcode
+under the production profile. One positive control must pass: the
+empty-dictionary program below.
+
+Measured with the pinned cairo-vm-lean on the 200 executions of 100
+programs: no check failed. `air.pedersen`, `air.poseidon`,
+`air.bitwise`, `air.ec_op`, `air.range_check96` and `air.mul_mod` qualify
+for 2.22.0. `air.add_mod` does not: `circuit_failure` and
+`circuit_inverse` use it but their runs end before any AddMod instance.
+Every `external_circuit` line needs it, so all eight stay open. The
+complete `validateEnd` covered 16 executions; the other 184 have hints.
+
+#### Evidence level of each id
+
+Three levels are kept apart. **Proved** is a kernel-checked theorem that
+holds for every run. **Checked per run** is an executable check on the
+200 tested 2.22.0 executions (100 programs, two routes) and says nothing
+about any other run. **Assumed** is what remains a hypothesis for a run
+that was not tested. For every id, what is proved is conditional: the
+theorem turns the contract into the discharge, never the contract
+itself. No id is proved outright, so none counts by default.
+`tools/test_contract_report.py` checks that this table has one row per
+declared id and names the checks the driver uses.
+
+| Id | Proved for all runs | Checked per run | Still assumed | In `qualified only` |
+|----|---------------------|-----------------|---------------|---------------------|
+| `model.builtin_segments` | `ModelValid` implies every `air.*` contract (`contracts_of_valid`); the run checker is sound (`segmentValidB_sound`) | `final_stack`, `secure_runner`, `builtin_recompute`, `segment_table`, `qualify`, and the pinned cairo-vm-lean | An untested run is valid in the model | premise, not a scope |
+| `air.pedersen` | Follows from the model premise (`instance_of_valid`); closes its rows (`contract_discharged`) | as the model premise | the model premise; which hash the function is | yes |
+| `air.poseidon` | as `air.pedersen` | as the model premise | the model premise; which hash the function is | yes |
+| `air.bitwise` | as `air.pedersen` | as the model premise | the model premise | yes |
+| `air.ec_op` | as `air.pedersen` | as the model premise | the model premise; which curve operation the function is | yes |
+| `air.range_check96` | as `air.pedersen` | as the model premise | the model premise | yes |
+| `air.add_mod` | as `air.pedersen` | as the model premise, but 4 of its 8 runs reach no instance | the model premise | no: those runs are no evidence |
+| `air.mul_mod` | as `air.pedersen` | as the model premise | the model premise | yes, but every line that needs it also needs `air.add_mod` |
+| `starknet_os.program_tail` | `ProgramTail` closes the row (`program_tail_discharged`) | `artifact_binding`, `cost_table` | `ProgramTail` | no: route `none` |
+| `starknet_os.syscall_io` | `SyscallIo` on the logged requests gives `hostMeaning` (`host_discharged`) | `syscall_shape` only: record shape, not the reply's meaning | `SyscallIo`, over an opaque transcript | never: no host model |
+| `runtime.ec_init_alloc` | Without any contract: the exact log, and an on-curve point stored at each box (`ec_init_holds`, `ec_init_discharged`). Under `EcInitAlloc`: disjoint boxes | `segments_disjoint`, `const_allocations` | `EcInitAlloc` | no: route `none` |
+| `runtime.builtin_costs` | `BuiltinCosts` gives the runtime table and every price below `2^32` (`guarded_prices`) | `cost_table`: the whole statement, and equality with the pinned 2.22.0 prices | `BuiltinCosts` | no: route `none` |
+| `runtime.segment_arena` | `ArenaFresh` gives a fresh start and exact counters (`guarded_dict_new`). An earlier slot with the same start is an empty segment | `dictionary_arena`, `segments_disjoint` | `ArenaFresh` | no: route `none` |
+| `runtime.dict_squash` | `SquashRuntime` with the range-check interval and counter bound gives the squash result on the slot whose index it stored (`guarded_squash`) | `dictionary_squash`, `segments_disjoint`. The check also compares VM segments, which the contract cannot state | `SquashRuntime`, and that the stored slot is the squashed dictionary's when it is empty | no: route `none` |
+| `host.returned_block` | `ReturnedBlock` settles the exported words (`returned_discharged`) | none | the external recipient checks the sixteen words | no: no check |
+| `host.cheatcode` | `CheatcodeAnswered` on the logged records gives `hostMeaning` (`host_discharged`) | `cheatcodes`: which cheatcodes ran, under the test profile | `CheatcodeAnswered`, over an opaque relation | never: test host only |
+| `air.range_check` | `RcAir` with its two companion premises closes the range rows of a passing range-segment verdict (`check_rc`) | `final_stack`, `secure_runner`, `range_check_recompute`, on every run that uses the builtin | `RcAir` with its companion premises, for the top-level entry only | no: route `none` |
+| `alloc.segments` | `AllocatorContract` gives freshness at every `into_box`, `array_new` and `blake2s` output write (`Memory.writes_sound`) | `segments_disjoint`, `segment_allocations`, on every run. The relocation, register and read-coverage clauses are not checked | `AllocatorContract` | no: route `none` |
+| `alloc.provenance` | `SegmentProvenance` with `AllocatorContract` gives freshness at every `array_append` store of a program that passes the append check (`Memory.memory_sound`) | none | `SegmentProvenance`. No check follows the pointers derived from an allocation | no: no check |
+| `alloc.entry` | `EntryContract` with the two memory contracts gives freshness at every `array_append` store of a program that passes the calls check (`Memory.calls_sound`) | none | `EntryContract`. A separate test decides it on the recorded corpus runs, whose entries receive no array | no: no check |
+| `arena.validated` | `ArenaCondition` gives one ledger that explains every dictionary statement of a returning run, or an ill-typed execution (`Dictionaries.run_sound`) | none | `ArenaCondition`: the caller runs the arena check. A separate test decides it on the seven dictionary programs' runs behind the wrapper | no: no check |
+| `starknet_os.syscall_gas` | `SyscallGasHost` with the entry bound gives the gas composition of programs with syscalls (`Composed.discharges`) | `syscall_gas`, on every run with a logged syscall | `SyscallGasHost` | no: route `none` |
+| `runtime.segment_arena_gas` | `ArenaHost` with the entry bound gives the gas composition of programs with dictionaries (`Composed.discharges`) | none | `ArenaHost`. It describes the validated table, which the pinned runner does not produce: its runs with adjacent dictionaries do not satisfy it | no: no check |
+
+An id with no check is listed in the report as skipped on every execution
+that uses it (`no-runtime-check`), so it cannot qualify. `external_dictionary`
+has no production contract: `runtime.dict_access` was retired because a
+per-access premise does not give read-after-write consistency. Its lines
+close only when `--assume` names `arena.validated`, a premise about the
+whole run that the caller must meet. `host.returned_block` is an obligation on
+whoever calls the entry, not a property of the Cairo runtime, and no run
+of the program can check it. It is therefore a caller requirement and
+not a production contract. The lines that rest on it (`word settlement`,
+`deferred` and `external_boxed_guarantee` of a word-exporting entry) stay
+open in the all-contracts view, and the gate names the program routes.
+
+Historical: open lines of the contract branch alone, before the merges that
+added the later discharges. The current totals are in
+[release status](release-status.md). Only the first column is the release
+criterion:
+
+| Version | No contracts (default) | Qualified only | All contracts (production) | Test host |
+|---------|------------------------|----------------|----------------------------|-----------|
+| 2.22.0 | 1,253 | 1,201 | 1,087 | 1,085 |
+| 2.19.6 | 1,261 | 1,261 | 1,095 | 1,093 |
+
+The four ids that branch added lower the production view by 48 lines
+per version and change neither the default nor the qualified view. The
+121 `missing bridge` lines belong to no version and are open in every
+view.
+
+**Cross-branch mirrors.** While the contracts lived on separate branches,
+`Trust/Qualify/` restated them. The restatements are gone: each theorem
+below is about the declared contract itself.
+
+| Contract | File | Proved |
+|---|---|---|
+| `Refine.RcSegment` (premise of the range-check theorems) | [`Qualify/RangeCheck.lean`](../../spec/HairyCairoSpec/Trust/Qualify/RangeCheck.lean) | `rc_of_valid`: the 128-bit model rule over `n` rows below `2^64` gives the segment to `start + n`; `le` is free |
+| `starknet_os.syscall_gas` (`Gas.SyscallGasHost`) | [`Qualify/Syscall.lean`](../../spec/HairyCairoSpec/Trust/Qualify/Syscall.lean) | `syscallGasHost_of_gas`: `Trust.SyscallGas` at the System pointer of every reached invocation gives the host contract. An implication, not an equivalence |
+| `runtime.builtin_costs` (`Trust.BuiltinCosts`) | [`Qualify/Footer.lean`](../../spec/HairyCairoSpec/Trust/Qualify/Footer.lean) | `tokenSum_le_cap`: the run's priced token wallet is at most the sum the gas composition checks. `costs_iff`: the contract is the price bound and the presence of the pointer word. With `ProgramTail`: `price_lt`, `footer_pointer`, `footer_ret` |
+| `alloc.segments` (`Trust.AllocatorContract`) | [`Qualify/Alloc.lean`](../../spec/HairyCairoSpec/Trust/Qualify/Alloc.lean) | `allocMinimal_of_contract`: the contract implies its eight allocation fields over an abstract trace, makers included. The model has no `AllocSegment` hint, so no model theorem implies them |
+| `runtime.segment_arena_gas` (`Gas.ArenaHost`) | [`Qualify/Arena.lean`](../../spec/HairyCairoSpec/Trust/Qualify/Arena.lean) | `arenaFresh_of_valid`: with the counter bounds, a validated table gives `Trust.ArenaFresh` |
+
+Minimisation findings:
+
+* `runtime.ec_init_alloc`. An earlier row rested on a guard that was
+  `True` and did not use `EcInitAlloc`. The row now asserts
+  `Host.EcHolds`, whose last part uses both conjuncts of the contract.
+  Everything about a single invocation is proved without it:
+  `Host.ec_init_discharged` shows that at an `ec_state_init` statement
+  `strictMeaning` is the registry relation and `hostMeaning` is the same
+  statement for every host answer. Only the disjointness of the boxes of
+  different invocations is conditional. No later theorem uses that part
+  yet. The id stays opt-in: an unconditional discharge of
+  `external_random` would have to drop the disjointness claim, which is
+  for the maintainer to decide.
+* `air.add_mod`, `air.mul_mod`. `Circuit.Equation` no longer requires
+  the output operand to be `Small` (`LimbCells` instead of `LimbValue`):
+  no consumer used it. The left operand keeps `Small`
+  (`Failure.invalid` needs it for `Strict.lt`), and so does the right
+  operand, which `Failure.invalid` and `failed_gate` return.
+* `runtime.builtin_costs`. `guarded_prices` uses only the bound. The
+  first conjunct, that the pointer word is present, has no consumer yet.
+* `starknet_os.program_tail`, `starknet_os.syscall_io`, `host.cheatcode`
+  are already minimal: each conjunct is consumed by its discharge.
+  `AirContract` is unchanged. Two statements remain hypotheses, not
+  proved: that `SyscallIo` reduces to the response shape, and the
+  `c · width < PRIME` caveat above.
 
 `SyscallGas` (`starknet_os.syscall_gas`) is defined in the same module
 as shared vocabulary. `syscall_contract` proves
@@ -1349,8 +1928,8 @@ as shared vocabulary. `syscall_contract` proves
 once both are assumed. In the merged policy the id
 `starknet_os.syscall_gas` is declared once, bound to the gas composition's
 `Gas.SyscallGasHost` (see the opt-in table above and
-STARKNET-SYSCALL-GAS-HOST below); no lemma relating `Trust.SyscallGas`
-to `Gas.SyscallGasHost` is proved yet.
+STARKNET-SYSCALL-GAS-HOST below); `syscallGasHost_of_gas` relates the
+two.
 
 Dictionary, price and returned-block contracts are stated in
 [`Trust/Runtime.lean`](../../spec/HairyCairoSpec/Trust/Runtime.lean). The
@@ -1371,10 +1950,34 @@ canonical word relation.
 
 | Id | Scopes | Interface | Contract |
 |----|--------|-----------|----------|
-| `runtime.segment_arena` | `external_arena` | Segment arena at `felt252_dict_new` | At each logged allocation, the arena's counts and next info slot fit without wrapping, finalization does not exceed allocation, and allocated starts are distinct (`ArenaFresh`, the lift of `ArenaContract`) |
-| `runtime.dict_squash` | `external_squash` | Runner pointers at `felt252_dict_squash` | At each logged squash, the range-check, arena, input and output pointers are below `2^64` and the input is the registered arena segment ending at the squashed pointer (`SquashRuntime`). The range-check interval stays in scope `range_check`, and squash gas, its refund and the counter bound belong to the gas branch |
-| `runtime.builtin_costs` | `runtime_table` | Runner `BuiltinCosts` table | The runner stores the price pointer after its RET and every price slot is below `priceCap = 2^32` (`BuiltinCosts`), the same `price_cap` the gas branch checks entries against. Table contents beyond the bound, priced withdrawals and refunds are not stated |
-| `host.returned_block` | `deferred`, `external_boxed_guarantee` | Direct recipient of a returned word block | The recipient of the box a word-exporting entry returns checks its sixteen words below `2^32` (`ReturnedBlock`, `Boxed.Checked`). Callers inside the program discharge it from their BLAKE consumer. The release gate also closes that producer's `word settlement` line under this id only |
+| `runtime.segment_arena` | `external_arena` | Segment arena at `felt252_dict_new` | At each logged allocation, the arena's counts and next info slot fit without wrapping, finalization does not exceed allocation, and a slot whose start a later slot shares is an empty segment (`ArenaFresh`, the lift of `ArenaContract`) |
+| `runtime.dict_squash` | `external_squash` | Runner pointers at `felt252_dict_squash` | At each logged squash, the range-check, arena, input and output pointers are below `2^64`, the input is the arena slot whose index the squash stored, and no other nonempty slot ends at the squashed pointer unless that slot is empty (`SquashRuntime`). The range-check interval is not stated here and has no `range_check` row, so the gate keeps the `external_squash` line open under every policy (below). Squash gas, its refund and the counter bound are part of the gas composition |
+| `runtime.builtin_costs` | `runtime_table` | Runner `BuiltinCosts` table | The runner stores the price pointer after its RET and every price slot is below `Price.cap = 2^32` (`BuiltinCosts`), the bound the gas composition checks entries against. Table contents beyond the bound, priced withdrawals and refunds are not stated |
+| `host.returned_block` | `deferred`, `external_boxed_guarantee` | Direct recipient of a returned word block | The recipient of the box a word-exporting entry returns checks its sixteen words below `2^32` (`ReturnedBlock`, `Boxed.Checked`). Callers inside the program discharge it from their BLAKE consumer. The release gate also closes that producer's `word settlement` line under this id only. A caller requirement: `--assume-all` does not include it |
+
+**Empty dictionaries.** Both dictionary contracts are stated over the
+relocated heap, where an empty segment has the base of the next one.
+A run that creates four dictionaries and uses only the third has the
+slots `(758, 758)`, `(758, 758)`, `(758, 764)` and `(764, 764)`. The
+first versions of these contracts required distinct starts and one start
+per end. Ordinary runs like this one refute both
+(`HostTests.empties_refute_distinct_starts`), so their rows said nothing
+about such runs. No corpus program showed it. The current statements hold
+in that heap (`HostTests.empties_arena`, `HostTests.empties_squash`), and
+overlapping nonempty segments still refute them
+(`HostTests.arena_refutes_aliases`, `HostTests.squash_refutes_overlap`).
+Every contract run repeats the program
+[`empty-dictionaries`](../../conformance/regressions/empty-dictionaries/program.cairo)
+on the pinned VM and requires both checks to pass.
+
+The corrected squash contract is weaker in one respect. A relocated heap
+does not record which segment a pointer came from. If the stored index
+selects an empty slot, a nonempty dictionary may end at the same address,
+and the contract does not exclude that this one was meant
+(`HostTests.empties_do_not_identify`). The check `dictionary_squash`
+compares the segments before relocation and refuses it on the tested
+runs. For other runs it is assumed, and closing it in the model needs the
+same link from access to segment as `external_dictionary`.
 
 No contract is declared for `external_dictionary`, so those lines stay
 open under every policy. A per-access premise (`∃ before after,
@@ -1385,9 +1988,12 @@ Closing the scope needs one history per dictionary segment, anchored at
 the arena start and linked to the segment later squashed, from which
 `Squash.core_summary` and `Squash.contract_at` already give the history.
 
-`priceCap = 2^32` in `Trust/Runtime.lean` and the gas composition's
-`Gas.Compose.priceCap` are the same bound;
-`HostTests.price_cap_agrees` fails the build if they diverge.
+The price bound has one definition, `Sierra.Price.cap = 2^32`. The
+contract and the gas composition's entry check both use it.
+`Trust.tokenSum_le_cap` proves that under `BuiltinCosts` a token wallet
+priced from the runner's table costs no more than the checked sum, and
+`HostTests.price_cap_agrees` applies it to every entry of a composed
+program.
 `REFERENCE_CONTRACTS` and `NATIVE_CONTRACTS` are recorded by
 `tools/check_automatic_coverage.py --record-contract-pins`.
 
@@ -1401,8 +2007,68 @@ Not in any contract of this table: syscall gas (`starknet_os.syscall_gas`,
 declared with the gas composition above, which composes with
 `starknet_os.syscall_io`), the
 squash gas loop, priced withdrawals and refunds, and the contents of the
-runtime price table (`runtime.builtin_costs`, whose bound is shared with
-the gas branch).
+runtime price table beyond the bound in `runtime.builtin_costs`.
+
+### Range-check cells per path
+
+The builtin checks the cells below the pointer an execution returns and
+nothing above it. A branch that hands on fewer cells than another branch
+of the same libfunc therefore must not rely on the extra ones.
+`Compiled.rcUses` is a path-dependent count (`RcUses`): fixed, or selected
+by whether one entry-frame cell is zero. `RcHyp`, the premise of every
+libfunc refinement theorem, covers only the cells of the path the memory
+selects, so each theorem below is proved without the cells of the other
+arm. No assumption is added: the premise of `check_sound` became weaker.
+
+| Libfunc | Tested cell | Zero | Nonzero |
+|---|---|---|---|
+| `u128s_from_felt252` | `[ap + 0]` | 3 (split) | 1 (fits) |
+| `u8`, `u16`, `u32`, `u64`, `i8`, `i16`, `i32`, `i64` `_try_from_felt252` | `[ap + 0]` | 3 (rejected) | 2 (accepted) |
+| `i128_try_from_felt252` | `[ap + 0]` | 3 (rejected) | 1 (accepted) |
+| `downcast` from felt252 | `[ap + 0]` | 3 (rejected) | 2 (accepted) |
+| `downcast` with both bounds checked | `[ap + 0]` | 1 (rejected) | 2 (accepted) |
+| `i8` to `i64` `_overflowing_add_impl`, `_overflowing_sub_impl` | `[ap + 1]` | 1 (overflow) | 2 (in range) |
+| `u256_guarantee_inv_mod_n` | `[ap + 0]` | 9 (inverse) | 7 (no inverse) |
+| `ec_point_from_x_nz` | `[ap + 6]` | 3 (point) | 0 (no point) |
+
+In every row the count equals the advance of the pointer on that branch.
+The segment check does not trust the table. `exitsOf` walks the code and
+records the outcome of each conditional jump, `usesOn_sound` bounds the
+run's count by the count of its path, and `rcCarOk` refuses an exit whose
+pointer does not cover that count. An exit that does not settle the test
+counts the larger arm. The walk ends only at an assertion
+`[a] = [a] + n` with `n ≠ 0`, which no memory satisfies (`stuck_sound`).
+
+### Range-check cells of a dictionary squash
+
+`felt252_dict_squash` loops over the accesses of each key and recurses
+over the distinct keys, so its pointer advance and its `ap` change depend
+on the data. `exitsOf` refuses its code. The segment check follows it by a
+separate law in [`RcLoop.lean`](../../spec/HairyCairoSpec/Refine/RcLoop.lean).
+
+- `squashOf` compares the code, instruction by instruction, with the four
+  pushes and the checked 180-word body. The libfunc's name plays no part.
+- `squash_pointer` holds for every run through that code: it leaves at the
+  end of the code in the same frame, and the pointer in `[ap - 5]` has
+  advanced by at least two cells and by at most one per VM step. The proof
+  assumes no range check, no hint and nothing about the dictionary.
+- `rcSquashOk` requires the carrier to enter in the squash's own
+  range-check buffer and to leave in `[ap - 5]`. The next statement may
+  claim no `ap - fp` offset.
+
+The squash is not a range-check site: it has no `range_check` row, and the
+`external_squash` row stays open under every policy. That row covers its
+range checks together with the arena, address and gas conditions. The
+range checks it needs are those between the received and the returned
+pointer (`Conditions.valid`), so it relies on no cell past the pointer it
+hands on. `squash_checked` derives them from the segment, but no theorem
+yet applies it at each squash a run reaches. The row of
+`runtime.dict_squash` states only `SquashRuntime`, so it leaves these
+range checks out. The receipt still shows that row, but the release gate
+does not count it (`UNCOMPOSED` in `tools/check_release_coverage.py`).
+
+The proof reads the loops off the run, so `V1.check_rc` now takes memory
+to be total. `check_sound` already assumed this.
 
 ### Price authority
 
@@ -1424,7 +2090,8 @@ the builtin token prices are whatever the runtime `BuiltinCosts` table
 holds ([Gas/Tokens.lean](../../spec/HairyCairoSpec/Gas/Tokens.lean)).
 That bound is a premise about the run, not an assumption about the
 table: the theorem holds for any prices, and the checker only verifies
-that every entry satisfies it for all prices below `price_cap` (2^32).
+that every entry satisfies it for all prices below `price_cap` (2^32,
+`Sierra.Price.cap`).
 Functions with a `BuiltinCosts` parameter also need that parameter to
 hold the runner's table pointer at entry; inside the program the checker
 tracks such variables itself. The theorem is stated at the Sierra
@@ -1433,41 +2100,37 @@ CASM entry state, so the receipt's precondition stays a premise about
 the run, applied to the counter value the Sierra entry receives. A
 discharged receipt also requires
 [Gas/Tariff.lean](../../checker/HairyCairoChecker/Gas/Tariff.lean)
-(`lf_cost` `ok`). Every branch of the domain, as compiled by the kernel,
-fits the tariff in steps and in the advance of its declared range-check
-pointer. Four residual inputs remain external. The `Const` weights 100,
-70 and 10 are upstream's `ConstCost::cost`. A fragment that declares no
-range-check base (and no range-check uses) is counted as consuming no
-range checks; that it advances no range-check pointer it receives is
-assumed, not proved (`lf_cost_scope`: "no range-check base: 0
-assumed"). Every fragment whose soundness relies on range-check cells
-declares a base. The next is the cost model's hole balance: holes
-are charged at `alloc_local` and credited at `store_local`. The last is
-the **token classification**. The composition charges one builtin token
-instance for each builtin record libfunc (`pedersen`,
-`hades_permutation`, `bitwise`, `u*_bitwise`, `ec_op`), and
-`Tariffed.records` proves that each of these writes exactly one record.
-That no *other* registry implementation writes Pedersen, Poseidon,
-Bitwise or EcOp records is assumed from upstream's libfunc signatures,
-not proved. The two implementations known to write such records outside
-the model (`u128_byte_reverse`, `ec_state_add_mul`) are refused by a
-fixed denylist, not by a generic check of which builtin pointers a
-fragment advances. `TokAgree` only checks that the composition's token
-fee and the kernel instance's token fee come from the same
-implementation. The receipt names the range-check base, the hole balance
-and the classification in `lf_cost_scope`.
+(`lf_cost` `ok`). It cites `Tariffed.total`: for every returning
+execution from a function entry, `100 · steps + 70 · range checks +
+Σ price · records + out` is at most the entry counter plus the priced
+wallet, where each quantity is summed over the branches the execution
+takes, callees included. Nothing about the program is assumed:
 
-How the pieces fit: `Tariffed.within` (a fragment branch's machine cost
-is at most its ledger fee) and `Composed.discharges` (the ledger fees of
-an execution are paid from the entry counter plus the wallet) are two
-separate kernel-checked theorems that the receipt cites side by side.
-No single Lean statement says that the total machine cost of an
-execution is at most the entry counter plus the wallet. The
-`function_call` row's charge of 200 (its `call` and the callee's `ret`)
-is a decided condition on the solver's row, not a theorem. Programs that declare builtins whose tokens are not
-priced here (RangeCheck96, AddMod, MulMod, SegmentArena) are refused.
-`System` is refused too, unless the receipt relies on the host contract
-below.
+* **Range checks and builtin records are pointer advances.**
+  [Gas/Pointers.lean](../../checker/HairyCairoChecker/Gas/Pointers.lean)
+  follows the pointers of RangeCheck, Pedersen, Poseidon, Bitwise and
+  EcOp from the function parameters of those declared Sierra types.
+  `ptrMove_sound` proves from each implementation's Sierra relation how
+  far it advances the pointer. The count charged must equal that advance.
+  A pointer handed to any other implementation is refused, so a fragment
+  without a range-check base, or a libfunc outside the token model, never
+  receives one. A function returns its pointer advanced by exactly the
+  cells counted (`Cursors.Sound.advance`). No other declared type may
+  contain such a pointer, apart from an unwritten local (`barePointers`).
+* **Holes.** Every stored local cell was reserved in its own frame
+  (`Holes.Sound.balance`), so the bound carries no hole credit.
+* **Calls.** `Tariffed.call` proves that the artifact's `call rel` and
+  `ret` take one step each and that the call's row pays for both.
+
+What remains external: the `Const` weights 100, 70 and 10 are upstream's
+`ConstCost::cost`, and the builtin prices are the runtime table's. What
+the theorem does not state is named in `lf_cost_scope`. It covers
+returning executions, not prefixes or runs that never return. It sums a
+proved step bound per branch (`Tariffed.within`) over a Sierra execution;
+no Lean statement equates that sum with the step count of one whole CASM
+run. Programs that declare builtins whose tokens are not priced here
+(RangeCheck96, AddMod, MulMod) are refused. `System` and `SegmentArena`
+are refused too, unless the receipt relies on their contracts below.
 
 **STARKNET-SYSCALL-GAS-HOST (opt-in, off by default).** A syscall hands
 the gas counter to the Starknet OS and reads back the gas the OS wrote.
@@ -1488,7 +2151,7 @@ about the handler the ledger uses. Replies, effects and the
 `external_system` scope are unaffected and stay separate obligations.
 The contract is a hypothesis of `Composed.discharges`, not an axiom. It
 is required only when the composition domain contains a syscall. Such
-a receipt has status `discharged-assuming-host` and names the
+a receipt has status `conditional-on-contracts` and names the
 assumption in `host_assumption`, together with `host_predicate`,
 `host_contract` and `host_sites`. The release gate does not count it
 unless the trust policy names its id `starknet_os.syscall_gas`
@@ -1502,9 +2165,56 @@ rework: leave the id out.
 reserve; `gas_reserve_create` and `gas_reserve_utilize` conserve that
 total by their Sierra relations alone
 ([Gas/Reserve.lean](../../spec/HairyCairoSpec/Gas/Reserve.lean)).
-Dictionary squashes remain refused: the refund bound by entry count in
-[Gas/Squash.lean](../../spec/HairyCairoSpec/Gas/Squash.lean) is proved
-but not yet composed.
+
+**SEGMENT-ARENA-VALIDATED (opt-in, off by default).** Each
+`felt252_dict_entry_get` prepays the squash of one record (5020: 46
+steps and 6 range checks). `felt252_dict_squash` pays its work out of
+that and refunds 4050 per repeated key. Which segment-arena row a squash
+finalizes is the prover's choice, and the program checks only that the
+row ends at the dictionary. A row with an earlier start would summarize,
+and refund, records nobody paid for. The segment arena's validation,
+which runs outside the program, excludes this. The named contract
+`HairyCairoSpec.Gas.ArenaHost`
+([Gas/Arena.lean](../../spec/HairyCairoSpec/Gas/Arena.lean)) states what
+is relied on: there is a table whose rows each have a start at most
+their end, with the next row starting one cell after, and every
+`felt252_dict_new` and `felt252_dict_squash` that an execution reaches
+from the entry uses a row of that table. Nothing else about the arena,
+the dictionary's contents or its values is assumed. The scopes
+`external_arena`, `external_squash` and `external_dictionary` are
+unaffected and stay separate obligations. The contract is a hypothesis
+of `Composed.discharges` and `Tariffed.total`, not an axiom, and is
+required only when the composition domain has a dictionary statement
+(allocation, entry access or squash). A program that only accesses a
+dictionary parameter needs it too (`Composed.arena_of_access`): the
+credit in its entry bound and in its returned value is read off the
+table. Such a receipt has status `conditional-on-contracts` and
+names the assumption in `arena_assumption`, with `arena_predicate`,
+`arena_contract` and `arena_sites`, which the gate checks against the
+program. The gate does not count it unless the trust policy names its id
+`runtime.segment_arena_gas` (`--assume runtime.segment_arena_gas`,
+`HC_ASSUME=runtime.segment_arena_gas`). A receipt that names both
+contracts counts only when both ids are assumed. This id is separate
+from `runtime.segment_arena` (`Trust.ArenaFresh`), which closes only
+`external_arena` rows, and assuming one never counts the other's rows.
+[`Trust/Qualify/Arena.lean`](../../spec/HairyCairoSpec/Trust/Qualify/Arena.lean)
+relates them. A validated table gives the slot condition of `ArenaFresh`,
+because its starts strictly increase. The counter bounds are not part of
+`ArenaHost`, so `arenaFresh_of_valid` takes them as a premise. The
+converse fails (`HostTests.empties_refute_gas_arena`).
+
+**Which runs satisfy it.** `Arena.Valid` requires the next segment to
+start one cell after the previous one ends. The segment arena's
+validation arranges that. The pinned `cairo-lang-runner` does not run
+it and lays segments out end to end, so the four-dictionary program of
+the contract runs does not satisfy `ArenaHost`. A `gas_metadata` row
+counted under this id says nothing about such a run. The id has no
+runtime check and cannot qualify.
+
+At a function that takes a `Felt252Dict` parameter, the entry bound also
+contains the credit of that dictionary (`credit(entry)`: 5020 for each
+record it already holds). That is a premise about the caller, stated in
+the receipt's `precondition`.
 
 ## 2.5 Hint constraints
 

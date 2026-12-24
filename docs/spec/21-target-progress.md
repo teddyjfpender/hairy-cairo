@@ -16,13 +16,13 @@ proved for a smaller class, `planned` in
 `Whole` (`Covered.whole`). Read the following with it.
 
 - The theorems are checked by the Lean kernel. That a given program is in a class is **evaluated**: Lean's
-  interpreter runs `enroll` and `planned`. On each route 20 corpus programs pass. There is no kernel-checked
+  interpreter runs `enroll` and `planned`. On each route 21 corpus programs pass. There is no kernel-checked
   instance for a compiled program. Evaluation in the kernel does not work today: the backend checker and the gas
   solver look declarations up in a `Std.HashMap`, whose index depends on the unknown word size of the platform.
-- The typing gate is narrow. It types one form of user enum (section 21.6). 11 of the 20 are refused if an unused function without a range-check pointer is added. The
-  metered class accepts only listed panic result types (section 21.6, “How general the class is”).
+- The typing gate is narrow. It types one form of user enum (section 21.6, “How general the class is”).
 - The view of `Whole` does not tell two panics apart (section 21.2). The claims of section 21.13 compare the
-  words, with another reader. They cover the `Covered` programs that can panic, not the metered ones.
+  words, with another reader. They cover the programs whose panic words are known (`wordsKnown`), which excludes
+  loops, recursion and programs with several allocations.
 
 No receipt uses this chapter and no release count changes.
 
@@ -200,6 +200,7 @@ The proof has three steps.
 | `growthOk` | No instruction raises `ap` by more than `2^16`, and none by a dynamic amount | The bound on `ap` |
 | `noTail` | No `call` enters the word after the code, which is not public here | Staying in the code |
 | `insideOk` | No listed instruction lies in a constant segment | The form of the backend theorem |
+| `rcTail` | The receipt has no `runtime_return` row. `noTail` already excludes such calls, so this only makes the premise `RcTail` empty. | `V1.check_rc` |
 | `rcSegment` | The kernel's range-check segment check passed | `V1.check_rc` |
 
 `enroll` and `enrollMetered` decide the two classes and return the proof.
@@ -248,46 +249,64 @@ Two Sierra premises turned out too weak for completion.
 
 `make test-target` measures this and compares it with
 [target_classes.json](../../tools/target_classes.json). 100 corpus programs, both compiler routes, with the 2.22.0 artifacts left by `make conform`, on
-21 December 2026. The two routes gave the same class for every program.
+23 December 2026. The two routes gave the same class for every program.
 
 | Result per route | Programs |
 | --- | --- |
-| **`Covered`**, results unique | 11 |
-| **`Covered`**, a panic payload has a free address | 14 |
-| **`Metered`**, one loop | 3 |
-| **`Metered`**, recursive call graph | 5 |
-| **In a class** | **33** |
-| Contained, but not typed by any gate | 23 |
-| Typed by the typing gate, but `rcSegment` fails: `i8_math`, `i128_ops`, `sint_ops`, `tuple_struct` | 4 |
+| **`Covered`**, results unique | 13 |
+| **`Covered`**, a panic payload has a free address | 26 |
+| **In a class** | **39** |
+| Contained, but not typed by any gate | 31 |
 | Not typed, and `flowOk` fails | 18 |
 | Not typed, and `noTail` fails | 12 |
-| Not typed, and `rcSegment` fails | 10 |
 
 The parts are tried in the order `flowOk`, `growthOk`, `noTail`, `insideOk`, `rcSegment`. A program is
 counted at the first one that fails.
+No program fails at `rcSegment` any more, and every program that the typing gate accepts is contained.
+
+`Metered` accepts 8 programs: 3 with one loop and 5 with a recursive call graph. All 8 are now also
+`Covered`, which needs no premise on the input. The test still runs the metered gate on them, and
+`target_classes.json` records its answer.
+
 The gate reports one reason for each untyped program. The most common are an unsupported parameter
-or return type (18), no typing rule for `alloc_local` (6), for `get_builtin_costs` (4), for
-`try_into_circuit_modulus` (4) and an untyped callee (4). These are the reasons of the first analysis,
+or return type (18), no typing rule for `array_new` (5), for `get_builtin_costs` (4), for
+`try_into_circuit_modulus` (4) and an untyped callee (3). These are the reasons of the first analysis,
 which requires unique results.
 
 A program that is contained but not typed still has the alternative “or an ill-typed Sierra run”. It
 is not covered.
 
-Completion, `planned` on the 25 `Covered` programs per route. Both routes gave the same result.
+**What changed since 22 December 2026.** The classes gained 6 programs and lost none. The checker of
+22 December was run again on six of these programs, with today's artifacts, and still gave its recorded answers.
+So the checker changed, not the compiled code.
+
+| Change | Programs | Cause |
+| --- | --- | --- |
+| Refused at `rcSegment`, now `Covered` | `i8_math`, `i128_ops`, `sint_ops`, `tuple_struct` | Range-check cells are counted per path ([trust base](02-trust-base.md#range-check-cells-per-path)). A branch no longer needs the cells that only the other branch uses. |
+| Refused at `rcSegment` and by the typing gate, now `Covered` | `u256_inv_mod` | The same count, and a typing rule for `u256_guarantee_inv_mod_n` |
+| Contained but not typed, now `Covered` | `amm_swap` | The [book of all functions](automatic-typing.md#loops-and-recursive-functions) types loops and recursion |
+| `Metered`, now also `Covered` | `closures`, `felt_div`, `loop_break`, `loop_sum`, `mutual_recursion`, `recursion_fib`, `u16_math`, `u256_divmod` | The same book. It proves the outcomes for every counter, so the headroom is not needed. |
+| Refused at `rcSegment`, now contained but still not typed | `byte_array`, `bytes31_ops`, `ec_points`, `felt_compare`, `multicall_calldata`, `panic_message`, `serde_roundtrip`, `uint_narrow` | The count per path |
+| The same | `unreachable_branch` | The range-check walk now ends at the compiler's trap, which no run passes |
+
+Completion, `planned` on the 39 `Covered` programs per route. Both routes gave the same result.
 
 | Result | Programs |
 | --- | --- |
-| **`planned`, so `Covered.whole` gives `Whole`** | **20** |
-| `u512_safe_divmod_by_u256` has no advice: `u256_muldiv`, `u512_divmod` | 2 |
+| **`planned`, so `Covered.whole` gives `Whole`** | **21** |
+| `withdraw_gas` has no advice, and the weight refuses recursion: `amm_swap` and the 8 programs that `Metered` accepts | 9 |
+| `u512_safe_divmod_by_u256` has no advice: `u256_inv_mod`, `u256_muldiv`, `u512_divmod` | 3 |
 | `u256_safe_divmod` has no advice: `u256_math` | 1 |
+| `*_try_from_felt252` has no advice: `i128_ops`, `sint_ops` | 2 |
+| The `downcast` of a signed product and `bounded_int_div_rem` have no advice: `i8_math` | 1 |
 | `u256_sqrt` has no advice: `integer_sqrt` | 1 |
 | `u128_to_u32_guarantees` and `bounded_int_guarantee_verify` have no advice: `bounded_guarantees` | 1 |
 
-In the three programs with 256-bit division `check_target.py` also reports `call`: the token of the
+In the programs with 256-bit division and without a loop `check_target.py` also reports `call`: the token of the
 division is required across a call. The missing advice causes this, because no statement makes the token.
 
 `planned` is not claimed for the metered class. Its programs recurse or loop, and the weight refuses
-recursion.
+recursion. `amm_swap`, `u256_divmod` and `u256_inv_mod` also lack advice for other 256-bit operations.
 
 ### How general the class is
 
@@ -296,27 +315,38 @@ names, on types and on unrelated code. Both routes gave the same result.
 
 **Variants of the corpus.** Every program of a class was compiled again.
 
-| Variant | In a class, of 33 | `planned`, of 20 |
+| Variant | In a class, of 39 | `planned`, of 21 |
 | --- | --- | --- |
-| Another crate name | 33 | 20 |
-| One more function that nobody calls, `fn added(x: u64, y: u64) -> bool` | 25 | 20 |
-| One more function that nobody calls, `fn added(x: felt252) -> felt252` | 11 | 9 |
+| Another crate name | 39 | 21 |
+| One more function that nobody calls, `fn added(x: u64, y: u64) -> bool` | 39 | 21 |
+| One more function that nobody calls, `fn added(x: felt252) -> felt252` | 39 | 21 |
+
+Before 23 December 2026 the last variant removed every program with panics and every metered program, 22 in all. The
+result layout that is read from the declarations now accepts a function with any ordinary results. A layout for
+named types is used only if it gives a result to every function of the program. The metered gates
+refused both added functions, and the book has no such limit. The first variant removed `match_enum` as long as its
+enum was known by a literal identifier.
 
 **Programs of one line.** `shapes` in [check_target.py](../../tools/check_target.py) has 86 of them: the
 same operations on each of the 11 integer types, and one possible panic in front of several result types.
-47 are `planned`.
+56 are `planned` and 15 more are `Covered`.
 
 | Program | Result |
 | --- | --- |
 | `x + y`, `x - y`, `x * y`, `x / y`, `x % y` on `u8`, `u16`, `u32`, `u64` and `u128` | `planned` |
-| `x + y` and `x * y` on `u256`; `x + y`, `x - y` and `x * y` on `i128` | `planned` |
+| `x + y`, `x - y` and `x * y` on `u256` and `i128`; `x + y` and `x - y` on `i8`, `i16`, `i32` and `i64` | `planned` |
 | `x < y` on every integer type | `planned` |
 | `u32 + u32`, then a result of type `felt252`, `bool`, `(u32, u32)`, `(u8, u64)` or `Option<u32>`; `u32 -> Option<u8>` | `planned` |
 | `x / y` and `x % y` on `u256` | `Covered`, but `u256_safe_divmod` and `u256_is_zero` have no advice |
-| `x + y` and `x - y` on `i8`, `i16`, `i32`, `i64`; `i8 * i8`; `felt252 -> Option<T>` for every integer type; `i16 -> Option<i8>` | Typed, but `rcSegment` fails |
-| `x * y` on `i16`, `i32`, `i64` | No typing rule for this `downcast`, and `rcSegment` fails |
-| `x + 1` on every integer type | Not typed. For most types there is no rule for `bounded_int_trim_max` |
-| `u256 - u256`; `u32 + u32` in front of `assert!` with result `()` | Not typed |
+| `felt252 -> Option<T>` for every integer type; `i8 * i8`; `i16 -> Option<i8>` | `Covered`, but the conversion or the `downcast` has no advice |
+| `x * y` on `i16`, `i32`, `i64` | Contained, but no typing rule for this `downcast` |
+| `x + 1` on every integer type | Contained, but not typed. The function can panic, takes an argument and has no range-check pointer |
+| `u32 + u32` in front of `assert!` with result `()` | Contained, but not typed |
+
+22 of these 86 programs entered a class since 22 December 2026, and none left. A new typing rule for
+`bounded_int_trim_min` let in `u256 - u256`. The count of range-check cells per path let in the other 21: eleven
+conversions from `felt252`, `i16 -> Option<i8>`, `i8 * i8`, and `x + y` and `x - y` on the four small signed types.
+The products on `i16`, `i32` and `i64` are now contained for the same reason.
 
 These are the limits that the measurements show.
 
@@ -325,20 +355,22 @@ These are the limits that the measurements show.
   identifier is the hash of that name.
   A second declaration of the enum is refused. The literal ids that are left in the typing gate are those of
   core types: tuples, `bool`, `u256` and similar.
-- **Every function must have a supported signature.** In a program that can panic, a function without a panic
-  result must take and return a range-check pointer. `felt252 -> felt252` does not, so adding it removes all
-  14 `family` programs and all 8 metered ones. The programs that stay are the 11 with unique results.
+- **Every function must have a supported signature.** A program without recursion is typed by its result layout.
+  There a function with a panic result must take and return a range-check pointer, or take no argument. `x + 1`
+  does neither.
 - **The metered gates know a list of panic result types.** One loop: `felt252`, `u16` and `u256`, with the
   panic words of the corpus program (`ChargedLayout.shapeAt`). A call graph: `u32`, `u64`, `bool`, `felt252`
-  and four tuples of these (`ChargedNetworkLayout.known`). All 8 metered programs are accepted through these lists. They
-  also refuse both added functions.
-- **`rcSegment`** excludes `*_try_from_felt252`, `u128s_from_felt252`, the `downcast` from `i16` to `i8`, and
-  the signed additions and subtractions of the table except `i128`.
+  and four tuples of these (`ChargedNetworkLayout.known`). They also refuse both added functions. This limits the
+  metered gates only. The typing gate accepts all 8 programs without these lists.
 
-`Typing.check` replaces `Semantic.check` here for this reason. `Semantic.check` compares the panic result type
-with literal ids too (`AutomaticOutcome.legacyLayout`), so it accepts `u32 + u32` and refuses `u8 + u8`. The
-typing gate reads the type from its declaration. It still requires that every user type id is the hash of its
-name, and that a panic result is named `core::panics::PanicResult`. It accepts the same 29 corpus programs.
+`Typing.check` runs the two analyses of `Semantic.check`. It asks for one thing more in a program that can panic:
+every user type id is the hash of its name, no type is declared twice, and a panic result is named
+`core::panics::PanicResult` (`named`). It accepts the same 39 corpus programs as `Semantic.check`.
+
+In one respect it accepts more. `AutomaticOutcome` prefers a layout for named types if that gives a result to every
+function, and `Semantic.check` stops if this layout does not type a body. For the claims of this chapter the layout
+that is read from the declarations then has a second try, and only with the same declared result (`wide` in
+`AutomaticOutcome.check`). Nested calls with several panics need this. No corpus program does, and no receipt uses it.
 
 Two consequences for a program that can panic.
 
@@ -385,11 +417,11 @@ theorem. For a pointer that proves nothing about a value see `stale_unsound`.
 artifact it checks the following.
 
 1. A change to each part of the class is refused: an altered code word, a wrong entry, a growth bound
-   one too small, a call past the code, a statement end one too early, and a failed segment check.
+   one too small, a call past the code, a statement end one too early, a `runtime_return` row and a failed segment check.
    An altered call can still enter an instruction. Then the kernel refuses it.
-2. The view reads the outcome of the entry back, and altered cells as something else. For the 29
-   programs of the typing gate the values are compared with the recorded 2.22.0 run: 27 agree, 1
-   panics in both (contents not compared) and 1 takes a gas argument and is not compared.
+2. The view reads the outcome of the entry back, and altered cells as something else. For the 39
+   programs of the typing gate the values are compared with the recorded 2.22.0 run: 28 agree, 1
+   panics in both (contents not compared) and 10 take a gas argument and are not compared.
 3. Accepted runs exist. `accept` decides `Accepts` for a finite image and returns the proof
    (`shown_possible`), so these are members of `possible` on real programs.
 4. A dishonest prover does not change the answer. It changes the output of one hint and fills the
@@ -400,8 +432,8 @@ artifact it checks the following.
    room (where an array grows) must each be refused.
 6. The reference prover itself is executed (`follow`, which returns the proof of the run) and compared with
    the 2.22.0 runner: the results, the words of the panic payload and the number of range checks. On each
-   route 346 calls of the 20 planned corpus programs agree, 94 of them panics, and 742 calls of the 47 planned
-   programs of one line, 215 of them panics. Besides the reviewed inputs, every function with a
+   route 367 calls of the 21 planned corpus programs agree, 105 of them panics, and 885 calls of the 56 planned
+   programs of one line, 256 of them panics. Besides the reviewed inputs, every function with a
    parameter gets 6 extreme and 10 random vectors, for all parameter types: integers, `bool`, bounded
    integers, structs and enums.
    Limits:
@@ -410,7 +442,7 @@ artifact it checks the following.
    - Two kinds of function are left out: helpers that only build a panic (the runner reports addresses, and the
      payload is compared in the callers) and `gas_balance`, whose function takes a gas counter.
    - Memory is not compared cell by cell.
-7. For each panic result of the 14 programs that can panic, a changed declaration is refused: the type of
+7. For each panic result of the 26 programs that can panic, a changed declaration is refused: the type of
    another module with the id of its new name, a second identical declaration, a name or an id changed alone, no
    name, and the two variants swapped. In each case the declarations alone already give no result type to a
    function that returns the changed type (`declaredPost`). For the first two the test also checks that the
@@ -425,15 +457,16 @@ artifact it checks the following.
    classified (section 21.6).
 
 `make test-target` runs all of this as part of `make check`. It fails if a program changes its class, its
-`planned` result, its claim or its behaviour in a variant, or if a program of one line does.
+`planned` result, its claim or its behaviour in a variant, or if a program of one line does. It then compares
+the claims from native Lowered blocks (section 21.12) with `pass_chain.json`.
 
-| Memories, 33 programs | `rust` | `haskell` |
+| Memories, 39 programs | `rust` | `haskell` |
 | --- | --- | --- |
-| Honest, accepted | 401 | 401 |
-| One wrong hint, accepted | 2109 | 2159 |
-| One wrong hint, refused | 1259 | 1286 |
-| One changed cell, accepted | 1104 | 1104 |
-| One changed cell, refused | 12674 | 12710 |
+| Honest, accepted | 483 | 483 |
+| One wrong hint, accepted | 2497 | 2547 |
+| One wrong hint, refused | 1611 | 1638 |
+| One changed cell, accepted | 1371 | 1371 |
+| One changed cell, refused | 15367 | 15403 |
 
 Wrong hints that already contradict an instruction are not in the table.
 
@@ -442,7 +475,7 @@ so they must be accepted: the address of a panic payload is free, and a comparis
 value that is not zero.
 
 The images come from a small generator in `tools/`, not from the 2.22.0 runner. It has an
-honest run for each of the 161 functions of the 33 programs. This is a test. The theorem covers all
+honest run for each of the 208 functions of the 39 programs. This is a test. The theorem covers all
 memories.
 
 ```sh
@@ -471,16 +504,14 @@ python3 -I tools/check_target.py --hs "$(cd hs && cabal list-bin --offline hc-hs
 
 ## 21.10 Next
 
-1. **Advice for 256-bit arithmetic.** `u512_safe_divmod_by_u256`, `u256_safe_divmod`, `u256_sqrt` and the
-   `u32` guarantees. The first two also return product tokens, so `Script.claims` must accept them as a
+1. **Advice for 256-bit arithmetic and conversions.** `u512_safe_divmod_by_u256`, `u256_safe_divmod`, `u256_sqrt`, the
+   `u32` guarantees and `*_try_from_felt252`. The first two also return product tokens, so `Script.claims` must accept them as a
    source.
 2. **Recursion and loops.** The weight must depend on the gas counter instead of the statement. This
    also needs `Defined` over the restricted inputs of `Metered`.
-3. **A larger class.** A typing rule for user enums that does not know names, helpers without a range-check
-   pointer in programs that can panic, and a rule for `bounded_int_trim_max`. The metered gates should
-   read panic result types from the declarations, as the typing gate does. Then the range-check segment check for conversions
-   from `felt252` and for signed arithmetic. The others need typing rules or calls into the word after the
-   code.
+3. **A larger class.** A typing rule for user enums that does not know names, functions that can panic, take
+   arguments and have no range-check pointer, and a rule for the `downcast` of signed products. The 31 programs that are contained but
+   not typed need typing rules. The 12 at `noTail` need calls into the word after the code.
 4. **The real runner.** Compare the memory of `prover` with that of the 2.22.0 runner.
 5. **Longer panic data.** The words of a panic with one word are done (section 21.13). For longer payloads the
    typing gate must know the list, so that `Contained.arrayWords` can be used without a run in its statement.
@@ -591,14 +622,15 @@ every program. The first column has 100 corpus programs and the second 86 progra
 | Strongest claim, per route | Corpus | One line |
 | --- | --- | --- |
 | `EndToEnd`, exact outcomes | 9 | 12 |
-| `EndToEnd`, exact outcomes with panic words (21.13) | 11 | 35 |
+| `EndToEnd`, exact outcomes with panic words (21.13) | 12 | 44 |
 | `UpToPanicData` only | 0 | 0 |
-| `SoundOnly` with panic words, no advice for the reference prover: `integer_sqrt`, `u256_math`, `u256_muldiv` | 3 | 2 |
-| `SoundOnly`, never panics, no advice for the reference prover: `bounded_guarantees`, `u512_divmod` | 2 | 0 |
-| `SoundOnly`, only with the gas headroom | 8 | 0 |
-| None | 67 | 37 |
+| `SoundOnly` with panic words, no advice for the reference prover: `i8_math`, `integer_sqrt`, `u256_inv_mod`, `u256_math`, `u256_muldiv` | 5 | 3 |
+| `SoundOnly` up to panic data, no advice: `amm_swap`, `closures`, `felt_div`, `loop_break`, `loop_sum`, `mutual_recursion`, `recursion_fib`, `u16_math`, `u256_divmod` | 9 | 0 |
+| `SoundOnly`, never panics, no advice: `bounded_guarantees`, `i128_ops`, `sint_ops`, `u512_divmod` | 4 | 12 |
+| None | 61 | 15 |
 
-The step bound is computed for all 25 `Covered` corpus programs. The largest is 1097 steps.
+The step bound is computed for 30 of the 39 `Covered` corpus programs. The largest is 1554 steps. The other 9 loop
+or recurse and have no such bound.
 
 From Lowered to CASM, on the blocks and the Sierra program of the **native** compiler. Every witness is
 accepted. [pass_chain.json](../../tools/pass_chain.json) records each program, and the routes agree.
@@ -606,15 +638,14 @@ accepted. [pass_chain.json](../../tools/pass_chain.json) records each program, a
 | Strongest claim, per route | Corpus programs |
 | --- | --- |
 | `EndToEnd`, exact outcomes: `ap_revocation`, `boolean_ops`, `bounded_nonzero`, `conversions`, `felt_arith`, `gas_balance`, `int_consts`, `legacy_constants`, `sn_addresses` | 9 |
-| `UpToPanicData`: `div_rem`, `match_enum`, `panic_path`, `small_checks`, `storage_roundtrip`, `u128_math`, `u32_math`, `u64_math`, `wide_mul` | 9 |
-| `SoundOnly`: `bounded_guarantees`, `integer_sqrt`, `u256_math`, `u256_muldiv`, `u512_divmod` | 5 |
-| None | 77 |
+| `UpToPanicData`: `div_rem`, `match_enum`, `panic_path`, `small_checks`, `storage_roundtrip`, `tuple_struct`, `u128_math`, `u32_math`, `u64_math`, `wide_mul` | 10 |
+| `SoundOnly`: `amm_swap`, `bounded_guarantees`, `closures`, `felt_div`, `i128_math`, `i128_ops`, `i8_math`, `integer_sqrt`, `loop_break`, `loop_sum`, `mutual_recursion`, `recursion_fib`, `sint_ops`, `struct_option`, `u16_math`, `u256_divmod`, `u256_inv_mod`, `u256_math`, `u256_muldiv`, `u512_divmod` | 20 |
+| None | 61 |
 
 The two tables are about different Sierra programs. The first uses the Sierra of the 2.22.0 compiler. Up to
 the numbers of its declarations, the native compiler emits the same for 52 of the 100 programs. For `i128_math`
-and `struct_option` it emits another program, whose range-check segment check fails, so they are in the
-first table only. The 77 also contain the 8 metered programs. Their passage from Lowered needs an answer
-at every input, which holds only with the headroom.
+and `struct_option` it emits another program. That one converts with `*_try_from_felt252`, which has no advice. So
+they have `SoundOnly` here and `UpToPanicData` in the first table.
 
 The classes are evaluated by Lean's interpreter, as in the rest of this chapter. No receipt and no release
 count uses a claim of this section.
@@ -639,14 +670,17 @@ every accepted run gives one (`Contained.returns_placed`).
 | Premise, beyond those of `upToPanicData` | Where it comes from |
 | --- | --- |
 | `fixedAppends` | Decided. At each append the end pointer is a cell without an offset. |
-| `wordsKnown` | Decided. The panic helper appends through a declared `array_append`. |
+| `wordsKnown` | Decided. Every function has a panic word, and a declared `array_append` writes it. A program that is typed by the book of all functions (loops, recursion or several allocations) has none. |
 
 - **No premise about memory.** Memory is a function on all naturals. An address with an offset can lie above
   the prime, where a reader of the pointer does not look (`stored_elsewhere`). Without an offset this cannot
   happen, so the theorem needs neither `FieldMemory` nor a bound on the cells.
 - **Existence.** The claim still says that a call that panics has an accepted run. That comes from the
   reference prover, as before. No premise is about an honest run.
-- **One word.** The typing gate accepts only panic payloads of one word.
+- **One word.** The words are known only for panic payloads of one word.
+- **Loops, recursion and several allocations.** The [book of all functions](automatic-typing.md#loops-and-recursive-functions)
+  types these programs, and its proof does not follow the words. They keep `UpToPanicData` or `SoundOnly`.
+- **Gas.** A panic next to other results keeps them, and `spoken` reports the returned gas counter with the words.
 - **Without advice.** `Covered.wordsSoundOnly` gives soundness with panic words to a program for which the reference
   prover has no advice. Then nothing shows that a recorded execution exists. So its source is the outcome
   of `meaning` with the word that `wordOf` computes from the program, and not `sierraWith`. `Covered.recorded`
@@ -663,9 +697,9 @@ more words**: the typing gate is the only source of `Answers` in the tools, and 
 `2^128` stays a premise also for the programs of `Passes`, whose step bound is far smaller: that each step puts a
 bounded number of cells into arrays is not proved.
 
-**On programs.** All 11 corpus programs and all 35 programs of one line that had `UpToPanicData` have
+**On programs.** All 12 corpus programs and all 44 programs of one line that had `UpToPanicData` have
 `exactWords`, on both routes: `div_rem`, `i128_math`, `match_enum`, `panic_path`, `small_checks`,
-`storage_roundtrip`, `struct_option`, `u128_math`, `u32_math`, `u64_math` and `wide_mul`. On each route 309 calls
+`storage_roundtrip`, `struct_option`, `tuple_struct`, `u128_math`, `u32_math`, `u64_math` and `wide_mul`. On each route 361 calls
 of these programs panicked in the 2.22.0 runner. For each, `spoken` on the memory of the reference prover and the
 word computed by `wordOf` are the runner's words, and `arrayWords` applies to the returned array. For every
 append, the check refuses an environment whose pointers have an offset.
@@ -673,10 +707,10 @@ append, the check refuses an environment whose pointers have an offset.
 **Controls.** `wrong_words_refused` is a run of two real instructions that refutes every source with another word, no
 word or two words, by soundness alone. `make test-target` changes compiled programs with panic words, with the
 Sierra program and the certificate kept, and requires a refusal of each change. On each
-route these are 329 changed large constants (the messages among them), 2598 exchanges of two of these, and
-1492 changes to words of the helpers that build the payload, which include the distance between the two pointers.
+route these are 528 changed large constants (the messages among them), 9955 exchanges of two of these, and
+1856 changes to words of the helpers that build the payload, which include the distance between the two pointers.
 In accepted memories of a panic it changes the word, and every cell that holds the end of the list. The
-memory is refused, or it shows the same words (456 refusals on the corpus). `CONTROLS` in [check_target.py](../../tools/check_target.py) are five
+memory is refused, or it shows the same words (570 refusals on the corpus). `CONTROLS` in [check_target.py](../../tools/check_target.py) are five
 more programs: two user enums of the form of a panic result, the corelib type returned as a value, panics with
 different messages in nested calls, and words made at run time.
 

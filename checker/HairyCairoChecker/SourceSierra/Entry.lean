@@ -313,13 +313,6 @@ def endingOk (p : V1.Sierra) (mode : Semantic.Mode) (metered : Bool) (f : SFunc)
         showsWords a.facts a.heap a.outs.flatten [message "Out of gas"]
     | _ => false
 
-theorem gasLeft_none {f : SFunc} (h : (f.rets.all fun t => !isGas p t) = true)
-    (vs : List Sierra.Value) : gasLeft p f vs = 0 := by
-  unfold gasLeft
-  rw [List.find?_eq_none.mpr fun x m => ?_]
-  · rfl
-  · simpa using List.all_eq_true.mp h x.1 (List.of_mem_zip m).1
-
 /-- The outcome that an ending describes. -/
 def SEnd.shownAs (w : World) (e : SEnd) : Option Cairo.Ending :=
   match e.focus with
@@ -353,7 +346,8 @@ theorem endingOk_sound {full : Prop} {H : RunContext} {w : World} {mode : Semant
       exact r
     · next v at_ =>
       simp only [Bool.and_eq_true, decide_eq_true_eq] at ok
-      refine ⟨.panicked (words w v), 0, by simp only [SEnd.shownAs, at_], nofun, fun _ => rfl,
+      refine ⟨.panicked (words w v), _, by simp only [SEnd.shownAs, at_], nofun,
+        fun gas => gasLeft_none gas (a.outs.map (cellsDen w)),
         .panicked ok.1.1 ?_ fun fl => ?_⟩
       · rw [selectorTerm_den]
         exact (ofInt_eq_iff.mpr (vanishes_sound k.1 ok.1.2)).trans rfl
@@ -362,7 +356,8 @@ theorem endingOk_sound {full : Prop} {H : RunContext} {w : World} {mode : Semant
         exact this
     · next at_ =>
       simp only [Bool.and_eq_true, decide_eq_true_eq] at ok
-      refine ⟨.outOfGas, 0, by simp only [SEnd.shownAs, at_], fun _ => ok.1.1.1, fun _ => rfl,
+      refine ⟨.outOfGas, _, by simp only [SEnd.shownAs, at_], fun _ => ok.1.1.1,
+        fun gas => gasLeft_none gas (a.outs.map (cellsDen w)),
         .panicked ok.1.1.2 ?_ fun fl => ?_⟩
       · rw [selectorTerm_den]
         exact (ofInt_eq_iff.mpr (vanishes_sound k.1 ok.1.2)).trans rfl

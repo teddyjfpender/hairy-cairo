@@ -9,11 +9,13 @@ import json
 from copy import deepcopy
 from pathlib import Path
 import sys
+import tempfile
 from unittest import TestCase, main
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_automatic_coverage as coverage  # noqa: E402
+import check_registry_forgeries as forgeries  # noqa: E402
 
 
 class TestAutomaticCoverage(TestCase):
@@ -150,6 +152,11 @@ class TestAutomaticCoverage(TestCase):
                   dict(good, lf_cost_scope="steps+range_checks per branch; builtin records one per builtin libfunc, "
                                            "none elsewhere assumed; holes alloc_local+size store_local-size "
                                            "branch_align+ap, balance assumed"),
+                  # the earlier scope with its three unproved items, and the theorem it was cited with
+                  dict(good, lf_cost_scope="steps+range_checks per branch; no range-check base: 0 assumed; "
+                                           "builtin records one per builtin libfunc, none elsewhere assumed; "
+                                           "holes alloc_local+size store_local-size branch_align+ap, balance assumed"),
+                  dict(good, lf_cost_theorem="HairyCairoChecker.Gas.Tariff.Tariffed.within"),
                   dict({k: v for k, v in good.items() if k != "lf_cost_theorem"}, lf_cost="unchecked"),
                   dict(good, status="Discharged"),
                   dict(good, extra=True), {k: v for k, v in good.items() if k != "costs_sha256"},
@@ -193,12 +200,104 @@ class TestAutomaticCoverage(TestCase):
                   dict(good, host_sites=[1.0]), dict(good, host_sites="1"),
                   {k: v for k, v in good.items() if k != "host_sites"},
                   dict(good, lf_cost="unchecked"), dict(good, theorem="HairyCairoChecker.Gas.Compose.Composed.sound"),
-                  dict(good, status="discharged-assuming-Host"), dict(good, extra=True)]
+                  dict(good, status="conditional-on-Contracts"),
+                  # the name before the rename
+                  dict(good, status="discharged-assuming-host"), dict(good, extra=True)]
         for receipt in forged:
             with self.subTest(receipt=receipt), self.assertRaises(ValueError):
                 coverage.inspect_gas_composition(program, dict(report, gas_composition=receipt))
         with self.assertRaises(ValueError):  # host sites need the program's statements
             coverage.inspect_gas_composition({"funcs": program["funcs"]}, report)
+
+    def test_a_conditional_gas_receipt_does_not_read_as_a_discharge(self):
+        """One status name in the checker, the gate and the forgery suite, without "discharged"."""
+        status = coverage.GAS_CONDITIONAL_STATUS
+        self.assertNotIn("discharged", status)
+        self.assertEqual(status, forgeries.HOST_STATUS)
+        lean = (coverage.ROOT / "checker/HairyCairoChecker/Gas/Compose.lean").read_text(encoding="utf-8")
+        self.assertIn(f'def conditionalStatus : String := "{status}"\n', lean)
+
+    def test_gas_composition_forgery_counts_are_pinned(self):
+        pins = forgeries.COMPOSE_EDITS
+        self.assertEqual(forgeries.check_composed(dict(pins)), 68)
+        for bad in ({}, dict(pins, dict_felt=6), dict(pins, loop_sum=5), dict(pins, other=1),
+                    {k: v for k, v in pins.items() if k != "sn_storage"},
+                    dict(pins, hash_mix=8, loop_sum=3)):  # the same total
+            with self.subTest(composed=bad), self.assertRaises(ValueError):
+                forgeries.check_composed(bad)
+
+    def test_the_price_cap_has_one_definition(self):
+        """The receipt check, the gas composition and runtime.builtin_costs use the same bound."""
+        prices = (coverage.ROOT / "spec/HairyCairoSpec/Sierra/Libfuncs/Prices.lean").read_text(encoding="utf-8")
+        self.assertIn("def cap : Nat := 2 ^ 32\n", prices)
+        self.assertEqual(coverage.GAS_PRICE_CAP, 2 ** 32)
+        for path in ("spec/HairyCairoSpec/Trust/Runtime.lean", "checker/HairyCairoChecker/Gas/Compose.lean"):
+            text = (coverage.ROOT / path).read_text(encoding="utf-8")
+            self.assertIn("Price.cap", text)
+            self.assertNotRegex(text, r"def \w*[cC]ap\b")
+
+    def test_arena_conditional_gas_receipt_is_exact_and_never_discharges(self):
+        names = ["storage_read_syscall", "felt252_dict_new", "felt252_dict_squash", "store_temp"]
+        decls = [{"id": {"id": i}, "long_id": {"generic_id": n}} for i, n in enumerate(names)]
+        call = [{"Invocation": {"libfunc_id": {"id": i}}} for i in range(4)]
+        backend = {key + "_sha256": c * 64 for key, c in (("sierra", "a"), ("meta", "b"), ("costs", "c"))}
+        plain = dict(status="discharged", theorem=coverage.GAS_COMPOSITION_THEOREM, sites=[],
+                     entries=[[0, 12000, [0] * 7]], precondition=coverage.GAS_PRECONDITION, price_cap=2**32,
+                     lf_cost="ok", lf_cost_theorem=coverage.GAS_TARIFF_THEOREM,
+                     lf_cost_scope=coverage.GAS_TARIFF_SCOPE, **backend)
+        arena = dict(arena_assumption=coverage.GAS_ARENA_ASSUMPTION, arena_predicate=coverage.GAS_ARENA_PREDICATE,
+                     arena_contract=coverage.GAS_ARENA_CONTRACT, arena_sites=[1, 2])
+        host = dict(host_assumption=coverage.GAS_HOST_ASSUMPTION, host_predicate=coverage.GAS_HOST_PREDICATE,
+                    host_contract=coverage.GAS_HOST_CONTRACT, host_sites=[3])
+        good = dict(plain, status=coverage.GAS_CONDITIONAL_STATUS, **arena)
+        dicts = {"funcs": [{"entry_point": 0}], "libfunc_declarations": decls,
+                 "statements": [call[3], call[1], call[2], {"Return": []}]}
+        mixed = dict(dicts, statements=[call[3], call[1], call[2], call[0], {"Return": []}])
+        def inspect(program, receipt):
+            return coverage.inspect_gas_composition(
+                program, dict(backend=backend, obligations=[], gas_composition=receipt))
+        self.assertIs(inspect(dicts, good), False)
+        self.assertIs(inspect(mixed, dict(good, **host)), False)
+        self.assertIs(inspect(dict(dicts, statements=[call[3], {"Return": []}]), plain), True)
+        for program, receipt in [
+                (dicts, plain),  # hides the dictionaries
+                (mixed, good),  # hides the syscall
+                (mixed, dict(plain, status=coverage.GAS_CONDITIONAL_STATUS, **host)),  # hides the dictionaries
+                (dicts, dict(good, **dict(host, host_sites=[]))),  # names a contract it does not need
+                (dicts, dict(plain, status=coverage.GAS_CONDITIONAL_STATUS)),
+                (dicts, dict(plain, **arena)), (dicts, dict(good, arena_assumption="STARKNET-SYSCALL-GAS-HOST")),
+                (dicts, dict(good, arena_predicate="True")), (dicts, dict(good, arena_contract="trusted")),
+                (dicts, dict(good, arena_sites=[])), (dicts, dict(good, arena_sites=[1])),
+                (dicts, dict(good, arena_sites=[2, 1])), (dicts, dict(good, arena_sites=[1.0, 2])),
+                (dicts, {k: v for k, v in good.items() if k != "arena_contract"}),
+                (dicts, {k: v for k, v in good.items() if k != "arena_sites"}),
+                # the entry bound before it named the dictionary credit
+                (dicts, dict(good, precondition="gas+wallet(entry)+sum(price*token_wallet(entry))<2^64; "
+                                                "BuiltinCosts parameters hold the runner's table"))]:
+            with self.subTest(receipt=receipt), self.assertRaises(ValueError):
+                inspect(program, receipt)
+
+    def test_a_program_that_only_accesses_a_dictionary_names_the_arena_contract(self):
+        names = ["felt252_dict_entry_get", "felt252_dict_entry_finalize", "store_temp"]
+        decls = [{"id": {"id": i}, "long_id": {"generic_id": n}} for i, n in enumerate(names)]
+        program = {"funcs": [{"entry_point": 0}], "libfunc_declarations": decls, "statements": [
+            *({"Invocation": {"libfunc_id": {"id": i}}} for i in range(3)), {"Return": []}]}
+        backend = {key + "_sha256": c * 64 for key, c in (("sierra", "a"), ("meta", "b"), ("costs", "c"))}
+        plain = dict(status="discharged", theorem=coverage.GAS_COMPOSITION_THEOREM, sites=[],
+                     entries=[[0, 5220, [0] * 7]], precondition=coverage.GAS_PRECONDITION, price_cap=2**32,
+                     lf_cost="ok", lf_cost_theorem=coverage.GAS_TARIFF_THEOREM,
+                     lf_cost_scope=coverage.GAS_TARIFF_SCOPE, **backend)
+        named = dict(plain, status=coverage.GAS_CONDITIONAL_STATUS, arena_assumption=coverage.GAS_ARENA_ASSUMPTION,
+                     arena_predicate=coverage.GAS_ARENA_PREDICATE, arena_contract=coverage.GAS_ARENA_CONTRACT,
+                     arena_sites=[0, 1])
+        def inspect(receipt):
+            return coverage.inspect_gas_composition(
+                program, dict(backend=backend, obligations=[], gas_composition=receipt))
+        self.assertIs(inspect(named), False)
+        # Neither an unconditional receipt nor one that omits an access is accepted.
+        for bad in (plain, dict(named, arena_sites=[0]), dict(named, arena_sites=[1])):
+            with self.subTest(receipt=bad), self.assertRaises(ValueError):
+                inspect(bad)
 
     def test_gas_reserve_sites_are_exact(self):
         decls = [{"id": {"id": 7}, "long_id": {"generic_id": "gas_reserve_create"}},
@@ -408,13 +507,15 @@ class TestAutomaticCoverage(TestCase):
                   "SOURCE_METERING": "empty-gas-ledger", "TYPED_FLOOR": coverage.same_on_routes((3, 41)),
                   "SOURCE_CALLS": coverage.same_on_routes([[14, 0]]),
                   "SOURCE_OBLIGATIONS": coverage.same_on_routes([])}
+        models = {name: "derived-core/v1"}
         hashes = dict.fromkeys(("source", "sierra", "casm", "certificate", "meta", "costs"), "a" * 64)
         with patch.dict(coverage.SOURCE_PROOFS, {name: tables["SOURCE_PROOFS"]}), \
                 patch.dict(coverage.SOURCE_VERSIONS, {name: tables["SOURCE_VERSIONS"]}), \
                 patch.dict(coverage.SOURCE_METERING, {name: tables["SOURCE_METERING"]}), \
                 patch.dict(coverage.TYPED_FLOOR, {name: tables["TYPED_FLOOR"]}), \
                 patch.dict(coverage.SOURCE_CALLS, {name: tables["SOURCE_CALLS"]}), \
-                patch.dict(coverage.SOURCE_OBLIGATIONS, {name: tables["SOURCE_OBLIGATIONS"]}):
+                patch.dict(coverage.SOURCE_OBLIGATIONS, {name: tables["SOURCE_OBLIGATIONS"]}), \
+                patch.dict(coverage.SOURCE_MODELS, models):
             receipt = coverage.expected_metered("2.22.0", name, hashes, False)
             self.assertEqual((receipt["program"], receipt["source_model"]), ("derived", "derived-core/v1"))
             self.assertEqual(receipt["backend"]["proof_scopes"], {})
@@ -424,7 +525,66 @@ class TestAutomaticCoverage(TestCase):
         closed = coverage.expected_metered("2.22.0", "felt_arith", hashes, False)
         self.assertEqual(closed["program"], "felt_arith")
         self.assertNotIn("source_model", closed)
-        self.assertFalse(any(coverage.derived(case) for case in coverage.SOURCE_PROOFS))
+        self.assertEqual([c for c in coverage.SOURCE_PROOFS if coverage.derived(c)], ["i128_ops", "sint_ops"])
+        for case in ("i128_ops", "sint_ops"):
+            integer = coverage.expected_metered("2.22.0", case, hashes, False)
+            self.assertEqual((integer["program"], integer["source_model"]), ("derived", "derived-int/v1"))
+            with self.assertRaisesRegex(ValueError, "unregistered"):
+                coverage.expected_metered("2.19.6", case, hashes, False)
+
+    def test_signed_scopes_are_route_specific(self):
+        sites = {route: coverage.route_policy(coverage.SOURCE_OBLIGATIONS, "sint_ops", route)
+                 for route in coverage.ROUTES}
+        self.assertNotEqual(sites["reference"], sites["native"])
+        for route, other in zip(coverage.ROUTES, reversed(coverage.ROUTES)):
+            coverage.check_source_sites("sint_ops", route, {"obligations": sites[route]})
+            coverage.check_source_scopes("sint_ops", route, {"range_check": 16})
+            for wrong in [sites[other], sites[route][:-1], sites[route][::-1], [*sites[route], [500, "range_check"]]]:
+                with self.assertRaisesRegex(ValueError, "source proof obligations"):
+                    coverage.check_source_sites("sint_ops", route, {"obligations": wrong})
+
+    def test_every_certified_alignment_is_refused(self):
+        name = "i128_ops"
+        coverage.check_source_policy()
+        for broken in [{}, {name: "derived-int/v2"}, dict(coverage.SOURCE_MODELS, felt_arith="derived-core/v1")]:
+            with patch.object(coverage, "SOURCE_MODELS", broken), \
+                 self.assertRaisesRegex(ValueError, "models or alignments"):
+                coverage.check_source_policy()
+        hashes = {key: "a" * 64 for key in ("source", "observation", "sierra", "casm", "certificate", "meta", "costs")}
+        native = {**{k: v for k, v in hashes.items() if k != "observation"}, "lir": "b" * 64,
+                  "lir_certificate": "c" * 64}
+        rows = coverage.SOURCE_ALIGNMENTS[name]
+        report = dict(format="hc-test/source-int-core/v1", upstream="cairo-lang-2.22.0", production=False,
+                      replays=25, refused=182, sha256=hashes, coordinated_alignments=rows["reference"])
+        report["native"] = dict(sha256=native, replays=25, refused=182, detached_lir_refused=2,
+                                coordinated_alignments=rows["native"])
+        coverage.verify_source_report("2.22.0", name, report, hashes, None, native)
+        short = dict(report, coordinated_alignments=rows["reference"][1:])
+        missing = {k: v for k, v in report.items() if k != "coordinated_alignments"}
+        for wrong in (short, missing):
+            with self.assertRaisesRegex(ValueError, "proof binding"):
+                coverage.verify_source_report("2.22.0", name, wrong, hashes, None, native)
+        # Every row is changed once, together with its cost row, and restored.
+        listed = rows["reference"]
+        work = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        files = {"costs": work / "k.json", "certificate": work / "t.json"}
+        aligned = [{"align": int(i in listed[::2])} for i in range(max(listed) + 1)]
+        files["certificate"].write_text(json.dumps({"statements": aligned}))
+        costs = [{"statement": i, "ap_change": aligned[i]["align"]} for i in listed]
+        files["costs"].write_text(json.dumps({"ap_changes": costs}))
+        seen = []
+
+        def refused(changed):
+            sites = json.loads(changed["certificate"].read_text())["statements"]
+            prices = json.loads(changed["costs"].read_text())["ap_changes"]
+            seen.append(([i for i, s in enumerate(sites) if s != aligned[i]],
+                         [r["statement"] for r, old in zip(prices, costs) if r != old]))
+
+        coverage.refuse_alignments("2.22.0", name, False, files, work, refused)
+        self.assertEqual(seen, [([i], [i]) for i in listed])
+        files["costs"].write_text(json.dumps({"ap_changes": costs[1:]}))
+        with self.assertRaisesRegex(ValueError, "aligned statements changed"):
+            coverage.refuse_alignments("2.22.0", name, False, files, work, refused)
 
     def test_address_cast_and_projection_scopes(self):
         sites = [[0, "range_check"], [11, "range_check"]]
@@ -457,6 +617,65 @@ class TestAutomaticCoverage(TestCase):
             first[2], second[2] = second[2], first[2]
             with self.assertRaisesRegex(ValueError, "concrete operation coverage changed"):
                 coverage.check_operation_scope(self.version, rows)
+
+    def test_receipt_free_rows_cannot_claim_a_receipt(self):
+        # The relabelled version is legal for the same ID, so only the exact
+        # per-statement assignment separates the two kinds of evidence.
+        lean = dict(groups=[dict(rules="hc-math/store/v1", witnesses=["store_temp"]),
+                            dict(rules="hc-math/enum/v1", witnesses=["enum_match_v2"])],
+                    strength=dict(additional=[dict(rules=rules, names=ids)
+                                              for rules, ids in coverage.math.ADDITIONAL.items()]))
+        rules = coverage.math.site_rules(lean)
+        self.assertEqual(rules["enum_match_v2"], {"hc-math/enum/v1", "hc-math/enum-dispatch/v1"})
+        self.assertEqual({v for v in rules["store_temp"] if coverage.math.strength(v) == "receipt-bound"},
+                         {"hc-math/cursor-store/v1", "hc-math/packet-store/v1"})
+        site = [8, "store_temp", "hc-math/store/v1"]
+        rows = [dict(case="fixture", operations={"reference": {"rows": [site, None]}})]
+        encoded = json.dumps([["fixture", [site, None]]], separators=(",", ":")).encode()
+        self.assertEqual(coverage.operation_counts(rows, "reference")["by_evidence"], {"receipt-free": 1})
+        with patch.dict(coverage.REFERENCE_OPERATIONS, {self.version: coverage.sha256(encoded).hexdigest()}):
+            coverage.check_operation_scope(self.version, rows)
+            for claim in ("hc-math/packet-store/v1", "hc-math/cursor-store/v1"):
+                site[2] = claim
+                self.assertEqual(coverage.operation_counts(rows, "reference")["by_evidence"], {"receipt-bound": 1})
+                with self.subTest(claim=claim), self.assertRaisesRegex(ValueError, "operation coverage changed"):
+                    coverage.check_operation_scope(self.version, rows)
+        for unknown in ("hc-math/store/v2", "hc-math/packet-store/v0", ""):
+            with self.subTest(unknown=unknown), self.assertRaisesRegex(ValueError, "unreviewed rules version"):
+                coverage.math.strength(unknown)
+
+    def test_rule_must_belong_to_the_operation(self):
+        """A packet or dispatch version on another operation is refused before any pin."""
+        program = dict(statements=[{"Invocation": {"libfunc_id": {"id": 4}}}, {"Return": []}],
+                       libfunc_declarations=[dict(id={"id": 4}, long_id=dict(generic_id="enum_match_v2"))],
+                       type_declarations=[], funcs=[])
+        raw = json.dumps(program).encode()
+        proof = dict(kernel=True, scope="complete", format="hc-check/sierra-casm/v1", mode="metered",
+                     proof_scopes={}, sierra_sha256=coverage.sha256(raw).hexdigest(),
+                     **{k + "_sha256": "a" * 64 for k in ("casm", "certificate", "meta", "costs")})
+        rules = {"enum_match_v2": frozenset(["hc-math/enum/v1", "hc-math/enum-dispatch/v1"])}
+
+        def inspect(version):
+            return coverage.inspect_operations(self.version, raw, dict(
+                format="hc-check/operation-coverage/v5", upstream="cairo-lang-" + self.version, production=False,
+                scope="standalone-specializations", statements=2, backend=proof, every_invocation=True,
+                gas_composition=dict(status="open", reason="OBL-GAS-COMPOSE: test"),
+                range_segment=dict(coverage.RANGE_SEGMENT, discharged=False, open_obligations=[],
+                                   runtime_return=dict(coverage.RANGE_RETURN, required=False)),
+                ownership=dict(coverage.OWNERSHIP, verified=False, writes=[], contract=dict(
+                    coverage.OWNERSHIP_CONTRACT, verified=False, sites=None, makers=None, fresh=[]),
+                    append=dict(coverage.OWNERSHIP_APPEND, verified=False, fresh=[]),
+                    calls=dict(coverage.OWNERSHIP_CALLS, verified=False, entries=[], fresh=[]),
+                    arena=dict(coverage.OWNERSHIP_ARENA, verified=False, entries=[], sites=[])),
+                discharges=[], discharge_theorems={}, contract_discharges=[], contract_theorems={},
+                assumed_contracts={}, assurance="in-model",
+                obligations=[], rows=[[4, "enum_match_v2", version], None],
+                **coverage.returned_calls.fields([])), rules)
+
+        self.assertEqual(inspect("hc-math/enum-dispatch/v1")[0], {"hc-math/enum-dispatch/v1": 1})
+        for wrong in ("hc-math/packet-enum/v1", "hc-math/packet-match/v1", "hc-math/enum", 7):
+            with self.subTest(wrong=wrong), self.assertRaisesRegex(ValueError, "unsupported mathematical rule"):
+                inspect(wrong)
 
     def test_native_assignments_bind_sierra_and_each_site_independently(self):
         yes = [25, "store_temp", "hc-math/store/v1"]
@@ -598,7 +817,9 @@ class TestAutomaticCoverage(TestCase):
 
     def test_range_segment_verdict(self):
         uses = [[3, "deferred"], [4, "range_check"], [9, "range_check"]]
-        good = dict(coverage.RANGE_SEGMENT, discharged=True, open_obligations=[[3, "deferred"]])
+        local = dict(coverage.RANGE_RETURN, required=False)
+        good = dict(coverage.RANGE_SEGMENT, discharged=True, open_obligations=[[3, "deferred"]],
+                    runtime_return=local)
         coverage.inspect_range_segment(uses, good)
         kept = dict(good, discharged=False, open_obligations=uses)
         coverage.inspect_range_segment(uses, kept)
@@ -606,23 +827,48 @@ class TestAutomaticCoverage(TestCase):
                dict(good, open_obligations=[]), dict(good, open_obligations=uses[:2]),
                dict(kept, open_obligations=[[3, "deferred"]]), dict(good, assumption="none"),
                dict(good, theorem="HairyCairoChecker.V1.check_sound"),
-               {k: v for k, v in good.items() if k != "receipt_theorem"}, dict(good, extra=True), None]
+               {k: v for k, v in good.items() if k != "receipt_theorem"}, dict(good, extra=True), None,
+               {k: v for k, v in good.items() if k != "runtime_return"}, dict(good, runtime_return=None),
+               *(dict(good, runtime_return=tail) for tail in (
+                   dict(local, required=True), dict(local, required=0), dict(local, assumption="none"),
+                   dict(local, policy="air.range_check"), dict(local, extra=1), {"required": False}))]
         for probe in bad:
             with self.subTest(probe=probe), self.assertRaisesRegex(ValueError, "range segment"):
                 coverage.inspect_range_segment(uses, probe)
+        # An artifact that calls the runner's return word cannot hide that dependency.
+        called = [[1, "runtime_return"], *uses]
+        tailed = dict(good, open_obligations=called[:2], runtime_return=dict(local, required=True))
+        coverage.inspect_range_segment(called, tailed)
+        self.assertEqual(coverage.range_policies(tailed), {coverage.RANGE_POLICY, coverage.RANGE_TAIL_POLICY})
+        self.assertEqual(coverage.range_policies(good), {coverage.RANGE_POLICY})
+        with self.assertRaisesRegex(ValueError, "hides or invents"):
+            coverage.inspect_range_segment(called, dict(tailed, runtime_return=local))
 
     def test_range_segment_discharges_are_pinned(self):
         uses = [[2, "range_check"]]
         def report(discharged, obligations=uses):
             return dict(obligations=deepcopy(obligations), range_segment=dict(
                 coverage.RANGE_SEGMENT, discharged=discharged,
+                runtime_return=dict(coverage.RANGE_RETURN, required=["runtime_return"] in [u[1:] for u in obligations]),
                 open_obligations=[u for u in obligations if not (discharged and u[1] == "range_check")]))
         rows = [dict(case="left", operations=dict(reference=report(True), native=report(False))),
                 dict(case="right", operations=dict(reference=report(True), native=report(True))),
                 dict(case="plain", operations=dict(reference=report(True, []), native=report(False, [])))]
         pin = {"reference": ["left", "right"], "native": ["right"]}
-        self.assertEqual(coverage.range_discharges(self.version, rows), pin)
-        with patch.object(coverage, "RANGE_DISCHARGED", {self.version: pin}):
+        self.assertEqual(coverage.range_discharges(self.version, rows), (pin, {}))
+        called = deepcopy(rows)
+        called[1]["operations"]["native"] = report(True, [[1, "runtime_return"], *uses])
+        tail = {"native": ["right"]}
+        self.assertEqual(coverage.range_discharges(self.version, called), (pin, tail))
+        # A verdict that starts or stops needing the runner's return word needs review too.
+        for pinned, passing, failing in (({}, rows, called), (tail, called, rows)):
+            with patch.object(coverage, "RANGE_DISCHARGED", {self.version: pin}), \
+                    patch.object(coverage, "RANGE_RUNTIME_RETURN", {self.version: pinned}):
+                coverage.check_range_segments(self.version, passing)
+                with self.assertRaisesRegex(ValueError, "range segment"):
+                    coverage.check_range_segments(self.version, failing)
+        with patch.object(coverage, "RANGE_DISCHARGED", {self.version: pin}), \
+                patch.object(coverage, "RANGE_RUNTIME_RETURN", {self.version: {}}):
             coverage.check_range_segments(self.version, rows[::-1])
             # A program without range rows changes nothing either way.
             changed = deepcopy(rows)

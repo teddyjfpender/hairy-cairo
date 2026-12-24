@@ -109,7 +109,7 @@ theorem Failure.invalid {H : Heap} {f : Failure} {token : Value} {r : Felt}
   have row : Equation (· * ·) H f.base f.m (f.extra a b) :=
     batch f.base ptr f.m [f.extra a b] width modSmall modulus (by change 1 < 2^96; decide)
       recMul (by simpa [Row.cells, Failure.extra] using extra) _ (by simp)
-  obtain ⟨vs,ys,z,v,y,⟨nz,hz,-⟩,mul⟩ := row
+  obtain ⟨vs,ys,z,v,y,⟨nz,hz⟩,mul⟩ := row
   have eq : vs = xs := Heap.Cells.unique v.2.1 value (v.1.trans len.symm)
   subst vs
   change H.Cells (f.base + (f.rc-f.base)).val z at hz

@@ -8,6 +8,10 @@ identical version, when the independent store rules are withheld, and the
 exact number of opaque dictionary stores and uninitialized-local drops
 that only the layout domain covers. A change in any count needs review:
 it means the fixtures or a rule changed.
+
+The second test asks the same oracle for the types of every libfunc in the
+whole corpus and compares them with the checker's producer signatures
+(tools/check_producer_types.lean).
 """
 from pathlib import Path
 import os
@@ -24,6 +28,8 @@ EXPECTED = [
     "opaque Felt252Dict stores covered only by the layout domain: 20 (40 substitutions refused)",
     "opaque Uninitialized drops covered only by the layout domain: 7 (4 substitutions refused)",
 ]
+PRODUCERS = ["producer types: 100 programs, 160 operations, 780 declarations and 6206 roles equal to upstream, "
+             "1333 altered programs refused"]
 
 
 class HeldOutPackets(unittest.TestCase):
@@ -44,6 +50,20 @@ class HeldOutPackets(unittest.TestCase):
                                   cwd=ROOT / "checker", text=True, capture_output=True, timeout=1200)
         self.assertEqual(proc.returncode, 0, proc.stderr[-2000:])
         self.assertEqual(proc.stdout.strip().splitlines(), EXPECTED)
+
+    @unittest.skipUnless(CORPUS.is_dir() and ORACLE.is_file(), "Cairo 2.22.0 corpus or oracle is not built")
+    def test_producer_types(self):
+        with tempfile.TemporaryDirectory(prefix="hc-producer-types-") as work:
+            for sierra in sorted(CORPUS.glob("*/program.sierra.json")):
+                proc = subprocess.run([str(ORACLE), "signatures", str(sierra)],
+                                      text=True, capture_output=True, timeout=300)
+                self.assertEqual(proc.returncode, 0, f"{sierra.parent.name}: {proc.stderr[-500:]}")
+                (Path(work) / f"{sierra.parent.name}.json").write_text(proc.stdout)
+            proc = subprocess.run(["lake", "env", "lean", "-DwarningAsError=true", "--run",
+                                   "../tools/check_producer_types.lean", str(CORPUS), work],
+                                  cwd=ROOT / "checker", text=True, capture_output=True, timeout=1800)
+        self.assertEqual(proc.returncode, 0, proc.stderr[-2000:])
+        self.assertEqual(proc.stdout.strip().splitlines(), PRODUCERS)
 
 
 if __name__ == "__main__":

@@ -109,7 +109,7 @@ theorem Link.only {p : Sierra} {src : ByteArray} {table : List (Nat × Nat)} (L 
 
 /-- The type is a panic result of the corelib. The name must hash to the identifier of the type, and
 no other crate can declare a name in `core::panics`. -/
-def panics (p : Sierra) (t : Nat) : Bool := (p.types.lookup t).any AutomaticOutcome.corePanicResult
+def panics (p : Sierra) (t : Nat) : Bool := (p.types.lookup t).any AutomaticBook.corePanicResult
 
 /-- The type has the form of a panic result, whatever its name is: an enum with two variants, where a
 field of the second one is an array. -/
@@ -129,7 +129,7 @@ class, and their panic results are found by name. -/
 def valueSize (p : Sierra) (mode : Semantic.Mode) (f : SFunc) (t : Nat) : Option Nat :=
   match mode with
   | .deterministic => wrapped p .deterministic f t
-  | .family => match AutomaticOutcome.declaredPost p f with
+  | .family => match Target.Typing.declaredPost p f with
     | some _ => wrapped p .family f t
     | none => panicResult p t
 
@@ -159,10 +159,10 @@ inductive Reads (full : Prop) (p : Sierra) (mode : Semantic.Mode) (f : SFunc) (h
   /-- A return. -/
   | returned : selector p mode f vs = 0 →
       Reads full p mode f heap vs ⟨.returned (results p mode f vs), gasLeft p f vs⟩
-  /-- A panic. Only the policy for panic results can read it. A gas cell next to it is not reported. -/
+  /-- A panic, with the gas cell next to it. Only the policy for panic results can read it. -/
   | panicked {words : List Felt} : mode = .family → selector p mode f vs = 1 →
       (full → PanicWords heap vs.flatten words) →
-      Reads full p mode f heap vs ⟨.panicked words, 0⟩
+      Reads full p mode f heap vs ⟨.panicked words, gasLeft p f vs⟩
 
 /-- **The statement of the validator.** Every accepted Sierra run of every entry shows a behaviour
 of the source. `full` limits the claim to runs that have their appends in memory, and adds the exact
@@ -189,15 +189,27 @@ def panicsRead (p : Sierra) (mode : Semantic.Mode) (f : SFunc) : Bool :=
     else !(panicForm p t || panics p t)
 
 /-- The return type of an entry can be read: an ordinary result, or one panic result at the end. A
-panic result with a value of an unknown type cannot, under either policy. -/
+panic result with a value of an unknown type cannot, under either policy. The pointer and the counter
+come first also in a function whose declared result the typing gate knows. -/
 def readable (p : Sierra) (mode : Semantic.Mode) (f : SFunc) : Bool :=
   panicsRead p mode f && match mode with
   | .deterministic => true
-  | .family => match AutomaticOutcome.declaredPost p f with
+  | .family => implicitsFirst p (f.params.map Prod.snd) && implicitsFirst p f.rets &&
+    match Target.Typing.declaredPost p f with
     | some (.ordinary _) => true
-    | some (.result id _ _) => f.rets.getLast? == some id
+    | some (.result id _ _) =>
+      f.rets.getLast? == some id && panics p id && f.rets.all fun t => !isGas p t
+    | some (.panicking _ (some (id, _))) => f.rets.getLast? == some id && panics p id && !isGas p id
     | some _ => false
-    | none => implicitsFirst p (f.params.map Prod.snd) && implicitsFirst p f.rets
+    | none => true
+
+/-- A function that returns no gas counter leaves no gas. -/
+theorem gasLeft_none {p : Sierra} {f : SFunc} (h : (f.rets.all fun t => !isGas p t) = true)
+    (vs : List Sierra.Value) : gasLeft p f vs = 0 := by
+  unfold gasLeft
+  rw [List.find?_eq_none.mpr fun x m => ?_]
+  · rfl
+  · simpa using List.all_eq_true.mp h x.1 (List.of_mem_zip m).1
 
 /-- The source has no loop and no recursion, so each of its runs ends (`Cairo.Behaves.ends`). -/
 def Straight (src : ByteArray) : Prop :=

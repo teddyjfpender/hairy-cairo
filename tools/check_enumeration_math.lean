@@ -38,19 +38,21 @@ private def find (p : V1.Sierra) (id : Nat) (name : String) (sel : Option Int :=
     | throw (fail s!"expected one {name}<{id},{sel}>")
   return d
 
-/-- The typed resolver refuses, and so does every other rule. A declaration
-marked `dispatch` is instead covered by the receipt-free raw-representation
-dispatch family alone: withholding that family restores the refusal. -/
-private def rejected (why : String) (p : V1.Sierra) (d : V1.Decl) (dispatch := false) : IO Unit := do
-  let withheld := HairyCairoChecker.Math.Coverage.classifyWith {rules := ["dispatch"]} p d ctx
-  require s!"accepted {d.generic}: {why}" ((resolve p d ctx).isNone &&
-    (withheld.map Subtype.val != some version))
-  let full := (HairyCairoChecker.Math.Coverage.classify p d ctx).map Subtype.val
-  if dispatch then
-    require s!"raw dispatch {d.generic}: {why}" (full == some version &&
-      (HairyCairoChecker.Math.Layout.resolve HairyCairoChecker.Math.Dispatch.family p d ctx).isSome)
-  else
-    require s!"accepted {d.generic}: {why}" (full != some version)
+private def reported (p : V1.Sierra) (d : V1.Decl) : Option String :=
+  (HairyCairoChecker.Math.Coverage.classify p d ctx).map Subtype.val
+
+/-- The typed resolver refuses, and neither the typed nor the raw dispatch
+version is reported. -/
+private def rejected (why : String) (p : V1.Sierra) (d : V1.Decl) : IO Unit :=
+  require s!"accepted {d.generic}: {why}" ((resolve p d ctx).isNone && reported p d != some version &&
+    reported p d != some HairyCairoChecker.Math.Dispatch.version)
+
+/-- Outside the typed domain, but admitted by the receipt-free dispatch
+family. The row must have that family's version, never the typed one. -/
+private def raw (why : String) (p : V1.Sierra) (d : V1.Decl) : IO Unit :=
+  require s!"raw dispatch {d.generic}: {why}" ((resolve p d ctx).isNone &&
+    (HairyCairoChecker.Math.Layout.resolve HairyCairoChecker.Math.Dispatch.family p d ctx).isSome &&
+    reported p d == some HairyCairoChecker.Math.Dispatch.version && HairyCairoChecker.Math.Dispatch.version != version)
 
 private def trial (p : V1.Sierra) (d : V1.Decl) (x : Packet Felt)
     (branch : Nat) (out : Packet Felt) (steps : Nat) (bad : List Sierra.Value) : IO Unit := do
@@ -128,7 +130,7 @@ private def special (p : V1.Sierra) (v : Sierra.Value) (out : Sierra.Value) (mod
   -- Raw dispatch needs the program's own unique declaration of this key.
   let declared := p.libfuncs.any fun (_,d) =>
     d.generic == "enum_match_v2" && d.args.head?.bind V1.typeArg == some n
-  rejected "result cannot be a v2 input" p ⟨"enum_match_v2",[arg n]⟩ (dispatch := modern && declared)
+  (if modern && declared then raw else rejected) "result cannot be a v2 input" p ⟨"enum_match_v2",[arg n]⟩
   rejected "error construction" p ⟨"enum_init",[arg n,value 1 [1]]⟩
   let some q := p.types.lookup err | throw (fail "missing error ABI")
   let some [marker,array] := (q.args.drop 1).mapM V1.typeArg | throw (fail "missing markers")

@@ -362,4 +362,15 @@ theorem run_sound {r : Report} {f : SFunc} {args : List Refine.Value} {mem : Mem
   · obtain ⟨a, q, ha, hq, -, all⟩ := traced_sound ok entry sizes traced
     exact ⟨a, q, ha, hq, all⟩
 
+/-- The trust-policy contract that `run_sound` assumes (`tools/trust-policy.json`, default
+off). It is a requirement on the caller. -/
+inductive ArenaContractId where
+  /-- The caller's arena check accepted the run, `HairyCairoSpec.Trust.ArenaCondition`. -/
+  | validated
+  deriving DecidableEq, Repr
+
+/-- Public identifier of the contract, as `tools/trust-policy.json` declares it. -/
+def ArenaContractId.label : ArenaContractId → String
+  | .validated => "arena.validated"
+
 end HairyCairoChecker.V1.Dictionaries

@@ -44,7 +44,7 @@ driver separately pins the complete recording.
 
 | Stage | Evidence |
 | --- | --- |
-| Allocation | [Allocation and ArenaContract](../../spec/HairyCairoSpec/Sierra/Libfuncs/Dictionary.lean) check arena snapshots and distinct starts. The adapter also tests non-overlap of the two reserved 18-cell intervals. |
+| Allocation | [Allocation and ArenaContract](../../spec/HairyCairoSpec/Sierra/Libfuncs/Dictionary.lean) check arena snapshots and starts. The contract lets an empty segment share its start; the adapter reserves separate intervals, so it requires distinct starts. It also tests non-overlap of the two reserved 18-cell intervals. |
 | Access | Each pending entry carries its actual `Open` observation and `dictGet` relation. Its dictionary becomes available again only after `Close` and `dictFinalize`. Address continuity and the previous value are checked against the chronological `History`. |
 | Finalization | [Finalize](../../spec/HairyCairoSpec/Sierra/Libfuncs/Squash.lean) binds the arena counter, index and gap, dictionary start, terminal pointer and closing ordinal. The adapter separately enforces one-time handle consumption. |
 | Regrouping | [Replay.complete](../../spec/HairyCairoSpec/Sierra/Dictionary/Replay.lean) reconstructs chronological history from the proposed index permutation. Every index is in range and occurs once. Accesses within a key retain their order. `History.unique` identifies the resulting map with the chronological one. |

@@ -38,7 +38,7 @@ private theorem signed_start {sub : Bool} {a b : CellRef} {x y : Felt} (hx : a.r
     rw [h, show signedOp true x y = asInt x - asInt y from rfl, ← encode_sub, ofInt_asInt, ofInt_asInt]
 
 /-- The size of a three-way fragment. -/
-private theorem threeway_size {a : ThreeWay} {T U : Int} {o : Option (CellRef × Nat)} {uses : Nat}
+private theorem threeway_size {a : ThreeWay} {T U : Int} {o : Option (CellRef × Nat)} {uses : RcUses}
     (h : a.build T U o uses = some c) : 8 ≤ codeSize c.code ∧ c.rcBase = o := by
   unfold ThreeWay.build at h
   split at h <;> cases h

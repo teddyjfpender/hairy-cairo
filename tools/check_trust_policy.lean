@@ -4,8 +4,8 @@ import Lean
 /-! The modules that fix the meaning of the opt-in trusted contracts.
 
 `tools/trust-policy.json` pins modules by hash. This check derives that list: it
-starts at the policy's `roots`, which are the premises of the contracts and the two
-functions that read their inputs from an artifact, and follows every constant a
+starts at the policy's `roots`, which are the premises of the contracts and models and
+the two functions that read the allocator's sites from an artifact, and follows every constant a
 definition or a type mentions. Theorems are not followed: a proof cannot change
 what a premise says. The modules reached must be exactly the pinned ones, and
 every premise must be a root. Run from `checker/`. -/
@@ -34,6 +34,12 @@ run_cmd do
   let contracts ← IO.ofExcept (policy.getObjValAs? (Array Json) "contracts")
   for c in contracts do
     let premise ← IO.ofExcept (c.getObjValAs? String "contract")
+    unless roots.contains premise do throwError "{premise} is not a root"
+    for other in ((c.getObjValAs? (Array Json) "companions").toOption.getD #[]) do
+      let premise ← IO.ofExcept (other.getObjValAs? String "contract")
+      unless roots.contains premise do throwError "{premise} is not a root"
+  for (_, model) in (← IO.ofExcept (policy.getObjVal? "models" >>= Json.getObj?)).toList do
+    let premise ← IO.ofExcept (model.getObjValAs? String "lean")
     unless roots.contains premise do throwError "{premise} is not a root"
   let env ← getEnv
   -- The lines of `assumes` name the clauses of the premise, all of them and no other.

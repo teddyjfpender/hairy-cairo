@@ -44,16 +44,17 @@ def unwrap (sized : Option Nat) (v : List Felt) : List Felt :=
 the name and the identifier of a corelib panic result: a user enum of the same form is an ordinary
 value, whose selector and padding are shown. -/
 def wrapped (p : V1.Sierra) (mode : Semantic.Mode) (f : SFunc) (t : Nat) : Option Nat :=
-  match mode with
-  | .deterministic =>
-    if (p.types.lookup t).any AutomaticOutcome.corePanicResult then
+  if (p.types.lookup t).any AutomaticBook.corePanicResult then
+    match mode with
+    | .deterministic =>
       if (Automatic.domain p t).isSome then none
       else (Automatic.successLayout p t).map fun x => x.1.cells.length
-    else none
-  | .family =>
-    match AutomaticOutcome.declaredPost p f with
-    | some (.result id data _) => if id = t then some data.cells.length else none
-    | _ => none
+    | .family =>
+      match Typing.declaredPost p f with
+      | some (.result id data _) | some (.panicking _ (some (id, data))) =>
+        if id = t then some data.cells.length else none
+      | _ => none
+  else none
 
 /-- The returned value, without the range-check pointer, the gas counter and the wrapper of a panic
 result. The runner reports the same cells. -/
@@ -61,12 +62,11 @@ def returned (p : V1.Sierra) (mode : Semantic.Mode) (f : SFunc) (vs : List Sierr
   (f.rets.zip vs).flatMap fun (t, v) =>
     if isRc p t || isGas p t then [] else unwrap (wrapped p mode f t) v
 
-/-- **Only a corelib panic result is unwrapped.** Any other type that the deterministic mode returns is
-shown with all its cells, whatever its form. -/
-theorem wrapped_core {p : V1.Sierra} {f : SFunc} {t n : Nat} (h : wrapped p .deterministic f t = some n) :
-    (p.types.lookup t).any AutomaticOutcome.corePanicResult = true := by
+/-- **Only a corelib panic result is unwrapped**, in both modes. Any other type is shown with all its
+cells, whatever its form. -/
+theorem wrapped_core {p : V1.Sierra} {mode : Semantic.Mode} {f : SFunc} {t n : Nat}
+    (h : wrapped p mode f t = some n) : (p.types.lookup t).any AutomaticBook.corePanicResult = true := by
   unfold wrapped at h
-  dsimp only at h
   split at h
   · assumption
   · cases h
@@ -81,10 +81,12 @@ def exactly (p : V1.Sierra) (i : Input p) : Seen → EndToEnd.Outcome
   | .outcome (.success vs) => ⟨.returned (returned p .deterministic i.f vs), gasLeft p i.f vs⟩
   | _ => ⟨.malformed, 0⟩
 
-/-- The same, where a panic is reported without its data. A result that can panic has no gas cell
-(`Outcome.render`), so nothing is hidden by the zero for its gas. -/
+/-- The same, where a panic is reported without its data. `.payload` and `.failure` have no gas cell
+(`Outcome.render`), so nothing is hidden by the zero for their gas. A `.panic` keeps the leading
+results, and the gas counter is read from them. -/
 def blurred (p : V1.Sierra) (mode : Semantic.Mode) (i : Input p) : Seen → Blurred
   | .outcome (.success vs) => .exactly ⟨.returned (returned p mode i.f vs), gasLeft p i.f vs⟩
+  | .outcome (.panic vs _ _) => .panicked (gasLeft p i.f vs)
   | .outcome _ => .panicked 0
   | _ => .exactly ⟨.malformed, 0⟩
 
@@ -110,9 +112,11 @@ the contents are not compared. So the claims below are made for programs without
 def clear (p : V1.Sierra) (mode : Semantic.Mode) : Bool :=
   p.funcs.all fun f => match mode with
     | .deterministic => (Automatic.outputDomains p f).any (·.all (·.cells.all (!opaqueCell ·)))
-    | .family => (AutomaticOutcome.declaredPost p f).any fun
+    | .family => (Typing.declaredPost p f).any fun
       | .payload => true
-      | .ordinary t | .result _ t _ => t.cells.all (!opaqueCell ·)
+      | .ordinary ts => ts.all (·.cells.all (!opaqueCell ·))
+      | .result _ t _ => t.cells.all (!opaqueCell ·)
+      | .panicking ts r => ts.all (·.cells.all (!opaqueCell ·)) && r.all (·.2.cells.all (!opaqueCell ·))
 
 /-! ## From Sierra -/
 

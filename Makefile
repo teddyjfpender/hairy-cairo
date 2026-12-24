@@ -75,12 +75,12 @@ SCRATCH    := build/conform
 CERTS      := $(SCRATCH)/certs
 
 .PHONY: help setup check-corelib lean audit-axioms hs rs lint lint-rs lint-hs lint-structure test test-rs \
-        test-hs test-lean test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-host test-publication assurance-coverage \
-        test-target test-source-sierra source-report obligation-frontier corpus conform bench check ci readiness proof-gaps package libfuncs pin-corpus forge clean runners fuzz-o2 \
+        test-hs test-lean test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-vm-agreement test-host test-publication assurance-coverage \
+        test-target test-source-sierra source-report obligation-frontier corpus conform bench check ci readiness proof-gaps call-ready package libfuncs pin-corpus forge clean runners fuzz-o2 \
         legacy-2.19.6 setup-legacy rs-legacy forge-legacy
 
 help:
-	@echo "targets: setup lean audit-axioms hs rs lint test test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-host test-publication assurance-coverage obligation-frontier source-report conform bench check ci readiness package libfuncs pin-corpus forge clean runners fuzz-o2 legacy-2.19.6 setup-legacy rs-legacy forge-legacy"
+	@echo "targets: setup lean audit-axioms hs rs lint test test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-vm-agreement test-host test-publication assurance-coverage contract-qualification obligation-frontier source-report conform bench check ci readiness call-ready package libfuncs pin-corpus forge clean runners fuzz-o2 legacy-2.19.6 setup-legacy rs-legacy forge-legacy"
 
 ## setup: warm the caches for the offline gate. Resolve the 2.22.0 compiler under
 ## rs/rust-toolchain.toml, including the independent VM runners. setup-legacy also
@@ -132,6 +132,7 @@ lint: lint-structure lint-rs lint-hs
 lint-structure:
 	$(PYTHON) tools/lint_structure.py
 	$(PYTHON) tools/test_package.py
+	$(PYTHON) tools/test_lean_policy.py
 
 lint-rs:
 	cd rs && $(CARGO) fmt --all -- --check
@@ -199,6 +200,7 @@ test-assurance: test-source test-products test-host test-publication
 	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/check_trust_policy.lean
 	$(PYTHON) tools/check_open_add.py "$(HC_HS)" $(HC_CHECK) $(HC) --oracle $(HC_ORACLE)
 	$(PYTHON) tools/check_end_to_end.py $(HC_ORACLE)
+	$(PYTHON) tools/check_air_coverage.py $(HC_ORACLE) $(CORPUS)
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_math.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_signed_math.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_boolean_math.lean
@@ -209,8 +211,12 @@ test-assurance: test-source test-products test-host test-publication
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_struct_math.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_structural_math.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_scalar_constants.lean
+	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_step_rules.lean
+	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_automatic_book.lean
+	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_automatic_safe.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_pair_constants.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_enumeration_math.lean
+	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_type_info.lean $(abspath $(CORPUS))
 	$(PYTHON) tools/test_generic_ops.py
 	HC_ORACLE=$(abspath $(HC_ORACLE)) $(PYTHON) tools/test_generic_packets.py
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_jump_math.lean
@@ -224,12 +230,19 @@ test-assurance: test-source test-products test-host test-publication
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_store_cursor.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_operation_coverage.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_gas_composition.lean
+	$(PYTHON) tools/check_call_sites.py $(HC_ORACLE) --corpus $(CORPUS) --checker $(HC_CHECK) \
+	  --hs "$(HC_HS)" --rust $(HC)
+	$(PYTHON) tools/test_returned_calls.py
 	$(PYTHON) tools/check_math_coverage.py
 	$(PYTHON) tools/check_math_mutations.py
 	$(PYTHON) tools/check_source_mutations.py
 	$(PYTHON) tools/test_qualification.py
 	$(PYTHON) tools/test_release_coverage.py
 	$(PYTHON) tools/test_obligation_frontier.py
+	$(PYTHON) tools/test_call_ready.py
+	$(PYTHON) tools/test_contract_qualify.py $(HC_CHECK)
+	$(PYTHON) tools/test_contract_report.py
+	$(PYTHON) tools/check_lean_policy.py $(HC_ORACLE) $(HC) "$(HC_HS)" $(HC_CHECK)
 	$(PYTHON) tools/check_automatic.py "$(HC_HS)" $(HC_CHECK) $(HC)
 	$(PYTHON) tools/check_derived.py $(CLOSED_TOOLS) --report $(SCRATCH)/derived.json
 	$(PYTHON) tools/check_derived_source.py --checker $(abspath $(HC_CHECK)) --oracle $(abspath $(HC_ORACLE)) \
@@ -238,6 +251,7 @@ test-assurance: test-source test-products test-host test-publication
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_typed_option.lean
 	$(PYTHON) tools/test_automatic_coverage.py
 	$(PYTHON) tools/test_semantic_coverage.py
+	$(PYTHON) tools/test_safe_coverage.py
 	$(PYTHON) tools/test_typed_runs.py
 	$(PYTHON) tools/test_native_outcomes.py
 	$(PYTHON) tools/test_entry_coverage.py
@@ -267,6 +281,11 @@ test-cairo-vm-lean: hs rs lean check-corelib corpus
 	@test -d "$(HC_CAIRO_VM_LEAN)" || { echo "Set HC_CAIRO_VM_LEAN to the prepared VM checkout" >&2; exit 2; }
 	$(PYTHON) tools/check_lean_vm.py --vm-root "$(HC_CAIRO_VM_LEAN)" $(CLOSED_TOOLS) \
 	  $(if $(strip $(HC_OCAML_VM)),--ocaml "$(HC_OCAML_VM)")
+
+## test-vm-agreement: compile our step model and cairo-vm-lean in one Lean build and compare them.
+test-vm-agreement:
+	@test -d "$(HC_CAIRO_VM_LEAN)" || { echo "Set HC_CAIRO_VM_LEAN to the prepared VM checkout" >&2; exit 2; }
+	$(PYTHON) tools/check_vm_agreement.py "$(HC_CAIRO_VM_LEAN)"
 
 ## assurance-coverage: receiving a complete backend receipt alone never counts as typed.
 ## metered-coverage.json is the 2.22.0 release report that production-preflight evaluates.
@@ -333,6 +352,11 @@ conform: rs hs lean runners check-corelib corpus
 	$(PYTHON) tools/check_scarb.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK) --jobs $(or $(HC_CHECK_JOBS),2)
 	$(PYTHON) tools/check_power.py $(HC_ORACLE) $(RUNNERS)/release/o2-run $(HC_CHECK) \
 	  $(HC_OPT) $(HC_O2) $(HC_POWER) $(HC_UNROLL)
+	HC_HS=$(HC_HS) HC_OPT=$(HC_OPT) HC_O2=$(HC_O2) HC_POWER=$(HC_POWER) HC_CHECK=$(HC_CHECK) \
+	  O2_RUN=$(RUNNERS)/release/o2-run $(PYTHON) tools/check_algebra.py
+	HC=$(HC) HC_HS=$(HC_HS) HC_OPT=$(HC_OPT) HC_O2=$(HC_O2) HC_POWER=$(HC_POWER) HC_CHECK=$(HC_CHECK) \
+	  HC_UNROLL=$(HC_UNROLL) HC_SUPEROPT=$(HC_SUPEROPT) HC_FOLD=$(HC_FOLD) HC_PRODUCT=$(HC_PRODUCT) \
+	  O2_RUN=$(RUNNERS)/release/o2-run $(PYTHON) tools/check_cyclic.py
 	$(PYTHON) tools/check_product.py $(HC_ORACLE) $(RUNNERS)/release/o2-run $(HC_CHECK) $(HC_PRODUCT)
 	$(PYTHON) tools/check_fold.py $(HC) $(HC_ORACLE) $(RUNNERS)/release/o2-run $(HC_CHECK) $(HC_FOLD)
 	$(PYTHON) tools/check_sort.py $(HC) $(HC_ORACLE) $(RUNNERS)/release/o2-run $(HC_CHECK) $(HC_FOLD)
@@ -415,6 +439,12 @@ legacy-2.19.6: rs rs-legacy hs lean runners check-corelib corpus
 	  --hs $(HC_HS) --rust $(HC) --checker $(HC_CHECK) --reports $(LEGACY_SCRATCH)
 	$(PYTHON) tools/check_derived.py $(LEGACY_CLOSED_TOOLS) --report $(LEGACY_SCRATCH)/derived.json
 	$(PYTHON) tools/check_closed.py $(LEGACY_CLOSED_TOOLS)
+	HC_HS=$(HC_HS) HC_OPT=$(HC_OPT) HC_O2=$(HC_O2) HC_POWER=$(HC_POWER) HC_CHECK=$(HC_CHECK) \
+	  O2_RUN=$(RUNNERS)/release/o2-run $(PYTHON) tools/check_algebra.py --legacy
+	HC=$(HC) HC_HS=$(HC_HS) HC_OPT=$(HC_OPT) HC_O2=$(HC_O2) HC_POWER=$(HC_POWER) HC_CHECK=$(HC_CHECK) \
+	  HC_UNROLL=$(HC_UNROLL) HC_SUPEROPT=$(HC_SUPEROPT) HC_FOLD=$(HC_FOLD) HC_PRODUCT=$(HC_PRODUCT) \
+	  O2_RUN=$(RUNNERS)/release/o2-run $(PYTHON) tools/check_cyclic.py --legacy
+	$(PYTHON) tools/check_lean_policy.py $(HC_LEGACY) $(HC) "$(HC_HS)" $(HC_CHECK)
 	@echo "make legacy-2.19.6: legacy checks green (not a release gate)"
 
 ## readiness: reconcile proof, native, gas and optimized evidence from the last conformance run
@@ -435,6 +465,15 @@ runners:
 	cd rs && CARGO_TARGET_DIR=$(abspath $(RUNNERS)) $(CARGO) build $(CARGO_OFFLINE) --locked --release --manifest-path ../bench/o1/runner/Cargo.toml
 	cd rs && CARGO_TARGET_DIR=$(abspath $(RUNNERS)) $(CARGO) build $(CARGO_OFFLINE) --locked --release --manifest-path ../bench/o2/runner/Cargo.toml
 
+.PHONY: bench-convolution
+## bench-convolution: opt-in unmetered experiment. Results stay in build/.
+bench-convolution: runners hs lean
+	mkdir -p build/convolution
+	HC_CONVOLUTION="$(shell cd hs && $(HS_ENV) $(CABAL) list-bin --offline exe:hc-convolution)" \
+	  HC_HS=$(HC_HS) HC_CHECK=$(HC_CHECK) O2_RUN=$(RUNNERS)/release/o2-run \
+	  $(PYTHON) bench/algebra/convolution/run.py >build/convolution/results.jsonl
+	$(PYTHON) bench/algebra/convolution/survey.py >build/convolution/survey.json
+
 ## fuzz-o2: the long O1/O2 differential fuzz run over generated loops (make check replays the
 ## fixed-seed corpus in hc-opt-test); FUZZ_SEEDS=a:b, report in build/o2fuzz.json
 FUZZ_SEEDS ?= 1000:1300
@@ -443,10 +482,13 @@ fuzz-o2: runners hs lean
 	  $(PYTHON) hs/hc-opt/test/fuzz/o2fuzz.py --seeds $(FUZZ_SEEDS) --report build/o2fuzz.json
 
 ## test-target: whole-program classes and the reference prover (docs/spec/21-target-progress.md).
-## Compares every program with tools/target_classes.json. Add TARGET_ARGS=--update after a review.
+## Compares every program with tools/target_classes.json, and the claims from native Lowered blocks to
+## CASM with tools/pass_chain.json. Add TARGET_ARGS=--update or CHAIN_ARGS=--update after a review.
 test-target: conform
 	$(PYTHON) tools/check_target.py --checker $(abspath $(HC_CHECK)) --oracle $(abspath $(HC_ORACLE)) \
 	  --rust $(abspath $(HC)) --hs "$(HC_HS)" --json $(SCRATCH)/target.json $(TARGET_ARGS)
+	$(PYTHON) tools/check_matching.py --suite chain --hs "$(HC_HS)" --rust $(abspath $(HC)) \
+	  --oracle $(abspath $(HC_ORACLE)) $(CHAIN_ARGS)
 
 ## test-source-sierra: source bytes against Sierra from both front ends, and down to CASM
 ## (docs/spec/24-source-to-sierra.md). Add SOURCE_SIERRA_ARGS=--update after a review.
@@ -464,6 +506,13 @@ source-report: corpus
 proof-gaps: corpus
 	$(PYTHON) tools/proof_gaps.py
 
+## call-ready: list the programs where only paired source proofs leave operations uncovered.
+## Needs the reports of make conform assurance-coverage from the current checker.
+## CALL_READY_ARGS=--show-returned-calls adds the uncounted view of docs/spec/call-sites.md.
+call-ready:
+	$(PYTHON) tools/call_ready.py $(SCRATCH)/metered-coverage.json $(HC_CHECK) \
+	  --output $(SCRATCH)/call-ready-programs.json $(CALL_READY_ARGS)
+
 ## check: the gate
 check: lint lean audit-axioms hs rs test conform assurance-coverage test-target test-source-sierra
 	@echo "make check: all green"
@@ -476,16 +525,30 @@ OBLIGATION_REPORT ?= $(SCRATCH)/metered-coverage.json
 obligation-frontier:
 	$(PYTHON) tools/obligation_frontier.py $(OBLIGATION_REPORT) $(OBLIGATION_FRONTIER_ARGS)
 
-.PHONY: production-preflight
+.PHONY: contract-qualification production-preflight
+## contract-qualification: check the opt-in contracts on every 2.22.0 corpus run (docs/spec/02-trust-base.md).
+## Evidence for those runs only. Needs the coverage report of make assurance-coverage. The air.* ids can
+## qualify only when HC_CAIRO_VM_LEAN names the pinned checkout. HC_OCAML_VM adds another engine.
+contract-qualification: lean runners corpus
+	$(PYTHON) tools/check_contracts.py $(SCRATCH)/metered-coverage.json --o2-run $(RUNNERS)/release/o2-run \
+	  --checker $(HC_CHECK) $(if $(strip $(HC_CAIRO_VM_LEAN)),--cairo-vm-lean "$(HC_CAIRO_VM_LEAN)") \
+	  $(if $(strip $(HC_OCAML_VM)),--ocaml "$(HC_OCAML_VM)")
+
 ## HC_ASSUME=ID[,ID] opts in to declared trusted contracts (tools/trust-policy.json). Default off:
 ## contract-conditional rows (for example range_check under air.range_check) are reported but not counted.
 HC_ASSUME ?=
+# Or decide the exit status by a named view (off, qualified, production);
+# test-host is informational and never qualifies a production release.
+HC_VIEW ?=
 ## Necessary coverage gate only. No archive, certificate or deployment is produced.
-## The named host contract STARKNET-SYSCALL-GAS-HOST is the policy id
-## starknet_os.syscall_gas (HC_ASSUME=starknet_os.syscall_gas). Off by default.
+## The named gas contracts are policy ids: STARKNET-SYSCALL-GAS-HOST is
+## starknet_os.syscall_gas and SEGMENT-ARENA-VALIDATED is runtime.segment_arena_gas. Off by default.
+## PREFLIGHT_ARGS=--show-returned-calls also prints an uncounted view. The verdict stays the same.
 production-preflight: check
+	$(MAKE) contract-qualification
 	$(PYTHON) tools/check_release_coverage.py $(SCRATCH)/metered-coverage.json $(HC_CHECK) \
-	  $(if $(strip $(HC_ASSUME)),--assume $(HC_ASSUME))
+	  --o2-run $(RUNNERS)/release/o2-run \
+	  $(if $(strip $(HC_ASSUME)),--assume $(HC_ASSUME)) $(if $(strip $(HC_VIEW)),--view $(HC_VIEW)) $(PREFLIGHT_ARGS)
 
 ## ci: require the complete test gate before creating an isolated preview.
 ci: check

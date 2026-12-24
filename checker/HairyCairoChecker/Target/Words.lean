@@ -19,7 +19,8 @@ accepted run, between the two pointers that the panic result returns (`spoken`).
 (`placedStrict`). It has only executions of `meaning`, and an accepted run gives one of them.
 
 **Premises.** `Voiced` adds two checks to `Passes`: no append of the artifact has an offset in its end
-pointer, and the panic helper appends through a declared `array_append`. So `exactWords` has no premise
+pointer, and the word of every panic is known (`wordsKnown`). A program with loops, recursion or several
+allocations has no such word: its proof (`AutomaticBook`) does not follow them. So `exactWords` has no premise
 about memory, no bound on cells and no premise about an honest run. That a run exists for a call that
 panics is part of the claim, since `Passes` has a prover that completes.
 
@@ -39,16 +40,19 @@ variable {p : V1.Sierra} {table : Gas.Costs} {A : Artifact} {mode : Semantic.Mod
 /-! ## Readers -/
 
 /-- The outcome of chapter 19, with the words of a panic. A panic whose words cannot be read is
-malformed. A result that can panic has no gas cell (`Outcome.render`). -/
+malformed. `.payload` and `.failure` have no gas cell (`Outcome.render`). A `.panic` keeps the leading
+results, and the gas counter is read from them. -/
 def spoken (p : V1.Sierra) (mode : Semantic.Mode) : Look (Input p) EndToEnd.Outcome := fun i m cells =>
   match readout p mode i cells, cells.bind (lastWords m) with
   | .outcome (.success vs), _ => ⟨.returned (returned p mode i.f vs), gasLeft p i.f vs⟩
+  | .outcome (.panic vs _ _), some ws => ⟨.panicked ws, gasLeft p i.f vs⟩
   | .outcome _, some ws => ⟨.panicked ws, 0⟩
   | _, _ => ⟨.malformed, 0⟩
 
 /-- The same outcome, if the only word of a panic is `word`. -/
 def told (p : V1.Sierra) (mode : Semantic.Mode) (i : Input p) (word : Felt) : Seen → EndToEnd.Outcome
   | .outcome (.success vs) => ⟨.returned (returned p mode i.f vs), gasLeft p i.f vs⟩
+  | .outcome (.panic vs _ _) => ⟨.panicked [word], gasLeft p i.f vs⟩
   | .outcome _ => ⟨.panicked [word], 0⟩
   | _ => ⟨.malformed, 0⟩
 
@@ -86,6 +90,21 @@ theorem spoken_told {o : TypedFlow.Outcome} {word x : Felt} (allowed : Typing.Al
     simp only [Option.bind_some]
     rw [shape, words _ own]
     rfl
+  | panic front pad size =>
+    obtain ⟨rfl, y, same, own⟩ := speaks
+    have shape : ∃ cells : List Felt, ∀ q, ((TypedFlow.Outcome.panic front pad 1).render q).flatten =
+        cells ++ [q, q + 1] := by
+      cases pad with
+      | none => exact ⟨front.flatten, fun q => by simp [Outcome.render, errorCells]⟩
+      | some n => exact ⟨front.flatten ++ 1 :: List.replicate n 0, fun q => by simp [Outcome.render, errorCells]⟩
+    obtain ⟨cells, shape⟩ := shape
+    have flat := congrArg List.flatten same
+    rw [shape, shape] at flat
+    have : x = y := (List.cons.inj (List.append_cancel_left flat)).1
+    subst this
+    simp only [Option.bind_some]
+    rw [shape, words _ own]
+    rfl
 
 /-! ## The source with its appends recorded -/
 
@@ -112,16 +131,16 @@ theorem sayings_meaning {H : RunContext} {k : Nat} {V : Refine.Env Sierra.Value}
 structure Voiced (p : V1.Sierra) (A : Artifact) : Prop where
   /-- The end pointer of every append is a cell without an offset. -/
   fixed : fixedAppends p A.report.envs = true
-  /-- The panic helper appends through a declared `array_append`. -/
-  known : AutomaticOutcome.wordsKnown p A.md = true
+  /-- Every function has its panic word, and a declared `array_append` writes it. -/
+  known : AutomaticOutcome.wordsKnown p A.md true = true
 
 /-- The word of the panic of this call, computed from the program and the arguments. It counts only if
 the call panics. -/
 def wordOf (p : V1.Sierra) (md : Meta) (i : Input p) : Felt :=
-  (AutomaticOutcome.panicWord p md i.f i.args).getD 0
+  (AutomaticOutcome.panicWord p md i.f i.args true).getD 0
 
 /-- **Every recorded execution of a call has the one outcome and the one word.** -/
-theorem Admitted.speaks (h : Admitted p table A mode) (known : AutomaticOutcome.wordsKnown p A.md = true)
+theorem Admitted.speaks (h : Admitted p table A mode) (known : AutomaticOutcome.wordsKnown p A.md true = true)
     (i : Input p) : ∃ o, Typing.Allowed p i.f o mode ∧ Answers p A.md i (o.render ·) ∧
       ∀ H vs, Returns (placedStrict p A.md) H i.f.entry (Refine.Env.ofList (i.f.params.map Prod.fst) i.args) vs →
         ∃ x, vs = o.render x ∧ o.Speaks H.heap (o.render x) (wordOf p A.md i) := by
@@ -134,10 +153,12 @@ theorem Admitted.speaks (h : Admitted p table A mode) (known : AutomaticOutcome.
   | deterministic =>
     obtain ⟨_, _, rfl, _⟩ := allowed
     trivial
-  | family ok =>
-    obtain ⟨_, o', eval, ⟨goal, post, fits⟩, runs⟩ := AutomaticOutcome.checkGeneric_progress ok i.declared i.typed
-    obtain ⟨y, same⟩ := (a.exact H _).mp (((runs H).exact _).mpr ⟨0, rfl⟩)
-    have own : Typing.Allowed p i.f o' .family := ⟨goal, AutomaticOutcome.genericPost_declared post, fits⟩
+  | family ok names =>
+    obtain ⟨_, _, o', eval, ⟨goal, post, fits⟩, -⟩ :=
+      AutomaticOutcome.progress ok i.declared i.typed ⟨fun _ => none, 0⟩
+    have runs := (AutomaticOutcome.evaluate_sound eval H).2.2
+    obtain ⟨y, same⟩ := (a.exact H _).mp ((runs.exact _).mpr ⟨0, rfl⟩)
+    have own : Typing.Allowed p i.f o' .family := ⟨goal, by simp [Typing.declaredPost, names, post], fits⟩
     cases own.unique allowed same
     obtain ⟨w, word⟩ := AutomaticOutcome.wordsKnown_some known i.declared eval
     have := AutomaticOutcome.panicWord_told eval word run
@@ -266,8 +287,8 @@ theorem Passes.wordsSoundOnly (h : Passes p table A mode ns) (v : Voiced p A) (H
 /-- Decide `Voiced`. Acceptance carries the proof. -/
 def voice (p : V1.Sierra) (A : Artifact) : Except String (PLift (Voiced p A)) :=
   if fixed : fixedAppends p A.report.envs = true then
-    if known : AutomaticOutcome.wordsKnown p A.md = true then .ok ⟨⟨fixed, known⟩⟩
-    else .error "OBL-TARGET: a panic payload is not written by a declared array_append"
+    if known : AutomaticOutcome.wordsKnown p A.md true = true then .ok ⟨⟨fixed, known⟩⟩
+    else .error "OBL-TARGET: the words of a panic are not known, or not written by a declared array_append"
   else .error "OBL-TARGET: an append has an offset in its end pointer"
 
 /-! ## Arrays of any length -/

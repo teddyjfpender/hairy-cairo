@@ -176,7 +176,7 @@ theorem readout_render_eq {i : Input p} {vs : List Sierra.Value} {o : TypedFlow.
   · cases h
 
 /-- The class of the CASM pass has one reader. -/
-theorem size_covered {f : SFunc} (h : mode = .family → AutomaticOutcome.declaredPost p f ≠ none)
+theorem size_covered {f : SFunc} (h : mode = .family → Typing.declaredPost p f ≠ none)
     (t : Nat) : valueSize p mode f t = wrapped p mode f t := by
   cases mode with
   | deterministic => rfl
@@ -187,17 +187,63 @@ theorem size_covered {f : SFunc} (h : mode = .family → AutomaticOutcome.declar
     · next no => exact absurd no (h rfl)
 
 theorem results_covered {f : SFunc}
-    (h : mode = .family → AutomaticOutcome.declaredPost p f ≠ none) (vs : List Sierra.Value) :
+    (h : mode = .family → Typing.declaredPost p f ≠ none) (vs : List Sierra.Value) :
     results p mode f vs = returned p mode f vs := by
   unfold results returned
   simp only [size_covered h]
 
 /-- The last value of a panic result begins with its selector. -/
 theorem selector_result {f : SFunc} {id : Nat} {data : TypedFlow.Ty} {rc : Bool}
-    (post : AutomaticOutcome.declaredPost p f = some (.result id data rc))
-    (last : f.rets.getLast? = some id) {vs : List Sierra.Value} {v : Sierra.Value}
-    (tail : vs.getLast? = some v) : selector p .family f vs = v.headD 0 := by
-  simp only [selector, last, tail, valueSize, wrapped, post, ite_true, Option.isSome_some]
+    (post : Typing.declaredPost p f = some (.result id data rc))
+    (last : f.rets.getLast? = some id) (core : panics p id = true) {vs : List Sierra.Value}
+    {v : Sierra.Value} (tail : vs.getLast? = some v) : selector p .family f vs = v.headD 0 := by
+  simp only [panics] at core
+  simp only [selector, last, tail, valueSize, wrapped, post, core, ite_true, Option.isSome_some]
+
+/-- The same next to leading results, such as the gas counter. -/
+theorem selector_panicking {f : SFunc} {id : Nat} {data : TypedFlow.Ty} {ts : List TypedFlow.Ty}
+    (post : Typing.declaredPost p f = some (.panicking ts (some (id, data))))
+    (last : f.rets.getLast? = some id) (core : panics p id = true) {vs : List Sierra.Value}
+    {v : Sierra.Value} (tail : vs.getLast? = some v) : selector p .family f vs = v.headD 0 := by
+  simp only [panics] at core
+  simp only [selector, last, tail, valueSize, wrapped, post, core, ite_true, Option.isSome_some]
+
+/-- One size for each result, if the types have sizes at all. -/
+theorem widths_length {f : SFunc} (some_ : widths p f ≠ []) : (widths p f).length = f.rets.length := by
+  have go : ∀ (ts ns : List Nat), p.sizesOf ts = .ok ns → ns.length = ts.length := by
+    intro ts
+    induction ts with
+    | nil => intro ns h; cases h; rfl
+    | cons t ts ih =>
+      intro ns h
+      simp only [Sierra.sizesOf, List.mapM_cons] at h
+      cases e : p.typeSize t with
+      | none => rw [e] at h; cases h
+      | some n =>
+        rw [e] at h
+        change (p.sizesOf ts >>= fun ms => pure (n :: ms)) = Except.ok ns at h
+        cases r : p.sizesOf ts with
+        | error => rw [r] at h; cases h
+        | ok ms => rw [r] at h; cases h; simp [ih ms r]
+  unfold widths at some_ ⊢
+  split
+  · next ns e => exact go _ _ e
+  · next e => rw [e] at some_; exact absurd rfl some_
+
+/-- The gas counter is one of the leading results. -/
+theorem gasLeft_front {f : SFunc} {id : Nat} (last : f.rets.getLast? = some id)
+    (plain : isGas p id = false) {vs : List Sierra.Value} {v : Sierra.Value}
+    (long : (vs ++ [v]).length = f.rets.length) : gasLeft p f (vs ++ [v]) = gasLeft p f vs := by
+  obtain ⟨front, eq⟩ := List.getLast?_eq_some_iff.mp last
+  have same : front.length = vs.length := by
+    rw [eq] at long; simpa using long.symm
+  unfold gasLeft
+  rw [eq, List.zip_append same, List.find?_append]
+  have : (front ++ [id]).zip vs = front.zip vs := by
+    have := List.zip_append (l₁ := front) (r₁ := [id]) (l₂ := vs) (r₂ := ([] : List Sierra.Value)) same
+    simpa using this
+  rw [this]
+  cases (front.zip vs).find? fun x => isGas p x.1 <;> simp [plain]
 
 /-- A success result has the selector 0. -/
 theorem success_selector {id : Nat} {data : TypedFlow.Ty} {rc : Bool} {vs : List Sierra.Value}
@@ -210,6 +256,17 @@ theorem success_selector {id : Nat} {data : TypedFlow.Ty} {rc : Bool} {vs : List
   cases rc with
   | false => cases h with | cons a b => cases b; exact ⟨_, rfl, one a⟩
   | true => cases h with | cons _ b => cases b with | cons a b => cases b; exact ⟨_, rfl, one a⟩
+
+/-- The same after leading results. -/
+theorem panicking_selector {id : Nat} {data : TypedFlow.Ty} {vs : List Sierra.Value} :
+    ∀ {ts : List TypedFlow.Ty}, TypedFlow.Typed (ts ++ [TypedFlow.successTy id data]) vs →
+    ∃ v, vs.getLast? = some v ∧ v.headD 0 = 0
+  | [], h => success_selector (rc := false) h
+  | _ :: ts, h => by
+    cases h with
+    | cons _ rest =>
+      obtain ⟨v, tail, zero⟩ := panicking_selector (ts := ts) rest
+      exact ⟨v, by rw [List.getLast?_cons, tail]; rfl, zero⟩
 
 /-- **The comparison of cells gives the comparison of views**, for a covered artifact. -/
 theorem Reads.blurred {i : Input p} {vs : List Sierra.Value} {o : EndToEnd.Outcome}
@@ -232,7 +289,7 @@ theorem Reads.blurred {i : Input p} {vs : List Sierra.Value} {o : EndToEnd.Outco
     | _ => exact absurd allowed (by simp [Typing.Allowed])
   | family =>
     obtain ⟨goal, post, allows⟩ := allowed
-    have plain := (Bool.and_eq_true_iff.mp plain).2
+    have plain := (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp plain).2).2
     simp only [post] at plain
     have same_ := results_covered (p := p) (mode := .family) (f := i.f) (fun _ => by
       rw [post]; nofun) vs
@@ -240,7 +297,8 @@ theorem Reads.blurred {i : Input p} {vs : List Sierra.Value} {o : EndToEnd.Outco
     | payload => cases plain
     | ordinary data =>
       have zero : selector p .family i.f vs = 0 := by
-        simp only [selector, valueSize, wrapped, post, Option.isSome_none, Bool.false_eq_true, ite_false]
+        simp only [selector, valueSize, wrapped, post, ite_self, Option.isSome_none, Bool.false_eq_true,
+          ite_false]
         split <;> rfl
       cases seen with
       | success us =>
@@ -250,25 +308,61 @@ theorem Reads.blurred {i : Input p} {vs : List Sierra.Value} {o : EndToEnd.Outco
         | panicked _ one => exact absurd (zero.symm.trans one) (by decide +kernel)
       | _ => exact absurd allows id
     | result id data rc =>
-      have last := eq_of_beq plain
+      simp only [Bool.and_eq_true, beq_iff_eq] at plain
+      obtain ⟨⟨last, core⟩, dry⟩ := plain
       cases seen with
       | payload => exact allows.elim
+      | panic => exact allows.elim
       | success us =>
         cases show us = vs from same
         obtain ⟨v, tail, zero⟩ := success_selector allows
         cases reads with
         | returned => rw [same_]; rfl
         | panicked _ one =>
-          rw [selector_result post last tail, zero] at one
+          rw [selector_result post last core tail, zero] at one
           exact absurd one (by decide +kernel)
       | failure r n =>
         have one : selector p .family i.f vs = 1 := by
           have tail : vs.getLast? = some (1 :: (List.replicate n 0 ++ [x, x + 1])) := by
             rw [← same]; exact List.getLast?_concat
-          exact (selector_result post last tail).trans rfl
+          exact (selector_result post last core tail).trans rfl
         cases reads with
         | returned zero => exact absurd (zero.symm.trans one) (by decide +kernel)
-        | panicked => rfl
+        | panicked => show Blurred.panicked _ = _; rw [gasLeft_none dry]; rfl
+    | panicking ts r =>
+      cases r with
+      | none => cases plain
+      | some y =>
+      obtain ⟨id, data⟩ := y
+      simp only [Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true'] at plain
+      obtain ⟨⟨last, core⟩, dry⟩ := plain
+      cases seen with
+      | payload => exact allows.elim
+      | failure => exact allows.elim
+      | success us =>
+        cases show us = vs from same
+        obtain ⟨v, tail, zero⟩ := panicking_selector allows
+        cases reads with
+        | returned => rw [same_]; rfl
+        | panicked _ one =>
+          rw [selector_panicking post last core tail, zero] at one
+          exact absurd one (by decide +kernel)
+      | panic front pad size =>
+        obtain ⟨_, rfl⟩ := (show TypedFlow.Typed ts front ∧ pad = _ from allows)
+        subst same
+        have one : selector p .family i.f (front ++ [TypedFlow.errorCells
+            (some (data.cells.length - 2)) x (x + size)]) = 1 :=
+          (selector_panicking post last core List.getLast?_concat).trans rfl
+        have long : (front ++ [TypedFlow.errorCells (some (data.cells.length - 2)) x
+            (x + size)]).length = i.f.rets.length := by
+          have := congrArg List.length sizes
+          rw [List.length_map] at this
+          refine this.trans (widths_length fun none => ?_)
+          rw [none] at this
+          simp [TypedFlow.Outcome.render] at this
+        cases reads with
+        | returned zero => exact absurd (zero.symm.trans one) (by decide +kernel)
+        | panicked => exact congrArg Blurred.panicked (gasLeft_front last dry long)
 
 /-- **What `Follows` says through the canonical view of a covered artifact.** -/
 theorem Follows.simulates {L : Link p src table} (h : Covered p costs A mode)

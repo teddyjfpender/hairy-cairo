@@ -24,7 +24,8 @@ import HairyCairoChecker.Sha256
    order of variants, no name, or a second declaration. Another type argument in the name is accepted.
 8. Which end-to-end claim holds (`segment`), with the panic words where `voice` proves them, and the bound on the steps that `paces` computes. The
    runs of point 6 must stay below it, and `returned` must read the values that the runner reports.
-   A bound that is one too small somewhere must be refused.
+   With the bound of any one instruction set to zero, `paceOk` must refuse the table. A bound that is
+   smaller by one is not tried.
 9. An artifact with other gas amounts, changed alike in the code, the certificate and the proposed
    metadata, passes the typing gate but not the class, which computes the amounts.
 10. For a program with panic words, CASM with a wrong, missing, additional or exchanged word must be
@@ -46,7 +47,7 @@ def call (p : V1.Sierra) (md : Meta) (mode : Semantic.Mode) (f : SFunc) (args : 
     Except String Outcome :=
   match mode with
   | .deterministic => (Automatic.evaluate p md f args).map .success
-  | .family => AutomaticOutcome.evaluateGeneric p md f args
+  | .family => AutomaticOutcome.evaluate p md f args true
 
 /-- The function that the runner called. Names are used here only, to find its declaration. -/
 def entry (p : V1.Sierra) (sierra run : Json) : Except String SFunc := do
@@ -115,7 +116,8 @@ def refusals (p : V1.Sierra) (A : Artifact) : List (String × Bool) :=
    ("growth", top == 0 || (Target.growthOk t top && !Target.growthOk t (top - 1))),
    ("tail", !calls || !noTail [] t),
    ("inside", !insideOk t last),
-   ("range", !contained p { A with report := { A.report with rcSegment := false } })]
+   ("range", !contained p { A with report := { A.report with rcSegmentCheck := Thunk.pure false } }),
+   ("runtime-return", !contained p { A with report := A.report.record 0 .runtime_return })]
 
 /-- The libfuncs at which `siteOk` fails for lack of advice, or `call` where the weights fail. -/
 def missing (p : V1.Sierra) (A : Artifact) : List String :=
@@ -254,7 +256,7 @@ def misspoken (p : V1.Sierra) (table : Gas.Costs) (c : V1.Casm) (t : Cert) : Exc
           throw s!"exchanged words accepted at {k} and {j}"
   let mut helpers := 0
   for f in p.funcs do
-    unless (AutomaticOutcome.declaredPost p f matches some .payload) do continue
+    unless (Typing.declaredPost p f matches some .payload | some (.panicking _ none)) do continue
     let some last := (List.range p.stmts.size).find? fun k => k ≥ f.entry && (p.stmts[k]? matches some (.ret _))
       | throw "a helper does not return"
     for k in (List.range (pcOfCert t (last + 1))).drop (pcOfCert t f.entry) do
@@ -274,7 +276,7 @@ def segment (p : V1.Sierra) (A : Artifact) (mode : Semantic.Mode) (table : Gas.C
     (h : Covered p table A mode) : Except String (List (String × Json)) := do
   let ns := paces p A
   let bounded := paced p A ns
-  -- Lower one bound at a time. The bound of an instruction that nothing needs may fall.
+  -- Set the bound of one instruction at a time to zero.
   let starts := (List.range ns.size).filter (tableOf p A).start
   if bounded then
     for o in starts do
@@ -359,7 +361,7 @@ def redeclared (p : V1.Sierra) (c : V1.Casm) (t : Cert) (md : Meta) : Except Str
       ("swapped variants", put { d with args := d.args.take 1 ++ (d.args.drop 1).reverse })]
     for (what, q) in changes do
       if (Typing.check q c t md).isOk then throw s!"{name}: {what} was accepted"
-      if q.funcs.any fun f => f.rets.contains id && (AutomaticOutcome.declaredPost q f).isSome then
+      if q.funcs.any fun f => f.rets.contains id && (Typing.declaredPost q f).isSome then
         throw s!"{name}: {what}: the declarations still give a result type"
       count := count + 1
     let label := family ++ "(another::Type,)>"
@@ -472,6 +474,18 @@ def one (s c t k r : String) (tests : Option String) : Except String Json := do
       unless signaturesOk p mode do throw "signatures"
       let run ← Json.parse r
       compare p md mode (← entry p (← Json.parse s) run) run
+  -- The gates with a premise on the counter. They also run on programs of the stronger classes.
+  let metered : Except String (Except String Json) := do
+    let rates ← Funded.fixed paid
+    let ⟨(k, r), _⟩ ← enrollMetered p c t md rates
+    let A : Artifact := ⟨c, t, md, r⟩
+    let name := match k with | .netRefund => "metered-loop" | .entryReserve => "metered-network"
+    return (·.setObjVal! "segment" (.str "sound only, with headroom")) <$> finish name A view none fun f args =>
+      if Admits (headroom (A := A) rates k f) (counter args) then
+        match k with
+        | .netRefund => (Charged.evaluate rates f args).toOption.map (·.render)
+        | .entryReserve => (Charged.Network.evaluate rates f args).toOption.map (·.render)
+      else none
   match enroll p c t table with
   | .ok ⟨(mode, A), _, covered⟩ =>
     let claim ← segment p A mode table covered
@@ -481,22 +495,14 @@ def one (s c t k r : String) (tests : Option String) : Except String Json := do
     let row ← finish (if mode = Semantic.Mode.deterministic then "deterministic" else "family") A view voiced
       fun f args => (call p md mode f args).toOption.map fun o x => o.render x
     let row := claim.foldl (fun r x => r.setObjVal! x.1 x.2) row
+    let row ← match metered with
+      | .ok result => pure <| row.setObjVal! "metered" (← (← result).getObjVal? "class")
+      | .error _ => pure row
     let (calls, arrays) ← rehearse p mode A tests.calls
     let row := row.setObjVal! "misspoken" (Lean.toJson misspoken)
     return (((row.setObjVal! "calls" (.num calls)).setObjVal! "arrays" (.num arrays)).setObjVal!
       "repriced" (.bool (← repriced p casm cert table md))).setObjVal! "redeclared" (.num forged)
   | .error typing =>
-    let metered : Except String (Except String Json) := do
-      let rates ← Funded.fixed paid
-      let ⟨(k, r), _⟩ ← enrollMetered p c t md rates
-      let A : Artifact := ⟨c, t, md, r⟩
-      let name := match k with | .netRefund => "metered-loop" | .entryReserve => "metered-network"
-      return (·.setObjVal! "segment" (.str "sound only, with headroom")) <$> finish name A view none fun f args =>
-        if Admits (headroom (A := A) rates k f) (counter args) then
-          match k with
-          | .netRefund => (Charged.evaluate rates f args).toOption.map (·.render)
-          | .entryReserve => (Charged.Network.evaluate rates f args).toOption.map (·.render)
-        else none
     match metered with
     | .ok result => result
     | .error _ =>

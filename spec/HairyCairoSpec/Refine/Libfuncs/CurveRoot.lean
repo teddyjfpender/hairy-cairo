@@ -25,12 +25,14 @@ def ecRootBlock (r : RefExpr) (rc : CellRef) (k : Nat) (x : CellRef) : Decision 
     ok := [advance rc k 3, [.deref x, .deref (tmp 4)]]
     fail := [r] }
 
-/-- Construct a point at x, or certify the absence of a square root. -/
+/-- Construct a point at x, or certify the absence of a square root. The half-field bound takes
+three range checks. A rejection rests on field equations only, uses no range check, and hands the
+pointer back unchanged. -/
 def ecFromXImpl (T : Int) (ins : List RefExpr) : Option Compiled :=
   match ins with
   | [r, [.deref x]] => do
     let (rc, k) ← r.asBuffer
-    (ecRootBlock r rc k x).build T (some (rc, k)) 3
+    (ecRootBlock r rc k x).build T (some (rc, k)) (.test (tmp 6) 3 0)
   | _ => none
 
 theorem ecFromXImpl_sound {ins : List RefExpr} {c : Compiled} {T : Int}
@@ -42,6 +44,7 @@ theorem ecFromXImpl_sound {ins : List RefExpr} {c : Compiled} {T : Int}
   obtain ⟨⟨rc,k⟩, hr, h⟩ := Option.bind_eq_some_iff.mp h
   apply Decision.sound (sem := fun _ => Curve.fromX) h
   intro mem s vs e checks flag hf
+  have hflag := hf
   obtain ⟨v, _, hv, tail, rfl⟩ := evalRefs_cons.mp e.inputs
   obtain ⟨p, hp, rfl⟩ := RefExpr.eval_asBuffer hr hv
   obtain ⟨x, _, hx, done, rfl⟩ := inputCell (c := cx) rfl tail
@@ -54,6 +57,7 @@ theorem ecFromXImpl_sound {ins : List RefExpr} {c : Compiled} {T : Int}
   subst flag
   constructor
   · intro zero _ bound
+    rw [RcUses.eval_zero (cell := tmp 6) (hflag.trans (congrArg some zero))] at e
     refine ⟨[[p + Felt.ofInt k + Felt.ofNat' 3], [x,y]], ?_, p + Felt.ofInt k, x, rfl,
       Or.inl ⟨rfl, y, rfl, ?_, splitOne_bound e hp hy bound⟩⟩
     · simp [ecRootBlock, evalRefs, eval_advance _ _ hp]

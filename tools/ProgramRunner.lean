@@ -40,6 +40,9 @@ structure Backend where
   metadata : Json
   /-- Original cost table. -/
   costs : Json
+  /-- Aligned statements whose coordinated change the solver cannot refuse. The
+  report lists them and the caller must check each with the installed checker. -/
+  coordinated : List Nat
 
 /-- The reference translation selected by the verifier. -/
 structure Reference extends Backend where
@@ -69,10 +72,13 @@ structure Native extends Backend where
 
 -- Check every mandatory alignment against the selected solver. A coordinated
 -- change to the certificate and cost row must also be rejected. A solver that
--- reads certified alignments accepts the coordinated change by design; the
--- driver must then show that the complete kernel check refuses it.
+-- reads certified alignments accepts the coordinated change by design. Those
+-- rows are returned and reported as `coordinated_alignments`, never dropped:
+-- the coverage gate must run the installed checker on every one of them and see
+-- it refuse the changed certificate.
 private def alignmentControls (solve : Solver) (certified : Bool) (v : Upstream) (p : V1.Sierra)
-    (cert : Cert) (s m k : Json) (sh : String) : IO Unit := do
+    (cert : Cert) (s m k : Json) (sh : String) : IO (List Nat) := do
+  let mut accepted := []
   let rows ← IO.ofExcept (k.getObjValAs? (Array Json) "ap_changes")
   let reject := fun (t : Cert) (ap : Array Json) (expected : String) => do
     let .error why := solve v p t s m (k.setObjVal! "ap_changes" (.arr ap)) sh
@@ -90,7 +96,11 @@ private def alignmentControls (solve : Solver) (certified : Bool) (v : Upstream)
     let changed := {cert with stmts := cert.stmts.set! i {stmt with align := wrong}}
     reject cert altered s!"unexpected alignment at {i}"
     reject changed rows s!"unexpected alignment at {i}"
-    unless certified do reject changed altered s!"unexpected alignment at {i}"
+    if certified then
+      discard <| IO.ofExcept (solve v p changed s m (k.setObjVal! "ap_changes" (.arr altered)) sh)
+      accepted := i :: accepted
+    else reject changed altered s!"unexpected alignment at {i}"
+  return accepted.reverse
 
 private def backend (solve : Solver) (certified : Bool) (v : Upstream) (bytes : ByteArray) (dir work : System.FilePath)
     (p : V1.Sierra) (s : Json) (sh : String) (extra : List (String × Json)) :
@@ -102,10 +112,10 @@ private def backend (solve : Solver) (certified : Bool) (v : Upstream) (bytes : 
   let code ← IO.ofExcept (V1.Casm.parse cj)
   let cert ← IO.ofExcept (V1.Cert.parse tj)
   let md ← IO.ofExcept (solve v p cert s m k sh)
-  alignmentControls solve certified v p cert s m k sh
+  let coordinated ← alignmentControls solve certified v p cert s m k sh
   let hashes := Json.mkObj (extra ++ [("source", .str (Sha256.hexDigest bytes)), ("sierra", .str sh),
     ("casm", .str ch), ("certificate", .str th), ("meta", .str mh), ("costs", .str kh)])
-  return ⟨⟨code, cert, md, hashes, s, sh, m, k⟩,rfl,rfl⟩
+  return ⟨⟨code, cert, md, hashes, s, sh, m, k, coordinated⟩,rfl,rfl⟩
 
 private def reference (solve : Solver) (certified : Bool) (v : Upstream) (base work : System.FilePath) :
     IO Reference := do
@@ -143,7 +153,9 @@ private def stats (counts : Counts) (b : Backend) (vm : Option (Json × String))
     | none, none => pure []
     | some (_, digest), some n => pure [("vm_sha256", Json.str digest), ("vm_refused", Lean.toJson n)]
     | _, _ => throw (IO.userError "external VM coverage mismatch")
-  return checked ++ [("sha256", b.hashes), ("replays", Lean.toJson counts.replays),
+  let rows := if b.coordinated.isEmpty then []
+    else [("coordinated_alignments", Lean.toJson b.coordinated)]
+  return checked ++ rows ++ [("sha256", b.hashes), ("replays", Lean.toJson counts.replays),
     ("refused", Lean.toJson counts.refused)]
 
 /-- A verifier must check every translation and optional trace it receives. -/

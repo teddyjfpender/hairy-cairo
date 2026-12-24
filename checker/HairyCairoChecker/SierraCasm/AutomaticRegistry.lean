@@ -4,6 +4,8 @@ import HairyCairoSpec.Refine.AutomaticVariant
 import HairyCairoSpec.Refine.AutomaticSigned
 import HairyCairoSpec.Refine.AutomaticWide
 import HairyCairoSpec.Refine.AutomaticTrim
+import HairyCairoSpec.Refine.AutomaticInterval
+import HairyCairoSpec.Refine.AutomaticInverse
 import HairyCairoSpec.Refine.MathRedeposit
 import HairyCairoSpec.Refine.AutomaticDomain
 
@@ -382,7 +384,7 @@ private def canonical : TypedFlow.Cell → Int → Bool
   | .positive lo hi _ _, k => lo ≤ k && k ≤ hi
   | .crossing lo hi _ nz, k => lo ≤ k && k ≤ hi && (!nz || k != 0)
   | .bit, k => k == 0 || k == 1
-  | .rc, _ | .gas, _ | .zero, _ | .handle _, _ => false
+  | .rc, _ | .gas, _ | .zero, _ | .hole, _ | .handle _, _ => false
   | .field, _ => true
   | .nonzero, k => Felt.ofInt k != 0
 
@@ -442,6 +444,18 @@ def fieldLocal (p : Sierra) (id : Nat) : Option Nat := do
     members t "Struct" == some [field] && domain p id == some (.mk (some id) [.field]))
   uniqueType p "Uninitialized" typeArg [id]
 
+/-- The slot of a unique `Uninitialized<T>` declaration, for any `T` with a nonempty
+semantic domain. This is never a domain: a slot cannot be a parameter, a return
+value or a field, and only `store_local<T>` and `drop` accept it. -/
+def slotType (p : Sierra) (n : Nat) : Option (Ty × Ty) := do
+  let d ← p.types.lookup n
+  let [id] ← d.args.mapM typeArg | none
+  guard (d.generic == "Uninitialized")
+  let t ← domain p id
+  let size := t.cells.length
+  guard (0 < size && t.readable && uniqueType p "Uninitialized" typeArg [id] size == some n)
+  return (slot n size, t)
+
 /-- Infer storage, drop, copy and size from semantic domains and result layouts.
 Linear tokens stay linear inside aggregates. Const is a type-level value. -/
 def properties (p : Sierra) (n : Nat) : Option (List Bool) := do
@@ -450,8 +464,7 @@ def properties (p : Sierra) (n : Nat) : Option (List Bool) := do
     discard <| constant p n
     return [false,false,false,false]
   if d.generic == "Uninitialized" then
-    let [id] ← d.args.mapM typeArg | none
-    guard (fieldLocal p id == some n)
+    discard <| slotType p n
     return [false,true,false,false]
   -- A snapshot can always be copied and dropped, whatever the snapshotted value.
   if d.generic == "Snapshot" then
@@ -674,8 +687,8 @@ private def signedDiv8 (p : Sierra) (d : Decl) (n limit : Nat) :
     return h.1.symm ▸ h.2.symm ▸ divideNonnegative8
   else none
 
-/-- A rule is returned only at the exact semantic index of the selected implementation. -/
-def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
+/-- Rules for one named combination of declarations each. -/
+private def exactRule (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
   | .feltBinOp .add => do
     if d.generic != "bounded_int_add" then return ← plain d (fieldName .add) (binary .add)
     let [left, right] ← d.args.mapM typeArg | none
@@ -979,5 +992,184 @@ def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
     else none
   | .uint128sFromFelt => plain d "u128s_from_felt252" splitWords
   | _ => none
+
+/-! ## Interval rules
+
+These rules read the integer range of every operand and every result from its own
+declaration. They apply to any ranges for which the inclusion between them is
+decided to hold, and otherwise return nothing. -/
+
+/-- A unique one-cell declaration and the integers that its cell encodes. -/
+private structure Scalar where
+  cell : TypedFlow.Cell
+  span : Span
+  same : cell.span = some span
+
+private def scalarAt (p : Sierra) (id : Nat) : Option Scalar := do
+  let d ← p.types.lookup id
+  let unique ← if d.generic == "BoundedInt" then uniqueType p d.generic valueArg (← d.args.mapM valueArg)
+    else uniqueType p d.generic typeArg (← d.args.mapM typeArg)
+  guard (unique == id && propertiesMatch p id)
+  let t ← domain p id
+  let [c] := t.cells | none
+  guard (t == scalar c)
+  match h : c.span with
+  | some s => return ⟨c, s, h⟩
+  | none => none
+
+private def intervalAt (p : Sierra) (lo hi : Int) : Option Scalar := do
+  scalarAt p (← uniqueType p "BoundedInt" valueArg [lo, hi])
+
+private def wrappedAt (p : Sierra) (id : Nat) : Option Scalar := do
+  scalarAt p (← uniqueType p "NonZero" typeArg [id])
+
+private def combineAt (p : Sierra) (d : Decl) (op : SpanOp) :
+    Option (Rule (fun _ => Sierra.felt252BinOp op.field)) := do
+  let name := match op with | .add => "add" | .sub => "sub" | .mul => "mul"
+  let [x, y] ← d.args.mapM typeArg | none
+  guard (d.generic == s!"bounded_int_{name}")
+  let a ← scalarAt p x
+  let b ← scalarAt p y
+  let (lo, hi) := op.range a.span b.span
+  let c ← intervalAt p lo hi
+  if fit : c.span.covers (op.range a.span b.span).1 (op.range a.span b.span).2 false then
+    return combineSpans op a.same b.same c.same fit
+  else none
+
+private structure Quotient (N D : Nat) where
+  a : Scalar
+  b : Scalar
+  c : Scalar
+  d : Scalar
+  fit : a.span.divides b.span c.span d.span N D
+
+private def quotientAt (p : Sierra) (decl : Decl) (N D : Nat) : Option (Quotient N D) := do
+  let [x, y] ← decl.args.mapM typeArg | none
+  guard (decl.generic == "bounded_int_div_rem")
+  discard <| exactPrimitive p "RangeCheck" .rc
+  let a ← scalarAt p x
+  let b ← wrappedAt p y
+  let divisor ← scalarAt p y
+  -- The selected index must be the declared one, not merely wide enough.
+  guard (a.span.hi + 1 == (N : Int) && divisor.span.hi + 1 == (D : Int))
+  let c ← intervalAt p (a.span.lo / max divisor.span.hi 1) (a.span.hi / max divisor.span.lo 1)
+  let d ← intervalAt p 0 (divisor.span.hi - 1)
+  if fit : a.span.divides b.span c.span d.span N D then return ⟨a, b, c, d, fit⟩ else none
+
+private def intervalRule (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
+  | .trim k => do
+    let a ← scalarAt p (← unaryId d)
+    let c ← if d.generic == "bounded_int_trim_min" then do
+        guard (a.span.lo == k)
+        intervalAt p (k + 1) a.span.hi
+      else do
+        guard (d.generic == "bounded_int_trim_max" && a.span.hi == k)
+        intervalAt p a.span.lo (k - 1)
+    if fit : a.span.trims c.span k then return trimSpan a.same c.same fit else none
+  | .feltBinOp .add => combineAt p d .add
+  | .feltBinOp .sub => combineAt p d .sub
+  | .feltBinOp .mul => combineAt p d .mul
+  | .constrainInt k => do
+    let [t, b] := d.args | none
+    guard (d.generic == "bounded_int_constrain" && valueArg b == some k)
+    discard <| exactPrimitive p "RangeCheck" .rc
+    let a ← scalarAt p (← typeArg t)
+    let low ← intervalAt p a.span.lo (k - 1)
+    let high ← intervalAt p k a.span.hi
+    if fit : a.span.machine ∧ low.span.covers a.span.lo (k - 1) a.span.nonzero ∧
+        high.span.covers k a.span.hi a.span.nonzero then
+      return splitSpan a.same low.same high.same fit.1 fit.2.1 fit.2.2
+    else none
+  | .passthrough => do
+    if d.generic == "enable_ap_tracking" then return ← plain d "enable_ap_tracking" noTracking
+    if d.generic == "unwrap_non_zero" then
+      let pair ← pairId p
+      guard (d.args.mapM typeArg == some [pair])
+      return unwrapPair pair (← divisorId p)
+    let [x, y] ← d.args.mapM typeArg | none
+    guard (d.generic == "upcast")
+    let a ← scalarAt p x
+    let b ← scalarAt p y
+    -- Data-only ranges without a positive member stay out of conversions.
+    guard (0 < a.span.hi)
+    if fit : b.span.covers a.span.lo a.span.hi a.span.nonzero then return widen a.same b.same fit
+    else none
+  | .downcast src dst => do
+    let [x, y] ← d.args.mapM typeArg | none
+    guard (d.generic == "downcast")
+    discard <| exactPrimitive p "RangeCheck" .rc
+    let a ← scalarAt p x
+    let b ← scalarAt p y
+    guard (a.span.hi + 1 == (src : Int) && b.span.hi + 1 == (dst : Int))
+    if fit : a.span.narrows b.span src dst then return narrowSpan a.same b.same fit else none
+  | .positiveCast lower src dst => do
+    let [x, y] ← d.args.mapM typeArg | none
+    guard (d.generic == "downcast")
+    discard <| exactPrimitive p "RangeCheck" .rc
+    let a ← scalarAt p x
+    let b ← scalarAt p y
+    guard (a.span.lo == (lower : Int) && a.span.hi + 1 == (src : Int) && b.span.hi + 1 == (dst : Int))
+    if fit : (lower : Int) ≤ a.span.lo ∧ a.span.narrows b.span src dst then
+      return narrowPositive a.same b.same fit.1 fit.2
+    else none
+  | .fieldDowncast lo hi => do
+    let [x, y] ← d.args.mapM typeArg | none
+    guard (d.generic == "downcast" && uniqueType p "felt252" typeArg [] == some x)
+    discard <| exactPrimitive p "RangeCheck" .rc
+    let b ← scalarAt p y
+    guard (b.span.lo == lo && b.span.hi + 1 == hi)
+    if fit : hi - lo ≤ PRIME ∧ b.span.covers lo (hi - 1) false then
+      return narrowField .field b.same fit.1 fit.2
+    else none
+  | .boundedDiv N D => do
+    let q ← quotientAt p d N D
+    return divideSpans q.a.same q.b.same q.c.same q.d.same q.fit
+  | .wideDiv N D _ _ => do
+    let q ← quotientAt p d N D
+    return divideWideSpans q.a.same q.b.same q.c.same q.d.same q.fit
+  | .constantDiv N k => do
+    guard p.compactDivisions
+    let q ← quotientAt p d N (k + 1)
+    if only : q.b.span.lo = k ∧ q.b.span.hi = k then
+      return divideConstantSpan q.a.same q.b.same q.c.same q.d.same only q.fit
+    else none
+  | .finalizeLocals _ => plain d "finalize_locals" skip
+  | _ => none
+
+/-- A rule is returned only at the exact semantic index of the selected implementation. -/
+def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
+  -- Movement depends on the domain alone.
+  | .dup => exactRule p d .dup
+  | .drop => exactRule p d .drop
+  | .rename => exactRule p d .rename
+  | .storeTemp => exactRule p d .storeTemp
+  | op => exactRule p d op <|> intervalRule p d op
+
+/-- A step whose relation has a free unreadable operand or result. -/
+def stepFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Step op.sem)
+  | .verifyMul => do plain d "u128_mul_guarantee_verify" (verifyProduct (← productToken p))
+  | .allocLocal _ n => do
+    guard (d.generic == "alloc_local")
+    let id ← uniqueType p "Uninitialized" typeArg [← unaryId d] n
+    discard <| slotType p id
+    if pos : 0 < n then return allocSlot id n pos else none
+  | .storeLocal => do
+    guard (d.generic == "store_local")
+    let t ← domain p (← unaryId d)
+    let id ← uniqueType p "Uninitialized" typeArg [← unaryId d] t.cells.length
+    discard <| slotType p id
+    if read : t.readable then return fillSlot id t read else none
+  | .drop => do
+    guard (d.generic == "drop")
+    let (t, _) ← slotType p (← unaryId d)
+    return giveUp t
+  | _ => none
+
+/-- Every identity needed by the modular inversion and its verifiers. -/
+def inverseStep (p : Sierra) (d : Decl) : Option (Step (fun _ => Sierra.guaranteedInverse)) := do
+  let pair ← pairId p
+  let divisor ← divisorId p
+  discard <| exactPrimitive p "RangeCheck" .rc
+  plain d "u256_guarantee_inv_mod_n" (invertPair pair divisor (← productToken p))
 
 end HairyCairoChecker.V1.Automatic

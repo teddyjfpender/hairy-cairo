@@ -13,7 +13,10 @@ source `fn main(x: uN, y: uN) -> (uN, bool) { x.overflowing_add(y) }` and artifa
 `AddTranslation.verify` accepts, every accepted run at every legal placement shows the sum and the
 overflow flag, and at every placement such a run exists.
 
-The Sierra program, the certificate and the report occur in the hypotheses and never in the claim.
+The claim names the artifact, which is the bytecode **and the table of entry points**. The table is
+read from the certificate (`artifact`), so the claim is about the entry points that the certificate
+reports. Nothing here compares them with the entry points of the deployed class. Apart from this table, the
+Sierra program, the certificate and the report occur in the hypotheses and never in the claim.
 -/
 
 namespace HairyCairoChecker.EndToEnd.Addition
@@ -50,10 +53,11 @@ def data (bits : Nat) (i : Input bits) : List Felt :=
 /-- The outcome that the source prescribes for each pair. -/
 def answer (bits : Nat) (i : Input bits) : Outcome := ⟨.returned (data bits i), 0⟩
 
-/-- Two facts that the receipt checker does not demand. Both are decided from the artifacts: the
-range-check segment check passed, and the signature puts the pointer where `entry` does. -/
+/-- Three facts that the receipt checker does not demand. All are decided from the artifacts: the
+range-check segment check passed, the program never calls the word after its code, and the signature
+puts the pointer where `entry` does. -/
 def Extra (p : V1.Sierra) (f : SFunc) (r : Report) : Prop :=
-  r.rcSegment = true ∧ rcAbi p f = some (⟨.fp, -5⟩, 3)
+  r.rcSegment = true ∧ r.rcTail = false ∧ rcAbi p f = some (⟨.fp, -5⟩, 3)
 
 instance (p : V1.Sierra) (f : SFunc) (r : Report) : Decidable (Extra p f r) := by
   unfold Extra; infer_instance
@@ -162,7 +166,7 @@ theorem fit (v : AddTranslation.Verified version bits bytes p c cert) (extra : E
   have offset : (artifact c cert).offset 0 = 0 := by
     simp [artifact, Artifact.offset, Artifact.entry, entries]
   have words : (artifact c cert).words = CompiledAdd.words (2 ^ bits) (decide (bits = 128)) := code
-  refine ⟨?_, ?_, fun _ => rfl, fun _ => v.shape, fun _ => rfl, extra.2.symm,
+  refine ⟨?_, ?_, fun _ => rfl, fun _ => v.shape, fun _ => rfl, extra.2.2.symm, extra.2.1,
     ⟨size.trans len.symm, Nat.le_of_eq size⟩, fun o lt => rets o (size ▸ lt), ?_,
     ⟨(by decide : 9 < 2 ^ 64), ?_⟩, ?_⟩
   · simp only [entry, offset, use, funcs, entries]
@@ -260,7 +264,7 @@ private theorem meets {S : Type} {s : Semantics S (Input bits) (List Sierra.Valu
     exact ⟨(only i _).mpr (shown bits i h v.f).1, (shown bits i h v.f).2⟩
 
 /-- **From source bytes to the plain machine**, against any interface, because the program asks
-nothing. The hypotheses are the receipt and two decidable facts about its artifacts. The platform
+nothing. The hypotheses are the receipt and three decidable facts about its artifacts. The platform
 `direct` assumes the range-check rule, and `Casm.Step` as the machine. -/
 theorem endToEnd (A : Interface (Input bits) Request Reply)
     (v : AddTranslation.Verified version bits bytes p c cert) (extra : Extra p v.f v.r) :
@@ -282,6 +286,85 @@ theorem runs (v : AddTranslation.Verified version bits bytes p c cert) (extra : 
   · intro mem n t acc
     exact EndToEnd.shown (fit v extra i) v.accepted extra.1 (by
       rw [← (shape v).2.1]; cases decide (bits = 128) <;> decide) legal acc
+
+/-! ## Over field elements -/
+
+/-- The instructions of both code shapes. No operand is more than five cells below its register. -/
+def plan (wide : Bool) : Air.Layout :=
+  ⟨if wide then [0, 1, 3, 5, 6, 8, 9, 11, 13, 14, 16, 17, 19, 20, 22]
+    else [0, 2, 3, 5, 6, 8, 9, 11, 12, 14, 15, 17, 18, 20, 21, 23], 5, []⟩
+
+/-- The code check accepts the words of all five widths. -/
+theorem planned : ∀ bits ∈ [8, 16, 32, 64, 128], (plan (decide (bits = 128))).check
+    (CompiledAdd.words (2 ^ bits) (decide (bits = 128))) = true := by decide +kernel
+
+/-- **From source bytes to the model of the AIR.** `endToEnd` is about runs of `Casm.Step`. This claim is
+about every run that `Air.Step` allows, over field elements, so it does not assume that `Casm.Step` has
+all of them. It still assumes the range-check rule, and that the deployed AIR allows no more than
+`Air.Step`. -/
+theorem fieldCorrect (A : Interface (Input bits) Request Reply)
+    (v : AddTranslation.Verified version bits bytes p c cert) (extra : Extra p v.f v.r) :
+    FieldCorrect A (within allowance) Outcome.Settled (printed bits) (direct (entry bits)) bytes
+      (artifact c cert) := by
+  obtain ⟨code, size, -, -⟩ := shape v
+  have len : c.bytecode.toList.length = c.bytecode.size := Array.length_toList
+  have offset : (artifact c cert).offset 0 = 0 := by
+    simp [artifact, Artifact.offset, Artifact.entry, v.function.2.2.1]
+  refine EndToEnd.field (u := use bits v.f) (k := plan (decide (bits = 128)))
+    (endToEnd A v extra).correct (fun i _ => fit v extra i) (code ▸ planned bits v.legal.1) rfl
+    ?_ ?_ ?_ ?_
+  · intro i _
+    simp only [entry, offset]
+    cases decide (bits = 128) <;> decide
+  · intro i
+    change _ ≤ _ + 3 + 2 ∧ _ ≤ _ + 3 + 2
+    rw [len, ← size]
+    simp only [use]
+    cases decide (bits = 128) <;> decide
+  · intro i x hx
+    simp only [use] at hx
+    revert x
+    cases decide (bits = 128) <;> decide
+  · intro i x q h
+    cases h
+    decide
+
+/-- The same in plain words, at every legal placement: `Air.Step` allows a run, and every run that it
+allows shows the sum and the flag, within nine steps. -/
+theorem fieldRuns (v : AddTranslation.Verified version bits bytes p c cert) (extra : Extra p v.f v.r)
+    (i : Input bits) {l : Placement} (legal : l.Legal c.bytecode.toList.length 3 6) :
+    let m := direct (entry bits)
+    let b := artifact c cert
+    (∃ mem n t, FieldAccepts m b i l mem n t) ∧ ∀ mem n t, FieldAccepts m b i l mem n t → n ≤ 9 ∧
+      (stackRef 3).eval mem.lower t.regs =
+        some ((Felt.ofNat' l.cursor + 1) :: data bits i) := by
+  obtain ⟨code, size, -, -⟩ := shape v
+  have f := fit v extra i
+  have len : c.bytecode.toList.length = c.bytecode.size := Array.length_toList
+  have offset : (artifact c cert).offset 0 = 0 := by
+    simp [artifact, Artifact.offset, Artifact.entry, v.function.2.2.1]
+  have words : (artifact c cert).words = CompiledAdd.words (2 ^ bits) (decide (bits = 128)) := code
+  have above := legal.above
+  obtain ⟨⟨mem, n, t, acc⟩, every⟩ := runs v extra i legal
+  refine ⟨⟨_, _, _, (acc.field legal (f := (use bits v.f i).bounds) (len ▸ f.size.2) f.room ?_ f.flow.2
+    ?_ ?_).1⟩, fun mem n t acc => every _ _ _ (acc.casm_forward (c := plan (decide (bits = 128)))
+      legal (words ▸ planned bits v.legal.1) ?_ ?_ (.nil rfl) (f := (use bits v.f i).bounds)
+      (len ▸ f.size.2) f.room f.flow.1 f.flow.2)⟩
+  · refine Nat.le_trans ?_ (Nat.le_trans (Nat.le_add_left 5 _) above)
+    simp only [use]
+    cases decide (bits = 128) <;> decide
+  · intro x hx
+    simp only [use] at hx
+    revert x
+    cases decide (bits = 128) <;> decide
+  · intro x q h
+    cases h
+    decide
+  · change _ ≤ c.bytecode.toList.length + 3 + 2
+    rw [len, ← size]
+    cases decide (bits = 128) <;> decide
+  · simp only [entry, offset]
+    cases decide (bits = 128) <;> decide
 
 /-- **Inside the run of any caller**, for example the entry code of the 2.22.0 runner. Take any
 trace that enters the function in a legal frame and ends outside the code. The call returned to its

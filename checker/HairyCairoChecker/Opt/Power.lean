@@ -1,3 +1,5 @@
+import HairyCairoChecker.Opt.Convolution
+import HairyCairoChecker.Sha256
 import HairyCairoChecker.Opt.Rewrite
 import HairyCairoChecker.Opt.ZeroRange
 import HairyCairoSpec.Opt.Power
@@ -67,13 +69,17 @@ private def readStack (s : Stack) (c : CellR) : Except String Poly := do
   pure v
 
 private def evalStraight (initial : Stack) (code : List Ins)
-    (home : Option (Int × Poly) := none) : Except String Stack := do
+    (home : Option (Int × Poly) := none) (args : Nat := 0) (maxTerms : Nat := 256) :
+    Except String Stack := do
   let mut s := initial
   for i in code do
     let .assert dst r := i.body | throw "non-arithmetic instruction in a power block"
     unless i.incAp && i.hints.isEmpty do throw "expected one pure push"
     let readCell := fun (c : CellR) => match c.reg, home with
       | .fp, some (k, p) => if c.off == k then pure p else throw "other fp operand"
+      | .fp, none => do
+        unless c.off ≤ -3 && -c.off ≤ (args : Int) + 2 do throw "outside scalar inputs"
+        pure (Poly.atom (.arg (-c.off - 3).toNat))
       | _, _ => readStack s c
     let op := fun (b : DoI) => match b with
       | .cell c => readCell c
@@ -95,7 +101,7 @@ private def evalStraight (initial : Stack) (code : List Ins)
         readCell a
       pure (Poly.sub (← readCell dst) t)
     let normal := canon value
-    if normal.length > 256 || normal.any (fun t => t.2.length > 4) then throw "power expression too large"
+    if normal.length > maxTerms || normal.any (fun t => t.2.length > 4) then throw "power expression too large"
     s := normal :: s
   pure s
 
@@ -306,16 +312,124 @@ private def checkParams (p : V1.Sierra) (entry : Nat) (f : Fn) : Except String U
     pure n
   unless ret.sum == f.returns do throw "Sierra return layout differs"
 
+-- No internal caller can rely on a particular AP displacement. Each
+-- argument has an independent atom; the top return cells stay in ABI order.
+private def checkScalar (p : V1.Sierra) (entry : Nat) (f : Fn) (a b : List Ins) :
+    Except String Unit := do
+  let [sf] := p.funcs | throw "expected a single scalar entry"
+  unless sf.entry == entry && f.returns > 0 && f.params ≤ 1024 do throw "scalar signature"
+  for ty in sf.params.map Prod.snd ++ sf.rets do
+    let some d := p.types.lookup ty | throw "unknown argument"
+    unless d.generic == "felt252" && d.args.isEmpty do throw "expected felt252"
+  checkParams p entry f
+  unless b.length < a.length && words b ≤ words a && a.length ≤ 1025 do
+    throw "expected fewer pushes and no growth"
+  let replay := fun (code : List Ins) => do
+    let ⟨.ret, false, []⟩ :: rev := code.reverse | throw "missing scalar ret"
+    unless f.returns ≤ rev.length do throw "short return"
+    for i in rev do
+      let .assert dst _ := i.body | throw "non-scalar instruction"
+      unless dst == ap 0 do throw "expected fresh AP cell"
+    let stack ← evalStraight [] rev.reverse none f.params
+    pure (vector f.returns stack)
+  unless matchesVec (← replay a) (← replay b) do throw "changed scalar result"
+
+-- All original instructions and the new suffix must be pure pushes.
+-- In particular no pointer or call can observe the change in AP height.
+private def pureBody (code : List Ins) : Except String (List Ins) := do
+  let ⟨.ret, false, []⟩ :: rev := code.reverse | throw "missing return"
+  for i in rev do
+    let .assert dst _ := i.body | throw "effectful instruction"
+    unless dst == ap 0 do throw "expected fresh AP cell"
+  return rev.reverse
+
+private def checkCyclic (p : V1.Sierra) (entry : Nat) (f : Fn) (a b : List Ins)
+    (j : Json) : Except String Unit := do
+  let [sf] := p.funcs | throw "ambiguous entry"
+  unless sf.entry == entry && f.returns > 0 && f.params ≤ 1024 && a.length ≤ 32769 &&
+      b.length < a.length && words b ≤ words a do throw "invalid cyclic costs or frame"
+  let felt := fun ty => match p.types.lookup ty with
+    | some d => d.generic == "felt252" && d.args.isEmpty
+    | none => false
+  for (_,ty) in sf.params do
+    unless felt ty do throw "expected felt inputs"
+  for ty in sf.rets do
+    unless felt ty do
+      let some d := p.types.lookup ty | throw "unknown return"
+      unless d.generic == "Struct" && d.args.length > 1 do throw "expected felt tuple"
+      for arg in d.args.drop 1 do
+        let some t := V1.typeArg arg | throw "bad tuple"
+        unless felt t do throw "nonfelt result"
+  checkParams p entry f
+  let n ← j.getObjValAs? Nat "n"
+  let slots ← j.getObjValAs? (List Int) "inputs"
+  let roots ← j.getObjValAs? (List Nat) "roots"
+  let count ← j.getObjValAs? Nat "pushes"
+  let method ← j.getObjValAs? String "algorithm"
+  unless [4,8,16,32,64,128].contains n && slots.length == 2*n && roots.length == n &&
+      slots.eraseDups == slots && slots.all (fun i => -(f.params : Int) ≤ i && i < 0) &&
+      count ≥ n && count < b.length do throw "invalid cyclic witness"
+  let original ← pureBody a
+  unless original.length ≥ f.returns do throw "short original"
+  -- A result can combine two coefficients and a surrounding linear form.
+  -- Keep the original power budget for smaller products and for other passes.
+  let budget := max 256 (3*n)
+  let old ← evalStraight [] original none f.params budget
+  let args := slots.toArray.map fun i => Atom.arg (-i-1).toNat
+  let atom := fun (i : Nat) => args[i]?.getD (.arg 0)
+  let expected := (List.range n).map
+    (HairyCairoSpec.Opt.Convolution.coefficient n atom (fun i => atom (n+i)))
+  -- Check every coefficient in the original computational graph. The
+  -- producer may suggest positions but cannot assert the operation.
+  let values := old.reverse.toArray
+  for (index,poly) in roots.zip expected do
+    let some v := values[index]? | throw "invalid original root"
+    unless eqP v poly do throw "not a cyclic product"
+  let kernel := b.take count
+  if method == "ntt" then
+    Convolution.checkRegion n slots kernel
+  else
+    unless ["direct","kar2","kar4","kar8"].contains method do throw "unknown cyclic plan"
+    let cells ← evalStraight [] kernel none f.params
+    unless matchesVec (vector n cells) expected do throw "wrong polynomial plan"
+  -- The suffix can access only arguments and the n established coefficients.
+  -- Re-evaluate it and compare every live ABI result, including unrelated data.
+  let rest ← pureBody (b.drop count)
+  let out ← evalStraight expected.reverse rest none f.params budget
+  unless out.length ≥ f.returns && matchesVec (vector f.returns old) (vector f.returns out) do
+    throw "changed surrounding computation"
+
 /-- Check the binary powering pass against the supplied unmetered Sierra
 signature and CASM input. No filename in the certificate is authoritative. -/
 def check (s old new cert : Json) : Except String String := do
   let checked ← Rewrite.check "hc-cert/casm-power/v1" (fun p entry f a b j => do
-      if (j.getObjValAs? String "kind").toOption == some "zero_range" then
+      if (j.getObjValAs? String "kind").toOption == some "cyclic" then
+        checkCyclic p entry f a b j
+      else if (j.getObjValAs? String "kind").toOption == some "algebra" then
+        checkScalar p entry f a b
+      else if (j.getObjValAs? String "kind").toOption == some "zero_range" then
         ZeroRange.check p entry f a b j cert
       else
         checkParams p entry f
         checkBlock f a b j) s old new cert
   pure s!"accepted: casm-power, {checked} function(s), canonical digits and squared transitions \
     (refine_countdown, matchesVec_sound). Unmetered, typed inputs, CASM lift and return-cell ABI trusted."
+
+/-- Bind the caller-selected profile and exact input and output bytes before
+replaying the ordinary structural witness. A bare v1 proof cannot be used here. -/
+def checkBound (target : String) (source old new : ByteArray) (cert : Json) :
+    Except String String := do
+  unless ["2.19.6", "2.22.0"].contains target do throw "unsupported Cairo target"
+  let witness ← cert.getObjVal? "witness"
+  let expected := Json.mkObj [
+    ("format", .str "hc-cert/algebra/v1"), ("target", .str target),
+    ("field", .str "felt252"), ("gas", .bool false),
+    ("source", .str (Sha256.hexDigest source)), ("old", .str (Sha256.hexDigest old)),
+    ("new", .str (Sha256.hexDigest new)), ("witness", witness)]
+  unless cert == expected do throw "algebra certificate binding mismatch"
+  let parse := fun (bytes : ByteArray) => do
+    let some text := String.fromUTF8? bytes | throw "invalid UTF-8"
+    Json.parse text
+  check (← parse source) (← parse old) (← parse new) witness
 
 end HairyCairoChecker.Opt.Power

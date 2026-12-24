@@ -102,7 +102,7 @@ def meteredView (p : Sierra) : View (Input p) Blurred := fun i c =>
   | none => .exactly ⟨.malformed, 0⟩
   | some cells =>
     let vs := Sierra.splitBy (widths p i.f) cells
-    if selector p .family i.f vs = 1 then .panicked 0
+    if selector p .family i.f vs = 1 then .panicked (gasLeft p i.f vs)
     else if selector p .family i.f vs = 0 then
       .exactly ⟨.returned (results p .family i.f vs), gasLeft p i.f vs⟩
     else .exactly ⟨.malformed, 0⟩

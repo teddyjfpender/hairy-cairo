@@ -43,13 +43,12 @@ theorem Family.continueSuccess (hp : P i = some (.call entry ps args xs))
       | _ => simp [hp] at *
     · exact .call hp hv (callee.success.mpr rfl) len
 
-/-- The caller consumes the unique range pointer and data returned by a typed
-helper. The continuation can still allocate a fresh error payload. -/
-def Flow.callOrdinary {goal : Post} {data : Ty}
+/-- The caller consumes the unique data returned by a typed helper. The continuation can still allocate a fresh error payload. -/
+def Flow.callOrdinary {goal : Post} {rs : List Ty}
     (hp : P i = some (.call entry ps args xs)) (ht : T.get args = some ts)
-    (callee : Flow P entry (Env.ofList ps ts) (.ordinary data))
-    (len : 2 = xs.length)
-    (resume : Flow P (i+1) ((T.drop args).setAll xs [scalar .rc, data]) goal) :
+    (read : ts.all Ty.readable) (callee : Flow P entry (Env.ofList ps ts) (.ordinary rs))
+    (len : rs.length = xs.length)
+    (resume : Flow P (i+1) ((T.drop args).setAll xs rs) goal) :
     Flow P i T goal where
   run V :=
     match callee.run (Env.ofList ps ((V.get args).getD [])) with
@@ -57,16 +56,29 @@ def Flow.callOrdinary {goal : Post} {data : Ty}
     | _ => .payload
   valid := by
     intro V fit
-    obtain ⟨inputs,read,typed⟩ := fit.get ht
-    simp only [read, Option.getD_some]
+    obtain ⟨inputs,got,typed⟩ := fit.get ht
+    simp only [got, Option.getD_some]
     obtain ⟨admitted,run⟩ := callee.valid _ (typed.env ps)
     cases eq : callee.run (Env.ofList ps inputs) with
     | success values =>
       rw [eq] at admitted run
-      have valid : Typed [scalar .rc, data] values := admitted
+      have valid : Typed rs values := admitted
       obtain ⟨post,next⟩ := resume.valid _ ((fit.drop args).setAll xs valid)
-      exact ⟨post, fun H => Family.continueSuccess hp read (run H) (valid.length.trans len) (next H)⟩
+      exact ⟨post, fun H => Family.continueSuccess hp got (run H) (valid.length.trans len) (next H)⟩
     | _ => rw [eq] at admitted; contradiction
+  blind := by
+    intro V W fit other same
+    obtain ⟨inputs,got,typed⟩ := fit.get ht
+    have admitted := (callee.valid _ (typed.env ps)).1
+    rw [← same.get ht read, got]
+    simp only [Option.getD_some]
+    cases eq : callee.run (Env.ofList ps inputs) with
+    | success outs =>
+      rw [eq] at admitted
+      have valid : Typed rs outs := admitted
+      exact resume.blind ((fit.drop args).setAll xs valid) ((other.drop args).setAll xs valid)
+        ((same.drop args).setAll xs valid.length valid.length .refl)
+    | _ => rfl
   sites := joinSites callee.sites resume.sites
   says V :=
     match callee.run (Env.ofList ps ((V.get args).getD [])) with
@@ -83,9 +95,22 @@ def Flow.callOrdinary {goal : Post} {data : Ty}
     | success values =>
       rw [eq] at admitted all
       cases (all H).success.mp inner.unrecorded
-      have valid : Typed [scalar .rc, data] zs := admitted
+      have valid : Typed rs zs := admitted
       exact resume.told ((fit.drop args).setAll xs valid) (joinSites_all on).2 tail
     | _ => rw [eq] at admitted; contradiction
+  mute := by
+    intro V W fit other same
+    obtain ⟨inputs,got,typed⟩ := fit.get ht
+    have admitted := (callee.valid _ (typed.env ps)).1
+    rw [← same.get ht read, got]
+    simp only [Option.getD_some]
+    cases eq : callee.run (Env.ofList ps inputs) with
+    | success outs =>
+      rw [eq] at admitted
+      have valid : Typed rs outs := admitted
+      exact resume.mute ((fit.drop args).setAll xs valid) ((other.drop args).setAll xs valid)
+        ((same.drop args).setAll xs valid.length valid.length .refl)
+    | _ => rfl
 
 /-- A certified two-arm match. The error is a panic marker and one array
 represented by its two pointers. Each arm can have different padding. -/
@@ -202,7 +227,7 @@ against its actual domain before resuming. Errors can only follow a proven
 path preserving their original address choice, lengths, padding and RC. -/
 def Flow.matchResult {child parent : Nat} {data result : Ty}
     (hp : P i = some (.call entry ps args [r,x])) (ht : T.get args = some ts)
-    (callee : Flow P entry (Env.ofList ps ts) (.result child data true))
+    (read : ts.all Ty.readable) (callee : Flow P entry (Env.ofList ps ts) (.result child data true))
     (distinct : r ≠ x) (flat : data.flat)
     (test : ResultMatch P (i+1) x good j bad data.cells.length)
     (success : Flow P (i+2) ((afterMatch T args r x (scalar .rc)).set good data)
@@ -223,6 +248,9 @@ def Flow.matchResult {child parent : Nat} {data result : Ty}
     obtain ⟨admitted,run⟩ := callee.valid _ (typed.env ps)
     cases eq : callee.run (Env.ofList ps vs) with
     | payload =>
+      rw [eq] at admitted
+      contradiction
+    | panic _ _ _ =>
       rw [eq] at admitted
       contradiction
     | success values =>
@@ -248,6 +276,28 @@ def Flow.matchResult {child parent : Nat} {data result : Ty}
         have read : (afterMatch V args r x [q]).find? r = some [q] := by
           simp [afterMatch, Env.find?_drop, Env.find?_set, distinct]
         exact test.failure (failure _ q p (liveRc fit args r x q) read H)
+  blind := by
+    intro V W fit other same
+    obtain ⟨vs,hv,typed⟩ := fit.get ht
+    have admitted := (callee.valid _ (typed.env ps)).1
+    rw [← same.get ht read, hv]
+    simp only [Option.getD_some]
+    cases eq : callee.run (Env.ofList ps vs) with
+    | payload => rfl
+    | failure _ _ => rfl
+    | panic _ _ _ => rfl
+    | success values =>
+      rw [eq] at admitted
+      obtain ⟨rc,cells,present,legal,raw⟩ := admitted.success
+      cases rc with
+      | none => contradiction
+      | some q =>
+        subst values
+        have proper : Typed [data] [cells] := .cons (Ty.ofFlat flat legal) .nil
+        have guard := (liveRc fit args r x q).setAll [good] proper
+        simp
+        exact success.blind guard ((liveRc other args r x q).setAll [good] proper)
+          ((((same.drop args).set _ _ fun _ => rfl).drop [x]).set _ _ fun _ => rfl)
   sites := joinSites callee.sites success.sites
   says V :=
     match callee.run (Env.ofList ps ((V.get args).getD [])) with
@@ -264,6 +314,9 @@ def Flow.matchResult {child parent : Nat} {data result : Ty}
     cases hv.symm.trans get
     cases eq : callee.run (Env.ofList ps inputs) with
     | payload =>
+      rw [eq] at admitted
+      contradiction
+    | panic _ _ _ =>
       rw [eq] at admitted
       contradiction
     | success values =>
@@ -289,5 +342,27 @@ def Flow.matchResult {child parent : Nat} {data result : Ty}
         have read : (afterMatch V args r x [q]).find? r = some [q] := by
           simp [afterMatch, Env.find?_drop, Env.find?_set, distinct]
         exact ⟨p, (test.failure (failure _ q p (liveRc fit args r x q) read H)).unique tail.unrecorded, word⟩
+  mute := by
+    intro V W fit other same
+    obtain ⟨vs,hv,typed⟩ := fit.get ht
+    have admitted := (callee.valid _ (typed.env ps)).1
+    rw [← same.get ht read, hv]
+    simp only [Option.getD_some]
+    cases eq : callee.run (Env.ofList ps vs) with
+    | payload => rfl
+    | failure _ _ => rfl
+    | panic _ _ _ => rfl
+    | success values =>
+      rw [eq] at admitted
+      obtain ⟨rc,cells,present,legal,raw⟩ := admitted.success
+      cases rc with
+      | none => contradiction
+      | some q =>
+        subst values
+        have proper : Typed [data] [cells] := .cons (Ty.ofFlat flat legal) .nil
+        have guard := (liveRc fit args r x q).setAll [good] proper
+        simp
+        exact success.mute guard ((liveRc other args r x q).setAll [good] proper)
+          ((((same.drop args).set _ _ fun _ => rfl).drop [x]).set _ _ fun _ => rfl)
 
 end HairyCairoSpec.Refine.TypedFlow

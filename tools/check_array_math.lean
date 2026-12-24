@@ -93,7 +93,17 @@ private def profile (folder : String) : IO Unit := do
         | _ => n) 0
       let spec := resolve p d
       let rule := (HairyCairoChecker.Math.Coverage.classify p d ctx).map Subtype.val
-      require "coverage drift" (rule == spec.map (fun _ => version))
+      -- The exact felt252 rule keeps its rows. Every other element is covered by
+      -- the width-generic family alone, under that family's own version.
+      require "coverage drift" (rule == some (if spec.isSome then version else HairyCairoChecker.Math.ArrayBuild.version))
+      require "family drift" ((HairyCairoChecker.Math.Coverage.classifyWith {rules := ["arrayBuild"]} p d ctx).map
+        Subtype.val == spec.map (fun _ => version))
+      if spec.isNone then
+        let some id := (d.args.mapM V1.typeArg).bind List.head? | throw (failure "element type")
+        let wide := {p with sizes := p.sizes.map fun (n,s) => (n,if n == id then {s with size := 0} else s)}
+        let lie := {p with declared := p.declared.map fun (n,f) => (n,if n == id then f.map (!·) else f)}
+        for q in [wide,lie,{p with sizes := []},{p with types := p.types ++ p.types}] do
+          require "forged element accepted" (HairyCairoChecker.Math.Layout.resolve HairyCairoChecker.Math.ArrayBuild.family q d ctx).isNone
       let field := (d.args.mapM V1.typeArg).any fun args => args.any fun n => V1.plainType p n "felt252"
       require "wrong domain" (spec.isSome == field)
       let add := fun (t,u,v,w) => (t+1,u+count,v+(if field then 1 else 0),w+(if field then count else 0))

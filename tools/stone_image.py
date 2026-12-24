@@ -44,6 +44,7 @@ class Stone:
                 self.write(b, z)
         v = z if not res else (y + z if res == 1 else y * z) % P
         if op == 4:
+            require(v is not None, 'an assertion reads a cell that nothing wrote')
             self.write(d, v)
         if jump == 4:
             require(x is not None, 'missing condition')

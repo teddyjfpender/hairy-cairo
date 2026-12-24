@@ -18,6 +18,14 @@ Controls, on each route:
   * the closed felt_arith file still selects its closed proof, and
     felt_arith plus a newline is still OBL-SRC-SCOPE (closed-kind precedence).
 
+Integer-core units (conformance/probes/derived-int and the corpus files
+i128_ops and sint_ops) run the same controls with their own edits: a changed literal, a
+flipped comparison, a method outside the table, a width mismatch, another
+consistent width, an unsigned width and a missing trait import. Their range
+obligations are counted here from the Sierra text, independently of the checker.
+tools/check_int_semantics.lean compares the integer-core meaning with the
+compiled Sierra of these units and of conformance/probes/int-core.
+
 This is a test driver. It registers nothing and does not change corpus rows.
 """
 
@@ -31,6 +39,73 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PROBES = ROOT / "conformance/probes/derived"
+INT_PROBES = ROOT / "conformance/probes/derived-int"
+SEMANTIC_PROBES = ROOT / "conformance/probes/int-core"
+CORE, INT_CORE = "derived-core/v1", "derived-int/v1"
+TRANSLATION, SCOPE = "OBL-SRC-TRANSLATION:", "OBL-SRC-SCOPE:"
+EXTRA = ("fn extra(z: felt252) -> felt252 { z }\n", TRANSLATION)
+# Edits of each unit: (kind, old text, new text, diagnostic). Every old text must occur.
+FELT_EDITS = (("literal", "+ 17", "+ 18", TRANSLATION), ("comparison", "if t == 0", "if t != 0", TRANSLATION))
+INT_EDITS = {
+    "int_compose.cairo": (
+        ("literal", "5150", "5151", TRANSLATION),
+        ("literal in the caller", "small(-128, 127)", "small(-127, 127)", TRANSLATION),
+        ("comparison", "if x < y", "if y < x", TRANSLATION),
+        ("comparison operator", "if a == b", "if a != b", TRANSLATION),
+        ("method outside the table", "a.overflowing_add(b)", "a.wrapping_add(b)", SCOPE),
+        ("exchanged methods", "a.overflowing_add(b)", "a.overflowing_sub(b)", TRANSLATION),
+        ("width mismatch", "y: i8", "y: i16", SCOPE),
+        ("width mismatch of the product", "w: i64", "w: i128", SCOPE),
+        ("another consistent width", "x: i8, y: i8", "x: i16, y: i16", TRANSLATION),
+        ("unsigned width", "Option<i128>", "Option<u128>", TRANSLATION),
+        ("literal outside its type", ", 255)", ", 256)", SCOPE),
+        ("missing import", "use core::num::traits::{WideMul, ", "use core::num::traits::{", SCOPE)),
+    "int_sums.cairo": (
+        ("literal", "total += -7", "total += -8", TRANSLATION),
+        ("literal in the caller", "last(-32768)", "last(-32767)", TRANSLATION),
+        ("another width", "Option<i64>", "Option<i32>", TRANSLATION),
+        ("another repeated width", "second: Option<i32>", "second: Option<i16>", TRANSLATION),
+        ("initial sum", "let mut r: felt252 = 0;", "let mut r: felt252 = 1;", TRANSLATION),
+        ("exchanged updates", "if let Some(v) = a", "if let Some(v) = c", TRANSLATION),
+        ("immutable sum", "let mut r", "let r", SCOPE),
+        ("branches update different locals", "else { total += 31; }", "else { last += 31; }", SCOPE),
+        ("one-sided update", " else { sum += 6; }", "", SCOPE)),
+    "int_paths.cairo": (
+        ("literal", "{ 11 } else", "{ 12 } else", TRANSLATION),
+        ("negative literal", "{ -2 }", "{ 2 }", TRANSLATION),
+        ("literal operand", "let step: i128 = 5", "let step: i128 = 6", TRANSLATION),
+        ("comparison", "if a < b { 1 }", "if b < a { 1 }", TRANSLATION),
+        ("comparison operator", "if t <= a", "if t < a", TRANSLATION),
+        ("exchanged branches", "if over { step } else { s }", "if over { s } else { step }", TRANSLATION),
+        ("inner branch", "if under { 5 } else { t.into() }", "if over { 5 } else { t.into() }", TRANSLATION),
+        ("exchanged operands", "a.overflowing_sub(b)", "b.overflowing_sub(a)", TRANSLATION),
+        ("another operand", "k.into() + a.into()", "k.into() + k.into()", TRANSLATION),
+        ("another width", "second: Option<i64>", "second: Option<i32>", TRANSLATION),
+        ("another parameter", "= y.try_into()", "= x.try_into()", TRANSLATION),
+        ("missing range check", "if a <= b { 11 } else { 0 }", "11", TRANSLATION),
+        ("unsigned width", "fn less(a: i32, b: i32)", "fn less(a: u32, b: u32)", TRANSLATION),
+        ("width mismatch", "p: i16", "p: i32", SCOPE)),
+    "sint_ops": (
+        ("literal", "r += 1000", "r += 1001", TRANSLATION),
+        ("literal in the caller", "conv(127)", "conv(128)", TRANSLATION),
+        ("comparison", "if a < b", "if b < a", TRANSLATION),
+        ("comparison operator", "if a == b", "if a != b", TRANSLATION),
+        ("method outside the table", "a.overflowing_add(b)", "a.wrapping_add(b)", SCOPE),
+        ("width mismatch", "b: i16", "b: i32", SCOPE),
+        ("another width", "Option<i64>", "Option<i128>", TRANSLATION),
+        ("unsigned width", "Option<i8>", "Option<u8>", TRANSLATION),
+        ("exchanged updates", "if let Some(v) = a", "if let Some(v) = b", TRANSLATION),
+        ("immutable sum", "let mut r", "let r", SCOPE),
+        ("missing import", "OverflowingSub, WideMul}", "OverflowingSub}", SCOPE)),
+    "i128_ops": (
+        ("literal", "None => 77", "None => 78", TRANSLATION),
+        ("literal in the caller", "cmp(5, 5)", "cmp(5, 6)", TRANSLATION),
+        ("comparison", "if a < b", "if b < a", TRANSLATION),
+        ("comparison operator", "if a <= b", "if a < b", TRANSLATION),
+        ("method outside the table", "a.overflowing_add(b)", "a.wrapping_add(b)", SCOPE),
+        ("width mismatch", "b: i128", "b: i64", SCOPE),
+        ("another width", "Option<i128>", "Option<i64>", TRANSLATION)),
+}
 CURRENT = ROOT / "build/targets/2.22.0/corpus"
 VERSION = "2.22.0"
 
@@ -123,15 +198,24 @@ def direct_calls(program):
     return pairs
 
 
-def expected(files, source):
+def range_sites(program):
+    """Statements whose libfunc the signed laws justify, counted from the Sierra JSON."""
+    declared = {d["id"]["id"]: d["long_id"]["generic_id"] for d in program["libfunc_declarations"]}
+    names = {f"i{n}_{op}" for n in (8, 16, 32, 64, 128)
+             for op in ("diff", "overflowing_add_impl", "overflowing_sub_impl", "try_from_felt252")}
+    return sum(declared[st["Invocation"]["libfunc_id"]["id"]] in names
+               for st in program["statements"] if "Invocation" in st)
+
+
+def expected(files, source, model=CORE):
     native_route = "lir" in files
     program = json.loads(Path(files["sierra"]).read_bytes())
     backend = {"format": "hc-check/sierra-casm/v1", "mode": "metered", "scope": "complete", "kernel": True,
-               "proof_scopes": {}}
+               "proof_scopes": {"range_check": range_sites(program)} if model == INT_CORE else {}}
     for key in ("sierra", "casm", "certificate", "meta", "costs"):
         backend[key + "_sha256"] = digest(files[key])
     receipt = {"format": "hc-check/source-metered/v2", "scope": "exact-source-all-entries",
-               "program": "derived", "source_model": "derived-core/v1", "source_sha256": digest(source),
+               "program": "derived", "source_model": model, "source_sha256": digest(source),
                "upstream": "cairo-lang-" + VERSION, "functions": len(program["funcs"]),
                "statements": len(program["statements"]), "route": "lir-sierra" if native_route else "sierra",
                "sierra": "total-unique-on-admissible-inputs", "universal_scope": "Automatic.Run",
@@ -155,10 +239,10 @@ def same(a, b):
     return json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
 
 
-def probe(checker, oracle, felt_arith, gas_balance, files, source, work):
+def probe(checker, oracle, felt_arith, gas_balance, files, source, work, model=CORE, edits=FELT_EDITS):
     """Accept the probe on one route and run every refusal control there."""
     receipt = accepted(checker, files, source)
-    ensure(same(receipt, expected(files, source)), f"{source}: derived receipt mismatch {receipt}")
+    ensure(same(receipt, expected(files, source, model)), f"{source}: derived receipt mismatch {receipt}")
     ensure(receipt["direct_calls"], f"{source}: probe must exercise nested calls")
     refused = 0
 
@@ -177,16 +261,17 @@ def probe(checker, oracle, felt_arith, gas_balance, files, source, work):
         changed.write_text(new)
         refuse(command(checker, files, changed), diagnostic)
 
-    variant(text.replace("+ 17", "+ 18", 1), "OBL-SRC-TRANSLATION:")
-    variant(text.replace("if t == 0", "if t != 0", 1), "OBL-SRC-TRANSLATION:")
-    variant("use core::felt252;\n" + text, "OBL-SRC-SCOPE:")
-    variant("fn extra(z: felt252) -> felt252 { z }\n" + text, "OBL-SRC-TRANSLATION:")
+    for _, old, new, diagnostic in edits:
+        variant(text.replace(old, new, 1), diagnostic)
+    variant("use core::felt252;\n" + text, SCOPE)
+    # A `use` line must come first, so the extra declaration goes last there.
+    variant(text + EXTRA[0] if model == INT_CORE else EXTRA[0] + text, EXTRA[1])
     # Whitespace keeps the meaning. The checker accepts it, but the receipt
     # binds the changed bytes, so the original digest no longer matches.
     changed.write_text(text + "\n")
     spaced = accepted(checker, files, changed)
     ensure(spaced["source_sha256"] == digest(changed) != digest(source)
-           and not same(spaced, expected(files, source)) and same(spaced, expected(files, changed)),
+           and not same(spaced, expected(files, source, model)) and same(spaced, expected(files, changed, model)),
            "whitespace control: digest binding")
     refused += 1
     refuse(command(checker, files, source, profile="2.19.6"), "OBL-SRC-PROFILE:")
@@ -233,8 +318,12 @@ def main():
     args = parser.parse_args()
     ensure((args.hs is None) == (args.rust is None), "--hs and --rust go together")
     ensure(CURRENT.is_dir(), f"materialize the 2.22.0 corpus at {CURRENT} first")
-    probes = sorted(PROBES.glob("*.cairo"))
+    probes = [(path, path.stem, CORE, FELT_EDITS) for path in sorted(PROBES.glob("*.cairo"))]
     ensure(probes, "no derived probes")
+    integers = {path.name: path for path in sorted(INT_PROBES.glob("*.cairo"))}
+    integers |= {case: CURRENT / case / "program.cairo" for case in ("i128_ops", "sint_ops")}
+    ensure(integers.keys() == INT_EDITS.keys(), "integer probes without exact controls")
+    probes += [(path, name.removesuffix(".cairo"), INT_CORE, INT_EDITS[name]) for name, path in integers.items()]
     report = {"format": "hc-test/source-derived/v1", "upstream": "cairo-lang-" + VERSION, "production": False,
               "probes": {}}
     with tempfile.TemporaryDirectory(prefix="hc-derived-") as folder:
@@ -243,8 +332,9 @@ def main():
                                CURRENT / "felt_arith/program.casm.json", scratch / "felt_arith")
         gas_balance = artifacts(args.oracle, CURRENT / "gas_balance/program.sierra.json",
                                 CURRENT / "gas_balance/program.casm.json", scratch / "gas_balance")
-        for source in probes:
-            work = scratch / source.stem
+        semantics = []
+        for source, name, model, edits in probes:
+            work = scratch / name
             work.mkdir()
             routes = {"reference": reference(args.oracle, source, work / "reference")}
             if args.hs is not None:
@@ -252,11 +342,27 @@ def main():
             rows = {}
             for route, files in routes.items():
                 rows[route] = probe(args.checker, args.oracle, felt_arith, gas_balance, files, source,
-                                    work / route)
-            report["probes"][source.name] = {"source_sha256": digest(source), "routes": rows}
-            print(f"{VERSION}: proved derived probe {source.name} on {', '.join(rows)}: "
+                                    work / route, model, edits)
+            if model == INT_CORE:
+                semantics += [x for files in routes.values() for x in (source, files["sierra"])]
+            report["probes"][name + ".cairo"] = {"source_sha256": digest(source), "routes": rows}
+            print(f"{VERSION}: proved derived probe {name} on {', '.join(rows)}: "
                   + "; ".join(f"{r} {v['functions']} functions, {v['direct_calls']} calls, "
                               f"{v['refused']} refusals" for r, v in rows.items()), flush=True)
+        for source in sorted(SEMANTIC_PROBES.glob("*.cairo")):
+            compiled = scratch / (source.stem + "-reference.json")
+            build(args.oracle, "compile", source, "-o", compiled)
+            semantics += [source, compiled]
+            if args.hs is not None:
+                semantics += [source, native(args.oracle, args.hs, args.rust, args.checker, source,
+                                             scratch / (source.stem + "-native"))["sierra"]]
+        proc = subprocess.run([os.getenv("LAKE", "lake"), "env", "lean", "-DwarningAsError=true", "--run",
+                               str(ROOT / "tools/check_int_semantics.lean"), *map(str, semantics)],
+                              cwd=ROOT / "checker", capture_output=True, text=True, timeout=600)
+        ensure(proc.returncode == 0 and proc.stdout.startswith("integer core: "),
+               f"integer-core semantics: {proc.stdout[-300:]} {proc.stderr[:500]}")
+        report["integer_core"] = proc.stdout.strip()
+        print(proc.stdout.strip(), flush=True)
     text = json.dumps(report, indent=1, sort_keys=True)
     if args.report:
         args.report.write_text(text + "\n")

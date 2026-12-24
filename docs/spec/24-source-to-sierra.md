@@ -69,12 +69,13 @@ sizes, and the source has an outcome that they show (`Reads`).
 | Sierra result | Source outcome |
 | --- | --- |
 | No panic result, or one with selector 0 | A return. The cells of the user's value are equal |
-| Selector 1 | A panic with the words that the result points at |
+| Selector 1 | A panic with the words that the result points at, and with the returned gas counter |
 
 **Which results are panic results** is part of the claim (`readable`). A result is read as one only if its type is
 `core::panics::PanicResult`: the name must hash to the identifier of the type (`panics`), and the size of the value
 must be known. Every other type that has the form of a panic result is refused under both policies (`panicForm`), and
-so is a `PanicResult` with a value that the typing gate does not read. Otherwise `[0, 0, 103]` could be a tuple
+so is a `PanicResult` with a value that the typing gate does not read. The reader of cells follows the same rule in
+both policies (`wrapped_core`): it removes the wrapper of the corelib type only. Otherwise `[0, 0, 103]` could be a tuple
 of three cells or a returned `Result<u8, u8>`. `lookalike_unreadable` tests a user type of that form and a panic
 result without its name.
 
@@ -125,7 +126,8 @@ without one (`unverified_refused`).
 memory. `recorded full` adds this under the proposition `full`. `Validated` holds for every `full`. With
 `False` the runs are those of the accepted meaning (`recorded_runs`), and the words are not compared.
 With `True` they are compared, for runs that record their appends. Whether compiled code does so is a
-statement about CASM and is not proved here. `stop_runs` gives a panicking run with `full := True`, so
+statement about CASM. [Section 21.13](21-target-progress.md) proves it for its class, and no theorem here composes the
+two yet. `stop_runs` gives a panicking run with `full := True`, so
 the stronger claim speaks about something.
 
 ## 24.3 How the check works
@@ -210,7 +212,7 @@ A function without a gas site can only have the first one, and so can a run that
 
 `WholeMetered.soundOnly` composes the claim with the CASM class for a gas counter. Its strength is
 `SoundOnly`, and **it says less than the list above**. `meteredView` reports a panic without its words, because
-the words are not proved for compiled code (24.2). A panic by the user and a run out of gas are then the same
+the words are not composed with compiled code (24.2). A panic by the user and a run out of gas are then the same
 outcome. For every accepted run of the machine this is left:
 
 | The run | What the claim says |
@@ -222,7 +224,7 @@ outcome. For every accepted run of the machine this is left:
 source, and the claim allows a program that panics there with any message, such as a wrong `u8_add Overflow`
 (`any_panic`). For a call that reaches no gas site and does not panic it allows no panic (`no_panic`). The
 source-to-Sierra part, `ValidatedMetered`, does tell them apart for runs that record their appends. To have this down to
-CASM, somebody has to prove that compiled code records them.
+CASM, the claims of section 21.13 must be extended to loops and recursion, and composed with this one.
 
 The claim holds at every placement, for
 calls whose counter has the **headroom** of the class, which is a premise of the statement and is printed for each
@@ -239,7 +241,7 @@ strength and with premises, and ranks what blocks the others. The report is info
 | Of 100 programs | Upstream front end | Native front end |
 | --- | --- | --- |
 | Source to CASM, `exact` | 2 | 2 |
-| Source to CASM, up to panic data | 9 | 7 |
+| Source to CASM, up to panic data | 10 | 8 |
 | Source to CASM, sound only, with gas and headroom | 5 | 5 |
 | From source to Sierra, without gas | 20 | 20 |
 | From source to Sierra, with gas | 5 of 55 with a counter | 5 of 55 |
@@ -257,10 +259,10 @@ recursion, and for these every Sierra run stops. The other claims are recorded a
 | Programs | Source to CASM |
 | --- | --- |
 | `boolean_ops`, `conversions` | `Whole.exact` on all four routes |
-| `div_rem`, `match_enum`, `panic_path`, `small_checks`, `u32_math`, `u64_math`, `u128_math` | `Whole.upToPanicData` on all four routes |
-| `i128_math`, `struct_option` | `Whole.upToPanicData` with the upstream front end. For the native Sierra the class of chapter 21 refuses the range-check segment |
+| `div_rem`, `match_enum`, `panic_path`, `small_checks`, `tuple_struct`, `u32_math`, `u64_math`, `u128_math` | `Whole.upToPanicData` on all four routes |
+| `i128_math`, `struct_option` | `Whole.upToPanicData` with the upstream front end. The native Sierra converts with `*_try_from_felt252`, for which the reference prover has no advice |
 | `loop_break`, `loop_sum`, `mutual_recursion`, `recursion_fib`, `u16_math` | `WholeMetered.soundOnly` on all four routes, compiled with gas. Without gas the source to Sierra part holds, but a call cycle has no price and so no CASM claim |
-| `tuple_struct`, `i8_math`, `i128_ops`, `sint_ops` | None. The class refuses the range-check segment. The source to Sierra part holds |
+| `i8_math`, `i128_ops`, `sint_ops` | None. The reference prover has no advice for a statement (section 21.6). The source to Sierra part holds |
 
 **What blocks the other 80 programs.** The reader stops at its first problem, so its reasons are a lower bound
 for the work. The last two columns come from a search in the text for 15 features and are estimates. The
@@ -268,17 +270,17 @@ report has the full list.
 
 | Blocker | Programs | No other feature | CASM class exists |
 | --- | --- | --- | --- |
-| The source reader | 77 | | 17 |
+| The source reader | 77 | | 19 |
 | – arrays and spans | 28 | 1 | 0 |
 | – `for` | 21 | 2 | 0 |
-| – `u256` or wider | 19 | 9 | 6 |
+| – `u256` or wider | 19 | 9 | 8 |
 | – hashes, curves and circuits | 19 | 3 | 0 |
 | – explicit type arguments | 18 | 0 | 5 |
 | The Bitwise builtin (`bitwise_ops`, `u8_math`, `shifts_pow2`). Its accepted relation records cells and gives no arithmetic, which is a premise about the AIR | 3 | | |
 
-So `u256` is the cheapest next step for the reader: 9 programs seem to need nothing else, and 6 of the
-programs that use it have a CASM class. Independent of the reader, the range-check segment in the class of chapter 21 costs 4
-programs on every route and 2 more on the native ones.
+So `u256` is the cheapest next step for the reader: 9 programs seem to need nothing else, and 8 of the
+programs that use it have a CASM class. Independent of the reader, missing advice in chapter 21 costs 3 programs on
+every route and 2 more on the native ones.
 
 An accepted check is a verdict of the compiled checker for one program. It is not one kernel theorem per
 program. The theorems are `check_sound`, `Whole.exact`, `Whole.upToPanicData` and `WholeMetered.soundOnly`.

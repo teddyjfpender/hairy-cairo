@@ -103,7 +103,7 @@ private theorem arm_out {bs : Checks} {rest : List Instr} {o d j : Nat} {T : Int
   rw [← hj]
   exact out
 
-theorem threeway_serves {a : ThreeWay} {T U : Int} (h : a.build T U rc uses = some c)
+theorem threeway_serves {uses : RcUses} {a : ThreeWay} {T U : Int} (h : a.build T U rc uses = some c)
     (fits : ∀ vals ap, pre vals → vals.map List.length = ins.map List.length → ap < 2 ^ 64 →
       (adv vals ap).Fits c ap)
     (proof : ∀ m s vals cur, Given m s ins pre rc (adv vals s.ap) vals cur →

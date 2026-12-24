@@ -84,6 +84,7 @@ private def entry (p : V1.Sierra) (t : Cert) (x : Proposal) : Except String SFun
     | .payload => if terminal then x.role == "terminal" && x.args == [x.word.toList]
                   else x.role == "constant" && x.args.isEmpty
     | .ordinary _ => !terminal && (x.role == "product" || x.role == "open")
+    | .panicking .. => false
     | .result _ _ rc => !terminal && rc && (if x.params.length == 1 then x.role == "main" else x.role == "open")
   unless matchesRole do throw "inconsistent native function role"
   return f

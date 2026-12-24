@@ -39,14 +39,16 @@ theorem group_flatten (vs : List Sierra.Value) : group (vs.map List.length) vs.f
   | cons v vs ih => simp [group, ih]
 
 instance (goal : Post) (o : Outcome) : Decidable (goal.Admit o) := by
-  cases goal <;> cases o <;> simp only [Post.Admit] <;> infer_instance
+  cases goal with
+  | panicking ts r => cases r <;> cases o <;> simp only [Post.Admit] <;> infer_instance
+  | _ => cases o <;> simp only [Post.Admit] <;> infer_instance
 
 /-- `Typing.Allowed`, decided. -/
 def admits (p : V1.Sierra) (mode : Semantic.Mode) (f : SFunc) (o : Outcome) : Bool :=
   match mode, o with
   | .deterministic, .success vs => (Automatic.outputDomains p f).any fun ts => decide (Typed ts vs)
   | .deterministic, _ => false
-  | .family, o => (AutomaticOutcome.declaredPost p f).any fun goal => decide (goal.Admit o)
+  | .family, o => (Typing.declaredPost p f).any fun goal => decide (goal.Admit o)
 
 theorem admits_iff {p : V1.Sierra} {mode : Semantic.Mode} {f : SFunc} {o : Outcome} :
     admits p mode f o = true ↔ Typing.Allowed p f o mode := by
@@ -55,10 +57,13 @@ theorem admits_iff {p : V1.Sierra} {mode : Semantic.Mode} {f : SFunc} {o : Outco
     cases o <;> simp [admits, Typing.Allowed, Option.any_eq_true]
   | family => simp [admits, Typing.Allowed, Option.any_eq_true]
 
-/-- The outcomes that could have these cells. -/
+/-- The outcomes that could have these cells. The last two keep the leading results of a panic. -/
 def candidates (ns : List Nat) (cells : List Felt) : List Outcome :=
+  let front := (group ns cells).dropLast
+  let size := cells[cells.length - 1]?.getD 0 - cells[cells.length - 2]?.getD 0
   [.success (group ns cells), .payload, .failure none (cells.length - 3),
-    .failure cells.head? (cells.length - 4)]
+    .failure cells.head? (cells.length - 4), .panic front none size,
+    .panic front (some (ns.getLast?.getD 0 - 3)) size]
 
 /-- Where a panic result keeps the address of its payload. -/
 def address (cells : List Felt) : Felt := cells[cells.length - 2]?.getD 0
@@ -102,6 +107,22 @@ theorem same_groups : ∀ {xs ys : List Sierra.Value}, xs.map List.length = ys.m
   | xs, ys, shape, flat => by
     rw [← group_flatten xs, ← group_flatten ys, shape, flat]
 
+private theorem error_cells (pad : Option Nat) (a b : Felt) :
+    ∃ front, errorCells pad a b = front ++ [a, b] := by
+  cases pad with
+  | none => exact ⟨[], rfl⟩
+  | some n => exact ⟨1 :: List.replicate n 0, rfl⟩
+
+private theorem last_two (front : List Felt) (a b : Felt) :
+    (front ++ [a, b])[(front ++ [a, b]).length - 2]? = some a ∧
+      (front ++ [a, b])[(front ++ [a, b]).length - 1]? = some b := by
+  constructor <;> simp
+
+private theorem panic_cells (vs : List Sierra.Value) (pad : Option Nat) (size x : Felt) :
+    ∃ front, (Outcome.render x (.panic vs pad size)).flatten = front ++ [x, x + size] := by
+  obtain ⟨front, eq⟩ := error_cells pad x (x + size)
+  exact ⟨vs.flatten ++ front, by simp [Outcome.render, eq]⟩
+
 private theorem address_render (o : Outcome) (x : Felt) :
     o.render (address (o.render x).flatten) = o.render x := by
   cases o with
@@ -111,6 +132,10 @@ private theorem address_render (o : Outcome) (x : Felt) :
     have : address (Outcome.render x (.failure rc n)).flatten = x := by
       cases rc <;> simp [Outcome.render, address]
     rw [this]
+  | panic vs pad size =>
+    obtain ⟨front, eq⟩ := panic_cells vs pad size x
+    rw [address, eq, (last_two front x (x + size)).1]
+    rfl
 
 private theorem proposed (o : Outcome) (x : Felt) :
     o ∈ candidates ((o.render x).map List.length) (o.render x).flatten := by
@@ -118,6 +143,20 @@ private theorem proposed (o : Outcome) (x : Felt) :
   | success vs => simp [candidates, Outcome.render, group_flatten]
   | payload => simp [candidates]
   | failure rc n => cases rc <;> simp [candidates, Outcome.render]
+  | panic vs pad size =>
+    obtain ⟨front, eq⟩ := panic_cells vs pad size x
+    have grouped := group_flatten (Outcome.render x (.panic vs pad size))
+    have front_eq : (Outcome.render x (.panic vs pad size)).dropLast = vs := by simp [Outcome.render]
+    have size_eq : x + size - x = size := by
+      apply Fin.ext
+      rw [Fin.sub_def, Fin.add_def]
+      have := x.isLt; have := size.isLt
+      simp only
+      rw [Nat.add_mod_mod, show PRIME - x.val + (x.val + size.val) = size.val + PRIME by omega,
+        Nat.add_mod_right, Nat.mod_eq_of_lt size.isLt]
+    unfold candidates
+    rw [grouped, front_eq, eq, (last_two front x (x + size)).1, (last_two front x (x + size)).2]
+    cases pad <;> simp [Outcome.render, errorCells, size_eq]
 
 /-- **The view is faithful.** Every allowed outcome is read back, for every payload address. The
 premise says that declared sizes agree with the decoded types. `shapesOk` checks it. -/
@@ -143,16 +182,18 @@ theorem readout_render {o : Outcome} (allowed : Typing.Allowed p i.f o mode) (x 
 /-- Result sizes of a return family. -/
 def familySizes : Post → List Nat
   | .payload => [2]
-  | .ordinary data => [1, data.cells.length]
+  | .ordinary ts => ts.map (·.cells.length)
   | .result id data rc => (successPost id data rc).map (·.cells.length)
+  | .panicking ts none => ts.map (·.cells.length) ++ [2]
+  | .panicking ts (some (id, data)) => (ts ++ [successTy id data]).map (·.cells.length)
 
 theorem family_sizes {goal : Post} {o : Outcome} (fits : goal.Admit o) (x : Felt) :
     (o.render x).map List.length = familySizes goal := by
   cases goal with
   | payload => cases o <;> first | rfl | contradiction
-  | ordinary data =>
+  | ordinary ts =>
     cases o with
-    | success vs => exact Typed.sizes (show Typed [scalar .rc, data] vs from fits)
+    | success vs => exact Typed.sizes (show Typed ts vs from fits)
     | _ => contradiction
   | result id t rc =>
     cases o with
@@ -162,12 +203,29 @@ theorem family_sizes {goal : Post} {o : Outcome} (fits : goal.Admit o) (x : Felt
       obtain ⟨rfl, rfl⟩ := (show r.isSome = rc ∧ n = t.cells.length - 2 from fits)
       cases r <;>
         simp [familySizes, Outcome.render, successPost, successTy, Ty.cells, scalar] <;> omega
+    | panic => contradiction
+  | panicking ts r =>
+    cases o with
+    | success vs =>
+      cases r with
+      | none => contradiction
+      | some y => exact Typed.sizes (show Typed (ts ++ [successTy y.1 y.2]) vs from fits)
+    | panic vs pad size =>
+      cases r with
+      | none =>
+        obtain ⟨typed, rfl⟩ := (show Typed ts vs ∧ pad = none from fits)
+        simp [familySizes, Outcome.render, errorCells, Typed.sizes typed]
+      | some y =>
+        obtain ⟨typed, rfl⟩ := (show Typed ts vs ∧ pad = some (y.2.cells.length - 2) from fits)
+        simp [familySizes, Outcome.render, errorCells, Typed.sizes typed, successTy, Ty.cells]
+        omega
+    | _ => cases r <;> contradiction
 
 /-- Result sizes according to the decoded types. -/
 def shapes (p : V1.Sierra) (mode : Semantic.Mode) (f : SFunc) : Option (List Nat) :=
   match mode with
   | .deterministic => (Automatic.outputDomains p f).map (·.map (·.cells.length))
-  | .family => (AutomaticOutcome.declaredPost p f).map familySizes
+  | .family => (Typing.declaredPost p f).map familySizes
 
 /-- The decoded types and the declared sizes agree. -/
 def shapesOk (p : V1.Sierra) (mode : Semantic.Mode) (f : SFunc) : Bool :=

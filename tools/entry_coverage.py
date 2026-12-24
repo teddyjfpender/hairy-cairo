@@ -12,34 +12,38 @@ import subprocess
 
 from construct_entries import construct
 from outcome_image import ALLOC, P
-from semantic_coverage import encoded, require
+from semantic_coverage import EXACTNESS, STRUCTURAL, encoded, require
 from typed_image import Deterministic
 
 
 # Each digest binds every case name, complete installed receipt, assignment
 # bytes, counts and independent trial digest. Reference-only CI uses the same pin.
+# The 2.19.6 values are stale: they were measured before the 2.22.0 release branches
+# met, and the release gate does not read them.
 PINS = {
-    "2.19.6": {"reference": "8c4cee7815ea7913f4f6be51943d6662ba998524354e0eb57053650c0952a76a",
-               "native": "c2d56cad4856d92a0f11425d61722edaad6a4c25d504087b503042addacf6ab8"},
-    "2.22.0": {"reference": "e0c112d2dfb7e1e3e4a91fb76a1e88b3ff61ba6a78bb28e2fba5caa58ba86387",
-               "native": "83ac21a61dd4c32658f61d7f3d1df622360603da630d4fb6836e8d25f7ea57e6"},
+    "2.19.6": {"reference": "c42f391f1cc637d9426e343ad5a86d0ffabbf5342538637a5ef21045e6375c7f",
+               "native": "04acdbab0b38756673d4917c3b2c1e534c7df01a309d157ff38356c66e2e32e2"},
+    "2.22.0": {"reference": "a22606c3f5f84218ccb21b8332a98b8bac3e43078f74e306c34b32e985070c2d",
+               "native": "d1dfa766503962eaa22cf548f7f8aaedc56a485890f27466c58b0fbd82a0c9a1"},
 }
 
 
 # Bind the separate, trial-free construction to every artifact and function.
 CONSTRUCTED = {
     "2.19.6": {
-        "reference": "2bf7a42539b68bf3845da95dd4783be6d3748e41ec38779bdf5359f594386f70",
-        "native": "200ff6c725d1a0e25b6d9ef1695576304c677724f04b8ec1e3ef7933f40894d7"
+        "reference": "f9e46b641af0d94fb7d2703739c849684b7716fa4eefc2b46e349c3df859234c",
+        "native": "95fc92f48525513413fe485b138b2797eac6bae401434796f52762d61db428d0"
     },
     "2.22.0": {
-        "reference": "f1612fdf8fc25f7a839057e3ded45b6029902d55131a108b7f533e498163ffc4",
-        "native": "0baedc5f17896bf75b661082f6f00a8df3366a052e73b266b18ea53a3326f8c4"
+        "reference": "0db3e002e0465be3491a0a92b5015e37793269ff0454716f687483516dca85d2",
+        "native": "04335fc265d88e049d3924fa1581c0e37eb821807645ef6f1f87721409ee81d0"
     }
 }
 
 
 def samples(row, route):
+    if row["case"] in STRUCTURAL:
+        return None, row["constructed_runs"][route]
     if row["semantics"][route]["returns"] == "unique-raw":
         return "typed-runs.json", row["typed_executions"][route]
     if route == "native":
@@ -106,11 +110,16 @@ def review(version, rows, paired, source_cases):
             receipt = row.get("entry_runs", {}).get(route)
             require(isinstance(receipt, dict), f"{tag}: missing execution")
             _, trace = samples(row, route)
+            if case in STRUCTURAL:
+                require(trace["runs"] == trace["entries"] and trace["sha256"] == receipt["executions_sha256"],
+                        f"{tag}: not one constructed run per entry")
             check = expected(bindings, receipt["executions_sha256"], trace)
             require(encoded(receipt) == encoded(check), f"{tag}: invalid execution receipt")
             ledgers[route].append((case, receipt, trial_digest(trace)))
             counts[route].update(sampled_programs=1, sampled_entries=receipt["entries"],
                                  calls=receipt["calls"], steps_including_ret=receipt["steps_including_ret"])
+        require(set(row.get("constructed_runs", {})) == (needed if case in STRUCTURAL else set()),
+                f"{version}/{case}: unexpected constructed runs")
         require(set(row.get("entry_runs", {})) == needed and ("entry_runs" in row) == bool(needed),
                 f"{version}/{case}: unexpected execution receipt")
     for route, ledger in ledgers.items():
@@ -155,6 +164,12 @@ def corruptions(batch):
     calls = batch["calls"]
     first, *rest = calls
     yield dict(batch, bindings=dict(batch["bindings"], machine_existence=True))
+    # The installed checker must refuse a batch that restates its exactness.
+    label, source = batch["bindings"]["exactness"], batch["bindings"]["exactness_theorem"]
+    other = next(x for x in EXACTNESS.values() if x[0] != label)
+    for claim in ((other[0], source), other):
+        yield dict(batch, bindings=dict(batch["bindings"], exactness=claim[0], exactness_theorem=claim[1]))
+    yield dict(batch, bindings={k: v for k, v in batch["bindings"].items() if k != "exactness"})
     yield dict(batch, calls=[w for w in calls if w["index"] != first["index"]])
     yield dict(batch, calls=[first, *calls])
     for key in ("index", "fid", "sierra", "entry", "steps", "pc", "ap", "fp", "pointer"):
@@ -256,6 +271,9 @@ def automatic(checker, base, scratch, row, route):
     digest = sha256(encoded(proposal)).hexdigest()
     require(encoded(receipt) == encoded(expected(bindings, digest, trace)),
             f"{case}/{route}: detached generated receipt")
+    if case in STRUCTURAL:
+        row.setdefault("constructed_runs", {})[route] = dict(trace, sha256=digest)
+        row.setdefault("entry_runs", {})[route] = receipt
     return receipt
 
 
@@ -276,7 +294,7 @@ def verify_automatic(checker, version, base, scratch, rows, paired, jobs):
 
 def verify(checker, version, base, scratch, rows, paired, source_cases, jobs):
     verify_automatic(checker, version, base, scratch, rows, paired, jobs)
-    work = [(row, route) for row in rows if row["case"] not in source_cases
+    work = [(row, route) for row in rows if row["case"] not in source_cases and row["case"] not in STRUCTURAL
             for route, live in row["semantics"].items() if "refusal" not in live]
     with ThreadPoolExecutor(max_workers=jobs) as pool:
         for (row, route), receipt in zip(work, pool.map(lambda x: certify(checker, base, scratch, *x), work),

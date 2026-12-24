@@ -76,14 +76,16 @@
   },
   "amm_swap": {
    "haskell": {
-    "class": "refused",
-    "control": "contained",
-    "typed": false
+    "class": "family",
+    "planned": false,
+    "repriced": true,
+    "segment": "sound only up to panic data: OBL-TARGET: no advice"
    },
    "rust": {
-    "class": "refused",
-    "control": "contained",
-    "typed": false
+    "class": "family",
+    "planned": false,
+    "repriced": true,
+    "segment": "sound only up to panic data: OBL-TARGET: no advice"
    }
   },
   "ap_revocation": {
@@ -221,24 +223,24 @@
   "byte_array": {
    "haskell": {
     "class": "refused",
-    "control": "range-check segment",
+    "control": "contained",
     "typed": false
    },
    "rust": {
     "class": "refused",
-    "control": "range-check segment",
+    "control": "contained",
     "typed": false
    }
   },
   "bytes31_ops": {
    "haskell": {
     "class": "refused",
-    "control": "range-check segment",
+    "control": "contained",
     "typed": false
    },
    "rust": {
     "class": "refused",
-    "control": "range-check segment",
+    "control": "contained",
     "typed": false
    }
   },
@@ -292,30 +294,18 @@
   },
   "closures": {
    "haskell": {
-    "class": "metered-network",
-    "compared": {
-     "class": "refused",
-     "planned": false
-    },
-    "extended": {
-     "class": "refused",
-     "planned": false
-    },
+    "class": "family",
+    "metered": "metered-network",
     "planned": false,
-    "segment": "sound only, with headroom"
+    "repriced": true,
+    "segment": "sound only up to panic data: OBL-TARGET: no advice"
    },
    "rust": {
-    "class": "metered-network",
-    "compared": {
-     "class": "refused",
-     "planned": false
-    },
-    "extended": {
-     "class": "refused",
-     "planned": false
-    },
+    "class": "family",
+    "metered": "metered-network",
     "planned": false,
-    "segment": "sound only, with headroom"
+    "repriced": true,
+    "segment": "sound only up to panic data: OBL-TARGET: no advice"
    }
   },
   "conversions": {
@@ -381,19 +371,11 @@
   "div_rem": {
    "haskell": {
     "class": "family",
-    "extended": {
-     "class": "refused",
-     "planned": false
-    },
     "planned": true,
     "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
-    "extended": {
-     "class": "refused",
-     "planned": false
-    },
     "planned": true,
     "segment": "exact with panic words"
    }
@@ -413,12 +395,12 @@
   "ec_points": {
    "haskell": {
     "class": "refused",
-    "control": "range-check segment",
+    "control": "contained",
     "typed": false
    },
    "rust": {
     "class": "refused",
-    "control": "range-check segment",
+    "control": "contained",
     "typed": false
    }
   },
@@ -497,41 +479,29 @@
   "felt_compare": {
    "haskell": {
     "class": "refused",
-    "control": "range-check segment",
+    "control": "contained",
     "typed": false
    },
    "rust": {
     "class": "refused",
-    "control": "range-check segment",
+    "control": "contained",
     "typed": false
    }
   },
   "felt_div": {
    "haskell": {
-    "class": "metered-loop",
-    "compared": {
-     "class": "refused",
-     "planned": false
-    },
-    "extended": {
-     "class": "refused",
-     "planned": false
-    },
+    "class": "family",
+    "metered": "metered-loop",
     "planned": false,
-    "segment": "sound only, with headroom"
+    "repriced": true,
+    "segment": "sound only up to panic data: OBL-TARGET: no advice"
    },
    "rust": {
-    "class": "metered-loop",
-    "compared": {
-     "class": "refused",
-     "planned": false
-    },
-    "extended": {
-     "class": "refused",
-     "planned": false
-    },
+    "class": "family",
+    "metered": "metered-loop",
     "planned": false,
-    "segment": "sound only, with headroom"
+    "repriced": true,
+    "segment": "sound only up to panic data: OBL-TARGET: no advice"
    }
   },
   "forward_snapshots": {
@@ -599,45 +569,37 @@
   "i128_math": {
    "haskell": {
     "class": "family",
-    "extended": {
-     "class": "refused",
-     "planned": false
-    },
     "planned": true,
     "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
-    "extended": {
-     "class": "refused",
-     "planned": false
-    },
     "planned": true,
     "segment": "exact with panic words"
    }
   },
   "i128_ops": {
    "haskell": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
    },
    "rust": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
    }
   },
   "i8_math": {
    "haskell": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "family",
+    "planned": false,
+    "segment": "sound only with panic words: OBL-TARGET: no advice"
    },
    "rust": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "family",
+    "planned": false,
+    "segment": "sound only with panic words: OBL-TARGET: no advice"
    }
   },
   "insertion_sort": {
@@ -667,19 +629,11 @@
   "integer_sqrt": {
    "haskell": {
     "class": "family",
-    "extended": {
-     "class": "refused",
-     "planned": false
-    },
     "planned": false,
     "segment": "sound only with panic words: OBL-TARGET: no advice"
    },
    "rust": {
     "class": "family",
-    "extended": {
-     "class": "refused",
-     "planned": false
-    },
     "planned": false,
     "segment": "sound only with panic words: OBL-TARGET: no advice"
    }
@@ -710,76 +664,44 @@
   },
   "loop_break": {
    "haskell": {
-    "class": "metered-network",
-    "compared": {
-     "class": "refused",
-     "planned": false
-    },
-    "extended": {
-     "class": "refused",
-     "planned": false
-    },
+    "class": "family",
+    "metered": "metered-network",
     "planned": false,
-    "segment": "sound only, with headroom"
+    "repriced": true,
+    "segment": "sound only up to panic data: OBL-TARGET: no advice"
    },
    "rust": {
-    "class": "metered-network",
-    "compared": {
-     "class": "refused",
-     "planned": false
-    },
-    "extended": {
-     "class": "refused",
-     "planned": false
-    },
+    "class": "family",
+    "metered": "metered-network",
     "planned": false,
-    "segment": "sound only, with headroom"
+    "repriced": true,
+    "segment": "sound only up to panic data: OBL-TARGET: no advice"
    }
   },
   "loop_sum": {
    "haskell": {
-    "class": "metered-network",
-    "compared": {
-     "class": "refused",
-     "planned": false
-    },
-    "extended": {
-     "class": "refused",
-     "planned": false
-    },
+    "class": "family",
+    "metered": "metered-network",
     "planned": false,
-    "segment": "sound only, with headroom"
+    "repriced": true,
+    "segment": "sound only up to panic data: OBL-TARGET: no advice"
    },
    "rust": {
-    "class": "metered-network",
-    "compared": {
-     "class": "refused",
-     "planned": false
-    },
-    "extended": {
-     "class": "refused",
-     "planned": false
-    },
+    "class": "family",
+    "metered": "metered-network",
     "planned": false,
-    "segment": "sound only, with headroom"
+    "repriced": true,
+    "segment": "sound only up to panic data: OBL-TARGET: no advice"
    }
   },
   "match_enum": {
    "haskell": {
     "class": "family",
-    "extended": {
-     "class": "refused",
-     "planned": false
-    },
     "planned": true,
     "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
-    "extended": {
-     "class": "refused",
-     "planned": false
-    },
     "planned": true,
     "segment": "exact with panic words"
    }
@@ -799,41 +721,29 @@
   "multicall_calldata": {
    "haskell": {
     "class": "refused",
-    "control": "range-check segment",
+    "control": "contained",
     "typed": false
    },
    "rust": {
     "class": "refused",
-    "control": "range-check segment",
+    "control": "contained",
     "typed": false
    }
   },
   "mutual_recursion": {
    "haskell": {
-    "class": "metered-network",
-    "compared": {
-     "class": "refused",
-     "planned": false
-    },
-    "extended": {
-     "class": "refused",
-     "planned": false
-    },
+    "class": "family",
+    "metered": "metered-network",
     "planned": false,
-    "segment": "sound only, with headroom"
+    "repriced": true,
+    "segment": "sound only up to panic data: OBL-TARGET: no advice"
    },
    "rust": {
-    "class": "metered-network",
-    "compared": {
-     "class": "refused",
-     "planned": false
-    },
-    "extended": {
-     "class": "refused",
-     "planned": false
-    },
+    "class": "family",
+    "metered": "metered-network",
     "planned": false,
-    "segment": "sound only, with headroom"
+    "repriced": true,
+    "segment": "sound only up to panic data: OBL-TARGET: no advice"
    }
   },
   "nested_arrays": {
@@ -875,31 +785,23 @@
   "panic_message": {
    "haskell": {
     "class": "refused",
-    "control": "range-check segment",
+    "control": "contained",
     "typed": false
    },
    "rust": {
     "class": "refused",
-    "control": "range-check segment",
+    "control": "contained",
     "typed": false
    }
   },
   "panic_path": {
    "haskell": {
     "class": "family",
-    "extended": {
-     "class": "refused",
-     "planned": false
-    },
     "planned": true,
     "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
-    "extended": {
-     "class": "refused",
-     "planned": false
-    },
     "planned": true,
     "segment": "exact with panic words"
    }
@@ -966,41 +868,29 @@
   },
   "recursion_fib": {
    "haskell": {
-    "class": "metered-network",
-    "compared": {
-     "class": "refused",
-     "planned": false
-    },
-    "extended": {
-     "class": "refused",
-     "planned": false
-    },
+    "class": "family",
+    "metered": "metered-network",
     "planned": false,
-    "segment": "sound only, with headroom"
+    "repriced": true,
+    "segment": "sound only up to panic data: OBL-TARGET: no advice"
    },
    "rust": {
-    "class": "metered-network",
-    "compared": {
-     "class": "refused",
-     "planned": false
-    },
-    "extended": {
-     "class": "refused",
-     "planned": false
-    },
+    "class": "family",
+    "metered": "metered-network",
     "planned": false,
-    "segment": "sound only, with headroom"
+    "repriced": true,
+    "segment": "sound only up to panic data: OBL-TARGET: no advice"
    }
   },
   "serde_roundtrip": {
    "haskell": {
     "class": "refused",
-    "control": "range-check segment",
+    "control": "contained",
     "typed": false
    },
    "rust": {
     "class": "refused",
-    "control": "range-check segment",
+    "control": "contained",
     "typed": false
    }
   },
@@ -1042,32 +932,24 @@
   },
   "sint_ops": {
    "haskell": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
    },
    "rust": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
    }
   },
   "small_checks": {
    "haskell": {
     "class": "family",
-    "extended": {
-     "class": "refused",
-     "planned": false
-    },
     "planned": true,
     "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
-    "extended": {
-     "class": "refused",
-     "planned": false
-    },
     "planned": true,
     "segment": "exact with panic words"
    }
@@ -1195,19 +1077,11 @@
   "storage_roundtrip": {
    "haskell": {
     "class": "family",
-    "extended": {
-     "class": "refused",
-     "planned": false
-    },
     "planned": true,
     "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
-    "extended": {
-     "class": "refused",
-     "planned": false
-    },
     "planned": true,
     "segment": "exact with panic words"
    }
@@ -1215,33 +1089,25 @@
   "struct_option": {
    "haskell": {
     "class": "family",
-    "extended": {
-     "class": "refused",
-     "planned": false
-    },
     "planned": true,
     "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
-    "extended": {
-     "class": "refused",
-     "planned": false
-    },
     "planned": true,
     "segment": "exact with panic words"
    }
   },
   "tuple_struct": {
    "haskell": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "family",
+    "planned": true,
+    "segment": "exact with panic words"
    },
    "rust": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "family",
+    "planned": true,
+    "segment": "exact with panic words"
    }
   },
   "tx_nonce_hash": {
@@ -1259,49 +1125,29 @@
   "u128_math": {
    "haskell": {
     "class": "family",
-    "extended": {
-     "class": "refused",
-     "planned": false
-    },
     "planned": true,
     "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
-    "extended": {
-     "class": "refused",
-     "planned": false
-    },
     "planned": true,
     "segment": "exact with panic words"
    }
   },
   "u16_math": {
    "haskell": {
-    "class": "metered-loop",
-    "compared": {
-     "class": "refused",
-     "planned": false
-    },
-    "extended": {
-     "class": "refused",
-     "planned": false
-    },
+    "class": "family",
+    "metered": "metered-loop",
     "planned": false,
-    "segment": "sound only, with headroom"
+    "repriced": true,
+    "segment": "sound only up to panic data: OBL-TARGET: no advice"
    },
    "rust": {
-    "class": "metered-loop",
-    "compared": {
-     "class": "refused",
-     "planned": false
-    },
-    "extended": {
-     "class": "refused",
-     "planned": false
-    },
+    "class": "family",
+    "metered": "metered-loop",
     "planned": false,
-    "segment": "sound only, with headroom"
+    "repriced": true,
+    "segment": "sound only up to panic data: OBL-TARGET: no advice"
    }
   },
   "u256_checked_math": {
@@ -1318,60 +1164,40 @@
   },
   "u256_divmod": {
    "haskell": {
-    "class": "metered-loop",
-    "compared": {
-     "class": "refused",
-     "planned": false
-    },
-    "extended": {
-     "class": "refused",
-     "planned": false
-    },
+    "class": "family",
+    "metered": "metered-loop",
     "planned": false,
-    "segment": "sound only, with headroom"
+    "repriced": true,
+    "segment": "sound only up to panic data: OBL-TARGET: no advice"
    },
    "rust": {
-    "class": "metered-loop",
-    "compared": {
-     "class": "refused",
-     "planned": false
-    },
-    "extended": {
-     "class": "refused",
-     "planned": false
-    },
+    "class": "family",
+    "metered": "metered-loop",
     "planned": false,
-    "segment": "sound only, with headroom"
+    "repriced": true,
+    "segment": "sound only up to panic data: OBL-TARGET: no advice"
    }
   },
   "u256_inv_mod": {
    "haskell": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": false
-   },
-   "rust": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": false
-   }
-  },
-  "u256_math": {
-   "haskell": {
     "class": "family",
-    "extended": {
-     "class": "refused",
-     "planned": false
-    },
     "planned": false,
     "segment": "sound only with panic words: OBL-TARGET: no advice"
    },
    "rust": {
     "class": "family",
-    "extended": {
-     "class": "refused",
-     "planned": false
-    },
+    "planned": false,
+    "segment": "sound only with panic words: OBL-TARGET: no advice"
+   }
+  },
+  "u256_math": {
+   "haskell": {
+    "class": "family",
+    "planned": false,
+    "segment": "sound only with panic words: OBL-TARGET: no advice"
+   },
+   "rust": {
+    "class": "family",
     "planned": false,
     "segment": "sound only with panic words: OBL-TARGET: no advice"
    }
@@ -1379,19 +1205,11 @@
   "u256_muldiv": {
    "haskell": {
     "class": "family",
-    "extended": {
-     "class": "refused",
-     "planned": false
-    },
     "planned": false,
     "segment": "sound only with panic words: OBL-TARGET: no advice"
    },
    "rust": {
     "class": "family",
-    "extended": {
-     "class": "refused",
-     "planned": false
-    },
     "planned": false,
     "segment": "sound only with panic words: OBL-TARGET: no advice"
    }
@@ -1399,19 +1217,11 @@
   "u32_math": {
    "haskell": {
     "class": "family",
-    "extended": {
-     "class": "refused",
-     "planned": false
-    },
     "planned": true,
     "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
-    "extended": {
-     "class": "refused",
-     "planned": false
-    },
     "planned": true,
     "segment": "exact with panic words"
    }
@@ -1431,19 +1241,11 @@
   "u64_math": {
    "haskell": {
     "class": "family",
-    "extended": {
-     "class": "refused",
-     "planned": false
-    },
     "planned": true,
     "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
-    "extended": {
-     "class": "refused",
-     "planned": false
-    },
     "planned": true,
     "segment": "exact with panic words"
    }
@@ -1463,43 +1265,35 @@
   "uint_narrow": {
    "haskell": {
     "class": "refused",
-    "control": "range-check segment",
+    "control": "contained",
     "typed": false
    },
    "rust": {
     "class": "refused",
-    "control": "range-check segment",
+    "control": "contained",
     "typed": false
    }
   },
   "unreachable_branch": {
    "haskell": {
     "class": "refused",
-    "control": "range-check segment",
+    "control": "contained",
     "typed": false
    },
    "rust": {
     "class": "refused",
-    "control": "range-check segment",
+    "control": "contained",
     "typed": false
    }
   },
   "wide_mul": {
    "haskell": {
     "class": "family",
-    "extended": {
-     "class": "refused",
-     "planned": false
-    },
     "planned": true,
     "segment": "exact with panic words"
    },
    "rust": {
     "class": "family",
-    "extended": {
-     "class": "refused",
-     "planned": false
-    },
     "planned": true,
     "segment": "exact with panic words"
    }
@@ -1508,134 +1302,134 @@
  "shapes": {
   "felt252 -> Option<i128>": {
    "haskell": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
    },
    "rust": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
    }
   },
   "felt252 -> Option<i16>": {
    "haskell": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
    },
    "rust": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
    }
   },
   "felt252 -> Option<i32>": {
    "haskell": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
    },
    "rust": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
    }
   },
   "felt252 -> Option<i64>": {
    "haskell": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
    },
    "rust": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
    }
   },
   "felt252 -> Option<i8>": {
    "haskell": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
    },
    "rust": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
    }
   },
   "felt252 -> Option<u128>": {
    "haskell": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
    },
    "rust": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
    }
   },
   "felt252 -> Option<u16>": {
    "haskell": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
    },
    "rust": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
    }
   },
   "felt252 -> Option<u256>": {
    "haskell": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
    },
    "rust": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
    }
   },
   "felt252 -> Option<u32>": {
    "haskell": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
    },
    "rust": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
    }
   },
   "felt252 -> Option<u64>": {
    "haskell": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
    },
    "rust": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
    }
   },
   "felt252 -> Option<u8>": {
    "haskell": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
    },
    "rust": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
    }
   },
   "i128 * i128": {
@@ -1701,12 +1495,12 @@
   "i16 * i16": {
    "haskell": {
     "class": "refused",
-    "control": "range-check segment",
+    "control": "contained",
     "typed": false
    },
    "rust": {
     "class": "refused",
-    "control": "range-check segment",
+    "control": "contained",
     "typed": false
    }
   },
@@ -1724,38 +1518,38 @@
   },
   "i16 + i16": {
    "haskell": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "family",
+    "planned": true,
+    "segment": "exact with panic words"
    },
    "rust": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "family",
+    "planned": true,
+    "segment": "exact with panic words"
    }
   },
   "i16 - i16": {
    "haskell": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "family",
+    "planned": true,
+    "segment": "exact with panic words"
    },
    "rust": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "family",
+    "planned": true,
+    "segment": "exact with panic words"
    }
   },
   "i16 -> Option<i8>": {
    "haskell": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
    },
    "rust": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "deterministic",
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
    }
   },
   "i16 < i16": {
@@ -1773,12 +1567,12 @@
   "i32 * i32": {
    "haskell": {
     "class": "refused",
-    "control": "range-check segment",
+    "control": "contained",
     "typed": false
    },
    "rust": {
     "class": "refused",
-    "control": "range-check segment",
+    "control": "contained",
     "typed": false
    }
   },
@@ -1796,26 +1590,26 @@
   },
   "i32 + i32": {
    "haskell": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "family",
+    "planned": true,
+    "segment": "exact with panic words"
    },
    "rust": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "family",
+    "planned": true,
+    "segment": "exact with panic words"
    }
   },
   "i32 - i32": {
    "haskell": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "family",
+    "planned": true,
+    "segment": "exact with panic words"
    },
    "rust": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "family",
+    "planned": true,
+    "segment": "exact with panic words"
    }
   },
   "i32 < i32": {
@@ -1833,12 +1627,12 @@
   "i64 * i64": {
    "haskell": {
     "class": "refused",
-    "control": "range-check segment",
+    "control": "contained",
     "typed": false
    },
    "rust": {
     "class": "refused",
-    "control": "range-check segment",
+    "control": "contained",
     "typed": false
    }
   },
@@ -1856,26 +1650,26 @@
   },
   "i64 + i64": {
    "haskell": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "family",
+    "planned": true,
+    "segment": "exact with panic words"
    },
    "rust": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "family",
+    "planned": true,
+    "segment": "exact with panic words"
    }
   },
   "i64 - i64": {
    "haskell": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "family",
+    "planned": true,
+    "segment": "exact with panic words"
    },
    "rust": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "family",
+    "planned": true,
+    "segment": "exact with panic words"
    }
   },
   "i64 < i64": {
@@ -1892,14 +1686,14 @@
   },
   "i8 * i8": {
    "haskell": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "family",
+    "planned": false,
+    "segment": "sound only with panic words: OBL-TARGET: no advice"
    },
    "rust": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "family",
+    "planned": false,
+    "segment": "sound only with panic words: OBL-TARGET: no advice"
    }
   },
   "i8 + 1": {
@@ -1916,26 +1710,26 @@
   },
   "i8 + i8": {
    "haskell": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "family",
+    "planned": true,
+    "segment": "exact with panic words"
    },
    "rust": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "family",
+    "planned": true,
+    "segment": "exact with panic words"
    }
   },
   "i8 - i8": {
    "haskell": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "family",
+    "planned": true,
+    "segment": "exact with panic words"
    },
    "rust": {
-    "class": "refused",
-    "control": "range-check segment",
-    "typed": true
+    "class": "family",
+    "planned": true,
+    "segment": "exact with panic words"
    }
   },
   "i8 < i8": {
@@ -2168,14 +1962,14 @@
   },
   "u256 - u256": {
    "haskell": {
-    "class": "refused",
-    "control": "contained",
-    "typed": false
+    "class": "family",
+    "planned": true,
+    "segment": "exact with panic words"
    },
    "rust": {
-    "class": "refused",
-    "control": "contained",
-    "typed": false
+    "class": "family",
+    "planned": true,
+    "segment": "exact with panic words"
    }
   },
   "u256 / u256": {

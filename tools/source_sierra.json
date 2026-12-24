@@ -570,8 +570,8 @@
  "i128_math": {
   "native": {
    "casm": {
-    "haskell": "refused: OBL-TARGET: range-check segment",
-    "rust": "refused: OBL-TARGET: range-check segment"
+    "haskell": "refused: OBL-TARGET: no advice",
+    "rust": "refused: OBL-TARGET: no advice"
    },
    "run": {
     "status": "success",
@@ -607,8 +607,8 @@
  "i128_ops": {
   "native": {
    "casm": {
-    "haskell": "refused: OBL-TARGET: range-check segment",
-    "rust": "refused: OBL-TARGET: range-check segment"
+    "haskell": "refused: OBL-TARGET: no advice",
+    "rust": "refused: OBL-TARGET: no advice"
    },
    "run": {
     "status": "success",
@@ -632,8 +632,8 @@
   },
   "upstream": {
    "casm": {
-    "haskell": "refused: OBL-TARGET: range-check segment",
-    "rust": "refused: OBL-TARGET: range-check segment"
+    "haskell": "refused: OBL-TARGET: no advice",
+    "rust": "refused: OBL-TARGET: no advice"
    },
    "run": {
     "status": "success",
@@ -658,8 +658,8 @@
  "i8_math": {
   "native": {
    "casm": {
-    "haskell": "refused: OBL-TARGET: range-check segment",
-    "rust": "refused: OBL-TARGET: range-check segment"
+    "haskell": "refused: OBL-TARGET: no advice",
+    "rust": "refused: OBL-TARGET: no advice"
    },
    "run": {
     "status": "success",
@@ -675,8 +675,8 @@
   },
   "upstream": {
    "casm": {
-    "haskell": "refused: OBL-TARGET: range-check segment",
-    "rust": "refused: OBL-TARGET: range-check segment"
+    "haskell": "refused: OBL-TARGET: no advice",
+    "rust": "refused: OBL-TARGET: no advice"
    },
    "run": {
     "status": "success",
@@ -1304,8 +1304,8 @@
  "sint_ops": {
   "native": {
    "casm": {
-    "haskell": "refused: OBL-TARGET: range-check segment",
-    "rust": "refused: OBL-TARGET: range-check segment"
+    "haskell": "refused: OBL-TARGET: no advice",
+    "rust": "refused: OBL-TARGET: no advice"
    },
    "run": {
     "status": "success",
@@ -1334,8 +1334,8 @@
   },
   "upstream": {
    "casm": {
-    "haskell": "refused: OBL-TARGET: range-check segment",
-    "rust": "refused: OBL-TARGET: range-check segment"
+    "haskell": "refused: OBL-TARGET: no advice",
+    "rust": "refused: OBL-TARGET: no advice"
    },
    "run": {
     "status": "success",
@@ -1547,8 +1547,8 @@
  "struct_option": {
   "native": {
    "casm": {
-    "haskell": "refused: OBL-TARGET: range-check segment",
-    "rust": "refused: OBL-TARGET: range-check segment"
+    "haskell": "refused: OBL-TARGET: no advice",
+    "rust": "refused: OBL-TARGET: no advice"
    },
    "run": {
     "status": "success",
@@ -1590,8 +1590,8 @@
  "tuple_struct": {
   "native": {
    "casm": {
-    "haskell": "refused: OBL-TARGET: range-check segment",
-    "rust": "refused: OBL-TARGET: range-check segment"
+    "haskell": "panic-results",
+    "rust": "panic-results"
    },
    "run": {
     "status": "success",
@@ -1610,8 +1610,8 @@
   },
   "upstream": {
    "casm": {
-    "haskell": "refused: OBL-TARGET: range-check segment",
-    "rust": "refused: OBL-TARGET: range-check segment"
+    "haskell": "panic-results",
+    "rust": "panic-results"
    },
    "run": {
     "status": "success",

@@ -276,7 +276,7 @@ theorem Contained.paced {ns : Array Nat} (h : Contained p A) (pace : paced p A n
     n ≤ stepBound p A ns i.f := by
   have cls := h.inside
   simp only [contained, Bool.and_eq_true] at cls
-  obtain ⟨⟨⟨⟨ok, small⟩, tail⟩, _⟩, _⟩ := cls
+  obtain ⟨⟨⟨⟨⟨ok, small⟩, tail⟩, _⟩, _⟩, _⟩ := cls
   have hl : Loaded m l.base A.casm.bytecode.toList := acc.loaded
   have region := acc.ok.region
   have caller := acc.ok.caller

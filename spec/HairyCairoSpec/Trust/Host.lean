@@ -19,7 +19,7 @@ receipt field and counted by the release gate only under the explicit
 * `ProgramTail` (`starknet_os.program_tail`) is about one cell range: the
   word right after the loaded bytecode. It is the RET placement half of the
   runner footer only. The builtin-costs pointer in the next word belongs to
-  `runtime.builtin_costs` (gas branch / runtime table) and is not stated.
+  `runtime.builtin_costs` (`Trust/Runtime.lean`) and is not stated here.
 * `SyscallIo` (`starknet_os.syscall_io`), `CheatcodeAnswered`
   (`host.cheatcode`) and `EcInitAlloc` (`runtime.ec_init_alloc`) are applied
   by `HairyCairoChecker.V1.Host.guard_lift` only to the invocations a
@@ -34,14 +34,14 @@ receipt field and counted by the release gate only under the explicit
   System pointer has no provenance tracking: `SyscallIo` applies to every
   syscall the run issues.
 
-## Syscall vocabulary shared with the gas branch
+## The gas half of a syscall
 
 `SyscallIo` fixes the error flag and the response data of the record at a
 System pointer, and leaves the returned gas free. `SyscallGas` is the
-gas half (`starknet_os.syscall_gas`): the returned gas is the host's charge
-and never exceeds the incoming gas. It is owned by the gas branch and is
-**not** declared in this branch's trust policy; it is stated here only so
-that `syscall_contract` can prove `SyscallIo ∧ SyscallGas →
+gas half: the returned gas is the host's charge and never exceeds the
+incoming gas. It has **no** policy id. The id `starknet_os.syscall_gas`
+names the weaker `Gas.SyscallGasHost`, which follows from it
+(`Trust/Qualify/Syscall.lean`). It is stated here so that `syscall_contract` can prove `SyscallIo ∧ SyscallGas →
 SystemCall.Contract`. Both are indexed by the record's System pointer,
 which for a linear System value is the position in the syscall order, so
 the opaque host transcript may differ at every call.
@@ -76,7 +76,7 @@ def SyscallIo (op : SystemCall) (H : Heap) (ptr : Felt) (io : SyscallTranscript)
     ∃ r : SystemCall.Reply, op.OutputAt H a r ∧
       r.flag = (io op ptr gas args).1 ∧ r.data = (io op ptr gas args).2
 
-/-- **Syscall gas** (`starknet_os.syscall_gas`, owned by the gas branch).
+/-- **Syscall gas**, the per-pointer form of `Gas.SyscallGasHost`.
 The returned gas is the host's charge and is at most the incoming gas. -/
 def SyscallGas (op : SystemCall) (H : Heap) (ptr : Felt) (charge : SyscallCharge) : Prop :=
   ∀ a gas args, op.Address ptr a → op.InputAt H a gas args →

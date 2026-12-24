@@ -415,6 +415,9 @@ def recorded(result):
     # The result of the repriced artifact exists for the classes without a counter premise.
     if result.get("repriced"):
         keep["repriced"] = True
+    # A program of a stronger class that a gate with a counter premise accepts too.
+    if "metered" in result:
+        keep["metered"] = result["metered"]
     for kind, x in result.get("variants", {}).items():
         other = {"class": x["class"], "planned": x.get("planned", False)}
         if other != {k: keep[k] for k in other}:
@@ -450,6 +453,7 @@ def summarize(results, route):
         tally.update(r.get("images", {}))
     return dict(programs=len(rows), classes=Counter(r["class"] for r in rows),
                 refused_control=Counter(r["control"] for r in rows if "control" in r),
+                metered=Counter(r["metered"] for r in rows if "metered" in r),
                 planned=sum(r.get("planned", False) for r in rows),
                 segments=Counter(r.get("segment", "none") for r in rows),
                 bounded=sum(r.get("bounded", False) for r in rows),

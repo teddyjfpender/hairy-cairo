@@ -22,7 +22,7 @@ namespace HairyCairoSpec.Refine.DictFlow
 
 open HairyCairoSpec.Casm HairyCairoSpec.Sierra HairyCairoSpec.Sierra.Dictionary
 open HairyCairoSpec.Refine.WriteOnce HairyCairoSpec.Refine.WriteOnce.Arena
-open HairyCairoSpec.Refine.Squash (Checked Registered)
+open HairyCairoSpec.Refine.Squash (Checked Pinned)
 open HairyCairoSpec.Trust (ArenaCondition)
 
 /-! ## The conclusion -/
@@ -208,7 +208,7 @@ private theorem Inv.step {H : Heap} {info : Felt} (field : ∀ a, H a = H (a % P
       refine inv.log.squash (by omega) (valid.sub (Nat.le_refl _) ?_) rel
       obtain ⟨-, _, _, _, _, _, _, _, _, _, u, vs, ws, trace⟩ := id rel
       cases vs; cases ws
-      exact Squash.trace_advance trace rcBound
+      exact Squash.trace_forward trace rcBound
     · rcases set_get he with ⟨rfl, rfl⟩ | ⟨-, he⟩
       · refine ⟨kept.start, kept.bound, kept.cells, fun _ _ eq => (by cases eq), fun k eq => ?_⟩
         cases eq
@@ -277,7 +277,7 @@ structure Accounted (H : Heap) (info : Felt) (M : Ledger) : Prop where
   /-- The squash that finished a dictionary looked up that dictionary's own start. -/
   linked : ∀ (d : Nat) (D : Dict) (k : Nat) (a : Felt), M.dicts[d]? = some D → D.status = .done k →
     M.ends[k]? = some (a, D.at D.log.length) → D.start.val < 2 ^ 64 ∧
-      (D.at D.log.length).val = D.start.val + D.log.length * 3 ∧ Registered H a (D.at D.log.length) D.start
+      (D.at D.log.length).val = D.start.val + D.log.length * 3 ∧ Pinned H a (D.at D.log.length) D.start
   /-- The rows of the arena table are the dictionaries, in order. -/
   validated : ∃ fin, Validated H info (M.dicts.map Dict.start) M.ends fin
 
@@ -325,11 +325,11 @@ theorem dictionaries {op : Nat → Option Op} {H : Memory} {es : List Call} {p :
     cases h.symm.trans h'
     have kept := inv.kept d D h
     obtain ⟨p', rc, gas, rc', gas', q, out', stop, e, rcB, outB, chk, rel⟩ := kept.done _ (hfin d D h)
-    have link := valid.registered d hd hf
+    have link := valid.pinned d hd hf
     rw [(List.getElem?_eq_some_iff.mp e).2, st] at link
     obtain ⟨-, _, _, _, _, _, _, _, _, _, u, vs, ws, trace⟩ := rel
     cases vs; cases ws
-    obtain ⟨len, -, state, keys, hist, -⟩ := Squash.trace_history trace rcB kept.start outB link chk
+    obtain ⟨len, -, state, keys, hist, -⟩ := Squash.trace_history trace rcB kept.start outB (link.registered trace rcB chk) chk
     rw [kept.at_val] at len
     exact (History.log hist (log := D.log) (by omega) kept.cells).2
   · obtain ⟨start, stop, chain, fwd, off⟩ := valid.chained
@@ -388,7 +388,7 @@ theorem dictionaries {op : Nat → Option Op} {H : Memory} {es : List Call} {p :
       have := hs.symm.trans (hfin d D h)
       cases this; rfl
     subst same
-    have link := valid.registered d hd (paired.range d hd)
+    have link := valid.pinned d hd (paired.range d hd)
     rwa [(List.getElem?_eq_some_iff.mp hk).2, st] at link
 
 /-! ## The invocations -/
@@ -577,13 +577,13 @@ theorem explained {op : Nat → Option Op} {H : Memory} {es : List Call} {p : Fe
     obtain ⟨startB, size, link⟩ := all.linked d D k a hd hs hk
     obtain ⟨-, _, _, _, _, _, _, _, _, _, u, vs, ws, trace⟩ := rel
     cases vs; cases ws
-    have right := Squash.trace_history trace rcB startB outB link chk
+    have right := Squash.trace_history trace rcB startB outB (link.registered trace rcB chk) chk
     refine ⟨d, D, rc, gas, a, rc', gas', q, out, stop, u, hd, ins, outs, ?_, right,
-      Squash.trace_advance trace rcB, ?_, ?_⟩
+      Squash.trace_forward trace rcB, ?_, ?_⟩
     · have := right.1; omega
     · obtain ⟨-, _, _, _, _, _, rfl, _⟩ := trace
       exact Squash.plus_three (by have := PRIME_eq; omega)
-    · exact (Squash.trace_correct trace ⟨rcB, arenaB, startB, outB, gasB, link, chk⟩).2.2.2.1
+    · exact (Squash.trace_correct trace ⟨rcB, arenaB, startB, outB, gasB, link.registered trace rcB chk, chk⟩).2.2.2.1
 
 /-! ## Programs -/
 
