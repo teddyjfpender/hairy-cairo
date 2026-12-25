@@ -152,7 +152,8 @@ A test that fails has no gas, so its calls cannot be compared. If a test fails i
 it, and the exit code is 1 with or without a limit. `--allow-unknown` does not change that. Less gas is no success if
 the tests do not pass. A test that fails only in the old version is unknown.
 
-Tests can miss a change of behaviour. [`hc same`](same.md) compares the two contract classes for all inputs.
+Tests can miss a change of behaviour. [`hc same`](same.md) compares the two contract classes. It proves
+for all inputs that an entry point is the same, or it says that it cannot decide.
 
 Each change has a cause:
 

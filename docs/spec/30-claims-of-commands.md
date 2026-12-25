@@ -111,6 +111,7 @@ It cannot judge whether a row is right. A reviewer has to compare the row with w
 | `the call on … has the same result on`, `nothing in the loop changes it`, `nothing uses it after line`, `in fewer slots:` | estimated | The reason of a suggestion, by the rules above | - |
 | `a value of type … cannot be used twice`, `functions with this name have different types`, `a write to the same variable` | - | Why there is no edit | That an edit by hand is impossible |
 | `Not suggested, because it may be unsafe or is not known:`, `gas`, `skipped` | unknown | The reasons follow, the dearest place first | That these places are unsafe |
+| `The second slots cost one call an estimated …` | estimated | `gas/advise/wide.rs values`: half of the storage gas of these lines in the measured call that pays most for them | That a value fits in a `u128`. What the checks and conversions then cost. |
 | `No suggestion saves enough gas in the measured calls`, `more suggestions (--limit, --min-saving)`, `not_shown` | estimated | The two options and the rules | That nothing can be saved |
 | `other places were not run by a measured call`, `not_run` | - | No trace has gas there, so there is no estimate | - |
 | `changes the same text as`, `overlaps` | compared | Two edits overlap | - |
