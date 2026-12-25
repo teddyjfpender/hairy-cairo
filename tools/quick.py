@@ -74,7 +74,7 @@ RULES = [
 # (a load of 90 to 160). They only give the order. A changed script without a time does not run, because it could take hours.
 SECONDS = {"lint_structure.py": 4, "test_lint_structure.py": 7, "test_quick.py": 2, "test_package.py": 1, "test_install.py": 4,
            "test_lean_policy.py": 1, "test_docs.py": 1, "test_claims.py": 2, "run_checker_tests.py": 13, "check_class_files.py": 25,
-           "test_docs.py --run": 32, "test_advise.py": 37, "test_gas.py": 43, "check_same.py": 115,
+           "test_docs.py --run": 32, "test_advise.py": 37, "test_gas.py": 43, "check_facts_command.py": 53, "check_same.py": 115,
            "check_same_command.py": 156, "check_improvement.py": 173, "test_bound.py": 207, "test_certify.py": 366}
 # A changed script that takes longer does not run either.
 LONG = 240
