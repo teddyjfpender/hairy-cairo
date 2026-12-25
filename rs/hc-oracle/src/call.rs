@@ -53,7 +53,7 @@ pub struct Answer {
     /// The full name of the function.
     pub function: String,
     /// `returned`, `panicked` or `stopped`.
-    pub status: &'static str,
+    pub result: &'static str,
     /// The result, the panic or the error of the VM, for people.
     pub text: String,
     /// The cells of the result or of the panic data.
@@ -85,7 +85,7 @@ pub fn call(program: &Program, casm: &CasmProgram, request: &Request) -> Result<
     };
     let mut answer = Answer {
         function: name,
-        status: "stopped",
+        result: "stopped",
         text: String::new(),
         values: Vec::new(),
         steps: None,
@@ -107,14 +107,14 @@ pub fn call(program: &Program, casm: &CasmProgram, request: &Request) -> Result<
     if let (Some(before), Some(after)) = (request.gas, &result.gas_counter) {
         answer.gas = Some((BigInt::from(before) - after.to_bigint()).to_string());
     }
-    let (status, text, values) = match &result.value {
+    let (ended, text, values) = match &result.value {
         RunResultValue::Success(values) => {
             let text = ty.map(|ty| types.show(ty, values, &result.memory)).transpose()?;
             ("returned", text.unwrap_or_else(|| "()".to_owned()), values)
         }
         RunResultValue::Panic(values) => ("panicked", panic_text(values), values),
     };
-    (answer.status, answer.text) = (status, text);
+    (answer.result, answer.text) = (ended, text);
     answer.values = values.iter().map(ToString::to_string).collect();
     Ok(answer)
 }

@@ -137,11 +137,11 @@ def measure(args, path, work):
     bundle, new, new_stock = work / "bundle", work / "new.contract_class.json", work / "new.stock.json"
     flags = ["--contract", "--entry-costs", entries, *(["--rules", args.rules] if args.rules else []),
              *(x for file in args.pattern or [] for x in ("--pattern", file))]
-    proc = call(args.rust, "optimize", src, "-o", bundle, *flags, env=env)
+    proc = call(args.rust, "optimize", "--json", src, "-o", bundle, *flags, env=env)
     require(proc.returncode == 0, f"{path}: {proc.stderr[-2000:]}")
     refused, report = proc.stderr.count("refused the call"), json.loads(proc.stdout)
     start = time.monotonic()
-    proc = call(args.rust, "verify", bundle, "--against", src, *flags, env=env)
+    proc = call(args.rust, "verify", "--json", bundle, "--against", src, *flags, env=env)
     require(proc.returncode == 0, f"{path}: {proc.stderr[-2000:]}")
     checking = time.monotonic() - start
     program, moved = bundle / "program.sierra.json", bundle / "program.entries.json"

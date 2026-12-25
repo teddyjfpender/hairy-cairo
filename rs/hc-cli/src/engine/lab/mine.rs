@@ -2,7 +2,7 @@
 //! types decide, and tests of a value that was just computed.
 //!
 //! The gas of a candidate is the price of the operations that a rule would remove, at their
-//! cheapest branch. The replacement may cost something as well, so it is an upper bound.
+//! dearest branch. The replacement may cost something as well.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -17,6 +17,7 @@ use super::super::body::{Info, setup};
 use super::super::pattern::{Scan, Trace, Types, settled};
 use super::super::refund::PRICES;
 use super::{Basis, Notes, Program, Source, count};
+use crate::report::say;
 
 /// What the system charges for a storage read in the pinned compiler's runner, on top of the code.
 const READ: i64 = 5_000;
@@ -60,7 +61,7 @@ fn prices(program: &Program) -> Result<BTreeMap<u64, i64>> {
             cost.value() + tokens.iter().map(|(t, n)| of(*t) * n).sum::<i64>()
         });
         let extra = if d.long.generic == STORAGE { READ } else { 0 };
-        out.insert(d.id.0, price.min().unwrap_or(0) + extra);
+        out.insert(d.id.0, price.max().unwrap_or(0) + extra);
     }
     Ok(out)
 }
@@ -245,13 +246,16 @@ pub(super) fn run(sources: &[Source], top: usize) -> Result<Value> {
             Err(why) => unread.push(format!("{}: {why:#}", source.name)),
         }
     }
-    println!(
+    say(format!(
         "{} candidates in {}, ranked by gas on {calls} recorded calls and by number of programs",
         all.len(),
         count(sources.len() - unread.len(), "program")
-    );
+    ));
     for why in unread.iter().take(3) {
-        println!("  not read  {why}");
+        say(format!("  not read  {why}"));
+    }
+    if unread.len() > 3 {
+        say(format!("  not read  {} more", unread.len() - 3));
     }
     let shipped = super::pattern::library()?;
     let mut out = Vec::new();
@@ -262,21 +266,24 @@ pub(super) fn run(sources: &[Source], top: usize) -> Result<Value> {
         if i < top {
             let mut notes = Notes::default();
             notes.add(
-                Basis::Compared,
+                Basis::Reported,
                 format!("{} in {}", count(c.uses, "use"), count(c.programs.len(), "program")),
             );
             if calls > 0 {
                 notes.add(Basis::Measured, format!("{} runs in the recorded calls", c.runs));
                 notes.add(
-                    Basis::Compared,
-                    format!("at most {} gas there by the declared prices", c.gas),
+                    Basis::Estimated,
+                    format!(
+                        "these operations cost at most {} gas there by the declared prices",
+                        c.gas
+                    ),
                 );
             }
             notes.say("state", state.clone());
-            println!("\n{}. {says}", i + 1);
+            say(format!("\n{}. {says}", i + 1));
             notes.print("   ");
             for line in rule.iter().flat_map(|r| r.lines()) {
-                println!("     | {line}");
+                say(format!("     | {line}"));
             }
         }
         out.push(json!({"candidate": says, "uses": c.uses, "programs": c.programs.len(),

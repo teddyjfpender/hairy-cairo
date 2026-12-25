@@ -13,6 +13,8 @@ use serde_json::{Value, json};
 
 use super::store::Store;
 use crate::class::{Decoded, abi, decode, is_class, points, position};
+use crate::problem::{Code, Problem};
+use crate::report::Basis;
 use crate::{identity, names};
 
 /// A class file in place of its Sierra program. It also gives the prices of the entry points.
@@ -40,8 +42,9 @@ impl Original {
     pub(super) fn declares(&self, store: &Store, path: &Path) -> Result<Value> {
         let bytes = fs::read(path).with_context(|| format!("reading {}", path.display()))?;
         let new = read(store, path, &bytes, "declared")?;
-        let new = new.with_context(|| {
-            format!("{} is not a contract class. Give the *.contract_class.json", path.display())
+        let new = new.ok_or_else(|| {
+            let reason = format!("{} is not a contract class", path.display());
+            Problem::new(Code::Usage, reason, "give the *.contract_class.json to --class")
         })?;
         let verified = hc_sierra::parse_json(store.bytes("program.sierra.json")?)?;
         if let Some(what) = other(&verified, &new.decoded.program) {
@@ -67,7 +70,7 @@ impl Original {
         );
         let mut report = identity::class(path, &bytes)?;
         report["path"] = json!(path);
-        report["evidence"] = json!("compared");
+        report["basis"] = json!(Basis::Compared.word());
         report["equal"] = json!(["program", "entry points", "ABI", "versions"]);
         Ok(report)
     }

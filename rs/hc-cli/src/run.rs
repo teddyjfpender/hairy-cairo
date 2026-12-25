@@ -12,13 +12,13 @@ use anyhow::{Context, Result, bail, ensure};
 use hc_core::sha256_hex;
 use serde_json::Value;
 
+use crate::exit::{ERROR, FINDING};
+use crate::report::Sink;
 use crate::scratch::Scratch;
 use crate::{EDITIONS, certify, oracle, problem, process};
 
 /// Changes when a field is removed or gets another meaning. New fields can appear without that.
 const FORMAT: &str = "hc-run/v1";
-
-pub(crate) const ERROR: u8 = 2;
 
 #[derive(Debug, clap::Args)]
 pub(crate) struct Options {
@@ -31,21 +31,25 @@ pub(crate) struct Options {
     /// The function, such as `main` or `shop::checkout`. The default is `main`, or the only function.
     #[arg(long, value_name = "NAME")]
     entry: Option<String>,
-    /// The program, if there is more than one. The name is the one in the report.
+    /// Only this package of a Scarb workspace.
     #[arg(long, short = 'p', value_name = "NAME")]
     package: Option<String>,
     /// Gas for the call. The default is more than any normal call needs.
     #[arg(long, value_name = "GAS")]
     available_gas: Option<u64>,
-    /// Compile a source without a gas counter.
+    /// Compile without a gas counter. This is another program, and more checks can accept it.
     #[arg(long, conflicts_with = "available_gas")]
     no_gas: bool,
-    /// The edition of a .cairo file. The default is `2023_01`.
+    /// The edition of a .cairo file. Without this option it is `2023_01`, as for the official
+    /// compiler. A Scarb project names its edition in Scarb.toml.
     #[arg(long, value_name = "NAME", value_parser = EDITIONS)]
     edition: Option<String>,
-    /// Print the answer as JSON.
+    /// Print the full report as JSON.
     #[arg(long)]
     json: bool,
+    /// Also write the JSON report to a file.
+    #[arg(long, value_name = "FILE")]
+    report: Option<PathBuf>,
 }
 
 /// A program that is ready to run.
@@ -134,19 +138,35 @@ fn answer(options: &Options, code: &Code) -> Result<Value> {
     serde_json::from_slice(&fs::read(out)?).context("invalid answer from hc-oracle")
 }
 
-fn text(answer: &Value, options: &Options, certified: bool) -> String {
+/// What to do after a call without a result.
+fn next(answer: &Value) -> Option<&'static str> {
+    match (answer["result"].as_str(), answer["text"].as_str()) {
+        (Some("returned"), _) => None,
+        (Some("panicked"), Some("'Out of gas'")) => Some(
+            "look for a loop or a recursion that does not end. If the call needs more gas, give it \
+             with --available-gas",
+        ),
+        (Some("panicked"), _) => Some(
+            "look for this text in your source. If it is not there, an operation of the core \
+             library panicked, such as a sum that is too large",
+        ),
+        _ => Some("look for a loop or a recursion that does not end"),
+    }
+}
+
+fn text(answer: &Value, options: &Options) -> String {
     let field = |key: &str| answer[key].as_str().unwrap_or_default();
     let call = format!("{}({})", field("function"), options.args.join(", "));
-    let first = match field("status") {
+    let first = match field("result") {
         "returned" => format!("{call} = {}", field("text")),
-        status => format!("{call} {status}: {}", field("text")),
+        ended => format!("{call} {ended}: {}", field("text")),
     };
     let steps = answer["steps"].as_u64().map(|n| format!("{n} steps"));
     let gas = answer["gas"].as_str().map(|n| format!("{n} gas"));
     let cost: Vec<_> = steps.into_iter().chain(gas).collect();
     let cost = if cost.is_empty() { String::new() } else { format!("  {}\n", cost.join(", ")) };
     let path = options.path.display();
-    let note = if certified {
+    let note = if answer["certified"] == true {
         format!("This was the certified code in {path}. A run shows one case and proves nothing.")
     } else {
         format!("hc compiled {path} for this run. Nothing checked the code: hc certify does that.")
@@ -154,7 +174,7 @@ fn text(answer: &Value, options: &Options, certified: bool) -> String {
     format!("{first}\n{cost}  {note}\n")
 }
 
-fn execute(options: &Options) -> Result<(Value, bool)> {
+fn execute(options: &Options) -> Result<(Value, u8)> {
     ensure!(
         options.path.is_dir() || options.path.extension().is_none_or(|x| x != "json"),
         "hc run takes no single JSON file. Give the directory from hc certify -o, a .cairo file or a \
@@ -173,21 +193,23 @@ fn execute(options: &Options) -> Result<(Value, bool)> {
         certify::compile_only(&options.path, package, !options.no_gas, edition)?
     };
     let code = choose(codes, options.package.as_deref())?;
-    Ok((answer(options, &code)?, certified))
+    let mut answer = answer(options, &code)?;
+    answer["format"] = FORMAT.into();
+    answer["certified"] = certified.into();
+    let next = next(&answer);
+    answer["next"] = next.into();
+    let code = if next.is_some() { FINDING } else { 0 };
+    Ok((answer, code))
 }
 
 pub(crate) fn run(options: &Options) -> ExitCode {
-    match execute(options) {
-        Ok((mut answer, certified)) => {
-            if options.json {
-                answer["format"] = FORMAT.into();
-                answer["certified"] = certified.into();
-                println!("{answer}");
-            } else {
-                print!("{}", text(&answer, options, certified));
-            }
-            ExitCode::from(u8::from(answer["status"] != "returned"))
-        }
-        Err(e) => problem::print("run", options.json, ERROR, &e),
-    }
+    let sink = Sink {
+        command: "run",
+        json: options.json,
+        report: options.report.as_ref(),
+        markdown: None,
+        inputs: vec![&options.path],
+    };
+    sink.run(|| execute(options), |answer| text(answer, options), |_| String::new())
+        .unwrap_or_else(|error| problem::print("run", options.json, ERROR, &error))
 }

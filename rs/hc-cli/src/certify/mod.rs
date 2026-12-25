@@ -1,7 +1,7 @@
 //! `hc certify`: compile, run every check of this build, and report what is proved.
 //!
-//! Exit code 0 means certified, 1 not certified, 2 error. A refusal is a normal answer. The report
-//! repeats only claims whose receipt fits the checked files in every byte.
+//! A refusal is a normal answer. The report repeats only claims whose receipt fits the checked files
+//! in every byte.
 
 mod adapters;
 mod checks;
@@ -28,6 +28,7 @@ pub(crate) use self::report::FORMAT;
 use self::unit::{Program, Refusal, Stop, TARGET, Unit};
 use crate::EDITIONS;
 use crate::engine::store::Store;
+use crate::exit::{ERROR, FINDING};
 use crate::fresh;
 use crate::identity;
 use crate::problem;
@@ -38,7 +39,7 @@ use crate::run::Code;
 pub(crate) struct Options {
     /// A .cairo file, a Scarb project (its directory or Scarb.toml), or a contract class in JSON.
     path: PathBuf,
-    /// Compile without a gas counter. More checks can accept such a program.
+    /// Compile without a gas counter. This is another program, and more checks can accept it.
     #[arg(long)]
     no_gas: bool,
     /// Fail with exit code 1 when a claim is not reached. Repeat it, or separate names by commas.
@@ -55,7 +56,7 @@ pub(crate) struct Options {
     /// Another bytecode or entry point gives exit code 1. For a contract class only.
     #[arg(long, value_name = "FILE")]
     casm: Option<PathBuf>,
-    /// Print the report as JSON.
+    /// Print the full report as JSON.
     #[arg(long)]
     json: bool,
     /// Also write the JSON report to a file.
@@ -68,17 +69,15 @@ pub(crate) struct Options {
     #[arg(long, value_name = "SECONDS", default_value_t = 600,
           value_parser = clap::value_parser!(u64).range(1..))]
     timeout: u64,
-    /// Certify only these packages of a Scarb workspace.
-    #[arg(long, short = 'p', value_delimiter = ',')]
+    /// Only this package of a Scarb workspace.
+    #[arg(long, short = 'p', value_name = "NAME", value_delimiter = ',')]
     package: Vec<String>,
     /// Scarb profile.
-    #[arg(long, default_value = "dev")]
+    #[arg(long, value_name = "NAME", default_value = "dev")]
     profile: String,
     #[command(flatten)]
     fresh: fresh::Stale,
 }
-
-pub(crate) const ERROR: u8 = Verdict::Error.code();
 
 enum Input {
     File,
@@ -311,8 +310,8 @@ impl Verdict {
     const fn code(self) -> u8 {
         match self {
             Self::Certified => 0,
-            Self::NotCertified => 1,
-            Self::Error => 2,
+            Self::NotCertified => FINDING,
+            Self::Error => ERROR,
         }
     }
 
@@ -554,11 +553,16 @@ fn publish(options: &Options, report: &Value, rows: &[Outcome]) -> Result<()> {
     if let (Some(dir), true) = (&options.out, report["result"] == "certified") {
         keep(dir, rows, report).with_context(|| format!("writing {}", dir.display()))?;
     }
+    save(options, &format!("{report}\n"))
+}
+
+/// Write the file of `--report`.
+fn save(options: &Options, text: &str) -> Result<()> {
     if let Some(path) = &options.report {
         let inputs = if options.path.is_file() { vec![options.path.clone()] } else { Vec::new() };
         let root = options.path.is_dir().then_some(options.path.as_path());
-        let files = vec![(path.clone(), format!("{report}\n").into_bytes())];
-        crate::output::write(&inputs, files, root).context("writing the report")?;
+        let files = vec![(path.clone(), text.into())];
+        crate::output::write(&inputs, files, root.as_slice()).context("writing the report")?;
     }
     Ok(())
 }
@@ -575,7 +579,8 @@ fn failure(options: &Options, kind: &str, error: &anyhow::Error) -> Value {
 
 pub(crate) fn run(options: &Options) -> ExitCode {
     crate::process::set_limit(Duration::from_secs(options.timeout));
-    let input = Input::read(&options.path);
+    // As in the other commands: a wrong path is an error at once, and no old report stays.
+    let input = save(options, "").and_then(|()| Input::read(&options.path));
     let kind = input.as_ref().map_or("unknown", Input::kind);
     let versions = input.as_ref().map_or(Value::Null, Input::versions);
     let programs = identity::tools();

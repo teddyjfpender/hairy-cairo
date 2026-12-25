@@ -9,6 +9,8 @@ with an exit code:
 | 1 | Not certified, or a required claim is missing | Fail. Read the report. |
 | 2 | The run proves nothing: a tool failed, or the command was wrong | Fail. Look at the setup first. |
 
+[The other commands](../reference/conventions.md#exit-codes) use the same codes, and 3 for unknown.
+
 ## Decide what to require
 
 Without options, the command passes if the step from Sierra to CASM is proved. Name the claims that your
@@ -78,8 +80,8 @@ hc gas diff ../before . --run --release --max-increase 1% --report gas.json --ma
 | --- | --- | --- |
 | 0 | All entry points are proved the same, or the file expects their answer | No call is over its limit |
 | 1 | An unexpected difference was shown | A call is over its limit |
-| 2 | Something unexpected is not decided, or only one version has it | A call or a test could not be measured |
-| 3 | An error, without a report | An error, without a report |
+| 2 | An error, without a report | An error, without a report |
+| 3 | Something unexpected is not decided, or only one version has it | A call or a test could not be measured |
 
 Both commands have to run, also if the first one fails, so keep their exit codes and fail at the end. The Markdown
 files are short tables for a comment or for the summary of the job. They exist after an error, too. The
@@ -87,6 +89,10 @@ JSON files have everything else.
 
 `expected-changes.txt` [lists the entry points](../same.md#in-ci) that the pull request changes on purpose. If gas may
 grow for one of them, add a limit such as `--max-increase Vault.deposit=20000`.
+
+To show a reviewer which entry points, parts of the ABI and sizes changed, add
+`hc diff ../before/target/release target/release --markdown diff.md`. [`hc diff`](../diff.md) ends with exit code 1 for every
+change, so do not fail the job for that.
 
 ## Contracts
 

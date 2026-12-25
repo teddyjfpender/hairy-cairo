@@ -19,11 +19,10 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _common import REPO  # noqa: E402
+from _common import ERROR, FINE, REPO, UNKNOWN, envelope  # noqa: E402
 from test_gas import unpack  # noqa: E402
 
 BASE = REPO / "conformance/advice"
-FINE, UNKNOWN, ERROR = 0, 2, 3
 ALL = ("--min-saving", "100", "--limit", "100")
 
 # One entry for each function with a place to improve. Sharing an address is right in two traps.
@@ -64,9 +63,11 @@ if changed and mode == "build":
     sys.exit("error: no such trait\\n --> src/lib.cairo:1:1")
 state = "FAIL" if changed and mode == "test" else "PASS"
 gas = 1000000 - (800 if changed else 0)
+fuzz = "FAIL" if changed and mode == "fuzz" else "PASS"
 print(f"[{{state}}] shop_integrationtest::calls::values "
       f"(l1_gas: ~0, l1_data_gas: ~96, l2_gas: ~{{gas}})")
-sys.exit(state == "FAIL")
+print(f"[{{fuzz}}] shop_integrationtest::calls::any (runs: 256, gas: {{{{max: ~{{gas}}, min: ~5}}}})")
+sys.exit("FAIL" in (state, fuzz))
 """
 
 
@@ -104,8 +105,9 @@ class Tests:
 def check_suggestions(t: Tests) -> None:
     root = t.fresh()
     before = digests(root)
-    report = json.loads(t.run(root, *ALL, "--json"))
-    require(report["format"] == "hc-advice/v1" and report["status"] == "complete", "status")
+    file = t.scratch / "report.json"
+    report = envelope(t.run(root, *ALL, "--json", "--report", str(file)), "advise", FINE, file)
+    require(report["result"] == "complete", "status")
     found = report["suggestions"]
     names = sorted((row["kind"], row["function"]) for row in found)
     require(names == SUGGESTED, f"suggestions differ:\n{names}\n{SUGGESTED}")
@@ -189,12 +191,18 @@ def check_measure(t: Tests) -> None:
     forge = t.scratch / "snforge"
     forge.write_text(FORGE.format(python=sys.executable, digest=before["src/lib.cairo"]))
     forge.chmod(0o755)
-    for mode, result in [("build", "does not build"), ("test", "tests fail"),
+    # Foundry gives no gas for one run of a fuzz test, but an edit can break the test.
+    for mode, result in [("build", "does not build"), ("test", "tests fail"), ("fuzz", "tests fail"),
                          ("pass", "tests pass")]:
         text = t.run(root, "--limit", "1", "--measure", "--json", SNFORGE=str(forge), FAKE=mode)
         measured = json.loads(text)["suggestions"][0]["measured"]
         require(measured["result"] == result, f"{mode}: {measured}")
         require(json.loads(text)["together"] is None, "one suggestion is not a set")
+        if mode == "pass":
+            require((measured["l2_gas_saving"], measured["passed"], measured["passed_without_gas"]) == (800, 2, 1),
+                    f"{measured}")
+            says = "measured: 800 gas less in the tests. 2 tests pass, 1 of them without gas to compare"
+            t.run(root, "--limit", "1", "--measure", says=says, SNFORGE=str(forge), FAKE=mode)
         text = t.run(root, "--limit", "3", "--measure", "--json", SNFORGE=str(forge), FAKE=mode)
         measured = json.loads(text)["together"]["measured"]
         require(measured["result"] == result, f"{mode}, all together: {measured}")

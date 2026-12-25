@@ -361,7 +361,7 @@ def forgeries(args, work, pool):
     save(entries, prices)
     bundle = work / "bundle"
     flags = ["--contract", "--rules", "narrow", "--entry-costs", entries]
-    report = json.loads(run([args.hc, "optimize", old, "-o", bundle, "--require-rewrite", *flags]).stdout)
+    report = json.loads(run([args.hc, "optimize", "--json", old, "-o", bundle, "--require-rewrite", *flags]).stdout)
     require(report["rewrites"] == {"narrow": 4}, f"unexpected selection: {report}")
     claim = report["never_dearer"]
     require(claim == {"claim": "never costs more", "semantics": "value-level Sierra",
@@ -371,7 +371,7 @@ def forgeries(args, work, pool):
     require(sorted(claim["entries"]) == sorted(ids[int(e)] for e in prices), "wrong entry points")
     require([(s["rule"], s["theorem"]) for s in report["steps"]] == [("narrow", None), ("traces", None)],
             "unexpected basis of the steps")
-    run([args.hc, "verify", bundle, "--against", old, *flags])
+    run([args.hc, "verify", "--json", bundle, "--against", old, *flags])
     new = read(bundle / "program.sierra.json")
     sites = {s["kind"]: s for s in read(bundle / "narrow.cert.json")["sites"]}
     table = charges(args, old, entries)
@@ -579,8 +579,8 @@ def field_products(args, work, pool):
         save(old, source)
         save(entries, prices)
         flags = ["--contract", "--rules", "products", "--entry-costs", entries]
-        run([args.hc, "optimize", old, "-o", out, *flags])
-        run([args.hc, "verify", out, "--against", old, *flags])
+        run([args.hc, "optimize", "--json", old, "-o", out, *flags])
+        run([args.hc, "verify", "--json", out, "--against", old, *flags])
         starts = list(map(int, prices))
         sites = {s["call"]: (s["first"], s["second"], s["field"])
                  for s in read(out / "products.cert.json")["sites"]}
@@ -664,8 +664,8 @@ def divisions(args, work, pool):
     save(old, p.doc)
     save(entries, prices)
     flags = ["--contract", "--rules", "divisions", "--entry-costs", entries]
-    run([args.hc, "optimize", old, "-o", out, *flags])
-    run([args.hc, "verify", out, "--against", old, *flags])
+    run([args.hc, "optimize", "--json", old, "-o", out, *flags])
+    run([args.hc, "verify", "--json", out, "--against", old, *flags])
     sites = read(out / "divisions.cert.json")["sites"]
     require(len(sites) == 6 * len(divisors), f"selected {len(sites)} divisions")
     path, out_entries = out / "program.sierra.json", out / "program.entries.json"
@@ -877,9 +877,9 @@ def hashes(args, work, pool):
     save(old, p.doc)
     save(entries, prices)
     flags = ["--contract", "--rules", "reuse", "--entry-costs", entries]
-    run([args.hc, "optimize", old, "-o", out, "--allow-dearer", *flags], 1, "no checker of its own")
-    run([args.hc, "optimize", old, "-o", out, *flags])
-    run([args.hc, "verify", out, "--against", old, *flags])
+    run([args.hc, "optimize", "--json", old, "-o", out, "--allow-dearer", *flags], 2, "no checker of its own")
+    run([args.hc, "optimize", "--json", old, "-o", out, *flags])
+    run([args.hc, "verify", "--json", out, "--against", old, *flags])
     sites = read(out / "reuse.cert.json")["sites"]
     require(len(sites) == 4, f"reused {len(sites)} hashes")
     path, prices = out / "program.sierra.json", out / "program.entries.json"
@@ -926,20 +926,20 @@ def selections(args, work, pool):
         prices, out, loose = [work / f"{name}{end}" for end in (".json", "", "-loose")]
         save(prices, {str(main["entry_point"]): 1000000})
         flags = ["--contract", "--rules", "branches", "--entry-costs", prices]
-        first = run([args.hc, "optimize", source, "-o", out, *flags])
+        first = run([args.hc, "optimize", "--json", source, "-o", out, *flags])
         rewrites = json.loads(first.stdout)["rewrites"]
         require(rewrites == ({"branches": kept} if kept else {}), f"{name}: selected {rewrites}")
-        run([args.hc, "verify", out, "--against", source, *flags])
+        run([args.hc, "verify", "--json", out, "--against", source, *flags])
         if not kept:
             refused = first.stderr.count("refused the call at row")
             require(refused, f"{name}: no reason for the refused sites")
             require(read(out / "program.sierra.json") == read(source), f"{name}: program changed")
-            run([args.hc, "optimize", source, "-o", loose, "--require-rewrite", "--allow-dearer", *flags])
-            run([args.hc, "verify", loose, "--against", source, "--allow-dearer", *flags])
-            run([args.hc, "verify", loose, "--against", source, *flags], 1, "OBL-IMPROVE")
+            run([args.hc, "optimize", "--json", source, "-o", loose, "--require-rewrite", "--allow-dearer", *flags])
+            run([args.hc, "verify", "--json", loose, "--against", source, "--allow-dearer", *flags])
+            run([args.hc, "verify", "--json", loose, "--against", source, *flags], 1, "OBL-IMPROVE")
             count += refused
         flags[2] = "tail"
-        run([args.hc, "optimize", source, "-o", work / "conflict", *flags], 1, "needs --allow-dearer")
+        run([args.hc, "optimize", "--json", source, "-o", work / "conflict", *flags], 2, "needs --allow-dearer")
     pool.count(dearer=count)
 
 
@@ -954,8 +954,8 @@ def refunds(args, work, pool):
         prices, out = work / f"{name}-refund.json", work / f"{name}-refund"
         save(prices, {str(main["entry_point"]): 1000000})
         flags = ["--contract", "--rules", rules, "--entry-costs", prices]
-        cmd = [args.hc, "optimize", source, "-o", out, *flags]
-        run([*cmd, "--allow-dearer"], 1, "no checker of its own")
+        cmd = [args.hc, "optimize", "--json", source, "-o", out, *flags]
+        run([*cmd, "--allow-dearer"], 2, "no checker of its own")
         # The default leaves out sites that save little.
         run(cmd)
         proof = out / "refund.cert.json"
@@ -967,7 +967,7 @@ def refunds(args, work, pool):
         refused = [int(line.split()[6].rstrip(":")) for line in first.stderr.splitlines()
                    if line.startswith("refund: refused the call at row")]
         require(refused == dearer, f"{name}: refused {refused}")
-        run([args.hc, "verify", out, "--against", source, *flags])
+        run([args.hc, "verify", "--json", out, "--against", source, *flags])
         cert = read(proof)
         require([len(s["threaded"]) for s in cert["sites"]] == threaded, f"{name}: {cert['sites']}")
         # A function may only grow by the counter.
@@ -992,7 +992,7 @@ def refunds(args, work, pool):
         count += 1 + len(dearer)
         if dearer:
             save(proof, {**cert, "sites": [*cert["sites"], *({"call": n} for n in dearer)]})
-            run([args.hc, "verify", out, "--against", source, *flags], 1,
+            run([args.hc, "verify", "--json", out, "--against", source, *flags], 1,
                 "missing or different optimization.cert.json")
     pool.count(dearer=count)
 

@@ -18,12 +18,14 @@ import tempfile
 from collections.abc import Callable
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _common import REPO, envelope  # noqa: E402
+
 RULES = REPO / "conformance" / "rules"
 # For each sample: proved, wrong, dearer, and pieces of its report.
 SAMPLES = {
-    "same-divmod": (True, False, False, ["never more gas, for all inputs"]),
-    "swapped-sub": (False, True, False, ["The smallest: a = 1, b = 0", "before (0, 1), after (1, 255)"]),
+    "same-divmod": (True, False, False, ["never more gas, for all inputs, until the old code runs out of gas"]),
+    "swapped-sub": (False, True, False, ["The smallest found: a = 1, b = 0", "before (0, 1), after (1, 255)"]),
     "doubled": (False, False, True, ["dearer with a = 0"]),
     "undone-add": (False, False, False, ["equal results", "a law for this equation"]),
     "negated-match": (False, False, False, ["equal results", "a law for this equation"]),
@@ -67,11 +69,12 @@ class Lab:
 
     def rule(self, *args: object, code: int = 0) -> tuple[str, list[dict]]:
         out = self.work / "report.json"
-        done = self.run([self.hc, "rule", *args, "--on", self.program, "--json", out], code)
-        return done.stdout, json.loads(out.read_text())["reports"]
+        done = self.run([self.hc, "rule", *args, "--on", self.program, "--report", out], code)
+        printed = done.stdout if "--json" in args else out.read_text()
+        return done.stdout, envelope(printed, "rule", code, out)["reports"]
 
     def optimize(self, out: str, *args: object, code: int = 0) -> subprocess.CompletedProcess[str]:
-        return self.run([self.hc, "optimize", self.program, "-o", self.work / out, "--contract",
+        return self.run([self.hc, "optimize", "--json", self.program, "-o", self.work / out, "--contract",
                          "--entry-costs", self.entries, *args], code)
 
     def improves(self, old: Path, new: Path, refused: str | None) -> None:
@@ -151,7 +154,7 @@ def forgeries(lab: Lab) -> int:
 
 def library(lab: Lab) -> None:
     """The shipped rules by name, and the search for candidates."""
-    _, [again] = lab.rule("again")
+    _, [again] = lab.rule("again", "--json")
     require(again["uses"] == 1 and again["kinds"][0]["proved"], "`again` misses the second division")
     # One of the two is where paths join, and refunds follow both.
     text, [known] = lab.rule("known")
@@ -170,7 +173,7 @@ def broken(lab: Lab) -> None:
     for i, (text, says) in enumerate(BROKEN):
         file = lab.work / f"broken-{i}.rules"
         file.write_text(text + "\n")
-        done = lab.run([lab.hc, "rule", file, "--on", lab.program], 1)
+        done = lab.run([lab.hc, "rule", file, "--on", lab.program], 2)
         require(says in done.stderr, f"{text!r}: no `{says}` in {done.stderr}")
 
 

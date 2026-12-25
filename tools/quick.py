@@ -41,6 +41,7 @@ RULES = [
      "test_certify.py:report"),
     (f"{CLI}/certify/checks.rs {CLI}/checked.rs {CLI}/process.rs {CLI}/lir.rs", "test_certify.py:backend,source"),
     (f"{CLI}/same/* rs/hc-oracle/src/differ/*", "check_same_command.py"),
+    (f"{CLI}/diff/* {CLI}/lines.rs", "check_diff_command.py"),
     (f"{CLI}/fresh.rs", "check_same_command.py:stale"),
     (f"{CLI}/run.rs rs/hc-oracle/src/call.rs", "test_run.py"),
     (f"{CLI}/gas/*", "test_gas.py"),

@@ -126,9 +126,9 @@ def search(args):
     for stage, more in STAGES.items():
         rules += more
         bundle = args.out / stage
-        build = json.loads(run(args.hc, "optimize", args.source, "-o", bundle, *flags,
+        build = json.loads(run(args.hc, "optimize", "--json", args.source, "-o", bundle, *flags,
                                "--rules", ",".join(rules) or "none"))
-        replay = json.loads(run(args.hc, "verify", bundle, "--against", args.source, *flags))
+        replay = json.loads(run(args.hc, "verify", "--json", bundle, "--against", args.source, *flags))
         if (build != replay or set(build["lowering"].values()) != {"complete"}
                 or not build["structured"] or build["gas"] is not False):
             raise ValueError(f"{stage}: incomplete or inconsistent evidence")

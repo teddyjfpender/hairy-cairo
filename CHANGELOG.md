@@ -37,10 +37,15 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 - `hc certify --casm` compares a compiled class from Scarb or the network with the code that was certified.
 - The reports of `hc certify` and `hc same` have the class hash and the digest of each class, and the digests of the
   programs that made the report. `hc version` prints the commit.
+- `hc diff` lists what changed between two versions of a contract: the entry points that reach other code, the ABI with
+  the effect on callers, and the size. It is a comparison and not a proof. See [the guide](docs/diff.md).
 - `hc op` tests a new Sierra operation, and `hc rule` a rewrite rule. See the
   [operation workbench](docs/operation-workbench.md) and the [optimization lab](docs/optimization-lab.md).
   `hc optimize --contract` has two new rules for operations on constants and repeated operations, and takes your own
   rules with `--pattern`.
+- All commands with a report have the same exit codes, options, JSON fields and words. See
+  [Conventions](docs/reference/conventions.md). [Which command do I need?](docs/guide/README.md) and a shorter `hc --help`
+  lead to the right one.
 - `make install` checks the toolchains, builds only the tools that a user needs, and tries them once.
   `make doctor` runs only the check. See [Install](docs/guide/install.md).
 - A guide for users, with a page for [each task](docs/README.md), an
@@ -56,7 +61,7 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 - The report of `hc optimize --contract` names the entry points that it did not compare, in `not_compared`.
 - `hc-hs` reads, moves and assigns the members of a tuple, as in `q.0`.
 - Errors have a [code and a next step](docs/errors.md), and with `--json` they are JSON on the standard output. The reports
-  of `hc same`, `hc bound`, `hc advise` and `hc certify` have the field `next`, too.
+  have the field `next`, too.
 - A page for [scripts and coding agents](docs/guide/agents.md).
 - `hc advise` has one patch for all suggestions that go together, `together.patch`. The file of a patch that breaks stored
   data says so in its name.
@@ -69,6 +74,11 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 - `hc same` proves callers of a recursive function that take its result apart and build it again, where compiler
   versions differ. See the [measurement](docs/spec/29-same-behaviour.md#296-measurements) with Cairo 2.18 and 2.22.
 - `hc bound` has a second name for each parameter that stays the same when lines move, and `conditional` in the JSON.
+- [What stands behind each claim](docs/spec/30-claims-of-commands.md) of `hc gas`, `advise`, `bound`, `op`, `rule` and
+  `same`. A test fails if one of them prints a claim or writes a JSON field that the page does not explain.
+- `hc bound` says how strong each limit is: `limit_basis` in the JSON, and the first line of each entry point.
+- The JSON of `hc advise --measure` has the measured L2 gas alone, as `l2_gas_saving`, and the tests that passed without
+  gas to compare, as `passed_without_gas`.
 
 ### Changed
 
@@ -87,7 +97,7 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
   any name. A name that does not fit is now a warning.
 - The counts of `hc same` include the entry points of a class that only one version has.
 - `hc certify` and the other commands for classes accept a class from the network, whose ABI is text.
-- `hc gas` and `hc advise` stop with exit code 3 if the source changed after the tests ran. Before, they gave the gas of
+- `hc gas` and `hc advise` stop with exit code 2 if the source changed after the tests ran. Before, they gave the gas of
   the old program to the lines of the new one, with a warning. An `--entry` that no call has is an error, too.
 - A test call of an entry point that does not exist costs 0 gas in `hc gas`, and no longer makes the report `unknown`.
 - `hc gas diff` names the declaration that was edited. Before, it could name another one with the same name.
@@ -115,7 +125,13 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 - An error about a missing tool or core library names what is missing.
 - `hc same`, `hc bound` and `hc certify` refuse a class file if its source changed after the build. Before, they gave an
   answer about the old code without a warning. `--allow-stale` accepts it.
-- `hc bound` no longer says `for all inputs` about a limit that depends on a value of `--set`.
+- `hc bound` no longer says `for all inputs` about a limit that depends on a value of `--set`. A limit with loops, events
+  or calls of other contracts is called `estimated`, and the limits say `if the call returns`.
+- `hc advise --measure` no longer adds estimated storage gas to the line `measured`, and gives `tests fail` if a fuzz test
+  does not pass any more. The report says which amounts are means.
+- `hc op` calls the cost of a branch `estimated`, names what it did not compare, and says `unknown` if it did not search
+  for dishonest runs. It no longer accepts an unfinished proof by hand if the file prints the axioms of a finished
+  lemma before. `hc rule` says that `never more gas` is about Sierra and ends where the old code runs out of gas.
 - `hc same` proves that every entry point that it supports is the same as itself, and as one with equal code in another
   class. Before, a function with several ways to return could stay undecided.
 - `hc gas --run` and `hc advise --run` show the error of the compiler if the project does not build. Before, they

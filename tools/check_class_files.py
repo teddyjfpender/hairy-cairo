@@ -17,6 +17,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _common import ERROR, FINDING, envelope  # noqa: E402
 from check_sierra_traces import require  # noqa: E402
 
 SOURCE = """
@@ -80,14 +81,14 @@ class Tools:
 def check_declared(tools, old):
     """The class that will be declared, against the bundle."""
     hc, bundle, new = tools.args.hc, tools.tmp / "bundle", tools.tmp / "new.contract_class.json"
-    report = json.loads(tools.run(hc, "optimize", old, "--contract", "-o", bundle, "--require-rewrite").stdout)
+    report = json.loads(tools.run(hc, "optimize", "--json", old, "--contract", "-o", bundle, "--require-rewrite").stdout)
     require(report["never_dearer"]["entries"] and "class" not in report, f"unexpected report {report}")
     tools.run(tools.args.oracle, "class-repack", old, bundle / "program.sierra.json", "--pass-gas", "--compute", "-o", new)
     verify = [hc, "verify", bundle, "--against", old, "--contract"]
     # Without the class file the answer says that nobody looked at it.
-    require(json.loads(tools.run(*verify).stdout)["class"] == "not compared", "a class that was not given")
-    found = json.loads(tools.run(*verify, "--class", new).stdout)["class"]
-    require(found["evidence"] == "compared" and "entry points" in found["equal"], f"unexpected answer {found}")
+    require(json.loads(tools.run(*verify, "--json").stdout)["class"] == "not compared", "a class that was not given")
+    found = json.loads(tools.run(*verify, "--json", "--class", new).stdout)["class"]
+    require(found["basis"] == "compared" and "entry points" in found["equal"], f"unexpected answer {found}")
     require(found["file_sha256"] == hashlib.sha256(new.read_bytes()).hexdigest(), f"another file: {found}")
     require(found["class_hash"] == tools.run(tools.args.oracle, "class-hash", new).stdout.strip(), f"class hash: {found}")
 
@@ -111,7 +112,7 @@ def check_declared(tools, old):
     for reason, edit in edits.items():
         value = copy.deepcopy(good)
         edit(value)
-        done = tools.run(*verify, "--class", tools.save("bad.contract_class.json", value), expect=1)
+        done = tools.run(*verify, "--class", tools.save("bad.contract_class.json", value), expect=FINDING)
         require(reason in done.stderr and not done.stdout, f"expected `{reason}`: {done.stderr}{done.stdout}")
     # The ABI counts as a value, and the network gives it as text.
     text = {**good, "abi": json.dumps(good["abi"])}
@@ -120,10 +121,10 @@ def check_declared(tools, old):
     tools.run(tools.args.oracle, "class-inputs", old, "-o", tools.tmp / "inputs")
     plain = [hc, "verify", bundle, "--against", tools.tmp / "inputs/input.sierra.json", "--contract",
              "--entry-costs", tools.tmp / "inputs/input.entries.json"]
-    require(json.loads(tools.run(*plain).stdout)["class"] == "not compared", "a Sierra program has no class")
-    require("needs the original contract class" in tools.run(*plain, "--class", new, expect=1).stderr, "no original class")
+    require(json.loads(tools.run(*plain, "--json").stdout)["class"] == "not compared", "a Sierra program has no class")
+    require("needs the original contract class" in tools.run(*plain, "--class", new, expect=ERROR).stderr, "no original class")
     # Another original does not fit the bundle.
-    tools.run(hc, "verify", bundle, "--against", new, "--contract", expect=1)
+    tools.run(hc, "verify", bundle, "--against", new, "--contract", expect=FINDING)
     return new, len(edits)
 
 

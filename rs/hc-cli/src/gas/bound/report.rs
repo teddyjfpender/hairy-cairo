@@ -16,6 +16,7 @@ use super::program::{Entry, Program};
 use super::{Options, proof};
 use crate::fresh;
 use crate::problem::{Code, Problem};
+use crate::report::Basis;
 
 /// Changes when a field is removed or gets another meaning. New fields can appear without that.
 const FORMAT: &str = "hc-bound/v1";
@@ -170,7 +171,7 @@ struct Job<'a> {
 
 impl Job<'_> {
     fn basis(&self) -> &'static str {
-        if self.proved { "proved" } else { "computed" }
+        if self.proved { Basis::Proved.word() } else { Basis::Estimated.word() }
     }
 
     /// The names without a line that mean only this parameter.
@@ -181,6 +182,15 @@ impl Job<'_> {
     fn value(&self, name: &str, others: &[String]) -> Option<i64> {
         let mut set = self.options.set.iter().rev();
         set.find(|(key, _)| key == name || others.contains(key)).map(|(_, value)| *value)
+    }
+
+    /// The weakest basis of the parts of a limit. The entry charge and the prices of system calls are
+    /// constants, so it is never better than reported.
+    fn limit_basis(&self, entry: &Entry) -> Result<&'static str> {
+        let function = self.program.by_entry.get(&entry.statement);
+        let function = *function.context("an entry point is not a function")?;
+        let sure = self.proved && !self.program.counts(function)?;
+        Ok(if sure { Basis::Reported } else { Basis::Estimated }.word())
     }
 
     fn entry(&mut self, entry: &Entry, cost: &Cost, counter: &Counter<'_>) -> Result<Value> {
@@ -249,18 +259,18 @@ impl Job<'_> {
         let slot = program.prices.new_slot;
         Ok(json!({
             "entry": entry.name, "kind": entry.kind, "selector": entry.selector,
-            "limit": limit, "conditional": parameters.iter().any(|one| !one["value"].is_null()),
+            "limit": limit, "limit_basis": self.limit_basis(entry)?, "conditional": parameters.iter().any(|one| !one["value"].is_null()),
             "fixed": fixed,
-            "computed_limit": limit.map(|limit| limit - fixed + feasible),
-            "computed_fixed": feasible,
+            "estimated_limit": limit.map(|limit| limit - fixed + feasible),
+            "estimated_fixed": feasible,
             "parts": [
-                {"what": "entry charge", "gas": program.class.entry_gas, "basis": "protocol"},
+                {"what": "entry charge", "gas": program.class.entry_gas, "basis": Basis::Reported.word()},
                 {"what": "the program without repetitions of loops", "gas": cap, "basis": self.basis()},
-                {"what": "repetitions of loops, events and payloads", "gas": cost.gas, "basis": "computed"},
+                {"what": "repetitions of loops, events and payloads", "gas": cost.gas, "basis": Basis::Estimated.word()},
             ],
             "counted": items, "parameters": parameters,
             "new_slots": {
-                "at_most": writes, "gas_each": slot,
+                "at_most": writes, "basis": Basis::Estimated.word(), "gas_each": slot,
                 "gas": writes.and_then(|writes| writes.checked_mul(slot)),
             },
             "path": lines(&program.sources.borrow(), &path),
@@ -309,13 +319,16 @@ fn basis() -> Value {
     json!({
         "proved": "hc-check accepted these numbers: a theorem in Lean says that the Sierra program \
                    takes at most this gas from its counter, under the listed assumptions",
-        "computed": "by hc bound, for all inputs, and not proved: how often a counted loop runs, \
-                     the lengths of events, and the prices of system calls",
-        "computed_limit": "a lower limit that no proof covers. It leaves out paths that hc bound \
-                           finds impossible",
-        "protocol": "a constant of the named Starknet version",
+        "estimated": "calculated by hc bound for all inputs, and not proved: how often a counted loop \
+                      runs, the lengths of events, and the prices of system calls",
+        "estimated_limit": "a limit that can be tighter, and that no proof covers. It leaves out \
+                            paths that hc bound finds impossible",
+        "reported": "a constant of the named Starknet version",
         "limit": "for a call that returns, with a value or a panic. The gas of the transaction \
-                  around it, new storage slots and data gas are not in it",
+                  around it, new storage slots and data gas are not in it. `limit_basis` is the \
+                  weakest basis of its parts",
+        "new_slots": "estimated: storage writes of this code. Those of called contracts are not \
+                      counted",
         "conditional": "the limit holds only for calls that stay within the values given with \
                         --set. Nothing checked them",
     })
@@ -427,7 +440,7 @@ pub(super) fn run(options: &Options) -> Made {
     }
     let conditional = rows.iter().any(|row| row["conditional"] == true);
     let report = json!({
-        "format": FORMAT, "status": verdict.name(), "basis": basis(),
+        "format": FORMAT, "result": verdict.name(), "basis": basis(),
         "next": next(verdict, conditional, &rows), "conditional": conditional,
         "class": {
             "file": options.class.display().to_string(), "sha256": program.digest,
@@ -506,6 +519,15 @@ fn path(title: &str, rows: &[Value], limit: usize, out: &mut String) {
     }
 }
 
+/// How far the headline of an entry point is proved.
+fn strength(row: &Value) -> &'static str {
+    if row["limit_basis"] == Basis::Reported.word() {
+        "(proved, if the prices are right)"
+    } else {
+        "(estimated)"
+    }
+}
+
 fn entry(row: &Value, limit: usize, out: &mut String) {
     let name = row["entry"].as_str().unwrap_or(word(row, "selector"));
     let _ = writeln!(out, "\n{name}  ({})", word(row, "kind"));
@@ -513,13 +535,19 @@ fn entry(row: &Value, limit: usize, out: &mut String) {
         Some(gas) if row["conditional"] == true => {
             let _ = writeln!(
                 out,
-                "  at most {} gas, but only for calls that stay within the values set below. Nothing \
-                 checked them",
-                number(gas)
+                "  at most {} gas {}, but only for calls that stay within the values set below. \
+                 Nothing checked them",
+                number(gas),
+                strength(row)
             );
         }
         Some(gas) => {
-            let _ = writeln!(out, "  at most {} gas for all inputs", number(gas));
+            let _ = writeln!(
+                out,
+                "  at most {} gas for all inputs, if the call returns {}",
+                number(gas),
+                strength(row)
+            );
         }
         None => {
             let _ = writeln!(
@@ -571,14 +599,14 @@ fn entry(row: &Value, limit: usize, out: &mut String) {
         let count = slots["at_most"].as_i64().map_or("an unknown number of".into(), number);
         let _ = writeln!(
             out,
-            "  the transaction pays {} gas more for each storage slot that was empty before, for \
-             at most {count} slots",
+            "  the transaction pays {} gas more for each storage slot that was empty before. This \
+             code writes at most {count} slots (estimated, without called contracts)",
             number(int(&slots["gas_each"])),
         );
     }
-    let gas = number(int(&row["computed_fixed"]));
+    let gas = number(int(&row["estimated_fixed"]));
     path(
-        &format!("the dearest path that was found, {gas} gas (computed):"),
+        &format!("the dearest path that was found, {gas} gas (estimated):"),
         list(row, "path"),
         limit,
         out,
@@ -600,7 +628,7 @@ pub(super) fn text(report: &Value, limit: usize) -> String {
     let _ = writeln!(
         out,
         "hc bound: {}{}, prices of Starknet {}",
-        word(report, "status"),
+        word(report, "result"),
         if report["conditional"] == true { ", under the values of --set" } else { "" },
         word(&report["prices"], "starknet")
     );
@@ -616,15 +644,12 @@ pub(super) fn text(report: &Value, limit: usize) -> String {
     } else {
         let _ = writeln!(out, "nothing is proved: {}", word(proof, "reason"));
     }
-    out += "computed: how often loops run, the lengths of events, the prices of system calls\n";
+    out += "estimated: how often loops run, the lengths of events, the prices of system calls\n";
     for row in list(report, "entries") {
         entry(row, limit, &mut out);
     }
     for warning in list(report, "warnings") {
         let _ = writeln!(out, "warning: {}", warning.as_str().unwrap_or("?"));
-    }
-    if let Some(next) = report["next"].as_str() {
-        let _ = writeln!(out, "next: {next}");
     }
     out
 }

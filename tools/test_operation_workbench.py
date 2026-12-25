@@ -20,7 +20,9 @@ import tempfile
 from pathlib import Path
 from typing import NamedTuple
 
-REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _common import FINE, REPO, envelope  # noqa: E402
+
 SAMPLES = REPO / "conformance" / "operations"
 
 
@@ -124,7 +126,7 @@ class Runs:
 def samples(runs: Runs, scratch: Path) -> None:
     """The samples pass. Of the operations that are not in Cairo, Lean proves all."""
     for file, new, size in [
-        ("official.sierra-ops", False, ["--runs", "80", "--search", "16"]),
+        ("official.sierra-ops", False, ["--inputs", "80", "--search", "16", "--json"]),
         ("recreated.sierra-ops", True, []),
         ("u256_checked_mul.sierra-ops", True, []),
     ]:
@@ -134,7 +136,8 @@ def samples(runs: Runs, scratch: Path) -> None:
         runs.expect(f"{file} passes", done.returncode == 0, done.stdout + done.stderr)
         if done.returncode != 0:
             continue
-        rows = json.loads((out / "report.json").read_text())["operations"]
+        report = (out / "report.json").read_text()
+        rows = envelope(done.stdout if "--json" in size else report, "op", FINE, out / "report.json")["operations"]
         proved = [r["operation"] for r in rows if r["proved"]]
         print(f"     {len(rows)} specialisations, Lean proves {len(proved)}")
         if lean:
@@ -163,6 +166,22 @@ def mistakes(runs: Runs, scratch: Path) -> None:
             if line.startswith(f"FAIL {file}:{lines[0]}: ") and m.says in line
         ]
         runs.expect(f"finds: {m.name}", done.returncode == 1 and bool(found), done.stdout + done.stderr)
+
+
+def unfinished(runs: Runs, scratch: Path) -> None:
+    """A proof with `sorry` is none, also if the file prints the axioms of a finished lemma before."""
+    if not runs.args.lean:
+        print("skip an unfinished proof: needs --lean")
+        return
+    folder = scratch / "unfinished"
+    folder.mkdir()
+    lemma = "theorem lemma1 (a b : Nat) : (a + b = b + a) = True := by simp [Nat.add_comm]\n#print axioms lemma1\n"
+    for name, end in (("sorry", "theorem proof : Goal := by\n  sorry\n"),
+                      ("an early end", "theorem proof : True := trivial\n#print axioms proof\n#exit\n")):
+        (folder / "my_u64_sqrt.lean").write_text(f"{lemma}\n{end}")
+        done = runs.op(SAMPLES / FILE, "--inputs", "20", "--search", "1", "--lean", str(runs.args.lean), "--proofs", str(folder))
+        found = [line for line in done.stdout.splitlines() if "Lean refuses the supplied proof" in line]
+        runs.expect(f"refuses a proof with {name}", done.returncode == 1 and len(found) == 1, done.stdout + done.stderr)
 
 
 def programs(runs: Runs, scratch: Path) -> None:
@@ -214,6 +233,7 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as name:
         samples(runs, Path(name))
         mistakes(runs, Path(name))
+        unfinished(runs, Path(name))
         programs(runs, Path(name))
     measurement(runs)
     for failure in runs.failures:

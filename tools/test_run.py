@@ -15,8 +15,12 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _common import envelope  # noqa: E402
 
 VALUES = """
 #[derive(Copy, Drop)]
@@ -108,7 +112,7 @@ class Tests:
     def run(self, path: Path, *args, code: int = 0) -> dict:
         done = self.call("run", path, "--json", *args)
         require(done.returncode == code, f"hc run {args}: exit {done.returncode}, not {code}: {done.stdout}{done.stderr}")
-        return json.loads(done.stdout)
+        return envelope(done.stdout, "run", code)
 
     def refuse(self, path: Path, *args, text: str) -> None:
         done = self.call("run", path, *args)
@@ -128,8 +132,8 @@ def calls(t: Tests, path: Path, *options, certified: bool = False) -> None:
     for name, args, code, text in CALLS:
         answer = t.run(path, *options, "--entry", name, *args, code=code)
         require(answer["text"] == text, f"{name}{args}: {answer['text']}, not {text}")
-        require((answer["format"], answer["certified"]) == ("hc-run/v1", certified), f"{name}{args}: {answer}")
-        require(answer["status"] == ("panicked" if code else "returned"), f"{name}{args}: {answer['status']}")
+        require(answer["certified"] is certified, f"{name}{args}: {answer}")
+        require(answer["result"] == ("panicked" if code else "returned"), f"{name}{args}: {answer['result']}")
         # A function that neither loops nor calls another one has no gas counter.
         if name in ("span", "number"):
             counted = name == "span" and "--no-gas" not in options
@@ -175,6 +179,14 @@ def choices(t: Tests, source: Path) -> None:
     one = t.work / "one.cairo"
     one.write_text("fn double(x: u32) -> u32 { x * 2 }\n")
     require(t.run(one, "21")["text"] == "42", "the only function")
+    # The file of --report has the answer, and never replaces the program.
+    file = t.work / "answer.json"
+    done = t.call("run", one, "21", "--json", "--report", file)
+    require(envelope(done.stdout, "run", 0, file)["text"] == "42", f"--report: {done}")
+    t.refuse(one, "21", "--report", one, text="one.cairo")
+    require("double" in one.read_text(), "--report replaced the program")
+    done = t.call("run", source, "--entry", "fail")
+    require(done.returncode == 1 and "\nnext: look for this text in your source" in done.stdout, f"a panic: {done}")
     both = t.work / "both.cairo"
     both.write_text("fn helper(x: u32) -> u32 { x }\nfn main() -> u32 { helper(3) }\n")
     require(t.run(both)["function"].endswith("::main"), "main is the default")
@@ -184,9 +196,9 @@ def choices(t: Tests, source: Path) -> None:
     require(t.run(twice, "--entry", "b::f")["text"] == "2", "a longer name")
     t.refuse(source, "--available-gas", "1", "--entry", "number", "7", text="gas before it starts")
     answer = t.run(source, "--available-gas", "200000", "--entry", "endless", "1", code=1)
-    require(answer["text"] == "'Out of gas'", f"no gas left: {answer}")
+    require(answer["text"] == "'Out of gas'" and "--available-gas" in answer["next"], f"no gas left: {answer}")
     answer = t.run(source, "--no-gas", "--entry", "endless", "1", code=1)
-    require(answer["status"] == "stopped" and "steps" in answer["text"], f"an endless program: {answer}")
+    require(answer["result"] == "stopped" and "steps" in answer["text"], f"an endless program: {answer}")
     warning = t.work / "warning.cairo"
     warning.write_text("fn main() -> u32 { let x = 1_u32; 2 }\n")
     done = t.call("run", warning)
