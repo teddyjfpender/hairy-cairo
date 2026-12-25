@@ -221,6 +221,11 @@ impl Project {
         let root = directory
             .canonicalize()
             .map_err(|error| no_package(format!("opening {}: {error}", directory.display())))?;
+        if !root.is_dir() {
+            let reason = format!("{} is not a directory", directory.display());
+            let next = "give the directory of a Scarb package with its tests";
+            return Err(Problem::new(Code::Usage, reason, next).into());
+        }
         let start = SystemTime::now();
         if filter.run {
             run_tests(&root, filter.test.as_deref(), filter.release)?;

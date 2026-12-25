@@ -15,7 +15,7 @@ These rules hold for the commands with a report: `certify`, `diff`, `same`, `gas
 If there is a finding and also something unknown, the code is 1. `--allow-unknown` turns 3 into 0. The report
 still names what is unknown. `hc certify`, `hc optimize`, `hc verify` and `hc op` have no report with 3:
 what they cannot prove is not certified, and what the checker does not accept is not used. If our front end
-does not support the source, `hc optimize` and `hc verify` end with 3 and an error that says so.
+does not support the source, or a class is too old, `hc optimize` and `hc verify` end with 3 and an error that says so.
 
 The [single steps](commands.md), such as `hc compile`, use 0, 1 for every error, and 3 for a program that they do
 not support. A wrong option is 2 there too.

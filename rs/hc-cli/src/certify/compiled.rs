@@ -21,6 +21,7 @@ use serde_json::{Value, json};
 use super::checks::{Check, Status};
 use super::unit::{CASM, TARGET, Unit};
 use crate::names::normal;
+use crate::problem::{Code, Problem};
 use crate::report::Basis;
 use crate::{oracle, process};
 
@@ -183,16 +184,17 @@ pub(super) fn named(official: &Result<Official>) -> Value {
 /// The answer has no claim of its own. It says whether the claims also fit this file.
 pub(super) fn check(unit: &Unit, path: &Path, official: &Result<Official>) -> Result<Check> {
     let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
-    let class: Value = serde_json::from_slice(&bytes)
-        .with_context(|| format!("{} is not valid JSON", path.display()))?;
     let check = Check::new(ID, &[]);
-    let kind =
-        || format!("{} is not a compiled class (*.compiled_contract_class.json)", path.display());
+    let wrong = |error: &anyhow::Error| {
+        let reason = format!("{} is not a compiled class: {error:#}", path.display());
+        Problem::new(Code::Usage, reason, "give a *.compiled_contract_class.json to --casm")
+    };
+    let class: Value = serde_json::from_slice(&bytes).map_err(|error| wrong(&error.into()))?;
     let refused = |why: &str| {
         let why = format!("{} is not the certified code: {why}", path.display());
         Ok(Check::new(ID, &[]).says(Status::Refused, why))
     };
-    if let Some(why) = difference(unit, &class).with_context(kind)? {
+    if let Some(why) = difference(unit, &class).map_err(|error| wrong(&error))? {
         return refused(&why);
     }
     // The hash belongs to the bytes that were compared, whatever happens to the file.

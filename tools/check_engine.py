@@ -185,6 +185,14 @@ exec {shlex.quote(str(args.check))} "$@"
                     == ("hc-error/v1", "verify", result, status), f"{more}: {answer}")
             require(answer["reason"] and code in (None, answer["code"]), f"{more}: {answer}")
 
+        # A source that the front end refuses or does not support is no verdict about the bundle.
+        for code, status, result in ((1, 2, "error"), (3, 3, "unknown")):
+            front = proxy(work / f"front{code}", f"sys.exit({code})\n")
+            told = [args.hc, "verify", "--json", good, "--against", work / "program.cairo", "--no-gas"]
+            answer = json.loads(run(*told, env=offline | {"HC_HS": str(front)}, status=status).stdout)
+            require((answer["result"], answer["exit_code"]) == (result, status), str(answer))
+            count += 1
+
         # A file that the manifest does not list, and a bundle that is not there.
         (good / "notes.txt").write_text("x")
         answer = json.loads(run(*verify, env=offline, status=1).stdout)
