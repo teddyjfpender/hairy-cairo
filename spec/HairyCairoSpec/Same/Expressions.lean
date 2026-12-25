@@ -189,6 +189,7 @@ where
     | .result (.lib i _) j => mix 11 (mix (.ofNat i) (.ofNat j))
     | .result (.fn _) j => mix 12 (.ofNat j)
     | .index _ => 13
+    | .result (.sole i _) j => mix 17 (mix (.ofNat i) (.ofNat j))
     | .same => 14
     | .flip => 15
     | .less => 16
@@ -455,11 +456,12 @@ def Ex.make (h : Head) (es : List Ex) : Ex :=
     | _ => plain
   | .index f => if f.widths.length = 1 then .lit (.word 0) else match f with
     | .lib .. => plain
+    | .sole .. => .lit (.word 0)
     | .fn g => match Ex.constants es with
       | some vs => .lit (.word (fitted g.widths (g.raw vs)).1)
       | none => (g.branch es).getD plain
   | .result f j => match f with
-    | .lib .. => plain
+    | .lib .. | .sole .. => plain
     | .fn g => match Ex.constants es with
       | some vs => .lit (((fitted g.widths (g.raw vs)).2[j]?).getD .nil)
       | none => (g.value es j).getD plain
@@ -710,6 +712,7 @@ theorem Ex.make_val (h : Head) (es : List Ex) :
     · rename_i one; simp [Head.run, run_single one]
     · split
       · exact val_app
+      · simp [Head.run, Fn.run_sole]
       · split
         · rename_i hc; rw [constants_sound hc]; rfl
         · rename_i g _ _ _
@@ -717,6 +720,7 @@ theorem Ex.make_val (h : Head) (es : List Ex) :
           | none => exact val_app
           | some e => exact Fun.branch_sound hb
   · split
+    · exact val_app
     · exact val_app
     · split
       · rename_i hc; rw [constants_sound hc]; rfl

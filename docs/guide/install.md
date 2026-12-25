@@ -102,7 +102,17 @@ right one to the hairy-cairo cache and name it for `hc` only:
 export HC_SCARB="$(python3 -I tools/fetch_scarb.py --target-cairo 2.22.0)"
 ```
 
-The other commands do not use Scarb.
+`hc same` and `hc bound` start Scarb only if a class file is older than its source, to see whether
+[a new build gives the same class](../errors.md#a-class-file-that-is-older-than-its-source).
+
+## Measure the gas of tests
+
+[`hc gas`](../gas.md) and [`hc advise`](../advise.md) read the traces of Starknet Foundry, which `make install` does not
+bring. Install it with [its own instructions](https://foundry-rs.github.io/starknet-foundry/getting-started/installation.html).
+Foundry needs `universal-sierra-compiler`, and one that knows the Sierra version of your Scarb. With an old one no test
+runs, and `hc gas --run` ends with the [code](../errors.md) `foundry-failed` and shows the reason.
+
+If the programs are not on your `PATH`, set `SNFORGE` and `UNIVERSAL_SIERRA_COMPILER` to them. No other command needs Foundry.
 
 ## When something fails
 

@@ -14,12 +14,15 @@ code: stale-class
 | `usage` | The command line is not valid, or a file is not of the kind that the command takes. | `next` names the kind. `hc COMMAND --help` lists the arguments. |
 | `stale-class` | A class file is older than its source, and a new build does not give the same class. | Run `scarb build`. See [below](#a-class-file-that-is-older-than-its-source). |
 | `stale-traces` | The source, `Scarb.toml` or `Scarb.lock` changed after the tests ran, so the saved traces belong to another program. | Run the command with `--run`. See [Run the tests again](gas.md#run-the-tests-again-after-an-edit). |
+| `missing-traces` | `hc gas` or `hc advise` found no saved test run, or one that was stopped before its last test. | Run the command in `next`, which runs the tests with Starknet Foundry. |
 | `unknown-entry-point` | The class has no entry point with this name or selector, or no saved test call has it. | Use a name from the message or from the report without `--entry`. |
+| `unknown-test` | No test has a name with the text of `--test` in it, or the project has no test. | Leave out `--test`, or give a part of a name that `snforge test` prints. |
 | `unknown-parameter` | `hc bound` has no parameter with the name that `--set` gives. | Use one of the names in the message. |
 | `other-input` | `hc verify` got another source or other options than the ones that made the bundle. | The message says which. |
 | `build-failed` | `hc gas --run` or `hc advise --run` could not build your project, or `hc run` could not compile your program. | The reason has the first error of the compiler. |
+| `foundry-failed` | Starknet Foundry ran no test or stopped early, and the source is not to blame. | The reason has the messages of Foundry. An old `universal-sierra-compiler` is a common cause. |
 | `check-failed` | A check of `hc certify` crashed, ran out of time, or gave an answer that does not fit. | `next` says it for a time limit. [Troubleshooting](guide/troubleshooting.md#the-report-starts-with-error) has the other reasons. |
-| `missing-program` | A program that `hc` starts is not there. | Run `make install`, and do not move `hc` alone. |
+| `missing-program` | A program that `hc` starts is not there. | `next` says which one and how to get it. For a program of hairy-cairo run `make install`, and do not move `hc` alone. |
 | `refused` | A check refused a bundle or a program, or no change was accepted. The answer is no. The text form has no line `code:` then. | Read the reason. |
 | `unsupported` | The input is valid, and this command does not support it. | The reason names the part. It is not an error of the input. |
 | `other` | Everything else. The text form has no line `code:` then. | Read the reason. |
@@ -51,8 +54,8 @@ the same.
 old code. `snforge test` and an editor do not renew it. An answer about it is easy to take for an answer about the
 edit.
 
-So if a class file is in the directory `target` of a Scarb project, these commands look for `.cairo` files and
-manifests that are newer. They look in the project, and in packages that its manifests name with `path`. A newer
+So if a class file is in the directory `target` of a Scarb project, or in another output directory that Scarb made inside
+the project (`SCARB_TARGET_DIR`, `--target-dir`), these commands look for `.cairo` files and manifests that are newer. They look in the project, and in packages that its manifests name with `path`. A newer
 file alone says little: a checkout also sets new times. If there is one, `scarb --offline build` runs with a private
 target directory, and the command goes on if the result is the same class. This takes as long as a build
 without a cache, and changes nothing in your project. Like each build, it runs the build plugins of the project. A copy
@@ -63,7 +66,7 @@ says what is known:
 
 | Field of `source_check` | Content |
 | --- | --- |
-| `result` | `current`, or `unknown` with `--allow-stale` or for a file that is not in `target` of a Scarb project |
+| `result` | `current`, or `unknown` with `--allow-stale` or for a file that is not in an output directory of a Scarb project. `hc same` warns then, if it is the new version. |
 | `newer` | The source files that are newer than the class |
 | `reason` | How the result is known, as text |
 

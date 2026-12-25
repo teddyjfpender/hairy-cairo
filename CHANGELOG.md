@@ -70,6 +70,8 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 - `hc advise` has one patch for all suggestions that go together, `together.patch`. The file of a patch that breaks stored
   data says so in its name.
 - `hc advise` names the entries of a map that several functions of one call read.
+- `hc advise` finds a function that reads a whole stored struct and uses only some of its members, as `unused-members`.
+- `hc gas`, `hc gas diff` and `hc advise` name the class hash of each class that the tests ran, and `hc bound` that of its class.
 - `hc same --expect FILE` reads which entry points a pull request changes on purpose. The exit code tells about the
   others. `hc gas diff --max-increase` can be given again for one entry point, as in `Token.transfer=20000`.
 - `hc same` and `hc gas` write their JSON report and a short Markdown table to files with `--report` and `--markdown`. See
@@ -77,6 +79,14 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 - `hc gas --run --release` measures the release build, and the report names the Scarb profile.
 - `hc same` proves callers of a recursive function that take its result apart and build it again, where compiler
   versions differ. See the [measurement](docs/spec/29-same-behaviour.md#296-measurements) with Cairo 2.18 and 2.22.
+- `hc same --ignore-reads` proves on request a weaker claim, `same apart from reads`, for a change that removes storage
+  reads or puts them in another order. The report gives the assumption that it needs.
+  See [A version that reads less](docs/same.md#a-version-that-reads-less).
+- `hc gas diff base.json .` compares with a report that `hc gas --report` saved, so the tests of the old version do not run
+  again. Totals and limits work, and causes need the old package. See [Without the old version](docs/gas.md#without-the-old-version).
+- `hc same` names the storage variable, the keys of a map and the entry points in a difference, if the hash of the name fits.
+  It shows the first call, event or message that differs. See
+  [Names of storage and entry points](docs/same.md#names-of-storage-and-entry-points).
 - `hc bound` has a second name for each parameter that stays the same when lines move, and `conditional` in the JSON.
 - [What stands behind each claim](docs/spec/30-claims-of-commands.md) of `hc gas`, `advise`, `bound`, `op`, `rule`,
   `same`, `diff`, `optimize` and `verify`. A test fails if one of them prints a claim or writes a JSON field that the page does not explain.
@@ -153,6 +163,25 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
   lemma before. `hc rule` says that `never more gas` is about Sierra and ends where the old code runs out of gas.
 - `hc same` proves that every entry point that it supports is the same as itself, and as one with equal code in another
   class. Before, a function with several ways to return could stay undecided.
+- `hc same` no longer says `different` for a stored value that the types of the contract exclude, for example a `bool`
+  of 2. Its search also starts from states that calls of the old class make, and then the report lists these calls.
+- `hc same` warns if it cannot connect a new class with a source, for example in a directory that Scarb did not make. A
+  directory from `--target-dir` is compared with its project, so an old class there is refused.
+- `hc same` says which entry points are the same but call a contract that can call a changed entry point back. Before, `same`
+  could be read as no change for a user. See [Calls of other contracts](docs/same.md#calls-of-other-contracts).
+- `hc same` first tries one answer of the other contract if the two versions call it with other arguments, and says so if a
+  difference needs two answers. Before, two answers that the search made up could look like a change of your code.
+- A fuzz test no longer makes the report of `hc gas` and `hc gas diff` `unknown`. Foundry saves no trace of it, so the report
+  counts it as not measured. If there are only fuzz tests, the report is still `unknown`.
+- If `hc same --expect` stops with an error, the files of `--report` and `--markdown` have the error. Before, they kept the
+  result of the last run.
+- `hc same` compares the ABIs as `hc diff` does. It marks each entry point whose arguments or results have other names or
+  types, and `next` names them. Before, two parameters that changed places gave `same` and only `The ABIs are not equal`.
+  In the JSON, `classes[].abi.result` is `changed` and was `not equal`.
+- `next` in the report of `hc same` is a command with the files and options of this run. An error about a missing
+  `snforge` or `scarb` says how to install it.
+- Errors of `hc gas` and `hc advise` have more exact [codes](docs/errors.md): `missing-traces` if no test run is saved, which was
+  `unsupported`, `foundry-failed` with the messages of Starknet Foundry if it ran no test, and `unknown-test`.
 - `hc gas --run` and `hc advise --run` show the error of the compiler if the project does not build. Before, they
   replaced the last gas report and said that it names no test.
 - `hc verify` says why a bundle does not belong to the source: the front end, the mode, or another program. If a front

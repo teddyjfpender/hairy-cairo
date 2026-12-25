@@ -55,8 +55,8 @@ pub(super) fn values(
     }
     let row = |(file, variables): (usize, BTreeMap<String, Vec<(usize, Range)>>)| {
         let saving = |places: &Vec<(usize, Range)>| {
-            let ranges = places.iter().map(|&(_, range)| range).collect();
-            costs.saving(project, file, trees, &Rule::SecondSlot(ranges))
+            let places = places.iter().map(|&(_, range)| range).collect();
+            costs.saving(project, file, trees, &Rule::Part { places, less: 1, all: 2 })
         };
         let gas: BTreeMap<&String, PerCall> =
             variables.iter().map(|(name, places)| (name, saving(places))).collect();
