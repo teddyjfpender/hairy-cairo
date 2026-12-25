@@ -27,7 +27,7 @@ use self::checks::{Check, Checker, Session, Status};
 use self::claims::Claim;
 use self::program::{Front, Program};
 use self::unit::{Refusal, Stop, TARGET, Unit};
-use crate::engine::store::Store;
+use crate::engine::store::{Store, absent};
 use crate::project::{Selection, Workspace};
 use crate::{Failure, upstream};
 
@@ -148,8 +148,8 @@ impl Input {
 enum Outcome {
     /// What the compiler refused, and whether the official front end accepts it.
     Refused(String, Box<Refusal>, bool),
-    /// The compiled files with the answers of the checks, and whether a function is an executable.
-    Checked(Box<Unit>, Vec<Check>, bool),
+    /// The compiled files with the answers of the checks, and what the text of the program leaves out.
+    Checked(Box<Unit>, Vec<Check>, Vec<&'static str>),
 }
 
 /// Compile and check every program of the input.
@@ -159,6 +159,10 @@ enum Outcome {
 fn examine(options: &Options, input: &Input) -> Result<Vec<Outcome>> {
     let name = options.path.display().to_string();
     let front = options.frontend.unwrap_or(Front::Native);
+    if let Some(dir) = &options.out {
+        // `keep` looks again, but a long run must not end with a directory that it cannot write.
+        ensure!(absent(dir)?, "writing {}: destination already exists", dir.display());
+    }
     ensure!(
         front == Front::Native || official_claims(&options.require),
         "the official front end allows no claim about the source or the lowered form. Remove \
@@ -210,8 +214,8 @@ fn examine(options: &Options, input: &Input) -> Result<Vec<Outcome>> {
         let checks =
             Session { unit: &mut unit, checker: &checker, required: &options.require }.run();
         unit.unchanged()?;
-        let executable = program.is_some_and(Program::executable);
-        rows.push(Outcome::Checked(Box::new(unit), checks, executable));
+        let notes = program.map(Program::notes).unwrap_or_default();
+        rows.push(Outcome::Checked(Box::new(unit), checks, notes));
         Ok(())
     };
     if let Input::Class(bytes, class) = input {
@@ -484,9 +488,20 @@ fn render(options: &Options, kind: &str, summary: &Summary, rows: &[Outcome]) ->
         _ => report::Source::Own,
     };
     // A list of gaps helps only next to a proof.
-    let checked = rows.iter().any(|row| matches!(row, Outcome::Checked(..)));
-    let executable = rows.iter().any(|row| matches!(row, Outcome::Checked(_, _, true)));
-    let gaps = if checked { report::gaps(claims, source, executable) } else { Vec::new() };
+    let checked: Vec<_> = rows
+        .iter()
+        .filter_map(|row| match row {
+            Outcome::Checked(_, _, notes) => Some(notes),
+            Outcome::Refused(..) => None,
+        })
+        .collect();
+    let mut notes: Vec<&str> = Vec::new();
+    for note in checked.iter().copied().flatten() {
+        if !notes.contains(note) {
+            notes.push(note);
+        }
+    }
+    let gaps = if checked.is_empty() { Vec::new() } else { report::gaps(claims, source, &notes) };
     json!({
         "format": report::FORMAT, "hc": env!("CARGO_PKG_VERSION"), "cairo": TARGET.version(),
         "input": {"path": options.path.display().to_string(), "kind": kind, "versions": null},

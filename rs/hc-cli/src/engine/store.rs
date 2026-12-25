@@ -11,7 +11,7 @@ use serde_json::Value;
 
 use crate::scratch::Scratch;
 
-fn absent(path: &Path) -> Result<bool> {
+pub(crate) fn absent(path: &Path) -> Result<bool> {
     match path.symlink_metadata() {
         Ok(_) => Ok(false),
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(true),

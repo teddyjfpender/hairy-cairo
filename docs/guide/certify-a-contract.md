@@ -76,6 +76,9 @@ NOT CERTIFIED
 exit code 1
 ```
 
+Do not give the file `src/lib.cairo` either. `hc` can compile some contracts as a plain Cairo file, but that makes
+another program than the class, and Starknet does not run it. The report then says so at its end.
+
 ## What the result covers
 
 | Question | Answer |

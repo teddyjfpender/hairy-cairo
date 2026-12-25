@@ -109,10 +109,10 @@ fn follow(base: &Path, path: &str) -> PathBuf {
     full
 }
 
-/// Whether the text has an attribute that starts with this word, such as `#[executable]`.
-pub(super) fn attribute(text: &str, word: &str) -> bool {
-    use Token::{Sign, Word};
-    tokens(text).windows(3).any(|w| w == [Sign('#'), Sign('['), Word(word)])
+/// Whether the text has an attribute that starts with this path, such as `#[executable]`.
+pub(super) fn attribute(text: &str, path: &str) -> bool {
+    let wanted = [&[Token::Sign('#'), Token::Sign('[')], tokens(path).as_slice()].concat();
+    tokens(text).windows(wanted.len()).any(|w| w == wanted)
 }
 
 /// A directory on the disk, and the same one below the first file of the crate, as the module system
@@ -240,7 +240,10 @@ mod tests {
         let executable = |text| attribute(text, "executable");
         assert!(executable("#[ executable ]\nfn main() {}"));
         assert!(executable("#[executable(x)] fn main() {}"));
-        assert!(attribute("#[starknet::contract] mod c {}", "starknet"));
+        for path in ["starknet", "starknet::contract"] {
+            assert!(attribute("#[starknet::contract] mod c {}", path));
+        }
+        assert!(!attribute("#[starknet::interface] trait T<X> {}", "starknet::contract"));
         for text in
             ["// #[executable]", "fn f() { let _ = \"#[executable]\"; }", "fn executable() {}"]
         {

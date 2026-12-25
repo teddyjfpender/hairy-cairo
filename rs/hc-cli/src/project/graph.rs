@@ -120,8 +120,13 @@ impl Selection {
 
     fn metadata(&self, manifest: &Path, target: CairoTarget, local: bool) -> Result<Value> {
         let tool = self.scarb.clone().unwrap_or_else(|| tool("HC_SCARB", "scarb"));
-        let release = crate::process::output(Command::new(&tool).arg("--version"))
-            .with_context(|| format!("cannot run {} (set HC_SCARB)", tool.display()))?;
+        let release =
+            crate::process::output(Command::new(&tool).arg("--version")).with_context(|| {
+                format!(
+                    "cannot run {}. A project needs Scarb {target}. Install it, or set HC_SCARB to its path",
+                    tool.display()
+                )
+            })?;
         let version = std::str::from_utf8(&release.stdout)?;
         let mut lines = version.lines().map(|s| s.split(" (").next().unwrap_or(s));
         let sierra = match target {

@@ -134,7 +134,7 @@ pub(super) enum Source {
 }
 
 /// What nobody should read into the report.
-pub(super) fn gaps(reached: &[Claim], source: Source, executable: bool) -> Vec<&'static str> {
+pub(super) fn gaps(reached: &[Claim], source: Source, notes: &[&'static str]) -> Vec<&'static str> {
     let class = source == Source::Class;
     let mut rows = Vec::new();
     if !reached.iter().any(|claim| claim.covers_source()) {
@@ -160,12 +160,7 @@ pub(super) fn gaps(reached: &[Claim], source: Source, executable: bool) -> Vec<&
              no theorem joins them.",
         );
     }
-    if executable {
-        rows.push(
-            "The function that Scarb makes around each function with #[executable], and its outputs. \
-             The program has the functions of the source, and this attribute has no effect.",
-        );
-    }
+    rows.extend(notes);
     if class && !reached.contains(&Claim::ContractEntryPoints) {
         rows.push("The rules of a Starknet call. The claims are about functions, not about calls.");
     } else if class {

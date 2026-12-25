@@ -258,13 +258,27 @@ impl<'a> Program<'a> {
         self.files.iter().flatten().map(|(_, file)| file)
     }
 
-    /// Whether a function has the attribute `#[executable]`, which has no effect here.
-    pub(super) fn executable(&self) -> bool {
-        self.texts().any(|file| tree::attribute(&file.text, "executable"))
+    fn has(&self, attribute: &str) -> bool {
+        self.texts().any(|file| tree::attribute(&file.text, attribute))
     }
 
-    fn contract(&self) -> bool {
-        self.texts().any(|file| tree::attribute(&file.text, "starknet"))
+    /// What Scarb would make from this source, and a report about the functions does not cover.
+    pub(super) fn notes(&self) -> Vec<&'static str> {
+        let mut rows = Vec::new();
+        if self.has("executable") {
+            rows.push(
+                "The function that Scarb makes around each function with #[executable], and its \
+                 outputs. The program has the functions of the source, and this attribute has no effect.",
+            );
+        }
+        if self.has("starknet::contract") {
+            rows.push(
+                "The contract that Scarb builds from this source. This program is not a contract class, \
+                 and Starknet does not run this CASM. Build the contract with Scarb, and give its \
+                 .contract_class.json file to hc certify.",
+            );
+        }
+        rows
     }
 
     pub(super) fn compile(&self) -> Result<Unit, Stop> {
@@ -376,7 +390,7 @@ impl<'a> Program<'a> {
         if !why.ask {
             return false;
         }
-        if self.contract() {
+        if self.has("starknet") {
             why.help = Some(CONTRACT.to_owned());
             return false;
         }

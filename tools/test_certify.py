@@ -610,6 +610,8 @@ def scarb_messages(t, env) -> None:
     reasons = " ".join(t.certify(bank(t, TEN), result="error", env=env | {"HC_CORELIB": library})["reasons"])
     require("unset HC_CORELIB" in reasons, f"a project with HC_CORELIB: {reasons}")
     t.certify(bank(t, TEN), *OFFICIAL, result="error", env=env | {"HC_CORELIB": library})
+    missing = " ".join(t.certify(bank(t, TEN), result="error", env=env | {"HC_SCARB": "/nowhere/scarb"})["reasons"])
+    require("A project needs Scarb 2.22.0" in missing, f"no Scarb: {missing}")
     broken = bank(t, TEN)
     with (broken / "Scarb.toml").open("a") as file:
         file.write("broken = [\n")
@@ -723,6 +725,11 @@ def official_projects(t: Tests) -> None:
     lib.write_text("#[executable]\nfn main() -> u32 {\n    help::one()\n}\n")
     report = t.certify(root, "--require", "lowered-to-sierra", result="certified", env=env)
     require(any("#[executable]" in gap for gap in report["not_covered"]), report["not_covered"])
+    # A contract as a plain file is not the contract that Scarb builds, and a call of one is no contract.
+    for source, noted in (("docs/guide/examples/counter/src/lib.cairo", True),
+                          ("conformance/corpus/sn_calls/program.cairo", False)):
+        gaps = t.certify(REPO / source, result="certified")["not_covered"]
+        require(any("contract that Scarb builds" in gap for gap in gaps) == noted, f"{source}: {gaps}")
     # `one` is private in an edition that has private items, and the other crate has such an edition.
     program(t.work, "help/src/lib.cairo", "fn one() -> u32 {\n    1\n}\n")
     why = t.certify(root, *OFFICIAL, result="not-certified", env=env)["units"][0]["refusal"]
@@ -782,6 +789,9 @@ def files(t: Tests) -> None:
         replay = subprocess.run([t.args.checker, name, *names, *more, *gas], capture_output=True, check=True)
         require(json.loads(replay.stdout) == row(report, name)["receipt"], f"{name} says something else")
     t.certify(path, "-o", out, result="error")
+    # This is known before the first program starts, so nobody waits for it.
+    late = t.certify(path, "-o", out, result="error", env=t.tools(HC_HS="/usr/bin/false", HC_CHECK="/usr/bin/false"))
+    require("destination already exists" in " ".join(late["reasons"]), f"an existing directory: {late['reasons']}")
     withheld = t.work / "withheld"
     t.certify(path, "--require", "source-to-casm-exact", "-o", withheld, result="not-certified")
     require(not withheld.exists(), "files of an uncertified run")
