@@ -36,6 +36,7 @@ user to a command.
 | Page | Content |
 | --- | --- |
 | [Check a program with `hc certify`](certify.md) | All options, checks, claims and JSON fields |
+| [What is ready, command by command](reference/command-status.md) | State, evidence, test and open points of every command |
 | [Conventions](reference/conventions.md) | Exit codes, options, JSON fields and words that all commands share |
 | [Compiler commands and policies](reference/commands.md) | The single steps, the choice of the front end, strict builds |
 | [Optimizer reference](reference/optimizer.md) | Each rewrite, its check and its limits |

@@ -43,7 +43,8 @@ proved, measured or only estimated. `hc --help` has the same groups.
 | Is the certified code the code on the network? | The compiled class hash in the report of [`hc certify`](certify-a-contract.md#compare-the-compiled-class) |
 | Does the checker accept each change of an optimized program? | [`hc verify`](optimize.md), with a source that I choose |
 
-No command says that a contract is safe or does what you want.
+No command says that a contract is safe or does what you want. [What is ready](../reference/command-status.md) lists the
+state, the evidence and the open points of every command.
 
 ## I write a script, a CI job or an agent
 

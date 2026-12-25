@@ -404,6 +404,22 @@ def run_workflow(tools: list[Path]) -> int:
     return 1
 
 
+def commands() -> None:
+    """Every command of the help has one row on the page about their state."""
+    page, source = "docs/reference/command-status.md", read("rs/hc-cli/src/help.rs")
+    groups = re.search(r"const GROUPS.*?\n\];", source, re.S)[0]
+    known = re.findall(r'"([a-z-]+)"', groups)
+    if not {"certify", "same", "version"} <= set(known):
+        fail("tools/test_docs.py", "cannot read the commands from help.rs")
+    rows = [line.split("|")[1:3] for line in read(page).splitlines() if re.match(r"\| \[?`hc ", line)]
+    listed = [name for first, _ in rows for name in re.findall(r"`hc ([a-z-]+)`", first)]
+    for name in sorted(set(known) ^ set(listed)):
+        fail(page, f"hc {name} is " + ("missing" if name in known else "no command"))
+    for first, state in rows:
+        if not re.search(r"`(usable|partial|internal)`", state):
+            fail(page, f"{first.strip()} has no state")
+
+
 def versions() -> None:
     """The CI example installs the toolchains that the installation page names."""
     example = read(EXAMPLE)
@@ -434,6 +450,7 @@ def main() -> int:
     else:
         coverage(args.write)
         words()
+        commands()
         versions()
         for page in GUIDE + REFERENCE:
             for block in blocks(page):
