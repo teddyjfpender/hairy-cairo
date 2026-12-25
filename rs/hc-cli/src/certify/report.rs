@@ -336,7 +336,12 @@ fn assumptions(out: &mut String, unit: &Value) {
         short |= located(out, row);
     }
     if short {
-        paragraph(out, "  ", 2, "The JSON report has the function of every place, and its lines if the program has them.");
+        paragraph(
+            out,
+            "  ",
+            2,
+            "The JSON report has the function of every place, and its lines if the program has them.",
+        );
     }
 }
 
