@@ -76,6 +76,7 @@ to compare the row with what it names.
 | `saved traces`, `use the gas of Starknet Foundry tests, or compare two versions` | - | What the command reads and does | - |
 | `Fail with exit code 1 if a call costs more than this above the old version: 1% or 5000. Give it again for an entry point with a limit of its own: Token.transfer=20%.` | - | An option | - |
 | `look at the edits in causes of each call over the limit, or accept them with a higher --max-increase`, `read the reasons after unknown. --test and --entry leave out what cannot be measured, and --run makes new traces` | - | The result and the exit code choose this text. It is advice and no result. `rs/hc-cli/src/report.rs` prints it as `next`. | That an edit is wrong, or that new traces make an unknown part known |
+| `no test run is saved: … is missing`, `run hc gas … --run. It runs the tests with Starknet Foundry and saves the run`, `correct this, and run the command again` | - | `gas/project.rs`, `gas/foundry.rs failure`: a file is not there, or Foundry stopped before a test ran. Exit code 2, and no gas was read | That the next run succeeds |
 
 ## `hc advise`
 

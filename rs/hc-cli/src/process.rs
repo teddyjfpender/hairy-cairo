@@ -1,6 +1,6 @@
 //! Start the other programs of the toolchain. `hc certify` sets a time limit for each one.
 
-use std::io::{self, ErrorKind, Read};
+use std::io::{self, BufRead, BufReader, ErrorKind, IsTerminal, Read, Write};
 use std::process::{Child, Command, Output, Stdio};
 use std::sync::OnceLock;
 use std::sync::mpsc::{Sender, channel};
@@ -44,6 +44,30 @@ pub(crate) fn word(text: &str) -> String {
         return text.to_owned();
     }
     format!("'{}'", text.replace('\'', "'\\''"))
+}
+
+/// Run a program that takes long, and show what it says on the error output while it runs. The answer has
+/// that text too, unless a person sees it in a terminal, where the program can show its progress.
+pub(crate) fn watched(command: &mut Command) -> io::Result<Output> {
+    if io::stderr().is_terminal() {
+        return command.stderr(Stdio::inherit()).output();
+    }
+    let mut child =
+        command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+    let (sender, receiver) = channel();
+    drain(0, child.stdout.take(), sender);
+    let mut stderr = Vec::new();
+    let mut lines = child.stderr.take().map(BufReader::new);
+    while let Some(lines) = &mut lines {
+        let from = stderr.len();
+        if lines.read_until(b'\n', &mut stderr)? == 0 {
+            break;
+        }
+        // Nobody may read our error output. The program goes on.
+        let _ = io::stderr().write_all(&stderr[from..]);
+    }
+    let stdout = receiver.recv().map_or_else(|_| Ok(Vec::new()), |(_, bytes)| bytes)?;
+    Ok(Output { status: child.wait()?, stdout, stderr })
 }
 
 type Stream = (usize, io::Result<Vec<u8>>);

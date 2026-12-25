@@ -142,6 +142,15 @@ def edit(path: Path, change) -> None:
     path.write_text(json.dumps(value))
 
 
+def problem(t: Tests, command: str, *args: object, **env: str) -> dict:
+    """An error in its form for programs."""
+    done = subprocess.run([t.hc, command, *map(str, args), "--json"], capture_output=True, text=True,
+                          env=dict(os.environ, HC_ORACLE=t.oracle, **env))
+    error = json.loads(done.stdout)
+    require(done.returncode == error["exit_code"] == ERROR and error["result"] == "error", f"{command}: {done}")
+    return error
+
+
 def check_damage(t: Tests) -> None:
     trace = "snfoundry_trace/till_integrationtest_calls_repeats.json"
     report = "snfoundry_trace/gas-report.txt"
@@ -186,7 +195,21 @@ def check_damage(t: Tests) -> None:
     t.run(root, code=UNKNOWN, says="system call Unheard has no price")
     root = t.fresh()
     (root / report).unlink()
-    t.run(root, code=UNKNOWN, says="--save-trace-data --gas-report")
+    for command in ("gas", "advise"):
+        error = problem(t, command, root)
+        require(error["code"] == "missing-traces" and "gas-report.txt is missing" in error["reason"]
+                and f"`hc gas {root} --run`" in error["next"], f"a package without a saved run: {error}")
+    (root / "Scarb.toml").rename(root / "Other.toml")
+    error = problem(t, "gas", root)
+    require(error["code"] == "usage" and "no Scarb.toml" in error["reason"] and error["next"], f"no package: {error}")
+    error = problem(t, "advise", t.scratch / "nowhere")
+    require(error["code"] == "usage" and "nowhere" in error["reason"] and error["next"], f"no directory: {error}")
+    # The short form for a reader with little room, with all details in a file.
+    root, full = t.fresh(), t.scratch / "full.json"
+    short = t.run(root, "--lines", "0", "--report", full, code=FINE)
+    data = full.read_text()
+    require(len(short) * 4 < len(data) and all(row["entry"] in short for row in json.loads(data)["entries"]),
+            f"no short form: {len(short)} and {len(data)} bytes")
     root = t.fresh()
     (root / klass).unlink()
     t.run(root, code=UNKNOWN, says="cannot read class")
@@ -206,6 +229,9 @@ def check_damage(t: Tests) -> None:
           oracle=t.changed_oracle('"refunds":[[', '"refunds":[],"other":[['))
     for args in (["--lines", "x"], ["--unheard"], [t.scratch / "nowhere"], ["diff", "."]):
         t.run(*args, code=ERROR)
+    for args, page in (["diff", "."], "gas diff"), (["--unheard"], "gas"):
+        error = problem(t, "gas", *args)
+        require(error["code"] == "usage" and f"`hc {page} --help`" in error["next"], f"the wrong page: {error}")
     t.run("--help", code=FINE, says="--run")
     # With --run, a project that does not build gives the error of the compiler. The report of the last
     # run stays.
@@ -221,7 +247,19 @@ def check_damage(t: Tests) -> None:
         error = json.loads(done.stdout)
         require(done.returncode == error["exit_code"] == ERROR and error["code"] == "build-failed"
                 and "E1001" in error["reason"] and "src/lib.cairo:9:1" in error["reason"], f"{command}: {done}")
-    require({path: path.read_bytes() for path in saved} == saved, "a failed build changed the saved run")
+    # The build is fine, and Foundry cannot run. It says why on the error output.
+    old = "[ERROR] No matching class found for version 1.10.0"
+    for text, stderr, says, step in [
+        ("[ERROR] Command universal-sierra-compiler failed", old, old, "UNIVERSAL_SIERRA_COMPILER"),
+        ("Compiling till", "thread main panicked", "thread main panicked", "correct this"),
+        ("[PASS] a::b (l1_gas: ~0)", "", "stopped before all tests ran", "snforge test"),
+    ]:
+        forge.write_text(f"#!/bin/sh\necho '{text}'\necho '{stderr}' >&2\nexit 2\n")
+        for command in ("gas", "advise"):
+            error = problem(t, command, root, "--run", SNFORGE=str(forge))
+            require(error["code"] == "foundry-failed" and says in error["reason"] and step in error["next"],
+                    f"{command}: {error}")
+    require({path: path.read_bytes() for path in saved} == saved, "a failed run changed the saved one")
     print("test_gas: damaged input is unknown or an error")
 
 
@@ -234,6 +272,7 @@ def check_filters(t: Tests) -> None:
             t.run(*args, "--entry", entry, code=ERROR, says="code: unknown-entry-point")
         t.run(*args, "--entry", "pay", "--entry", "pya", code=ERROR, says="`pya`")
         t.run(*args, "--test", "no_such_test", code=ERROR, says="no test has a name with `no_such_test` in it")
+        t.run(*args, "--test", "no_such_test", code=ERROR, says="code: unknown-test")
     two = t.json(old, "--entry", "pay", "--entry", "Till.fee")["entries"]
     require([row["entry"] for row in two] == ["Till.fee", "Till.pay"], "two entry points")
 
@@ -585,7 +624,9 @@ def check_failed(t: Tests) -> None:
     root = t.fresh()
     path = root / "snfoundry_trace/gas-report.txt"
     path.write_text(path.read_text().split("Tests: ")[0])
-    t.run(root, code=UNKNOWN, says="The run was stopped")
+    error = problem(t, "gas", root)
+    require(error["code"] == "missing-traces" and "The run was stopped" in error["reason"]
+            and "--run" in error["next"], f"a stopped run: {error}")
     # A run with a filter is not the whole project.
     root = t.fresh()
     path = root / "snfoundry_trace/gas-report.txt"

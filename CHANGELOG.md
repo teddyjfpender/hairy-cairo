@@ -138,6 +138,8 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
   In the JSON, `classes[].abi.result` is `changed` and was `not equal`.
 - `next` in the report of `hc same` is a command with the files and options of this run. An error about a missing
   `snforge` or `scarb` says how to install it.
+- Errors of `hc gas` and `hc advise` have more exact [codes](docs/errors.md): `missing-traces` if no test run is saved, which was
+  `unsupported`, `foundry-failed` with the messages of Starknet Foundry if it ran no test, and `unknown-test`.
 - `hc gas --run` and `hc advise --run` show the error of the compiler if the project does not build. Before, they
   replaced the last gas report and said that it names no test.
 - `hc verify` says why a bundle does not belong to the source: the front end, the mode, or another program.

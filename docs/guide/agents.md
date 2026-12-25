@@ -15,6 +15,16 @@ Add `--json`. A report and an error then both come on the standard output. Read 
 | `next` | What to do now, or `null` if nothing is left to do |
 | `code` | For an error, a word that does not change. [The table](../errors.md) explains it. |
 
+The JSON has every detail, and with many source lines or calls it is long. If you have little room, let the command write it to a
+file and read the text. It has the next step after `next:`, if there is one, and the code of an error after `code:`:
+
+<!-- not run: it names a file of yours -->
+```sh
+hc gas path/to/package --lines 0 --report gas.json
+```
+
+`hc gas`, `hc gas diff`, `hc advise`, `hc bound`, `hc same` and `hc diff` have `--report`.
+
 Do not take silence or exit code 0 of another tool for an answer. If the field `format` is missing, there is no answer.
 
 ## After each edit
