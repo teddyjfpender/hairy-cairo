@@ -96,9 +96,13 @@ because the theorem keeps every request to the system. `not run` says why a use 
 or why the rule does not rewrite it.
 
 For each kind of use, the lab writes a program with just the lines of the rule. Their operands are its
-arguments. It runs the program before and after on the ends of each range, the constants of the use
-and their neighbours, and makes a counterexample smaller while it still fails. If the checker ever
+arguments. It runs the program before and after on the ends of each range, the constants of the use,
+their sums and products and the neighbours of all these, and makes a counterexample smaller while it still fails. If the checker ever
 accepted a use that a run refutes, the command would stop and say so.
+
+Only runs that come to the line of `find` count, because the others leave at a line of `given` and say nothing about
+the rule. The report has their number, for example `13 of 51 inputs get to the lines of find`. If none does, the
+use counts as `not run`.
 
 If no program has a use of the rule, the lab makes some from its text. It picks types, constants and
 branches that the rule allows, and marks such a use with `made from the text of the rule`. This tests
@@ -119,7 +123,7 @@ time. Until the end its `result` is `null`. The field `complete` says whether pr
 
 | Exit code | Meaning |
 | --- | --- |
-| 0 | For each rule at least one kind of use ran, and no run speaks against it |
+| 0 | For each rule at least one kind of use ran up to `find` or was proved, and no run speaks against it |
 | 1 | A run gives another result or costs more, or Lean refuses the file of `--proof` |
 | 2 | An error, such as a file that cannot be read |
 | 3 | Nothing could be tested for one of the rules. `--allow-unknown` makes it 0. |
@@ -175,7 +179,8 @@ branch.
 
 For a goal that is true, `--proof FILE` writes a Lean file with the statement. `lake env lean FILE` in
 `spec` shows what is left. Finish the proof there and run the same command again. Lean then checks that
-the file proves the equation of the rule, without other axioms. For example, this proves that dividing
+the file proves the equation of the rule, without other axioms. The statement is compiled apart from the file, so the
+file cannot change what it means. For example, this proves that dividing
 by `b` and then by `c` gives the same as in the other order:
 
 ```lean

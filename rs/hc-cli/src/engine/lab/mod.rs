@@ -300,8 +300,10 @@ struct Shape {
 /// What a kind of use does by itself.
 struct Verdict {
     notes: Notes,
-    /// The least and the most gas that a run saves.
+    /// The least and the most gas that a run saves which gets to the lines of `find`.
     saves: Option<(i64, i64)>,
+    /// All inputs, and those that get there.
+    inputs: [usize; 2],
     wrong: bool,
     dearer: bool,
     proved: bool,
@@ -324,7 +326,7 @@ impl Files<'_> {
 }
 
 /// The gas of the runs on each branch, for a reader.
-fn paths(samples: &[Sample]) -> Vec<String> {
+fn paths(samples: &[&Sample]) -> Vec<String> {
     let mut by: BTreeMap<(&str, i64, i64), usize> = BTreeMap::new();
     for s in samples {
         let way = s.old.values.first().map_or("", String::as_str);
@@ -417,6 +419,7 @@ fn judge(rule: &Rule, (doc, types): (&Value, &Types), of: &Use) -> Result<Verdic
     let mut v = Verdict {
         notes: Notes::default(),
         saves: None,
+        inputs: [0, 0],
         wrong: false,
         dearer: false,
         proved: false,
@@ -491,18 +494,32 @@ fn report(
     samples: Vec<Sample>,
 ) -> Result<()> {
     let total = count(samples.len(), "input");
-    let saved = |s: &Sample| s.old.gas - s.new.gas;
-    let all = samples.iter().map(saved);
-    v.saves = all.clone().min().zip(all.max());
-    let ways = paths(&samples);
     let wrong = |s: &Sample| s.old.values != s.new.values;
     let dearer = |s: &Sample| s.new.gas > s.old.gas;
     let bad = samples.iter().filter(|s| wrong(s)).count();
     v.wrong = bad > 0;
     v.dearer = !v.wrong && samples.iter().any(dearer);
-    if !v.wrong {
-        v.notes.add(Basis::Measured, format!("equal results on {total}"));
-        for way in ways {
+    // The other runs end before the lines of `find`, so they do not speak for the rule.
+    let reached: Vec<&Sample> = samples.iter().filter(|s| alone.reaches(&s.old)).collect();
+    v.inputs = [samples.len(), reached.len()];
+    let saved = |s: &&Sample| s.old.gas - s.new.gas;
+    let all = reached.iter().map(saved);
+    v.saves = all.clone().min().zip(all.max());
+    if reached.is_empty() {
+        v.notes.say(
+            "not run",
+            format!(
+                "none of {total} gets past the lines of `given` to those of `find`, so no run tested the \
+                 rule. The conditions can be rare, or impossible together"
+            ),
+        );
+    } else if reached.len() < samples.len() {
+        let text = format!("{} of {total} get to the lines of `find`", reached.len());
+        v.notes.add(Basis::Measured, text);
+    }
+    if !v.wrong && !reached.is_empty() {
+        v.notes.add(Basis::Measured, format!("equal results on {}", count(reached.len(), "input")));
+        for way in paths(&reached) {
             v.notes.add(Basis::Measured, way);
         }
     }
@@ -719,6 +736,8 @@ struct Kinds {
     rows: Vec<Value>,
     /// How many ran, before and after the rewrite.
     ran: usize,
+    /// How many the checker accepts. A proof needs no run.
+    proved: usize,
     bad: bool,
     /// The least and the most that the recorded calls save, and the runs that have no answer.
     saves: (i128, i128),
@@ -743,6 +762,7 @@ impl Kinds {
         let mut v = judge(rule, program, &shape.first.1)?;
         self.bad |= v.wrong || v.dearer;
         self.ran += usize::from(v.saves.is_some());
+        self.proved += usize::from(v.proved);
         let places = if made {
             "no program has it. It is made from the text of the rule".to_owned()
         } else {
@@ -758,7 +778,7 @@ impl Kinds {
         v.notes.print("    ");
         self.rows.push(json!({
             "lines": shape.lines, "uses": shape.uses, "programs": shape.programs.len(),
-            "runs": shape.runs, "saves": v.saves, "proved": v.proved, "wrong": v.wrong,
+            "runs": shape.runs, "inputs": v.inputs[0], "reached": v.inputs[1], "saves": v.saves, "proved": v.proved, "wrong": v.wrong,
             "dearer": v.dearer, "made_from_text": made, "notes": v.notes.json(),
         }));
         Ok(())
@@ -892,14 +912,14 @@ fn attempt(
         say("\nrecorded calls");
         recorded.print("  ");
     }
-    if kinds.ran == 0 {
+    if kinds.ran + kinds.proved == 0 {
         say("\nNothing was tested, so nothing speaks for this rule or against it.");
     }
     let mut refused = false;
     let proof = match &options.lean {
         Some(spec) => {
             told("asking Lean".into());
-            let proof = proof::prove(rule, spec, options.proof.as_deref())?;
+            let proof = proof::prove(rule, spec, options.proof.as_deref(), kinds.ran > 0)?;
             refused = proof.refused;
             say("\nproof");
             proof.notes.print("  ");
@@ -920,7 +940,7 @@ fn attempt(
         "programs_with_uses": found.programs.len(),
         "functions": found.programs.values().map(|p| p.1.len()).sum::<usize>(), "runs": runs,
         "recorded_calls": found.calls, "places": places.json(), "kinds": kinds.rows,
-        "tested": kinds.ran > 0, "proof": proof, "recorded": recorded.json(),
+        "tested": kinds.ran + kinds.proved > 0, "proof": proof, "recorded": recorded.json(),
         "whole_programs": [], "complete": order.is_empty(),
     });
     save(&report)?;
@@ -948,7 +968,7 @@ fn attempt(
         save(&report)?;
     }
     told("done".into());
-    Ok(match kinds.ran {
+    Ok(match kinds.ran + kinds.proved {
         _ if kinds.bad => Trial::Bad,
         _ if refused => Trial::Refused,
         0 => Trial::Untested,

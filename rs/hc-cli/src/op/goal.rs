@@ -10,15 +10,15 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, bail, ensure};
 use hc_casm::{Body, CellRef, DerefOrImm, Operation, Register, ResOperand};
 use hc_compile::describe::Descriptions;
-use hc_compile::describe::meaning::{LeanMeaning, Meaning};
+use hc_compile::describe::meaning::{LeanMeaning, Meaning, Row};
 use hc_compile::expression::{ApChange, CellExpr, CellOperator};
 use num_bigint::BigInt;
 
 use super::check::Branch;
 use super::document::stem;
 use super::harness::Harness;
-use super::inputs::{Argument, Inputs};
-use super::lean::Lean;
+use super::inputs::{Argument, Inputs, Outputs};
+use super::lean::{Lean, STATEMENT};
 
 type Ranges = std::collections::BTreeMap<String, (BigInt, BigInt)>;
 
@@ -120,7 +120,7 @@ pub(super) fn goal(
 ) -> std::result::Result<Goal, (Option<usize>, String)> {
     let labels: Vec<&str> = branches.iter().map(|b| b.label).collect();
     let lean = meaning
-        .lean(ds, inputs.generics(), ranges, &labels)
+        .lean(ds, inputs.generics(), &inputs.input_names(), ranges, &labels)
         .map_err(|(line, why)| (Some(line), why))?;
     text(h, inputs, branches, &lean).map_err(|e| (None, e.to_string()))
 }
@@ -222,12 +222,18 @@ fn text(h: &Harness, inputs: &Inputs, branches: &[Branch], meaning: &LeanMeaning
          | _ => False\n  result\n"
     );
     for (b, rows) in meaning.branches.iter().enumerate() {
-        let Some((n, _)) = rows.first() else { continue };
-        if rows.iter().any(|(m, _)| m != n) {
+        let Some(Row { cells: n, .. }) = rows.first() else { continue };
+        if rows.iter().any(|row| row.cells != *n) {
             bail!("two `take` rules of a branch have different numbers of outputs");
         }
         let outs: Vec<_> = (0..*n).map(|i| format!("out{i}")).collect();
-        let rows: Vec<_> = rows.iter().map(|(_, p)| p.as_str()).collect();
+        let types = Outputs::new(h, b)?;
+        let row = |row: &Row| {
+            let all: Vec<_> =
+                [row.holds.clone()].into_iter().chain(types.lean(&row.owed)).collect();
+            if all.len() == 1 { all[0].clone() } else { format!("({})", all.join(" ∧ ")) }
+        };
+        let rows: Vec<_> = rows.iter().map(row).collect();
         let _ = writeln!(
             out,
             "    | [{list}], {b}, [{}] =>\n      {}",
@@ -270,12 +276,6 @@ impl Goal {
     /// The file, with an accepted proof or the start of one in a comment. A supplied proof may
     /// import more of the specification.
     pub(super) fn file(&self, name: &str, proof: Option<&str>) -> String {
-        let (head, end) = self.halves(name, proof);
-        head + &end + "\n\nend Operation\n"
-    }
-
-    /// The file up to the proof, and the proof with its own line numbers.
-    fn halves(&self, name: &str, proof: Option<&str>) -> (String, String) {
         let title = if proof.is_some() {
             "Lean checks the proof at the end. It says that no run which leaves the code has a wrong \
              result, for\nevery input that `meaning` allows and whatever the prover writes. It does \
@@ -289,21 +289,21 @@ impl Goal {
             "/- `trace_state` shows the arithmetic that is left.\n\n{}  trace_state\n-/\n",
             self.start
         );
-        let (mut imports, mut end) = (String::new(), Vec::new());
-        for line in proof.unwrap_or(&start).lines() {
-            let import = line.starts_with("import ");
-            if import {
-                let _ = writeln!(imports, "{line}");
-            }
-            // An empty line keeps the numbers of the others.
-            end.push(if import { "" } else { line });
-        }
+        let (imports, end) = parts(proof.unwrap_or(&start));
         let head = format!(
             "import HairyCairoSpec.Refine.Operation\n{imports}\n{OPEN}\n/-! # `{name}`\n\n\
              Written by `hc op`. {title}\n-/\n\nnamespace Operation\n\n{}\n",
             self.head,
         );
-        (head, end.join("\n").trim_end().to_owned())
+        head + &end + "\n\nend Operation\n"
+    }
+
+    /// The proof as a module of its own, up to the proof and from there on. The statement is in another
+    /// module, so nothing in the proof can change what the statement means.
+    fn module(proof: &str) -> (String, String) {
+        let (imports, end) = parts(proof);
+        let head = format!("import {STATEMENT}\n{imports}\n{OPEN}\nnamespace Operation\n\n");
+        (head, end + "\n\nend Operation\n")
     }
 
     /// Lets Lean check the goal, and then the supplied or the automatic proof. A supplied proof
@@ -317,22 +317,38 @@ impl Goal {
     ) -> Result<Attempt> {
         let lean = Lean::new(spec, dir)?;
         let goal = &format!("{}.lean", stem(name));
-        let (stated, out) = lean.check(&self.file(name, None))?;
-        ensure!(stated, "Lean refuses the goal: {}", lean.located(&out, usize::MAX, goal, goal));
+        let (stated, out) = lean.compile(STATEMENT, &self.file(name, None))?;
+        ensure!(
+            stated,
+            "Lean refuses the goal: {}",
+            lean.located(&out, STATEMENT, usize::MAX, goal, goal)
+        );
         let proof = supplied
             .map_or_else(|| format!("{}{PROOF}", self.start), |by_hand| by_hand.text.clone());
-        let (head, _) = self.halves(name, Some(&proof));
-        let file = self.file(name, Some(&proof));
-        let (holds, out) = lean.proves(&file, "Operation.Goal", "Operation.proof")?;
-        if holds {
-            return Ok(Attempt::Holds(proof));
-        }
+        let (head, end) = Self::module(&proof);
+        let refusal =
+            lean.refusal("HcProof", &(head.clone() + &end), "Operation.Goal", "Operation.proof")?;
+        let Some(out) = refusal else { return Ok(Attempt::Holds(proof)) };
         let shown =
             supplied.map_or_else(|| "the automatic proof".into(), |p| p.path.display().to_string());
-        let out = lean.located(&out, head.lines().count(), goal, &shown);
+        let out = lean.located(&out, "HcProof", head.lines().count(), goal, &shown);
         ensure!(supplied.is_none(), "Lean refuses the supplied proof: {out}");
         Ok(Attempt::Open(out))
     }
+}
+
+/// The imports of a proof, and the rest with its own line numbers.
+fn parts(proof: &str) -> (String, String) {
+    let (mut imports, mut end) = (String::new(), Vec::new());
+    for line in proof.lines() {
+        let import = line.starts_with("import ");
+        if import {
+            let _ = writeln!(imports, "{line}");
+        }
+        // An empty line keeps the numbers of the others.
+        end.push(if import { "" } else { line });
+    }
+    (imports, end.join("\n").trim_end().to_owned())
 }
 
 #[cfg(test)]
@@ -341,12 +357,12 @@ mod tests {
 
     #[test]
     fn a_proof_keeps_the_numbers_of_its_lines() {
-        let goal = Goal { head: "def Goal : Prop := True\n".into(), start: String::new() };
         let proof = "import HairyCairoSpec.Lemmas\n\ntheorem proof : Goal :=\n  wrong\n";
-        let (head, _) = goal.halves("x", Some(proof));
+        let (head, end) = Goal::module(proof);
+        assert!(head.starts_with("import HcStatement\nimport HairyCairoSpec.Lemmas\n"));
+        assert_eq!(end.lines().position(|l| l == "  wrong"), Some(3));
+        let goal = Goal { head: "def Goal : Prop := True\n".into(), start: String::new() };
         let text = goal.file("x", Some(proof));
-        let at = text.lines().position(|l| l == "  wrong").expect("the proof is in the file");
-        assert_eq!(at + 1 - head.lines().count(), 4);
         assert!(
             text.starts_with(
                 "import HairyCairoSpec.Refine.Operation\nimport HairyCairoSpec.Lemmas\n"
