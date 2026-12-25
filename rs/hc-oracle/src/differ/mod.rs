@@ -232,21 +232,25 @@ impl Search<'_, '_> {
         true
     }
 
-    /// Whether both versions do the same for all values but 0 and 1 in this place, as far as some very
-    /// different values show. Only a `bool` and a felt that is compared with 0 pass: another type refuses
-    /// one of the values.
+    /// Whether the difference is there for all values but 0 and 1 in this place, with the same end of both
+    /// calls, as far as some very different values show. Only a `bool` and a felt that is compared with 0
+    /// pass: another type refuses one of the values, and an owner or a key has to be one number.
     fn only_tested(&self, input: &Input, place: Felt252) -> bool {
         let ends = |value: Felt252| {
             let mut other = input.clone();
             other.storage.insert(place, value);
             let draw = self.draw(input, 0, false);
             let (old, new) = self.both(&mut other, &draw);
-            (other.storage.get(&place) == Some(&value)).then_some((old.outcome, new.outcome))
+            let kept = other.storage.get(&place) == Some(&value);
+            (kept && self.differs(&other, &old, &new).is_some())
+                .then_some((old.outcome, new.outcome))
         };
-        let Some(first) = ends(Felt252::from(2)) else { return false };
-        let others =
-            [Felt252::from(3), Felt252::from(power(64) + 5u8), Felt252::from(power(128) + 7u8)];
-        others.into_iter().chain([Felt252::MAX]).all(|value| ends(value).as_ref() == Some(&first))
+        let Some(first) = input.storage.get(&place).and_then(|own| ends(*own)) else {
+            return false;
+        };
+        let others = [Felt252::from(2), Felt252::from(3), Felt252::from(power(64) + 5u8)];
+        let large = [Felt252::from(power(128) + 7u8), Felt252::MAX];
+        others.into_iter().chain(large).all(|value| ends(value).as_ref() == Some(&first))
     }
 
     /// The input with signatures of the search, if a run checked others. The new class counts only if the old
