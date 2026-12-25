@@ -340,7 +340,7 @@ theorem Matched.cheaper (h : Matched M decode p q k k' S v rank rank') :
     obtain ⟨pc', env', fs', wal'⟩ := s'
     simp only at w1 w2 rel; subst w1 w2
     obtain ⟨x, sx, r⟩ := simulate (Steps.flip h.steps) (carries_back (hon := w) (decode := decode) good)
-      len c [] _ _ _ _ _ _ _ _ _ _ _ rel (.nil fun _ _ h => h.symm) (fun _ _ => id)
+      len c [] _ _ _ _ _ _ _ _ _ _ _ rel (.nil fun _ _ h => congrArg decode h.symm) (fun _ _ => id)
       (.start a b rfl) y t run fin
     exact ⟨x, ⟨w, _, st', sx⟩, r⟩
   follow := by
@@ -350,7 +350,7 @@ theorem Matched.cheaper (h : Matched M decode p q k k' S v rank rank') :
     obtain ⟨pc', env', fs', wal'⟩ := s'
     simp only at w1 w2 rel; subst w1 w2
     obtain ⟨x, sx, r⟩ := simulate (pf := k) (Steps.flip h.steps) (carries_open (hon := w))
-      len c [] _ _ _ _ _ _ _ _ _ _ _ rel (.nil fun _ _ h => h.symm) (fun _ _ => id) rfl y t run fin
+      len c [] _ _ _ _ _ _ _ _ _ _ _ rel (.nil fun _ _ h => congrArg decode h.symm) (fun _ _ => id) rfl y t run fin
     exact ⟨x, ⟨w, _, st', sx⟩, r⟩
 
 /-- While the old program cannot get stuck in open runs, neither can the new one. Here `P` is the
@@ -359,7 +359,7 @@ theorem unstuck {P Q : Listing} {A : Arrow V → Nat → Nat → Prop} {T : Yiel
     {host : EndToEnd.Env Request Reply} (st : Steps M decode P Q S A T rank rank') :
     ∀ (len c : Nat) (ms : List Nat) (i : Nat) (e : Refine.Env V) (fs : List (Frame V)) (j : Nat)
       (e' : Refine.Env V) (fs' r r' : List (Frame V)) (w w' : Wallet) (R : List V → List V → Prop),
-      S c i e fs j e' fs' r r' → Under S A T R ms r r' → (∀ x y, T c x y → R x y) → Echo w.history w'.history →
+      S c i e fs j e' fs' r r' → Under decode S A T R ms r r' → (∀ x y, T c x y → R x y) → Echo w.history w'.history →
       (values M decode ⟨true, true⟩ host pf Q).Safe ⟨j, e', fs', w'⟩ → ∀ (es : List Mark) (t : State V),
       (values M decode ⟨true, true⟩ host pd P).Steps len ⟨i, e, fs, w⟩ es t →
       ¬ (values M decode ⟨true, true⟩ host pd P).Stuck t := by
@@ -526,7 +526,7 @@ theorem Matched.realizes (h : Matched M decode p q k k' S v rank rank') :
     obtain ⟨pc', env', fs', wal'⟩ := s'
     simp only at w1 w2 rel; subst w1 w2
     obtain ⟨⟨es, o⟩, sx, r⟩ := simulate h.steps (carries_on (hon := true) (decode := decode) good)
-      len c [] _ _ _ _ _ _ _ _ _ _ _ rel (.nil fun _ _ => id) (fun _ _ => id)
+      len c [] _ _ _ _ _ _ _ _ _ _ _ rel (.nil fun _ _ => congrArg decode) (fun _ _ => id)
       (.start a b rfl)
       (y.1, some y.2) t run (by rintro _ ⟨⟩; exact fin)
     have r := r solvent
@@ -542,7 +542,7 @@ theorem Matched.realizes (h : Matched M decode p q k k' S v rank rank') :
     obtain ⟨pc, env, fs, wal⟩ := s
     obtain ⟨pc', env', fs', wal'⟩ := s'
     simp only at w1 w2 rel; subst w1 w2
-    exact unstuck (Steps.flip h.steps) len c [] _ _ _ _ _ _ _ _ _ _ _ rel (.nil fun _ _ h => h.symm)
+    exact unstuck (Steps.flip h.steps) len c [] _ _ _ _ _ _ _ _ _ _ _ rel (.nil fun _ _ h => congrArg decode h.symm)
       (fun _ _ => id) rfl (steady _ st') _ _ run
 
 variable (M) in

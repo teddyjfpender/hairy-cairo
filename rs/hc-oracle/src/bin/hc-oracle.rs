@@ -69,6 +69,8 @@ enum Command {
     },
     /// Print the hash by which Starknet knows a Sierra class, or `none` for a class without an ABI.
     ClassHash { source: PathBuf },
+    /// Print both versions of the hash of a compiled class as JSON.
+    CompiledClassHash { source: PathBuf },
     /// Make a contract class from a Sierra program, for tests of tools that read classes.
     ClassPack(Pack),
     /// Run entry points of two contract classes on the same inputs, and look for a difference.
@@ -322,6 +324,9 @@ struct Differ {
     /// The same seed gives the same inputs.
     #[arg(long, default_value_t = 1)]
     seed: u64,
+    /// Two calls that panic with other data are no difference.
+    #[arg(long)]
+    ignore_panic_data: bool,
     #[arg(short, long)]
     output: PathBuf,
 }
@@ -343,6 +348,7 @@ fn class_differ(args: &Differ) -> Result<()> {
         inputs: args.inputs,
         time: std::time::Duration::from_secs(args.seconds),
         seed: args.seed,
+        quiet: args.ignore_panic_data,
     };
     // A program can make the runner panic. That is one input without an answer.
     std::panic::set_hook(Box::new(|_| {}));
@@ -537,6 +543,18 @@ fn write_gas_meta(input: &Path, output: &Path, costs: Option<&Path>) -> Result<(
     write(output, &(hc_core::to_canonical(&meta)? + "\n"))
 }
 
+fn print_class_hash(source: &Path) -> Result<()> {
+    let hash = hc_oracle::class_hash::class_hash(&std::fs::read(source)?)?;
+    println!("{}", hash.map_or_else(|| "none".to_owned(), |hash| format!("{hash:#066x}")));
+    Ok(())
+}
+
+fn print_compiled_class_hash(source: &Path) -> Result<()> {
+    let hash = hc_oracle::compiled_hash::compiled_class_hash(&std::fs::read(source)?)?;
+    println!("{}", serde_json::to_string(&hash)?);
+    Ok(())
+}
+
 fn main() -> Result<()> {
     match Cli::parse().command {
         Command::Compile { source, output, text, corelib, no_gas, allow_warnings, edition } => {
@@ -552,10 +570,8 @@ fn main() -> Result<()> {
         Command::ClassCasm { source, output } => {
             write(&output, &hc_oracle::backend::recompile_class(&std::fs::read(source)?)?)?;
         }
-        Command::ClassHash { source } => {
-            let hash = hc_oracle::class_hash::class_hash(&std::fs::read(source)?)?;
-            println!("{}", hash.map_or_else(|| "none".to_owned(), |hash| format!("{hash:#066x}")));
-        }
+        Command::ClassHash { source } => print_class_hash(&source)?,
+        Command::CompiledClassHash { source } => print_compiled_class_hash(&source)?,
         Command::ClassPack(args) => class_pack(&args)?,
         Command::ClassDiffer(args) => class_differ(&args)?,
         Command::ClassRepack(args) => repack(&args)?,

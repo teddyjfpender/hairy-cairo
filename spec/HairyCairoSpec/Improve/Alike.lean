@@ -298,11 +298,11 @@ def Tariff.none : Tariff := ⟨fun _ => 0, fun _ => []⟩
 
 variable {M : Model V} {S : Paired V} {k k' : Nat → Nat} {v : Reserve} {rank rank' : Nat → Nat}
 
-/-- **Functions that move in step do the same**, if they return the same at the end. Whatever the
+/-- **Functions that move in step do the same**, if they end in the same way. Whatever the
 evidence says about gas plays no part. -/
 theorem Steps.alike {p q : Listing} {A : Arrow V → Nat → Nat → Prop} {T : Yields V}
     (h : Steps M decode p q S A T rank rank') {f f' : Nat × List Nat}
-    (arity : f.2.length = f'.2.length) {c : Nat} (same : ∀ x y, T c x y → x = y)
+    (arity : f.2.length = f'.2.length) {c : Nat} (same : ∀ x y, T c x y → decode x = decode y)
     (start : ∀ args : List V, args.length = f.2.length →
       S c f.1 (.ofList f.2 args) [] f'.1 (.ofList f'.2 args) [] [] []) :
     Alike decode ⟨M, p, f.1, f.2⟩ ⟨M, q, f'.1, f'.2⟩ := by
@@ -330,7 +330,7 @@ theorem Matched.alike {p q : Listing} (h : Matched M decode p q k k' S v rank ra
     {f f' : Nat × List Nat} (hf : p.funcs[j]? = some f) (hf' : q.funcs[j]? = some f') :
     Alike decode ⟨M, p, f.1, f.2⟩ ⟨M, q, f'.1, f'.2⟩ :=
   let ⟨arity, _, _, _, start⟩ := h.entry j f f' hf hf'
-  Steps.alike h.steps arity (fun _ _ => id) start
+  Steps.alike h.steps arity (fun _ _ => congrArg decode) start
 
 /-- **An accepted graph shows the same behaviour** for each pair of entry points, whatever the
 declarations do that the verifier does not interpret. -/
