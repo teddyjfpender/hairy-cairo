@@ -233,7 +233,7 @@ structure Contained (p : V1.Sierra) (A : Artifact) : Prop where
 variable {p : V1.Sierra} {A : Artifact} {i : Input p} {l : Layout} {e n : Nat} {z : Registers}
 
 /-- A `return` statement is found by the boolean test on its offset. -/
-private theorem retAt_complete {c : V1.Casm} {cert : Cert} {md : Meta} {envs : Array (Option Env)}
+theorem retAt_complete {c : V1.Casm} {cert : Cert} {md : Meta} {envs : Array (Option Env)}
     {pc : Nat} (h : (annotOf p c cert md envs).RetPc base pc) :
     ∃ o, retAt p cert o = true ∧ pc = base + o := by
   obtain ⟨r, hr, ⟨as, ha⟩, h⟩ := h
@@ -247,15 +247,20 @@ private theorem retAt_complete {c : V1.Casm} {cert : Cert} {md : Meta} {envs : A
   all_goals first | contradiction | simp_all
 
 /-- The kernel checked the instruction of every `return` statement. -/
-theorem Contained.ret_loaded (h : Contained p A) (hl : Loaded m base A.casm.bytecode.toList) {pc : Nat}
+theorem ret_loaded (checked : V1.check p A.casm A.cert A.md = .ok A.report)
+    (complete : A.cert.complete = true) (hl : Loaded m base A.casm.bytecode.toList) {pc : Nat}
     (ret : (annotOf p A.casm A.cert A.md A.report.envs).RetPc base pc) :
     Loaded m pc retInstr.words := by
   obtain ⟨r, hr, ⟨as, stmt⟩, rfl⟩ := ret
-  have ok := (kernelC_valid (check_kernelC h.checked h.complete).1).stmts r hr
+  have ok := (kernelC_valid (check_kernelC checked complete).1).stmts r hr
   unfold Annot.StmtOkC at ok
   rw [show (annotOfF p A.casm A.cert A.md A.report.envs _).stmt r = some (.ret as) from stmt] at ok
   obtain ⟨_, _, _, _, _, _, slice, _⟩ := ok
   exact Refine.Loaded.slice hl slice
+
+theorem Contained.ret_loaded (h : Contained p A) (hl : Loaded m base A.casm.bytecode.toList) {pc : Nat}
+    (ret : (annotOf p A.casm A.cert A.md A.report.envs).RetPc base pc) :
+    Loaded m pc retInstr.words := Target.ret_loaded h.checked h.complete hl ret
 
 /-- A bound that holds along a run up to a state that is not `live` holds at every `live` prefix. -/
 private theorem prefix_ap {own live : Registers → Prop} {k : Nat} {a u : Registers}

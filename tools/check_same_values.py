@@ -33,6 +33,9 @@ extern fn u128s_from_felt252(a: felt252) -> Sides implicits(RangeCheck) nopanic;
 type Digit = BoundedInt<0, 9>;
 type Signed = BoundedInt<-10, 10>;
 type Cents = BoundedInt<0, 99>;
+type Full = BoundedInt<0, 3618502788666131213697322783095070105623107215331596699973092056135872020480>;
+type Low = BoundedInt<0, 3618502788666131213697322783095070105623107215331596699973092056135872020479>;
+impl Trim of bounded_int::TrimMaxHelper<Full> { type Target = Low; }
 impl Add of AddHelper<Signed, Digit> { type Result = BoundedInt<-10, 19>; }
 impl Sub of SubHelper<Digit, Signed> { type Result = BoundedInt<-10, 19>; }
 impl Mul of MulHelper<Signed, Digit> { type Result = BoundedInt<-90, 90>; }
@@ -100,6 +103,10 @@ def cases():
             yield f"{i}_wide_mul", f"x: {i}, y: {i}", "array![x.wide_mul(y).into()]", [(-5, 3), (-5, -5)]
     yield "i8_trim_min", "x: i8", rest("bounded_int::trim_min(x)", "i8"), [(-128,), (-127,), (127,)]
     yield "i8_trim_max", "x: i8", rest("bounded_int::trim_max(x)", "i8"), [(-128,), (126,), (127,)]
+    # One more than the greatest value of this type is 0.
+    yield "full_trim_max", "x: Full", (
+        "match bounded_int::trim_max(x) { OptionRev::Some(_) => array![1], OptionRev::None => array![2] }"), [
+        (0,), (PRIME - 2,), (PRIME - 1,)]
     yield "felt", "x: felt252, y: felt252", "array![x + y, x - y, x * y]", [
         (3, 5), (PRIME - 1, 2), (2**250, 2**250)]
     yield "felt_zero", "x: felt252", "if x == 0 { array![1] } else { array![0, x] }", [(0,), (PRIME - 1,)]

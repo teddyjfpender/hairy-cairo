@@ -222,7 +222,10 @@ def growAlt (p : V1.Sierra) (types : List Nat) (base : List Fact) (n : Nat) (c a
         | some q => (⟨start.1, q.1⟩ :: r.1, q.2)
         | none => r
       | _, _ => r
-    { ints := r.2.next, facts := r.2.shown (c.facts ++ base) a.facts, heap := r.1, outs, ending }
+    { ints := r.2.next, facts := r.2.shown (c.facts ++ base) a.facts, heap := r.1, outs, ending,
+      purse := match c.purse, a.purse with
+        | some (i, x), some (j, y) => if i = j then some (i, max x y) else none
+        | _, _ => none }
 
 /-- The assumed endings with one more ending that was found. -/
 def growOne (p : V1.Sierra) (types : List Nat) (base : List Fact) (n : Nat) (a : Alt) :
@@ -325,7 +328,8 @@ def proposePoint (cx : Context) (s : State) (f : SFunc) (g : Option Role) (cells
   let names := f.params.map (·.1)
   let fn := (startOf s g).map fun b => (b, s.src.env)
   let own : Point :=
-    { ints := s.ints, facts := s.facts, pc := f.entry, names, params := cells, fn, alts := [] }
+    { ints := s.ints, facts := s.facts, pc := f.entry, names, params := cells, fn, alts := [],
+      purse := if fn.isSome then s.purse.bind (·.find cells) else none }
   let exact := (widen cx.p types own s cells).getD { own with facts := [], params := [] }
   if (cx.cycles.lookup f.entry).isSome then exact else match g with
   | some .loop | some (.fn _ true) => exact

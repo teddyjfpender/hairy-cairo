@@ -218,6 +218,14 @@ spec/HairyCairoSpec/Trust/Qualify Alloc Arena Footer RangeCheck Syscall
 # Words adds a reader that sees memory. To review: payload, lastWords, sierraWith, platformWith, and in
 # the checker spoken and sayings (Target/Words), and AppendPlaced in Refine/Recorded. None is assumed.
 spec/HairyCairoSpec/Target Controls ControlsDuty ControlsEndToEnd ControlsLevels ControlsRange Duty DutyChecks DutyFlow DutyForks DutyHints DutyProducts DutySigned DutyTree EndToEnd Forward Levels Platform Prover Script Semantics Steps Walk Words Zones
+# Starknet/Host is a definition to review: system calls, prices, rollback and gas as an instance of
+# the host of EndToEnd. It follows the testing host of cairo-lang-runner 2.22.0 and is not a model
+# of a sequencer (docs/spec/26-starknet-host.md). Claims about linked contracts are about this host.
+# It adds no assumption, and no release gate reads it. Exec evaluates it for tools/
+# check_starknet_host.py. Controls and LinkControls are test data.
+# Reader reads system call records from memory by content. Both sides of the class theorem use it, so
+# it is a definition to review.
+spec/HairyCairoSpec/Starknet Controls Exec Host Laws Link LinkControls Reader Run
 spec/HairyCairoSpec/Verify Falcon FalconAccount FalconChallenge FalconFixed FalconGraph FalconIntervals FalconInverse FalconKey
 spec/HairyCairoSpec/Verify FalconLane FalconPacking FalconPairs FalconPublic FalconRounds FalconSponge FalconTables FalconTransform
 
@@ -295,9 +303,9 @@ checker/HairyCairoChecker/Trust ContractTests Host HostTests Lift Provenance Qua
 # (Call, declOf, userArgs, shown, source, Link, panics, panicForm, panicResult, valueSize, results, selector,
 # PanicWords, Reads, Follows, implicitsFirst, panicsRead, readable, Straight, Stops and Validated), every definition in
 # ClaimMetered, recorded in Recorded, Roomy and meteredCalls in WholeMetered, and acomap and calls in EndToEnd.
-# The other definitions are the checker and its proof, appendsPlaced too. The table of functions is
+# The other definitions are the checker and its proof, appendsPlaced too. Gaps only reports. The table of functions is
 # part of the claim, and debug names only propose it. Nothing here is assumed.
-checker/HairyCairoChecker/SourceSierra Check Claim ClaimMetered Complete Controls EndToEnd Entry Explore Fit Recorded Report Rule Solve Stops Whole WholeMetered Widen
+checker/HairyCairoChecker/SourceSierra Check Claim ClaimMetered Complete Controls EndToEnd Entry Explore Fit Gaps Purse Recorded Report Rule Solve Stops Whole WholeMetered Widen
 checker/HairyCairoChecker/Target Advise Artifact Contain ContainControls Joined Length Metered Pass Readout Realize Reflect Replay Sierra Typing Words
 checker/HairyCairoChecker/Source AddTranslation AddressCaller AddressChecks AddressFrames AddressLaw AddressPlan AddressReturn Addresses CallerLaw CompiledAdd CompiledAddresses CompiledConversions CompiledField CompiledGas CompiledPayload CompiledScalar CompiledSplit Composite Constants Construct ConversionFrames ConversionLaw ConversionPlan Conversions Derived DirectCall Equality FieldTranslation FiniteLayouts FiniteTranslation GasBalance GuaranteeFrames Guarantees InvocationPlan Invocations Leaf Metered ProgramProof RangeRun RangeTrace ScalarPrograms SplitLaw Translation Validator IntDerived IntFrames IntPaths SignedSplit
 # Trusted assumption (not a module), opt-in policy starknet_os.program_tail,
@@ -312,6 +320,20 @@ checker/HairyCairoChecker/Source AddTranslation AddressCaller AddressChecks Addr
 # (RANGE_RUNTIME_RETURN pins them). The same id closes the runtime_return rows
 # from Trust.ProgramTail. V1.Host.rcTail_iff_programTail proves that the two
 # statements agree, so there is one assumption and one id.
+# Starknet/Class defines contract classes, the meaning of their Sierra code and the platform that runs
+# their CASM (definitions source, platform, callArgs, outcomeOf). They are to be reviewed. The platform
+# states these facts about every accepted run, as rules or public cells and not as axioms: field
+# addresses (FieldMemory, as spec/HairyCairoSpec/Refine/Recorded), the range-check segment (RcAir, as
+# air.range_check), the other builtin segments (Served in Builtins, as air.pedersen, air.poseidon,
+# air.bitwise, air.ec_op and air.range_check96, for functions F that the claim names), the price table
+# (PriceTable in Given: the exact prices of the 2.22.0 runner, so more than runtime.builtin_costs), RET
+# after the code (as starknet_os.program_tail) and a trace below the bound of Accepts.short. A class passes
+# only if its entry points have the types of upstream's rule (`signed`), with the panic result known by the
+# hash of its name. See docs/spec/26-starknet-host.md, section 26.8. The receipt of
+# hc-check contract-class reads Certified.within through Report (definitions Sound, Enters, Covers and the names in
+# premises, to be reviewed). No release gate reads it, so the opt-in policies keep their defaults. ClassControls is
+# test data.
+checker/HairyCairoChecker/Starknet Bounded Builtins Check Choice Class ClassControls Events Given Report Sound Tail Thread Typing Witness
 
 # Excluded from the headline size only. These modules remain in the axiom
 # review and in the unrestricted total, including embedded implementation code.

@@ -76,9 +76,22 @@ Till.fee  (2 calls)
 | `syscalls` | All other system calls |
 | `calls` | Everything that a called contract used. That contract also has its own entry. |
 | `lines that did not run` | Gas that a call pays for lines that it did not run |
-| column `gas` | Gas of the line itself, without functions that it calls |
-| column `with calls` | Gas of the line and of all that it calls |
+| column `gas` | Gas of the function or the line itself, without functions that it calls |
+| column `with calls` | Gas of the function or the line and of all that it calls |
 | column `not run` | Gas that calls paid for this line when it did not run |
+
+If an entry point runs more than one function of your project, a list by function comes before the lines:
+
+```
+           gas    with calls  function
+       923 765     7 696 600  borrow  src/market.cairo:174
+     1 943 360     3 696 470  check_health  src/market.cairo:371
+     1 519 980     1 609 547  accrue_interest  src/market.cairo:288
+```
+
+The rows overlap: `borrow` calls the other two, so its second number has their gas, too. Look there first, because many
+cheap lines of one function can cost more than the dearest line. The list has no gas for lines that did not run. It has
+at most 12 functions, and `functions` in the JSON report has all of them.
 
 A call that ends with a panic stops early, so it says little about what a call costs. The mean, the kinds and the
 lines have only the calls that succeed:
@@ -177,6 +190,23 @@ All totals, limits and exit codes are the same as with two directories. A saved 
 command does not say why a total changed, and there are no class sizes. Compare two directories for that. Save the
 report again after an update of Starknet Foundry or of the compiler: if the prices are of another Starknet version,
 the result is `unknown`, and a change of the compiler is not visible in the report.
+
+### Another class of the same source
+
+`hc optimize` makes a new class, and its report only has an estimate. Run your own tests with this class:
+
+<!-- needs: hc gas diff --replace -->
+```sh
+hc gas diff . --run --replace Vault=cheaper.contract_class.json --max-increase 0
+```
+
+The command runs the tests as usual, and then again in a copy of the package. There, the file is in place of the class
+that Scarb made for the contract `Vault`. All totals, limits and exit codes are the same as with two directories, and a
+test that fails with the new class is a finding. The new class has no source lines, so the report has no causes. Your
+package does not change.
+
+Without `--run` the first version is the saved run. If Scarb now makes another class of your source, for example after
+an update, the command stops, because the difference would have two reasons.
 
 ### Causes
 

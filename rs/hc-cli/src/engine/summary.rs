@@ -20,7 +20,9 @@ pub(super) fn next(manifest: &Value) -> Option<&'static str> {
     if result(manifest) == "unchanged" {
         None
     } else if manifest["gas"] == "repriced" {
-        Some("measure your own calls with both programs, because the gas here is an estimate")
+        Some(
+            "measure your own calls with `hc gas diff DIR --run --replace CONTRACT=FILE`, because the gas here is an estimate",
+        )
     } else {
         Some("run your own inputs with both programs, because no check compares the steps")
     }

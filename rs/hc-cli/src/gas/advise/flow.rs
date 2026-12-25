@@ -124,8 +124,18 @@ pub(super) struct Refusal {
     pub(super) reason: String,
 }
 
+/// A write of a struct that is made of an earlier read.
+#[derive(Clone, Debug)]
+pub(super) struct Rewrite {
+    pub(super) write: Node,
+    pub(super) value: Node,
+    /// The read, if its members still have these values at the write. Otherwise the reason why not.
+    pub(super) read: Result<Node, String>,
+}
+
 #[derive(Debug, Default)]
 pub(super) struct Found {
+    pub(super) rewrites: Vec<Rewrite>,
     pub(super) origins: Vec<Origin>,
     pub(super) hoists: Vec<Hoist>,
     pub(super) refusals: BTreeSet<Refusal>,
@@ -695,7 +705,7 @@ impl Walk<'_> {
         }
         let known = self.library.named(name).next().is_some();
         let hash = object.is_none() && ["pedersen", "poseidon_hash_span"].contains(&name);
-        if !(known || hash) || !effect.only_reads() || args.iter().any(|&(by_ref, _)| by_ref) {
+        if !(known || hash) || !effect.repeats() || args.iter().any(|&(by_ref, _)| by_ref) {
             return;
         }
         let scope = &self.function.scope;
@@ -730,6 +740,7 @@ impl Walk<'_> {
 
     fn write(&mut self, cell: &Cell, node: Node, value: Node, form: Form, effect: &Effect) {
         self.address(cell, form);
+        self.rewrite(cell, node, value);
         let certain = self.certain(None);
         self.apply(effect, node);
         if !cell.stable {
@@ -759,6 +770,24 @@ impl Walk<'_> {
         origin.bound = plain.then(|| tree.text(value).to_owned());
         origin.statement = certain;
         self.remember(origin);
+    }
+
+    /// Remember what the storage is known to hold when a line writes to it.
+    fn rewrite(&mut self, cell: &Cell, write: Node, value: Node) {
+        let id = (Class::Storage, cell.key.clone());
+        let origins = &self.found.origins;
+        let known = self.state.known.get(&id).map(|&at| &origins[at]);
+        let read = match known.filter(|_| cell.stable) {
+            Some(origin) if origin.written.is_none() && origin.parts.is_empty() => {
+                Ok(origin.first.node)
+            }
+            Some(_) => return,
+            None => match self.state.lost.get(&id.1).filter(|_| cell.stable) {
+                Some(why) => Err(why.clone()),
+                None => return,
+            },
+        };
+        self.found.rewrites.push(Rewrite { write, value, read });
     }
 
     /// The statement that a new variable for a value can go before. Without an origin, nothing at

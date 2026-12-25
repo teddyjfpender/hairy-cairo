@@ -63,6 +63,8 @@ pub(super) struct Effect {
     pub(super) reads: BTreeSet<String>,
     /// It reads storage without a name.
     pub(super) reads_any: bool,
+    /// It emits an event or sends a message to L1, so a second call is not a repetition.
+    pub(super) sends: bool,
 }
 
 impl Effect {
@@ -76,10 +78,22 @@ impl Effect {
         self.writes.extend(other.writes.iter().cloned());
         self.reads.extend(other.reads.iter().cloned());
         self.reads_any |= other.reads_any;
+        self.sends |= other.sends;
     }
 
+    /// A second equal call changes nothing that anybody can see.
+    pub(super) fn repeats(&self) -> bool {
+        self.only_reads() && !self.sends
+    }
+
+    /// It leaves storage as it is. It can still emit an event or send a message.
     pub(super) fn only_reads(&self) -> bool {
         self.calls_out.is_none() && self.writes_any.is_none() && self.writes.is_empty()
+    }
+
+    fn with(mut self, other: &Self) -> Self {
+        self.join(other);
+        self
     }
 
     fn anything(why: String) -> Self {
@@ -395,7 +409,7 @@ impl Library {
             for function in &self.functions {
                 let tree = &trees[function.file];
                 let effect = self.effect(tree, &function.scope, function.body);
-                if function.silent && !effect.only_reads() {
+                if function.silent && !effect.repeats() {
                     operators.join(&effect);
                 }
                 next.entry(function.name.clone()).or_default().join(&effect);
@@ -448,6 +462,12 @@ impl Library {
     }
 
     fn by_text(&self, name: &str) -> Effect {
+        // A project function with this name does not hide the one of the core library.
+        let sends = name == "emit";
+        Effect { sends, ..Effect::default() }.with(&self.by_name_only(name))
+    }
+
+    fn by_name_only(&self, name: &str) -> Effect {
         if let Some(effect) = self.effects.get(name) {
             return effect.clone();
         }
@@ -544,7 +564,11 @@ fn system(name: &str) -> Effect {
     match name {
         "storage_write_syscall" => Effect::anything("storage_write_syscall".into()),
         "storage_read_syscall" => Effect { reads_any: true, ..Effect::default() },
-        _ => Effect::default(),
+        "emit_event_syscall" | "send_message_to_l1_syscall" => {
+            Effect { sends: true, ..Effect::default() }
+        }
+        _ if CORE.lines().any(|line| line == name) => Effect::default(),
+        _ => Effect::anything(format!("the system call {name} is not known")),
     }
 }
 

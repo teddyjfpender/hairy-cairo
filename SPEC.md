@@ -104,6 +104,7 @@ Honest expectations, so nobody is surprised later.
 | [22-simulation](docs/spec/22-simulation.md) | Transition systems with adversarial choices, measured matching, the evidence each pass supplies to obtain semantic preservation, and the shared witness format with its local checks. |
 | [24-source-to-sierra](docs/spec/24-source-to-sierra.md) | One proved checker from Cairo source bytes to the Sierra of any front end: the statement, the symbolic exploration, loops and recursion, exact panic words, gas counters, the composition down to accepted CASM runs, measurements and limits. |
 | [25-improvement](docs/spec/25-improvement.md) | The claim that a rewritten contract never costs more gas, its limits and its checker. |
+| [26-starknet-host](docs/spec/26-starknet-host.md) | The model of a Starknet call, the theorem about whole calls of a contract class, and which real contracts it covers. |
 | [27-optimizer](docs/spec/27-optimizer.md) | The one optimizer: rules, search, prices, certificate and refusals. |
 | [28-results](docs/spec/28-results.md) | Measured gas, dearer calls, low budgets, code lines, checking time and what is open. |
 | [29-same-behaviour](docs/spec/29-same-behaviour.md) | The claim that two programs do the same without regard to gas, its checker and `hc same`. |

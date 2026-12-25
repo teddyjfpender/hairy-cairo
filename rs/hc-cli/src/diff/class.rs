@@ -47,8 +47,7 @@ pub(crate) struct Class {
 impl Class {
     pub(crate) fn read(path: &Path) -> Result<Self> {
         let reading = || format!("reading {}", path.display());
-        let bytes = std::fs::read(path).with_context(reading)?;
-        let class = crate::class::parse(path, &bytes)?;
+        let (bytes, class) = crate::class::load(path)?;
         Self::decode(path, &bytes, class).with_context(reading)
     }
 

@@ -27,7 +27,7 @@ def spread {α : Type} (cap : Nat) (xs : List α) : List α :=
 partial def samples : Ty → List Val
   | .felt => [0, 1, 7, Felt.ofInt (-1), Felt.ofNat' (2 ^ 128), Felt.ofNat' (PRIME / 2)].map .felt
   | .int t => (ints t).map (.int t)
-  | .nonzero t => (ints t).filter (· != 0) |>.map (.int t)
+  | .nonzero t => (samples t).filter (!·.zero)
   | .tup ts =>
       -- The number of combinations is exponential in the length of the tuple.
       let width := if ts.length ≤ 4 then 12 else if ts.length ≤ 8 then 3 else 1
@@ -143,7 +143,8 @@ def operations : IO (List (Prim × Case)) := do
     out := out ++ [← ofPrim s!"div_{u}" (.div t), ← ofPrim s!"rem_{u}" (.rem t),
       ← ofPrim s!"divrem_{u}" (.divRem t), ← ofPrim s!"eq_{u}" (.eq (.int t)),
       ← ofPrim s!"tofelt_{u}" (.toFelt t), ← ofPrim s!"offelt_{u}" (.ofFelt t) (some (around t)),
-      ← ofPrim s!"tononzero_{u}" (.toNonZero t), ← ofPrim s!"ofnonzero_{u}" (.ofNonZero t)]
+      ← ofPrim s!"tononzero_{u}" (.toNonZero (.int t)),
+      ← ofPrim s!"ofnonzero_{u}" (.ofNonZero (.int t))]
     if t.signed then out := out.push (← ofPrim s!"neg_{u}" (.neg t))
     if t.double.isSome then out := out.push (← ofPrim s!"wide_{u}" (.wideMul t))
     unless t.signed do
@@ -157,6 +158,8 @@ def operations : IO (List (Prim × Case)) := do
   let opt : Ty := .option (.int u8)
   pure (out.toList ++ [← ofPrim "add_felt252" (.feltAr .add), ← ofPrim "sub_felt252" (.feltAr .sub),
     ← ofPrim "mul_felt252" (.feltAr .mul), ← ofPrim "neg_felt252" .feltNeg,
+    ← ofPrim "div_felt252" .feltDiv, ← ofPrim "tononzero_felt252" (.toNonZero .felt),
+    ← ofPrim "ofnonzero_felt252" (.ofNonZero .felt),
     ← ofPrim "eq_felt252" (.eq .felt), ← ofPrim "eq_bool" (.eq .bool),
     ← ofPrim "eq_pair" (.eq (.tup [.int u8, .bool])), ← ofPrim "eq_option" (.eq opt),
     ← ofPrim "not_bool" .not, ← ofPrim "and_bool" (.boolOp .and), ← ofPrim "or_bool" (.boolOp .or),

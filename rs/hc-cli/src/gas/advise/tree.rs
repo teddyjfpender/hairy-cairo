@@ -307,6 +307,28 @@ pub(super) fn parse(paths: &[PathBuf]) -> Result<Vec<Tree>> {
     read(&output, paths)
 }
 
+/// A function in a source file.
+pub(in crate::gas) struct Function {
+    pub(in crate::gas) name: String,
+    /// The first and the last line, with the attributes.
+    pub(in crate::gas) lines: (usize, usize),
+}
+
+/// The functions with a body in each file. The inner one of two comes later.
+pub(in crate::gas) fn functions(paths: &[PathBuf]) -> Result<Vec<Vec<Function>>> {
+    let of = |tree: &Tree| {
+        let found = (0..tree.len()).filter(|&node| tree.is(node, "FunctionWithBody"));
+        let read = |node| {
+            let name =
+                tree.child(tree.child(node, "FunctionDeclaration")?, "TerminalIdentifier")?;
+            let end = tree.line(tree.range(node).1);
+            Some(Function { name: tree.text(name).into(), lines: (tree.line_of(node), end) })
+        };
+        found.filter_map(read).collect()
+    };
+    Ok(parse(paths)?.iter().map(of).collect())
+}
+
 fn read(output: &Path, paths: &[PathBuf]) -> Result<Vec<Tree>> {
     let output: Output =
         serde_json::from_slice(&std::fs::read(output)?).context("reading the syntax trees")?;
