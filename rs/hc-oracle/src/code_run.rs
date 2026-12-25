@@ -5,6 +5,8 @@
 //! and pointers for builtins. A run can also go without hints, with the memory that a dishonest
 //! prover would choose. The VM then checks every assertion and every range check itself.
 
+use std::collections::BTreeSet;
+
 use anyhow::{Context, Result, anyhow, bail};
 use cairo_lang_runner::casm_run::build_cairo_runner;
 use cairo_lang_runner::{
@@ -70,6 +72,8 @@ pub struct Outcome {
     outputs: Vec<String>,
     /// The frame, from its first cell up to `ap`. Pointers and holes are empty.
     stack: Vec<Option<String>>,
+    /// Which word ran after which, each pair once.
+    ways: BTreeSet<(usize, usize)>,
 }
 
 /// Runs every call on its own VM.
@@ -154,6 +158,7 @@ fn one(
         steps: 0,
         outputs: vec![],
         stack: vec![],
+        ways: BTreeSet::new(),
     };
     if let Err(e) = runner.initialize_vm() {
         return Ok(refused(&runner, e.to_string()));
@@ -197,5 +202,9 @@ fn one(
         })
         .collect();
     let (pc, steps) = (runner.vm.get_pc().offset, runner.vm.get_current_step());
-    Ok(Outcome { error: None, pc, steps, outputs, stack })
+    // The code is the first segment, which starts at address 1.
+    runner.relocate(false, true).map_err(|e| anyhow!("reading the trace: {e}"))?;
+    let trace = runner.relocated_trace.context("the VM kept no trace")?;
+    let ways = trace.windows(2).map(|w| (w[0].pc - 1, w[1].pc - 1)).collect();
+    Ok(Outcome { error: None, pc, steps, outputs, stack, ways })
 }

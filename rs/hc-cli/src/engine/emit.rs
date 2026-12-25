@@ -103,7 +103,7 @@ impl Sheet {
         )
     }
 
-    fn declare(&mut self, generic: &str, args: &[Value], info: &Value) -> u64 {
+    pub(super) fn declare(&mut self, generic: &str, args: &[Value], info: &Value) -> u64 {
         *self.types.entry(key(generic, args)).or_insert_with(|| {
             self.last[0] += 1;
             self.added[0].push(json!({"id": id(self.last[0]), "declared_type_info": info,

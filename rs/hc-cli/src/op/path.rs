@@ -130,6 +130,8 @@ pub(super) struct Path {
     pc: usize,
     /// The instruction that runs.
     here: usize,
+    /// It ended at an assertion that nothing can meet.
+    stuck: bool,
 }
 
 impl Path {
@@ -166,8 +168,15 @@ type Explored<T> = Result<T, String>;
 type Checked<T> = Explored<Option<T>>;
 
 impl Code<'_> {
-    /// Every path, for arguments that end just below the return address.
+    /// Every path that leaves the code, for arguments that end just below the return address.
     pub(super) fn paths(&self, arguments: &[Option<Value>]) -> Explored<Vec<Path>> {
+        let mut out = self.ways(arguments)?;
+        out.retain(|p| !p.stuck);
+        Ok(out)
+    }
+
+    /// Every path, also those that end at an assertion that nothing can meet.
+    pub(super) fn ways(&self, arguments: &[Option<Value>]) -> Explored<Vec<Path>> {
         let mut start = Path {
             branch: 0,
             steps: 0,
@@ -183,6 +192,7 @@ impl Code<'_> {
             touched: BTreeMap::new(),
             pc: 0,
             here: 0,
+            stuck: false,
         };
         let first = -2 - i64::try_from(arguments.len()).map_err(|e| e.to_string())?;
         for (at, value) in (first..).zip(arguments) {
@@ -193,6 +203,10 @@ impl Code<'_> {
         let mut out = Vec::new();
         while let Some(mut path) = open.pop() {
             loop {
+                if path.stuck {
+                    out.push(path);
+                    break;
+                }
                 if let Some(branch) = self.exits.iter().position(|pc| *pc == path.pc) {
                     path.branch = branch;
                     if self.finish(&mut path)?.is_some() {
@@ -203,13 +217,9 @@ impl Code<'_> {
                 if out.len() + open.len() > 4096 || path.steps > 4096 {
                     return Err("the code has a loop or too many paths".into());
                 }
-                match self.step(path)? {
-                    None => break,
-                    Some((next, other)) => {
-                        path = next;
-                        open.extend(other);
-                    }
-                }
+                let (next, other) = self.step(path)?;
+                path = next;
+                open.extend(other);
             }
         }
         out.sort_by_key(|p| (p.branch, p.steps));
@@ -353,7 +363,7 @@ impl Code<'_> {
     }
 
     /// Runs one instruction. A jump on an unknown condition gives two paths.
-    fn step(&self, mut path: Path) -> Checked<(Path, Option<Path>)> {
+    fn step(&self, mut path: Path) -> Explored<(Path, Option<Path>)> {
         let Some(instruction) = self.instructions.get(&path.pc) else {
             return Err(format!("the code leaves the operation at word {}", path.pc));
         };
@@ -372,9 +382,7 @@ impl Code<'_> {
         match &instruction.body {
             Body::AssertEq(dst, res) => {
                 let at = Self::at(&path, *dst);
-                if self.assert(&mut path, at, res)?.is_none() {
-                    return Ok(None);
-                }
+                path.stuck = self.assert(&mut path, at, res)?.is_none();
             }
             Body::AddAp(ResOperand::Imm(n)) => {
                 path.ap += i64::try_from(n).map_err(|e| e.to_string())?;
@@ -400,7 +408,7 @@ impl Code<'_> {
             _ => return Err("an instruction that this search does not model".into()),
         }
         path.ap += i64::from(instruction.inc_ap);
-        Ok(Some((path, other)))
+        Ok((path, other))
     }
 
     fn finish(&self, path: &mut Path) -> Checked<()> {

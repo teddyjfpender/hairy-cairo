@@ -80,6 +80,11 @@ impl Sink<'_> {
         Ok(ExitCode::from(code))
     }
 
+    /// Give the file of `--report` the finished parts of a long run, without an answer.
+    pub(crate) fn partial(&self, report: &Value) -> Result<()> {
+        self.save(&format!("{report}\n"), "")
+    }
+
     fn save(&self, report: &str, markdown: &str) -> Result<()> {
         let files = [(self.report, report), (self.markdown, markdown)];
         let files: Vec<_> = files
