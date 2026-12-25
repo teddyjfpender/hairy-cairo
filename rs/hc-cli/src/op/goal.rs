@@ -19,6 +19,7 @@ use super::document::stem;
 use super::harness::Harness;
 use super::inputs::{Argument, Inputs, Outputs};
 use super::lean::{Lean, STATEMENT};
+use crate::scratch::Scratch;
 
 type Ranges = std::collections::BTreeMap<String, (BigInt, BigInt)>;
 
@@ -351,7 +352,9 @@ impl Goal {
         spec: &Path,
         dir: &Path,
     ) -> Result<Attempt> {
-        let lean = Lean::new(spec, dir)?;
+        // Code in a proof runs while Lean reads it. What it writes here must not reach the next operation.
+        let own = Scratch::new(dir)?;
+        let lean = Lean::new(spec, &own.path(""))?;
         let goal = &format!("{}.lean", stem(name));
         let (stated, out) = lean.compile(STATEMENT, &self.file(name, None))?;
         ensure!(
