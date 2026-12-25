@@ -86,6 +86,10 @@ differ. The proof is about the files that `hc certify` made. Keep them with `-o`
 **Scarb refuses a file that is certified.** A single file is read with the edition `2023_01`, which ignores a missing
 `pub`. Give the [edition](../certify.md#the-edition-of-a-file) of your project: `--edition 2025_12`.
 
+**A file is refused, and Scarb accepts it.** The edition can be the reason here too. In `2025_12`, a member of a
+snapshot has its own type, and in older editions it is a snapshot. The report names the edition that it used, and
+another one if the file compiles there.
+
 **`hc certify` refuses a program that Scarb accepts.** The front end `hc-hs` is our own, and it does not know all of
 Cairo. See [The compiler refused](read-a-report.md#the-compiler-refused).
 

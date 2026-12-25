@@ -96,6 +96,7 @@ fn diagnostic(output: &str, typed: &Path) -> Option<Refusal> {
         reason: format!("{code}: {text}"),
         place,
         help: Some(help.to_owned()),
+        edition: None,
         ask,
     };
     if let Some(path) = missing_file(text).filter(|_| code == "FE-SYN-6") {

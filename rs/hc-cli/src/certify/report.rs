@@ -136,7 +136,7 @@ pub(super) fn unit(unit: &Unit, checks: &[Check], trusted: bool) -> Value {
 /// A unit that the compiler refused has the same fields, and they are empty.
 pub(super) fn refused(name: &str, why: &Refusal) -> Value {
     json!({
-        "name": name, "metered": null, "edition": null, "warnings": [],
+        "name": name, "metered": null, "edition": why.edition, "warnings": [],
         "refusal": refusal(why), "functions": null,
         "statements": null, "entry_points": [], "sources": {}, "sha256": {},
         "compiled_class_hash": null, "proved": [],
@@ -589,6 +589,10 @@ pub(super) fn text(report: &Value) -> String {
     for row in list(report, "overrides") {
         let text = format!("{}={}", string(row, "name"), string(row, "value"));
         paragraph(&mut out, "  Set in the environment: ", 4, &text);
+    }
+    if report["result"] != "error" {
+        let text = "docs/guide/read-a-report.md explains every part and every word.";
+        paragraph(&mut out, "  Help: ", 4, text);
     }
     for unit in list(report, "units") {
         unit_text(&mut out, unit, report["result"] == "certified");

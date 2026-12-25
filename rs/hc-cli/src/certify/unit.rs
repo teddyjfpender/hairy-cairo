@@ -42,6 +42,8 @@ pub(crate) struct Refusal {
     pub(crate) reason: String,
     pub(super) place: Option<Place>,
     pub(super) help: Option<String>,
+    /// The edition in which the front end read the source.
+    pub(super) edition: Option<String>,
     /// Whether the other front end could say something else.
     pub(super) ask: bool,
 }
@@ -211,6 +213,7 @@ impl Unit {
                     help: Some(
                         "The compiler does not support an operation in this program.".into(),
                     ),
+                    edition: None,
                     ask: false,
                 })),
                 Failure::Other(e) => Stop::Error(e.context("compiling Sierra to CASM")),

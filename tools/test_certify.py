@@ -283,6 +283,17 @@ def refusals(t: Tests) -> None:
         found = why["place"] and (why["place"]["line"], why["place"]["column"])
         require(place is None or found == place, f"{name}: expected {place}, got {why}")
         require(place is None or why["place"]["file"] == str(path), f"{name}: wrong file")
+    # The refusal names the edition of the run. Another edition may accept the same file.
+    path = program(t.work, "refused/type.cairo", cases[0][1])
+    why = t.certify(path, result="not-certified")["units"][0]["refusal"]
+    require(why["edition"] == "2023_01" and "compiles in edition" not in why["help"], f"edition: {why}")
+    point = "#[derive(Copy, Drop)]\nstruct P { x: u32 }\nfn get(p: @P) -> u32 { STAR }\n" \
+            "fn main() -> u32 { get(@P { x: 3 }) }\n"
+    for body, wrong, right in (("p.x", "2023_01", "2025_12"), ("*p.x", "2025_12", "2024_07")):
+        path = program(t.work, f"refused/edition-{wrong}.cairo", point.replace("STAR", body))
+        why = t.certify(path, "--edition", wrong, result="not-certified")["units"][0]["refusal"]
+        require(why["edition"] == wrong and f"compiles in edition {right}" in why["help"], f"another edition: {why}")
+        t.certify(path, "--edition", right, result="certified")
     # The error is in the second file, and the front end names only the first one.
     text = "\npub fn f(x: u32) -> felt252 {\n  let a = array![x];\n  (*a.at(0)).into()\n}\n"
     other = program(t.work, "two/inner.cairo", text.replace("(*a.at(0))", "a.at(0)"))
@@ -634,9 +645,9 @@ def module_files(t, env) -> None:
 
 
 OFFICIAL = ("--frontend", "upstream")
-# Our front end cannot print a struct.
-SHOW = '#[derive(Drop, Debug)]\nstruct Point {\n    x: u32,\n}\n'
-HELLO = SHOW + 'fn main() {\n    println!("{:?}", Point { x: 1 });\n}\n'
+# Our front end does not know `pow`.
+POW = 'use core::num::traits::Pow;\n\n'
+HELLO = POW + 'fn main() {\n    println!("{}", 2_u32.pow(10));\n}\n'
 
 
 def official(t: Tests) -> None:
@@ -707,7 +718,7 @@ def official_projects(t: Tests) -> None:
     manifest = '[package]\nname = "hello"\nversion = "0.1.0"\nedition = "2025_12"\n\n[executable]\n\n[cairo]\n' \
                'enable-gas = false\n\n[dependencies]\ncairo_execute = "2.22.0"\nhelp = { path = "../help" }\n'
     program(root, "Scarb.toml", manifest)
-    lib = program(root, "src/lib.cairo", SHOW + '#[executable]\nfn main() {\n    println!("{:?}", Point { x: help::one() });\n}\n')
+    lib = program(root, "src/lib.cairo", POW + '#[executable]\nfn main() {\n    println!("{}", help::one().pow(2));\n}\n')
     program(t.work, "help/Scarb.toml", PACKAGE.format("help"))
     program(t.work, "help/src/lib.cairo", "pub fn one() -> u32 {\n    1\n}\n")
     report = t.certify(root, result="not-certified", env=env)
@@ -760,7 +771,7 @@ def optimizing(t: Tests) -> None:
     require(words == [str(arg) for arg in (t.args.hc, "verify", out, *rest, *OFFICIAL)], f"verify: {text}")
     run(*words)
     # The bundle of another program.
-    other = program(t.work, "optimize/other.cairo", HELLO.replace("x: 1", "x: 2"))
+    other = program(t.work, "optimize/other.cairo", HELLO.replace("pow(10)", "pow(11)"))
     run(t.args.hc, "verify", out, "--against", other, "--no-gas", *OFFICIAL, status=1)
     wrong = program(t.work, "optimize/wrong.cairo", "fn main() -> u32 {\n    y\n}\n")
     text = run(t.args.hc, "optimize", wrong, "--no-gas", "-o", t.work / "none", status=2)

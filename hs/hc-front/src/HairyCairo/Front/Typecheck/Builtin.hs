@@ -309,7 +309,15 @@ builtinCall method env sp q raw args = do
                   let radix = Expr (nonzero source) sp (ELit (if owner == "LowerHex" then 16 else 10))
                   in pure (intrinsic sp ("format_" <> nameOf source) out [x,y,radix])
               | Just (False,w) <- integerWidth source, w <= 256 -> unsigned
-              | otherwise -> notSupported
+              | TyFixedArray item _ <- source, owner == "Debug" ->
+                  pure (Expr out sp (ECall (CallFn (QualName ["core","native","debug_fixed_array"]) [GType item])
+                    [intrinsic sp "fixed_span" (App "Span" item) [x],y]))
+              | Named wrapper <- source, wrapper `elem` ["ContractAddress","ClassHash","EthAddress","StorageAddress"]
+              , owner /= "Display" ->
+                  pure (intrinsic sp "format_unsigned" out [intrinsic sp "into" (uint 256) [as felt], y, base])
+              -- Only a type without an implementation arrives here.
+              | otherwise -> semError sp ("no implementation of core::fmt::" <> owner <> "::<" <> tyName source <> ">"
+                  <> (if owner == "Debug" then ". Add #[derive(Debug)] to the type" else ""))
         _ -> notSupported
     ("byte_index_inc",_) | scope env == ["core","native"] ->
       exact n [bounded 0 30] (option (bounded 0 30))

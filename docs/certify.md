@@ -74,7 +74,9 @@ A warning, such as an unused variable, does not stop a program. The report lists
 
 A Scarb project names its edition of Cairo in `Scarb.toml`. A single file has none, so `hc certify` uses `2023_01`, as
 the official compiler does. That edition ignores a missing `pub`. A program can therefore pass as a file, and Scarb can
-refuse it in a project with a later edition. Name the edition of your project to see what it would say:
+refuse it in a project with a later edition. The reverse happens too: since `2025_12` a member that you read through a
+snapshot has its own type, and before it was a snapshot, so `*point.x` is right in one edition and wrong in the other.
+If a file is refused and it compiles in another edition, the report says so. Name the edition of your project to see what it would say:
 
 <!-- not run: it names a file of yours -->
 ```sh
@@ -176,7 +178,7 @@ hold for any hints, but a class with other hints can fail to run.
 ## The official front end
 
 A front end turns Cairo source into Sierra. The one of hairy-cairo, `hc-hs`, is the default. It refuses programs that use
-a part of Cairo which it does not know, such as `#[derive(Debug)]`.
+a part of Cairo which it does not know, such as `pow`.
 
 After such a refusal, `hc` gives the same files to the official Cairo 2.22.0 front end in `hc-oracle`. If that one accepts
 them, the report has the exact command to use it. If it refuses them too, the report shows its first error. The result is

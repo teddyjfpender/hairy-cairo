@@ -112,9 +112,16 @@ hc run shop.cairo '[]' true; echo "exit code $?"
 shop::shop::checkout([10, 20], true) = 25
 ...
 shop::shop::checkout([], true) panicked: 'u32_sub Overflow'
+  raised in shop::shop::checkout
 ...
 exit code 1
 ```
+
+Neither command can know what you *want* the program to do. Write tests for that, and run them with `scarb test` or
+Starknet Foundry (`snforge test`).
+
+`println!("{x:?}")` shows a value inside a function while you look for a fault. It works for numbers, texts, arrays,
+tuples, `Option`, `Result`, and your own types with `#[derive(Debug)]`.
 
 The directory `total` has all the files:
 
@@ -168,8 +175,9 @@ hc certify wrong.cairo; echo "exit code $?"
 NOT CERTIFIED
   wrong.cairo: refused at Cairo to Sierra
   Input: wrong.cairo (cairo file), Cairo 2.22.0
+  Help: docs/guide/read-a-report.md explains every part and every word.
 
-Program: wrong.cairo
+Program: wrong.cairo, edition 2023_01
   Refused at Cairo to Sierra: FE-SEM-1: expected core::integer::u32, found core::felt252
       at wrong.cairo:2:5
       Correct the program. The official Cairo 2.22.0 compiler refuses it too: error[E2042]:
@@ -183,22 +191,18 @@ The report names the place, the reason, and what the official compiler says abou
 ## The official front end
 
 `hc certify` uses a front end of our own to turn Cairo into Sierra. It does not support all of Cairo yet. For example, it
-cannot print a struct of yours. Save this program as `point.cairo`:
+does not know `pow`. Save this program as `power.cairo`:
 
-```cairo file=point.cairo
-#[derive(Drop, Debug)]
-struct Point {
-    x: u32,
-    y: u32,
-}
+```cairo file=power.cairo
+use core::num::traits::Pow;
 
 fn main() {
-    println!("{:?}", Point { x: 1, y: 2 });
+    println!("{}", 2_u32.pow(10));
 }
 ```
 
 ```sh
-hc certify point.cairo; echo "exit code $?"
+hc certify power.cairo; echo "exit code $?"
 ```
 
 ```text
@@ -211,7 +215,7 @@ The official Cairo compiler accepts the program, and the indented line is the co
 without the option, because you get less with it:
 
 ```sh
-hc certify point.cairo --frontend upstream -o point
+hc certify power.cairo --frontend upstream -o power
 ```
 
 ```text
@@ -219,7 +223,7 @@ CERTIFIED: Sierra to CASM
   Claims: sierra-to-casm
   The Cairo source is NOT covered.
 ...
-  Input: point.cairo (cairo file), Cairo 2.22.0
+  Input: power.cairo (cairo file), Cairo 2.22.0
 ...
 ```
 
@@ -228,11 +232,11 @@ about your Cairo source**, and no option can change that for this command. The S
 Scarb too. Run it:
 
 ```sh
-hc run point 2>&1 | head -n 1
+hc run power 2>&1 | head -n 1
 ```
 
 ```text
-Point { x: 1, y: 2 }
+1024
 ```
 
 The report also names the assumption `external_debug`: the checker does not look at what a program prints.

@@ -18,7 +18,7 @@ use super::unit::{LIR, LIR_CERT, Refusal, SIERRA, SOURCE, Stop, TARGET, Unit, Wa
 use crate::project::{Snapshot, Workspace};
 use crate::scratch::Scratch;
 use crate::upstream::{self, Answer, Message, Mounted};
-use crate::{Failure, FrontInput, Frontend, Reading, lir};
+use crate::{Failure, FrontInput, Frontend, NEWEST, Reading, lir};
 
 /// The front end that compiles Cairo source.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
@@ -159,6 +159,7 @@ fn inside(path: &Path, crates: &Crates, typed: &Path) -> Result<(), Stop> {
              directory of the program."
                 .into(),
         ),
+        edition: None,
         ask: false,
     })))
 }
@@ -204,6 +205,7 @@ fn supported(key: &str, scarb: &Value) -> Result<(), Stop> {
                  hc certify."
                     .into(),
             ),
+            edition: None,
             ask: false,
         })),
         Failure::Other(e) => Stop::Error(e),
@@ -294,13 +296,33 @@ impl<'a> Program<'a> {
     }
 
     pub(super) fn compile(&self) -> Result<Unit, Stop> {
-        match self.front {
+        let unit = match self.front {
             Front::Native => self.native(),
             Front::Upstream => {
-                let (sierra, warnings) = self.official()?;
-                self.official_unit(sierra, &warnings)
+                self.official().and_then(|(sierra, warnings)| self.official_unit(sierra, &warnings))
             }
-        }
+        };
+        unit.map_err(|stop| match stop {
+            Stop::Refused(mut why) if why.stage == STAGE => {
+                why.edition = Some(self.edition.clone());
+                Stop::Refused(why)
+            }
+            other => other,
+        })
+    }
+
+    /// Since 2025_12 a member behind a snapshot has another type, so correct code of one side is refused on
+    /// the other. Name the edition in which our front end takes a single file.
+    fn other_edition(&self) -> Option<String> {
+        let Origin::File(path) = self.origin else { return None };
+        let edition = &self.edition;
+        let other = if *edition == NEWEST { "2024_07" } else { NEWEST };
+        let reading = Reading { edition: Some(other), ..Reading::lenient(self.metered, TARGET) };
+        crate::frontend_bytes(path, Frontend::Native, &reading, None).ok()?;
+        Some(format!(
+            "This file compiles in edition {other}. This run read it with edition {edition}. Give the edition of \
+             your Scarb.toml, for example --edition {other}."
+        ))
     }
 
     fn native(&self) -> Result<Unit, Stop> {
@@ -350,7 +372,14 @@ impl<'a> Program<'a> {
     /// The Sierra of the official front end, with its warnings.
     pub(crate) fn official(&self) -> Result<(Vec<u8>, Vec<Message>), Stop> {
         let refusal = |reason, place, help: String, ask| {
-            Stop::Refused(Box::new(Refusal { stage: STAGE, reason, place, help: Some(help), ask }))
+            Stop::Refused(Box::new(Refusal {
+                stage: STAGE,
+                reason,
+                place,
+                help: Some(help),
+                edition: None,
+                ask,
+            }))
         };
         for (path, _) in self.files.iter().flatten() {
             inside(path, &self.crates, self.typed)?;
@@ -430,6 +459,9 @@ impl<'a> Program<'a> {
                         "Correct the program. The official Cairo 2.22.0 compiler refuses it too: {}",
                         said(message)
                     ));
+                }
+                if let Some(help) = self.other_edition() {
+                    why.help = Some(help);
                 }
                 false
             }

@@ -395,6 +395,7 @@ The result, the steps and the gas are measured: they come from one run in the of
 | --- | --- | --- | --- |
 | `This was the certified code in …. A run shows one case and proves nothing`, `certified` | compared | `run.rs kept`: `report.json` in the directory says `certified`, and the Sierra and the CASM have the digests of that report | That nobody changed the report and the files together. Run `hc certify` again if you do not trust the directory. |
 | `Nothing checked the code: hc certify does that` | - | `certify/mod.rs compile_only`: `hc` compiled the source, and `hc-check` did not run | That the code is wrong |
+| `raised` | measured | `call.rs raised`: the same call runs again, and each return of a panic in its trace belongs to a function of the Sierra | That the fault is in this function. The compiler can put a small function into its caller, and then the caller is named. |
 | `Compile without a gas counter. This is another program, and more checks can accept it`, `A directory from hc certify -o, a .cairo file or a Scarb project` | - | What an option or an argument does | - |
 
 ## `hc optimize` and `hc verify`

@@ -182,20 +182,52 @@ fn answer(options: &Options, code: &Compiled) -> Result<Value> {
     Ok(answer)
 }
 
+/// Texts of the core library for an operation that has no result.
+fn from_core(text: &str) -> bool {
+    let text = text.trim_matches('\'');
+    text.ends_with(" Overflow")
+        || text.ends_with(" Underflow")
+        || text.ends_with(" underflow")
+        || [
+            "Index out of bounds",
+            "Division by 0",
+            "Option::unwrap failed.",
+            "Result::unwrap failed.",
+        ]
+        .contains(&text)
+}
+
+/// The function of the user that a panic went through first, and what called it.
+fn raised(answer: &Value) -> Option<(&str, Vec<&str>)> {
+    let all: Vec<_> = answer["raised"].as_array()?.iter().filter_map(Value::as_str).collect();
+    let own = all.iter().position(|name| !name.starts_with("core::"))?;
+    Some((all[own], all[own + 1..].to_vec()))
+}
+
 /// What to do after a call without a result.
-fn next(answer: &Value) -> Option<&'static str> {
-    match (answer["result"].as_str(), answer["text"].as_str()) {
-        (Some("returned"), _) => None,
-        (Some("panicked"), Some("'Out of gas'")) => Some(
+fn next(answer: &Value) -> Option<String> {
+    let text = answer["text"].as_str().unwrap_or_default();
+    Some(match answer["result"].as_str() {
+        Some("returned") => return None,
+        Some("panicked") if text == "'Out of gas'" => {
             "look for a loop or a recursion that does not end. If the call needs more gas, give it \
-             with --available-gas",
-        ),
-        (Some("panicked"), _) => Some(
-            "look for this text in your source. If it is not there, an operation of the core \
-             library panicked, such as a sum that is too large",
-        ),
-        _ => Some("look for a loop or a recursion that does not end"),
-    }
+             with --available-gas"
+                .to_owned()
+        }
+        Some("panicked") => {
+            let place =
+                raised(answer).map_or("your source".to_owned(), |(name, _)| name.to_owned());
+            if from_core(text) {
+                format!(
+                    "this text comes from the core library. Look in {place} for an index, a sum, a \
+                     subtraction, a division or an unwrap that can fail"
+                )
+            } else {
+                format!("look for this text in {place}, or in a function that it uses")
+            }
+        }
+        _ => "look for a loop or a recursion that does not end".to_owned(),
+    })
 }
 
 fn text(answer: &Value, options: &Options) -> String {
@@ -215,7 +247,12 @@ fn text(answer: &Value, options: &Options) -> String {
     } else {
         format!("hc compiled {path} for this run. Nothing checked the code: hc certify does that.")
     };
-    format!("{first}\n{cost}  {note}\n")
+    let place = raised(answer).map_or(String::new(), |(name, callers)| {
+        let callers: Vec<_> = callers.iter().map(|name| format!(", called by {name}")).collect();
+        let more = if callers.len() > 4 { ", and so on" } else { "" };
+        format!("  raised in {name}{}{more}\n", callers[..callers.len().min(4)].concat())
+    });
+    format!("{first}\n{place}{cost}  {note}\n")
 }
 
 fn execute(options: &Options) -> Result<(Value, u8)> {
@@ -243,8 +280,8 @@ fn execute(options: &Options) -> Result<(Value, u8)> {
     answer["format"] = FORMAT.into();
     answer["certified"] = certified.into();
     let next = next(&answer);
-    answer["next"] = next.into();
     let code = if next.is_some() { FINDING } else { 0 };
+    answer["next"] = next.into();
     Ok((answer, code))
 }
 

@@ -32,7 +32,7 @@ from _project_clone import clones, dereferences  # noqa: E402
 from _project_iterators import iterators  # noqa: E402
 from _project_language import (  # noqa: E402
     Project, closures, fields_and_lints, macros, markers, nopanic, operators, ownership, patterns, printing, projections,
-    traits,
+    snapshot_members, traits,
 )
 from _project_ranges import ranges  # noqa: E402
 from _project_traits import nested_equality  # noqa: E402
@@ -492,7 +492,7 @@ def main() -> int:
     projects = [*packages(), *workspaces(), *configurations(), *scarb_features(), *traits(), *projections(),
                 *macros(), *fields_and_lints(), *nopanic(), *patterns(), *operators(), *ownership(), *closures(),
                 *markers(), *nested_equality(), *ranges(), *iterators(), *builtins(), *clones(), *dereferences(),
-                *callables(), *printing()]
+                *callables(), *printing(), *snapshot_members()]
     cases = [case for case in projects
              if not args.only or any(label in case.name for label in args.only)]
     if not cases or args.jobs < 1 or len(cases) != len({case.name for case in cases}):
