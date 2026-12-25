@@ -91,3 +91,36 @@ fn trap_keys() {
     // The two keys are the same place.
     assert_eq!(shop.trap_other_key(user(1), user(1)), 11);
 }
+
+#[test]
+fn ways() {
+    let shop = deploy();
+    shop.good_written(8);
+    assert_eq!(shop.good_both_ways(9), 24);
+    assert_eq!(shop.good_both_ways(1), 32);
+    assert_eq!(shop.good_nested_ways(0), 32);
+    assert_eq!(shop.good_nested_ways(9), 40);
+    assert_eq!(shop.good_nested_ways(1), 33);
+    assert_eq!(shop.good_two_reads(), 16);
+    assert_eq!(shop.good_core(7), 32);
+    assert_eq!(shop.good_after_condition(9), 16);
+    assert_eq!(shop.good_after_condition(1), 32);
+}
+
+#[test]
+fn trap_ways() {
+    let shop = deploy();
+    assert_eq!(shop.trap_ways(9), 2);
+    assert_eq!(shop.trap_ways(1), 3);
+    assert_eq!(shop.trap_early_end(9), 2);
+    assert_eq!(shop.trap_early_end(1), 1);
+    assert_eq!(shop.trap_packed(127), 240);
+    assert_eq!(shop.trap_raw_read(), 10);
+}
+
+#[test]
+fn width() {
+    let shop = deploy();
+    assert_eq!(shop.wide_values(7), 7);
+    assert_eq!(shop.small_values(7), 7);
+}

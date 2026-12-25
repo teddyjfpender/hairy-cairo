@@ -78,6 +78,18 @@ Till.fee  (2 calls)
 | column `with calls` | Gas of the line and of all that it calls |
 | column `not run` | Gas that calls paid for this line when it did not run |
 
+A call that ends with a panic stops early, so it says little about what a call costs. The mean, the kinds and the
+lines have only the calls that succeed:
+
+```
+Pool.swap  (7 calls, 2 of them end with a panic)
+  mean of 5 that succeed       3 202 712
+  ...
+  not in it: calls that end with a panic, 454 820 to 969 360 gas
+```
+
+If every call of an entry point ends with a panic, the numbers are of those calls.
+
 ### Gas for lines that did not run
 
 A Cairo function withdraws gas for the dearest way that can follow. If a call then takes a cheap
@@ -133,7 +145,14 @@ text. If the command ends with an error, both files have the error.
 
 The two versions must be two directories. Calls are matched by test, contract, entry point and
 position. New and removed calls are listed and not compared. If a test makes another number of
-calls than before, a pair can be two different calls, and the report has a warning.
+calls than before, a pair can be two different calls, and the report has a warning. There is also a warning if a
+call succeeds in one version and ends with a panic in the other.
+
+A test that fails has no gas, so its calls cannot be compared. If a test fails in the new version, the report names
+it, and the exit code is 1 with or without a limit. `--allow-unknown` does not change that. Less gas is no success if
+the tests do not pass. A test that fails only in the old version is unknown.
+
+Tests can miss a change of behaviour. [`hc same`](same.md) compares the two contract classes for all inputs.
 
 Each change has a cause:
 
@@ -163,15 +182,15 @@ The report also has the size of each class before and after, next to the limit o
 | Exit code | Meaning |
 | --- | --- |
 | 0 | Every call was measured, and no call is over the limit. |
-| 1 | At least one call is over `--max-increase`. |
+| 1 | A test does not pass (`diff`: in the new version), or at least one call is over `--max-increase`. |
 | 2 | An error, without a report: the source changed after the tests ran, the sums differ from Foundry's report, a file is damaged, an option is wrong, or no call has the name in `--entry`. |
-| 3 | Unknown: a call or a test could not be measured. The report names it. |
+| 3 | Unknown: a call or a test could not be measured, or the saved test run was stopped. The report names it. |
 
 | Option | Effect |
 | --- | --- |
 | `--run` | Run Foundry first. `SNFORGE` can name the program. |
 | `--release` | With `--run`: use the release profile of Scarb |
-| `--test TEXT` | Only tests whose name contains the text |
+| `--test TEXT` | Only tests whose name contains the text. With `--run`, Foundry runs only these. |
 | `--entry NAME` | Only this entry point: `transfer` or `Token.transfer`. Can be given more than once. In `diff` the new version must have a call of it. |
 | `--max-increase LIMIT` | `diff` only: `5000` for gas, or `1%` of the old total. `NAME=LIMIT` is for one entry point and comes before the limit for all. |
 | `--allow-unknown` | Exit code 0 instead of 3. The report still names what is unknown. |
@@ -182,32 +201,36 @@ The report also has the size of each class before and after, next to the limit o
 Foundry saves no trace for fuzz tests. They are unknown, so a package with fuzz tests needs `--test`
 or `--allow-unknown`.
 
+In a large project, `--run --test TEXT` takes seconds where all tests take minutes. The saved run then has only these
+tests. A later command without `--test` says how many are missing.
+
 ## JSON
 
 The formats are `hc-gas/v1` and `hc-gas-diff/v1`. New fields can be added. A field that is removed
-or changes its meaning gives a new version. All amounts are integers in units of L2 gas, and sums
-over all calls of the entry point. [Conventions](reference/conventions.md) has the fields and words that all
+or changes its meaning gives a new version. All amounts are integers in units of L2 gas. [Conventions](reference/conventions.md) has the fields and words that all
 commands share.
 
 | Field of `hc-gas/v1` | Meaning |
 | --- | --- |
-| `result` | `complete` or `unknown` |
+| `result` | `complete`, `finding` (a test does not pass) or `unknown` |
 | `basis` | What each number rests on |
 | `prices` | The Starknet version of the price table and its source |
 | `profiles` | The Scarb profiles of the test classes |
-| `entries[].calls[]` | `test`, `number` (which call of this entry point in the test), `total`, `ran` (false if no code ran), `gas` by kind, `unknown` (the reason) |
-| `entries[].lines[]` | `file`, `line`, `text`, `gas` by kind with `not_run`, `inclusive` |
+| `entries[].calls[]` | `test`, `number` (which call of this entry point in the test), `total`, `ran` (false if no code ran), `failed` (it ended with a panic, or null if that is not known), `gas` by kind, `unknown` (the reason) |
+| `entries[].gas`, `entries[].lines[]` | Sums over `measured_calls` calls. These are the calls that succeed or, if `of_failed_calls` is true, those that end with a panic. A line has `file`, `line`, `text`, `gas` by kind with `not_run`, `inclusive`. |
+| `failed_tests[]` | Each `test` that does not pass |
 | `untraced[]` | Tests without a usable trace, with the `reason` |
-| `warnings[]` | Empty in this version |
+| `warnings[]` | For example that a filter left out tests of the saved run |
 
 | Field of `hc-gas-diff/v1` | Meaning |
 | --- | --- |
 | `result` | `complete`, `finding` or `unknown` |
-| `entries[].calls[]` | `test`, `number`, `old`, `new`, `change`, `over_limit`, `unknown` |
+| `entries[].calls[]` | `test`, `number`, `old`, `new`, `change`, `over_limit`, `unknown`, `failed` (`old` and `new`: it ended with a panic) |
 | `entries[].causes[]` | `basis`, `estimated`, `known`, `change`, `gas` by kind, `calls`, `edit` (`old` and `new` lines), `name` (the edited declaration or the called entry points), `uses` (what the line names, if that only depends on the edited declaration), `line` (the line that did not change), `through` (the largest cause in the called contract) |
 | `profiles` | The Scarb profiles of the `old` and the `new` test classes |
 | `classes[]` | `contract` with the `old` and `new` size in felts |
-| `new_calls[]`, `removed_calls[]` | Calls that exist in only one version |
+| `failed_tests[]` | Each `test` that does not pass, with the `version`: `new` or `old` |
+| `new_calls[]`, `removed_calls[]` | Calls that exist in only one version. `test_failed` is true if the test does not pass in the other one. |
 
 ## Limits
 
