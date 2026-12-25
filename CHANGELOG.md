@@ -51,7 +51,7 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 - `make install` checks the toolchains, builds only the tools that a user needs, and tries them once.
   `make doctor` runs only the check. See [Install](docs/guide/install.md).
 - A guide for users, with a page for [each task](docs/README.md), an
-  [explanation without Lean](docs/how-it-works.md) and a draft list of [assumptions](docs/assumptions.md).
+  [explanation without Lean](docs/how-it-works.md) and a list of [assumptions](docs/assumptions.md).
 - An [example workflow](docs/guide/examples/certify.yml) for GitHub Actions. We have not run it on GitHub.
 
 - `hc certify` separates proofs from the Cairo source that hold only for an honest placement of memory, as the new
