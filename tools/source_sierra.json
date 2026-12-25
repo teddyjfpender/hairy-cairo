@@ -624,15 +624,63 @@
  },
  "felt_arith": {
   "native": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"function `felt252_div`\"",
+   "casm": {
+    "haskell": "exact",
+    "rust": "exact"
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "1550786909428341948727424049897887188124188806570684299988468024058246738912"
+    ]
+   },
+   "sierra": "exact",
+   "survivors": {
+    "statement 13 felt252_mul: operands": "invalid Sierra",
+    "statement 2 felt252_mul: operands": "same run",
+    "statement 4 felt252_add: operands": "same run"
+   },
    "with-gas": {
-    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"function `felt252_div`\""
+    "casm": {
+     "haskell": "exact",
+     "rust": "exact"
+    },
+    "sierra": "exact"
    }
   },
   "upstream": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"function `felt252_div`\"",
+   "casm": {
+    "haskell": "exact",
+    "rust": "exact"
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "1550786909428341948727424049897887188124188806570684299988468024058246738912"
+    ]
+   },
+   "sierra": "exact",
+   "survivors": {
+    "statement 13 felt252_mul: operands": "invalid Sierra",
+    "statement 2 felt252_mul: operands": "same run",
+    "statement 4 felt252_add: operands": "same run"
+   },
    "with-gas": {
-    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"function `felt252_div`\""
+    "casm": {
+     "haskell": "exact",
+     "rust": "exact"
+    },
+    "run": {
+     "status": "success",
+     "values": [
+      "1550786909428341948727424049897887188124188806570684299988468024058246738912"
+     ]
+    },
+    "sierra": "exact",
+    "survivors": {
+     "statement 2 felt252_mul: operands": "same run",
+     "statement 4 felt252_add: operands": "same run"
+    }
    }
   }
  },
@@ -652,16 +700,68 @@
  },
  "felt_div": {
   "native": {
-   "metered": {
-    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"function `core::felt252_div`\""
+   "casm": {
+    "haskell": "refused: a call cycle without gas has no price for the CASM pass",
+    "rust": "refused: a call cycle without gas has no price for the CASM pass"
    },
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"function `core::felt252_div`\""
+   "metered": {
+    "casm": {
+     "haskell": "sound-only-words",
+     "rust": "sound-only-words"
+    },
+    "run": {
+     "status": "success",
+     "values": [
+      "31824"
+     ]
+    },
+    "sierra": "sound-only, only runs that end",
+    "survivors": {
+     "statement 76 felt252_add: operands": "same run"
+    }
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "31824"
+    ]
+   },
+   "sierra": "panic-results, only runs that end",
+   "survivors": {
+    "statement 36 struct_construct<Tuple<felt252, felt252, Unit>>: operands": "invalid Sierra"
+   }
   },
   "upstream": {
-   "metered": {
-    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"function `core::felt252_div`\""
+   "casm": {
+    "haskell": "refused: a call cycle without gas has no price for the CASM pass",
+    "rust": "refused: a call cycle without gas has no price for the CASM pass"
    },
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"function `core::felt252_div`\""
+   "metered": {
+    "casm": {
+     "haskell": "sound-only-words",
+     "rust": "sound-only-words"
+    },
+    "run": {
+     "status": "success",
+     "values": [
+      "31824"
+     ]
+    },
+    "sierra": "sound-only, only runs that end",
+    "survivors": {}
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "31824"
+    ]
+   },
+   "sierra": "panic-results, only runs that end",
+   "survivors": {
+    "statement 29 felt252_sub: operands": "same run",
+    "statement 60 struct_construct<Tuple<felt252, felt252, Unit>>: operands": "invalid Sierra",
+    "statement 82 felt252_add: operands": "same run"
+   }
   }
  },
  "forward_snapshots": {
