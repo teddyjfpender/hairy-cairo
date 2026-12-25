@@ -81,7 +81,7 @@ parameter:
                             besides these, the part above has one run without a repetition, 2 003 740 gas at most. ...
 ```
 
-A loop can always go through its body once more and then stop with a panic, for example when `i += 1` overflows. So the
+The limit allows for one more run of the body that ends with a panic, for example when `i += 1` overflows. So the
 limit of a loop that repeats n times is about n + 1 bodies, and a call that returns a value often costs one body less.
 `hc bound` does not give a separate limit for calls without a panic.
 

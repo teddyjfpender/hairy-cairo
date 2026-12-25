@@ -236,6 +236,44 @@ pub(in crate::engine) struct Scan {
     values: Values,
     pub(in crate::engine) constants: BTreeMap<u32, BigInt>,
     pub(in crate::engine) traces: BTreeMap<usize, Trace>,
+    /// Values that the function returns.
+    returned: BTreeSet<u32>,
+}
+
+/// The values that something in a function takes, with the lines that do. Lines that only move or
+/// drop a value do not count.
+pub(in crate::engine) struct Readers {
+    lines: BTreeMap<u32, BTreeSet<usize>>,
+    returned: BTreeSet<u32>,
+}
+
+impl Readers {
+    pub(super) fn new(pass: &Pass<'_>, types: &Types, body: &Body) -> Self {
+        let mut lines: BTreeMap<u32, BTreeSet<usize>> = BTreeMap::new();
+        let mut scan = Scan::default();
+        scan.walk(
+            pass,
+            types,
+            body,
+            |_| false,
+            |_, i, info, args, _| {
+                let name = info.name.as_str();
+                if moves(name) || matches!(name, "drop" | "dup" | "snapshot_take" | "store_local") {
+                    return;
+                }
+                for x in args {
+                    lines.entry(*x).or_default().insert(body.lines[i].mark);
+                }
+            },
+        );
+        Self { lines, returned: scan.returned }
+    }
+
+    /// Something other than these lines needs the value.
+    pub(in crate::engine) fn beyond(&self, value: u32, lines: &BTreeSet<usize>) -> bool {
+        self.returned.contains(&value)
+            || self.lines.get(&value).is_some_and(|all| !all.is_subset(lines))
+    }
 }
 
 impl Scan {
@@ -259,7 +297,10 @@ impl Scan {
                 self.join(&mut before[i + 1], facts);
                 continue;
             }
-            let Some(info) = pass.info(line) else { continue };
+            let Some(info) = pass.info(line) else {
+                self.returned.extend(line.args.iter().filter_map(|x| facts.vars.get(x)));
+                continue;
+            };
             let args: Vec<u32> = line
                 .args
                 .iter()

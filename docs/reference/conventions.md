@@ -13,8 +13,9 @@ These rules hold for the commands with a report: `certify`, `diff`, `same`, `gas
 | 3 | Unknown: a part could not be decided, measured or read | `hc same` has an entry point that is not decided |
 
 If there is a finding and also something unknown, the code is 1. `--allow-unknown` turns 3 into 0. The report
-still names what is unknown. `hc certify`, `hc optimize`, `hc verify`, `hc op` and `hc rule` have no report with 3:
-what they cannot prove is not certified, and what the checker does not accept is not used.
+still names what is unknown. `hc certify`, `hc optimize`, `hc verify` and `hc op` have no report with 3:
+what they cannot prove is not certified, and what the checker does not accept is not used. If our front end
+does not support the source, or a class is too old, `hc optimize` and `hc verify` end with 3 and an error that says so.
 
 The [single steps](commands.md), such as `hc compile`, use 0, 1 for every error, and 3 for a program that they do
 not support. A wrong option is 2 there too.
@@ -36,7 +37,7 @@ not support. A wrong option is 2 there too.
 
 An option that is not in a command's `--help` does not apply to it. The files of `--report` and `--markdown` never
 replace an input. They are empty until the work is done, and after an error they have the error, so nobody can take
-the file of an earlier run for this one. Only a wrong option leaves them as they were.
+the file of an earlier run for this one. `hc rule` writes its finished parts there on the way, with `null` as `result`. Only a wrong option leaves them as they were.
 
 ## Text
 
@@ -77,6 +78,6 @@ A new field can come at any time. A field that goes away or gets another meaning
 | `reported` | It comes from the input, another program or the protocol, and was not checked here |
 
 `unknown` stands where the command does not know, and says nothing about your program. `hc certify` uses
-finer words for its [claims](../certify.md). For the other commands but `hc optimize`,
+finer words for its [claims](../certify.md). For the other commands,
 [What each command claims](../spec/30-claims-of-commands.md) lists every sentence and field with a proof, a limit or a
 saving, what is behind it, and what it does not say.

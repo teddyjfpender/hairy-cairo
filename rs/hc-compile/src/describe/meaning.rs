@@ -81,6 +81,15 @@ pub struct Expected {
     pub owed: Vec<usize>,
 }
 
+/// `replaces NAME`: operations of a program that this one could stand for.
+#[derive(Debug, Clone)]
+pub struct Replaced {
+    /// Its line.
+    pub line: usize,
+    /// The lines below, each with its number. They have the form of a rewrite rule.
+    pub lines: Vec<(usize, String)>,
+}
+
 /// The extra blocks of a workbench file.
 #[derive(Debug, Clone, Default)]
 pub struct Workbench {
@@ -88,13 +97,15 @@ pub struct Workbench {
     pub meanings: BTreeMap<&'static str, Meaning>,
     /// Specialisations to test.
     pub instances: Vec<Instance>,
+    /// What operations stand for, by operation.
+    pub replaced: BTreeMap<String, Replaced>,
 }
 
 /// Splits a workbench file into descriptions for the backends and the text of the extra blocks.
 /// Both keep their line numbers. A block goes on until a line that starts without a space. A
 /// `for` block belongs to the kind of its first declaration.
 pub fn split(text: &str) -> (String, String) {
-    let ours = |line: &str| line.starts_with("meaning ") || line.starts_with("try ");
+    let ours = |line: &str| ["meaning ", "try ", "replaces "].iter().any(|k| line.starts_with(k));
     let starts = |line: &str| line.starts_with(|c: char| !c.is_whitespace() && c != '#');
     let lines: Vec<&str> = text.lines().collect();
     let (mut plain, mut extra) = (String::new(), String::new());
@@ -117,10 +128,44 @@ pub fn split(text: &str) -> (String, String) {
     (plain, extra)
 }
 
+/// Takes the `replaces` blocks out of the text. The rest keeps its line numbers.
+fn replaced(text: &str) -> Parsed<(String, BTreeMap<String, Replaced>)> {
+    let (mut rest, mut out) = (String::new(), BTreeMap::new());
+    let mut open: Option<(String, Replaced)> = None;
+    let mut close = |block: Option<(String, Replaced)>| match block {
+        Some((name, block)) => {
+            let line = block.line;
+            let second = out.insert(name.clone(), block).is_some();
+            if second { Err(at(line, format!("a second `replaces` for {name}"))) } else { Ok(()) }
+        }
+        None => Ok(()),
+    };
+    for (line, text) in (1..).zip(text.lines()) {
+        let plain = text.split('#').next().unwrap_or_default().trim_end();
+        if let Some(name) = plain.strip_prefix("replaces ") {
+            let block = Replaced { line, lines: vec![] };
+            close(open.replace((name.trim().to_owned(), block)))?;
+        } else if !plain.is_empty() && !plain.starts_with(char::is_whitespace) {
+            close(open.take())?;
+            rest.push_str(text);
+        } else if let Some((_, block)) = &mut open {
+            if !plain.is_empty() {
+                block.lines.push((line, plain.trim_start().to_owned()));
+            }
+        } else {
+            rest.push_str(text);
+        }
+        rest.push('\n');
+    }
+    close(open)?;
+    Ok((rest, out))
+}
+
 /// Reads the extra blocks.
 pub fn read(text: &str, ds: &Descriptions) -> Parsed<Workbench> {
-    let mut c = Cursor::new(text)?;
-    let mut out = Workbench::default();
+    let (text, replaced) = replaced(text)?;
+    let mut c = Cursor::new(&text)?;
+    let mut out = Workbench { replaced, ..Workbench::default() };
     while c.next_line() {
         let line = c.line();
         if c.keyword("try") {
@@ -154,7 +199,7 @@ pub fn read(text: &str, ds: &Descriptions) -> Parsed<Workbench> {
                 return Err(at(line, format!("a second meaning of {name}")));
             }
         } else {
-            return c.fail("like, given, let, take, meaning or try");
+            return c.fail("like, given, let, take, meaning, try or replaces");
         }
     }
     Ok(out)
@@ -385,6 +430,12 @@ impl Meaning {
             _ => None,
         };
         self.rules.iter().filter_map(take).collect()
+    }
+
+    /// The lines of the conditions on inputs.
+    pub fn conditions(&self) -> Vec<usize> {
+        let given = self.rules.iter().filter(|(_, rule)| matches!(rule, Rule::Given(_)));
+        given.map(|(line, _)| *line).collect()
     }
 
     /// The branch and the outputs for an input. `None` if a `given` condition does not hold.

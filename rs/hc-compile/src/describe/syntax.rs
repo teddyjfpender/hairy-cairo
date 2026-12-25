@@ -180,6 +180,19 @@ pub(crate) struct Procedure {
     pub(crate) body: Block,
 }
 
+/// A hint in a description.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HintUse {
+    /// Where it is.
+    pub line: usize,
+    /// The name that the VM knows.
+    pub name: &'static str,
+    /// The names of what it reads.
+    pub inputs: Vec<&'static str>,
+    /// The names of the cells that it writes.
+    pub outputs: Vec<&'static str>,
+}
+
 /// Every operation, with the functions and procedures they use.
 #[derive(Debug, Clone, Default)]
 pub struct Descriptions {
@@ -242,6 +255,40 @@ impl Descriptions {
         Some((op.line, op.branches.iter().map(|b| (b.line, b.label)).collect()))
     }
 
+    /// The number of an operation's branches. `None` if it depends on the generic arguments.
+    pub fn branches(&self, id: &str) -> Option<usize> {
+        let op = self.operations.get(id)?;
+        op.branches.iter().all(|b| b.each.is_none()).then_some(op.branches.len())
+    }
+
+    /// The hints of all operations and procedures.
+    pub fn hints(&self) -> Vec<HintUse> {
+        fn walk(block: &Block, out: &mut Vec<HintUse>) {
+            let names = |cells: &[(Word, Expr)]| cells.iter().map(|(name, _)| *name).collect();
+            for (line, statement) in block {
+                match statement {
+                    Stmt::Hint(name, inputs, outputs) => out.push(HintUse {
+                        line: *line,
+                        name,
+                        inputs: names(inputs),
+                        outputs: names(outputs),
+                    }),
+                    Stmt::When(_, yes, no) => [yes, no].into_iter().for_each(|b| walk(b, out)),
+                    Stmt::Each(_, _, body) | Stmt::Pad(body) => walk(body, out),
+                    _ => {}
+                }
+            }
+        }
+        let mut out = Vec::new();
+        for operation in self.operations.values().chain(self.variants.values()) {
+            if let Body::Code(_, block) = &operation.body {
+                walk(block, &mut out);
+            }
+        }
+        self.procedures.values().for_each(|p| walk(&p.body, &mut out));
+        out
+    }
+
     /// The names of an operation's parameters, one entry per parameter, and the line of each.
     /// `None` if their number depends on the generic arguments.
     pub fn parameters(&self, id: &str) -> Option<Vec<(usize, ParameterName)>> {
@@ -264,6 +311,21 @@ impl Descriptions {
             }
         }
         Some(out)
+    }
+
+    /// The names of the cells that an operation gives, over all branches.
+    pub fn results(&self, id: &str) -> Vec<&'static str> {
+        fn walk(e: &Expr, out: &mut Vec<&'static str>) {
+            match e {
+                Expr::Name(name) => out.push(name),
+                Expr::List(all) => all.iter().for_each(|e| walk(e, out)),
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        let branches = self.operations.get(id).into_iter().flat_map(|op| &op.branches);
+        branches.flat_map(|b| &b.outputs).for_each(|o| walk(&o.cells, &mut out));
+        out
     }
 
     /// The names of an operation's generic arguments.

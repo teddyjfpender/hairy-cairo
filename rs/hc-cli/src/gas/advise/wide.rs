@@ -82,8 +82,8 @@ pub(super) fn values(
             what: names.join(", "),
             reason: format!(
                 "a `u256` takes two storage slots and a `u128` one. The second slots cost one call \
-                 {}. If no value can reach 2^128, store a `u128`. A larger one then panics or needs \
-                 a check, and the storage layout changes, so it is only for a new contract",
+                 an estimated {}. If no value can reach 2^128, store a `u128`. A larger one then panics \
+                 or needs a check, and the storage layout changes, so it is only for a new contract",
                 each.join(", ")
             ),
         };
