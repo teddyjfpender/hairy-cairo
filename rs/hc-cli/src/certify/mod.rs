@@ -424,10 +424,10 @@ fn publish(options: &Options, report: &Value, rows: &[Outcome]) -> Result<()> {
 /// Write the file of `--report`.
 fn save(options: &Options, text: &str) -> Result<()> {
     if let Some(path) = &options.report {
-        let inputs = if options.path.is_file() { vec![options.path.clone()] } else { Vec::new() };
-        let root = options.path.is_dir().then_some(options.path.as_path());
+        let inputs = [Some(&options.path), options.casm.as_ref()].into_iter().flatten();
+        let inputs: Vec<_> = inputs.filter(|path| path.is_file()).cloned().collect();
         let files = vec![(path.clone(), text.into())];
-        crate::output::write(&inputs, files, root.as_slice()).context("writing the report")?;
+        crate::output::reports(&inputs, files).context("writing the report")?;
     }
     Ok(())
 }

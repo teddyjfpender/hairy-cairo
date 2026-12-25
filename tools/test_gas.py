@@ -529,7 +529,7 @@ def check_gate(t: Tests) -> None:
     for option in ("--report", "--markdown"):
         for args in ((old,), ("diff", t.fresh(), old)):
             source = (old / SOURCE).read_bytes()
-            t.run(*args, option, str(old / SOURCE), code=ERROR, says="would replace a project input")
+            t.run(*args, option, str(old / SOURCE), code=ERROR, says="would replace a source file")
             require((old / SOURCE).read_bytes() == source, f"{option} changed a source")
     print("test_gas: limits of single entry points, and files for a pull request")
 
