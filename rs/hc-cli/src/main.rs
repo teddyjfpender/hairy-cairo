@@ -14,6 +14,7 @@ mod derive;
 mod diff;
 mod engine;
 mod exit;
+mod facts;
 mod fresh;
 mod gas;
 mod help;
@@ -32,6 +33,7 @@ mod run;
 mod same;
 mod scratch;
 mod summary;
+mod words;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -167,6 +169,10 @@ enum Command {
     Diff(diff::Options),
     /// Compare the behaviour of two versions of a contract.
     Same(same::Options),
+    /// List what each entry point can do: storage, calls, events, and who may cause it.
+    Facts(facts::Options),
+    /// List how each entry point can fail, with the texts.
+    Panics(facts::Options),
     /// Assemble structured CASM into bytecode and rendered hints. This does not verify optimizations.
     AssembleIr {
         /// Structured o2-casm/v0 document.
@@ -665,6 +671,8 @@ fn execute(command: Command) -> Result<(), Failure> {
         | Command::Bound(_)
         | Command::Diff(_)
         | Command::Same(_)
+        | Command::Facts(_)
+        | Command::Panics(_)
         | Command::Op(_)
         | Command::Rule(_)
         | Command::Optimize { .. }
@@ -786,6 +794,8 @@ fn main() -> ExitCode {
         Command::Bound(options) => return gas::bound::run(options),
         Command::Diff(options) => return diff::run(options),
         Command::Same(options) => return same::run(options),
+        Command::Facts(options) => return facts::run(options, facts::View::Facts),
+        Command::Panics(options) => return facts::run(options, facts::View::Panics),
         Command::Op(options) => return op::run(options),
         Command::Rule(options) => return engine::lab::run(options),
         Command::Optimize { source, out, options } => {

@@ -1,8 +1,8 @@
 # 30. What each command claims
 
 This chapter lists each text, word and JSON field of `hc gas`, `hc advise`, `hc bound`, `hc op`, `hc rule`,
-`hc same`, `hc diff`, `hc optimize`, `hc verify` and `hc run` that states a proof, a limit, a measurement or a saving. It
-says what is behind it, and what it does not say. `hc certify` has the same in [Read a report](../guide/read-a-report.md).
+`hc same`, `hc diff`, `hc facts`, `hc panics`, `hc optimize`, `hc verify` and `hc run` that states a proof, a limit, a measurement or a
+saving. It says what is behind it, and what it does not say. `hc certify` has the same in [Read a report](../guide/read-a-report.md).
 
 The list comes from the source code. `tools/test_claims.py` is a part of `make lint`. It reads the texts in the code
 again, and fails
@@ -22,7 +22,7 @@ It cannot judge whether a row is right. A reviewer has to compare the row with w
 - A single word in small letters is a field or a value of the JSON report.
 - Paths in the third column start at the root of the repository or at `rs/hc-cli/src`.
 - A text that stops the command with an error is not listed.
-- `hc bound`, `hc rule`, `hc same`, `hc optimize` and `hc verify` run `hc-check` and read its answer. They trust the program that `HC_CHECK` names.
+- `hc bound`, `hc rule`, `hc same`, `hc facts`, `hc optimize` and `hc verify` run `hc-check` and read its answer. They trust the program that `HC_CHECK` names.
 
 ## All commands
 
@@ -317,6 +317,25 @@ proved. The report has a line for each of these.
 | `The debug data names it in storage. Data that the old class wrote may not fit.` | compared | `stored`, above | That a deployed contract has such data |
 | `no class has an` | unknown | Neither ABI can be read | - |
 
+## `hc facts` and `hc panics`
+
+| Text | Basis | What is behind it | What it does not say |
+| --- | --- | --- | --- |
+| `never` | proved | `HairyCairoChecker.Effects.never_asks`, for the function of the entry point. `hc-check` gets the Sierra that `hc` decoded, and `facts/proof.rs absent` stops the command if the report has an effect that the checker proves absent. The premise is `Effects.Named`: a system call announces itself with its own selector. | Anything about CASM, about what a called contract does, or about effects that are in the report. With `never in its own code`, the entry point also runs the code of another class. |
+| `never`, `checker_problem` | estimated | The same if the word after it is `estimated`, without an answer of `hc-check`, from `facts/step.rs`. `checker_problem` has the reason. | That it is proved |
+| `Estimated: read from Sierra without a proof.`, `Estimated: read from Sierra without a proof. …`, `The lists have everything that the code of this class can do on any path, and more: a row does not say that an input leads there. That an effect is not listed rests on one rule: only an operation that takes the system pointer can make a system call, and the report has each such operation on every path.`, `claim` | estimated | `facts/flow.rs`: a walk through all functions that the entry point reaches, with sets of values, until nothing changes. `tools/check_facts_command.py` plants effects and compares the report with what the official runner does. | That a row can happen. That the walk is right for every program: no theorem is about it, apart from the kinds under `never`. |
+| `place`, `places`, `address`, `keys`, `cells`, `values`, `to`, `event`, `data` | estimated | `facts/value.rs` and `facts/place.rs`: the constants and the parts of the input that a value is made of | That other values are impossible where the text has `<…>` |
+| `variable`, `false_name` | compared | `words.rs`: a word from the ABI, the debug data, the source or a list of common names whose hash is the address or the selector | That the source on this computer is the source of the class |
+| `conditions`, `caller`, `own_write` | estimated | `facts/step.rs`: comparisons that have the same result on every path to the row. `own_write` is true if this call can write what the check reads. | That the check is enough, or that a row without a condition has none. The command can miss one. |
+| `after_call` | estimated | Some path to the row calls another contract or class first, `facts/flow.rs Past` | That the other contract calls back, or that this does harm |
+| `<unknown>`, `computed_address`, `effect`, `own_code_only` | unknown | An address or a value that depends on data, the code of another class, or an operation that `facts/step.rs` does not know. Exit code 3, apart from values | That nothing happens there |
+| `uses`, `questions`, `computations`, `reads_gas`, `proof_facts` | estimated | Fields of the execution info that the code takes out, block hashes and class hashes, system calls that only compute, and the gas counter | That a result depends on them |
+| `panics`, `known`, `failed_call`, `into_u96_guarantee`, `unsafe_panic` | estimated | The data of each panic that the entry point can return, `facts/rows.rs`. `known` is false if the text depends on data. The last two are names of operations. | That an input leads there, or that a called contract does not fail with another text |
+| `panics_known` | unknown | False if the result of the entry point has another form than the compiler gives it. Exit code 3 of `hc panics` | That it cannot fail |
+| `view` | reported | The ABI calls the entry point a view. The report has a note if it writes. | That it changes nothing |
+| `identity`, `versions`, `source_places` | - | As in `hc diff` | - |
+| `read the source at each line with 'computed address' or 'unknown'`, `read the source of the entry points that have 'unknown'` | - | The next step if the result is `unknown` | That the rest is fine |
+
 ## `hc run`
 
 The result, the steps and the gas are measured: they come from one run in the official Cairo VM, for exactly these arguments.
@@ -398,6 +417,8 @@ files for the checker. `hc same` keeps the answers of the runner in `facts`:
 | `hc op` | No check failed. A check that did not run says `unknown`, and an open goal does not count. | A check failed, or Lean refuses a proof by hand | - |
 | `hc rule` | For each rule a use ran, and no run speaks against it | A run has another result or more gas, or Lean refuses a proof by hand | No use of a rule ran |
 | `hc diff` | Every entry point and the ABI are equal, or only names changed | An entry point or the ABI changed | An ABI cannot be read, and there is no other change |
+| `hc facts` | Every address and every operation is known. It is no judgement about the effects. | - | An address is computed, the code of another class runs, or an operation is not known |
+| `hc panics` | The panics of every entry point are listed | - | The result of an entry point has another form than the compiler gives it |
 | `hc optimize` | A bundle was written, with or without a change | `hc-check` refuses the CASM of the original, or `--require-rewrite`, `--require-complete` or `--reject-external` is not met | Our front end does not support the source, or the class is from before Sierra 1.5 |
 | `hc verify` | Every check passed again, and the bundle has the same files | A check refuses the bundle, or `--class` or an option such as `--require-rewrite` is not met | As above |
 | `hc same` | Every entry point is the same, by proof, or `--expect` accepts its answer | A difference was measured that `--expect` does not accept | Another answer that `--expect` does not accept |

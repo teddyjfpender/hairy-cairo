@@ -75,6 +75,9 @@ enum Command {
     ClassPack(Pack),
     /// Run entry points of two contract classes on the same inputs, and look for a difference.
     ClassDiffer(Differ),
+    /// Run all entry points of a contract class on many inputs, and list what the runs did. For
+    /// `tools/check_facts_command.py`.
+    ClassObserve(Observe),
     /// Repackage a versioned Sierra program with the original class ABI and entry points.
     ClassRepack(Repack),
     /// Lower Sierra JSON to the CASM artifact (JSON).
@@ -358,6 +361,34 @@ fn class_differ(args: &Differ) -> Result<()> {
 }
 
 #[derive(clap::Args, Debug)]
+struct Observe {
+    class: PathBuf,
+    /// Inputs for each entry point.
+    #[arg(long, default_value_t = 500)]
+    inputs: usize,
+    /// Seconds for each entry point.
+    #[arg(long, default_value_t = 20)]
+    seconds: u64,
+    /// The same seed gives the same inputs.
+    #[arg(long, default_value_t = 1)]
+    seed: u64,
+    #[arg(short, long)]
+    output: PathBuf,
+}
+
+fn class_observe(args: &Observe) -> Result<()> {
+    let class =
+        std::fs::read(&args.class).with_context(|| format!("reading {}", args.class.display()))?;
+    let time = std::time::Duration::from_secs(args.seconds);
+    let limits =
+        hc_oracle::differ::Limits { inputs: args.inputs, time, seed: args.seed, quiet: false };
+    std::panic::set_hook(Box::new(|_| {}));
+    let found = hc_oracle::differ::observe(&class, limits);
+    let _ = std::panic::take_hook();
+    write(&args.output, &(serde_json::to_string(&found?)? + "\n"))
+}
+
+#[derive(clap::Args, Debug)]
 struct Repack {
     source: PathBuf,
     sierra: PathBuf,
@@ -574,6 +605,7 @@ fn main() -> Result<()> {
         Command::CompiledClassHash { source } => print_compiled_class_hash(&source)?,
         Command::ClassPack(args) => class_pack(&args)?,
         Command::ClassDiffer(args) => class_differ(&args)?,
+        Command::ClassObserve(args) => class_observe(&args)?,
         Command::ClassRepack(args) => repack(&args)?,
         Command::Casm { sierra: input, output, no_gas, entry_costs } => {
             write_casm(&input, &output, no_gas, entry_costs.as_deref())?;

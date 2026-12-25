@@ -37,6 +37,8 @@ proved, measured or only estimated. `hc --help` has the same groups.
 | Question | Start with |
 | --- | --- |
 | What do I have to trust? | [Assumptions](../assumptions.md), and the list in each report of [`hc certify`](read-a-report.md) |
+| What can each entry point write, call and replace, and who may do it? | [`hc facts`](../facts.md) |
+| How can a call fail? | [`hc panics`](../facts.md#panics) |
 | Which entry points changed in this upgrade? | [`hc diff`](../diff.md) |
 | Is a difference between two versions intended? | [`hc same`](../same.md). It shows an input for a difference. |
 | Is the new text of an error the only change? | [`hc same --ignore-panic-data`](../same.md#a-version-with-other-error-texts) |

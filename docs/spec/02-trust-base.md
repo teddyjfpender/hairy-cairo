@@ -614,6 +614,13 @@ says nothing about gas or CASM. A user has to ask for it, and no receipt or rele
 For contract classes, `hc same` also trusts the official library that decodes a class, and its own pairing of
 entry points by kind and selector. Its answer `different` is a measurement and rests on no theorem.
 
+### System calls that a function never makes (`hc-check sierra-effects` and `hc facts`)
+
+[This check](29-same-behaviour.md#299-system-calls-that-a-function-never-makes) trusts the same files for the meaning of
+Sierra. Its premise is `Effects.Named`: a system call announces itself to the host with its own selector. A
+user has to ask for it, and no receipt or release obligation counts it. In `hc facts` only the lines `never … (proved)`
+rest on it. That the entry point of the class is the function that was asked about rests on the decoder and the pairing in `hc`.
+
 ### Contract entry points receive a mid-segment pointer
 
 > **Pending human review.** This argument is informal. No Lean theorem

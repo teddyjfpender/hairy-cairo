@@ -23,6 +23,8 @@ production-ready (`production: false`). A state on this page is about the comman
 | [`hc run`](../guide/first-program.md#run-it) | `usable` | **Measured:** one run in the official Cairo VM | `test_run.py` | It takes the programs that `hc certify` can compile, and no contract. One run proves nothing. |
 | [`hc diff`](../diff.md) | `usable` | **Compared:** the code, the ABI and the size of two classes | `check_diff_command.py` | It proves nothing. It does not compare storage variables, because a class has only their addresses. No command gives one answer for an upgrade (`diff`, `same`, storage and gas together). |
 | [`hc same`](../same.md) | `partial` | **Proved:** `same`, for all inputs, with the assumptions in the report. **Measured:** `different`, by an input that shows it. `not decided` is neither. | `check_same.py`, `check_same_values.py`, `check_same_command.py` | Some entry points stay `not decided`, mostly after a change of arithmetic, of a loop, or of the compiler version. In some large functions the compiler joins paths in another order, and the proof loses the link between equal values. A search that finds no difference is no evidence that there is none. Gas is not compared. |
+| [`hc facts`](../facts.md) | `usable` | **Proved** for the Sierra program: which kinds of system calls an entry point never makes. **Estimated:** everything else, such as variables, targets and checks of the caller | `check_facts_command.py`, with many runs in the official runner | It reads one class. A computed address or code of another class gives `unknown`. A condition in the report does not say that the check is enough. |
+| [`hc panics`](../facts.md#panics) | `usable` | **Estimated:** the panics on all paths of this class, with their texts and lines | `check_facts_command.py` | A line can be that of other code nearby. Panics of called contracts are not listed. |
 
 ## Use less gas
 
@@ -62,5 +64,5 @@ production-ready (`production: false`). A state on this page is about the comman
 - **One proof for an optimized contract.** Lean has a theorem that joins the optimizer with the compiled code, but in another
   branch. The comparison of the optimizer has learned more operations since then, and the theorem needs a case for each one.
 - **The official front end as a fallback** in `hc certify`, for programs that ours refuses.
-- **What an entry point can read, write and call**, a list of the panics it can end with, and one command for an upgrade.
+- **One command for an upgrade**, with the answers of `hc diff`, `hc same`, `hc facts` and `hc gas diff` together.
 - **A download.** `make dist` builds an archive, and nothing is published. See [Download](../guide/download.md).
