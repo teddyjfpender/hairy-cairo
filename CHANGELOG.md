@@ -26,7 +26,7 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 - `hc gas` gives the gas of Starknet Foundry tests to source lines, and `hc gas diff` names the edits behind a
   change. See [Find where gas goes](docs/gas.md). These are measurements and not proofs.
 - `hc advise` proposes patches that save gas in those tests. See [Make a contract cheaper](docs/advise.md).
-- `hc gas diff DIR --class CONTRACT=FILE` runs your tests again with another class of a contract, for example from
+- `hc gas diff DIR --replace CONTRACT=FILE` runs your tests again with another class of a contract, for example from
   `hc optimize`, and compares the gas of each call.
 - `hc gas` lists the gas of each function, with and without the functions that it calls.
 - `hc advise` writes only the members of a stored struct that a function changes, reads a member only after an early

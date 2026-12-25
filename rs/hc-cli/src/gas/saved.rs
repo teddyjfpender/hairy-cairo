@@ -117,7 +117,7 @@ pub(super) fn run(options: &Options) -> Made {
     // Before the tests run, a wrong file is an error at once.
     let old = Saved::read(&options.old, filter).context("the old version")?;
     let Some(new) = &options.new else {
-        let reason = "--class runs the tests of a package, and OLD is a file";
+        let reason = "--replace runs the tests of a package, and OLD is a file";
         let next = "give the directory of the package";
         return Err(Problem::new(Code::Usage, reason, next).into());
     };

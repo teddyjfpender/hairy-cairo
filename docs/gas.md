@@ -192,9 +192,9 @@ the result is `unknown`, and a change of the compiler is not visible in the repo
 
 `hc optimize` makes a new class, and its report only has an estimate. Run your own tests with this class:
 
-<!-- needs: hc gas diff --class -->
+<!-- needs: hc gas diff --replace -->
 ```sh
-hc gas diff . --run --class Vault=cheaper.contract_class.json --max-increase 0
+hc gas diff . --run --replace Vault=cheaper.contract_class.json --max-increase 0
 ```
 
 The command runs the tests as usual, and then again in a copy of the package. There, the file is in place of the class

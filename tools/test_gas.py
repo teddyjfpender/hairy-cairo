@@ -516,7 +516,7 @@ cat {saved}/gas-report.txt
 
 
 def check_class(t: Tests) -> None:
-    """`--class` runs the tests with another class. Foundry and Scarb are programs that write saved files."""
+    """`--replace` runs the tests with another class. Foundry and Scarb are programs that write saved files."""
     old, new = t.saved["old"], t.saved["new"]
     (name, made), = old["classes"].items()
     (_, other), = new["classes"].items()
@@ -566,8 +566,8 @@ print(saved["report"])
             for key in env:
                 del os.environ[key]
 
-    option = "--class", f"Till={replacement}"
-    text = run(*option, code=FINE, says="ran again with the class of --class")
+    option = "--replace", f"Till={replacement}"
+    text = run(*option, code=FINE, says="ran again with the class of --replace")
     require(f"Till: {replacement}" in text and "causes" not in text.replace("no causes are known", ""), text)
     report = json.loads(run(*option, "--json", code=FINE))
     require([one["contract"] for one in report["replaced"]] == ["Till"], f"replaced: {report['replaced']}")
@@ -577,10 +577,10 @@ print(saved["report"])
     require(totals[0] == totals[1], f"other totals than with two packages: {totals}")
     require(not any(row["causes"] for row in report["entries"]), "a class has no edit")
     run(*option, "--max-increase", "0", code=FINDING, says="OVER THE LIMIT")
-    run("--class", f"Safe={replacement}", code=ERROR, says="no measured call runs a contract with the name Safe",
+    run("--replace", f"Safe={replacement}", code=ERROR, says="no measured call runs a contract with the name Safe",
         saved="old.json")
-    run("--class", "Till", code=ERROR, says="CONTRACT=FILE")
-    run("--class", f"Till={t.scratch / 'gone.json'}", code=ERROR, says="scarb build")
+    run("--replace", "Till", code=ERROR, says="CONTRACT=FILE")
+    run("--replace", f"Till={t.scratch / 'gone.json'}", code=ERROR, says="scarb build")
     run(*option, t.fresh("new"), code=ERROR, says="cannot be used with")
     # The change must come from the class alone, and the class must really have run.
     run(*option, code=ERROR, says="the wrong class for the contract Till", keep="yes", saved="old.json")
@@ -592,7 +592,7 @@ print(saved["report"])
     changed = json.loads(json.dumps(new["classes"][name]))
     (t.scratch / "other-scarb.json").write_text(json.dumps(dict(changed, abi=[])))
     run(*option, code=ERROR, says="Scarb made another class of Till this time", scarb_made="other-scarb.json")
-    print("test_gas: --class runs the tests with another class, and the package stays as it is")
+    print("test_gas: --replace runs the tests with another class, and the package stays as it is")
 
 
 def check_no_code(t: Tests) -> None:

@@ -1,4 +1,4 @@
-//! `hc gas diff DIR --class CONTRACT=FILE`: run the tests of a package with another class of a contract.
+//! `hc gas diff DIR --replace CONTRACT=FILE`: run the tests of a package with another class of a contract.
 //!
 //! The tests run in a copy of the package. Foundry starts Scarb there through a script, which puts the
 //! other class in place of the one that Scarb made. Then the trace must name this file in each call of
@@ -24,7 +24,7 @@ pub(super) struct Class {
     pub(super) file: PathBuf,
 }
 
-/// The value of `--class`.
+/// The value of `--replace`.
 pub(super) fn class(text: &str) -> Result<Class, String> {
     let (contract, file) = text.split_once('=').ok_or("write CONTRACT=FILE")?;
     let plain = |c: char| c.is_ascii_alphanumeric() || c == '_';
@@ -107,7 +107,7 @@ impl Run {
             ..filter.clone()
         };
         let project = Project::read(&place.join(old.root.strip_prefix(&from)?), &filter)
-            .context("the version with the class of --class")?;
+            .context("the version with the class of --replace")?;
         let run = Self { _scratch: scratch, project };
         run.check(&copies)?;
         run.same_build(old, &copies)?;
@@ -149,7 +149,7 @@ impl Run {
             if before.is_some() && after.is_some() && before != after {
                 let reason = format!(
                     "Scarb made another class of {contract} this time, for example because its version \
-                     changed, so --class would not be the only reason for a change"
+                     changed, so --replace would not be the only reason for a change"
                 );
                 let next =
                     "add --run, which also runs the tests with the class of your source again";

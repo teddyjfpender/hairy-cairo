@@ -20,8 +20,8 @@ use super::walk::Kind;
 use super::{Made, Output, Verdict};
 use crate::problem::{Code, Problem};
 
-/// The class of `--class` has no source, and a new program has no edit.
-const REPLACED: &str = "measured: the tests of this package ran again with the class of --class. It has no \
+/// The class of `--replace` has no source, and a new program has no edit.
+const REPLACED: &str = "measured: the tests of this package ran again with the class of --replace. It has no \
                         source lines, so no causes are known";
 
 /// Changes when a field is removed or gets another meaning. New fields can appear without that.
@@ -39,12 +39,12 @@ pub(super) struct Options {
     /// Package directory of the old version, with its saved traces, or a file of `hc gas --report`.
     pub(super) old: PathBuf,
     /// Package directory of the new version, with its saved traces.
-    #[arg(required_unless_present = "class", conflicts_with = "class")]
+    #[arg(required_unless_present = "replace", conflicts_with = "replace")]
     pub(super) new: Option<PathBuf>,
-    /// Run the tests of OLD again with this class of a contract, for example from `hc optimize`:
+    /// Run the tests of OLD again, with this class file in place of the class of a contract:
     /// `Vault=new.contract_class.json`. They run in a copy. Can be given more than once.
-    #[arg(long, value_name = "CONTRACT=FILE", value_parser = class)]
-    pub(super) class: Vec<replaced::Class>,
+    #[arg(long, value_name = "NAME=VALUE", value_parser = class)]
+    pub(super) replace: Vec<replaced::Class>,
     #[command(flatten)]
     pub(super) filter: Filter,
     /// Fail with exit code 1 if a call costs more than this above the old version: `1%` or `5000`.
@@ -58,7 +58,7 @@ pub(super) struct Options {
 
 impl Options {
     pub(super) fn packages(&self) -> Vec<&Path> {
-        let classes = self.class.iter().map(|one| one.file.as_path());
+        let classes = self.replace.iter().map(|one| one.file.as_path());
         std::iter::once(self.old.as_path()).chain(self.new.as_deref()).chain(classes).collect()
     }
 }
@@ -443,7 +443,7 @@ pub(super) fn finish(
 /// The old package, and the same one with other classes. No source changed, so no edit is a cause.
 fn other_class(options: &Options, old: &Project) -> Made {
     options.filter.require_used(old)?;
-    let run = replaced::Run::new(old, &options.filter, &options.class)?;
+    let run = replaced::Run::new(old, &options.filter, &options.replace)?;
     let new = &run.project;
     let table = table(old, new)?;
     let calls = (old.calls(&table)?, new.calls(&table)?);
@@ -458,7 +458,7 @@ fn other_class(options: &Options, old: &Project) -> Made {
     let both = [Side::of(old, &calls.0), Side::of(new, &calls.1)];
     let (verdict, mut report) = finish(both, &entries, warnings, &table, Some(classes));
     report["basis"]["change"] = json!(REPLACED);
-    report["replaced"] = run.rows(&options.class, &calls.1);
+    report["replaced"] = run.rows(&options.replace, &calls.1);
     Ok((verdict, report))
 }
 
