@@ -232,6 +232,25 @@ fn quote(mut data: Span<felt252>) -> Span<felt252> {
 }
 """
 
+# Eight calls have to work before this one does. An answer that the search draws is the right one only now and then.
+PAYOUT = BASE + """
+fn payout(mut data: Span<felt252>) -> Span<felt252> {
+    let amount = number(ref data);
+    let (_, rest) = DivRem::div_rem(amount, 32);
+    assert(rest == 9, 'odd amount');
+    CHECK
+    let mut to = 8;
+    while to != 0 {
+        let words = array![to, amount.into()].span();
+        let mut answer = call_contract_syscall(0x70.try_into().unwrap(), 'pay', words).unwrap_syscall();
+        assert(number(ref answer) == 1, 'not paid');
+        to -= 1;
+    }
+    store(1, amount.into());
+    array![].span()
+}
+"""
+
 
 # Orders with the signature of their owner. The key of an owner is in a map, or in the program, or it is the key of
 # an account that checks the signature of the transaction.
@@ -822,6 +841,17 @@ def check_shown(tools, base, pool):
     for text in (out, summary.read_text()):
         require(f"only the old version fails ({kinds['only the old version fails']}x)" in text
                 and "Others can exist" in text, f"no kinds:\n{text}")
+
+    # Both versions fail at first, one of them only because of an answer that the search drew.
+    limited, free = (tools.pack(side, PAYOUT.replace("CHECK", check), None, ["payout"])
+                for side, check in (("limited", "assert(amount <= 100, 'too much');"), ("free", "")))
+    for seed in range(1, 6):
+        for option in [], ["--ignore-panic-data"]:
+            (row,) = tools.report(limited, free, "--seed", seed, *option, expect=FINDING)[1].values()
+            found = row["difference"]
+            kinds = [kind["what"] for kind in found["kinds"]]
+            require(found["what"] == "whether the call panics" and "only the old version fails" in kinds,
+                    f"seed {seed} {option}: {found}")
 
     # Without the word nobody claims a name, but the map and the key are known.
     source.write_text("struct Storage { funds: u8 }")
