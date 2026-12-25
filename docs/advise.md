@@ -38,7 +38,7 @@ that reads and then writes a whole struct in a map, 8 500 gas were estimated and
 you repeat a number.
 
 `--measure` builds the project and runs all its tests once for each suggestion shown, and once for all
-together. Use `--test` and `--limit` for a large project. With `--run` or `--measure`, `--test` also says which tests
+together, and a few times more if the common patch has to be made smaller. Use `--test` and `--limit` for a large project. With `--run` or `--measure`, `--test` also says which tests
 Foundry runs.
 
 ## Apply the patches
@@ -55,10 +55,27 @@ With `--patches`, the text report names the files and does not repeat their cont
 `Together`, with the estimated saving, the measured one, and the suggestions that are not in it:
 
 * one that changes the same text as a dearer one. Both name each other. Ask again after the patch.
+* one that removes a variable that a dearer one uses, or the other way round.
 * one that breaks stored data. That is your decision. The name of its patch file ends with `BREAKS-STORED-DATA`, and the
   file starts with a warning.
 
 If two suggestions declare a variable with one name, the second gets another name in the common patch.
+
+The rules look at each place alone, so edits that are right alone can be wrong together. For that reason the common patch is
+tried where that is possible:
+
+| You gave | What is done | What the report says |
+| --- | --- | --- |
+| `--measure` | The copy with the patch is built, and all your tests run. | `measured:` |
+| `--run` | The compiler (`scarb check`) reads the copy with the patch. No test runs. | `compared: the compiler accepts` |
+| neither | Nothing | `not tried` |
+
+If the patch does not build, or breaks a test, the command looks for the suggestions that cause it, takes them out and names them.
+So with `--run` or `--measure`, a common patch in the report has passed. A suggestion that was measured alone and failed is
+not in it, and `next` never tells you to apply such a patch. The compiler is the Scarb in `HC_SCARB` or in the search path.
+
+**If the contract is not deployed yet, decide about `pack-struct` first.** The common patch can read one member of a struct alone,
+and then the struct cannot be packed any more. `next` says so if there is such a suggestion.
 
 Tests can miss a change of behaviour. So keep the old class, build again, and compare the two with
 [`hc same`](same.md):
@@ -152,7 +169,7 @@ that price and rounds.
 `--json` prints `hc-advise/v1`, and `--report FILE` writes it to a file. `result` is `complete` or `unknown`. Each suggestion has `kind`, `file`, `line`, `title`, `reason`,
 `assumes`, `safety`, `saving`, `patch`, `overlaps` and `measured`. `safety` is `same-value`,
 `gas-only` or `breaks-stored-data`. `together` has the common patch: the `numbers` of its suggestions, `left_out` with a
-`reason` for each other one, `saving`, `measured` and `patch`. With `--patches`, `patch_file` is the path of the file. `together` is `null` if fewer than two suggestions go together.
+`reason` for each other one, `saving`, `builds`, `measured` and `patch`. `builds` is `true` if the compiler accepted the patch, and `null` if nobody tried it. With `--patches`, `patch_file` is the path of the file. `together` is `null` if fewer than two suggestions go together.
 In `measured`, `l2_gas_saving` and `l1_data_saving` are what the tests showed, and `saving` is the first one without the
 price of the estimated `new_slots_saving`. `next` is one step as text, or `null`.
 
