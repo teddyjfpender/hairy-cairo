@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 
 use super::part::{Part, State};
 use crate::diff::class::Class;
+use crate::exit::FINDING;
 use crate::upgrade::{self, code, interface};
 use crate::{same, upgrade::report as storage_report};
 
@@ -391,7 +392,11 @@ fn strange(part: &Part, contract: &str) -> Value {
         text,
         mark: None,
     };
-    line.json(part, contract)
+    let mut line = line.json(part, contract);
+    if part.report["exit_code"] == FINDING {
+        line["weight"] = json!("finding");
+    }
+    line
 }
 
 /// A part without a report.
@@ -413,6 +418,20 @@ fn missing(part: &Part) -> Value {
     line
 }
 
+/// The exit code of the command says whether something is open, and whether it is a finding. The lines have to
+/// say as much.
+fn covers(rows: &[Value], code: &Value) -> bool {
+    let mut weights =
+        rows.iter().flat_map(|row| list(&row["findings"])).map(|line| &line["weight"]);
+    if *code == 0 {
+        true
+    } else if *code == FINDING {
+        weights.any(|weight| weight == "finding")
+    } else {
+        weights.next().is_some()
+    }
+}
+
 /// All answers that need a reader, by part and contract.
 pub(super) fn all(parts: &[Part]) -> Result<Vec<Value>> {
     let storage_known =
@@ -430,9 +449,7 @@ pub(super) fn all(parts: &[Part]) -> Result<Vec<Value>> {
             "upgrade-check" => storage(part, &mut rows),
             _ => gas(part, &mut rows),
         }
-        // The exit code of the command says whether something is open.
-        let silent = rows.iter().all(|row| list(&row["findings"]).next().is_none());
-        if silent && part.report["exit_code"] != 0 {
+        if !covers(&rows, &part.report["exit_code"]) {
             rows.push(row("-", &Value::Null, &[strange(part, "-")]));
         }
         out.extend(rows);
@@ -585,6 +602,15 @@ mod tests {
         assert!(is_same(&json!({ "result": "same", "basis": "proved" })));
         assert!(!harmless(&json!({ "effect": "?" })));
         assert_eq!(gas_basis(&json!({})), "compared");
+    }
+
+    #[test]
+    fn the_lines_say_as_much_as_the_exit_code() {
+        let rows = |weight: &str| [row("a", &Value::Null, &[json!({ "weight": weight })])];
+        assert!(covers(&[], &json!(0)));
+        assert!(!covers(&[], &json!(3)) && !covers(&[], &json!(1)));
+        assert!(covers(&rows("unknown"), &json!(3)) && !covers(&rows("unknown"), &json!(1)));
+        assert!(covers(&rows("finding"), &json!(1)));
     }
 
     #[test]

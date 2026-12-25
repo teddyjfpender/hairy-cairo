@@ -41,7 +41,7 @@ Exit codes: 0 yes or complete, 1 no, 2 error, 3 unknown. The single steps use 1 
 
 fn overview(command: &Command) -> String {
     let mut out = String::from(
-        "hc checks, compares and improves programs for Cairo 2.22.0. It is experimental, and not audited.\n\n\
+        "hc checks, compares and improves programs for Cairo 2.22.0. It is experimental, and not audited.\n\
          Usage: hc COMMAND [OPTIONS]\n",
     );
     for (title, names) in GROUPS {
