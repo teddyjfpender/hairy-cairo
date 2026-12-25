@@ -11,6 +11,7 @@ use super::suggest::Skipped;
 use super::tree::{Node, Tree, View};
 use super::types::Types;
 use crate::gas::project::Project;
+use crate::gas::report::number;
 
 /// The variable that an expression reads or writes as a whole, if its type is `u256`.
 fn target(
@@ -73,7 +74,7 @@ pub(super) fn values(
         let first = variables[parts.first()?.1].iter().min()?;
         let names: Vec<String> = parts.iter().map(|(_, name)| format!("`{name}`")).collect();
         let each: Vec<String> =
-            parts.iter().map(|(gas, name)| format!("{gas} for `{name}`")).collect();
+            parts.iter().map(|(gas, name)| format!("{} for `{name}`", number(*gas))).collect();
         let skipped = Skipped {
             file,
             line: first.0,
@@ -81,8 +82,8 @@ pub(super) fn values(
             what: names.join(", "),
             reason: format!(
                 "a `u256` takes two storage slots and a `u128` one. The second slots cost one call \
-                 {}. If no value can reach 2^128, store a `u128`. A larger one then panics or needs \
-                 a check, and the storage layout changes, so it is only for a new contract",
+                 an estimated {}. If no value can reach 2^128, store a `u128`. A larger one then panics \
+                 or needs a check, and the storage layout changes, so it is only for a new contract",
                 each.join(", ")
             ),
         };
