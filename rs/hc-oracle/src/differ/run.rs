@@ -1,7 +1,9 @@
 //! One run of an entry point, and what two runs disagree on.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::rc::Rc;
 
 use anyhow::{Context, Result, ensure};
 use cairo_lang_runnable_utils::builder::{EntryCodeConfig, RunnableBuilder};
@@ -20,6 +22,7 @@ use serde_json::{Value, json};
 use super::abi::Abi;
 use super::draw::{Draw, power};
 use super::host::{self, Call, Effect, Host, Input};
+use super::observe::Log;
 use super::places::Hashes;
 use super::reach::Reach;
 use super::sign::{Check, Functions, add};
@@ -52,6 +55,8 @@ pub(super) struct Run {
     pub(super) ran: Vec<usize>,
     /// The places of the storage before the run that it read, in their order.
     pub(super) reads: Vec<Felt252>,
+    /// The places that it wrote to until it ended or failed.
+    pub(super) writes: Vec<Felt252>,
     /// What it did until it ended or failed.
     pub(super) effects: Vec<Effect>,
     pub(super) hashes: Hashes,
@@ -86,6 +91,8 @@ pub(super) struct Entry<'a> {
     pub(super) reach: Reach,
     processor: CairoHintProcessor<'a>,
     context: PreparedStarknetContext,
+    /// Gets everything that the runs do, if somebody wants to know.
+    pub(super) log: Option<Rc<RefCell<Log>>>,
 }
 
 impl Side {
@@ -152,7 +159,7 @@ impl Side {
         for (at, test) in reach.statements.iter().filter_map(|at| self.tests.get(at)).flatten() {
             add(&mut context.hints_dict, before + at, test.code());
         }
-        Ok(Entry { side: self, function, reach, processor, context })
+        Ok(Entry { side: self, function, reach, processor, context, log: None })
     }
 }
 
@@ -173,6 +180,14 @@ fn name_results(program: &mut Program, entries: impl Iterator<Item = usize>) {
 impl Entry<'_> {
     /// Runs the entry point, and adds the answers that it needed to the input.
     pub(super) fn run(&self, input: &mut Input, selector: Felt252, draw: &Draw) -> Run {
+        let run = self.once(input, selector, draw);
+        if let Some(log) = &self.log {
+            log.borrow_mut().add(&run);
+        }
+        run
+    }
+
+    fn once(&self, input: &mut Input, selector: Felt252, draw: &Draw) -> Run {
         let calldata = input.args.iter().flatten().map(|value| Arg::Value(*value)).collect();
         let mut user_args = self.processor.user_args.clone();
         let arrays = user_args.iter_mut().flatten().filter(|arg| matches!(arg, Arg::Array(_)));
@@ -221,6 +236,7 @@ impl Entry<'_> {
             outcome: Outcome::Unknown(String::new()),
             ran: vec![],
             reads: host.reads,
+            writes: host.written.into_keys().collect(),
             effects: host.effects,
             hashes: host.hashes,
             checks: host.checks,

@@ -12,14 +12,14 @@ use num_bigint::BigInt;
 
 /// Names in the debug data of a class, by number. A release build can have none.
 #[derive(Debug, Default)]
-pub(super) struct Names {
-    pub(super) types: HashMap<u64, String>,
-    pub(super) functions: HashMap<u64, String>,
+pub(crate) struct Names {
+    pub(crate) types: HashMap<u64, String>,
+    pub(crate) functions: HashMap<u64, String>,
 }
 
 #[derive(Debug)]
-pub(super) struct Program {
-    pub(super) sierra: SierraProgram,
+pub(crate) struct Program {
+    pub(crate) sierra: SierraProgram,
     types: HashMap<TypeId, usize>,
     libfuncs: HashMap<LibfuncId, usize>,
     functions: HashMap<FunctionId, usize>,
@@ -30,7 +30,7 @@ pub(super) struct Program {
 
 impl Program {
     /// Indexes a program. After this, every number in it leads to a declaration or a statement.
-    pub(super) fn new(sierra: SierraProgram, names: Names) -> Result<Self> {
+    pub(crate) fn new(sierra: SierraProgram, names: Names) -> Result<Self> {
         let types = sierra.types.iter().enumerate().map(|(i, t)| (t.id, i)).collect();
         let libfuncs = sierra.libfuncs.iter().enumerate().map(|(i, l)| (l.id, i)).collect();
         let functions = sierra.functions.iter().enumerate().map(|(i, f)| (f.id, i)).collect();
@@ -76,57 +76,57 @@ impl Program {
         Ok(())
     }
 
-    pub(super) fn kind(&self, id: TypeId) -> &LongId {
+    pub(crate) fn kind(&self, id: TypeId) -> &LongId {
         &self.sierra.types[self.types[&id]].long
     }
 
-    pub(super) fn operation(&self, id: LibfuncId) -> &LongId {
+    pub(crate) fn operation(&self, id: LibfuncId) -> &LongId {
         &self.sierra.libfuncs[self.libfuncs[&id]].long
     }
 
-    pub(super) fn position(&self, id: FunctionId) -> usize {
+    pub(crate) fn position(&self, id: FunctionId) -> usize {
         self.functions[&id]
     }
 
-    pub(super) fn function(&self, position: usize) -> Result<&Function> {
+    pub(crate) fn function(&self, position: usize) -> Result<&Function> {
         self.sierra.functions.get(position).context("the class has no such function")
     }
 
     /// The statements of a function. A compiler writes the functions one after the other.
-    pub(super) fn statements_of(&self, position: usize) -> Range<usize> {
+    pub(crate) fn statements_of(&self, position: usize) -> Range<usize> {
         let start = self.sierra.functions.get(position).map_or(0, |f| f.entry);
         let later = self.sierra.functions.iter().map(|f| f.entry).filter(|entry| *entry > start);
         start..later.min().unwrap_or(self.sierra.statements.len())
     }
 
-    pub(super) fn is_join(&self, statement: usize) -> bool {
+    pub(crate) fn is_join(&self, statement: usize) -> bool {
         self.joins.contains(&statement)
     }
 
     /// The name of a function in the debug data, with its generic arguments.
-    pub(super) fn full_name(&self, position: usize) -> Option<&str> {
+    pub(crate) fn full_name(&self, position: usize) -> Option<&str> {
         self.names.functions.get(&self.sierra.functions.get(position)?.id.0).map(String::as_str)
     }
 
     /// The name of a function for a reader, if the class has one.
-    pub(super) fn known_name(&self, position: usize) -> Option<String> {
+    pub(crate) fn known_name(&self, position: usize) -> Option<String> {
         self.full_name(position).map(plain)
     }
 
-    pub(super) fn name(&self, position: usize) -> String {
+    pub(crate) fn name(&self, position: usize) -> String {
         self.known_name(position).unwrap_or_else(|| format!("function {position}"))
     }
 
-    pub(super) fn type_names(&self) -> impl Iterator<Item = &str> {
+    pub(crate) fn type_names(&self) -> impl Iterator<Item = &str> {
         self.names.types.values().chain(self.names.functions.values()).map(String::as_str)
     }
 
-    pub(super) fn type_name(&self, id: TypeId) -> Option<&str> {
+    pub(crate) fn type_name(&self, id: TypeId) -> Option<&str> {
         self.names.types.get(&id.0).map(String::as_str)
     }
 
     /// The functions that a function calls, by position.
-    pub(super) fn calls(&self, position: usize) -> Vec<usize> {
+    pub(crate) fn calls(&self, position: usize) -> Vec<usize> {
         let Some(first) = self.sierra.functions.get(position).map(|f| f.entry) else {
             return vec![];
         };
@@ -149,7 +149,7 @@ impl Program {
     }
 
     /// All functions that these lead to, with them.
-    pub(super) fn reach(&self, first: usize) -> HashSet<usize> {
+    pub(crate) fn reach(&self, first: usize) -> HashSet<usize> {
         let (mut seen, mut todo) = (HashSet::new(), vec![first]);
         while let Some(at) = todo.pop() {
             if seen.insert(at) {
@@ -162,7 +162,7 @@ impl Program {
     /// Names that two builds can have in common. Before 2.21 the compiler named a loop after its place
     /// in the file, which any edit before it moves. Later it counts the loops of a function, and here
     /// all loops get such a number.
-    pub(super) fn common_names(&self) -> BTreeMap<String, usize> {
+    pub(crate) fn common_names(&self) -> BTreeMap<String, usize> {
         let mut out = BTreeMap::new();
         let mut loops: BTreeMap<(String, String), Vec<(u64, usize)>> = BTreeMap::new();
         for position in 0..self.sierra.functions.len() {
@@ -183,7 +183,7 @@ impl Program {
     }
 
     /// A type for a reader. Structs and enums have a name only in the debug data.
-    pub(super) fn describe_type(&self, id: TypeId) -> String {
+    pub(crate) fn describe_type(&self, id: TypeId) -> String {
         self.type_text(id, 0)
     }
 
@@ -214,7 +214,7 @@ impl Program {
     }
 
     /// A type with all its parts, for two types that look the same to a reader.
-    pub(super) fn explain_type(&self, id: TypeId) -> String {
+    pub(crate) fn explain_type(&self, id: TypeId) -> String {
         self.with_args(self.kind(id), 0)
     }
 
@@ -238,7 +238,7 @@ impl Program {
     }
 
     /// An operation for a reader.
-    pub(super) fn describe(&self, id: LibfuncId) -> String {
+    pub(crate) fn describe(&self, id: LibfuncId) -> String {
         self.with_args(self.operation(id), 0)
     }
 }
@@ -255,7 +255,7 @@ fn number(value: &BigInt) -> String {
 }
 
 /// A name without its generic arguments.
-pub(super) fn plain(name: &str) -> String {
+pub(crate) fn plain(name: &str) -> String {
     let (mut out, mut depth) = (String::new(), 0usize);
     for c in name.chars() {
         match c {
@@ -269,12 +269,12 @@ pub(super) fn plain(name: &str) -> String {
 }
 
 /// The last part of a path.
-pub(super) fn last(path: &str) -> String {
+pub(crate) fn last(path: &str) -> String {
     path.rsplit("::").next().unwrap_or(path).to_owned()
 }
 
 /// A type as text with only the last part of each path.
-pub(super) fn short(name: &str) -> String {
+pub(crate) fn short(name: &str) -> String {
     let (mut out, mut word) = (String::new(), String::new());
     let name = name.replace("::<", "<");
     for c in name.chars() {

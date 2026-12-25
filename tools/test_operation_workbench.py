@@ -168,10 +168,11 @@ NARROW = copies("u8").replace("z == a + 0", "z == a + b").replace("take => a", "
 LOOSE = """extension loose
 op my_guess()
   in a: u8
-  out z: u8 tmp(0) ; ap 1 ; cost 1
+  out z: u8 tmp(0) ; ap 2 ; cost 2
 code
-  z = tmp
+  next, z = tmp
   hint TestLessThan(lhs=a, rhs=5) -> dst=z
+  next == a + 1
   ap 1
 
 meaning my_guess
@@ -233,7 +234,7 @@ MISTAKES = [
     Mistake("a value that its type does not have", NARROW, [], "out z: u8", "which is no valid u8"),
     Mistake("zero as NonZero", copies("NonZero(u8)"), [], "out z: NonZero", "which is no valid NonZero"),
     Mistake("a number as bool", copies("bool"), [], "out z: bool", "which is no valid "),
-    Mistake("an output `_` outside its type", LOOSE, [], "z = tmp", "a dishonest prover can end in main"),
+    Mistake("an output `_` outside its type", LOOSE, [], "  ap 1", "a dishonest prover can end in main"),
     Mistake("the other root of an equation", OPEN, [], "q == s * s", "a dishonest prover can end in main"),
     Mistake("a condition that no input meets", copies("felt252"), [("  take =>", "  given a > 300\n  take =>")],
             "given a > 300", "inputs has a > 300"),

@@ -4,7 +4,7 @@
 //! information or in the source, and a word from there counts only if its hash is the address or the
 //! selector. For an entry of a map the runs say which map and which keys the address was made of.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
@@ -13,60 +13,30 @@ use serde_json::{Map, Value, json};
 
 use super::class::Class;
 use super::report::{list, text_of};
-use crate::{fresh, names};
+use crate::{fresh, words};
 
-/// The largest distance between the first felt of a value in storage and another one.
-const WIDTH: u32 = 255;
-
-/// Words by their hash.
+/// The words of both versions.
 #[derive(Debug, Default)]
-pub(super) struct Words(BTreeMap<BigUint, String>);
+pub(super) struct Words(words::Words);
 
 fn number(text: &str) -> Option<BigUint> {
     BigUint::parse_bytes(text.strip_prefix("0x")?.as_bytes(), 16)
 }
 
-/// The identifiers in a text.
-fn identifiers(text: &str) -> impl Iterator<Item = &str> {
-    text.split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
-        .filter(|word| word.starts_with(|c: char| !c.is_ascii_digit()) && word.len() < 256)
-}
-
-fn named<'a>(value: &'a Value, out: &mut BTreeSet<&'a str>) {
-    match value {
-        Value::Array(rows) => rows.iter().for_each(|row| named(row, out)),
-        Value::Object(row) => {
-            out.extend(row.get("name").and_then(Value::as_str).into_iter().flat_map(identifiers));
-            row.values().for_each(|part| named(part, out));
-        }
-        _ => {}
-    }
-}
-
 impl Words {
-    fn new<'a>(words: impl IntoIterator<Item = &'a str>) -> Self {
-        let hash = |word: &str| Some((number(&names::selector(word))?, word.to_owned()));
-        Self(words.into_iter().filter_map(hash).collect())
-    }
-
     /// The words of both versions, and of their source files on this computer.
     pub(super) fn of(classes: [&Class; 2]) -> Self {
         let mut files: BTreeSet<PathBuf> = BTreeSet::new();
-        let mut words = BTreeSet::new();
         for class in classes {
             files.extend(class.sources.iter().cloned());
             files.extend(fresh::sources(&class.path));
-            named(&class.abi, &mut words);
-            words.extend(class.functions().flat_map(identifiers));
         }
-        let texts: Vec<String> =
-            files.iter().filter_map(|file| std::fs::read_to_string(file).ok()).collect();
-        words.extend(texts.iter().flat_map(|text| identifiers(text)));
-        Self::new(words)
+        let labels = classes.into_iter().flat_map(Class::functions);
+        Self(words::Words::of(classes.map(|class| &class.abi), labels, &files))
     }
 
     fn word(&self, hash: &str) -> Option<&str> {
-        self.0.get(&number(hash)?).map(String::as_str)
+        self.0.word(&number(hash)?)
     }
 
     /// The variable at an address. `place` says how a run made the address, if it is in a map.
@@ -77,16 +47,16 @@ impl Words {
                 None => text_of(key).to_owned(),
             });
             let keys = keys.collect::<Vec<_>>().join(", ");
-            (format!("{}[{keys}]", self.word(root)?), number(text_of(&place["offset"]))?)
+            let offset = u32::try_from(number(text_of(&place["offset"]))?).ok()?;
+            (format!("{}[{keys}]", self.word(root)?), offset)
         } else {
-            let at = number(at)?;
-            let (base, name) = self.0.range(..=&at).next_back()?;
-            (name.clone(), at - base)
+            let (name, offset) = self.0.variable(&number(at)?)?;
+            (name.to_owned(), offset)
         };
-        if offset > BigUint::from(WIDTH) {
+        if offset > words::WIDTH {
             return None;
         }
-        if offset != BigUint::ZERO {
+        if offset != 0 {
             let _ = write!(name, " + {offset}");
         }
         Some(name)
@@ -120,16 +90,13 @@ impl Words {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::names;
 
     #[test]
-    fn only_a_word_with_the_right_hash_is_a_name() {
-        let abi =
-            json!([{ "type": "struct", "name": "a::Entry", "members": [{ "name": "owner" }] }]);
-        let mut words = BTreeSet::new();
-        named(&abi, &mut words);
-        assert_eq!(words, BTreeSet::from(["", "Entry", "a", "owner"].map(|w| w)).split_off("A"));
+    fn a_place_has_the_name_of_its_variable() {
         let text = "struct Storage { balances: Map<felt252, u8>, #[flat] total_2: u8 } // 2x";
-        let words = Words::new(identifiers(text).chain(["owner", "MINTER"]));
+        let labels = [text, "owner", "MINTER"].into_iter();
+        let words = Words(words::Words::of([&Value::Null], labels, &BTreeSet::new()));
         let hash = names::selector;
         let after = |name: &str, n: u32| format!("{:#x}", number(&hash(name)).expect("a hash") + n);
         let direct = |at: &str| words.variable(at, &Value::Null);

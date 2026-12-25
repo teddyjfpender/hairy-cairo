@@ -46,7 +46,7 @@ CERTIFIED: Sierra to CASM
   * external_system (3x), external: Starknet gives valid replies to system calls. Their
     effects are not checked.
 ...
-  not available    contract-class
+  not available: contract-class
       this build has no check for contract classes
 ...
   * The rules of a Starknet call. The claims are about functions, not about calls.
@@ -119,9 +119,10 @@ hc certify target/dev/counter_Counter.contract_class.json --casm compiled.json |
 ```
 
 ```text
-  accepted         compiled-class
+  accepted: compiled-class
       compiled.json has the certified bytecode, entry points and segment lengths. Its hints
       and compiler version were not compared. No class hash covers them, and the claim holds
+      for any hints. File sha256:
 ```
 
 Here `hc-oracle` makes the file with the official library, because the example leaves out `casm = true`.

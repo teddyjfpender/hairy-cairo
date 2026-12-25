@@ -20,6 +20,7 @@
 mod abi;
 mod draw;
 mod host;
+mod observe;
 mod parting;
 mod places;
 mod reach;
@@ -38,8 +39,9 @@ use cairo_vm::Felt252;
 use serde_json::{Value, json};
 
 use self::abi::{Abi, Param};
-use self::draw::{Draw, Pool, Random, fit};
+use self::draw::{Draw, Pool, Random, fit, power};
 use self::host::{Answer, Call, Input, Kind, fields};
+pub use self::observe::{OBSERVED, observe};
 use self::parting::{Parting, parting};
 use self::reach::Reach;
 use self::run::{
@@ -155,6 +157,10 @@ struct Found {
     kinds: BTreeMap<String, usize>,
 }
 
+/// Why an input is not shown although the versions differ on it.
+const NO_TRUTH: &str = "the versions differ only with a stored value other than 0 and 1 in a slot that both only \
+                        compare with 0. A bool never has such a value, but a felt252 can";
+
 /// The weight of a difference where one of the two calls ends well, and that needs no two answers.
 const CLEAR: usize = 2;
 
@@ -215,6 +221,44 @@ impl Search<'_, '_> {
             }
             return (old, new);
         }
+    }
+
+    /// Replaces a stored value above 1 by 1 if the difference does not need it. False if it needs one in a
+    /// slot that both versions only compare with 0, as they do with a `bool`. A contract that writes
+    /// back what it read turns such a value into 1, and one that does not leaves it.
+    fn truths(&self, input: &mut Input) -> bool {
+        if input.before.is_some() {
+            return true;
+        }
+        let large =
+            |(place, value): (&Felt252, &Felt252)| (*value > Felt252::ONE).then_some(*place);
+        for place in input.storage.iter().filter_map(large).collect::<Vec<_>>() {
+            let mut other = input.clone();
+            other.storage.insert(place, Felt252::ONE);
+            if self.again(&mut other).is_some() {
+                *input = other;
+            } else if self.only_tested(input, place) {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// Whether both versions do the same for all values but 0 and 1 in this place, as far as some very
+    /// different values show. Only a `bool` and a felt that is compared with 0 pass: another type refuses
+    /// one of the values.
+    fn only_tested(&self, input: &Input, place: Felt252) -> bool {
+        let ends = |value: Felt252| {
+            let mut other = input.clone();
+            other.storage.insert(place, value);
+            let draw = self.draw(input, 0, false);
+            let (old, new) = self.both(&mut other, &draw);
+            (other.storage.get(&place) == Some(&value)).then_some((old.outcome, new.outcome))
+        };
+        let Some(first) = ends(Felt252::from(2)) else { return false };
+        let others =
+            [Felt252::from(3), Felt252::from(power(64) + 5u8), Felt252::from(power(128) + 7u8)];
+        others.into_iter().chain([Felt252::MAX]).all(|value| ends(value).as_ref() == Some(&first))
     }
 
     /// The input with signatures of the search, if a run checked others. The new class counts only if the old
@@ -787,6 +831,10 @@ impl Search<'_, '_> {
             let (mut input, draw) = self.next(&mut found, runs, made);
             runs += 1;
             if self.attempt(&mut input, &draw, &mut found).is_none() {
+                continue;
+            }
+            if !self.truths(&mut input) {
+                *found.unknown.entry(NO_TRUTH.into()).or_default() += 1;
                 continue;
             }
             let joined = self.join(&mut input).is_none();

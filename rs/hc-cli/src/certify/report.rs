@@ -15,7 +15,7 @@ use crate::fresh;
 use crate::identity;
 
 /// Changes when a field is removed or gets another meaning. New fields can appear without that.
-pub(super) const FORMAT: &str = "hc-certify/v1";
+pub(crate) const FORMAT: &str = "hc-certify/v1";
 
 fn place(place: Option<&Place>) -> Value {
     place.map_or(Value::Null, Place::json)
@@ -105,11 +105,17 @@ pub(super) fn unit(unit: &Unit, checks: &[Check], trusted: bool) -> Value {
                    "false_name": e.false_name})
         })
         .collect();
+    let warnings: Vec<Value> = unit
+        .warnings
+        .iter()
+        .map(|w| json!({"text": w.text, "place": place(w.place.as_ref())}))
+        .collect();
     json!({
-        "name": unit.name, "metered": unit.metered, "refusal": null,
+        "name": unit.name, "metered": unit.metered, "edition": unit.edition,
+        "warnings": warnings, "refusal": null,
         "functions": unit.program.functions.len(), "statements": unit.program.statements.len(),
         "entry_points": entries, "sources": unit.sources, "sha256": digests,
-        "compiled_class_hash": unit.compiled,
+        "compiled_class_hash": if proved.is_empty() { &Value::Null } else { &unit.compiled },
         "proved": proved, "assumptions": assumed,
         "checks": checks.iter().map(|c| check(c, trusted)).collect::<Vec<_>>(),
     })
@@ -118,7 +124,8 @@ pub(super) fn unit(unit: &Unit, checks: &[Check], trusted: bool) -> Value {
 /// A unit that the compiler refused has the same fields, and they are empty.
 pub(super) fn refused(name: &str, why: &Refusal) -> Value {
     json!({
-        "name": name, "metered": null, "refusal": refusal(why), "functions": null,
+        "name": name, "metered": null, "edition": null, "warnings": [],
+        "refusal": refusal(why), "functions": null,
         "statements": null, "entry_points": [], "sources": {}, "sha256": {},
         "compiled_class_hash": null, "proved": [],
         "assumptions": [], "checks": [],
@@ -194,7 +201,7 @@ fn clean(text: &str) -> String {
 }
 
 /// Add a paragraph.
-fn paragraph(out: &mut String, first: &str, indent: usize, text: &str) {
+pub(super) fn paragraph(out: &mut String, first: &str, indent: usize, text: &str) {
     const WIDTH: usize = 92;
     let clean = clean(text);
     let mut line = first.to_owned();
@@ -216,7 +223,7 @@ fn paragraph(out: &mut String, first: &str, indent: usize, text: &str) {
     out.push('\n');
 }
 
-fn location(place: &Value) -> Option<String> {
+pub(super) fn location(place: &Value) -> Option<String> {
     let mut text = String::new();
     if let Some(file) = place["file"].as_str() {
         let _ = write!(text, "at {file}:{}:{}", place["line"], place["column"]);
@@ -239,13 +246,76 @@ fn explained(out: &mut String, value: &Value) {
     }
 }
 
-fn unit_text(out: &mut String, unit: &Value) {
+/// More warnings than these are only counted. The JSON report has all of them.
+const WARNINGS: usize = 10;
+
+fn warnings(out: &mut String, rows: &[Value]) {
+    if !rows.is_empty() {
+        out.push_str("\n  Warnings of the front end\n");
+    }
+    for row in rows.iter().take(WARNINGS) {
+        let at = location(&row["place"]).map_or(String::new(), |at| format!(", {at}"));
+        paragraph(out, "  * ", 4, &format!("{}{at}", string(row, "text")));
+    }
+    if rows.len() > WARNINGS {
+        let _ = writeln!(out, "  and {} more, in the JSON report", rows.len() - WARNINGS);
+    }
+}
+
+/// `certified` is the result for the whole input. Then a refusal cost only a claim that nobody asked
+/// for, and the text says so once and not at each check.
+fn checks(out: &mut String, rows: &[Value], certified: bool) {
+    // An accepted check with a reason has a limit that the reader has to see.
+    let accepted = |row: &&Value| string(row, "status") == "accepted" && row["reason"].is_null();
+    let names: Vec<&str> = rows.iter().filter(accepted).map(|row| string(row, "id")).collect();
+    out.push_str("\n  Checks\n");
+    if !names.is_empty() {
+        paragraph(out, "  accepted: ", 6, &names.join(", "));
+    }
+    let mut told = false;
+    for row in rows.iter().filter(|row| !accepted(row)) {
+        if certified && !told && string(row, "status") == "refused" {
+            let text = "A refusal below is not a fault in your program. It means that the report has \
+                        one claim less.";
+            paragraph(out, "  ", 2, text);
+            told = true;
+        }
+        let head = format!("  {}: ", string(row, "status"));
+        paragraph(out, &head, 6, string(row, "id"));
+        if let Some(reason) = row["reason"].as_str() {
+            paragraph(out, "      ", 6, reason);
+        }
+        explained(out, row);
+    }
+}
+
+fn entry_points(out: &mut String, points: &[Value]) {
+    if !points.is_empty() {
+        let _ = writeln!(out, "\n  Entry points of the class ({})", points.len());
+    }
+    for row in points {
+        let selector = clean(string(row, "selector"));
+        let kind = string(row, "kind");
+        // Without a name that fits the selector, the selector is all that is known.
+        let name = row["name"].as_str().map_or_else(|| "(no name)".to_owned(), clean);
+        let _ = writeln!(out, "  {kind:<11} {name}\n    selector {selector}");
+        if let Some(name) = row["false_name"].as_str() {
+            let text = format!("the class calls it {name}, but that name has another selector.");
+            paragraph(out, "    WARNING: ", 4, &text);
+        }
+    }
+}
+
+fn unit_text(out: &mut String, unit: &Value, certified: bool) {
     let gas = match unit["metered"].as_bool() {
         Some(true) => ", with gas",
         Some(false) => ", without gas",
         None => "",
     };
-    let _ = writeln!(out, "\nProgram: {}{gas}", clean(string(unit, "name")));
+    let edition =
+        unit["edition"].as_str().map_or(String::new(), |name| format!(", edition {}", clean(name)));
+    let _ = writeln!(out, "\nProgram: {}{gas}{edition}", clean(string(unit, "name")));
+    warnings(out, list(unit, "warnings"));
     if !unit["refusal"].is_null() {
         let why = &unit["refusal"];
         paragraph(
@@ -309,29 +379,8 @@ fn unit_text(out: &mut String, unit: &Value) {
         let name = string(row, "name");
         paragraph(out, "  * ", 4, &format!("{name}{count}{external}: {}", string(row, "text")));
     }
-    out.push_str("\n  Checks\n");
-    for row in list(unit, "checks") {
-        paragraph(out, &format!("  {:<17}", string(row, "status")), 0, string(row, "id"));
-        if let Some(reason) = row["reason"].as_str() {
-            paragraph(out, "      ", 6, reason);
-        }
-        explained(out, row);
-    }
-    let points = list(unit, "entry_points");
-    if !points.is_empty() {
-        let _ = writeln!(out, "\n  Entry points of the class ({})", points.len());
-    }
-    for row in points {
-        let selector = clean(string(row, "selector"));
-        let kind = string(row, "kind");
-        // Without a name that fits the selector, the selector is all that is known.
-        let name = row["name"].as_str().map_or_else(|| "(no name)".to_owned(), clean);
-        let _ = writeln!(out, "  {kind:<11} {name}\n    selector {selector}");
-        if let Some(name) = row["false_name"].as_str() {
-            let text = format!("the class calls it {name}, but that name has another selector.");
-            paragraph(out, "    WARNING: ", 4, &text);
-        }
-    }
+    checks(out, list(unit, "checks"), certified);
+    entry_points(out, list(unit, "entry_points"));
 }
 
 /// The hash that the network has for the code. A reader compares it there.
@@ -400,6 +449,9 @@ pub(super) fn text(report: &Value) -> String {
             paragraph(&mut out, "  ", 2, text);
         }
     }
+    for note in list(report, "notes") {
+        paragraph(&mut out, "  Note: ", 4, note.as_str().unwrap_or_default());
+    }
     let _ = write!(out, "  Input: {} ({})", clean(string(input, "path")), string(input, "kind"));
     let cairo = TARGET.version();
     if let Some(versions) = input["versions"].as_object() {
@@ -428,7 +480,7 @@ pub(super) fn text(report: &Value) -> String {
         paragraph(&mut out, "  Set in the environment: ", 4, &text);
     }
     for unit in list(report, "units") {
-        unit_text(&mut out, unit);
+        unit_text(&mut out, unit, report["result"] == "certified");
     }
     if !list(report, "not_covered").is_empty() {
         out.push_str("\nWhat this report does not cover\n");
@@ -452,6 +504,20 @@ mod tests {
         let mut out = String::new();
         paragraph(&mut out, "  ", 2, "a\u{1b}[31mb\nCERTIFIED c");
         assert_eq!(out, "  a [31mb CERTIFIED c\n");
+    }
+
+    #[test]
+    fn an_accepted_check_keeps_its_limit_in_the_text() {
+        let rows = [
+            json!({"id": "plain", "status": "accepted", "reason": null}),
+            json!({"id": "limited", "status": "accepted", "reason": "Its hints were not compared."}),
+        ];
+        let mut out = String::new();
+        checks(&mut out, &rows, true);
+        assert_eq!(
+            out,
+            "\n  Checks\n  accepted: plain\n  accepted: limited\n      Its hints were not compared.\n"
+        );
     }
 
     #[test]

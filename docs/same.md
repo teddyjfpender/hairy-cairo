@@ -122,7 +122,9 @@ reach. The report then says which lines no input ran.
   The callers, times and answers of other contracts in these calls are still a choice of the search.
 - For the others it chooses the storage. If this state cannot occur in your contract, neither can the difference. A value
   that does not fit the type of its slot, such as a text in a `u128`, is changed into one that fits as soon as a version
-  refuses to read it.
+  refuses to read it. A `bool` accepts every value. So if a difference needs a value other than 0 and 1 in a slot that
+  both versions only compare with 0, the report does not call the versions different. It says so and counts such
+  inputs, because a `felt252` can have such a value.
 
 These things count as a difference: the returned data, the panic data, the storage after the call, the events,
 the messages to L1 and the calls in their order, and the storage at the time of a call, which the called

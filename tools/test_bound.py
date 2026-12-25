@@ -405,6 +405,12 @@ def check_compare(t: Tests, root: Path) -> None:
             require(row["old"] == found["fixed_while"]["old"], f"{name}: {row}")
         else:
             require(row["change"] == 0 and row["old"] == limit, f"{name}: {row}")
+    # The price of one repetition has a row of its own, connected by the name without a line.
+    text = t.run(path, "--compare", old, "--entry", "open_nested", code=UNKNOWN, says="each of the repetitions of loop@")
+    require(".cairo" not in text.split("repetitions of")[1].split()[0], text)
+    for row in found["open_nested"]["repetitions"]:
+        require(row["old"] == row["new"] > 0 == row["change"], f"open_nested: {row}")
+    require(found["open_count"]["repetitions"] is None and not found["fixed_while"]["repetitions"], "repetitions")
     text = t.run(path, "--compare", old, "--entry", "fixed_read", code=FINE, says="old           new")
     require("fixed_while" not in text and "dearest path" not in text, text)
     t.run(path, "--entry", "fixed_read", "--compare", old, "--max", "1", code=FINDING)
@@ -427,6 +433,35 @@ def check_one_line(t: Tests, root: Path) -> None:
     print("test_bound: two loops at one line have a row for each price")
 
 
+def check_names(t: Tests, root: Path) -> None:
+    """A loop has a name that an edit of its body does not change, and one without a name has a place."""
+    whole = json.loads((root / LIMITS).read_text())
+    debug = whole["sierra_program_debug_info"]
+    path = t.path("names.contract_class.json")
+
+    def loops(rows: list, entry: str = "open_count") -> list[dict]:
+        path.write_text(json.dumps(dict(whole, sierra_program_debug_info=dict(debug, user_func_names=rows))))
+        found = t.json(path, "--entry", entry, "--no-check", code=UNKNOWN)
+        return found["entries"][0]["parameters"] + found["warnings"]
+
+    names = debug["user_func_names"]
+    (at,) = (i for i, row in enumerate(names) if row[1].endswith("::open_count::{loop#0}"))
+    base = names[at][1].split("::{")[0]
+    # The form of older compilers has the place in the text.
+    for spot in ("150-989", "150-973"):
+        (loop,) = loops([[row[0], f"{base}[{spot}]"] if i == at else row for i, row in enumerate(names)])
+        require(loop["steady_names"] == [f"loop@{base}.loop1"] and not loop["called_from"], f"{spot}: {loop}")
+    # Without any names there is a hint, and a loop of the core library has its file and its callers.
+    for entry in ("open_count", "open_words"):
+        *found, warning = loops([], entry)
+        require("sierra-replace-ids = true" in warning, f"no hint: {warning}")
+        require(found and not any("function-" in one["name"] or one["steady_names"] for one in found), f"{entry}: {found}")
+        inner = [one for one in found if one["name"].startswith("loop@core:src/")]
+        require(bool(inner) == (entry == "open_words"), f"{entry}: {found}")
+        require(all(".cairo:" in line for one in inner for line in one["called_from"] or ["none"]), f"callers: {inner}")
+    print("test_bound: names of loops stay, and loops without a name have a place")
+
+
 def check_prices(t: Tests) -> None:
     """A package with a saved test run says which prices that run has."""
     base = REPO / "conformance/gas"
@@ -437,9 +472,11 @@ def check_prices(t: Tests) -> None:
     require(any(f"--prices {FOUNDRY}" in text for text in warnings), f"no hint about the prices: {warnings}")
     for prices in (FOUNDRY, "0.14.5"):
         found = t.json(path, "--allow-unknown", "--no-check", "--prices", prices)
-        require(found["prices"]["starknet"] == prices and not found["warnings"], f"{found['warnings']}")
+        require(found["prices"]["starknet"] == prices
+                and not any("--prices" in text for text in found["warnings"]), f"{found['warnings']}")
     (root / "snfoundry_trace/gas-report.txt").write_text("damaged")
-    require(not t.json(path, "--allow-unknown", "--no-check")["warnings"], "a damaged run")
+    warnings = t.json(path, "--allow-unknown", "--no-check")["warnings"]
+    require(not any("--prices" in text for text in warnings), "a damaged run")
     print("test_bound: other prices than those of the saved test run are named")
 
 
@@ -528,6 +565,7 @@ GROUPS = {
     "command": lambda t, root, saved, calls, pool: check_command(t, root),
     "compare": lambda t, root, saved, calls, pool: check_compare(t, root),
     "one-line": lambda t, root, saved, calls, pool: check_one_line(t, root),
+    "names": lambda t, root, saved, calls, pool: check_names(t, root),
     "prices": lambda t, root, saved, calls, pool: check_prices(t),
     "damage": lambda t, root, saved, calls, pool: check_damage(t, root),
     "forged": lambda t, root, saved, calls, pool: check_forged(t, root, pool),

@@ -1,8 +1,8 @@
 # 30. What each command claims
 
 This chapter lists each text, word and JSON field of `hc gas`, `hc advise`, `hc bound`, `hc op`, `hc rule`,
-`hc same`, `hc diff`, `hc optimize` and `hc verify` that states a proof, a limit, a measurement or a saving. It says what
-is behind it, and what it does not say. `hc certify` has the same in [Read a report](../guide/read-a-report.md).
+`hc same`, `hc diff`, `hc facts`, `hc panics`, `hc optimize`, `hc verify` and `hc run` that states a proof, a limit, a measurement or a
+saving. It says what is behind it, and what it does not say. `hc certify` has the same in [Read a report](../guide/read-a-report.md).
 
 The list comes from the source code. `tools/test_claims.py` is a part of `make lint`. It reads the texts in the code
 again, and fails
@@ -22,7 +22,7 @@ It cannot judge whether a row is right. A reviewer has to compare the row with w
 - A single word in small letters is a field or a value of the JSON report.
 - Paths in the third column start at the root of the repository or at `rs/hc-cli/src`.
 - A text that stops the command with an error is not listed.
-- `hc bound`, `hc rule`, `hc same`, `hc optimize` and `hc verify` run `hc-check` and read its answer. They trust the program that `HC_CHECK` names.
+- `hc bound`, `hc rule`, `hc same`, `hc facts`, `hc optimize` and `hc verify` run `hc-check` and read its answer. They trust the program that `HC_CHECK` names.
 
 ## All commands
 
@@ -57,7 +57,7 @@ It cannot judge whether a row is right. A reviewer has to compare the row with w
 | `not measured: …. …`, `fuzz test`, `Foundry saves no trace of a test with many inputs`, `fuzz_tests` | reported | Foundry's gas report gives a number of runs for these tests. The exit code does not depend on them. | That an entry point which only they call costs nothing, or that its gas did not change. It is not in the report. |
 | `it was measured in Cairo steps. Use --tracked-resource sierra-gas` | unknown | The trace has no Sierra gas | - |
 | `measured_calls`, `of_failed_calls` | measured | The number of calls that the sums and the mean are about: the calls with known gas that succeed or, if none does, those that end with a panic. `of_failed_calls` is then true. | The number of all calls. `calls` has that. |
-| `failed` | measured | The trace of the call ends with a panic. Null if there is no trace of its steps. | That the test wants something else. A test can expect the panic. |
+| `failed`, `ENDS WITH A PANIC`, `calls that end with a panic`, `, … of them end with a panic`, `, and all of them end with a panic` | measured | The trace of the call ends with a panic. In `hc gas diff`, that of at least one of the two calls. Null if there is no trace of its steps. | That the test wants something else. A test can expect the panic. |
 | `failed_tests`, `test_failed` | reported | Foundry says `[FAIL]` for the test. It gives no gas for it. Exit code 1, and in `hc gas diff` only for the new version | Why it fails. That a passing test checks enough |
 | `the saved run has not all tests. A filter left out … of them` | reported | Foundry's last line, `Tests: …` | Anything about these tests |
 | `correct the tests in failed_tests or the change that broke them, and run all tests again` | - | The result and the exit code choose this text. It is advice and no result. | That the change is the reason |
@@ -85,7 +85,7 @@ It cannot judge whether a row is right. A reviewer has to compare the row with w
 | `ran` | reported | False if the trace has no class and no gas, for example because the entry point does not exist | - |
 | `is not a limit. Write 5000 for gas` | - | The value of `--max-increase` cannot be read. Exit code 2 | - |
 | `saved traces`, `use the gas of Starknet Foundry tests, or compare two versions` | - | What the command reads and does | - |
-| `Fail with exit code 1 if a call costs more than this above the old version: 1% or 5000. Give it again for an entry point with a limit of its own: Token.transfer=20%.` | - | An option | - |
+| `Fail with exit code 1 if a call costs more than this above the old version: 1% or 5000. Give it again for an entry point with a limit of its own: Token.transfer=20%, or for the calls that end with a panic in both versions: panics=20%.`, `limit`, `limit_of_panics` | - | An option | - |
 | `look at the edits in causes of each call over the limit, or accept them with a higher --max-increase`, `read the reasons after unknown. --test and --entry leave out what cannot be measured, and --run makes new traces` | - | The result and the exit code choose this text. It is advice and no result. `rs/hc-cli/src/report.rs` prints it as `next`. | That an edit is wrong, or that new traces make an unknown part known |
 | `no test run is saved: … is missing`, `run hc gas … --run. It runs the tests with Starknet Foundry and saves the run`, `correct this, and run the command again` | - | `gas/project.rs`, `gas/foundry.rs failure`: a file is not there, or Foundry stopped before a test ran. Exit code 2, and no gas was read | That the next run succeeds |
 | `no change`, `… no change in …` | measured | Every pair of measured calls has the same total | Anything about calls that were not measured. They are named. |
@@ -161,6 +161,9 @@ It cannot judge whether a row is right. A reviewer has to compare the row with w
 | `besides these, the part above has one run without a repetition, … gas at most. It can go through the loop and end with a panic`, `last_run` | estimated | `gas/bound/caps.rs Caps`: the `cap` of the function that repeats, which is one of the numbers that `hc-check` gets | That a call can take it |
 | `a limit that can be tighter, and that no proof covers. It leaves out paths that hc bound finds impossible`, `estimated_limit`, `estimated_fixed`, `the dearest path that was found, … gas (estimated):`, `path` | estimated | `gas/bound/count.rs` | That a call can take this path |
 | `path_not_run` | estimated | Gas on the dearest path that pays for other paths | - |
+| `called from`, `called_from` | compared | `gas/bound/program.rs called_from`: the calls in the Sierra program, with the lines from the debug information | That each of these lines runs |
+| `each of the … of …`, `repetitions` | compared | `gas_each` of the same parameter in both classes. The name without a line connects them | That both classes repeat equally often |
+| `the class has no names of functions, so a loop can only have a line. For names that stay when lines move, add this to Scarb.toml and build again. It changes only debug data: [profile.….cairo] sierra-replace-ids = true` | compared | `sierra_program_debug_info.user_func_names` of the class file is empty | - |
 | `loops` | - | For each function that repeats, the gas of one time and its lines. The gas is a part of the numbers that `hc-check` gets. | How often it repeats |
 | `the limit holds only for calls that stay within the values given with --set. Nothing checked them`, `at most … gas …, but only for calls that stay within the values set below. Nothing checked them`, `… = … … at most`, `The limit then holds only for calls that stay within the value` | - | `--set`. `conditional` is true. | That a call stays within them |
 | `no limit yet:` | unknown | A parameter has no value. Exit code 3 | That there is no limit |
@@ -285,7 +288,7 @@ proved. The report has a line for each of these.
 | `not used: line …, …. No answer that is not same fits it`, `remove or correct the lines of --expect that fit no answer, because they can hide a later change`, `unused` | - | `same/expected.rs judge`. With `--entry` no line is listed. | Why. The entry point can be the same now, have another answer, or be gone. |
 | `false_name` | reported | The name in the debug data, if its hash is not the selector. The report then shows the selector as the name. | That the debug data is wrong elsewhere |
 | `The time limit ended this search, so another run can try another number of inputs`, `ended_by` | measured | `rs/hc-oracle/src/differ/mod.rs`: `inputs`, `time` or `difference` | - |
-| `measured: no difference on … of … inputs (official runner). Both versions returned on … and panicked on …`, `, most often with:`, `… more showed nothing: …`, `agreed`, `returned`, `panics`, `This is not evidence of equal behaviour: many inputs can end before the new code`, `. No difference on … inputs, which is no evidence of equal behaviour…`, `. No input ran …`, `search`, `inputs`, `runner`, `seed` | measured | The number of runs that both ended in the same way. `unknown` has the others. | That they are the same |
+| `measured: no difference on … of … inputs (official runner). Both versions returned on … and panicked on …`, `, most often with:`, `… more do not count: …`, `agreed`, `returned`, `panics`, `This is not evidence of equal behaviour: many inputs can end before the new code`, `. No difference on … inputs, which is no evidence of equal behaviour…`, `. No input ran …`, `search`, `inputs`, `runner`, `seed` | measured | The number of runs that both ended in the same way. `unknown` has the others. | That they are the same |
 | `They ran … statements of the old version and … of the new one`, `ran`, `all`, `lines_not_run`, `lines_one_way` | measured | `rs/hc-oracle/src/differ/mod.rs`: the statements with machine code that some input ran, and the branches that none took | That a line which ran was tried with the values that matter |
 | `no input returned, so this search says nothing about calls that succeed`, `no input came to …, so this search says nothing about the code there`, `reached` | measured | The runs that came to the place of the obstacle. `reached` is null if there is no such place or no machine code for it. | With a number above zero, that these runs had the right values |
 | `chosen`, `fixed` | - | What the search varies, and what stays the same in each input | That nothing else can matter |
@@ -329,6 +332,35 @@ proved. The report has a line for each of these.
 | `no change for callers` | compared | `diff/report.rs effects`: the ABIs differ, but not in the form of a function, event or type | That the behaviour is the same |
 | `The debug data names it in storage. Data that the old class wrote may not fit.` | compared | `stored`, above | That a deployed contract has such data |
 | `no class has an` | unknown | Neither ABI can be read | - |
+
+## `hc facts` and `hc panics`
+
+| Text | Basis | What is behind it | What it does not say |
+| --- | --- | --- | --- |
+| `never` | proved | `HairyCairoChecker.Effects.never_asks`, for the function of the entry point. `hc-check` gets the Sierra that `hc` decoded, and `facts/proof.rs absent` stops the command if the report has an effect that the checker proves absent. The premise is `Effects.Named`: a system call announces itself with its own selector. | Anything about CASM, about what a called contract does, or about effects that are in the report. With `never in its own code`, the entry point also runs the code of another class. |
+| `never`, `checker_problem` | estimated | The same if the word after it is `estimated`, without an answer of `hc-check`, from `facts/step.rs`. `checker_problem` has the reason. | That it is proved |
+| `Estimated: read from Sierra without a proof.`, `Estimated: read from Sierra without a proof. …`, `The lists have everything that the code of this class can do on any path, and more: a row does not say that an input leads there. That an effect is not listed rests on one rule: only an operation that takes the system pointer can make a system call, and the report has each such operation on every path.`, `claim` | estimated | `facts/flow.rs`: a walk through all functions that the entry point reaches, with sets of values, until nothing changes. `tools/check_facts_command.py` plants effects and compares the report with what the official runner does. | That a row can happen. That the walk is right for every program: no theorem is about it, apart from the kinds under `never`. |
+| `place`, `places`, `address`, `keys`, `cells`, `values`, `to`, `event`, `data` | estimated | `facts/value.rs` and `facts/place.rs`: the constants and the parts of the input that a value is made of | That other values are impossible where the text has `<…>` |
+| `variable`, `false_name` | compared | `words.rs`: a word from the ABI, the debug data, the source or a list of common names whose hash is the address or the selector | That the source on this computer is the source of the class |
+| `conditions`, `caller`, `own_write` | estimated | `facts/step.rs`: comparisons that have the same result on every path to the row. `own_write` is true if this call can write what the check reads. | That the check is enough, or that a row without a condition has none. The command can miss one. |
+| `after_call` | estimated | Some path to the row calls another contract or class first, `facts/flow.rs Past` | That the other contract calls back, or that this does harm |
+| `<unknown>`, `computed_address`, `effect`, `own_code_only` | unknown | An address or a value that depends on data, the code of another class, or an operation that `facts/step.rs` does not know. Exit code 3, apart from values | That nothing happens there |
+| `uses`, `questions`, `computations`, `reads_gas`, `proof_facts` | estimated | Fields of the execution info that the code takes out, block hashes and class hashes, system calls that only compute, and the gas counter | That a result depends on them |
+| `panics`, `known`, `failed_call`, `into_u96_guarantee`, `unsafe_panic` | estimated | The data of each panic that the entry point can return, `facts/rows.rs`. `known` is false if the text depends on data. The last two are names of operations. | That an input leads there, or that a called contract does not fail with another text |
+| `panics_known` | unknown | False if the result of the entry point has another form than the compiler gives it. Exit code 3 of `hc panics` | That it cannot fail |
+| `view` | reported | The ABI calls the entry point a view. The report has a note if it writes. | That it changes nothing |
+| `identity`, `versions`, `source_places` | - | As in `hc diff` | - |
+| `read the source at each line with 'computed address' or 'unknown'`, `read the source of the entry points that have 'unknown'` | - | The next step if the result is `unknown` | That the rest is fine |
+
+## `hc run`
+
+The result, the steps and the gas are measured: they come from one run in the official Cairo VM, for exactly these arguments.
+
+| Text | Basis | What is behind it | What it does not say |
+| --- | --- | --- | --- |
+| `This was the certified code in …. A run shows one case and proves nothing`, `certified` | compared | `run.rs kept`: `report.json` in the directory says `certified`, and the Sierra and the CASM have the digests of that report | That nobody changed the report and the files together. Run `hc certify` again if you do not trust the directory. |
+| `Nothing checked the code: hc certify does that` | - | `certify/mod.rs compile_only`: `hc` compiled the source, and `hc-check` did not run | That the code is wrong |
+| `Compile without a gas counter. This is another program, and more checks can accept it`, `A directory from hc certify -o, a .cairo file or a Scarb project` | - | What an option or an argument does | - |
 
 ## `hc optimize` and `hc verify`
 
@@ -401,6 +433,9 @@ files for the checker. `hc same` keeps the answers of the runner in `facts`:
 | `hc op` | No check failed. A check that did not run says `unknown`, and an open goal does not count. | A check failed, or Lean refuses a proof by hand | - |
 | `hc rule` | For each rule a use ran, and no run speaks against it | A run has another result or more gas, or Lean refuses a proof by hand | No use of a rule ran |
 | `hc diff` | Every entry point and the ABI are equal, or only names changed | An entry point or the ABI changed | An ABI cannot be read, and there is no other change |
+| `hc facts` | Every address and every operation is known. It is no judgement about the effects. | - | An address is computed, the code of another class runs, or an operation is not known |
+| `hc panics` | The panics of every entry point are listed | - | The result of an entry point has another form than the compiler gives it |
 | `hc optimize` | A bundle was written, with or without a change | `hc-check` refuses the CASM of the original, or `--require-rewrite`, `--require-complete` or `--reject-external` is not met | Our front end does not support the source, or the class is from before Sierra 1.5 |
 | `hc verify` | Every check passed again, and the bundle has the same files | A check refuses the bundle, or `--class` or an option such as `--require-rewrite` is not met | As above |
 | `hc same` | Every entry point is the same, by proof, or `--expect` accepts its answer | A difference was measured that `--expect` does not accept | Another answer that `--expect` does not accept |
+| `hc run` | The function returned | It panicked, or the VM stopped it | Our front end does not support the source |

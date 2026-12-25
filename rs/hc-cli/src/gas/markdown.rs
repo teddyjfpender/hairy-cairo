@@ -4,7 +4,7 @@ use std::fmt::Write;
 
 use serde_json::Value;
 
-use super::diff::{SAVED, percent, signed};
+use super::diff::{SAVED, panics, percent, signed};
 use super::report::{count, int, list, not_measured, number, place, profiles};
 use super::walk::Kind;
 use crate::summary::{code, plain, table};
@@ -84,34 +84,42 @@ fn cause(entry: &Value) -> String {
     out + &plain(text_of(&cause["basis"]))
 }
 
+/// Whether the row is over the limit, whether its calls panic, and the size of the change.
+type Order = (bool, bool, i64);
+
+/// The largest change among some calls of an entry point. Calls that end with a panic have a row of
+/// their own, because they say little about what a call costs.
+fn changed(entry: &Value, calls: &[&Value], ended: bool) -> Option<(Order, Vec<String>)> {
+    let differ: Vec<&&Value> = calls.iter().filter(|call| int(&call["change"]) != 0).collect();
+    let size = |call: &&&&Value| (call["over_limit"] == true, int(&call["change"]).abs());
+    // The first of equal calls, as in the text.
+    let most = differ.iter().rev().max_by_key(size)?;
+    let (old, new, over) = (int(&most["old"]), int(&most["new"]), most["over_limit"] == true);
+    let limit = entry[if ended { "limit_of_panics" } else { "limit" }].as_str();
+    let limit = limit.map(|limit| if over { format!("{limit} **over**") } else { limit.into() });
+    let name = code(text_of(&entry["entry"]));
+    let columns = vec![
+        if ended { format!("{name}, calls that end with a panic") } else { name },
+        format!("{} of {}", differ.len(), calls.len()),
+        format!("{} -> {}", number(old), number(new)),
+        format!("{} ({})", signed(new - old), percent(old, new)),
+        limit.unwrap_or_else(|| "none".into()),
+        // The causes are added up over all calls, and most of them are of calls that succeed.
+        if ended { String::new() } else { cause(entry) },
+    ];
+    Some(((!over, ended, -(new - old).abs()), columns))
+}
+
 pub(super) fn diff(report: &Value) -> String {
+    let entries = list(report, "entries").len();
     let mut rows = Vec::new();
     let mut same = 0;
     for entry in list(report, "entries") {
-        let calls = list(entry, "calls");
-        let differ: Vec<&Value> = calls.iter().filter(|call| int(&call["change"]) != 0).collect();
-        let size = |call: &&&Value| (call["over_limit"] == true, int(&call["change"]).abs());
-        // The first of equal calls, as in the text.
-        let Some(most) = differ.iter().rev().max_by_key(size) else {
-            same += 1;
-            continue;
-        };
-        let (old, new, over) = (int(&most["old"]), int(&most["new"]), most["over_limit"] == true);
-        let limit = entry["limit"].as_str();
-        let limit =
-            limit.map(|limit| if over { format!("{limit} **over**") } else { limit.into() });
-        let order = (!over, -(new - old).abs());
-        rows.push((
-            order,
-            vec![
-                code(text_of(&entry["entry"])),
-                format!("{} of {}", differ.len(), calls.len()),
-                format!("{} -> {}", number(old), number(new)),
-                format!("{} ({})", signed(new - old), percent(old, new)),
-                limit.unwrap_or_else(|| "none".into()),
-                cause(entry),
-            ],
-        ));
+        let (ended, fine): (Vec<&Value>, Vec<&Value>) =
+            list(entry, "calls").iter().partition(|call| panics(call));
+        let found = [changed(entry, &fine, false), changed(entry, &ended, true)];
+        same += usize::from(found.iter().all(Option::is_none));
+        rows.extend(found.into_iter().flatten());
     }
     rows.sort_by_key(|(order, _)| *order);
     let saved = report["saved_report"] == true;
@@ -125,7 +133,7 @@ pub(super) fn diff(report: &Value) -> String {
         if rows.is_empty() {
             "no change".into()
         } else {
-            format!("{} changed", count(rows.len(), "entry point"))
+            format!("{} changed", count(entries - same, "entry point"))
         },
         if over > 0 {
             format!("{} over the limit", count(over, "call"))
@@ -151,4 +159,41 @@ pub(super) fn diff(report: &Value) -> String {
     let [old, new] = ["old", "new"].map(|side| profiles(&report["profiles"][side]));
     let profile = if old == new { new } else { format!("{old} before and {new} after") };
     out + &foot(report, &profile, unknown(report))
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn calls_that_end_with_a_panic_have_a_row_of_their_own() {
+        let call = |old: i64, new: i64, failed: bool, over: bool| {
+            json!({"old": old, "new": new, "change": new - old, "over_limit": over, "unknown": null,
+                   "failed": {"old": failed, "new": failed}})
+        };
+        let calls =
+            [call(3000, 2950, false, false), call(1000, 1002, true, true), call(9, 9, true, false)];
+        let mut report = json!({"calls_over_limit": 1, "entries": [
+            {"entry": "Market.borrow", "limit": "1%", "limit_of_panics": "0", "calls": calls, "causes": []}]});
+        let text = diff(&report);
+        let rows: Vec<&str> = text.lines().filter(|line| line.starts_with("| `")).collect();
+        let ended = "| `Market.borrow`, calls that end with a panic | 1 of 2 | 1 000 -> 1 002 | \
+                     +2 (+0.20%) | 0 **over** |  |";
+        let fine = "| `Market.borrow` | 1 of 1 | 3 000 -> 2 950 | -50 (-1.66%) | 1% |  |";
+        assert_eq!(rows, [ended, fine]);
+        assert!(
+            text.starts_with("### Gas: 1 entry point changed, 1 call over the limit"),
+            "{text}"
+        );
+        // Without a change among the calls that succeed there is only the other row.
+        report["entries"][0]["calls"][0] = call(5, 5, false, false);
+        let text = diff(&report);
+        assert_eq!(text.lines().filter(|line| line.starts_with("| `")).count(), 1);
+        assert!(
+            text.contains("1 entry point changed") && !text.contains("did not change"),
+            "{text}"
+        );
+    }
 }

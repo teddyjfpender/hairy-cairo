@@ -591,8 +591,10 @@ def check_gate(t: Tests) -> None:
     require(over("pay=0") == ["Till.pay"], "only one entry point has a limit")
     require(over("1000%", "pay=0") == ["Till.pay"], "a limit with a name comes first")
     require(over("pay=1000%", code=FINE) == [], "a high limit")
+    # No call of these tests ends with a panic, so this limit changes nothing.
+    require(over("0", "panics=1000%") == every, "a limit for calls that end with a panic")
     t.run("diff", old, new, "--max-increase", "nothing=1%", code=ERROR, says="code: unknown-entry-point")
-    for limits in (["0", "1%"], ["pay=0", "Till.pay=1%"], ["nothing=1%"], ["pay="], ["=1%"], ["pay"]):
+    for limits in (["0", "1%"], ["pay=0", "Till.pay=1%"], ["panics=0", "panics=1%"], ["nothing=1%"], ["pay="], ["=1%"], ["pay"]):
         options = [part for limit in limits for part in ("--max-increase", limit)]
         t.run("diff", old, new, *options, code=ERROR)
 

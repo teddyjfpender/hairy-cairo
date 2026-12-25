@@ -186,6 +186,10 @@ PANICS_CHANGED = {
 IMPOSSIBLE = ([("array![first.into() + second.into()].span()", "array![first.into()].span()"),
                ("    assert(second < 1000, 'second');\n", ""), ("let second", "let _second")],
               [("    let _second = small(5);\n", "")])
+# Only one version writes a flag back, so a slot with 9 becomes 1 there. No `bool` holds 9.
+FLAG = ([("    let second = small(5);", "    let _flag = load(8) != 0;\n    store(8, if _flag { 1 } else { 0 });\n"
+          "    let second = small(5);")],
+        [("    store(8, if _flag { 1 } else { 0 });\n", "")])
 # A border that shows only in a state that the contract made itself, because of the hash.
 MADE = ([(" == load(2), 'not owner');\n    store(1, value.into());",
           " == load(2) || true, 'not owner');\n    store(1, value.into());\n"
@@ -627,6 +631,19 @@ def check_states(tools, base, pool):
     paths = tools.pack("state", edited(both)), tools.pack("state2", edited(new, edited(both)))
     _, rows = tools.report(*paths, expect=UNKNOWN)
     equal_runs("a read with a check of its type", rows["sum"])
+    both, new = FLAG
+    text = edited(both)
+    paths = tools.pack("state", text), tools.pack("state2", edited(new, text))
+    _, rows = tools.report(*paths, expect=UNKNOWN)
+    equal_runs("a flag that is written back", rows["sum"])
+    why = rows["sum"]["search"]["unknown"]
+    require(any("A bool never has such a value" in reason for reason in why), f"the report hides it: {why}")
+    # A difference behind it is found, and so is one in a slot that is compared with another number.
+    for more in ([("second < 1000", "second < 900")], [("load(8) != 0", "load(8) != 9")]):
+        common = text if "second" in more[0][0] else edited(more, text)
+        paths = tools.pack("state", common), tools.pack("state2", edited(new, edited(more, text)))
+        _, rows = tools.report(*paths, expect=FINDING)
+        require(rows["sum"]["result"] == "different", f"not found: {more}")
     both, new = MADE
     paths = tools.pack("state", edited(both)), tools.pack("state2", edited(new, edited(both)))
     report, rows = tools.report(*paths, expect=FINDING)

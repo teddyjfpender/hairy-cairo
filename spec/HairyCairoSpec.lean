@@ -235,4 +235,5 @@ import HairyCairoSpec.Same.GraphSound
 import HairyCairoSpec.Improve.Controls
 import HairyCairoSpec.Improve.GraphSound
 import HairyCairoSpec.Improve.Laws
+import HairyCairoSpec.Improve.Reach
 import HairyCairoSpec.Improve.Rules
