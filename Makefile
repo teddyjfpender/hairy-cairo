@@ -136,7 +136,7 @@ quick: need-python
 	  --set 'HC=$(HC)' --set 'HC_ORACLE=$(HC_ORACLE)' --set 'HC_CONFORM=$(HC_CONFORM)' --set 'HC_CHECK=$(HC_CHECK)' \
 	  --set 'HC_HS=$(HC_HS)' --set 'HC_OPT=$(HC_OPT)' --set 'HC_SYNTAX=$(HC_SYNTAX)' --set 'RS_BIN=$(RS_BIN)' \
 	  --set 'RUNNERS=$(RUNNERS)' --set 'USER_TOOLS=$(USER_TOOLS)' --set 'CORPUS=$(CORPUS)' --set 'PROFILE=$(PROFILE)' \
-	  --set 'SCRATCH=$(SCRATCH)' --set 'HC_CHECK_JOBS=$(HC_CHECK_JOBS)'
+	  --set 'SCRATCH=$(SCRATCH)' --set 'HC_CHECK_JOBS=$(HC_CHECK_JOBS)' --set 'OPERATION_ARGS=$(OPERATION_ARGS)'
 
 ## lint: structure rules, formatting, clippy, GHC warnings, optional Haskell linters
 lint: lint-structure lint-rs lint-hs
