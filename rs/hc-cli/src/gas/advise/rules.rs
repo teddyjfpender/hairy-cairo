@@ -93,8 +93,9 @@ pub(super) fn branches(here: &Here) -> Vec<Suggestion> {
 /// `x / 10` and `x % 10` in one block.
 pub(super) fn divisions(here: &Here) -> Vec<Suggestion> {
     let (tree, scope) = (here.tree, &here.function.scope);
-    // By block and operands: the statements, their values, and which of them are remainders.
-    let mut seen = BTreeMap::<_, Vec<(Node, Node, bool)>>::new();
+    // By block and operands: the names in them, and the statements with their values, and which of
+    // them are remainders.
+    let mut seen = BTreeMap::<_, (BTreeSet<String>, Vec<(Node, Node, bool)>)>::new();
     for list in tree.inside(here.function.body).filter(|&n| tree.is(n, "StatementList")) {
         for &statement in tree.children(list) {
             if !tree.is(statement, "StatementLet") {
@@ -115,25 +116,19 @@ pub(super) fn divisions(here: &Here) -> Vec<Suggestion> {
                 && !uses.iter().any(|name| scope.mutable.contains(name));
             if fixed && tree.is(right, "TerminalLiteralNumber") {
                 let key = (list, tree.tokens(left), tree.tokens(right));
-                let found = seen.entry(key).or_default();
-                // A line between the two can declare another variable with this name.
-                let mut between = tree.children(list).iter().skip_while(|&&n| {
-                    found.first().is_none_or(|&(first, ..): &(Node, Node, bool)| n != first)
-                });
-                let other = between
-                    .by_ref()
-                    .take_while(|&&n| n != statement)
-                    .any(|&n| tree.declared(n).iter().any(|name| uses.contains(*name)));
-                if !other {
-                    found.push((statement, value, remainder));
-                }
+                let row = seen.entry(key).or_default();
+                row.0 = uses;
+                row.1.push((statement, value, remainder));
             }
         }
     }
     let mut out = Vec::new();
-    for ((_, left, right), found) in seen {
-        let &[(first, one, a), (_, two, b)] = found.as_slice() else { continue };
-        if a == b {
+    for ((list, left, right), (uses, found)) in seen {
+        let &[(first, one, a), (second, two, b)] = found.as_slice() else { continue };
+        // A new variable with one of the names is another value, also in the first statement.
+        let between = tree.children(list).iter().filter(|&&n| (first..second).contains(&n));
+        let mut declared = between.flat_map(|&statement| tree.declared(statement));
+        if a == b || declared.any(|name| uses.contains(name)) {
             continue;
         }
         let quotient = fresh(tree, here.function, "quotient");
@@ -446,7 +441,8 @@ pub(super) fn structs(
             continue;
         }
         // The new code uses these names for the slots.
-        let clash = |(name, _): &(String, String)| name == "packed" || name.starts_with("slot");
+        let clash =
+            |(name, _): &(String, String)| name.starts_with("packed") || name.starts_with("slot");
         if let Some(one) =
             pack(tree, name, found, &layout).filter(|_| !found.members.iter().any(clash))
         {

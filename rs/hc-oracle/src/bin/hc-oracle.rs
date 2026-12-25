@@ -641,6 +641,12 @@ fn print_compiled_class_hash(source: &Path) -> Result<()> {
     Ok(())
 }
 
+fn print_type_sizes(input: &Path) -> Result<()> {
+    let sizes = certificate::v1::type_sizes(&sierra::read_json(input)?)?;
+    println!("{}", hc_core::to_canonical(&sizes)?);
+    Ok(())
+}
+
 fn main() -> Result<()> {
     match Cli::parse().command {
         Command::Compile { source, output, text, corelib, no_gas, allow_warnings, edition } => {
@@ -730,11 +736,7 @@ fn main() -> Result<()> {
         Command::StorageLayout { project, output } => {
             hc_oracle::layout::layouts(&project, &output)?;
         }
-        Command::TypeSizes { sierra: input } => {
-            let program = sierra::read_json(&input)?;
-            let sizes = certificate::v1::type_sizes(&program)?;
-            println!("{}", hc_core::to_canonical(&sizes)?);
-        }
+        Command::TypeSizes { sierra } => print_type_sizes(&sierra)?,
         Command::Signatures { sierra: input } => {
             let rows = hc_oracle::simulation::signatures(&sierra::read_json(&input)?)?;
             println!("{}", serde_json::to_string(&rows)?);

@@ -93,7 +93,9 @@ An operation that does not exist, or a branch that it does not have, is an error
 `refused` gives the reason of the checker. It does not mean that the rule is wrong. `needs` says what
 is missing for a proof: a meaning for an operation, [an equation](#prove-a-rule), or another claim,
 because the theorem keeps every request to the system. `not run` says why a use could not run by itself,
-or why the rule does not rewrite it.
+or why the rule does not rewrite it. `not reached` counts the inputs whose runs left before the operation that the rule
+replaces, for example at a `given` that needs one exact number. They count neither as equal results nor as a saving.
+Only if such a run got dearer, it speaks against the rule. The JSON has their number as `inputs_left_early`.
 
 For each kind of use, the lab writes a program with just the lines of the rule. Their operands are its
 arguments. It runs the program before and after on the ends of each range, the constants of the use,

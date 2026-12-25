@@ -628,13 +628,15 @@ def check_low_gas(tools, base, pool):
             f"no warning about gas: {out}")
 
 
+def loosen(program):
+    """Edits the program of TYPED, so that the official compiler refuses it."""
+    [felt] = [t["id"]["id"] for t in program["type_declarations"] if t["long_id"]["generic_id"] == "felt252"]
+    [seven] = [f for f in program["funcs"] if f["id"]["debug_name"].endswith("::seven")]
+    seven["signature"]["param_types"][0]["id"] = seven["params"][0]["ty"]["id"] = felt
+
+
 def check_valid(tools, base, pool):
     """The network refuses such a class, so there is no behaviour to compare."""
-    def loosen(program):
-        [felt] = [t["id"]["id"] for t in program["type_declarations"] if t["long_id"]["generic_id"] == "felt252"]
-        [seven] = [f for f in program["funcs"] if f["id"]["debug_name"].endswith("::seven")]
-        seven["signature"]["param_types"][0]["id"] = seven["params"][0]["ty"]["id"] = felt
-
     old, bad = (tools.pack(name, TYPED, None, ("work",), change=change) for name, change in (("typed", None), ("loose", loosen)))
     tools.report(old, old, expect=FINE)
     for pair in (old, bad), (bad, old):
@@ -946,6 +948,24 @@ def check_report(tools, base, pool):
     report, rows = tools.report(base, new, "--entry", "limit", expect=FINE)
     require(list(rows) == ["limit"] and report["counts"]["same"] == 1, "--entry does not select")
     tools.report(base, new, "--entry", rows["limit"]["selector"], expect=FINE)
+    # A name with a mistake does not hide behind a right one.
+    for command in ("same", "diff"):
+        report = tools.failed(command, base, new, "--entry", "limit", "--entry", "limmit", code="unknown-entry-point")
+        require("limmit" in report["reason"], f"{command}: {report}")
+    # Without an entry point nothing is compared.
+    empty = tools.tmp / "empty.contract_class.json"
+    data = json.loads(base.read_text())
+    data["entry_points_by_type"] = {kind: [] for kind in data["entry_points_by_type"]}
+    empty.write_text(json.dumps(data))
+    report, _ = tools.report(empty, empty, expect=UNKNOWN)
+    require(report["result"] == "not decided" and "nothing to compare" in report["next"], f"empty classes: {report}")
+    code, out, _ = tools.same(empty, empty)
+    require(code == UNKNOWN and "so nothing was compared" in out, f"exit code {code} for empty classes: {out}")
+    listed, summary = tools.tmp / "nothing.txt", tools.tmp / "nothing.md"
+    for text, want in (("# nothing\n", UNKNOWN), ("empty = not decided\n", FINE)):
+        listed.write_text(text)
+        code, out, _ = tools.same(empty, empty, "--expect", listed, "--markdown", summary)
+        require(code == want and "no version has an entry point" in summary.read_text(), f"exit code {code}: {out}")
     # Without an ABI the names come from the functions, and the search still finds the border.
     bare = tools.pack("bare", BASE, abi=None), tools.pack("bare2", border, abi=None)
     _, rows = tools.report(*bare, expect=FINDING)

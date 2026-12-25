@@ -141,6 +141,22 @@ find u128_safe_divmod(q2, e)
 then 0(m, t)
 """
 BY_HAND = "equation_numbers\n  constructor <;> simp only [Nat.div_div_eq_div_mul, Nat.mul_comm]\n"
+UNREACHED = """\
+rule unreached
+given 0(p) = felt252_mul(x, x)
+given 0(d) = felt252_sub(p, 1234321)
+given 0() = felt252_is_zero(d)
+find u128_overflowing_add(a, b)
+then 0(a)
+"""
+REACHED = """\
+rule reached
+given 0(d) = felt252_sub(x, y)
+given 0() = felt252_is_zero(d)
+given 0(c) = u128_overflowing_sub(a, b)
+find u128_overflowing_add(c, b)
+then 0(a)
+"""
 TWICE = """\
 rule twice
 given 0(x, y, z) = bitwise(a, b)
@@ -365,6 +381,24 @@ def unused(lab: Lab) -> None:
     for flags, code in ((), UNKNOWN), (("--allow-unknown",), FINE):
         text, [report] = lab.rule(file, *flags, code=code)
         require("Nothing was tested" in text and not report["tested"], text)
+    # The rule is wrong for x * x = 1234321, and the runs find such an x.
+    file.write_text(UNREACHED)
+    text, [report] = lab.rule(file, code=FINDING)
+    require(report["kinds"][0]["wrong"] and "a = 1111" in text, text)
+    # They find none for the next number, so each run leaves before `find`.
+    file.write_text(UNREACHED.replace("1234321", "1234322"))
+    for flags, code in ((), UNKNOWN), (("--allow-unknown",), FINE):
+        text, [report] = lab.rule(file, *flags, code=code)
+        [kind] = report["kinds"]
+        require("Nothing was tested" in text and not report["tested"] and "equal results on" not in text, text)
+        require(kind["saves"] is None and kind["reached"] == 0 < kind["inputs"] and "no run tested the rule" in text, text)
+    # Of these runs, only those with x = y come to the operation, and only they count.
+    file.write_text(REACHED)
+    text, [report] = lab.rule(file)
+    [kind] = report["kinds"]
+    some = kind["reached"]
+    require(report["tested"] and 0 < some < kind["inputs"] and f"equal results on {some} input" in text, text)
+    require(f"{some} of {kind['inputs']} inputs get to the lines of `find`" in text, text)
 
 
 def reached(lab: Lab) -> None:

@@ -21,7 +21,7 @@ import tempfile
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _common import ERROR, FINDING, FINE, REPO, UNKNOWN, envelope  # noqa: E402
 from _groups import Pool, Selection  # noqa: E402
-from check_same_command import BASE, ENTRIES, Tools, run  # noqa: E402
+from check_same_command import BASE, ENTRIES, TYPED, Tools, loosen, run  # noqa: E402
 from check_sierra_traces import require  # noqa: E402
 
 FELT, U64, U128 = "core::felt252", "core::integer::u64", "core::integer::u128"
@@ -510,9 +510,12 @@ def check_text(tools, base):
     require("@me" not in page.replace("&#64;me", "") and "<b>" not in page.replace("\\<b\\>", ""), f"unexpected:\n{page}")
     first = tools.command("diff", old, new, "--json")
     require(first == tools.command("diff", old, new, "--json"), "two runs differ")
-    # The official compiler refuses these small classes, and the report gives its reason.
     sizes = json.loads(first[1])["classes"][0]["size"]
-    require(sizes["sierra_felts"]["old"] > 100 and sizes["casm_felts"]["old"] is None, f"{sizes}")
+    require(sizes["casm_felts"]["old"] > sizes["sierra_felts"]["old"] > 100, f"{sizes}")
+    # If the official compiler refuses a class, the report gives its reason.
+    typed, bad = (tools.pack(name, TYPED, None, ("work",), change=change) for name, change in (("typed", None), ("loose", loosen)))
+    sizes = json.loads(tools.command("diff", typed, bad, "--json")[1])["classes"][0]["size"]
+    require(sizes["casm_felts"]["old"] > 100 and sizes["casm_felts"]["new"] is None, f"{sizes}")
     require("does not take the class" in sizes["casm_felts"]["reason"], f"{sizes}")
     # One entry point by name and by selector.
     report, rows = tools.report(old, new, "--entry", "sum", expect=FINE)

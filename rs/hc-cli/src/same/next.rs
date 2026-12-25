@@ -90,7 +90,8 @@ pub(super) fn step(options: &Options, rows: &[&Value]) -> Option<String> {
             )
         });
     }
-    let open = of("not decided");
+    let (empty, open): (Vec<&Value>, Vec<&Value>) =
+        of("not decided").into_iter().partition(|row| super::is_empty(row));
     if !open.is_empty() {
         // The command was tried, so it gives a proof for these.
         for option in ["--ignore-reads", "--ignore-panic-data"] {
@@ -153,6 +154,13 @@ pub(super) fn step(options: &Options, rows: &[&Value]) -> Option<String> {
              small edit",
             listed(&open)
         ));
+    }
+    if !empty.is_empty() {
+        return Some(
+            "a class without an entry point has nothing to compare. Give the class that you deploy, or \
+             use `hc diff` for its ABI"
+                .to_owned(),
+        );
     }
     (!rows.iter().all(|row| settled(row)))
         .then(|| "check that the classes and entry points of only one version are meant".to_owned())

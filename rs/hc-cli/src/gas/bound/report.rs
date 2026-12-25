@@ -443,6 +443,11 @@ fn other_prices(options: &Options, used: &str) -> Option<String> {
     ))
 }
 
+/// The row of the same entry point.
+fn find<'a>(rows: &'a [Value], row: &Value) -> Option<&'a Value> {
+    rows.iter().find(|other| other["selector"] == row["selector"] && other["kind"] == row["kind"])
+}
+
 /// The limits of one class.
 struct Limits {
     class: Value,
@@ -531,30 +536,31 @@ fn repetitions(old: &Value, new: &Value) -> Vec<Value> {
     rows.into_iter().map(row).collect()
 }
 
-/// The limits of the same entry points in another class.
-fn with_old(old: &Limits, new: &[Value]) -> Value {
-    let find = |rows: &[Value], row: &Value| {
-        let same =
-            |other: &&Value| other["selector"] == row["selector"] && other["kind"] == row["kind"];
-        rows.iter().find(same).cloned()
+/// The limits of the same entry points in another class. With `all`, also those that only the other
+/// class has.
+fn with_old(old: &Limits, new: &[Value], all: bool) -> Value {
+    let parameters = |row: &Value| {
+        let each = |one: &Value| {
+            json!({"name": one["name"], "steady_names": one["steady_names"],
+                                        "unit": one["unit"], "gas_each": one["gas_each"]})
+        };
+        list(row, "parameters").iter().map(each).collect::<Vec<_>>()
     };
+    let row = |old: Option<&Value>, new: Option<&Value>| {
+        let name = new.or(old).unwrap_or(&Value::Null);
+        let change = old.zip(new).map(|(old, new)| int(&new["fixed"]) - int(&old["fixed"]));
+        json!({
+            "entry": name["entry"], "selector": name["selector"], "kind": name["kind"],
+            "old": old.map(|old| &old["fixed"]), "new": new.map(|new| &new["fixed"]), "change": change,
+            "old_parameters": old.map(parameters), "new_parameters": new.map(parameters),
+            "repetitions": old.zip(new).map(|(old, new)| repetitions(old, new)),
+        })
+    };
+    let gone = old.rows.iter().filter(|row| all && find(new, row).is_none());
     let entries: Vec<Value> = new
         .iter()
-        .map(|new| {
-            let old = find(&old.rows, new);
-            let change = old.as_ref().map(|old| int(&new["fixed"]) - int(&old["fixed"]));
-            let parameters = |row: &Value| {
-                let each = |one: &Value| json!({"name": one["name"], "steady_names": one["steady_names"],
-                                              "unit": one["unit"], "gas_each": one["gas_each"]});
-                list(row, "parameters").iter().map(each).collect::<Vec<_>>()
-            };
-            json!({
-                "entry": new["entry"], "selector": new["selector"], "kind": new["kind"],
-                "old": old.as_ref().map(|old| old["fixed"].clone()), "new": new["fixed"], "change": change,
-                "old_parameters": old.as_ref().map(parameters), "new_parameters": parameters(new),
-                "repetitions": old.as_ref().map(|old| repetitions(old, new)),
-            })
-        })
+        .map(|new| row(find(&old.rows, new), Some(new)))
+        .chain(gone.map(|old| row(Some(old), None)))
         .collect();
     json!({
         "class": old.class, "proof": old.proof.report(), "entries": entries,
@@ -601,7 +607,7 @@ pub(super) fn run(options: &Options) -> Made {
         "format": FORMAT, "result": verdict.name(), "basis": basis(),
         "next": next, "conditional": conditional,
         "class": class, "prices": prices, "max": options.max,
-        "proof": proof.report(), "compared": old.map(|old| with_old(&old, &rows)),
+        "proof": proof.report(), "compared": old.map(|old| with_old(&old, &rows, options.entry.is_empty())),
         "entries": rows, "warnings": warnings,
     });
     Ok((verdict, report))
@@ -816,13 +822,24 @@ fn compared(report: &Value, out: &mut String) {
     for row in list(old, "entries") {
         let gas = |key: &str| row[key].as_i64().map_or("-".into(), number);
         let change = row["change"].as_i64().map_or("-".into(), signed);
-        let open = match list(row, "new_parameters").len() {
+        let only = match (row["old"].is_null(), row["new"].is_null()) {
+            (true, _) => ", only in the new class",
+            (_, true) => ", only in the old class",
+            _ => "",
+        };
+        let side = if row["new"].is_null() { "old_parameters" } else { "new_parameters" };
+        let open = match list(row, side).len() {
             0 => String::new(),
             1 => ", and 1 parameter".into(),
             count => format!(", and {count} parameters"),
         };
         let name = row["entry"].as_str().unwrap_or(word(row, "selector"));
-        let _ = writeln!(out, "  {:>13} {:>13} {change:>12}  {name}{open}", gas("old"), gas("new"));
+        let _ = writeln!(
+            out,
+            "  {:>13} {:>13} {change:>12}  {name}{only}{open}",
+            gas("old"),
+            gas("new")
+        );
         for one in list(row, "repetitions") {
             let gas = |key: &str| one[key].as_i64().map_or("-".into(), number);
             let _ = writeln!(

@@ -471,7 +471,7 @@ def wording(runs: Runs, scratch: Path) -> None:
         [row] = json.loads((out / "report.json").read_text())["operations"]
         says = row["proof_says"] or ""
         holds = "with ah == 0 && bh == 0" in says and "Not proved: that each input has such a run" in says
-        runs.expect("the proof names its condition and its limit", holds and says in text, text)
+        runs.expect("the proof names its condition and its limit", holds and "owed(" not in says and says in text, text)
     # Lean's messages have the lines of the file that the report names, and are not cut.
     if runs.args.lean:
         out, proofs = scratch / "left", scratch / "proofs"

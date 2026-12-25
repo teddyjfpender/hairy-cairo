@@ -56,6 +56,10 @@ in use changed later, the command prints no report, names the file and ends with
 restored cache with the same content is no change. For traces that you saved yourself only the time of
 the file counts.
 
+A package is in use if a call ran its code, or if a manifest in use names it with `path`, also through a workspace, a
+patch or another such package. So an edit in a package that has only constants or types counts too. `dev-dependencies`
+count for the tested package. If such a package is not there, the command ends with an error.
+
 ## Read the report
 
 ```

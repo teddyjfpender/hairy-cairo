@@ -21,6 +21,16 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 - Fixed: `hc same` compared classes that Starknet refuses, and `--ignore-reads` accepted reads in any address domain.
 - `hc same` warns if an entry point goes on with something else when little gas is left. It proves loops whose
   variables have another order, and its search solves simple equations, such as a check for one caller.
+- Fixed: `hc advise` could change a result if a name means something else at the second place: a division whose operand
+  is declared again, a name of the contract state that is declared again, a closure with the name of a function, and two
+  suggestions with `let (quotient, remainder)` in `together.patch`. A struct with a member that is read through a
+  variable is no longer suggested for packing.
+- Fixed: `hc gas`, `hc gas diff` and `hc advise` accepted old traces after an edit in a path dependency that has only
+  constants or types. They now follow the path dependencies of the manifests. The check of old class files reads each
+  form of a path in a manifest.
+- Fixed: `hc same` and `hc diff` ignored a wrong name in `--entry` next to a right one. `hc same` answered `same` for two
+  classes without entry points, and now says `not decided`.
+- `hc bound --compare` also lists the entry points that only the old class has.
 - `hc certify` compiles a Cairo file, a Scarb library or a contract class, runs every check of the build, and
   reports what is proved, what is assumed and what is not covered. It has a JSON report and exit codes for CI.
   See [the reference](docs/certify.md). It reads a contract class itself and stops if the official code in
