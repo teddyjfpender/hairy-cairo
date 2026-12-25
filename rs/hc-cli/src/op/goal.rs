@@ -266,6 +266,42 @@ pub(super) enum Attempt {
     Open(String),
 }
 
+/// The first and the last line of what `hc op` writes before a proof.
+const FIRST: &str = "/-- The emitted instructions. -/";
+const LAST: &str = "def Goal : Prop := Computes impl meaning";
+
+/// What an engineer wrote, and the generated text around it that is no longer like today's.
+struct Written {
+    /// With an empty line for each line left out, so that the others keep their numbers.
+    proof: String,
+    stale: bool,
+}
+
+/// Takes the generated text out of a finished file. The proof has to be about the goal of today,
+/// so this text is written again and never read. `head` is the goal of today. A file with only the
+/// proof stays as it is.
+fn written(text: &str, head: &str) -> Written {
+    let lines: Vec<&str> = text.lines().collect();
+    let first = lines.iter().position(|l| l.trim_end() == FIRST);
+    let last = lines.iter().position(|l| l.trim_end() == LAST);
+    let (Some(first), Some(last)) = (first, last) else {
+        return Written { proof: text.to_owned(), stale: false };
+    };
+    let own = |l: &&str| !l.trim().is_empty();
+    let old = lines[first..=last].iter().map(|l| l.trim_end());
+    let stale = !old.eq(head.trim_end().lines().map(str::trim_end));
+    let end = lines.iter().rposition(own).filter(|i| lines[*i].trim_end() == "end Operation");
+    let mut proof = String::new();
+    for (i, line) in lines.iter().enumerate() {
+        // The imports of the engineer are above the generated text.
+        if i > last && Some(i) != end || i < first && line.starts_with("import ") {
+            proof.push_str(line);
+        }
+        proof.push('\n');
+    }
+    Written { proof, stale }
+}
+
 /// A proof by hand and where it is.
 pub(super) struct Supplied {
     pub(super) path: PathBuf,
@@ -323,8 +359,10 @@ impl Goal {
             "Lean refuses the goal: {}",
             lean.located(&out, STATEMENT, usize::MAX, goal, goal)
         );
-        let proof = supplied
-            .map_or_else(|| format!("{}{PROOF}", self.start), |by_hand| by_hand.text.clone());
+        let Written { proof, stale } = supplied.map_or_else(
+            || Written { proof: format!("{}{PROOF}", self.start), stale: false },
+            |by_hand| written(&by_hand.text, &self.head),
+        );
         let (head, end) = Self::module(&proof);
         let refusal =
             lean.refusal("HcProof", &(head.clone() + &end), "Operation.Goal", "Operation.proof")?;
@@ -332,7 +370,13 @@ impl Goal {
         let shown =
             supplied.map_or_else(|| "the automatic proof".into(), |p| p.path.display().to_string());
         let out = lean.located(&out, "HcProof", head.lines().count(), goal, &shown);
-        ensure!(supplied.is_none(), "Lean refuses the supplied proof: {out}");
+        let note = if stale {
+            " The code or the meaning in this file is not that of today. The proof was checked against \
+             today's."
+        } else {
+            ""
+        };
+        ensure!(supplied.is_none(), "Lean refuses the supplied proof.{note} It says: {out}");
         Ok(Attempt::Open(out))
     }
 }
@@ -353,7 +397,26 @@ fn parts(proof: &str) -> (String, String) {
 
 #[cfg(test)]
 mod tests {
-    use super::Goal;
+    use super::{Goal, written};
+
+    #[test]
+    fn a_finished_file_gives_its_proof() {
+        let head = "/-- The emitted instructions. -/\ndef code := 1\n\n/-- What must be proved. -/\n\
+                    def Goal : Prop := Computes impl meaning\n";
+        let goal = Goal { head: head.into(), start: "theorem proof : Goal := by\n".into() };
+        let proof = "import Other\n\ntheorem proof : Goal := by\n  exact h\n";
+        let file = goal.file("x", Some(proof));
+        let back = written(&file, head);
+        assert!(!back.stale);
+        let at = |text: &str| text.lines().position(|l| l == "  exact h");
+        assert_eq!(at(&back.proof), at(&file));
+        assert!(!back.proof.contains("Goal : Prop") && !back.proof.contains("end Operation"));
+        assert!(back.proof.contains("import Other\n"));
+        // Another code in the file is not the code that is proved.
+        assert!(written(&file.replace(":= 1", ":= 2"), head).stale);
+        // A file with only the proof is that.
+        assert_eq!(written(proof, head).proof, proof);
+    }
 
     #[test]
     fn a_proof_keeps_the_numbers_of_its_lines() {

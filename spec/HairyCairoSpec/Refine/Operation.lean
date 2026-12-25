@@ -607,12 +607,79 @@ macro "operation_facts" "[" names:ident,* "]" "at" given:ident ins:ident : tacti
        true_and, and_true, false_implies, implies_true, Int.ofNat_eq_natCast, Int.cast_ofNat_Int,
        $ins:ident]))
 
-/-- Finishes a goal without products of two unknown cells. -/
+/-! ### Sums and differences modulo the prime -/
+
+/-- The value of an integer in the field. `omega` reads it as one unknown number. -/
+@[irreducible] def image (i : Int) : Nat := (Felt.ofInt i).val
+
+/-- `a % PRIME`. `omega` reads it as one unknown number. -/
+@[irreducible] def wrap (a : Nat) : Nat := a % PRIME
+
+theorem to_image (i : Int) : (Felt.ofInt i).val = image i := by rw [image]
+
+theorem wrap_add (a b : Felt) : (a + b).val = wrap (a.val + b.val) := by rw [Felt.val_add, wrap]
+
+theorem wrap_sub (a b : Felt) : (a - b).val = wrap (PRIME - b.val + a.val) := by
+  rw [Felt.val_sub, wrap]
+
+theorem wrap_mul (a b : Felt) : (a * b).val = wrap (a.val * b.val) := by rw [Felt.val_mul, wrap]
+
+theorem image_same {i : Int} (h : 0 ≤ i ∧ i < PRIME) : image i = i.toNat := by
+  rw [image, Felt.val_ofInt_of_nonneg h.1 h.2]
+
+theorem image_below {i : Int} (h : -(PRIME : Int) ≤ i ∧ i < 0) : image i = (PRIME + i).toNat := by
+  rw [image, Felt.val_ofInt_of_neg h.2 h.1]
+
+theorem wrap_same {a : Nat} (h : a < PRIME) : wrap a = a := by rw [wrap, Nat.mod_eq_of_lt h]
+
+theorem wrap_next {a : Nat} (h : PRIME ≤ a ∧ a < 2 * PRIME) : wrap a = a - PRIME := by
+  rw [wrap, Nat.mod_eq_sub_mod h.1, Nat.mod_eq_of_lt (by omega)]
+
+/-- Two cases for an integer of either sign. -/
+theorem image_cases {i : Int} {x : Nat} {goal : Prop} (_ : x = image i)
+    (h : -(PRIME : Int) ≤ i ∧ i < PRIME) (same : 0 ≤ i ∧ i < PRIME → goal)
+    (below : -(PRIME : Int) ≤ i ∧ i < 0 → goal) : goal :=
+  if low : 0 ≤ i then same ⟨low, h.2⟩ else below ⟨h.1, by omega⟩
+
+/-- Two cases for a value below twice the prime. -/
+theorem wrap_cases {a x : Nat} {goal : Prop} (_ : x = wrap a) (h : a < 2 * PRIME)
+    (same : a < PRIME → goal) (next : PRIME ≤ a ∧ a < 2 * PRIME → goal) : goal :=
+  if low : a < PRIME then same low else next ⟨by omega, h⟩
+
+/-- Removes each `image` and `wrap` for which `omega` can decide the case. -/
+macro "operation_reduce" : tactic => `(tactic|
+  repeat (simp (disch := omega) only [image_same, image_below, wrap_same, wrap_next,
+    Int.reduceToNat] at *))
+
+/-- Finishes a goal without products of two unknown cells.
+
+`omega` could decide each path at once, but every reduction modulo the prime multiplies the cases, so it
+takes too long for a path with a few sums. Here `simp` removes a reduction where `omega` shows that the
+operand is below the prime or in the next interval. Each one that goes gives a bound for the next. If that is
+not enough, one more reduction gets a goal for each of its two cases. -/
 macro "operation_linear" : tactic => `(tactic|
-  (simp only [Fin.ext_iff, ne_eq, Felt.val_add, Felt.val_sub, Felt.val_mul, Felt.val_ofInt,
-     zero_val, PRIME_eq, Int.cast_ofNat_Int, Int.reduceMod, Int.reduceToNat] at *
-   have prime := PRIME_eq
-   repeat' first | apply And.intro | intro _
-   all_goals first | exact True.intro | omega))
+  (repeat' first | apply And.intro | intro _
+   all_goals
+     first
+     | exact True.intro
+     | (simp only [Fin.ext_iff, ne_eq, zero_val, to_image, wrap_add, wrap_sub, wrap_mul] at *
+        have prime := PRIME_eq
+        repeat (with_reducible cases ‹_ ∧ _›)
+        operation_reduce
+        repeat' first
+          | omega
+          | (apply image_cases
+             · with_reducible assumption
+             · omega
+             all_goals (intro _; operation_reduce))
+          | (apply wrap_cases
+             · with_reducible assumption
+             · omega
+             all_goals (intro _; operation_reduce))
+        done)
+     | (simp only [Fin.ext_iff, ne_eq, Felt.val_add, Felt.val_sub, Felt.val_mul, Felt.val_ofInt,
+          zero_val, PRIME_eq, Int.cast_ofNat_Int, Int.reduceMod, Int.reduceToNat] at *
+        have prime := PRIME_eq
+        omega)))
 
 end HairyCairoSpec.Refine.Operation

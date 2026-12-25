@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 
 use super::super::emit::{Sheet, id, number, ty};
 use super::super::pattern::{Step, Types, Use};
+use super::aim::Aim;
 use crate::tool;
 
 /// The budget of each run.
@@ -25,6 +26,8 @@ const SHRINKS: usize = 40;
 const RUNS: usize = 48;
 /// Constants of a use whose sums and products are inputs too.
 const PAIRS: usize = 4;
+/// More inputs for each branch of its last line.
+const AIMED: usize = 8;
 
 pub(super) struct Fragment {
     pub(super) doc: Value,
@@ -32,10 +35,11 @@ pub(super) struct Fragment {
     inputs: Vec<(u64, String)>,
     /// Numbers that the use depends on.
     edges: BTreeSet<BigInt>,
-    /// How many variants a run can return.
+    /// The values that the arguments are, with their types.
+    pub(super) arguments: Vec<(u32, u64)>,
+    /// The branches of the last line, and the variants of what the program returns.
+    pub(super) branches: usize,
     variants: usize,
-    /// Whether the last variant is for runs that do not get to the last line.
-    escapes: bool,
 }
 
 struct Builder<'a> {
@@ -332,10 +336,10 @@ pub(super) fn build(input: &Value, types: &Types, of: &Use) -> Result<Fragment> 
     if escapes {
         structs.push(sheet.unit(&[named(1)]));
     }
-    let variants = structs.len();
-    let mut shape = vec![named(2)];
-    shape.extend(structs.iter().map(|t| ty(*t)));
-    let result = sheet.plain("Enum", &shape);
+    let mut variants = vec![named(2)];
+    variants.extend(structs.iter().map(|t| ty(*t)));
+    let result = sheet.plain("Enum", &variants);
+    let (branches, variants) = (last.info.outs.len(), structs.len());
     let kinds: Vec<u64> =
         cursors.iter().copied().chain([gas]).chain(params.iter().map(|p| p.1)).collect();
     let mut b = Builder {
@@ -376,13 +380,8 @@ pub(super) fn build(input: &Value, types: &Types, of: &Use) -> Result<Fragment> 
             }
         }
     }
-    Ok(Fragment {
-        doc,
-        inputs: params.iter().map(|p| p.1).zip(letters).collect(),
-        edges,
-        variants,
-        escapes,
-    })
+    let inputs = params.iter().map(|p| p.1).zip(letters).collect();
+    Ok(Fragment { doc, inputs, edges, arguments: params, branches, variants })
 }
 
 /// One run: what it returned, and the gas that it used.
@@ -486,15 +485,23 @@ impl Fragment {
         out
     }
 
-    /// Whether a run came to the last line of the use, where the two programs differ. The others
-    /// left before, at a line of `given`.
-    pub(super) fn reaches(&self, run: &Run) -> bool {
-        !self.escapes || run.values.first() != Some(&(self.variants - 1).to_string())
+    /// The branch of the last line that a run took. `None` if it took another way before.
+    pub(super) fn end(&self, run: &Run) -> Option<usize> {
+        let branch = run.values.first()?.parse().ok()?;
+        (branch < self.branches).then_some(branch)
     }
 
-    /// Run both programs on the same inputs.
-    pub(super) fn compare(&self, types: &Types, files: [&Path; 2]) -> Result<Vec<Sample>> {
-        self.samples(types).into_iter().map(|input| self.sample(files, input)).collect()
+    /// Run both programs on the same inputs: samples, others that `aim` finds from these, and `more`.
+    pub(super) fn compare(
+        &self,
+        aim: &Aim<'_>,
+        files: [&Path; 2],
+        more: Option<Vec<BigInt>>,
+    ) -> Result<Vec<Sample>> {
+        let mut inputs = self.samples(aim.types);
+        inputs.extend(aim.inputs(&inputs, AIMED));
+        inputs.extend(more);
+        inputs.into_iter().map(|input| self.sample(files, input)).collect()
     }
 
     /// Make an input smaller while `bad` holds.

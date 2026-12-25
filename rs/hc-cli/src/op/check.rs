@@ -21,11 +21,11 @@ use serde_json::{Value as Json, json};
 use super::document::stem;
 use super::forge::{Search, Truth, search};
 use super::goal::{Attempt, Goal, Supplied, goal};
-use super::harness::{Harness, build, is_builtin};
+use super::harness::{Harness, build};
 use super::inputs::{Argument, Input, Inputs, Outputs, Random};
 use super::path::{Code, Path as Route, Segment, Value, reduce};
 use super::{Bench, Located, Options};
-use crate::engine::lab::worth::{Replaced, Worth, worth};
+use crate::engine::lab::worth::{Replaced, Taken, Worth, worth};
 use crate::report::Basis;
 
 /// What one branch costs.
@@ -204,18 +204,15 @@ impl Report {
             return Ok(());
         };
         let gives = bench.ds.results(&self.operation).into_iter().map(str::to_owned).collect();
-        let takes = bench.ds.parameters(&self.operation).unwrap_or_default();
-        let takes = takes.into_iter().zip(&h.libfunc.sig.params);
-        let takes = takes.filter(|(_, t)| !is_builtin(&h.program, **t));
-        let takes = takes.flat_map(|((_, name), _)| match name {
-            ParameterName::Cells(names) => names,
-            ParameterName::Whole(_) | ParameterName::Buffer(_) => vec![],
-        });
+        let names = bench.ds.parameters(&self.operation).unwrap_or_default();
+        let names: Vec<_> = names.into_iter().map(|(_, name)| name).collect();
+        let takes = Inputs::new(h, names, &[])?.named();
+        let takes = takes.into_iter().map(|(name, range)| Taken { name, range });
         let of = Replaced {
             operation: &self.operation,
             line: block.line,
             lines: &block.lines,
-            takes: takes.map(str::to_owned).collect(),
+            takes: takes.collect(),
             gives,
         };
         let worth = worth(programs, &of, &prices)?;
@@ -628,7 +625,8 @@ fn references(h: &Harness, statement: &StatementInfo, report: &mut Report) {
             continue;
         };
         row.ap = Some(ap);
-        moves[usize::from(sig.ap_change != SierraApChange::Known(true))] += 1;
+        // `build` compares each `ap N` with the code, and the end of this loop the others.
+        moves[usize::from(!matches!(sig.ap_change, SierraApChange::Known(_)))] += 1;
         let mut fresh: Vec<(usize, &[CellExpr])> = Vec::new();
         for (i, (cells, var)) in branch.refs.iter().zip(&sig.vars).enumerate() {
             let mut checked = true;

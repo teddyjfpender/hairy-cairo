@@ -405,6 +405,23 @@ impl Inputs {
         (0..names.len()).find(|i| twice(*i) || is_output(&names[*i])).map(|i| names[i].clone())
     }
 
+    /// The cells of parameters that have a name for each, with their first and last value.
+    pub(super) fn named(&self) -> Vec<(String, [BigInt; 2])> {
+        let mut out = Vec::new();
+        for (name, a) in self.names.iter().zip(&self.arguments) {
+            let (ParameterName::Cells(names), Argument::Cells { first, .. }) = (name, a) else {
+                continue;
+            };
+            for (i, name) in (*first..).zip(names) {
+                let [lo, up] = self.cells[i].range.clone();
+                let alone = self.nonzero.iter().any(|cells| cells == &[i]);
+                let lo = if alone && lo.is_zero() { BigInt::one() } else { lo };
+                out.push(((*name).to_string(), [lo, up - 1i32]));
+            }
+        }
+        out
+    }
+
     /// What the types say about the cells, as Lean propositions.
     pub(super) fn lean_ranges(&self, names: &[String]) -> Vec<String> {
         let cells = names.iter().zip(&self.cells).map(|(name, cell)| {
