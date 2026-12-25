@@ -176,10 +176,14 @@ fn check(options: &Options) -> Result<Value> {
     }
     let results: Vec<&str> = rows.iter().filter_map(|row| row["result"].as_str()).collect();
     let result = if rows.is_empty() { "unknown" } else { total(&results) };
+    let broken = rows
+        .iter()
+        .flat_map(|row| row["findings"].as_array().into_iter().flatten())
+        .any(|finding| finding["kind"] == "source" && finding["accepted"].is_null());
     Ok(json!({
         "format": FORMAT, "result": result, "claim": CLAIM, "basis": Basis::Compared.word(),
         "old": options.old, "new": options.new, "profile": options.profile, "contracts": rows,
-        "expected": expected.map(|e| e.file), "unused_lines": unused, "next": next(result),
+        "expected": expected.map(|e| e.file), "unused_lines": unused, "next": next(result, broken),
     }))
 }
 
@@ -196,8 +200,12 @@ fn total(results: &[&str]) -> &'static str {
     }
 }
 
-fn next(result: &str) -> Option<&'static str> {
+fn next(result: &str, broken: bool) -> Option<&'static str> {
     match result {
+        "unknown" if broken => Some(
+            "change both sources so that Cairo 2.22.0 compiles them without foreign build plugins, and leave the \
+             storage as it is. Choose other contracts with --contract or --package",
+        ),
         "changed" => Some(
             "correct the new version, or write a migration. Then accept each reviewed finding with a reason in the \
              file of --expect",

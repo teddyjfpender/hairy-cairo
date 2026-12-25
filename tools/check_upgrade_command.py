@@ -357,6 +357,10 @@ def errors(t: Test) -> str:
     for pair, side in (((good, broken), "new"), ((broken, good), "old")):
         report = t.check(*pair)
         require(findings(row(report, "A"), "source") == {side: "unknown"}, f"a broken source: {report['contracts']}")
+    pair = [project(t.scratch / name, small("A") + small("B") + "fn f() -> u8 { 1_u16 }") for name in ("one", "two")]
+    done = t.hc_run(*pair)
+    require(done.returncode == UNKNOWN and "the same for: B" in done.stdout, f"one error is one row: {done.stdout}")
+    require("app::A" in done.stdout and str(t.scratch) not in done.stdout and "Cairo 2.22.0" in done.stdout, done.stdout)
     text = project(t.scratch / "syntax", "#[starknet::contract] mod A { #[storage] struct Storage { x: } }")
     require(t.check(good, text)["result"] == "unknown", "a source with a syntax error")
     done = t.hc_run(good, t.scratch / "nothing")

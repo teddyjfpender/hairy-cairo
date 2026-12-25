@@ -11,6 +11,9 @@ hc upgrade-check deployed-version/ new-version/ --contract Vault --markdown upgr
 Both arguments are directories with a `Scarb.toml`. It uses no network, so run `scarb fetch` in both if they have dependencies. It writes nothing into them, but Scarb writes a
 `Scarb.lock` if there is none. It needs the pinned Scarb (`HC_SCARB`) and `hc-oracle`.
 
+Cairo 2.22.0 has to compile both sources. If it refuses an old one, the answer is `unknown` until you have changed what it
+refuses, for example the body of a function.
+
 The layout does not come from a search in the text. The official compiler 2.22.0 reads the project with its dependencies,
 editions, `cfg` and macros, and `hc-oracle` asks it for the types and for the code that stores them. So a type
 in a dependency that changed is seen too, also if no line of your own code did.

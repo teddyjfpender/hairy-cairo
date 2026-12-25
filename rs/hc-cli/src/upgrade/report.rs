@@ -138,7 +138,7 @@ fn upgrades(contract: &Value) -> Option<String> {
     (!rows.is_empty()).then(|| rows.join("; "))
 }
 
-fn contract(out: &mut String, row: &Value) {
+fn contract(out: &mut String, row: &Value, others: &[&str]) {
     let (old, new) = (text_of(&row["path"]["old"]), text_of(&row["path"]["new"]));
     let path = if old == new || new.is_empty() || old.is_empty() {
         if new.is_empty() { old.to_owned() } else { new.to_owned() }
@@ -150,7 +150,9 @@ fn contract(out: &mut String, row: &Value) {
         return;
     }
     let _ = writeln!(out, "{path}: {}", text_of(&row["result"]));
-    if !new.is_empty() {
+    if !others.is_empty() {
+        wrapped(out, "  the same for: ", 4, &others.join(", "));
+    } else if !new.is_empty() {
         let _ = writeln!(out, "  storage: {}", tally(row));
     }
     let open = |finding: &&Value| finding["accepted"].is_null();
@@ -186,8 +188,23 @@ pub(super) fn text(report: &Value) -> String {
         row["result"] == "fits" && list(&row["variables"]).all(|v| v["result"] == "same")
     };
     let rows: Vec<&Value> = list(&report["contracts"]).collect();
-    for row in rows.iter().filter(|row| !quiet(row) || rows.len() == 1) {
-        contract(&mut out, row);
+    // An error in a source stops the answer for all of its contracts.
+    let mut groups: Vec<(&Value, Vec<&str>)> = vec![];
+    for row in rows.iter().copied().filter(|row| !quiet(row) || rows.len() == 1) {
+        let alone = |other: &Value| list(&other["variables"]).next().is_some();
+        let like = |other: &Value| {
+            !alone(row)
+                && !alone(other)
+                && row["findings"] == other["findings"]
+                && row["result"] == "unknown"
+        };
+        match groups.iter_mut().find(|(first, _)| like(first)) {
+            Some((_, others)) => others.push(text_of(&row["name"])),
+            None => groups.push((row, vec![])),
+        }
+    }
+    for (row, others) in groups {
+        contract(&mut out, row, &others);
     }
     let same: Vec<&str> = rows
         .iter()

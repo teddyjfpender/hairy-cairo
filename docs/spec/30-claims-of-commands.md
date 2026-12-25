@@ -337,6 +337,8 @@ proved. The report has a line for each of these.
 | `there is no class of the … version: …`, `the compiler refuses the … source: …`, `the compiler gave no reason` | unknown | The official compiler has an error for this source. Exit code 3 | - |
 | `accepted`, `accepted …:`, `accepted: …`, `expected`, `note: no finding needs line … of …`, `unused_lines`, `findings` | - | A line in the file of `--expect` names the finding and its result, `upgrade/expected.rs accept`. The finding stays in the report. | That the reason in the file is true |
 | `correct the new version, or write a migration. Then accept each reviewed finding with a reason in the file of --expect`, `read the source at each unknown line. Then accept each reviewed finding with a reason in the file of --expect` | - | The result chooses this text. It is advice and no result. | That a migration is possible |
+| `the same for:` | unknown | Contracts with the same findings and without an answer about their storage | - |
+| `change both sources so that Cairo 2.22.0 compiles them without foreign build plugins, and leave the storage as it is. Choose other contracts with --contract or --package` | - | The next step if a source has no answer. It is advice and no result. | That the changed source is still the deployed one |
 | `…: new, with nothing to compare` | - | Only the new version has the contract | - |
 
 ## `hc facts` and `hc panics`
