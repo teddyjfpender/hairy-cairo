@@ -334,9 +334,9 @@ theorem Matched.alike {p q : Listing} (h : Matched M decode p q k k' S v rank ra
 
 /-- **An accepted graph shows the same behaviour** for each pair of entry points, whatever the
 declarations do that the verifier does not interpret. -/
-theorem accepted_alike {o : Others} {decl : Nat → Option Decl} {p q : Listing} {t t' : Tariff}
-    {laws : Array Law} {swaps : Array Swap} {nodes : Array Node} {fuel : Nat} {entries : List Nat}
-    (h : accepts decl p q t t' laws swaps nodes fuel entries = true) (shaped : o.Shaped decl)
+theorem accepted_alike {eqs : List Equation} {o : Others} {decl : Nat → Option Decl} {p q : Listing}
+    {t t' : Tariff} {laws : Array Law} {swaps : Array Swap} {nodes : Array Node} {fuel : Nat} {entries : List Nat}
+    (h : accepts eqs decl p q t t' laws swaps nodes fuel entries = true) (shaped : o.Shaped decl)
     (decode : List Val → Ending) {j : Nat} {f f' : Nat × List Nat} (hf : p.funcs[j]? = some f)
     (hf' : q.funcs[j]? = some f') :
     Alike decode ⟨model o decl, p, f.1, f.2⟩ ⟨model o decl, q, f'.1, f'.2⟩ :=

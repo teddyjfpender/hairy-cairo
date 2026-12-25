@@ -43,14 +43,14 @@ def improves (x : Pair) : Except String Summary := do
     let amount := if 0 < gas worst then s!"{gas worst} gas" else "uses of a builtin"
     throw s!"OBL-IMPROVE: can cost more at {g.refusals.size} places, by up to {amount} \
       at {worst.site}"
-  if accepts x.decl x.old.listing x.new.listing x.old.tariff x.new.tariff Laws.library g.swaps
+  if accepts Rules.library x.decl x.old.listing x.new.listing x.old.tariff x.new.tariff Laws.library g.swaps
       g.nodes fuel g.entries then
     return ⟨g.nodes.size, g.swaps.size, g.nodes.foldl (fun n s => match s.tag with
       | .swap .. => n + 1
       | _ => n) 0, x.roots⟩
   else
     let bad := g.nodes.find? fun n =>
-      !Node.ok x.decl x.old.listing x.new.listing x.old.tariff x.new.tariff Laws.library g.swaps
+      !Node.ok Rules.library x.decl x.old.listing x.new.listing x.old.tariff x.new.tariff Laws.library g.swaps
         g.nodes n
     let site := match bad with
       | some n => s!" at {x.site n.src n.tgt}"

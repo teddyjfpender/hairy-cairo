@@ -3,11 +3,12 @@
 //! code. It cannot price CASM that it did not write, so the off-chain rules are priced by running
 //! the code on inputs that the user supplies, in the official VM.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::process::Command;
 
 use anyhow::{Context, Result, ensure};
+use hc_sierra::{Function, GenericArg, SierraProgram};
 use serde_json::Value;
 
 use super::front::Loops;
@@ -87,7 +88,7 @@ pub(super) fn needs(sierra: &Path, out: &Path) -> Result<BTreeMap<usize, Need>> 
 
 /// The price of a program by the official compiler. The price of an entry point of a contract is
 /// fixed. The caller of any other program pays what the entry point needs, so with `open` that is
-/// a part of the price.
+/// a part of the price. Without any prices, each function that no other one calls is an entry point.
 pub(super) fn contract(
     store: &Store,
     sierra: &str,
@@ -108,7 +109,10 @@ pub(super) fn contract(
     if open {
         // The entry points get what they need, and then the solver has nothing left to give away.
         let needs = needs(&program, &store.path("price.cert.json"))?;
-        for entry in prices.keys() {
+        let uncalled = uncalled(&parsed).into_iter().map(|f| f.entry);
+        let entries: Vec<usize> =
+            if prices.is_empty() { uncalled.collect() } else { prices.keys().copied().collect() };
+        for entry in &entries {
             let need = needs.get(entry).context("missing entry point")?;
             cost += f64::from(i32::try_from(need.gas + need.builtins * BUILTIN)?);
         }
@@ -127,6 +131,17 @@ pub(super) fn contract(
     let casm: Value = serde_json::from_slice(&std::fs::read(&casm)?)?;
     let words = casm["bytecode"].as_array().context("missing bytecode")?.len();
     Ok(Price { cost, words })
+}
+
+/// The functions that no other one calls.
+pub(super) fn uncalled(p: &SierraProgram) -> Vec<&Function> {
+    let called: BTreeSet<_> = p
+        .libfuncs
+        .iter()
+        .flat_map(|d| &d.long.args)
+        .filter_map(|a| if let GenericArg::UserFunc(f) = a { Some(*f) } else { None })
+        .collect();
+    p.functions.iter().filter(|f| !called.contains(&f.id)).collect()
 }
 
 /// Results and total steps of off-chain code on each sample. A sample is a list of arguments.

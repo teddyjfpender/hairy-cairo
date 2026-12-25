@@ -29,6 +29,7 @@ hc optimize bench/o1/workloads/felt_loop.cairo --no-gas --require-complete --req
 ```text
 hc optimize: optimized, written to build/guide/loop
   proved     the CASM of the original program follows its Sierra, under the assumptions of the checker
+  unknown    whether the new CASM does the same: a checker accepted each change, and no theorem covers a whole change
   size       98 words of CASM
   rules      loop (checked by o1-loop), o2 (checked by casm-o2), power (checked by casm-power)
 Check it with hc verify and your own source. docs/reference/optimizer.md says what each check covers.
@@ -158,7 +159,7 @@ hc verify cheaper --against target/dev/vault_Vault.contract_class.json --contrac
 ```text
 hc verify: cheaper passes, optimized
   proved     in the meaning of Sierra, 2 entry points with the same results and requests and never more gas, until the old program runs out of gas
-  estimated  111482 -> 100208 gas, the charges in the code added up
+  estimated  111482 -> 100208 gas: each charge times an estimate of how often it runs. This ranks versions and predicts no call
   compared   1381 -> 1366 words of CASM, 874 -> 938 Sierra statements
   unknown    no class file was compared. Give the one that you will declare with --class
   rules      divisions 1, narrow 1, refund 1, reuse 1
