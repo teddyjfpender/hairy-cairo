@@ -9,7 +9,15 @@ hc bound target/dev/shop_Shop.contract_class.json --entry checkout --max 2000000
 ```
 
 Without `--entry` the report has every entry point. To see source lines and not only function
-names, use the setting for `Scarb.toml` from [Prepare a package](gas.md#prepare-a-package).
+names, use the setting for `Scarb.toml` from [Prepare a package](gas.md#prepare-a-package). A class of the `release`
+profile has no names of functions. This setting adds them. Both change only debug data, and the class hash stays the same:
+
+<!-- not run: a part of Scarb.toml -->
+```toml
+[profile.release.cairo]
+unstable-add-statements-code-locations-debug-info = true
+sierra-replace-ids = true
+```
 
 ## Prices
 
@@ -62,7 +70,10 @@ open_count  (external)
 ```
 
 A name with a line changes when lines move. The report gives a second name for a parameter that does not, such as
-`loop@limits::Limits::LimitsImpl::open_count.loop1`. Use that one in scripts. A name that does not exist is an error, which lists
+`loop@limits::Limits::LimitsImpl::open_count.loop1`: the first loop in the text of `open_count`. An edit inside the loop does
+not change it, but a new loop before it does. Use that one in scripts. A class without names of functions has no
+such names, and the report then says which setting adds them. A loop of a library, such as `loop@core:src/array.cairo:347`, comes
+with the lines that call it. A name that does not exist is an error, which lists
 the names that do.
 
 | Parameter | Meaning of its value, for the whole call |
@@ -100,8 +111,11 @@ hc bound cheaper.contract_class.json --compare target/dev/shop_Shop.contract_cla
 ```
             old           new       change  entry point
       2 301 300     2 286 410      -14 890  swap, and 2 parameters
+      1 508 120       926 630     -581 490    each of the repetitions of loop@pool::Pool::PoolImpl::swap.loop1
          55 990        55 590         -400  total_shares
 ```
+
+A loop has a row below its entry point: the gas of one repetition in both classes.
 
 These are limits without the parameters, and not the gas of a call. A call that does not take the dearest path can
 change by another amount. [`hc gas diff`](gas.md) measures calls.
@@ -225,7 +239,7 @@ fields and words that all commands share, also for an error.
 | `entries[].estimated_limit`, `.estimated_fixed` | The same without paths that `hc bound` finds impossible |
 | `entries[].parts[]` | `what`, `gas` and `basis`: `reported`, `proved` or `estimated` |
 | `entries[].counted[]` | Known repetitions and lengths: `name`, `unit`, `count`, `gas_each`, `gas` |
-| `entries[].parameters[]` | `name`, `steady_names` without lines, `unit`, `meaning`, `gas_each`, `value` or null, `gas`, `includes`: what each repetition contains, and for a loop `last_run`: gas of the run that does not repeat, which is a part of `fixed` |
+| `entries[].parameters[]` | `name`, `steady_names` without lines, `unit`, `meaning`, `gas_each`, `value` or null, `gas`, `includes`: what each repetition contains, `called_from`: the lines that call a library function, and for a loop `last_run`: gas of the run that does not repeat, which is a part of `fixed` |
 | `entries[].path[]`, `.path_not_run` | Gas on each line of the dearest path that was found, and gas on it that pays for other paths |
 | `compared` | Null, or with `--compare` the `class` and `proof` of the other class, and `entries[]` with `old`, `new` and `change` of the limit without parameters, and the parameters of both |
 | `entries[].loops[]` | `name`, `gas` and `lines` of the dearest repetition of each loop |
