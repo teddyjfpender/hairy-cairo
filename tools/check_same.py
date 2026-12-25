@@ -148,7 +148,8 @@ def position(doc, name):
 
 # The weaker claims: the word that asks for one, the name of its answer, and a part of its premise.
 WEAKER = {"steady-reads": ("same apart from reads", "changes nothing"),
-          "any-panic-data": ("same apart from panic data", "the data of the panic can differ")}
+          "any-panic-data": ("same apart from panic data", "the data of the panic can differ"),
+          "enough-gas": ("same apart from running out of gas", "a withdrawal of gas fails were left out")}
 
 
 def judge(args, work, old, new, same, label, pairs=None, weaker=None):
@@ -336,7 +337,23 @@ ERRORS = """
 fn main(a: felt252) -> Result<felt252, felt252> { if a == 0 { Result::Err(1) } else { Result::Ok(a) } }
 """
 ERROR_EDITS = {"another error that is returned": (False, [("Result::Err(1)", "Result::Err(2)")])}
-APART = [("steady-reads", READS, READ_EDITS), ("any-panic-data", PANICS, PANIC_EDITS), ("any-panic-data", ERRORS, ERROR_EDITS)]
+# Another version of the compiler can ask for gas at other places.
+GAS = """
+fn asked() { if core::gas::withdraw_gas().is_none() { core::panic_with_felt252('gas') } }
+fn sum(n: u32) -> u32 { if n == 0 { 0 } else { n + sum(n - 1) } }
+fn main(a: u32) -> u32 {
+    asked();
+    assert(a < 100, 'large');
+    sum(a)
+}
+"""
+GAS_EDITS = {
+    "one more question for gas": (True, [("    sum(a)\n", "    asked();\n    sum(a)\n")]),
+    "another text without gas": (True, [("'gas'", "'more gas'")]),
+    "one more question and another result": (False, [("    sum(a)\n", "    asked();\n    sum(a + 1)\n")]),
+    "one more question and another panic": (False, [("    sum(a)\n", "    asked();\n    sum(a)\n"), ("'large'", "'big'")]),
+}
+APART = [("enough-gas", GAS, GAS_EDITS), ("steady-reads", READS, READ_EDITS), ("any-panic-data", PANICS, PANIC_EDITS), ("any-panic-data", ERRORS, ERROR_EDITS)]
 # Libfuncs of 2.22.0 that the checker leaves out.
 REFUSED = {"function_call", "coupon_call", "cheatcode"}
 
@@ -385,6 +402,11 @@ def declarations(args, path, seen):
         require(other[2] == "read" and hidden == READERS[name] and cursors == 2
                 and kind == "syscall" and numbers == [cursors + n for n in widths], f"{path}: {name} is taken as {other}")
         seen.setdefault("read", set()).add(name)
+    # With enough gas a withdrawal gives its two cursors back and takes the first branch.
+    funded = json.loads(run([args.checker, "sierra-declarations", path, "enough-gas"]).stdout)
+    for (lib, name, kind, numbers), other in zip(ours, funded, strict=True):
+        wanted = ["read", [2, 2, 0, 0]] if kind == "withdraw" else [kind, numbers]
+        require(other == [lib, name, *wanted], f"{path}: {name} is taken as {other}")
 
 
 def main():
@@ -433,7 +455,7 @@ def main():
     harmless = 2 * len(HARMLESS) + 1 + 2 * answers.count(True)
     changed = len(CHANGED) + 2 * answers.count(False)
     print(f"same behaviour: {harmless} harmless changes proved, {changed} changed programs and "
-          f"{forged - 1} forgeries not decided, {2 * weaker.count(True)} changes of reads and panics proved "
+          f"{forged - 1} forgeries not decided, {2 * weaker.count(True)} changes of reads, panics and gas proved "
           f"with a weaker claim and {2 * weaker.count(False)} not decided, {libs} libfuncs of {len(programs)} programs have the form that "
           "Cairo gives them")
 

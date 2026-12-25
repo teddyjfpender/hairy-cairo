@@ -56,14 +56,18 @@ private def statements (path : List Nat) : Json :=
   .arr <| (path.foldl (init := #[]) fun out n => if out.back? == some n then out else out.push n).map
     fun n : Nat => (n : Json)
 
+/-- Some things in one sentence. -/
+private def listed : List String → String
+  | [] => ""
+  | [a] => a
+  | [a, b] => s!"{a} and {b}"
+  | a :: more => s!"{a}, {listed more}"
+
 /-- The name of the answer. One that leaves something out has another name, because it says less. -/
 def Scope.word (s : Scope) : String :=
-  let steady := s.reads matches .steady
-  match steady, s.quiet with
-  | false, false => "same"
-  | true, false => "same apart from reads"
-  | false, true => "same apart from panic data"
-  | true, true => "same apart from reads and panic data"
+  let apart := (if s.reads matches .steady then ["reads"] else []) ++ (if s.quiet then ["panic data"] else []) ++
+    if s.paid then ["running out of gas"] else []
+  if apart.isEmpty then "same" else s!"same apart from {listed apart}"
 
 /-- What the reader has to know about an answer that leaves something out. -/
 def Scope.premise (s : Scope) : Option String :=
@@ -74,7 +78,10 @@ def Scope.premise (s : Scope) : Option String :=
   let quiet := if s.quiet then
     ["If a call panics, both programs panic after the same system calls, but the data of the panic can differ. A \
       contract that calls this one can read these data."] else []
-  match steady ++ quiet with
+  let paid := if s.paid then
+    ["Calls in which a withdrawal of gas fails were left out. The two programs may ask for gas at other places, so \
+      with little gas one can stop where the other one goes on or stops in another way."] else []
+  match steady ++ quiet ++ paid with
   | [] => none
   | parts => some (" ".intercalate parts)
 
@@ -115,7 +122,7 @@ def report (scope : Scope) (p q : Sierra) (pairs : List (Nat × Nat)) (full : Bo
 /-- What `classify` says about each libfunc: its kind, the number of cursors that come first and the
 number of results on each branch. For a read of the state the number of operands that it does not look at
 comes before. A test compares them with the signatures of the pinned compiler. -/
-def declarations (reads : Reads) (p : Sierra) : Json :=
+def declarations (view : View) (p : Sierra) : Json :=
   let named : HairyCairoSpec.Same.Fun → String
     | .keep => "keep" | .second => "second" | .copy => "copy" | .nothing => "nothing" | .const _ => "const"
     | .build _ => "build" | .split _ => "split" | .init .. => "init" | .pick _ => "pick" | .not => "not"
@@ -135,7 +142,7 @@ def declarations (reads : Reads) (p : Sierra) : Json :=
     | some .refund => ("refund", [])
     | some .squash => ("squash", [])
   Json.arr <| (p.libfuncs.map fun (lib, d) =>
-    let (k, ns) := kind (spelled p lib >>= classify reads lib)
+    let (k, ns) := kind (spelled p lib >>= classify view lib)
     Json.arr #[.num lib, .str d.generic, .str k, .arr (ns.map fun n : Nat => (n : Json)).toArray]).toArray
 
 end HairyCairoChecker.Same

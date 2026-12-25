@@ -134,7 +134,8 @@ These harmless changes are not proved today:
   same, so this is a limit of the claim, too. A check that moves over a storage read is an example, because
   a run that fails then shows another list of system calls. A weaker claim leaves the reads out (29.7);
 - a loop in another form, such as `while` for `for`, or a loop that one compilation unrolled. The number of
-  withdrawals of gas differs, and with little gas one program can stop where the other goes on;
+  withdrawals of gas differs, and with little gas one program can stop where the other goes on. A weaker
+  claim leaves such calls out (29.10), but it does not pair loops of another form;
 - another order of operations whose result a prover can choose, such as two multiplications of `u128`;
 - another set or order of builtins in the signature of the function. The parameters are compared by
   position, so both functions need the same number of them;
@@ -299,3 +300,28 @@ statement, because the model would stop there and the real program would not.
 **What it leaves out.** It is about Sierra and not about CASM, about kinds of system calls and not about their
 addresses or data, and about the code of one class. A listed name is no claim: the function may never make that call. A call to
 another contract can lead to every effect there, and a library call to every effect here.
+
+## 29.10 The same apart from running out of gas
+
+Another version of the compiler can ask for gas at other places. Cairo 2.15.1 puts a second `withdraw_gas_all` behind the
+arguments of an entry point, and 2.18.0 and later do not. The claim of 29.1 covers runs in which a withdrawal fails, so no such pair has it.
+With the word `enough-gas` after the pairs `hc-check sierra-same` proves a weaker claim with the name
+`same apart from running out of gas`.
+
+**The claim.** `same_sound_funded` ([`Same/Verdict.lean`](../../checker/HairyCairoChecker/Same/Verdict.lean)) says `AlikeFunded`: each run of
+one function in which every withdrawal of gas succeeds (`Funded`) has a run of the other function with the same system calls,
+data, answers and end, and in this run every withdrawal succeeds too. It holds for all arguments, hosts, prices and budgets, and in both
+directions. `AlikeFunded.agree` is the form for two honest runs: if no withdrawal fails in either of them, they do the same.
+
+**Why it has no new premise.** The checker compares two programs whose withdrawals always succeed. `Alike.funded`
+([`Same/Funded.lean`](../../spec/HairyCairoSpec/Same/Funded.lean)) proves that these programs have exactly the runs of the real ones in which no
+withdrawal fails. So the step from one to the other is a theorem, and not an assumption.
+
+**What it leaves out.** All runs in which a withdrawal fails, also if the two functions would do the same then. A caller who
+gives a fixed amount of gas and goes on after a failure can tell the two functions apart. How much gas is enough can be another amount
+for each of them.
+
+**The check.** It is that of 29.3, where a withdrawal is an operation without a second branch. So it can move alone. The kernel
+tests in [`Same/Controls.lean`](../../spec/HairyCairoSpec/Same/Controls.lean) refuse one more withdrawal without the word, accept it with the word, and refuse
+another result in both cases. `tools/check_same.py` does the same with compiled programs, and `tools/check_same_command.py` with contracts. The three weaker
+claims can be asked for together.

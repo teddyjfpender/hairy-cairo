@@ -1,4 +1,4 @@
-import HairyCairoSpec.Same.GraphSound
+import HairyCairoSpec.Same.Funded
 import HairyCairoChecker.Matching.Blocks
 
 /-! # What a Sierra program means, whatever its numbers are
@@ -255,6 +255,18 @@ inductive Reads where
   | steady
 deriving DecidableEq, Repr
 
+/-- What a claim says about system calls that only read, and about withdrawals of gas. -/
+structure View where
+  /-- How system calls that only read count. -/
+  reads : Reads := .calls
+  /-- Every withdrawal of gas succeeds. This is no premise: `Alike.funded` turns the result into a claim about the
+  runs of the real programs in which no withdrawal fails. -/
+  paid : Bool := false
+deriving DecidableEq, Repr
+
+/-- All system calls count, and a withdrawal of gas can fail. -/
+abbrev View.calls : View := {}
+
 /-- The system calls that only read, with the number of the operands that the answer does not depend on.
 The first operand is the gas and the second one the system pointer. -/
 def readers : List (String × Nat) := [("storage_read_syscall", 1), ("get_execution_info_syscall", 2),
@@ -348,14 +360,23 @@ def described : Term → Option HairyCairoSpec.Same.Decl
     | _, _ => other
   | _ => none
 
-/-- What a libfunc does. A read that is no call returns the gas and the system pointer as they were, and
+/-- What a libfunc does, where a read that is no call returns the gas and the system pointer as they were, and
 the value. -/
-def describe (r : Reads) (t : Term) : Option HairyCairoSpec.Same.Decl :=
+def reading (r : Reads) (t : Term) : Option HairyCairoSpec.Same.Decl :=
   match r, t with
   | .steady, .decl g _ => match readers.lookup g with
     | some hidden => some (.sure 2 (.sole 0 [1, 1]) hidden)
     | none => described t
   | _, _ => described t
+
+/-- A withdrawal that always succeeds: it takes its first branch and gives the range check and the gas back. -/
+def funded : HairyCairoSpec.Same.Decl → HairyCairoSpec.Same.Decl
+  | .withdraw => .sure 2 (.sole 0 [0, 0])
+  | d => d
+
+/-- What a libfunc does. -/
+def describe (r : View) (t : Term) : Option HairyCairoSpec.Same.Decl :=
+  (reading r.reads t).map (if r.paid then funded else id)
 
 /-- The declaration with its own number. -/
 def numbered (lib : Nat) : HairyCairoSpec.Same.Decl → HairyCairoSpec.Same.Decl
@@ -364,7 +385,7 @@ def numbered (lib : Nat) : HairyCairoSpec.Same.Decl → HairyCairoSpec.Same.Decl
   | d => d
 
 /-- What the libfunc with the number `lib` does. -/
-def classify (r : Reads) (lib : Nat) (t : Term) : Option HairyCairoSpec.Same.Decl :=
+def classify (r : View) (lib : Nat) (t : Term) : Option HairyCairoSpec.Same.Decl :=
   (describe r t).map (numbered lib)
 
 /-! ## Worlds -/
@@ -389,7 +410,7 @@ structure World where
 
 /-- PREMISE. A system call can read each reply that is not garbled, and binds as many results as its
 declaration says. -/
-def World.Shaped (r : Reads) (w : World) : Prop := ∀ t widths, describe r t = some (.syscall widths) →
+def World.Shaped (r : View) (w : World) : Prop := ∀ t widths, describe r t = some (.syscall widths) →
   ∀ vs a, (w.request t vs).isSome → a ≠ .garbled →
     ∃ b outs, w.reply t vs a = some (b, outs) ∧ widths[b]? = some outs.length
 
@@ -405,17 +426,17 @@ def World.through (w : World) (name : Nat → Option Term) : Others :=
     reply := fun lib => w.reply (at_ lib) }
 
 /-- The meaning of all declarations with these names. -/
-def World.model (r : Reads) (w : World) (name : Nat → Option Term) : Model Val :=
+def World.model (r : View) (w : World) (name : Nat → Option Term) : Model Val :=
   HairyCairoSpec.Same.model (w.through name) fun lib => name lib >>= classify r lib
 
 /-- Function `f` of the program `p` in the world `w`. Other functions of `p` matter only if `f` calls them. -/
-def entry (r : Reads) (w : World) (p : Sierra) (f : SFunc) : Entry Val where
+def entry (r : View) (w : World) (p : Sierra) (f : SFunc) : Entry Val where
   model := w.model r (spelled p)
   code := Matching.listing p
   start := f.entry
   params := f.params.map (·.1)
 
-theorem World.model_eq {r : Reads} {w : World} {n n' : Nat → Option Term} {i j : Nat} (h : n i = n' j) :
+theorem World.model_eq {r : View} {w : World} {n n' : Nat → Option Term} {i j : Nat} (h : n i = n' j) :
     w.model r n i = w.model r n' j := by
   simp only [model, HairyCairoSpec.Same.model, h]
   cases ht : n' j with
@@ -430,7 +451,7 @@ theorem World.model_eq {r : Reads} {w : World} {n n' : Nat → Option Term} {i j
           HairyCairoSpec.Same.Fn.run, through, h, ht]
       | _ => simp only [Option.map_some, numbered, through, h, ht]
 
-theorem World.through_shaped {r : Reads} {w : World} (h : w.Shaped r) (n : Nat → Option Term) :
+theorem World.through_shaped {r : View} {w : World} (h : w.Shaped r) (n : Nat → Option Term) :
     (w.through n).Shaped fun lib => n lib >>= classify r lib := by
   intro lib widths hd
   obtain ⟨t, ht, hd⟩ := Option.bind_eq_some_iff.mp hd
