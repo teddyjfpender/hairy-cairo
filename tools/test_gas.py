@@ -12,6 +12,7 @@ import gzip
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -770,6 +771,10 @@ def check_diff(t: Tests) -> None:
     sizes = report["classes"][0]
     require(sizes["old"]["casm_felts"] < sizes["new"]["casm_felts"], "class size")
     t.run("diff", old, new, code=FINE, says="estimated by name")
+    short = t.run("diff", old, new, "--lines", "0", code=FINE)
+    rows = [line for line in short.splitlines() if "calls changed" in line or "call changed" in line]
+    require(rows and all(re.search(r"changed, [+-][\d ]+ [+-][\d.]+%", line) for line in rows) and "more causes" not in short,
+            f"no number for each entry point: {short}")
     t.run("diff", old, new, "--max-increase", "0", code=FINDING, says="OVER THE LIMIT")
     t.run("diff", new, old, "--max-increase", "0", code=FINE)
     t.run("diff", old, new, "--max-increase", "1000%", code=FINE)

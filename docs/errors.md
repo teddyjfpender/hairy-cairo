@@ -74,12 +74,16 @@ code: stale-class
 Do not just run `scarb build` in this case. It replaces the class with one of the other compiler, which has another class
 hash than the one that you or your client declared.
 
+A class file that is in no output directory of a Scarb project has no source to compare with. The report then has the warning
+`nothing shows that FILE is your source as it is now`. That is right for a class that somebody else deployed. For your own code,
+use the file in the target directory.
+
 `--allow-stale` skips the comparison and the build. The report then has a warning, and in the JSON `source_check`
 says what is known:
 
 | Field of `source_check` | Content |
 | --- | --- |
-| `result` | `current`, or `unknown` with `--allow-stale` or for a file that is not in an output directory of a Scarb project. `hc same` warns then, if it is the new version. |
+| `result` | `current`, or `unknown` with `--allow-stale` or for a file that is not in an output directory of a Scarb project. `hc same`, `hc diff`, `hc bound` and `hc certify` warn then, the first two only for the new version. |
 | `newer` | The source files that are newer than the class |
 | `reason` | How the result is known, as text |
 

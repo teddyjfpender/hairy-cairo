@@ -247,7 +247,7 @@ The report also has the size of each class before and after, next to the limit o
 | `--entry NAME` | Only this entry point: `transfer` or `Token.transfer`. Can be given more than once. In `diff` the new version must have a call of it. |
 | `--max-increase LIMIT` | `diff` only: `5000` for gas, or `1%` of the old total. `NAME=LIMIT` is for one entry point and comes before the limit for all. `panics=LIMIT` is for the calls that end with a panic in both versions and comes before the others. |
 | `--allow-unknown` | Exit code 0 instead of 3. The report still names what is unknown. |
-| `--lines COUNT` | Lines of text for each entry point |
+| `--lines COUNT` | Lines of text for each entry point. In `diff`, `--lines 0` prints one line for each: how many calls changed, with the smallest and the largest change. |
 | `--json` | All data as JSON |
 | `--report FILE`, `--markdown FILE` | Also write the JSON report, or a short summary for a pull request, to a file |
 

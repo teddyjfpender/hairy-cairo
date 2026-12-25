@@ -68,6 +68,20 @@ impl Scope {
         ALL.into_iter().filter(move |scope| (reads || !scope.reads) && (panics || !scope.panics))
     }
 
+    /// The next weaker scope that can cover an obstacle, with the option that asks for it, unless the user has
+    /// given this option.
+    pub(super) fn weaker(options: &Options, reason: &str) -> Option<(&'static str, Self)> {
+        let given = Self { reads: options.ignore_reads, panics: options.ignore_panic_data };
+        let reads = ["storage_read_syscall", "get_execution_info"];
+        if !given.reads && reads.iter().any(|read| reason.contains(read)) {
+            Some(("--ignore-reads", Self { reads: true, ..given }))
+        } else if !given.panics && reason.starts_with("both panic") {
+            Some(("--ignore-panic-data", Self { panics: true, ..given }))
+        } else {
+            None
+        }
+    }
+
     /// The scope of several answers together.
     pub(super) fn and(self, other: Self) -> Self {
         Self { reads: self.reads || other.reads, panics: self.panics || other.panics }
