@@ -149,6 +149,11 @@ fn report(options: &Options) -> Result<Value> {
         let name = name.strip_suffix(same::SUFFIX).unwrap_or(&name);
         rows.push(classes(name, old, new, &mut check, options)?);
     }
+    // The size is about whole classes, so `--entry` leaves none of them out.
+    let judged = match options.max_casm {
+        Some(most) => Some(room::judge(most, gas::largest_class()?.1, &rows)),
+        None => None,
+    };
     if !options.entry.is_empty() {
         rows.retain(|row| row["entry_points"].as_array().is_some_and(|list| !list.is_empty()));
         same::require_entries(&options.entry, &rows)?;
@@ -163,10 +168,6 @@ fn report(options: &Options) -> Result<Value> {
         }
     }
     let result = overall(rows.iter().map(results).collect::<Vec<_>>().iter().map(String::as_str));
-    let judged = match options.max_casm {
-        Some(most) => Some(room::judge(most, gas::largest_class()?.1, &rows)),
-        None => None,
-    };
     let large = judged.as_ref().and_then(|judged| judged["over"][0]["name"].as_str());
     let next = match large {
         Some(name) => Some(format!(

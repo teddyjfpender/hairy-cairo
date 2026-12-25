@@ -12,6 +12,9 @@ hc diff old/target/dev new/target/dev
 With two directories it compares all `*.contract_class.json` files that have the same name. The command sends no
 transaction and needs no network.
 
+**Use it only on projects whose build you would run.** If a class file is older than its source, it builds the project again, and that [can start programs](reference/conventions.md#projects-from-somebody-else) that the project
+names.
+
 **This is a comparison and not a proof.** It says that code is equal or that it is not. It does not say what a change
 does, or that it is right.
 
@@ -114,7 +117,7 @@ hc diff deployed/target/release target/release --max-casm 98%
 ```
 
 With this option the exit code is about the size and not about the changes: 0 if no class of the new version is larger, 1 if one is, and 3
-if a size is unknown. It also counts a class that only the new version has. `--max-casm 80000` is a number of felts.
+if a size is unknown. It also counts a class that only the new version has, and with `--entry` still all classes. `--max-casm 80000` is a number of felts.
 
 ## Options
 
