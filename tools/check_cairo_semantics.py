@@ -181,17 +181,14 @@ ILLEGAL = [
         "while x < 3 { x += 1; break (); } x",
         # A variant without its value needs the payload `()` in its declaration.
         "let _y: Option<()> = Some; x", "let _y = Some == Some(()); x",
-        # Wide numbers. `u512` and the functions on them are not in the prelude.
+        # Wide numbers.
         "let y: u256 = x; x", "let y = 1_u256 + x; x", "let y: u8 = 5_u256.into(); x",
         f"let y = {2**256}_u256; x", "let y: u256 = -1_i8.into(); x", "let y = u256 { low: 1 }; x",
         "let y = u256 { low: 1, high: 2, mid: 3 }; x", "let y = 5_u256; y.top; x",
-        "let y: u512 = 5_u256.into(); x", "let y = 5_u256.wide_mul(6); x", "x.sqrt()",
-        "u256_inv_mod(3, 7); x", "let y: NonZero<u256> = 5_u256; x")),
+        "let y = 5_u256.wide_mul(6); x", "x.sqrt()", "let y: NonZero<u256> = 5_u256; x")),
     "use core::integer::u512; fn f(x: u512) -> u512 { x + x }",
     "use core::integer::u512; fn f(x: u512) -> bool { x < x }",
-    "use core::num::traits::Sqrt; fn f(x: i8) -> u8 { x.sqrt() }",
     "use core::num::traits::Sqrt; fn f(x: u16) -> u16 { x.sqrt() }",
-    "use core::num::traits::Sqrt; fn f(x: u16) -> u8 { x.sqrt(1) }",
     "use core::num::traits::WideMul; fn f(x: u128) -> u128 { x.wide_mul(x) }",
     "use core::math::u256_inv_mod; fn f(x: u256) -> Option<NonZero<u256>> { u256_inv_mod(x, x) }",
     "use core::math::u256_inv_mod; fn f(x: u256) -> Option<NonZero<u256>> { u256_inv_mod(x) }",
@@ -223,7 +220,8 @@ ILLEGAL = [
 ]
 # Texts that Cairo refuses, and that the reader only has to refuse: declarations of names that the
 # elaborator resolves itself, tuples for which the corelib has no `Copy` or `PartialEq`, jumps and
-# inferred types in loops, types that nothing fixes in time, and names of variables in macros.
+# inferred types in loops, types that nothing fixes in time, names of variables in macros, and names
+# of the corelib that the file does not import or that do not fit.
 REFUSED = [
     # A function on a call cycle cannot be inlined.
     "#[inline(always)] fn f(x: u8) -> u8 { if x == 0 { 0 } else { f(x - 1) } }",
@@ -251,7 +249,11 @@ REFUSED = [
         *(f"let mut y = {v}; y {op}= 1_u16; 5" for v in ("x.into()", "None.unwrap()")
           for op in "+-*/%"),
         "let mut n = x.into(); n *= 1_u16; let _z: felt252 = n.into(); x",
-        "let y = None; x", "let y = x.into(); x")),
+        "let y = None; x", "let y = x.into(); x",
+        # `u512` and the functions on wide numbers are not in the prelude.
+        "let y: u512 = 5_u256.into(); x", "u256_inv_mod(3, 7); x")),
+    "use core::num::traits::Sqrt; fn f(x: i8) -> u8 { x.sqrt() }",
+    "use core::num::traits::Sqrt; fn f(x: u16) -> u8 { x.sqrt(1) }",
     "fn f(__array_builder_macro_result__: felt252) {"
     " panic(array![__array_builder_macro_result__]) }",
     "fn f() { let __array_builder_macro_result__ = 1; panic(array![__array_builder_macro_result__]) }",
