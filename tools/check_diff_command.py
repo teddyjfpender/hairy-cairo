@@ -15,6 +15,7 @@ import gzip
 import json
 from pathlib import Path
 import random
+import shutil
 import sys
 import tempfile
 
@@ -585,6 +586,24 @@ def check_builds(tools, _):
     require(all(text.startswith("0x") for text in hashes) and hashes[0] != hashes[1], f"{hashes}")
     _, out, _ = tools.command("diff", *pair)
     require("ABI: equal" in out and ", CASM " in out and f"new: class hash {hashes[1]}" in out, f"unexpected text:\n{out}")
+    # With a limit the exit code is about the size alone, also for a class that only the new version has.
+    felts = size["casm_felts"]["new"]
+    for most, code in (felts, FINE), (felts - 1, FINDING), ("98%", FINE), ("1%", FINDING if felts > 819 else FINE):
+        report, _ = tools.report(*pair, "--max-casm", most, expect=code)
+        require(bool(report["max_casm"]["over"]) == (code == FINDING) and (code == FINE or "smaller" in report["next"]), f"{report['max_casm']}")
+    summary = tools.tmp / "large.md"
+    _, out, _ = tools.command("diff", *pair, "--max-casm", felts - 1, "--markdown", summary)
+    require("TOO LARGE: till-new has" in out and "TOO LARGE: till-new has" in summary.read_text(), f"no word about the size:\n{out}")
+    for side in ("lone", "more"):
+        (tools.tmp / side).mkdir()
+        shutil.copy(pair[0], tools.tmp / side / "till.contract_class.json")
+    shutil.copy(pair[1], tools.tmp / "more" / "till2.contract_class.json")
+    report, _ = tools.report(tools.tmp / "lone", tools.tmp / "more", "--max-casm", felts - 1, expect=FINDING)
+    require([row["name"] for row in report["max_casm"]["over"]] == ["till2"], f"{report['max_casm']}")
+    report, _ = tools.report(*pair, "--max-casm", "98%", expect=UNKNOWN, env={"HC_ORACLE": "/nowhere/hc-oracle"}.items())
+    require(report["max_casm"]["unknown"] == ["till-new"], f"{report['max_casm']}")
+    code, _, err = tools.command("diff", *pair, "--max-casm", "98.5%")
+    require(code == ERROR and "`98%`" in err, f"exit code {code}: {err}")
     # Without the official compiler everything else still works.
     report, again = tools.report(*pair, expect=FINDING, env={"HC_ORACLE": "/nowhere/hc-oracle"}.items())
     size = report["classes"][0]["size"]["casm_felts"]
