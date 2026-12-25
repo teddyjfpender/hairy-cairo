@@ -1,41 +1,72 @@
 //! Measure every call in the saved tests of one project, and compare it with Foundry's totals.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::rc::Rc;
+use std::time::SystemTime;
 
 use anyhow::{Context, Result, bail, ensure};
 
+use super::Verdict;
 use super::class::{Class, Unsupported};
+use super::digests;
 use super::foundry::{self, Bill, Event, REPORT, Report, TRACES, Trace, Usage, trace_file};
 use super::prices::Prices;
 use super::source::{Chain, NOWHERE, Sources};
 use super::walk::{Gas, Kind, Walked, Walker};
+use crate::places::profile;
 use crate::problem::{Code, Problem};
 
 /// Which calls to measure.
 #[derive(Clone, Debug, Default, clap::Args)]
 pub(super) struct Filter {
-    /// Only tests whose name contains this text.
+    /// Only tests whose name contains this text. With `--run`, Foundry runs no others.
     #[arg(long, value_name = "TEXT")]
     pub(super) test: Option<String>,
-    /// Only this entry point: `transfer` or `Token.transfer`.
+    /// Only this entry point: `transfer` or `Token.transfer`. Can be given more than once.
     #[arg(long, value_name = "NAME")]
-    pub(super) entry: Option<String>,
+    pub(super) entry: Vec<String>,
     /// Run the tests first with Starknet Foundry, and save the traces and the gas report.
     #[arg(long)]
     pub(super) run: bool,
+    /// With `--run`: build the tests with the release profile of Scarb, not with `dev`.
+    #[arg(long, requires = "run")]
+    pub(super) release: bool,
     /// Keep the columns of source places.
     #[arg(skip)]
     pub(super) exact: bool,
 }
 
+/// `name` is a function, or a contract with a function.
+fn means(name: &str, contract: &str, function: &str) -> bool {
+    name == function
+        || name.strip_suffix(function).and_then(|n| n.strip_suffix('.')) == Some(contract)
+}
+
 impl Filter {
-    pub(super) fn selects(&self, contract: &str, function: &str) -> bool {
-        self.entry
-            .as_deref()
-            .is_none_or(|entry| entry == function || entry == format!("{contract}.{function}"))
+    fn selects(&self, contract: &str, function: &str) -> bool {
+        self.entry.is_empty() || self.entry.iter().any(|name| means(name, contract, function))
+    }
+
+    /// The first name that no call of the project has.
+    pub(super) fn unused(&self, project: &Project) -> Option<&str> {
+        let used = |name: &&String| {
+            project.names.iter().any(|(contract, function)| means(name, contract, function))
+        };
+        self.entry.iter().find(|name| !used(name)).map(String::as_str)
+    }
+
+    /// A gate for a name that no call has checks nothing.
+    pub(super) fn require_used(&self, project: &Project) -> Result<()> {
+        let Some(name) = self.unused(project) else { return Ok(()) };
+        Err(Problem::new(
+            Code::UnknownEntryPoint,
+            format!("no saved call has the entry point `{name}`. {}", project.called()),
+            "use one of these names, or add a test that calls it",
+        )
+        .into())
     }
 }
 
@@ -79,6 +110,8 @@ pub(super) struct Call {
     pub(super) callees: BTreeMap<String, i64>,
     /// The gas by lines, or the reason why it is not known. It adds up to `total`.
     pub(super) gas: Result<Gas, String>,
+    /// The call ended with a panic. `None` if its way through the program is not known.
+    pub(super) failed: Option<bool>,
 }
 
 /// A project with all that was read. The prices are chosen later.
@@ -93,7 +126,11 @@ pub(super) struct Project {
     pub(super) tests: usize,
     /// Tests without a trace, with the reason.
     pub(super) untraced: Vec<(String, String)>,
+    /// Tests that failed. Foundry has no gas for them.
+    pub(super) failed: Vec<String>,
     pub(super) warnings: Vec<String>,
+    /// Contract and function of every call, also of those that the filter leaves out.
+    names: BTreeSet<(String, String)>,
 }
 
 /// Classes that were read, or the reason why not.
@@ -103,11 +140,14 @@ fn reason(error: anyhow::Error) -> Result<String> {
     error.downcast::<Unsupported>().map(|unsupported| unsupported.0)
 }
 
-fn run_tests(root: &Path) -> Result<()> {
+/// `only` is the text that the names of the tests must contain.
+fn run_tests(root: &Path, only: Option<&str>, release: bool) -> Result<()> {
     let program = std::env::var_os("SNFORGE").unwrap_or_else(|| "snforge".into());
     let output = Command::new(program)
         .current_dir(root)
         .args(["test", "--save-trace-data", "--gas-report", "--tracked-resource", "sierra-gas"])
+        .args(only)
+        .args(release.then_some("--release"))
         .stderr(Stdio::inherit())
         .output()
         .context("cannot run snforge (set SNFORGE)")?;
@@ -121,22 +161,38 @@ fn run_tests(root: &Path) -> Result<()> {
         )
         .into());
     }
+    let (status, last) = (output.status, text.lines().last().unwrap_or("no output"));
+    let report =
+        Report::parse(&text).with_context(|| format!("snforge ended with {status}: {last}"))?;
+    ensure!(report.ended, "snforge stopped before all tests ran ({status})");
+    ensure!(!report.tests.is_empty() || !report.failed.is_empty(), "{}", no_test(only));
     let directory = root.join(TRACES);
-    ensure!(
-        directory.is_dir(),
-        "snforge saved no traces ({}): {}",
-        output.status,
-        text.lines().last().unwrap_or("no output")
-    );
+    if !directory.is_dir() {
+        // Foundry saves no trace of a test that fails.
+        ensure!(report.tests.is_empty(), "snforge saved no traces ({status}): {last}");
+        std::fs::create_dir(&directory)?;
+    }
     std::fs::write(directory.join(REPORT), output.stdout).context("saving the gas report")
+}
+
+fn no_test(only: Option<&str>) -> String {
+    only.map_or("the project has no test".into(), |text| {
+        format!("no test has a name with `{text}` in it")
+    })
 }
 
 impl Project {
     pub(super) fn read(directory: &Path, filter: &Filter) -> Result<Self> {
         let root =
             directory.canonicalize().with_context(|| format!("opening {}", directory.display()))?;
+        if !root.is_dir() {
+            let reason = format!("{} is not a directory", directory.display());
+            let next = "give the directory of a Scarb package with its tests";
+            return Err(Problem::new(Code::Usage, reason, next).into());
+        }
+        let start = SystemTime::now();
         if filter.run {
-            run_tests(&root)?;
+            run_tests(&root, filter.test.as_deref(), filter.release)?;
         }
         let traces = root.join(TRACES);
         let path = traces.join(REPORT);
@@ -150,6 +206,16 @@ impl Project {
             ))
         })?;
         let report = Report::parse(&text).with_context(|| format!("reading {}", path.display()))?;
+        if !report.ended {
+            return Err(Unsupported(format!(
+                "{} ends before Foundry's last line, `Tests: ...`. The run was stopped, so some \
+                 tests are missing. Run them again",
+                path.display()
+            ))
+            .into());
+        }
+        let selected =
+            |test: &&String| filter.test.as_ref().is_none_or(|text| test.contains(text.as_str()));
         let mut project = Self {
             sources: Sources::new(root.clone()),
             root,
@@ -158,14 +224,13 @@ impl Project {
             prices: Prices::all()?,
             tests: 0,
             untraced: Vec::new(),
+            failed: report.failed.iter().filter(selected).cloned().collect(),
             warnings: Vec::new(),
+            names: BTreeSet::new(),
         };
         project.sources.exact = filter.exact;
         let mut walkers = Walkers::new();
-        for test in report.tests.keys() {
-            if filter.test.as_ref().is_some_and(|text| !test.contains(text)) {
-                continue;
-            }
+        for test in report.tests.keys().filter(selected) {
             let file = trace_file(&traces, test);
             if !file.is_file() {
                 let why = "Foundry saved no trace. It saves none for fuzz tests";
@@ -177,24 +242,42 @@ impl Project {
             project.tests += 1;
             project.add(test, &trace, &report, filter, &mut walkers)?;
         }
-        ensure!(project.tests + project.untraced.len() > 0, "no test has this name");
+        ensure!(
+            project.tests + project.untraced.len() + project.failed.len() > 0,
+            no_test(filter.test.as_deref())
+        );
+        if filter.test.is_none() && report.left_out > 0 {
+            project.warnings.push(format!(
+                "the saved run has not all tests. A filter left out {} of them",
+                report.left_out
+            ));
+        }
         project.sources.find_attributes();
-        project.warn_of_changes(&path);
+        project.sources.add_packages().context("looking for source files")?;
+        if filter.run {
+            digests::save(&project.root, &project.sources, start)?;
+        }
+        digests::check(&project.root, &project.sources, directory)?;
         Ok(project)
     }
 
-    /// Lines are wrong if a file changed after the tests ran.
-    fn warn_of_changes(&mut self, report: &Path) {
-        let time = |path: &Path| path.metadata().and_then(|meta| meta.modified()).ok();
-        let Some(ran) = time(report) else { return };
-        for file in &self.sources.files {
-            if !file.dependency && time(&file.path).is_some_and(|changed| changed > ran) {
-                self.warnings.push(format!(
-                    "{} is newer than the gas report. If its lines moved, run the tests again",
-                    file.name
-                ));
-            }
+    /// The entry points that the traces have, for a message.
+    fn called(&self) -> String {
+        const SHOWN: usize = 20;
+        let names = self.names.iter().take(SHOWN).map(|(c, f)| format!("{c}.{f}"));
+        let mut text = format!("The calls have: {}", names.collect::<Vec<_>>().join(", "));
+        if self.names.len() > SHOWN {
+            let _ = write!(text, " and {} more", self.names.len() - SHOWN);
         }
+        if !self.untraced.is_empty() {
+            let _ = write!(text, ". {} tests have no trace", self.untraced.len());
+        }
+        text
+    }
+
+    /// The Scarb profiles that built the classes of the calls.
+    pub(super) fn profiles(&self) -> BTreeSet<String> {
+        self.raw.iter().filter_map(|raw| profile(raw.class.as_ref()?)).collect()
     }
 
     fn add(
@@ -249,6 +332,7 @@ impl Project {
             let (contract, function) = (call.contract(), call.function());
             let number = numbers.entry((contract.clone(), function.clone())).or_default();
             *number += 1;
+            self.names.insert((contract.clone(), function.clone()));
             if !filter.selects(&contract, &function) {
                 continue;
             }
@@ -278,6 +362,9 @@ impl Project {
 
     /// The outer error is a fault. The inner one says what is not supported.
     fn walk(&mut self, call: &Trace, walkers: &mut Walkers) -> Result<Result<Walked, String>> {
+        if call.ran_nothing() {
+            return Ok(Ok(Walked::default()));
+        }
         let Some(info) = &call.cairo_execution_info else {
             return Ok(Err("Foundry has no source for this class. It can come from a fork".into()));
         };
@@ -328,6 +415,20 @@ impl Project {
         self.raw.iter().map(|raw| self.price(raw, prices)).collect()
     }
 
+    /// A test that fails is a finding, also if something else is unknown.
+    pub(super) fn verdict(&self, calls: &[Call]) -> Verdict {
+        if !self.failed.is_empty() {
+            Verdict::Finding
+        } else if calls.is_empty()
+            || !self.untraced.is_empty()
+            || calls.iter().any(|call| call.gas.is_err())
+        {
+            Verdict::Unknown
+        } else {
+            Verdict::Complete
+        }
+    }
+
     /// The walks of the measured calls, in the order of [`Self::calls`].
     pub(super) fn walks(&self) -> impl Iterator<Item = Option<&Walked>> {
         self.raw.iter().map(|raw| raw.walked.as_ref().ok())
@@ -335,13 +436,15 @@ impl Project {
 
     fn price(&self, raw: &Raw, prices: &Prices) -> Result<Call> {
         let total = raw.bill.total(prices)?;
-        let gas = match (&raw.walked, &raw.class) {
-            (Ok(walked), Some(path)) => {
-                let gas = raw.gas(walked, self.classes[path].syscall_prepaid, prices)?;
+        let gas = match &raw.walked {
+            Ok(walked) => {
+                let prepaid =
+                    raw.class.as_ref().map_or(0, |path| self.classes[path].syscall_prepaid);
+                let gas = raw.gas(walked, prepaid, prices)?;
                 let sum: i64 = gas.values().sum();
                 ensure!(
                     sum == total,
-                    "test {}, {}, call {}: the lines add up to {sum} gas, and Foundry reports \
+                    "test {}, {}, call {}: the lines add up to {sum} gas, and the trace gives \
                      {total}. No result can be trusted",
                     raw.key.test,
                     raw.key.entry(),
@@ -349,14 +452,14 @@ impl Project {
                 );
                 Ok(gas)
             }
-            (Err(reason), _) => Err(reason.clone()),
-            (Ok(_), None) => Err("the call has no class".into()),
+            Err(reason) => Err(reason.clone()),
         };
         let mut callees = BTreeMap::new();
         for (entry, bill) in raw.inner.iter().flatten() {
             *callees.entry(entry.clone()).or_default() += bill.total(prices)?;
         }
-        Ok(Call { key: raw.key.clone(), class: raw.class.clone(), total, callees, gas })
+        let failed = raw.walked.as_ref().ok().map(|walked| walked.failed);
+        Ok(Call { key: raw.key.clone(), class: raw.class.clone(), total, callees, gas, failed })
     }
 }
 

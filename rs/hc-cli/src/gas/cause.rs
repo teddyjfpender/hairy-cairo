@@ -2,7 +2,7 @@
 //!
 //! Gas on an edited line belongs to that edit. This follows from the source places that the
 //! compiler wrote into the class. An unedited line can change too: an edited condition decides if
-//! it runs, or it uses a declaration that was edited. Those causes are inferred, and they say so.
+//! it runs, or it uses a declaration that was edited. Those causes are estimated, and they say so.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
@@ -10,6 +10,7 @@ use std::path::PathBuf;
 use anyhow::Result;
 
 use super::edits::{Change, Lines, Outline, outlines};
+use super::names::Names;
 use super::source::{Place, Sources};
 use super::walk::{Gas, Kind};
 
@@ -32,9 +33,9 @@ impl Basis {
     pub(super) fn text(self) -> &'static str {
         match self {
             Self::Edited => "measured: on the edited lines",
-            Self::Condition => "inferred: an edited condition decides about this line",
-            Self::Name => "inferred by name: this line uses an edited declaration",
-            Self::Branches => "inferred: this line chooses between branches with an edit",
+            Self::Condition => "estimated: an edited condition decides about this line",
+            Self::Name => "estimated by name: this line uses an edited declaration",
+            Self::Branches => "estimated: this line chooses between branches with an edit",
             Self::Called => "measured: the called contract costs another amount",
             Self::Unknown => "unknown",
         }
@@ -55,6 +56,8 @@ pub(super) struct Cause {
     pub(super) edit: Option<EditId>,
     /// The edited declaration, or the entry points of the called contract.
     pub(super) name: Option<String>,
+    /// What the line uses, if that is not the edited declaration but depends on it.
+    pub(super) uses: Option<String>,
     /// The unedited line that changed.
     pub(super) line: Option<(usize, u32)>,
 }
@@ -63,8 +66,8 @@ pub(super) struct Cause {
 #[derive(Debug)]
 pub(super) struct Pair {
     pub(super) name: String,
-    old: Outline,
-    new: Outline,
+    pub(super) old: Outline,
+    pub(super) new: Outline,
     pub(super) change: Change,
 }
 
@@ -72,18 +75,9 @@ pub(super) struct Pair {
 #[derive(Debug)]
 pub(super) struct Edits {
     pub(super) files: Vec<Pair>,
-    /// Edited declarations by name.
-    declared: HashMap<String, Vec<Declared>>,
+    names: Names,
     old: Vec<usize>,
     new: Vec<usize>,
-}
-
-#[derive(Clone, Debug)]
-struct Declared {
-    edit: EditId,
-    /// Lines of the function around a local variable, in both versions.
-    scope: Option<Lines>,
-    old: bool,
 }
 
 /// A frame of a chain in the terms of the new version.
@@ -145,9 +139,8 @@ impl Edits {
             files.push(Pair { name: (*name).clone(), old, new, change });
         }
         let place = |sources: &Sources| sources.files.iter().map(|f| index[&f.name]).collect();
-        let mut edits = Self { files, declared: HashMap::new(), old: place(old), new: place(new) };
-        edits.declare();
-        Ok(edits)
+        let names = Names::between(&files);
+        Ok(Self { names, old: place(old), new: place(new), files })
     }
 
     pub(super) fn broken(&self) -> Vec<&str> {
@@ -158,72 +151,6 @@ impl Edits {
     /// The first edit in some lines.
     fn edit_in(&self, file: usize, lines: Lines, old: bool) -> Option<EditId> {
         self.files[file].change.first(lines, old).map(|edit| EditId { file, edit })
-    }
-
-    fn declare(&mut self) {
-        let mut declared: HashMap<String, Vec<Declared>> = HashMap::new();
-        for (file, pair) in self.files.iter().enumerate() {
-            for (outline, old) in [(&pair.old, true), (&pair.new, false)] {
-                for item in &outline.items {
-                    // An edit in the body of a function has its own gas. Its attributes and its
-                    // signature change how the compiler treats every call.
-                    let lines = match item.kind.as_str() {
-                        "function" | "impl" | "trait" => (item.lines.0, item.start),
-                        _ => item.lines,
-                    };
-                    if let Some(edit) = self.edit_in(file, lines, old) {
-                        let row = Declared { edit, scope: item.scope, old };
-                        declared.entry(item.name.clone()).or_default().push(row);
-                    }
-                }
-            }
-        }
-        self.follow(&mut declared);
-        self.declared = declared;
-    }
-
-    /// A field of an edited type changes too, and so does a variable of that type.
-    fn follow(&self, declared: &mut HashMap<String, Vec<Declared>>) {
-        let types = ["struct", "enum", "member", "type", "const"];
-        let mut last = false;
-        loop {
-            let mut found = Vec::new();
-            for (file, outline, old) in self
-                .files
-                .iter()
-                .enumerate()
-                .flat_map(|(file, pair)| [(file, &pair.old, true), (file, &pair.new, false)])
-            {
-                for item in &outline.items {
-                    let kind = if last { item.kind == "let" } else { types.contains(&&*item.kind) };
-                    if !kind || (item.scope.is_none() && declared.contains_key(&item.name)) {
-                        continue;
-                    }
-                    let names = outline.names.range(item.lines.0..=item.lines.1);
-                    let row = names
-                        .flat_map(|(_, names)| names)
-                        .filter(|name| **name != item.name)
-                        .flat_map(|name| declared.get(name).into_iter().flatten())
-                        .filter(|row| row.scope.is_none())
-                        .min_by_key(|row| (row.edit.file != file, row.edit));
-                    if let Some(row) = row {
-                        let row = Declared { edit: row.edit, scope: item.scope, old };
-                        found.push((item.name.clone(), row));
-                    }
-                }
-            }
-            if last {
-                for (name, row) in found {
-                    declared.entry(name).or_default().push(row);
-                }
-                return;
-            }
-            // Variables come after all types, and one variable does not affect the next one.
-            last = found.is_empty();
-            for (name, row) in found {
-                declared.entry(name).or_default().push(row);
-            }
-        }
     }
 
     fn frame(&self, place: Place, old: bool) -> Frame {
@@ -269,32 +196,44 @@ impl Edits {
         let line = match frames.get(shown) {
             Some(&Frame::Edit(edit)) => {
                 let edit = Some(edit);
-                return Cause { basis: Basis::Edited, edit, name: None, line: None };
+                return Cause { basis: Basis::Edited, edit, name: None, uses: None, line: None };
             }
             Some(&Frame::Line(file, line)) => Some((file, line)),
             None => None,
         };
         if kind == Kind::Calls {
-            return Cause { basis: Basis::Called, edit: None, name: None, line };
+            return Cause { basis: Basis::Called, edit: None, name: None, uses: None, line };
         }
         for frame in frames.iter().rev() {
             let &Frame::Line(file, at) = frame else { continue };
             if let Some(edit) = self.condition(file, at) {
-                return Cause { basis: Basis::Condition, edit: Some(edit), name: None, line };
+                return Cause {
+                    basis: Basis::Condition,
+                    edit: Some(edit),
+                    name: None,
+                    uses: None,
+                    line,
+                };
             }
         }
         for frame in frames.iter().rev() {
             let &Frame::Line(file, at) = frame else { continue };
-            if let Some((edit, name)) = self.named(file, at) {
-                let name = Some(name);
-                return Cause { basis: Basis::Name, edit: Some(edit), name, line };
+            if let Some(found) = self.names.find(&self.files, file, at) {
+                let (edit, name) = (Some(found.edit), Some(found.name));
+                return Cause { basis: Basis::Name, edit, name, uses: found.uses, line };
             }
         }
         // A branch can pay for the edited lines of the other branch on the line of the condition.
         if let Some(edit) = line.and_then(|(file, at)| self.branches(file, at)) {
-            return Cause { basis: Basis::Branches, edit: Some(edit), name: None, line };
+            return Cause {
+                basis: Basis::Branches,
+                edit: Some(edit),
+                name: None,
+                uses: None,
+                line,
+            };
         }
-        Cause { basis: Basis::Unknown, edit: None, name: None, line }
+        Cause { basis: Basis::Unknown, edit: None, name: None, uses: None, line }
     }
 
     /// The first edit in the branches of a choice that this line makes.
@@ -326,26 +265,5 @@ impl Edits {
             })
             .min()
             .map(|(_, edit)| edit)
-    }
-
-    /// An edited declaration that a line names. One in the same file is more likely.
-    fn named(&self, file: usize, line: u32) -> Option<(EditId, String)> {
-        let pair = &self.files[file];
-        let back = pair.change.back.get(&line).copied();
-        let mut found = Vec::new();
-        for name in pair.new.names.get(&line)? {
-            for row in self.declared.get(name).into_iter().flatten() {
-                let near = row.edit.file == file;
-                let inside = row.scope.is_none_or(|(first, last)| {
-                    let at = if row.old { back } else { Some(line) };
-                    near && at.is_some_and(|at| (first..=last).contains(&at))
-                });
-                if inside {
-                    // A local variable hides other declarations of the same name.
-                    found.push((row.scope.is_none(), !near, row.edit, name.clone()));
-                }
-            }
-        }
-        found.into_iter().min().map(|(_, _, edit, name)| (edit, name))
     }
 }

@@ -129,8 +129,8 @@ private def Moved (o : Others) (φ : Nat → Val) (fresh : Nat) (names : Names) 
     Names.Hold o ψ (a.names ++ names) ∧ Facts.Hold ψ (a.facts ++ facts)
 
 /-- The silent move happens, and the places and names are right afterwards. -/
-theorem alone_glide {i fresh : Nat} {held : Opened} {ps : Places} {names : Names} {facts : Facts} {a : Alone}
-    (h : alone decl p i held ps names facts fresh = some a) {φ : Nat → Val}
+theorem alone_glide {eqs : List Equation} {i fresh : Nat} {held : Opened} {ps : Places} {names : Names} {facts : Facts} {a : Alone}
+    (h : alone eqs decl p i held ps names facts fresh = some a) {φ : Nat → Val}
     {e : Refine.Env Val} {k r : List (Frame Val)} {es : List (Refine.Env Val)}
     (side : Side held e k r es) (v : Valued φ ps es) (small : ∀ x ∈ ps, x.2 < fresh)
     (hold : names.Hold o φ) (below : ∀ x ∈ names, x.1 < fresh ∧ x.2.under fresh = true)
@@ -152,7 +152,7 @@ theorem alone_glide {i fresh : Nat} {held : Opened} {ps : Places} {names : Names
       obtain ⟨get, mem⟩ := reads_sound v hr
       have cl : ∀ c ∈ cs, c < fresh := fun c m => by obtain ⟨x, mx, rfl⟩ := mem c m; exact small x mx
       obtain ⟨act, outs, ψ, hact, gives, res, same, hnew, hmore⟩ :=
-        d.move_sound hd hs hold hf belowFs cl below
+        d.moves_sound hd hs hold hf belowFs cl below
       have width : outs.length = xs.length := by rw [← res, List.length_map, len]
       refine ⟨_, _, .pass row hact get gives br width, _, ψ, ⟨fs, rfl, rfl, rfl⟩, same,
         bind_sound v small same res width nodup, fun x m => ?_, fun x m => ?_⟩
@@ -811,10 +811,11 @@ theorem known_sound : ∀ lib op, known decl lib = some op → model o decl lib 
   · cases h
 
 /-- **An accepted graph is an improvement** in the sense of `Matched`, for every meaning of the
-declarations that the verifier does not interpret and for all prices of the builtins. -/
-theorem accepted {t t' : Tariff} {laws : Array Law} {swaps : Array Swap} {nodes : Array Node}
+declarations that the verifier does not interpret, for all prices of the builtins and for every list
+of proved equations. -/
+theorem accepted {eqs : List Equation} {t t' : Tariff} {laws : Array Law} {swaps : Array Swap} {nodes : Array Node}
     {fuel : Nat} {entries : List Nat}
-    (h : accepts decl p q t t' laws swaps nodes fuel entries = true) (shaped : o.Shaped decl)
+    (h : accepts eqs decl p q t t' laws swaps nodes fuel entries = true) (shaped : o.Shaped decl)
     (π : Nat → Nat) (decode : List Val → Ending) :
     Matched (model o decl) decode p q (t.price π) (t'.price π) (related o nodes)
       ⟨fun c => (nodes[c]?.map (·.here.worth π)).getD 0, fun c => (nodes[c]?.map (·.exit.worth π)).getD 0⟩

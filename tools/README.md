@@ -4,12 +4,14 @@ Python 3 (standard library only). Always run isolated: `python3 -I tools/<script
 
 | Script | Purpose |
 |--------|---------|
-| `lint_structure.py` | `make lint-structure`: rules LAYOUT, DEP-1 to DEP-10, MANIFEST, FORGERIES, COST-TABLE, PYTHON, TRACKED (docs/spec/11 §11.3), and REQ-SND-1 (README states the trust base is a target while `check_sound` is unproved) |
+| `lint_structure.py` | `make lint-structure`: rules LAYOUT, DEP-1 to DEP-10, MANIFEST, FORGERIES, COST-TABLE, PYTHON, TRACKED (docs/spec/11 §11.3), and REQ-SND-1 (README states the trust base is a target while `check_sound` is unproved), and PARTIAL (only `make quick` runs a part of a test) |
+| `quick.py` | `make quick`: build what changed, run the tests that fit and say what did not run. No gate |
+| `test_quick.py` | the rules of `quick.py` name files and groups that exist, a failure is never lost, and a partial run says that it is one |
 | `persona_loop/` | the script, personas and queue of the [persona loops](../docs/reference/persona-loops.md); nothing in the gate uses them |
 | `test_lint_structure.py` | build output, a compiled program, a very large file and a private path are refused when git tracks them |
 | `lean-allowlist.txt` | reviewed exceptions to the Lean trust rule (empty) |
 | `axiom_audit.lean` | `make audit-axioms`: every theorem and definition in spec/ and checker/ depends only on `propext`, `Classical.choice`, `Quot.sound`; no `opaque` constants |
-| `run_checker_tests.py` | `hc-check` accepts `checker/test/accept`, rejects `checker/test/reject` |
+| `run_checker_tests.py` | `hc-check` accepts `checker/test/accept`, rejects `checker/test/reject`, and has no part of the Lean compiler in it |
 | `measure_rc_plan.py` | diagnostic only: run `hc-check sierra-casm-rc-plan` on every corpus case (reference and native) and split the release `range_check` rows into stage B, stage A only and neither, and count the rows whose program passes the proved check `rcValidB` (`checked`) with the statements that fail it, and the rows whose program passes the kernel's full segment check (`segment`, `Report.rcSegment`, consumed by `V1.check_rc`). Decodes the emitted bytecode independently and requires each path of a path-dependent site to use exactly the cells the plan counts, none past the pointer it hands on. Discharges nothing |
 | `check_lean_vm.py` | [Cross-check closed and open execution](../docs/spec/cairo-vm-lean.md) with the separate Lean Cairo VM and optionally OCaml |
 | `check_vm_agreement.py` | `make test-vm-agreement`: compile our step model and cairo-vm-lean in one Lean build and check the [comparison](../docs/spec/23-machine-models.md) in `vm_agreement/` |
@@ -29,6 +31,7 @@ Python 3 (standard library only). Always run isolated: `python3 -I tools/<script
 | `test_bound.py` | `make conform`: compare the limits of [`hc bound`](../docs/bound.md) with calls that Starknet Foundry measured and with random calls on the Cairo runner, and check that `hc-check gas-limit` refuses limits that are too low. With class files it gives random calls to those |
 | `gen_bound_fixture.py` | needs Starknet Foundry: write the classes and the gas report for `test_bound.py` |
 | `gen_advice_fixture.py` | needs Starknet Foundry: write the saved traces and measurements for `test_advise.py` |
+| `gen_core_pure.py` | write the list of core functions that cannot reach storage, for `hc advise`; `--check` compares |
 | `gen_gas_fixture.py` | needs Starknet Foundry: write the saved traces for `test_gas.py` |
 | `gen_gas_prices.py` | needs a network: write the Starknet price tables of `hc gas` from the published blockifier crates; `--check` compares |
 | `check_budgets.py` | locate witnessed gas transitions near the ordinary output for native and pinned Sierra, then compare both at identical budgets |
@@ -45,3 +48,5 @@ Python 3 (standard library only). Always run isolated: `python3 -I tools/<script
 | `fetch_corelib.py` | downloads and verifies the v2.22.0 corelib into `~/.cache/hairy-cairo/` and checks every cached file with `--verify-only` |
 | `check_corelib.py` | extracts the pinned archive in a temporary directory and tests missing, altered, extra and linked files offline |
 | `_common.py` | shared helpers |
+| `_groups.py` | the groups of a slow test script: `--list`, `--only`, and several at the same time (`HC_CHECK_JOBS`) |
+| `_stand_in.py` | the program that takes the place of a tool in `test_certify.py` and changes its answer |

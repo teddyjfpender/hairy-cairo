@@ -369,12 +369,12 @@ private def step (apart : Bool) (partner : Std.HashMap Nat Nat) (i : Nat) : M Un
     | _ => false
   let moveOld : M Bool := do
     if !apart && chooses row then return false
-    let some a := alone x.decl x.old.listing src held n.old n.names n.facts n.fresh | return false
+    let some a := alone Rules.library x.decl x.old.listing src held n.old n.names n.facts n.fresh | return false
     settle (.left (← arrive ⟨root, a.to, tgt, a.held, held'⟩ ⟨a.places, n.new, a.facts ++ n.facts, a.names ++ n.names⟩))
     return true
   let moveNew : M Bool := do
     if !apart && chooses row' then return false
-    let some a := alone x.decl x.new.listing tgt held' n.new n.names n.facts n.fresh | return false
+    let some a := alone Rules.library x.decl x.new.listing tgt held' n.new n.names n.facts n.fresh | return false
     settle (.right (← arrive ⟨root, src, a.to, held, a.held⟩ ⟨n.old, a.places, a.facts ++ n.facts, a.names ++ n.names⟩))
     return true
   let refunds : Option Row → Bool

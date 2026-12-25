@@ -88,6 +88,7 @@ fn call(call: &Call) -> Value {
         Err(reason) => (Value::Null, json!(reason)),
     };
     json!({"test": call.key.test, "number": call.key.number, "total": call.total,
+           "ran": call.class.is_some() || call.gas.is_err(), "failed": call.failed,
            "gas": gas, "unknown": unknown})
 }
 
@@ -96,12 +97,17 @@ pub(super) fn prices(prices: &Prices) -> Value {
            "max_class_felts": prices.max_class_felts})
 }
 
+/// Foundry's report has no single call, only these numbers for each test and entry point.
+pub(super) const TOTAL: &str = "compared: the number of calls and their least, greatest and mean \
+                                gas agree with the gas report of Starknet Foundry";
+
 /// What each kind of number rests on.
 fn basis() -> Value {
     json!({
-        "total": "compared: equal to the gas report of Starknet Foundry",
+        "total": TOTAL,
         "gas": "measured: from the machine trace, and the sum was compared with the total",
-        "not_run": "measured: paid by the call for lines that it did not run",
+        "not_run": "measured: paid by the call for lines that it did not run. If the call gets a \
+                    part back, a rule of this report takes the same share from each of these lines",
     })
 }
 
@@ -109,8 +115,25 @@ pub(super) fn untraced(project: &Project) -> Value {
     project.untraced.iter().map(|(test, why)| json!({"test": test, "reason": why})).collect()
 }
 
+/// Tests that Foundry reports as failed. They have no gas.
+pub(super) fn failed_tests(project: &Project) -> Value {
+    project.failed.iter().map(|test| json!({"test": test})).collect()
+}
+
+/// The calls that the sums of an entry point have, and whether they failed. A call that ends early
+/// with a panic is no example of what a call costs, so it only counts if no call succeeds.
+fn summed<'a>(calls: &[&'a Call]) -> (Vec<&'a Gas>, bool) {
+    let of = |failed: bool| {
+        let calls = calls.iter().filter(move |call| call.failed == Some(failed));
+        calls.filter_map(|call| call.gas.as_ref().ok()).collect::<Vec<&Gas>>()
+    };
+    let good = of(false);
+    if good.is_empty() { (of(true), true) } else { (good, false) }
+}
+
 pub(super) fn run(path: &Path, filter: &Filter) -> Made {
     let project = Project::read(path, filter)?;
+    filter.require_used(&project)?;
     let table = project.prices.first().context("no price table")?;
     let calls = project.calls(table)?;
     let mut entries: BTreeMap<String, Vec<&Call>> = BTreeMap::new();
@@ -121,25 +144,47 @@ pub(super) fn run(path: &Path, filter: &Filter) -> Made {
     let rows: Vec<Value> = entries
         .iter()
         .map(|(name, calls)| {
-            let known: Vec<&Gas> = calls.iter().filter_map(|call| call.gas.as_ref().ok()).collect();
+            let (known, failed) = summed(calls);
             let lines: Vec<Value> = by_line(&project, &known)
                 .into_iter()
                 .map(|(place, row)| line(&project, &mut texts, place, &row))
                 .collect();
             json!({
-                "entry": name, "measured_calls": known.len(), "gas": kinds(&sum(known)),
+                "entry": name, "measured_calls": known.len(),
+                "of_failed_calls": failed && !known.is_empty(), "gas": kinds(&sum(known)),
                 "calls": calls.iter().map(|c| call(c)).collect::<Vec<_>>(), "lines": lines,
             })
         })
         .collect();
-    let unknown = calls.iter().any(|call| call.gas.is_err()) || !project.untraced.is_empty();
-    let verdict = if unknown || calls.is_empty() { Verdict::Unknown } else { Verdict::Complete };
+    let verdict = project.verdict(&calls);
     let report = json!({
-        "format": FORMAT, "status": verdict.name(), "basis": basis(), "tests": project.tests,
-        "prices": prices(table), "entries": rows, "untraced": untraced(&project),
-        "warnings": project.warnings,
+        "format": FORMAT, "result": verdict.name(), "basis": basis(), "tests": project.tests,
+        "prices": prices(table), "profiles": project.profiles(), "entries": rows,
+        "failed_tests": failed_tests(&project), "untraced": untraced(&project),
+        "warnings": project.warnings, "next": next(verdict, &project.failed),
     });
     Ok((verdict, report))
+}
+
+pub(super) const FAILED: &str = "correct the tests in `failed_tests` or the change that broke them, and run \
+                                 all tests again";
+
+/// What to do about calls that could not be measured. `hc gas diff` has more to say about a finding.
+pub(super) fn next(verdict: Verdict, failed: &[String]) -> Option<&'static str> {
+    if !failed.is_empty() {
+        return Some(FAILED);
+    }
+    match verdict {
+        Verdict::Complete => None,
+        Verdict::Finding => Some(
+            "look at the edits in `causes` of each call over the limit, or accept them with a higher \
+             --max-increase",
+        ),
+        Verdict::Unknown => Some(
+            "read the reasons after `unknown`. --test and --entry leave out what cannot be measured, \
+             and --run makes new traces",
+        ),
+    }
 }
 
 /// A number with a space after each group of three digits.
@@ -155,7 +200,7 @@ pub(super) fn number(value: i64) -> String {
     if value < 0 { format!("-{out}") } else { out }
 }
 
-fn int(value: &Value) -> i64 {
+pub(super) fn int(value: &Value) -> i64 {
     value.as_i64().unwrap_or(0)
 }
 
@@ -167,6 +212,21 @@ pub(super) fn place(row: &Value) -> String {
     match (row["file"].as_str(), row["line"].as_u64()) {
         (Some(file), Some(line)) => format!("{file}:{line}"),
         _ => "(no single line)".into(),
+    }
+}
+
+/// Failed tests come before all numbers, because the numbers do not have them.
+pub(super) fn failures(rows: &[Value], out: &mut String) {
+    for row in rows.iter().take(10) {
+        let test = row["test"].as_str().unwrap_or("?");
+        let version = match row["version"].as_str() {
+            Some(version) => format!(" in the {version} version"),
+            None => String::new(),
+        };
+        let _ = writeln!(out, "failed: test {test} does not pass{version}, so it has no gas here");
+    }
+    if rows.len() > 10 {
+        let _ = writeln!(out, "failed: {} more tests, see --json", rows.len() - 10);
     }
 }
 
@@ -185,29 +245,75 @@ pub(super) fn gaps(report: &Value, out: &mut String) {
     }
 }
 
+/// `1 call`, `2 calls`.
+pub(super) fn count(number: usize, name: &str) -> String {
+    format!("{number} {name}{}", if number == 1 { "" } else { "s" })
+}
+
+/// The Scarb profiles of a report, for its first lines.
+pub(super) fn profiles(value: &Value) -> String {
+    let names: Vec<&str> =
+        value.as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    if names.is_empty() { "unknown".into() } else { names.join(" and ") }
+}
+
 fn entry(row: &Value, limit: usize, out: &mut String) {
     let calls = list(row, "calls");
     let known = int(&row["measured_calls"]);
-    let _ = writeln!(out, "\n{}  ({} calls)", row["entry"].as_str().unwrap_or("?"), calls.len());
+    let mut failed: Vec<i64> = calls
+        .iter()
+        .filter(|call| call["failed"] == true)
+        .map(|call| int(&call["total"]))
+        .collect();
+    failed.sort_unstable();
+    let name = row["entry"].as_str().unwrap_or("?");
+    let _ = write!(out, "\n{name}  ({}", count(calls.len(), "call"));
+    let _ = match failed.len() {
+        0 => writeln!(out, ")"),
+        1 => writeln!(out, ", 1 of them ends with a panic)"),
+        many => writeln!(out, ", {many} of them end with a panic)"),
+    };
     let mut reasons: BTreeMap<&str, usize> = BTreeMap::new();
     for why in calls.iter().filter_map(|call| call["unknown"].as_str()) {
         *reasons.entry(why).or_default() += 1;
     }
-    for (why, count) in reasons {
-        let _ = writeln!(out, "  unknown for {count} calls: {why}");
+    for (why, number) in reasons {
+        let _ = writeln!(out, "  unknown for {}: {why}", count(number, "call"));
     }
-    if known == 0 {
+    let idle = calls.iter().filter(|call| call["ran"] == false).count();
+    if idle > 0 {
+        let _ = writeln!(
+            out,
+            "  {} ran no code and cost no gas, for example because this entry point does not exist",
+            count(idle, "call")
+        );
+    }
+    if known == int(&json!(idle)) {
         return;
     }
     let mean = |value: &Value| number(int(value).div_euclid(known));
     let all: i64 = Kind::ALL.iter().map(|kind| int(&row["gas"][kind.name()])).sum();
-    let _ = writeln!(out, "  gas for one call (mean)  {:>13}", number(all.div_euclid(known)));
+    let all_failed = row["of_failed_calls"] == true;
+    let which = if all_failed || failed.is_empty() {
+        "gas for one call (mean)".to_owned()
+    } else {
+        format!("mean of {known} that succeed")
+    };
+    let _ = writeln!(out, "  {which:<24} {:>13}", number(all.div_euclid(known)));
     for kind in Kind::ALL {
         let value = &row["gas"][kind.name()];
         if int(value) != 0 {
             let name = if kind == Kind::NotRun { "lines that did not run" } else { kind.name() };
             let _ = writeln!(out, "    {name:<22} {:>13}", mean(value));
         }
+    }
+    if let (Some(&least), Some(&most), false) = (failed.first(), failed.last(), all_failed) {
+        let range = if least == most {
+            number(least)
+        } else {
+            format!("{} to {}", number(least), number(most))
+        };
+        let _ = writeln!(out, "  not in it: calls that end with a panic, {range} gas");
     }
     let lines = list(row, "lines");
     let _ = writeln!(out, "  {:>12} {:>13} {:>12}  line", "gas", "with calls", "not run");
@@ -230,14 +336,21 @@ fn entry(row: &Value, limit: usize, out: &mut String) {
 
 pub(super) fn text(report: &Value, limit: usize) -> String {
     let mut out = String::new();
-    let _ = writeln!(
-        out,
-        "hc gas: {}, {} tests\ncompared: every total is equal to the gas report of Starknet \
-         Foundry (prices of Starknet {})\nmeasured: the gas of each line, from the saved traces",
-        report["status"].as_str().unwrap_or("?"),
-        report["tests"],
-        report["prices"]["starknet"].as_str().unwrap_or("?"),
-    );
+    let result = report["result"].as_str().unwrap_or("?");
+    let tests = report["tests"].as_u64().and_then(|tests| usize::try_from(tests).ok());
+    let _ = write!(out, "hc gas: {result}, {}", count(tests.unwrap_or(0), "test"));
+    if list(report, "entries").is_empty() {
+        out.push('\n');
+    } else {
+        let _ = writeln!(
+            out,
+            ", Scarb profile {}\n{TOTAL} (prices of Starknet {})\n\
+             measured: the gas of each line, from the saved traces",
+            profiles(&report["profiles"]),
+            report["prices"]["starknet"].as_str().unwrap_or("?"),
+        );
+    }
+    failures(list(report, "failed_tests"), &mut out);
     for row in list(report, "entries") {
         entry(row, limit, &mut out);
     }
@@ -258,13 +371,35 @@ mod tests {
 
     #[test]
     fn a_report_without_lines_is_text_too() {
-        let report = json!({"format": FORMAT, "status": "unknown", "tests": 1,
+        let report = json!({"format": FORMAT, "result": "unknown", "tests": 1,
             "prices": {"starknet": "0.14.2"},
             "entries": [{"entry": "A.f", "measured_calls": 0,
                          "calls": [{"unknown": "no class"}], "lines": []}],
             "untraced": [{"test": "t", "reason": "fuzz"}]});
         let text = text(&report, 5);
-        assert!(text.contains("unknown for 1 calls: no class"));
+        assert!(text.contains("unknown for 1 call: no class"));
         assert!(text.contains("unknown: test t: fuzz"));
+    }
+
+    #[test]
+    fn a_call_that_fails_is_not_in_the_mean() {
+        let call = |total, failed| json!({"total": total, "failed": failed, "unknown": null});
+        let mut row = json!({"entry": "A.f", "measured_calls": 2, "of_failed_calls": false,
+            "gas": {"storage": 600}, "lines": [],
+            "calls": [call(200, false), call(9, true), call(400, false), call(5, true)]});
+        let show = |row: &Value| {
+            let mut out = String::new();
+            entry(row, 5, &mut out);
+            out
+        };
+        let text = show(&row);
+        assert!(text.contains("A.f  (4 calls, 2 of them end with a panic)"), "{text}");
+        assert!(text.contains("mean of 2 that succeed             300"), "{text}");
+        assert!(text.contains("calls that end with a panic, 5 to 9 gas"), "{text}");
+        row["calls"] = json!([call(9, true), call(5, true)]);
+        (row["of_failed_calls"], row["gas"]["storage"]) = (json!(true), json!(14));
+        let text = show(&row);
+        assert!(text.contains("gas for one call (mean)              7"), "{text}");
+        assert!(!text.contains("not in it"), "{text}");
     }
 }

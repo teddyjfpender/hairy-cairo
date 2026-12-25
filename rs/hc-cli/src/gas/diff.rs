@@ -9,11 +9,15 @@ use serde_json::{Value, json};
 
 use super::cause::{Basis, Cause, Edits};
 use super::class::{Class, Unsupported};
+use super::limit::{Limit, limit};
 use super::prices::Prices;
 use super::project::{Call, Filter, Key, Project};
-use super::report::{gaps, kinds, list, number, place, prices, untraced};
+use super::report::{
+    TOTAL, count, failures, gaps, int, kinds, list, next, number, place, prices, profiles, untraced,
+};
 use super::walk::Kind;
 use super::{Made, Output, Verdict};
+use crate::problem::{Code, Problem};
 
 /// Changes when a field is removed or gets another meaning. New fields can appear without that.
 const FORMAT: &str = "hc-gas-diff/v1";
@@ -27,43 +31,16 @@ pub(super) struct Options {
     #[command(flatten)]
     filter: Filter,
     /// Fail with exit code 1 if a call costs more than this above the old version: `1%` or `5000`.
+    /// Give it again for an entry point with a limit of its own: `Token.transfer=20%`.
     #[arg(long, value_name = "LIMIT", value_parser = limit)]
-    max_increase: Option<Limit>,
+    max_increase: Vec<Limit>,
     #[command(flatten)]
     pub(super) output: Output,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Limit {
-    Gas(i64),
-    /// Millionths of the old total.
-    Share(i64),
-}
-
-fn limit(text: &str) -> Result<Limit, String> {
-    let wrong = || format!("`{text}` is not a limit. Write `5000` for gas, or `1%` or `0.25%`");
-    let digits = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
-    let Some(share) = text.strip_suffix('%') else {
-        let gas = Some(text).filter(|text| digits(text)).and_then(|text| text.parse().ok());
-        return gas.map(Limit::Gas).ok_or_else(wrong);
-    };
-    let (whole, part) = share.split_once('.').unwrap_or((share, "0"));
-    if !digits(whole) || !digits(part) || part.len() > 4 {
-        return Err(wrong());
-    }
-    let whole: i64 = whole.parse().map_err(|_| wrong())?;
-    let part: i64 = format!("{part:0<4}").parse().map_err(|_| wrong())?;
-    whole.checked_mul(10_000).and_then(|n| n.checked_add(part)).map(Limit::Share).ok_or_else(wrong)
-}
-
-impl Limit {
-    fn exceeded(self, old: i64, new: i64) -> bool {
-        match self {
-            Self::Gas(gas) => new - old > gas,
-            Self::Share(share) => {
-                i128::from(new - old) * 1_000_000 > i128::from(old) * i128::from(share)
-            }
-        }
+impl Options {
+    pub(super) fn packages(&self) -> [&std::path::Path; 2] {
+        [&self.old, &self.new]
     }
 }
 
@@ -87,6 +64,47 @@ struct Sides {
 }
 
 impl Sides {
+    /// What a reader has to know next to the numbers.
+    fn warnings(&self, entries: &[Value], calls: &(Vec<Call>, Vec<Call>)) -> Vec<String> {
+        let mut warnings = Vec::new();
+        for entry in entries {
+            let turned = turned(list(entry, "calls"));
+            let name = entry["entry"].as_str().unwrap_or("?");
+            warnings
+                .extend(turned.iter().map(|text| format!("{name} behaves differently: {text}")));
+        }
+        for (side, project) in [("old", &self.old), ("new", &self.new)] {
+            warnings.extend(project.warnings.iter().map(|text| format!("{side} version: {text}")));
+        }
+        if entries.is_empty() {
+            warnings
+                .push("the two versions have no call in common, so nothing was compared".into());
+        }
+        for file in self.edits.broken() {
+            warnings.push(format!(
+                "the parser reports errors in {file}, so its edits can be incomplete"
+            ));
+        }
+        warnings.extend(shifted(&calls.0, &calls.1));
+        let versions = |project: &Project| -> BTreeSet<String> {
+            project.classes.values().map(|class| class.compiler.clone()).collect()
+        };
+        if versions(&self.old) != versions(&self.new) {
+            warnings.push(
+                "the compiler version changed, and that can change the gas of any line".into(),
+            );
+        }
+        let profiles = (self.old.profiles(), self.new.profiles());
+        if profiles.0 != profiles.1 {
+            warnings.push(
+                "the tests of the two versions ran with different Scarb profiles, and that can change \
+                 the gas of any line"
+                    .into(),
+            );
+        }
+        warnings
+    }
+
     fn lines(&self, file: usize, lines: &[u32], old: bool) -> Value {
         let project = if old { &self.old } else { &self.new };
         let (Some(first), Some(last)) = (lines.first(), lines.last()) else { return Value::Null };
@@ -108,8 +126,9 @@ impl Sides {
         });
         let line = cause.line.map(|(file, line)| self.lines(file, &[line], false));
         json!({
-            "basis": cause.basis.text(), "inferred": matches!(cause.basis, Basis::Condition | Basis::Name | Basis::Branches),
-            "known": cause.basis != Basis::Unknown, "edit": edit, "name": cause.name, "line": line,
+            "basis": cause.basis.text(), "estimated": matches!(cause.basis, Basis::Condition | Basis::Name | Basis::Branches),
+            "known": cause.basis != Basis::Unknown, "edit": edit, "name": cause.name,
+            "uses": cause.uses, "line": line,
             "change": sums.values().sum::<i64>(), "gas": kinds(sums), "calls": calls,
         })
     }
@@ -133,7 +152,7 @@ impl Sides {
             .collect()
     }
 
-    fn entry(&self, name: &str, pairs: &[(&Call, &Call)], limit: Option<Limit>) -> Value {
+    fn entry(&self, name: &str, pairs: &[(&Call, &Call)], limit: Option<&Limit>) -> Value {
         let mut causes = Causes::new();
         let mut rows = Vec::new();
         for (old, new) in pairs {
@@ -142,6 +161,7 @@ impl Sides {
             rows.push(json!({
                 "test": new.key.test, "number": new.key.number, "old": old.total, "new": new.total,
                 "change": new.total - old.total, "unknown": unknown,
+                "failed": {"old": old.failed, "new": new.failed},
                 "over_limit": limit.is_some_and(|limit| limit.exceeded(old.total, new.total)),
             }));
         }
@@ -149,7 +169,8 @@ impl Sides {
         causes.sort_by_key(|(_, (sums, _))| -sums.values().sum::<i64>().abs());
         let causes: Vec<Value> =
             causes.iter().map(|(cause, (sums, calls))| self.cause(cause, sums, *calls)).collect();
-        json!({"entry": name, "calls": rows, "causes": causes})
+        json!({"entry": name, "limit": limit.map(ToString::to_string), "calls": rows,
+               "causes": causes})
     }
 
     /// Add the causes of one call. A changed inner call names its entry points, because their own
@@ -195,13 +216,34 @@ fn text_at(project: &Project, name: &str, line: u32) -> Option<String> {
     text.lines().nth(line as usize - 1).map(|line| line.trim().to_owned())
 }
 
-fn keys(calls: &[Call], other: &BTreeMap<&Key, &Call>) -> Value {
+/// Calls that the other version does not have, and whether that is because their test fails there.
+fn keys(calls: &[Call], other: &BTreeMap<&Key, &Call>, failed: &[String]) -> Value {
     let only = calls.iter().filter(|call| !other.contains_key(&call.key));
     only.map(|call| {
         json!({"test": call.key.test, "entry": call.key.entry(), "number": call.key.number,
-               "total": call.total})
+               "total": call.total, "test_failed": failed.contains(&call.key.test)})
     })
     .collect()
+}
+
+/// A call that succeeds in one version and fails in the other does something else, also if its test
+/// passes.
+fn turned(rows: &[Value]) -> Vec<String> {
+    let word = |failed: &Value| match failed.as_bool() {
+        Some(true) => Some("fails"),
+        Some(false) => Some("succeeds"),
+        None => None,
+    };
+    let text = |row: &Value| {
+        let (old, new) = (word(&row["failed"]["old"])?, word(&row["failed"]["new"])?);
+        let (test, number) = (row["test"].as_str()?, &row["number"]);
+        (old != new).then(|| {
+            format!(
+                "in test {test}, call {number} {old} in the old version and {new} in the new one"
+            )
+        })
+    };
+    rows.iter().filter_map(text).collect()
 }
 
 /// The largest cause inside a called contract. `follow` leaves a row that only says that a call
@@ -217,9 +259,9 @@ fn follow(entries: &[Value], cause: &Value) -> Option<Value> {
         let entry = entries.iter().find(|entry| entry["entry"] == name)?;
         at = list(entry, "causes").first().filter(|cause| int(&cause["change"]) != 0)?;
         if at["basis"] != Basis::Called.text() {
-            return Some(json!({"entry": name, "basis": at["basis"], "inferred": at["inferred"],
+            return Some(json!({"entry": name, "basis": at["basis"], "estimated": at["estimated"],
                                "known": at["known"], "edit": at["edit"], "line": at["line"],
-                               "name": at["name"]}));
+                               "name": at["name"], "uses": at["uses"]}));
         }
     }
     None
@@ -252,16 +294,26 @@ fn shifted(old: &[Call], new: &[Call]) -> Option<String> {
 }
 
 pub(super) fn run(options: &Options) -> Made {
-    let mut old = Project::read(&options.old, &options.filter).context("the old version")?;
-    let mut new = Project::read(&options.new, &options.filter).context("the new version")?;
+    let filter = &options.filter;
+    let old = Project::read(&options.old, filter).context("the old version")?;
+    let new = Project::read(&options.new, filter).context("the new version")?;
     if old.root == new.root {
         bail!("OLD and NEW are the same directory. Traces of one version replace the other's");
     }
+    if let (Some(name), None) = (filter.unused(&new), filter.unused(&old)) {
+        return Err(Problem::new(
+            Code::UnknownEntryPoint,
+            format!(
+                "the new version has no call of the entry point `{name}`, and the old one has. It \
+                 was removed or has another name, so there is nothing to compare"
+            ),
+            "use a name that both versions have",
+        )
+        .into());
+    }
+    filter.require_used(&new)?;
     let table = table(&old, &new)?;
     let calls = (old.calls(&table)?, new.calls(&table)?);
-    for project in [&mut old, &mut new] {
-        project.sources.add_packages().context("looking for source files")?;
-    }
     let edits = Edits::between(&old.sources, &new.sources)?;
     let sides = Sides { old, new, edits };
     let before: BTreeMap<&Key, &Call> = calls.0.iter().map(|call| (&call.key, call)).collect();
@@ -272,9 +324,11 @@ pub(super) fn run(options: &Options) -> Made {
             entries.entry(key.entry()).or_default().push((old, call));
         }
     }
+    let limits = &options.max_increase;
+    Limit::check(limits, &entries.keys().map(String::as_str).collect::<Vec<_>>())?;
     let mut entries: Vec<Value> = entries
         .iter()
-        .map(|(name, pairs)| sides.entry(name, pairs, options.max_increase))
+        .map(|(name, pairs)| sides.entry(name, pairs, Limit::of(limits, name)))
         .collect();
     let through: Vec<Vec<Option<Value>>> = entries
         .iter()
@@ -286,33 +340,27 @@ pub(super) fn run(options: &Options) -> Made {
         }
     }
     let rows = || entries.iter().flat_map(|entry| list(entry, "calls"));
-    let mut warnings = Vec::new();
-    for (side, project) in [("old", &sides.old), ("new", &sides.new)] {
-        warnings.extend(project.warnings.iter().map(|text| format!("{side} version: {text}")));
-    }
-    for file in sides.edits.broken() {
-        warnings
-            .push(format!("the parser reports errors in {file}, so its edits can be incomplete"));
-    }
-    warnings.extend(shifted(&calls.0, &calls.1));
-    let versions = |project: &Project| -> BTreeSet<String> {
-        project.classes.values().map(|class| class.compiler.clone()).collect()
-    };
-    if versions(&sides.old) != versions(&sides.new) {
-        warnings
-            .push("the compiler version changed, and that can change the gas of any line".into());
-    }
-    let gap = |project: &Project| !project.untraced.is_empty();
+    let warnings = sides.warnings(&entries, &calls);
+    // A test that already failed in the old version says nothing about the change.
+    let gap = |project: &Project| !project.untraced.is_empty() || !project.failed.is_empty();
     let unknown = gap(&sides.old)
         || gap(&sides.new)
         || entries.is_empty()
         || rows().any(|row| !row["unknown"].is_null());
     let over = rows().filter(|row| row["over_limit"] == true).count();
-    let verdict = match (over, unknown) {
-        (0, false) => Verdict::Complete,
-        (0, true) => Verdict::Unknown,
-        _ => Verdict::Finding,
+    let verdict = if over > 0 || !sides.new.failed.is_empty() {
+        Verdict::Finding
+    } else if unknown {
+        Verdict::Unknown
+    } else {
+        Verdict::Complete
     };
+    let failed: Vec<Value> = [("new", &sides.new), ("old", &sides.old)]
+        .iter()
+        .flat_map(|(version, project)| {
+            project.failed.iter().map(move |test| json!({"test": test, "version": version}))
+        })
+        .collect();
     let mut missing = untraced(&sides.old);
     if let (Value::Array(all), Value::Array(more)) = (&mut missing, untraced(&sides.new)) {
         all.extend(more);
@@ -320,26 +368,26 @@ pub(super) fn run(options: &Options) -> Made {
         all.retain(|row| seen.insert(row.to_string()));
     }
     let report = json!({
-        "format": FORMAT, "status": verdict.name(), "prices": prices(&table),
-        "basis": {"total": "compared: equal to the gas report of Starknet Foundry",
-                  "change": "measured: the causes add up to the change of the measured calls"},
+        "format": FORMAT, "result": verdict.name(), "prices": prices(&table),
+        "profiles": {"old": sides.old.profiles(), "new": sides.new.profiles()},
+        "basis": {"total": TOTAL,
+                  "change": "measured: the causes add up to the change of the measured calls",
+                  "classes": "compared: the sizes were counted in both classes. The limit is \
+                              reported: a constant of the Starknet version"},
         "calls_over_limit": over, "entries": entries, "classes": sides.classes(&calls),
-        "new_calls": keys(&calls.1, &before), "removed_calls": keys(&calls.0, &after),
-        "untraced": missing, "warnings": warnings,
+        "new_calls": keys(&calls.1, &before, &sides.old.failed),
+        "removed_calls": keys(&calls.0, &after, &sides.new.failed),
+        "failed_tests": failed, "untraced": missing, "warnings": warnings, "next": next(verdict, &sides.new.failed),
     });
     Ok((verdict, report))
 }
 
-fn int(value: &Value) -> i64 {
-    value.as_i64().unwrap_or(0)
-}
-
-fn signed(value: i64) -> String {
+pub(super) fn signed(value: i64) -> String {
     if value > 0 { format!("+{}", number(value)) } else { number(value) }
 }
 
 /// The change in percent with two digits.
-fn percent(old: i64, new: i64) -> String {
+pub(super) fn percent(old: i64, new: i64) -> String {
     if old == 0 {
         return String::new();
     }
@@ -372,7 +420,8 @@ fn cause(row: &Value, out: &mut String) {
     if row["line"].is_object() && edit.is_object() {
         let source = if edit["new"].is_null() { &edit["old"] } else { &edit["new"] };
         let name = row["name"].as_str().map(|name| format!("`{name}` ")).unwrap_or_default();
-        let _ = write!(out, " ({name}{})", place(source));
+        let uses = row["uses"].as_str().map(|uses| format!(", through `{uses}`"));
+        let _ = write!(out, " ({name}{}{})", place(source), uses.unwrap_or_default());
     }
     if let (Some(name), true) = (row["name"].as_str(), edit.is_null()) {
         let _ = write!(out, " ({name})");
@@ -402,11 +451,28 @@ fn entry(row: &Value, limit: usize, out: &mut String) {
     } else {
         let _ = writeln!(out, "\n{name}  {} of {} calls changed", changed.len(), calls.len());
     }
-    for call in changed.iter().take(limit) {
+    // Many tests make the same call. One row stands for all with the same gas.
+    let mut rows: Vec<(&Value, usize)> = Vec::new();
+    for call in changed {
+        let same = |row: &&mut (&Value, usize)| {
+            ["old", "new"].iter().all(|side| row.0[side] == call[side])
+        };
+        match rows.iter_mut().find(same) {
+            Some(row) => row.1 += 1,
+            None => rows.push((call, 1)),
+        }
+    }
+    rows.sort_by_key(|(call, _)| call["over_limit"] != true);
+    for (call, calls) in rows.iter().take(limit) {
         let (old, new) = (int(&call["old"]), int(&call["new"]));
+        let more = if *calls > 1 {
+            format!(" and {}", count(calls - 1, "equal call"))
+        } else {
+            String::new()
+        };
         let _ = writeln!(
             out,
-            "  {:>13} -> {:>13}  {:>12} {:>9}  {} #{}{}",
+            "  {:>13} -> {:>13}  {:>12} {:>9}  {} #{}{more}{}",
             number(old),
             number(new),
             signed(new - old),
@@ -416,8 +482,9 @@ fn entry(row: &Value, limit: usize, out: &mut String) {
             if call["over_limit"] == true { "  OVER THE LIMIT" } else { "" }
         );
     }
-    if changed.len() > limit {
-        let _ = writeln!(out, "  ... {} more calls (--lines, --json)", changed.len() - limit);
+    if rows.len() > limit {
+        let more: usize = rows[limit..].iter().map(|(_, calls)| calls).sum();
+        let _ = writeln!(out, "  ... {} (--lines, --json)", count(more, "more call"));
     }
     let unknown: BTreeSet<&str> =
         calls.iter().filter_map(|call| call["unknown"].as_str()).collect();
@@ -439,19 +506,21 @@ fn entry(row: &Value, limit: usize, out: &mut String) {
 
 pub(super) fn text(report: &Value, limit: usize) -> String {
     let mut out = String::new();
+    let [old, new] = ["old", "new"].map(|side| profiles(&report["profiles"][side]));
     let _ = writeln!(
         out,
-        "hc gas diff: {}\ncompared: every total is equal to the gas report of Starknet Foundry \
-         (prices of Starknet {})",
-        report["status"].as_str().unwrap_or("?"),
+        "hc gas diff: {}, Scarb profile {}\n{TOTAL} (prices of Starknet {})",
+        report["result"].as_str().unwrap_or("?"),
+        if new == old { new } else { format!("{old} before and {new} after") },
         report["prices"]["starknet"].as_str().unwrap_or("?"),
     );
+    failures(list(report, "failed_tests"), &mut out);
     for row in list(report, "entries") {
         entry(row, limit, &mut out);
     }
     let classes = list(report, "classes");
     if !classes.is_empty() {
-        out.push_str("\nclass size (measured)\n");
+        out.push_str("\nclass size (compared)\n");
     }
     let most = int(&report["prices"]["max_class_felts"]);
     for class in classes {
@@ -470,10 +539,18 @@ pub(super) fn text(report: &Value, limit: usize) -> String {
             part("sierra_felts")
         );
     }
-    for (key, name) in [("new_calls", "new"), ("removed_calls", "removed")] {
-        let count = list(report, key).len();
-        if count > 0 {
-            let _ = writeln!(out, "not compared: {count} {name} calls, see --json");
+    for (key, name, other) in [("new_calls", "new", "old"), ("removed_calls", "removed", "new")] {
+        let (lost, only): (Vec<_>, Vec<_>) =
+            list(report, key).iter().partition(|call| call["test_failed"] == true);
+        if !only.is_empty() {
+            let _ = writeln!(out, "not compared: {} {name} calls, see --json", only.len());
+        }
+        if !lost.is_empty() {
+            let _ = writeln!(
+                out,
+                "not compared: {} calls in tests that fail in the {other} version",
+                lost.len()
+            );
         }
     }
     gaps(report, &mut out);
@@ -485,21 +562,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn reads_limits() {
-        assert_eq!(limit("5000"), Ok(Limit::Gas(5000)));
-        assert_eq!(limit("1%"), Ok(Limit::Share(10_000)));
-        assert_eq!(limit("0.25%"), Ok(Limit::Share(2500)));
-        for text in ["", "%", "-1", "1.5", "+3", "1.00001%", ".5%"] {
-            assert!(limit(text).is_err(), "{text}");
-        }
-    }
-
-    #[test]
-    fn compares_with_the_limit() {
-        assert!(!Limit::Share(10_000).exceeded(1000, 1010));
-        assert!(Limit::Share(10_000).exceeded(1000, 1011));
-        assert!(!Limit::Gas(0).exceeded(1000, 1000));
-        assert!(Limit::Gas(0).exceeded(1000, 1001));
+    fn a_call_that_starts_to_fail_is_named() {
+        let row = |old: Value, new: Value| json!({"test": "t", "number": 2, "failed": {"old": old, "new": new}});
+        let rows = [
+            row(json!(false), json!(false)),
+            row(json!(null), json!(true)),
+            row(json!(false), json!(true)),
+        ];
+        let found = turned(&rows);
+        assert_eq!(
+            found,
+            ["in test t, call 2 succeeds in the old version and fails in the new one"]
+        );
     }
 
     #[test]

@@ -8,6 +8,9 @@ use std::process::ExitCode;
 use anyhow::Error;
 use serde_json::{Value, json};
 
+use crate::exit::{FINDING, No, UNKNOWN};
+use crate::process;
+
 /// Changes when a field is removed or gets another meaning. New fields can appear without that.
 const FORMAT: &str = "hc-error/v1";
 
@@ -18,6 +21,8 @@ pub(crate) enum Code {
     Usage,
     /// A file that was built is older than its source, and a new build gives something else.
     StaleClass,
+    /// The source changed after the tests ran, so their traces belong to another program.
+    StaleTraces,
     /// The class has no entry point with this name.
     UnknownEntryPoint,
     /// The report has no parameter with this name.
@@ -26,8 +31,12 @@ pub(crate) enum Code {
     OtherInput,
     /// The project of the user does not build.
     BuildFailed,
+    /// A check of `hc certify` crashed, ran out of time, or gave an answer that does not fit.
+    CheckFailed,
     /// A program that this command starts is not there.
     MissingProgram,
+    /// A check refused the bundle or the program. This is an answer and not a fault.
+    Refused,
     /// The input is well formed, and this command does not support it.
     Unsupported,
     /// Everything else.
@@ -39,11 +48,14 @@ impl Code {
         match self {
             Self::Usage => "usage",
             Self::StaleClass => "stale-class",
+            Self::StaleTraces => "stale-traces",
             Self::UnknownEntryPoint => "unknown-entry-point",
             Self::UnknownParameter => "unknown-parameter",
             Self::OtherInput => "other-input",
             Self::BuildFailed => "build-failed",
+            Self::CheckFailed => "check-failed",
             Self::MissingProgram => "missing-program",
+            Self::Refused => "refused",
             Self::Unsupported => "unsupported",
             Self::Other => "other",
         }
@@ -72,34 +84,74 @@ impl std::fmt::Display for Problem {
 
 impl std::error::Error for Problem {}
 
-/// The context that says that a program could not be started ends like this.
+/// The context that says that a program could not be started begins like this.
 const START: &str = "cannot run ";
+const INSTALL: &str = "install all programs of hairy-cairo in one directory with `make install`";
+
+/// The code and the next step for a failed check of `hc certify`, of which only the text is left.
+pub(crate) fn check(reasons: &[String]) -> (Code, &'static str) {
+    let has = |text: &str| reasons.iter().any(|reason| reason.contains(text));
+    if has(START) {
+        (Code::MissingProgram, INSTALL)
+    } else if has(process::LATE) {
+        (Code::CheckFailed, "give more time with --timeout SECONDS")
+    } else {
+        (Code::CheckFailed, "the table on docs/guide/troubleshooting.md explains `reasons`")
+    }
+}
 
 /// The code and the next step of any error.
 pub(crate) fn code(error: &Error) -> (Code, Option<String>) {
     if let Some(problem) = error.downcast_ref::<Problem>() {
         return (problem.code, problem.next.clone());
     }
+    if let Some(no) = error.downcast_ref::<No>() {
+        return (no.code, no.next.clone());
+    }
     let missing = error.downcast_ref::<std::io::Error>().map(std::io::Error::kind)
         == Some(ErrorKind::NotFound);
     if missing && error.chain().any(|cause| cause.to_string().starts_with(START)) {
-        let next = "install all programs of hairy-cairo in one directory with `make install`";
-        return (Code::MissingProgram, Some(next.into()));
+        return (Code::MissingProgram, Some(INSTALL.into()));
     }
     (Code::Other, None)
 }
 
-/// The error as JSON.
+/// The word for an exit code without a report.
+const fn word(exit: u8) -> &'static str {
+    match exit {
+        UNKNOWN => "unknown",
+        FINDING => "refused",
+        _ => "error",
+    }
+}
+
+/// The exit code of an error, which is `other` unless the error is an answer: no, or not known
+/// because the command does not support the input.
+fn exit_of(error: &Error, other: u8) -> u8 {
+    let unsupported = |problem: &Problem| problem.code == Code::Unsupported;
+    if error.is::<No>() {
+        FINDING
+    } else if error.downcast_ref::<Problem>().is_some_and(unsupported) {
+        UNKNOWN
+    } else {
+        other
+    }
+}
+
+/// The error as JSON. `exit` is the code for an error that is no answer.
 pub(crate) fn json(command: &str, exit: u8, error: &Error) -> Value {
+    let exit = exit_of(error, exit);
     let (code, next) = code(error);
     json!({
-        "format": FORMAT, "command": command, "result": "error", "exit_code": exit,
+        "format": FORMAT, "command": command, "result": word(exit), "exit_code": exit,
         "code": code.name(), "reason": format!("{error:#}"), "next": next,
     })
 }
 
-/// Print an error of `hc COMMAND` in the form that the caller asked for.
+/// Print an error of `hc COMMAND` in the form that the caller asked for, and give its exit code.
 pub(crate) fn print(command: &str, as_json: bool, exit: u8, error: &Error) -> ExitCode {
+    let no = error.is::<No>();
+    let exit = exit_of(error, exit);
     let (code, next) = code(error);
     if as_json {
         let text = format!("{}\n", json(command, exit, error));
@@ -107,11 +159,12 @@ pub(crate) fn print(command: &str, as_json: bool, exit: u8, error: &Error) -> Ex
             return ExitCode::from(exit);
         }
     }
-    eprintln!("error: {error:#}");
+    // A single step has 1 for every error.
+    eprintln!("{}: {error:#}", if exit == FINDING && !no { "error" } else { word(exit) });
     if let Some(next) = next {
         eprintln!("next: {next}");
     }
-    if code != Code::Other {
+    if !matches!(code, Code::Other | Code::Refused) {
         eprintln!("code: {}", code.name());
     }
     ExitCode::from(exit)
@@ -126,13 +179,15 @@ mod tests {
     #[test]
     fn an_error_keeps_its_code_below_other_context() {
         let problem = Problem::new(Code::StaleClass, "a is older than b", "run scarb build");
-        let value = json("same", 3, &Error::new(problem).context("reading a"));
+        let value = json("same", 2, &Error::new(problem).context("reading a"));
         assert_eq!(value["code"], "stale-class");
         assert_eq!(value["reason"], "reading a: a is older than b");
         assert_eq!(value["next"], "run scarb build");
-        assert_eq!(value["exit_code"], 3);
-        assert_eq!(json("same", 3, &anyhow!("x"))["code"], "other");
-        assert_eq!(json("same", 3, &anyhow!("x"))["next"], Value::Null);
+        assert_eq!(value["exit_code"], 2);
+        assert_eq!(value["result"], "error");
+        assert_eq!(json("gas", 3, &anyhow!("x"))["result"], "unknown");
+        assert_eq!(json("same", 2, &anyhow!("x"))["code"], "other");
+        assert_eq!(json("same", 2, &anyhow!("x"))["next"], Value::Null);
     }
 
     #[test]

@@ -108,6 +108,10 @@ One program may step alone in these cases (`Improve/Names.lean`):
   other integer types) or a bitwise operation. So the new program may drop the second one on equal
   operands, but not the first. A wide product cannot be dropped this way, since its result counts only after
   a later check.
+- An equation gives its outcome (`Improve/Equations.lean`). After `a - b` without borrow, `(a - b) + b` does
+  not overflow and gives `a`. The names of the operands contain the first operation and its branch. An
+  equation is a statement about one operation with its proof, for all values. `Rules.library` has
+  those that the checker uses, and the theorem holds for every other list.
 - It takes a struct apart that was built before, or it matches on or negates a variant that a name describes
   (`Improve/Shapes.lean`). The match has one way out then, and the other ways are not compared.
 
@@ -175,6 +179,13 @@ For a repeat, `Decl.again` finds them among the names, which also hold the branc
 took. That works for operations with a meaning, except claims
 of the prover, and for those in the list `functions` of `Improve/Read.lean`, whose results depend on
 their operands alone.
+
+### Rules of a user
+
+`hc optimize --contract --pattern FILE` takes rules as text ([guide](../optimization-lab.md)). They have no
+certificate of their own. The checker accepts a use if one of the steps above covers it. For a rule
+that follows from an equation, `hc rule --lean spec` writes the equation and proves it.
+
 ### Copies of the code after a join
 
 `joins` gives each way into a join its own copy of the short code after it

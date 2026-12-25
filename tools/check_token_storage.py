@@ -157,7 +157,7 @@ def live(args, pins, work):
     require({r['name']: r['statement'] for r in row['entry_points']} == pins['entries'], 'entry positions')
     import erc20_image
     erc20_image.check_binding(erc20_image.images()[0], row["entry_points"], compiled, bundle, pins)
-    verify = [args.hc, 'verify', bundle, '--against', sierra, '--sierra', '--preserve-gas',
+    verify = [args.hc, 'verify', '--json', bundle, '--against', sierra, '--sierra', '--preserve-gas',
               '--costs', costs, '--entry-costs', entries, '--compact-products']
     report = json.loads(subprocess.check_output(verify, env=dict(os.environ, HC_CHECK=str(args.checker.resolve()))))
     require(report['gas'] is True and report['structured'] is True and report['lowering'] == {'base': 'complete'}

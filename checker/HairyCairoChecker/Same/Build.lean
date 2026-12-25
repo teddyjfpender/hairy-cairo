@@ -11,7 +11,9 @@ together, the search picks one of these:
   outcome in what is known;
 * two functions that are called at the same time are compared once, for a relation of their arguments,
   and the calls stay calls. The search finds in which ways the two return. For functions that call
-  themselves it starts from a guess and repeats until the guess holds;
+  themselves it starts from a guess and repeats until the guess holds. The first guess is that both
+  return the same and nothing more is known. If that is not enough for the callers, a second search
+  collects the ways to return, with the variants and the constants in them;
 * a call that has no partner is entered.
 
 Paths that meet at the same two statements continue as one. The first place where the search cannot go
@@ -130,7 +132,14 @@ structure Obstacle where
   reason : String
   /-- What both programs hold there. -/
   state : Option State := none
+  /-- The first operand of the two operations that is not known to be equal. -/
+  differs : Option (Ex × Ex) := none
+  /-- One way to get there: statements of both programs, the last ones first. It helps a reader to
+  find the source line, because a statement of the library has none. -/
+  path : List (Nat × Nat) := []
 deriving Inhabited
+
+private def Obstacle.at (old new : Nat) (reason : String) : Obstacle := { old, new, reason }
 
 /-- The callers that a program returns to, from the outside in, and then its statement. Every move
 goes forward, and statements inside a call come before the statement where it resumes. -/
@@ -150,6 +159,8 @@ private structure Query where
   entry' : Nat
   args : List Ex
   args' : List Ex
+  /-- See `Work.precise`. -/
+  precise : Bool
 deriving BEq, Hashable
 
 /-- A pair of functions that is or was compared. -/
@@ -175,6 +186,10 @@ private structure Work where
   failed : Std.HashMap Query Obstacle := {}
   /-- Nodes that the search may still make. -/
   left : Nat := 0
+  /-- Collect the results of functions that call themselves, without the guess that they are equal. -/
+  precise : Bool := false
+  /-- That guess was the answer for some functions. Later entry points use them too. -/
+  guessed : Bool := false
 
 private abbrev M := ExceptT Obstacle (StateM Work)
 
@@ -188,6 +203,20 @@ private structure Arrival where
   state : State
 
 private abbrev Queue := Std.TreeMap (Stand × Stand) (Array Arrival) order
+
+/-- The longest path that an obstacle keeps. -/
+private def longest : Nat := 400
+
+/-- The way to node `i`, the last statements first. `via` has the node before each node. -/
+private def trail (nodes : Array Node) (via : Std.HashMap Nat Nat) (i : Nat) : List (Nat × Nat) := Id.run do
+  let mut out := #[]
+  let mut at_ := i
+  for _ in [0:longest] do
+    let some n := nodes[at_]? | break
+    out := out.push (n.src, n.tgt)
+    let some next := via[at_]? | break
+    at_ := next
+  return out.toList
 
 private def stand (pc : Nat) (held : Opened) : Stand := (pc :: held.map (·.1)).reverse
 
@@ -306,8 +335,8 @@ mutual
 /-- One node with its moves. -/
 private def step (x : Ready p q) (g : Guide) (fuel : Nat) (post : Nat) (top : Bool) (i : Nat) (s : State)
     (queue : Queue) : M Queue := do
-  let fuel + 1 := fuel | throw ⟨s.src, s.tgt, "calls are nested too deeply", none⟩
-  let stop {α : Type} (reason : String) : M α := throw ⟨s.src, s.tgt, reason, none⟩
+  let fuel + 1 := fuel | throw (.at s.src s.tgt "calls are nested too deeply")
+  let stop {α : Type} (reason : String) : M α := throw (.at s.src s.tgt reason)
   let settle (tag : Tag) : M Unit := modify fun w => { w with nodes := w.nodes.modify i ({ · with tag }) }
   let row := x.old.rows[s.src]?
   let row' := x.new.rows[s.tgt]?
@@ -374,7 +403,7 @@ private def step (x : Ready p q) (g : Guide) (fuel : Nat) (post : Nat) (top : Bo
     let some es' := s.new.reads args' | stop "a call that cannot be followed"
     let (as, as', sub) := relate es es'
     let found : Except Obstacle Pair ← ExceptT.lift
-      (compare x g fuel ⟨entry, entry', as, as'⟩ ps ps' (xs.length, xs'.length) false).run
+      (compare x g fuel ⟨entry, entry', as, as', (← get).precise⟩ ps ps' (xs.length, xs'.length) false).run
     -- If one program returns something that the other one does not, the call has to be entered.
     let posts := (← get).posts
     let useful (r : Pair) : Bool :=
@@ -383,7 +412,7 @@ private def step (x : Ready p q) (g : Guide) (fuel : Nat) (post : Nat) (top : Bo
     let found : Except Obstacle Pair := do
       let r ← found
       if useful r then return r
-      throw ⟨entry, entry', "two functions that do not match", none⟩
+      throw (.at entry entry' "two functions that do not match")
     match found with
     | .ok r =>
       let deals := (← get).posts[r.post]?.getD []
@@ -410,7 +439,9 @@ private def step (x : Ready p q) (g : Guide) (fuel : Nat) (post : Nat) (top : Bo
         stop s!"different operations: {label x.merged.name row} and {label x.merged.name row'}"
       let some es := s.old.reads args | stop s!"unknown operands of {label x.merged.name row}"
       let some es' := s.new.reads args' | stop s!"unknown operands of {label x.merged.name row}"
-      unless s.known.equals es es' do stop s!"other operands of {label x.merged.name row}"
+      unless s.known.equals es es' do
+        throw { old := s.src, new := s.tgt, reason := s!"other operands of {label x.merged.name row}"
+                differs := (es.zip es').find? fun (e, e') => !s.known.equals [e] [e'] }
       let some n := (← get).nodes[i]? | stop "unreachable"
       settle (.op (brs.map fun _ => nowhere))
       let mut queue := queue
@@ -422,7 +453,7 @@ private def step (x : Ready p q) (g : Guide) (fuel : Nat) (post : Nat) (top : Bo
     | some (.ret args), some (.ret args') =>
       let some es := s.old.reads args | stop "unknown results"
       let some es' := s.new.reads args' | stop "unknown results"
-      if top && !s.known.equals es es' then stop "different results"
+      if top && !s.known.equals es es' then stop "the proof cannot show that both return the same"
       let known := (← get).posts[post]?.getD []
       let plain := (List.range es.length).map Ex.atom
       let (as, as', sub) := relate es es' (!top && known.length < 8 && !known.any (·.old == plain))
@@ -441,9 +472,10 @@ private def step (x : Ready p q) (g : Guide) (fuel : Nat) (post : Nat) (top : Bo
 
 /-- All paths of a pair of functions. -/
 private def explore (x : Ready p q) (g : Guide) (fuel : Nat) (post : Nat) (top : Bool) (start : State) : M Unit := do
-  let fuel + 1 := fuel | throw ⟨start.src, start.tgt, "calls are nested too deeply", none⟩
+  let fuel + 1 := fuel | throw (.at start.src start.tgt "calls are nested too deeply")
   let mut queue : Queue := ({} : Queue).insert ([], []) #[⟨0, 0, start⟩]
   let mut first := true
+  let mut via : Std.HashMap Nat Nat := {}
   repeat
     let some (k, as) := queue.minEntry? | break
     queue := queue.erase k
@@ -455,22 +487,25 @@ private def explore (x : Ready p q) (g : Guide) (fuel : Nat) (post : Nat) (top :
     for (_, as) in groups do
       let (s, subs) := join (as.map (·.state))
       let i := (← get).nodes.size
-      if (← get).left == 0 then throw ⟨s.src, s.tgt, "the comparison grows too large", none⟩
+      if (← get).left == 0 then throw (.at s.src s.tgt "the comparison grows too large")
       let n : Node := { src := s.src, tgt := s.tgt, old := s.old, new := s.new, held := s.held
                         held' := s.held', known := s.known, tag := .op [], rank := 0, rank' := 0, post }
       modify fun w => { w with left := w.left - 1, nodes := w.nodes.push n }
       unless first do
+        if let some a := as[0]? then via := via.insert i a.node
         for (a, k) in as.zipIdx do
           modify fun w => { w with nodes := w.nodes.modify a.node fun n =>
             { n with tag := Tag.aim a.slot ⟨i, subs[k]?.join⟩ n.tag } }
       first := false
-      queue ← tryCatch (step x g fuel post top i s queue) fun why =>
-        throw { why with state := why.state.or (some s) }
+      let before := via
+      queue ← tryCatch (step x g fuel post top i s queue) fun why => do
+        let path := (why.path ++ trail (← get).nodes before i).take longest
+        throw { why with state := why.state.or (some s), path }
 
 /-- Compare two functions for a relation of their arguments. -/
 private def compare (x : Ready p q) (g : Guide) (fuel : Nat) (k : Query) (ps ps' : List Nat)
     (widths : Nat × Nat) (top : Bool) : M Pair := do
-  let fuel + 1 := fuel | throw ⟨k.entry, k.entry', "calls are nested too deeply", none⟩
+  let fuel + 1 := fuel | throw (.at k.entry k.entry' "calls are nested too deeply")
   if let some r := (← get).pairs[k]? then
     unless r.done do modify fun w => { w with used := w.used.insert r.post }
     return r
@@ -482,10 +517,10 @@ private def compare (x : Ready p q) (g : Guide) (fuel : Nat) (k : Query) (ps ps'
   -- A function that calls itself with values that keep growing has no common relation.
   let open_ := (← get).pairs.fold (init := 0) fun n q r =>
     if !r.done && q.entry == k.entry && q.entry' == k.entry' then n + 1 else n
-  if open_ > 4 then throw ⟨k.entry, k.entry', "the arguments of a recursive function keep growing apart", none⟩
+  if open_ > 4 then throw (.at k.entry k.entry' "the arguments of a recursive function keep growing apart")
   let post := (← get).posts.size
   let alike : Deal := let es := (List.range widths.1).map Ex.atom; ⟨es, es, []⟩
-  let guess := if widths.1 == widths.2 && g.old.loops.contains k.entry then [alike] else []
+  let guess := if widths.1 == widths.2 && g.old.loops.contains k.entry && !k.precise then [alike] else []
   modify fun w => { w with posts := w.posts.push guess }
   let since := (← get).done.size
   let size := (← get).nodes.size
@@ -519,14 +554,15 @@ private def compare (x : Ready p q) (g : Guide) (fuel : Nat) (k : Query) (ps ps'
       let now := w.posts[post]?.getD []
       if !used || now.length == known.length then
         let r : Pair := ⟨post, first, true⟩
-        modify fun w => { w with pairs := w.pairs.insert k r, done := w.done.push k }
+        modify fun w => { w with pairs := w.pairs.insert k r, done := w.done.push k
+                                 guessed := w.guessed || (round == 0 && !guess.isEmpty) }
         return r
       forget
       if round == 0 && !guess.isEmpty then
         known := []
         modify fun w => { w with posts := w.posts.set! post [] }
       else known := now
-  let why : Obstacle := ⟨k.entry, k.entry', "the results of a recursive function are not understood", none⟩
+  let why : Obstacle := .at k.entry k.entry' "the results of a recursive function are not understood"
   modify fun w => { w with pairs := w.pairs.erase k, bad := w.bad.insert (k.entry, k.entry') why }
   throw why
 
@@ -563,11 +599,18 @@ private def attempt (x : Ready p q) (g : Guide) (f f' : SFunc) : StateM Work (Ex
   let ps := f.params.map (·.1)
   let ps' := f'.params.map (·.1)
   if ps.length != ps'.length then
-    return .error ⟨f.entry, f'.entry, "the functions take different numbers of arguments", none⟩
+    return .error (.at f.entry f'.entry "the functions take different numbers of arguments")
   let es := HairyCairoSpec.Same.news 0 ps.length
-  modify fun w => { w with left := limit, bad := {} }
-  let r ← (compare x g 600 ⟨f.entry, f'.entry, es, es⟩ ps ps' (0, 0) true).run
-  return r.map (·.first)
+  let search (precise : Bool) : StateM Work (Except Obstacle Pair) := do
+    modify fun w => { w with bad := {}, precise }
+    (compare x g 600 ⟨f.entry, f'.entry, es, es, precise⟩ ps ps' (0, 0) true).run
+  modify fun w => { w with left := limit }
+  match ← search false with
+  | .ok r => return .ok r.first
+  | .error why =>
+    unless (← get).guessed do return .error why
+    -- The first obstacle is the one to report: the second search looks at more ways at once.
+    return (← search true).toOption.elim (.error why) (.ok ·.first)
 
 /-- The answer for two functions. -/
 inductive Answer (x : Ready p q) (f f' : SFunc) where
@@ -577,7 +620,7 @@ inductive Answer (x : Ready p q) (f f' : SFunc) where
   /-- No graph was found. This says nothing about the behaviour. -/
   | undecided (why : Obstacle)
 
-private def rejected (f f' : SFunc) : Obstacle := ⟨f.entry, f'.entry, "the checker rejects the graph", none⟩
+private def rejected (f f' : SFunc) : Obstacle := .at f.entry f'.entry "the checker rejects the graph"
 
 /-- Compare pairs of functions with the search. One graph serves all pairs that it can follow. If the
 checker does not accept it, each pair gets a graph of its own. -/

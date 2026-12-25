@@ -3,6 +3,7 @@
 #   make install  check the prerequisites, then build and install the tools a user needs
 #   make doctor   check the prerequisites only
 #   make setup    once: verify corelib and prepare locked Rust, Haskell and Lean dependencies
+#   make quick    build and test only what you changed, and say what did not run. No gate
 #   make check    lint + every build + axiom audit + every test + conformance  (the gate)
 #   make ci       check and qualify a relocatable host preview in a clean checkout
 #   make package  build and validate the local preview only
@@ -66,12 +67,12 @@ RECIPES    := $(FORGERIES)/sierra-casm
 SCRATCH    := build/conform
 CERTS      := $(SCRATCH)/certs
 
-.PHONY: help install doctor need-python setup check-corelib lean audit-axioms hs rs lint lint-rs lint-hs lint-structure test test-rs \
+.PHONY: help quick install doctor need-python setup check-corelib lean audit-axioms hs rs lint lint-rs lint-hs lint-structure test test-rs \
         test-hs front-passes test-lean test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-vm-agreement test-host test-publication test-docs write-docs assurance-coverage \
         test-target test-source-sierra source-report obligation-frontier corpus described-goals check-descriptions check-operations check-rules conform bench check ci readiness proof-gaps call-ready package libfuncs pin-corpus forge clean runners fuzz-o2
 
 help:
-	@echo "targets: install doctor setup lean audit-axioms hs rs lint test test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-vm-agreement test-host test-publication test-docs write-docs assurance-coverage contract-qualification obligation-frontier described-goals source-report check-operations check-rules conform bench check ci readiness call-ready package libfuncs pin-corpus forge clean runners fuzz-o2"
+	@echo "targets: install doctor setup quick lean audit-axioms hs rs lint test test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-vm-agreement test-host test-publication test-docs write-docs assurance-coverage contract-qualification obligation-frontier described-goals source-report check-operations check-rules conform bench check ci readiness call-ready package libfuncs pin-corpus forge clean runners fuzz-o2"
 
 ## install: check the prerequisites, then build and install the tools in PREFIX/bin (default build/bin).
 ## No test suite is built. JOBS=N limits parallel work, OFFLINE=1 forbids downloads (docs/guide/install.md).
@@ -121,16 +122,27 @@ hs:
 rs:
 	cd rs && $(CARGO) build $(CARGO_OFFLINE) --locked --release --workspace
 
+## quick: build what changed since BASE (default: main) and run the tests that fit, the short ones first.
+## It says what did not run. PLAN=1 only lists the steps. It is no part of the gate.
+quick: need-python
+	@$(PYTHON) tools/quick.py $(if $(BASE),--base "$(BASE)") $(if $(PLAN),--plan) --set 'PYTHON=$(PYTHON)' --set 'HS_ENV=$(HS_ENV)' \
+	  --set 'HC=$(HC)' --set 'HC_ORACLE=$(HC_ORACLE)' --set 'HC_CONFORM=$(HC_CONFORM)' --set 'HC_CHECK=$(HC_CHECK)' \
+	  --set 'HC_HS=$(HC_HS)' --set 'HC_OPT=$(HC_OPT)' --set 'HC_SYNTAX=$(HC_SYNTAX)' --set 'RS_BIN=$(RS_BIN)' \
+	  --set 'RUNNERS=$(RUNNERS)' --set 'USER_TOOLS=$(USER_TOOLS)' --set 'CORPUS=$(CORPUS)' --set 'PROFILE=$(PROFILE)' \
+	  --set 'SCRATCH=$(SCRATCH)' --set 'HC_CHECK_JOBS=$(HC_CHECK_JOBS)'
+
 ## lint: structure rules, formatting, clippy, GHC warnings, optional Haskell linters
 lint: lint-structure lint-rs lint-hs
 
 lint-structure:
 	$(PYTHON) tools/lint_structure.py
 	$(PYTHON) tools/test_lint_structure.py
+	$(PYTHON) tools/test_quick.py
 	$(PYTHON) tools/test_package.py
 	$(PYTHON) tools/test_install.py
 	$(PYTHON) tools/test_lean_policy.py
 	$(PYTHON) tools/test_docs.py
+	$(PYTHON) tools/test_claims.py
 
 lint-rs:
 	cd rs && $(CARGO) fmt --all -- --check
@@ -322,9 +334,10 @@ check-operations: rs hs lean
 	$(PYTHON) tools/test_operation_workbench.py --hc $(HC) --hc-hs "$(HC_HS)" --hc-oracle $(HC_ORACLE) \
 	  --lean spec $(OPERATION_ARGS)
 
-## check-rules: the optimization lab `hc rule` on a good, a wrong, a dearer and two unproved rules
+## check-rules: the optimization lab `hc rule` on good, wrong, dearer and unproved rules, and Lean's proofs of some
 check-rules: rs lean
-	$(PYTHON) tools/test_optimization_lab.py --hc $(HC) --hc-oracle $(HC_ORACLE) --hc-check $(HC_CHECK)
+	$(PYTHON) tools/test_optimization_lab.py --hc $(HC) --hc-oracle $(HC_ORACLE) --hc-check $(HC_CHECK) \
+	  --lean spec
 
 ## conform: oracle byte-equality; the checker's type sizes against upstream's; differential (each implementation's CASM against the oracle's,
 ## its v1 certificate against the oracle's byte for byte, and through hc-check); M0 envelopes;
@@ -349,6 +362,7 @@ conform: rs hs lean runners check-corelib corpus
 	$(PYTHON) tools/test_docs.py --run $(USER_TOOLS)
 	$(PYTHON) tools/test_gas.py $(HC_ORACLE) $(HC)
 	$(PYTHON) tools/test_advise.py $(HC_ORACLE) $(HC)
+	$(PYTHON) tools/gen_core_pure.py $(HC_ORACLE) --check
 	$(PYTHON) tools/test_bound.py $(HC_ORACLE) $(HC) $(HC_CHECK)
 	$(PYTHON) tools/check_lir.py --hs $(HC_HS) --checker $(HC_CHECK) --oracle $(HC_ORACLE) --target-cairo 2.22.0 --suite corpus
 	$(PYTHON) tools/check_lir_chain.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK) --report $(SCRATCH)/lir-chain.json
@@ -406,6 +420,8 @@ conform: rs hs lean runners check-corelib corpus
 	$(PYTHON) tools/check_same.py $(HC_ORACLE) $(HC_CHECK) --corpus $(CORPUS)
 	$(PYTHON) tools/check_same_values.py $(HC_ORACLE) $(HC_CHECK)
 	$(PYTHON) tools/check_same_command.py $(HC) $(HC_ORACLE) $(HC_CHECK)
+	$(PYTHON) tools/check_class_files.py $(HC) $(HC_ORACLE) $(HC_HS) $(HC_CHECK)
+	$(PYTHON) tools/check_diff_command.py $(HC) $(HC_ORACLE)
 	$(PYTHON) tools/check_metered.py $(HC) $(HC_ORACLE) $(HC_CHECK) $(RUNNERS)/release/o2-run $(HC_OPT)
 	$(PYTHON) tools/check_optimized.py $(HC) $(HC_ORACLE) $(HC_HS) $(HC_CHECK) $(RUNNERS)/release/o2-run \
 	  $(HC_OPT) --report $(SCRATCH)/optimized.json

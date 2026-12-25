@@ -14,11 +14,19 @@ use serde_json::Value;
 use super::super::class::{Class, Role, Unsupported};
 use super::super::prices::{Prices, Syscall, syscall_name};
 use super::super::source::{NOWHERE, Sources};
-use crate::{process, scratch::Scratch};
+use crate::names::from_debug;
+use crate::{class, process, scratch::Scratch};
 
 /// The files that `hc-check` reads.
 pub(super) const SIERRA: &str = "class/input.sierra.json";
 pub(super) const COSTS: &str = "costs.json";
+
+/// Whether the price of a system call depends on its arguments or on another contract. `count` has to
+/// count something for these, and for no others.
+pub(super) fn varies(name: &str, price: Syscall) -> bool {
+    let known = ["EmitEvent", "Keccak", "CallContract", "LibraryCall", "Deploy", "MetaTxV0"];
+    price.per_felt != 0 || known.contains(&name)
+}
 
 pub(super) struct Function {
     pub(super) entry: usize,
@@ -65,13 +73,7 @@ fn tool(command: &mut Command) -> Result<()> {
 impl Program {
     pub(super) fn read(path: &Path, prices: Prices) -> Result<Self> {
         let bytes = fs::read(path).with_context(|| format!("reading {}", path.display()))?;
-        let json: Value = serde_json::from_slice(&bytes)
-            .with_context(|| format!("{} is not a contract class", path.display()))?;
-        ensure!(
-            json["sierra_program"].is_array() && json["entry_points_by_type"].is_object(),
-            "{} is not a contract class. Give the file target/dev/*.contract_class.json",
-            path.display()
-        );
+        let json = class::parse(path, &bytes)?;
         // The checks must read the same bytes, even if a build changes the file now.
         let work = Scratch::new(&std::env::temp_dir())?;
         let copy = work.path("input.contract_class.json");
@@ -122,8 +124,10 @@ impl Program {
         let entries = rows
             .into_iter()
             .map(|row| Entry {
+                // Nothing checks the debug information, but the selector is a hash of the name.
                 name: row.name.or_else(|| {
-                    functions[*by_entry.get(&row.statement)?].name.as_deref().map(short)
+                    let label = functions[*by_entry.get(&row.statement)?].name.as_deref()?;
+                    from_debug(label, &row.selector)
                 }),
                 kind: row.kind.to_lowercase(),
                 selector: row.selector,
@@ -156,6 +160,28 @@ impl Program {
             Role::Call(entry) => self.by_entry.get(&entry).copied(),
             _ => None,
         }
+    }
+
+    /// Whether a call of a function can reach something that `count` has to count: a repetition, or a
+    /// system call whose price depends on its arguments or on another contract.
+    pub(super) fn counts(&self, function: usize) -> Result<bool> {
+        let (mut open, mut seen) = (vec![function], vec![false; self.functions.len()]);
+        while let Some(index) = open.pop() {
+            if std::mem::replace(&mut seen[index], true) {
+                continue;
+            }
+            let f = &self.functions[index];
+            if f.recursive {
+                return Ok(true);
+            }
+            for &at in &f.order {
+                match self.syscall(at)? {
+                    Some((name, price)) if varies(name, price) => return Ok(true),
+                    _ => open.extend(self.callee(at)),
+                }
+            }
+        }
+        Ok(false)
     }
 
     /// The price of the system call at a statement.
@@ -269,12 +295,6 @@ impl Search<'_> {
         }
         low
     }
-}
-
-/// The last part of a path, without the generic arguments.
-pub(super) fn short(name: &str) -> String {
-    let path = name.split("::<").next().unwrap_or(name);
-    path.rsplit("::").next().unwrap_or(path).to_owned()
 }
 
 /// The name of a function without what an edit elsewhere can change. The compiler writes

@@ -1,23 +1,25 @@
 //! `hc gas`: which source lines use the gas of saved Starknet Foundry tests.
 //!
 //! The totals are Foundry's. This command reads the machine traces that Foundry saves, gives every
-//! unit of gas to a source line, and stops if the sum differs from Foundry's own report. Exit code
-//! 0 means that all calls were measured, 1 a finding, 2 that something is unknown, 3 an error.
+//! unit of gas to a source line, and stops if the sum differs from Foundry's own report.
 
 pub(crate) mod advise;
 pub(crate) mod bound;
 mod cause;
 mod class;
 mod diff;
+mod digests;
 mod edits;
 mod foundry;
+mod limit;
+mod markdown;
+mod names;
 mod prices;
 mod project;
 mod report;
 mod source;
 mod walk;
 
-use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -26,11 +28,9 @@ use serde_json::Value;
 
 use self::class::Unsupported;
 use self::project::Filter;
+use crate::exit::{ERROR, FINDING, UNKNOWN};
 use crate::problem::{self, Code, Problem};
-
-const FINDING: u8 = 1;
-const UNKNOWN: u8 = 2;
-pub(crate) const ERROR: u8 = 3;
+use crate::report::Sink;
 
 #[derive(Debug, clap::Args)]
 #[command(args_conflicts_with_subcommands = true)]
@@ -55,13 +55,19 @@ enum Sub {
 /// How to print a report.
 #[derive(Clone, Debug, clap::Args)]
 struct Output {
-    /// Print at most this many lines for each entry point.
+    /// Print at most this many source lines in each list.
     #[arg(long, value_name = "COUNT", default_value_t = 10)]
     lines: usize,
-    /// Print the report as JSON. It has all lines.
+    /// Print the full report as JSON.
     #[arg(long)]
     json: bool,
-    /// Do not fail when some calls or tests cannot be measured. The report still names them.
+    /// Also write the JSON report to a file.
+    #[arg(long, value_name = "FILE")]
+    report: Option<PathBuf>,
+    /// Also write a short summary in Markdown to a file, for a pull request.
+    #[arg(long, value_name = "FILE")]
+    markdown: Option<PathBuf>,
+    /// Exit with 0 and not with 3 if something is unknown. The report still names it.
     #[arg(long)]
     allow_unknown: bool,
 }
@@ -82,48 +88,58 @@ impl Verdict {
             Self::Unknown => "unknown",
         }
     }
+
+    fn code(self, allow_unknown: bool) -> u8 {
+        match self {
+            Self::Unknown if !allow_unknown => UNKNOWN,
+            Self::Complete | Self::Unknown => 0,
+            Self::Finding => FINDING,
+        }
+    }
+}
+
+/// The newest Starknet version with prices here, and the longest machine code that it accepts.
+pub(crate) fn largest_class() -> Result<(String, u64)> {
+    let newest = prices::Prices::all()?.into_iter().next().context("there are no prices")?;
+    Ok((newest.starknet, newest.max_class_felts))
 }
 
 pub(crate) fn run(options: &Options) -> ExitCode {
-    let output = match &options.command {
-        Some(Sub::Diff(diff)) => &diff.output,
-        None => &options.output,
+    let (output, inputs) = match &options.command {
+        Some(Sub::Diff(diff)) => (&diff.output, diff.packages().to_vec()),
+        None => (&options.output, vec![options.path.as_path()]),
     };
-    let made = match &options.command {
-        Some(Sub::Diff(diff)) => diff::run(diff),
-        None => report::run(&options.path, &options.filter),
+    let sink = Sink {
+        command: "gas",
+        json: output.json,
+        report: output.report.as_ref(),
+        markdown: output.markdown.as_ref(),
+        inputs,
     };
-    let printed = made.and_then(|(verdict, value)| {
-        let text = if output.json {
-            (serde_json::to_string(&value)? + "\n").into_bytes()
-        } else if matches!(options.command, Some(Sub::Diff(_))) {
-            diff::text(&value, output.lines).into_bytes()
-        } else {
-            report::text(&value, output.lines).into_bytes()
-        };
-        std::io::stdout().lock().write_all(&text).context("writing the report")?;
-        Ok(verdict)
-    });
-    match printed {
-        Ok(Verdict::Complete) => ExitCode::SUCCESS,
-        Ok(Verdict::Finding) => ExitCode::from(FINDING),
-        Ok(Verdict::Unknown) if output.allow_unknown => ExitCode::SUCCESS,
-        Ok(Verdict::Unknown) => ExitCode::from(UNKNOWN),
-        Err(error) => failed("gas", output.json, &error),
-    }
+    let code = |(verdict, value): (Verdict, Value)| (value, verdict.code(output.allow_unknown));
+    let printed = match &options.command {
+        Some(Sub::Diff(diff)) => sink.run(
+            || diff::run(diff).map(code).map_err(known),
+            |value| diff::text(value, output.lines),
+            markdown::diff,
+        ),
+        None => sink.run(
+            || report::run(&options.path, &options.filter).map(code).map_err(known),
+            |value| report::text(value, output.lines),
+            markdown::report,
+        ),
+    };
+    printed.unwrap_or_else(|error| problem::print("gas", output.json, ERROR, &error))
 }
 
-/// Print an error. What a command does not support is not a fault, and has the code for unknown.
-fn failed(command: &str, json: bool, error: &anyhow::Error) -> ExitCode {
-    if let Some(why) = error.downcast_ref::<Unsupported>() {
-        if !json {
-            eprintln!("unknown: {why}");
-            return ExitCode::from(UNKNOWN);
+/// What a command does not support is not a fault, and has the exit code for unknown.
+fn known(error: anyhow::Error) -> anyhow::Error {
+    match error.downcast_ref::<Unsupported>() {
+        Some(why) => {
+            Problem { code: Code::Unsupported, reason: why.to_string(), next: None }.into()
         }
-        let problem = Problem { code: Code::Unsupported, reason: why.to_string(), next: None };
-        return problem::print(command, true, UNKNOWN, &problem.into());
+        None => error,
     }
-    problem::print(command, json, ERROR, error)
 }
 
 /// A made report: what it means, and its JSON form.

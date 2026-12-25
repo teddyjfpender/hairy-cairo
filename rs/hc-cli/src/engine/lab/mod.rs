@@ -6,16 +6,19 @@
 //! for new candidates.
 //!
 //! Nothing here extends what the checker trusts. Each line of the report starts with its basis:
-//! `proved` is a verdict of `hc-check` for all inputs, `measured` comes from runs of the pinned
-//! compiler's code, and `compared` from the text of the programs or from solved prices.
+//! `proved` is a verdict of `hc-check` or of Lean for all inputs, `measured` comes from runs of the
+//! pinned compiler's code, `estimated` from solved prices, and `reported` from the text of the programs.
 
 mod fragment;
 mod mine;
+mod proof;
+pub(crate) mod worth;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, ExitCode};
+use std::time::Instant;
 
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
@@ -29,6 +32,9 @@ use super::pattern::{self, Rule, Types, Use};
 use super::price;
 use super::rules::Contract;
 use super::store::{Store, encode};
+use crate::exit::{ERROR, FINDING, UNKNOWN};
+use crate::problem;
+use crate::report::{self, Basis, Sink, say};
 use crate::scratch::Scratch;
 use crate::tool;
 use fragment::{Fragment, Sample};
@@ -46,16 +52,40 @@ pub(crate) struct Options {
     /// Look for operations that a rule could save, instead of trying one.
     #[arg(long)]
     mine: bool,
-    /// How many candidates or kinds of use to show.
-    #[arg(long, default_value_t = 10)]
-    top: usize,
-    /// Try all uses together on this many programs, those with the most recorded runs first.
-    #[arg(long, default_value_t = 3)]
+    /// Show at most this many candidates or kinds of use.
+    #[arg(long, value_name = "COUNT", default_value_t = 10)]
+    limit: usize,
+    /// Try all uses together on this many programs, those with the most recorded runs first. This
+    /// runs the whole optimizer several times for each. 0 leaves it out.
+    #[arg(long, value_name = "COUNT", default_value_t = 3)]
     judge: usize,
-    /// Write the report as JSON as well.
+    /// The built `spec` directory of this repository, with which Lean checks proofs.
+    ///
+    /// The rule becomes an equation, and Lean tries to prove it.
+    #[arg(long, value_name = "SPEC", conflicts_with = "mine")]
+    lean: Option<PathBuf>,
+    /// A Lean file with a proof of the equation by hand, as `theorem proof`. If it does not exist,
+    /// it gets the start of one.
+    #[arg(long, value_name = "FILE", requires = "lean")]
+    proof: Option<PathBuf>,
+    /// Exit with 0 and not with 3 if something is unknown. The report still names it.
+    ///
+    /// A rule is unknown if no run tested it.
+    #[arg(long)]
+    allow_unknown: bool,
+    /// Print the full report as JSON.
+    #[arg(long)]
+    json: bool,
+    /// Also write the JSON report to a file.
+    ///
+    /// It has the finished parts while the command runs.
     #[arg(long, value_name = "FILE")]
-    json: Option<PathBuf>,
+    report: Option<PathBuf>,
 }
+
+/// What the theorem behind `hc-check sierra-improves` says (docs/spec/25-improvement.md).
+const IMPROVES: &str = "equal results and never more gas, for all inputs, until the old code runs \
+                        out of gas. This is about Sierra and not about CASM";
 
 /// The rules of these files, for `hc optimize --pattern`.
 pub(super) fn written(files: &[PathBuf]) -> Result<Vec<Contract>> {
@@ -72,7 +102,9 @@ pub(super) fn written(files: &[PathBuf]) -> Result<Vec<Contract>> {
 
 fn load(file: &Path) -> Result<Vec<Rule>> {
     let text = fs::read_to_string(file).with_context(|| format!("reading {}", file.display()))?;
-    pattern::read(&text).with_context(|| file.display().to_string())
+    let rules = pattern::read(&text).with_context(|| file.display().to_string())?;
+    pattern::check(&rules).with_context(|| file.display().to_string())?;
+    Ok(rules)
 }
 
 /// Where a program is, and a short name for it.
@@ -86,6 +118,8 @@ struct Program {
     doc: Value,
     types: Types,
     entries: Costs,
+    /// Nothing gives the prices of the entry points.
+    open: bool,
     /// Recorded runs of each statement.
     visits: BTreeMap<usize, u64>,
     calls: u64,
@@ -134,19 +168,21 @@ fn sources(paths: &[PathBuf]) -> Result<Vec<Source>> {
     Ok(once)
 }
 
-/// A generous price for each function that no other one calls, for a program without prices.
+/// A generous price for each function that no other one calls, for a program without prices. A
+/// function without branches has exactly one price, so then the solver finds all of them.
 fn guessed(p: &hc_sierra::SierraProgram) -> Costs {
-    let called: BTreeSet<_> = p
-        .libfuncs
-        .iter()
-        .flat_map(|d| &d.long.args)
-        .filter_map(|a| match a {
-            hc_sierra::GenericArg::UserFunc(f) => Some(*f),
-            _ => None,
-        })
-        .collect();
-    let open = p.functions.iter().filter(|f| !called.contains(&f.id));
-    open.map(|f| (f.entry, 10_000_000)).collect()
+    let open = price::uncalled(p);
+    let forks = |f: &&hc_sierra::Function| {
+        let next = p.functions.iter().map(|g| g.entry).filter(|e| *e > f.entry).min();
+        p.statements[f.entry..next.unwrap_or(p.statements.len())]
+            .iter()
+            .any(|s| matches!(s, hc_sierra::Statement::Invoke(call) if call.branches.len() > 1))
+    };
+    if open.iter().all(forks) {
+        open.iter().map(|f| (f.entry, 10_000_000)).collect()
+    } else {
+        Costs::new()
+    }
 }
 
 impl Source {
@@ -157,10 +193,11 @@ impl Source {
         let p = hc_sierra::parse_json(&bytes)?;
         let beside = |name: &str| self.path.with_file_name(name);
         let entries = beside("input.entries.json");
-        let entries = if entries.is_file() {
-            hc_core::entry::parse(&fs::read_to_string(entries)?).map_err(anyhow::Error::msg)?
-        } else {
+        let open = !entries.is_file();
+        let entries = if open {
             guessed(&p)
+        } else {
+            hc_core::entry::parse(&fs::read_to_string(entries)?).map_err(anyhow::Error::msg)?
         };
         let (mut visits, mut calls) = (BTreeMap::new(), 0);
         if let Ok(text) = fs::read(beside("visits.json")) {
@@ -171,25 +208,7 @@ impl Source {
         // The engine moves statements, so notes about their places have to go.
         let noted = doc.as_object_mut().is_some_and(|o| o.remove("debug_info").is_some());
         let bytes = if noted { encode(&doc)? } else { bytes };
-        Ok(Program { bytes, doc, types: Types::new(&p), entries, visits, calls })
-    }
-}
-
-/// How a line of a report is known.
-#[derive(Clone, Copy)]
-enum Basis {
-    Proved,
-    Compared,
-    Measured,
-}
-
-impl Basis {
-    fn word(self) -> &'static str {
-        match self {
-            Self::Proved => "proved",
-            Self::Compared => "compared",
-            Self::Measured => "measured",
-        }
+        Ok(Program { bytes, doc, types: Types::new(&p), entries, open, visits, calls })
     }
 }
 
@@ -208,12 +227,18 @@ impl Notes {
 
     fn print(&self, indent: &str) {
         for (word, text) in &self.0 {
-            println!("{indent}{word:<9} {text}");
+            say(format!("{indent}{word:<9} {text}"));
         }
     }
 
     fn json(&self) -> Value {
-        self.0.iter().map(|(word, text)| json!({"basis": word, "text": text})).collect()
+        let basis = |word: &str| {
+            use Basis::{Compared, Estimated, Measured, Proved, Reported};
+            let all = [Proved, Measured, Compared, Estimated, Reported];
+            all.iter().any(|basis| basis.word() == word).then(|| word.to_owned())
+        };
+        let row = |(word, text): &(&'static str, String)| json!({"word": word, "basis": basis(word), "text": text});
+        self.0.iter().map(row).collect()
     }
 }
 
@@ -301,7 +326,7 @@ fn meanings(sierra: &Path) -> Result<BTreeMap<String, String>> {
 }
 
 /// What is missing before the checker can accept a use that it refused.
-fn needs(of: &Use, files: [&Path; 2], notes: &mut Notes) -> Result<()> {
+fn needs(rule: &Rule, of: &Use, files: [&Path; 2], notes: &mut Notes) -> Result<()> {
     let names: BTreeSet<_> = of.steps.iter().map(|s| s.info.name.clone()).collect();
     let mut kinds = meanings(files[0])?;
     let old: BTreeSet<_> = kinds.keys().cloned().collect();
@@ -331,13 +356,24 @@ fn needs(of: &Use, files: [&Path; 2], notes: &mut Notes) -> Result<()> {
         }
     }
     if known {
-        notes.say("needs", "a law for this equation in spec/HairyCairoSpec/Improve/Names.lean: every operation has a meaning");
+        notes.say(
+            "needs",
+            match pattern::Equation::of(rule) {
+                Ok(_) => "a proved equation in spec/HairyCairoSpec/Improve/Rules.lean: every \
+                          operation has a meaning. --lean SPEC writes it and tries to prove it"
+                    .to_owned(),
+                Err(why) => format!(
+                    "a new kind of step in spec/HairyCairoSpec/Improve/Graph.lean, with its proof. \
+                     An equation is not enough: {why:#}"
+                ),
+            },
+        );
     }
     Ok(())
 }
 
 /// Look at one kind of use by itself.
-fn judge(rule: &Rule, program: &Program, of: &Use) -> Result<Verdict> {
+fn judge(rule: &Rule, (doc, types): (&Value, &Types), of: &Use) -> Result<Verdict> {
     let mut v = Verdict {
         notes: Notes::default(),
         saves: None,
@@ -345,16 +381,17 @@ fn judge(rule: &Rule, program: &Program, of: &Use) -> Result<Verdict> {
         dearer: false,
         proved: false,
     };
-    let alone = match fragment::build(&program.doc, &program.types, of) {
+    let alone = match fragment::build(doc, types, of) {
         Ok(alone) => alone,
         Err(why) => {
-            v.notes.say("not run", format!("{why:#}. The verdicts on whole programs still count"));
+            v.notes.say("not run", format!("{why:#}"));
             return Ok(v);
         }
     };
     let entries = Costs::from([(0, 1_000_000)]);
-    let (new, moved, cert) = match pattern::apply(rule, &alone.doc, &entries, &Keep::default()) {
-        Ok(product) => product,
+    let done = pattern::explained(rule, &alone.doc, &entries, &Keep::default());
+    let ((new, moved, cert), declined) = match done {
+        Ok(done) => done,
         Err(why) => {
             v.notes
                 .say("not run", format!("the rewritten use does not compile by itself: {why:#}"));
@@ -362,16 +399,30 @@ fn judge(rule: &Rule, program: &Program, of: &Use) -> Result<Verdict> {
         }
     };
     if cert["sites"].as_array().is_none_or(Vec::is_empty) {
-        v.notes.say("not run", "the rule does not rewrite this use by itself");
+        let why = declined.first().map_or_else(
+            || "the pattern does not match these lines by themselves".to_owned(),
+            |(_, why)| format!("the rule does not rewrite this use: {why}"),
+        );
+        v.notes.say("not run", why);
         return Ok(v);
     }
     let scratch = Scratch::new(&std::env::temp_dir().canonicalize()?)?;
     let files = Files(&scratch);
-    let [old, before] = files.write("old", &alone.doc, &entries)?;
-    let [new, after] = files.write("new", &new, &moved)?;
-    let programs = [old.as_path(), new.as_path()];
-    let samples = alone.compare(&program.types, programs)?;
-    report(&mut v, &alone, &program.types, programs, samples)?;
+    let ran = || -> Result<_> {
+        let [old, before] = files.write("old", &alone.doc, &entries)?;
+        let [new, after] = files.write("new", &new, &moved)?;
+        let samples = alone.compare(types, [&old, &new])?;
+        Ok(([old, new], [before, after], samples))
+    };
+    let (programs, [before, after], samples) = match ran() {
+        Ok(ran) => ran,
+        Err(why) => {
+            v.notes.say("not run", format!("{why:#}"));
+            return Ok(v);
+        }
+    };
+    let programs = [programs[0].as_path(), programs[1].as_path()];
+    report(&mut v, &alone, types, programs, samples)?;
     match certificate::improves(programs, [&before, &after])? {
         None => {
             ensure!(
@@ -379,12 +430,12 @@ fn judge(rule: &Rule, program: &Program, of: &Use) -> Result<Verdict> {
                 "hc-check accepts a use that runs refute. Please report this as a soundness bug"
             );
             v.proved = true;
-            v.notes.add(Basis::Proved, "equal results and never more gas, for all inputs");
+            v.notes.add(Basis::Proved, IMPROVES);
         }
         Some(why) => {
             v.notes.say("refused", format!("by the checker: {why}"));
             if !v.wrong && !v.dearer {
-                needs(of, programs, &mut v.notes)?;
+                needs(rule, of, programs, &mut v.notes)?;
             }
         }
     }
@@ -421,7 +472,7 @@ fn report(
         let s = alone.shrink(types, files, samples.swap_remove(at), wrong)?;
         v.notes.add(
             Basis::Measured,
-            format!("wrong on {bad} of {total}. The smallest: {}", alone.show(&s.input)),
+            format!("wrong on {bad} of {total}. The smallest found: {}", alone.show(&s.input)),
         );
         v.notes.add(
             Basis::Measured,
@@ -499,6 +550,7 @@ fn optimized(program: &Program, rules: Option<&[String]>, extra: &[Contract]) ->
         refund_yield: 100,
         require_rewrite: false,
         quiet: true,
+        payer: if program.open { contract::Payer::Caller } else { contract::Payer::Host },
     };
     let origin = Origin { path: &dir, sierra: program.bytes.clone(), facts: vec![] };
     contract::run(&mut store, &origin, &options)
@@ -510,20 +562,29 @@ fn gas(report: &Value) -> Result<[i64; 2]> {
 }
 
 /// Try all uses in one program together, alone and with the other rules.
-fn whole(rule: &Contract, program: &Program) -> Result<Notes> {
+fn whole(text: &Rule, rule: &Contract, program: &Program) -> Result<Notes> {
     let mut notes = Notes::default();
     let dir = std::env::temp_dir().join(format!("hc-rule-{}", std::process::id()));
     let mut store = Store::open(&dir, false)?;
-    let trial = contract::trial(&mut store, rule, &program.bytes, &program.entries)?;
+    let trial = contract::trial(&mut store, rule, &program.bytes, &program.entries, program.open)?;
     drop(store);
     let offered = trial.kept.len() + trial.refused.len();
-    if trial.kept.is_empty() {
-        notes.say("refused", format!("no use of {offered}"));
+    if offered == 0 {
+        let keep = Keep::default();
+        let (_, declined) = pattern::explained(text, &program.doc, &program.entries, &keep)?;
+        for (row, why) in declined.iter().take(3) {
+            notes.say("not run", format!("the use at statement {row} is not rewritten: {why}"));
+        }
+        if declined.len() > 3 {
+            notes.say("not run", format!("{} more", declined.len() - 3));
+        }
+    } else if trial.kept.is_empty() {
+        notes.say("refused", format!("all {} that the rule rewrites", count(offered, "use")));
     } else {
         notes.add(
             Basis::Proved,
             format!(
-                "{} of {} accepted together: equal results and never more gas",
+                "{} of {} accepted together: {IMPROVES}",
                 trial.kept.len(),
                 count(offered, "use")
             ),
@@ -540,7 +601,7 @@ fn whole(rule: &Contract, program: &Program) -> Result<Notes> {
     }
     let [old, new] = trial.prices;
     notes.add(
-        Basis::Compared,
+        Basis::Estimated,
         format!(
             "solved price {} -> {} gas, {} -> {} words",
             old.cost, new.cost, old.words, new.words
@@ -564,7 +625,7 @@ fn whole(rule: &Contract, program: &Program) -> Result<Notes> {
     let with = optimized(program, Some(&all), &extra)?;
     let ([start, b], [_, c]) = (gas(&without)?, gas(&with)?);
     notes.add(
-        Basis::Compared,
+        Basis::Estimated,
         format!(
             "saved by the solved price: this rule {}, the other rules {}, all together {}",
             old.cost - new.cost,
@@ -575,8 +636,11 @@ fn whole(rule: &Contract, program: &Program) -> Result<Notes> {
     let used = with["rewrites"][rule.name].as_u64().unwrap_or(0);
     let used = usize::try_from(used)?;
     notes.add(
-        Basis::Proved,
-        format!("the cheapest program with all rules has {} of this one", count(used, "use")),
+        Basis::Estimated,
+        format!(
+            "the best program that was found with all rules has {} of this one",
+            count(used, "use")
+        ),
     );
     Ok(notes)
 }
@@ -589,19 +653,115 @@ fn chosen(options: &Options) -> Result<Vec<Rule>> {
     load(Path::new(name))
 }
 
-/// Try one rule. Whether no run speaks against it.
-fn attempt(rule: &Rule, all: &[Source], options: &Options) -> Result<(bool, Value)> {
-    println!("rule {}", rule.name);
-    for line in rule.says.lines() {
-        println!("  {line}");
+/// What to do after a run that speaks against a rule.
+const BAD: &str =
+    "correct the rule with the smallest input that is wrong or dearer, or exclude it with `when`";
+const REFUSED: &str = "finish the proof. `lake env lean` with the file of --proof, in the directory of --lean, shows what is left";
+const UNTESTED: &str = "read after `not run` why nothing was tested, or name a program with a use of the rule with --on";
+
+/// Kinds of use with their verdicts.
+#[derive(Default)]
+struct Kinds {
+    rows: Vec<Value>,
+    /// How many ran, before and after the rewrite.
+    ran: usize,
+    bad: bool,
+    /// The least and the most that the recorded calls save, and the runs that have no answer.
+    saves: (i128, i128),
+    open: u64,
+}
+
+impl Kinds {
+    /// The checker accepts each kind that ran.
+    fn accepted(&self) -> bool {
+        let ran = |r: &&Value| !r["saves"].is_null();
+        self.ran > 0 && self.rows.iter().filter(ran).all(|r| r["proved"] == true)
     }
-    let found = survey(rule, all);
-    let uses: usize = found.programs.values().map(|p| p.0).sum();
+
+    /// Judge one kind and print what came of it.
+    fn add(
+        &mut self,
+        rule: &Rule,
+        program: (&Value, &Types),
+        (shape, made): (&Shape, bool),
+    ) -> Result<()> {
+        say(format!("\n  {}", shape.lines.join("\n  ")));
+        let mut v = judge(rule, program, &shape.first.1)?;
+        self.bad |= v.wrong || v.dearer;
+        self.ran += usize::from(v.saves.is_some());
+        let places = if made {
+            "no program has it. It is made from the text of the rule".to_owned()
+        } else {
+            format!("{} in {}", count(shape.uses, "use"), count(shape.programs.len(), "program"))
+        };
+        v.notes.0.insert(0, (Basis::Reported.word(), places));
+        if let Some((lo, hi)) = v.saves {
+            self.saves.0 += i128::from(lo) * i128::from(shape.runs);
+            self.saves.1 += i128::from(hi) * i128::from(shape.runs);
+        } else {
+            self.open += shape.runs;
+        }
+        v.notes.print("    ");
+        self.rows.push(json!({
+            "lines": shape.lines, "uses": shape.uses, "programs": shape.programs.len(),
+            "runs": shape.runs, "saves": v.saves, "proved": v.proved, "wrong": v.wrong,
+            "dearer": v.dearer, "made_from_text": made, "notes": v.notes.json(),
+        }));
+        Ok(())
+    }
+
+    /// Make uses for a rule that no program has a use of.
+    fn sketch(&mut self, rule: &Rule, top: usize) -> Result<()> {
+        say("\nkinds of use, made from the text of the rule");
+        let matches = |s: &pattern::Sketch| {
+            let alone = fragment::build(&s.doc, &s.types, &s.of)?;
+            ensure!(!pattern::uses(rule, &alone.doc)?.is_empty(), "the pattern does not match");
+            // The pinned compiler may refuse some choices of types.
+            let scratch = Scratch::new(&std::env::temp_dir().canonicalize()?)?;
+            Files(&scratch).write("made", &alone.doc, &Costs::from([(0, 1_000_000)]))?;
+            Ok(())
+        };
+        match pattern::sketches(rule, top, matches) {
+            Ok(all) => {
+                for pattern::Sketch { doc, types, of } in all {
+                    let lines = fragment::text(&types, &of);
+                    let programs = BTreeSet::new();
+                    let shape = Shape { lines, uses: 0, programs, runs: 0, first: (0, of) };
+                    self.add(rule, (&doc, &types), (&shape, true))?;
+                }
+            }
+            Err(why) => {
+                let mut notes = Notes::default();
+                notes.say("not run", format!("no use can be made: {why:#}"));
+                notes.print("  ");
+            }
+        }
+        Ok(())
+    }
+
+    /// What the kinds of use that ran save on the recorded calls.
+    fn recorded(&self, runs: u64) -> Notes {
+        let mut notes = Notes::default();
+        if runs > 0 && self.ran > 0 {
+            let (lo, hi) = self.saves;
+            let text = format!(
+                "the kinds above save {lo} to {hi} gas: runs of each use times what it saves by itself"
+            );
+            notes.add(Basis::Estimated, text);
+        }
+        if self.open > 0 {
+            notes.say("not run", format!("{} runs are of kinds that did not run here", self.open));
+        }
+        notes
+    }
+}
+
+/// Where the uses of a rule are.
+fn places(found: &Found, all: &[Source], uses: usize, runs: u64) -> Notes {
     let functions: usize = found.programs.values().map(|p| p.1.len()).sum();
-    let runs: u64 = found.programs.values().map(|p| p.2).sum();
     let mut places = Notes::default();
     places.add(
-        Basis::Compared,
+        Basis::Reported,
         format!(
             "{} in {}, in {} of {}",
             count(uses, "use"),
@@ -619,95 +779,179 @@ fn attempt(rule: &Rule, all: &[Source], options: &Options) -> Result<(bool, Valu
     for (i, why) in found.unread.iter().take(3) {
         places.say("not read", format!("{}: {why}", all[*i].name));
     }
-    println!("\nplaces");
+    if found.unread.len() > 3 {
+        places.say("not read", format!("{} more", found.unread.len() - 3));
+    }
+    places
+}
+
+/// What the runs of a rule say. The last one is the worst.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Trial {
+    Fine,
+    Untested,
+    /// Lean refuses the proof by hand.
+    Refused,
+    Bad,
+}
+
+/// Try one rule. `save` gets the report after the
+/// kinds of use and after each whole program.
+fn attempt(
+    rule: &Rule,
+    all: &[Source],
+    options: &Options,
+    mut save: impl FnMut(&Value) -> Result<()>,
+) -> Result<Trial> {
+    let start = Instant::now();
+    let told =
+        |what: String| eprintln!("[{:>4} s] {}: {what}", start.elapsed().as_secs(), rule.name);
+    say(format!("rule {}", rule.name));
+    for line in rule.says.lines() {
+        say(format!("  {line}"));
+    }
+    told(format!("looking for uses in {}", count(all.len(), "program")));
+    let found = survey(rule, all);
+    let uses: usize = found.programs.values().map(|p| p.0).sum();
+    let runs: u64 = found.programs.values().map(|p| p.2).sum();
+    let places = places(&found, all, uses, runs);
+    say("\nplaces");
     places.print("  ");
-    let mut fine = true;
-    let (mut kinds, mut estimate) = (Vec::new(), (0i128, 0i128));
-    let shown = found.shapes.len().min(options.top);
+    let mut kinds = Kinds::default();
+    let shown = found.shapes.len().min(options.limit);
     if shown > 0 {
-        println!(
+        say(format!(
             "\nkinds of use ({shown} of {}, by recorded runs, then by uses)",
             found.shapes.len()
-        );
+        ));
+    } else {
+        told("making uses from the text".into());
+        kinds.sketch(rule, options.limit)?;
     }
-    for shape in found.shapes.iter().take(options.top) {
-        println!("\n  {}", shape.lines.join("\n  "));
+    for (i, shape) in found.shapes.iter().take(options.limit).enumerate() {
+        told(format!("kind of use {} of {shown}", i + 1));
         let program = all[shape.first.0].read()?;
-        let mut v = judge(rule, &program, &shape.first.1)?;
-        fine &= !v.wrong && !v.dearer;
-        let where_ =
-            format!("{} in {}", count(shape.uses, "use"), count(shape.programs.len(), "program"));
-        v.notes.0.insert(0, (Basis::Compared.word(), where_));
-        if let Some((lo, hi)) = v.saves {
-            estimate.0 += i128::from(lo) * i128::from(shape.runs);
-            estimate.1 += i128::from(hi) * i128::from(shape.runs);
+        kinds.add(rule, (&program.doc, &program.types), (shape, false))?;
+    }
+    let recorded = kinds.recorded(runs);
+    if !recorded.0.is_empty() {
+        say("\nrecorded calls");
+        recorded.print("  ");
+    }
+    if kinds.ran == 0 {
+        say("\nNothing was tested, so nothing speaks for this rule or against it.");
+    }
+    let mut refused = false;
+    let proof = match &options.lean {
+        Some(spec) => {
+            told("asking Lean".into());
+            let proof = proof::prove(rule, spec, options.proof.as_deref())?;
+            refused = proof.refused;
+            say("\nproof");
+            proof.notes.print("  ");
+            // The checker has the equation if it accepts every kind that ran.
+            if let Some(entry) = proof.entry.as_ref().filter(|_| !kinds.accepted()) {
+                proof::next(entry);
+            }
+            proof.json
         }
-        v.notes.print("    ");
-        kinds.push(json!({
-            "lines": shape.lines, "uses": shape.uses, "programs": shape.programs.len(),
-            "runs": shape.runs, "saves": v.saves, "proved": v.proved, "wrong": v.wrong,
-            "dearer": v.dearer, "notes": v.notes.json(),
-        }));
-    }
-    if runs > 0 {
-        println!("\nrecorded calls");
-        let mut notes = Notes::default();
-        notes.add(
-            Basis::Compared,
-            format!(
-                "the kinds above save {} to {} gas: runs of each use times what it saves by itself",
-                estimate.0, estimate.1
-            ),
-        );
-        notes.print("  ");
-    }
+        None => Value::Null,
+    };
     let row = Contract::library(rule).map_or_else(|| Contract::written(rule.clone()), Ok)?;
     let mut order: Vec<_> = found.programs.iter().collect();
     order.sort_by_key(|(_, p)| std::cmp::Reverse((p.2, p.0)));
-    let mut wholes = Vec::new();
-    for (&i, _) in order.into_iter().take(options.judge) {
-        println!("\nprogram {}", all[i].name);
-        let notes = all[i].read().and_then(|p| whole(&row, &p)).unwrap_or_else(|why| {
+    order.truncate(options.judge);
+    let mut report = json!({
+        "rule": rule.name, "text": rule.text, "programs": all.len(), "uses": uses,
+        "programs_with_uses": found.programs.len(),
+        "functions": found.programs.values().map(|p| p.1.len()).sum::<usize>(), "runs": runs,
+        "recorded_calls": found.calls, "places": places.json(), "kinds": kinds.rows,
+        "tested": kinds.ran > 0, "proof": proof, "recorded": recorded.json(),
+        "whole_programs": [], "complete": order.is_empty(),
+    });
+    save(&report)?;
+    if !order.is_empty() {
+        say(format!(
+            "\nThe answers above are complete. {} follow, each with several runs of the whole \
+             optimizer. --judge 0 leaves them out.",
+            count(order.len(), "whole program")
+        ));
+    }
+    let last = order.len();
+    for (n, (&i, _)) in order.into_iter().enumerate() {
+        told(format!("whole program {} of {last}, {}", n + 1, all[i].name));
+        say(format!("\nprogram {}", all[i].name));
+        let notes = all[i].read().and_then(|p| whole(rule, &row, &p)).unwrap_or_else(|why| {
             let mut notes = Notes::default();
             notes.say("not run", format!("{why:#}"));
             notes
         });
         notes.print("  ");
-        wholes.push(json!({"program": all[i].name, "notes": notes.json()}));
+        if let Some(wholes) = report["whole_programs"].as_array_mut() {
+            wholes.push(json!({"program": all[i].name, "notes": notes.json()}));
+        }
+        report["complete"] = json!(n + 1 == last);
+        save(&report)?;
     }
-    let report = json!({
-        "rule": rule.name, "text": rule.text, "programs": all.len(), "uses": uses,
-        "programs_with_uses": found.programs.len(), "functions": functions, "runs": runs,
-        "recorded_calls": found.calls, "places": places.json(), "kinds": kinds,
-        "whole_programs": wholes,
-    });
-    Ok((fine, report))
+    told("done".into());
+    Ok(match kinds.ran {
+        _ if kinds.bad => Trial::Bad,
+        _ if refused => Trial::Refused,
+        0 => Trial::Untested,
+        _ => Trial::Fine,
+    })
 }
 
-/// Whether no run speaks against a rule.
-pub(crate) fn run(options: &Options) -> Result<bool> {
+pub(crate) fn run(options: &Options) -> ExitCode {
+    report::live(!options.json);
+    let mut inputs: Vec<&Path> = options.programs.iter().map(PathBuf::as_path).collect();
+    inputs.extend(options.rule.as_deref().map(Path::new));
+    let sink = Sink {
+        command: "rule",
+        json: options.json,
+        report: options.report.as_ref(),
+        markdown: None,
+        inputs,
+    };
+    // The text was printed on the way.
+    sink.run(|| test(options, |report| sink.partial(report)), |_| String::new(), |_| String::new())
+        .unwrap_or_else(|error| problem::print("rule", options.json, ERROR, &error))
+}
+
+/// The format of the report.
+const FORMAT: &str = "hc-rule/v1";
+
+/// Try the rules. The answer is no if a run speaks against one, or if Lean refuses a proof. It is
+/// unknown if no run tested one. `save` gets the finished parts.
+fn test(options: &Options, save: impl Fn(&Value) -> Result<()>) -> Result<(Value, u8)> {
+    let doc = |result, next: Option<&str>, reports: &[Value]| json!({"format": FORMAT, "result": result, "next": next, "reports": reports});
     let all = sources(&options.programs)?;
-    let (mut fine, mut reports) = (true, Vec::new());
     if options.mine {
-        reports.push(mine::run(&all, options.top)?);
-    } else {
-        let rules = chosen(options)?;
-        if rules.is_empty() {
-            bail!("the file has no rule");
-        }
-        for (i, rule) in rules.iter().enumerate() {
-            if i > 0 {
-                println!();
-            }
-            let (ok, report) = attempt(rule, &all, options)?;
-            fine &= ok;
-            reports.push(report);
-        }
+        return Ok((doc(Some("complete"), None, &[mine::run(&all, options.limit)?]), 0));
     }
-    if let Some(file) = &options.json {
-        let doc = json!({"format": "hc-rule-report/v1", "reports": reports});
-        fs::write(file, serde_json::to_string_pretty(&doc)? + "\n")
-            .with_context(|| format!("writing {}", file.display()))?;
+    let rules = chosen(options)?;
+    if rules.is_empty() {
+        bail!("the file has no rule");
     }
-    Ok(fine)
+    ensure!(options.proof.is_none() || rules.len() == 1, "--proof takes a file with one rule");
+    let (mut worst, mut reports) = (Trial::Fine, Vec::new());
+    for (i, rule) in rules.iter().enumerate() {
+        if i > 0 {
+            say("");
+        }
+        reports.push(Value::Null);
+        let trial = attempt(rule, &all, options, |report| {
+            reports[i] = report.clone();
+            save(&doc(None, None, &reports))
+        })?;
+        worst = worst.max(trial);
+    }
+    let (result, code, next) = match worst {
+        Trial::Fine => ("complete", 0, None),
+        Trial::Untested if options.allow_unknown => ("unknown", 0, Some(UNTESTED)),
+        Trial::Untested => ("unknown", UNKNOWN, Some(UNTESTED)),
+        Trial::Refused => ("finding", FINDING, Some(REFUSED)),
+        Trial::Bad => ("finding", FINDING, Some(BAD)),
+    };
+    Ok((doc(Some(result), next, &reports), code))
 }

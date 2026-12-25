@@ -1,40 +1,41 @@
 """Check that `hc certify` never reports more than the checker said.
 
-Usage: python3 -I tools/test_certify.py HC_ORACLE HC HC_HS HC_CHECK
+Usage: python3 -I tools/test_certify.py HC_ORACLE HC HC_HS HC_CHECK [--only GROUP,...] [--list]
        [--class-check SCRIPT --class-file CLASS --host-run HOST_RUN]
 
-A stand-in replaces one tool at a time. It gives forged, stale and truncated answers, crashes or
-hangs. The options test the adapter for contract classes with a real program, which this repository
-does not have yet.
+A stand-in (tools/_stand_in.py) replaces one tool at a time. It gives forged, stale and truncated answers,
+crashes or hangs. The class options test the adapter for contract classes with a real program, which this
+repository does not have yet.
+
+HC_CHECK_JOBS programs run at the same time (2 if it is not set). `--only` is for work on one part. It takes groups,
+patterns such as `forged-*` and the areas that `--list` shows. The gate runs all groups.
 """
 
 from __future__ import annotations
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor, as_completed
 import itertools
 import json
 import os
 from pathlib import Path
-import re
 import shlex
 import shutil
-import signal
 import subprocess
 import sys
 import tempfile
-import time
-import traceback
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _common import REPO, UPSTREAM_VERSION  # noqa: E402
+from _groups import Pool, Selection  # noqa: E402
+from _stand_in import altered, require  # noqa: E402
 from check_class_binding import fixture_root  # noqa: E402
 from fetch_scarb import executable as scarb_program  # noqa: E402
 
 CORPUS = REPO / "conformance/corpus"
+LOOP = CORPUS / "loop_sum/program.cairo"
 PREFIX = "HairyCairoChecker.V1.SourceSierra."
 TOP = {"format", "hc", "cairo", "input", "result", "exit_code", "reasons", "claims", "required", "code", "next",
-       "reject_external", "source_covered", "production", "units", "not_covered", "overrides"}
+       "reject_external", "source_covered", "production", "units", "not_covered", "overrides", "programs"}
 UNIT = {"name", "metered", "refusal", "functions", "statements", "entry_points", "sources", "sha256",
         "proved", "assumptions", "checks"}
 CHECK = {"id", "status", "reason", "help", "place", "receipt", "claims", "offers"}
@@ -46,142 +47,17 @@ CODES = {"certified": 0, "not-certified": 1, "error": 2}
 FREE = {"proof_scopes", "program", "search_nodes", "direct_calls", "result"}
 
 
-# --- the stand-in ---------------------------------------------------------------------------------
-
-def stand_in(plan_file: str, args: list[str]) -> int:
-    plan = json.loads(Path(plan_file).read_text())
-    mode = plan["modes"][args[0] if args else "usage"]
-    if mode == "crash":
-        os.kill(os.getpid(), signal.SIGKILL)
-    if mode == "hang":
-        time.sleep(60)
-    if mode.startswith("exit "):
-        return int(mode.split()[1])
-    if mode.startswith("error "):
-        print(mode.removeprefix("error "), file=sys.stderr)
-        return 1
-    if mode.startswith("print "):
-        print(mode.removeprefix("print "))
-        return plan.get("code", 0)
-    if mode == "usage":
-        # A checker of another version, without the commands that read any source.
-        real = subprocess.run([plan["real"]], capture_output=True, text=True)
-        print(re.sub(r"hc-check source-(names|sierra|casm) ", "hc-check ", real.stderr), end="", file=sys.stderr)
-        return 2
-    if mode.startswith("text "):
-        # A front end that compiles another text. It names the right file, and leaves it as it was.
-        path = Path(args[1])
-        own = path.read_bytes()
-        path.write_bytes(Path(mode.removeprefix("text ")).read_bytes())
-        try:
-            return subprocess.run([plan["real"], *args]).returncode
-        finally:
-            path.write_bytes(own)
-    if mode.startswith("project "):
-        return dishonest(plan["real"], args, json.loads(Path(mode.removeprefix("project ")).read_text()))
-    if mode == "edit source":
-        path = Path(args[1])
-        done = subprocess.run([plan["real"], *args]).returncode
-        path.write_text(path.read_text() + "\n// changed\n")
-        return done
-    if mode.startswith("other "):
-        args = [args[0], mode.removeprefix("other "), *args[2:]]
-    real = subprocess.run([plan["real"], *args], capture_output=True)
-    output = real.stdout
-    if mode.startswith("file "):
-        # Let the tool write its files, then change one of them.
-        target = Path(args[args.index(mode.split()[1]) + 1])
-        value = json.loads(target.read_bytes())
-        key = mode.split()[2]
-        value[key] = altered(value[key])
-        target.write_text(json.dumps(value, separators=(",", ":"), sort_keys=True) + "\n")
-    elif mode.startswith("inside "):
-        # The same for a file in a directory that the tool writes.
-        target = Path(args[args.index("-o") + 1]) / mode.split()[1]
-        value = json.loads(target.read_bytes())
-        key = mode.split()[2]
-        if key == "names":
-            value["funcs"][0]["id"]["debug_name"] = "main"
-        elif key == "limit":
-            value["statements"][-1] = {"Return": []}
-        elif key == "moved":
-            value["7"] = value.pop("0")
-        else:
-            value[key] = altered(value[key])
-        target.write_text(json.dumps(value, separators=(",", ":")))
-    elif mode.startswith("other "):
-        pass
-    elif mode.startswith("replace "):
-        old, new = mode.split()[1:]
-        require(old.encode() in output, f"the output has no {old}")
-        output = output.replace(old.encode(), new.encode())
-    elif mode == "truncated":
-        output = output[:len(output) // 2]
-    elif mode == "twice":
-        output *= 2
-    elif mode == "extra text":
-        output += b"accepted\n"
-    elif mode == "extra field":
-        output = output.replace(b"{", b'{"aaa":1,', 1)
-    elif mode == "noise":
-        print("PANIC at checker", file=sys.stderr)
-    elif mode.startswith("field "):
-        value = json.loads(output)
-        key = mode.removeprefix("field ")
-        value[key] = altered(value[key])
-        output = (json.dumps(value, separators=(",", ":"), sort_keys=True) + "\n").encode()
-    else:
-        raise ValueError(f"unknown mode {mode}")
-    sys.stdout.buffer.write(output)
-    sys.stderr.buffer.write(real.stderr)
-    return real.returncode
-
-
-def dishonest(real: str, args: list[str], plan) -> int:
-    """A front end that compiles other texts than the files have, and gives a list of files of its own."""
-    own = {path: Path(path).read_bytes() for path in plan["texts"]}
-    try:
-        for path, text in plan["texts"].items():
-            Path(path).write_text(text)
-        done = subprocess.run([real, *args], capture_output=True)
-    finally:
-        for path, text in own.items():
-            Path(path).write_bytes(text)
-    lines = done.stderr.decode().splitlines()
-    for number, line in enumerate(lines):
-        if line.startswith("hc-sources "):
-            listed = [p for p in json.loads(line.removeprefix("hc-sources ")) if p not in plan["hide"]]
-            lines[number] = "hc-sources " + json.dumps(listed + plan["show"])
-    sys.stdout.buffer.write(done.stdout)
-    print("\n".join(lines), file=sys.stderr)
-    return done.returncode
-
-
-def altered(value):
-    if isinstance(value, bool):
-        return not value
-    if isinstance(value, int):
-        return value + 1
-    if isinstance(value, str):
-        return "0" * 64
-    if isinstance(value, list):
-        return value[1:] if value else ["0"]
-    return {**value, "production": True}
-
-
 # --- the tests ------------------------------------------------------------------------------------
 
-def require(ok, text) -> None:
-    if not ok:
-        raise ValueError(text)
-
-
 class Tests:
-    def __init__(self, args, work: Path):
-        self.args, self.work = args, work
-        # Cases run in several threads, and next() gives no number twice.
-        self.numbers = itertools.count(1)
-        self.jobs: list = []
+    """What the cases of one group need. The groups run at the same time and share the directory."""
+
+    # next() gives no number twice, also in several threads.
+    numbers, cases = itertools.count(1), itertools.count(1)
+
+    def __init__(self, args, work: Path, pool: Pool, group: str):
+        self.args, self.work, self.pool, self.group = args, work, pool, group
+        self.class_file = fixture_root(UPSTREAM_VERSION) / "hello_starknet__hello_starknet.contract_class.json"
 
     def tools(self, **changes) -> dict[str, str]:
         # No test finds the class check of another build by accident.
@@ -194,13 +70,18 @@ class Tests:
         number = next(self.numbers)
         plan = self.work / f"plan{number}.json"
         names = {k.replace("_", "-"): v for k, v in modes.items()}
-        plan.write_text(json.dumps({"real": real, "modes": names, "code": code}))
+        plan.write_text(json.dumps({"real": real, "modes": names}))
         script = self.work / f"fake{number}"
-        words = [sys.executable, "-I", __file__, "--stand-in", plan]
-        # Go through Python only for the commands that the plan names.
-        named = "|".join("''" if name == "usage" else shlex.quote(name) for name in names)
-        script.write_text(f'#!/bin/sh\ncase "$1" in\n{named}) exec {shlex.join(map(str, words))} "$@";;\n'
-                          f'*) exec {shlex.quote(real)} "$@";;\nesac\n')
+        # Only the commands that the plan names go through the stand-in, and Python starts only to change an answer.
+        change = shlex.join(map(str, [sys.executable, "-I", "-S", Path(__file__).with_name("_stand_in.py"), plan]))
+        lines = ["#!/bin/sh", 'case "$1" in']
+        for name, mode in names.items():
+            kind, _, text = mode.partition(" ")
+            action = {"crash": "kill -KILL $$", "hang": "exec sleep 60", "exit": f"exit {text}",
+                      "error": f"printf '%s\\n' {shlex.quote(text)} >&2; exit 1",
+                      "print": f"printf '%s\\n' {shlex.quote(text)}; exit {code}"}.get(kind, f'exec {change} "$@"')
+            lines.append(f"""{"''" if name == "usage" else shlex.quote(name)}) {action};;""")
+        script.write_text("\n".join([*lines, f'*) exec {shlex.quote(real)} "$@";;', "esac", ""]))
         script.chmod(0o755)
         return str(script)
 
@@ -214,7 +95,12 @@ class Tests:
                 f"{where}expected {result}, got {done.returncode}: {report['result']} {report['reasons']}")
         require(set(report) == TOP and report["format"] == "hc-certify/v1", f"{where}JSON fields")
         require(report["production"] is False, f"{where}production")
-        require((report["code"] is not None) == (result == "error" and not report["units"]), f"{where}code")
+        require((report["code"] is not None) == (result == "error"), f"{where}code")
+        # The next step of a refusal is its advice. An error without a cause of its own has none.
+        given = [u["refusal"]["help"] for u in report["units"] if u["refusal"]]
+        require(result == "certified" and report["next"] is None or result == "error"
+                or not given or report["next"] == given[0], f"{where}next step: {report['next']}")
+        require(result != "error" or report["next"] or report["code"] == "other", f"{where}no next step")
         for unit in report["units"]:
             require(set(unit) == UNIT, f"{where}unit fields")
             places = [unit["refusal"]] if unit["refusal"] else []
@@ -236,21 +122,9 @@ class Tests:
         return report
 
     def later(self, action, *args, **options) -> None:
-        self.jobs.append((action, args, options))
-
-    def finish(self) -> int:
-        workers = max(1, int(os.environ.get("HC_CHECK_JOBS", "2")))
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            futures = [pool.submit(a, *args, **options) for a, args, options in self.jobs]
-            try:
-                failed = [future for future in as_completed(futures) if future.exception()]
-            except BaseException:
-                pool.shutdown(cancel_futures=True)
-                raise
-        for future in failed:
-            traceback.print_exception(future.exception(), limit=-3)
-        require(not failed, f"{len(failed)} of {len(futures)} groups of cases failed")
-        return len(self.jobs)
+        """One case. It runs when a worker is free."""
+        next(self.cases)
+        self.pool.submit(self.group, action, *args, **options)
 
 
 def row(report, name):
@@ -266,20 +140,19 @@ def program(work: Path, name: str, text: str) -> Path:
     return path
 
 
-def forgeries(t: Tests, cases) -> None:
-    """Every accepted answer of every check, changed in every way."""
-    for (path, *flags), checks in cases:
-        honest = t.certify(path, *flags, result="certified")
-        for name in checks:
-            check = row(honest, name)
-            require(check["status"] == "accepted", f"{path}: {name} is {check['status']}: {check['reason']}")
-            receipt = check["receipt"]
-            receipt = receipt[0] if isinstance(receipt, list) else receipt
-            modes = ["truncated", "twice", "extra text", "extra field", "noise", "exit 0", "print {}"]
-            modes += [f"field {key}" for key in receipt if key not in FREE]
-            for mode in modes:
-                checker = t.fake(t.args.checker, **{name: mode})
-                t.later(untrusted, t, path, flags, name, mode, checker)
+def forgeries(tests: dict[str, Tests], path: Path, flags: list[str]) -> None:
+    """The accepted answers of the named checks on one program, each one changed in every way."""
+    honest = next(iter(tests.values())).certify(path, *flags, result="certified")
+    for name, t in tests.items():
+        check = row(honest, name)
+        require(check["status"] == "accepted", f"{path}: {name} is {check['status']}: {check['reason']}")
+        receipt = check["receipt"]
+        receipt = receipt[0] if isinstance(receipt, list) else receipt
+        modes = ["truncated", "twice", "extra text", "extra field", "noise", "exit 0", "print {}"]
+        modes += [f"field {key}" for key in receipt if key not in FREE]
+        for mode in modes:
+            checker = t.fake(t.args.checker, **{name: mode})
+            t.later(untrusted, t, path, flags, name, mode, checker)
 
 
 def untrusted(t, path, flags, name, mode, checker) -> None:
@@ -520,9 +393,11 @@ def module_files(t, env) -> None:
 def usage(t: Tests, class_file: Path) -> None:
     path = CORPUS / "loop_sum/program.cairo"
     other = program(t.work, "other.json", "{}")
-    for args in [["/nonexistent.cairo"], [t.work], [other], [REPO / "README.md"], [class_file, "--no-gas"],
+    t.certify("/nonexistent.cairo", result="error")
+    for args in [[t.work], [other], [REPO / "README.md"], [class_file, "--no-gas"],
                  [class_file.with_name(class_file.name.replace(".contract_class", ".compiled_contract_class"))]]:
-        t.certify(*args, result="error")
+        report = t.certify(*args, result="error")
+        require(report["code"] == "usage" and report["next"], f"{args}: {report['code']}: {report['reasons']}")
     for args in [["--require", "everything"], ["--timeout", "0"]]:
         done = subprocess.run([t.args.hc, "certify", path, *args], capture_output=True)
         require(done.returncode == 2, f"usage error {args}")
@@ -964,10 +839,43 @@ def real_adapters(t: Tests) -> None:
         print(f"real class adapter: {check['status']}: {check['reason']}")
 
 
+FIELD, ADD = "field.cairo", "add.cairo"
+TEXTS = {FIELD: "fn main(x: felt252, y: felt252) -> felt252 {\n    if x == 0 { y * y } else { x - y }\n}\n",
+         ADD: "use core::num::traits::OverflowingAdd;\n"
+              "fn main(x: u32, y: u32) -> (u32, bool) { x.overflowing_add(y) }\n"}
+# Programs with their flags, and the checks whose answers are changed. A program without a directory is one of TEXTS.
+FORGED = [
+    ((FIELD,), ["sierra-casm-complete", "lir-sierra", "sierra-casm-semantic", "source-check-metered"]),
+    ((LOOP,), ["sierra-casm-semantic", "source-names", "source-sierra", "source-casm"]),
+    ((CORPUS / "felt_compare/program.cairo",), ["sierra-casm-safe"]),
+    ((FIELD, "--no-gas"), ["sierra-casm-typed", "source-names", "source-prove"]),
+    ((ADD, "--no-gas"), ["source-check-open"]),
+    ((REPO / "conformance/probes/equality/runtime.cairo", "--no-gas"), ["source-check"]),
+    ((LOOP, "--no-gas"), ["sierra-casm-outcomes", "source-sierra"]),
+    ((CORPUS / "div_rem/program.cairo", "--no-gas"), ["source-sierra", "source-casm"]),
+]
+GROUPS = {
+    "refusals": refusals, "places": places, "projects": projects, "lying-projects": lying_projects,
+    "own-library": own_library, "file-names": file_names, "usage": lambda t: usage(t, t.class_file), "files": files,
+    "source-adapters": source_adapters, "stored-files": stored_files, "read-names": read_names, "pairing": pairing,
+    "both-claims": both_claims, "odd-inputs": odd_inputs, "overrides": lambda t: overrides(t, t.class_file),
+    "class-reader": lambda t: class_reader(t, t.class_file), "class-adapter": lambda t: class_adapter(t, t.class_file),
+    "no-answers": lambda t: no_answers(t, LOOP), "mismatches": lambda t: mismatches(t, LOOP),
+}
+# The answers of one check. `forgeries` runs them, because several checks share an honest run.
+GROUPS |= {f"forged-{name}": None for _, checks in FORGED for name in checks}
+AREAS = {
+    "report": ["refusals", "places", "files", "usage", "overrides", "stored-files", "both-claims"],
+    "input": ["refusals", "projects", "lying-projects", "own-library", "file-names", "odd-inputs", "usage"],
+    "source": ["source-adapters", "stored-files", "both-claims", "file-names", "read-names", "pairing", "forged-source-*"],
+    "backend": ["files", "no-answers", "mismatches", "forged-sierra-casm-*", "forged-lir-sierra"],
+    "class": ["usage", "overrides", "class-*"],
+}
+
+
 def main() -> None:
-    if sys.argv[1:2] == ["--stand-in"]:
-        sys.exit(stand_in(sys.argv[2], sys.argv[3:]))
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    selection = Selection(parser, list(GROUPS), AREAS)
     for name in ("oracle", "hc", "hs", "checker"):
         parser.add_argument(name, type=lambda p: str(Path(p).resolve(strict=True)))
     for name in ("--class-check", "--class-file", "--host-run"):
@@ -975,50 +883,23 @@ def main() -> None:
     args = parser.parse_args()
     if args.class_check and not (args.class_file and args.host_run):
         parser.error("--class-check needs --class-file and --host-run")
-    class_file = fixture_root(UPSTREAM_VERSION) / "hello_starknet__hello_starknet.contract_class.json"
+    selection.read(args.only)
     with tempfile.TemporaryDirectory(prefix="hc-certify-test-") as folder:
-        work = Path(folder).resolve()
-        t = Tests(args, work)
-        loop = CORPUS / "loop_sum/program.cairo"
-        field = program(work, "field.cairo", "fn main(x: felt252, y: felt252) -> felt252 {\n"
-                        "    if x == 0 { y * y } else { x - y }\n}\n")
-        add = program(work, "add.cairo", "use core::num::traits::OverflowingAdd;\n"
-                      "fn main(x: u32, y: u32) -> (u32, bool) { x.overflowing_add(y) }\n")
-        closed = REPO / "conformance/probes/equality/runtime.cairo"
-        refusals(t)
-        places(t)
-        projects(t)
-        lying_projects(t)
-        own_library(t)
-        file_names(t)
-        usage(t, class_file)
-        files(t)
-        source_adapters(t)
-        stored_files(t)
-        read_names(t)
-        pairing(t)
-        both_claims(t)
-        odd_inputs(t)
-        overrides(t, class_file)
-        class_reader(t, class_file)
-        class_adapter(t, class_file)
-        no_answers(t, loop)
-        mismatches(t, loop)
-        forgeries(t, [
-            ((field,), ["sierra-casm-complete", "lir-sierra", "sierra-casm-semantic",
-                        "source-check-metered"]),
-            ((loop,), ["sierra-casm-semantic", "source-names", "source-sierra", "source-casm"]),
-            ((CORPUS / "felt_compare/program.cairo",), ["sierra-casm-safe"]),
-            ((field, "--no-gas"), ["sierra-casm-typed", "source-names", "source-prove"]),
-            ((add, "--no-gas"), ["source-check-open"]),
-            ((closed, "--no-gas"), ["source-check"]),
-            ((loop, "--no-gas"), ["sierra-casm-outcomes", "source-sierra"]),
-            ((CORPUS / "div_rem/program.cairo", "--no-gas"), ["source-sierra", "source-casm"]),
-        ])
-        count = t.finish()
-        real_adapters(t)
+        work, pool = Path(folder).resolve(), Pool()
+        for name, text in TEXTS.items():
+            program(work, name, text)
+        for group in selection.chosen:
+            if GROUPS[group]:
+                pool.submit(group, GROUPS[group], Tests(args, work, pool, group))
+        for (path, *flags), checks in FORGED:
+            tests = {name: Tests(args, work, pool, group) for name in checks if (group := f"forged-{name}") in selection}
+            if tests:
+                pool.submit(next(iter(tests.values())).group, forgeries, tests, work / path, flags)
+        pool.finish()
+        real_adapters(Tests(args, work, pool, "class-check"))
         require(not list(work.glob(".hc-*")), "leaked working files")
-    print(f"hc certify: ok ({count} forged, failed or refused answers)")
+    print(f"the slowest groups: {pool.slowest()}")
+    selection.summary(f"hc certify: ok ({next(Tests.cases) - 1} forged, failed or refused answers)")
 
 
 if __name__ == "__main__":

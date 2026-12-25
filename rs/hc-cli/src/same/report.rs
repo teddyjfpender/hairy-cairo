@@ -1,11 +1,12 @@
 //! The report for a reader. Everything comes from the JSON form.
 
 use std::fmt::Write;
+use std::path::Path;
 
 use serde_json::Value;
 
-use super::class::SETTING;
-use crate::fresh;
+use crate::places::setting;
+use crate::{fresh, identity};
 
 fn text_of(value: &Value) -> &str {
     value.as_str().unwrap_or_default()
@@ -39,7 +40,11 @@ fn readable(felt: &str) -> Option<String> {
 
 fn place(value: &Value) -> String {
     let statement = &value["statement"];
+    let before = &value["line_statement"];
     match (value["file"].as_str(), value["function"].as_str()) {
+        (Some(file), Some(function)) if before.is_u64() && before != statement => {
+            format!("after {file}:{}, in {function} (statement {statement})", value["line"])
+        }
         (Some(file), _) => format!("{file}:{} (statement {statement})", value["line"]),
         (None, Some(function)) => format!("{function} (statement {statement})"),
         (None, None) => format!("statement {statement}"),
@@ -67,21 +72,35 @@ fn plural(n: usize) -> &'static str {
     if n == 1 { "" } else { "s" }
 }
 
+fn list(value: &Value) -> impl Iterator<Item = &Value> {
+    value.as_array().into_iter().flatten()
+}
+
+fn words(value: &Value) -> String {
+    list(value).map(text_of).collect::<Vec<_>>().join(", ")
+}
+
 fn difference(out: &mut String, value: &Value) {
     let input = &value["input"];
     let _ = writeln!(out, "      What differs: {}. The input:", text_of(&value["what"]));
-    for argument in input["arguments"].as_array().into_iter().flatten() {
-        let name = argument["name"].as_str().unwrap_or("(more calldata)");
-        let _ = writeln!(out, "        {name} = {}", felts(&argument["felts"]));
+    if input["types"] == "no ABI" {
+        let _ = writeln!(out, "        calldata = {}", felts(&input["calldata"]));
+    } else {
+        for argument in list(&input["arguments"]) {
+            let name = argument["name"].as_str().unwrap_or("(more calldata)");
+            let _ = writeln!(out, "        {name} = {}", felts(&argument["felts"]));
+        }
     }
     let _ = writeln!(out, "        caller = {}", text_of(&input["caller"]));
-    if input["signature"].as_array().is_some_and(|list| !list.is_empty()) {
-        let _ = writeln!(out, "        signature = {}", felts(&input["signature"]));
+    for name in list(&input["unusual"]).map(text_of).filter(|name| *name != "caller") {
+        let field = &input[name];
+        let shown = if field.is_array() { felts(field) } else { text_of(field).to_owned() };
+        let _ = writeln!(out, "        {} = {shown}", name.replace('_', " "));
     }
-    for pair in input["storage"].as_array().into_iter().flatten() {
+    for pair in list(&input["storage"]) {
         let _ = writeln!(out, "        storage at {} = {}", text_of(&pair[0]), text_of(&pair[1]));
     }
-    for answer in input["answers"].as_array().into_iter().flatten() {
+    for answer in list(&input["answers"]) {
         let verb = if answer["fails"] == true { "fails with" } else { "returns" };
         let (kind, target) = (text_of(&answer["kind"]), text_of(&answer["target"]));
         let _ = writeln!(out, "        {kind} of {target} {verb} {}", felts(&answer["data"]));
@@ -89,7 +108,7 @@ fn difference(out: &mut String, value: &Value) {
     for side in ["old", "new"] {
         let _ = writeln!(out, "      {side}: {}", ending(&value[side]));
     }
-    if input["storage"].as_array().is_some_and(|list| !list.is_empty()) {
+    if list(&input["storage"]).next().is_some() {
         let _ = writeln!(
             out,
             "      The search chose the storage. Check that the contract can come into this state."
@@ -97,10 +116,126 @@ fn difference(out: &mut String, value: &Value) {
     }
 }
 
+/// Lines of the source in a short form, such as `a.cairo:3, 7-9, b.cairo:1`. The JSON has all of them.
+fn ranges(lines: &Value) -> String {
+    const SHOWN: usize = 12;
+    let mut parts: Vec<(&str, u64, u64)> = Vec::new();
+    for row in list(lines) {
+        let (file, line) = (text_of(&row["file"]), row["line"].as_u64().unwrap_or(0));
+        match parts.last_mut() {
+            Some((last, _, end)) if *last == file && *end + 1 == line => *end = line,
+            _ => parts.push((file, line, line)),
+        }
+    }
+    let mut out = String::new();
+    let mut before = "";
+    for (file, start, end) in parts.iter().take(SHOWN) {
+        out.push_str(if out.is_empty() { "" } else { ", " });
+        if *file != before {
+            let _ = write!(out, "{file}:");
+        }
+        let _ = write!(out, "{start}");
+        if end > start {
+            let _ = write!(out, "-{end}");
+        }
+        before = file;
+    }
+    if parts.len() > SHOWN {
+        let _ = write!(out, " and {} more places (see --json)", parts.len() - SHOWN);
+    }
+    out
+}
+
+/// What the runs without a difference are worth. A reader takes many equal runs for evidence, so the
+/// report says how many of them came to the change.
+fn search(out: &mut String, search: &Value) {
+    let count = |value: &Value| value.as_u64().unwrap_or(0);
+    let (agreed, inputs) = (count(&search["agreed"]), count(&search["inputs"]));
+    let returned = count(&search["returned"]);
+    let _ = writeln!(
+        out,
+        "      measured: no difference on {agreed} of {inputs} inputs (official runner). Both versions \
+         returned\n        on {returned} and panicked on {}{}",
+        agreed.saturating_sub(returned),
+        if list(&search["panics"]).next().is_some() { ", most often with:" } else { "." }
+    );
+    for panic in list(&search["panics"]) {
+        let _ = writeln!(out, "        {} times: {}", panic["times"], felts(&panic["data"]));
+    }
+    for (why, times) in search["unknown"].as_object().into_iter().flatten() {
+        let _ = writeln!(out, "      {times} more showed nothing: {why}.");
+    }
+    let _ = writeln!(
+        out,
+        "      This is not evidence of equal behaviour: many inputs can end before the new code."
+    );
+    if search["ended_by"] == "time" {
+        let _ = writeln!(
+            out,
+            "      The time limit ended this search, so another run can try another number of \
+             inputs\n      (--inputs, --timeout)."
+        );
+    }
+    let ran = |side: &str| {
+        let part = &search["statements"][side];
+        format!("{} of {}", count(&part["ran"]), count(&part["all"]))
+    };
+    let _ = writeln!(
+        out,
+        "      They ran {} statements of the old version and {} of the new one.",
+        ran("old"),
+        ran("new")
+    );
+    for side in ["old", "new"] {
+        for (field, what) in [
+            ("lines_not_run", "No input ran these lines"),
+            ("lines_one_way", "No input took one of the branches at these lines"),
+        ] {
+            let lines = &search["statements"][side][field];
+            if list(lines).next().is_some() {
+                let _ =
+                    writeln!(out, "      {what} of the {side} version:\n        {}", ranges(lines));
+            }
+        }
+    }
+    // Null: there is no such place, or it has no machine code that a run could show.
+    let reached = ["old", "new"].map(|side| search["reached"][side].as_u64());
+    for (side, times) in ["old", "new"].into_iter().zip(reached) {
+        if let Some(times) = times {
+            let _ = writeln!(out, "      {times} came to the {side} place above.");
+        }
+    }
+    if returned == 0 {
+        let _ = writeln!(
+            out,
+            "      WARNING: no input returned, so this search says nothing about calls that succeed."
+        );
+    }
+    let place = match reached {
+        [Some(0), Some(0) | None] | [None, Some(0)] => "the change",
+        [Some(0), Some(_)] => "the old place",
+        [Some(_), Some(0)] => "the new place",
+        _ => return,
+    };
+    let _ = writeln!(
+        out,
+        "      WARNING: no input came to {place}, so this search says nothing about the code there."
+    );
+}
+
 fn entry(out: &mut String, row: &Value) {
-    let evidence = row["evidence"].as_str().unwrap_or("-");
+    let basis = row["basis"].as_str().unwrap_or("-");
     let (result, kind) = (text_of(&row["result"]), text_of(&row["kind"]));
-    let _ = writeln!(out, "  {result:<14} {evidence:<9} {kind:<11} {}", text_of(&row["name"]));
+    let _ = writeln!(out, "  {result:<14} {basis:<9} {kind:<11} {}", text_of(&row["name"]));
+    if result != "same" && row["name"] != row["selector"] {
+        let _ = writeln!(out, "      selector {}", text_of(&row["selector"]));
+    }
+    if let Some(name) = row["false_name"].as_str() {
+        let _ = writeln!(
+            out,
+            "      WARNING: the class file calls it {name}, but that name has another selector."
+        );
+    }
     if result == "no counterpart" {
         let _ = writeln!(out, "      only in the {} class", text_of(&row["only_in"]));
     }
@@ -114,47 +249,114 @@ fn entry(out: &mut String, row: &Value) {
             if !obstacle[side].is_null() {
                 let _ = writeln!(out, "      {side}: {}", place(&obstacle[side]));
             }
+            if let Some(operand) = obstacle["operands"][side].as_str() {
+                let _ = writeln!(out, "        operand {operand}");
+            }
         }
-        if let Some(search) = row.get("search") {
-            let (agreed, inputs) = (&search["agreed"], &search["inputs"]);
+        if let Some(found) = row.get("search") {
+            search(out, found);
+        }
+    }
+}
+
+/// Which files were compared, and what in them does not fit together.
+fn class(out: &mut String, class: &Value) {
+    let _ = writeln!(out, "{}", text_of(&class["name"]));
+    for side in ["old", "new"] {
+        let identity = &class["identity"][side];
+        if identity.is_null() {
+            continue;
+        }
+        let hash = identity["class_hash"].as_str().unwrap_or("not known without an ABI");
+        let _ = writeln!(
+            out,
+            "  {side}: {}\n    class hash  {hash}\n    file sha256 {}",
+            text_of(&class[side]),
+            text_of(&identity["file_sha256"])
+        );
+    }
+    for side in ["old", "new"] {
+        if let Some(warning) = fresh::warning(text_of(&class[side]), &class["source_check"][side]) {
+            let _ = writeln!(out, "  WARNING: {warning}");
+        }
+    }
+    if class["result"] == "no counterpart" {
+        let _ = writeln!(
+            out,
+            "  no counterpart: only in the {} version. Nothing of this class was compared.",
+            text_of(&class["only_in"])
+        );
+    }
+    if class["abi"]["result"] == "not equal" {
+        let _ = writeln!(out, "  The ABIs are not equal (compared).");
+    }
+    for side in ["old", "new"] {
+        let gaps = &class["abi_gaps"][side];
+        let (absent, unlisted) = (words(&gaps["no_entry_point"]), words(&gaps["not_in_abi"]));
+        if !absent.is_empty() {
             let _ = writeln!(
                 out,
-                "      measured: no difference on {agreed} of {inputs} inputs (official runner)"
+                "  WARNING: the ABI of the {side} class names {absent}, but no entry point has this name."
             );
+        }
+        if !unlisted.is_empty() {
             let _ = writeln!(
                 out,
-                "      This is not evidence of equal behaviour: many inputs can end before the new code."
+                "  WARNING: the ABI of the {side} class leaves out the entry point {unlisted}."
             );
         }
     }
 }
 
+/// What the searches could and could not find.
+fn scope(out: &mut String, search: &Value) {
+    let field = |value: &Value| words(value).replace('_', " ");
+    let _ = writeln!(
+        out,
+        "The search chose: {}.\nIt kept fixed: {}.",
+        field(&search["chosen"]),
+        list(&search["fixed"]).map(text_of).collect::<Vec<_>>().join("; ")
+    );
+}
+
+/// The command that tries more inputs for the entry points that are not decided.
+fn longer(report: &Value) -> Option<String> {
+    let rows = list(&report["classes"]).flat_map(|class| list(&class["entry_points"]));
+    let mut names: Vec<&str> = rows
+        .filter(|row| row["result"] == "not decided" && !row["search"].is_null())
+        .map(|row| text_of(&row["name"]))
+        .collect();
+    names.sort_unstable();
+    names.dedup();
+    let entries: Vec<String> = names.iter().map(|name| format!("--entry {name}")).collect();
+    (!names.is_empty()).then(|| {
+        format!(
+            "hc same {} {} {} --inputs 100000 --timeout 600",
+            text_of(&report["old"]),
+            text_of(&report["new"]),
+            entries.join(" ")
+        )
+    })
+}
+
 pub(super) fn text(report: &Value) -> String {
     let mut out = String::new();
-    let mut without_places = false;
-    for class in report["classes"].as_array().into_iter().flatten() {
-        let _ = writeln!(out, "{}", text_of(&class["name"]));
-        if class["result"] == "no counterpart" {
-            let _ = writeln!(
-                out,
-                "  no counterpart: only in the {} version",
-                text_of(&class["only_in"])
-            );
-        }
-        for side in ["old", "new"] {
-            let file = text_of(&class[side]);
-            if let Some(warning) = fresh::warning(file, &class["source_check"][side]) {
-                let _ = writeln!(out, "  warning: {warning}");
+    let mut without_places = None;
+    let mut searched = None;
+    for row in list(&report["classes"]) {
+        class(&mut out, row);
+        for entry_point in list(&row["entry_points"]) {
+            entry(&mut out, entry_point);
+            if entry_point["result"] != "not decided" {
+                continue;
             }
-        }
-        if class["abi"]["result"] == "not equal" {
-            let _ = writeln!(out, "  The ABIs are not equal (compared).");
-        }
-        for row in class["entry_points"].as_array().into_iter().flatten() {
-            entry(&mut out, row);
-            without_places |= row["result"] == "not decided"
-                && class["source_places"]["old"] != Value::Bool(true)
-                && class["source_places"]["new"] != Value::Bool(true);
+            let places = &row["source_places"];
+            if places["old"] != Value::Bool(true) && places["new"] != Value::Bool(true) {
+                without_places.get_or_insert_with(|| setting(Path::new(text_of(&row["new"]))));
+            }
+            if !entry_point["search"].is_null() {
+                searched = Some(&entry_point["search"]);
+            }
         }
         out.push('\n');
     }
@@ -167,17 +369,38 @@ pub(super) fn text(report: &Value) -> String {
         count("not decided"),
         count("no counterpart")
     );
+    let lonely = report["class_counts"]["no counterpart"].as_u64().unwrap_or(0);
+    if lonely > 0 {
+        let rows = list(&report["classes"]).filter(|row| row["result"] == "no counterpart");
+        let names: Vec<String> = rows
+            .map(|row| format!("{} (only {})", text_of(&row["name"]), text_of(&row["only_in"])))
+            .collect();
+        let noun = if lonely == 1 { "class" } else { "classes" };
+        let _ = writeln!(out, "{lonely} {noun} without a counterpart: {}", names.join(", "));
+    }
     if count("not decided") > 0 {
         let _ = writeln!(out, "Not decided says nothing about the behaviour.");
     }
+    if let Some(search) = searched {
+        scope(&mut out, search);
+    }
+    if let Some(command) = longer(report) {
+        let _ = writeln!(out, "To try more inputs:\n  {command}");
+    }
     let _ = writeln!(out, "{}\n{}", text_of(&report["claim"]), text_of(&report["gas"]));
-    if without_places {
+    if count("same") > 0 {
+        let _ = writeln!(out, "What a proof rests on besides Lean:");
+        for item in list(&report["trusted"]) {
+            let _ = writeln!(out, "  * {}", text_of(item));
+        }
+    }
+    if let Some(setting) = without_places {
         let _ = writeln!(
             out,
-            "To see source lines, add this to Scarb.toml and build again:\n{SETTING}"
+            "To see source lines, add this to Scarb.toml and build again:\n{setting}"
         );
     }
-    out
+    out + &identity::text(&report["programs"])
 }
 
 #[cfg(test)]
@@ -195,17 +418,68 @@ mod tests {
 
     #[test]
     fn an_undecided_row_never_says_changed() {
-        let row = json!({ "result": "not decided", "evidence": null, "kind": "external", "name": "f",
+        let row = json!({ "result": "not decided", "basis": null, "kind": "external", "name": "f",
             "obstacle": { "reason": "other operands of storage_write_syscall",
                 "old": { "statement": 4, "function": "a::f", "file": "src/lib.cairo", "line": 9 },
                 "new": { "statement": 5, "function": "a::f", "file": null, "line": null } },
-            "search": { "inputs": 10, "agreed": 9 } });
+            "search": { "inputs": 10, "agreed": 9, "returned": 0, "reached": { "old": 3, "new": 0 },
+                "panics": [{ "data": ["0x656d707479"], "times": 7 }], "unknown": { "out of gas": 1 },
+                "statements": { "old": { "ran": 5, "all": 8 }, "new": { "ran": 6, "all": 9 } } } });
         let mut out = String::new();
         entry(&mut out, &row);
         assert!(out.contains("not decided    -         external    f\n"));
         assert!(out.contains("old: src/lib.cairo:9 (statement 4)"));
         assert!(out.contains("new: a::f (statement 5)"));
         assert!(out.contains("measured: no difference on 9 of 10 inputs"));
+        assert!(
+            out.contains("3 came to the old place above.\n      0 came to the new place above.")
+        );
+        assert!(out.contains("WARNING: no input came to the new place"));
+        assert!(out.contains(
+            "panicked on 9, most often with:\n        7 times: 0x656d707479 ('empty')\n"
+        ));
+        assert!(out.contains("1 more showed nothing: out of gas."));
+        assert!(
+            out.contains("WARNING: no input returned, so this search says nothing about calls")
+        );
+        // Without panics the sentence ends, and there is nothing to warn about.
+        let mut out = String::new();
+        search(
+            &mut out,
+            &json!({ "inputs": 4, "agreed": 4, "returned": 4, "reached": { "old": 1, "new": null },
+                "panics": [], "unknown": {}, "statements": {} }),
+        );
+        assert!(out.contains("on 4 and panicked on 0.\n"));
+        assert!(!out.contains("WARNING") && !out.contains("new place"));
         assert!(!out.contains("changed") && !out.contains("same"));
+    }
+
+    #[test]
+    fn lines_are_joined_to_ranges() {
+        let row = |file: &str, line: u64| json!({ "file": file, "line": line });
+        let lines =
+            json!([row("a.cairo", 3), row("a.cairo", 7), row("a.cairo", 8), row("b.cairo", 9)]);
+        assert_eq!(ranges(&lines), "a.cairo:3, 7-8, b.cairo:9");
+        let many: Vec<Value> = (0..20).map(|n| row("a.cairo", 2 * n)).collect();
+        assert!(ranges(&json!(many)).ends_with(", 22 and 8 more places (see --json)"));
+    }
+
+    #[test]
+    fn a_false_name_is_not_shown_as_a_name() {
+        let row = json!({ "result": "no counterpart", "basis": "compared", "only_in": "new",
+            "kind": "external", "name": "0x29", "selector": "0x29", "false_name": "get_version" });
+        let mut out = String::new();
+        entry(&mut out, &row);
+        assert!(out.starts_with("  no counterpart compared  external    0x29\n"));
+        assert!(
+            out.contains("WARNING: the class file calls it get_version, but that name has another")
+        );
+    }
+
+    #[test]
+    fn a_lost_class_is_in_the_summary() {
+        let report = json!({ "classes": [{ "name": "a_B", "result": "no counterpart", "only_in": "old",
+            "entry_points": [] }], "counts": {}, "class_counts": { "no counterpart": 1 } });
+        assert!(text(&report).contains("1 class without a counterpart: a_B (only old)"));
     }
 }

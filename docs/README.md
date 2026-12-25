@@ -1,6 +1,7 @@
 # Documentation
 
-Start with the [README](../README.md) if you are new.
+Start with the [README](../README.md) if you are new. [Which command do I need?](guide/README.md) leads each kind of
+user to a command.
 
 ## Use it
 
@@ -14,8 +15,10 @@ Start with the [README](../README.md) if you are new.
 | [Find where gas goes](gas.md) | See the gas of your tests by source line, and why a version is dearer |
 | [Make a contract cheaper](advise.md) | Get patches that save gas in your tests |
 | [Limit the gas of an entry point](bound.md) | Know the most gas that a call takes, for all inputs |
+| [See what changed between two versions](diff.md) | List changed entry points, ABI changes and the size before an upgrade |
 | [Compare two versions of a contract](same.md) | Know which entry points behave the same after a change |
 | [Use hc certify in CI](guide/ci.md) | Fail a build when a proof is lost |
+| [Use hc from a script or a coding agent](guide/agents.md) | Act on each answer, and repeat no more than it says |
 | [Troubleshooting](guide/troubleshooting.md) | Find out what a message means |
 | [Errors with a code](errors.md) | Look up a code such as `stale-class`, and read errors in a program |
 
@@ -32,6 +35,7 @@ Start with the [README](../README.md) if you are new.
 | Page | Content |
 | --- | --- |
 | [Check a program with `hc certify`](certify.md) | All options, checks, claims and JSON fields |
+| [Conventions](reference/conventions.md) | Exit codes, options, JSON fields and words that all commands share |
 | [Compiler commands and policies](reference/commands.md) | The single steps, the choice of the front end, strict builds |
 | [Optimizer reference](reference/optimizer.md) | Each rewrite, its check and its limits |
 | [Operation workbench](operation-workbench.md) | Test and price a new Sierra operation with `hc op` |

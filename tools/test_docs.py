@@ -1,7 +1,7 @@
 """Check the documentation against the tools and the records.
 
 Usage: python3 -I tools/test_docs.py [--write]
-       python3 -I tools/test_docs.py [--write] --run TOOL... [--page NAME]
+       python3 -I tools/test_docs.py [--write] [--only PAGE,...] --run TOOL...
 
 Without `--run`, which needs no build:
   * every link between files of this repository leads to a file and to a heading that exists
@@ -22,6 +22,7 @@ docs/reference, a block without a `text` block may print anything. These comment
 
 A block that starts with ```cairo file=NAME is saved under that name, which the text must mention.
 `--write` replaces the coverage table and the printed output. Review the change.
+HC_CHECK_JOBS pages run at the same time (2 if it is not set). `--only` is for work on some pages. The gate runs all.
 """
 
 from __future__ import annotations
@@ -40,11 +41,13 @@ from urllib.parse import unquote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _common import REPO, UPSTREAM_VERSION  # noqa: E402
+from _groups import Pool, Selection  # noqa: E402
 
 RECORD = REPO / "conformance/certify-coverage.json"
 README_LINES = 120
 GUIDE = ["README.md", "docs/certify.md", *sorted(str(p.relative_to(REPO)) for p in (REPO / "docs/guide").glob("*.md"))]
 REFERENCE = sorted(str(p.relative_to(REPO)) for p in (REPO / "docs/reference").glob("*.md"))
+EXAMPLE = "docs/guide/examples/certify.yml"
 USER_PAGES = GUIDE + ["docs/README.md", "docs/how-it-works.md", "docs/assumptions.md", "docs/honest-runs.md",
                       "CHANGELOG.md", "CONTRIBUTING.md"]
 NOT_RUN = {
@@ -319,7 +322,15 @@ def has(root: Path, option: str) -> bool:
     *command, flag = option.split()
     command[0] = str(root / "build/bin" / command[0])
     text = subprocess.run([*command, "--help"], capture_output=True, text=True, check=True).stdout
-    return f" {flag} " in text
+    return re.search(rf"(?<![\w-]){re.escape(flag)}(?![\w-])", text) is not None
+
+
+def not_run(block: Block) -> bool:
+    """The page says that nobody runs this block, for a reason that we accept."""
+    kind, value = block.mark or (None, None)
+    if kind == "not run" and value not in NOT_RUN:
+        fail(block.where, f"unknown reason not to run a block: {value}")
+    return kind == "not run"
 
 
 def run_page(page: str, tools: list[Path], write: bool) -> int:
@@ -328,11 +339,10 @@ def run_page(page: str, tools: list[Path], write: bool) -> int:
         checkout(root, tools)
         steps = []
         for block in blocks(page):
+            if not_run(block):
+                continue
             kind, value = block.mark or (None, None)
-            if kind == "not run":
-                if value not in NOT_RUN:
-                    fail(block.where, f"unknown reason not to run a block: {value}")
-            elif kind == "needs" and not has(root, value):
+            if kind == "needs" and not has(root, value):
                 if MISSING not in read(page):
                     fail(block.where, f"this build has no {value}, and the page does not say \"{MISSING}\"")
             else:
@@ -359,7 +369,7 @@ def run_page(page: str, tools: list[Path], write: bool) -> int:
 
 def run_workflow(tools: list[Path]) -> int:
     """The step of the CI example that uses hc, with the directories that its other steps make."""
-    text = read("docs/guide/examples/certify.yml")
+    text = read(EXAMPLE)
     step = re.search(r"- name: Certify\n.*?run: \|\n((?: {10}[^\n]*\n)+)", text, re.S)
     with tempfile.TemporaryDirectory(prefix="hc-docs-") as work:
         root = Path(work).resolve()
@@ -370,41 +380,49 @@ def run_workflow(tools: list[Path]) -> int:
         done = subprocess.run(["bash", "-c", script], cwd=root, env=env, capture_output=True, text=True)
         reports = list(root.glob("*.json"))
         if done.returncode or not reports or json.loads(reports[0].read_text())["result"] != "certified":
-            fail("docs/guide/examples/certify.yml", f"exit code {done.returncode}:\n{done.stdout}{done.stderr}")
+            fail(EXAMPLE, f"exit code {done.returncode}:\n{done.stdout}{done.stderr}")
     return 1
 
 
 def versions() -> None:
     """The CI example installs the toolchains that the installation page names."""
-    example = read("docs/guide/examples/certify.yml")
+    example = read(EXAMPLE)
     for version in re.findall(r"(?:toolchain install|install ghc|install cabal) (?:[\w/-]+:)?v?(\d[\d.]+)", example):
         if version not in read("docs/guide/install.md"):
-            fail("docs/guide/examples/certify.yml", f"docs/guide/install.md does not name the version {version}")
+            fail(EXAMPLE, f"docs/guide/install.md does not name the version {version}")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    selection = Selection(parser, [*GUIDE, *REFERENCE, EXAMPLE])
     parser.add_argument("--write", action="store_true", help="replace the coverage table and the printed output")
     parser.add_argument("--run", nargs="+", type=lambda text: Path(text).resolve(), metavar="TOOL")
-    parser.add_argument("--page", help="run only this page")
     args = parser.parse_args()
+    selection.read(args.only)
+    if args.only and not args.run:
+        parser.error("--only names pages for --run. The other tests are quick and always check everything")
     if json.loads(RECORD.read_text())["cairo"] != UPSTREAM_VERSION:
         fail(RECORD.relative_to(REPO), "the record is for another version of Cairo")
     if args.run:
-        pages = [page for page in GUIDE + REFERENCE if args.page in (None, page)]
-        count = sum(run_page(page, args.run, args.write) for page in pages) + run_workflow(args.run)
-        summary = f"docs: {count} blocks of commands on {len(pages)} pages gave the output shown"
+        def run(page: str) -> int:
+            return run_workflow(args.run) if page == EXAMPLE else run_page(page, args.run, args.write)
+
+        # Each page has a directory of its own. The errors are printed in the order of the pages.
+        count = sum(Pool().map(run, selection.chosen))
+        errors.sort(key=lambda text: selection.groups.index(text.split(":")[0]) if text.split(":")[0] in selection.groups else -1)
+        summary = f"docs: {count} blocks of commands on {len(GUIDE + REFERENCE)} pages gave the output shown"
     else:
         coverage(args.write)
         words()
         versions()
         for page in GUIDE + REFERENCE:
-            blocks(page)
+            for block in blocks(page):
+                not_run(block)
         summary = f"docs: {links()} links, the coverage table and the words of the report are correct"
     for text in errors:
         print(f"error: {text}", file=sys.stderr)
     if not errors:
-        print(summary)
+        selection.summary(summary)
     return 1 if errors else 0
 
 

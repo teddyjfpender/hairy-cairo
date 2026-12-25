@@ -1,11 +1,12 @@
 //! `hc certify`: compile, run every check of this build, and report what is proved.
 //!
-//! Exit code 0 means certified, 1 not certified, 2 error. A refusal is a normal answer. The report
-//! repeats only claims whose receipt fits the checked files in every byte.
+//! A refusal is a normal answer. The report repeats only claims whose receipt fits the checked files
+//! in every byte.
 
 mod adapters;
 mod checks;
 mod claims;
+mod compiled;
 mod names;
 mod place;
 mod report;
@@ -17,22 +18,24 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result};
 use serde_json::{Value, json};
 
 use self::checks::{Check, Checker, Session, Status};
 use self::claims::Claim;
 use self::unit::{Refusal, Stop, TARGET, Unit};
 use crate::engine::store::Store;
+use crate::exit::{ERROR, FINDING};
 use crate::fresh;
-use crate::problem;
+use crate::identity;
+use crate::problem::{self, Code, Problem};
 use crate::project::Selection;
 
 #[derive(Debug, clap::Args)]
 pub(crate) struct Options {
     /// A .cairo file, a Scarb project (its directory or Scarb.toml), or a contract class in JSON.
     path: PathBuf,
-    /// Compile without a gas counter. More checks can accept such a program.
+    /// Compile without a gas counter. This is another program, and more checks can accept it.
     #[arg(long)]
     no_gas: bool,
     /// Fail with exit code 1 when a claim is not reached. Repeat it, or separate names by commas.
@@ -41,7 +44,11 @@ pub(crate) struct Options {
     /// Refuse a program whose proof uses an assumption named `external_*`.
     #[arg(long)]
     reject_external: bool,
-    /// Print the report as JSON.
+    /// Also compare this compiled class, from Scarb or the network, with the code that was checked.
+    /// Another bytecode or entry point gives exit code 1. For a contract class only.
+    #[arg(long, value_name = "FILE")]
+    casm: Option<PathBuf>,
+    /// Print the full report as JSON.
     #[arg(long)]
     json: bool,
     /// Also write the JSON report to a file.
@@ -55,16 +62,14 @@ pub(crate) struct Options {
           value_parser = clap::value_parser!(u64).range(1..))]
     timeout: u64,
     /// Certify only these packages of a Scarb workspace.
-    #[arg(long, short = 'p', value_delimiter = ',')]
+    #[arg(long, short = 'p', value_name = "NAME", value_delimiter = ',')]
     package: Vec<String>,
     /// Scarb profile.
-    #[arg(long, default_value = "dev")]
+    #[arg(long, value_name = "NAME", default_value = "dev")]
     profile: String,
     #[command(flatten)]
     fresh: fresh::Stale,
 }
-
-pub(crate) const ERROR: u8 = Verdict::Error.code();
 
 enum Input {
     File,
@@ -109,14 +114,27 @@ impl Input {
         }
     }
 
+    /// The class hash and the digest of a class file.
+    fn identity(&self, options: &Options) -> Result<Value> {
+        match self {
+            Self::Class(bytes, _) => identity::class(&options.path, bytes),
+            Self::File | Self::Project(_) => Ok(Value::Null),
+        }
+    }
+
     fn read(path: &Path) -> Result<Self> {
+        let wrong = |what: &str| {
+            let next =
+                "give a .cairo file, the directory of a Scarb project or a *.contract_class.json";
+            Problem::new(Code::Usage, format!("{} {what}", path.display()), next)
+        };
         let meta = path.metadata().with_context(|| format!("opening {}", path.display()))?;
         if meta.is_dir() {
             let manifest = path.join("Scarb.toml");
             if manifest.is_file() {
                 return Ok(Self::Project(manifest));
             }
-            bail!("{} has no Scarb.toml. Give a .cairo file or a Scarb project", path.display());
+            return Err(wrong("has no Scarb.toml").into());
         }
         if path.file_name().is_some_and(|name| name == "Scarb.toml") {
             return Ok(Self::Project(path.to_path_buf()));
@@ -124,16 +142,10 @@ impl Input {
         match path.extension().and_then(|x| x.to_str()) {
             Some("cairo") => return Ok(Self::File),
             Some("json") => {}
-            _ => bail!("expected a .cairo file, a Scarb project or a .contract_class.json file"),
+            _ => return Err(wrong("has no name that ends with .cairo or .json").into()),
         }
         let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
-        let class: Value = serde_json::from_slice(&bytes).context("the input is not valid JSON")?;
-        if class.get("bytecode").is_some() {
-            bail!("this is a compiled class. Give the .contract_class.json file from Scarb");
-        }
-        if !class["sierra_program"].is_array() || !class["entry_points_by_type"].is_object() {
-            bail!("this JSON file is not a contract class");
-        }
+        let class = crate::class::parse(path, &bytes)?;
         Ok(Self::Class(bytes, Box::new(class)))
     }
 }
@@ -156,18 +168,26 @@ fn examine(options: &Options, input: &Input) -> Result<Vec<Outcome>> {
             }
             Err(Stop::Error(e)) => return Err(e),
         };
-        let checks =
+        let mut checks =
             Session { unit: &mut unit, checker: &checker, required: &options.require }.run();
+        if let Some(path) = &options.casm {
+            checks.push(compiled::check(&unit, path)?);
+        }
         unit.unchanged()?;
         rows.push(Outcome::Checked(Box::new(unit), checks));
         Ok(())
     };
     let name = options.path.display().to_string();
+    if options.casm.is_some() && !matches!(input, Input::Class(..)) {
+        let next = "give the *.contract_class.json that Scarb writes into target/dev";
+        return Err(Problem::new(Code::Usage, "--casm needs a contract class", next).into());
+    }
     match input {
         Input::File => add(&name, unit::file(&options.path, !options.no_gas))?,
         Input::Class(bytes, class) => {
             if options.no_gas {
-                bail!("a contract class always has a gas counter. Remove --no-gas");
+                let reason = "a contract class always has a gas counter";
+                return Err(Problem::new(Code::Usage, reason, "remove --no-gas").into());
             }
             add(&name, unit::class(&options.path, bytes.clone(), class))?;
         }
@@ -194,8 +214,8 @@ impl Verdict {
     const fn code(self) -> u8 {
         match self {
             Self::Certified => 0,
-            Self::NotCertified => 1,
-            Self::Error => 2,
+            Self::NotCertified => FINDING,
+            Self::Error => ERROR,
         }
     }
 
@@ -239,6 +259,14 @@ fn judge(
         } else if failed(check) {
             errors.push(format!("{name}: {} failed: {why}", check.id));
         }
+    }
+    if let Some(check) = checks.iter().find(|c| c.id == compiled::ID)
+        && check.status == Status::Refused
+    {
+        gaps.push(format!(
+            "{name}: {}",
+            check.reason.as_deref().unwrap_or("another compiled class")
+        ));
     }
     if !claims.contains(&Claim::SierraToCasm) {
         gaps.push(format!("{name}: the checker did not accept the step from Sierra to CASM"));
@@ -307,8 +335,27 @@ fn summarize(options: &Options, rows: &[Outcome]) -> Summary {
     Summary { verdict, reasons, claims: claims.unwrap_or_default() }
 }
 
+/// The advice for the refusal that kept a program from a certificate.
+fn next(verdict: Verdict, units: &[Value], missing: &[&str]) -> Value {
+    if verdict != Verdict::NotCertified {
+        return Value::Null;
+    }
+    let help = |unit: &Value| {
+        let checks = unit["checks"].as_array().into_iter().flatten();
+        let offers = |check: &Value| {
+            let claims = check["offers"].as_array().into_iter().flatten();
+            claims.filter_map(Value::as_str).any(|claim| missing.contains(&claim))
+        };
+        let mut found = checks.filter(|check| offers(check)).map(|check| &check["help"]);
+        let refusal = Some(&unit["refusal"]["help"]).filter(|help| !help.is_null());
+        refusal.or_else(|| found.find(|help| !help.is_null())).cloned()
+    };
+    units.iter().find_map(help).unwrap_or(Value::Null)
+}
+
 /// An error proves nothing, so its report has no claims.
 fn render(options: &Options, kind: &str, summary: &Summary, rows: &[Outcome]) -> Value {
+    let compared = options.casm.is_some();
     let claims = if summary.verdict == Verdict::Error { &[][..] } else { &summary.claims };
     let units: Vec<Value> = rows
         .iter()
@@ -319,15 +366,26 @@ fn render(options: &Options, kind: &str, summary: &Summary, rows: &[Outcome]) ->
             }
         })
         .collect();
+    let needed = options.require.iter().filter(|claim| !claims.contains(claim));
+    let mut missing: Vec<&str> = needed.map(|claim| claim.name()).collect();
+    if missing.is_empty() {
+        missing.push(Claim::SierraToCasm.name());
+    }
+    let (code, next) = if summary.verdict == Verdict::Error {
+        let (code, next) = problem::check(&summary.reasons);
+        (json!(code.name()), json!(next))
+    } else {
+        (Value::Null, next(summary.verdict, &units, &missing))
+    };
     let class = kind == "contract class";
     // A list of gaps helps only next to a proof.
     let checked = rows.iter().any(|row| matches!(row, Outcome::Checked(..)));
-    let gaps = if checked { report::gaps(claims, class) } else { Vec::new() };
+    let gaps = if checked { report::gaps(claims, class, compared) } else { Vec::new() };
     json!({
         "format": report::FORMAT, "hc": env!("CARGO_PKG_VERSION"), "cairo": TARGET.version(),
         "input": {"path": options.path.display().to_string(), "kind": kind, "versions": null,
                   "source_check": null},
-        "code": null, "next": null,
+        "code": code, "next": next,
         "overrides": overrides(kind),
         "result": summary.verdict.name(), "exit_code": summary.verdict.code(),
         "reasons": summary.reasons,
@@ -360,11 +418,16 @@ fn publish(options: &Options, report: &Value, rows: &[Outcome]) -> Result<()> {
     if let (Some(dir), true) = (&options.out, report["result"] == "certified") {
         keep(dir, rows, report).with_context(|| format!("writing {}", dir.display()))?;
     }
+    save(options, &format!("{report}\n"))
+}
+
+/// Write the file of `--report`.
+fn save(options: &Options, text: &str) -> Result<()> {
     if let Some(path) = &options.report {
         let inputs = if options.path.is_file() { vec![options.path.clone()] } else { Vec::new() };
         let root = options.path.is_dir().then_some(options.path.as_path());
-        let files = vec![(path.clone(), format!("{report}\n").into_bytes())];
-        crate::output::write(&inputs, files, root).context("writing the report")?;
+        let files = vec![(path.clone(), text.into())];
+        crate::output::write(&inputs, files, root.as_slice()).context("writing the report")?;
     }
     Ok(())
 }
@@ -381,9 +444,12 @@ fn failure(options: &Options, kind: &str, error: &anyhow::Error) -> Value {
 
 pub(crate) fn run(options: &Options) -> ExitCode {
     crate::process::set_limit(Duration::from_secs(options.timeout));
-    let input = Input::read(&options.path);
+    // As in the other commands: a wrong path is an error at once, and no old report stays.
+    let input = save(options, "").and_then(|()| Input::read(&options.path));
     let kind = input.as_ref().map_or("unknown", Input::kind);
     let versions = input.as_ref().map_or(Value::Null, Input::versions);
+    let programs = identity::tools();
+    let named = input.as_ref().map_or(Ok(Value::Null), |input| input.identity(options));
     let mut source = Value::Null;
     let rows = input.and_then(|input| {
         if matches!(input, Input::Class(..)) {
@@ -391,16 +457,24 @@ pub(crate) fn run(options: &Options) -> ExitCode {
         }
         examine(options, &input)
     });
-    let mut report = match &rows {
+    // A report about a file has to say which one.
+    let rows = rows.and_then(|rows| named.map(|named| (rows, named)));
+    let programs = programs.join().unwrap_or_default();
+    let named = rows.as_ref().map_or(Value::Null, |(_, named)| named.clone());
+    let rows = rows.map(|(rows, _)| rows);
+    let complete = |mut report: Value| {
+        report["input"]["versions"] = versions.clone();
+        report["input"]["source_check"] = source.clone();
+        report["input"]["identity"] = named.clone();
+        report["programs"] = programs.clone();
+        report
+    };
+    let mut report = complete(match &rows {
         Ok(rows) => render(options, kind, &summarize(options, rows), rows),
         Err(e) => failure(options, kind, e),
-    };
-    report["input"]["versions"] = versions.clone();
-    report["input"]["source_check"] = source.clone();
+    });
     if let Err(e) = publish(options, &report, rows.as_deref().unwrap_or_default()) {
-        report = failure(options, kind, &e);
-        report["input"]["versions"] = versions;
-        report["input"]["source_check"] = source;
+        report = complete(failure(options, kind, &e));
     }
     let text = if options.json { format!("{report}\n") } else { report::text(&report) };
     if let Err(e) = std::io::stdout().lock().write_all(text.as_bytes()) {

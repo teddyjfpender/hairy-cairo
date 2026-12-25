@@ -185,6 +185,20 @@ def run(title, args, cwd=REPO, env=None, hint=""):
             code, title, " ".join(command), cwd, "\n  " + hint if hint else ""))
 
 
+def commit():
+    """The commit of this checkout for the reports, with a note if the files differ from it."""
+    def git(*args):
+        done = subprocess.run(["git"] + list(args), cwd=str(REPO), stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL, universal_newlines=True)
+        return done.stdout.strip() if done.returncode == 0 else None
+
+    try:
+        head, changes = git("rev-parse", "HEAD"), git("status", "--porcelain", "--untracked-files=no")
+    except OSError:
+        return "unknown"
+    return "{}{}".format(head, " with local changes" if changes else "") if head else "unknown"
+
+
 def haskell_env():
     # The runtime of GHC 9.6.6 names the Command Line Tools SDK, which the Xcode linker cannot read.
     return {"DEVELOPER_DIR": str(COMMAND_LINE_TOOLS)} if platform.system() == "Darwin" else {}
@@ -222,6 +236,7 @@ def build(jobs, offline):
     cargo_env = {"CARGO_BUILD_JOBS": str(jobs)} if jobs else {}
     cargo = ["cargo", "build", "--locked", "--release"] + (["--offline"] if offline else [])
     network = "The first build downloads crates from crates.io."
+    cargo_env["HC_COMMIT"] = commit()
     run("Build the compiler driver and the reference compiler",
         cargo + ["-p", "hc-cli", "--bin", "hc", "-p", "hc-oracle", "--bin", "hc-oracle"],
         REPO / "rs", dict(cargo_env, CARGO_TARGET_DIR=str(REPO / "rs/target")), network)

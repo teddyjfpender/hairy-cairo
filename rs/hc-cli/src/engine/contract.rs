@@ -21,6 +21,8 @@ use super::refund;
 use super::rules::{self, CONTRACT, Contract, Sites};
 use super::search::{self, Choice, Limits, Open, Space};
 use super::store::{Store, encode};
+use crate::exit::No;
+use crate::problem::{Code, Problem};
 
 /// What the command line says about a contract.
 pub(super) struct Options<'a> {
@@ -37,6 +39,16 @@ pub(super) struct Options<'a> {
     pub(super) require_rewrite: bool,
     /// Do not report progress.
     pub(super) quiet: bool,
+    pub(super) payer: Payer,
+}
+
+/// Who pays for an entry point.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Payer {
+    /// The host charges the costs of the entry points.
+    Host,
+    /// The callers of the program pay what it needs, so that is a part of its price.
+    Caller,
 }
 
 fn falls(s: &Statement) -> bool {
@@ -272,6 +284,11 @@ struct Version {
     price: Price,
 }
 
+/// Options that do not go together, which is not an answer about the program.
+fn usage(reason: String, next: &str) -> Problem {
+    Problem::new(Code::Usage, reason, next)
+}
+
 /// The rules to run. The checker of each has to cover it.
 fn enabled(options: &Options<'_>) -> Result<Vec<Contract>> {
     let names: Vec<_> = CONTRACT.iter().map(|r| r.name).chain([front::NAME]).collect();
@@ -286,15 +303,23 @@ fn enabled(options: &Options<'_>) -> Result<Vec<Contract>> {
         }) {
             continue;
         }
-        ensure!(rule.compared || !compare, "{} needs --allow-dearer", rule.name);
-        ensure!(
-            rule.checker.is_some() || compare,
-            "{} has no checker of its own, so it cannot be used with --allow-dearer",
-            rule.name
-        );
+        if !rule.compared && compare {
+            let next = "add --allow-dearer, which skips the comparison of gas";
+            bail!(usage(format!("{} needs --allow-dearer", rule.name), next));
+        }
+        if rule.checker.is_none() && !compare {
+            let reason = "has no checker of its own, so it cannot be used with --allow-dearer";
+            bail!(usage(
+                format!("{} {reason}", rule.name),
+                "leave out this rule or --allow-dearer"
+            ));
+        }
         out.push(*rule);
     }
-    ensure!(compare || options.written.is_empty(), "a written rule needs the comparison of gas");
+    if !compare && !options.written.is_empty() {
+        let reason = "a written rule needs the comparison of gas";
+        bail!(usage(reason.into(), "leave out --pattern or --allow-dearer"));
+    }
     let last = out.iter().position(|r| r.sites == Sites::Refunds).unwrap_or(out.len());
     out.splice(last..last, options.written.iter().copied());
     Ok(out)
@@ -354,7 +379,7 @@ fn build(
     entries: Costs,
     loops: &Loops,
 ) -> Result<(Vec<Step>, BTreeMap<&'static str, usize>)> {
-    let open = options.source.is_some();
+    let open = options.payer == Payer::Caller || options.source.is_some();
     let compare = !options.allow_dearer;
     let mut steps = Vec::new();
     let mut versions = vec![Version {
@@ -460,6 +485,7 @@ pub(super) fn trial(
     rule: &Contract,
     source: &[u8],
     entries: &Costs,
+    open: bool,
 ) -> Result<Trial> {
     store.put("base.sierra.json", source.to_vec())?;
     start(store, entries, true)?;
@@ -479,14 +505,14 @@ pub(super) fn trial(
     };
     let kept = search::run(&mut space, Limits::ONCE)?;
     let refused = space.lost.take();
-    let old = price::contract(store, "base.sierra.json", "base.entries.json", &loops, false)?;
+    let old = price::contract(store, "base.sierra.json", "base.entries.json", &loops, open)?;
     let mut prices = [old; 2];
     if !kept.is_empty() {
         let (doc, moved, _) = space.make(&kept)?.map_err(anyhow::Error::msg)?;
         store.json("trial.sierra.json", &doc)?;
         store.json("trial.entries.json", &json!(moved))?;
         prices[1] =
-            price::contract(store, "trial.sierra.json", "trial.entries.json", &loops, false)?;
+            price::contract(store, "trial.sierra.json", "trial.entries.json", &loops, open)?;
     }
     Ok(Trial { kept: kept.into_keys().collect(), refused, prices })
 }
@@ -569,10 +595,11 @@ pub(super) fn run(store: &mut Store, origin: &Origin<'_>, options: &Options<'_>)
     } else {
         entries
     };
-    ensure!(
-        options.allow_dearer || !entries.is_empty(),
-        "the comparison of gas needs --entry-costs with the price of each entry point"
-    );
+    if !options.allow_dearer && entries.is_empty() {
+        let reason = "the comparison of gas needs --entry-costs with the price of each entry point";
+        let next = "add --entry-costs FILE, or --allow-dearer to skip the comparison";
+        bail!(usage(reason.into(), next));
+    }
     hc_compile::compile_with_entry_costs(&old, &entries)?;
     start(store, &entries, !options.allow_dearer)?;
     let charges = ["base.charges.json", "program.charges.json"].map(|f| store.path(f));
@@ -602,7 +629,7 @@ pub(super) fn run(store: &mut Store, origin: &Origin<'_>, options: &Options<'_>)
         Some([charges[0].as_path(), charges[1].as_path()])
     };
     let basis = certificate::verify(store, steps.len(), compared)?;
-    let open = options.source.is_some();
+    let open = options.payer == Payer::Caller || options.source.is_some();
     let ends = [
         price::contract(store, "base.sierra.json", "base.entries.json", &loops, open)?,
         price::contract(store, "program.sierra.json", "program.entries.json", &loops, open)?,
@@ -614,7 +641,7 @@ pub(super) fn run(store: &mut Store, origin: &Origin<'_>, options: &Options<'_>)
         sites.insert("traces", removed);
     }
     if options.require_rewrite && sites.is_empty() {
-        bail!("no supported Sierra rewrite");
+        return Err(No::because("no supported Sierra rewrite"));
     }
     let mut report = json!({
         "format": "hc-optimization/contract/v1", "gas": "repriced",

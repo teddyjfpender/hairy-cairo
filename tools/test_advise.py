@@ -14,19 +14,20 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _common import REPO  # noqa: E402
+from _common import ERROR, FINE, REPO, UNKNOWN, envelope  # noqa: E402
 from test_gas import unpack  # noqa: E402
 
 BASE = REPO / "conformance/advice"
-FINE, UNKNOWN, ERROR = 0, 2, 3
 ALL = ("--min-saving", "100", "--limit", "100")
 
-# One entry for each function with a place to improve. Sharing an address is right in two traps.
+# One entry for each function with a place to improve. Sharing an address is right in two traps. In
+# trap_packed the second read can use the first one, and not the value that was written.
 SUGGESTED = sorted([
     ("pack-struct", "Order"), ("read-in-loop", "good_loop"), ("paid-not-run", "good_branch"),
     ("repeated-info", "good_info"), ("repeated-info", "good_infos"),
@@ -35,7 +36,11 @@ SUGGESTED = sorted([
     ("wide-product", "good_product"), ("needless-clone", "good_clone"),
     ("divide-twice", "good_division"), ("repeated-address", "good_address"),
     ("repeated-address", "good_nested_address"), ("repeated-address", "trap_other_key"),
-    ("repeated-address", "trap_member"),
+    ("repeated-address", "trap_member"), ("repeated-read", "good_both_ways"),
+    ("repeated-read", "good_nested_ways"), ("repeated-read", "good_two_reads"),
+    ("repeated-read", "good_two_reads"), ("repeated-read", "good_core"),
+    ("repeated-read", "good_after_condition"), ("repeated-read", "trap_packed"),
+    ("repeated-address", "wide_values"), ("repeated-address", "small_values"),
 ])
 
 # The text of the line that must be refused, and the reason.
@@ -44,11 +49,17 @@ REFUSED = [
     ("before + self.total.read()", "poke is called on another contract"),
     ("before + self.total.read()", "a write to the same variable"),
     ("before + self.total.read()", "storage_write_syscall"),
-    ("before + self.total.read()", "one call reads this in `trap_hidden_write`"),
+    ("self.total.read()", "one call reads this in `trap_ways`"),
     ("before + self.balances.read(one)", "a write to the same variable"),
     ("let two = self.name.read();", "cannot be used twice"),
     ("count(words.clone()) + words.len()", "used again after the clone"),
     ("self.closes_at.read() - self.opens_at.read()", "only for a new contract"),
+    ("let first = self.price.read().value;", "the type Price has its own form in storage"),
+    # The value was computed before, and no variable can bring it here.
+    ("sum + self.total.read()", "has the value, but it may not run"),
+    ("let first = self.total.read();", "has the value, but it may not run"),
+    ("part + self.total.read()", "have the value, but inside of a block"),
+    ("part + self.total.read()", "has the value, but inside of a block"),
     # Two functions have different names for one key, and one of them reads through a variable.
     ("self.balances.read(user) + self.half(user)", "key `user`), `half` (line "),
     ("self.balances.read(user) + self.half(user)", "key `account`). If the key is the same"),
@@ -64,9 +75,11 @@ if changed and mode == "build":
     sys.exit("error: no such trait\\n --> src/lib.cairo:1:1")
 state = "FAIL" if changed and mode == "test" else "PASS"
 gas = 1000000 - (800 if changed else 0)
+fuzz = "FAIL" if changed and mode == "fuzz" else "PASS"
 print(f"[{{state}}] shop_integrationtest::calls::values "
       f"(l1_gas: ~0, l1_data_gas: ~96, l2_gas: ~{{gas}})")
-sys.exit(state == "FAIL")
+print(f"[{{fuzz}}] shop_integrationtest::calls::any (runs: 256, gas: {{{{max: ~{{gas}}, min: ~5}}}})")
+sys.exit("FAIL" in (state, fuzz))
 """
 
 
@@ -104,8 +117,9 @@ class Tests:
 def check_suggestions(t: Tests) -> None:
     root = t.fresh()
     before = digests(root)
-    report = json.loads(t.run(root, *ALL, "--json"))
-    require(report["format"] == "hc-advice/v1" and report["status"] == "complete", "status")
+    file = t.scratch / "report.json"
+    report = envelope(t.run(root, *ALL, "--json", "--report", str(file)), "advise", FINE, file)
+    require(report["result"] == "complete", "status")
     found = report["suggestions"]
     names = sorted((row["kind"], row["function"]) for row in found)
     require(names == SUGGESTED, f"suggestions differ:\n{names}\n{SUGGESTED}")
@@ -130,10 +144,31 @@ def check_suggestions(t: Tests) -> None:
     gas = [one["gas"] for one in report["skipped"]]
     require(gas == sorted(gas, reverse=True), "the dearest place is not the first")
     check_together(t, report)
+    check_width(t, root, report)
+    both = [row for row in found if row["function"] == "good_two_reads"]
+    require(all(not row["overlaps"] for row in both), "two variables can go before one statement")
+    ways = next(row["patch"] for row in found if row["function"] == "good_nested_ways")
+    require(ways.count("total_value") == 6 and "let total_value = self.total.read();" in ways,
+            f"one read before all ways: {ways}")
     require(digests(root) == before, "the project changed")
     text = t.run(root, *ALL, says="Nothing is proved, and no file was changed")
     require("estimated:" in text and "proved:" not in text, "wrong words")
     print(f"test_advise: {len(found)} patches are as measured, and no trap has a wrong one")
+
+
+def check_width(t: Tests, root: Path, report: dict) -> None:
+    """The gas of the second slots is close to what a contract with `u128` costs less."""
+    notes = [one for one in report["skipped"] if "a `u256` takes two storage slots" in one["reason"]]
+    require([one["what"] for one in notes] == ["`wide_shares`, `wide_sum`"], f"wide variables: {notes}")
+    parts = [int(part.replace(" ", "")) for part in re.findall(r"(\d{1,3}(?: \d{3})*) for `wide_", notes[0]["reason"])]
+    require(len(parts) == 2 and sum(parts) == notes[0]["gas"], f"the parts do not add up: {notes}")
+    done = subprocess.run([t.hc, "gas", str(root), "--json"], capture_output=True, text=True,
+                          env=dict(os.environ, HC_ORACLE=t.oracle))
+    require(done.returncode == FINE, f"hc gas: {done}")
+    total = {row["entry"]: row["calls"][0]["total"] for row in json.loads(done.stdout)["entries"]}
+    less = total["Shop.wide_values"] - total["Shop.small_values"]
+    # The addition of two `u256` and the longer arguments cost something, too.
+    require(0 <= less - notes[0]["gas"] <= less * 0.1, f"{notes[0]['gas']} gas in the note, and {less} between them")
 
 
 def check_together(t: Tests, report: dict) -> None:
@@ -148,6 +183,7 @@ def check_together(t: Tests, report: dict) -> None:
         require(row["overlaps"] == clash, f"{row['number']} names {row['overlaps']} and not {clash}")
     parts = [row["saving"]["all_calls"] for row in rows if row["number"] in together["numbers"]]
     require(together["saving"]["all_calls"] == sum(parts), "the parts do not add up")
+    require("together.patch" in report["next"], f"next step: {report['next']}")
     recorded = t.saved["together"]
     require(together["patch"] == recorded["patch"], "this patch for all was not measured")
     measured = recorded["measured"]
@@ -159,8 +195,11 @@ def check_together(t: Tests, report: dict) -> None:
 def check_patches(t: Tests) -> None:
     root = t.fresh()
     out = t.scratch / "patches"
-    t.run(root, *ALL, "--patches", str(out))
+    text = t.run(root, *ALL, "--patches", str(out), says=f"next: apply {out}/together.patch")
     patches = sorted(out.iterdir())
+    # The text names each file and does not repeat it.
+    require("   | " not in text and all(str(patch) in text for patch in patches), f"files: {text}")
+    require("   | " in t.run(root, *ALL), "no patch in the text without --patches")
     require(len(patches) == len(SUGGESTED) + 1, "one file for each suggestion, and one for all")
     require(patches[-1].name == "together.patch", f"no patch for all: {patches}")
     original = (root / "src/lib.cairo").read_text()
@@ -174,7 +213,8 @@ def check_patches(t: Tests) -> None:
         require(done.returncode == 0, f"{patch.name}: {done.stdout}{done.stderr}")
         require((root / "src/lib.cairo").read_text() != original, f"{patch.name}: no change")
         (root / "src/lib.cairo").write_text(original)
-    t.run(root, "--patches", str(out), code=ERROR)
+    # The patches changed the time of the source, so this needs other traces.
+    t.run(t.fresh(), "--patches", str(out), code=ERROR, says="patches")
     print("test_advise: every patch file applies")
 
 
@@ -184,12 +224,18 @@ def check_measure(t: Tests) -> None:
     forge = t.scratch / "snforge"
     forge.write_text(FORGE.format(python=sys.executable, digest=before["src/lib.cairo"]))
     forge.chmod(0o755)
-    for mode, result in [("build", "does not build"), ("test", "tests fail"),
+    # Foundry gives no gas for one run of a fuzz test, but an edit can break the test.
+    for mode, result in [("build", "does not build"), ("test", "tests fail"), ("fuzz", "tests fail"),
                          ("pass", "tests pass")]:
         text = t.run(root, "--limit", "1", "--measure", "--json", SNFORGE=str(forge), FAKE=mode)
         measured = json.loads(text)["suggestions"][0]["measured"]
         require(measured["result"] == result, f"{mode}: {measured}")
         require(json.loads(text)["together"] is None, "one suggestion is not a set")
+        if mode == "pass":
+            require((measured["l2_gas_saving"], measured["passed"], measured["passed_without_gas"]) == (800, 2, 1),
+                    f"{measured}")
+            says = "measured: 800 gas less in the tests. 2 tests pass, 1 of them without gas to compare"
+            t.run(root, "--limit", "1", "--measure", says=says, SNFORGE=str(forge), FAKE=mode)
         text = t.run(root, "--limit", "3", "--measure", "--json", SNFORGE=str(forge), FAKE=mode)
         measured = json.loads(text)["together"]["measured"]
         require(measured["result"] == result, f"{mode}, all together: {measured}")
@@ -200,9 +246,20 @@ def check_measure(t: Tests) -> None:
 
 def check_damage(t: Tests) -> None:
     root = t.fresh()
+    t.run(root / "Scarb.toml", code=ERROR, says="is not a directory")
     next((root / "snfoundry_trace").glob("*values.json")).unlink()
     t.run(root, code=UNKNOWN)
     t.run(root, "--allow-unknown")
+    # Many entry points of one class have one reason.
+    root = t.fresh()
+    classes = [path for path in root.rglob("*.json") if "contract_class" in path.name]
+    require(bool(classes), "the fixture has no class")
+    for path in classes:
+        path.unlink()
+    text = t.run(root, code=UNKNOWN, says="cannot read class")
+    lines = [row for row in text.split("\n") if row.startswith("unknown: ")]
+    require(len(lines) == 1 and " more: cannot read class" in lines[0], f"one line for one reason: {lines}")
+    require("--run" in json.loads(t.run(root, "--json", code=UNKNOWN))["next"], "no next step")
     # Foundry leaves this if the last call of a test goes to an address without a contract.
     root = t.fresh()
     trace = next((root / "snfoundry_trace").glob("*values.json"))
@@ -220,7 +277,7 @@ def check_damage(t: Tests) -> None:
     source = root / "src/lib.cairo"
     source.write_text("// one more line\n" + source.read_text())
     os.utime(source, (2**32, 2**32))
-    t.run(root, says="is newer than the gas report")
+    t.run(root, code=ERROR, says="stale-traces")
     print("test_advise: damaged input is unknown or an error")
 
 

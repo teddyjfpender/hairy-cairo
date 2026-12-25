@@ -1,12 +1,14 @@
 """Check `hc bound`: no run of an entry point may use more gas than its limit.
 
-Usage: python3 -I tools/test_bound.py HC_ORACLE HC HC_CHECK [--calls COUNT] [CLASS ...]
+Usage: python3 -I tools/test_bound.py HC_ORACLE HC HC_CHECK [--only GROUP,...] [--list] [--calls COUNT] [CLASS ...]
 
 tools/gen_bound_fixture.py wrote the classes and the gas that Starknet Foundry reports. The same
 classes run here with random input on the official Cairo runner, which has its own prices
 (conformance/bound/runner-prices.json). With CLASS files, only those get random input.
 
 A run says how often each loop repeated, so a limit with parameters is tested too.
+
+HC_CHECK_JOBS programs run at the same time (2 if it is not set). `--only` is for work on one part. The gate runs all.
 """
 
 from __future__ import annotations
@@ -14,6 +16,7 @@ from __future__ import annotations
 import argparse
 import gzip
 import hashlib
+import itertools
 import json
 import os
 from pathlib import Path
@@ -24,10 +27,11 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _common import REPO  # noqa: E402
+from _common import ERROR, FINDING, FINE, REPO, UNKNOWN, envelope  # noqa: E402
+from _groups import Pool, Selection  # noqa: E402
+from test_gas import unpack  # noqa: E402
 
 BASE = REPO / "conformance/bound"
-FINE, FINDING, UNKNOWN, ERROR = 0, 1, 2, 3
 PRIME = 2**251 + 17 * 2**192 + 1
 RUNNER = str(BASE / "runner-prices.json")
 FOUNDRY = "0.14.3"  # The prices of Starknet Foundry 0.62.1.
@@ -49,6 +53,12 @@ OPEN = {
 CLOSE = ("fixed_events", "fixed_while", "fixed_keccak", "fixed_range", "fixed_event",
          "fixed_message", "fixed_break_late", "fixed_sha", "fixed_span", "fixed_choice_high",
          "fixed_curve")
+
+# Entry points without a loop and without a system call that has another price for other arguments. The
+# theorem covers the program, and the rest are constants of the Starknet version.
+SURE = {"fixed_read", "fixed_curve", "fixed_pair", "constructor"}
+# A message to L1 has a price for each felt from Starknet 0.14.4 on.
+SURE_BEFORE = SURE | {"fixed_message"}
 
 # Why `hc-check gas-limit` refuses a forged proposal.
 TOO_LOW = "OBL-GAS-LIMIT: statement "
@@ -148,7 +158,8 @@ class Values:
 class Tests:
     def __init__(self, oracle: str, hc: str, checker: str, scratch: Path) -> None:
         self.oracle, self.hc, self.checker = (str(Path(x).resolve()) for x in (oracle, hc, checker))
-        self.scratch, self.count = scratch, 0
+        # The groups run at the same time, and next() gives no number twice.
+        self.scratch, self.numbers = scratch, itertools.count(1)
 
     def run(self, *args: object, code: int, says: str = "", **env: str) -> str:
         command = [self.hc, "bound", *map(str, args)]
@@ -162,7 +173,9 @@ class Tests:
         return done.stdout
 
     def json(self, *args: object, code: int = FINE, **env: str) -> dict:
-        return json.loads(self.run(*args, "--json", code=code, **env))
+        file = self.path("report.json")
+        printed = self.run(*args, "--json", "--report", file, code=code, **env)
+        return envelope(printed, "bound", code, file)
 
     def failed(self, *args: object, code: str, says: str) -> None:
         """An error with `--json` is JSON too, with a code and a next step."""
@@ -174,8 +187,7 @@ class Tests:
         require(error["code"] == code and says in error["reason"] and error["next"], f"{command}: {error}")
 
     def path(self, name: str) -> Path:
-        self.count += 1
-        return self.scratch / f"{self.count}-{name}"
+        return self.scratch / f"{next(self.numbers)}-{name}"
 
 
 def with_parameters(row: dict, calls: dict[int, int], cells: list[str]) -> tuple[int, int] | None:
@@ -191,7 +203,7 @@ def with_parameters(row: dict, calls: dict[int, int], cells: list[str]) -> tuple
                 return None
             # The words are its only input, and a panic comes before the system call.
             more += each["gas_each"] * (int(cells[0]) // 17 if cells else 0)
-    return row["fixed"] + more, row["computed_fixed"] + more
+    return row["fixed"] + more, row["estimated_fixed"] + more
 
 
 def check_random(t: Tests, path: Path, count: int) -> list[float]:
@@ -278,7 +290,7 @@ def check_foundry(t: Tests, root: Path, report: str) -> None:
         inner = sum(sum_ for other, (_, sum_) in calls.items() if other not in (name, "constructor"))
         if name == "open_deploy":
             inner = calls["constructor"][0]
-        limit, computed = row["fixed"], row["computed_fixed"]
+        limit, computed = row["fixed"], row["estimated_fixed"]
         for each in row["parameters"]:
             values = [value for key, value in OPEN.get(test, {}).items() if key in each["name"]]
             more = inner if each["unit"] == "gas" else max(values, default=0) * each["gas_each"]
@@ -296,13 +308,14 @@ def check_command(t: Tests, root: Path) -> None:
     path = root / LIMITS
     prices = ("--prices", FOUNDRY)
     text = t.run(path, "--entry", "fixed_while", *prices, code=FINE)
-    for part in ("proved", "computed", "at most", "src/lib.cairo:", "storage slot"):
+    for part in ("proved", "estimated", "at most", "src/lib.cairo:", "storage slot"):
         require(part in text, f"no {part!r} in {text}")
     row = t.json(path, "--entry", "fixed_while", *prices)["entries"][0]
     require(sum(part["gas"] for part in row["parts"]) == row["limit"], "the parts do not add up")
     lines = sum(line["gas"] for line in row["path"]) + row["path_not_run"]
-    require(lines == row["computed_limit"], "the path does not add up")
+    require(lines == row["estimated_limit"], "the path does not add up")
     require(row["new_slots"]["at_most"] == 12, f"new slots: {row['new_slots']}")
+    require(row["limit_basis"] == "estimated" and "for all inputs, if the call returns (estimated)" in text, text)
     same = t.json(path, "--entry", row["selector"], *prices)["entries"][0]
     require(same == row, "the selector gives another report")
     t.run(path, "--entry", "fixed_while", *prices, "--max", row["limit"], code=FINE)
@@ -312,6 +325,9 @@ def check_command(t: Tests, root: Path) -> None:
     require(row["limit"] is None and row["new_slots"]["at_most"] is None, "open_count has a limit")
     t.run(path, "--entry", "open_count", "--allow-unknown", code=FINE, says="no limit yet")
     (each,) = row["parameters"]
+    # The part without parameters has one run of the loop that does not repeat.
+    require(0 < each["last_run"] <= row["fixed"], f"the last run of a loop: {each}")
+    t.run(path, "--entry", "open_count", code=UNKNOWN, says="one run without a repetition")
     value = ("--entry", "open_count", "--set", f"{each['name']}=40")
     whole = t.json(path, *value)
     (done,) = whole["entries"]
@@ -327,18 +343,81 @@ def check_command(t: Tests, root: Path) -> None:
     t.run(path, "--entry", "fixed_while", code=FINE, says="for all inputs")
     # A name with a function and without a line means the same parameter.
     (steady,) = each["steady_names"]
+    asks = t.json(path, "--entry", "open_count", code=UNKNOWN)["next"]
+    require("--set" in asks and steady in asks and steady in whole["next"], f"next step: {asks}")
+    require(free["next"] is None, f"next step for a limit without conditions: {free['next']}")
     require("open_count" in steady and ".cairo" not in steady, f"a name with a place: {steady}")
     again = t.json(path, "--entry", "open_count", "--set", f"{steady}=40")["entries"][0]
     require(again["limit"] == done["limit"], "another limit with the other name")
     # More runs than allowed give a parameter, and never a wrong number.
     row = t.json(path, "--entry", "fixed_while", "--runs", "5", code=UNKNOWN)["entries"][0]
     require([each["unit"] for each in row["parameters"]] == ["times"], "a loop that was cut")
+    for version, want in ((FOUNDRY, SURE_BEFORE), ("0.14.4", SURE)):
+        rows = t.json(path, "--prices", version, "--allow-unknown")["entries"]
+        rows = [row for row in rows if row["limit_basis"] == "reported"]
+        sure = {row["entry"] for row in rows}
+        require(sure == want and not any(row["counted"] or row["parameters"] for row in rows), f"{version}: {sure}")
+    says = "for all inputs, if the call returns (proved, if the prices are right)"
+    t.run(path, "--entry", "fixed_read", *prices, code=FINE, says=says)
+    rows = t.json(path, *prices, "--allow-unknown", "--no-check")["entries"]
+    require({row["limit_basis"] for row in rows} == {"estimated"}, "a limit without a check")
     # Without the checker nothing is proved.
     found = t.json(path, "--entry", "fixed_read", HC_CHECK="/nowhere/hc-check")
     require(found["proof"]["status"] == "not_run", "a proof without a checker")
     require(all(part["basis"] != "proved" for part in found["entries"][0]["parts"]), "basis")
     t.run(path, "--entry", "fixed_read", code=FINE, says="nothing is proved", HC_CHECK="/nowhere/x")
     print("test_bound: the command gives a limit, a parameter or a finding")
+
+
+def check_compare(t: Tests, root: Path) -> None:
+    """`--compare` puts the limits of two classes side by side, by selector."""
+    whole = json.loads((root / LIMITS).read_text())
+    path, old = root / LIMITS, t.path("old.contract_class.json")
+    # The old class has one entry point less, and another one runs the code of a dearer one.
+    points = {row["entry"]: row["selector"] for row in t.json(path, "--allow-unknown")["entries"]}
+    rows = whole["entry_points_by_type"]["EXTERNAL"]
+    by_name = {name: next(row for row in rows if int(row["selector"], 16) == int(selector, 16))
+               for name, selector in points.items() if name != "constructor"}
+    cheap, dear = by_name["fixed_read"], by_name["fixed_while"]
+    changed = [dict(row, function_idx=dear["function_idx"]) if row is cheap else row
+               for row in rows if row is not by_name["open_count"]]
+    old.write_text(json.dumps(dict(whole, entry_points_by_type=dict(whole["entry_points_by_type"],
+                                                                    EXTERNAL=changed))))
+    report = t.json(path, "--compare", old, "--allow-unknown", "--prices", FOUNDRY)
+    found = {row["entry"]: row for row in report["compared"]["entries"]}
+    require(report["compared"]["proof"]["status"] == "proved" and set(found) == set(points), "all entry points")
+    for name, row in found.items():
+        limit = next(one["fixed"] for one in report["entries"] if one["entry"] == name)
+        require(row["new"] == limit, f"{name}: {row}")
+        if name == "open_count":
+            require(row["old"] is row["change"] is None and row["new_parameters"], f"{name}: {row}")
+        elif name == "fixed_read":
+            require(row["change"] == row["new"] - row["old"] < 0, f"{name}: {row}")
+            require(row["old"] == found["fixed_while"]["old"], f"{name}: {row}")
+        else:
+            require(row["change"] == 0 and row["old"] == limit, f"{name}: {row}")
+    text = t.run(path, "--compare", old, "--entry", "fixed_read", code=FINE, says="old           new")
+    require("fixed_while" not in text and "dearest path" not in text, text)
+    t.run(path, "--entry", "fixed_read", "--compare", old, "--max", "1", code=FINDING)
+    t.run(path, "--compare", old, "--set", "loop@x=1", code=ERROR, says="cannot be used with")
+    t.run(path, "--compare", root / "absent.json", code=ERROR, says="absent.json")
+    print("test_bound: limits of two classes are compared by entry point")
+
+
+def check_prices(t: Tests) -> None:
+    """A package with a saved test run says which prices that run has."""
+    base = REPO / "conformance/gas"
+    root = unpack(base / "old", json.loads(gzip.decompress((base / "saved.json.gz").read_bytes()))["old"],
+                  t.path("till"))
+    (path,) = root.glob("target/dev/*.contract_class.json")
+    warnings = t.json(path, "--allow-unknown", "--no-check")["warnings"]
+    require(any(f"--prices {FOUNDRY}" in text for text in warnings), f"no hint about the prices: {warnings}")
+    for prices in (FOUNDRY, "0.14.5"):
+        found = t.json(path, "--allow-unknown", "--no-check", "--prices", prices)
+        require(found["prices"]["starknet"] == prices and not found["warnings"], f"{found['warnings']}")
+    (root / "snfoundry_trace/gas-report.txt").write_text("damaged")
+    require(not t.json(path, "--allow-unknown", "--no-check")["warnings"], "a damaged run")
+    print("test_bound: other prices than those of the saved test run are named")
 
 
 def check_damage(t: Tests, root: Path) -> None:
@@ -354,7 +433,7 @@ def check_damage(t: Tests, root: Path) -> None:
     t.run(path, "--set", "loop@x=-1", code=ERROR)
     t.run(path, "--prices", "0.1.0", code=ERROR, says="0.14.5")
     t.run(root / "absent.json", code=ERROR)
-    t.run(root / "src/lib.cairo", code=ERROR)
+    t.failed(root / "src/lib.cairo", code="usage", says="is not a contract class")
     bad = t.path("class.json")
     whole = json.loads(path.read_text())
     bad.write_text(json.dumps(dict(whole, sierra_program=whole["sierra_program"][:-9])))
@@ -369,7 +448,7 @@ def check_damage(t: Tests, root: Path) -> None:
     print("test_bound: damaged input is unknown or an error")
 
 
-def check_forged(t: Tests, root: Path) -> None:
+def check_forged(t: Tests, root: Path, pool: Pool) -> None:
     """`hc-check gas-limit` must refuse every proposal with a limit that is too low."""
     # The command deletes its files, so a stand-in for the checker keeps them.
     kept, fake = t.path("kept"), t.path("hc-check")
@@ -383,8 +462,9 @@ def check_forged(t: Tests, root: Path) -> None:
     entries = dict(found["proof"]["receipt"]["limits"])
 
     def check(value: dict) -> tuple[int, str]:
-        (kept / "limits.json").write_text(json.dumps(value))
-        files = [str(kept / f"{name}.json") for name in ("sierra", "costs", "limits")]
+        proposal = t.path("limits.json")
+        proposal.write_text(json.dumps(value))
+        files = [str(kept / "sierra.json"), str(kept / "costs.json"), str(proposal)]
         done = subprocess.run([t.checker, "gas-limit", *files, "--json"], capture_output=True,
                               text=True, timeout=600)
         return done.returncode, done.stdout + done.stderr
@@ -412,19 +492,34 @@ def check_forged(t: Tests, root: Path) -> None:
     forged["no limits"] = dict(limits, cap=[])
     forged["another format"] = dict(limits, format="hc-cert/gas-limit/v0")
     forged["an unknown field"] = dict(limits, note="x")
-    for what, value in forged.items():
-        code, says = check(value)
+    for what, (code, says) in zip(forged, pool.map(check, forged.values()), strict=True):
         reason = next((text for start, text in REASONS.items() if what.startswith(start)), TOO_LOW)
         require(code == 1 and f"rejected: {reason}" in says, f"{what}: exit code {code}, {says}")
     print(f"test_bound: hc-check refuses {len(forged)} forged proposals")
 
 
+GROUPS = {
+    "foundry": lambda t, root, saved, calls, pool: check_foundry(t, root, saved["report"]),
+    "random-limits": lambda t, root, saved, calls, pool: check_random(t, root / LIMITS, calls),
+    "random-counts": lambda t, root, saved, calls, pool: check_random(t, root / COUNTS, calls),
+    "command": lambda t, root, saved, calls, pool: check_command(t, root),
+    "compare": lambda t, root, saved, calls, pool: check_compare(t, root),
+    "prices": lambda t, root, saved, calls, pool: check_prices(t),
+    "damage": lambda t, root, saved, calls, pool: check_damage(t, root),
+    "forged": lambda t, root, saved, calls, pool: check_forged(t, root, pool),
+}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n", maxsplit=1)[0])
+    selection = Selection(parser, list(GROUPS))
     parser.add_argument("tools", nargs=3, metavar=("HC_ORACLE", "HC", "HC_CHECK"))
     parser.add_argument("classes", nargs="*", type=Path)
     parser.add_argument("--calls", type=int, default=240)
     options = parser.parse_args()
+    selection.read(options.only)
+    if options.classes and options.only:
+        parser.error("--only names groups of the saved classes, and CLASS files are no part of them")
     with tempfile.TemporaryDirectory() as scratch:
         t = Tests(*options.tools, Path(scratch))
         if options.classes:
@@ -439,12 +534,11 @@ def main() -> None:
         for name, value in saved["classes"].items():
             (root / name).parent.mkdir(parents=True, exist_ok=True)
             (root / name).write_text(json.dumps(value).replace("@ROOT@", str(root)))
-        check_foundry(t, root, saved["report"])
-        for name in (LIMITS, COUNTS):
-            check_random(t, root / name, options.calls)
-        check_command(t, root)
-        check_damage(t, root)
-        check_forged(t, root)
+        pool = Pool()
+        for group in selection.chosen:
+            pool.submit(group, GROUPS[group], t, root, saved, options.calls, pool)
+        pool.finish()
+    selection.summary("test_bound: all groups passed")
 
 
 if __name__ == "__main__":

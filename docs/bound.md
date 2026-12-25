@@ -11,17 +11,33 @@ hc bound target/dev/shop_Shop.contract_class.json --entry checkout --max 2000000
 Without `--entry` the report has every entry point. To see source lines and not only function
 names, use the setting for `Scarb.toml` from [Prepare a package](gas.md#prepare-a-package).
 
+## Prices
+
+Starknet versions have different prices for system calls and storage. `hc bound` uses the newest version that it
+knows. Starknet Foundry uses the version that it was built with, so a measured call can cost more than a limit with
+other prices. If the package has a saved test run, the report has a warning and names the version to use:
+
+```sh
+hc bound target/dev/shop_Shop.contract_class.json --entry checkout --prices 0.14.3
+```
+
+The report names its version in the first line. For a limit on a network, use the version that this network runs.
+
 ## Read the report
 
 ```
 fixed_choice  (external)
-  at most 98 910 gas for all inputs
-           10 000  protocol  entry charge
+  at most 98 910 gas for all inputs, if the call returns (estimated)
+           10 000  reported  entry charge
            12 110  proved    the program without repetitions of loops
-           76 800  computed  repetitions of loops, events and payloads
+           76 800  estimated repetitions of loops, events and payloads
            25 600  of that: event-data@src/lib.cairo:50, 5 felts of 5 120 gas
            51 200  of that: event-keys@src/lib.cairo:50, 5 felts of 10 240 gas
 ```
+
+A limit is as strong as its weakest part, so the limit of an entry point with loops, events or calls of other contracts
+is `estimated`. For other entry points the first line ends with `(proved, if the prices are right)`: the theorem covers
+the program, and the entry charge and the prices of system calls are constants of the Starknet version.
 
 If the limit depends on something that the program does not decide, there is no limit yet:
 
@@ -42,7 +58,7 @@ longer says `for all inputs`:
 
 ```
 open_count  (external)
-  at most 2 832 150 gas, but only for calls that stay within the values set below. Nothing checked them
+  at most 2 832 150 gas (estimated), but only for calls that stay within the values set below. Nothing checked them
 ```
 
 A name with a line changes when lines move. The report gives a second name for a parameter that does not, such as
@@ -57,19 +73,49 @@ the names that do.
 | `keccak@PLACE` | Rounds of Keccak, each with 17 words of 64 bits |
 | `felts@PLACE` | Felts in the messages to L1, or in the constructor calldata, from here |
 
+The limit also has one run of the loop that does not repeat, at most the gas that the report names below the
+parameter:
+
+```
+                ?  unknown   loop@src/rewards.cairo:149: 2 032 820 gas for each of the repetitions ...
+                            besides these, the part above has one run without a repetition, 2 003 740 gas at most. ...
+```
+
+The limit allows for one more run of the body that ends with a panic, for example when `i += 1` overflows. So the
+limit of a loop that repeats n times is about n + 1 bodies, and a call that returns a value often costs one body less.
+`hc bound` does not give a separate limit for calls without a panic.
+
 Two loops on one line, and one function for several types, share a parameter. Its value is then the
 sum, and its price the higher one.
 
-## What is proved and what is computed
+## Compare two classes
+
+`--compare OLD` gives one line for each entry point: the limit in the other class, the limit in this one, and the
+change. Use it after `hc optimize`, or for two versions of a contract:
+
+```sh
+hc bound cheaper.contract_class.json --compare target/dev/shop_Shop.contract_class.json --allow-unknown
+```
+
+```
+            old           new       change  entry point
+      2 301 300     2 286 410      -14 890  swap, and 2 parameters
+         55 990        55 590         -400  total_shares
+```
+
+These are limits without the parameters, and not the gas of a call. A call that does not take the dearest path can
+change by another amount. [`hc gas diff`](gas.md) measures calls.
+
+## What is proved and what is estimated
 
 | Part | Basis |
 | --- | --- |
 | Gas that the program takes from its counter on any path, without repetitions of loops: steps, builtins, and the price of each system call | **Proved** in Lean, for the Sierra program |
 | Gas that one repetition of a loop adds at most | **Proved** in Lean, for the Sierra program |
-| How often a loop with a known end repeats | Computed |
-| The number of felts in an event, a message or calldata, and rounds of Keccak | Computed |
-| `computed_limit` in the JSON, and the path in the report | Computed |
-| The entry charge, and the prices of system calls and builtins | Constants of the Starknet version in the report |
+| How often a loop with a known end repeats | **Estimated** |
+| The number of felts in an event, a message or calldata, and rounds of Keccak | **Estimated** |
+| `estimated_limit` in the JSON, and the path in the report | **Estimated** |
+| The entry charge, and the prices of system calls and builtins | **Reported**: constants of the Starknet version in the report |
 
 The theorem is `HairyCairoChecker.Gas.Limit.Capped.sound`. `hc bound` proposes the numbers, and
 `hc-check gas-limit` checks them for each class. It uses the composed gas ledger of this repository.
@@ -87,17 +133,18 @@ The report lists what the theorem assumes:
 The theorem is not joined to a theorem about the CASM of the class, or to the Cairo source.
 
 If the composed ledger refuses a class, the report says `nothing is proved` with the reason, and
-marks each number as computed. One known cause is a loop that carries a dictionary. It also happens
+marks each number as estimated. One known cause is a loop that carries a dictionary. It also happens
 with `--no-check`, or without `hc-check`. `HC_CHECK` and `HC_ORACLE` can name the programs.
 
-`computed_limit` is lower than `limit` when the program cannot take the dearest path, for example
+`estimated_limit` is lower than `limit` when the program cannot take the dearest path, for example
 because a condition has a known result. No proof covers this difference.
 
 ## What is not in the limit
 
 * The transaction around the call: validation, the fee transfer, calldata, signature and data gas.
 * The gas for a storage slot that was empty before. The transaction pays it, not the call. The
-  report gives the most slots that the call can write, and the price of each.
+  report estimates how many slots the code of this contract writes at most, and gives the price of each. It does not
+  count what called contracts write.
 * A call that runs out of gas. The limit is for a call that returns, with a value or a panic.
 
 The entry point pays for a panic too, so a call that ends with a panic is below the limit.
@@ -123,9 +170,9 @@ experiments that change Sierra, so many of them are alike.
 | Random calls above a limit | 0 | 0 |
 
 How loose the limits are: take for each entry point the random call that came nearest to
-`computed_limit`. In the median class of the first column, half of the entry points came to 97% of
+`estimated_limit`. In the median class of the first column, half of the entry points came to 97% of
 it or more, and in the worst class to 35%. For the variants this is 95% and 9%. Random input often
-misses the dearest path, so the limits can be nearer than that. `limit` and `computed_limit` differ
+misses the dearest path, so the limits can be nearer than that. `limit` and `estimated_limit` differ
 by less than 0.1% in 19 of 20 entry points without a parameter. Where a loop costs less at its end
 than in the middle, `limit` can be twice as high.
 
@@ -138,20 +185,22 @@ for the felts of an event. They do not prove a limit.
 | --- | --- |
 | 0 | Every entry point has a limit, and none is above `--max`. |
 | 1 | A limit is above `--max`, or already the part without parameters is. |
-| 2 | A parameter has no value, or the class has an operation that this version does not know. |
-| 3 | An error: a file is damaged, an option is wrong, or `hc-check` gave an unexpected answer. |
+| 2 | An error: a file is damaged, an option is wrong, or `hc-check` gave an unexpected answer. |
+| 3 | Unknown: a parameter has no value, or the class has an operation that this version does not know. |
 
 | Option | Effect |
 | --- | --- |
 | `--entry NAME` | Name or selector. Can be repeated. |
 | `--set NAME=VALUE` | Give a parameter a value. Can be repeated. |
 | `--max GAS` | The highest limit to accept |
+| `--compare FILE` | [Compare](#compare-two-classes) with the limits of another class. Not with `--set`. |
 | `--prices VERSION` | Starknet 0.14.0 to 0.14.5, or a file with one price table. The newest is the default. |
 | `--runs COUNT` | Follow a loop with a known end for at most this many repetitions. A longer loop is a parameter. |
 | `--no-check` | Do not run `hc-check`. Nothing is then proved. |
 | `--allow-stale` | Accept a class file that is [older than its source](errors.md#a-class-file-that-is-older-than-its-source), with a warning. |
-| `--allow-unknown` | Exit code 0 instead of 2. The report still names the parameters. |
-| `--lines COUNT`, `--json` | Lines of text for each path, or all data as JSON |
+| `--allow-unknown` | Exit code 0 instead of 3. The report still names the parameters. |
+| `--lines COUNT` | Lines of text for each path |
+| `--json`, `--report FILE` | All data as JSON, on standard output or also in a file |
 
 `--max` does not look at `proof`. A gate that needs the proved part must also require
 `proof.status` to be `proved`.
@@ -159,21 +208,24 @@ for the felts of an event. They do not prove a limit.
 ## JSON
 
 The format is `hc-bound/v1`. New fields can be added. A field that is removed or changes its meaning
-gives a new version. All amounts are integers in units of L2 gas. An error has the
-[same form as in other commands](errors.md#for-programs).
+gives a new version. All amounts are integers in units of L2 gas. [Conventions](reference/conventions.md) has the
+fields and words that all commands share, also for an error.
 
 | Field | Meaning |
 | --- | --- |
-| `status` | `complete`, `finding` or `unknown` |
+| `result` | `complete`, `finding` or `unknown` |
+| `next` | What to do with the report, with the names of the parameters that it is about, or `null` |
 | `conditional`, `entries[].conditional` | True if a limit depends on a value of `--set`. It is then not a limit for all inputs. |
 | `class.source_check` | [Whether the class file still belongs to its source](errors.md#a-class-file-that-is-older-than-its-source) |
 | `proof` | `status` is `proved`, `refused` or `not_run`, with the `reason`, or with the `theorem`, the `assumptions` and the `receipt` |
 | `prices` | The Starknet version of the price table and its source |
 | `entries[].limit`, `.fixed` | The limit or null, and the part of it without parameters |
-| `entries[].computed_limit`, `.computed_fixed` | The same without paths that `hc bound` finds impossible |
-| `entries[].parts[]` | `what`, `gas` and `basis`: `protocol`, `proved` or `computed` |
+| `entries[].limit_basis` | The weakest basis of the parts: `estimated`, or `reported` if only the constants of the Starknet version are not proved |
+| `entries[].estimated_limit`, `.estimated_fixed` | The same without paths that `hc bound` finds impossible |
+| `entries[].parts[]` | `what`, `gas` and `basis`: `reported`, `proved` or `estimated` |
 | `entries[].counted[]` | Known repetitions and lengths: `name`, `unit`, `count`, `gas_each`, `gas` |
-| `entries[].parameters[]` | `name`, `steady_names` without lines, `unit`, `meaning`, `gas_each`, `value` or null, `gas`, and `includes`: what each repetition contains |
+| `entries[].parameters[]` | `name`, `steady_names` without lines, `unit`, `meaning`, `gas_each`, `value` or null, `gas`, `includes`: what each repetition contains, and for a loop `last_run`: gas of the run that does not repeat, which is a part of `fixed` |
 | `entries[].path[]`, `.path_not_run` | Gas on each line of the dearest path that was found, and gas on it that pays for other paths |
+| `compared` | Null, or with `--compare` the `class` and `proof` of the other class, and `entries[]` with `old`, `new` and `change` of the limit without parameters, and the parameters of both |
 | `entries[].loops[]` | `name`, `gas` and `lines` of the dearest repetition of each loop |
-| `entries[].new_slots` | `at_most` (or null), `gas_each`, `gas` |
+| `entries[].new_slots` | `at_most` (or null), `gas_each`, `gas`, and the `basis`, which is always `estimated` |

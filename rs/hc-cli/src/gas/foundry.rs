@@ -3,7 +3,7 @@
 //! The trace of a call leaves out what its system calls cost, and the report has only totals. So
 //! `hc gas` needs both, and Foundry's own total of a call is computed from both.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
@@ -133,6 +133,17 @@ impl Trace {
 
     pub(super) fn is_mocked(&self) -> bool {
         self.entry_point.class_hash.is_none()
+    }
+
+    /// No code ran, so there is nothing to measure. The contract can have no such entry point: then
+    /// Foundry has no machine trace and reports 0 gas. Code that runs always uses gas.
+    pub(super) fn ran_nothing(&self) -> bool {
+        self.cairo_execution_info.is_none()
+            && self.nested_calls.is_empty()
+            && self.events().is_empty()
+            && self.resources.machine.n_steps == 0
+            && self.resources.gas_consumed == Some(0)
+            && self.resources.syscall_counter.as_ref().is_some_and(BTreeMap::is_empty)
     }
 
     /// Why Foundry has no complete gas number for this call.
@@ -271,7 +282,20 @@ pub(super) type Table = BTreeMap<(String, String), Row>;
 /// The gas report that `snforge test --gas-report` printed.
 #[derive(Debug, Default)]
 pub(super) struct Report {
+    /// The tests that passed.
     pub(super) tests: BTreeMap<String, Table>,
+    /// The tests that failed. Foundry prints no gas for them.
+    pub(super) failed: BTreeSet<String>,
+    /// How many tests a filter left out of the run.
+    pub(super) left_out: usize,
+    /// All tests ran to their end. A report without its last line comes from a run that was stopped.
+    pub(super) ended: bool,
+}
+
+/// The number before a word in Foundry's last line, `Tests: 11 passed, 2 failed, 3 filtered out`.
+fn counted(line: &str, word: &str) -> usize {
+    let part = line.split([',', ':']).map(str::trim).find_map(|part| part.strip_suffix(word));
+    part.and_then(|count| count.trim().parse().ok()).unwrap_or(0)
 }
 
 pub(super) fn plain(text: &str) -> String {
@@ -317,10 +341,18 @@ impl Report {
                 let name = rest.split_whitespace().next().unwrap_or_default().to_owned();
                 report.tests.entry(name.clone()).or_default();
                 (test, contract) = (Some(name), None);
-            } else if ["[FAIL]", "[IGNORE]", "[EXCLUDED]", "Tests:"]
-                .iter()
-                .any(|start| line.starts_with(start))
-            {
+            } else if let Some(rest) = line.strip_prefix("[FAIL] ") {
+                let name = rest.split_whitespace().next().unwrap_or_default().to_owned();
+                report.failed.insert(name);
+                (test, contract) = (None, None);
+            } else if line.starts_with("Tests: ") {
+                report.ended = true;
+                report.left_out += counted(line, "filtered out");
+                (test, contract) = (None, None);
+            } else if line.starts_with("Collected ") && line.contains(" test(s) from ") {
+                // The next package of a workspace.
+                report.ended = false;
+            } else if ["[IGNORE]", "[EXCLUDED]"].iter().any(|start| line.starts_with(start)) {
                 (test, contract) = (None, None);
             } else if line.starts_with('╭') {
                 contract = None;
@@ -344,8 +376,8 @@ impl Report {
                 tests.insert((name.clone(), cells[0].to_owned()), row);
             }
         }
-        if report.tests.is_empty() {
-            bail!("the gas report names no passed test");
+        if report.tests.is_empty() && report.failed.is_empty() && !report.ended {
+            bail!("the gas report names no test");
         }
         Ok(report)
     }
@@ -449,6 +481,7 @@ mod tests {
 [FAIL] a_tests::breaks
 ╭----------------+-----+-----+-----+---------+---------╮
 | Multi Contract |     |     |     |         |         |
+Tests: 1 passed, 1 failed, 0 ignored, 12 filtered out
 ";
 
     #[test]
@@ -456,6 +489,8 @@ mod tests {
         let report = Report::parse(TEXT)?;
         let table = &report.tests["a_tests::pays"];
         assert_eq!(report.tests.len(), 1);
+        assert_eq!(report.failed, BTreeSet::from(["a_tests::breaks".to_owned()]));
+        assert_eq!((report.left_out, report.ended), (12, true));
         assert_eq!(table[&("Multi".into(), "grant".into())], Row::of(&[10, 30]));
         Ok(())
     }
@@ -475,6 +510,17 @@ mod tests {
         assert_eq!(first_error(text), "error: bad\n --> a");
         assert!(!ran(text) && ran(TEXT) && ran("[FAIL] a::b\n"));
         assert_eq!(first_error(TEXT), "");
+    }
+
+    #[test]
+    fn a_run_that_was_stopped_has_no_last_line() -> Result<()> {
+        let (start, _) = TEXT.split_once("Tests: ").context("no last line")?;
+        assert!(!Report::parse(start)?.ended);
+        // The second package of a workspace did not end.
+        let next = format!("{TEXT}Collected 3 test(s) from b package\n[PASS] b::c\n");
+        assert!(!Report::parse(&next)?.ended);
+        assert!(Report::parse(&(next + "Tests: 1 passed\n"))?.ended);
+        Ok(())
     }
 
     #[test]

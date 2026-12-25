@@ -7,6 +7,7 @@ mod body;
 mod branches;
 mod certificate;
 mod contract;
+mod deploy;
 mod divisions;
 mod emit;
 mod front;
@@ -26,12 +27,13 @@ mod rules;
 mod search;
 mod share;
 pub(crate) mod store;
+mod summary;
 mod tail;
 mod widths;
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, ExitCode};
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use hc_compile::{certificate as backend, ir};
@@ -40,7 +42,9 @@ use hc_sierra::SierraProgram;
 use serde_json::{Value, json};
 
 use crate::checked::Evidence;
-use crate::problem::{Code, Problem};
+use crate::exit::{ERROR, No};
+use crate::problem::{self, Code, Problem};
+use crate::report::Sink;
 use crate::{Failure, Frontend, frontend_bytes, tool};
 use store::Store;
 
@@ -52,7 +56,7 @@ pub(crate) struct Options {
     /// Cairo lowering and metadata profile (2.22.0).
     #[arg(long, value_name = "VERSION")]
     target_cairo: Option<CairoTarget>,
-    /// Select the off-chain, unmetered execution model explicitly.
+    /// Compile without a gas counter. This is another program, and more checks can accept it.
     #[arg(long)]
     no_gas: bool,
     /// Rewrite the Sierra of a contract. The network compiles it with the stock compiler, so the
@@ -73,26 +77,26 @@ pub(crate) struct Options {
     #[arg(long, requires = "preserve_gas", conflicts_with = "compact_products")]
     compact_arithmetic: bool,
     /// Trusted hc-oracle gas-costs table for the exact source, also required on replay.
-    #[arg(long, requires = "preserve_gas")]
+    #[arg(long, value_name = "FILE", requires = "preserve_gas")]
     costs: Option<PathBuf>,
     /// The price of each Starknet entry point, by statement. For --contract, or for Sierra input
     /// with --preserve-gas and v2 trusted costs.
-    #[arg(long)]
+    #[arg(long, value_name = "FILE")]
     entry_costs: Option<PathBuf>,
     /// Supply versioned Sierra JSON directly, skipping the Cairo front end.
     #[arg(long, conflicts_with = "frontend")]
     sierra: bool,
     /// Select the Cairo front end. Compare requires native Sierra to agree with
     /// the selected Cairo version after renumbering declarations. Native is the default.
-    #[arg(long, value_enum)]
+    #[arg(long, value_name = "NAME", value_enum)]
     frontend: Option<Frontend>,
     /// Refuse a partial Sierra-to-CASM certificate at any included lowering.
     #[arg(long)]
     require_complete: bool,
-    /// Refuse any external_* proof scope in a complete lowering.
+    /// Refuse a program whose proof uses an assumption named `external_*`.
     #[arg(long, requires = "require_complete")]
     reject_external: bool,
-    /// Refuse a build with no accepted optimization.
+    /// Fail with exit code 1 if no change was accepted.
     #[arg(long)]
     require_rewrite: bool,
     /// Use only these rules, or none. The order is fixed. On replay, refuse any other rule.
@@ -117,8 +121,14 @@ pub(crate) struct Options {
     allow_dearer: bool,
     /// Leave out a refund site that saves less gas than this for each new statement, by an estimate,
     /// unless the others need it. If it only helps calls that panic, it has to save fifty times that.
-    #[arg(long, default_value_t = 100, requires = "contract")]
+    #[arg(long, value_name = "GAS", default_value_t = 100, requires = "contract")]
     refund_yield: u32,
+    /// Print the full report as JSON.
+    #[arg(long)]
+    pub(crate) json: bool,
+    /// Also write the JSON report to a file.
+    #[arg(long, value_name = "FILE")]
+    report: Option<PathBuf>,
 }
 
 impl Options {
@@ -149,45 +159,141 @@ impl Options {
     }
 }
 
-pub(crate) fn run(
+/// Whether the file would be in this directory, however the user writes the two paths.
+fn inside(file: &Path, dir: &Path) -> bool {
+    let real = |path: &Path| path.canonicalize().or_else(|_| std::path::absolute(path));
+    let parent = file.parent().filter(|parent| !parent.as_os_str().is_empty());
+    match (real(parent.unwrap_or(Path::new("."))), real(dir)) {
+        (Ok(parent), Ok(dir)) => parent.starts_with(dir),
+        _ => file.starts_with(dir),
+    }
+}
+
+/// Whether to write a bundle or to check one, with the class file that will be declared.
+#[derive(Clone, Copy)]
+pub(crate) enum Mode<'a> {
+    Build,
+    Verify(Option<&'a Path>),
+}
+
+impl Mode<'_> {
+    /// A bundle that does not pass is the answer no, and not a fault of `hc verify`.
+    fn judged(self, error: anyhow::Error) -> anyhow::Error {
+        if matches!(self, Self::Verify(_)) { No::from_check(error) } else { error }
+    }
+}
+
+/// `hc optimize`, or `hc verify` with the source that the user trusts.
+pub(crate) fn run(source: &Path, dir: &Path, options: &Options, mode: Mode<'_>) -> ExitCode {
+    let (command, class) = match mode {
+        Mode::Build => ("optimize", None),
+        Mode::Verify(class) => ("verify", class),
+    };
+    let mut inputs = vec![source, dir];
+    inputs.extend(class);
+    let sink = Sink {
+        command,
+        json: options.json,
+        report: options.report.as_ref(),
+        markdown: None,
+        inputs,
+    };
+    let usage = |reason: String| {
+        let next = format!("`hc {command} --help` lists the options");
+        anyhow::Error::from(Problem::new(Code::Usage, reason, next))
+    };
+    let make = || {
+        options.validate().map_err(|error| usage(format!("{error:#}")))?;
+        let store = Store::open(dir, matches!(mode, Mode::Verify(_)))?;
+        let bundle = if options.contract {
+            contract(store, source, dir, options, mode)
+        } else {
+            offchain(store, source, dir, options, mode)
+        };
+        let mut report = bundle.map_err(|error| mode.judged(error))?;
+        report["result"] = json!(summary::result(&report));
+        report["next"] = json!(summary::next(&report));
+        Ok((report, 0))
+    };
+    // A bundle has only the files that `hc verify` checks.
+    let done = if options.report.as_ref().is_some_and(|file| inside(file, dir)) {
+        Err(usage(format!("--report cannot be a file in the bundle {}", dir.display())))
+    } else {
+        let text = |report: &Value| summary::text(report, dir, matches!(mode, Mode::Verify(_)));
+        sink.run(make, text, |_| String::new())
+    };
+    done.unwrap_or_else(|error| problem::print(command, options.json, ERROR, &error))
+}
+
+/// The pipeline for contracts, which gives the manifest. `source` is a class, Sierra or Cairo.
+fn contract(
+    mut store: Store,
     source: &Path,
     dir: &Path,
     options: &Options,
-    verify: bool,
-) -> Result<(), Failure> {
-    options.validate()?;
-    let mut store = Store::open(dir, verify)?;
-    if options.contract {
-        // Any other file is Sierra.
-        let cairo =
-            source.is_dir() || source.extension().is_some_and(|e| e == "cairo" || e == "toml");
-        let origin = if cairo && !options.sierra {
-            front::origin(&store, source)?
-        } else {
-            let sierra =
-                fs::read(source).with_context(|| format!("reading {}", source.display()))?;
-            front::Origin { path: source, sierra, facts: vec![] }
+    mode: Mode<'_>,
+) -> Result<Value> {
+    // Any other file is Sierra.
+    let cairo = source.is_dir() || source.extension().is_some_and(|e| e == "cairo" || e == "toml");
+    let mut original = None;
+    let origin = if cairo && !options.sierra {
+        front::origin(&store, source)?
+    } else {
+        let bytes = fs::read(source).with_context(|| format!("reading {}", source.display()))?;
+        original = deploy::Original::read(&store, source, &bytes)?;
+        let sierra = match &original {
+            Some(class) => fs::read(&class.decoded.files[0])?,
+            None => bytes,
         };
-        if verify {
-            same_source(&store, source, &origin.sierra, options)?;
-        }
-        let written = lab::written(&options.pattern)?;
-        let settings = contract::Options {
-            written: &written,
-            entry_costs: options.entry_costs.as_ref(),
-            source: (!origin.facts.is_empty()).then_some(source),
-            rules: options.rules(),
-            allow_dearer: options.allow_dearer,
-            refund_yield: options.refund_yield,
-            require_rewrite: options.require_rewrite,
-            quiet: false,
-        };
-        let report = contract::run(&mut store, &origin, &settings)?;
-        store.json("manifest.json", &report)?;
-        store.finish(dir)?;
-        println!("{report}");
-        return Ok(());
+        front::Origin { path: source, sierra, facts: vec![] }
+    };
+    if original.is_some() && options.entry_costs.is_some() {
+        let reason = "a contract class has the entry points itself";
+        bail!(Problem::new(Code::Usage, reason, "remove --entry-costs"));
     }
+    if matches!(mode, Mode::Verify(_)) {
+        same_source(&store, source, &origin.sierra, options)?;
+    }
+    let written = lab::written(&options.pattern)?;
+    let settings = contract::Options {
+        written: &written,
+        entry_costs: original
+            .as_ref()
+            .map(|class| &class.decoded.files[1])
+            .or(options.entry_costs.as_ref()),
+        source: (!origin.facts.is_empty()).then_some(source),
+        rules: options.rules(),
+        allow_dearer: options.allow_dearer,
+        refund_yield: options.refund_yield,
+        require_rewrite: options.require_rewrite,
+        quiet: false,
+        payer: contract::Payer::Host,
+    };
+    let mut report = contract::run(&mut store, &origin, &settings)?;
+    store.json("manifest.json", &report)?;
+    if let Mode::Verify(class) = mode {
+        report["class"] = match (class, &original) {
+            (Some(path), Some(original)) => original.declares(&store, path)?,
+            (Some(_), None) => {
+                let reason = "--class needs the original contract class in --against, because a \
+                              Sierra program does not have the selectors and the ABI";
+                bail!(Problem::new(Code::Usage, reason, "give the original class to --against"));
+            }
+            (None, _) => json!("not compared"),
+        };
+    }
+    store.finish(dir)?;
+    Ok(report)
+}
+
+/// The pipeline for off-chain programs, which gives the manifest.
+fn offchain(
+    mut store: Store,
+    source: &Path,
+    dir: &Path,
+    options: &Options,
+    mode: Mode<'_>,
+) -> Result<Value> {
     let bytes = if options.sierra {
         fs::read(source).with_context(|| format!("reading {}", source.display()))?
     } else {
@@ -197,16 +303,16 @@ pub(crate) fn run(
             options.preserve_gas,
             options.target_cairo.unwrap_or(CairoTarget::DEFAULT),
             None,
-        )?
+        )
+        .map_err(Failure::error)?
         .bytes
     };
-    if verify {
+    if matches!(mode, Mode::Verify(_)) {
         same_source(&store, source, &bytes, options)?;
     }
     let report = pipeline(&mut store, &bytes, options)?;
     store.finish(dir)?;
-    println!("{report}");
-    Ok(())
+    Ok(report)
 }
 
 /// The option that a manifest names by its format.
@@ -335,12 +441,13 @@ fn check_complete(
         cmd.arg("--no-gas");
     }
     let output = cmd.arg("--json").output().context("cannot run hc-check (set HC_CHECK)")?;
-    ensure!(
-        output.status.success(),
-        "hc-check rejected {stage} lowering ({}): {}",
-        output.status,
-        String::from_utf8_lossy(&output.stderr).trim()
-    );
+    if !output.status.success() {
+        let why = String::from_utf8_lossy(&output.stderr);
+        let why = format!("hc-check rejected {stage} lowering ({}): {}", output.status, why.trim());
+        // A status without a reason is a broken program and not an answer.
+        let answer = output.status.code() == Some(1) && why.contains(": rejected: ");
+        return Err(if answer { No::because(why) } else { anyhow!(why) });
+    }
     let scopes = if compact {
         evidence.verify_compact_receipt(
             &output.stdout,
@@ -559,7 +666,9 @@ fn pipeline(store: &mut Store, source: &[u8], options: &Options) -> Result<Value
         casm = ir::assemble_o2(&end.doc, PRODUCER).map_err(anyhow::Error::msg)?;
         store.json("output.ir.json", &end.doc)?;
     }
-    ensure!(!options.require_rewrite || !rewrites.is_empty(), "no checked rewrite available");
+    if options.require_rewrite && rewrites.is_empty() {
+        return Err(No::because("no checked rewrite available"));
+    }
     store.json("output.casm.json", &casm)?;
     let report = json!({
         "format": if options.compact_arithmetic {"hc-offchain/arithmetic/v1"} else if options.compact_products {"hc-offchain/products/v1"} else if options.preserve_gas {"hc-offchain/metered/v1"} else {"hc-offchain/v1"},

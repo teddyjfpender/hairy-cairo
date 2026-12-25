@@ -18,8 +18,7 @@ It never changes a file of your project. Review each patch before you apply it.
 
 | Word | Meaning |
 | --- | --- |
-| `inferred` | A rule on the source text found the place and decided that the edit is safe. This is not proved. |
-| `estimated` | The saving, from the measured gas of the lines in your tests |
+| `estimated` | A rule on the source text found the place and decided that the edit is safe. The saving comes from the measured gas of the lines in your tests. |
 | `measured` | With `--measure`: a copy with the patch was built, your tests ran, and their gas was compared |
 
 Nothing in this report is proved. A saving holds for the calls that your tests make. A path that no
@@ -31,12 +30,14 @@ calls, as if the block withdrew its own gas. It leaves out a saving of less than
 choice: such an edit can change what the compiler inlines, and that can cost more than it saves.
 
 The comparison after `measured` is with whole tests. A test that calls functions of your package in
-its own code saves gas there too, which the estimate does not have. In published projects, estimates
+its own code saves gas there too, which the estimate does not have. A fuzz test has no single gas number, so it only
+counts as passed or failed. In published projects, estimates
 for storage and system calls were near the measurement. Estimates for `repeated-address` were up to
 a third too low, because the edit also saves the work around the hash.
 
 `--measure` builds the project and runs all its tests once for each suggestion shown, and once for all
-together. Use `--test` and `--limit` for a large project.
+together. Use `--test` and `--limit` for a large project. With `--run` or `--measure`, `--test` also says which tests
+Foundry runs.
 
 ## Apply the patches
 
@@ -48,7 +49,8 @@ hc advise path/to/package --measure --patches advice
 git apply advice/together.patch
 ```
 
-The report has it under `Together`, with the estimated saving, the measured one, and the suggestions that are not in it:
+With `--patches`, the text report names the files and does not repeat their content. It has the common patch under
+`Together`, with the estimated saving, the measured one, and the suggestions that are not in it:
 
 * one that changes the same text as a dearer one. Both name each other. Ask again after the patch.
 * one that breaks stored data. That is your decision. The name of its patch file ends with `BREAKS-STORED-DATA`, and the
@@ -56,11 +58,21 @@ The report has it under `Together`, with the estimated saving, the measured one,
 
 If two suggestions declare a variable with one name, the second gets another name in the common patch.
 
+Tests can miss a change of behaviour. So keep the old class, build again, and compare the two with
+[`hc same`](same.md):
+
+```sh
+hc same old.contract_class.json target/dev/shop_Shop.contract_class.json
+```
+
+It proves that an entry point is the same, or runs both versions with many inputs to find a difference. A patch that
+removes a read can end in `not decided`, which says nothing about the behaviour.
+
 ## What it finds
 
 | Kind | Edit | Safe if | No edit if |
 | --- | --- | --- | --- |
-| `repeated-read` | Use the value that was read or written before | Nothing in between can change it | A write to a variable with the same name, a call of another contract, or code that is not known comes in between. The value cannot be copied. |
+| `repeated-read` | Use the value that was read or written before | Nothing in between can change it | A write to a variable with the same name, a call of another contract, or code that is not known comes in between. The value cannot be copied. It was written, and its type has its own form in storage. |
 | `read-in-loop` | Read before the loop | Nothing in the loop can change it. A loop that runs zero times pays for one read more. | As above, for the whole loop |
 | `repeated-call` | Keep the result of a function that only reads | As for `repeated-read`, for all that the function reads | The function can write or call another contract |
 | `repeated-address` | Keep the storage path of a map entry | The key does not change | A variable in the key gets a new value |
@@ -75,11 +87,34 @@ A place that looks like one of these and gets no edit is listed under `Not sugge
 and the reason. Small storage variables that one function reads together are listed there too. They
 can become members of a packed struct, but that changes the storage layout and needs your decision.
 
+Storage variables of the type `u256` are listed for each file. A `u256` takes two slots, and a `u128` takes one. The
+gas is half of what the reads and writes of these variables cost in the measured call that pays most for them. Checks
+and conversions change the gas a little more. A `u128` cannot hold all values of a `u256`, so this is your decision,
+and only for a new contract.
+
 The same list names a storage variable, an entry of a map, or the execution info, that several functions of one
 measured call read. You can often read it once and pass it on. `hc advise` does not check whether
 the value can change between the functions, so check that yourself. For a map, such as `self.schedules[..]`, the list
 has the key of each function as the source spells it. Whether the keys are equal is for you to check, too. The gas is
 what one read for all of them would save at most. The dearest place comes first.
+
+### Branches
+
+If every way through an `if` or a `match` reads the same variable, and a later line reads it again, the edit reads it
+once before the `if`. There is no edit if
+
+- only some of the ways read it. Then the other ways would pay for a read that they do not need.
+- one way ends early, with `return` or a panic.
+- something changes the variable before one of the reads.
+
+The later line is then listed under `Not suggested`, with the lines that already have the value.
+
+### Types with their own form in storage
+
+A type can have its own `StorePacking` or `Store`, for example to put small numbers into one slot. Such code can round
+a value or leave out a part. So `hc advise` does not put the value that was written in the place of a read. It does so
+only for the types of the core library, and for structs and enums that derive `starknet::Store` and hold only such
+types. Two reads after each other still give the same value.
 
 ### Calls of other contracts
 
@@ -92,7 +127,9 @@ and every function that can reach one ends what `hc advise` knows about storage.
 - Functions and storage variables are compared by name. If two functions have one name, the rules
   assume that a call can do what either of them does.
 - A function that is neither in the project, nor in a dependency with source, nor in the known part
-  of the core library can do anything.
+  of the core library can do anything. The known part has all functions without generic parameters that cannot reach
+  storage or another contract, and the usual generic ones. A program finds the first group in the source of the core
+  library, by names.
 - An operator such as `+` that writes storage turns off all suggestions about repeated values.
 - Types come from declarations. The rules do not infer them.
 - A read that two functions repeat gets no edit, unless one function calls the other twice.
@@ -102,19 +139,23 @@ and every function that can reach one ends what `hc advise` knows about storage.
 A transaction pays 402 000 L2 gas and 32 L1 data gas more for each slot that was empty before
 (Starknet 0.14.2 to 0.14.5). The gas report of Foundry does not have this in the gas of a call, but
 the gas of a test has it. `hc advise` shows it on a line of its own for `pack-struct`, and
-`--measure` tells it apart from the gas of the calls. It divides what the estimate leaves over by
+`--measure` estimates how many of them the tests no longer fill. It divides what the estimate leaves over by
 that price and rounds.
 
 ## JSON and exit codes
 
-`--json` prints `hc-advice/v1`. Each suggestion has `kind`, `file`, `line`, `title`, `reason`,
+`--json` prints `hc-advise/v1`, and `--report FILE` writes it to a file. `result` is `complete` or `unknown`. Each suggestion has `kind`, `file`, `line`, `title`, `reason`,
 `assumes`, `safety`, `saving`, `patch`, `overlaps` and `measured`. `safety` is `same-value`,
 `gas-only` or `breaks-stored-data`. `together` has the common patch: the `numbers` of its suggestions, `left_out` with a
-`reason` for each other one, `saving`, `measured` and `patch`. It is `null` if fewer than two suggestions go together.
-An error has the [same form as in other commands](errors.md#for-programs).
+`reason` for each other one, `saving`, `measured` and `patch`. With `--patches`, `patch_file` is the path of the file. `together` is `null` if fewer than two suggestions go together.
+In `measured`, `l2_gas_saving` and `l1_data_saving` are what the tests showed, and `saving` is the first one without the
+price of the estimated `new_slots_saving`. `next` is one step as text, or `null`.
 
 | Code | Meaning |
 | --- | --- |
 | 0 | The report is complete. It can have suggestions. |
-| 2 | Unknown: some calls or tests could not be measured. `--allow-unknown` turns this into 0. |
-| 3 | An error, without a report |
+| 1 | A test does not pass. `failed_tests` names it. The report has suggestions from the other tests. |
+| 2 | An error, without a report. One is that the source changed after the tests ran: the patches would not fit |
+| 3 | Unknown: some calls or tests could not be measured. `--allow-unknown` turns this into 0. |
+
+[Conventions](reference/conventions.md) has the codes, fields and words that all commands share.

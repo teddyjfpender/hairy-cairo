@@ -1,8 +1,11 @@
 """Test the comparison of gas behind `hc optimize --contract`.
 
-First compare the value-level meaning of Sierra (`hc-check sierra-values`) with runs of the pinned
-Cairo 2.22.0 compiler on its VM. Then replay an accepted improvement and refuse changed ones. Run after
+Compare the value-level meaning of Sierra (`hc-check sierra-values`) with runs of the pinned
+Cairo 2.22.0 compiler on its VM. Replay an accepted improvement and refuse changed ones. Run after
 building hc, hc-oracle, hc-check and the pinned corpus.
+
+HC_CHECK_JOBS programs run at the same time (2 if it is not set). `--only` is for work on one part, and `--list` shows
+the groups. The gate runs all of them.
 """
 
 import argparse
@@ -18,6 +21,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _groups import Pool, Selection  # noqa: E402
 from check_sierra_traces import (  # noqa: E402
     CORPUS, edge, identifier, pinned, products, read, require, run, save, ty,
 )
@@ -288,23 +292,23 @@ def enter(p, funcs):
     return prices
 
 
-def compare(args, work, doc):
+def compare(args, work, pool):
     """The two interpreters agree on each word and branch."""
-    p = probes(doc)
+    p = probes(read(pinned(args.corpus, "amm_swap")))
     path = work / "probes.json"
     save(path, p.doc)
-    count = 0
-    for name, index, cases in p.cases:
-        for case in cases:
-            words = list(map(str, case))
-            ours = json.loads(run([args.checker, "sierra-values", path, str(index), *words]).stdout)
-            flags = [x for w in words for x in ("--arg", w)]
-            theirs = json.loads(run([args.oracle, "run", path, "--no-gas", "--entry", f"probe::{name}",
-                                     *flags]).stdout)
-            values = list(map(int, theirs["values"]))
-            require(ours == values, f"{name}{case}: {ours} here, {values} in Cairo 2.22.0")
-            count += 1
-    return count
+
+    def check(row):
+        name, index, case = row
+        words = list(map(str, case))
+        ours = json.loads(run([args.checker, "sierra-values", path, str(index), *words]).stdout)
+        flags = [x for w in words for x in ("--arg", w)]
+        theirs = json.loads(run([args.oracle, "run", path, "--no-gas", "--entry", f"probe::{name}",
+                                 *flags]).stdout)
+        values = list(map(int, theirs["values"]))
+        require(ours == values, f"{name}{case}: {ours} here, {values} in Cairo 2.22.0")
+
+    pool.count(same=len(pool.map(check, [(name, index, case) for name, index, cases in p.cases for case in cases])))
 
 
 def charges(args, sierra, entries):
@@ -313,19 +317,19 @@ def charges(args, sierra, entries):
     return out
 
 
-def functions(args):
+def functions(args, work, pool):
     """The operations that the checker takes for functions have as many cursors as it says, first
     among the operands and first on every branch, and no other builtin. This looks at every
     declaration of the corpus."""
     listed = Path(ROOT / "checker/HairyCairoChecker/Improve/Read.lean").read_text()
     listed = listed[listed.index("def functions"):]
     listed = dict(re.findall(r'\("(\w+)", (\d+)\)', listed[:listed.index("/--")]))
-    seen = set()
-    for path in sorted(args.corpus.glob("*/program.sierra.json")):
-        doc = read(path)
+
+    def look(path):
+        seen, doc = set(), read(path)
         names = {d["id"]["id"]: d["long_id"]["generic_id"] for d in doc["libfunc_declarations"]}
         if not listed.keys() & set(names.values()):
-            continue
+            return seen
         types = {t["id"]["id"]: t["long_id"]["generic_id"] for t in doc["type_declarations"]}
         shapes = {s["id"]: s for s in json.loads(run([args.oracle, "signatures", path]).stdout)["signatures"]}
         for line in run([args.checker, "sierra-meanings", path]).stdout.splitlines():
@@ -340,12 +344,16 @@ def functions(args):
                 require(builtin == [True] * k + [False] * (len(list_) - k),
                         f"{name} in {path.parent.name}: the checker counts {k} cursors")
             seen.add(name)
+        return seen
+
+    seen = set().union(*pool.map(look, sorted(args.corpus.glob("*/program.sierra.json"))))
     require(seen == set(listed), f"no declaration of {sorted(set(listed) - seen)} in the corpus")
-    return len(seen)
+    pool.count(plain=len(seen))
 
 
-def forgeries(args, work, doc):
+def forgeries(args, work, pool):
     """Change an accepted pair one place at a time."""
+    doc = read(pinned(args.corpus, "amm_swap"))
     old = work / "old.json"
     source, prices = priced(doc)
     save(old, source)
@@ -353,7 +361,7 @@ def forgeries(args, work, doc):
     save(entries, prices)
     bundle = work / "bundle"
     flags = ["--contract", "--rules", "narrow", "--entry-costs", entries]
-    report = json.loads(run([args.hc, "optimize", old, "-o", bundle, "--require-rewrite", *flags]).stdout)
+    report = json.loads(run([args.hc, "optimize", "--json", old, "-o", bundle, "--require-rewrite", *flags]).stdout)
     require(report["rewrites"] == {"narrow": 4}, f"unexpected selection: {report}")
     claim = report["never_dearer"]
     require(claim == {"claim": "never costs more", "semantics": "value-level Sierra",
@@ -363,7 +371,7 @@ def forgeries(args, work, doc):
     require(sorted(claim["entries"]) == sorted(ids[int(e)] for e in prices), "wrong entry points")
     require([(s["rule"], s["theorem"]) for s in report["steps"]] == [("narrow", None), ("traces", None)],
             "unexpected basis of the steps")
-    run([args.hc, "verify", bundle, "--against", old, *flags])
+    run([args.hc, "verify", "--json", bundle, "--against", old, *flags])
     new = read(bundle / "program.sierra.json")
     sites = {s["kind"]: s for s in read(bundle / "narrow.cert.json")["sites"]}
     table = charges(args, old, entries)
@@ -467,7 +475,7 @@ def forgeries(args, work, doc):
         fewer.append(table)
     out = run([args.checker, "sierra-improves", old, bundle / "program.sierra.json", *fewer], 1, "rejected: OBL-")
     require("code that no entry point in the price file" in out.stderr, f"hidden change: {out.stderr}")
-    return count + 1
+    pool.count(refused=count + 1)
 
 
 def burned(args, work, name, end):
@@ -495,7 +503,7 @@ def burned(args, work, name, end):
     return before, path, charges(args, before, entries), charges(args, path, entries)
 
 
-def counters(args, work):
+def counters(args, work, pool):
     """Refuse a program whose answer depends on its gas, and accept a squash, which returns gas."""
     def answers(pair, budget):
         runs = [json.loads(run([args.oracle, "run", p, "--arg", "0", "--available-gas", str(budget)]).stdout)
@@ -514,7 +522,7 @@ def counters(args, work):
     require(old == new == ["5", "4"], f"squash: {old}, {new}")
     # Without its refunds it is dearer.
     run([args.checker, "sierra-improves", pair[1], pair[0], pair[3], pair[2]], 1, "OBL-IMPROVE")
-    return 1, 2
+    pool.count(same=1, refused=2)
 
 
 def constant_products(doc, operands, literals):
@@ -551,8 +559,9 @@ def constant_products(doc, operands, literals):
     return p.doc, prices
 
 
-def field_products(args, work, doc):
+def field_products(args, work, pool):
     """Use each field law at the limits of its ranges, and refuse it one step beyond."""
+    doc = read(pinned(args.corpus, "amm_swap"))
     top, half = 2**122, 2**123 - 1
     inside = [((MAX, 0, MAX, top), (False, True, False)), ((MAX, top, MAX, 0), (True, False, False)),
               ((MAX, top, MAX, top), (True, True, False)), ((half, 0, MAX, 0), (False, False, True)),
@@ -570,8 +579,8 @@ def field_products(args, work, doc):
         save(old, source)
         save(entries, prices)
         flags = ["--contract", "--rules", "products", "--entry-costs", entries]
-        run([args.hc, "optimize", old, "-o", out, *flags])
-        run([args.hc, "verify", out, "--against", old, *flags])
+        run([args.hc, "optimize", "--json", old, "-o", out, *flags])
+        run([args.hc, "verify", "--json", out, "--against", old, *flags])
         starts = list(map(int, prices))
         sites = {s["call"]: (s["first"], s["second"], s["field"])
                  for s in read(out / "products.cert.json")["sites"]}
@@ -600,7 +609,7 @@ def field_products(args, work, doc):
         out = run([args.checker, "sierra-improves", old, path, charges(args, old, entries),
                    charges(args, path, entries)], 1, "rejected: OBL-")
         require("no law allows the call" in out.stderr, f"{call}: {out.stderr}")
-    return len(calls)
+    pool.count(refused=len(calls))
 
 
 def divided(doc, divisors):
@@ -646,17 +655,17 @@ def divided(doc, divisors):
     return p
 
 
-def divisions(args, work, doc):
+def divisions(args, work, pool):
     """Divide by constants limb by limb, and refuse programs that divide in another way."""
     divisors = [2, 3, 2**62, 2**122 - 1, 2**128, 10 << 128]
-    p = divided(doc, divisors)
+    p = divided(read(pinned(args.corpus, "amm_swap")), divisors)
     old, entries, out = work / "divide.json", work / "divide.entries.json", work / "divide"
     prices = enter(p, [p.doc["funcs"][i] for _, i, _ in p.cases])
     save(old, p.doc)
     save(entries, prices)
     flags = ["--contract", "--rules", "divisions", "--entry-costs", entries]
-    run([args.hc, "optimize", old, "-o", out, *flags])
-    run([args.hc, "verify", out, "--against", old, *flags])
+    run([args.hc, "optimize", "--json", old, "-o", out, *flags])
+    run([args.hc, "verify", "--json", out, "--against", old, *flags])
     sites = read(out / "divisions.cert.json")["sites"]
     require(len(sites) == 6 * len(divisors), f"selected {len(sites)} divisions")
     path, out_entries = out / "program.sierra.json", out / "program.entries.json"
@@ -665,7 +674,7 @@ def divisions(args, work, doc):
     uses = [names.get(r.get("Invocation", {}).get("libfunc_id", {}).get("id")) for r in good["statements"]]
     # One division for a multiple of 2^128 and none for 2^128 itself. A mask and a shift share theirs.
     require(uses.count("bounded_int_div_rem") == 5 * (2 * 4 + 1), "divided too often")
-    table, forged = charges(args, old, entries), work / "divide-forged.json"
+    table = charges(args, old, entries)
 
     def agree(path, name, index, cases):
         for a, b, expected in cases:
@@ -676,9 +685,10 @@ def divisions(args, work, doc):
             require(ours == list(map(int, theirs)) == [expected], f"{name}{words}: {ours}, {theirs}")
         return len(cases)
 
-    count = refused = 0
-    for name, index, cases in p.cases:
-        count += agree(path, name, index, cases[index % 3::3])
+    def forge(row):
+        """Exchange limbs of one function. The number of equal runs and of refused programs."""
+        name, index, cases = row
+        count, refused, forged = agree(path, name, index, cases[index % 3::3]), 0, work / f"{name}-forged.json"
         start = good["funcs"][index]["entry_point"]
         for row in range(start, start + next(i for i, use in enumerate(uses[start:]) if use is None)):
             use = deepcopy(good["statements"][row]["Invocation"])
@@ -700,8 +710,11 @@ def divisions(args, work, doc):
             else:
                 # The exchanged limb is not used, or both are equal.
                 count += agree(forged, name, index, cases[::3])
+        return count, refused
+
+    count, refused = map(sum, zip(*pool.map(forge, p.cases)))
     require(refused > 3 * len(p.cases) / 2, f"refused only {refused} exchanged limbs")
-    return count, refused
+    pool.count(same=count, refused=refused)
 
 
 def shortened(p, kind, version):
@@ -753,7 +766,7 @@ def shortened(p, kind, version):
     return {"twice": twice, "built": built}[kind]
 
 
-def repeats(args, work):
+def repeats(args, work, pool):
     """One program may leave out a division that it has done, and a match whose way is known."""
     source = work / "curve.json"
     run([args.oracle, "compile", ROOT / "bench/front/curve.cairo", "-o", source])
@@ -787,7 +800,7 @@ def repeats(args, work):
                       "rejected: OBL-IMPROVE" if v > 1 else "")
             require(v > 1 or CLAIM in out.stdout, f"{kind}{v}: no verdict")
             refused += out.returncode
-    return count, refused
+    pool.count(same=count, refused=refused)
 
 
 def hashed(doc):
@@ -855,18 +868,18 @@ def hashed(doc):
     return p
 
 
-def hashes(args, work, doc):
+def hashes(args, work, pool):
     """Hash the same pair once, and refuse programs that carry another value."""
-    p = hashed(doc)
+    p = hashed(read(pinned(args.corpus, "amm_swap")))
     p.cases = [c for c in p.cases if c[2]]
     old, entries, out = work / "hash.json", work / "hash.entries.json", work / "hash"
     prices = enter(p, [p.doc["funcs"][i] for _, i, _ in p.cases])
     save(old, p.doc)
     save(entries, prices)
     flags = ["--contract", "--rules", "reuse", "--entry-costs", entries]
-    run([args.hc, "optimize", old, "-o", out, "--allow-dearer", *flags], 1, "no checker of its own")
-    run([args.hc, "optimize", old, "-o", out, *flags])
-    run([args.hc, "verify", out, "--against", old, *flags])
+    run([args.hc, "optimize", "--json", old, "-o", out, "--allow-dearer", *flags], 2, "no checker of its own")
+    run([args.hc, "optimize", "--json", old, "-o", out, *flags])
+    run([args.hc, "verify", "--json", out, "--against", old, *flags])
     sites = read(out / "reuse.cert.json")["sites"]
     require(len(sites) == 4, f"reused {len(sites)} hashes")
     path, prices = out / "program.sierra.json", out / "program.entries.json"
@@ -901,10 +914,10 @@ def hashes(args, work, doc):
                 require(answers(old, name, cases) == answers(forged, name, cases), f"{name}: accepted")
                 count += len(cases)
     require(refused >= 6, f"refused only {refused} changed hashes")
-    return count, refused
+    pool.count(same=count, refused=refused)
 
 
-def selections(args, work):
+def selections(args, work, pool):
     """Keep a branch site that never costs more, and refuse the others with their reason."""
     count = 0
     for name, kept in [("amm_swap", 1), ("panic_message", 0), ("erc20_supply_u256", 0)]:
@@ -913,24 +926,24 @@ def selections(args, work):
         prices, out, loose = [work / f"{name}{end}" for end in (".json", "", "-loose")]
         save(prices, {str(main["entry_point"]): 1000000})
         flags = ["--contract", "--rules", "branches", "--entry-costs", prices]
-        first = run([args.hc, "optimize", source, "-o", out, *flags])
+        first = run([args.hc, "optimize", "--json", source, "-o", out, *flags])
         rewrites = json.loads(first.stdout)["rewrites"]
         require(rewrites == ({"branches": kept} if kept else {}), f"{name}: selected {rewrites}")
-        run([args.hc, "verify", out, "--against", source, *flags])
+        run([args.hc, "verify", "--json", out, "--against", source, *flags])
         if not kept:
             refused = first.stderr.count("refused the call at row")
             require(refused, f"{name}: no reason for the refused sites")
             require(read(out / "program.sierra.json") == read(source), f"{name}: program changed")
-            run([args.hc, "optimize", source, "-o", loose, "--require-rewrite", "--allow-dearer", *flags])
-            run([args.hc, "verify", loose, "--against", source, "--allow-dearer", *flags])
-            run([args.hc, "verify", loose, "--against", source, *flags], 1, "OBL-IMPROVE")
+            run([args.hc, "optimize", "--json", source, "-o", loose, "--require-rewrite", "--allow-dearer", *flags])
+            run([args.hc, "verify", "--json", loose, "--against", source, "--allow-dearer", *flags])
+            run([args.hc, "verify", "--json", loose, "--against", source, *flags], 1, "OBL-IMPROVE")
             count += refused
         flags[2] = "tail"
-        run([args.hc, "optimize", source, "-o", work / "conflict", *flags], 1, "needs --allow-dearer")
-    return count
+        run([args.hc, "optimize", "--json", source, "-o", work / "conflict", *flags], 2, "needs --allow-dearer")
+    pool.count(dearer=count)
 
 
-def refunds(args, work):
+def refunds(args, work, pool):
     """Pass the gas counter to helpers, give back unused gas, and refuse sites that can cost more."""
     count = 0
     others = "narrow,inline,branches,refund"
@@ -941,8 +954,8 @@ def refunds(args, work):
         prices, out = work / f"{name}-refund.json", work / f"{name}-refund"
         save(prices, {str(main["entry_point"]): 1000000})
         flags = ["--contract", "--rules", rules, "--entry-costs", prices]
-        cmd = [args.hc, "optimize", source, "-o", out, *flags]
-        run([*cmd, "--allow-dearer"], 1, "no checker of its own")
+        cmd = [args.hc, "optimize", "--json", source, "-o", out, *flags]
+        run([*cmd, "--allow-dearer"], 2, "no checker of its own")
         # The default leaves out sites that save little.
         run(cmd)
         proof = out / "refund.cert.json"
@@ -954,7 +967,7 @@ def refunds(args, work):
         refused = [int(line.split()[6].rstrip(":")) for line in first.stderr.splitlines()
                    if line.startswith("refund: refused the call at row")]
         require(refused == dearer, f"{name}: refused {refused}")
-        run([args.hc, "verify", out, "--against", source, *flags])
+        run([args.hc, "verify", "--json", out, "--against", source, *flags])
         cert = read(proof)
         require([len(s["threaded"]) for s in cert["sites"]] == threaded, f"{name}: {cert['sites']}")
         # A function may only grow by the counter.
@@ -979,39 +992,40 @@ def refunds(args, work):
         count += 1 + len(dearer)
         if dearer:
             save(proof, {**cert, "sites": [*cert["sites"], *({"call": n} for n in dearer)]})
-            run([args.hc, "verify", out, "--against", source, *flags], 1,
+            run([args.hc, "verify", "--json", out, "--against", source, *flags], 1,
                 "missing or different optimization.cert.json")
-    return count
+    pool.count(dearer=count)
+
+
+GROUPS = {"meaning": compare, "forgeries": forgeries, "products": field_products, "divisions": divisions,
+          "repeats": repeats, "hashes": hashes, "counters": counters, "selections": selections, "refunds": refunds,
+          "functions": functions}
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    selection = Selection(parser, list(GROUPS))
     parser.add_argument("hc", type=Path)
     parser.add_argument("oracle", type=Path)
     parser.add_argument("checker", type=Path)
     parser.add_argument("--corpus", type=Path, default=CORPUS)
     args = parser.parse_args()
+    selection.read(args.only)
     for name in ("hc", "oracle", "checker"):
         setattr(args, name, getattr(args, name).resolve(strict=True))
     os.environ.update(HC_CHECK=str(args.checker), HC_ORACLE=str(args.oracle))
     with tempfile.TemporaryDirectory(prefix="hc-improvement-") as temp:
-        work = Path(temp)
-        doc = read(pinned(args.corpus, "amm_swap"))
-        same = compare(args, work, doc)
-        refused = forgeries(args, work, doc) + field_products(args, work, doc)
-        runs, forged = divisions(args, work, doc)
-        same, refused = same + runs, refused + forged
-        runs, forged = repeats(args, work)
-        same, refused = same + runs, refused + forged
-        runs, forged = hashes(args, work, doc)
-        same, refused = same + runs, refused + forged
-        runs, forged = counters(args, work)
-        same, refused = same + runs, refused + forged
-        dearer = selections(args, work) + refunds(args, work)
-        plain = functions(args)
-    print(f"Improvement checker: {same} runs agree with Cairo 2.22.0, "
-          f"{refused} changed programs and {dearer} dearer call sites refused. "
-          f"{plain} operations are functions with the cursors of the pinned compiler.")
+        pool = Pool()
+        for group in selection.chosen:
+            # The groups run at the same time and use the same names of files.
+            work = Path(temp) / group
+            work.mkdir()
+            pool.submit(group, GROUPS[group], args, work, pool)
+        pool.finish()
+    n = pool.counts
+    selection.summary(f"Improvement checker: {n['same']} runs agree with Cairo 2.22.0, "
+                      f"{n['refused']} changed programs and {n['dearer']} dearer call sites refused. "
+                      f"{n['plain']} operations are functions with the cursors of the pinned compiler.")
 
 
 if __name__ == "__main__":

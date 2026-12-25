@@ -6,9 +6,10 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
 
+use crate::exit::No;
 use crate::scratch::Scratch;
 
 fn absent(path: &Path) -> Result<bool> {
@@ -35,17 +36,19 @@ pub(crate) struct Store {
 impl Store {
     pub(crate) fn open(bundle: &Path, verify: bool) -> Result<Self> {
         let (parent, supplied) = if verify {
-            ensure!(bundle.symlink_metadata()?.is_dir(), "expected a bundle directory");
+            let found = bundle.symlink_metadata();
+            let found = found.with_context(|| format!("opening {}", bundle.display()))?;
+            ensure!(found.is_dir(), "{} is not the directory of a bundle", bundle.display());
             let mut files = BTreeMap::new();
             for item in bundle.read_dir()? {
                 let item = item?;
                 let name =
                     item.file_name().into_string().ok().context("invalid bundle filename")?;
-                ensure!(item.file_type()?.is_file(), "non-regular bundle file {name}");
-                ensure!(
-                    Path::new(&name).extension() == Some(std::ffi::OsStr::new("json")),
-                    "unexpected bundle file {name}"
-                );
+                if !item.file_type()?.is_file()
+                    || Path::new(&name).extension() != Some(std::ffi::OsStr::new("json"))
+                {
+                    bail!(No::because(format!("unexpected file in the bundle: {name}")));
+                }
                 files.insert(name, fs::read(item.path())?);
             }
             (std::env::temp_dir(), Some(files))

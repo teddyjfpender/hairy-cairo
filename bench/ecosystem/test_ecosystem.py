@@ -1,4 +1,5 @@
 """Offline controls over inventory, projection, timing and proof identities."""
+from collections import Counter
 from copy import deepcopy
 import json
 from pathlib import Path
@@ -7,6 +8,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import diff  # noqa: E402
 import prepare  # noqa: E402
 import replay  # noqa: E402
 import report  # noqa: E402
@@ -79,6 +81,16 @@ class Corpus(unittest.TestCase):
             test["projects"][bad] = test["projects"].pop(first)
             with self.assertRaises(ValueError):
                 report.validate_sources(test)
+
+    def test_compared_builds(self):
+        saved = json.loads((report.HERE / "diff-results.json").read_text())
+        pairs = diff.pairs()
+        self.assertEqual((saved["pairs"], saved["without_files"]), (len(pairs), 0))
+        kinds = Counter(pair[0] for pair in pairs)
+        self.assertEqual({kind: count["classes"] for kind, count in saved["groups"].items()}, dict(kinds))
+        for kind, count in saved["groups"].items():
+            words = sum(n for key, n in count.items() if key.startswith("classes "))
+            self.assertEqual(words, count["classes"], kind)
 
     def test_inventory(self):
         with TemporaryDirectory() as tmp:

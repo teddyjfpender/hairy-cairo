@@ -9,6 +9,8 @@ with an exit code:
 | 1 | Not certified, or a required claim is missing | Fail. Read the report. |
 | 2 | The run proves nothing: a tool failed, or the command was wrong | Fail. Look at the setup first. |
 
+[The other commands](../reference/conventions.md#exit-codes) use the same codes, and 3 for unknown.
+
 ## Decide what to require
 
 Without options, the command passes if the step from Sierra to CASM is proved. Name the claims that your
@@ -59,6 +61,38 @@ Some rules that keep the answer honest:
 * Do not take the checker from a place that the change under test can write to, such as a cache of a fork.
 * Do not hide exit code 2. It says that nothing was proved.
 * Set no variable that starts with `HC_`, except `HC_SCARB`. They replace the tools.
+
+## Check what a pull request changes
+
+[`hc same`](../same.md) compares the behaviour of two builds, and [`hc gas diff`](../gas.md) the gas of the tests.
+Check out the old version next to the new one, build both with the profile that you declare, and compare:
+
+<!-- not run: it names a file of yours -->
+```sh
+git worktree add ../before origin/main
+(cd ../before && "$HC_SCARB" --release build) && "$HC_SCARB" --release build
+hc same ../before/target/release target/release --expect expected-changes.txt \
+  --report same.json --markdown same.md
+hc gas diff ../before . --run --release --max-increase 1% --report gas.json --markdown gas.md
+```
+
+| Exit code | `hc same` | `hc gas diff` |
+| --- | --- | --- |
+| 0 | All entry points are proved the same, or the file expects their answer | No call is over its limit |
+| 1 | An unexpected difference was shown | A call is over its limit |
+| 2 | An error, without a report | An error, without a report |
+| 3 | Something unexpected is not decided, or only one version has it | A call or a test could not be measured |
+
+Both commands have to run, also if the first one fails, so keep their exit codes and fail at the end. The Markdown
+files are short tables for a comment or for the summary of the job. They exist after an error, too. The
+JSON files have everything else.
+
+`expected-changes.txt` [lists the entry points](../same.md#in-ci) that the pull request changes on purpose. If gas may
+grow for one of them, add a limit such as `--max-increase Vault.deposit=20000`.
+
+To show a reviewer which entry points, parts of the ABI and sizes changed, add
+`hc diff ../before/target/release target/release --markdown diff.md`. [`hc diff`](../diff.md) ends with exit code 1 for every
+change, so do not fail the job for that.
 
 ## Contracts
 

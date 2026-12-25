@@ -1,0 +1,122 @@
+//! A Starknet contract class as the commands decode it.
+//!
+//! Two programs decode a class: this one and `hc-oracle`, which has the official library. They must
+//! agree, so a mistake in one of them cannot point a proof at another program.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use anyhow::{Context, Result, ensure};
+use hc_sierra::SierraProgram;
+use serde_json::Value;
+
+use crate::problem::{Code, Problem};
+use crate::{oracle, process};
+
+/// The gas that Starknet takes before it calls an entry point.
+const ENTRY_POINT_COST: i64 = 10_000;
+
+/// Whether this JSON value is a Sierra class, as Scarb and the network write it.
+pub(crate) fn is_class(value: &Value) -> bool {
+    value["sierra_program"].is_array() && value["entry_points_by_type"].is_object()
+}
+
+/// The class in the file `path` with these bytes. Every command that takes a class refuses another
+/// file with the same words.
+pub(crate) fn parse(path: &Path, bytes: &[u8]) -> Result<Value, Problem> {
+    let wrong = |what: &str| {
+        let next = "give the *.contract_class.json that Scarb writes into target/dev";
+        Problem::new(Code::Usage, format!("{} {what}", path.display()), next)
+    };
+    match serde_json::from_slice::<Value>(bytes) {
+        Ok(class) if is_class(&class) => Ok(class),
+        Ok(other) if other["bytecode"].is_array() => {
+            Err(wrong("is a compiled class, without the Sierra program"))
+        }
+        Ok(_) => Err(wrong("is not a contract class")),
+        Err(error) => Err(wrong(&format!("is not a contract class: {error}"))),
+    }
+}
+
+/// The ABI. A class file has it as JSON, and the network gives the text of that JSON.
+pub(crate) fn abi(class: &Value) -> Value {
+    match &class["abi"] {
+        // The class hash covers any text, so a broken one must not pass for a class without an ABI.
+        Value::String(text) => serde_json::from_str(text).unwrap_or_else(|_| text.as_str().into()),
+        abi => abi.clone(),
+    }
+}
+
+pub(crate) struct Decoded {
+    /// The Sierra program without names.
+    pub(crate) sierra: Value,
+    pub(crate) program: SierraProgram,
+    /// The price of each entry point by the first statement of its function.
+    pub(crate) prices: BTreeMap<usize, i64>,
+    /// The same program and prices as `hc-oracle` wrote them.
+    pub(crate) files: [PathBuf; 2],
+}
+
+/// The rows of the three lists of entry points, with their kinds.
+pub(crate) fn points(class: &Value) -> Result<Vec<(&'static str, &Value)>> {
+    let mut rows = Vec::new();
+    for (key, kind) in
+        [("EXTERNAL", "external"), ("L1_HANDLER", "l1-handler"), ("CONSTRUCTOR", "constructor")]
+    {
+        let points = class["entry_points_by_type"][key].as_array();
+        let points = points.with_context(|| format!("the class has no list {key}"))?;
+        rows.extend(points.iter().map(|point| (kind, point)));
+    }
+    Ok(rows)
+}
+
+/// The position of the function that an entry point calls.
+pub(crate) fn position(point: &Value) -> Result<usize> {
+    let index = point["function_idx"].as_u64().and_then(|n| usize::try_from(n).ok());
+    index.context("an entry point names no function")
+}
+
+fn own(class: &Value) -> Result<(Value, SierraProgram, BTreeMap<usize, i64>)> {
+    let sierra = hc_sierra::class_sierra(&class["sierra_program"]).map_err(anyhow::Error::msg)?;
+    let program = hc_sierra::parse_json(&serde_json::to_vec(&sierra)?)?;
+    let mut prices = BTreeMap::new();
+    for (_, point) in points(class)? {
+        let function = program.functions.get(position(point)?);
+        let function = function.context("an entry point names no function")?;
+        prices.insert(function.entry, ENTRY_POINT_COST);
+    }
+    Ok((sierra, program, prices))
+}
+
+/// Decode `class`, which `file` contains. `hc-oracle` writes its answer into the new directory `out`.
+pub(crate) fn decode(class: &Value, file: &Path, out: &Path) -> Result<Decoded> {
+    let mut command = Command::new(oracle());
+    command.arg("class-inputs").arg(file).arg("-o").arg(out);
+    process::tool(&mut command, "hc-oracle (set HC_ORACLE)")
+        .context("reading the Sierra program of the class")?;
+    let (sierra, program, prices) =
+        own(class).context("reading the Sierra program of the class")?;
+    let files = ["input.sierra.json", "input.entries.json"].map(|name| out.join(name));
+    let other = std::fs::read(&files[0]).context("hc-oracle wrote no Sierra")?;
+    let other: Value = serde_json::from_slice(&other).context("invalid Sierra from hc-oracle")?;
+    let entries = std::fs::read_to_string(&files[1]).context("hc-oracle wrote no entry points")?;
+    let entries = hc_core::entry::parse(&entries).map_err(anyhow::Error::msg)?;
+    ensure!(
+        other == sierra && entries == prices,
+        "hc-oracle gave another Sierra program or other entry points than the class has"
+    );
+    Ok(Decoded { sierra, program, prices, files })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_abi_is_json_or_the_text_of_it() {
+        let of = |value: Value| abi(&serde_json::json!({ "abi": value }));
+        assert_eq!(of(serde_json::json!([{ "a": 1 }])), of("[{\"a\": 1}]".into()));
+        assert_ne!(of("[broken".into()), abi(&serde_json::json!({})));
+    }
+}

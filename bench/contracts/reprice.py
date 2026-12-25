@@ -77,11 +77,13 @@ def execute(args, name, index, work):
         flags += ["--pattern", file]
     if args.allow_dearer:
         flags.append("--allow-dearer")
-    report = json.loads(call(args.rust, "optimize", src, "-o", bundle, *flags, env=env))
+    report = json.loads(call(args.rust, "optimize", "--json", src, "-o", bundle, *flags, env=env))
     require(report["gas"] == "repriced" and report["format"] == "hc-optimization/contract/v1",
             "unexpected Sierra rewrite")
     if not args.explore:
-        require(report == json.loads(call(args.rust, "verify", bundle, "--against", src, *flags, env=env)), "unreplayable Sierra rewrite")
+        again = json.loads(call(args.rust, "verify", "--json", bundle, "--against", src, *flags, env=env))
+        # Only a replay says whether it compared a class file.
+        require(report == {k: v for k, v in again.items() if k != "class"}, "unreplayable Sierra rewrite")
     candidate, moved = bundle / "program.sierra.json", bundle / "program.entries.json"
     new_class, new_stock = work / "new.contract_class.json", work / "new.compiled_contract_class.json"
     repack = ["--pass-gas", "--compute"]

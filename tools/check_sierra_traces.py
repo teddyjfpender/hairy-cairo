@@ -12,8 +12,11 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _common import manifest  # noqa: E402
 
 CORPUS = Path(__file__).resolve().parents[1] / "build/targets/2.22.0/corpus"
 STAGES = ("tail", "share", "hash", "inline", "branches")
@@ -294,7 +297,8 @@ def split_return(original):
 
 def run(cmd, status=0, reason="", **kwargs):
     proc = subprocess.run(cmd, text=True, capture_output=True, timeout=120, **kwargs)
-    require(proc.returncode == status and reason in proc.stderr and "panicked at" not in proc.stderr,
+    # With --json, a command of hc prints the reason on the standard output.
+    require(proc.returncode == status and reason in proc.stderr + proc.stdout and "panicked at" not in proc.stderr,
             f"{cmd}: expected exit {status} and {reason!r}, got {proc.returncode}\n"
             f"{proc.stdout[:500]}\n{proc.stderr[:1000]}")
     return proc
@@ -492,9 +496,9 @@ def check_bundle(args, work, name, source, *, stage=None, split=None, expected=N
         flags += ["--entry-costs", prices]
     if split is not None or stage:
         flags += ["--require-rewrite"]
-    verify = [args.hc, "verify", out, "--against", source, *flags]
-    report = json.loads(run([args.hc, "optimize", source, "-o", out, *flags]).stdout)
-    require(report == read(out / "manifest.json") == json.loads(run(verify).stdout),
+    verify = [args.hc, "verify", "--json", out, "--against", source, *flags]
+    report = json.loads(run([args.hc, "optimize", "--json", source, "-o", out, *flags]).stdout)
+    require(manifest(report) == read(out / "manifest.json") == manifest(json.loads(run(verify).stdout)),
             f"{name}: replay did not reproduce the manifest")
     require(report["format"] == "hc-optimization/contract/v1" and report["gas"] == "repriced",
             f"{name}: missing explicit gas repricing")
@@ -529,7 +533,7 @@ def check_bundle(args, work, name, source, *, stage=None, split=None, expected=N
                        split=split)
     if name == "pinned":
         require(not report["rewrites"], "pinned identity case unexpectedly changed")
-        refuse(args, work, source, "no supported Sierra rewrite", "--require-rewrite")
+        refuse(args, work, source, "no supported Sierra rewrite", "--require-rewrite", code=1)
         refuse(args, work, source, "the comparison of gas needs --entry-costs", dearer=False)
     elif name == "inline":
         # These are CLI binding checks, separate from structural Lean replay.
@@ -537,7 +541,7 @@ def check_bundle(args, work, name, source, *, stage=None, split=None, expected=N
         prices_file = out / "program.entries.json"
         save(prices_file, fixed)
         report["sha256"][prices_file.name] = sha256(prices_file.read_bytes()).hexdigest()
-        save(out / "manifest.json", report)
+        save(out / "manifest.json", manifest(report))
         run(verify, 1, "program.entries.json")
         prices.write_text('{"0":100,"0":100}\n', encoding="utf-8")
         refuse(args, work, source, "duplicate entry statement", "--entry-costs", prices)
@@ -546,12 +550,13 @@ def check_bundle(args, work, name, source, *, stage=None, split=None, expected=N
     return rejected
 
 
-def refuse(args, work, source, reason, *flags, dearer=True):
+def refuse(args, work, source, reason, *flags, dearer=True, code=2):
+    """The exit code is 1 for the answer no, and 2 for a wrong option or file."""
     out = work / "refused"
-    cmd = [args.hc, "optimize", source, "-o", out, "--contract", "--rules", "none", *flags]
+    cmd = [args.hc, "optimize", "--json", source, "-o", out, "--contract", "--rules", "none", *flags]
     if dearer:
         cmd.append("--allow-dearer")
-    run(cmd, 1, reason)
+    run(cmd, code, reason)
     require(not out.exists(), "failed optimization published a bundle")
 
 

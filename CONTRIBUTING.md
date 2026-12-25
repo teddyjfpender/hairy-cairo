@@ -24,7 +24,17 @@ access once. `make check` works offline. It takes long and uses several cores. T
 make -j2 check HC_CHECK_JOBS=2
 ```
 
-While you work, run only the part that you changed:
+While you work, use the quick test:
+
+```sh
+make quick
+```
+
+It looks at the files that you changed since you left `main`, builds what they need and runs the tests that fit, the
+short ones first. Then it says what it did not run. `make quick PLAN=1` only lists the steps, and `BASE=COMMIT` compares
+with another commit. A green quick test is **no** reason to skip `make check`.
+
+You can also run one part yourself:
 
 | You changed | Run |
 | --- | --- |
@@ -32,7 +42,23 @@ While you work, run only the part that you changed:
 | Rust files in `rs/` | `make rs lint-rs test-rs` |
 | Haskell files in `hs/` | `make hs test-hs` |
 | Documents | `python3 -I tools/test_docs.py`, then `make test-docs` |
+| A text or a JSON field of `hc gas`, `advise`, `bound`, `op`, `rule`, `same`, `diff`, `optimize` or `verify` | `python3 -I tools/test_claims.py`. A new claim needs a row in [the table](docs/spec/30-claims-of-commands.md) |
 | The layout, a Makefile rule or a tool | `make lint-structure` |
+
+The slow test scripts have groups. `--list` shows them, and `--only` runs some of them on the tools that you built:
+
+| You changed | Run |
+| --- | --- |
+| How `hc certify` reads input, checks a claim or reports it | `tools/test_certify.py --only input`, `source`, `backend`, `class` or `report` |
+| `hc optimize`, or the checker for cheaper Sierra | `tools/check_improvement.py --only divisions`, for example |
+| `hc bound` | `tools/test_bound.py --only command,forged` |
+| `hc same` | `tools/check_same_command.py --only report` |
+| `hc diff` | `tools/check_diff_command.py --only abi`, for example |
+| A page with commands | `tools/test_docs.py --run ... --only docs/certify.md` |
+
+Start them with `python3 -I`, and take the other arguments from the rule `conform` of the `Makefile`. `HC_CHECK_JOBS=4`
+runs four programs at the same time. The last line of such a run starts with `PARTIAL`. It is no result of
+the script, and the gate always runs all groups.
 
 Run the whole `make check` before you propose the change, and say in the proposal on which commit it passed.
 

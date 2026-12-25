@@ -1,23 +1,19 @@
 //! What `hc same` knows about one contract class: its entry points, their names, and the source
 //! line of a statement.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
-use num_bigint::BigUint;
 use serde_json::{Value, json};
-use sha3::{Digest, Keccak256};
 
-use crate::process;
+use crate::names::{false_name, from_debug, interface, normal};
+use crate::{identity, process};
 
-/// Annotation that Scarb writes with the setting in [`SETTING`].
+/// Annotation that Scarb writes with the setting in `crate::places`.
 const PLACES: &str = "/sierra_program_debug_info/annotations/github.com~1software-mansion~1cairo-coverage/statements_code_locations";
-/// The Scarb setting that puts source places into a class.
-pub(super) const SETTING: &str =
-    "[profile.dev.cairo]\nunstable-add-statements-code-locations-debug-info = true";
 const KINDS: [(&str, &str); 3] =
     [("CONSTRUCTOR", "constructor"), ("EXTERNAL", "external"), ("L1_HANDLER", "l1_handler")];
 /// Decoding a class takes seconds. A longer run is a fault.
@@ -39,55 +35,34 @@ pub(super) struct Class {
     pub(super) entries: BTreeMap<Key, usize>,
     pub(super) abi: Value,
     pub(super) has_places: bool,
+    /// The class hash and the digest of the file.
+    pub(super) identity: Value,
     names: BTreeMap<String, String>,
     /// First statement and name of each function, in the order of the statements.
     functions: Vec<(usize, String)>,
     /// Name by position.
     by_position: Vec<String>,
-    places: BTreeMap<usize, (String, u64)>,
-}
-
-/// The selector of a name, in the form that classes use.
-fn selector(name: &str) -> String {
-    let mut hash: [u8; 32] = Keccak256::digest(name.as_bytes()).into();
-    hash[0] &= 3;
-    normal(&BigUint::from_bytes_be(&hash).to_str_radix(16))
-}
-
-/// A hexadecimal number without zeros in front.
-pub(super) fn normal(text: &str) -> String {
-    let digits = text.trim_start_matches("0x").trim_start_matches('0').to_lowercase();
-    format!("0x{}", if digits.is_empty() { "0" } else { &digits })
+    places: BTreeMap<usize, Place>,
 }
 
 impl Class {
     /// Reads a class file, and decodes its program into the new directory `scratch`.
     pub(super) fn read(path: &Path, scratch: &Path) -> Result<Self> {
         let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
-        let mut class: Value = serde_json::from_slice(&bytes)
-            .with_context(|| format!("{} is not valid JSON", path.display()))?;
-        if class.get("sierra_program").is_none() {
-            bail!(
-                "{} has no Sierra program. This command takes Sierra classes, which Scarb writes as \
-                 *.contract_class.json",
-                path.display()
-            );
-        }
-        let abi = match class["abi"].take() {
-            Value::String(text) => serde_json::from_str(&text).unwrap_or(Value::Null),
-            abi => abi,
-        };
-        // The network gives the ABI as text, which the official reader does not take.
-        let bare = scratch.with_extension("class.json");
-        std::fs::write(&bare, serde_json::to_vec(&class)?)?;
+        let class = crate::class::parse(path, &bytes)?;
+        let abi = crate::class::abi(&class);
+        // The other program must read the same bytes, even if a build changes the file now.
+        let copy = scratch.with_extension("class.json");
+        std::fs::write(&copy, &bytes)?;
         let run = process::bounded(
-            Command::new(crate::oracle()).arg("class-inputs").arg(&bare).arg("-o").arg(scratch),
+            Command::new(crate::oracle()).arg("class-inputs").arg(&copy).arg("-o").arg(scratch),
             PATIENCE,
         )
         .context("cannot run hc-oracle (set HC_ORACLE)")?;
         if !run.status.success() {
             bail!("{}: {}", path.display(), String::from_utf8_lossy(&run.stderr).trim());
         }
+        let identity = identity::class(path, &bytes)?;
         let sierra = scratch.join("input.sierra.json");
         let program = hc_sierra::parse_json(&std::fs::read(&sierra)?)
             .map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
@@ -103,7 +78,7 @@ impl Class {
             .functions
             .iter()
             .enumerate()
-            .map(|(i, f)| labels.get(&f.id.0).map_or_else(|| format!("function {i}"), |n| plain(n)))
+            .map(|(i, f)| labels.get(&f.id.0).map_or_else(|| nameless(i), |n| plain(n)))
             .collect();
         let mut functions: Vec<_> =
             program.functions.iter().map(|f| f.entry).zip(by_position.iter().cloned()).collect();
@@ -124,9 +99,8 @@ impl Class {
                 entries.insert(Key { kind, selector: normal(text) }, index);
             }
         }
-        let mut names = BTreeMap::new();
-        collect(&abi, &mut names);
-        let places: BTreeMap<usize, (String, u64)> = class
+        let names = interface(&abi);
+        let places: BTreeMap<usize, Place> = class
             .pointer(PLACES)
             .and_then(Value::as_object)
             .into_iter()
@@ -139,6 +113,7 @@ impl Class {
             entries,
             abi,
             has_places: !places.is_empty(),
+            identity,
             names,
             functions,
             by_position,
@@ -146,41 +121,77 @@ impl Class {
         })
     }
 
-    /// The name of an entry point in the source.
+    /// The name whose hash is the selector, from the ABI or the debug information.
     pub(super) fn name(&self, key: &Key) -> Option<String> {
-        self.names.get(&key.selector).cloned().or_else(|| {
-            let function = self.by_position.get(*self.entries.get(key)?)?;
-            // The compiler calls it Contract::__wrapper__Impl__name.
-            Some(function.rsplit("::").next()?.rsplit("__").next()?.to_owned())
-        })
+        self.names
+            .get(&key.selector)
+            .cloned()
+            .or_else(|| from_debug(self.label(key)?, &key.selector))
     }
 
-    /// A statement for the report: its function and the closest source line at or before it.
-    pub(super) fn place(&self, statement: usize) -> Value {
+    /// What the debug information calls the function of an entry point.
+    fn label(&self, key: &Key) -> Option<&str> {
+        let index = *self.entries.get(key)?;
+        self.by_position.get(index).map(String::as_str).filter(|name| **name != nameless(index))
+    }
+
+    /// The name that the debug information claims for an entry point, if its hash is not the selector.
+    pub(super) fn false_name(&self, key: &Key) -> Option<String> {
+        false_name(self.label(key)?, &key.selector)
+    }
+
+    /// Names in the ABI that no entry point has. A caller that uses them fails.
+    pub(super) fn absent(&self) -> Vec<&str> {
+        let there = |selector: &String| self.entries.keys().any(|key| key.selector == *selector);
+        self.names
+            .iter()
+            .filter(|(selector, _)| !there(selector))
+            .map(|(_, name)| &**name)
+            .collect()
+    }
+
+    /// Selectors of entry points that the ABI leaves out.
+    pub(super) fn unlisted(&self) -> Vec<&str> {
+        let keys = self.entries.keys().filter(|key| !self.names.contains_key(&key.selector));
+        keys.map(|key| key.selector.as_str()).collect()
+    }
+
+    /// The lines of the user that have some of these statements and none of `without`.
+    pub(super) fn lines(&self, statements: &[usize], without: &[usize]) -> Vec<Value> {
+        let lines = |statements: &[usize]| -> BTreeSet<(&str, u64)> {
+            let places = statements.iter().filter_map(|n| self.places.get(n));
+            places.filter(|p| !p.generated).map(|p| (p.file.as_str(), p.line)).collect()
+        };
+        let (some, without) = (lines(statements), lines(without));
+        some.difference(&without)
+            .map(|(file, line)| json!({ "file": file, "line": line }))
+            .collect()
+    }
+
+    /// The end of a path for the report: its function, and the closest line of the user. `path` has the
+    /// last statement first. Code of the library or of a macro has no line that a reader could look at,
+    /// so the line is that of the last statement before it that has one.
+    pub(super) fn place(&self, path: &[usize]) -> Option<Value> {
+        let statement = *path.first()?;
         let at = self.functions.partition_point(|(entry, _)| *entry <= statement);
         let function = at.checked_sub(1).map(|i| &self.functions[i]);
         let first = function.map_or(0, |(entry, _)| *entry);
-        let place = self.places.range(first..=statement).next_back();
-        json!({
+        let own = |n: &usize| self.places.get(n).filter(|place| !place.generated).map(|p| (*n, p));
+        let near = || self.places.range(first..=statement).next_back().map(|(n, p)| (*n, p));
+        let place = path.iter().find_map(own).or_else(near);
+        Some(json!({
             "statement": statement,
             "function": function.map(|(_, name)| name),
-            "file": place.map(|(_, (file, _))| file),
-            "line": place.map(|(_, (_, line))| line),
-        })
+            "file": place.map(|(_, place)| &place.file),
+            "line": place.map(|(_, place)| place.line),
+            "line_statement": place.map(|(n, _)| n),
+        }))
     }
 }
 
-/// Names of entry points in an ABI, by selector.
-fn collect(items: &Value, names: &mut BTreeMap<String, String>) {
-    for item in items.as_array().into_iter().flatten() {
-        match (item["type"].as_str(), item["name"].as_str()) {
-            (Some("interface"), _) => collect(&item["items"], names),
-            (Some("function" | "constructor" | "l1_handler"), Some(name)) => {
-                names.insert(selector(name), name.to_owned());
-            }
-            _ => {}
-        }
-    }
+/// The name of a function that the class does not name.
+fn nameless(position: usize) -> String {
+    format!("function {position}")
 }
 
 /// The name of a function without its generic arguments.
@@ -197,15 +208,31 @@ fn plain(name: &str) -> String {
     out.replace("::::", "::").trim_end_matches("::").to_owned()
 }
 
-/// The innermost place outside the core library. The compiler lists the places from the inside out.
-fn innermost(list: &Value) -> Option<(String, u64)> {
-    list.as_array()?.iter().find_map(|entry| {
+/// A line of the source.
+#[derive(Debug, PartialEq, Eq)]
+struct Place {
+    file: String,
+    line: u64,
+    /// Code that a macro or an attribute made. Its line is that of the attribute.
+    generated: bool,
+}
+
+/// The innermost place outside the core library, if possible in code that somebody wrote. The compiler
+/// lists the places from the inside out.
+fn innermost(list: &Value) -> Option<Place> {
+    let mut places = list.as_array()?.iter().filter_map(|entry| {
         // Code from a macro has the path of its file, and the macro in brackets.
         let path = entry[0].as_str()?.split('[').next()?;
         let library = ["/registry/std/", "/corelib/src/"].iter().any(|part| path.contains(part));
-        let line = entry.pointer("/1/start/line")?.as_u64()?;
-        (!library).then(|| (short(path), line + 1))
-    })
+        let line = entry.pointer("/1/start/line")?.as_u64()? + 1;
+        (!library).then(|| Place { file: short(path), line, generated: entry[2] == true })
+    });
+    let first = places.next()?;
+    if first.generated {
+        places.find(|place| !place.generated).or(Some(first))
+    } else {
+        Some(first)
+    }
 }
 
 /// A path without what differs from one computer to the next, if possible.
@@ -229,16 +256,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn names_have_the_selectors_of_starknet() {
-        // The selector of `transfer` that all token contracts share.
-        assert_eq!(
-            selector("transfer"),
-            "0x83afd3f4caedc6eebf44246fe54e38c95e3179a5ec9ea81740eca5b482d12e"
-        );
-        assert_eq!(normal("0x00aB"), "0xab");
-    }
-
-    #[test]
     fn function_names_lose_their_generic_arguments() {
         assert_eq!(plain("a::b::<c::D, e::<f>>::g"), "a::b::g");
         assert_eq!(plain("a::Vault::__wrapper__Impl__get::<x>"), "a::Vault::__wrapper__Impl__get");
@@ -251,6 +268,12 @@ mod tests {
             ["/c/registry/src/index/token-1.0.0/src/lib.cairo[storage]", { "start": { "line": 4 } }],
             ["/w/src/lib.cairo", { "start": { "line": 1 } }]
         ]);
-        assert_eq!(innermost(&list), Some(("token-1.0.0/src/lib.cairo".into(), 5)));
+        let line = |file: &str, line, generated| Some(Place { file: file.into(), line, generated });
+        assert_eq!(innermost(&list), line("token-1.0.0/src/lib.cairo", 5, false));
+        // The code of an attribute has a place of its own only if nobody wrote the code around it.
+        let wrapper = json!(["/w/src/lib.cairo", { "start": { "line": 1 } }, true]);
+        let written = json!(["/w/src/lib.cairo", { "start": { "line": 6 } }, false]);
+        assert_eq!(innermost(&json!([wrapper])), line("/w/src/lib.cairo", 2, true));
+        assert_eq!(innermost(&json!([wrapper, written])), line("/w/src/lib.cairo", 7, false));
     }
 }

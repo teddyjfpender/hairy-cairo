@@ -7,13 +7,18 @@
 //! Nothing here is trusted. A rule says what an engineer believes, and only the improvement
 //! checker decides about each use.
 
+mod equation;
+mod names;
 mod scan;
+mod sketch;
 mod text;
 
 use std::collections::BTreeMap;
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
-use hc_sierra::{GenericArg, TypeId};
+use hc_compile::describe::{Descriptions, TEXT};
+use hc_compile::registry::{Registry, RegistryError};
+use hc_sierra::{GenericArg, SierraProgram, TypeId};
 use num_bigint::BigInt;
 use num_traits::ToPrimitive;
 use serde_json::{Value, json};
@@ -22,8 +27,11 @@ use super::body::{Body, From, Info, Line, Pass, finish, setup};
 use super::emit::{number, ty};
 use super::inline::{Costs, Product, valid};
 use super::keep::Keep;
+pub(super) use equation::Equation;
+pub(crate) use names::check;
 use scan::{Facts, Place, outcome};
-pub(super) use scan::{Scan, Trace, Types, settled};
+pub(super) use scan::{Readers, Scan, Trace, Types, settled};
+pub(super) use sketch::{Sketch, sketches};
 use text::{Arg, Arm, Num, Order, Shape, Test, Then, TypeArg, Word};
 pub(crate) use text::{Rule, read};
 
@@ -333,14 +341,40 @@ impl Engine<'_> {
         if let Some(info) = self.pass.info.get(&lib).or_else(|| self.signatures.get(&lib)) {
             return Ok((lib, info.clone()));
         }
-        let mut doc = self.input.clone();
-        self.pass.sheet.clone().finish(&mut doc)?;
-        let p = hc_sierra::parse_json(&serde_json::to_vec(&doc)?)?;
-        let info =
-            setup(&doc, &p)?.info.remove(&lib).with_context(|| format!("no operation {name}"))?;
+        let mut info = loop {
+            let mut doc = self.input.clone();
+            self.pass.sheet.clone().finish(&mut doc)?;
+            let p = hc_sierra::parse_json(&serde_json::to_vec(&doc)?)?;
+            match setup(&doc, &p) {
+                Ok(pass) => break pass.info,
+                Err(why) => self.declare_missing(&p)?.then_some(()).ok_or(why)?,
+            }
+        };
+        let info = info.remove(&lib).with_context(|| format!("no operation {name}"))?;
         self.signatures.insert(lib, info.clone());
         self.pass.info.insert(lib, info.clone());
         Ok((lib, info))
+    }
+
+    /// Declare the first type that an operation of the program needs and that is missing. False if
+    /// something else is wrong.
+    fn declare_missing(&mut self, p: &SierraProgram) -> Result<bool> {
+        let Err(RegistryError::MissingDeclaration(_, long)) = Registry::new(p) else {
+            return Ok(false);
+        };
+        let ds = Descriptions::read(TEXT).map_err(|e| anyhow!(e))?;
+        let is = Registry::type_properties(p, &ds, &long).map_err(|e| anyhow!("{e}"))?;
+        let info = json!({"storable": is.storable, "droppable": is.droppable,
+            "duplicatable": is.duplicatable, "zero_sized": is.zero_sized});
+        let args = long.args.iter().map(|a| match a {
+            GenericArg::Type(t) => Ok(ty(t.0)),
+            GenericArg::Value(n) => Ok(number(n)),
+            _ => bail!("the program does not declare the type {}", long.generic),
+        });
+        let args = args.collect::<Result<Vec<_>>>()?;
+        let t = self.pass.sheet.declare(&long.generic, &args, &info);
+        self.types.add(t, &long.generic, &long.args);
+        Ok(true)
     }
 
     /// The type of a constant of type `t`.
@@ -399,20 +433,21 @@ impl Engine<'_> {
         let mut lines = Vec::new();
         // The place of each value and how often it is used.
         let mut chosen: BTreeMap<u32, (Place, u64, u64, Vec<u64>)> = BTreeMap::new();
-        for (item, _) in wanted {
+        for (item, to) in wanted {
             let Item::Value(x) = item else { continue };
             if let Some(c) = chosen.get_mut(x) {
                 c.3.push(0);
                 continue;
             }
-            let own = (lead..old.args.len()).find(|&i| here.get(i) == Some(x));
-            let (place, var, t) = match own {
-                Some(i) => (Place::Here(i), old.args[i], info.params[i]),
-                None => *self
-                    .places(body, scan, site, *x)
-                    .first()
-                    .context("a value of the rule is not available")?,
-            };
+            let own = (lead..old.args.len()).filter(|&i| here.get(i) == Some(x));
+            let own = own.map(|i| (Place::Here(i), old.args[i], info.params[i]));
+            let all: Vec<_> = own.chain(self.places(body, scan, site, *x)).collect();
+            // The same number can be there in several types.
+            let (place, var, t) = *all
+                .iter()
+                .find(|(_, _, t)| self.fits(*t, *to))
+                .or(all.first())
+                .context("a value of the rule is not available")?;
             chosen.insert(*x, (place, var, t, vec![0]));
         }
         let mut groups: BTreeMap<From, Vec<(u32, u64, u64)>> = BTreeMap::new();
@@ -497,16 +532,21 @@ impl Engine<'_> {
         Ok(var)
     }
 
+    /// Every number of the type `from` is one of the type `to`.
+    fn fits(&self, from: u64, to: u64) -> bool {
+        let range = |t: u64| self.types.ranges.get(&t);
+        let inside =
+            matches!((range(from), range(to)), (Some(a), Some(b)) if b.0 <= a.0 && a.1 <= b.1);
+        from == to || (inside && !self.types.positive.contains_key(&to))
+    }
+
     /// The same number in another type.
     fn convert(&mut self, lines: &mut Vec<Line>, x: u64, from: u64, to: u64) -> Result<u64> {
         if from == to {
             return Ok(x);
         }
-        let range = |t: u64| self.types.ranges.get(&t);
-        let inside =
-            matches!((range(from), range(to)), (Some(a), Some(b)) if b.0 <= a.0 && a.1 <= b.1);
         ensure!(
-            inside && !self.types.positive.contains_key(&to),
+            self.fits(from, to),
             "a value of type {} does not fit where the program needs {}",
             self.types.name(from),
             self.types.name(to)
@@ -943,7 +983,7 @@ fn rewrite(
             bodies.insert(f, body);
         }
     }
-    let cert = json!({"format": "hc-rule/v1", "rule": rule.name, "sites": made});
+    let cert = json!({"format": "hc-rewrite/v1", "rule": rule.name, "sites": made});
     if bodies.is_empty() {
         return Ok(((input.clone(), entries.clone(), cert), declined));
     }
@@ -953,14 +993,24 @@ fn rewrite(
 
 /// All uses of a rule that the caller allows, in the cheapest way that compiles.
 pub(super) fn apply(rule: &Rule, input: &Value, entries: &Costs, keep: &Keep) -> Result<Product> {
+    Ok(explained(rule, input, entries, keep)?.0)
+}
+
+/// The same with the uses that were not made.
+pub(super) fn explained(
+    rule: &Rule,
+    input: &Value,
+    entries: &Costs,
+    keep: &Keep,
+) -> Result<(Product, Declined)> {
     let mut last = None;
     for way in WAYS {
-        let (product, _) = rewrite(rule, input, entries, keep, way)?;
+        let (product, declined) = rewrite(rule, input, entries, keep, way)?;
         if product.2["sites"].as_array().is_none_or(Vec::is_empty) {
-            return Ok(product);
+            return Ok((product, declined));
         }
         match valid(&product) {
-            Ok(()) => return Ok(product),
+            Ok(()) => return Ok((product, declined)),
             Err(why) => last = Some(why),
         }
     }
@@ -981,6 +1031,8 @@ pub(super) struct Step {
 /// A use in a program, by itself.
 #[derive(Clone)]
 pub(super) struct Use {
+    /// The lines that fit `given`, in the order of the rule.
+    pub(super) given: Vec<usize>,
     /// Position of the function.
     pub(super) function: usize,
     pub(super) call: usize,
@@ -1020,10 +1072,22 @@ pub(super) fn uses(rule: &Rule, input: &Value) -> Result<Vec<Use>> {
             let values = steps.iter().flat_map(|s| s.args.iter().chain(s.outs.iter().flatten()));
             let constants =
                 values.filter_map(|x| scan.constants.get(x).map(|n| (*x, n.clone()))).collect();
-            out.push(Use { function, call: site.call, steps, constants });
+            let given = site.given.iter().map(|g| g.0).collect();
+            out.push(Use { given, function, call: site.call, steps, constants });
         }
     }
     Ok(out)
+}
+
+/// What takes each value, for every function of a program. The numbers are those of `uses`.
+pub(super) fn readers(input: &Value) -> Result<Vec<Readers>> {
+    let p = hc_sierra::parse_json(&serde_json::to_vec(input)?)?;
+    let pass = setup(input, &p)?;
+    let types = Types::new(&p);
+    let empty = Body { lines: vec![], params: vec![] };
+    Ok((0..p.functions.len())
+        .map(|f| Readers::new(&pass, &types, pass.body(f).as_ref().unwrap_or(&empty)))
+        .collect())
 }
 
 /// The uses that a search may try. They need not fit together or compile.

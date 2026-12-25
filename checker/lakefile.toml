@@ -3,6 +3,10 @@
 name = "HairyCairoChecker"
 version = "0.0.0"
 defaultTargets = ["hc-check"]
+# A module that imports anything below `Lean` starts the whole Lean compiler, also if it only reads JSON.
+# hc-check uses no part of the compiler or its kernel, so its modules start the runtime alone, like modules
+# without such an import. The linker then leaves the compiler out (tools/run_checker_tests.py).
+moreLeancArgs = ["-Dlean_initialize=lean_initialize_runtime_module"]
 
 [leanOptions]
 autoImplicit = false

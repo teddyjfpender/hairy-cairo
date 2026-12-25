@@ -18,12 +18,13 @@ mod together;
 mod tree;
 mod types;
 mod what_if;
+mod wide;
 
-use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::{Context, Result};
+use serde_json::Value;
 
 use self::cost::{Costs, PerCall};
 use self::effects::Library;
@@ -32,7 +33,9 @@ use self::together::Together;
 use self::tree::Tree;
 use self::types::Types;
 use super::project::{Filter, Project};
-use super::{UNKNOWN, Verdict};
+use crate::exit::ERROR;
+use crate::problem;
+use crate::report::Sink;
 
 /// A new variable cannot have one of these names.
 const KEYWORDS: [&str; 12] =
@@ -57,12 +60,15 @@ pub(crate) struct Options {
     measure: bool,
     /// Write a patch file for each shown suggestion into this new directory, and one for those that go
     /// together.
-    #[arg(long, value_name = "DIRECTORY")]
+    #[arg(long, value_name = "DIR")]
     patches: Option<PathBuf>,
-    /// Print the report as JSON.
+    /// Print the full report as JSON.
     #[arg(long)]
     json: bool,
-    /// Do not fail when some calls or tests cannot be measured. The report still names them.
+    /// Also write the JSON report to a file.
+    #[arg(long, value_name = "FILE")]
+    report: Option<PathBuf>,
+    /// Exit with 0 and not with 3 if something is unknown. The report still names it.
     #[arg(long)]
     allow_unknown: bool,
 }
@@ -82,6 +88,8 @@ struct Advised<'a> {
     project: &'a Project,
     trees: &'a [Tree],
     names: Vec<Option<PathBuf>>,
+    /// Where the patch files go.
+    patches: Option<PathBuf>,
     costs: Costs<'a>,
     /// Price of a storage slot that was empty before the transaction.
     new_slot: i64,
@@ -95,11 +103,15 @@ struct Advised<'a> {
 }
 
 pub(crate) fn run(options: &Options) -> ExitCode {
-    match advise(options) {
-        Ok(Verdict::Unknown) if !options.allow_unknown => ExitCode::from(UNKNOWN),
-        Ok(_) => ExitCode::SUCCESS,
-        Err(error) => super::failed("advise", options.json, &error),
-    }
+    let sink = Sink {
+        command: "advise",
+        json: options.json,
+        report: options.report.as_ref(),
+        markdown: None,
+        inputs: vec![&options.path],
+    };
+    sink.run(|| advise(options).map_err(super::known), report::text, |_| String::new())
+        .unwrap_or_else(|error| problem::print("advise", options.json, ERROR, &error))
 }
 
 /// Code for tests is not worth a change.
@@ -156,7 +168,7 @@ fn find(
             continue;
         }
         let here = Here { library, types, tree, function };
-        let found = flow::walk(library, tree, function);
+        let found = flow::walk(library, types, tree, function);
         for (more, refused) in [here.all(&found), rules::clones(&here)] {
             good.extend(more);
             skipped.extend(refused);
@@ -218,10 +230,10 @@ fn compare(good: &mut [Advice]) {
     }
 }
 
-fn advise(options: &Options) -> Result<Verdict> {
+fn advise(options: &Options) -> Result<(Value, u8)> {
     let filter = Filter { exact: true, ..options.filter.clone() };
-    let mut project = Project::read(&options.path, &filter)?;
-    project.sources.add_packages()?;
+    let project = Project::read(&options.path, &filter)?;
+    filter.require_used(&project)?;
     let table = project.prices.first().context("no price table")?;
     let calls = project.calls(table)?;
     let paths: Vec<PathBuf> = project.sources.files.iter().map(|file| file.path.clone()).collect();
@@ -247,8 +259,10 @@ fn advise(options: &Options) -> Result<Verdict> {
             (gas >= options.min_saving.max(1)).then_some((one, gas))
         })
         .collect();
-    let across = across::repeated(&costs, &project, &library, &trees, &editable);
-    skipped.extend(across.into_iter().filter(|(_, gas)| *gas >= options.min_saving.max(1)));
+    let mut notes = across::repeated(&costs, &project, &library, &trees, &editable);
+    let wanted = |file: usize, node| editable[file] && !in_tests(&trees[file], node);
+    notes.extend(wide::values(&costs, &project, &library, &types, &trees, wanted));
+    skipped.extend(notes.into_iter().filter(|(_, gas)| *gas >= options.min_saving.max(1)));
     let mut good = choose(&mut costs, &project, &trees, found, options.min_saving);
     let hidden = good.len().saturating_sub(options.limit);
     good.truncate(options.limit);
@@ -258,7 +272,10 @@ fn advise(options: &Options) -> Result<Verdict> {
     skipped.sort_by_key(|&(_, gas)| std::cmp::Reverse(gas));
     let (base, names) = base(&project);
     if options.measure && !good.is_empty() {
-        let bench = measure::Bench::new(&base, &project.root, options.filter.test.as_deref())?;
+        // The patches must be measured on the code that the traces are about.
+        let profile = project.profiles().into_iter().next();
+        let only = options.filter.test.as_deref();
+        let bench = measure::Bench::new(&base, &project.root, only, profile)?;
         for one in &mut good {
             one.measured = Some(bench.run(&one.suggestion.edits, &names, &trees)?);
         }
@@ -270,6 +287,7 @@ fn advise(options: &Options) -> Result<Verdict> {
         project: &project,
         trees: &trees,
         names,
+        patches: options.patches.clone(),
         costs,
         new_slot: table.new_slot,
         good,
@@ -282,11 +300,7 @@ fn advise(options: &Options) -> Result<Verdict> {
     if let Some(directory) = &options.patches {
         advised.write(directory)?;
     }
-    let unknown = calls.iter().any(|call| call.gas.is_err()) || !project.untraced.is_empty();
-    let verdict = if unknown || calls.is_empty() { Verdict::Unknown } else { Verdict::Complete };
+    let verdict = project.verdict(&calls);
     let report = advised.report(verdict, &base, table);
-    let text =
-        if options.json { serde_json::to_string(&report)? + "\n" } else { report::text(&report) };
-    std::io::stdout().lock().write_all(text.as_bytes()).context("writing the report")?;
-    Ok(verdict)
+    Ok((report, verdict.code(options.allow_unknown)))
 }
