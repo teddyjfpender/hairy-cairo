@@ -44,6 +44,7 @@ proved, measured or only estimated. `hc --help` has the same groups.
 | Which entry points changed in this upgrade? | [`hc diff`](../diff.md) |
 | Is a difference between two versions intended? | [`hc same`](../same.md). It shows an input for a difference. |
 | Is the new text of an error the only change? | [`hc same --ignore-panic-data`](../same.md#a-version-with-other-error-texts) |
+| Did the new Cairo version change the behaviour? | [`hc same --ignore-out-of-gas`](../same.md#a-version-from-another-compiler) |
 | Is the certified code the code on the network? | The compiled class hash in the report of [`hc certify`](certify-a-contract.md#compare-the-compiled-class) |
 | Does the checker accept each change of an optimized program? | [`hc verify`](optimize.md), with a source that I choose |
 

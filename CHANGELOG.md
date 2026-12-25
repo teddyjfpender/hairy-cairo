@@ -159,6 +159,15 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
   says so. See [Behind the check of a signature](docs/same.md#behind-the-check-of-a-signature).
 - `hc same --ignore-panic-data` proves on request a weaker claim, `same apart from panic data`, for a change of an error text. So you
   learn whether the text is the only change. See [A version with other error texts](docs/same.md#a-version-with-other-error-texts).
+- `hc same --ignore-out-of-gas` proves on request a weaker claim, `same apart from running out of gas`, for a class from another
+  compiler version, which asks for gas at other places. See [A version from another compiler](docs/same.md#a-version-from-another-compiler).
+- `hc same` lists what changed in the code of an entry point without a proof, because the proof often stops behind the edit in code that
+  nobody changed. If only one version makes a library call, it says that nobody ran the code behind it and names the class that
+  may have it.
+- `hc diff` warns if a class comes near the size limit of Starknet, and `--max-casm` gives an exit code for it. See
+  [Size](docs/diff.md#size).
+- `hc same` answers at once if both classes have the same Sierra program, with the basis `compared`.
+- The Markdown summary of `hc gas` and `hc gas diff` names failed tests, in the title too. Before, it said `no change`.
 - `hc same` goes on after the first difference and lists the kinds of differences that it met, for example `only the new version
   fails` and `the storage`. Before, new panic data could hide a change of the money. If both versions fail, it repeats the input with
   calls that work, so a check that is gone shows as a call that now succeeds.

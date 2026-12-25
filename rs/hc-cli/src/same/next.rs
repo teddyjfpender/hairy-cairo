@@ -7,7 +7,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use super::{Options, conditions, settled, signatures};
+use super::{Options, conditions, moved, settled, signatures};
 use crate::fresh;
 use crate::process::word;
 
@@ -35,10 +35,12 @@ fn listed(rows: &[&Value]) -> String {
 }
 
 /// This command again for some entry points, with more options.
-fn again(options: &Options, rows: &[&Value], more: &str) -> String {
+fn again(options: &Options, rows: &[&Value], all: &[&Value], more: &str) -> String {
     let path = |path: &Path| word(&path.display().to_string());
     let mut command = format!("hc same {} {}", path(&options.old), path(&options.new));
-    for name in names(rows) {
+    // Without a name the command is about all entry points.
+    let every = options.entry.is_empty() && names(rows) == names(all);
+    for name in names(rows).into_iter().filter(|_| !every) {
         let _ = write!(command, " --entry {}", word(&name));
     }
     if options.ignore_reads {
@@ -46,6 +48,9 @@ fn again(options: &Options, rows: &[&Value], more: &str) -> String {
     }
     if options.ignore_panic_data {
         command += " --ignore-panic-data";
+    }
+    if options.ignore_out_of_gas {
+        command += " --ignore-out-of-gas";
     }
     if let Some(list) = &options.expect {
         let _ = write!(command, " --expect {}", path(list));
@@ -71,7 +76,14 @@ pub(super) fn step(options: &Options, rows: &[&Value]) -> Option<String> {
             return Some(format!(
                 "run `{}` to learn whether the data of a panic is all that differs. If the new data are not \
                  meant, undo the change",
-                again(options, &different, " --ignore-panic-data")
+                again(options, &different, rows, " --ignore-panic-data")
+            ));
+        }
+        if different.iter().all(|row| moved::is(row)) {
+            return Some(format!(
+                "test {} with all classes of the version, for example on a fork. Only one version makes a \
+                 library call there, and hc same does not run the code behind it",
+                listed(&different)
             ));
         }
         let chosen = |row: &&Value| row["difference"]["input"]["state"] == "chosen";
@@ -94,14 +106,14 @@ pub(super) fn step(options: &Options, rows: &[&Value]) -> Option<String> {
         of("not decided").into_iter().partition(|row| super::is_empty(row));
     if !open.is_empty() {
         // The command was tried, so it gives a proof for these.
-        for option in ["--ignore-reads", "--ignore-panic-data"] {
+        for option in ["--ignore-out-of-gas", "--ignore-reads", "--ignore-panic-data"] {
             let helps = |row: &&Value| row["weaker"]["option"] == option && settled(&row["weaker"]);
-            let rows: Vec<&Value> = open.iter().copied().filter(helps).collect();
-            if let Some(row) = rows.first() {
+            let helped: Vec<&Value> = open.iter().copied().filter(helps).collect();
+            if let Some(row) = helped.first() {
                 return Some(format!(
                     "run `{}`. It gives the weaker answer `{}`, which is proved. The report then says what it assumes \
                      and leaves out",
-                    again(options, &rows, &format!(" {option}")),
+                    again(options, &helped, rows, &format!(" {option}")),
                     row["weaker"]["result"].as_str().unwrap_or_default()
                 ));
             }
@@ -144,7 +156,7 @@ pub(super) fn step(options: &Options, rows: &[&Value]) -> Option<String> {
                 "read the code at `obstacle` of {}, and test it. `{}` tries more inputs{others}. It can take {} \
                  minutes for one entry point and end without an answer. Not decided says nothing about the behaviour",
                 listed(&open),
-                again(options, &open[..1], &more),
+                again(options, &open[..1], rows, &more),
                 // Once for the proof and once for the search.
                 2 * MORE.1 / 60,
             ));
@@ -208,6 +220,7 @@ mod tests {
             report: None,
             ignore_reads: false,
             ignore_panic_data: false,
+            ignore_out_of_gas: false,
             no_search: false,
             inputs: 2000,
             timeout: 30,
@@ -234,6 +247,11 @@ mod tests {
         let text = step(&options, &[&other, &read]);
         assert!(text.starts_with(
             "run `hc same before/a.json 'my target/a.json' --entry pay --ignore-reads`. "
+        ));
+        let gas = open("sum", "different operations: withdraw_gas_all and a return");
+        let text = step(&options, &[&read, &gas]);
+        assert!(text.starts_with(
+            "run `hc same before/a.json 'my target/a.json' --entry sum --ignore-out-of-gas`. "
         ));
         options.ignore_reads = true;
         read["weaker"].take();

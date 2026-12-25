@@ -4,9 +4,11 @@ use std::fmt::Write;
 
 use serde_json::Value;
 
-use super::claim::Scope;
-use super::report::{apart, class_warnings, entry_warnings, list, ranges, text_of};
-use super::{callbacks, shown};
+use super::claim::{MEANINGS, Scope};
+use super::report::{
+    apart, class_warnings, code_changes, entry_warnings, list, ranges, same, text_of,
+};
+use super::{callbacks, moved, shown};
 use crate::summary::{code, plain, table};
 use crate::{diff, identity};
 
@@ -46,6 +48,14 @@ pub(super) fn expected(report: &Value) -> String {
 
 /// Where the proof stopped, or what differs.
 fn reason(row: &Value) -> String {
+    let answer = said(row);
+    match moved::note(row) {
+        Some(note) => format!("{answer}. {note}"),
+        None => answer,
+    }
+}
+
+fn said(row: &Value) -> String {
     match text_of(&row["result"]) {
         "different" => {
             let difference = &row["difference"];
@@ -55,7 +65,7 @@ fn reason(row: &Value) -> String {
             format!("{} ({when}){}", shown::what(difference), kinds.unwrap_or_default())
         }
         "no counterpart" => format!("only in the {} version", text_of(&row["only_in"])),
-        _ if let Some(scope) = Scope::of(row) => scope.differs().to_owned(),
+        _ if let Some(scope) = Scope::of(row) => scope.differs(),
         _ if super::is_empty(row) => "no version has an entry point".into(),
         _ => {
             let obstacle = &row["obstacle"];
@@ -63,7 +73,13 @@ fn reason(row: &Value) -> String {
             let place = new["file"].as_str().map(|file| format!(" at {file}:{}", new["line"]));
             let place = place.unwrap_or_default();
             let stopped = format!("the proof stopped{place}: {}", text_of(&obstacle["reason"]));
-            stopped + &searched(&row["search"])
+            let changes = code_changes(row);
+            let edits = if changes.is_empty() {
+                String::new()
+            } else {
+                format!(". What changed in the code: {}", changes.join("; "))
+            };
+            stopped + &edits + &searched(&row["search"])
         }
     }
 }
@@ -134,8 +150,8 @@ pub(super) fn markdown(report: &Value) -> String {
     rows.sort_by_key(|(expected, _)| *expected);
     let rows: Vec<Vec<String>> = rows.into_iter().map(|(_, cells)| cells).collect();
     let mut out = format!(
-        "### Behaviour: {} same (proved), {}{} different (measured), {} not decided, {} without a counterpart\n\n",
-        count("same"),
+        "### Behaviour: {}{}{} different (measured), {} not decided, {} without a counterpart\n\n",
+        same(report),
         apart(report),
         count("different"),
         count("not decided"),
@@ -170,7 +186,9 @@ pub(super) fn markdown(report: &Value) -> String {
         out += "Not decided says nothing about the behaviour. ";
     }
     out += text_of(&report["claim"]);
-    if let Some(claim) = report["claim_apart_from_reads"].as_str() {
+    for claim in
+        ["claim_compared"].iter().chain(&MEANINGS).filter_map(|field| report[*field].as_str())
+    {
         let _ = write!(out, " {claim}");
     }
     let _ = writeln!(out, " {}\n", text_of(&report["gas"]));

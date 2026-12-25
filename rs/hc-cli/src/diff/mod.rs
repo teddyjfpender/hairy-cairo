@@ -11,10 +11,12 @@ mod markdown;
 mod pairs;
 pub(crate) mod program;
 mod report;
+mod room;
 mod shape;
 mod titles;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -24,7 +26,7 @@ use serde_json::{Value, json};
 use self::class::{Class, Key};
 pub(crate) use self::markdown::abi as abi_markdown;
 use self::pairs::{Answer, Pairs};
-pub(crate) use self::report::interface as abi_text;
+pub(crate) use self::report::{interface as abi_text, reasons};
 use self::shape::Effect;
 use crate::exit::{ERROR, FINDING, UNKNOWN};
 use crate::names;
@@ -58,6 +60,10 @@ pub(crate) struct Options {
     /// Rows to print for each list. The JSON has all of them.
     #[arg(long, value_name = "COUNT", default_value_t = 20)]
     limit: usize,
+    /// The largest CASM that you accept, as a part of the limit of Starknet (`98%`) or in felts. The exit
+    /// code is then about the size and not about the changes.
+    #[arg(long, value_name = "LIMIT", value_parser = room::most)]
+    max_casm: Option<room::Most>,
     /// Exit with 0 and not with 3 if something is unknown. The report still names it.
     #[arg(long)]
     allow_unknown: bool,
@@ -68,9 +74,12 @@ pub(crate) struct Options {
 /// The report with its exit code.
 fn answer(options: &Options) -> Result<(Value, u8)> {
     let value = report(options)?;
+    let judged = &value["max_casm"];
     let code = match value["result"].as_str() {
-        Some("equal" | "renamed") => 0,
-        Some("changed") => FINDING,
+        _ if judged["over"].as_array().is_some_and(|over| !over.is_empty()) => FINDING,
+        _ if judged["unknown"] == json!([]) => 0,
+        Some("equal" | "renamed") if judged.is_null() => 0,
+        Some("changed") if judged.is_null() => FINDING,
         _ if options.allow_unknown => 0,
         _ => UNKNOWN,
     };
@@ -119,10 +128,16 @@ fn report(options: &Options) -> Result<Value> {
         for name in names {
             rows.push(match (olds.get(name), news.get(name)) {
                 (Some(a), Some(b)) => classes(name, a, b, &mut check, options)?,
-                (a, b) => json!({
-                    "name": name, "result": if a.is_some() { "removed" } else { "added" },
-                    "basis": Basis::Compared.word(), "old": a, "new": b, "entry_points": [],
-                }),
+                (a, b) => {
+                    let mut row = json!({
+                        "name": name, "result": if a.is_some() { "removed" } else { "added" },
+                        "basis": Basis::Compared.word(), "old": a, "new": b, "entry_points": [],
+                    });
+                    if let (Some(path), true) = (b, options.max_casm.is_some()) {
+                        row["size"] = alone(&Class::read(path)?)?;
+                    }
+                    row
+                }
             });
         }
     } else if let Some(gone) = [old, new].into_iter().find(|path| !path.exists()) {
@@ -148,8 +163,20 @@ fn report(options: &Options) -> Result<Value> {
         }
     }
     let result = overall(rows.iter().map(results).collect::<Vec<_>>().iter().map(String::as_str));
+    let judged = match options.max_casm {
+        Some(most) => Some(room::judge(most, gas::largest_class()?.1, &rows)),
+        None => None,
+    };
+    let large = judged.as_ref().and_then(|judged| judged["over"][0]["name"].as_str());
+    let next = match large {
+        Some(name) => Some(format!(
+            "make {name} smaller, for example with another inlining-strategy in Scarb.toml, or move entry \
+             points into a second class"
+        )),
+        None => step(result, &rows, old, new),
+    };
     Ok(json!({
-        "format": FORMAT, "result": result, "next": step(result, &rows, old, new), "claim": CLAIM, "old": old, "new": new,
+        "format": FORMAT, "result": result, "next": next, "max_casm": judged, "claim": CLAIM, "old": old, "new": new,
         "counts": counts, "classes": rows,
     }))
 }
@@ -197,6 +224,45 @@ fn entry(old: &Class, new: &Class, answer: &Answer) -> Value {
             json!({ "operations": names(&answer.operations), "types": names(&answer.types) });
     }
     row
+}
+
+/// What changed in the code of the entry points of two classes, for `hc same`.
+pub(crate) struct Changes {
+    /// By kind and selector: the answer of `hc diff`, and the functions of the new class with a difference.
+    entries: BTreeMap<Key, (Value, Vec<Range<usize>>)>,
+}
+
+impl Changes {
+    pub(crate) fn read(old: &Path, new: &Path) -> Result<Self> {
+        let (old, new) = (Class::read(old)?, Class::read(new)?);
+        let mut pairs = Pairs::new(&old.program, &new.program);
+        let mut entries = BTreeMap::new();
+        for (key, a) in &old.entries {
+            let Some(b) = new.entries.get(key) else { continue };
+            let answer = pairs.answer(*a, *b)?;
+            let last = answer.differences.iter().filter_map(|found| found.path.last());
+            let changed = last.map(|(pair, _)| new.program.statements_of(pair.1)).collect();
+            entries.insert(key.clone(), (entry(&old, &new, &answer), changed));
+        }
+        Ok(Self { entries })
+    }
+
+    /// The answer of `hc diff` for one entry point.
+    pub(crate) fn of(&self, kind: &str, selector: &str) -> Option<&Value> {
+        Some(&self.get(kind, selector)?.0)
+    }
+
+    /// Whether the function of the new class with this statement has a difference of its own.
+    pub(crate) fn touches(&self, kind: &str, selector: &str, statement: usize) -> Option<bool> {
+        Some(self.get(kind, selector)?.1.iter().any(|range| range.contains(&statement)))
+    }
+
+    fn get(&self, kind: &str, selector: &str) -> Option<&(Value, Vec<Range<usize>>)> {
+        self.entries
+            .iter()
+            .find(|(key, _)| key.kind == kind && key.selector == selector)
+            .map(|(_, v)| v)
+    }
 }
 
 fn entry_points(
@@ -318,6 +384,16 @@ fn sizes(old: &Class, new: &Class) -> Result<Value> {
         "casm_felts": {
             "old": before.ok(), "new": after.ok(), "basis": Basis::Reported.word(), "reason": reason,
         },
+        "casm_limit": { "starknet": starknet, "felts": limit },
+    }))
+}
+
+/// The size of a class that only the new version has.
+fn alone(class: &Class) -> Result<Value> {
+    let (made, (starknet, limit)) = (class.compiled(), gas::largest_class()?);
+    let reason = made.as_ref().err().map(|error| format!("{error:#}"));
+    Ok(json!({
+        "casm_felts": { "old": null, "new": made.ok(), "basis": Basis::Reported.word(), "reason": reason },
         "casm_limit": { "starknet": starknet, "felts": limit },
     }))
 }

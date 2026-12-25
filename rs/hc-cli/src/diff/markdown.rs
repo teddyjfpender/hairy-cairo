@@ -11,6 +11,7 @@ use super::report::{
     PLACES, STORED, change, count, effects, groups, list, part, plural, ranked, size, tally,
     text_of, title,
 };
+use super::room;
 
 fn class(out: &mut String, class: &Value) {
     let _ = writeln!(out, "#### {}\n\n{}.\n", plain(text_of(&class["name"])), tally(class));
@@ -41,6 +42,9 @@ fn class(out: &mut String, class: &Value) {
     }
     abi(out, &class["abi"]);
     let _ = writeln!(out, "{}.\n", plain(&size(&class["size"])));
+    if let Some(warning) = room::warning(&class["size"]) {
+        let _ = writeln!(out, "**Warning:** {warning}.\n");
+    }
 }
 
 /// What changed in an ABI.
@@ -98,6 +102,11 @@ pub(super) fn markdown(report: &Value) -> String {
     }
     if count(&report["classes"]) == 0 {
         out.push_str("No class was compared.\n\n");
+    }
+    if let Some(judged) = room::text(report) {
+        for line in judged.lines() {
+            let _ = writeln!(out, "**{}**\n", plain(line));
+        }
     }
     out + text_of(&report["claim"]) + "\n\n" + &identity::files(&report["classes"])
 }

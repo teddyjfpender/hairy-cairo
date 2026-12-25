@@ -33,8 +33,8 @@ till_Till
         old: ()
         new: (payer: ContractAddress)
         readers of events: 1 value is written, and the reader expects 0
-  Size in felts: Sierra 821 (+31), CASM of Cairo 2.22.0 1,864 (+123), and Starknet 0.14.5 takes
-  81,920
+  Size in felts: Sierra 821 (+31), CASM of Cairo 2.22.0 1,864 (+123), which is 2.3% of
+  what Starknet 0.14.5 takes (81,920)
 ```
 
 ## Entry points
@@ -104,7 +104,17 @@ Build both versions with one compiler and one profile to see only the changes of
 
 `Sierra` is the length of the program in the class. `CASM` is the length of the machine code from the official compiler
 2.22.0, which `hc-oracle` contains. A network can use another version. The limit is that of the Starknet version in the
-report. If the official compiler refuses a class, the report gives its reason.
+report. If the official compiler refuses a class, the report gives its reason. From 95% of the limit on there is a line `WARNING:`
+with what is left, because a class above the limit cannot be declared.
+
+In CI you can stop before that:
+
+```sh
+hc diff deployed/target/release target/release --max-casm 98%
+```
+
+With this option the exit code is about the size and not about the changes: 0 if no class of the new version is larger, 1 if one is, and 3
+if a size is unknown. It also counts a class that only the new version has. `--max-casm 80000` is a number of felts.
 
 ## Options
 
@@ -112,10 +122,11 @@ report. If the official compiler refuses a class, the report gives its reason.
 | --- | --- |
 | `--entry NAME` | Only this entry point, by name or selector. You can repeat it. A name that no compared class has is an error. |
 | `--limit COUNT` | Rows to print for each list, 20 if you say nothing. The JSON always has all of them. |
+| `--max-casm LIMIT` | The largest CASM that you accept: `98%` of the limit, or felts. The exit code is then [about the size](#size) |
 | `--markdown FILE` | Also write a short summary for a pull request |
 | `--json`, `--report FILE`, `--allow-unknown`, `--allow-stale` | As in [all commands](reference/conventions.md#options) |
 
-The exit code is 0 if nothing changed or only names did, 1 if something changed, 2 on an error, and 3 if there is no other
+Without `--max-casm` the exit code is 0 if nothing changed or only names did, 1 if something changed, 2 on an error, and 3 if there is no other
 change and an ABI cannot be read.
 
 ## JSON
@@ -132,6 +143,7 @@ The format is `hc-diff/v1`. It has the [common fields](reference/conventions.md#
 | `classes[].functions` | Changed, added and removed functions by name, or `null` if a class has no names |
 | `classes[].identity` | `class_hash` and `file_sha256` of each version |
 | `classes[].size` | `sierra_felts`, `statements`, `functions` and `casm_felts` for both versions, and `casm_limit` |
+| `max_casm` | Null without `--max-casm`. Else the accepted `felts`, the classes that are `over` it, and those whose size is `unknown` |
 | `classes[].causes` | The likely causes, with `evidence` and `next` |
 | `classes[].next` | The `hc same` command for the changed entry points |
 
