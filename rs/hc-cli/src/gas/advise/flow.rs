@@ -278,7 +278,7 @@ impl Walk<'_> {
     }
 
     fn apply(&mut self, effect: &Effect, node: Node) {
-        if effect.only_reads() {
+        if effect.keeps_storage() {
             return;
         }
         let origins = &self.found.origins;

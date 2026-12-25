@@ -212,6 +212,18 @@ fn missing(root: &Path, directory: &Path, report: &Path) -> Problem {
     no_package(format!("{} is no Scarb package, because it has no Scarb.toml", root.display()))
 }
 
+/// The package or workspace that a class of the traces was built in, if this project is not a part of
+/// it. Then the traces came with a copy of another directory. They have its paths, so a report would
+/// name its files, and a patch would change them.
+fn elsewhere(root: &Path, class: &Path) -> Option<PathBuf> {
+    // <package>/target/<profile>/<class>
+    let package = class.ancestors().nth(3)?;
+    let real = package.canonicalize().unwrap_or_else(|_| package.to_path_buf());
+    // A target directory of its own (SCARB_TARGET_DIR) is in no package.
+    let built = real.join("Scarb.toml").is_file() || !class.is_file();
+    (built && !root.starts_with(&real)).then_some(real)
+}
+
 fn no_package(reason: String) -> Problem {
     Problem::new(Code::Usage, reason, "give the directory of the package that has the tests")
 }
@@ -412,6 +424,14 @@ impl Project {
         }
         let path = &info.source_sierra_path;
         if !walkers.contains_key(path) {
+            if let Some(other) = elsewhere(&self.root, path) {
+                let reason = format!(
+                    "the saved traces belong to {}. They came to {} with a copy of the directory",
+                    other.display(),
+                    self.root.display()
+                );
+                return Err(Problem::new(Code::StaleTraces, reason, run_first(&self.root)).into());
+            }
             let walker = match Class::read(path, &mut self.sources) {
                 Ok(class) => {
                     let class = Rc::new(class);

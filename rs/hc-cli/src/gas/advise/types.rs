@@ -234,6 +234,18 @@ impl Types {
         exact
     }
 
+    /// A read of this type can panic, because not every content of the slot is a value of it: an enum
+    /// without a first variant for an empty slot, `NonZero`, or a type with its own form in storage.
+    pub(super) fn can_refuse(&self, ty: &str) -> bool {
+        let words = || ty.split(|c: char| !c.is_alphanumeric() && c != '_');
+        let inner = |word: &str| {
+            let known = self.structs.get(word).and_then(Option::as_ref);
+            known.is_some_and(|one| one.members.iter().any(|(_, ty)| self.can_refuse(ty)))
+        };
+        !self.is_exact(ty)
+            || words().any(|word| word == "NonZero" || self.enums.contains_key(word) || inner(word))
+    }
+
     /// The type of a member of a struct without generic parameters.
     pub(super) fn member(&self, ty: &str, name: &str) -> Option<&str> {
         let found = self.structs.get(last(ty))?.as_ref().filter(|found| !found.generic)?;

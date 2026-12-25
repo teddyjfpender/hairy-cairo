@@ -1,9 +1,10 @@
 //! Suggestions with their edits, from the values that a function computes again.
 
 use std::collections::{BTreeSet, HashSet};
+use std::fmt::Write;
 
 use super::cost::{Range, Rule};
-use super::effects::{Function, GETTERS, Library};
+use super::effects::{Function, GETTERS, Library, can_panic};
 use super::flow::{Class, Form, Found, Hoist, Origin, Use};
 use super::tree::{Node, Tree};
 use super::types::{Types, bits};
@@ -405,6 +406,7 @@ impl Here<'_> {
 
     fn hoist(&self, hoist: &Hoist) -> Result<Suggestion, String> {
         let first = hoist.uses[0];
+        let mut strict = None;
         let wish = if hoist.class == Class::Info {
             let names: BTreeSet<String> = hoist.uses.iter().map(|one| self.getter(one)).collect();
             if names.len() > 1 {
@@ -412,7 +414,16 @@ impl Here<'_> {
             }
             self.getter(&first).trim_start_matches("get_").to_owned()
         } else {
-            self.copied(&hoist.names)?;
+            let ty = self.copied(&hoist.names)?;
+            // The read can be in a branch, and the loop can run zero times.
+            if hoist.uses.iter().any(|one| can_panic(self.tree, one.node)) {
+                return Err(
+                    "nothing in the loop changes it, but its key can panic, and before the \
+                            loop that would also happen in a call that never gets to this line"
+                        .into(),
+                );
+            }
+            strict = self.types.can_refuse(&ty).then_some(ty);
             hoist.names.last().cloned().unwrap_or_default()
         };
         let name = fresh(self.tree, self.function, &wish);
@@ -427,9 +438,16 @@ impl Here<'_> {
             self.tree.line_of(hoist.statement)
         );
         out.assumes = "The loop writes no variable with this name and calls no other contract. A \
-                       rule on the source text checked that. A loop that runs zero times gets \
-                       dearer by one read."
+                       rule on the source text checked that. A call that never gets to this line, for \
+                       example because the loop runs zero times, gets dearer by one read."
             .into();
+        if let Some(ty) = strict {
+            let _ = write!(
+                out.assumes,
+                " It panics if the slot holds no valid {ty}, for example because nothing was \
+                 written yet."
+            );
+        }
         Ok(out)
     }
 }

@@ -43,6 +43,21 @@ const CALLS_OUT: [&str; 5] = [
     "replace_class_syscall",
 ];
 
+/// System calls that leave something in the receipt of the transaction: an event, or a message to L1.
+const SHOWN: [&str; 2] = ["emit_event_syscall", "send_message_to_l1_syscall"];
+
+/// System calls that only compute, or that ask for a fact which nothing in the transaction changes.
+const QUIET: &str = " get_block_hash_syscall get_execution_info_syscall get_execution_info_v2_syscall \
+    get_execution_info_v3_syscall keccak_syscall secp256k1_add_syscall \
+    secp256k1_get_point_from_x_syscall secp256k1_get_xy_syscall secp256k1_mul_syscall \
+    secp256k1_new_syscall secp256r1_add_syscall secp256r1_get_point_from_x_syscall \
+    secp256r1_get_xy_syscall secp256r1_mul_syscall secp256r1_new_syscall \
+    sha256_process_block_syscall sha512_process_block_syscall ";
+
+/// Methods that take a value out of its wrapper. On a dispatcher they do not call the contract.
+const UNWRAP: [&str; 9] =
+    ["read", "unwrap", "expect", "unbox", "clone", "deref", "is_some", "is_none", "unwrap_syscall"];
+
 /// Traits whose functions run without a call in the source: operators and dropped values.
 const SILENT: &str = " Add Sub Mul Div Rem DivRem Neg Not BitNot BitAnd BitOr BitXor PartialEq \
     PartialOrd Index IndexView AddAssign SubAssign MulAssign DivAssign RemAssign Destruct \
@@ -63,6 +78,8 @@ pub(super) struct Effect {
     pub(super) reads: BTreeSet<String>,
     /// It reads storage without a name.
     pub(super) reads_any: bool,
+    /// It emits an event or sends a message to L1. Storage stays as it is, but each run counts.
+    shown: bool,
 }
 
 impl Effect {
@@ -76,9 +93,16 @@ impl Effect {
         self.writes.extend(other.writes.iter().cloned());
         self.reads.extend(other.reads.iter().cloned());
         self.reads_any |= other.reads_any;
+        self.shown |= other.shown;
     }
 
+    /// Nobody can see if the code runs one more time.
     pub(super) fn only_reads(&self) -> bool {
+        self.keeps_storage() && !self.shown
+    }
+
+    /// What is known about storage before the code is true after it.
+    pub(super) fn keeps_storage(&self) -> bool {
         self.calls_out.is_none() && self.writes_any.is_none() && self.writes.is_empty()
     }
 
@@ -275,6 +299,15 @@ impl Scope {
         cell.entry = Some((cell.key.clone(), node));
     }
 
+    /// The expression is the state of this contract, a part of it, or a path in it. A value that was
+    /// read from storage is not: it can be the address of another contract.
+    fn is_own(&self, tree: &Tree, node: Node) -> bool {
+        if matches!(tree.kind(node), "ExprParenthesized" | "ExprUnary") {
+            return tree.children(node).get(1).is_some_and(|&inner| self.is_own(tree, inner));
+        }
+        self.cell(tree, node).is_some()
+    }
+
     /// The expression has no effects, and gives the same value while no variable in `uses` changes.
     #[allow(clippy::self_only_used_in_recursion)]
     pub(super) fn stable(&self, tree: &Tree, node: Node, uses: &mut BTreeSet<String>) -> bool {
@@ -325,6 +358,19 @@ impl Scope {
     }
 }
 
+/// The evaluation of an expression can end the call: arithmetic, or a value that is not there. The
+/// types are not known, so arithmetic of `felt252` counts too.
+pub(super) fn can_panic(tree: &Tree, node: Node) -> bool {
+    tree.inside(node).any(|at| match (tree.kind(at), tree.children(at)) {
+        ("ExprBinary", &[_, operator, _]) => !tree.is(operator, "TerminalDot"),
+        ("ExprUnary", &[operator, _]) => tree.is(operator, "TerminalMinus"),
+        ("ExprFunctionCall", _) => {
+            tree.callee(at).last().is_some_and(|name| matches!(*name, "unwrap" | "expect"))
+        }
+        _ => false,
+    })
+}
+
 /// Values that stay the same during one call of an entry point.
 pub(super) const GETTERS: [&str; 7] = [
     "get_caller_address",
@@ -358,6 +404,8 @@ pub(super) struct Library {
     by_name: HashMap<String, Vec<usize>>,
     /// Functions of a contract interface. A call through a dispatcher runs another contract.
     interface: HashSet<String>,
+    /// Variables and members that hold a dispatcher, by name.
+    dispatchers: HashSet<String>,
     effects: HashMap<String, Effect>,
     /// An operator or a dropped value of this project has an effect.
     operators: Effect,
@@ -383,8 +431,55 @@ impl Library {
                 }
             }
         }
+        for tree in trees {
+            library.dispatchers(tree);
+        }
         library.solve(trees);
         library
+    }
+
+    /// Names whose declared type or first value is a dispatcher. The interface can come from a file
+    /// that was not read, so the names of its functions do not tell.
+    fn dispatchers(&mut self, tree: &Tree) {
+        for node in 0..tree.len() {
+            let found = match tree.kind(node) {
+                "Member" | "Param" => {
+                    let clause = tree.child(node, "TypeClause").map(|clause| tree.tokens(clause));
+                    let is_one = clause.is_some_and(|clause| clause.contains("Dispatcher"));
+                    tree.child(node, "TerminalIdentifier").filter(|_| is_one).map(|n| tree.text(n))
+                }
+                "StatementLet" => simple_let(tree, node)
+                    .filter(|&(_, value)| self.gives_dispatcher(tree, node, value))
+                    .map(|(name, _)| name),
+                _ => None,
+            };
+            if let Some(name) = found {
+                self.dispatchers.insert(name.to_owned());
+            }
+        }
+    }
+
+    /// The value of a `let` is a dispatcher.
+    fn gives_dispatcher(&self, tree: &Tree, statement: Node, value: Node) -> bool {
+        // `let x: ADispatcher = ..` or `let x = ADispatcher { .. }`
+        let text = tree.tokens(statement);
+        let named = text.split_once("Dispatcher");
+        if named.is_some_and(|(before, _)| !before.contains(['(', '{'])) {
+            return true;
+        }
+        match tree.view(value) {
+            View::Method { object, call } => {
+                tree.callee(call).last().is_some_and(|name| UNWRAP.contains(name))
+                    && self.is_dispatcher(tree, object)
+            }
+            View::Field { .. } | View::Name => self.is_dispatcher(tree, value),
+            _ => false,
+        }
+    }
+
+    fn is_dispatcher(&self, tree: &Tree, node: Node) -> bool {
+        tree.identifiers(node)
+            .any(|name| name.ends_with("Dispatcher") || self.dispatchers.contains(name))
     }
 
     /// Effects of functions that call each other: repeat until nothing is new.
@@ -410,6 +505,12 @@ impl Library {
 
     pub(super) fn named(&self, name: &str) -> impl Iterator<Item = &Function> + '_ {
         self.by_name.get(name).into_iter().flatten().map(|&at| &self.functions[at])
+    }
+
+    /// The function that a node is in.
+    pub(super) fn around(&self, tree: &Tree, file: usize, node: Node) -> Option<&Function> {
+        let owner = tree.around(node).find(|&n| tree.child(n, "FunctionDeclaration").is_some())?;
+        self.functions.iter().find(|function| function.file == file && function.node == owner)
     }
 
     /// What all calls inside of a node can do.
@@ -448,8 +549,13 @@ impl Library {
     }
 
     fn by_text(&self, name: &str) -> Effect {
+        // The function of the core library, also if the project has one with this name.
+        let shown = name == "emit" || SHOWN.contains(&name);
         if let Some(effect) = self.effects.get(name) {
-            return effect.clone();
+            return Effect { shown: shown || effect.shown, ..effect.clone() };
+        }
+        if shown {
+            return Effect { shown, ..Effect::default() };
         }
         let constructor = name.starts_with(|c: char| c.is_ascii_uppercase());
         let core = CORE.lines().any(|line| line == name);
@@ -490,14 +596,12 @@ impl Library {
             return Effect { reads_any: true, ..Effect::default() };
         }
         let internal = object.map_or_else(
-            || {
-                tree.args(call)
-                    .iter()
-                    .any(|&(_, arg)| tree.root(arg).is_some_and(|r| scope.is_state(r)))
-            },
-            |object| tree.root(object).is_some_and(|root| scope.is_state(root)),
+            || tree.args(call).iter().any(|&(_, arg)| scope.is_own(tree, arg)),
+            |object| scope.is_own(tree, object),
         );
-        let dispatcher = owner.contains("Dispatcher");
+        let outside = |object| !internal && self.is_dispatcher(tree, object);
+        let dispatcher = owner.contains("Dispatcher")
+            || (object.is_some_and(outside) && !UNWRAP.contains(&name));
         if dispatcher || (self.interface.contains(name) && !internal) {
             let why = Some(format!("{name} is called on another contract"));
             return Effect { calls_out: why, ..Effect::default() };
@@ -537,14 +641,21 @@ fn storage(tree: &Tree, scope: &Scope, object: Node, call: Node, name: &str) -> 
 }
 
 fn system(name: &str) -> Effect {
+    if SHOWN.contains(&name) {
+        return Effect { shown: true, ..Effect::default() };
+    }
     if CALLS_OUT.contains(&name) {
         let why = Some(format!("{name} can run other code"));
         return Effect { calls_out: why, ..Effect::default() };
     }
     match name {
         "storage_write_syscall" => Effect::anything("storage_write_syscall".into()),
-        "storage_read_syscall" => Effect { reads_any: true, ..Effect::default() },
-        _ => Effect::default(),
+        // The class of a contract can change like a storage variable.
+        "storage_read_syscall" | "get_class_hash_at_syscall" => {
+            Effect { reads_any: true, ..Effect::default() }
+        }
+        _ if listed(QUIET, name) => Effect::default(),
+        _ => Effect::anything(format!("{name} is not known")),
     }
 }
 
