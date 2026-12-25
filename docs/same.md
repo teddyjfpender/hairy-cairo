@@ -89,8 +89,10 @@ entry point that does not exist, or leaves one out.
 
 The line `Differences that the search met, by kind` counts the kinds on all inputs, for example `only the new version fails (12x), the
 storage (3x)`. The input is about the clearest one: a difference where one call ends well comes before two
-calls that fail with other data, and a state that calls make before one that the search chose. One change can have several effects,
-and the search does not find all of them.
+calls that fail with other data, and a state that calls make before one that the search chose. If both versions fail, the search runs the
+input again with answers that let other calls work, and with an empty storage. So a check that is gone shows as a call that now
+succeeds, also if an answer or a stored value made it fail at first. One change can have several effects, and the search does not
+find all of them.
 
 The runs see the same arguments, storage, caller, account, block, transaction and answers of the network. The search
 chooses all of them and then makes the input as simple as it can. The report lists the caller and every field that does not
@@ -114,7 +116,8 @@ answer from the search too, so other contracts do not have to exist.
   that does not fit the type of its slot, such as a text in a `u128`, is changed into one that fits as soon as a version
   refuses to read it. A `bool` accepts every value. So if a difference needs a value other than 0 and 1 in a slot that
   both versions only compare with 0, the report does not call the versions different. It says so and counts such
-  inputs, because a `felt252` can have such a value.
+  inputs, because a `felt252` can have such a value. A slot that has to hold one number, such as an owner or a key, is
+  not meant by this.
 
 These things count as a difference: the returned data, the panic data, the storage after the call, the events,
 the messages to L1 and the calls in their order, and the storage at the time of a call, which the called

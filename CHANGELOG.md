@@ -109,7 +109,8 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 - `hc same --ignore-panic-data` proves on request a weaker claim, `same apart from panic data`, for a change of an error text. So you
   learn whether the text is the only change. See [A version with other error texts](docs/same.md#a-version-with-other-error-texts).
 - `hc same` goes on after the first difference and lists the kinds of differences that it met, for example `only the new version
-  fails` and `the storage`. Before, new panic data could hide a change of the money.
+  fails` and `the storage`. Before, new panic data could hide a change of the money. If both versions fail, it repeats the input with
+  calls that work, so a check that is gone shows as a call that now succeeds.
 - `hc bound` has a second name for each parameter that stays the same when lines move, and `conditional` in the JSON.
 - [What stands behind each claim](docs/spec/30-claims-of-commands.md) of `hc gas`, `advise`, `bound`, `op`, `rule`,
   `same`, `diff`, `optimize` and `verify`. A test fails if one of them prints a claim or writes a JSON field that the page does not explain.
