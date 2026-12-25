@@ -183,6 +183,10 @@ PANICS_CHANGED = {
 IMPOSSIBLE = ([("array![first.into() + second.into()].span()", "array![first.into()].span()"),
                ("    assert(second < 1000, 'second');\n", ""), ("let second", "let _second")],
               [("    let _second = small(5);\n", "")])
+# Only one version writes a flag back, so a slot with 9 becomes 1 there. No `bool` holds 9.
+FLAG = ([("    let second = small(5);", "    let _flag = load(8) != 0;\n    store(8, if _flag { 1 } else { 0 });\n"
+          "    let second = small(5);")],
+        [("    store(8, if _flag { 1 } else { 0 });\n", "")])
 # A border that shows only in a state that the contract made itself, because of the hash.
 MADE = ([(" == load(2), 'not owner');\n    store(1, value.into());",
           " == load(2) || true, 'not owner');\n    store(1, value.into());\n"
@@ -579,6 +583,19 @@ def check_states(tools, base, pool):
         shown = rows["withdraw"]["difference"]["input"]
         require(shown["state"] == "made by calls" and {call["caller"] for call in shown["calls"]} == {"0x5afe1dea"},
                 f"a door behind a deposit, seed {seed}: {shown}")
+    both, new = FLAG
+    text = edited(both)
+    paths = tools.pack("state", text), tools.pack("state2", edited(new, text))
+    _, rows = tools.report(*paths, expect=UNKNOWN)
+    equal_runs("a flag that is written back", rows["sum"])
+    why = rows["sum"]["search"]["unknown"]
+    require(any("A bool never has such a value" in reason for reason in why), f"the report hides it: {why}")
+    # A difference behind it is found, and so is one in a slot that is compared with another number.
+    for more in ([("second < 1000", "second < 900")], [("load(8) != 0", "load(8) != 9")]):
+        common = text if "second" in more[0][0] else edited(more, text)
+        paths = tools.pack("state", common), tools.pack("state2", edited(new, edited(more, text)))
+        _, rows = tools.report(*paths, expect=FINDING)
+        require(rows["sum"]["result"] == "different", f"not found: {more}")
     both, new = MADE
     paths = tools.pack("state", edited(both)), tools.pack("state2", edited(new, edited(both)))
     report, rows = tools.report(*paths, expect=FINDING)
@@ -1158,11 +1175,13 @@ mkdir -p "$2/dev" && cp {new} "$2/dev/app_C.contract_class.json"
     require("scarb build" in report["next"], f"a file that nothing connects with the source: {report['next']}")
     _, out, _ = tools.same(base, chosen, "--entry", "limit", env=env)
     require("WARNING: nothing shows that" in out, f"no warning: {out}")
-    # The other commands that read one class say it in their text too, and not only in the JSON.
-    for command, args in (("bound", [chosen]), ("certify", [chosen]), ("diff", [base, chosen])):
+    # The other commands say it in their text too, and not only in the JSON. test_bound.py has `hc bound`.
+    one = tools.pack("project/out/dev/app_D", BASE, None, ("limit",))
+    for command, args in (("certify", [one]), ("diff", [base, one])):
         _, out, err = tools.command(command, *args, env=env)
         text = " ".join(out.split())
         require(text.lower().count("warning: nothing shows that") == 1, f"{command}: no warning, or more than one: {out}{err}")
+    one.unlink()
     (root / "out/CACHEDIR.TAG").write_text("# This file is a cache directory tag created by scarb.\n")
     for command, args in (("same", [base, chosen]), ("bound", [chosen]), ("certify", [chosen])):
         report = tools.failed(command, *args, code="stale-class", env=env)

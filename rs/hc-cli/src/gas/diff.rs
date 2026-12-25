@@ -38,7 +38,8 @@ pub(super) struct Options {
     #[command(flatten)]
     pub(super) filter: Filter,
     /// Fail with exit code 1 if a call costs more than this above the old version: `1%` or `5000`.
-    /// Give it again for an entry point with a limit of its own: `Token.transfer=20%`.
+    /// Give it again for an entry point with a limit of its own: `Token.transfer=20%`, or for the calls that
+    /// end with a panic in both versions: `panics=20%`.
     #[arg(long, value_name = "LIMIT", value_parser = limit)]
     pub(super) max_increase: Vec<Limit>,
     #[command(flatten)]
@@ -143,18 +144,16 @@ impl Sides {
             .collect()
     }
 
-    fn entry(&self, name: &str, pairs: &[(&Call, &Call)], limit: Option<&Limit>) -> Value {
+    fn entry(&self, name: &str, pairs: &[(&Call, &Call)], limits: &[Limit]) -> Value {
         let mut causes = Causes::new();
         for pair in pairs {
             self.add(*pair, &mut causes);
         }
-        let rows: Vec<Value> = pairs.iter().map(|pair| row(*pair, limit)).collect();
         let mut causes: Vec<_> = causes.into_iter().collect();
         causes.sort_by_key(|(_, (sums, _))| -sums.values().sum::<i64>().abs());
         let causes: Vec<Value> =
             causes.iter().map(|(cause, (sums, calls))| self.cause(cause, sums, *calls)).collect();
-        json!({"entry": name, "limit": limit.map(ToString::to_string), "calls": rows,
-               "causes": causes})
+        rows(name, pairs, limits, &causes)
     }
 
     /// Add the causes of one call. A changed inner call names its entry points, because their own
@@ -241,8 +240,30 @@ pub(super) fn profiles_differ(old: &Value, new: &Value) -> Option<String> {
     (old != new).then(|| text.into())
 }
 
+/// One entry point with its calls.
+pub(super) fn rows(
+    name: &str,
+    pairs: &[(&Call, &Call)],
+    limits: &[Limit],
+    causes: &[Value],
+) -> Value {
+    let [usual, panics] = [Limit::of(limits, name), Limit::of_panics(limits, name)];
+    let calls = pairs.iter().map(|pair| {
+        let ends = pair.0.failed == Some(true) && pair.1.failed == Some(true);
+        row(*pair, if ends { panics } else { usual })
+    });
+    json!({"entry": name, "limit": usual.map(ToString::to_string),
+           "limit_of_panics": panics.map(ToString::to_string),
+           "calls": calls.collect::<Vec<_>>(), "causes": causes})
+}
+
+/// Whether a compared call ends with a panic, so it says little about what a call costs.
+pub(super) fn panics(row: &Value) -> bool {
+    ["old", "new"].iter().any(|side| row["failed"][side] == true)
+}
+
 /// The totals of one call before and after the change.
-pub(super) fn row((old, new): (&Call, &Call), limit: Option<&Limit>) -> Value {
+fn row((old, new): (&Call, &Call), limit: Option<&Limit>) -> Value {
     json!({
         "test": new.key.test, "number": new.key.number, "old": old.total, "new": new.total,
         "change": new.total - old.total,
@@ -428,10 +449,8 @@ pub(super) fn run(options: &Options) -> Made {
     let pairs = pairs(&calls.0, &calls.1);
     let limits = &options.max_increase;
     Limit::check(limits, &pairs.keys().map(String::as_str).collect::<Vec<_>>())?;
-    let mut entries: Vec<Value> = pairs
-        .iter()
-        .map(|(name, pairs)| sides.entry(name, pairs, Limit::of(limits, name)))
-        .collect();
+    let mut entries: Vec<Value> =
+        pairs.iter().map(|(name, pairs)| sides.entry(name, pairs, limits)).collect();
     let through: Vec<Vec<Option<Value>>> = entries
         .iter()
         .map(|entry| list(entry, "causes").iter().map(|cause| follow(&entries, cause)).collect())
@@ -509,15 +528,15 @@ fn cause(row: &Value, out: &mut String) {
 
 /// The smallest and the largest change of an entry point, for a report without a line for each call.
 fn range(changed: &[&Value]) -> String {
-    let mut changes: Vec<(i64, String)> = Vec::new();
+    let mut rows: Vec<(i64, String)> = Vec::new();
     for call in changed {
         let (old, new) = (int(&call["old"]), int(&call["new"]));
-        changes.push((new - old, format!("{} {}", signed(new - old), percent(old, new))));
+        rows.push((new - old, format!("{} {}", signed(new - old), percent(old, new))));
     }
-    changes.sort();
+    rows.sort();
     let over = changed.iter().filter(|call| call["over_limit"] == true).count();
     let over = if over > 0 { format!("  {over} OVER THE LIMIT") } else { String::new() };
-    match changes.as_slice() {
+    match rows.as_slice() {
         [] => String::new(),
         [(first, text), .., (last, other)] if first != last => format!(", {text} to {other}{over}"),
         [(_, text), ..] => format!(", {text}{over}"),
@@ -532,21 +551,33 @@ fn entry(row: &Value, limit: usize, out: &mut String) {
         let _ = writeln!(out, "\n{name}  no change in {}", count(calls.len(), "call"));
     } else {
         let range = if limit == 0 { range(&changed) } else { String::new() };
-        let _ =
-            writeln!(out, "\n{name}  {} of {} calls changed{range}", changed.len(), calls.len());
+        let ended = changed.iter().filter(|call| panics(call)).count();
+        let ended = match ended {
+            0 => String::new(),
+            1 if changed.len() == 1 => ", and it ends with a panic".into(),
+            all if all == changed.len() => ", and all of them end with a panic".into(),
+            1 => ", 1 of them ends with a panic".into(),
+            some => format!(", {some} of them end with a panic"),
+        };
+        let _ = writeln!(
+            out,
+            "\n{name}  {} of {} calls changed{range}{ended}",
+            changed.len(),
+            calls.len()
+        );
     }
     // Many tests make the same call. One row stands for all with the same gas.
     let mut rows: Vec<(&Value, usize)> = Vec::new();
     for call in changed {
         let same = |row: &&mut (&Value, usize)| {
-            ["old", "new"].iter().all(|side| row.0[side] == call[side])
+            ["old", "new", "failed"].iter().all(|key| row.0[key] == call[key])
         };
         match rows.iter_mut().find(same) {
             Some(row) => row.1 += 1,
             None => rows.push((call, 1)),
         }
     }
-    rows.sort_by_key(|(call, _)| call["over_limit"] != true);
+    rows.sort_by_key(|(call, _)| (call["over_limit"] != true, panics(call)));
     for (call, calls) in rows.iter().take(limit) {
         let (old, new) = (int(&call["old"]), int(&call["new"]));
         let more = if *calls > 1 {
@@ -556,13 +587,14 @@ fn entry(row: &Value, limit: usize, out: &mut String) {
         };
         let _ = writeln!(
             out,
-            "  {:>13} -> {:>13}  {:>12} {:>9}  {} #{}{more}{}",
+            "  {:>13} -> {:>13}  {:>12} {:>9}  {} #{}{more}{}{}",
             number(old),
             number(new),
             signed(new - old),
             percent(old, new),
             call["test"].as_str().unwrap_or("?"),
             call["number"],
+            if panics(call) { "  ENDS WITH A PANIC" } else { "" },
             if call["over_limit"] == true { "  OVER THE LIMIT" } else { "" }
         );
     }
@@ -689,6 +721,47 @@ mod tests {
         let both = "\nA.f  2 of 2 calls changed, -100 -10.00% to +500 +50.00%  1 OVER THE LIMIT\n";
         assert_eq!(text(json!([more, less])), both);
         assert_eq!(text(json!([call(5, 5, false)])), "\nA.f  no change in 1 call\n");
+    }
+
+    #[test]
+    fn a_call_that_ends_with_a_panic_is_marked_and_has_its_own_limit() {
+        let call = |number: usize, total: i64, failed: bool| Call {
+            key: Key { test: "t".into(), contract: "A".into(), function: "f".into(), number },
+            class: None,
+            total,
+            callees: BTreeMap::new(),
+            gas: Ok(super::super::walk::Gas::default()),
+            failed: Some(failed),
+        };
+        let calls = [
+            (call(1, 100, false), call(1, 110, false)),
+            (call(2, 100, true), call(2, 110, true)),
+            // A call that begins to fail keeps the usual limit.
+            (call(3, 100, false), call(3, 110, true)),
+        ];
+        let pairs: Vec<_> = calls.iter().map(|(old, new)| (old, new)).collect();
+        let over = |limits: &[&str]| {
+            let limits: Vec<_> = limits.iter().map(|text| limit(text).unwrap()).collect();
+            let row = rows("A.f", &pairs, &limits, &[]);
+            list(&row, "calls").iter().map(|call| call["over_limit"] == true).collect::<Vec<_>>()
+        };
+        assert_eq!(over(&["5%"]), [true, true, true]);
+        assert_eq!(over(&["5%", "panics=10%"]), [true, false, true]);
+        assert_eq!(over(&["10%", "panics=5%"]), [false, true, false]);
+        assert_eq!(over(&["panics=5%"]), [false, true, false]);
+        let mut out = String::new();
+        entry(
+            &rows("A.f", &pairs, &[limit("10%").unwrap(), limit("panics=5%").unwrap()], &[]),
+            9,
+            &mut out,
+        );
+        assert!(out.contains("A.f  3 of 3 calls changed, 2 of them end with a panic"), "{out}");
+        let lines: Vec<&str> = out.lines().filter(|line| line.contains(" -> ")).collect();
+        assert!(lines[0].ends_with("t #2  ENDS WITH A PANIC  OVER THE LIMIT"), "{out}");
+        assert!(
+            lines[1].ends_with("t #1") && lines[2].ends_with("t #3  ENDS WITH A PANIC"),
+            "{out}"
+        );
     }
 
     #[test]

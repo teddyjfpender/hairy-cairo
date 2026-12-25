@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use super::Made;
 use super::class::Unsupported;
-use super::diff::{Options, Side, finish, gone, pairs, profiles_differ, row, shifted, turned};
+use super::diff::{Options, Side, finish, gone, pairs, profiles_differ, rows, shifted, turned};
 use super::limit::Limit;
 use super::project::{Call, Filter, Key, Project, means};
 use super::report::{FORMAT, list};
@@ -135,14 +135,8 @@ pub(super) fn run(options: &Options) -> Made {
     let limits = &options.max_increase;
     let pairs = pairs(&old.calls, &calls);
     Limit::check(limits, &pairs.keys().map(String::as_str).collect::<Vec<_>>())?;
-    let entries: Vec<Value> = pairs
-        .iter()
-        .map(|(name, pairs)| {
-            let limit = Limit::of(limits, name);
-            let rows: Vec<Value> = pairs.iter().map(|pair| row(*pair, limit)).collect();
-            json!({"entry": name, "limit": limit.map(ToString::to_string), "calls": rows, "causes": []})
-        })
-        .collect();
+    let entries: Vec<Value> =
+        pairs.iter().map(|(name, pairs)| rows(name, pairs, limits, &[])).collect();
     let mut warnings = turned(&entries);
     for (side, texts) in [("old", &old.warnings), ("new", &new.warnings)] {
         warnings.extend(texts.iter().map(|text| format!("{side} version: {text}")));

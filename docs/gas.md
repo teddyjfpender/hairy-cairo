@@ -140,6 +140,11 @@ all others:
 hc gas diff ../before . --max-increase 1% --max-increase Vault.deposit=15%
 ```
 
+A call that ends with a panic stops early, so its change says little about what a call costs. The text marks such
+calls with `ENDS WITH A PANIC`, and in the Markdown table they have a row of their own. The limit holds for them
+too, because a user pays for a call that fails. `--max-increase panics=20%` gives them another limit, if they end with a
+panic in both versions.
+
 `--report gas.json --markdown gas.md` writes the JSON report and a short table for the pull request next to the
 text. If the command ends with an error, both files have the error.
 
@@ -210,7 +215,7 @@ The report also has the size of each class before and after, next to the limit o
 | `--release` | With `--run`: use the release profile of Scarb |
 | `--test TEXT` | Only tests whose name contains the text. With `--run`, Foundry runs only these. |
 | `--entry NAME` | Only this entry point: `transfer` or `Token.transfer`. Can be given more than once. In `diff` the new version must have a call of it. |
-| `--max-increase LIMIT` | `diff` only: `5000` for gas, or `1%` of the old total. `NAME=LIMIT` is for one entry point and comes before the limit for all. |
+| `--max-increase LIMIT` | `diff` only: `5000` for gas, or `1%` of the old total. `NAME=LIMIT` is for one entry point and comes before the limit for all. `panics=LIMIT` is for the calls that end with a panic in both versions and comes before the others. |
 | `--allow-unknown` | Exit code 0 instead of 3. The report still names what is unknown. |
 | `--lines COUNT` | Lines of text for each entry point. In `diff`, `--lines 0` prints one line for each: how many calls changed, with the smallest and the largest change. |
 | `--json` | All data as JSON |
@@ -246,6 +251,7 @@ commands share.
 | Field of `hc-gas-diff/v1` | Meaning |
 | --- | --- |
 | `result` | `complete`, `finding` or `unknown` |
+| `entries[].limit`, `entries[].limit_of_panics` | The limit of the calls, and that of the calls that end with a panic in both versions |
 | `entries[].calls[]` | `test`, `number`, `old`, `new`, `change`, `over_limit`, `unknown`, `failed` (`old` and `new`: it ended with a panic) |
 | `entries[].causes[]` | `basis`, `estimated`, `known`, `change`, `gas` by kind, `calls`, `edit` (`old` and `new` lines), `name` (the edited declaration or the called entry points), `uses` (what the line names, if that only depends on the edited declaration), `line` (the line that did not change), `through` (the largest cause in the called contract) |
 | `profiles` | The Scarb profiles of the `old` and the `new` test classes |

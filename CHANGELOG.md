@@ -17,6 +17,12 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 - `hc optimize --contract` rewrites the Sierra of a contract so that it never costs more gas, up to the point
   where the old program runs out of gas. `hc verify` checks the result again. See
   [Optimize for gas](docs/guide/optimize.md#contracts-and-never-dearer).
+- `hc run` runs a function of a certified program, of a Cairo file or of a Scarb library in the official Cairo VM. It
+  takes arguments and shows results as you write them in Cairo, such as `[1, 2]`, and a panic with its words. See
+  [Run it](docs/guide/first-program.md#run-it).
+- `hc certify --edition` chooses the edition of a single file, and the report names the edition. The fields `notes`,
+  `edition` and `warnings` of the JSON report are new.
+- `print!`, `println!` and `x.print()` compile, so the usual first program works.
 - `hc gas` gives the gas of Starknet Foundry tests to source lines, and `hc gas diff` names the edits behind a
   change. See [Find where gas goes](docs/gas.md). These are measurements and not proofs.
 - `hc advise` proposes patches that save gas in those tests. See [Make a contract cheaper](docs/advise.md).
@@ -34,6 +40,9 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
   programs that made the report. `hc version` prints the commit.
 - `hc diff` lists what changed between two versions of a contract: the entry points that reach other code, the ABI with
   the effect on callers, and the size. It is a comparison and not a proof. See [the guide](docs/diff.md).
+- `hc facts` lists what each entry point of a contract can do: storage, calls, class replacements, events, messages, and the
+  checks of the caller before them. `hc-check` proves which kinds of system calls an entry point never makes. `hc panics` lists how it can fail. See
+  [the guide](docs/facts.md).
 - `hc op` tests a new Sierra operation, and `hc rule` a rewrite rule. See the
   [operation workbench](docs/operation-workbench.md) and the [optimization lab](docs/optimization-lab.md).
   `hc optimize --contract` has two new rules for operations on constants and repeated operations, and takes your own
@@ -51,6 +60,12 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
   [explanation without Lean](docs/how-it-works.md) and a draft list of [assumptions](docs/assumptions.md).
 - An [example workflow](docs/guide/examples/certify.yml) for GitHub Actions. We have not run it on GitHub.
 
+- `hc gas diff` marks calls that end with a panic, gives them a row of their own in the Markdown table and, with
+  `--max-increase panics=LIMIT`, a limit of their own.
+- `hc bound` names a loop by its number in the function, so an edit inside of the loop keeps the name in a script. It names
+  a loop of a library by its file and its callers, says which setting adds the names of functions, and with `--compare`
+  shows the gas of one repetition in both classes.
+- `hc same` does not call versions different because of a stored value that a `bool` cannot have.
 - `hc certify` separates proofs from the Cairo source that hold only for an honest placement of memory, as the new
   claim `source-to-casm-honest`. It names the assumptions `honest_placement` and `gas_headroom`, the variables
   such as `HC_CHECK` that replaced a program, and the versions that a contract class states.
@@ -106,6 +121,15 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 
 ### Changed
 
+- A warning such as an unused variable no longer stops `hc certify`, `hc optimize` and `hc verify`. The report or the
+  standard error lists it. `hc compile-cairo` and `hc-oracle compile` still refuse it, and have the new option
+  `--allow-warnings`.
+- An error comes before a warning. Before, a misspelt name was reported as an unused variable at another place.
+- `use after move` is reported at the second use, with the name of the value and the place of the move. Before, the place
+  was the first use, which is correct on its own.
+- The report of `hc certify` says at the top that `hc` made the checked code, and that the code of `scarb build` is not
+  covered. For a file with a Starknet contract it says that the report is not about the class.
+- For the executable that `scarb new` makes, `hc certify` and `hc build` say how to make a library of it.
 - `hc-check` starts about four times faster and is a sixth of its size, because the Lean compiler is no longer in it.
   `hc certify` starts it eight times or more, so it takes about half of the time on a small program.
 - `hc certify` and `hc same` show a name for an entry point only if its hash is the selector. Before, a class file could show
@@ -130,6 +154,14 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 - `hc certify` finds the files of a program itself, from its `mod` lines and from Scarb. Before, a faulty front end could
   leave out the first file of a Scarb project and get a claim about another file. A list from the front end that does not
   fit is an error now, and a project with a dependency gets no claim about the source.
+- `hc certify` reads the files of all targets before it starts any program except Scarb, and compares them after the
+  last one. Before, a front end that wrote to the files of another workspace member could get a claim about a text that
+  it had removed again. A stray file is excused only below the directory in `HC_CORELIB`, no longer below every
+  directory `corelib/src`.
+- `hc-check source-sierra` and `hc-check source-casm` read each file once, so the digests in a receipt always belong to
+  the text that was checked.
+- Warnings of Scarb about a manifest no longer stop `hc certify` and `hc build`. They appear on standard error. The
+  error for a Scarb project with `HC_CORELIB` says what to do.
 - `hc certify` accepts a core library in any directory that `HC_CORELIB` names, and can prove a file named `lib.cairo`
   from its source. The report names the functions that are only parts of others.
 - `hc certify` refuses a program that reads a file outside its directory through a symbolic link.

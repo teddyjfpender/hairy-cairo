@@ -272,3 +272,30 @@ that returns another enum, for example a `Result`, is not decided if its errors 
 [`Same/Graph.lean`](../../spec/HairyCairoSpec/Same/Graph.lean)). The kernel tests in `Same/Controls.lean` accept two panics with other data,
 and refuse other data of a call that returns, and a panic in place of a return. `tools/check_same.py` does the same with compiled programs,
 and `tools/check_same_command.py` with contracts. The two weaker claims can be asked for together.
+
+## 29.9 System calls that a function never makes
+
+`hc-check sierra-effects PROGRAM POSITION...` gives for each function the names of the system calls that it can
+make. The proof is about all others. [`hc facts`](../facts.md) uses it for the entry points of a class.
+
+**The claim.** [`Effects.never_asks`](../../checker/HairyCairoChecker/Effects.lean): if the checker accepts a list of
+names for a function, no run of the function makes a request with the selector of a name outside of the list. This holds for all
+arguments, all hosts, all prices and budgets, for honest and dishonest provers, and also for a run that has not ended. The
+meaning of Sierra is that of 29.2, where a read is a system call like all others. `asks_sound` is the same in
+the other direction: each request comes from a listed name.
+
+**The premise.** `Named`: a system call announces itself to the host with its own selector. The compiled code
+writes this selector as a constant, and [section 02](02-trust-base.md) is about the host that reads it.
+
+**How it is checked.** The checker gets a set of statements from a search that is not trusted. It accepts the set if the
+first statement of the function is in it, if each statement in it leads only to statements in it, and if each system call in it is in
+the list. A call of a function leads to its first statement and to the statement after the call. The rest
+is [`Improve/Reach.lean`](../../spec/HairyCairoSpec/Improve/Reach.lean): a run that starts in such a set stays in it, together with all
+suspended callers (`step_within`), so every request comes from an operation in it (`asked_within`).
+
+**What is refused.** If the function can reach a libfunc without a meaning, the answer is `unknown` and names the
+statement, because the model would stop there and the real program would not.
+
+**What it leaves out.** It is about Sierra and not about CASM, about kinds of system calls and not about their
+addresses or data, and about the code of one class. A listed name is no claim: the function may never make that call. A call to
+another contract can lead to every effect there, and a library call to every effect here.

@@ -5,11 +5,11 @@
 
 mod abi;
 mod cause;
-mod class;
+pub(crate) mod class;
 mod functions;
 mod markdown;
 mod pairs;
-mod program;
+pub(crate) mod program;
 mod report;
 mod shape;
 mod titles;

@@ -2,11 +2,11 @@
 -- seen before its callees are visited, so mutually recursive functions are
 -- finite. Every loop carries only its lexical captures. A loop containing a
 -- non-local return uses core::internal::LoopResult to forward that value.
-module HairyCairo.Front.Mono (monomorphise, liftLoops, calls, descendants, mapChildren) where
+module HairyCairo.Front.Mono (monomorphise, monomorphiseWarned, liftLoops, calls, descendants, mapChildren) where
 
 import Control.Monad.State.Strict (State, get, put, runState)
 import Data.Functor.Identity (Identity (..))
-import Data.List (nub)
+import Data.List (nub, sortOn)
 import Data.Map.Strict qualified as Map
 import Data.Sequence qualified as Seq
 import Data.Set qualified as Set
@@ -23,29 +23,42 @@ import HairyCairo.Front.Typecheck.Markers qualified as Markers
 import HairyCairo.Front.Typecheck.Traits (validateSignatures)
 import HairyCairo.Front.Types
 
+-- | Refuse a program with warnings, as the official compiler does without
+-- @--allow-warnings@. An error comes first, because a warning is often its
+-- consequence: a misspelt use of a variable also leaves the variable unused.
+-- What this compiler does not support comes last. It says nothing about the source.
 monomorphise :: Index -> Either FrontError Program
-monomorphise user = do
-  validateUser user
+monomorphise user = case monomorphiseWarned user of
+  Left err | unsupported err, Right (found : _) <- validateUser user -> refuse found
+  Right (_, found : _) -> refuse found
+  checked -> fst <$> checked
+  where
+    refuse (FrontError code sp message) = Left (FrontError code sp (message <> " (a warning, accepted with --allow-warnings)"))
+
+-- | Return the warnings in the order of their places.
+monomorphiseWarned :: Index -> Either FrontError (Program, [FrontError])
+monomorphiseWarned user = do
+  unused <- validateUser user
   loaded <- install user
   prog <- runTC (resolveTypes loaded >>= Markers.install loaded)
   let table = loaded {explicitMarkers = progMarkers prog}
   validateSignatures table prog
-  validateGenericBodies table prog
+  general <- validateGenericBodies table prog
   -- A closure need not be called in the function which defined it.
   -- Retain its checked declaration for later generic instances without
   -- lowering unused closures or typechecking their bodies a second time.
   let tickets t
         | Set.null (couponPackages table) = []
         | otherwise = couponTargets (progTypes prog) t
-      build seen known done queue = case Seq.viewl queue of
-        Seq.EmptyL -> pure prog {progFns = reverse done, progRoots = rootFns table}
+      build seen known found done queue = case Seq.viewl queue of
+        Seq.EmptyL -> pure (prog {progFns = reverse done, progRoots = rootFns table}, found)
         key@(q, args) Seq.:< rest
-          | Set.member key seen -> build seen known done rest
+          | Set.member key seen -> build seen known found done rest
           | Set.size seen >= 4096 || length (show args) > 16384 ->
               outside unknownSpan ("unbounded instantiation of " <> nameText q)
           | otherwise -> do
-              (fn,nested) <- case Map.lookup q known of
-                Just lifted | null args -> pure (lifted,[])
+              ((fn,nested),warnings) <- case Map.lookup q known of
+                Just lifted | null args -> pure ((lifted,[]),[])
                 _ -> checkInstance table prog q args
               let locals = Map.fromList [(fnName f,f) | f <- nested]
                   reach visited [] = visited
@@ -64,10 +77,10 @@ monomorphise user = do
                        <> [key' | f <- declarations, t <- fnReturn f : map paramTy (fnParams f)
                                 , key' <- tickets t]
                   closed f = f {fnBody = specialise (fnBody f)}
-              build emitted (locals <> known) (reverse (map closed declarations) <> done) (rest <> Seq.fromList edges)
-  assembled <- build Set.empty Map.empty [] (Seq.fromList [(q, []) | q <- rootFns table])
+              build emitted (locals <> known) (warnings <> found) (reverse (map closed declarations) <> done) (rest <> Seq.fromList edges)
+  (assembled, found) <- build Set.empty Map.empty [] [] (Seq.fromList [(q, []) | q <- rootFns table])
   lintCore assembled
-  pure assembled
+  pure (assembled, sortOn (\(FrontError _ sp _) -> sp) (nub (unused <> general <> found)))
   where
     specialise expr =
       let e = runIdentity (mapChildren (Identity . specialise) expr)

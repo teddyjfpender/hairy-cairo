@@ -116,6 +116,9 @@ answer from the search too, so other contracts do not have to exist.
   that does not fit the type of its slot, such as a text in a `u128`, is changed into one that fits as soon as a version
   refuses to read it. The same holds for a number that is no variant of a stored enum. So a new variant at the end of an enum is no
   difference, because the old version cannot have stored it. A new variant before others changes what the old data mean, and that is one.
+  A `bool` accepts every value. So if a difference needs a value other than 0 and 1 in a slot that
+  both versions only compare with 0, the report does not call the versions different. It says so and counts such
+  inputs, because a `felt252` can have such a value.
 
 These things count as a difference: the returned data, the panic data, the storage after the call, the events,
 the messages to L1 and the calls in their order, and the storage at the time of a call, which the called

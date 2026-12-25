@@ -23,7 +23,8 @@ file and read the text. It has the next step after `next:`, if there is one, and
 hc gas path/to/package --lines 0 --report gas.json
 ```
 
-`hc gas`, `hc gas diff`, `hc advise`, `hc bound`, `hc same` and `hc diff` have `--report`.
+`hc gas`, `hc gas diff`, `hc advise`, `hc bound`, `hc same`, `hc diff`, `hc facts` and `hc panics` have
+`--report`.
 
 Do not take silence or exit code 0 of another tool for an answer. If the field `format` is missing, there is no answer.
 
@@ -33,10 +34,13 @@ Do not take silence or exit code 0 of another tool for an answer. If the field `
 | --- | --- |
 | Is the compiled code right for its Sierra? | [`hc certify`](../certify.md) |
 | Which entry points did the edit reach, and does it break callers? | [`hc diff`](../diff.md) |
+| What can an entry point write, call or replace, and is there a check of the caller? | [`hc facts`](../facts.md) |
 | Did the behaviour change? | [`hc same`](../same.md) with the class from before the edit |
 | Where does the gas go, and why is a version dearer? | [`hc gas`](../gas.md), `hc gas diff` |
 | What can be cheaper? | [`hc advise`](../advise.md), then apply `together.patch` |
 | What can a call cost at most? | [`hc bound`](../bound.md) |
+
+If the source does not compile, correct what `scarb build` says first. No command here finds a typo better.
 
 Keep the class from before the edit outside of `target`, and build before you ask:
 
@@ -68,6 +72,8 @@ These sentences are easy to get wrong:
 
 * `hc same` does not compare gas, and its proof ends at Sierra.
 * `changed` in `hc diff` does not say that the behaviour changed, and `equal` there compares Sierra and not gas.
+* `only if caller == …` in `hc facts` says that a check is there, and not that it is enough. A line without it has no check that the
+  command knows. Only `never … (proved)` is proved.
 * `no difference` on many inputs is not a proof. A wrong branch that no input reached looks the same.
 * An entry in `conditions_one_way` of `hc same` with `in_other_version: false` is a new condition that no input fulfilled. A line
   `= not decided` in a file for `--expect` accepts the entry point with it, so check that this list is empty, or read each line.
@@ -88,6 +94,6 @@ Give the reader the reports as files, the commit of the source, the class files,
 reader builds the class from the commit and runs the same commands. The checker, and not the program that wrote the
 code, then gives the answer.
 
-The reports of `hc certify`, `hc same`, `hc diff`, `hc bound`, `hc gas` and `hc advise` name the class hash. It has to be the same in all
+The reports of `hc certify`, `hc same`, `hc diff`, `hc facts`, `hc bound`, `hc gas` and `hc advise` name the class hash. It has to be the same in all
 reports about one version, and it is the hash that the network shows. If the hash of `hc gas` is another one, the tests ran
 another class than the one that you want to declare, and the measured gas is not the gas of that class.

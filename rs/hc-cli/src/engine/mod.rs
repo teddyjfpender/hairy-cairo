@@ -45,7 +45,7 @@ use crate::checked::Evidence;
 use crate::exit::{ERROR, No};
 use crate::problem::{self, Code, Problem};
 use crate::report::Sink;
-use crate::{Failure, Frontend, frontend_bytes, tool};
+use crate::{Failure, Frontend, Reading, frontend_bytes, tool};
 use store::Store;
 
 const PRODUCER: &str = "hc 0.0.0";
@@ -297,15 +297,12 @@ fn offchain(
     let bytes = if options.sierra {
         fs::read(source).with_context(|| format!("reading {}", source.display()))?
     } else {
-        frontend_bytes(
-            source,
-            options.frontend.unwrap_or(Frontend::Native),
-            options.preserve_gas,
-            options.target_cairo.unwrap_or(CairoTarget::DEFAULT),
-            None,
-        )
-        .map_err(Failure::error)?
-        .bytes
+        let target = options.target_cairo.unwrap_or(CairoTarget::DEFAULT);
+        let reading = Reading::lenient(options.preserve_gas, target);
+        let mode = options.frontend.unwrap_or(Frontend::Native);
+        let input = frontend_bytes(source, mode, &reading, None).map_err(Failure::error)?;
+        input.warn();
+        input.bytes
     };
     if matches!(mode, Mode::Verify(_)) {
         same_source(&store, source, &bytes, options)?;
@@ -366,7 +363,8 @@ fn same_source(store: &Store, source: &Path, bytes: &[u8], options: &Options) ->
     };
     if let Some((frontend, now, made)) = another.filter(|_| !options.sierra && !options.contract) {
         let target = options.target_cairo.unwrap_or(CairoTarget::DEFAULT);
-        let found = frontend_bytes(source, frontend, options.preserve_gas, target, None);
+        let reading = Reading::lenient(options.preserve_gas, target);
+        let found = frontend_bytes(source, frontend, &reading, None);
         if found.is_ok_and(|input| input.bytes == kept) {
             return other(
                 format!("it was made with --frontend {made}, and this command used {now}"),

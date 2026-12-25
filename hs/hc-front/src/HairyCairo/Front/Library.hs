@@ -20,6 +20,7 @@ helperName n = QualName (namespace <> [n])
 
 helpers :: [Text]
 helpers = ["format_unsigned", "format_signed", "format_bool", "format_text", "append_word", "format_panic_data"
+          , "print_byte_array_as_string", "print_felt252", "print_bool", "print_u256"
           , "poseidon_hash_span", "byte_at", "byte_array_at", "byte_array_len", "append_byte", "append_word_rev"
           , "byte_array_append", "byte_array_add", "byte_array_clone", "byte_array_concat", "byte_array_rev", "byte_array_equal"
           , "byte_array_iter", "byte_array_next", "byte_span_next"
@@ -238,6 +239,20 @@ library = parseCairo $ T.unlines $
   , "    err.serialize(ref serialized);"
   , "    core::panics::panic(serialized)"
   , "}"
+  -- The end of print! and println!. The runner knows a text by the same first word.
+  , "fn print_byte_array_as_string(text: @ByteArray) {"
+  , "    let mut serialized: Array<felt252> = Default::default();"
+  , "    serialized.append(0x46a6158a16a947e5916b2a2ca68501a45e93d7110e81aa2d6438b1c57c879a3);"
+  , "    text.serialize(ref serialized);"
+  , "    core::debug::print(serialized)"
+  , "}"
+  , "fn print_felt252(message: felt252) {"
+  , "    let mut serialized: Array<felt252> = Default::default();"
+  , "    serialized.append(message);"
+  , "    core::debug::print(serialized)"
+  , "}"
+  , "fn print_bool(message: bool) { if message { print_felt252('true') } else { print_felt252('false') } }"
+  , "fn print_u256(message: u256) { print_felt252(message.low.into()); print_felt252(message.high.into()) }"
   -- Validate the public length before calling the bounded worker.
   , "fn append_word(ref dest: ByteArray, word: felt252, len: u32) {"
   , "    if len != 0 {"

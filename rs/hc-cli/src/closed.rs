@@ -48,6 +48,8 @@ fn native(store: &Store, src: &Path, target: CairoTarget) -> Result<(), Failure>
     let options = SourceOptions {
         proof: crate::derive::Options::default(),
         text: None,
+        allow_warnings: false,
+        edition: None,
         casm: Some(store.path(CASM)),
         entry_costs: None,
         lir: lir::Options::project(key, true),
@@ -65,7 +67,12 @@ fn native(store: &Store, src: &Path, target: CairoTarget) -> Result<(), Failure>
 }
 
 fn upstream(store: &Store, src: &Path, target: CairoTarget) -> Result<(), Failure> {
-    let frontend = crate::frontend_bytes(src, Frontend::Upstream, false, target, None)?;
+    let frontend = crate::frontend_bytes(
+        src,
+        Frontend::Upstream,
+        &crate::Reading::strict(false, target),
+        None,
+    )?;
     fs::write(store.path(SIERRA), frontend.bytes).context("staging upstream Sierra")?;
     for (kind, args, name) in
         [("casm", &["--no-gas"][..], CASM), ("cert", &["--claims", "registry"][..], CERT)]
