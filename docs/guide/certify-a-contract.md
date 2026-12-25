@@ -115,13 +115,14 @@ deployed class (`starknet_getCompiledCasm`):
 
 ```sh
 hc-oracle class-casm target/dev/counter_Counter.contract_class.json -o compiled.json
-hc certify target/dev/counter_Counter.contract_class.json --casm compiled.json | grep -A 2 compiled-class
+hc certify target/dev/counter_Counter.contract_class.json --casm compiled.json | grep -A 3 compiled-class
 ```
 
 ```text
   accepted         compiled-class
       compiled.json has the certified bytecode, entry points and segment lengths. Its hints
       and compiler version were not compared. No class hash covers them, and the claim holds
+      for any hints. File sha256:
 ```
 
 Here `hc-oracle` makes the file with the official library, because the example leaves out `casm = true`.
