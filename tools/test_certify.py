@@ -42,8 +42,10 @@ UNIT = {"name", "metered", "edition", "warnings", "refusal", "functions", "state
 CHECK = {"id", "status", "reason", "help", "place", "receipt", "claims", "offers"}
 PROVED = {"claim", "strength", "checked_by", "proved", "limits", "functions", "parts", "headroom", "gas_per_site",
           "runs", "theorem", "premises", "entry_points"}
-ENTRY = {"kind", "selector", "name", "false_name", "function", "offset", "accepted", "reason"}
+ENTRY = {"kind", "selector", "name", "false_name", "function", "offset", "accepted", "reason", "open_assumptions"}
 PLACE = {"file", "line", "column", "function", "inside"}
+ASSUMED = {"name", "count", "text", "external", "closed", "places"}
+SITE = {"function", "function_index", "operation", "file", "lines", "statements", "count", "closed"}
 CODES = {"certified": 0, "not-certified": 1, "error": 2}
 # Facts that only the checker knows. A checker that lies about them is outside this test.
 FREE = {"proof_scopes", "program", "search_nodes", "direct_calls", "result"}
@@ -118,6 +120,18 @@ class Tests:
             require(all(p["place"] is None or set(p["place"]) == PLACE for p in places), f"{where}place")
             require(all(set(p) == PROVED for p in unit["proved"]), f"{where}proof fields")
             require(all(set(e) == ENTRY for e in unit["entry_points"]), f"{where}entry point fields")
+            for assumed in unit["assumptions"]:
+                sites, count = assumed["places"], assumed["count"]
+                require(set(assumed) == ASSUMED and all(set(p) == SITE for p in sites), f"{where}assumption fields")
+                require((assumed["closed"], sites) == (None, []) if count is None else
+                        [sum(p[key] for p in sites) for key in ("count", "closed")] == [count, assumed["closed"]],
+                        f"{where}the places of {assumed['name']} do not add up")
+            left = {a["name"]: a["count"] - a["closed"] for a in unit["assumptions"] if a["count"]}
+            for point in unit["entry_points"]:
+                reached = point["open_assumptions"]
+                require((reached is None) == (not left), f"{where}assumptions of {point['name']}")
+                require(all(0 < n <= left[name] for name, n in (reached or {}).items()),
+                        f"{where}{point['name']} has more assumptions than its class")
             given = {claim for check in unit["checks"] for claim in check["claims"]}
             require({row["claim"] for row in unit["proved"]} <= given, f"{where}text without a check")
             require(set(report["claims"]) <= given, f"{where}a claim without a check")
@@ -157,6 +171,10 @@ def forgeries(tests: dict[str, Tests], path: Path, flags: list[str]) -> None:
         receipt = receipt[0] if isinstance(receipt, list) else receipt
         modes = ["truncated", "twice", "extra text", "extra field", "noise", "exit 0", "print {}"]
         modes += [f"field {key}" for key in receipt if key not in FREE]
+        if name == "sierra-casm-complete":
+            # The list of premises comes with the receipt, and must have as many as the receipt counts.
+            modes += ["field proof_scopes", "field premises", "field closed", "premise outside", "premise renamed",
+                      "premise closed"]
         for mode in modes:
             checker = t.fake(t.args.checker, **{name: mode})
             t.later(untrusted, t, path, flags, name, mode, checker)
@@ -361,6 +379,45 @@ def places(t: Tests) -> None:
     place = row(t.certify(CORPUS / "uint_narrow/program.cairo", result="certified"),
                 "sierra-casm-semantic")["place"]
     require(place and place["file"].endswith("program.cairo") and 0 < place["line"] <= len(text), str(place))
+
+
+def premises(t: Tests) -> None:
+    """Each counted assumption has its places, and says which of them the checker proves."""
+    def assumed(unit, name):
+        found = [a for a in unit["assumptions"] if a["name"] == name]
+        require(len(found) == 1, f"no assumption {name}")
+        return found[0]
+
+    def shown(path) -> str:
+        text = subprocess.run([t.args.hc, "certify", path], env=t.tools(), capture_output=True, text=True).stdout
+        return " ".join(text.split())
+
+    # Here a function returns numbers whose range its caller has to check.
+    path = CORPUS / "blake_guarantees/program.cairo"
+    row = assumed(t.certify(path, result="certified")["units"][0], "deferred")
+    (place,) = row["places"]
+    lines = [n for n, line in enumerate(path.read_text().splitlines(), 1) if "u128_to_u32_guarantees(" in line]
+    require((row["count"], row["closed"], place["function"], place["operation"]) ==
+            (4, 0, "program::program::message", "u128_to_u32_guarantees"), f"an open check: {row}")
+    require(place["file"].endswith("program.cairo") and set(place["lines"]) <= set(lines), f"lines: {place} {lines}")
+    text = shown(path)
+    require("In: u128_to_u32_guarantees 4x, program::program::message, " in text, "no place in the text")
+    require("Closed: " not in text, "the text closes a check that the program leaves open")
+    # Here the program finishes all of them itself.
+    path = CORPUS / "u512_divmod/program.cairo"
+    row = assumed(t.certify(path, result="certified")["units"][0], "deferred")
+    require(row["count"] == row["closed"] > 1, f"closed checks: {row}")
+    require("Closed: the checker proves it for all of these places" in shown(path), "a closed check in the text")
+    # A class has no names in its program, but its debug data name the functions.
+    unit = t.certify(t.class_file, result="certified")["units"][0]
+    calls = assumed(unit, "external_system")["places"]
+    require({p["operation"] for p in calls} >= {"storage_read_syscall", "storage_write_syscall"}, f"calls: {calls}")
+    require(all("hello_starknet" in p["function"] for p in calls), f"functions: {calls}")
+    points = {p["name"]: p["open_assumptions"]["external_system"] for p in unit["entry_points"]}
+    reads = {name: sum(p["count"] for p in calls if p["function"].endswith(f"::{name}")) for name in points}
+    require(all(points[name] >= n for name, n in reads.items()) and any(reads.values()), f"{points} {reads}")
+    require(points["get_balance"] < points["increase_balance"], f"assumptions of the entry points: {points}")
+    require("can reach the assumptions " in shown(t.class_file), "the entry points in the text")
 
 
 def projects(t: Tests) -> None:
@@ -1218,7 +1275,7 @@ FORGED = [
     ((CORPUS / "sint_ops/program.cairo",), ["source-casm"]),
 ]
 GROUPS = {
-    "refusals": refusals, "warnings": warnings, "first-lines": first_lines, "places": places, "projects": projects, "lying-projects": lying_projects,
+    "refusals": refusals, "warnings": warnings, "first-lines": first_lines, "places": places, "premises": premises, "projects": projects, "lying-projects": lying_projects,
     "own-library": own_library, "file-names": file_names, "usage": lambda t: usage(t, t.class_file), "files": files,
     "source-adapters": source_adapters, "single-reads": single_reads, "stored-files": stored_files, "read-names": read_names, "pairing": pairing,
     "weaker-claims": weaker_claims, "odd-inputs": odd_inputs, "overrides": lambda t: overrides(t, t.class_file),
@@ -1228,11 +1285,11 @@ GROUPS = {
 # The answers of one check. `forgeries` runs them, because several checks share an honest run.
 GROUPS |= {f"forged-{name}": None for _, checks in FORGED for name in checks}
 AREAS = {
-    "report": ["refusals", "warnings", "first-lines", "places", "files", "usage", "overrides", "stored-files", "weaker-claims"],
+    "report": ["refusals", "warnings", "first-lines", "places", "premises", "files", "usage", "overrides", "stored-files", "weaker-claims"],
     "input": ["refusals", "warnings", "first-lines", "projects", "lying-projects", "own-library", "file-names", "odd-inputs", "usage"],
     "source": ["source-adapters", "single-reads", "stored-files", "weaker-claims", "file-names", "read-names", "pairing", "forged-source-*"],
     "backend": ["files", "no-answers", "mismatches", "forged-sierra-casm-*", "forged-lir-sierra"],
-    "class": ["usage", "overrides", "class-*", "forged-contract-class"],
+    "class": ["usage", "overrides", "premises", "class-*", "forged-contract-class"],
 }
 
 

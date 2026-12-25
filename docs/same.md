@@ -89,8 +89,10 @@ entry point that does not exist, or leaves one out.
 
 The line `Differences that the search met, by kind` counts the kinds on all inputs, for example `only the new version fails (12x), the
 storage (3x)`. The input is about the clearest one: a difference where one call ends well comes before two
-calls that fail with other data, and a state that calls make before one that the search chose. One change can have several effects,
-and the search does not find all of them.
+calls that fail with other data, and a state that calls make before one that the search chose. If both versions fail, the search runs the
+input again with answers that let other calls work, and with an empty storage. So a check that is gone shows as a call that now
+succeeds, also if an answer or a stored value made it fail at first. One change can have several effects, and the search does not
+find all of them.
 
 The runs see the same arguments, storage, caller, account, block, transaction and answers of the network. The search
 chooses all of them and then makes the input as simple as it can. The report lists the caller and every field that does not

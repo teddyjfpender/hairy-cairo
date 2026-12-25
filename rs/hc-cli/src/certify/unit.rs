@@ -15,6 +15,7 @@ use num_bigint::BigUint;
 use serde_json::{Value, json};
 
 use super::place::{File, Map, Place, declaration, position};
+use super::premises::Premises;
 use super::tree;
 use crate::class::{Decoded, abi, decode, points, position as place_of};
 use crate::names::{false_name, from_debug, interface, normal};
@@ -110,6 +111,8 @@ pub(super) struct Unit {
     pub(super) starts: Vec<usize>,
     /// For a contract class, the hashes of the compiled class that has this CASM.
     pub(super) compiled: Value,
+    /// The places of the premises, after the complete check accepted the program.
+    pub(super) premises: Option<Premises>,
 }
 
 impl Unit {
@@ -398,6 +401,7 @@ impl Lowered {
             entries: Vec::new(),
             starts: Vec::new(),
             compiled: Value::Null,
+            premises: None,
         };
         // The source checks read one file. A program with more files or crates does not reach them.
         // The text of that file is what `hc` read, whatever the front end compiled.
@@ -606,6 +610,7 @@ pub(super) fn class(path: &Path, bytes: Vec<u8>, class: &Value) -> Result<Unit, 
         entries: entries(class)?,
         starts: Vec::new(),
         compiled: Value::Null,
+        premises: None,
     };
     unit.put(CLASS, bytes)?;
     unit.put(SIERRA, serde_json::to_vec(&sierra).context("encoding Sierra")?)?;

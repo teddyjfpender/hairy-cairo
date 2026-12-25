@@ -374,7 +374,7 @@ pub(super) struct Assumption {
 impl Assumption {
     pub(super) fn json(&self) -> Value {
         json!({"name": self.name, "count": self.count, "text": self.text,
-               "external": self.name.starts_with("external_")})
+               "external": self.name.starts_with("external_"), "closed": null, "places": []})
     }
 
     fn fixed(name: &str, text: &str) -> Self {

@@ -109,12 +109,26 @@ def stand_in(plan_file: str, args: list[str]) -> int:
         output += b"accepted\n"
     elif mode == "extra field":
         output = output.replace(b"{", b'{"aaa":1,', 1)
+    elif mode.startswith("premise "):
+        # A list of premises that agrees with the counts, but not with the program or with itself.
+        value = json.loads(output)
+        if mode == "premise outside":
+            value["premises"][0][0] = 10**9
+        elif mode == "premise renamed":
+            value["premises"][0][1] = "nothing"
+        elif mode == "premise closed":
+            value["closed"].append([0, "nothing"])
+        else:
+            raise ValueError(f"unknown mode {mode}")
+        output = (json.dumps(value, separators=(",", ":"), sort_keys=True) + "\n").encode()
     elif mode == "noise":
         print("PANIC at checker", file=sys.stderr)
     elif mode.startswith("field "):
         value = json.loads(output)
         key = mode.removeprefix("field ")
-        value[key] = altered(value[key])
+        # The complete check gives its receipt inside another object.
+        inner = value if key in value else value["backend"]
+        inner[key] = altered(inner[key])
         output = (json.dumps(value, separators=(",", ":"), sort_keys=True) + "\n").encode()
     else:
         raise ValueError(f"unknown mode {mode}")

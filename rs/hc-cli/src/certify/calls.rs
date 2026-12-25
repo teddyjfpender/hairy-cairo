@@ -224,6 +224,8 @@ pub(super) fn entries(unit: &Unit, checks: &[Check]) -> Vec<Value> {
             "kind": entry.kind, "selector": entry.selector, "name": entry.name,
             "false_name": entry.false_name, "function": entry.function, "offset": entry.offset,
             "accepted": why.map(|why| why.is_none()), "reason": why.flatten(),
+            // premises.rs fills this in if the checker gives the places.
+            "open_assumptions": null,
         })
     };
     unit.entries.iter().enumerate().map(one).collect()

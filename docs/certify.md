@@ -237,15 +237,29 @@ Each entry of `units` has these fields:
 | `warnings` | The warnings of the front end, each with `text` and `place` |
 | `refusal` | `null`, or the `stage`, `reason`, `help` and `place` of a refusal by the compiler |
 | `functions`, `statements` | The size of the Sierra program |
-| `entry_points` | For a class: `kind`, `selector`, `name`, `false_name`, the index of the Sierra `function`, the `offset` in the CASM, `accepted` and `reason`. `accepted` is `null` if the check of calls gave no answer. A `name` always has this selector, because the selector is a hash of the name. A `false_name` is one that the class gives the function although its hash is another selector. |
+| `entry_points` | For a class: `kind`, `selector`, `name`, `false_name`, the index of the Sierra `function`, the `offset` in the CASM, `accepted`, `reason` and `open_assumptions`. `accepted` is `null` if the check of calls gave no answer. A `name` always has this selector, because the selector is a hash of the name. A `false_name` is one that the class gives the function although its hash is another selector. `open_assumptions` counts, for each assumption, the places that are not closed in the functions that this entry point can reach by calls. |
 | `compiled_class_hash` | For a contract class: the hash that the network has for the certified code, as `blake2s` and `poseidon`. `basis` is `compared`, or `unknown` with a `reason`. Null for other inputs |
 | `sources`, `sha256` | SHA-256 digests of the source files and of the compiled files. The source files are all that the `mod` lines lead to, also a file that `#[cfg(test)]` leaves out. |
 | `proved` | For each accepted check: `claim`, `strength`, `checked_by`, `proved`, `limits`, `premises`, `functions`, `headroom`, `gas_per_site`, `runs`, `theorem`, `entry_points`. `premises` names the assumptions that only this claim needs. `entry_points` lists what a claim about calls covers. |
-| `assumptions` | For each assumption: `name`, `count`, `external`, `text` |
+| `assumptions` | For each assumption: `name`, `external`, `text`, and for one with places also `count`, `closed` and [`places`](#the-places-of-the-assumptions) |
 | `checks` | For each check: `id`, `status`, `reason`, `help`, `place`, `claims`, `offers`, `receipt` |
 
 A `place` has `file`, `line`, `column`, `function` and `inside`. Lines and columns start at 1.
 `inside` names a library function when the place is a call to it.
+
+### The places of the assumptions
+
+An assumption with a `count` belongs to single operations of the program. Each row of `places` has:
+
+| Field | Where it comes from |
+| --- | --- |
+| `count`, `statements` | **The checker.** It lists the Sierra statement of each assumption, and `hc` compares the list with the counts in the receipt. |
+| `closed` | **The checker proves it.** At so many of these places the program itself makes sure of the assumption, so nobody else has to. Theorem: `HairyCairoChecker.V1.Discharge.discharges_sound`. |
+| `operation`, `function_index` | Read from the Sierra program that was checked |
+| `function`, `file`, `lines` | The debug data of the program or class. **Nothing checks them.** They are null or empty if the class has none. |
+
+A row that is not closed is an assumption of the proof. It is not a fault in the program. `open_assumptions` of an
+entry point follows the calls in the Sierra program, whether or not a run can take them.
 
 A wrong option also ends with exit code 2, but it prints a usage message in place of a report. With `--json` that
 is an [error as JSON](errors.md#for-programs).

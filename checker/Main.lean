@@ -242,6 +242,16 @@ private def rangeSegmentJson (r : V1.Report) : Json :=
       ("policy", .str V1.Host.HostId.program_tail.label)]),
     ("open_obligations", .arr (r.openUses.map fun (i,o) => Json.arr #[.num i,.str o.label]).toArray)]
 
+/-- The receipt of a complete acceptance, and the statement of each premise that it counts.
+`HairyCairoChecker.V1.check_obligations` ties the list to the checked files, and
+`HairyCairoChecker.V1.Report.scope_count` ties it to the counts. A row in `closed` is a premise that
+`HairyCairoChecker.V1.Discharge.discharges_sound` proves inside the model, so nobody has to supply it. -/
+private def placesJson (backend : Json) (p : V1.Sierra) (md : V1.Meta) (r : V1.Report) : Json :=
+  let row (i : Nat) (o : V1.ProofScope) : Json := .arr #[.num i, .str o.label]
+  Json.mkObj [("format", .str "hc-check/sierra-casm-places/v1"), ("backend", backend),
+    ("premises", .arr (r.uses.map fun (i, o) => row i o).toArray),
+    ("closed", .arr ((V1.Discharge.discharges p md r).map fun (i, o, _) => row i o).toArray)]
+
 /-- What the two memory contracts are: premises about runs of the honest Cairo VM. An
 execution that the step relation accepts can break both (`HairyCairoChecker.V1.Adversary`),
 so a statement listed as `fresh` under them is discharged for honest runs only. -/
@@ -785,6 +795,8 @@ inductive Analysis where
   | operations
   /-- Measure the executable range-check plan. Discharges nothing. -/
   | rcPlan
+  /-- The complete check, with the statement of each premise that its receipt counts. -/
+  | places
   deriving BEq
 
 /-- Checks a v1 certificate against its two programs and, if given, upstream's metadata. -/
@@ -805,7 +817,7 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
   let mj := metaFile.map Prod.snd
   let kj := costFile.map Prod.snd
   pure do
-    if analysis != .backend then
+    if analysis != .backend && analysis != .places then
       checkVersion sj
       unless requireComplete && receipt && !(compact || arithmetic) do
         if analysis == .operations then
@@ -964,6 +976,7 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
       unless unmetered || (metaFile.isSome && costFile.isSome) do
         throw "OBL-META-SOLVE: metered receipt requires both --meta and --costs"
       let backend := receiptJson sdigest cbytes tbytes metaFile costFile r compact arithmetic
+      if analysis == .places then return (placesJson backend p md r).compress
       if analysis == .operations then
         let rows := Math.Coverage.rows p c t md verified package.2
         -- Additive: each row is evaluated by V1.Discharge.discharges, sound by
@@ -1496,6 +1509,8 @@ def main (args : List String) : IO UInt32 := do
     | "sierra-casm-products" :: s :: c :: t :: rest =>
       let receipt := rest.getLast? == some "--json"
       let rest := if receipt then rest.dropLast else rest
+      let places := receipt && args.head? == some "sierra-casm-complete" && rest.getLast? == some "--places"
+      let rest := if places then rest.dropLast else rest
       let (meta?, costs?) ← match rest with
         | [] | ["--no-gas"] => pure (none, none)
         | ["--meta", m] => pure (some (System.FilePath.mk m), none)
@@ -1511,7 +1526,7 @@ def main (args : List String) : IO UInt32 := do
         | some "sierra-casm-byte-bitwise" => .byteBitwise
         | some "sierra-casm-math-report" => .operations
         | some "sierra-casm-rc-plan" => .rcPlan
-        | _ => .backend
+        | _ => if places then .places else .backend
       match ← checkV1 s c t meta? costs? (rest == ["--no-gas"])
           (analysis != .backend || compact || arithmetic || args.head? == some "sierra-casm-complete")
           receipt compact arithmetic analysis with
