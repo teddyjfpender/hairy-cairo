@@ -230,7 +230,8 @@ impl Search<'_, '_> {
 
     /// Whether both versions do the same for all values but 0 and 1 in this place, as far as some very
     /// different values show. Only a `bool` and a felt that is compared with 0 pass: another type refuses
-    /// one of the values.
+    /// one of the values. The own value of the input is the first one: a key or an owner that has to be
+    /// exact does something else than all the others.
     fn only_tested(&self, input: &Input, place: Felt252) -> bool {
         let ends = |value: Felt252| {
             let mut other = input.clone();
@@ -239,9 +240,15 @@ impl Search<'_, '_> {
             let (old, new) = self.both(&mut other, &draw);
             (other.storage.get(&place) == Some(&value)).then_some((old.outcome, new.outcome))
         };
-        let Some(first) = ends(Felt252::from(2)) else { return false };
-        let others =
-            [Felt252::from(3), Felt252::from(power(64) + 5u8), Felt252::from(power(128) + 7u8)];
+        let Some(first) = input.storage.get(&place).and_then(|own| ends(*own)) else {
+            return false;
+        };
+        let others = [
+            Felt252::from(2),
+            Felt252::from(3),
+            Felt252::from(power(64) + 5u8),
+            Felt252::from(power(128) + 7u8),
+        ];
         others.into_iter().chain([Felt252::MAX]).all(|value| ends(value).as_ref() == Some(&first))
     }
 
