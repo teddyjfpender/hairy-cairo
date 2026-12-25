@@ -214,6 +214,14 @@ enum Command {
         #[arg(short, long)]
         output: PathBuf,
     },
+    /// Run chains of entry points of several classes on one state each (`hc-test/class-chain/v1`), for
+    /// `tools/check_upgrade_command.py`.
+    ClassChain {
+        /// JSON list of chains of steps with `class` (a file), `selector` and `calldata`.
+        chains: PathBuf,
+        #[arg(short, long)]
+        output: PathBuf,
+    },
     /// Write the functions, declarations and statements of Cairo files (`hc-meta/outline/v1`),
     /// for `hc gas diff`. The input is a JSON list of paths, because the list can be long.
     Outline {
@@ -226,6 +234,14 @@ enum Command {
     Syntax {
         /// JSON list of source files.
         list: PathBuf,
+        #[arg(short, long)]
+        output: PathBuf,
+    },
+    /// Write the storage layouts and the classes of the contracts of a Scarb project
+    /// (`hc-meta/storage/v1`) into a new directory, for `hc upgrade-check`.
+    StorageLayout {
+        /// The project as `hc` describes it (`hc-meta/project/v1`).
+        project: PathBuf,
         #[arg(short, long)]
         output: PathBuf,
     },
@@ -549,6 +565,12 @@ fn write_class_run(source: &Path, calls: &Path, output: &Path) -> Result<()> {
     write_json(output, &hc_oracle::class_run::class_run(&std::fs::read(source)?, &calls)?)
 }
 
+fn write_class_chain(chains: &Path, output: &Path) -> Result<()> {
+    let chains: Vec<Vec<hc_oracle::class_run::Step>> =
+        serde_json::from_slice(&std::fs::read(chains)?)?;
+    write_json(output, &hc_oracle::class_run::class_chain(&chains)?)
+}
+
 fn write_outline(list: &Path, output: &Path) -> Result<()> {
     let paths: Vec<PathBuf> = serde_json::from_slice(&std::fs::read(list)?)?;
     write_json(output, &hc_oracle::outline::outlines(&paths)?)
@@ -666,8 +688,12 @@ fn main() -> Result<()> {
         }
         Command::ClassGas { source, output } => write_class_gas(&source, &output)?,
         Command::ClassRun { source, calls, output } => write_class_run(&source, &calls, &output)?,
+        Command::ClassChain { chains, output } => write_class_chain(&chains, &output)?,
         Command::Outline { list, output } => write_outline(&list, &output)?,
         Command::Syntax { list, output } => write_syntax(&list, &output)?,
+        Command::StorageLayout { project, output } => {
+            hc_oracle::layout::layouts(&project, &output)?;
+        }
         Command::TypeSizes { sierra: input } => {
             let program = sierra::read_json(&input)?;
             let sizes = certificate::v1::type_sizes(&program)?;
