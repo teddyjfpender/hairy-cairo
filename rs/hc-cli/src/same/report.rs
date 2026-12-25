@@ -6,7 +6,7 @@ use std::path::Path;
 use serde_json::Value;
 
 use super::claim::{self, SAME};
-use super::{callbacks, settled, shown, signatures};
+use super::{callbacks, low_gas, settled, shown, signatures};
 use crate::places::setting;
 use crate::{diff, fresh, identity};
 
@@ -389,6 +389,7 @@ pub(super) fn class_warnings(class: &Value) -> Vec<String> {
             out.push(format!("the ABI of the {side} class leaves out the entry point {unlisted}"));
         }
     }
+    out.extend(low_gas::warning(class));
     out
 }
 

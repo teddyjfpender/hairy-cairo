@@ -4,12 +4,13 @@
 //! call this one back. If it calls an entry point that changed, its answer can change, and with it the
 //! result of an entry point that is the same. An AMM that locks a core contract works like this.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::BTreeSet;
 use std::fmt::Write;
 
-use hc_sierra::json::{GenericArg, SierraProgram, Statement, next_statement};
+use hc_sierra::json::SierraProgram;
 use serde_json::{Value, json};
 
+use super::calls::Calls;
 use super::claim::{SAME, Scope};
 use super::report::{list, text_of};
 use crate::summary::code;
@@ -22,41 +23,8 @@ const SHOWN: usize = 12;
 
 /// The positions of the functions that can run code of another contract, by themselves or by a call.
 pub(super) fn outgoing(program: &SierraProgram) -> BTreeSet<usize> {
-    let position: HashMap<_, _> =
-        program.functions.iter().enumerate().map(|(at, function)| (function.id, at)).collect();
-    let ops: HashMap<_, _> = program.libfuncs.iter().map(|op| (op.id, &op.long)).collect();
-    let mut found = BTreeSet::new();
-    let mut callers: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
-    for (function, body) in program.functions.iter().enumerate() {
-        let (mut seen, mut todo) = (HashSet::new(), vec![body.entry]);
-        while let Some(at) = todo.pop() {
-            let Some(Statement::Invoke(call)) = program.statements.get(at) else { continue };
-            if !seen.insert(at) {
-                continue;
-            }
-            todo.extend(call.branches.iter().map(|branch| next_statement(at, branch.target)));
-            let Some(op) = ops.get(&call.libfunc) else { continue };
-            if OUT.contains(&op.generic.as_str()) {
-                found.insert(function);
-            }
-            for arg in &op.args {
-                if let GenericArg::UserFunc(id) = arg
-                    && let Some(callee) = position.get(id)
-                {
-                    callers.entry(*callee).or_default().push(function);
-                }
-            }
-        }
-    }
-    let mut todo: Vec<usize> = found.iter().copied().collect();
-    while let Some(callee) = todo.pop() {
-        for caller in callers.get(&callee).into_iter().flatten() {
-            if found.insert(*caller) {
-                todo.push(*caller);
-            }
-        }
-    }
-    found
+    let calls = Calls::of(program);
+    calls.reaching(|_, at| calls.op(at).is_some_and(|op| OUT.contains(&op.generic.as_str())))
 }
 
 /// An entry point with a proof that takes the answers of other contracts as given.

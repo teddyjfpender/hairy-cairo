@@ -1,10 +1,10 @@
 //! One run of an entry point, and what two runs disagree on.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use anyhow::{Context, Result, ensure};
-use cairo_lang_runnable_utils::builder::RunnableBuilder;
+use cairo_lang_runnable_utils::builder::{EntryCodeConfig, RunnableBuilder};
 use cairo_lang_runner::{
     Arg, CairoHintProcessor, PreparedStarknetContext, ProfilingInfoCollectionConfig,
     RunResultValue, SierraCasmRunner, StarknetExecutionResources, StarknetState,
@@ -22,7 +22,8 @@ use super::draw::{Draw, power};
 use super::host::{self, Call, Effect, Host, Input};
 use super::places::Hashes;
 use super::reach::Reach;
-use super::sign::{Check, Functions};
+use super::sign::{Check, Functions, add};
+use super::solve::{self, Seen, Test};
 use crate::run::AVAILABLE_GAS;
 
 /// Longer runs show nothing.
@@ -56,6 +57,8 @@ pub(super) struct Run {
     pub(super) hashes: Hashes,
     /// The signatures that it checked.
     pub(super) checks: Vec<Check>,
+    /// The differences that it compared with zero.
+    pub(super) tests: Vec<Seen>,
     /// The questions to the network that it asked.
     pub(super) asked: Vec<Call>,
 }
@@ -70,6 +73,10 @@ pub(super) struct Side {
     pub(super) abi: Abi,
     /// The functions that check a signature.
     signed: Functions,
+    /// The tests for equality by their statement.
+    tests: HashMap<usize, Vec<(usize, Test)>>,
+    /// Words that the runner puts before the code, for each entry point.
+    before: HashMap<usize, usize>,
 }
 
 /// One entry point, ready to run.
@@ -103,7 +110,14 @@ impl Side {
             RunnableBuilder::new(program.clone(), Some(MetadataComputationConfig::default()))?;
         let places = &built.casm_program().debug_info.sierra_statement_info;
         let code = places.iter().map(|place| place.start_offset < place.end_offset).collect();
-        let signed = Functions::of(&program, &built, entries.values().copied())?;
+        let signed = Functions::of(&program, &built);
+        let tests = solve::tests(&program, built.casm_program());
+        let mut before = HashMap::new();
+        for &entry in entries.values() {
+            let config = EntryCodeConfig::testing();
+            let header = built.create_wrapper_info(&program.funcs[entry], config)?.header;
+            before.insert(entry, header.iter().map(|word| word.body.op_size()).sum());
+        }
         let runner = SierraCasmRunner::new(
             program.clone(),
             Some(MetadataComputationConfig::default()),
@@ -114,7 +128,7 @@ impl Side {
                 collect_scoped_sierra_statement_weights: false,
             }),
         )?;
-        Ok(Self { program, runner, code, entries, abi, signed })
+        Ok(Self { program, runner, code, entries, abi, signed, tests, before })
     }
 
     /// What the function at this position can reach.
@@ -132,8 +146,12 @@ impl Side {
             Some(AVAILABLE_GAS),
             StarknetState::default(),
         )?;
-        self.signed.watch(*index, &mut context.hints_dict);
         let reach = self.reach(*index);
+        let before = *self.before.get(index).context("an entry point without a start")?;
+        self.signed.watch(before, &mut context.hints_dict);
+        for (at, test) in reach.statements.iter().filter_map(|at| self.tests.get(at)).flatten() {
+            add(&mut context.hints_dict, before + at, test.code());
+        }
         Ok(Entry { side: self, function, reach, processor, context })
     }
 }
@@ -187,6 +205,7 @@ impl Entry<'_> {
             effects: vec![],
             hashes: Hashes::default(),
             checks: vec![],
+            tests: vec![],
             asked: vec![],
         };
         let result = catch_unwind(AssertUnwindSafe(|| {
@@ -205,6 +224,7 @@ impl Entry<'_> {
             effects: host.effects,
             hashes: host.hashes,
             checks: host.checks,
+            tests: host.tests,
             asked: host.asked,
         };
         let result = match result {
@@ -279,6 +299,14 @@ impl Misfit {
                 _ => None,
             }
         })
+    }
+
+    /// The smallest number that does not fit.
+    pub(super) fn smallest(self) -> Option<Felt252> {
+        match self {
+            Self::Bits(bits) => Some(Felt252::from(power(bits))),
+            Self::Variant => None,
+        }
     }
 
     /// A value that may fit, or nothing if this is not the reason.

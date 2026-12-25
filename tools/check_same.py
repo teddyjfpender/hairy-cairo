@@ -306,6 +306,16 @@ READ_EDITS = {
     "a read that is made twice": (True, [("    let second = load(key + 1);\n", "    load(key + 1);\n    let second = load(key + 1);\n")]),
     "a read of a slot that was written": (False, [("+ first + second", "+ load(key) + second")]),
     "a read of another slot": (False, [("load(key + 1)", "load(key + 2)")]),
+    # Each version alone would do: the refusal is about the domain, not about a difference.
+    "another address domain": (False, [("    let second = load(key + 1);\n",
+        "    let second = storage_read_syscall(1, (key + 1).try_into().unwrap()).unwrap_or(0);\n")]),
+    "an address domain that is not known": (False, [("    let second = load(key + 1);\n",
+        "    let domain: u32 = key.try_into().unwrap();\n"
+        "    let second = storage_read_syscall(domain, (key + 1).try_into().unwrap()).unwrap_syscall();\n")]),
+    "a domain that a helper gets": (True, [
+        ("fn main(", "#[inline(never)]\nfn at(domain: u32, key: felt252) -> felt252 {\n"
+         "    storage_read_syscall(domain, key.try_into().unwrap()).unwrap_syscall()\n}\nfn main("),
+        ("    let second = load(key + 1);\n", "    let second = at(0, key + 1);\n")]),
     "another field of the execution info": (False, [("get_execution_info_v2_syscall().unwrap_syscall().unbox().caller_address",
                                                      "get_execution_info_v2_syscall().unwrap_syscall().unbox().contract_address")]),
 }

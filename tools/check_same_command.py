@@ -127,6 +127,9 @@ CHANGED = {
         (SENDER, SENDER.replace("== load(2)", "== load(2) || true"))], None),
     "another slot": ("set_limit", "the storage at ", [("store(1, value", "store(9, value")], None),
     "another text": ("set_limit", "the panic data", [("'too much'", "'above 100'")], None),
+    # No constant of the program is the address, so the search has to solve the equation.
+    "a door for the root of a number": ("set_limit", "whether the call panics", [
+        (SENDER, SENDER.replace("== load(2)", "== load(2) || { let c: felt252 = info.caller_address.into(); c * c == 0x2313b6146698a90124fafaaf71 }"))], None),
     "a door for one address": ("set_limit", "whether the call panics", [
         (SENDER, SENDER.replace("== load(2)", "== load(2) || info.caller_address.into() == 0x5afe1dea"))], None),
     "the account in place of the caller": ("set_limit", "whether the call panics", [
@@ -284,6 +287,56 @@ fn account(mut data: Span<felt252>) -> Span<felt252> {
 """
 
 
+# A failed withdrawal of gas does not end the call. Both versions do that, and the second one costs more.
+LENIENT = """
+fn work(mut data: Span<felt252>) -> Span<felt252> {
+    let x = *data.pop_front().expect('bad input');
+    match core::gas::withdraw_gas() {
+        Option::Some(_) => array![x * 2].span(),
+        Option::None => array![2].span(),
+    }
+}
+fn strict(mut data: Span<felt252>) -> Span<felt252> {
+    let x = *data.pop_front().expect('bad input');
+    core::gas::withdraw_gas().expect('no gas');
+    array![x * 2].span()
+}
+"""
+# Two reads of one slot, in a domain that the network does not have.
+DOMAIN = """
+#[feature("corelib-internal-use")]
+use core::starknet::{SyscallResultTrait, syscalls::storage_read_syscall};
+fn far(key: felt252) -> felt252 { storage_read_syscall(1, key.try_into().unwrap()).unwrap_syscall() }
+fn work(mut data: Span<felt252>) -> Span<felt252> {
+    let first = far(5);
+    array![first, far(5)].span()
+}
+"""
+# The official compiler refuses this program if `seven` says that it takes a felt252.
+TYPED = """
+#[inline(never)]
+fn seven(x: u8) -> u8 { x }
+fn work(mut data: Span<felt252>) -> Span<felt252> {
+    let x: u8 = (*data.pop_front().expect('bad input')).try_into().expect('bad input');
+    array![seven(x).into()].span()
+}
+"""
+
+
+# What the contract macros of the compiler give each entry point: a fixed order of the builtins, and a
+# withdrawal of gas at the start. Without them the official compiler refuses the class.
+WRAPPED = re.compile(r"^(fn \w+\(mut data: Span<felt252>\) -> Span<felt252>) \{", re.MULTILINE)
+# The attribute is the one that the official plugin writes. It gives the builtins their order.
+WRAPPER = (r"#[implicit_precedence(core::pedersen::Pedersen, core::RangeCheck, core::integer::Bitwise, core::ec::EcOp, "
+           r"core::poseidon::Poseidon, core::gas::GasBuiltin, System)] \1 implicits(GasBuiltin, System) "
+           "{ core::gas::withdraw_gas().expect('Out of gas');")
+
+
+def entry_points(text):
+    """The source with entry points that a contract can have. No line moves."""
+    return WRAPPED.sub(WRAPPER, text)
+
+
 def run(*command):
     done = subprocess.run([str(part) for part in command], capture_output=True, text=True, check=False)
     require(done.returncode == 0, f"{command[1]} failed: {done.stderr}")
@@ -307,12 +360,16 @@ class Tools:
     def part(self, name):
         return Tools(self.args, self.tmp / name)
 
-    def pack(self, name, text, abi=ABI, entries=ENTRIES, places=None):
-        """A contract class at the path `name`."""
+    def pack(self, name, text, abi=ABI, entries=ENTRIES, places=None, change=None):
+        """A contract class at the path `name`. `change` edits its Sierra program."""
         source, sierra, out = self.tmp / "c.cairo", self.tmp / "c.json", self.tmp / f"{name}.contract_class.json"
         out.parent.mkdir(parents=True, exist_ok=True)
-        source.write_text(text)
+        source.write_text(entry_points(text))
         run(self.oracle, "compile", source, "-o", sierra)
+        if change is not None:
+            program = json.loads(sierra.read_text())
+            change(program)
+            sierra.write_text(json.dumps(program))
         options = [part for entry in entries for part in ("--entry", f"external:c::c::{entry}")]
         if abi is not None:
             (self.tmp / "abi.json").write_text(json.dumps(abi))
@@ -484,6 +541,49 @@ def check_reads(tools, base, pool):
         new = tools.pack("new", edited(edits))
         _, rows = tools.report(base, new, "--entry", entry, "--ignore-reads", "--no-search", expect=UNKNOWN)
         require(rows[entry]["result"] == "not decided", f"{name}: {rows[entry]}")
+
+
+def check_domain(tools, base, pool):
+    """A read of another address domain fails on the network, so the weaker proof must not leave it out."""
+    for name, text, code in ("domain 1", DOMAIN, UNKNOWN), ("domain 0", DOMAIN.replace("syscall(1,", "syscall(0,"), FINE):
+        paths = [tools.pack(side, edited(edits, text), None, ("work",)) for side, edits in
+                 (("far", []), ("far2", [("[first, far(5)]", "[first, first]")]))]
+        _, rows = tools.report(*paths, "--ignore-reads", "--no-search", expect=code)
+        require(rows["work"]["result"] == ("same apart from reads" if code == FINE else "not decided"), f"{name}: {rows}")
+        require(code == FINE or "address domain" in rows["work"]["obstacle"]["reason"], f"{name}: {rows}")
+
+
+def check_low_gas(tools, base, pool):
+    """A proof leaves gas out. A program that goes on without gas gets a warning."""
+    entries, summary = ("work", "strict"), tools.tmp / "low-gas.md"
+    old = tools.pack("lenient", LENIENT, None, entries)
+    new = tools.pack("lenient2", edited([("x * 2", "2 * x")], LENIENT), None, entries)
+    _, rows = tools.report(old, new, expect=FINE)
+    require({name: row["low_gas"] for name, row in rows.items()} == {"work": True, "strict": False}, f"low gas: {rows}")
+    _, out, _ = tools.same(old, new, "--markdown", summary)
+    require(re.search(r"WARNING: without gas these are the same.*little gas is left: work\.", " ".join(out.split())),
+            f"no warning about gas: {out}")
+
+
+def check_valid(tools, base, pool):
+    """The network refuses such a class, so there is no behaviour to compare."""
+    def loosen(program):
+        [felt] = [t["id"]["id"] for t in program["type_declarations"] if t["long_id"]["generic_id"] == "felt252"]
+        [seven] = [f for f in program["funcs"] if f["id"]["debug_name"].endswith("::seven")]
+        seven["signature"]["param_types"][0]["id"] = seven["params"][0]["ty"]["id"] = felt
+
+    old, bad = (tools.pack(name, TYPED, None, ("work",), change=change) for name, change in (("typed", None), ("loose", loosen)))
+    tools.report(old, old, expect=FINE)
+    for pair in (old, bad), (bad, old):
+        report = tools.failed("same", *pair, code="refused")
+        require("the official compiler refuses" in report["reason"] and str(bad) in report["reason"], f"{report}")
+    double = tools.tmp / "double.contract_class.json"
+    data = json.loads(old.read_text())
+    data["entry_points_by_type"]["EXTERNAL"] *= 2
+    double.write_text(json.dumps(data))
+    for args in ("same", old, double), ("same", double, double), ("bound", double):
+        report = tools.failed(*args, code="usage")
+        require("two entry points have the selector" in str(report), f"{report}")
 
 
 def check_panics(tools, base, pool):
@@ -1081,7 +1181,8 @@ mkdir -p "$2/dev" && cp {new} "$2/dev/app_C.contract_class.json"
     require(log == (tools.tmp / "scarb.log").read_text(), "--allow-stale started a build")
 
 
-GROUPS = {"harmless": check_harmless, "changed": check_changed, "reads": check_reads, "panics": check_panics, "states": check_states, "hidden": check_hidden, "signed": check_signed,
+GROUPS = {"harmless": check_harmless, "changed": check_changed, "reads": check_reads, "domain": check_domain, "gas": check_low_gas,
+          "valid": check_valid, "panics": check_panics, "states": check_states, "hidden": check_hidden, "signed": check_signed,
           "report": check_report, "names": check_names, "abi": check_abi, "identity": check_identity,
           "shown": check_shown, "callbacks": check_callbacks, "expected": check_expected, "errors": check_errors, "stale": check_stale}
 

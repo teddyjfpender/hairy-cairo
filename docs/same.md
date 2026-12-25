@@ -32,8 +32,12 @@ The exit code is 0 if all entry points are the same, 1 if a difference was shown
 if something is not decided or has no counterpart.
 
 **Gas is not compared.** One version can run out of gas where the other does not, and it can give the contracts that
-it calls another amount. The proof is about the
+it calls another amount. If a program goes on after a failed `withdraw_gas` in place of a panic, two versions can even
+do different things at the same gas, both with success. The report names such entry points in a line `WARNING:`. The proof is about the
 Sierra programs in the classes, not about the machine code that the network makes of them.
+
+**Both classes have to be valid.** The official compiler has to accept them, and no two entry points of a kind can have one
+selector. Nobody can deploy another class, so the command ends with an error then.
 
 **The proof is about raw data and not about the ABI.** If two parameters of the same type change places, the code can stay the same
 and a client that passes arguments by name sends other values. So the report has a comparison of the ABIs next to the answers,
@@ -96,6 +100,12 @@ The runs see the same arguments, storage, caller, account, block, transaction an
 chooses all of them and then makes the input as simple as it can. The report lists the caller and every field that does not
 have its usual value. All storage that it does not list is 0. Contract calls, deployments and class replacements get an
 answer from the search too, so other contracts do not have to exist.
+
+**Conditions that nobody guesses.** A check such as `caller == owner`, or a hidden door such as `x * x == 1234321`,
+holds for one or two values only. When a run fails, the search reads the differences that its last tests for equality
+compared with zero, changes the input at one place after another by one and by two, and solves for the zero. This works
+for conditions of degree one and two in one value. A condition on a hash, or one that needs two new values, stays out of
+reach. The report then says which lines no input ran.
 
 **Can the contract come into this state?** The search uses two kinds of states, and the report says which one it found:
 
@@ -190,7 +200,7 @@ names: a storage read succeeds and changes nothing, its value depends only on th
 the execution info stays the same during the call. [Chapter 29](spec/29-same-behaviour.md#297-the-same-apart-from-reads) has the exact premise.
 
 The exit code is 0 then, because you asked for this answer. A read that moves over a storage write or a contract call is still
-`not decided`, and so is a version that no longer reads a value whose type was checked: with a value of another type in the slot, the old
+`not decided`, and so is a read whose address domain is not known to be 0, because it fails on the network, and a version that no longer reads a value whose type was checked: with a value of another type in the slot, the old
 version panics and the new one does not. The place in the report is then the one where the weaker proof stopped, so it is not a
 read that you know about.
 

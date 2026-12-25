@@ -6,10 +6,12 @@
 //! codes 0, 1 and 3 tell only about entry points that are not in the list.
 
 mod callbacks;
+mod calls;
 mod claim;
 mod class;
 mod compare;
 mod expected;
+mod low_gas;
 mod markdown;
 mod next;
 mod report;

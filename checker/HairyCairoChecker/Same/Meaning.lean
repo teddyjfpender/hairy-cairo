@@ -251,7 +251,8 @@ inductive Reads where
   succeed. The system pointer stands for the state, so two reads of one address without another system
   call between them give the same. The execution info is the same during the whole call. Reads are no
   part of the claim then: one program may make more of them, and in another order. On the network a read
-  fails only if the gas is over, which no claim here covers, or in an address domain that does not exist. -/
+  fails only if the gas is over, which no claim here covers, or in an address domain other than 0. The checker
+refuses a program whose domains it does not see to be 0 (`Same/Domain.lean`). -/
   | steady
 deriving DecidableEq, Repr
 

@@ -10,7 +10,9 @@ use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
 use super::callbacks::outgoing;
+use super::low_gas;
 use crate::names::{false_name, from_debug, interface, normal};
+use crate::problem::{Code, Problem};
 use crate::{identity, process};
 
 /// Annotation that Scarb writes with the setting in `crate::places`.
@@ -43,6 +45,8 @@ pub(super) struct Class {
     names: BTreeMap<String, String>,
     /// Functions that can run code of another contract.
     outgoing: BTreeSet<usize>,
+    /// Functions that can go on after a failed withdrawal of gas.
+    lenient: BTreeSet<usize>,
     /// First statement and name of each function, in the order of the statements.
     functions: Vec<(usize, String)>,
     /// Name by position.
@@ -67,6 +71,7 @@ impl Class {
         if !run.status.success() {
             bail!("{}: {}", path.display(), String::from_utf8_lossy(&run.stderr).trim());
         }
+        accepted(path, &copy, &scratch.with_extension("casm"))?;
         let identity = identity::class(path, &bytes)?;
         let sierra = scratch.join("input.sierra.json");
         let program = hc_sierra::parse_json(&std::fs::read(&sierra)?)
@@ -120,6 +125,7 @@ impl Class {
             identity,
             names,
             outgoing: outgoing(&program),
+            lenient: low_gas::of(&program),
             functions,
             by_position,
             places,
@@ -134,6 +140,11 @@ impl Class {
     /// Whether an entry point can run code of another contract.
     pub(super) fn calls_out(&self, key: &Key) -> bool {
         self.entries.get(key).is_some_and(|function| self.outgoing.contains(function))
+    }
+
+    /// Whether an entry point can do something else in place of a panic when little gas is left.
+    pub(super) fn is_lenient(&self, key: &Key) -> bool {
+        self.entries.get(key).is_some_and(|function| self.lenient.contains(function))
     }
 
     /// The name whose hash is the selector, from the ABI or the debug information.
@@ -202,6 +213,23 @@ impl Class {
             "line_statement": place.map(|(n, _)| n),
         }))
     }
+}
+
+/// The official compiler accepts the class. A proof is about the program as it was read. Without this
+/// check a program with a type error, which nobody can deploy, could be called the same.
+fn accepted(path: &Path, class: &Path, casm: &Path) -> Result<()> {
+    let mut command = Command::new(crate::oracle());
+    command.arg("class-casm").arg(class).arg("-o").arg(casm);
+    let run =
+        process::bounded(&mut command, PATIENCE).context("cannot run hc-oracle (set HC_ORACLE)")?;
+    if run.status.success() {
+        return Ok(std::fs::remove_file(casm)?);
+    }
+    let error = String::from_utf8_lossy(&run.stderr);
+    let error = error.trim().trim_start_matches("Error: ").trim_end_matches('.');
+    let reason = format!("the official compiler refuses {}: {error}", path.display());
+    let next = "build the class again. A class that does not compile cannot be deployed, so nothing was compared";
+    Err(Problem::new(Code::Refused, reason, next).into())
 }
 
 /// The name of a function that the class does not name.
