@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use crate::tool;
 
 #[derive(Debug, clap::Args)]
+#[expect(clippy::struct_excessive_bools, reason = "each flag is an option of its own")]
 pub(crate) struct Selection {
     /// A workspace or member Scarb.toml.
     #[arg(long, default_value = "Scarb.toml")]

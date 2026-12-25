@@ -80,8 +80,8 @@ pub(crate) struct Options {
     solver: Option<PathBuf>,
     /// Exit with 0 and not with 3 if something is unknown. The report still names it.
     ///
-    /// A rule is unknown if no run tested it, or if no run took one of the branches of `find` and nothing
-    /// says that none can.
+    /// A rule is unknown if no run came to the operation that it replaces, or if no run took one of the
+    /// branches of `find` and nothing says that none can.
     #[arg(long)]
     allow_unknown: bool,
     /// Print the full report as JSON.
@@ -1029,6 +1029,13 @@ enum Trial {
     Bad,
 }
 
+fn introduce(rule: &Rule) {
+    say(format!("rule {}", rule.name));
+    for line in rule.says.lines() {
+        say(format!("  {line}"));
+    }
+}
+
 /// Try one rule. `save` gets the report after the
 /// kinds of use and after each whole program.
 fn attempt(
@@ -1040,10 +1047,7 @@ fn attempt(
     let start = Instant::now();
     let told =
         |what: String| eprintln!("[{:>4} s] {}: {what}", start.elapsed().as_secs(), rule.name);
-    say(format!("rule {}", rule.name));
-    for line in rule.says.lines() {
-        say(format!("  {line}"));
-    }
+    introduce(rule);
     told(format!("looking for uses in {}", count(all.len(), "program")));
     let found = survey(rule, all);
     let uses: usize = found.programs.values().map(|p| p.0).sum();

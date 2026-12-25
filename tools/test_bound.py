@@ -422,6 +422,7 @@ def check_compare(t: Tests, root: Path) -> None:
             and row["old"] and row["old_parameters"], f"an entry point that is gone: {row}")
     t.run(old, "--compare", path, "--allow-unknown", code=FINE, says="open_count, only in the old class")
     require("open_count" not in t.run(old, "--compare", path, "--entry", "fixed_read", code=FINE), "--entry")
+    require(row["repetitions"] is None and gone["open_nested"]["repetitions"], f"repetitions: {gone}")
     text = t.run(path, "--compare", old, "--entry", "fixed_read", code=FINE, says="old           new")
     require("fixed_while" not in text and "dearest path" not in text, text)
     t.run(path, "--entry", "fixed_read", "--compare", old, "--max", "1", code=FINDING)

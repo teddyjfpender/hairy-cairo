@@ -327,9 +327,11 @@ fn marks(abi: &Value, row: &Value) -> Value {
     changes.map(|c| json!({ "what": c["what"], "effect": c["effect"] })).collect()
 }
 
-/// A class that is in both versions and has no entry point in either of them.
+/// A class that is in both versions and has no entry point in either of them, in the report or in the list
+/// of `--expect`.
 fn is_empty(row: &Value) -> bool {
-    row["result"] == "not decided" && row["entry_points"].as_array().is_some_and(Vec::is_empty)
+    let entries = row["entry_points"].as_array();
+    row["result"] == "not decided" && entries.map_or(row["name"].is_null(), Vec::is_empty)
 }
 
 /// The answer for several rows together. No row is no answer: nothing was compared.

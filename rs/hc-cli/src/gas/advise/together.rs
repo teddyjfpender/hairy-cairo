@@ -38,10 +38,10 @@ pub(super) struct Together {
     names: Vec<(usize, String, String)>,
 }
 
-/// The variables that an edit declares: `let x = ...`, `let x: T = ...` or `let (x, y) = ...`.
+/// The variables that an edit declares: `let x = ...`, `let mut x: T = ...` or `let (x, y) = ...`.
 fn declared(edit: &Edit) -> impl Iterator<Item = &str> {
     let pattern = edit.text.strip_prefix("let ").and_then(|text| text.split(['=', ':']).next());
-    pattern.unwrap_or_default().split(|c| !is_part(c)).filter(|name| !name.is_empty())
+    pattern.unwrap_or_default().split(|c| !is_part(c)).filter(|name| !matches!(*name, "" | "mut"))
 }
 
 fn is_part(c: char) -> bool {
@@ -339,10 +339,18 @@ mod tests {
             let text = "remainder".into();
             good[at].suggestion.edits.push(Edit { file: 0, range, text });
         }
-        let found = plain(&good, &|_, _| false, "").expect("two suggestions");
-        let texts: Vec<&str> = found.edits.iter().map(|edit| edit.text.as_str()).collect();
+        let texts = |good: &[Advice]| -> Vec<String> {
+            let found = plain(good, &|_, _| false, "").expect("two suggestions");
+            found.edits.into_iter().map(|edit| edit.text).collect()
+        };
         let other = "let (quotient2, remainder2) = f(a, 10);\n";
-        assert_eq!(texts, [text, "remainder", other, "remainder2"]);
+        assert_eq!(texts(&good), [text, "remainder", other, "remainder2"]);
+        // `mut` is no name.
+        let good = [("a", 0), ("b", 20)].map(|(name, at)| {
+            let text = format!("let mut {name} = self.{name}.read();");
+            advice("f", (at, at), &text, Safety::SameValue)
+        });
+        assert_eq!(texts(&good), ["let mut a = self.a.read();", "let mut b = self.b.read();"]);
     }
 
     #[test]

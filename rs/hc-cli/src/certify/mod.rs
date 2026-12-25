@@ -49,7 +49,7 @@ pub(crate) struct Options {
     #[arg(long)]
     no_gas: bool,
     /// The front end for Cairo source. With `upstream` no claim is about the source. [default: native]
-    #[arg(long, value_enum)]
+    #[arg(long, value_name = "NAME", value_enum)]
     frontend: Option<Front>,
     /// Fail with exit code 1 when a claim is not reached. Repeat it, or separate names by commas.
     #[arg(long, value_enum, value_delimiter = ',', value_name = "CLAIM")]

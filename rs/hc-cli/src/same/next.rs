@@ -65,6 +65,39 @@ fn only_panics(row: &Value) -> bool {
         && difference["kinds"].as_array().is_none_or(|k| k.len() < 2)
 }
 
+/// What to do if these entry points are different.
+fn changed(options: &Options, different: Vec<&Value>, rows: &[&Value]) -> String {
+    if different.iter().all(|row| only_panics(row)) {
+        return format!(
+            "run `{}` to learn whether the data of a panic is all that differs. If the new data are not \
+                 meant, undo the change",
+            again(options, &different, rows, " --ignore-panic-data")
+        );
+    }
+    if different.iter().all(|row| moved::is(row)) {
+        return format!(
+            "test {} with all classes of the version, for example on a fork. Only one version makes a \
+                 library call there, and hc same does not run the code behind it",
+            listed(&different)
+        );
+    }
+    let chosen = |row: &&Value| row["difference"]["input"]["state"] == "chosen";
+    let (chosen, made): (Vec<&Value>, Vec<&Value>) = different.into_iter().partition(chosen);
+    if made.is_empty() {
+        format!(
+            "read `difference` of {}. The search chose the storage, so check first that the contract \
+                 can come into this state. If the change is not meant, undo it",
+            listed(&chosen)
+        )
+    } else {
+        format!(
+            "read `difference` of {}. The input, with the calls before it, shows the change. If it \
+                 is not meant, undo it. If it is, make a test of it",
+            listed(&made)
+        )
+    }
+}
+
 /// What to do with the answers for these entry points and classes, or nothing if all are the same.
 pub(super) fn step(options: &Options, rows: &[&Value]) -> Option<String> {
     let of = |result: &str| -> Vec<&Value> {
@@ -72,35 +105,7 @@ pub(super) fn step(options: &Options, rows: &[&Value]) -> Option<String> {
     };
     let different = of("different");
     if !different.is_empty() {
-        if different.iter().all(|row| only_panics(row)) {
-            return Some(format!(
-                "run `{}` to learn whether the data of a panic is all that differs. If the new data are not \
-                 meant, undo the change",
-                again(options, &different, rows, " --ignore-panic-data")
-            ));
-        }
-        if different.iter().all(|row| moved::is(row)) {
-            return Some(format!(
-                "test {} with all classes of the version, for example on a fork. Only one version makes a \
-                 library call there, and hc same does not run the code behind it",
-                listed(&different)
-            ));
-        }
-        let chosen = |row: &&Value| row["difference"]["input"]["state"] == "chosen";
-        let (chosen, made): (Vec<&Value>, Vec<&Value>) = different.into_iter().partition(chosen);
-        return Some(if made.is_empty() {
-            format!(
-                "read `difference` of {}. The search chose the storage, so check first that the contract \
-                 can come into this state. If the change is not meant, undo it",
-                listed(&chosen)
-            )
-        } else {
-            format!(
-                "read `difference` of {}. The input, with the calls before it, shows the change. If it \
-                 is not meant, undo it. If it is, make a test of it",
-                listed(&made)
-            )
-        });
+        return Some(changed(options, different, rows));
     }
     let (empty, open): (Vec<&Value>, Vec<&Value>) =
         of("not decided").into_iter().partition(|row| super::is_empty(row));
@@ -248,7 +253,10 @@ mod tests {
         assert!(text.starts_with(
             "run `hc same before/a.json 'my target/a.json' --entry pay --ignore-reads`. "
         ));
-        let gas = open("sum", "different operations: withdraw_gas_all and a return");
+        let mut gas = open("sum", "different operations: withdraw_gas_all and a return");
+        // The place of the obstacle alone is no reason to offer the option.
+        assert!(!step(&options, &[&gas]).contains("--ignore-out-of-gas"));
+        gas["weaker"] = json!({ "option": "--ignore-out-of-gas", "result": "same apart from running out of gas" });
         let text = step(&options, &[&read, &gas]);
         assert!(text.starts_with(
             "run `hc same before/a.json 'my target/a.json' --entry sum --ignore-out-of-gas`. "

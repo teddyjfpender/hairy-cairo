@@ -311,7 +311,7 @@ impl<'a> Program<'a> {
         })
     }
 
-    /// Since 2025_12 a member behind a snapshot has another type, so correct code of one side is refused on
+    /// Since `2025_12` a member behind a snapshot has another type, so correct code of one side is refused on
     /// the other. Name the edition in which our front end takes a single file.
     fn other_edition(&self) -> Option<String> {
         let Origin::File(path) = self.origin else { return None };

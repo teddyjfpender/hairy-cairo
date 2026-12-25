@@ -28,7 +28,8 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 - Fixed: `hc gas`, `hc gas diff` and `hc advise` accepted old traces after an edit in a path dependency that has only
   constants or types. They now follow the path dependencies of the manifests. The check of old class files reads each
   form of a path in a manifest.
-- Fixed: `hc same` and `hc diff` ignored a wrong name in `--entry` next to a right one. `hc same` answered `same` for two
+- Fixed: `hc same`, `hc diff`, `hc facts` and `hc panics` ignored a wrong name in `--entry` next to a right one.
+  `hc same` answered `same` for two
   classes without entry points, and now says `not decided`.
 - `hc bound --compare` also lists the entry points that only the old class has.
 - `hc certify` compiles a Cairo file, a Scarb library or a contract class, runs every check of the build, and

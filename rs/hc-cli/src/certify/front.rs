@@ -123,20 +123,20 @@ fn diagnostic(output: &str, typed: &Path) -> Option<Refusal> {
         let help = "This command takes one package. Give its directory, and not the workspace.";
         return Some(refusal(text, false, help));
     }
-    Some(if !unsupported(code) {
+    Some(if unsupported(code) {
+        refusal(
+            text,
+            true,
+            "The front end of hc does not support this part of Cairo yet. Your program can still be \
+             right, and the official compiler may accept it.",
+        )
+    } else {
         refusal(
             text,
             true,
             "Look at this place first. If it is right, the fault can also be in the front end of hc, \
              which does not know all of Cairo. The official compiler decides: run scarb build in a \
              Scarb project, or hc-oracle compile FILE.cairo -o FILE.sierra.json for one file.",
-        )
-    } else {
-        refusal(
-            text,
-            true,
-            "The front end of hc does not support this part of Cairo yet. Your program can still be \
-             right, and the official compiler may accept it.",
         )
     })
 }

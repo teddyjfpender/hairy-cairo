@@ -213,8 +213,8 @@ hc same target/dev/vault_Vault.contract_class.json cheaper.contract_class.json |
 ```text
 CERTIFIED: Sierra to CASM
   Claims: sierra-to-casm, contract-entry-points
-  same           proved    external    deposit
   not decided    -         external    share
+  same           proved    external    deposit
 ```
 
 `share` is not decided, because `hc same` cannot prove the change that the optimizer made to its arithmetic. For this entry

@@ -106,7 +106,7 @@ the network. Many rows in a small contract are normal: each argument and each st
 
 | Option | Meaning |
 | --- | --- |
-| `--entry NAME` | Only this entry point, by name or selector. You can repeat it. |
+| `--entry NAME` | Only this entry point, by name or selector. You can repeat it. A name that no class has is an error. |
 | `--markdown FILE` | Also write a table for a pull request |
 | `--json`, `--report FILE`, `--allow-unknown`, `--allow-stale` | As in [all commands](reference/conventions.md#options) |
 

@@ -281,6 +281,25 @@ fn unit(types: &Types, t: u64) -> bool {
     matches!(types.long.get(&t), Some((name, args)) if name == "Struct" && args.len() == 1)
 }
 
+/// Values at which the lines of a use can change their behaviour.
+fn edges(types: &Types, of: &Use) -> BTreeSet<BigInt> {
+    let used = of.steps.iter().flat_map(|s| &s.args);
+    let mut edges: BTreeSet<_> = used.filter_map(|x| of.constants.get(x).cloned()).collect();
+    // `a / 1000 == 777` needs a product of both constants. Sums reach a limit behind an offset.
+    let written: Vec<BigInt> = edges.iter().take(PAIRS).cloned().collect();
+    for (i, a) in written.iter().enumerate() {
+        edges.extend(written[i..].iter().flat_map(|b| [a * b, a + b]));
+    }
+    for step in &of.steps {
+        for t in step.info.params.iter().chain(step.info.outs.iter().flatten()) {
+            if let Some((lo, hi)) = types.ranges.get(t) {
+                edges.extend([lo.clone(), hi.clone()]);
+            }
+        }
+    }
+    edges
+}
+
 /// The program for a use, or the reason why there is none.
 pub(super) fn build(input: &Value, types: &Types, of: &Use) -> Result<Fragment> {
     let last = of.steps.last().context("an empty use")?;
@@ -366,24 +385,10 @@ pub(super) fn build(input: &Value, types: &Types, of: &Use) -> Result<Fragment> 
     doc["funcs"] = json!([{"id": {"id": 0, "debug_name": "rule::main"}, "entry_point": 0,
         "signature": {"param_types": ids(&kinds), "ret_types": ids(&out)}, "params": list_in}]);
     let letters = ('a'..='z').map(String::from).chain((0..).map(|n| format!("x{n}")));
-    let used = of.steps.iter().flat_map(|s| &s.args);
-    let mut edges: BTreeSet<_> = used.filter_map(|x| of.constants.get(x).cloned()).collect();
-    // `a / 1000 == 777` needs a product of both constants. Sums reach a limit behind an offset.
-    let written: Vec<BigInt> = edges.iter().take(PAIRS).cloned().collect();
-    for (i, a) in written.iter().enumerate() {
-        edges.extend(written[i..].iter().flat_map(|b| [a * b, a + b]));
-    }
-    for step in &of.steps {
-        for t in step.info.params.iter().chain(step.info.outs.iter().flatten()) {
-            if let Some((lo, hi)) = types.ranges.get(t) {
-                edges.extend([lo.clone(), hi.clone()]);
-            }
-        }
-    }
     Ok(Fragment {
         doc,
         inputs: params.iter().map(|p| p.1).zip(letters).collect(),
-        edges,
+        edges: edges(types, of),
         branches: last.info.outs.len(),
         arguments: params,
         variants,
