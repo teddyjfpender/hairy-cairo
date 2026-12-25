@@ -9,6 +9,8 @@
 
 mod equation;
 mod names;
+mod number;
+mod question;
 mod scan;
 mod sketch;
 mod text;
@@ -23,13 +25,15 @@ use num_bigint::BigInt;
 use num_traits::ToPrimitive;
 use serde_json::{Value, json};
 
-use super::body::{Body, From, Info, Line, Pass, finish, setup};
+use super::body::{Body, From, Info, Line, Pass, finish, moves, setup};
 use super::emit::{number, ty};
 use super::inline::{Costs, Product, valid};
 use super::keep::Keep;
 pub(super) use equation::Equation;
 pub(crate) use names::check;
-use scan::{Facts, Place, outcome};
+pub(super) use number::outcome;
+pub(super) use question::question;
+use scan::{Facts, Place};
 pub(super) use scan::{Readers, Scan, Trace, Types, settled};
 pub(super) use sketch::{Sketch, sketches};
 use text::{Arg, Arm, Num, Order, Shape, Test, Then, TypeArg, Word};
@@ -86,9 +90,22 @@ struct Engine<'a> {
     way: Way,
     signatures: BTreeMap<u64, Info>,
     input: &'a Value,
+    /// A line of `given` with an open branch may have taken different branches on the paths that lead
+    /// to the use. Its results are then whatever came from any of them. This finds places. No rewrite can
+    /// use it.
+    loose: bool,
 }
 
 impl Binding {
+    /// The names of single values.
+    fn single(&self) -> BTreeMap<String, (u32, u64)> {
+        let one = |(name, all): (&String, &Vec<_>)| match all.as_slice() {
+            [one] => Some((name.clone(), *one)),
+            _ => None,
+        };
+        self.values.iter().filter_map(one).collect()
+    }
+
     fn word(&mut self, word: &Word<String>, is: &str) -> bool {
         match word {
             Word::Is(name) => name == is,
@@ -218,6 +235,11 @@ impl Binding {
     }
 }
 
+/// What the last lines of a use do on numbers, for a search.
+pub(super) fn run(info: &Info, types: &Types, args: &[BigInt]) -> Option<(usize, Vec<BigInt>)> {
+    outcome(&info.name, args, question::fits(info, types))
+}
+
 /// The values of an operation with their types, without the cursors.
 fn typed(types: &Types, params: &[u64], values: &[u32]) -> Vec<(u32, u64)> {
     values.iter().copied().zip(params.iter().copied()).skip(types.lead(params)).collect()
@@ -253,6 +275,32 @@ fn gives(
     };
     // A sequence of results may be empty, but a shorter list is a mistake in the rule.
     known && bind.list(scan, types, &arm.outs, &typed(types, outs, values))
+}
+
+/// Match the results of a line that took any branch.
+fn merges(
+    bind: &mut Binding,
+    scan: &Scan,
+    types: &Types,
+    arm: &Arm,
+    (info, trace): (&Info, &Trace),
+) -> bool {
+    let all: Vec<_> = info
+        .outs
+        .iter()
+        .zip(&trace.outs)
+        .map(|(outs, values)| typed(types, outs, values))
+        .collect();
+    if let [Arg::Rest(_)] = arm.outs.as_slice() {
+        return true;
+    }
+    all.iter().all(|outs| outs.len() == arm.outs.len())
+        && arm.outs.iter().enumerate().all(|(j, arg)| {
+            let Arg::One(var) = arg else { return false };
+            let known = bind.values.entry(var.clone()).or_insert_with(|| vec![all[0][j]]);
+            let made = |x: &u32| all.iter().any(|outs| outs[j].0 == *x);
+            scan.origins(known[0].0).iter().all(made)
+        })
 }
 
 impl Engine<'_> {
@@ -306,7 +354,10 @@ impl Engine<'_> {
         let Some((arm, shape)) = self.rule.given.get(site.given.len()) else {
             return self.rule.when.iter().all(|t| site.bind.holds(scan, &self.types, t));
         };
-        for &(mark, branch) in facts.ran.iter().rev() {
+        let open = self.loose && matches!(arm.branch, Word::Any(_));
+        let passed = facts.passed.iter().map(|mark| (*mark, 0)).filter(|_| open);
+        let ran = facts.ran.iter().copied().filter(|_| !open);
+        for (mark, branch) in ran.rev().chain(passed.rev()) {
             let (Some(info), Some(trace)) =
                 (marks.get(&mark).and_then(|l| self.pass.info(l)), scan.traces.get(&mark))
             else {
@@ -314,7 +365,11 @@ impl Engine<'_> {
             };
             let mut bind = site.bind.clone();
             if fits(&mut bind, scan, &self.types, shape, (info, &trace.args))
-                && gives(&mut bind, scan, &self.types, arm, (info, trace, branch))
+                && if open {
+                    merges(&mut bind, scan, &self.types, arm, (info, trace))
+                } else {
+                    gives(&mut bind, scan, &self.types, arm, (info, trace, branch))
+                }
             {
                 let mut next = Site { call: site.call, given: site.given.clone(), bind };
                 next.given.push((mark, branch));
@@ -951,7 +1006,7 @@ fn rewrite(
     let pass = setup(input, &p)?;
     let types = Types::new(&p);
     let signatures = BTreeMap::new();
-    let mut engine = Engine { pass, types, rule, way, signatures, input };
+    let mut engine = Engine { pass, types, rule, way, signatures, input, loose: false };
     let mut bodies = BTreeMap::new();
     let mut made = Vec::new();
     let mut declined = Vec::new();
@@ -1038,14 +1093,26 @@ pub(super) struct Use {
     pub(super) call: usize,
     pub(super) steps: Vec<Step>,
     pub(super) constants: BTreeMap<u32, BigInt>,
+    /// What the names of single values in the rule stand for, with their types.
+    pub(super) names: BTreeMap<String, (u32, u64)>,
 }
 
 /// Every use of a rule in a program as it is, before any rewrite.
 pub(super) fn uses(rule: &Rule, input: &Value) -> Result<Vec<Use>> {
+    found(rule, input, false)
+}
+
+/// The same, where a line of `given` with an open branch may have taken any of them.
+pub(super) fn loose_uses(rule: &Rule, input: &Value) -> Result<Vec<Use>> {
+    found(rule, input, true)
+}
+
+fn found(rule: &Rule, input: &Value, loose: bool) -> Result<Vec<Use>> {
     let p = hc_sierra::parse_json(&serde_json::to_vec(input)?)?;
     let pass = setup(input, &p)?;
     let types = Types::new(&p);
-    let engine = Engine { pass, types, rule, way: WAYS[0], signatures: BTreeMap::new(), input };
+    let signatures = BTreeMap::new();
+    let engine = Engine { pass, types, rule, way: WAYS[0], signatures, input, loose };
     let mut out = Vec::new();
     for function in 0..p.functions.len() {
         let Some(body) = engine.pass.body(function) else { continue };
@@ -1073,7 +1140,8 @@ pub(super) fn uses(rule: &Rule, input: &Value) -> Result<Vec<Use>> {
             let constants =
                 values.filter_map(|x| scan.constants.get(x).map(|n| (*x, n.clone()))).collect();
             let given = site.given.iter().map(|g| g.0).collect();
-            out.push(Use { given, function, call: site.call, steps, constants });
+            let names = site.bind.single();
+            out.push(Use { given, function, call: site.call, steps, constants, names });
         }
     }
     Ok(out)

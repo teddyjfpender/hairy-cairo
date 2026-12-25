@@ -32,6 +32,7 @@ mod report;
 mod run;
 mod same;
 mod scratch;
+mod smt;
 mod summary;
 mod words;
 

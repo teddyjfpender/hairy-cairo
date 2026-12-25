@@ -103,6 +103,16 @@ pub(crate) struct Rule {
     pub(super) lines: Lines,
 }
 
+impl Rule {
+    /// The branch of `find` that the rule says is always taken.
+    pub(crate) fn takes(&self) -> Option<usize> {
+        match &self.then {
+            Then::Known(Arm { branch: Word::Is(b), .. }) => Some(*b),
+            _ => None,
+        }
+    }
+}
+
 /// Where the parts of a rule are in its file.
 #[derive(Debug, Clone, Default)]
 pub(super) struct Lines {

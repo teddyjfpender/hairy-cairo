@@ -200,7 +200,9 @@ impl<'a> Maker<'a> {
         let holds = self.rule.when.iter().all(|t| bind.holds(&scan, &types, t));
         ensure!(holds, "no types and constants were found that meet `when`");
         self.stage = 3;
-        let of = Use { given: vec![], function: 0, call: 0, steps, constants: scan.constants };
+        let constants = scan.constants;
+        let names = bind.single();
+        let of = Use { given: vec![], function: 0, call: 0, steps, constants, names };
         Ok(Sketch { doc, types, of })
     }
 

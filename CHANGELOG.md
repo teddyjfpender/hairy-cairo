@@ -51,6 +51,8 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
   estimates [what an operation would save](docs/operation-workbench.md#is-it-worth-it) on recorded calls. `hc rule` tests a
   rule that no program has a use of on uses made from its text, says why it does not rewrite a use, and with
   `--lean` writes and proves [the equation behind a rule](docs/optimization-lab.md#prove-a-rule).
+  It also aims inputs at each branch of the replaced operation, says which ones no run took, and asks an SMT solver
+  that you have with [`--solver`](docs/optimization-lab.md#ask-a-solver).
 - All commands with a report have the same exit codes, options, JSON fields and words. See
   [Conventions](docs/reference/conventions.md). [Which command do I need?](docs/guide/README.md) and a shorter `hc --help`
   lead to the right one.
