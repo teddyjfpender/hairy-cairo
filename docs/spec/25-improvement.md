@@ -342,7 +342,7 @@ of the Sierra program that the CASM checker accepted.
 
 Still open:
 
-- types of the operations without a rule: circuits, dictionaries, Blake and some others.
+- types of the operations without a rule: dictionaries, Blake, the evaluation of circuits and some others.
   The length of an array stays a premise, because only the size of memory bounds it, and so does the data that a
   system call returns behind a box;
 - the gas counter of programs that squash dictionaries;
@@ -383,7 +383,7 @@ appends have no offset (`fixedAppends`). Two example contracts fail this, and me
 elements makes it unnecessary.
 
 The same runs test the premises of `JoinedTyped`. Every result is a value of its declared type, with what its
-pointers lead to, and no system call gives back more gas than it got. For 863 results of these runs the type is a
+pointers lead to, and no system call gives back more gas than it got. For 778 results of these runs the type is a
 premise; the theorem gives the others. The gas account accepts each program that squashes no dictionary.
 
 ### Measurement
@@ -400,7 +400,7 @@ The other columns count statements of the new program and say which premises abo
 run was checked for these classes.
 
 The column Types is about `JoinedTyped`. It counts the statements for which `Supplied.results` or
-`Supplied.operands` says something. These are 1,033 of the 298,211 statements that apply an operation, and 500 of
+`Supplied.operands` says something. These are 952 of the 298,211 statements that apply an operation, and 493 of
 265,711 in the public classes. Four classes have none. All 29 have types that the theorem can read
 (`Join.typable`), and the gas account covers all but `libfuncs_coverage` and `test_contract`, which squash
 dictionaries. The operations are:
@@ -409,10 +409,8 @@ dictionaries. The operations are:
 | --- | --- | --- | --- |
 | `get_execution_info_v3_syscall` | 253 | 41 | what the returned box points to |
 | `array_len` | 240 | 12 | the length is below `2^32` |
-| `ec_state_add`, `ec_state_try_finalize_nz` | 6 | 14 | the points are on the curve |
-| `int_range_pop_front` | 1 | 1 | the element is a value of its type |
 | `redeposit_gas` in a program that squashes | 0 | 327 | the counter |
-| others, most of them in `libfuncs_coverage` | 0 | 138 | see `tools/check_join.py --measure` |
+| others, most of them in `libfuncs_coverage` | 0 | 79 | see `tools/check_join.py --measure` |
 
 | Class | Entry points | Statements | Interpreted | Uninterpreted | Gas | System calls | Squashes | Types | Builtin records | Segment |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -421,19 +419,19 @@ dictionaries. The operations are:
 | golden-token | 38 | 23,965 | 17,141 | 2,270 | 701 | 127 | 0 | 37 | bitwise, pedersen, poseidon | yes |
 | number-guess | 40 | 30,060 | 23,379 | 1,370 | 786 | 141 | 0 | 103 | pedersen, poseidon | yes |
 | openzeppelin | 19 | 6,091 | 4,475 | 244 | 207 | 40 | 0 | 11 | pedersen, poseidon | yes |
-| openzeppelin-account | 15 | 4,877 | 3,569 | 266 | 149 | 31 | 0 | 28 | ec op, pedersen, poseidon | yes |
+| openzeppelin-account | 15 | 4,877 | 3,569 | 266 | 149 | 31 | 0 | 22 | ec op, pedersen, poseidon | yes |
 | openzeppelin-erc721 | 27 | 9,660 | 7,089 | 436 | 309 | 60 | 0 | 22 | pedersen, poseidon | yes |
-| openzeppelin-multisig | 22 | 7,916 | 5,921 | 327 | 205 | 66 | 0 | 23 | pedersen | yes |
+| openzeppelin-multisig | 22 | 7,916 | 5,921 | 327 | 205 | 66 | 0 | 22 | pedersen | yes |
 | prediction-market-clob | 67 | 51,282 | 40,624 | 1,649 | 1,304 | 271 | 0 | 60 | bitwise, pedersen, poseidon | yes |
 | prediction-market-controller | 14 | 24,414 | 18,252 | 1,027 | 854 | 90 | 0 | 68 | bitwise | yes |
 | vesu | 53 | 58,487 | 45,777 | 2,345 | 2,063 | 177 | 0 | 55 | bitwise, pedersen, poseidon | yes |
 | vesu-v2 | 53 | 48,924 | 37,616 | 1,588 | 1,762 | 179 | 0 | 51 | bitwise, pedersen | yes |
-| account | 5 | 1,226 | 815 | 101 | 30 | 6 | 0 | 13 | ec op | yes |
-| circuit_contract | 1 | 225 | 144 | 30 | 2 | 0 | 0 | 12 | add mod, mul mod, range check96 | yes |
+| account | 5 | 1,226 | 815 | 101 | 30 | 6 | 0 | 7 | ec op | yes |
+| circuit_contract | 1 | 225 | 144 | 30 | 2 | 0 | 0 | 2 | add mod, mul mod, range check96 | yes |
 | erc20 | 12 | 3,228 | 2,332 | 175 | 121 | 28 | 0 | 5 | pedersen | yes |
 | hello_starknet | 2 | 260 | 174 | 14 | 7 | 3 | 0 | 0 | - | yes |
-| libfuncs_coverage | 1 | 12,727 | 8,600 | 1,085 | 311 | 33 | 3 | 409 | add mod, bitwise, ec op, mul mod, pedersen, poseidon, range check96 | no |
-| max_entrypoint | 1 | 848 | 608 | 87 | 7 | 0 | 0 | 27 | add mod, bitwise, ec op, mul mod, pedersen, poseidon, range check96 | yes |
+| libfuncs_coverage | 1 | 12,727 | 8,600 | 1,085 | 311 | 33 | 3 | 372 | add mod, bitwise, ec op, mul mod, pedersen, poseidon, range check96 | no |
+| max_entrypoint | 1 | 848 | 608 | 87 | 7 | 0 | 0 | 6 | add mod, bitwise, ec op, mul mod, pedersen, poseidon, range check96 | yes |
 | minimal_contract | 1 | 52 | 32 | 4 | 2 | 0 | 0 | 0 | - | yes |
 | mintable | 16 | 4,407 | 3,184 | 250 | 156 | 40 | 0 | 7 | pedersen | no |
 | multi_component | 17 | 4,855 | 3,490 | 302 | 168 | 46 | 0 | 8 | pedersen | no |
