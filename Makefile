@@ -373,6 +373,7 @@ conform: rs hs lean runners check-corelib corpus
 	$(PYTHON) tools/check_strict.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK)
 	$(PYTHON) tools/test_certify.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK) $(HC_OPT)
 	$(PYTHON) tools/test_run.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK)
+	$(PYTHON) tools/test_reports.py $(HC)
 	$(PYTHON) tools/certify_coverage.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK)
 	$(PYTHON) tools/test_source_frontier.py $(HC_CHECK) $(RS_BIN)/hc-parse-dump
 	$(PYTHON) tools/source_frontier.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK) $(RS_BIN)/hc-parse-dump

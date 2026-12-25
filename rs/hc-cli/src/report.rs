@@ -100,6 +100,13 @@ impl Sink<'_> {
     }
 }
 
+/// The files in a directory that a command reads, for `Sink::inputs`. A directory that is not there has none, and
+/// the command itself says so.
+pub(crate) fn files(directory: &Path) -> Vec<PathBuf> {
+    let entries = std::fs::read_dir(directory).into_iter().flatten().flatten();
+    entries.map(|entry| entry.path()).filter(|path| path.is_file()).collect()
+}
+
 /// Whether a command that works for minutes prints its text on the way.
 static LIVE: AtomicBool = AtomicBool::new(true);
 
