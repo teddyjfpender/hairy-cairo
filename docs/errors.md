@@ -13,7 +13,7 @@ code: stale-class
 | --- | --- | --- |
 | `usage` | The command line is not valid, or a file is not of the kind that the command takes. | `next` names the kind. `hc COMMAND --help` lists the arguments. |
 | `stale-class` | A class file is older than its source, and a new build does not give the same class. | Run `scarb build`. See [below](#a-class-file-that-is-older-than-its-source). |
-| `stale-traces` | The source, `Scarb.toml` or `Scarb.lock` changed after the tests ran, so the saved traces belong to another program. | Run the command with `--run`. See [Run the tests again](gas.md#run-the-tests-again-after-an-edit). |
+| `stale-traces` | The source, `Scarb.toml` or `Scarb.lock` of the package, or of one that it uses by a path, changed after the tests ran, so the saved traces belong to another program. | Run the command with `--run`. See [Run the tests again](gas.md#run-the-tests-again-after-an-edit). |
 | `unknown-entry-point` | The class has no entry point with this name or selector, or no saved test call has it. | Use a name from the message or from the report without `--entry`. |
 | `unknown-parameter` | `hc bound` has no parameter with the name that `--set` gives. | Use one of the names in the message. |
 | `other-input` | `hc verify` got another source or other options than the ones that made the bundle. | The message says which. |

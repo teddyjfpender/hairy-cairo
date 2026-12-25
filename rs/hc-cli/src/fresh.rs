@@ -17,6 +17,7 @@ use std::time::{Duration, SystemTime};
 use anyhow::{Context, Result};
 use serde_json::{Value, json};
 
+use crate::manifest::Manifest;
 use crate::problem::{Code, Problem};
 use crate::scratch::Scratch;
 use crate::{process, tool};
@@ -70,18 +71,6 @@ fn changed(path: &Path) -> Option<SystemTime> {
     path.metadata().and_then(|meta| meta.modified()).ok()
 }
 
-/// The directories that a manifest names with `path = "..."`.
-fn paths(manifest: &str) -> impl Iterator<Item = &str> {
-    manifest.lines().filter_map(|line| {
-        let line = line.split('#').next().unwrap_or_default();
-        let at = line.find("path").filter(|&at| {
-            !line[..at].ends_with(|c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-        })?;
-        let value = line[at + "path".len()..].trim_start().strip_prefix('=')?.trim_start();
-        value.strip_prefix('"')?.split('"').next()
-    })
-}
-
 /// The source files of a workspace that are newer than `built`, and of the packages that it names by
 /// path. Tests in a directory of their own are not part of a class.
 fn newer(root: &Path, output: &Path, built: SystemTime) -> Vec<PathBuf> {
@@ -93,15 +82,21 @@ fn newer(root: &Path, output: &Path, built: SystemTime) -> Vec<PathBuf> {
             continue;
         }
         let manifest = directory.join("Scarb.toml");
-        let package = fs::read_to_string(&manifest).ok();
-        for path in package.as_deref().into_iter().flat_map(paths) {
-            todo.extend(directory.join(path).canonicalize().ok().filter(|path| path.is_dir()));
+        let is_package = manifest.is_file();
+        match Manifest::read(&directory) {
+            Ok(package) => {
+                let paths = package.iter().flat_map(Manifest::paths);
+                let real = paths.filter_map(|path| path.canonicalize().ok());
+                todo.extend(real.filter(|path| path.is_dir()));
+            }
+            // Nobody knows what it names, so Scarb has to say what it makes now.
+            Err(_) => found.push(manifest.clone()),
         }
         for entry in fs::read_dir(&directory).into_iter().flatten().flatten() {
             let (path, name) = (entry.path(), entry.file_name());
             let hidden = name.as_encoded_bytes().starts_with(b".");
             if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-                let tests = package.is_some() && (name == "tests" || name == "target");
+                let tests = is_package && (name == "tests" || name == "target");
                 if !hidden && !tests {
                     todo.push(path);
                 }
@@ -113,6 +108,7 @@ fn newer(root: &Path, output: &Path, built: SystemTime) -> Vec<PathBuf> {
         }
     }
     found.sort();
+    found.dedup();
     found
 }
 
@@ -279,13 +275,6 @@ mod tests {
     }
 
     #[test]
-    fn a_manifest_names_other_packages() {
-        let text = "[dependencies]\na = { path = \"../a\" }\n# b = { path = \"../b\" }\n\
-                    c = { version = \"1\" }\nsource-path = \"src/x.cairo\"\n[lib]\npath = \"d\"\n";
-        assert_eq!(paths(text).collect::<Vec<_>>(), ["../a", "d"]);
-    }
-
-    #[test]
     fn only_source_files_of_the_program_count() -> Result<()> {
         let scratch = Scratch::new(&std::env::temp_dir())?;
         let root = scratch.path("app");
@@ -311,6 +300,13 @@ mod tests {
         write(&root.join("src/a/b.cairo"), "", 30)?;
         assert_eq!(list(&root), 1);
         write(&scratch.path("lib/src/lib.cairo"), "", 30)?;
+        assert_eq!(list(&root), 2);
+        // Another form of the same manifest, and one that nobody can read.
+        for text in ["lib = { path = '../lib' }", "[dependencies.lib]\npath = '''../lib'''"] {
+            write(&root.join("Scarb.toml"), &format!("[dependencies]\n{text}\n"), 90)?;
+            assert_eq!(list(&root), 2, "{text}");
+        }
+        write(&root.join("Scarb.toml"), "[dependencies\n", 90)?;
         assert_eq!(list(&root), 2);
         // A file without a project around it has no source to compare with.
         write(&scratch.path("loose/a/b/x.contract_class.json"), "{}", 60)?;
