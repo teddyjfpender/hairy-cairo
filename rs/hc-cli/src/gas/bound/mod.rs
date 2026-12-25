@@ -37,6 +37,9 @@ pub(crate) struct Options {
     /// holds only for calls that stay within the value.
     #[arg(long, value_name = "NAME=VALUE", value_parser = setting)]
     set: Vec<(String, i64)>,
+    /// Compare with the limits of another class, such as the one before `hc optimize`.
+    #[arg(long, value_name = "FILE", conflicts_with = "set")]
+    compare: Option<PathBuf>,
     /// Fail with exit code 1 if a limit is above this.
     #[arg(long, value_name = "GAS")]
     max: Option<i64>,
@@ -106,7 +109,10 @@ pub(crate) fn run(options: &Options) -> ExitCode {
         json: options.json,
         report: options.report.as_ref(),
         markdown: None,
-        inputs: vec![&options.class],
+        inputs: std::iter::once(&options.class)
+            .chain(&options.compare)
+            .map(PathBuf::as_path)
+            .collect(),
     };
     let text = |value: &Value| report::text(value, options.lines);
     sink.run(|| bound(options).map_err(super::known), text, |_| String::new())

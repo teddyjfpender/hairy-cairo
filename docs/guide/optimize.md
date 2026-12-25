@@ -219,6 +219,26 @@ CERTIFIED: Sierra to CASM
 `share` is not decided, because `hc same` cannot prove the change that the optimizer made to its arithmetic. For this entry
 point you have only the evidence that `hc verify` prints.
 
+To see each entry point, compare the [upper limits](../bound.md) of the two classes:
+
+```sh
+hc bound cheaper.contract_class.json --compare target/dev/vault_Vault.contract_class.json | grep -A 3 "^compared"
+```
+
+```text
+compared: the limits of cheaper.contract_class.json (new) with those of target/dev/vault_Vault.contract_class.json (old)
+            old           new       change  entry point
+        386 210       380 650       -5 560  deposit
+         27 190        17 320       -9 870  share
+```
+
+A limit is for the dearest call, so another call can save less, or nothing.
+
+The class can come from an older Scarb, if that has Sierra 1.5 or newer (`scarb --version` shows it). `hc optimize`
+refuses an older one, because the network compiles it with other settings. The new class keeps the version of the old
+one, so the network compiles both by the same rules. If the optimizer used an operation that the older version does not
+have, `class-repack` refuses, and you need a class from a newer Scarb.
+
 ### What to expect
 
 On contracts that we did not use to tune the optimizer, the typical successful call saved **nothing or very little**.
