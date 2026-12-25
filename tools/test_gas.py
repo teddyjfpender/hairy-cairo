@@ -76,6 +76,7 @@ class Tests:
         script.write_text(
             "import subprocess, sys\n"
             f"done = subprocess.run([{self.oracle!r}, *sys.argv[1:]]).returncode\n"
+            "if '-o' not in sys.argv:\n    sys.exit(done)\n"
             "path = sys.argv[sys.argv.index('-o') + 1]\n"
             "text = open(path).read()\n"
             f"assert {old!r} in text\n"
@@ -133,6 +134,16 @@ def check_lines(t: Tests) -> None:
     require(dear["gas"]["not_run"] < cheap["gas"]["not_run"], "the dear branch ran")
     text = t.run(root, code=FINE, says="least, greatest and mean gas agree with the gas report")
     require("measured: the gas of each line" in text and f"{SOURCE}:{at}" in text, "text")
+    # The report names the class that ran, as the reports of hc same and hc bound do.
+    require(t.json(root)["classes"] == [{"contract": "Till", "class_hash": None}]
+            and "Till: not known without an ABI" in text, "a class without a hash")
+    root, other = t.fresh(), t.fresh()
+    for path in (one / next(iter(t.saved["old"]["classes"])) for one in (root, other)):
+        edit(path, lambda value: value.update(abi=[]))
+    made = subprocess.run([t.oracle, "class-hash", str(path)], capture_output=True, text=True, check=True).stdout.strip()
+    require(t.json(root)["classes"] == [{"contract": "Till", "class_hash": made}] and len(made) == 66, "class hash")
+    t.run(root, code=FINE, says=f"class hashes\n  Till: {made}\n")
+    t.run("diff", root, other, code=FINE, says=f"class hash {made} in both versions")
     print("test_gas: lines add up to the totals of Foundry")
 
 

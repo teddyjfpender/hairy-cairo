@@ -227,6 +227,7 @@ impl Advised<'_> {
             "format": FORMAT, "result": verdict.name(), "basis": basis(),
             "tests": self.project.tests, "prices": crate::gas::report::prices(prices),
             "profiles": self.project.profiles(),
+            "classes": crate::gas::report::classes(self.project, self.costs.calls),
             "patch_directory": base,
             "suggestions": self.good.iter().enumerate().map(|(i, one)| self.row(i + 1, one)).collect::<Vec<_>>(),
             "next": self.next(verdict), "together": self.together(),

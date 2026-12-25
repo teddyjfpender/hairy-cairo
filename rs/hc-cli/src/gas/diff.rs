@@ -206,7 +206,7 @@ impl Sides {
 type Causes = BTreeMap<Cause, (BTreeMap<Kind, i64>, usize)>;
 
 fn size(class: &Class) -> Value {
-    json!({"sierra_felts": class.sierra_felts, "casm_felts": class.casm_felts,
+    json!({"class_hash": class.hash, "sierra_felts": class.sierra_felts, "casm_felts": class.casm_felts,
            "compiler": class.compiler})
 }
 
@@ -538,6 +538,12 @@ pub(super) fn text(report: &Value, limit: usize) -> String {
             number(most),
             part("sierra_felts")
         );
+        let hash = |side: &str| class[side]["class_hash"].as_str().unwrap_or("none");
+        if hash("old") == hash("new") {
+            let _ = writeln!(out, "    class hash {} in both versions", hash("new"));
+        } else {
+            let _ = writeln!(out, "    class hash {} -> {}", hash("old"), hash("new"));
+        }
     }
     for (key, name, other) in [("new_calls", "new", "old"), ("removed_calls", "removed", "new")] {
         let (lost, only): (Vec<_>, Vec<_>) =

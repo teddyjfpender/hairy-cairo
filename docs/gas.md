@@ -216,6 +216,7 @@ commands share.
 | `basis` | What each number rests on |
 | `prices` | The Starknet version of the price table and its source |
 | `profiles` | The Scarb profiles of the test classes |
+| `classes[]` | `contract` and `class_hash` of each class that ran. [`hc same`](same.md#which-files) and `hc bound` name a class by the same hash, so you can see that two reports are about the same code. Null for a class without an ABI |
 | `entries[].calls[]` | `test`, `number` (which call of this entry point in the test), `total`, `ran` (false if no code ran), `failed` (it ended with a panic, or null if that is not known), `gas` by kind, `unknown` (the reason) |
 | `entries[].gas`, `entries[].lines[]` | Sums over `measured_calls` calls. These are the calls that succeed or, if `of_failed_calls` is true, those that end with a panic. A line has `file`, `line`, `text`, `gas` by kind with `not_run`, `inclusive`. |
 | `failed_tests[]` | Each `test` that does not pass |
@@ -228,7 +229,7 @@ commands share.
 | `entries[].calls[]` | `test`, `number`, `old`, `new`, `change`, `over_limit`, `unknown`, `failed` (`old` and `new`: it ended with a panic) |
 | `entries[].causes[]` | `basis`, `estimated`, `known`, `change`, `gas` by kind, `calls`, `edit` (`old` and `new` lines), `name` (the edited declaration or the called entry points), `uses` (what the line names, if that only depends on the edited declaration), `line` (the line that did not change), `through` (the largest cause in the called contract) |
 | `profiles` | The Scarb profiles of the `old` and the `new` test classes |
-| `classes[]` | `contract` with the `old` and `new` size in felts |
+| `classes[]` | `contract` with the `class_hash` and the size in felts of the `old` and the `new` class |
 | `failed_tests[]` | Each `test` that does not pass, with the `version`: `new` or `old` |
 | `new_calls[]`, `removed_calls[]` | Calls that exist in only one version. `test_failed` is true if the test does not pass in the other one. |
 
