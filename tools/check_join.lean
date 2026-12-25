@@ -1,4 +1,4 @@
-import HairyCairoChecker.Improve.Join
+import HairyCairoChecker.Improve.JoinTyped
 import HairyCairoChecker.SierraCasm.VmRecording
 import HairyCairoChecker.Sha256
 
@@ -13,7 +13,11 @@ compares the results and the gas.
 
 `forge` changes one thing and requires that the walk or the check of the declarations notices it.
 `calls` does the same for system calls, on records that this file writes, since the recorded runs
-have none. `measure` reports for a pair of programs which premises of `Joined` hold. -/
+have none. `measure` reports for a pair of programs which premises of `Joined` hold.
+
+`typed` tests the premises of `JoinedTyped` (`Join.Supplied`) on the same runs: every result is a value of its
+declared type, with what its pointers lead to, and no system call gives back more gas than it got. `left`
+counts the statements for which these premises are needed. -/
 
 open Lean (Json toJson)
 open HairyCairoSpec HairyCairoSpec.Improve HairyCairoSpec.EndToEnd HairyCairoSpec.Refine
@@ -248,6 +252,97 @@ private def walk (J : Join) (R : RunContext) (f : SFunc) (run : Run) : Except St
       log := more
   throw "the walk does not end"
 
+/-! ## Types -/
+
+/-- Decides `Ty.Good` where memory is total. -/
+private partial def good (R : RunContext) : Ty → Cells → Bool
+  | .int lo hi, [c] => lo + (((c.val : Int) - lo) % PRIME) ≤ hi
+  | .any n, v => v.length == n
+  | .nonzero t, v => good R t v && v.any (· != 0)
+  | .prices, v => v == [R.priceTable]
+  | .nullable t, [p] => p == 0 || good R t (cells p t.size)
+  | .array t, [a, b] =>
+    let n := (b - a).val
+    if t.size == 0 then n == 0 else n < 2 ^ 32 && n % t.size == 0 &&
+      (List.range (n / t.size)).all fun j => good R t (cells (a + Felt.ofNat' (j * t.size)) t.size)
+  | .box t, [p] => good R t (cells p t.size)
+  | .struct ts, v => all ts v
+  | .enum ts, c :: v => (List.range ts.length).any fun k => Shape.selector ts.length k == c &&
+      (ts[k]?).any fun t => v.length + 1 == (Ty.enum ts).size && good R t (v.drop (v.length - t.size))
+  | .exact w, v => v == w
+  | .empty, [a, b] => a == b
+  | .variant sel n t, c :: v => c == sel && (v.take n).all (· == 0) && good R t (v.drop n)
+  | _, _ => false
+where
+  cells (p : Felt) (n : Nat) : Cells := (List.range n).filterMap fun k => R.heap (p + Felt.ofNat' k)
+  all : List Ty → Cells → Bool
+    | [], v => v.isEmpty
+    | t :: ts, v => good R t (v.take t.size) && all ts (v.drop t.size)
+
+private abbrev Types := Std.HashMap Nat Ty
+
+/-- A result that `Supplied.results` is about. -/
+private def isLeft (J : Join) (D : Types) (banked : Bool) (lib site b k : Nat) : Bool :=
+  !J.settled D lib site b k && !(banked && J.counted D lib b k)
+
+/-- Test the premises of `JoinedTyped` on a run: the number of results that no rule covers, and what is wrong. -/
+private def typed (J : Join) (D : Types) (R : RunContext) (f : SFunc) (run : Run) : Except String Nat := do
+  let banked := J.banked
+  unless J.typable D do throw "a type is unknown"
+  let some ps := J.tys D (f.params.map (·.2)) | throw "a parameter has no type"
+  unless (ps.zip run.args).all fun (t, v) => good R t v do throw "an argument is not of its type"
+  let some ss := J.shapesOf (f.params.map (·.2)) | throw "a parameter has no shape"
+  unless gasIn ss run.args < 2 ^ 127 do throw "too much gas"
+  let mut open_ := 0
+  let mut known : Std.HashSet (Nat × Cells) := {}
+  let mut settled : Std.HashMap (Nat × Nat × Nat) Bool := {}
+  for (i, b, ins, outs) in run.log do
+    let some lib := J.libAt i | continue
+    let at_ := s!"statement {i} ({((J.code.libfuncs.lookup lib).map (·.generic)).getD "?"})"
+    let some us := J.signature[lib]? >>= (·.results[b]?) | throw s!"{at_}: no signature"
+    for ((u, v), k) in (us.zip outs).zipIdx do
+      let some t := J.ty D u | throw s!"{at_}: a result has no type"
+      let mine := match settled[(i, b, k)]? with
+        | some x => x
+        | none => isLeft J D banked lib i b k
+      settled := settled.insert (i, b, k) mine
+      if mine then open_ := open_ + 1
+      unless known.contains (u, v) do
+        unless good R t v do throw s!"{at_}: result {k} is not of its type"
+        known := known.insert (u, v)
+    if (J.call lib).isSome then
+      let some ss := J.takes lib | throw s!"{at_}: no signature"
+      let some ts := J.gives lib b | throw s!"{at_}: no signature"
+      unless gasIn ts outs ≤ gasIn ss ins do throw s!"{at_}: more gas than before"
+  return open_
+
+/-- The statements for which `Supplied` is needed, by operation: results that no rule covers, with their types,
+and operands whose types do not imply the precondition. The last entry counts the statements without either. -/
+private def left (J : Join) (D : Types) (T : Array (Option Join.Typing)) : List (String × Nat) := Id.run do
+  let banked := J.banked
+  let rows := J.pair.new.listing.rows
+  let name (table : List (Nat × V1.Decl)) (x : Nat) := ((table.lookup x).map (·.generic)).getD "?"
+  let mut out : Std.HashMap String Nat := {}
+  let mut seen : Std.HashMap (Nat × String) (List String) := {}
+  for i in [0:rows.size] do
+    if let (some (some _), some (.op lib site _ _)) := (T[i]?, rows[i]?) then
+      -- Many statements share a libfunc and its implementation.
+      let key := (lib, reprStr (J.impl lib site))
+      let found := match seen[key]? with
+        | some x => x
+        | none => Id.run do
+          let generic := name J.code.libfuncs lib
+          let mut found : List String := []
+          for (us, b) in ((J.signature[lib]?).map (·.results)).getD [] |>.zipIdx do
+            for (u, k) in us.zipIdx do
+              if isLeft J D banked lib site b k then
+                let what := s!"{generic}: {name J.code.types u}"
+                unless found.contains what do found := what :: found
+          if J.prepared D lib site then found else s!"{generic}: operands" :: found
+      seen := seen.insert key found
+      for what in if found.isEmpty then ["none"] else found do out := out.insert what (out.getD what 0 + 1)
+  return out.toList
+
 /-! ## Forgeries -/
 
 /-- Add `n` to the last cell of the first value that has cells. -/
@@ -289,6 +384,10 @@ private def forge (J : Join) (R : RunContext) (f : SFunc) (run : Run) : List (St
   let gas := isOp [.withdraw, .refund]
   let dearer (t : Tariff) : Tariff := { t with amount := fun i => t.amount i + 1 }
   let wrong : Pair := { J.pair with new := { J.pair.new with tariff := dearer J.pair.new.tariff } }
+  let refunds (i : Nat) := (J.libAt i >>= J.pair.decl).any (isOp [.refund])
+  let paid := J.pair.new.tariff
+  let generous : Pair := { J.pair with new := { J.pair.new with tariff := { paid with
+    amount := fun i => if refunds i then paid.amount i + 2 ^ 128 else paid.amount i } } }
   let swapped : Std.HashMap Nat Improve.Decl := J.pair.table.fold (init := {}) fun t k d =>
     t.insert k (match d with
       | .known .addOver => .known .subOver
@@ -321,6 +420,9 @@ private def forge (J : Join) (R : RunContext) (f : SFunc) (run : Run) : List (St
   [("types of the results, by the check", !lied.ok), ("other rows, by the check", !other.ok)] ++
   (if counter == 0 then [] else [("two gas counters, by the check", !twice.ok)]) ++
   (table.toList.map fun t => ("a foreign price table, by the check", !(foreign t).ok)) ++
+  -- A refund of more than any withdrawal took.
+  (if J.banked && ran (isOp [.refund]) then [("a larger refund, by the account", !{ J with pair := generous }.banked)]
+    else []) ++
   (if ran gas then [("amounts, by the check", !{ J with pair := wrong }.ok),
     ("amounts, by the walk", fails { J with pair := wrong } run)] else []) ++
   (if ran (isOp [.addOver, .subOver, .feltAdd, .feltMul]) then
@@ -401,8 +503,12 @@ private def testRun (name : String) (entry : Array String) : IO Unit := do
     let R : RunContext := ⟨mem, base + c.bytecode.size⟩
     let log ← follow mem
     let refusals := J.refusals J.typing
+    let D := Improve.tyTable J.code
     let shared := [("ok", Json.bool J.ok), ("refusals", toJson (refusals.map (·.1))),
-      ("invocations", toJson log.log.length)]
+      ("invocations", toJson log.log.length), ("banked", .bool J.banked),
+      ("squashes", .bool (J.code.libfuncs.any (·.2.generic == "felt252_dict_squash"))), ("types", match typed J D R f log with
+        | .ok n => toJson n
+        | .error why => .str why)]
     match walk J R f log with
     | .error why => return .mkObj (shared ++ [("differs", .str why)])
     | .ok steps => return .mkObj (shared ++ [("steps", toJson steps),
@@ -467,6 +573,14 @@ private def premises (files : List String) : IO Unit := do
     ("starts", .bool (J.starts T)), ("untyped", toJson bad),
     ("statements", toJson rows.size), ("reached", toJson (T.filter (·.isSome)).size),
     ("sites", .mkObj ((kinds J T).map fun (k, n) => (k, toJson n)))]
+  let D := Improve.tyTable J.code
+  let entries := J.code.funcs.filter fun f => J.pair.new.listing.funcs.contains (f.entry, f.params.map (·.1))
+  let plain (f : SFunc) : Bool := match J.tys D (f.params.map (·.2)), J.shapesOf (f.params.map (·.2)) with
+    | some us, some ss => (us.zip ss).all fun (u, s) => Improve.simple u s
+    | _, _ => false
+  out := out ++ [("typable", .bool (J.typable D)), ("banked", .bool J.banked),
+    ("plain entries", .bool (entries.all plain)),
+    ("left", .mkObj ((left J D T).map fun (k, n) => (k, toJson n)))]
   let typed ← IO.monoMsNow
   let (cj, tj) := (← load casm, ← load cert)
   let casmed : Except String (List (String × Json)) := do

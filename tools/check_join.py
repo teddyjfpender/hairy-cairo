@@ -9,6 +9,10 @@ invocation off the references of the certified code, and walks the machine along
 has to compute the cells, the results, the marks and the gas that the VM had. It then changes one
 thing at a time, which has to be noticed.
 
+`joined_typed` (checker/HairyCairoChecker/Improve/JoinTyped.lean) proves the types of most results. The test
+also looks for a result that is not a value of its declared type, with what its pointers lead to, and
+requires that the gas account (`Join.banked`) accepts every program that squashes no dictionary.
+
 The VM answers the system calls of the corpus with fixed data. `calls` also tests all system calls
 on records that the test writes, with both outcomes and with empty and longer spans.
 
@@ -17,7 +21,8 @@ A pass is evidence for these runs only.
 Usage: python3 -I tools/check_join.py ORACLE [--corpus DIR]
        python3 -I tools/check_join.py ORACLE --measure MANIFEST --report FILE
 
-The second form reports which premises of `Improve.Joined` hold for pairs of classes. The manifest
+The second form reports which premises of `Improve.Joined` and `Improve.JoinedTyped` hold for pairs of classes,
+and for which statements the second needs premises about types (`left`). The manifest
 is a list of `[name, old Sierra, its entries, new Sierra, its entries]`.
 """
 
@@ -41,7 +46,7 @@ FORGED = {
     "result of a sum or product", "result of a division", "record of the bitwise builtin", "gas counter",
     "a word outside its type", "types of the results, by the check", "two gas counters, by the check",
     "a foreign price table, by the check", "other rows, by the check",
-    "amounts, by the check", "amounts, by the walk", "another operation, by the check",
+    "a larger refund, by the account", "amounts, by the check", "amounts, by the walk", "another operation, by the check",
     "another operation, by the walk"}
 # The change exchanges sums and products. Here both give the same numbers.
 HARMLESS = {("u256_inv_mod", "another operation, by the walk")}
@@ -112,6 +117,10 @@ def judge(name, result):
         return [] if result.get("ok") is False and blamed == REFUSED[name] else [f"{name}: expected a refusal: {result}"]
     if result.get("ok") is not True or "steps" not in result:
         return [f"{name}: {result.get('error') or result.get('differs') or result.get('refusals')}"]
+    if not isinstance(result["types"], int):
+        return [f"{name}: {result['types']}"]
+    if result["banked"] == result["squashes"]:
+        return [f"{name}: the gas account {'accepts' if result['banked'] else 'refuses'} the program"]
     noticed = result["noticed"]
     missed = {what for what, seen in noticed.items() if not seen and (name, what) not in HARMLESS}
     return [f"{name}: not noticed: {what}" for what in sorted(missed | (set(noticed) - FORGED))]
@@ -141,7 +150,8 @@ def test(options):
     walked = [result for result in results.values() if "steps" in result]
     print(f"join: {len(walked)} runs are runs on contents ({sum(r['invocations'] for r in walked)} invocations, "
           f"{sum(r['withdrawals'] for r in walked)} withdrawals), {len(REFUSED)} programs refused, "
-          f"{len(seen)} changes noticed, {len(calls)} system calls")
+          f"{len(seen)} changes noticed, {len(calls)} system calls, "
+          f"{sum(r['types'] for r in walked)} results whose types are premises")
 
 
 def measure(options):
