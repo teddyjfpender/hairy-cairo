@@ -19,7 +19,15 @@ fn place(place: Option<&Place>) -> Value {
     place.map_or(Value::Null, Place::json)
 }
 
-pub(super) fn refusal(refusal: &Refusal) -> Value {
+/// A refusal in one paragraph, for a command without a report.
+pub(super) fn refusal_line(why: &Refusal) -> String {
+    let at = why.place.as_ref().and_then(|place| location(&place.json()));
+    let at = at.map_or(String::new(), |at| format!(" ({at})"));
+    let help = why.help.as_deref().unwrap_or_default();
+    clean(format!("{}{at}. {help}", why.reason).trim_end())
+}
+
+fn refusal(refusal: &Refusal) -> Value {
     json!({"stage": refusal.stage, "reason": refusal.reason, "help": refusal.help,
            "place": place(refusal.place.as_ref())})
 }
@@ -115,14 +123,28 @@ pub(super) fn refused(name: &str, why: &Refusal) -> Value {
     })
 }
 
+/// Where the Sierra comes from.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Source {
+    Class,
+    /// Our own front end.
+    Own,
+    /// The official front end.
+    Official,
+}
+
 /// What nobody should read into the report.
-pub(super) fn gaps(reached: &[Claim], class: bool) -> Vec<&'static str> {
+pub(super) fn gaps(reached: &[Claim], source: Source, executable: bool) -> Vec<&'static str> {
+    let class = source == Source::Class;
     let mut rows = Vec::new();
     if !reached.iter().any(|claim| claim.covers_source()) {
-        rows.push(if class {
-            "The Cairo source. A contract class does not contain it."
-        } else {
-            "The step from the Cairo source to Sierra. The report starts at Sierra."
+        rows.push(match source {
+            Source::Class => "The Cairo source. A contract class does not contain it.",
+            Source::Own => "The step from the Cairo source to Sierra. The report starts at Sierra.",
+            Source::Official => {
+                "The step from the Cairo source to Sierra. The official Cairo 2.22.0 front end in \
+                 hc-oracle made the Sierra, and nothing here compares it with the source."
+            }
         });
     } else if reached.contains(&Claim::SourceToCasmHonest)
         && !reached.contains(&Claim::SourceToCasm)
@@ -136,6 +158,12 @@ pub(super) fn gaps(reached: &[Claim], class: bool) -> Vec<&'static str> {
         rows.push(
             "One proof from the Cairo source to CASM. There are two proofs that meet at Sierra, and \
              no theorem joins them.",
+        );
+    }
+    if executable {
+        rows.push(
+            "The function that Scarb makes around each function with #[executable], and its outputs. \
+             The program has the functions of the source, and this attribute has no effect.",
         );
     }
     if class && !reached.contains(&Claim::ContractEntryPoints) {
@@ -357,6 +385,11 @@ pub(super) fn text(report: &Value) -> String {
             paragraph(&mut out, "  ", 2, text);
         }
     }
+    if let Some(command) = report["suggestion"]["command"].as_str() {
+        paragraph(&mut out, "  ", 2, string(&report["suggestion"], "text"));
+        // The user copies this line, so it is not wrapped.
+        let _ = writeln!(out, "    {}", clean(command));
+    }
     let input = &report["input"];
     let _ = write!(out, "  Input: {} ({})", clean(string(input, "path")), string(input, "kind"));
     let cairo = TARGET.version();
@@ -371,6 +404,10 @@ pub(super) fn text(report: &Value) -> String {
         paragraph(&mut out, "  Versions: ", 4, &text);
     } else {
         let _ = writeln!(out, ", Cairo {cairo}");
+    }
+    if report["frontend"] == "upstream" {
+        let text = "official Cairo 2.22.0, in hc-oracle. It is not checked.";
+        paragraph(&mut out, "  Front end: ", 4, text);
     }
     for row in list(report, "overrides") {
         let text = format!("{}={}", string(row, "name"), string(row, "value"));

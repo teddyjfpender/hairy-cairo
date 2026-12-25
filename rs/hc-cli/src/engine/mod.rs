@@ -123,7 +123,9 @@ impl Options {
         let groups = [self.no_gas, self.preserve_gas, self.contract];
         ensure!(
             groups.iter().filter(|on| **on).count() == 1,
-            "choose one of --contract, --no-gas and --preserve-gas --costs <file>"
+            "say what the program is for, with exactly one of these options: --no-gas for a program \
+             that you run without a gas counter, --preserve-gas with --costs FILE for one that keeps \
+             its gas, or --contract for the Sierra of a Starknet contract"
         );
         ensure!(self.preserve_gas == self.costs.is_some(), "--preserve-gas needs --costs");
         if self.contract {
@@ -177,19 +179,32 @@ pub(crate) fn run(
     let bytes = if options.sierra {
         fs::read(source).with_context(|| format!("reading {}", source.display()))?
     } else {
-        frontend_bytes(
-            source,
-            options.frontend.unwrap_or(Frontend::Native),
-            options.preserve_gas,
-            options.target_cairo.unwrap_or(CairoTarget::DEFAULT),
-            None,
-        )?
-        .bytes
+        front_end(source, options)?
     };
     let report = pipeline(&mut store, &bytes, options)?;
     store.finish(dir)?;
     println!("{report}");
     Ok(())
+}
+
+/// Compile Cairo source to Sierra. If only the official front end can do it, the error says how to use it.
+fn front_end(source: &Path, options: &Options) -> Result<Vec<u8>, Failure> {
+    let (gas, frontend) = (options.preserve_gas, options.frontend.unwrap_or(Frontend::Native));
+    let scarb = source.extension().is_some_and(|x| x == "cairo")
+        || source.file_name().is_some_and(|name| name == "Scarb.toml")
+        || source.join("Scarb.toml").is_file();
+    if matches!(frontend, Frontend::Upstream) && scarb {
+        return crate::certify::official(source, gas);
+    }
+    let target = options.target_cairo.unwrap_or(CairoTarget::DEFAULT);
+    match frontend_bytes(source, frontend, gas, target, None) {
+        Ok(input) => Ok(input.bytes),
+        Err(e) if matches!(frontend, Frontend::Native) => {
+            let command = crate::upstream::command(&["--frontend", "upstream"]);
+            Err(crate::certify::advise(source, gas, e, Some(&command)))
+        }
+        Err(e) => Err(e),
+    }
 }
 
 struct Lowering {

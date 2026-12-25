@@ -15,6 +15,8 @@ use crate::scratch::Scratch;
 use crate::{Backend, Frontend, canonical, tool};
 
 #[derive(Debug, clap::Args)]
+// `compile-cairo` also has `derive::Options`, and clap names a group by its type.
+#[group(skip)]
 pub(crate) struct Options {
     /// Save native typed Lowered blocks (also requires --lir-cert).
     #[arg(long, requires = "lir_cert")]

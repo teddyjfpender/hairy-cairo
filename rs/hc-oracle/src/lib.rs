@@ -15,6 +15,7 @@ pub mod census;
 pub mod certificate;
 pub mod compile;
 pub mod corelib;
+pub mod crates;
 pub mod declarations;
 pub mod gas_costs;
 pub mod libfuncs;

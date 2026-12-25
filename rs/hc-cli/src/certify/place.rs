@@ -2,6 +2,7 @@
 //! They come from the front end, and no proof covers them.
 
 use std::collections::{BTreeSet, VecDeque};
+use std::path::PathBuf;
 
 use hc_sierra::json::GenericArg;
 use hc_sierra::{SierraProgram, Statement};
@@ -13,6 +14,8 @@ pub(super) struct File {
     pub(super) name: String,
     pub(super) module: String,
     pub(super) text: String,
+    /// Where the module system looks for the file, below the directory of the first file.
+    pub(super) mounts: Vec<PathBuf>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -206,6 +209,7 @@ mod tests {
             name: name.into(),
             module: module.into(),
             text: String::new(),
+            mounts: Vec::new(),
         };
         let map = Map {
             files: vec![file("lib.cairo", "a"), file("b.cairo", "a::b"), file("bc.cairo", "a::bc")],

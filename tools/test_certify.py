@@ -33,8 +33,8 @@ from fetch_scarb import executable as scarb_program  # noqa: E402
 
 CORPUS = REPO / "conformance/corpus"
 PREFIX = "HairyCairoChecker.V1.SourceSierra."
-TOP = {"format", "hc", "cairo", "input", "result", "exit_code", "reasons", "claims", "required",
-       "reject_external", "source_covered", "production", "units", "not_covered", "overrides"}
+TOP = {"format", "hc", "cairo", "input", "frontend", "result", "exit_code", "reasons", "suggestion", "claims",
+       "required", "reject_external", "source_covered", "production", "units", "not_covered", "overrides"}
 UNIT = {"name", "metered", "refusal", "functions", "statements", "entry_points", "sources", "sha256",
         "proved", "assumptions", "checks"}
 CHECK = {"id", "status", "reason", "help", "place", "receipt", "claims", "offers"}
@@ -43,6 +43,8 @@ PROVED = {"claim", "strength", "checked_by", "proved", "limits", "functions", "p
 ENTRY = {"kind", "selector", "name", "function", "offset", "accepted", "reason"}
 PLACE = {"file", "line", "column", "function", "inside"}
 CODES = {"certified": 0, "not-certified": 1, "error": 2}
+# The claims about Sierra. The official front end allows no other one.
+BACK = {"sierra-to-casm", "typed", "typed-family", "safe-typing"}
 # Facts that only the checker knows. A checker that lies about them is outside this test.
 FREE = {"proof_scopes", "program", "search_nodes", "direct_calls", "result"}
 
@@ -58,6 +60,11 @@ def stand_in(plan_file: str, args: list[str]) -> int:
         time.sleep(60)
     if mode.startswith("exit "):
         return int(mode.split()[1])
+    if mode.startswith("status "):
+        # The honest files with another exit code.
+        old, new = map(int, mode.split()[1:])
+        require(subprocess.run([plan["real"], *args]).returncode == old, f"{mode}: another exit code")
+        return new
     if mode.startswith("error "):
         print(mode.removeprefix("error "), file=sys.stderr)
         return 1
@@ -271,6 +278,11 @@ class Tests:
             given = {claim for check in unit["checks"] for claim in check["claims"]}
             require({row["claim"] for row in unit["proved"]} <= given, f"{where}text without a check")
             require(set(report["claims"]) <= given, f"{where}a claim without a check")
+        if "upstream" in args:
+            require(report["frontend"] == "upstream" and not report["source_covered"], f"{where}front end")
+            offered = {claim for unit in report["units"] for check in unit["checks"] for claim in check["offers"]}
+            require(offered <= BACK, f"{where}a check about the source: {offered - BACK}")
+            require(report["suggestion"] is None, f"{where}a suggestion")
         if result == "error":
             empty = not report["claims"] and not any(
                 u["proved"] or any(c["claims"] or c["receipt"] for c in u["checks"])
@@ -597,6 +609,7 @@ def scarb_messages(t, env) -> None:
     library = str(corelib())
     reasons = " ".join(t.certify(bank(t, TEN), result="error", env=env | {"HC_CORELIB": library})["reasons"])
     require("unset HC_CORELIB" in reasons, f"a project with HC_CORELIB: {reasons}")
+    t.certify(bank(t, TEN), *OFFICIAL, result="error", env=env | {"HC_CORELIB": library})
 
 
 def honest_project(t, env, flags) -> None:
@@ -617,17 +630,132 @@ def module_files(t, env) -> None:
     report = t.certify(root, result="certified", env=env)
     wanted = {str(root / name) for name in [*files, "src/lib.cairo"]}
     require(set(report["units"][0]["sources"]) == wanted, f"files: {report['units'][0]['sources']}")
+    # The official front end finds each file in its place, so it makes the same functions.
+    size = t.certify(root, *OFFICIAL, result="certified", env=env)["units"][0]["functions"]
+    require(size == report["units"][0]["functions"], f"{size} functions from the official front end")
+    alone = t.certify(root / "src/lib.cairo", *OFFICIAL, result="certified")
+    require(set(alone["units"][0]["sources"]) == wanted, f"files without Scarb: {alone['units'][0]['sources']}")
     alone = t.certify(root / "src/lib.cairo", result="certified")
     require(set(alone["units"][0]["sources"]) == wanted, f"files without Scarb: {alone['units'][0]['sources']}")
+
+
+OFFICIAL = ("--frontend", "upstream")
+HELLO = 'fn main() {\n    println!("Hello");\n}\n'
+
+
+def official(t: Tests) -> None:
+    """Programs that only the official front end compiles. Nothing is ever claimed about their source."""
+    hello = program(t.work, "official/it's hello.cairo", HELLO)
+    report = t.certify(hello, result="not-certified")
+    require(report["frontend"] == "native" and "println!" in report["units"][0]["refusal"]["help"], f"hello: {report}")
+    offer = report["suggestion"]
+    require("official Cairo" in offer["text"] and "none about the source" in offer["text"], f"offer: {offer}")
+    # The command works as it is, and the text report has it on one line.
+    words = shlex.split(offer["command"])
+    require(words == [t.args.hc, "certify", str(hello), "--json", *OFFICIAL], f"command: {words}")
+    done = subprocess.run(words, env=t.tools(), capture_output=True, text=True, check=True)
+    require(json.loads(done.stdout)["claims"] == ["sierra-to-casm"], "the command in the offer")
+    text = subprocess.run([t.args.hc, "certify", hello], env=t.tools(), capture_output=True, text=True).stdout
+    require(any(shlex.split(line)[-2:] == list(OFFICIAL) for line in text.splitlines() if "--frontend" in line), text)
+    kept = t.work / "official/kept"
+    report = t.certify(hello, *OFFICIAL, "--require", "sierra-to-casm", "-o", kept, result="certified")
+    names = {path.name for path in kept.iterdir()}
+    require(names == {f"{x}.json" for x in ("sierra", "casm", "cert", "gas", "costs", "report")}, f"kept: {names}")
+    require(any("official Cairo" in gap and "source" in gap for gap in report["not_covered"]), report["not_covered"])
+    text = subprocess.run([t.args.hc, "certify", hello, *OFFICIAL], env=t.tools(), capture_output=True, text=True).stdout
+    require("  The Cairo source is NOT covered.\n" in text and "Front end: official" in text, text)
+    # Our front end reaches every claim about this one.
+    simple = program(t.work, "official/simple.cairo", TEN)
+    t.certify(simple, "--require", "source-to-casm-exact", result="certified")
+    require(set(t.certify(simple, *OFFICIAL, result="certified")["claims"]) <= BACK, "a claim about the source")
+    for claim in ("source-to-casm", "source-to-casm-honest", "source-to-sierra", "lowered-to-sierra"):
+        reasons = " ".join(t.certify(simple, *OFFICIAL, "--require", claim, result="error")["reasons"])
+        require("no claim about the source" in reasons, f"{claim}: {reasons}")
+        offer = t.certify(hello, "--require", claim, result="not-certified")["suggestion"]
+        require(offer is None, f"an offer that cannot reach {claim}")
+    # The official compiler only warns about this one. It reads the files that hc found.
+    program(t.work, "official/part.cairo", "pub fn f() -> u32 {\n    let x = 5;\n    7\n}\n")
+    warned = program(t.work, "official/main.cairo", "mod part;\nfn main() -> u32 { part::f() }\n")
+    report = t.certify(warned, result="not-certified")
+    require("with a warning" in report["units"][0]["refusal"]["help"] and report["suggestion"], f"a warning: {report}")
+    report = t.certify(warned, *OFFICIAL, result="certified")
+    require(len(report["units"][0]["sources"]) == 2, f"sources: {report['units'][0]['sources']}")
+    # Both front ends refuse these, so there is nothing to offer.
+    wrong = program(t.work, "official/wrong.cairo", "fn main() -> u32 {\n    y\n}\n")
+    report = t.certify(wrong, result="not-certified")
+    help_ = report["units"][0]["refusal"]["help"]
+    require("refuses it too: error[E0006]" in help_ and f"{wrong}:2:5" in help_, f"both refuse: {help_}")
+    require(report["suggestion"] is None, "an offer for a wrong program")
+    why = t.certify(wrong, *OFFICIAL, result="not-certified")["units"][0]["refusal"]
+    require((why["place"]["file"], why["place"]["line"], why["place"]["column"]) == (str(wrong), 2, 5), f"place: {why}")
+    contract = program(t.work, "official/contract.cairo", "#[starknet::contract]\nmod c {\n    #[storage]\n"
+                       "    struct Storage { n: u32 }\n    #[external(v0)]\n    fn get(self: @ContractState) -> u32 "
+                       "{ self.n.read() }\n}\n")
+    generic = program(t.work, "official/generic.cairo", "fn f<T, +Drop<T>>(x: T) {}\n")
+    for path, text in ((contract, "contract_class.json"), (generic, "nothing to compile")):
+        for flags in ((), OFFICIAL):
+            report = t.certify(path, *flags, result="not-certified")
+            require(text in report["units"][0]["refusal"]["help"] and not report["suggestion"], f"{path}: {report}")
+
+
+def official_projects(t: Tests) -> None:
+    """A new Scarb project is an executable that prints. The settings of its crates are used."""
+    env = t.tools(HC_SCARB=str(scarb_program(UPSTREAM_VERSION)))
+    root = t.work / "executable"
+    manifest = '[package]\nname = "hello"\nversion = "0.1.0"\nedition = "2025_12"\n\n[executable]\n\n[cairo]\n' \
+               'enable-gas = false\n\n[dependencies]\ncairo_execute = "2.22.0"\nhelp = { path = "../help" }\n'
+    program(root, "Scarb.toml", manifest)
+    lib = program(root, "src/lib.cairo", '#[executable]\nfn main() {\n    println!("{}", help::one());\n}\n')
+    program(t.work, "help/Scarb.toml", PACKAGE.format("help"))
+    program(t.work, "help/src/lib.cairo", "pub fn one() -> u32 {\n    1\n}\n")
+    report = t.certify(root, result="not-certified", env=env)
+    require(report["suggestion"] and "println!" in report["units"][0]["refusal"]["help"], f"an executable: {report}")
+    report = t.certify(root, *OFFICIAL, result="certified", env=env)
+    unit = report["units"][0]
+    require(not unit["metered"] and len(unit["sources"]) == 2, f"an executable: {unit}")
+    require(any("#[executable]" in gap for gap in report["not_covered"]), report["not_covered"])
+    # Without the output, our front end compiles it too.
+    lib.write_text("#[executable]\nfn main() -> u32 {\n    help::one()\n}\n")
+    report = t.certify(root, "--require", "lowered-to-sierra", result="certified", env=env)
+    require(any("#[executable]" in gap for gap in report["not_covered"]), report["not_covered"])
+    # `one` is private in an edition that has private items, and the other crate has such an edition.
+    program(t.work, "help/src/lib.cairo", "fn one() -> u32 {\n    1\n}\n")
+    why = t.certify(root, *OFFICIAL, result="not-certified", env=env)["units"][0]["refusal"]
+    require("not visible" in why["reason"], f"an edition: {why}")
+
+
+def broken_official(t: Tests, hello: Path, mode) -> None:
+    """Without an answer from hc-oracle there is no offer, and the run with the option proves nothing."""
+    env = t.tools(HC_ORACLE=t.fake(t.args.oracle, **mode))
+    report = t.certify(hello, result="not-certified", env=env)
+    require(report["suggestion"] is None, f"{mode}: an offer without an answer")
+    t.certify(hello, *OFFICIAL, result="error", env=env)
+
+
+def lying_official(t: Tests) -> None:
+    """hc-oracle fails, contradicts itself or changes a file."""
+    hello = program(t.work, "lying/hello.cairo", HELLO)
+    for mode in ({"compile_crates": "crash"}, {"compile_crates": "exit 1"}, {"compile_crates": "exit 0"},
+                 {"compile_crates": "error panicked"}, {"compile_crates": "status 0 1"}, {"version": "print cairo-lang 2.21.0"}):
+        t.later(broken_official, t, hello, mode)
+    wrong = program(t.work, "lying/wrong.cairo", "fn main() -> u32 {\n    y\n}\n")
+    env = t.tools(HC_ORACLE=t.fake(t.args.oracle, compile_crates="status 1 0"))
+    t.certify(wrong, *OFFICIAL, result="error", env=env)
+    env = t.tools(HC_ORACLE=t.fake(t.args.oracle, compile_crates=f"append {hello}"))
+    reasons = " ".join(t.certify(hello, *OFFICIAL, result="error", env=env)["reasons"])
+    require("changed during the run" in reasons, f"a file that changes: {reasons}")
 
 
 def usage(t: Tests, class_file: Path) -> None:
     path = CORPUS / "loop_sum/program.cairo"
     other = program(t.work, "other.json", "{}")
     for args in [["/nonexistent.cairo"], [t.work], [other], [REPO / "README.md"], [class_file, "--no-gas"],
+                 [class_file, "--frontend", "native"],
                  [class_file.with_name(class_file.name.replace(".contract_class", ".compiled_contract_class"))]]:
         t.certify(*args, result="error")
-    for args in [["--require", "everything"], ["--timeout", "0"]]:
+    reasons = " ".join(t.certify(CORPUS / "loop_sum/program.sierra.json", result="error")["reasons"])
+    require("a Sierra program without its source" in reasons, f"a Sierra file: {reasons}")
+    for args in [["--require", "everything"], ["--timeout", "0"], ["--frontend", "compare"]]:
         done = subprocess.run([t.args.hc, "certify", path, *args], capture_output=True)
         require(done.returncode == 2, f"usage error {args}")
     external = CORPUS / "sn_calls/program.cairo"
@@ -940,6 +1068,7 @@ def odd_inputs(t: Tests) -> None:
     link.symlink_to(outside)
     why = t.certify(path, result="not-certified")["units"][0]["refusal"]
     require(str(outside) in why["reason"] and "symbolic link" in why["help"], f"link: {why}")
+    require(why == t.certify(path, *OFFICIAL, result="not-certified")["units"][0]["refusal"], "link: another refusal")
     link.unlink()
     link.write_text(outside.read_text())
     require(len(t.certify(path, result="certified")["units"][0]["sources"]) == 2, "the file in place of the link")
@@ -1230,6 +1359,9 @@ def main() -> None:
         refusals(t)
         places(t)
         projects(t)
+        official(t)
+        official_projects(t)
+        lying_official(t)
         lying_projects(t)
         own_library(t)
         file_names(t)
