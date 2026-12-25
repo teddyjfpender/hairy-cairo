@@ -52,6 +52,8 @@ USER_PAGES = GUIDE + ["docs/README.md", "docs/how-it-works.md", "docs/assumption
                       "CHANGELOG.md", "CONTRIBUTING.md"]
 NOT_RUN = {
     "tools/test_install.py tests this command",
+    "tools/check_dist.py tests this command",
+    "it needs a published release",
     "it names a file of yours",
     "it changes your toolchains",
 }
@@ -162,6 +164,10 @@ def table() -> str:
     note = f"All inputs are for Cairo {record['cairo']}."
     if refused:
         note += f" The compiler refuses {len(refused)} of them without a gas counter, because the program needs one."
+    calls = [row["entry_points"].values() for row in record["classes"].values()]
+    covered = [sum(answer == "accepted" for answer in answers) for answers in calls]
+    note += (f" In the example contracts, whole calls are covered for {sum(covered)} of {sum(map(len, calls))} entry points:"
+             f" all of them in {sum(n == len(c) for n, c in zip(covered, calls))} contracts, and none in {covered.count(0)}.")
     out += ["", note]
     return "\n".join(out)
 
@@ -223,6 +229,11 @@ def words() -> None:
 
     scopes = set(re.findall(r'^        "([a-z0-9_]+)" => ', claims, re.M))
     fixed = set(re.findall(r'Assumption::fixed\(\s*"(\w+)"', claims)) | set(re.findall(r'const \w+: &str = "(\w+)";', claims))
+    # The premises of the claims about calls. Some of them have the name of the policy.
+    premises = set(re.findall(r'^\s+\(?\s*"([a-z0-9_.]+)",', re.search(r"const PREMISES.*?\n\];", claims, re.S)[0], re.M))
+    if not {"class_start", "class_replies", "starknet_os.program_tail", "air.range_check"} <= premises:
+        fail("tools/test_docs.py", "cannot read the premises of a call from claims.rs")
+    fixed |= premises
     if not {"run", "checker", "costs", "class", "honest_placement", "gas_headroom"} <= fixed:
         fail("tools/test_docs.py", "cannot read the fixed assumptions from claims.rs")
     scopes |= fixed
@@ -240,7 +251,8 @@ def words() -> None:
     record = json.loads(RECORD.read_text())
     for group in ("with-gas", "without-gas", "classes"):
         for row in record[group].values():
-            for text in [*row["refused"].values(), *([row["compiler"]] if "compiler" in row else [])]:
+            calls = [answer for answer in row.get("entry_points", {}).values() if answer != "accepted"]
+            for text in [*row["refused"].values(), *calls, *([row["compiler"]] if "compiler" in row else [])]:
                 reasons.update(text.removeprefix("OBL-SEMANTIC: ").split(" / "))
     listed = subprocess.run(["git", "ls-files", "checker", "rs/hc-cli/src", "hs"], cwd=REPO, capture_output=True,
                             text=True, check=True).stdout.splitlines()
@@ -306,16 +318,28 @@ def checkout(root: Path, tools: list[Path]) -> None:
             shutil.copy2(tool, root / "build/bin" / tool.name)
 
 
-def session(root: Path, steps: list[Block]) -> list[tuple[int, str]]:
+def session(root: Path, steps: list[Block], env: dict[str, str] | None = None, cwd: Path | None = None,
+            prefix: tuple[str, ...] = ()) -> list[tuple[int, str]]:
     """Run blocks in one shell. Each one starts with the variables and directory of the one before."""
-    env = {k: v for k, v in os.environ.items() if not k.startswith("HC_")}
+    env = env or {k: v for k, v in os.environ.items() if not k.startswith("HC_")}
     script = root / "session.sh"
     done = [root / f"out.{n}" for n in range(len(steps))]
     script.write_text("".join(f"{{ {step.body}}} > {file} 2>&1 < /dev/null\necho $? > {file}.code\n"
                               for step, file in zip(steps, done)))
-    subprocess.run(["bash", script], cwd=root, env=env, check=False, stdout=subprocess.DEVNULL)
+    subprocess.run([*prefix, "bash", script], cwd=cwd or root, env=env, check=False, stdout=subprocess.DEVNULL)
     return [(int(code.read_text()) if (code := Path(f"{f}.code")).exists() else -1,
              f.read_text(errors="replace") if f.exists() else "the session ended before this block") for f in done]
+
+
+def wrong(block: Block, code: int, printed: str, quiet: bool = True) -> str | None:
+    """What is wrong with the result of a block. With quiet, a block without a `text` block prints nothing."""
+    if code:
+        return f"exit code {code}:\n{printed[-1500:]}"
+    if block.expected is None:
+        return f"no `text` block shows this output:\n{printed[-1500:]}" if printed and quiet else None
+    if not matches(block.expected, printed):
+        return f"the page shows another output than this one:\n{printed[-6000:]}"
+    return None
 
 
 def has(root: Path, option: str) -> bool:
@@ -352,16 +376,11 @@ def run_page(page: str, tools: list[Path], write: bool) -> int:
         text = read(page)
         for block, (code, printed) in reversed(list(zip(steps, session(root, steps)))):
             printed = printed.replace(str(root), "/path/to/hairy-cairo")
-            if code:
-                fail(block.where, f"exit code {code}:\n{printed[-1500:]}")
-            elif block.expected is None:
-                if printed and page not in REFERENCE:
-                    fail(block.where, f"no `text` block shows this output:\n{printed[-1500:]}")
-            elif not matches(block.expected, printed):
-                if write and "...\n" not in block.expected:
-                    text = text[:block.span[0]] + printed + text[block.span[1]:]
-                else:
-                    fail(block.where, f"the page shows another output than this one:\n{printed[-6000:]}")
+            problem = wrong(block, code, printed, quiet=page not in REFERENCE)
+            if write and not code and problem and block.expected is not None and "...\n" not in block.expected:
+                text = text[:block.span[0]] + printed + text[block.span[1]:]
+            elif problem:
+                fail(block.where, problem)
         if write:
             (REPO / page).write_text(text, encoding="utf-8")
         return len(steps)

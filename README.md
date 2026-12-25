@@ -6,7 +6,7 @@ It supports Cairo 2.22.0. It is experimental, nobody has audited it, and no resu
 
 ## Start
 
-The tools are built from source. From the root of this repository, run
+There is no [download](docs/guide/download.md) yet, so build the tools from source. From the root of this repository, run
 
 <!-- not run: tools/test_install.py tests this command -->
 ```sh
@@ -95,7 +95,7 @@ not only [the runs of an honest virtual machine](docs/honest-runs.md).
 | The same programs, without a gas counter | 100 | 99 | 34 | 0 | 10 | 0 | 0 |
 | Starknet example contracts | 17 | 17 | 0 | - | - | - | - |
 
-All inputs are for Cairo 2.22.0. The compiler refuses 1 of them without a gas counter, because the program needs one.
+All inputs are for Cairo 2.22.0. The compiler refuses 1 of them without a gas counter, because the program needs one. In the example contracts, whole calls are covered for 99 of 116 entry points: all of them in 11 contracts, and none in 4.
 <!-- end of coverage -->
 
 We chose these programs, so they say little about yours. Each program counts in at most one of the last four
@@ -107,14 +107,14 @@ columns. These are different claims, so do not add them up.
 
 ## Documentation
 
-- **Use it:** [which command do I need?](docs/guide/README.md), [install](docs/guide/install.md), [first program](docs/guide/first-program.md), [certify a
-  contract](docs/guide/certify-a-contract.md), [read a report](docs/guide/read-a-report.md), [optimize for
-  gas](docs/guide/optimize.md), [use it in CI](docs/guide/ci.md), [troubleshooting](docs/guide/troubleshooting.md)
+- **Use it:** [which command do I need?](docs/guide/README.md), [install](docs/guide/install.md), [download](docs/guide/download.md),
+  [first program](docs/guide/first-program.md), [certify a contract](docs/guide/certify-a-contract.md), [read a
+  report](docs/guide/read-a-report.md), [optimize for gas](docs/guide/optimize.md), [use it in CI](docs/guide/ci.md),
+  [troubleshooting](docs/guide/troubleshooting.md)
 - **More commands:** [`hc gas`](docs/gas.md) shows the gas of your tests by source line, [`hc advise`](docs/advise.md)
   proposes patches that save it, [`hc bound`](docs/bound.md) limits the gas of an entry point, [`hc diff`](docs/diff.md)
   and [`hc same`](docs/same.md) compare two versions of a contract, and [`hc op`](docs/operation-workbench.md) and
   [`hc rule`](docs/optimization-lab.md) test new operations and rewrite rules. Each page says what is proved
-- **Understand it:** [how it works](docs/how-it-works.md), [assumptions](docs/assumptions.md),
-  [honest runs and accepted runs](docs/honest-runs.md)
+- **Understand it:** [how it works](docs/how-it-works.md), [assumptions](docs/assumptions.md), [honest runs and accepted runs](docs/honest-runs.md)
 - **Everything else:** [index of all documents](docs/README.md), [changes](CHANGELOG.md), [contributing](CONTRIBUTING.md)
 - **Licence:** [MIT](LICENSE). A few definitions have [their own terms](THIRD_PARTY.md)

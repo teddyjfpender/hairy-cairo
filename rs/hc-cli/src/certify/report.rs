@@ -5,7 +5,7 @@ use std::fmt::Write;
 
 use serde_json::{Value, json};
 
-use super::adapters;
+use super::calls;
 use super::checks::{Check, Status};
 use super::claims::{self, Claim};
 use super::names;
@@ -28,7 +28,8 @@ pub(super) fn refusal(refusal: &Refusal) -> Value {
 
 fn check(check: &Check, trusted: bool) -> Value {
     let grant = check.grant.filter(|_| trusted);
-    let help = (check.status == Status::Refused)
+    // An accepted check can refuse a part, such as some entry points of a contract.
+    let help = matches!(check.status, Status::Refused | Status::Accepted)
         .then(|| check.reason.as_deref().and_then(claims::explain))
         .flatten();
     json!({
@@ -51,7 +52,7 @@ fn proved(unit: &Unit, checks: &[Check]) -> Vec<Value> {
             let source = listed.as_ref().filter(|_| grant.claims[0].covers_source());
             let premises = special(check);
             json!({
-                "premises": premises, "functions": source.map(|(functions, _)| functions),
+                "premises": premises, "entry_points": calls::covered(unit, check), "functions": source.map(|(functions, _)| functions),
                 "parts": source.map(|(_, parts)| parts),
                 "headroom": receipt["headroom"], "runs": receipt["runs"],
                 "theorem": receipt.get("theorem").or_else(|| receipt.get("claim")),
@@ -66,10 +67,9 @@ fn proved(unit: &Unit, checks: &[Check]) -> Vec<Value> {
 fn special(check: &Check) -> Vec<&'static str> {
     let honest = check.grant.is_some_and(|g| g.claims.contains(&Claim::SourceToCasmHonest));
     let room = check.receipt.as_ref().is_some_and(|r| r["headroom"].is_object());
-    [(honest, claims::PLACEMENT), (room, claims::HEADROOM)]
-        .into_iter()
-        .filter_map(|(needed, name)| needed.then_some(name))
-        .collect()
+    let own = [(honest, claims::PLACEMENT), (room, claims::HEADROOM)];
+    let own = own.into_iter().filter_map(|(needed, name)| needed.then_some(name));
+    own.chain(calls::premises(check)).collect()
 }
 
 fn assumed(unit: &Unit, checks: &[Check]) -> Vec<Value> {
@@ -80,10 +80,11 @@ fn assumed(unit: &Unit, checks: &[Check]) -> Vec<Value> {
     let Some(base) = receipt("sierra-casm-complete") else { return Vec::new() };
     let mut rows =
         claims::assumptions(&base["proof_scopes"], unit.metered, unit.bytes(CLASS).is_some());
-    let own: std::collections::BTreeSet<_> =
+    let mut own: Vec<_> =
         checks.iter().filter(|c| c.status == Status::Accepted).flat_map(special).collect();
+    let mut seen = std::collections::BTreeSet::new();
+    own.retain(|name| seen.insert(*name));
     rows.extend(own.into_iter().map(claims::special));
-    rows.extend(receipt("contract-class").map(adapters::premises).into_iter().flatten());
     rows.iter().map(claims::Assumption::json).collect()
 }
 
@@ -97,14 +98,7 @@ pub(super) fn unit(unit: &Unit, checks: &[Check], trusted: bool) -> Value {
     };
     let digests: serde_json::Map<String, Value> =
         unit.files().keys().map(|name| ((*name).to_owned(), unit.digest(name))).collect();
-    let entries: Vec<Value> = unit
-        .entries
-        .iter()
-        .map(|e| {
-            json!({"kind": e.kind, "selector": e.selector, "name": e.name,
-                   "false_name": e.false_name})
-        })
-        .collect();
+    let entries = calls::entries(unit, if trusted { checks } else { &[] });
     let warnings: Vec<Value> = unit
         .warnings
         .iter()
@@ -153,8 +147,19 @@ pub(super) fn gaps(reached: &[Claim], class: bool, compared: bool) -> Vec<&'stat
              no theorem joins them.",
         );
     }
-    if class && !reached.contains(&Claim::ContractClass) {
+    if class && !reached.contains(&Claim::ContractEntryPoints) {
         rows.push("The rules of a Starknet call. The claims are about functions, not about calls.");
+    } else if class {
+        if !reached.contains(&Claim::ContractClass) {
+            rows.push(
+                "Calls of the entry points that the claim contract-entry-points does not list. For them \
+                 only the claims about functions hold.",
+            );
+        }
+        rows.push(
+            "Whether a call ends or succeeds, and what the network does with it: other contracts, \
+             messages from L1, limits, validation and the Starknet operating system.",
+        );
     }
     rows.push("Whether the program does what you want. This is not an audit.");
     if !class {
@@ -333,6 +338,11 @@ fn unit_text(out: &mut String, unit: &Value, certified: bool) {
             list(row, "functions").iter().filter_map(Value::as_str).collect();
         if !functions.is_empty() {
             paragraph(out, "      Functions: ", 6, &functions.join(", "));
+        }
+        let entries: Vec<&str> =
+            list(row, "entry_points").iter().filter_map(Value::as_str).collect();
+        if !entries.is_empty() {
+            paragraph(out, "      Entry points: ", 6, &entries.join(", "));
         }
         // Such a name can have a comma of its own.
         let parts: Vec<&str> = list(row, "parts").iter().filter_map(Value::as_str).collect();

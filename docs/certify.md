@@ -93,9 +93,10 @@ Every certified program has `sierra-to-casm`. The other claims are extra.
 | `source-to-casm` | The CASM follows the Cairo source in every accepted run, at the strength that the report prints | More than that strength |
 | `source-to-casm-exact` | The same, with exact results | That the model of Cairo in the checker matches the official compiler |
 | `source-to-casm-honest` | The CASM follows the Cairo source in runs with an honest placement of memory (assumption `honest_placement`) | **Anything about other runs that a verifier accepts**, such as the packed runs of the official prover. It does not count as `source-to-casm`. |
-| `contract-class` | The checker accepts every entry point of a contract class against its model of a Starknet call | Anything about the Cairo source |
+| `contract-class` | Take any call of the class, with any entry point, calldata, caller and gas, and any run of its CASM that ends and meets the assumptions. The Sierra program has a run with the same system calls in the same order, the same gas and the same result or panic. | That a call ends or succeeds, or anything about the Cairo source |
+| `contract-entry-points` | The same, only for the entry points that the report lists | Anything about the other entry points |
 
-The claims about the source have these strengths:
+The claims about calls have the strength `whole call`. The claims about the source have these strengths:
 
 | Strength | Meaning |
 | --- | --- |
@@ -133,14 +134,25 @@ says if the check also proved that every run stops. If not, the claim is only ab
 | `source-check-open`, `source-prove`, `source-check` | one source file, without gas | `source-to-casm-exact` |
 | `source-sierra` | one source file | `source-to-sierra` |
 | `source-casm` | one source file | `source-to-casm` with gas, `source-to-casm-honest` without |
-| `contract-class` | contract classes | `contract-class` |
+| `contract-class` | contract classes with a constructor or an external entry point | `contract-class`, or `contract-entry-points` if some entry points are refused |
 
 Each check has one of these states: `accepted`, `refused`, `not applicable`, `not available`,
 `not run`, `failed` or `untrusted answer`.
 
-`not available` means that this build has no such check. Today that holds only for `contract-class`. It is
-a separate program, which switches on when a program named `hc-class-check` is next to `hc`, or when
-`HC_CLASS_CHECK` names one.
+`not available` means that this build of `hc-check` has no such check.
+
+### Calls of a contract
+
+The check `contract-class` proves its claim entry point by entry point. The theorem is `Certified.within` in
+[the checker](../checker/HairyCairoChecker/Starknet/Sound.lean), and [chapter 26](spec/26-starknet-host.md#268-compiled-contract-classes)
+explains it. The model of a call has the external entry points and the constructor, eleven system calls, the gas, and
+the result or panic. It has no L1 handlers, so a class with one gets at most `contract-entry-points`.
+
+The status is `accepted` if at least one entry point is accepted. `reason` then names the refused ones, and each
+entry of `entry_points` has its own answer. With `--require contract-class` the run fails unless all are accepted.
+
+The claim is about every run that ends, and it needs no run as evidence. This command replays none.
+`make test-contract-class` replays finished runs of the official test runner for contracts of ours.
 
 The command does not run `sierra-casm-funded` or the optimizer. It also does not compare an optimized contract
 with the original: [`hc verify`](guide/optimize.md#contracts-and-never-dearer) does that. Give the new class to
@@ -218,9 +230,9 @@ Each entry of `units` has these fields:
 | `warnings` | The warnings of the front end, each with `text` and `place` |
 | `refusal` | `null`, or the `stage`, `reason`, `help` and `place` of a refusal by the compiler |
 | `functions`, `statements` | The size of the Sierra program |
-| `entry_points` | For a class: `kind`, `selector`, `name` and `false_name`. A `name` always has this selector, because the selector is a hash of the name. A `false_name` is one that the class gives the function although its hash is another selector. |
+| `entry_points` | For a class: `kind`, `selector`, `name`, `false_name`, the index of the Sierra `function`, the `offset` in the CASM, `accepted` and `reason`. `accepted` is `null` if the check of calls gave no answer. A `name` always has this selector, because the selector is a hash of the name. A `false_name` is one that the class gives the function although its hash is another selector. |
 | `sources`, `sha256` | SHA-256 digests of the source files and of the compiled files. The source files are all that the `mod` lines lead to, also a file that `#[cfg(test)]` leaves out. |
-| `proved` | For each accepted check: `claim`, `strength`, `checked_by`, `proved`, `limits`, `premises`, `functions`, `headroom`, `runs`, `theorem`. `premises` names the assumptions that only this claim needs. |
+| `proved` | For each accepted check: `claim`, `strength`, `checked_by`, `proved`, `limits`, `premises`, `functions`, `headroom`, `runs`, `theorem`, `entry_points`. `premises` names the assumptions that only this claim needs. `entry_points` lists what a claim about calls covers. |
 | `assumptions` | For each assumption: `name`, `count`, `external`, `text` |
 | `checks` | For each check: `id`, `status`, `reason`, `help`, `place`, `claims`, `offers`, `receipt` |
 
@@ -245,8 +257,8 @@ These limits remain:
   counts of the assumptions and the names of the theorems are examples.
 * For a contract class, you trust that `hc` reads the Sierra program and the entry points correctly.
   `hc-oracle` reads the class too, with the code of the official compiler. If the two differ, the run is an
-  error. The checker sees only the Sierra that `hc` read, so its receipt has the digest of that Sierra and not of
-  the class. The report has both digests, and names this assumption `class`.
+  error. The checker sees only the Sierra and the table of entry points that `hc` read, so its receipt has the
+  digests of these files and not of the class. The report has all digests, and names this assumption `class`.
 * The class hash comes from `hc-oracle`. It covers the text of the ABI, and a class file from Scarb has the ABI only as
   JSON. The hash is for the text that `sncast` writes. A tool that writes it in another way declares another hash.
 * The gas costs come from `hc-oracle`, which contains the official compiler. Nothing proves them.

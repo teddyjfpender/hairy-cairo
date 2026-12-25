@@ -12,6 +12,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 
@@ -54,6 +55,14 @@ def stand_in(plan_file: str, args: list[str]) -> int:
         return done
     if mode.startswith("other "):
         args = [args[0], mode.removeprefix("other "), *args[2:]]
+    if mode.startswith("keep "):
+        for path in filter(os.path.isfile, args[1:]):
+            shutil.copy2(path, mode.removeprefix("keep "))
+    if mode.startswith("swap "):
+        # The honest checker on files of which some belong to another program.
+        folder = Path(mode.split(" ", 2)[2])
+        names = mode.split(" ", 2)[1].split(",")
+        args = [str(folder / Path(a).name) if Path(a).name in names else a for a in args]
     real = subprocess.run([plan["real"], *args], capture_output=True)
     output = real.stdout
     if mode.startswith("file "):
@@ -77,8 +86,17 @@ def stand_in(plan_file: str, args: list[str]) -> int:
         else:
             value[key] = altered(value[key])
         target.write_text(json.dumps(value, separators=(",", ":")))
-    elif mode.startswith("other "):
+    elif mode.startswith(("other ", "keep ", "swap ")):
         pass
+    elif mode.startswith("set "):
+        # Put values into the answer. A path to nowhere is an error of the test.
+        value = json.loads(output)
+        for (*path, last), new in json.loads(mode.removeprefix("set ")):
+            place = value
+            for key in path:
+                place = place[key]
+            place[last] = new
+        output = (json.dumps(value, separators=(",", ":"), sort_keys=True) + "\n").encode()
     elif mode.startswith("replace "):
         old, new = mode.split()[1:]
         require(old.encode() in output, f"the output has no {old}")

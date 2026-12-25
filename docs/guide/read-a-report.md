@@ -34,9 +34,12 @@ A claim is one fact that a check has proved.
 | `source-to-casm` | The CASM follows the Cairo source, at the strength that the report prints. It covers every run that a verifier accepts and that meets the assumptions. |
 | `source-to-casm-exact` | The same, with exact results |
 | `source-to-casm-honest` | The CASM follows the Cairo source, but **only in runs with an [honest placement of memory](#honest-placement)**. It is not a form of the two claims above, and `--require source-to-casm` does not accept it. |
-| `contract-class` | Every entry point of a contract class is accepted against a model of a Starknet call |
+| `contract-class` | Take any call of the contract that ends and meets the assumptions. The Sierra program has a run with the same system calls in the same order, with the same gas, and with the same result or panic. This holds for every entry point, all calldata and every caller. |
+| `contract-entry-points` | The same, but only for the entry points that the report lists under the claim. `contract-class` includes it. |
 
-This build has no check that can give `contract-class`.
+The two claims about calls start at the Sierra program of the class, and not at your Cairo source. **They do not say
+that a call ends or succeeds**, and `hc certify` runs no call. They compare with a model of Starknet that we wrote.
+[Certify a contract](certify-a-contract.md#what-the-result-covers) says what is left out.
 
 <a id="admissible-inputs"></a>An *admissible input* is a list of arguments that fit the parameter types of the
 function. For example, an argument for a `u8` is a number below 256. The claims say nothing about other
@@ -73,6 +76,7 @@ The word in brackets after a claim is its strength.
 | `exact-words, honest placement` | The same, for a program that can panic. A panic has the same words as in the source. | The same |
 | `panic-results, honest placement` | The same, but if one panics, the other one panics, and the panic data is not compared | The same, if nobody reads the panic data |
 | `panic-results` | For `source-to-sierra`: the same results as the source. If one panics, the other one panics, but the panic data is not compared. | Programs whose callers do not read panic data |
+| `whole call` | For a claim about calls of a contract. Every call that ends and meets the assumptions is a call of the Sierra program. | Trusting that the compiler added no behavior to the calls. It says nothing about whether the contract is right. |
 | `sound-only-words` | For a program with a gas counter. A result without a panic is the result of the source. A panic has the words of the source's panic, or the words `Out of gas` if the source reaches a place that asks for gas. | Trusting a result, and the words of a panic except `Out of gas` |
 | `sound-only` | A result without a panic is the result of the source. A panic can stand for any panic of the source, or for a run that has no gas left. | Trusting a successful result, and nothing about a failed one |
 
@@ -112,7 +116,7 @@ the result. The official compiler has the same warnings, and Scarb shows them to
 
 | State | Meaning | What to do |
 | --- | --- | --- |
-| `accepted` | The check proved its claim | Nothing |
+| `accepted` | The check proved its claim. For a contract, a text below it can name entry points that it refused. | Nothing, or see [Refusals](#a-call-of-a-contract-was-refused) |
 | `refused` | The check looked at the program and could not prove its claim | See [Refusals](#refusals). In a certified report it only means one claim less. |
 | `not applicable` | The check is for another kind of input, such as one single source file | Nothing |
 | `not available` | This build has no such check | Nothing. A later version can have it. |
@@ -169,6 +173,21 @@ The check of the strongest claim runs first, so a report can show one refusal fo
 | `incorrect inputs for`, `incorrect call arguments`, `incorrect return types` | An earlier value has no known type, so the checker cannot go on from here | Look at how the program makes that value. An array, a dictionary or a system call is a common reason. |
 | `recursive call: needs gas measure` | The program has a loop, and the check needs a limit for it. The limit comes from the gas counter. | Leave out `--no-gas` |
 | `OBL-SEMANTIC`, `OBL-AUTO-*` | The names of these checks. The text after them is the reason. The report joins two reasons by `/` if both the check for `typed` and the one for `typed-family` refused. | Find the text in this table |
+
+### A call of a contract was refused
+
+The check `contract-class` looks at each entry point. If it accepts some of them, the report has the claim
+`contract-entry-points` and names the others with the reason. The claim `sierra-to-casm` holds for the whole class
+in any case.
+
+| Text | Why | What to do |
+| --- | --- | --- |
+| `no known bound` | The code asks for gas after a system call returned the gas counter, most often in a loop that reads or writes storage. The checker finds no limit for the counter there. | Nothing is wrong. No change of the contract is needed. |
+| `HOST-TYPE` | The checker cannot show that a value has the right type. Often it is an integer from the block, the caller or the transaction, whose range the checker does not know. | The same |
+| `HOST-CLASS: control flow` | The checker has no rule for a jump or a call somewhere in this code, for example before a table of constants. Then it refuses the whole class. | The same |
+| `HOST-CLASS` | The model of a call does not cover something in the class, such as a system call that it does not have, a dictionary, or a result type of its own. | The same |
+| `the model of a call has no messages from L1` | An L1 handler. The claims cover only external entry points and the constructor. | The same |
+| `OBL-CLASS-TABLE`, `OBL-COST-BIND` | The table of entry points or the gas costs do not fit the class | This is a fault in `hc`. Please report it, with the class. |
 
 ### A claim about the Cairo source was refused
 

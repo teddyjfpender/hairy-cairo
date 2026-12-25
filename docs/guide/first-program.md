@@ -1,9 +1,9 @@
 # Certify your first program
 
 In this page you compile a small program, read what is proved about it, run it, and see a refusal.
-It takes about five minutes after [the installation](install.md).
+It takes about five minutes after [the installation](install.md) or [the download](download.md).
 
-Run the commands from the root of the hairy-cairo checkout:
+Run the commands from the root of the hairy-cairo checkout or of the unpacked download:
 
 ```sh
 export PATH="$PWD/build/bin:$PATH"

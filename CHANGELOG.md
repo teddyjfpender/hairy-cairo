@@ -52,6 +52,9 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
   lead to the right one.
 - `make install` checks the toolchains, builds only the tools that a user needs, and tries them once.
   `make doctor` runs only the check. See [Install](docs/guide/install.md).
+- `make dist` builds an archive with all programs and the core library, for people who do not want to build. Nothing is
+  published yet. See [Download](docs/guide/download.md).
+- `hc-oracle` finds a core library in `lib/` next to the directory of the programs, before it looks in the cache.
 - A guide for users, with a page for [each task](docs/README.md), an
   [explanation without Lean](docs/how-it-works.md) and a draft list of [assumptions](docs/assumptions.md).
 - An [example workflow](docs/guide/examples/certify.yml) for GitHub Actions. We have not run it on GitHub.
@@ -62,6 +65,10 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 - `hc certify` checks that the compiled functions are the functions of the source with the same names, and lists them
   under each claim about the source. Before, a faulty front end could exchange or drop functions and still get such
   a claim. The check is `source-names`.
+- `hc certify` proves whole calls of contracts. The claim `contract-class` says that every call that ends is a call of
+  the Sierra program, with the same system calls, gas and result. If only some entry points can be proved, the claim is
+  `contract-entry-points`, and the report names them and the reasons for the others. The report lists what the proof
+  assumes about Starknet, such as `class_replies`. The checker has the new command `hc-check contract-class`.
 - The report of `hc optimize --contract` names the entry points that it did not compare, in `not_compared`.
 - `hc-hs` reads, moves and assigns the members of a tuple, as in `q.0`.
 - Errors have a [code and a next step](docs/errors.md), and with `--json` they are JSON on the standard output. The reports
@@ -198,6 +205,8 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 - For most programs, the proof starts at Sierra and does not cover the Cairo source.
 - With a gas counter, a proof from the source allows a run to panic with `Out of gas` wherever the source can run
   out of gas, also if there was enough.
-- A contract gets only the claim `sierra-to-casm`. No check covers a whole Starknet call.
+- The claims about calls of a contract do not say that a call ends or succeeds. They do not cover L1 handlers, and the
+  model of a call is ours. Many entry points of larger contracts are refused, for example because of a loop that uses
+  storage. A contract from `hc optimize --contract` can have fewer covered entry points than the original.
 - The promise "never dearer" of `hc optimize --contract` stops where the old program runs out of gas. It is about
   the meaning of the Sierra, and no theorem connects it with the CASM yet.

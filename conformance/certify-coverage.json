@@ -3,9 +3,16 @@
  "classes": {
   "account__account": {
    "claims": [
-    "sierra-to-casm"
+    "sierra-to-casm",
+    "contract-entry-points"
    ],
-   "entry_points": 5,
+   "entry_points": {
+    "constructor __wrapper__constructor": "accepted",
+    "external __wrapper__AccountContractImpl____execute__": "HOST-TYPE: statement 809: withdraw_gas on a counter that has no known bound",
+    "external __wrapper__AccountContractImpl____validate__": "HOST-TYPE: OBL-AUTO-SAFE: statement 612: incorrect inputs for u32_eq (operands: raw 1; typed 1)",
+    "external __wrapper__AccountContractImpl____validate_declare__": "HOST-TYPE: OBL-AUTO-SAFE: statement 612: incorrect inputs for u32_eq (operands: raw 1; typed 1)",
+    "external __wrapper____validate_deploy__": "HOST-TYPE: OBL-AUTO-SAFE: statement 612: incorrect inputs for u32_eq (operands: raw 1; typed 1)"
+   },
    "refused": {
     "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
     "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
@@ -16,8 +23,11 @@
    "claims": [
     "sierra-to-casm"
    ],
-   "entry_points": 1,
+   "entry_points": {
+    "external __wrapper__circuit_builtins": "HOST-CLASS: control flow"
+   },
    "refused": {
+    "contract-class": "HOST-CLASS: control flow",
     "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
     "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
    },
@@ -25,9 +35,24 @@
   },
   "erc20__erc_20": {
    "claims": [
-    "sierra-to-casm"
+    "sierra-to-casm",
+    "contract-class",
+    "contract-entry-points"
    ],
-   "entry_points": 12,
+   "entry_points": {
+    "constructor __wrapper__constructor": "accepted",
+    "external __wrapper__IERC20Impl__allowance": "accepted",
+    "external __wrapper__IERC20Impl__approve": "accepted",
+    "external __wrapper__IERC20Impl__balance_of": "accepted",
+    "external __wrapper__IERC20Impl__decrease_allowance": "accepted",
+    "external __wrapper__IERC20Impl__get_decimals": "accepted",
+    "external __wrapper__IERC20Impl__get_name": "accepted",
+    "external __wrapper__IERC20Impl__get_symbol": "accepted",
+    "external __wrapper__IERC20Impl__get_total_supply": "accepted",
+    "external __wrapper__IERC20Impl__increase_allowance": "accepted",
+    "external __wrapper__IERC20Impl__transfer": "accepted",
+    "external __wrapper__IERC20Impl__transfer_from": "accepted"
+   },
    "refused": {
     "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
     "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
@@ -36,9 +61,14 @@
   },
   "hello_starknet__hello_starknet": {
    "claims": [
-    "sierra-to-casm"
+    "sierra-to-casm",
+    "contract-class",
+    "contract-entry-points"
    ],
-   "entry_points": 2,
+   "entry_points": {
+    "external __wrapper__HelloStarknetImpl__get_balance": "accepted",
+    "external __wrapper__HelloStarknetImpl__increase_balance": "accepted"
+   },
    "refused": {
     "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
     "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
@@ -49,8 +79,11 @@
    "claims": [
     "sierra-to-casm"
    ],
-   "entry_points": 1,
+   "entry_points": {
+    "external __wrapper__Impl__entry_point": "HOST-CLASS: control flow"
+   },
    "refused": {
+    "contract-class": "HOST-CLASS: control flow",
     "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
     "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
    },
@@ -60,8 +93,11 @@
    "claims": [
     "sierra-to-casm"
    ],
-   "entry_points": 1,
+   "entry_points": {
+    "external __wrapper__Impl__maximal": "HOST-CLASS: control flow"
+   },
    "refused": {
+    "contract-class": "HOST-CLASS: control flow",
     "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
     "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
    },
@@ -69,9 +105,13 @@
   },
   "minimal_contract__minimal_contract": {
    "claims": [
-    "sierra-to-casm"
+    "sierra-to-casm",
+    "contract-class",
+    "contract-entry-points"
    ],
-   "entry_points": 1,
+   "entry_points": {
+    "external __wrapper__empty": "accepted"
+   },
    "refused": {
     "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
     "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
@@ -80,9 +120,28 @@
   },
   "mintable__mintable_erc20_ownable": {
    "claims": [
-    "sierra-to-casm"
+    "sierra-to-casm",
+    "contract-class",
+    "contract-entry-points"
    ],
-   "entry_points": 16,
+   "entry_points": {
+    "constructor __wrapper__ImplCtor__constructor": "accepted",
+    "external __wrapper__IERC20__allowance": "accepted",
+    "external __wrapper__IERC20__approve": "accepted",
+    "external __wrapper__IERC20__balance_of": "accepted",
+    "external __wrapper__IERC20__decrease_allowance": "accepted",
+    "external __wrapper__IERC20__get_decimals": "accepted",
+    "external __wrapper__IERC20__get_name": "accepted",
+    "external __wrapper__IERC20__get_symbol": "accepted",
+    "external __wrapper__IERC20__get_total_supply": "accepted",
+    "external __wrapper__IERC20__increase_allowance": "accepted",
+    "external __wrapper__IERC20__transfer": "accepted",
+    "external __wrapper__IERC20__transfer_from": "accepted",
+    "external __wrapper__ImplGetSupply__get_total_supply_plus_1": "accepted",
+    "external __wrapper__Mint__mint": "accepted",
+    "external __wrapper__Transfer__owner": "accepted",
+    "external __wrapper__Transfer__transfer_ownership": "accepted"
+   },
    "refused": {
     "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
     "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
@@ -91,9 +150,29 @@
   },
   "multi_component__contract_with_4_components": {
    "claims": [
-    "sierra-to-casm"
+    "sierra-to-casm",
+    "contract-class",
+    "contract-entry-points"
    ],
-   "entry_points": 17,
+   "entry_points": {
+    "constructor __wrapper__ImplCtor__constructor": "accepted",
+    "external __wrapper__IERC20__allowance": "accepted",
+    "external __wrapper__IERC20__approve": "accepted",
+    "external __wrapper__IERC20__balance_of": "accepted",
+    "external __wrapper__IERC20__decrease_allowance": "accepted",
+    "external __wrapper__IERC20__get_decimals": "accepted",
+    "external __wrapper__IERC20__get_name": "accepted",
+    "external __wrapper__IERC20__get_symbol": "accepted",
+    "external __wrapper__IERC20__get_total_supply": "accepted",
+    "external __wrapper__IERC20__increase_allowance": "accepted",
+    "external __wrapper__IERC20__transfer": "accepted",
+    "external __wrapper__IERC20__transfer_from": "accepted",
+    "external __wrapper__ImplGetSupply__get_total_supply_plus_1": "accepted",
+    "external __wrapper__Mint__mint": "accepted",
+    "external __wrapper__Transfer__owner": "accepted",
+    "external __wrapper__Transfer__transfer_ownership": "accepted",
+    "external __wrapper__UpgradableImpl__upgrade": "accepted"
+   },
    "refused": {
     "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
     "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
@@ -102,9 +181,16 @@
   },
   "new_syntax_test_contract__counter_contract": {
    "claims": [
-    "sierra-to-casm"
+    "sierra-to-casm",
+    "contract-class",
+    "contract-entry-points"
    ],
-   "entry_points": 4,
+   "entry_points": {
+    "constructor __wrapper__constructor": "accepted",
+    "external __wrapper__CounterContract__decrease_counter": "accepted",
+    "external __wrapper__CounterContract__get_counter": "accepted",
+    "external __wrapper__CounterContract__increase_counter": "accepted"
+   },
    "refused": {
     "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
     "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
@@ -113,9 +199,26 @@
   },
   "ownable_erc20__ownable_erc20_contract": {
    "claims": [
-    "sierra-to-casm"
+    "sierra-to-casm",
+    "contract-class",
+    "contract-entry-points"
    ],
-   "entry_points": 14,
+   "entry_points": {
+    "constructor __wrapper__OwnableERC20Impl__constructor": "accepted",
+    "external __wrapper__IERC20__allowance": "accepted",
+    "external __wrapper__IERC20__approve": "accepted",
+    "external __wrapper__IERC20__balance_of": "accepted",
+    "external __wrapper__IERC20__decrease_allowance": "accepted",
+    "external __wrapper__IERC20__get_decimals": "accepted",
+    "external __wrapper__IERC20__get_name": "accepted",
+    "external __wrapper__IERC20__get_symbol": "accepted",
+    "external __wrapper__IERC20__get_total_supply": "accepted",
+    "external __wrapper__IERC20__increase_allowance": "accepted",
+    "external __wrapper__IERC20__transfer": "accepted",
+    "external __wrapper__IERC20__transfer_from": "accepted",
+    "external __wrapper__Transfer__owner": "accepted",
+    "external __wrapper__Transfer__transfer_ownership": "accepted"
+   },
    "refused": {
     "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
     "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
@@ -124,9 +227,16 @@
   },
   "proxy__proxy": {
    "claims": [
-    "sierra-to-casm"
+    "sierra-to-casm",
+    "contract-class",
+    "contract-entry-points"
    ],
-   "entry_points": 4,
+   "entry_points": {
+    "constructor __wrapper__constructor": "accepted",
+    "external __wrapper__ICounterContractForwardImpl__decrease_counter": "accepted",
+    "external __wrapper__ICounterContractForwardImpl__get_counter": "accepted",
+    "external __wrapper__ICounterContractForwardImpl__increase_counter": "accepted"
+   },
    "refused": {
     "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
     "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
@@ -137,8 +247,19 @@
    "claims": [
     "sierra-to-casm"
    ],
-   "entry_points": 9,
+   "entry_points": {
+    "constructor __wrapper__Impl__constructor": "HOST-CLASS: control flow",
+    "external __wrapper__Impl__another_function": "HOST-CLASS: control flow",
+    "external __wrapper__Impl__call_foo": "HOST-CLASS: control flow",
+    "external __wrapper__Impl__fixed_sized_array_usage": "HOST-CLASS: control flow",
+    "external __wrapper__Impl__libcall_foo": "HOST-CLASS: control flow",
+    "external __wrapper__Impl__segment_arena_builtin": "HOST-CLASS: control flow",
+    "external __wrapper__Impl__test": "HOST-CLASS: control flow",
+    "external __wrapper__OutsideImpl__ret_3": "HOST-CLASS: control flow",
+    "l1-handler __wrapper__Impl__l1_handle": "the model of a call has no messages from L1"
+   },
    "refused": {
+    "contract-class": "HOST-CLASS: control flow",
     "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
     "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
    },
@@ -146,9 +267,18 @@
   },
   "token_bridge__token_bridge": {
    "claims": [
-    "sierra-to-casm"
+    "sierra-to-casm",
+    "contract-entry-points"
    ],
-   "entry_points": 7,
+   "entry_points": {
+    "constructor __wrapper__constructor": "accepted",
+    "external __wrapper__TokenBridgeImpl__get_identity": "accepted",
+    "external __wrapper__TokenBridgeImpl__get_version": "accepted",
+    "external __wrapper__TokenBridgeImpl__initiate_withdraw": "accepted",
+    "external __wrapper__TokenBridgeImpl__set_l1_bridge": "accepted",
+    "external __wrapper__TokenBridgeImpl__set_l2_token": "accepted",
+    "l1-handler __wrapper__handle_deposit": "the model of a call has no messages from L1"
+   },
    "refused": {
     "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
     "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
@@ -157,9 +287,17 @@
   },
   "upgradable_counter__counter_contract": {
    "claims": [
-    "sierra-to-casm"
+    "sierra-to-casm",
+    "contract-class",
+    "contract-entry-points"
    ],
-   "entry_points": 5,
+   "entry_points": {
+    "constructor __wrapper__constructor": "accepted",
+    "external __wrapper__CounterContract__decrease_counter": "accepted",
+    "external __wrapper__CounterContract__get_counter": "accepted",
+    "external __wrapper__CounterContract__increase_counter": "accepted",
+    "external __wrapper__UpgradableImpl__upgrade": "accepted"
+   },
    "refused": {
     "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
     "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
@@ -168,9 +306,24 @@
   },
   "with_erc20__erc20_contract": {
    "claims": [
-    "sierra-to-casm"
+    "sierra-to-casm",
+    "contract-class",
+    "contract-entry-points"
    ],
-   "entry_points": 12,
+   "entry_points": {
+    "constructor __wrapper__CtorImpl__constructor": "accepted",
+    "external __wrapper__IERC20__allowance": "accepted",
+    "external __wrapper__IERC20__approve": "accepted",
+    "external __wrapper__IERC20__balance_of": "accepted",
+    "external __wrapper__IERC20__decrease_allowance": "accepted",
+    "external __wrapper__IERC20__get_decimals": "accepted",
+    "external __wrapper__IERC20__get_name": "accepted",
+    "external __wrapper__IERC20__get_symbol": "accepted",
+    "external __wrapper__IERC20__get_total_supply": "accepted",
+    "external __wrapper__IERC20__increase_allowance": "accepted",
+    "external __wrapper__IERC20__transfer": "accepted",
+    "external __wrapper__IERC20__transfer_from": "accepted"
+   },
    "refused": {
     "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
     "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
@@ -179,9 +332,17 @@
   },
   "with_ownable__ownable_balance": {
    "claims": [
-    "sierra-to-casm"
+    "sierra-to-casm",
+    "contract-class",
+    "contract-entry-points"
    ],
-   "entry_points": 5,
+   "entry_points": {
+    "constructor __wrapper__OwnableBalanceImpl__constructor": "accepted",
+    "external __wrapper__OwnableBalanceImpl__get_balance": "accepted",
+    "external __wrapper__OwnableBalanceImpl__set_balance": "accepted",
+    "external __wrapper__Transfer__owner": "accepted",
+    "external __wrapper__Transfer__transfer_ownership": "accepted"
+   },
    "refused": {
     "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
     "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
@@ -189,7 +350,7 @@
    "result": "certified"
   }
  },
- "format": "hc-certify-coverage/v3",
+ "format": "hc-certify-coverage/v4",
  "with-gas": {
   "account_multisig": {
    "claims": [

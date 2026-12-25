@@ -11,6 +11,7 @@ use std::process::Command;
 use anyhow::{Context, Result, ensure};
 use hc_core::{CairoTarget, sha256_hex};
 use hc_sierra::SierraProgram;
+use num_bigint::BigUint;
 use serde_json::{Value, json};
 
 use super::place::{File, Map, Place, declaration, position};
@@ -35,6 +36,7 @@ pub(super) const COSTS: &str = "costs.json";
 pub(super) const LIR: &str = "lir.json";
 pub(super) const LIR_CERT: &str = "lir-cert.json";
 pub(super) const CLASS: &str = "input.contract_class.json";
+pub(super) const ENTRIES: &str = "class-entries.json";
 
 /// Why a program was not compiled.
 #[derive(Debug)]
@@ -78,12 +80,16 @@ impl From<anyhow::Error> for Stop {
 pub(super) struct Entry {
     pub(super) kind: &'static str,
     pub(super) selector: String,
+    /// The selector as a number.
+    pub(super) number: BigUint,
     /// A name whose hash is the selector.
     pub(super) name: Option<String>,
     /// A name that the class gives the function, although its hash is another selector.
     pub(super) false_name: Option<String>,
-    /// The position of the function in the program.
+    /// The Sierra function, by its position in the program.
     pub(super) function: usize,
+    /// Where its CASM starts.
+    pub(super) offset: u64,
 }
 
 pub(super) struct Unit {
@@ -175,6 +181,22 @@ impl Unit {
         );
         self.files.insert(COSTS, bytes);
         Ok(())
+    }
+
+    /// Give each entry point the offset that its function has in the CASM, and stage the tables of both
+    /// classes for the checker. It has no model of a message from L1.
+    fn tables(&mut self) -> Result<()> {
+        let cert: Value = serde_json::from_slice(self.bytes(CERT).context("missing certificate")?)?;
+        for entry in &mut self.entries {
+            let start = cert["functions"][entry.function]["entry_pc"].as_u64();
+            entry.offset = start.context("the certificate gives an entry point no offset")?;
+        }
+        let rows = |kind: &str| {
+            let rows = self.entries.iter().filter(|e| e.kind == kind);
+            rows.map(|e| json!([e.number.to_string(), e.function, e.offset])).collect::<Vec<_>>()
+        };
+        let tables = json!({"external": rows("external"), "constructor": rows("constructor")});
+        self.put(ENTRIES, canonical(&tables)?)
     }
 
     /// Compile Sierra to CASM and stage every file.
@@ -578,7 +600,9 @@ pub(super) fn class(path: &Path, bytes: Vec<u8>, class: &Value) -> Result<Unit, 
     };
     unit.put(CLASS, bytes)?;
     unit.put(SIERRA, serde_json::to_vec(&sierra).context("encoding Sierra")?)?;
-    unit.finish()
+    let mut unit = unit.finish()?;
+    unit.tables()?;
+    Ok(unit)
 }
 
 fn entries(class: &Value) -> Result<Vec<Entry>> {
@@ -589,11 +613,13 @@ fn entries(class: &Value) -> Result<Vec<Entry>> {
     let names = interface(&abi(class));
     let entry = |(kind, point): (&'static str, &Value)| {
         let selector = point["selector"].as_str().context("missing selector")?.to_owned();
+        let digits = selector.strip_prefix("0x").context("a selector does not start with 0x")?;
+        let number = BigUint::parse_bytes(digits.as_bytes(), 16).context("a wrong selector")?;
         let function = place_of(point)?;
         let known = names.get(&normal(&selector)).cloned();
         let name = known.or_else(|| from_debug(label(function)?, &selector));
         let false_name = label(function).and_then(|label| false_name(label, &selector));
-        Ok(Entry { kind, selector, name, false_name, function })
+        Ok(Entry { kind, selector, number, name, false_name, function, offset: 0 })
     };
     points(class)?.into_iter().map(entry).collect()
 }
