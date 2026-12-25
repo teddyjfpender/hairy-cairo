@@ -39,7 +39,9 @@ use self::draw::{Draw, Pool, Random, fit};
 use self::host::{Answer, Call, Input, Kind, fields};
 use self::parting::{Parting, parting};
 use self::reach::Reach;
-use self::run::{Entry, Misfit, Outcome, PANIC, Run, Side, difference, felts, hex, outcome};
+use self::run::{
+    Entry, Misfit, Outcome, PANIC, Run, Side, difference, felts, hex, kind, outcome, part,
+};
 use self::sign::{Check, Signer};
 use self::state::{Calls, Maker, follow, in_order, known, stored};
 
@@ -51,6 +53,8 @@ const LOST: &str = "a difference that did not come back";
 const JOINED: usize = 16;
 /// Inputs that may be spent on a larger difference than that.
 const LARGER: usize = 500;
+/// Inputs after the largest difference, to see of which kinds the others are.
+const KINDS: usize = 200;
 /// Runs that may be spent on a simpler input.
 const SIMPLER: usize = 200;
 /// Runs that a new signature takes, more or less.
@@ -125,6 +129,8 @@ struct Found {
     /// Those that came to the obstacle in the old and in the new class.
     reached: (usize, usize),
     unknown: BTreeMap<String, usize>,
+    /// How often each kind of difference came.
+    kinds: BTreeMap<String, usize>,
 }
 
 /// The weight of a difference where one of the two calls ends well, and that needs no two answers.
@@ -469,7 +475,7 @@ impl Search<'_, '_> {
 
     /// A simpler input with a difference of the same kind.
     fn simplify(&self, mut input: Input, what: &str) -> Input {
-        let kind = |what: &str| what.split(" at ").next().map(str::to_owned);
+        let kind = |what: &str| part(what).to_owned();
         let mut left = SIMPLER;
         let mut attempt = |input: &mut Input, change: &dyn Fn(&mut Input)| {
             let mut other = input.clone();
@@ -660,19 +666,26 @@ impl Search<'_, '_> {
         let mut runs = 0;
         let mut end = limits.inputs;
         let mut shown = (0, Value::Null);
+        let most = CLEAR + usize::from(self.maker.works());
         while runs < end && start.elapsed() < limits.time {
             // Only a clear difference is worth nothing but states that calls make. Few of these may get
             // past the checks of the entry point.
-            let (mut input, draw) = self.next(&mut found, runs, shown.0 >= CLEAR);
+            let made = (CLEAR..most).contains(&shown.0);
+            let (mut input, draw) = self.next(&mut found, runs, made);
             runs += 1;
             if self.attempt(&mut input, &draw, &mut found).is_none() {
                 continue;
             }
             let joined = self.join(&mut input).is_none();
-            let Some(what) = self.again(&mut input) else {
+            let draw = self.draw(&input, 0, false);
+            let (old, new) = self.both(&mut input, &draw);
+            let Some(what) = differs(&input, &old, &new) else {
                 *found.unknown.entry(LOST.into()).or_default() += 1;
                 continue;
             };
+            if joined {
+                *found.kinds.entry(kind(&what, &old.outcome)).or_default() += 1;
+            }
             if !shown.1.is_null() && weight(&what, joined, &input) <= shown.0 {
                 continue;
             }
@@ -695,12 +708,9 @@ impl Search<'_, '_> {
             {
                 let weight = weight(&what, apart.is_none(), &input);
                 shown = (weight, self.shown(&what, &input, old, new));
-                // Go on for a while, because a larger or more certain difference tells more.
-                let most = CLEAR + usize::from(self.maker.works());
-                if weight >= most {
-                    break;
-                }
-                end = end.min(runs + LARGER);
+                // Go on for a while, because a larger or more certain difference tells more. One change can also
+                // have several effects.
+                end = end.min(runs + if weight >= most { KINDS } else { LARGER });
                 if let Some(place) = apart {
                     found.special.extend(self.agreeing(&input, &place));
                 }
@@ -709,7 +719,13 @@ impl Search<'_, '_> {
             }
             *found.unknown.entry(LOST.into()).or_default() += 1;
         }
-        let shown = shown.1;
+        let mut shown = shown.1;
+        if !shown.is_null() {
+            let mut kinds: Vec<_> = found.kinds.iter().collect();
+            kinds.sort_by_key(|(_, inputs)| std::cmp::Reverse(**inputs));
+            let row = |(what, inputs): (&String, &usize)| json!({ "what": what, "inputs": inputs });
+            shown["kinds"] = kinds.into_iter().map(row).collect();
+        }
         let ended_by = match () {
             () if !shown.is_null() => "difference",
             () if runs >= end => "inputs",

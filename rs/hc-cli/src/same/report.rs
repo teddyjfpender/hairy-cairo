@@ -115,6 +115,9 @@ fn difference(out: &mut String, value: &Value) {
     }
     shown::details(out, value);
     signatures::difference(out, value);
+    if let Some(kinds) = shown::kinds(value) {
+        let _ = writeln!(out, "      {kinds}.");
+    }
     if made {
         before(out, value);
     } else if list(&input["storage"]).next().is_some() {

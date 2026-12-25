@@ -50,7 +50,8 @@ fn reason(row: &Value) -> String {
             let difference = &row["difference"];
             let apart = "if two different calls of other contracts get different answers";
             let when = if shown::apart(difference) { apart } else { "on the input in the report" };
-            format!("{} ({when})", shown::what(difference))
+            let kinds = shown::kinds(difference).map(|kinds| format!(". {kinds}"));
+            format!("{} ({when}){}", shown::what(difference), kinds.unwrap_or_default())
         }
         "no counterpart" => format!("only in the {} version", text_of(&row["only_in"])),
         APART => "proved, but the storage reads can differ".to_owned(),

@@ -29,6 +29,8 @@ use crate::run::AVAILABLE_GAS;
 const MAX_STEPS: usize = 1_000_000;
 /// The difference between two runs that both fail.
 pub(super) const PANIC: &str = "the panic data";
+/// The difference between a run that fails and one that does not.
+const ENDING: &str = "whether the call panics";
 
 /// What a run showed.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -311,8 +313,24 @@ pub(super) fn difference(old: &Outcome, new: &Outcome) -> Option<String> {
             let key = keys.find(|key| storage.get(key) != new_storage.get(key));
             format!("the storage at {}", key.map(hex).unwrap_or_default())
         }),
-        _ => Some("whether the call panics".into()),
+        _ => Some(ENDING.into()),
     }
+}
+
+/// The part of the state or of the answer that differs, without an address.
+pub(super) fn part(what: &str) -> &str {
+    what.split(" at ").next().unwrap_or(what)
+}
+
+/// The same in the words of a reader. It matters which version refuses a call that the other one accepts.
+pub(super) fn kind(what: &str, old: &Outcome) -> String {
+    match (what, old) {
+        (ENDING, Outcome::Panicked(_)) => "only the old version fails",
+        (ENDING, _) => "only the new version fails",
+        (PANIC, _) => "both fail, with other panic data",
+        _ => part(what),
+    }
+    .to_owned()
 }
 
 /// The first difference between two lists of effects.

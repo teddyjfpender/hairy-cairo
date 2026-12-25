@@ -83,6 +83,8 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
   [Names of storage and entry points](docs/same.md#names-of-storage-and-entry-points).
 - The search of `hc same` runs the code behind the check of a Stark signature. It signs with a key of its own, and the report
   says so. See [Behind the check of a signature](docs/same.md#behind-the-check-of-a-signature).
+- `hc same` goes on after the first difference and lists the kinds of differences that it met, for example `only the new version
+  fails` and `the storage`. Before, new panic data could hide a change of the money.
 - `hc bound` has a second name for each parameter that stays the same when lines move, and `conditional` in the JSON.
 - [What stands behind each claim](docs/spec/30-claims-of-commands.md) of `hc gas`, `advise`, `bound`, `op`, `rule`,
   `same`, `diff`, `optimize` and `verify`. A test fails if one of them prints a claim or writes a JSON field that the page does not explain.

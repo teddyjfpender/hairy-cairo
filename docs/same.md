@@ -86,6 +86,11 @@ entry point that does not exist, or leaves one out.
       The search chose the storage. Check that the contract can come into this state.
 ```
 
+The line `Differences that the search met, by kind` counts the kinds on all inputs, for example `only the new version fails (12x), the
+storage (3x)`. The input is about the clearest one: a difference where one call ends well comes before two
+calls that fail with other data, and a state that calls make before one that the search chose. One change can have several effects,
+and the search does not find all of them.
+
 The runs see the same arguments, storage, caller, account, block, transaction and answers of the network. The search
 chooses all of them and then makes the input as simple as it can. The report lists the caller and every field that does not
 have its usual value. All storage that it does not list is 0. Contract calls, deployments and class replacements get an
@@ -336,6 +341,7 @@ The JSON has the format `hc-same/v1`:
 | `...search.statements` | For each version, how many statements any input `ran`, of `all` that the entry point can reach, `lines_not_run`, and `lines_one_way` for the lines with a branch that no input took |
 | `...search.chosen`, `fixed` | What the inputs varied, and what they did not |
 | `...difference` | `what` differs, the whole `input`, and what the `old` and the `new` version did |
+| `...difference.kinds` | How many inputs had each kind of difference |
 | `...difference.first` | Null, or the first event, message or call of the `old` and the `new` version that differs. If one of them panics, only calls count. `other_answers` says whether the two calls got different answers and the difference needs that. It is null if they are not two calls |
 | `...difference.names` | Names of storage addresses and selectors in this difference. Each one has the right hash |
 | `...difference.places` | For addresses in maps: the `root` of the map, the felts of the `keys`, and the `offset` in the value |

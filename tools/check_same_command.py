@@ -762,6 +762,24 @@ def check_shown(tools, base, pool):
     require("the panic data (if two different calls of other contracts get different answers)" in summary.read_text(),
             f"no warning:\n{summary.read_text()}")
 
+    # A change with several effects shows one of them, and names the others. New panic data alone comes last.
+    door = SENDER.replace("== load(2)", "== load(2) || true").replace("store(1", "store(9")
+    new = tools.pack("many", edited([(SENDER, door), *CHANGED["another text"][2]]))
+    met = set()
+    for seed in 1, 2, 3:
+        args = (base, new, "--entry", "set_limit", "--seed", seed)
+        found = tools.report(*args, expect=FINDING)[1]["set_limit"]["difference"]
+        kinds = {row["what"]: row["inputs"] for row in found["kinds"]}
+        require(set(kinds) >= {"both fail, with other panic data", "only the old version fails"}
+                and min(kinds.values()) > 0 and found["what"] != "the panic data", f"seed {seed}: {found}")
+        met |= set(kinds)
+    # Only the owner comes to the other slot.
+    require(met == {"both fail, with other panic data", "only the old version fails", "the storage"}, f"kinds: {met}")
+    _, out, _ = tools.same(*args, "--markdown", summary)
+    for text in (out, summary.read_text()):
+        require(f"only the old version fails ({kinds['only the old version fails']}x)" in text
+                and "Others can exist" in text, f"no kinds:\n{text}")
+
     # Without the word nobody claims a name, but the map and the key are known.
     source.write_text("struct Storage { funds: u8 }")
     found = tools.report(old, new, "--entry", "deposit", expect=FINDING)[1]["deposit"]["difference"]
