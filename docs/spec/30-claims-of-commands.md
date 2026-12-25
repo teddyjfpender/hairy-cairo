@@ -10,7 +10,8 @@ again, and fails
 - if one has a claim word that no row here explains,
 - if a report has a field that is neither in a table nor in the [list of plain fields](#fields-without-a-claim),
 - if a row explains a text that nothing prints,
-- if a row names an option, file, function or theorem that does not exist, or
+- if a row names an option, file, function or theorem that does not exist,
+- if a row has the basis `proved` and names no theorem, or
 - if a new command writes a report and has no table.
 
 It cannot judge whether a row is right. A reviewer has to compare the row with what it names. In the tables:
@@ -130,12 +131,12 @@ It cannot judge whether a row is right. A reviewer has to compare the row with w
 | Text | Basis | What is behind it | What it does not say |
 | --- | --- | --- | --- |
 | `Limit the gas of an entry point of a contract, for all inputs` | estimated | The rows below | That the limit is proved |
-| `at most … gas for all inputs, if the call returns`, `limit`, `fixed`, `parts`, `gas`, `conditional` | The weakest of its parts, in the next row | The sum of `parts` and of the `parameters` with a value. `fixed` is the sum of `parts` alone. `tools/test_bound.py` compares it with measured calls and with random runs. | The gas of the transaction, new storage slots and L1 data gas. A limit for a call that runs out of gas. How near a call comes to it. |
+| `at most … gas for all inputs, if the call returns`, `limit`, `fixed`, `parts`, `gas`, `conditional` | estimated | The sum of `parts` and of the `parameters` with a value. The next row says when it is stronger. `fixed` is the sum of `parts` alone. `tools/test_bound.py` compares it with measured calls and with random runs. | The gas of the transaction, new storage slots and L1 data gas. A limit for a call that runs out of gas. How near a call comes to it. |
 | `(estimated)`, `(proved, if the prices are right)`, `limit_basis` | - | `gas/bound/program.rs counts`. `estimated` if the call can reach a loop, an event, a call of another contract or another system call with a price that depends on its arguments, or if `hc-check` did not accept the numbers. Otherwise `reported`: the theorem covers the program, and the entry charge and the prices of system calls are constants of the Starknet version. | That the prices are right |
 | `proved`, `proved: what the program takes from the gas counter (…)`, `hc-check accepted these numbers: a theorem in Lean says that the Sierra program takes at most this gas from its counter, under the listed assumptions` | proved | `HairyCairoChecker.Gas.Limit.Capped.sound`. `gas/bound/proof.rs check` compares the receipt with the class and the numbers. | Anything about CASM or the Cairo source. The class is one that `hc-oracle` decoded. The entry charge, the prices, and how often a loop repeats |
-| `gas(entry) - gas(return) <= cap(entry) + sum(runs(j) * price(j), counted calls j) + excess of system calls` | proved | The statement of that theorem in the receipt. It is about runs that return. | How large `runs` and the excess are |
+| `gas(entry) - gas(return) <= cap(entry) + sum(runs(j) * price(j), counted calls j) + excess of system calls` | proved | The statement of `HairyCairoChecker.Gas.Limit.Capped.sound` in the receipt. It is about runs that return. | How large `runs` and the excess are |
 | `assumed:`, `assumptions` | - | The premises of the theorem, from the receipt | That they hold. [The trust base](02-trust-base.md) explains the two with a name. |
-| `theorem`, `proof` | proved | The name in the receipt of `hc-check`. `proof.status` is `proved`, `refused` or `not_run`. | That `limit` is proved |
+| `theorem`, `proof` | proved | `HairyCairoChecker.Gas.Limit.Capped.sound`, the name in the receipt of `hc-check`. `proof.status` is `proved`, `refused` or `not_run`. | That `limit` is proved |
 | `receipt`, `cap`, `counted`, `syscalls`, `costs_sha256`, `sierra_sha256`, `sha256` | - | The numbers that `hc-check` gets, and the file that they belong to. In the report, `counted` lists what repeats, with `count`, `gas_each` and `gas`. | That a `count` is proved. It is estimated. |
 | `nothing is proved:`, `refused` | - | `hc-check` refused the numbers or did not run. The limit is then estimated. The exit code does not change. | That the limit is wrong |
 | `Do not run hc-check. Nothing in the report is then proved` | - | `--no-check` | - |
@@ -186,7 +187,7 @@ It cannot judge whether a row is right. A reviewer has to compare the row with w
 | `its price, its results and its proof goal`, `The built spec directory of this repository, with which Lean checks proofs`, `It checks each Lean goal and tries to prove it`, `a Lean goal for every operation`, `Look for a dishonest run on this many of them`, `Lean proofs by hand`, `This estimates what each operation would save on the recorded calls, in place of the code that its replaces block names` | - | What the command or an option does | - |
 | `origin` | compared | `op/mod.rs origin`: whether the description is a shipped one, a change of one, or a new one | That Cairo has the operation as described |
 | `refused`, `dishonest` | - | Names of a kind of failure and of a check | - |
-| `failures` | The basis of the check | A check that found a mistake, with `line` and `why`. Exit code 1 | That there is no other mistake |
+| `failures` | - | A check that found a mistake, with `line` and `why`. The basis is the one of the check. Exit code 1 | That there is no other mistake |
 | `notes` | - | Advice with a line. It fails no check. | That the operation is wrong |
 | `correct the line that each failure names, and run this again` | - | The result and the exit code choose this text. It is advice and no result. `rs/hc-cli/src/report.rs` prints it as `next`. | That the named line is the cause |
 | `no honest run for …: …` | measured | The runner stopped with this input. It is a failure. | - |

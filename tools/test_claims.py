@@ -10,7 +10,7 @@ no build. It reads the text in their source code, and the words that the pages o
   * a field or a word of the JSON report that has a claim word in its name stands there as it is, and each
     other field stands there or in the list of the fields without a claim
   * code in the first column that no command prints any more fails too
-  * the files, functions and theorems in the third column exist
+  * the files, functions and theorems in the third column exist, and a row with `proved` names a theorem
   * the table of the exit codes has a code exactly if the source of the command uses it
   * each command that writes a report in the common form has a table
   * an option in a printed text is one of `hc` or of FOREIGN, and one in a row is one of the command
@@ -33,6 +33,8 @@ PAGE = "docs/spec/30-claims-of-commands.md"
 SOURCE = REPO / "rs/hc-cli/src"
 ALL = "All commands"
 PLAIN = "Fields without a claim"
+# The words of docs/reference/conventions.md, and `-` for a text that is no result.
+BASIS = {"proved", "measured", "compared", "estimated", "reported", "unknown", "-"}
 # The heading of a table, and the code that prints what it explains.
 COMMANDS = {
     "hc gas and hc gas diff": ["gas/*.rs"],
@@ -243,6 +245,10 @@ def check(page: str, found: dict[str, set[str]]) -> int:
                 fail(PAGE, f"a row of \"{title}\" has {len(row)} columns: {row[0]}")
             elif title in found:
                 evidence(row[2])
+                if row[1] not in BASIS:
+                    fail(PAGE, f"no basis has the name {row[1]}: {row[0]}")
+                if title != ALL and row[1] == "proved" and not any(code.startswith("HairyCairo") for code in codes(row[2])):
+                    fail(PAGE, f"a proved row of \"{title}\" names no theorem: {row[0]}")
     return sum(map(len, known.values()))
 
 
