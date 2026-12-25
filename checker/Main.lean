@@ -236,12 +236,15 @@ private def rangeSegmentJson (r : V1.Report) : Json :=
 /-- The receipt of a complete acceptance, and the statement of each premise that it counts.
 `HairyCairoChecker.V1.check_obligations` ties the list to the checked files, and
 `HairyCairoChecker.V1.Report.scope_count` ties it to the counts. A row in `closed` is a premise that
-`HairyCairoChecker.V1.Discharge.discharges_sound` proves inside the model, so nobody has to supply it. -/
+`HairyCairoChecker.V1.Discharge.deferred_discharged` proves inside the model, so nobody has to supply it. A
+diagnostic request is not such a row: the proof says that it changes nothing in the program, and nothing
+about the output, which is what the premise is about. -/
 private def placesJson (backend : Json) (p : V1.Sierra) (md : V1.Meta) (r : V1.Report) : Json :=
   let row (i : Nat) (o : V1.ProofScope) : Json := .arr #[.num i, .str o.label]
   Json.mkObj [("format", .str "hc-check/sierra-casm-places/v1"), ("backend", backend),
     ("premises", .arr (r.uses.map fun (i, o) => row i o).toArray),
-    ("closed", .arr ((V1.Discharge.discharges p md r).map fun (i, o, _) => row i o).toArray)]
+    ("closed", .arr ((V1.Discharge.discharges p md r).filterMap fun (i, o, d) =>
+      if d == .deferred_paired then some (row i o) else none).toArray)]
 
 /-- What the two memory contracts are: premises about runs of the honest Cairo VM. An
 execution that the step relation accepts can break both (`HairyCairoChecker.V1.Adversary`),

@@ -407,6 +407,10 @@ def premises(t: Tests) -> None:
     row = assumed(t.certify(path, result="certified")["units"][0], "deferred")
     require(row["count"] == row["closed"] > 1, f"closed checks: {row}")
     require("Closed: the checker proves it for all of these places" in shown(path), "a closed check in the text")
+    # The checker proves that a print changes nothing in the program. That is not a proof about the output.
+    path = CORPUS / "debug_branch/program.cairo"
+    row = assumed(t.certify(path, result="certified")["units"][0], "external_debug")
+    require(row["count"] > row["closed"] == 0 and "Closed: " not in shown(path), f"debug output: {row}")
     # A class has no names in its program, but its debug data name the functions.
     unit = t.certify(t.class_file, result="certified")["units"][0]
     calls = assumed(unit, "external_system")["places"]
