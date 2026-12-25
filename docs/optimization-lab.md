@@ -203,7 +203,8 @@ operands, whose types leave one outcome, that has 0 or 1 as an operand, for a st
 address, and for a match on a value that was just computed. It ranks them by the gas of the recorded
 calls and by the number of programs. That gas is the price of the operation at its dearest branch
 times its runs, so it is an upper bound: the replacement can cost something too, and another line may
-still need the operation. Each candidate has its share of the gas of all recorded lines. Candidates
+still need the operation. Each candidate has its share of the gas of all recorded lines, where each line
+counts with its cheapest branch, so that no share is too small. Candidates
 that no shipped rule covers come first. The first lines give the sum of these, where an operation that
 two candidates name counts once. Where the language can say it, the report has a rule to start from.
 

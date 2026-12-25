@@ -53,7 +53,8 @@ struct Candidate {
     price: Option<(i64, i64)>,
 }
 
-fn prices(program: &Program) -> Result<BTreeMap<u64, i64>> {
+/// What each operation costs at its cheapest and at its dearest branch.
+fn prices(program: &Program) -> Result<BTreeMap<u64, [i64; 2]>> {
     let p = hc_sierra::parse_json(&program.bytes)?;
     let registry = Registry::new(&p).map_err(|e| anyhow!("{e}"))?;
     let mut out = BTreeMap::new();
@@ -63,19 +64,22 @@ fn prices(program: &Program) -> Result<BTreeMap<u64, i64>> {
             let of = |t| PRICES.iter().find(|p| p.0 == t).map_or(0, |p| i64::from(p.1));
             cost.value() + tokens.iter().map(|(t, n)| of(*t) * n).sum::<i64>()
         });
+        let price: Vec<i64> = price.collect();
         let extra = if d.long.generic == STORAGE { READ } else { 0 };
-        out.insert(d.id.0, price.max().unwrap_or(0) + extra);
+        let ends = [price.iter().min(), price.iter().max()];
+        out.insert(d.id.0, ends.map(|n| n.unwrap_or(&0) + extra));
     }
     Ok(out)
 }
 
-/// The gas of all recorded lines at the prices that `collect` uses.
+/// The gas of all recorded lines, each at its cheapest branch. The calls cost at least this much, so a
+/// part of it is not shown smaller than it is.
 pub(super) fn recorded(program: &Program) -> Result<i64> {
     let p = hc_sierra::parse_json(&program.bytes)?;
     let prices = prices(program)?;
     let gas = program.visits.iter().filter_map(|(at, runs)| {
         let Statement::Invoke(call) = p.statements.get(*at)? else { return None };
-        Some(prices.get(&call.libfunc.0)? * i64::try_from(*runs).ok()?)
+        Some(prices.get(&call.libfunc.0)?[0] * i64::try_from(*runs).ok()?)
     });
     Ok(gas.sum())
 }
@@ -119,7 +123,7 @@ fn collect(
             |info| settled(&info.name) || info.name == STORAGE,
             |scan, i, info, args, facts| {
                 let line = &body.lines[i];
-                let price = line.lib.and_then(|l| prices.get(&l)).copied().unwrap_or(0);
+                let price = line.lib.and_then(|l| prices.get(&l)).map_or(0, |p| p[1]);
                 let runs = program.visits.get(&line.mark).copied().unwrap_or(0);
                 let gas = |price: i64| price * i64::try_from(runs).unwrap_or(i64::MAX);
                 let mut add = |kind: Kind, name: &str, price: i64, mark: usize| {
@@ -159,7 +163,7 @@ fn collect(
                     })
                     && let Some(info) = pass.info(maker)
                 {
-                    let price = maker.lib.and_then(|l| prices.get(&l)).copied().unwrap_or(0);
+                    let price = maker.lib.and_then(|l| prices.get(&l)).map_or(0, |p| p[1]);
                     add(Kind::Test, &info.name, price, maker.mark);
                 }
                 if !settled(&info.name) || price == 0 {
@@ -289,8 +293,9 @@ fn union<'a>(rows: impl Iterator<Item = &'a Row>) -> i64 {
 
 /// A part of the recorded gas, for a reader.
 pub(super) fn share(gas: i64, total: i64) -> String {
-    let parts = i128::from(gas) * 10_000 / i128::from(total.max(1));
-    let (sign, parts) = (if parts < 0 { "-" } else { "" }, parts.abs());
+    let total = i128::from(total.max(1));
+    let parts = (i128::from(gas).abs() * 10_000 + total / 2) / total;
+    let sign = if gas < 0 && parts > 0 { "-" } else { "" };
     format!("{sign}{}.{:02}%", parts / 100, parts % 100)
 }
 
@@ -326,8 +331,8 @@ pub(super) fn run(sources: &[Source], limit: usize) -> Result<Value> {
     let most = union(rows.iter().filter(|r| r.2.is_none()));
     if calls > 0 {
         say(format!(
-            "All open ones together name operations with {most} gas, {} of the {total} gas that the \
-             declared prices give for all recorded lines. Each operation counts once here.",
+            "All open ones together name operations with at most {most} gas, {} of all recorded lines. \
+             These have at least {total} gas by the declared prices. Each operation counts once here.",
             share(most, total)
         ));
     }
@@ -376,4 +381,17 @@ pub(super) fn run(sources: &[Source], limit: usize) -> Result<Value> {
     }
     Ok(json!({"mined": sources.len() - unread.len(), "unread": unread, "recorded_calls": calls,
         "recorded_gas": total, "open_gas_at_most": most, "candidates": out}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::share;
+
+    #[test]
+    fn a_share_is_rounded() {
+        assert_eq!(share(788, 1_000_000), "0.08%");
+        assert_eq!(share(-788, 1_000_000), "-0.08%");
+        assert_eq!(share(-1, 1_000_000), "0.00%");
+        assert_eq!(share(5, 0), "500.00%");
+    }
 }

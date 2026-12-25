@@ -221,6 +221,17 @@ def library(lab: Lab) -> None:
     rule.write_text(found[want]["rule"] + "\n")
     _, [report] = lab.rule(rule)
     require(report["uses"] == 1 and report["kinds"][0]["proved"], "the mined rule does not work")
+    # A run of an operation with a cheap and a dear branch. A total that is too large makes each share too small.
+    folder = lab.work / "recorded" / "lab"
+    folder.mkdir(parents=True)
+    program = json.loads(lab.program.read_text())
+    names = {d["id"]["id"]: d["long_id"]["generic_id"] for d in program["libfunc_declarations"]}
+    calls = [s.get("Invocation") for s in program["statements"]]
+    at = next(i for i, c in enumerate(calls) if c and names[c["libfunc_id"]["id"]] == "u8_overflowing_sub")
+    (folder / "input.sierra.json").write_text(json.dumps(program))
+    (folder / "visits.json").write_text(json.dumps({"calls": 1, "visits": {str(at): 10}}))
+    _, [mined] = lab.rule("--mine", "--on", folder.parent)
+    require(mined["recorded_gas"] == 3700, f"not the cheapest branch: {mined['recorded_gas']}")
 
 
 def unused(lab: Lab) -> None:
