@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 
 use super::store::Store;
 use crate::class::{Decoded, abi, decode, is_class, parse, points, position};
+use crate::problem::{Code, Problem};
 use crate::report::Basis;
 use crate::{identity, names};
 
