@@ -141,6 +141,11 @@ impl Unit {
         self.bytes(name).map_or(Value::Null, |bytes| json!(sha256_hex(bytes)))
     }
 
+    /// A program that is compiled with gas has no gas counter if nothing in it can run out of gas.
+    pub(super) fn counter(&self) -> bool {
+        self.program.types.iter().any(|t| t.long.generic == "GasBuiltin")
+    }
+
     pub(super) fn files(&self) -> &BTreeMap<&'static str, Vec<u8>> {
         &self.files
     }

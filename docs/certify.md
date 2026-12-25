@@ -92,7 +92,7 @@ Every certified program has `sierra-to-casm`. The other claims are extra.
 | `source-to-sierra` | The Sierra follows the Cairo source | Anything about the CASM |
 | `source-to-casm` | The CASM follows the Cairo source in every accepted run, at the strength that the report prints | More than that strength |
 | `source-to-casm-exact` | The same, with exact results | That the model of Cairo in the checker matches the official compiler |
-| `source-to-casm-honest` | The CASM follows the Cairo source in runs with an honest placement of memory (assumption `honest_placement`) | **Anything about other runs that a verifier accepts**, such as the packed runs of the official prover. It does not count as `source-to-casm`. |
+| `source-to-casm-honest` | A weaker form of `source-to-casm`: only runs with an honest placement of memory. A report never has it alone. | **Anything about other runs that a verifier accepts**, such as the packed runs of the official prover. It does not count as `source-to-casm`. |
 | `contract-class` | Take any call of the class, with any entry point, calldata, caller and gas, and any run of its CASM that ends and meets the assumptions. The Sierra program has a run with the same system calls in the same order, the same gas and the same result or panic. | That a call ends or succeeds, or anything about the Cairo source |
 | `contract-entry-points` | The same, only for the entry points that the report lists | Anything about the other entry points |
 
@@ -103,12 +103,13 @@ The claims about calls have the strength `whole call`. The claims about the sour
 | `exact` | The results are the same. For a claim down to CASM, a run exists for each input, and any other run that returns has the same result. |
 | `exact, one run` | The same, for a program without input, whose only run was replayed. |
 | `exact, stored file` | The same, but only because the file is a stored file. The meaning comes from its specification and not from a general reader. Any change of the file ends this proof. |
-| `exact, honest placement` | A run exists for each input and the results are the same, but only for an honest placement of memory. |
-| `exact-words, honest placement` | The same, for a program that can panic. The words of the panic are the same too. |
-| `panic-results, honest placement` | The same, but the data of a panic is not compared. |
-| `panic-results` | From source to Sierra: the results are the same, but the data of a panic is not compared. |
-| `sound-only-words` | For a program with a gas counter. A result without a panic is the result of the source. A panic has the words of the source, or `Out of gas` where the source can run out of gas. From there on the claim does not say if the gas was really too low. |
-| `sound-only` | The same, but any panic can stand there, with any words. |
+| `exact-words` | The same as `exact`, for a program that can panic. The words of the panic are the same too. |
+| `panic-results` | The results are the same, but the data of a panic is not compared. Down to CASM, a run exists for each input. |
+| `exact, no run shown` | Every accepted run has the result of the source, but the proof does not say that a run exists. |
+| `exact-words, no run shown` | The same, for a program that can panic. The words of the panic are the same too. |
+| `panic-results, no run shown` | The same, but the data of a panic is not compared. |
+| `sound-only-words` | For a program with a gas counter. A result without a panic is the result of the source. A panic has the words of the source, or `Out of gas` where the source can run out of gas. Then the run started with less gas than the report's `gas_per_site` for each gas site up to there: each turn of a loop and each recursive call is one. A run with more gas has the result of the source. |
+| `sound-only` | The same, but the words of a panic are not compared. |
 
 Under each claim about the source, the line `Functions` lists the functions that it covers, by their full names in
 the Sierra program. The check `source-names` found them: it reads the source and the Sierra, and each function of the
@@ -133,7 +134,7 @@ says if the check also proved that every run stops. If not, the claim is only ab
 | `source-check-metered` | one source file, with gas: a few simple forms, or a stored file | `source-to-casm-exact` |
 | `source-check-open`, `source-prove`, `source-check` | one source file, without gas | `source-to-casm-exact` |
 | `source-sierra` | one source file | `source-to-sierra` |
-| `source-casm` | one source file | `source-to-casm` with gas, `source-to-casm-honest` without |
+| `source-casm` | one source file | `source-to-casm-exact` for most programs that it accepts without a gas counter, and `source-to-casm` for the others |
 | `contract-class` | contract classes with a constructor or an external entry point | `contract-class`, or `contract-entry-points` if some entry points are refused |
 
 Each check has one of these states: `accepted`, `refused`, `not applicable`, `not available`,
@@ -232,7 +233,7 @@ Each entry of `units` has these fields:
 | `functions`, `statements` | The size of the Sierra program |
 | `entry_points` | For a class: `kind`, `selector`, `name`, `false_name`, the index of the Sierra `function`, the `offset` in the CASM, `accepted` and `reason`. `accepted` is `null` if the check of calls gave no answer. A `name` always has this selector, because the selector is a hash of the name. A `false_name` is one that the class gives the function although its hash is another selector. |
 | `sources`, `sha256` | SHA-256 digests of the source files and of the compiled files. The source files are all that the `mod` lines lead to, also a file that `#[cfg(test)]` leaves out. |
-| `proved` | For each accepted check: `claim`, `strength`, `checked_by`, `proved`, `limits`, `premises`, `functions`, `headroom`, `runs`, `theorem`, `entry_points`. `premises` names the assumptions that only this claim needs. `entry_points` lists what a claim about calls covers. |
+| `proved` | For each accepted check: `claim`, `strength`, `checked_by`, `proved`, `limits`, `premises`, `functions`, `headroom`, `gas_per_site`, `runs`, `theorem`, `entry_points`. `premises` names the assumptions that only this claim needs. `entry_points` lists what a claim about calls covers. |
 | `assumptions` | For each assumption: `name`, `count`, `external`, `text` |
 | `checks` | For each check: `id`, `status`, `reason`, `help`, `place`, `claims`, `offers`, `receipt` |
 

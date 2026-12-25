@@ -33,7 +33,7 @@ A claim is one fact that a check has proved.
 | `source-to-sierra` | The Sierra follows the Cairo source. The line `Runs:` says if this includes that every run stops, or only speaks about runs that end. |
 | `source-to-casm` | The CASM follows the Cairo source, at the strength that the report prints. It covers every run that a verifier accepts and that meets the assumptions. |
 | `source-to-casm-exact` | The same, with exact results |
-| `source-to-casm-honest` | The CASM follows the Cairo source, but **only in runs with an [honest placement of memory](#honest-placement)**. It is not a form of the two claims above, and `--require source-to-casm` does not accept it. |
+| `source-to-casm-honest` | A weaker form of `source-to-casm`, **only for runs with an [honest placement of memory](#honest-placement)**. A report has it only next to `source-to-casm`. |
 | `contract-class` | Take any call of the contract that ends and meets the assumptions. The Sierra program has a run with the same system calls in the same order, with the same gas, and with the same result or panic. This holds for every entry point, all calldata and every caller. |
 | `contract-entry-points` | The same, but only for the entry points that the report lists under the claim. `contract-class` includes it. |
 
@@ -48,8 +48,8 @@ arguments. CASM does not check the arguments that a caller puts in place.
 <a id="honest-placement"></a>An *honest placement* of memory keeps the code, the stack and the memory for range
 checks apart, with much room for the last two. The official runner starts like this. Before a proof it packs the
 memory closer together, and a verifier accepts that and other placements. So `source-to-casm-honest` does not cover
-the run that somebody really proves. For such a run you have the claims from Sierra to CASM, and `source-to-sierra`
-if the report lists it, but no theorem joins them.
+the run that somebody really proves. `source-to-casm` does: it holds wherever the run puts its memory. Where a
+strength says that a run exists, it is a run with an honest placement.
 
 A claim about the source has the line `Functions:`. **Check that your functions are there.** The claim covers these
 and says nothing about others. The checker found them by reading your source and comparing the full names with the
@@ -72,18 +72,20 @@ The word in brackets after a claim is its strength.
 | `exact` | For a claim about the source: a run exists for each input, and every run that returns gives the result of the source. For `source-to-sierra`, see the line `Runs:`. For `lowered-to-sierra`: the two forms match. | The best that this tool gives |
 | `exact, stored file` | As the line above, but for a program that the checker knows: the same results as a specification that we wrote by hand for this one file. The checker knows a few files by their exact text. It did not work out the meaning of your source. | Examples of ours. After any change of the file, also of a comment, this proof is gone. |
 | `exact, one run` | The program has no input. Its only run was replayed and has the result of the source. | Programs without input |
-| `exact, honest placement` | A run exists for each input, and every run gives the result of the source, but only for an [honest placement of memory](#honest-placement) | Tests with an honest runner. **Not** enough for a run that somebody else proves. |
-| `exact-words, honest placement` | The same, for a program that can panic. A panic has the same words as in the source. | The same |
-| `panic-results, honest placement` | The same, but if one panics, the other one panics, and the panic data is not compared | The same, if nobody reads the panic data |
-| `panic-results` | For `source-to-sierra`: the same results as the source. If one panics, the other one panics, but the panic data is not compared. | Programs whose callers do not read panic data |
+| `exact-words` | As `exact`, for a program that can panic. A panic has the same words as in the source. | The best that this tool gives for a program that can panic |
+| `panic-results` | The same results as the source. If one panics, the other one panics, but the panic data is not compared. For a claim down to CASM, a run exists for each input. | Programs whose callers do not read panic data |
+| `exact, no run shown` | Every run that a verifier accepts gives the result of the source. The proof does not say that such a run exists, because the checker does not know how a prover finds all values. | Trusting a result that somebody proved. Run the program once to see that it can be proved. |
+| `exact-words, no run shown` | The same, for a program that can panic. A panic has the same words as in the source. | The same |
+| `panic-results, no run shown` | The same, but the panic data is not compared | The same, if nobody reads the panic data |
+| `sound-only-words` | For a program with a gas counter. A result without a panic is the result of the source. A panic has the words of the source's panic, or the words `Out of gas` if the run started with too little gas for the places of the source that ask for gas. | Trusting a result and the words of a panic. With enough gas, also `Out of gas` |
 | `whole call` | For a claim about calls of a contract. Every call that ends and meets the assumptions is a call of the Sierra program. | Trusting that the compiler added no behavior to the calls. It says nothing about whether the contract is right. |
-| `sound-only-words` | For a program with a gas counter. A result without a panic is the result of the source. A panic has the words of the source's panic, or the words `Out of gas` if the source reaches a place that asks for gas. | Trusting a result, and the words of a panic except `Out of gas` |
 | `sound-only` | A result without a panic is the result of the source. A panic can stand for any panic of the source, or for a run that has no gas left. | Trusting a successful result, and nothing about a failed one |
 
-**Both `sound-only` strengths stop where the source can run out of gas.** From there on, a run may panic with
-`Out of gas` although it had enough, or although the source returns a value. The claim does not compare the gas
-with the prices. The report prints the `Gas headroom` of each function: the claim holds only if the gas counter
-stays that far below its limit. This is the assumption [`gas_headroom`](../assumptions.md#always).
+**How much gas is enough.** The source has no gas prices, so both `sound-only` strengths use one bound. The
+report prints it as `Gas for one gas site`. Each turn of a loop and each recursive call is a gas site. A run that starts
+with this amount for each site that the source passes ends as the source does. With less, it may panic with
+`Out of gas`, and the claim does not say if it really needed more. The report also prints the `Gas headroom`
+of each function: the claim holds only if the gas counter stays that far below its limit. This is the assumption [`gas_headroom`](../assumptions.md#always).
 
 The line `Also assumes:` under a claim names an assumption that only this claim needs.
 

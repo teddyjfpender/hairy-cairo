@@ -70,10 +70,10 @@ CERTS      := $(SCRATCH)/certs
 
 .PHONY: help quick install doctor dist need-python setup check-corelib lean audit-axioms hs rs lint lint-rs lint-hs lint-structure test test-rs \
         test-hs front-passes test-lean test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-vm-agreement test-host test-contract-class test-publication test-docs write-docs assurance-coverage \
-        test-target test-source-sierra source-report obligation-frontier corpus described-goals check-descriptions check-operations check-rules conform bench check ci readiness proof-gaps call-ready package libfuncs pin-corpus forge clean runners fuzz-o2
+        test-target test-source-sierra source-report source-frontier obligation-frontier corpus described-goals check-descriptions check-operations check-rules conform bench check ci readiness proof-gaps call-ready package libfuncs pin-corpus forge clean runners fuzz-o2
 
 help:
-	@echo "targets: install doctor dist setup quick lean audit-axioms hs rs lint test test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-vm-agreement test-host test-contract-class test-publication test-docs write-docs assurance-coverage contract-qualification obligation-frontier described-goals source-report check-operations check-rules conform bench check ci readiness call-ready package libfuncs pin-corpus forge clean runners fuzz-o2"
+	@echo "targets: install doctor dist setup quick lean audit-axioms hs rs lint test test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-vm-agreement test-host test-contract-class test-publication test-docs write-docs assurance-coverage contract-qualification obligation-frontier described-goals source-report source-frontier check-operations check-rules conform bench check ci readiness call-ready package libfuncs pin-corpus forge clean runners fuzz-o2"
 
 ## install: check the prerequisites, then build and install the tools in PREFIX/bin (default build/bin).
 ## No test suite is built. JOBS=N limits parallel work, OFFLINE=1 forbids downloads (docs/guide/install.md).
@@ -374,6 +374,8 @@ conform: rs hs lean runners check-corelib corpus
 	$(PYTHON) tools/test_certify.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK)
 	$(PYTHON) tools/test_run.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK)
 	$(PYTHON) tools/certify_coverage.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK)
+	$(PYTHON) tools/test_source_frontier.py $(HC_CHECK) $(RS_BIN)/hc-parse-dump
+	$(PYTHON) tools/source_frontier.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK) $(RS_BIN)/hc-parse-dump
 	$(PYTHON) tools/test_docs.py --run $(USER_TOOLS)
 	$(PYTHON) tools/test_gas.py $(HC_ORACLE) $(HC)
 	$(PYTHON) tools/test_advise.py $(HC_ORACLE) $(HC)
@@ -527,6 +529,13 @@ test-source-sierra: corpus lean hs rs
 ## count uses it. Add SOURCE_REPORT_ARGS=--json for the data.
 source-report: corpus
 	@$(PYTHON) tools/source_to_casm_report.py $(SOURCE_REPORT_ARGS)
+
+## source-frontier: every reason why a program has no claim from Cairo source to CASM, and a ranking of the
+## missing pieces (docs/spec/source-frontier.md). Add SOURCE_FRONTIER_ARGS=--write after a review.
+source-frontier: rs hs lean check-corelib
+	$(PYTHON) tools/test_source_frontier.py $(HC_CHECK) $(RS_BIN)/hc-parse-dump
+	$(PYTHON) tools/source_frontier.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK) $(RS_BIN)/hc-parse-dump \
+	  $(SOURCE_FRONTIER_ARGS)
 
 ## proof-gaps: explain uncovered positions in the pinned Sierra regression floor
 proof-gaps: corpus

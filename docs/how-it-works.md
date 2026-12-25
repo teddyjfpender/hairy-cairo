@@ -95,9 +95,8 @@ Starknet as given. [Certify a contract](guide/certify-a-contract.md#what-the-res
 
 * **That a run exists or ends.** Few claims say so.
 * **That the Sierra matches your source**, unless the report has a claim about the source. Those claims use our own
-  model of Cairo, and only some kinds of programs have them. With a gas counter, some of them stop where the source
-  can run out of gas. Without one, most of them hold only for an [honest placement of
-  memory](guide/read-a-report.md#honest-placement), and not for every run that a prover could get accepted. For a few files that the checker knows by their
+  model of Cairo, and only some kinds of programs have them. With a gas counter, some of them need a run that
+  starts with enough gas. For a few files that the checker knows by their
   exact text, the meaning is a specification that we wrote for that one file.
 * **That the program is what you want.** A correct translation of a wrong program is a wrong program.
 * **Anything about the network.** The replies of Starknet are an assumption. The network also compiles the

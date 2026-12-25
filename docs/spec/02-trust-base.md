@@ -280,9 +280,10 @@ Four things stay with the reader of a claim.
 - The words of a panic are compared in `Whole.exactWords` and `WholeMetered.wordsSoundOnly`. That compiled code writes
   them to memory is proved from the decided check `appendsPlaced`, and no claim assumes it. `Whole.upToPanicData` and
   `WholeMetered.soundOnly` hide the words. For a claim about Sierra alone, the words hold for runs that record their appends.
-- `Whole.exact`, `Whole.exactWords` and `Whole.upToPanicData` are about honest placements only (`Abi.honestly`). They say
-  nothing about a packed image, which a verifier accepts too. The two claims of `WholeMetered` hold at every placement.
-- With a gas counter no claim says when a run is out of gas, or that a run exists. A user panic with the
+- Every claim down to CASM holds for every accepted run at every placement (`anywhere`). `EveryRun` and `WholeMetered` do not
+  say that a run exists. `Whole` does, at honest placements only (`Abi.honestly`).
+- With a gas counter no claim says that a run exists. A run is out of gas only below a bound that charges each gas site
+  the greatest withdrawal of the program (24.5). A user panic with the
   word `Out of gas` is not told apart from it. If the source has a loop or recursion, no claim about Sierra
   says that a run ends.
 
