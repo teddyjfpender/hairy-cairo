@@ -187,7 +187,8 @@ def check_together(t: Tests, report: dict) -> None:
     require(together["saving"]["all_calls"] == sum(parts), "the parts do not add up")
     require("together.patch" in report["next"], f"next step: {report['next']}")
     # A build with the patch replaces the class, so the reader needs a copy to compare the behaviour.
-    require("keep a copy" in report["next"] and "`hc same --ignore-reads`" in report["next"], f"next: {report['next']}")
+    for step in "keep a copy", "`scarb build`", "`hc gas diff`", "`hc same --ignore-reads`":
+        require(step in report["next"], f"no {step} in the next step: {report['next']}")
     recorded = t.saved["together"]
     require(together["patch"] == recorded["patch"], "this patch for all was not measured")
     measured = recorded["measured"]

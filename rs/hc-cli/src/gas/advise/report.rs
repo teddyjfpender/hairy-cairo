@@ -136,9 +136,10 @@ impl Advised<'_> {
         if verdict == Verdict::Finding {
             return Some(crate::gas::report::FAILED.into());
         }
-        // A build with the patch replaces the class and the traces, so without a copy nothing is left to compare.
+        // A new build and test run replace the class and the traces, so without a copy nothing is left to compare.
+        // The tests alone do not renew the class file.
         let keep = "keep a copy of the project";
-        let apply = "run the tests, compare the gas with `hc gas diff` and the behaviour of the class files \
+        let apply = "run `scarb build` and the tests, compare the gas with `hc gas diff` and the behaviour of the class files \
                      with `hc same --ignore-reads`, and ask again";
         if self.together.is_some() {
             Some(self.patches.as_ref().map_or_else(
