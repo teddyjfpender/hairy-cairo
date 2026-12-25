@@ -50,6 +50,7 @@ The report goes to standard output. Messages go to standard error and start with
 | `refused:` | The answer is no, and there is no report. The exit code is 1. |
 | `unknown:` | The command does not support the input and stops, with exit code 3 |
 | `warning:` | The command goes on |
+| `note:` | What the command starts now, and why it takes longer |
 
 [Errors with a code](../errors.md) lists the codes and next steps that can follow. Do not read the text with a program.
 It can change at any time.

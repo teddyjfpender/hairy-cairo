@@ -4,6 +4,7 @@ use std::fmt::Write;
 
 use serde_json::Value;
 
+use crate::identity;
 use crate::summary::{plain, table};
 
 use super::report::{
@@ -98,5 +99,5 @@ pub(super) fn markdown(report: &Value) -> String {
     if count(&report["classes"]) == 0 {
         out.push_str("No class was compared.\n\n");
     }
-    out + text_of(&report["claim"]) + "\n"
+    out + text_of(&report["claim"]) + "\n\n" + &identity::files(&report["classes"])
 }

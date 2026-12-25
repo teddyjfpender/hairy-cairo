@@ -76,7 +76,7 @@ exit code 1
 | --- | --- |
 | Which CASM was checked? | The one that hairy-cairo makes from the Sierra of the class. Two of our compilers must agree on it. |
 | Is it the Sierra of my class? | `hc` and `hc-oracle` unpack it from the file, and both must get the same program. This is a comparison and not a proof. The report lists it as `class`. |
-| Is it the CASM that the network runs? | The network compiles the Sierra with its own compiler. [Compare the two](#compare-the-compiled-class) with `--casm`. |
+| Is it the CASM that the network runs? | The network compiles the Sierra with its own compiler. The report has a hash that you can [compare with the network](#compare-the-compiled-class). |
 | Which class is the report about? | The class hash and the digest of the file are at the top, and the digests of the programs that made the report are at the end. |
 | What about storage, events and calls to other contracts? | The proof takes the replies of Starknet as given. The report lists this as `external_system`. |
 | Is a whole call covered, with its calldata and result? | No. That is the claim `contract-class`. This build has no check for it. |
@@ -85,22 +85,46 @@ exit code 1
 
 ### Compare the compiled class
 
-Scarb can write the compiled class too, with `casm = true` for the target in `Scarb.toml`. It is the kind of file that the
-network runs. Compare it with the code that was certified:
+The network runs a compiled class, which it makes from the Sierra with its own compiler. For each class hash its state has
+one **compiled class hash**. The report has this hash for the code that was certified:
+
+```sh
+hc certify target/dev/counter_Counter.contract_class.json | grep -A 2 "Compiled class hash"
+```
+
+```text
+  Compiled class hash of the certified code
+    0x079e3d57ec2568680fbcd8d72a590ff2419d01f4d5ad2d29b24ffba1687e2b56 (since Starknet 0.14.1)
+    0x06cb0cf5d87ba0e1d88bbc47fc8c747738351a2147d672ee766d049b40f33eaa (before that)
+```
+
+To learn whether a deployed contract runs this code, compare two hashes with the network. Both must be equal:
+
+1. The class hash at the address of the contract, from `starknet_getClassHashAt` or a block explorer.
+2. The compiled class hash of that class. It is the field `compiled_class_hash` of the transaction that declared the class. For
+   a class that was declared before Starknet 0.14.1 it is the second one in the report, which uses Poseidon in place of
+   Blake2s.
+
+`hc` does not ask the network. If you take the hashes from a node, you trust that node.
+
+The hashes come from the official library. It compiles the class too, and the report has the hashes only if this gives the
+certified bytecode and entry points. This is a comparison and not a proof.
+
+You can also compare a file. Scarb writes one with `casm = true` for the target in `Scarb.toml`, and a node gives one for a
+deployed class (`starknet_getCompiledCasm`):
 
 ```sh
 hc-oracle class-casm target/dev/counter_Counter.contract_class.json -o compiled.json
-hc certify target/dev/counter_Counter.contract_class.json --casm compiled.json | grep -A 2 compiled-class
+hc certify target/dev/counter_Counter.contract_class.json --casm compiled.json | grep -A 3 compiled-class
 ```
 
 ```text
   accepted: compiled-class
-      compiled.json has the certified bytecode and entry points. Its hints were not
-      compared, and the claim holds for any hints.
+      compiled.json has the certified bytecode, entry points and segment lengths. Its hints
+      and compiler version were not compared. No class hash covers them, and the claim holds
 ```
 
-Here `hc-oracle` makes the file with the official library, because the example leaves out `casm = true`. For a class that is
-already deployed, use the compiled class that you got from a node.
+Here `hc-oracle` makes the file with the official library, because the example leaves out `casm = true`.
 
 ### Refuse replies from outside
 

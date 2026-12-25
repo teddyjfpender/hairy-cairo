@@ -146,10 +146,16 @@ The command does not run `sierra-casm-funded` or the optimizer. It also does not
 with the original: [`hc verify`](guide/optimize.md#contracts-and-never-dearer) does that. Give the new class to
 `hc certify` to check its step from Sierra to CASM.
 
-A certificate is about the CASM that `hc` makes. To learn whether the compiled class of Scarb or of the network is the
-same code, give that file with `--casm`. The command compares the bytecode and, for each entry point, the selector,
-the first word and the builtins. This is a comparison and not a proof. Hints are not compared: the claims hold for any
-hints, but a class with other hints can fail to run.
+A certificate is about the CASM that `hc` makes. For a contract class the report also has the compiled class hash of this
+code, as Starknet computes it since version 0.14.1 (`blake2s`) and before (`poseidon`). The hash covers more than the checks
+do: the segments of the bytecode and the order of the entry points. So `hc-oracle` compiles the class with the official
+library too, and the hash is only in the report if the bytecode and the entry points are the certified ones. The
+[guide](guide/certify-a-contract.md#compare-the-compiled-class) says how to find this hash on the network.
+
+To compare the compiled class of Scarb or of a node, give the file with `--casm`. The command compares the prime, the
+bytecode, for each entry point the selector, the first word, the builtins and the order, and the segment lengths. This is a
+comparison and not a proof. Hints and the version of the compiler are not compared, and no hash covers them. The claims
+hold for any hints, but a class with other hints can fail to run.
 
 ## Use it in CI
 
@@ -168,7 +174,7 @@ hc certify . --require typed-family --report certify.json
 | `--reject-external` | Fail when the proof uses an assumption named `external_*`, such as the replies of system calls. |
 | `--edition NAME` | The edition of a single file: `2023_01` (the default), `2023_10`, `2023_11`, `2024_07` or `2025_12`. |
 | `--no-gas` | Compile without a gas counter. This is another program. More checks can accept it. |
-| `--casm FILE` | For a contract class: also compare this compiled class (`*.compiled_contract_class.json`) with the code that was checked. Another bytecode or entry point gives exit code 1. |
+| `--casm FILE` | For a contract class: also compare this compiled class (`*.compiled_contract_class.json`) with the code that was checked. If anything but the hints and the compiler version differs, the exit code is 1. |
 | `--json` | Print the report as JSON. |
 | `--report FILE` | Also write the JSON report to a file. |
 | `-o DIR` | Write the compiled files, the certificates and the report to a new directory. Nothing is written if the program is not certified. |
@@ -219,6 +225,7 @@ Each entry of `units` has these fields:
 | `refusal` | `null`, or the `stage`, `reason`, `help` and `place` of a refusal by the compiler |
 | `functions`, `statements` | The size of the Sierra program |
 | `entry_points` | For a class: `kind`, `selector`, `name` and `false_name`. A `name` always has this selector, because the selector is a hash of the name. A `false_name` is one that the class gives the function although its hash is another selector. |
+| `compiled_class_hash` | For a contract class: the hash that the network has for the certified code, as `blake2s` and `poseidon`. `basis` is `compared`, or `unknown` with a `reason`. Null for other inputs |
 | `sources`, `sha256` | SHA-256 digests of the source files and of the compiled files. The source files are all that the `mod` lines lead to, also a file that `#[cfg(test)]` leaves out. |
 | `proved` | For each accepted check: `claim`, `strength`, `checked_by`, `proved`, `limits`, `premises`, `functions`, `headroom`, `runs`, `theorem`. `premises` names the assumptions that only this claim needs. |
 | `assumptions` | For each assumption: `name`, `count`, `external`, `text` |

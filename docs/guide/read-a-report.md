@@ -194,7 +194,7 @@ accepts is enough. The program can still be certified without any of them.
 
 | Text | Why | What to do |
 | --- | --- | --- |
-| `is not the certified code` | You used `--casm`, and that compiled class has other words or entry points. The text names the first difference. | The claims do not cover that file. A class from another compiler version often differs. Compile the same Sierra with Cairo 2.22.0 and compare again. |
+| `is not the certified code` | You used `--casm`, and that compiled class has other words, entry points or segments. The text names the first difference. | The claims do not cover that file. A class from another compiler version often differs. Compile the same Sierra with Cairo 2.22.0 and compare again. |
 | `the required claim ... was not reached` | You used `--require` and the program does not have the claim | Find the check of that claim in the report, and read its reason |
 | `--reject-external refuses the assumption` | The proof uses an assumption whose name starts with `external_` | Read about it in [Assumptions](../assumptions.md). Leave the option out if you accept it. |
 | `the checker did not accept the step from Sierra to CASM` | See [above](#the-step-from-sierra-to-casm-was-refused) | |

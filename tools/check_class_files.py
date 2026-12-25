@@ -171,7 +171,14 @@ def check_compiled(tools, path):
     require("hints" in check["receipt"]["not_compared"], f"the hints are not mentioned: {check}")
     require(any("hints of the compiled class" in gap for gap in report["not_covered"]), f"{report['not_covered']}")
     out = tools.run(hc, "certify", path, "--casm", code).stdout
-    require("has the certified bytecode and entry points" in " ".join(out.split()), out)
+    require("has the certified bytecode, entry points and segment lengths" in " ".join(out.split()), out)
+    # The report names the hash that the network has for this code, also without the file.
+    hashes = json.loads(tools.run(tools.args.oracle, "compiled-class-hash", code).stdout)
+    known = report["units"][0]["compiled_class_hash"]
+    require(known["basis"] == "compared" and {k: known[k] for k in hashes} == hashes and len(set(hashes.values())) == 2
+            and check["receipt"]["compiled_class_hash"] == hashes, f"compiled class hash: {known}")
+    require(all(hash_ in out for hash_ in hashes.values()), out)
+    require(hashlib.sha256(code.read_bytes()).hexdigest() in out, f"no digest of the file: {out}")
 
     def word(value):
         at = value["bytecode"].index("0x208b7fff7fff7ffe")
@@ -186,6 +193,13 @@ def check_compiled(tools, path):
         "does not have the entry point external": lambda v: point(v).update(offset=point(v)["offset"] + 1),
         "with builtins []": lambda v: point(v).update(builtins=[]),
         "lacks the entry point external": lambda v: v["entry_points_by_type"]["EXTERNAL"].pop(),
+        "has an entry point twice": lambda v: v["entry_points_by_type"]["EXTERNAL"].append(
+            v["entry_points_by_type"]["EXTERNAL"][-1]),
+        # These have the same code, but the network has another hash for them, or they are no class.
+        "entry points are in another order": lambda v: v["entry_points_by_type"]["EXTERNAL"].reverse(),
+        f"and not {hashes['blake2s']}": lambda v: v.update(bytecode_segment_lengths=[len(v["bytecode"])]),
+        "do not add up to its": lambda v: v.update(bytecode_segment_lengths=[1, 2, 3]),
+        "prime is 0x65": lambda v: v.update(prime="0x65"),
     }
     for reason, edit in edits.items():
         value = copy.deepcopy(good)
@@ -193,8 +207,9 @@ def check_compiled(tools, path):
         report, check = answer(tools.save("bad.casm.json", value), 1)
         require(report["result"] == "not-certified" and check["status"] == "refused", f"`{reason}`: {report['result']}")
         require(reason in check["reason"] and reason in " ".join(report["reasons"]), f"expected `{reason}`: {check['reason']}")
-    # The hints do not decide.
-    answer(tools.save("hints.casm.json", {**good, "hints": []}), 0)
+    # No hash covers the hints and the version.
+    report, check = answer(tools.save("hints.casm.json", {**good, "hints": [], "compiler_version": "9.9.9"}), 0)
+    require(check["receipt"]["not_compared"] == ["hints", "compiler version"], f"{check['receipt']}")
     # Another kind of file gives no answer at all.
     report = json.loads(tools.run(*certify, path, expect=2).stdout)
     require(report["code"] == "usage" and "not a compiled class" in report["reasons"][0], f"{report['reasons']}")
@@ -204,7 +219,8 @@ def check_compiled(tools, path):
     require(report["code"] == "usage" and "--casm needs a contract class" in report["reasons"][0], f"{report['reasons']}")
     # Without the file the report says that nobody compared one.
     report = json.loads(tools.run(hc, "certify", path, "--json").stdout)
-    require(any("--casm" in gap for gap in report["not_covered"]), f"{report['not_covered']}")
+    require(any("If it has the compiled class hash above" in gap for gap in report["not_covered"]), f"{report['not_covered']}")
+    require(report["units"][0]["compiled_class_hash"] == known, "the hash needs a file")
     require(report["input"]["identity"]["file_sha256"] == hashlib.sha256(path.read_bytes()).hexdigest(), "another file")
     names = [p["name"] for p in report["programs"] if p["sha256"]]
     require(names == ["hc", "hc-check", "hc-oracle"], f"programs without a digest: {report['programs']}")

@@ -102,6 +102,8 @@ pub(super) struct Unit {
     pub(super) entries: Vec<Entry>,
     /// The first word of each function in the CASM.
     pub(super) starts: Vec<usize>,
+    /// For a contract class, the hashes of the compiled class that has this CASM.
+    pub(super) compiled: Value,
 }
 
 impl Unit {
@@ -368,6 +370,7 @@ impl Lowered {
             map: Map { files, lowered: Some(lowered) },
             entries: Vec::new(),
             starts: Vec::new(),
+            compiled: Value::Null,
         };
         // The source checks read one file. A program with more files or crates does not reach them.
         // The text of that file is what `hc` read, whatever the front end compiled.
@@ -575,6 +578,7 @@ pub(super) fn class(path: &Path, bytes: Vec<u8>, class: &Value) -> Result<Unit, 
         map: Map { files: Vec::new(), lowered: None },
         entries: entries(class)?,
         starts: Vec::new(),
+        compiled: Value::Null,
     };
     unit.put(CLASS, bytes)?;
     unit.put(SIERRA, serde_json::to_vec(&sierra).context("encoding Sierra")?)?;

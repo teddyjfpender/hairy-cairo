@@ -365,6 +365,7 @@ def check_saved(t: Tests) -> None:
     says = "the old totals come from a saved report"
     text = t.run("diff", base, new, "--markdown", summary, code=FINE, says=says)
     require("causes, added up" not in text and says in summary.read_text(), f"no word about causes: {text}")
+    require("Largest change" in summary.read_text() and "Largest cause" not in summary.read_text(), "an empty column")
 
     def damaged(change) -> Path:
         value = json.loads(base.read_text())

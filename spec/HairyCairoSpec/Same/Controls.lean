@@ -467,4 +467,27 @@ theorem calls_with_reads_reordered :
     verdict 4 4 (copies [call 2 ask 2 7, read 3 5 8, call 4 tell 3 9, .ret [0, 1, 7, 9]])
       (copies [call 2 tell 3 9, read 3 5 8, call 4 ask 2 7, .ret [0, 1, 7, 9]]) = false := by decide +kernel
 
+/-! ## The data of a panic -/
+
+/-- Return variant `i` with the constant that `c` gives. -/
+private def finish (i c : Nat) : List Row := [one 0 c [] [1], one 1 (19 + i) [1] [2], .ret [2]]
+
+/-- The old program returns variant `i` with the constant 1, and the new one variant `j` with 2. -/
+private def apart (quiet : Bool) (i j : Nat) : Bool :=
+  let (old, new) := (finish i 7, finish j 8)
+  let result (i c : Nat) : Ex := .app (.result (.fn (.init 1 i)) 0) (.list [.atom c])
+  let nodes := (graph 1 1 old new).2.map fun n => match n.tag with
+    | .ret _ => { n with tag := .ret ⟨0, some #[.lit (.word 1), .lit (.word 2)]⟩ }
+    | _ => n
+  accepts decl (program [0] old) (program [0] new) #[[⟨[result i 0], [result j 1], []⟩]] nodes 0 (0, [0]) (0, [0]) quiet
+
+/-- Both panic, and only the data differ. -/
+theorem panic_data : apart true 1 1 = true := by decide +kernel
+/-- That is a difference for everybody who did not ask for the weaker claim. -/
+theorem panic_data_counts : apart false 1 1 = false := by decide +kernel
+/-- The data of a call that returns always count. -/
+theorem returned_data_counts : apart true 0 0 = false := by decide +kernel
+/-- A panic in place of a return is a difference. -/
+theorem panic_for_return : apart true 0 1 = false ∧ apart true 1 0 = false := by decide +kernel
+
 end HairyCairoSpec.Same.Controls

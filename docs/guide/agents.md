@@ -75,6 +75,7 @@ These sentences are easy to get wrong:
 * A removed storage read is a visible change for `hc same`, so a patch of `hc advise` that removes one is `not decided`. `next` then
   has the command with `--ignore-reads`. Its answer `same apart from reads` is proved too, but it assumes that a storage
   read succeeds and changes nothing. Repeat this assumption with the answer.
+* `same apart from panic data` leaves out what a panic says. Name the entry points that have this answer, and look at the new texts yourself.
 * `different` with `state: chosen` is a fact about a state that the search chose. With `state: made by calls` the contract came
   into the state by the calls in the report.
 

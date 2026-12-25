@@ -11,9 +11,10 @@ use std::time::Duration;
 use anyhow::{Context, Result, anyhow, bail};
 use serde_json::{Value, json};
 
+use super::claim::Scope;
 use super::class::{Class, Key};
 use super::words::Words;
-use super::{APART, Options, SAME, settled};
+use super::{Options, settled};
 use crate::{names, process, report::Basis, scratch::Scratch, tool};
 
 /// What the checker prints and what the search writes.
@@ -89,12 +90,12 @@ fn parts<T: Clone>(list: &[T], jobs: usize) -> Vec<Vec<T>> {
 /// What the checker said about some pairs: an answer for each in their order, or why it gave none.
 type Proofs = std::result::Result<Vec<Value>, String>;
 
-/// Ask the checker about these pairs. `steady` asks for the weaker claim that leaves out the reads.
-fn prove(old: &Class, new: &Class, pairs: &[Pair], steady: bool, seconds: u64) -> Result<Proofs> {
+/// Ask the checker about these pairs.
+fn prove(old: &Class, new: &Class, pairs: &[Pair], scope: Scope, seconds: u64) -> Result<Proofs> {
     let mut command = Command::new(tool("HC_CHECK", "hc-check"));
     command.arg("sierra-same").arg(&old.sierra).arg(&new.sierra);
     command.args(pairs.iter().map(|pair| format!("{}:{}", pair.old, pair.new)));
-    command.args(steady.then_some("steady-reads"));
+    command.args(scope.arguments());
     let limit = START + seconds * u64::try_from(pairs.len())?;
     let run = match process::bounded(&mut command, Duration::from_secs(limit)) {
         Ok(run) => run,
@@ -161,6 +162,7 @@ fn search(
     command.args(["--inputs", &options.inputs.to_string()]);
     command.args(["--seconds", &options.timeout.to_string(), "--seed", &options.seed.to_string()]);
     command.args(batch.iter().flat_map(|(_, target)| ["--entry", target]));
+    command.args(options.ignore_panic_data.then_some("--ignore-panic-data"));
     // One input can take long, so the limit leaves room.
     let limit = START + 2 * options.timeout * u64::try_from(batch.len())?;
     let run = match process::bounded(&mut command, Duration::from_secs(limit)) {
@@ -199,18 +201,17 @@ fn lost<T>(_: T) -> anyhow::Error {
     anyhow!("a worker stopped")
 }
 
-/// The answers of the checker for these pairs, about the claim `same` or, with `steady`, the weaker one.
+/// The answers of the checker for these pairs.
 fn proofs(
     old: &Class,
     new: &Class,
     pairs: &[Pair],
-    steady: bool,
+    scope: Scope,
     options: &Options,
 ) -> Result<Answers> {
-    let claim = if steady { APART } else { SAME };
     let answers = Mutex::new(Answers::new());
     share(options.jobs(), parts(pairs, options.jobs()), |batch| {
-        let found = prove(old, new, &batch, steady, options.timeout)?;
+        let found = prove(old, new, &batch, scope, options.timeout)?;
         if found.is_err() && batch.len() > 1 {
             return Ok(parts(&batch, 2));
         }
@@ -228,9 +229,9 @@ fn proofs(
             }
         };
         for (pair, row) in batch.into_iter().zip(rows) {
-            let proved = row["result"] == claim && row["evidence"] == "proved";
+            let proved = row["result"] == scope.word() && row["evidence"] == "proved";
             let row = if proved {
-                json!({ "result": claim, "basis": Basis::Proved.word() })
+                json!({ "result": scope.word(), "basis": Basis::Proved.word() })
             } else {
                 undecided(old, new, &row)
             };
@@ -289,7 +290,7 @@ fn differences(
         answer["search"] = json!({
             "basis": Basis::Measured.word(), "runner": row["facts"]["runner"], "seed": options.seed,
             "inputs": row["inputs"], "agreed": row["agreed"], "returned": row["returned"],
-            "made": row["made"],
+            "other_panic_data": row["other_panic_data"], "made": row["made"], "signatures": row["signatures"],
             "panics": row["panics"], "unknown": row["unknown"], "reached": row["reached"],
             "statements": { "old": coverage(old, &row["statements"]["old"]),
                 "new": coverage(new, &row["statements"]["new"]) },
@@ -328,14 +329,17 @@ pub(super) fn entry_points(
         Some(Pair { key: key.clone(), old, new })
     };
     let pairs: Vec<Pair> = keys.iter().filter_map(pair).collect();
-    let mut answers = proofs(old, new, &pairs, false, options)?;
-    if options.ignore_reads {
-        let open = |pair: &&Pair| answers.get(&pair.key).is_some_and(|row| !settled(row));
+    let mut answers = Answers::new();
+    for scope in Scope::wanted(options) {
+        let open = |pair: &&Pair| answers.get(&pair.key).is_none_or(|row| !settled(row));
         let open: Vec<Pair> = pairs.iter().filter(open).cloned().collect();
-        // With the weaker proof, `obstacle` is what stopped the stronger one. Without a proof it is what
-        // stopped the weaker one, because the user knows about the reads.
-        for (key, row) in proofs(old, new, &open, true, options)? {
-            let Some(answer) = answers.get_mut(&key) else { continue };
+        // With a weaker proof, `obstacle` is what stopped the stronger one. Without a proof it is what
+        // stopped the weakest one, because the user knows about the rest.
+        for (key, row) in proofs(old, new, &open, scope, options)? {
+            let Some(answer) = answers.get_mut(&key) else {
+                answers.insert(key, row);
+                continue;
+            };
             if settled(&row) {
                 answer["result"] = row["result"].clone();
                 answer["basis"] = row["basis"].clone();
