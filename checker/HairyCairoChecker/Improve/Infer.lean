@@ -98,6 +98,12 @@ def variants (t : Ty) (sizes : List Nat) : Option (List (List Ty)) := match t wi
   | .enum ts => if ts.map Ty.size = sizes ∧ apart ts.length then some (ts.map ([·])) else none
   | _ => none
 
+/-- A point of the curve, which is never the pair of zeros. -/
+def finite : Ty := .nonzero (.any 2)
+
+/-- Each type fits the elements of an array of the first one. -/
+def uniform (t : Ty) (ts : List Ty) : Bool := ts.all fun s => s.size == t.size && s.le t
+
 /-- **The types of the results on each branch**, from the types of the operands. `stored` says that the
 element of an append is in memory (`V1.recordedStrict`). -/
 def infer (stored : Bool) : Impl → List Ty → Option (List (List Ty))
@@ -167,6 +173,16 @@ def infer (stored : Bool) : Impl → List Ty → Option (List (List Ty))
   | .doubleDiv, [_, _, _] => some [[cell, .struct [limb, limb], .struct [limb, limb], product]]
   | .quadDiv, [_, _, _] => some [[cell, .struct [limb, limb, limb, limb], .struct [limb, limb],
       product, product, product, product, product]]
+  | .ecFromX, [_, _] => some [[cell, finite], [cell]]
+  | .ecFinalize, [_] => some [[finite], []]
+  | .ecNeg, [.nonzero _] => some [[finite]]
+  | .ecNeg, [_] => some [[.any 2]]
+  | .ecInit, [] | .ecAdd, [_, _] => some [[.any 3]]
+  | .ecAddMul, [_, _, _, _] => some [[cell, .any 3]]
+  | .intRangeTryNew, [_, _, _] => some [[cell, .any 2], [cell, .any 2]]
+  | .intRangePop, [_] => some [[], [.any 2, cell]]
+  | .spanFromTuple n, [.box (.struct (t :: ts))] =>
+    if n = (ts.length + 1) * t.size ∧ uniform t (t :: ts) = true then some [[.array t]] else none
   | .boolNot, [_] | .boolBinary _, [_, _] => some [[truth]]
   | .indexEnum n, [_] => some [[.enum (.replicate n (.struct []))]]
   | .enumV2 false sizes _, [a] => variants a sizes
@@ -532,6 +548,31 @@ theorem pair_sound {a b : Felt} (la : a.val < 2 ^ 128) (lb : b.val < 2 ^ 128) :
     (Ty.struct [limb, limb]).Good R [a, b] :=
   ⟨[a], _, rfl, good_nat la, [b], _, rfl, good_nat lb, rfl⟩
 
+theorem finite_sound {x y : Felt} (on : Sierra.Curve.On x y) : finite.Good R [x, y] := by
+  refine ⟨rfl, ?_⟩
+  by_cases zero : x = 0
+  · refine ⟨y, by simp, fun h => ?_⟩
+    subst zero h
+    exact absurd on (by unfold Sierra.Curve.On Sierra.Curve.rhs; decide)
+  · exact ⟨x, by simp, zero⟩
+
+/-- The members of a tuple in memory are the elements of an array. -/
+theorem members_sound (total : ∀ a, (R.heap a).isSome) {t : Ty} : ∀ {ts : List Ty} {a : Felt} {v : Value},
+    uniform t ts = true → At R.heap a v → Ty.GoodAll R ts v →
+    ∀ j < ts.length, ∃ w, At R.heap (a + Felt.ofNat' (j * t.size)) w ∧ t.Good R w
+  | [], _, _, _, _, _ => fun j lt => (Nat.not_lt_zero j lt).elim
+  | s :: ts, a, _, all, cells, good => by
+    obtain ⟨v, w, rfl, g, gs⟩ := good
+    simp only [uniform, List.all_cons, Bool.and_eq_true, beq_iff_eq] at all
+    obtain ⟨here, rest⟩ := At.append.mp cells
+    rw [g.length, all.1.1] at rest
+    intro j lt
+    match j with
+    | 0 => exact ⟨v, by rw [Nat.zero_mul, shift_zero]; exact here, Ty.le_sound total all.1.2 g⟩
+    | j + 1 =>
+      obtain ⟨u, c, good⟩ := members_sound total all.2 rest gs j (Nat.lt_of_succ_lt_succ lt)
+      exact ⟨u, by rw [Nat.succ_mul, Nat.add_comm, ← shift]; exact c, good⟩
+
 /-! ## Soundness -/
 
 private theorem at_zero {ts : List Ty} {tss : List (List Ty)} {outs : List Value} (h : Ty.Goods R ts outs) :
@@ -889,6 +930,49 @@ theorem infer_sound {stored : Bool} {i : Impl} {ss : List Ty} {tss : List (List 
     cases e
     exact at_zero ⟨rfl, ⟨[q], _, rfl, good_nat lq, [t], _, rfl, good_nat lt, pair_sound lu lv⟩, pair_sound lr ls,
       product_sound lq ld, product_sound lq le, product_sound lt ld, product_sound lt le, product_sound lu ld, trivial⟩
+  -- points, ranges and tuples
+  · cases h
+    obtain ⟨_, _, rfl, ⟨rfl, _, rfl, on, -⟩ | ⟨rfl, rfl, -⟩⟩ := rel
+    · exact at_zero ⟨rfl, finite_sound on, trivial⟩
+    · exact at_one ⟨rfl, trivial⟩
+  · cases h
+    obtain ⟨_, _, _, _, _, rfl, -, ⟨rfl, _, _, rfl, -, -, on⟩ | ⟨rfl, rfl, -⟩⟩ := rel
+    · exact at_zero ⟨finite_sound on, trivial⟩
+    · exact at_one trivial
+  · cases h
+    obtain ⟨rfl, x, y, rfl, rfl⟩ := rel
+    obtain ⟨c, mem, ne⟩ := good.1.2
+    refine at_zero ⟨⟨rfl, ?_⟩, trivial⟩
+    rcases List.mem_cons.mp mem with rfl | mem
+    · exact ⟨c, by simp, ne⟩
+    · cases List.mem_singleton.mp mem
+      refine ⟨0 - y, by simp, fun zero => ne ?_⟩
+      have := congrArg Fin.val zero
+      apply Fin.ext
+      have small := y.isLt
+      have none : (0 : Felt).val = 0 := rfl
+      simp only [Felt.val_sub, none, PRIME_eq] at this small ⊢
+      omega
+  · cases h; obtain ⟨rfl, x, y, rfl, rfl⟩ := rel; exact at_zero ⟨rfl, trivial⟩
+  · cases h; obtain ⟨rfl, -, _, _, _, rfl, -⟩ := rel; exact at_zero ⟨rfl, trivial⟩
+  · cases h; obtain ⟨rfl, _, _, _, _, _, _, _, rfl, rfl, -⟩ := rel; exact at_zero ⟨rfl, trivial⟩
+  · cases h; obtain ⟨rfl, _, _, _, _, _, _, _, _, _, rfl, rfl, -⟩ := rel; exact at_zero ⟨rfl, rfl, trivial⟩
+  · cases h
+    obtain ⟨_, _, _, rfl, ⟨rfl, -, rfl⟩ | ⟨rfl, -, rfl⟩⟩ := rel
+    · exact at_zero ⟨rfl, rfl, trivial⟩
+    · exact at_one ⟨rfl, rfl, trivial⟩
+  · cases h
+    obtain ⟨_, _, rfl, ⟨rfl, -, rfl⟩ | ⟨rfl, -, rfl⟩⟩ := rel
+    · exact at_zero trivial
+    · exact at_one ⟨rfl, rfl, trivial⟩
+  · split at h
+    · rename_i c
+      cases h
+      obtain ⟨rfl, _, rfl, rfl⟩ := rel
+      obtain ⟨_, _, e, cells, all⟩ := good.1
+      cases e
+      exact at_zero ⟨⟨_, _, by rw [c.1]; rfl, members_sound whole.total c.2 cells all⟩, trivial⟩
+    · cases h
   -- enums
   · cases h; obtain ⟨rfl, x, rfl, rfl⟩ := rel; exact at_zero ⟨truth_sound _, trivial⟩
   · cases h; obtain ⟨rfl, x, y, rfl, rfl⟩ := rel; exact at_zero ⟨truth_sound _, trivial⟩
@@ -997,6 +1081,11 @@ def limbs : Ty → Bool
   | .struct ts => ts.length == 2 && ts.all (under · (2 ^ 128))
   | _ => false
 
+/-- The members are four numbers of 128 bits. -/
+def quads : Ty → Bool
+  | .struct ts => ts.length == 4 && ts.all (under · (2 ^ 128))
+  | _ => false
+
 /-- **The types of the operands imply the precondition of raw Sierra.** -/
 def ready : Impl → List Ty → Bool
   | .rename, [_] | .storeTemp, [_] | .dup, [_] | .drop, [_] | .enumInit _ _, [_] | .redepositGas _, [_]
@@ -1048,6 +1137,15 @@ def ready : Impl → List Ty → Bool
   | .enumMatch n _ _, [.enum ts] => ts.length == 2 && n == Ty.widest ts
   | .enumMatchOne n, [.enum ts] => ts.length == 1 && n == Ty.widest ts
   | .enumMatchZero, [.enum []] => true
+  | .quadDiv, [p, a, .nonzero b] => p.size == 1 && quads a && limbs b
+  | .ecFromX, [a, b] => a.size == 1 && b.size == 1
+  | .ecNeg, [a] | .intRangePop, [a] => a.size == 2
+  | .ecInit, [] => true
+  | .ecAddMul, [r, s, k, a] => r.size == 1 && s.size == 3 && k.size == 1 && a.size == 2
+  | .intRangeTryNew, [p, a, b] => p.size == 1 && match signed a, signed b with
+    | some x, some y => x.2 - y.1 < 2 ^ 128 && y.2 - x.1 < 2 ^ 128
+    | _, _ => false
+  | .spanFromTuple _, [a] => a.size == 1
   | .builtin op, p :: as => p.size == 1 && as.length == op.inputs && as.all (·.size == 1)
   | .syscallFrame op, g :: s :: as => g.size == 1 && s.size == 1 && as.map Ty.size == op.inputs
   | _, _ => false
@@ -1134,6 +1232,35 @@ private theorem limbs_sound {a : Ty} {v : Value} (good : a.Good R v) (h : limbs 
       cases e
       exact ⟨x, y, rfl, lx, ly⟩
   · cases h
+
+private theorem quads_sound {a : Ty} {v : Value} (good : a.Good R v) (h : quads a = true) :
+    ∃ x y z w, v = [x, y, z, w] ∧ x.val < 2 ^ 128 ∧ y.val < 2 ^ 128 ∧ z.val < 2 ^ 128 ∧ w.val < 2 ^ 128 := by
+  unfold quads at h
+  split at h
+  · rename_i ts
+    simp only [Bool.and_eq_true, beq_iff_eq] at h
+    match ts, h.1, h.2, good with
+    | [s, t, u, v], _, all, good =>
+      obtain ⟨_, _, rfl, ga, _, _, rfl, gb, _, _, rfl, gc, _, _, rfl, gd, e⟩ := good
+      simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at all
+      obtain ⟨x, rfl, lx⟩ := number ga all.1
+      obtain ⟨y, rfl, ly⟩ := number gb all.2.1
+      obtain ⟨z, rfl, lz⟩ := number gc all.2.2.1
+      obtain ⟨w, rfl, lw⟩ := number gd all.2.2.2
+      cases e
+      exact ⟨x, y, z, w, rfl, lx, ly, lz, lw⟩
+  · cases h
+
+/-- A divisor of two limbs that is not zero is positive. -/
+private theorem wide_positive {d e : Felt} (h : ∃ c ∈ [d, e], c ≠ 0) : 0 < Sierra.wideValue d e := by
+  refine Nat.pos_of_ne_zero fun zero => ?_
+  obtain ⟨c, mem, ne⟩ := h
+  simp only [Sierra.wideValue] at zero
+  have hd : d.val = 0 := by omega
+  have he : e.val = 0 := by omega
+  rcases List.mem_cons.mp mem with rfl | mem
+  · exact ne (Fin.ext hd)
+  · cases List.mem_singleton.mp mem; exact ne (Fin.ext he)
 
 /-- The charge is small. -/
 private theorem modest_sound {k : Nat} {counts : List Nat} (h : modest k counts = true) (costs : Trust.BuiltinCosts R) :
@@ -1243,14 +1370,7 @@ theorem ready_sound {i : Impl} {ss : List Ty} {ins : List Value} (h : ready i ss
   · obtain ⟨u, v, w, rfl, g, g', g''⟩ := three good
     obtain ⟨p, rfl⟩ := single g h.1.1; obtain ⟨x, y, rfl, lx, ly⟩ := limbs_sound g' h.1.2
     obtain ⟨d, e, rfl, ld, le⟩ := limbs_sound g''.1 h.2
-    refine ⟨p, x, y, d, e, rfl, lx, ly, ld, le, Nat.pos_of_ne_zero fun zero => ?_⟩
-    obtain ⟨c, mem, ne⟩ := g''.2
-    simp only [Sierra.wideValue] at zero
-    have hd : d.val = 0 := by omega
-    have he : e.val = 0 := by omega
-    rcases List.mem_cons.mp mem with rfl | mem
-    · exact ne (Fin.ext hd)
-    · cases List.mem_singleton.mp mem; exact ne (Fin.ext he)
+    exact ⟨p, x, y, d, e, rfl, lx, ly, ld, le, wide_positive g''.2⟩
   -- casts
   · obtain ⟨v, w, rfl, g, g'⟩ := two good
     obtain ⟨x, rfl⟩ := single g h.1; obtain ⟨y, rfl, small⟩ := number g' h.2
@@ -1346,6 +1466,24 @@ theorem ready_sound {i : Impl} {ss : List Ty} {ins : List Value} (h : ready i ss
   · obtain ⟨v, rfl, g⟩ := one good
     obtain ⟨k, inner, rfl, lt, -⟩ := enum_view g
     exact (Nat.not_lt_zero k lt).elim
+  -- wide division, points and ranges
+  · obtain ⟨u, v, w, rfl, g, g', g''⟩ := three good
+    obtain ⟨p, rfl⟩ := single g h.1.1; obtain ⟨x, y, z, w, rfl, lx, ly, lz, lw⟩ := quads_sound g' h.1.2
+    obtain ⟨d, e, rfl, ld, le⟩ := limbs_sound g''.1 h.2
+    exact ⟨p, x, y, z, w, d, e, rfl, lx, ly, lz, lw, ld, le, wide_positive g''.2⟩
+  · obtain ⟨r, s, k, a, rfl, g, g', g'', g'''⟩ := four good
+    obtain ⟨r, rfl⟩ := single g h.1.1.1; obtain ⟨k, rfl⟩ := single g'' h.1.2; obtain ⟨x, y, rfl⟩ := double g''' h.2
+    match s, g'.length.trans h.1.1.2 with
+    | [u, v, p], _ => exact ⟨r, u, v, p, k, x, y, rfl⟩
+  · obtain ⟨u, v, w, rfl, g, g', g''⟩ := three good
+    obtain ⟨one, h⟩ := h
+    split at h
+    · rename_i s t es et
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+      obtain ⟨p, rfl⟩ := single g one; obtain ⟨x, rfl, a, b, -⟩ := whole_number g' es
+      obtain ⟨y, rfl, c, d, -⟩ := whole_number g'' et
+      exact ⟨p, x, y, rfl, by omega, by omega⟩
+    · cases h
   -- builtins and the host
   · match ins, good with
     | v :: vs, good =>
