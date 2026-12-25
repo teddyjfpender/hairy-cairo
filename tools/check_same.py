@@ -309,6 +309,28 @@ READ_EDITS = {
     "another field of the execution info": (False, [("get_execution_info_v2_syscall().unwrap_syscall().unbox().caller_address",
                                                      "get_execution_info_v2_syscall().unwrap_syscall().unbox().contract_address")]),
 }
+# A call that only reads comes between two reads of one slot.
+AGAIN = """
+use starknet::SyscallResultTrait;
+use starknet::syscalls::{storage_read_syscall, storage_write_syscall};
+#[inline(never)]
+fn load(key: felt252) -> u128 {
+    let word = storage_read_syscall(0, key.try_into().unwrap()).unwrap_syscall();
+    word.try_into().expect('no u128')
+}
+fn main(a: u256) -> u256 {
+    let total = load(1);
+    if total == 0 { return load(2).into(); }
+    let index = load(2);
+    index.into() + a / load(1).into()
+}
+"""
+AGAIN_EDITS = {
+    "a value that is kept over a call": (True, [("a / load(1).into()", "a / total.into()")]),
+    "a value that is kept over a write": (False, [("a / load(1).into()", "a / total.into()"), (
+        "    index.into()", "    storage_write_syscall(0, 1.try_into().unwrap(), 9).unwrap_syscall();\n    index.into()")]),
+    "the value of another slot": (False, [("a / load(1).into()", "a / load(3).into()")]),
+}
 PANICS = """
 use starknet::SyscallResultTrait;
 use starknet::syscalls::storage_write_syscall;
@@ -336,7 +358,8 @@ ERRORS = """
 fn main(a: felt252) -> Result<felt252, felt252> { if a == 0 { Result::Err(1) } else { Result::Ok(a) } }
 """
 ERROR_EDITS = {"another error that is returned": (False, [("Result::Err(1)", "Result::Err(2)")])}
-APART = [("steady-reads", READS, READ_EDITS), ("any-panic-data", PANICS, PANIC_EDITS), ("any-panic-data", ERRORS, ERROR_EDITS)]
+APART = [("steady-reads", READS, READ_EDITS), ("steady-reads", AGAIN, AGAIN_EDITS),
+         ("any-panic-data", PANICS, PANIC_EDITS), ("any-panic-data", ERRORS, ERROR_EDITS)]
 # Libfuncs of 2.22.0 that the checker leaves out.
 REFUSED = {"function_call", "coupon_call", "cheatcode"}
 
