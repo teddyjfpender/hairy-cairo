@@ -8,8 +8,8 @@ library with that name:
 
   * It has no generic parameters, and neither has its impl or trait. A generic function can call code of
     the project through an impl.
-  * No function that it can reach, by name, makes a system call that reads or writes storage or that runs
-    other code. It calls no `read` and no `write`.
+  * No function that it can reach, by name, makes a system call that reads or writes storage, that runs
+    other code, or that emits an event or sends a message. It calls no `read` and no `write`.
 
 Names such as `len` and `next` also belong to vectors in storage. A file that never says "storage" cannot have
 one of these, so there the name means the other functions.
@@ -32,9 +32,10 @@ from _common import REPO, UPSTREAM_VERSION  # noqa: E402
 LIST = REPO / "rs/hc-cli/src/gas/advise/core_pure.txt"
 FUNCTIONS = ("FunctionWithBody", "TraitItemFunction", "ItemExternFunction")
 GENERIC = "WrappedGenericParamList"
-# `system` in effects.rs treats the same ones as an effect.
+# `system` in effects.rs treats the same ones as an effect. An event or a message is one, because a call that
+# makes one cannot be left out.
 SYSTEM = {f"{name}_syscall" for name in ("storage_read", "storage_write", "call_contract", "library_call", "deploy",
-                                         "meta_tx_v0", "replace_class")}
+                                         "meta_tx_v0", "replace_class", "emit_event", "send_message_to_l1")}
 
 
 class Tree:

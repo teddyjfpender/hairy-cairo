@@ -61,6 +61,8 @@ pub trait IShop<T> {
     fn wide_values(ref self: T, amount: u256) -> u256;
     fn small_values(ref self: T, amount: u128) -> u128;
     fn poke(ref self: T);
+    fn trap_event(ref self: T, amount: u128) -> u128;
+    fn trap_message(self: @T, amount: u128) -> u128;
 }
 
 /// A price without its last digit. A value that is read can differ from the one that was written.
@@ -107,6 +109,17 @@ mod Shop {
         wide_shares: Map<ContractAddress, u256>,
         small_sum: u128,
         small_shares: Map<ContractAddress, u128>,
+    }
+
+    #[event]
+    #[derive(Drop, starknet::Event)]
+    enum Event {
+        Paid: Paid,
+    }
+
+    #[derive(Drop, starknet::Event)]
+    struct Paid {
+        amount: u128,
     }
 
     #[derive(Copy, Drop, starknet::Store)]
@@ -470,7 +483,7 @@ mod Shop {
         // The call changes a member that the write then sets back.
         fn trap_changed(ref self: ContractState, id: u32) {
             let pool = self.pools.read(id);
-            self.pay(id);
+            self.drain(id);
             self.pools.write(id, Pool { updated: 9, ..pool });
         }
 
@@ -506,6 +519,16 @@ mod Shop {
         fn poke(ref self: ContractState) {
             self.bump();
         }
+
+        fn trap_event(ref self: ContractState, amount: u128) -> u128 {
+            let first = self.pay(amount);
+            first + self.pay(amount)
+        }
+
+        fn trap_message(self: @ContractState, amount: u128) -> u128 {
+            let first = self.pay_on_l1(amount);
+            first + self.pay_on_l1(amount)
+        }
     }
 
     #[generate_trait]
@@ -524,7 +547,7 @@ mod Shop {
             entry.read() / 2
         }
 
-        fn pay(ref self: ContractState, id: u32) {
+        fn drain(ref self: ContractState, id: u32) {
             self.pools.entry(id).cash.write(1);
         }
 
@@ -534,6 +557,18 @@ mod Shop {
 
         fn outer_bump(ref self: ContractState) {
             self.bump();
+        }
+
+        // Two payments of one amount are two events, or two messages.
+        fn pay(ref self: ContractState, amount: u128) -> u128 {
+            self.emit(Paid { amount });
+            self.fee.read() + amount
+        }
+
+        fn pay_on_l1(self: @ContractState, amount: u128) -> u128 {
+            let words = array![amount.into()];
+            starknet::syscalls::send_message_to_l1_syscall(1, words.span()).unwrap();
+            self.fee.read() + amount
         }
     }
 
