@@ -35,9 +35,8 @@ const GROUPS: [(&str, &[&str]); 4] = [
 ];
 
 const END: &str = "\
-`hc COMMAND --help` lists the options of a command.
 Exit codes: 0 yes or complete, 1 no, 2 error, 3 unknown. The single steps use 1 for every error.
-Which command do I need? docs/guide/README.md in the repository says it.
+`hc COMMAND --help` lists the options. Which command? See docs/guide/README.md in the repository.
 ";
 
 fn overview(command: &Command) -> String {
