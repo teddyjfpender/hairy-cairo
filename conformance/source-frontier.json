@@ -139,7 +139,6 @@
     "curves": ["`use core::ec::EcPointTrait`", "`use core::ec::EcStateTrait`", "`use starknet::secp256_trait::Secp256PointTrait`", "`use starknet::secp256_trait::Secp256Trait`", "`use starknet::secp256_trait::Signature`", "`use starknet::secp256_trait::is_valid_signature`", "function `EcPointTrait::new_from_x`", "function `EcPointTrait::new_nz`", "function `EcStateTrait::init`", "function `is_valid_signature`", "function `starknet::eth_signature::verify_eth_signature`", "method `add_mul` of `EcState`", "method `coordinates`", "method `finalize` of `EcState`", "method `sub` of `EcState`", "type `EcPoint`", "type `Signature`"],
     "defaults": ["`use core::num::traits::One`", "`use core::traits::BitAnd`", "`use core::traits::BitOr`", "`use core::traits::BitXor`", "function `Default::default`"],
     "dictionaries": ["`use core::dict::Felt252DictEntryTrait`", "`use core::dict::Felt252Dict`", "`use core::dict::SquashedFelt252DictTrait`", "`use core::dict::SquashedFelt252Dict`", "method `entry`", "method `into_entries`", "type `Felt252Dict`", "type `SquashedFelt252Dict`"],
-    "felt-division": ["`NonZero` of another type than an integer", "function `core::felt252_div`"],
     "fixed-arrays": ["a fixed-size array", "a fixed-size array type"],
     "for": ["a `for` loop", "a range"],
     "gas": ["function `core::gas::get_builtin_costs`", "function `core::gas::withdraw_gas_all`"],
@@ -167,7 +166,6 @@
      "circuits": ["add_circuit_input", "circuit_failure_guarantee_verify", "eval_circuit", "get_circuit_descriptor", "get_circuit_output", "init_circuit_data", "try_into_circuit_modulus", "u96_limbs_less_than_guarantee_verify_v2"],
      "curves": ["ec_neg", "ec_neg_nz", "ec_point_from_x_nz", "ec_point_is_zero", "ec_point_try_new_nz", "ec_state_add", "ec_state_add_mul", "ec_state_init", "ec_state_try_finalize_nz", "secp256k1_add_syscall", "secp256k1_get_point_from_x_syscall", "secp256k1_get_xy_syscall", "secp256k1_mul_syscall", "secp256k1_new_syscall", "secp256r1_add_syscall", "secp256r1_get_point_from_x_syscall", "secp256r1_get_xy_syscall", "secp256r1_mul_syscall", "secp256r1_new_syscall"],
      "dictionaries": ["felt252_dict_entry_finalize", "felt252_dict_entry_get", "felt252_dict_new", "felt252_dict_squash"],
-     "felt-division": ["felt252_div"],
      "fixed-arrays": ["array_snapshot_multi_pop_back", "array_snapshot_multi_pop_front", "span_from_tuple", "tuple_from_span"],
      "for": ["int_range_pop_front", "int_range_try_new"],
      "hashes": ["blake2s_compress", "blake2s_finalize", "hades_permutation", "keccak_syscall", "pedersen", "sha256_process_block_syscall", "sha512_process_block_syscall", "u128_byte_reverse"],
@@ -1821,23 +1819,20 @@
    }
   },
   "felt_arith": {
-   "reader": "unsupported \"function `felt252_div`\"",
+   "reader": null,
    "ref-and-values": [],
-   "source": {
-    "felt-division": ["function `felt252_div`"]
-   },
+   "source": {},
    "with-gas": {
     "advice": {},
     "counter": false,
+    "follows": null,
     "gates": {
      "metered": "OBL-CHARGED: entry at N: unsupported charged program / OBL-NETWORK: entry at N: unsupported charged program",
      "runs": null,
      "typed": null
     },
     "priced": true,
-    "rule": {
-     "felt-division": ["felt252_div"]
-    },
+    "rule": {},
     "signature": [],
     "typing": {}
    },
@@ -1888,35 +1883,31 @@
    }
   },
   "felt_div": {
-   "reader": "unsupported \"function `core::felt252_div`\"",
+   "reader": null,
    "ref-and-values": [],
-   "source": {
-    "felt-division": ["`NonZero` of another type than an integer", "function `core::felt252_div`"]
-   },
+   "source": {},
    "with-gas": {
     "advice": {
      "advice": ["withdraw_gas"]
     },
     "counter": true,
+    "follows": null,
     "gates": {
      "metered": null,
      "runs": "OBL-TARGET: no advice",
      "typed": null
     },
     "priced": true,
-    "rule": {
-     "felt-division": ["felt252_div"]
-    },
+    "rule": {},
     "signature": [],
     "typing": {}
    },
    "without-gas": {
     "advice": {},
     "counter": false,
+    "follows": null,
     "priced": false,
-    "rule": {
-     "felt-division": ["felt252_div"]
-    },
+    "rule": {},
     "signature": [],
     "typing": {}
    }

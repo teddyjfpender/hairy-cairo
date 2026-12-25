@@ -64,7 +64,7 @@ MODE = {"with-gas": "with-gas", "without-gas": "without-gas", "without-gas-run":
 
 # The order of work that we chose. docs/spec/source-frontier.md gives the reasons. A last step takes the rest.
 ORDER = [
-    ("Operations on values", "u256 u512 bitwise integers felt-division"),
+    ("Operations on values", "u256 u512 bitwise integers"),
     ("The gas gate", "charged token-costs loop-prices"),
     ("Arrays and loops over them", "arrays array-arguments for snapshots ref-and-values"),
     ("Hashes and dictionaries", "hashes dictionaries"),

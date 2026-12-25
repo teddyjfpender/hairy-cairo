@@ -45,7 +45,7 @@ CERTIFIED: Sierra to CASM
       CASM run of it that ends and meets the assumptions. The Sierra program has a run with
       the same system calls in the same order, with the same gas, arguments and replies, and
       with the same result or panic.
-      Entry points: external __wrapper__Counter__get, external __wrapper__Counter__increase
+      Entry points: external get, external increase
 ...
   * class: hc reads the Sierra program and the entry points from the class file correctly.
     hc-oracle reads the file too, and this run stops if the two differ. The checker sees
@@ -54,7 +54,7 @@ CERTIFIED: Sierra to CASM
   * external_system (3x), external: Starknet gives valid replies to system calls. Their
     effects are not checked.
 ...
-  accepted         contract-class
+  accepted: second-backend, sierra-casm-complete, contract-class
 ...
   * Whether a call ends or succeeds, and what the network does with it: other contracts,
     messages from L1, limits, validation and the Starknet operating system.
@@ -126,13 +126,16 @@ deployed class (`starknet_getCompiledCasm`):
 
 ```sh
 hc-oracle class-casm target/dev/counter_Counter.contract_class.json -o compiled.json
-hc certify target/dev/counter_Counter.contract_class.json --casm compiled.json | grep -A 3 compiled-class
+hc certify target/dev/counter_Counter.contract_class.json --casm compiled.json | grep -A 4 "accepted: compiled-class"
 ```
 
 ```text
   accepted: compiled-class
       compiled.json has the certified bytecode, entry points and segment lengths. Its hints
       and compiler version were not compared. No class hash covers them, and the claim holds
+      for any hints. File sha256:
+      26ae1552c51b81159e9509785dacf709899f677cf5c4e2fb401f9357aca9cd8b
+
 ```
 
 Here `hc-oracle` makes the file with the official library, because the example leaves out `casm = true`.

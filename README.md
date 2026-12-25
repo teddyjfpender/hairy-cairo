@@ -91,8 +91,8 @@ not only [the runs of an honest virtual machine](docs/honest-runs.md).
 <!-- coverage: made from conformance/certify-coverage.json by tools/test_docs.py --write -->
 | Input | Total | Certified (Sierra to CASM) | Also a proof about the possible results | Source to CASM: same results in every accepted run that returns | Source to CASM: the same, but the proof does not show that a run exists | Source to CASM: the same if the run starts with enough gas | Source to CASM: only for this exact file |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Test programs, compiled with gas (the default) | 100 | 100 | 39 | 12 | 3 | 5 | 8 |
-| The same programs, compiled without gas | 100 | 99 | 34 | 10 | 5 | 0 | 0 |
+| Test programs, compiled with gas (the default) | 100 | 100 | 39 | 13 | 3 | 6 | 7 |
+| The same programs, compiled without gas | 100 | 99 | 34 | 11 | 5 | 0 | 0 |
 | Starknet example contracts | 17 | 17 | 0 | - | - | - | - |
 
 All inputs are for Cairo 2.22.0. The compiler refuses 1 of them without gas, because the program asks for its gas. In the example contracts, whole calls are covered for 99 of 116 entry points: all of them in 11 contracts, and none in 4.
