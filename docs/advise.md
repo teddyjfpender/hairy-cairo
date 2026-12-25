@@ -56,7 +56,8 @@ With `--patches`, the text report names the files and does not repeat their cont
 * one that breaks stored data. That is your decision. The name of its patch file ends with `BREAKS-STORED-DATA`, and the
   file starts with a warning.
 
-If two suggestions declare a variable with one name, the second gets another name in the common patch.
+If two suggestions declare a variable with one name, the second gets another name in the common patch. This also holds
+for each name in `let (quotient, remainder)`.
 
 Tests can miss a change of behaviour. So keep the old class, build again, and compare the two with
 [`hc same`](same.md):
@@ -80,7 +81,7 @@ removes a read can end in `not decided`, which says nothing about the behaviour.
 | `paid-not-run` | Let a dear branch withdraw its own gas | The gas limit is high enough. With too little gas the call fails later than before. | The branch withdraws gas already |
 | `pack-struct` | Put small members of a stored struct in one slot | **New storage only.** Code with the new layout cannot read old data. | Some line reads or writes one member alone, or a member has a type of unknown size |
 | `wide-product` | Multiply two small numbers with `wide_mul`, not as `u256` | The declared types have at most 128 bits. The compiler checks that. | A type is not declared nearby |
-| `divide-twice` | Get quotient and remainder from one division | The value is an unsigned integer and does not change | The value can change |
+| `divide-twice` | Get quotient and remainder from one division | The value is an unsigned integer and does not change | The value can change, or a variable with one of its names is declared in between, also by the first division |
 | `needless-clone` | Give the value away | No later line uses it. The compiler checks that. | A later line uses it, or the clone is in a loop |
 
 A place that looks like one of these and gets no edit is listed under `Not suggested` with its gas
@@ -126,6 +127,8 @@ and every function that can reach one ends what `hc advise` knows about storage.
 
 - Functions and storage variables are compared by name. If two functions have one name, the rules
   assume that a call can do what either of them does.
+- If a function declares another variable with the name of the contract state, the rules do not know what that name
+  stands for, and list no saving for reads through it.
 - A function that is neither in the project, nor in a dependency with source, nor in the known part
   of the core library can do anything. The known part has all functions without generic parameters that cannot reach
   storage or another contract, and the usual generic ones. A program finds the first group in the source of the core
