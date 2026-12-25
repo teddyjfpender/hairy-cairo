@@ -146,18 +146,20 @@ def position(doc, name):
     return found[0]
 
 
-def judge(args, work, old, new, same, label, pairs=None):
+def judge(args, work, old, new, same, label, pairs=None, steady=False):
     """One answer, whose exit code, words and evidence agree."""
+    word = "same apart from reads" if steady else "same"
     save(work / "old.json", old)
     save(work / "new.json", new)
     pairs = pairs or [(position(old, "main"), position(new, "main"))]
     out = json.loads(run([args.checker, "sierra-same", work / "old.json", work / "new.json",
-                          *(f"{i}:{j}" for i, j in pairs)], 0 if same else 2).stdout)
+                          *(f"{i}:{j}" for i, j in pairs), *["steady-reads"] * steady], 0 if same else 2).stdout)
+    require(("changes nothing" in out.get("premise", "")) == steady, f"{label}: the premise: {out}")
     require(out["format"] == "hc-check/same/v1" and "runs out of gas" in out["exception"], f"{label}: {out}")
     for row, (i, j) in zip(out["functions"], pairs, strict=True):
         require((row["old"], row["new"]) == (i, j), f"{label}: {row}")
         if same:
-            require(row["result"] == "same" and row["evidence"] == "proved", f"{label}: {row}")
+            require(row["result"] == word and row["evidence"] == "proved", f"{label}: {row}")
         else:
             require(row["result"] == "not decided" and "evidence" not in row and row["obstacle"]["reason"]
                     and all(type(row["obstacle"][k]) is int for k in ("old_statement", "new_statement")),
@@ -271,6 +273,36 @@ MOVERS = {"keep", "second", "copy", "nothing", "build", "split", "init", "pick"}
 # Types that count what a program uses.
 CURSORS = {"RangeCheck", "RangeCheck96", "Pedersen", "Poseidon", "Bitwise", "EcOp", "GasBuiltin", "System",
            "SegmentArena", "AddMod", "MulMod"}
+# The system calls that only read, with the operands that the answer does not depend on.
+READERS = {"storage_read_syscall": 1, "get_execution_info_syscall": 2, "get_execution_info_v2_syscall": 2,
+           "get_execution_info_v3_syscall": 2}
+READS = """
+use starknet::SyscallResultTrait;
+use starknet::syscalls::{
+    get_execution_info_syscall, get_execution_info_v2_syscall, get_execution_info_v3_syscall, storage_read_syscall,
+    storage_write_syscall,
+};
+fn load(key: felt252) -> felt252 { storage_read_syscall(0, key.try_into().unwrap()).unwrap_syscall() }
+fn main(key: felt252) -> felt252 {
+    let first = load(key);
+    let one = get_execution_info_syscall().unwrap_syscall().unbox().caller_address;
+    let two = get_execution_info_v2_syscall().unwrap_syscall().unbox().caller_address;
+    let three = get_execution_info_v3_syscall().unwrap_syscall().unbox().caller_address;
+    let second = load(key + 1);
+    storage_write_syscall(0, key.try_into().unwrap(), first).unwrap_syscall();
+    one.into() + two.into() + three.into() + first + second
+}
+"""
+# Whether the weaker proof covers the change. The other one covers none of them.
+READ_EDITS = {
+    "reads in another order": (True, [("    let second = load(key + 1);\n", ""),
+                                      ("    let first = load(key);\n", "    let second = load(key + 1);\n    let first = load(key);\n")]),
+    "a read that is made twice": (True, [("    let second = load(key + 1);\n", "    load(key + 1);\n    let second = load(key + 1);\n")]),
+    "a read of a slot that was written": (False, [("+ first + second", "+ load(key) + second")]),
+    "a read of another slot": (False, [("load(key + 1)", "load(key + 2)")]),
+    "another field of the execution info": (False, [("get_execution_info_v2_syscall().unwrap_syscall().unbox().caller_address",
+                                                     "get_execution_info_v2_syscall().unwrap_syscall().unbox().contract_address")]),
+}
 # Libfuncs of 2.22.0 that the checker leaves out.
 REFUSED = {"function_call", "coupon_call", "cheatcode"}
 
@@ -309,6 +341,16 @@ def declarations(args, path, seen):
             good = kind in ("other", "squash")
         require(good, f"{path}: {name} is taken as {kind} {numbers}, Cairo has {params} -> {results}")
         seen.setdefault(kind, set()).add(name)
+    # The weaker claim reads only these system calls in another way, with results of the same form.
+    steady = json.loads(run([args.checker, "sierra-declarations", path, "steady-reads"]).stdout)
+    for (lib, name, kind, numbers), other in zip(ours, steady, strict=True):
+        if name not in READERS:
+            require(other == [lib, name, kind, numbers], f"{path}: {name} is taken as {other}")
+            continue
+        hidden, cursors, *widths = other[3]
+        require(other[2] == "read" and hidden == READERS[name] and cursors == 2
+                and kind == "syscall" and numbers == [cursors + n for n in widths], f"{path}: {name} is taken as {other}")
+        seen.setdefault("read", set()).add(name)
 
 
 def main():
@@ -333,21 +375,30 @@ def main():
                 new = compile_(args, work, [(place, body)], source)
                 judge(args, work, old, new, same, label)
                 judge(args, work, new, old, same, label + ", backwards")
+        reads = compile_(args, work, [], READS)
+        for label, (steady, edits) in READ_EDITS.items():
+            new = compile_(args, work, edits, READS)
+            for old, new, label in ((reads, new, label), (new, reads, label + ", backwards")):
+                judge(args, work, old, new, False, label)
+                judge(args, work, old, new, steady, label + ", with steady reads", steady=True)
+        save(work / "reads.json", reads)
         judge(args, work, base, renumbered(base), True, "other numbers")
         forged = forgeries(args, work, base)
         run([args.checker, "sierra-same", work / "old.json", work / "new.json", "0:9999"], 3, "no function 9999")
         run([args.checker, "sierra-same", work / "old.json", work / "none.json", "0:0"], 3)
         save(work / "base.json", base)
-        programs = [work / "base.json", *sorted(args.corpus.rglob("*.sierra.json"))]
+        programs = [work / "base.json", work / "reads.json", *sorted(args.corpus.rglob("*.sierra.json"))]
         for path in programs:
             declarations(args, path, seen)
-    require(len(programs) > 1, f"no programs in {args.corpus}")
+    require(len(programs) > 2, f"no programs in {args.corpus}")
+    require(seen.pop("read") == set(READERS), "a system call that only reads was not tested")
     libs = sum(map(len, seen.values()))
     answers = [same for _, _, edits in FAMILIES for same, _ in edits.values()]
     harmless = 2 * len(HARMLESS) + 1 + 2 * answers.count(True)
     changed = len(CHANGED) + 2 * answers.count(False)
     print(f"same behaviour: {harmless} harmless changes proved, {changed} changed programs and "
-          f"{forged - 1} forgeries not decided, {libs} libfuncs of {len(programs)} programs have the form that "
+          f"{forged - 1} forgeries not decided, {2 * sum(ok for ok, _ in READ_EDITS.values())} changes of the reads proved "
+          f"under a premise and {2 * sum(not ok for ok, _ in READ_EDITS.values())} not decided, {libs} libfuncs of {len(programs)} programs have the form that "
           "Cairo gives them")
 
 

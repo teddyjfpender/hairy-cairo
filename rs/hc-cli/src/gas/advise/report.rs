@@ -227,13 +227,15 @@ impl Advised<'_> {
             "format": FORMAT, "result": verdict.name(), "basis": basis(),
             "tests": self.project.tests, "prices": crate::gas::report::prices(prices),
             "profiles": self.project.profiles(),
+            "classes": crate::gas::report::classes(self.project, self.costs.calls),
             "patch_directory": base,
             "suggestions": self.good.iter().enumerate().map(|(i, one)| self.row(i + 1, one)).collect::<Vec<_>>(),
             "next": self.next(verdict), "together": self.together(),
             "not_shown": self.hidden, "not_run": self.unused, "skipped": skipped,
             "broken_files": self.broken, "unknown": unknown,
             "failed_tests": crate::gas::report::failed_tests(self.project),
-            "untraced": crate::gas::report::untraced(self.project), "warnings": self.project.warnings,
+            "untraced": crate::gas::report::untraced(self.project),
+            "fuzz_tests": self.project.fuzzed, "warnings": self.project.warnings,
         })
     }
 
@@ -470,6 +472,9 @@ pub(super) fn text(report: &Value) -> String {
     }
     for row in list(&report["untraced"]) {
         let _ = writeln!(out, "unknown: test {}: {}", word(&row["test"]), word(&row["reason"]));
+    }
+    if let Some(line) = crate::gas::report::not_measured(report) {
+        let _ = writeln!(out, "{line}");
     }
     for file in list(&report["broken_files"]) {
         let _ = writeln!(out, "unknown: {}: the parser reports an error", word(file));

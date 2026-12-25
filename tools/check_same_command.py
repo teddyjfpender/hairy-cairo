@@ -3,7 +3,8 @@
 Compile a small contract and edited versions of it with the pinned Cairo 2.22.0 compiler, and pack
 them as contract classes. A harmless edit has to be proved. An edit that changes the behaviour must
 come with an input that shows it, or stay undecided, and is never called the same. An edit without a
-visible effect is never called different. A class is always the same as itself. Then test the exit
+visible effect is never called different, also if only an impossible state would show one. An edit that
+only changes the reads of the storage has a weaker proof on request. A class is always the same as itself. Then test the exit
 codes, the JSON, the source lines, two directories, and answers of other programs that the command has
 to refuse. Last, test that `hc same`, `hc bound` and `hc certify` refuse a class file that is older than
 another version of its source. Run after building hc, hc-oracle and hc-check.
@@ -17,6 +18,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -138,15 +140,87 @@ CHANGED = {
         ("-> u64 { load(key).try_into()", "-> u64 { let x: u8 = load(key).try_into()"),
         (".expect('StoreU64 - non u64') }", ".expect('StoreU8 - non u8'); x.into() }")], None),
 }
-# No proof today, and no difference that a contract can come to.
-OPEN = {
+# Not the same, because the reads differ, and no difference that a contract can come to. The weaker proof
+# of `--ignore-reads` covers them.
+READS = {
     "two reads swapped": ("sum", [("    let first = small(4);\n    let second = small(5);",
                                    "    let second = small(5);\n    let first = small(4);")]),
+    "a read that serves twice": ("pay", [("let paid: u128", "let _paid: u128"),
+                                         ("store(3, (paid + amount).into());\n    call",
+                                          "let again: u128 = load(3).try_into().expect('StoreU128 - non u128');\n"
+                                          "    store(3, (again + amount).into());\n    call")]),
+    "a read before a check": ("set_limit", [
+        ("    assert(value <= 100, 'too much');\n", ""),
+        ("== load(2), 'not owner');\n    store(1", "== { let owner = load(2); assert(value <= 100, 'too much'); owner },"
+                                                 " 'not owner');\n    store(1")]),
 }
+# A read that differs in a way that the weaker proof must not cover, in the same form. No input shows the
+# last one, because the search never changes the storage during a call.
+READS_CHANGED = {
+    "a read of another slot": ("limit", [("array![load(1)]", "array![load(2)]")]),
+    "a read after a write": ("set_limit", [
+        ("    store(1, value.into());\n", "    let before = load(1);\n    store(1, value.into());\n"),
+        ("    array![].span()\n}\nfn pay", "    array![before].span()\n}\nfn pay")],
+        [("    let before = load(1);\n    store(1, value.into());\n",
+          "    store(1, value.into());\n    let before = load(1);\n")]),
+    "a read after a call": ("pay", [
+        ("    call_contract_syscall(", "    let before = load(8);\n    call_contract_syscall("),
+        ("        .unwrap_syscall()\n}", "        .unwrap_syscall();\n    array![before].span()\n}")],
+        [("    let before = load(8);\n", ""), ("    array![before]", "    let before = load(8);\n    array![before]")]),
+}
+# The old version checks the type of a value that the new one no longer reads. The search can put a value
+# there that has not this type, but the contract cannot. The first texts go into both versions.
+IMPOSSIBLE = ([("array![first.into() + second.into()].span()", "array![first.into()].span()"),
+               ("    assert(second < 1000, 'second');\n", ""), ("let second", "let _second")],
+              [("    let _second = small(5);\n", "")])
+# A border that shows only in a state that the contract made itself, because of the hash.
+MADE = ([(" == load(2), 'not owner');\n    store(1, value.into());",
+          " == load(2) || true, 'not owner');\n    store(1, value.into());\n"
+          "    store(7, core::pedersen::pedersen(value.into(), 3));"),
+         ("    array![load(1)].span()", "    if load(7) == core::pedersen::pedersen(load(1), 3) && small(1) > 50 "
+                                        "{ return array![1].span(); }\n    array![0].span()")],
+        [("small(1) > 50", "small(1) > 60")])
 # Behind a check that no search passes. The first text goes into both versions.
 HIDDEN = ("    assert(value <= 100, 'too much');",
           "    assert(value <= 100, 'too much');\n"
           "    if core::pedersen::pedersen(value.into(), 1) == 5 { return array![1].span(); }", "array![1]", "array![2]")
+
+# The names `balances` and `swap_exact` are in the source file only. The class has their hashes.
+MARKET = """
+#[feature("corelib-internal-use")]
+use core::starknet::{SyscallResultTrait, StorageAddress};
+#[feature("corelib-internal-use")]
+use core::starknet::storage_access::{storage_address_from_base_and_offset, storage_base_address_from_felt252};
+#[feature("corelib-internal-use")]
+use core::starknet::syscalls::{call_contract_syscall, storage_read_syscall, storage_write_syscall};
+
+const BALANCES: felt252 = 0x25b1ef8ee6544359221f3cf316f768360e83448109193bdcef77f52a79d95c4;
+const SWAP_EXACT: felt252 = 0x34770f7e915c38e45c0d12b02d00535c39f4bc8a44649ab35181b984793bc18;
+
+fn place(who: felt252, at: u8) -> StorageAddress {
+    storage_address_from_base_and_offset(storage_base_address_from_felt252(core::pedersen::pedersen(BALANCES, who)), at)
+}
+fn ask(amount: felt252) -> felt252 {
+    let amounts = array![amount FEE].span();
+    let answer = call_contract_syscall(0x70.try_into().unwrap(), SWAP_EXACT, amounts).unwrap_syscall();
+    *answer.at(0)
+}
+fn deposit(mut data: Span<felt252>) -> Span<felt252> {
+    let who = *data.pop_front().expect('bad input');
+    let before = storage_read_syscall(0, place(who, 0)).unwrap_syscall();
+    storage_write_syscall(0, place(who, 0), before + 1).unwrap_syscall();
+    storage_write_syscall(0, place(who, 1), COUNT).unwrap_syscall();
+    array![].span()
+}
+fn swap(mut data: Span<felt252>) -> Span<felt252> {
+    let answer = ask(*data.pop_front().expect('bad input'));
+    if answer != 0x1234567 { core::panic_with_felt252(answer) }
+    array![].span()
+}
+fn quote(mut data: Span<felt252>) -> Span<felt252> {
+    core::panic_with_felt252(ask(*data.pop_front().expect('bad input')))
+}
+"""
 
 
 def run(*command):
@@ -154,8 +228,7 @@ def run(*command):
     require(done.returncode == 0, f"{command[1]} failed: {done.stderr}")
 
 
-def edited(edits):
-    text = BASE
+def edited(edits, text=BASE):
     for old, new in edits:
         require(old in text, f"the text of an edit is gone: {old}")
         text = text.replace(old, new)
@@ -216,7 +289,8 @@ class Tools:
         report = envelope(out, "same", code, file)
         rows = [row for c in report["classes"] for row in c["entry_points"]]
         for row in rows:
-            basis = {"same": "proved", "different": "measured", "not decided": None, "no counterpart": "compared"}
+            basis = {"same": "proved", "same apart from reads": "proved", "different": "measured", "not decided": None,
+                     "no counterpart": "compared"}
             require(row["basis"] == basis[row["result"]], f"wrong basis: {row}")
             require(("difference" in row) == (row["result"] == "different"), f"a result without an input: {row}")
             require(("obstacle" in row) or row["result"] in ("same", "no counterpart"), f"no obstacle: {row}")
@@ -229,6 +303,12 @@ class Tools:
                 require(panics == sorted(panics, reverse=True) and sum(panics) <= search["agreed"] - search["returned"]
                         and bool(panics) == (search["agreed"] > search["returned"]), f"panics: {search}")
                 require("caller" in search["chosen"] and search["fixed"], f"what the search chose: {search}")
+                require(0 <= search["made"] <= search["inputs"], f"states made by calls: {search}")
+            if "difference" in row:
+                input_ = row["difference"]["input"]
+                require(input_["state"] in ("chosen", "new contract", "made by calls")
+                        and (input_["state"] == "made by calls") == bool(input_.get("calls"))
+                        and (input_["state"] != "new contract" or not input_["storage"]), f"the state: {input_}")
         for side in ("old", "new"):
             for found, path in ((c["identity"].get(side), c.get(side)) for c in report["classes"]):
                 # The network knows no class without an ABI, so it has no hash.
@@ -237,7 +317,15 @@ class Tools:
         for program, name in zip(report["programs"], ("hc", "hc-check", "hc-oracle"), strict=True):
             require(program["name"] == name, f"unexpected program {program}")
         require(report["trusted"], "the report does not say what it trusts")
-        require((report["next"] is None) == (report["result"] == "same"), f"next step: {report['next']}")
+        # If all is the same, a next step can only be about the ABI, or about a file that nothing connects
+        # with a source.
+        done = report["result"].startswith("same")
+        loose = any(c["source_check"].get("new", {}).get("result") == "unknown" for c in report["classes"])
+        other = any(row["effect"] != "compatible" for c in report["classes"] for row in c.get("abi", {}).get("changes", []))
+        about = "read `abi` of" if other else "scarb build"
+        require(report["next"] is None and not other or not done or (loose or other) and about in report["next"],
+                f"next: {report['next']}")
+        require(done or report["next"], "no next step")
         return report, {row["name"]: row for row in rows}
 
 
@@ -269,13 +357,67 @@ def check_changed(tools, base, pool):
     pool.map(check, enumerate(CHANGED.items()))
 
 
-def check_open(tools, base, pool):
-    for name, (entry, edits) in OPEN.items():
-        _, rows = tools.report(base, tools.pack("new", edited(edits)), expect=UNKNOWN)
-        require(rows[entry]["result"] == "not decided", f"{name}: {rows[entry]['result']}")
-        search = rows[entry]["search"]
-        require(search["basis"] == "measured" and search["agreed"] > 100, f"{name}: {search}")
-        require(all(search["reached"].values()), f"{name}: the search did not come to the change: {search}")
+def equal_runs(name, row):
+    """Not decided, although the search came to the change on many inputs."""
+    require(row["result"] == "not decided", f"{name}: {row}")
+    search = row["search"]
+    require(search["basis"] == "measured" and search["agreed"] > 100, f"{name}: {search}")
+    require(all(search["reached"].values()), f"{name}: the search did not come to the change: {search}")
+
+
+def check_reads(tools, base, pool):
+    """The weaker proof has its own name, comes only on request, and says what it assumes."""
+    for name, (entry, edits) in READS.items():
+        report, rows = tools.report(base, tools.pack("new", edited(edits)), expect=UNKNOWN)
+        equal_runs(name, rows[entry])
+        require(report["claim_apart_from_reads"] is None, f"{name}: a claim that nobody asked for")
+        # The next step is the command that gives the weaker proof.
+        command = report["next"].split("`")[1]
+        require(command.startswith("hc same ") and command.endswith(f" --entry {entry} --ignore-reads"), command)
+        report, rows = tools.report(*shlex.split(command)[2:], expect=FINE)
+        require(report["result"] == rows[entry]["result"] == "same apart from reads", f"{name}: {rows[entry]}")
+        require(report["counts"]["same apart from reads"] == 1 and report["counts"]["same"] == 0, f"{report['counts']}")
+        require("changes nothing" in report["claim_apart_from_reads"], f"no premise: {report}")
+    _, out, _ = tools.same(*shlex.split(command)[2:])
+    require("0 same (proved), 1 same apart from reads (proved), 0 different" in out and "changes nothing" in out, out)
+    # The strong proof is still the one for all others.
+    _, rows = tools.report(base, tools.tmp / "new.contract_class.json", "--ignore-reads", expect=FINE)
+    require([name for name, row in rows.items() if row["result"] != "same"] == [entry], f"{rows}")
+    for name, (entry, *edits) in READS_CHANGED.items():
+        both, new = edits if len(edits) == 2 else ([], edits[0])
+        paths = tools.pack("reads", edited(both)), tools.pack("reads2", edited(new, edited(both)))
+        hidden = entry == "pay"
+        _, rows = tools.report(*paths, "--ignore-reads", expect=UNKNOWN if hidden else FINDING)
+        require(rows[entry]["result"] == ("not decided" if hidden else "different"), f"{name}: {rows[entry]}")
+    # The place is the one that stopped the weaker proof. A read in front of it is not to blame.
+    both, new = IMPOSSIBLE
+    paths = tools.pack("skipped", edited(both)), tools.pack("skipped2", edited(new, edited(both)))
+    for options, read in ((), True), (("--ignore-reads",), False):
+        obstacle = tools.report(*paths, *options, "--no-search", expect=UNKNOWN)[1]["sum"]["obstacle"]
+        require(("storage_read_syscall" in obstacle["reason"]) == read, f"{options}: {obstacle}")
+    for name, (entry, _, edits, _) in CHANGED.items():
+        new = tools.pack("new", edited(edits))
+        _, rows = tools.report(base, new, "--entry", entry, "--ignore-reads", "--no-search", expect=UNKNOWN)
+        require(rows[entry]["result"] == "not decided", f"{name}: {rows[entry]}")
+
+
+def check_states(tools, base, pool):
+    """The search does not call a state a difference that the types of the contract exclude, and it finds states
+    that only calls of the contract make."""
+    both, new = IMPOSSIBLE
+    paths = tools.pack("state", edited(both)), tools.pack("state2", edited(new, edited(both)))
+    _, rows = tools.report(*paths, expect=UNKNOWN)
+    equal_runs("a read with a check of its type", rows["sum"])
+    both, new = MADE
+    paths = tools.pack("state", edited(both)), tools.pack("state2", edited(new, edited(both)))
+    report, rows = tools.report(*paths, expect=FINDING)
+    shown = rows["limit"]["difference"]["input"]
+    require(shown["state"] == "made by calls", f"another state: {shown}")
+    last = [call for call in shown["calls"] if call["name"] == "set_limit"][-1]
+    require(50 < int(last["arguments"][0]["felts"][0], 16) <= 60, f"not the border: {shown['calls']}")
+    require("with the calls before it" in report["next"], report["next"])
+    _, out, _ = tools.same(*paths)
+    require("These calls of the old version make the state before it:" in out and "set_limit(value = 0x3" in out, out)
 
 
 def check_hidden(tools, base, pool):
@@ -309,7 +451,7 @@ def check_hidden(tools, base, pool):
         require(code == UNKNOWN and text in flat, f"the text does not say `{text}`:\n{out}")
     # With the search switched off nothing is said about inputs.
     _, out, _ = tools.same(*paths, "--no-search")
-    require("came to" not in out and "To try more" not in out, f"unexpected text:\n{out}")
+    require("came to" not in out and "--inputs" not in out, f"unexpected text:\n{out}")
 
 
 def check_names(tools, base, pool):
@@ -340,6 +482,45 @@ def check_names(tools, base, pool):
     require(gaps["new"]["no_entry_point"] == ["ceiling"] and len(gaps["new"]["not_in_abi"]) == 1, f"gaps: {gaps}")
 
 
+def check_abi(tools, base, pool):
+    """The same code with another ABI is the same, and the report says who can read it in another way."""
+    def changed(name, change):
+        abi = json.loads(json.dumps(ABI))
+        change({item["name"]: item for item in abi[0]["items"]})
+        return tools.pack(name, BASE, abi=abi)
+
+    def swap(items):
+        items["left"]["inputs"].reverse()
+
+    def view(items):
+        items["limit"]["state_mutability"] = "external"
+
+    def rename(items):
+        items["set_limit"]["inputs"][0]["name"] = "ceiling"
+
+    for name, entry, change, effect in (("swap", "left", swap, "breaking"), ("rename", "set_limit", rename, "renamed")):
+        new = changed(name, change)
+        report, rows = tools.report(base, new, expect=FINE)
+        require(rows[entry]["result"] == "same" and rows[entry]["abi_changes"] == [{"what": "arguments", "effect": effect}],
+                f"{name}: {rows[entry]}")
+        require(not any(row["abi_changes"] for key, row in rows.items() if key != entry), f"{name}: {rows}")
+        found = report["classes"][0]["abi"]
+        require(found["result"] == "changed" and [row["name"] for row in found["changes"]] == [entry], f"{name}: {found}")
+        require(report["next"].startswith(f"read `abi` of {entry}. "), f"{name}: {report['next']}")
+        summary = tools.tmp / "abi.md"
+        _, out, _ = tools.same(base, new, "--markdown", summary)
+        for text in (out, summary.read_text().replace("\\_", "_")):
+            require(f"function {entry} arguments changed" in text, f"{name}: {text}")
+        # The question is about one entry point, and nothing changed there.
+        report, _ = tools.report(base, new, "--entry", "sum", expect=FINE)
+        require(report["classes"][0]["abi"]["result"] == "equal", f"{name}: {report['classes'][0]['abi']}")
+    report, rows = tools.report(base, changed("view", view), expect=FINE)
+    require(report["classes"][0]["abi"]["changes"][0]["effect"] == "compatible" and not rows["limit"]["abi_changes"],
+            f"a change that no caller sees: {report['classes'][0]['abi']}")
+    report, _ = tools.report(base, tools.pack("no-abi", BASE, abi=None), expect=FINE)
+    require(report["classes"][0]["abi"]["result"] == "unknown", f"without an ABI: {report['classes'][0]['abi']}")
+
+
 def check_identity(tools, base, pool):
     """The report names the files and the programs, so that a reader can compare them later."""
     digest = lambda path: hashlib.sha256(Path(path).read_bytes()).hexdigest()  # noqa: E731
@@ -364,7 +545,7 @@ def check_report(tools, base, pool):
     # The same seed gives the same report.
     require(tools.same(base, new, "--json") == tools.same(base, new, "--json"), "two runs differ")
     # The time ends a search at another input each time, and the report says so.
-    swapped = tools.pack("swapped", edited(OPEN["two reads swapped"][1]))
+    swapped = tools.pack("swapped", edited(READS["two reads swapped"][1]))
     for options, end in (("300", "600"), "inputs"), (("1000000", "1"), "time"):
         options = "--entry", "sum", "--inputs", options[0], "--timeout", options[1]
         ended = tools.report(base, swapped, *options, expect=UNKNOWN)[1]["sum"]["search"]["ended_by"]
@@ -432,11 +613,86 @@ def check_report(tools, base, pool):
     require("1 class without a counterpart: app_Old (only old)" in out, f"a lost class is not in the text:\n{out}")
 
 
+def check_shown(tools, base, pool):
+    """What a reader needs to judge a difference: names, and the calls whose answers the search made up."""
+    source, names = tools.tmp / "market.cairo", ("deposit", "swap", "quote")
+    source.write_text("struct Storage { balances: Map<felt252, Entry> }\ntrait IPool { fn swap_exact(); }\n")
+    places = {"0": [[str(source), {"start": {"line": 0, "col": 0}, "end": {"line": 0, "col": 1}}, False]]}
+    abi = [{"type": "function", "name": name, "inputs": [{"name": "value", "type": "core::felt252"}]} for name in names]
+    old, new = (tools.pack(side, MARKET.replace("FEE", fee).replace("COUNT", count), abi, names, places)
+                for side, fee, count in (("old", "", "7"), ("new", ", 5", "8")))
+    summary = tools.tmp / "shown.md"
+    _, rows = tools.report(old, new, expect=FINDING)
+    _, out, _ = tools.same(old, new, "--markdown", summary)
+
+    # An entry of a map, and the second felt of its value.
+    found = rows["deposit"]["difference"]
+    who, at = found["input"]["calldata"][0], found["what"].removeprefix("the storage at ")
+    require(found["names"][at] == f"balances[{who}] + 1", f"the name of {at}: {found}")
+    require(found["places"][at]["keys"] == [who] and found["first"] is None, f"the place of {at}: {found}")
+    require(f"      storage balances[{who}] + 1 (at {at}): old 0x7, new 0x8\n" in out, f"no values:\n{out}")
+    # Brackets have a meaning in Markdown.
+    require(f"the storage at {at} (balances\\[{who}\\] + 1)" in summary.read_text(), f"no name:\n{summary.read_text()}")
+
+    # With one answer for both calls the runs go on, and the call is the difference.
+    found = rows["swap"]["difference"]
+    old_call, new_call = found["first"]["old"], found["first"]["new"]
+    require(found["what"] == "a call" and found["first"]["other_answers"] is False, f"two answers: {found}")
+    require(new_call["calldata"] == [*old_call["calldata"], "0x5"], f"the calls: {found['first']}")
+    require(len({json.dumps(row["data"]) for row in found["input"]["answers"]}) == 1, f"the answers: {found['input']}")
+    require(f"        old: call of swap_exact({old_call['calldata'][0]}) at 0x70\n" in out
+            and f"        new: call of swap_exact({old_call['calldata'][0]}, 0x5) at 0x70\n" in out, f"no calls:\n{out}")
+
+    # Both fail with the answer, so the difference is only that the search chose two of them. It says so.
+    found = rows["quote"]["difference"]
+    require(found["what"] == "the panic data" and found["first"]["other_answers"] is True, f"no warning: {found}")
+    require(out.count("These two calls got different answers, which the search made up") == 1, f"no warning:\n{out}")
+    require("the panic data (if two different calls of other contracts get different answers)" in summary.read_text(),
+            f"no warning:\n{summary.read_text()}")
+
+    # Without the word nobody claims a name, but the map and the key are known.
+    source.write_text("struct Storage { funds: u8 }")
+    found = tools.report(old, new, "--entry", "deposit", expect=FINDING)[1]["deposit"]["difference"]
+    require(found["names"] == {} and found["places"], f"a name from nowhere: {found}")
+
+
+def check_callbacks(tools, base, pool):
+    """An entry point that is the same can still give another result: a contract that it calls can call a changed one."""
+    new, summary = tools.pack("new", edited(CHANGED["a border"][2])), tools.tmp / "callbacks.md"
+    brief = lambda rows: [(row["name"], row["result"]) for row in rows]  # noqa: E731
+    report, rows = tools.report(base, new, expect=FINDING)
+    require([name for name, row in rows.items() if row["calls_out"]] == ["pay"], f"calls of other contracts: {rows}")
+    found = report["classes"][0]["callbacks"]
+    require(brief(found["callers"]) == [("pay", "same")] and brief(found["changed"]) == [("set_limit", "different")]
+            and found["left_out"] == 0, f"callbacks: {found}")
+    _, out, _ = tools.same(base, new, "--markdown", summary)
+    require("Callbacks: these are the same, but they call other contracts" in out
+            and "      pay\n" in out and "      set_limit (different)\n" in out, f"no callbacks in the text:\n{out}")
+    require("`pay` is the same, but call" in summary.read_text() and "`set_limit` (different)" in summary.read_text(),
+            f"no callbacks in the summary:\n{summary.read_text()}")
+    # The other entry points can have changed too, unless it is the same file.
+    found = tools.report(base, new, "--entry", "pay", expect=FINE)[0]["classes"][0]["callbacks"]
+    require(found["changed"] == [] and found["left_out"] == len(ENTRIES) - 1, f"callbacks with --entry: {found}")
+    for args in ([base, base], [base, base, "--entry", "pay"], [base, new, "--entry", "limit"]):
+        report, _ = tools.report(*args, expect=FINE)
+        _, out, _ = tools.same(*args, "--markdown", summary)
+        require(report["classes"][0]["callbacks"] is None and "Callbacks:" not in out
+                and "is the same, but call" not in summary.read_text(), f"callbacks for {args}")
+    # Another contract of the same comparison can be the one that is called.
+    for side, text in ("calls/old", BASE), ("calls/new", edited(CHANGED["a border"][2])):
+        tools.pack(f"{side}/app_Changed", text, entries=("set_limit",))
+        tools.pack(f"{side}/app_Same", BASE)
+    report, _ = tools.report(tools.tmp / "calls/old", tools.tmp / "calls/new", expect=FINDING)
+    require([c["callbacks"] for c in report["classes"]] == [None, None], "a callback without a call or a change")
+    _, out, _ = tools.same(tools.tmp / "calls/old", tools.tmp / "calls/new")
+    require("1 entry point is the same but can call a contract of another class" in out, f"no word about calls:\n{out}")
+
+
 def check_expected(tools, base, pool):
     """A list of the changes that the author means to make, and the files for a pull request."""
     old, new = tools.tmp / "before", tools.tmp / "after"
     both = [edit for name in ("a border", "another slot") for edit in CHANGED[name][2]]
-    swap = OPEN["two reads swapped"][1]
+    swap = READS["two reads swapped"][1]
     tools.pack("before/app_Limit", BASE)
     tools.pack("after/app_Limit", edited(both + swap))
     tools.pack("before/app_Old", BASE)
@@ -498,10 +754,16 @@ def check_expected(tools, base, pool):
     for args in (["--report", base], ["--markdown", base], ["--report", report, "--markdown", report], ["--report", tools.tmp / "no/such/directory"]):
         code, out, err = tools.same(base, base, *args)
         require(code == ERROR and err and not out and base.read_bytes() == before, f"exit code {code} for {args}")
-    for text in ("Limit.sum = same", "Limit sum", "a.b.c", ".sum"):
-        listed.write_text(f"# a comment\n{text}\n")
-        code, out, err = tools.same(old, new, "--expect", listed)
-        require(code == ERROR and "expected.txt:2" in err and not out, f"exit code {code} for {text!r}: {err}")
+    # A mistake in the list is an error like any other: nobody may read the files of an earlier run.
+    for text in ("Limit.sum = same", "Limit sum", "a.b.c", ".sum", None):
+        report.write_text("an earlier run")
+        summary.write_text("an earlier run")
+        listed.unlink() if text is None else listed.write_text(f"# a comment\n{text}\n")
+        code, out, err = tools.same(old, new, "--expect", listed, "--report", report, "--markdown", summary)
+        reason = "expected.txt" if text is None else "expected.txt:2"
+        require(code == ERROR and reason in err and not out, f"exit code {code} for {text!r}: {err}")
+        require(reason in json.loads(report.read_text())["reason"] and "no report" in summary.read_text()
+                and "earlier" not in summary.read_text(), f"the files of an earlier run for {text!r}")
 
 
 def check_errors(tools, base, pool):
@@ -614,6 +876,23 @@ mkdir -p "$2/dev" && cp {new} "$2/dev/app_C.contract_class.json"
             require("scarb build" in " ".join((out + err).split()), f"{command}: no next step: {out}{err}")
             require(command == "certify" or "\ncode: stale-class\n" in err, f"{command}: no code: {err}")
     require(len((tools.tmp / "scarb.log").read_text()) > len(log), "no build")
+    # A directory for the output that the user chose, for example with SCARB_TARGET_DIR.
+    chosen = tools.pack("project/out/dev/app_C", BASE)
+    env = {"HC_SCARB": str(scarb)}.items()
+    tools.pack("new", edited(CHANGED["a border"][2]))
+    age(source, 100)
+    report, _ = tools.report(base, chosen, "--entry", "limit", expect=FINE, env=env)
+    require("scarb build" in report["next"], f"a file that nothing connects with the source: {report['next']}")
+    _, out, _ = tools.same(base, chosen, "--entry", "limit", env=env)
+    require("WARNING: nothing shows that" in out, f"no warning: {out}")
+    (root / "out/CACHEDIR.TAG").write_text("# This file is a cache directory tag created by scarb.\n")
+    for command, args in (("same", [base, chosen]), ("bound", [chosen]), ("certify", [chosen])):
+        report = tools.failed(command, *args, code="stale-class", env=env)
+        # A build without the option would leave this file as it is.
+        require(f"run `SCARB_TARGET_DIR={root}/out scarb build` in {root} " in report["next"], f"{command}: {report['next']}")
+    # As the old version it can be a copy of the whole directory.
+    tools.report(chosen, base, "--entry", "limit", expect=FINE, env=env)
+    age(source, 5)
     # The option skips the build, and both forms of the report say so.
     log = (tools.tmp / "scarb.log").read_text()
     checks(("unknown", ["src/lib.cairo"]), env=env, more=["--allow-stale"])
@@ -622,9 +901,9 @@ mkdir -p "$2/dev" && cp {new} "$2/dev/app_C.contract_class.json"
     require(log == (tools.tmp / "scarb.log").read_text(), "--allow-stale started a build")
 
 
-GROUPS = {"harmless": check_harmless, "changed": check_changed, "open": check_open, "hidden": check_hidden,
-          "report": check_report, "names": check_names, "identity": check_identity, "expected": check_expected,
-          "errors": check_errors, "stale": check_stale}
+GROUPS = {"harmless": check_harmless, "changed": check_changed, "reads": check_reads, "states": check_states, "hidden": check_hidden,
+          "report": check_report, "names": check_names, "abi": check_abi, "identity": check_identity,
+          "shown": check_shown, "callbacks": check_callbacks, "expected": check_expected, "errors": check_errors, "stale": check_stale}
 
 
 def main():
@@ -643,7 +922,7 @@ def main():
             pool.submit(group, GROUPS[group], tools.part(group), base, pool)
         pool.finish()
     selection.summary(f"hc same: {len(HARMLESS)} harmless edits proved, {len(CHANGED)} changed ones shown by an input, "
-                      f"{len(OPEN)} not decided, and an old class file is refused")
+                      f"{len(READS)} the same apart from reads, and an old class file is refused")
 
 
 if __name__ == "__main__":

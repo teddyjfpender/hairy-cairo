@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
@@ -22,24 +22,31 @@ use crate::problem::{Code, Problem};
 /// Changes when a field is removed or gets another meaning. New fields can appear without that.
 const FORMAT: &str = "hc-gas-diff/v1";
 
+/// A saved report has no lines that could explain a change.
+pub(super) const SAVED: &str =
+    "compared: the old totals come from a saved report. It has no source, so no causes are known";
+
+const NO_CAUSES: &str = "compare with the package directory of the old version to see the causes, or \
+                         accept the calls over the limit with a higher --max-increase";
+
 #[derive(Debug, clap::Args)]
 pub(super) struct Options {
-    /// Package directory of the old version, with its saved traces.
-    old: PathBuf,
+    /// Package directory of the old version, with its saved traces, or a file of `hc gas --report`.
+    pub(super) old: PathBuf,
     /// Package directory of the new version, with its saved traces.
-    new: PathBuf,
+    pub(super) new: PathBuf,
     #[command(flatten)]
-    filter: Filter,
+    pub(super) filter: Filter,
     /// Fail with exit code 1 if a call costs more than this above the old version: `1%` or `5000`.
     /// Give it again for an entry point with a limit of its own: `Token.transfer=20%`.
     #[arg(long, value_name = "LIMIT", value_parser = limit)]
-    max_increase: Vec<Limit>,
+    pub(super) max_increase: Vec<Limit>,
     #[command(flatten)]
     pub(super) output: Output,
 }
 
 impl Options {
-    pub(super) fn packages(&self) -> [&std::path::Path; 2] {
+    pub(super) fn packages(&self) -> [&Path; 2] {
         [&self.old, &self.new]
     }
 }
@@ -66,19 +73,9 @@ struct Sides {
 impl Sides {
     /// What a reader has to know next to the numbers.
     fn warnings(&self, entries: &[Value], calls: &(Vec<Call>, Vec<Call>)) -> Vec<String> {
-        let mut warnings = Vec::new();
-        for entry in entries {
-            let turned = turned(list(entry, "calls"));
-            let name = entry["entry"].as_str().unwrap_or("?");
-            warnings
-                .extend(turned.iter().map(|text| format!("{name} behaves differently: {text}")));
-        }
+        let mut warnings = turned(entries);
         for (side, project) in [("old", &self.old), ("new", &self.new)] {
             warnings.extend(project.warnings.iter().map(|text| format!("{side} version: {text}")));
-        }
-        if entries.is_empty() {
-            warnings
-                .push("the two versions have no call in common, so nothing was compared".into());
         }
         for file in self.edits.broken() {
             warnings.push(format!(
@@ -94,14 +91,8 @@ impl Sides {
                 "the compiler version changed, and that can change the gas of any line".into(),
             );
         }
-        let profiles = (self.old.profiles(), self.new.profiles());
-        if profiles.0 != profiles.1 {
-            warnings.push(
-                "the tests of the two versions ran with different Scarb profiles, and that can change \
-                 the gas of any line"
-                    .into(),
-            );
-        }
+        let [old, new] = [&self.old, &self.new].map(|project| json!(project.profiles()));
+        warnings.extend(profiles_differ(&old, &new));
         warnings
     }
 
@@ -154,17 +145,10 @@ impl Sides {
 
     fn entry(&self, name: &str, pairs: &[(&Call, &Call)], limit: Option<&Limit>) -> Value {
         let mut causes = Causes::new();
-        let mut rows = Vec::new();
-        for (old, new) in pairs {
-            let unknown = old.gas.as_ref().err().or(new.gas.as_ref().err());
-            self.add((old, new), &mut causes);
-            rows.push(json!({
-                "test": new.key.test, "number": new.key.number, "old": old.total, "new": new.total,
-                "change": new.total - old.total, "unknown": unknown,
-                "failed": {"old": old.failed, "new": new.failed},
-                "over_limit": limit.is_some_and(|limit| limit.exceeded(old.total, new.total)),
-            }));
+        for pair in pairs {
+            self.add(*pair, &mut causes);
         }
+        let rows: Vec<Value> = pairs.iter().map(|pair| row(*pair, limit)).collect();
         let mut causes: Vec<_> = causes.into_iter().collect();
         causes.sort_by_key(|(_, (sums, _))| -sums.values().sum::<i64>().abs());
         let causes: Vec<Value> =
@@ -206,7 +190,7 @@ impl Sides {
 type Causes = BTreeMap<Cause, (BTreeMap<Kind, i64>, usize)>;
 
 fn size(class: &Class) -> Value {
-    json!({"sierra_felts": class.sierra_felts, "casm_felts": class.casm_felts,
+    json!({"class_hash": class.hash, "sierra_felts": class.sierra_felts, "casm_felts": class.casm_felts,
            "compiler": class.compiler})
 }
 
@@ -217,8 +201,9 @@ fn text_at(project: &Project, name: &str, line: u32) -> Option<String> {
 }
 
 /// Calls that the other version does not have, and whether that is because their test fails there.
-fn keys(calls: &[Call], other: &BTreeMap<&Key, &Call>, failed: &[String]) -> Value {
-    let only = calls.iter().filter(|call| !other.contains_key(&call.key));
+fn keys(calls: &[Call], other: &[Call], failed: &[String]) -> Value {
+    let other: BTreeSet<&Key> = other.iter().map(|call| &call.key).collect();
+    let only = calls.iter().filter(|call| !other.contains(&call.key));
     only.map(|call| {
         json!({"test": call.key.test, "entry": call.key.entry(), "number": call.key.number,
                "total": call.total, "test_failed": failed.contains(&call.key.test)})
@@ -228,22 +213,43 @@ fn keys(calls: &[Call], other: &BTreeMap<&Key, &Call>, failed: &[String]) -> Val
 
 /// A call that succeeds in one version and fails in the other does something else, also if its test
 /// passes.
-fn turned(rows: &[Value]) -> Vec<String> {
+pub(super) fn turned(entries: &[Value]) -> Vec<String> {
     let word = |failed: &Value| match failed.as_bool() {
         Some(true) => Some("fails"),
         Some(false) => Some("succeeds"),
         None => None,
     };
-    let text = |row: &Value| {
+    let text = |entry: &Value, row: &Value| {
         let (old, new) = (word(&row["failed"]["old"])?, word(&row["failed"]["new"])?);
         let (test, number) = (row["test"].as_str()?, &row["number"]);
+        let name = entry["entry"].as_str().unwrap_or("?");
         (old != new).then(|| {
             format!(
-                "in test {test}, call {number} {old} in the old version and {new} in the new one"
+                "{name} behaves differently: in test {test}, call {number} {old} in the old version \
+                 and {new} in the new one"
             )
         })
     };
-    rows.iter().filter_map(text).collect()
+    let rows =
+        entries.iter().flat_map(|entry| list(entry, "calls").iter().map(move |r| (entry, r)));
+    rows.filter_map(|(entry, row)| text(entry, row)).collect()
+}
+
+pub(super) fn profiles_differ(old: &Value, new: &Value) -> Option<String> {
+    let text = "the tests of the two versions ran with different Scarb profiles, and that can change \
+                the gas of any line";
+    (old != new).then(|| text.into())
+}
+
+/// The totals of one call before and after the change.
+pub(super) fn row((old, new): (&Call, &Call), limit: Option<&Limit>) -> Value {
+    json!({
+        "test": new.key.test, "number": new.key.number, "old": old.total, "new": new.total,
+        "change": new.total - old.total,
+        "unknown": old.gas.as_ref().err().or(new.gas.as_ref().err()),
+        "failed": {"old": old.failed, "new": new.failed},
+        "over_limit": limit.is_some_and(|limit| limit.exceeded(old.total, new.total)),
+    })
 }
 
 /// The largest cause inside a called contract. `follow` leaves a row that only says that a call
@@ -269,7 +275,7 @@ fn follow(entries: &[Value], cause: &Value) -> Option<Value> {
 
 /// Calls are paired by position. If a test makes another number of calls to an entry point, a pair
 /// can be two different calls.
-fn shifted(old: &[Call], new: &[Call]) -> Option<String> {
+pub(super) fn shifted(old: &[Call], new: &[Call]) -> Option<String> {
     let count = |calls: &[Call]| {
         let mut counts: BTreeMap<(String, String), usize> = BTreeMap::new();
         for call in calls {
@@ -293,7 +299,118 @@ fn shifted(old: &[Call], new: &[Call]) -> Option<String> {
     ))
 }
 
+/// The calls that both versions have, by entry point.
+pub(super) fn pairs<'a>(
+    old: &'a [Call],
+    new: &'a [Call],
+) -> BTreeMap<String, Vec<(&'a Call, &'a Call)>> {
+    let before: BTreeMap<&Key, &Call> = old.iter().map(|call| (&call.key, call)).collect();
+    let mut entries: BTreeMap<String, Vec<_>> = BTreeMap::new();
+    for call in new {
+        if let Some(old) = before.get(&call.key) {
+            entries.entry(call.key.entry()).or_default().push((*old, call));
+        }
+    }
+    entries
+}
+
+pub(super) fn gone(name: &str) -> anyhow::Error {
+    let reason = format!(
+        "the new version has no call of the entry point `{name}`, and the old one has. It was removed \
+         or has another name, so there is nothing to compare"
+    );
+    Problem::new(Code::UnknownEntryPoint, reason, "use a name that both versions have").into()
+}
+
+/// One version, for the parts of the report that need no source.
+pub(super) struct Side<'a> {
+    pub(super) calls: &'a [Call],
+    pub(super) failed: &'a [String],
+    pub(super) untraced: Value,
+    pub(super) fuzzed: &'a [String],
+    pub(super) profiles: Value,
+}
+
+impl<'a> Side<'a> {
+    pub(super) fn of(project: &'a Project, calls: &'a [Call]) -> Self {
+        Self {
+            calls,
+            failed: &project.failed,
+            untraced: untraced(project),
+            fuzzed: &project.fuzzed,
+            profiles: json!(project.profiles()),
+        }
+    }
+
+    fn has_gap(&self) -> bool {
+        !self.failed.is_empty() || self.untraced.as_array().is_none_or(|rows| !rows.is_empty())
+    }
+}
+
+/// The result and the report. Without `classes`, the old version is a saved report.
+pub(super) fn finish(
+    [old, new]: [Side; 2],
+    entries: &[Value],
+    mut warnings: Vec<String>,
+    table: &Prices,
+    classes: Option<Value>,
+) -> (Verdict, Value) {
+    if entries.is_empty() {
+        warnings.push("the two versions have no call in common, so nothing was compared".into());
+    }
+    let rows = || entries.iter().flat_map(|entry| list(entry, "calls"));
+    // A test that already failed in the old version says nothing about the change.
+    let unknown = old.has_gap()
+        || new.has_gap()
+        || entries.is_empty()
+        || rows().any(|row| !row["unknown"].is_null());
+    let over = rows().filter(|row| row["over_limit"] == true).count();
+    let verdict = if over > 0 || !new.failed.is_empty() {
+        Verdict::Finding
+    } else if unknown {
+        Verdict::Unknown
+    } else {
+        Verdict::Complete
+    };
+    let failed: Vec<Value> = [("new", &new), ("old", &old)]
+        .iter()
+        .flat_map(|(version, side)| {
+            side.failed.iter().map(move |test| json!({"test": test, "version": version}))
+        })
+        .collect();
+    let mut seen = BTreeSet::new();
+    let missing = [&old, &new].map(|side| side.untraced.as_array().cloned().unwrap_or_default());
+    let missing: Vec<Value> =
+        missing.into_iter().flatten().filter(|row| seen.insert(row.to_string())).collect();
+    let fuzzed: BTreeSet<&String> = old.fuzzed.iter().chain(new.fuzzed).collect();
+    let saved = classes.is_none();
+    let next = match next(verdict, new.failed) {
+        Some(_) if saved && over > 0 && new.failed.is_empty() => Some(NO_CAUSES),
+        next => next,
+    };
+    let report = json!({
+        "format": FORMAT, "result": verdict.name(), "prices": prices(table),
+        "profiles": {"old": old.profiles, "new": new.profiles},
+        "basis": {"total": TOTAL,
+                  "change": if saved { SAVED } else {
+                      "measured: the causes add up to the change of the measured calls"
+                  },
+                  "classes": "compared: the sizes were counted in both classes. The limit is \
+                              reported: a constant of the Starknet version"},
+        "saved_report": saved, "calls_over_limit": over, "entries": entries,
+        "classes": classes.unwrap_or_else(|| json!([])),
+        "new_calls": keys(new.calls, old.calls, old.failed),
+        "removed_calls": keys(old.calls, new.calls, new.failed),
+        "failed_tests": failed, "untraced": missing, "fuzz_tests": fuzzed, "warnings": warnings,
+        "next": next,
+    });
+    (verdict, report)
+}
+
 pub(super) fn run(options: &Options) -> Made {
+    if options.old.is_file() {
+        return super::saved::run(options);
+    }
     let filter = &options.filter;
     let old = Project::read(&options.old, filter).context("the old version")?;
     let new = Project::read(&options.new, filter).context("the new version")?;
@@ -301,32 +418,17 @@ pub(super) fn run(options: &Options) -> Made {
         bail!("OLD and NEW are the same directory. Traces of one version replace the other's");
     }
     if let (Some(name), None) = (filter.unused(&new), filter.unused(&old)) {
-        return Err(Problem::new(
-            Code::UnknownEntryPoint,
-            format!(
-                "the new version has no call of the entry point `{name}`, and the old one has. It \
-                 was removed or has another name, so there is nothing to compare"
-            ),
-            "use a name that both versions have",
-        )
-        .into());
+        return Err(gone(name));
     }
     filter.require_used(&new)?;
     let table = table(&old, &new)?;
     let calls = (old.calls(&table)?, new.calls(&table)?);
     let edits = Edits::between(&old.sources, &new.sources)?;
     let sides = Sides { old, new, edits };
-    let before: BTreeMap<&Key, &Call> = calls.0.iter().map(|call| (&call.key, call)).collect();
-    let after: BTreeMap<&Key, &Call> = calls.1.iter().map(|call| (&call.key, call)).collect();
-    let mut entries: BTreeMap<String, Vec<(&Call, &Call)>> = BTreeMap::new();
-    for (key, call) in &after {
-        if let Some(old) = before.get(key) {
-            entries.entry(key.entry()).or_default().push((old, call));
-        }
-    }
+    let pairs = pairs(&calls.0, &calls.1);
     let limits = &options.max_increase;
-    Limit::check(limits, &entries.keys().map(String::as_str).collect::<Vec<_>>())?;
-    let mut entries: Vec<Value> = entries
+    Limit::check(limits, &pairs.keys().map(String::as_str).collect::<Vec<_>>())?;
+    let mut entries: Vec<Value> = pairs
         .iter()
         .map(|(name, pairs)| sides.entry(name, pairs, Limit::of(limits, name)))
         .collect();
@@ -339,47 +441,10 @@ pub(super) fn run(options: &Options) -> Made {
             entry["causes"][i]["through"] = found.unwrap_or(Value::Null);
         }
     }
-    let rows = || entries.iter().flat_map(|entry| list(entry, "calls"));
     let warnings = sides.warnings(&entries, &calls);
-    // A test that already failed in the old version says nothing about the change.
-    let gap = |project: &Project| !project.untraced.is_empty() || !project.failed.is_empty();
-    let unknown = gap(&sides.old)
-        || gap(&sides.new)
-        || entries.is_empty()
-        || rows().any(|row| !row["unknown"].is_null());
-    let over = rows().filter(|row| row["over_limit"] == true).count();
-    let verdict = if over > 0 || !sides.new.failed.is_empty() {
-        Verdict::Finding
-    } else if unknown {
-        Verdict::Unknown
-    } else {
-        Verdict::Complete
-    };
-    let failed: Vec<Value> = [("new", &sides.new), ("old", &sides.old)]
-        .iter()
-        .flat_map(|(version, project)| {
-            project.failed.iter().map(move |test| json!({"test": test, "version": version}))
-        })
-        .collect();
-    let mut missing = untraced(&sides.old);
-    if let (Value::Array(all), Value::Array(more)) = (&mut missing, untraced(&sides.new)) {
-        all.extend(more);
-        let mut seen = BTreeSet::new();
-        all.retain(|row| seen.insert(row.to_string()));
-    }
-    let report = json!({
-        "format": FORMAT, "result": verdict.name(), "prices": prices(&table),
-        "profiles": {"old": sides.old.profiles(), "new": sides.new.profiles()},
-        "basis": {"total": TOTAL,
-                  "change": "measured: the causes add up to the change of the measured calls",
-                  "classes": "compared: the sizes were counted in both classes. The limit is \
-                              reported: a constant of the Starknet version"},
-        "calls_over_limit": over, "entries": entries, "classes": sides.classes(&calls),
-        "new_calls": keys(&calls.1, &before, &sides.old.failed),
-        "removed_calls": keys(&calls.0, &after, &sides.new.failed),
-        "failed_tests": failed, "untraced": missing, "warnings": warnings, "next": next(verdict, &sides.new.failed),
-    });
-    Ok((verdict, report))
+    let classes = sides.classes(&calls);
+    let both = [Side::of(&sides.old, &calls.0), Side::of(&sides.new, &calls.1)];
+    Ok(finish(both, &entries, warnings, &table, Some(classes)))
 }
 
 pub(super) fn signed(value: i64) -> String {
@@ -447,7 +512,7 @@ fn entry(row: &Value, limit: usize, out: &mut String) {
     let changed: Vec<&Value> = calls.iter().filter(|call| int(&call["change"]) != 0).collect();
     let name = row["entry"].as_str().unwrap_or("?");
     if changed.is_empty() {
-        let _ = writeln!(out, "\n{name}  no change in {} calls", calls.len());
+        let _ = writeln!(out, "\n{name}  no change in {}", count(calls.len(), "call"));
     } else {
         let _ = writeln!(out, "\n{name}  {} of {} calls changed", changed.len(), calls.len());
     }
@@ -514,6 +579,9 @@ pub(super) fn text(report: &Value, limit: usize) -> String {
         if new == old { new } else { format!("{old} before and {new} after") },
         report["prices"]["starknet"].as_str().unwrap_or("?"),
     );
+    if report["saved_report"] == true {
+        let _ = writeln!(out, "{SAVED}");
+    }
     failures(list(report, "failed_tests"), &mut out);
     for row in list(report, "entries") {
         entry(row, limit, &mut out);
@@ -538,6 +606,12 @@ pub(super) fn text(report: &Value, limit: usize) -> String {
             number(most),
             part("sierra_felts")
         );
+        let hash = |side: &str| class[side]["class_hash"].as_str().unwrap_or("none");
+        if hash("old") == hash("new") {
+            let _ = writeln!(out, "    class hash {} in both versions", hash("new"));
+        } else {
+            let _ = writeln!(out, "    class hash {} -> {}", hash("old"), hash("new"));
+        }
     }
     for (key, name, other) in [("new_calls", "new", "old"), ("removed_calls", "removed", "new")] {
         let (lost, only): (Vec<_>, Vec<_>) =
@@ -569,11 +643,8 @@ mod tests {
             row(json!(null), json!(true)),
             row(json!(false), json!(true)),
         ];
-        let found = turned(&rows);
-        assert_eq!(
-            found,
-            ["in test t, call 2 succeeds in the old version and fails in the new one"]
-        );
+        let text = "A.f behaves differently: in test t, call 2 succeeds in the old version and fails in the new one";
+        assert_eq!(turned(&[json!({"entry": "A.f", "calls": rows})]), [text]);
     }
 
     #[test]

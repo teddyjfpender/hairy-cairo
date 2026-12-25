@@ -15,7 +15,7 @@ use super::super::class::{Class, Role, Unsupported};
 use super::super::prices::{Prices, Syscall, syscall_name};
 use super::super::source::{NOWHERE, Sources};
 use crate::names::from_debug;
-use crate::{process, scratch::Scratch};
+use crate::{identity, process, scratch::Scratch};
 
 /// The files that `hc-check` reads.
 pub(super) const SIERRA: &str = "class/input.sierra.json";
@@ -89,6 +89,7 @@ impl Program {
         let mut sources =
             Sources::new(package.or(root.parent()).context("missing directory")?.to_path_buf());
         let (mut class, rows) = Class::load(&copy, &json, &mut sources)?;
+        class.hash = identity::hash(&copy, &bytes)?;
         sources.find_attributes();
         // A withdrawal multiplies the solved counts by the prices of the network.
         for (token, price) in class.tokens.iter().zip(&mut class.prices) {

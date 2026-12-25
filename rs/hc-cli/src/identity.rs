@@ -19,8 +19,8 @@ pub(crate) fn commit() -> &'static str {
     COMMIT.unwrap_or("unknown")
 }
 
-/// The digest of a class file, and the hash by which Starknet knows the class.
-pub(crate) fn class(path: &Path, bytes: &[u8]) -> Result<Value> {
+/// The hash by which Starknet knows the class in a file with these bytes. A class without an ABI has none.
+pub(crate) fn hash(path: &Path, bytes: &[u8]) -> Result<Option<String>> {
     let run = process::output(Command::new(oracle()).arg("class-hash").arg(path))
         .context("cannot run hc-oracle (set HC_ORACLE)")?;
     ensure!(
@@ -33,7 +33,12 @@ pub(crate) fn class(path: &Path, bytes: &[u8]) -> Result<Value> {
     let hash = Some(text.trim()).filter(|text| *text != "none");
     ensure!(hash.is_none_or(|hash| hash.starts_with("0x")), "hc-oracle wrote no class hash");
     ensure!(std::fs::read(path)? == bytes, "{} changed while it was read", path.display());
-    Ok(json!({ "class_hash": hash, "file_sha256": sha256_hex(bytes) }))
+    Ok(hash.map(str::to_owned))
+}
+
+/// The digest of a class file, and the hash of the class.
+pub(crate) fn class(path: &Path, bytes: &[u8]) -> Result<Value> {
+    Ok(json!({ "class_hash": hash(path, bytes)?, "file_sha256": sha256_hex(bytes) }))
 }
 
 /// The file that the system starts for this command.

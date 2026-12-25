@@ -243,8 +243,26 @@ def syscalls : List (String × Nat) := [("call_contract", 1), ("deploy", 2), ("g
 def syscall (g : String) : Option Nat :=
   if g.endsWith "_syscall" then syscalls.lookup (g.dropEnd "_syscall".length).toString else none
 
-/-- What a libfunc does. A function without a known meaning has the number 0 here. -/
-def describe : Term → Option HairyCairoSpec.Same.Decl
+/-- How a claim counts the system calls that only read. -/
+inductive Reads where
+  /-- Like all other system calls: both programs make the same ones in the same order. -/
+  | calls
+  /-- PREMISE. As functions of the state, which only the other system calls change, and which always
+  succeed. The system pointer stands for the state, so two reads of one address without another system
+  call between them give the same. The execution info is the same during the whole call. Reads are no
+  part of the claim then: one program may make more of them, and in another order. On the network a read
+  fails only if the gas is over, which no claim here covers, or in an address domain that does not exist. -/
+  | steady
+deriving DecidableEq, Repr
+
+/-- The system calls that only read, with the number of the operands that the answer does not depend on.
+The first operand is the gas and the second one the system pointer. -/
+def readers : List (String × Nat) := [("storage_read_syscall", 1), ("get_execution_info_syscall", 2),
+  ("get_execution_info_v2_syscall", 2), ("get_execution_info_v3_syscall", 2)]
+
+/-- What a libfunc does, if system calls that only read are calls. A function without a known meaning
+has the number 0 here. -/
+def described : Term → Option HairyCairoSpec.Same.Decl
   | .decl g args =>
     let fn (f : Fun) : Option HairyCairoSpec.Same.Decl := some (.sure 0 (.fn f))
     if observers.contains g then none else
@@ -330,13 +348,24 @@ def describe : Term → Option HairyCairoSpec.Same.Decl
     | _, _ => other
   | _ => none
 
+/-- What a libfunc does. A read that is no call returns the gas and the system pointer as they were, and
+the value. -/
+def describe (r : Reads) (t : Term) : Option HairyCairoSpec.Same.Decl :=
+  match r, t with
+  | .steady, .decl g _ => match readers.lookup g with
+    | some hidden => some (.sure 2 (.sole 0 [1, 1]) hidden)
+    | none => described t
+  | _, _ => described t
+
 /-- The declaration with its own number. -/
 def numbered (lib : Nat) : HairyCairoSpec.Same.Decl → HairyCairoSpec.Same.Decl
-  | .sure k (.lib _ ws) => .sure k (.lib lib ws)
+  | .sure k (.lib _ ws) h => .sure k (.lib lib ws) h
+  | .sure k (.sole _ ws) h => .sure k (.sole lib ws) h
   | d => d
 
 /-- What the libfunc with the number `lib` does. -/
-def classify (lib : Nat) (t : Term) : Option HairyCairoSpec.Same.Decl := (describe t).map (numbered lib)
+def classify (r : Reads) (lib : Nat) (t : Term) : Option HairyCairoSpec.Same.Decl :=
+  (describe r t).map (numbered lib)
 
 /-! ## Worlds -/
 
@@ -348,7 +377,8 @@ structure World where
   run : Term → List Val → Option (Nat × List Val)
   /-- Honest results are accepted. -/
   sound : ∀ {t vs b outs}, run t vs = some (b, outs) → accept t vs b outs
-  /-- The branch and the results of a function, after its cursors. -/
+  /-- The branch and the results of a function, after its cursors. For a steady read the first
+  operand is the system pointer. -/
   apply : Term → List Val → Nat × List Val
   /-- What a squash returns. -/
   earned : Term → List Val → Nat
@@ -359,7 +389,7 @@ structure World where
 
 /-- PREMISE. A system call can read each reply that is not garbled, and binds as many results as its
 declaration says. -/
-def World.Shaped (w : World) : Prop := ∀ t widths, describe t = some (.syscall widths) →
+def World.Shaped (r : Reads) (w : World) : Prop := ∀ t widths, describe r t = some (.syscall widths) →
   ∀ vs a, (w.request t vs).isSome → a ≠ .garbled →
     ∃ b outs, w.reply t vs a = some (b, outs) ∧ widths[b]? = some outs.length
 
@@ -375,24 +405,24 @@ def World.through (w : World) (name : Nat → Option Term) : Others :=
     reply := fun lib => w.reply (at_ lib) }
 
 /-- The meaning of all declarations with these names. -/
-def World.model (w : World) (name : Nat → Option Term) : Model Val :=
-  HairyCairoSpec.Same.model (w.through name) fun lib => name lib >>= classify lib
+def World.model (r : Reads) (w : World) (name : Nat → Option Term) : Model Val :=
+  HairyCairoSpec.Same.model (w.through name) fun lib => name lib >>= classify r lib
 
 /-- Function `f` of the program `p` in the world `w`. Other functions of `p` matter only if `f` calls them. -/
-def entry (w : World) (p : Sierra) (f : SFunc) : Entry Val where
-  model := w.model (spelled p)
+def entry (r : Reads) (w : World) (p : Sierra) (f : SFunc) : Entry Val where
+  model := w.model r (spelled p)
   code := Matching.listing p
   start := f.entry
   params := f.params.map (·.1)
 
-theorem World.model_eq {w : World} {n n' : Nat → Option Term} {i j : Nat} (h : n i = n' j) :
-    w.model n i = w.model n' j := by
+theorem World.model_eq {r : Reads} {w : World} {n n' : Nat → Option Term} {i j : Nat} (h : n i = n' j) :
+    w.model r n i = w.model r n' j := by
   simp only [model, HairyCairoSpec.Same.model, h]
   cases ht : n' j with
   | none => rfl
   | some t =>
     simp only [Option.bind_some, Option.bind_eq_bind, classify]
-    cases describe t with
+    cases describe r t with
     | none => rfl
     | some d =>
       cases d with
@@ -400,15 +430,16 @@ theorem World.model_eq {w : World} {n n' : Nat → Option Term} {i j : Nat} (h :
           HairyCairoSpec.Same.Fn.run, through, h, ht]
       | _ => simp only [Option.map_some, numbered, through, h, ht]
 
-theorem World.through_shaped {w : World} (h : w.Shaped) (n : Nat → Option Term) :
-    (w.through n).Shaped fun lib => n lib >>= classify lib := by
+theorem World.through_shaped {r : Reads} {w : World} (h : w.Shaped r) (n : Nat → Option Term) :
+    (w.through n).Shaped fun lib => n lib >>= classify r lib := by
   intro lib widths hd
   obtain ⟨t, ht, hd⟩ := Option.bind_eq_some_iff.mp hd
-  have hd : describe t = some (.syscall widths) := by
+  have hd : describe r t = some (.syscall widths) := by
     obtain ⟨d, hd, e⟩ := Option.map_eq_some_iff.mp hd
     rw [hd]
     unfold numbered at e
     split at e
+    · cases e
     · cases e
     · rw [e]
   have := h t widths hd

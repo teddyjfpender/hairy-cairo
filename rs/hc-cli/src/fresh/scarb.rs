@@ -17,6 +17,11 @@ pub(super) fn program() -> PathBuf {
     tool("HC_SCARB", "scarb")
 }
 
+/// The program as a word of a command line for a message.
+pub(super) fn command() -> String {
+    process::word(&program().display().to_string())
+}
+
 /// The Cairo version of the Scarb that runs in this project. A version manager can choose one for each
 /// directory.
 pub(super) fn compiler(root: &Path) -> Option<String> {

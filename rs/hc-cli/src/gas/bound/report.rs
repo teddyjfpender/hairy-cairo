@@ -462,6 +462,7 @@ fn limits(options: &Options, file: &std::path::Path) -> Result<Limits> {
     }
     let class = json!({
         "file": file.display().to_string(), "sha256": program.digest,
+        "class_hash": program.class.hash,
         "compiler": program.class.compiler, "statements": program.class.statements.len(),
         "source_check": source,
     });
@@ -765,6 +766,8 @@ pub(super) fn text(report: &Value, limit: usize) -> String {
         if report["conditional"] == true { ", under the values of --set" } else { "" },
         word(&report["prices"], "starknet")
     );
+    let hash = report["class"]["class_hash"].as_str().unwrap_or("not known without an ABI");
+    let _ = writeln!(out, "class hash {hash}");
     if proof["status"] == "proved" {
         let _ = writeln!(
             out,

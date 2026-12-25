@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::rc::Rc;
 use std::time::SystemTime;
 
@@ -18,6 +18,7 @@ use super::source::{Chain, NOWHERE, Sources};
 use super::walk::{Gas, Kind, Walked, Walker};
 use crate::places::profile;
 use crate::problem::{Code, Problem};
+use crate::process;
 
 /// Which calls to measure.
 #[derive(Clone, Debug, Default, clap::Args)]
@@ -40,13 +41,13 @@ pub(super) struct Filter {
 }
 
 /// `name` is a function, or a contract with a function.
-fn means(name: &str, contract: &str, function: &str) -> bool {
+pub(super) fn means(name: &str, contract: &str, function: &str) -> bool {
     name == function
         || name.strip_suffix(function).and_then(|n| n.strip_suffix('.')) == Some(contract)
 }
 
 impl Filter {
-    fn selects(&self, contract: &str, function: &str) -> bool {
+    pub(super) fn selects(&self, contract: &str, function: &str) -> bool {
         self.entry.is_empty() || self.entry.iter().any(|name| means(name, contract, function))
     }
 
@@ -126,6 +127,8 @@ pub(super) struct Project {
     pub(super) tests: usize,
     /// Tests without a trace, with the reason.
     pub(super) untraced: Vec<(String, String)>,
+    /// Fuzz tests. Foundry never saves a trace of one, so nothing of them can be compared.
+    pub(super) fuzzed: Vec<String>,
     /// Tests that failed. Foundry has no gas for them.
     pub(super) failed: Vec<String>,
     pub(super) warnings: Vec<String>,
@@ -143,29 +146,32 @@ fn reason(error: anyhow::Error) -> Result<String> {
 /// `only` is the text that the names of the tests must contain.
 fn run_tests(root: &Path, only: Option<&str>, release: bool) -> Result<()> {
     let program = std::env::var_os("SNFORGE").unwrap_or_else(|| "snforge".into());
-    let output = Command::new(program)
+    let mut command = Command::new(program);
+    command
         .current_dir(root)
         .args(["test", "--save-trace-data", "--gas-report", "--tracked-resource", "sierra-gas"])
         .args(only)
-        .args(release.then_some("--release"))
-        .stderr(Stdio::inherit())
-        .output()
-        .context("cannot run snforge (set SNFORGE)")?;
+        .args(release.then_some("--release"));
+    let output = process::watched(&mut command).context("cannot run snforge (set SNFORGE)")?;
     let text = String::from_utf8_lossy(&output.stdout);
     // The traces and the report of an earlier run stay as they are.
-    if !output.status.success() && !foundry::ran(&text) && !foundry::first_error(&text).is_empty() {
-        return Err(Problem::new(
-            Code::BuildFailed,
-            format!("the project does not build:\n{}", foundry::first_error(&text)),
-            "correct the source. `snforge test` prints all errors",
-        )
-        .into());
+    if !output.status.success() && !foundry::ran(&text) {
+        return Err(foundry::failure(&output).into());
     }
     let (status, last) = (output.status, text.lines().last().unwrap_or("no output"));
     let report =
         Report::parse(&text).with_context(|| format!("snforge ended with {status}: {last}"))?;
-    ensure!(report.ended, "snforge stopped before all tests ran ({status})");
-    ensure!(!report.tests.is_empty() || !report.failed.is_empty(), "{}", no_test(only));
+    if !report.ended {
+        return Err(Problem::new(
+            Code::FoundryFailed,
+            format!("snforge stopped before all tests ran ({status})"),
+            format!("run `snforge test` in {} to see why it stops", root.display()),
+        )
+        .into());
+    }
+    if report.tests.is_empty() && report.failed.is_empty() {
+        return Err(no_test(only).into());
+    }
     let directory = root.join(TRACES);
     if !directory.is_dir() {
         // Foundry saves no trace of a test that fails.
@@ -175,39 +181,61 @@ fn run_tests(root: &Path, only: Option<&str>, release: bool) -> Result<()> {
     std::fs::write(directory.join(REPORT), output.stdout).context("saving the gas report")
 }
 
-fn no_test(only: Option<&str>) -> String {
-    only.map_or("the project has no test".into(), |text| {
-        format!("no test has a name with `{text}` in it")
-    })
+fn no_test(only: Option<&str>) -> Problem {
+    let (reason, next) = match only {
+        Some(text) => (
+            format!("no test has a name with `{text}` in it"),
+            "leave out --test, or give a part of a name that `snforge test` prints",
+        ),
+        None => (
+            "the project has no test".to_owned(),
+            "add a test that calls the contract, because the gas comes from the tests",
+        ),
+    };
+    Problem::new(Code::UnknownTest, reason, next)
+}
+
+/// The step for a package without a whole saved run.
+fn run_first(directory: &Path) -> String {
+    let directory = process::word(&directory.display().to_string());
+    format!(
+        "run `hc gas {directory} --run`. It runs the tests with Starknet Foundry and saves the run"
+    )
+}
+
+/// Why there is no saved gas report.
+fn missing(root: &Path, directory: &Path, report: &Path) -> Problem {
+    if root.join("Scarb.toml").is_file() {
+        let reason = format!("no test run is saved: {} is missing", report.display());
+        return Problem::new(Code::MissingTraces, reason, run_first(directory));
+    }
+    no_package(format!("{} is no Scarb package, because it has no Scarb.toml", root.display()))
+}
+
+fn no_package(reason: String) -> Problem {
+    Problem::new(Code::Usage, reason, "give the directory of the package that has the tests")
 }
 
 impl Project {
     pub(super) fn read(directory: &Path, filter: &Filter) -> Result<Self> {
-        let root =
-            directory.canonicalize().with_context(|| format!("opening {}", directory.display()))?;
+        let root = directory
+            .canonicalize()
+            .map_err(|error| no_package(format!("opening {}: {error}", directory.display())))?;
         let start = SystemTime::now();
         if filter.run {
             run_tests(&root, filter.test.as_deref(), filter.release)?;
         }
         let traces = root.join(TRACES);
         let path = traces.join(REPORT);
-        let text = std::fs::read_to_string(&path).map_err(|_| {
-            Unsupported(format!(
-                "{} is missing. The totals must be compared with the report of Foundry. Run\n  \
-                 hc gas {} --run\nor save it yourself:\n  mkdir -p {TRACES}\n  snforge test \
-                 --save-trace-data --gas-report > {TRACES}/{REPORT}",
-                path.display(),
-                directory.display()
-            ))
-        })?;
+        let text = std::fs::read_to_string(&path).map_err(|_| missing(&root, directory, &path))?;
         let report = Report::parse(&text).with_context(|| format!("reading {}", path.display()))?;
         if !report.ended {
-            return Err(Unsupported(format!(
+            let reason = format!(
                 "{} ends before Foundry's last line, `Tests: ...`. The run was stopped, so some \
-                 tests are missing. Run them again",
+                 tests are missing",
                 path.display()
-            ))
-            .into());
+            );
+            return Err(Problem::new(Code::MissingTraces, reason, run_first(directory)).into());
         }
         let selected =
             |test: &&String| filter.test.as_ref().is_none_or(|text| test.contains(text.as_str()));
@@ -219,6 +247,7 @@ impl Project {
             prices: Prices::all()?,
             tests: 0,
             untraced: Vec::new(),
+            fuzzed: Vec::new(),
             failed: report.failed.iter().filter(selected).cloned().collect(),
             warnings: Vec::new(),
             names: BTreeSet::new(),
@@ -226,9 +255,13 @@ impl Project {
         project.sources.exact = filter.exact;
         let mut walkers = Walkers::new();
         for test in report.tests.keys().filter(selected) {
+            if report.fuzzed.contains(test) {
+                project.fuzzed.push(test.clone());
+                continue;
+            }
             let file = trace_file(&traces, test);
             if !file.is_file() {
-                let why = "Foundry saved no trace. It saves none for fuzz tests";
+                let why = "Foundry saved no trace";
                 project.untraced.push((test.clone(), why.into()));
                 continue;
             }
@@ -237,10 +270,14 @@ impl Project {
             project.tests += 1;
             project.add(test, &trace, &report, filter, &mut walkers)?;
         }
-        ensure!(
-            project.tests + project.untraced.len() + project.failed.len() > 0,
-            no_test(filter.test.as_deref())
-        );
+        // Fuzz tests alone measure nothing, and that must not look complete.
+        if project.tests + project.untraced.len() + project.failed.len() == 0 {
+            let why = "Foundry saves no trace of a fuzz test, and there is no other test";
+            project.untraced.extend(project.fuzzed.drain(..).map(|test| (test, why.into())));
+        }
+        if project.tests + project.untraced.len() + project.failed.len() == 0 {
+            return Err(no_test(filter.test.as_deref()).into());
+        }
         if filter.test.is_none() && report.left_out > 0 {
             project.warnings.push(format!(
                 "the saved run has not all tests. A filter left out {} of them",
