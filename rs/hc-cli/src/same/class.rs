@@ -57,6 +57,8 @@ pub(super) struct Class {
     /// Name by position.
     by_position: Vec<String>,
     places: BTreeMap<usize, Place>,
+    /// The directory in which the paths of these places start, if they are below it.
+    here: Option<PathBuf>,
     /// Statements that compare values or match on one.
     choices: BTreeSet<usize>,
 }
@@ -139,6 +141,7 @@ impl Class {
             functions,
             by_position,
             places,
+            here,
             choices: conditions::choices(&program),
         })
     }
@@ -225,7 +228,8 @@ impl Class {
         for place in places.filter_map(|at| self.places.get(at)).filter(|place| !place.generated) {
             let file = place.file.as_str();
             if !texts.contains_key(file) {
-                let named = |path: &&PathBuf| short(&path.to_string_lossy()) == file;
+                let named =
+                    |path: &&PathBuf| short(&path.to_string_lossy(), self.here.as_deref()) == file;
                 texts.insert(file, self.source(self.sources.iter().find(named)?)?);
             }
             let at = usize::try_from(place.line).ok()?.checked_sub(1)?;
