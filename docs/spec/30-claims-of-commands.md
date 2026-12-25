@@ -128,6 +128,7 @@ to compare the row with what it names.
 | `assumed:`, `assumptions` | - | The premises of the theorem, from the receipt | That they hold. [The trust base](02-trust-base.md) explains the two with a name. |
 | `theorem`, `proof` | proved | The name in the receipt of `hc-check`. `proof.status` is `proved`, `refused` or `not_run`. | That `limit` is proved |
 | `receipt`, `cap`, `counted`, `syscalls`, `costs_sha256`, `sierra_sha256`, `sha256` | - | The numbers that `hc-check` gets, and the file that they belong to. In the report, `counted` lists what repeats, with `count`, `gas_each` and `gas`. | That a `count` is proved. It is estimated. |
+| `class hash …`, `not known without an ABI`, `class_hash` | compared | `identity.rs hash`: the official library in `hc-oracle` computes the hash of the class file. It is null for a class without an ABI | That a deployed contract has this class |
 | `nothing is proved:`, `refused` | - | `hc-check` refused the numbers or did not run. The limit is then estimated. The exit code does not change. | That the limit is wrong |
 | `Do not run hc-check. Nothing in the report is then proved` | - | `--no-check` | - |
 | `calculated by hc bound for all inputs, and not proved: how often a counted loop runs, the lengths of events, and the prices of system calls`, `estimated: how often loops run, the lengths of events, the prices of system calls` | estimated | `gas/bound/count.rs` follows the program with what is known before the call | - |

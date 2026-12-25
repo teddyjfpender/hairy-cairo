@@ -92,7 +92,7 @@ pub(super) struct Statement {
 #[derive(Debug)]
 pub(super) struct Class {
     pub(super) compiler: String,
-    /// The hash of a class that a test ran, by which a reader finds it in another report.
+    /// The class hash, by which a reader finds the class in another report.
     pub(super) hash: Option<String>,
     pub(super) sierra_felts: u64,
     pub(super) casm_felts: u64,

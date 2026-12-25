@@ -83,3 +83,6 @@ These sentences are easy to get wrong:
 Give the reader the reports as files, the commit of the source, the class files, and the output of `hc version`. The
 reader builds the class from the commit and runs the same commands. The checker, and not the program that wrote the
 code, then gives the answer.
+
+The reports of `hc certify`, `hc same`, `hc diff`, `hc bound`, `hc gas` and `hc advise` name the class hash. It has to be the same in all
+reports about one version, and it is the hash that the network shows. A measurement of one class says nothing about another.
