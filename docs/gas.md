@@ -188,6 +188,23 @@ command does not say why a total changed, and there are no class sizes. Compare 
 report again after an update of Starknet Foundry or of the compiler: if the prices are of another Starknet version,
 the result is `unknown`, and a change of the compiler is not visible in the report.
 
+### Another class of the same source
+
+`hc optimize` makes a new class, and its report only has an estimate. Run your own tests with this class:
+
+<!-- needs: hc gas diff --class -->
+```sh
+hc gas diff . --run --class Vault=cheaper.contract_class.json --max-increase 0
+```
+
+The command runs the tests as usual, and then again in a copy of the package. There, the file is in place of the class
+that Scarb made for the contract `Vault`. All totals, limits and exit codes are the same as with two directories, and a
+test that fails with the new class is a finding. The new class has no source lines, so the report has no causes. Your
+package does not change.
+
+Without `--run` the first version is the saved run. If Scarb now makes another class of your source, for example after
+an update, the command stops, because the difference would have two reasons.
+
 ### Causes
 
 Each change has a cause:

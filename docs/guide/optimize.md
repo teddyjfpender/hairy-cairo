@@ -163,7 +163,7 @@ hc verify: cheaper passes, optimized
   compared   1381 -> 1366 words of CASM, 874 -> 938 Sierra statements
   unknown    no class file was compared. Give the one that you will declare with --class
   rules      divisions 1, narrow 1, refund 1, reuse 1
-next: measure your own calls with both programs, because the gas here is an estimate
+next: measure your own calls with `hc gas diff DIR --run --class CONTRACT=FILE`, because the gas here is an estimate
 ```
 
 The line `proved` is the verdict of the checker for these entry points, and says where it stops. With `--json` it is
@@ -219,6 +219,17 @@ CERTIFIED: Sierra to CASM
 `share` is not decided, because `hc same` cannot prove the change that the optimizer made to its arithmetic. For this entry
 point you have only the evidence that `hc verify` prints.
 
+If your package has tests with Starknet Foundry, run them with the new class. This is the only number here that is
+measured and not a limit or an estimate:
+
+<!-- needs: hc gas diff --class -->
+```sh
+hc gas diff path/to/package --run --class Vault=cheaper.contract_class.json
+```
+
+It prints the old and the new gas of [each call in your tests](../gas.md#another-class-of-the-same-source), and a test
+that fails with the new class.
+
 To see each entry point, compare the [upper limits](../bound.md) of the two classes:
 
 ```sh
@@ -243,7 +254,7 @@ have, `class-repack` refuses, and you need a class from a newer Scarb.
 
 On contracts that we did not use to tune the optimizer, the typical successful call saved **nothing or very little**.
 Large savings came from a few contracts with much wide arithmetic. The code usually gets longer, in the worst case that
-we saw by more than a tenth. So measure your own calls, and compare the size with the limit of the network.
+we saw by more than a tenth. So measure your own calls as above, and compare the size with the limit of the network.
 [The results](../spec/28-results.md) have the numbers.
 
 ### What the promise says

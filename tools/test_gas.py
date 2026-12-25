@@ -515,6 +515,86 @@ cat {saved}/gas-report.txt
     print("test_gas: --run knows which source it ran")
 
 
+def check_class(t: Tests) -> None:
+    """`--class` runs the tests with another class. Foundry and Scarb are programs that write saved files."""
+    old, new = t.saved["old"], t.saved["new"]
+    (name, made), = old["classes"].items()
+    (_, other), = new["classes"].items()
+    # `class-repack` writes no names, and the places are gone, too.
+    other = dict(other, sierra_program_debug_info=None)
+    replacement = t.scratch / "other.contract_class.json"
+    replacement.write_text(json.dumps(other))
+    scarb, snforge = t.scratch / "scarb.py", t.scratch / "snforge.py"
+    scarb.write_text(f"""#!{sys.executable} -I
+import os, sys
+from pathlib import Path
+if sys.argv[1:] != ["build", "--test"]:
+    sys.exit("arguments")
+path = Path({name!r})
+path.parent.mkdir(parents=True, exist_ok=True)
+path.write_text(Path(os.environ["MADE"]).read_text().replace("@ROOT@", os.getcwd()))
+""")
+    snforge.write_text(f"""#!{sys.executable} -I
+import json, os, subprocess
+from pathlib import Path
+for _ in range(2):
+    subprocess.run([os.environ["SCARB"], "build", "--test"], check=True)
+saved = json.loads(Path(os.environ["SAVED"]).read_text())
+traces = Path("snfoundry_trace")
+traces.mkdir()
+for name, value in saved["traces"].items():
+    (traces / name).write_text(json.dumps(value).replace("@ROOT@", os.getcwd()))
+if os.environ.get("KEEP"):
+    Path({name!r}).write_text(Path(os.environ["MADE"]).read_text())
+print(saved["report"])
+""")
+    for path, value in (("new.json", new), ("old.json", old), ("made.json", made), ("other-scarb.json", new["classes"][name])):
+        (t.scratch / path).write_text(json.dumps(value))
+    for path in (scarb, snforge):
+        path.chmod(0o755)
+    root = t.fresh()
+    before = {path: path.read_bytes() for path in root.rglob("*") if path.is_file()}
+
+    def run(*args: object, code: int, says: str = "", scarb_made: str = "made.json", keep: str = "",
+            saved: str = "new.json") -> str:
+        env = {"SNFORGE": str(snforge), "SCARB": str(scarb), "MADE": str(t.scratch / scarb_made), "KEEP": keep,
+               "SAVED": str(t.scratch / saved)}
+        os.environ.update(env)
+        try:
+            return t.run("diff", root, *args, code=code, says=says)
+        finally:
+            for key in env:
+                del os.environ[key]
+
+    option = "--class", f"Till={replacement}"
+    text = run(*option, code=FINE, says="ran again with the class of --class")
+    require(f"Till: {replacement}" in text and "causes" not in text.replace("no causes are known", ""), text)
+    report = json.loads(run(*option, "--json", code=FINE))
+    require([one["contract"] for one in report["replaced"]] == ["Till"], f"replaced: {report['replaced']}")
+    both = t.json("diff", root, t.fresh("new"))
+    totals = [[(row["entry"], [(call["old"], call["new"], call["failed"]) for call in row["calls"]])
+               for row in one["entries"]] for one in (report, both)]
+    require(totals[0] == totals[1], f"other totals than with two packages: {totals}")
+    require(not any(row["causes"] for row in report["entries"]), "a class has no edit")
+    run(*option, "--max-increase", "0", code=FINDING, says="OVER THE LIMIT")
+    run("--class", f"Safe={replacement}", code=ERROR, says="no measured call runs a contract with the name Safe",
+        saved="old.json")
+    run("--class", "Till", code=ERROR, says="CONTRACT=FILE")
+    run("--class", f"Till={t.scratch / 'gone.json'}", code=ERROR, says="scarb build")
+    run(*option, t.fresh("new"), code=ERROR, says="cannot be used with")
+    # The change must come from the class alone, and the class must really have run.
+    run(*option, code=ERROR, says="the wrong class for the contract Till", keep="yes", saved="old.json")
+    after = {path: path.read_bytes() for path in root.rglob("*") if path.is_file()}
+    require(before == after, "the package changed")
+    # Both classes have a hash only with an ABI.
+    hashed = root / name
+    hashed.write_text(json.dumps(dict(json.loads(hashed.read_text()), abi=[])))
+    changed = json.loads(json.dumps(new["classes"][name]))
+    (t.scratch / "other-scarb.json").write_text(json.dumps(dict(changed, abi=[])))
+    run(*option, code=ERROR, says="Scarb made another class of Till this time", scarb_made="other-scarb.json")
+    print("test_gas: --class runs the tests with another class, and the package stays as it is")
+
+
 def check_no_code(t: Tests) -> None:
     """A test may call an entry point that does not exist. Foundry reports 0 gas for it."""
     name = "0xcb72bbeb5c48380b31d0a74b0122e768f6fec5b74b992583dcaa9e4f7f07e2"
@@ -821,6 +901,7 @@ def main() -> None:
         check_directory(tests)
         check_stale(tests)
         check_run(tests)
+        check_class(tests)
         check_no_code(tests)
         check_names(tests)
         check_gate(tests)

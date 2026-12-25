@@ -12,12 +12,17 @@ use super::class::{Class, Unsupported};
 use super::limit::{Limit, limit};
 use super::prices::Prices;
 use super::project::{Call, Filter, Key, Project};
+use super::replaced::{self, class};
 use super::report::{
     TOTAL, count, failures, gaps, int, kinds, list, next, number, place, prices, profiles, untraced,
 };
 use super::walk::Kind;
 use super::{Made, Output, Verdict};
 use crate::problem::{Code, Problem};
+
+/// The class of `--class` has no source, and a new program has no edit.
+const REPLACED: &str = "measured: the tests of this package ran again with the class of --class. It has no \
+                        source lines, so no causes are known";
 
 /// Changes when a field is removed or gets another meaning. New fields can appear without that.
 const FORMAT: &str = "hc-gas-diff/v1";
@@ -34,7 +39,12 @@ pub(super) struct Options {
     /// Package directory of the old version, with its saved traces, or a file of `hc gas --report`.
     pub(super) old: PathBuf,
     /// Package directory of the new version, with its saved traces.
-    pub(super) new: PathBuf,
+    #[arg(required_unless_present = "class", conflicts_with = "class")]
+    pub(super) new: Option<PathBuf>,
+    /// Run the tests of OLD again with this class of a contract, for example from `hc optimize`:
+    /// `Vault=new.contract_class.json`. They run in a copy. Can be given more than once.
+    #[arg(long, value_name = "CONTRACT=FILE", value_parser = class)]
+    pub(super) class: Vec<replaced::Class>,
     #[command(flatten)]
     pub(super) filter: Filter,
     /// Fail with exit code 1 if a call costs more than this above the old version: `1%` or `5000`.
@@ -47,8 +57,9 @@ pub(super) struct Options {
 }
 
 impl Options {
-    pub(super) fn packages(&self) -> [&Path; 2] {
-        [&self.old, &self.new]
+    pub(super) fn packages(&self) -> Vec<&Path> {
+        let classes = self.class.iter().map(|one| one.file.as_path());
+        std::iter::once(self.old.as_path()).chain(self.new.as_deref()).chain(classes).collect()
     }
 }
 
@@ -125,25 +136,6 @@ impl Sides {
         })
     }
 
-    fn classes(&self, calls: &(Vec<Call>, Vec<Call>)) -> Value {
-        let sizes = |project: &Project, calls: &[Call]| -> BTreeMap<String, Value> {
-            let mut found = BTreeMap::new();
-            for call in calls {
-                let class = call.class.as_ref().and_then(|path| project.classes.get(path));
-                if let Some(class) = class {
-                    found.entry(call.key.contract.clone()).or_insert_with(|| size(class));
-                }
-            }
-            found
-        };
-        let (old, new) = (sizes(&self.old, &calls.0), sizes(&self.new, &calls.1));
-        let names: BTreeSet<&String> = old.keys().chain(new.keys()).collect();
-        names
-            .into_iter()
-            .map(|name| json!({"contract": name, "old": old.get(name), "new": new.get(name)}))
-            .collect()
-    }
-
     fn entry(&self, name: &str, pairs: &[(&Call, &Call)], limits: &[Limit]) -> Value {
         let mut causes = Causes::new();
         for pair in pairs {
@@ -187,6 +179,26 @@ impl Sides {
 
 /// Gas by kind for each cause, and the number of calls.
 type Causes = BTreeMap<Cause, (BTreeMap<Kind, i64>, usize)>;
+
+/// Hash and size of each class before and after.
+fn classes([old, new]: [&Project; 2], calls: &(Vec<Call>, Vec<Call>)) -> Value {
+    let sizes = |project: &Project, calls: &[Call]| -> BTreeMap<String, Value> {
+        let mut found = BTreeMap::new();
+        for call in calls {
+            let class = call.class.as_ref().and_then(|path| project.classes.get(path));
+            if let Some(class) = class {
+                found.entry(call.key.contract.clone()).or_insert_with(|| size(class));
+            }
+        }
+        found
+    };
+    let (old, new) = (sizes(old, &calls.0), sizes(new, &calls.1));
+    let names: BTreeSet<&String> = old.keys().chain(new.keys()).collect();
+    names
+        .into_iter()
+        .map(|name| json!({"contract": name, "old": old.get(name), "new": new.get(name)}))
+        .collect()
+}
 
 fn size(class: &Class) -> Value {
     json!({"class_hash": class.hash, "sierra_felts": class.sierra_felts, "casm_felts": class.casm_felts,
@@ -428,13 +440,36 @@ pub(super) fn finish(
     (verdict, report)
 }
 
+/// The old package, and the same one with other classes. No source changed, so no edit is a cause.
+fn other_class(options: &Options, old: &Project) -> Made {
+    options.filter.require_used(old)?;
+    let run = replaced::Run::new(old, &options.filter, &options.class)?;
+    let new = &run.project;
+    let table = table(old, new)?;
+    let calls = (old.calls(&table)?, new.calls(&table)?);
+    let pairs = pairs(&calls.0, &calls.1);
+    let limits = &options.max_increase;
+    Limit::check(limits, &pairs.keys().map(String::as_str).collect::<Vec<_>>())?;
+    let entries: Vec<Value> =
+        pairs.iter().map(|(name, pairs)| rows(name, pairs, limits, &[])).collect();
+    let mut warnings = turned(&entries);
+    warnings.extend(shifted(&calls.0, &calls.1));
+    let classes = classes([old, new], &calls);
+    let both = [Side::of(old, &calls.0), Side::of(new, &calls.1)];
+    let (verdict, mut report) = finish(both, &entries, warnings, &table, Some(classes));
+    report["basis"]["change"] = json!(REPLACED);
+    report["replaced"] = run.rows(&options.class, &calls.1);
+    Ok((verdict, report))
+}
+
 pub(super) fn run(options: &Options) -> Made {
     if options.old.is_file() {
         return super::saved::run(options);
     }
     let filter = &options.filter;
     let old = Project::read(&options.old, filter).context("the old version")?;
-    let new = Project::read(&options.new, filter).context("the new version")?;
+    let Some(new) = &options.new else { return other_class(options, &old) };
+    let new = Project::read(new, filter).context("the new version")?;
     if old.root == new.root {
         bail!("OLD and NEW are the same directory. Traces of one version replace the other's");
     }
@@ -461,7 +496,7 @@ pub(super) fn run(options: &Options) -> Made {
         }
     }
     let warnings = sides.warnings(&entries, &calls);
-    let classes = sides.classes(&calls);
+    let classes = classes([&sides.old, &sides.new], &calls);
     let both = [Side::of(&sides.old, &calls.0), Side::of(&sides.new, &calls.1)];
     Ok(finish(both, &entries, warnings, &table, Some(classes)))
 }
@@ -610,6 +645,14 @@ pub(super) fn text(report: &Value, limit: usize) -> String {
     );
     if report["saved_report"] == true {
         let _ = writeln!(out, "{SAVED}");
+    }
+    let replaced = list(report, "replaced");
+    if !replaced.is_empty() {
+        let _ = writeln!(out, "{REPLACED}");
+    }
+    for one in replaced {
+        let text = |key: &str| one[key].as_str().unwrap_or("?").to_owned();
+        let _ = writeln!(out, "  {}: {}", text("contract"), text("file"));
     }
     failures(list(report, "failed_tests"), &mut out);
     for row in list(report, "entries") {

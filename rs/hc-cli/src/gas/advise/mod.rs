@@ -9,7 +9,7 @@ mod across;
 mod cost;
 mod effects;
 mod flow;
-mod measure;
+pub(super) mod measure;
 mod members;
 mod patch;
 mod report;
@@ -128,7 +128,7 @@ fn is_test(name: &str) -> bool {
 }
 
 /// The directory that holds all files that can be edited, and the names of the files in it.
-fn base(project: &Project) -> (PathBuf, Vec<Option<PathBuf>>) {
+pub(super) fn base(project: &Project) -> (PathBuf, Vec<Option<PathBuf>>) {
     let mut base = project.root.clone();
     let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
     let paths: Vec<Option<PathBuf>> = project
