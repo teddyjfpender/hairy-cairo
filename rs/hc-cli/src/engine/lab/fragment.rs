@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 
 use super::super::emit::{Sheet, id, number, ty};
 use super::super::pattern::{Step, Types, Use};
+use super::aim::Aim;
 use crate::tool;
 
 /// The budget of each run.
@@ -22,6 +23,8 @@ const GAS: u32 = 10_000_000;
 const SHRINKS: usize = 40;
 /// Inputs for one use.
 const RUNS: usize = 48;
+/// More inputs for each branch of its last line.
+const AIMED: usize = 8;
 
 pub(super) struct Fragment {
     pub(super) doc: Value,
@@ -29,6 +32,11 @@ pub(super) struct Fragment {
     inputs: Vec<(u64, String)>,
     /// Numbers that the use depends on.
     edges: BTreeSet<BigInt>,
+    /// The values that the arguments are, with their types.
+    pub(super) arguments: Vec<(u32, u64)>,
+    /// The branches of the last line, and the variants of what the program returns.
+    pub(super) branches: usize,
+    variants: usize,
 }
 
 struct Builder<'a> {
@@ -326,6 +334,7 @@ pub(super) fn build(input: &Value, types: &Types, of: &Use) -> Result<Fragment> 
     let mut variants = vec![named(2)];
     variants.extend(structs.iter().map(|t| ty(*t)));
     let result = sheet.plain("Enum", &variants);
+    let (branches, variants) = (last.info.outs.len(), structs.len());
     let kinds: Vec<u64> =
         cursors.iter().copied().chain([gas]).chain(params.iter().map(|p| p.1)).collect();
     let mut b = Builder {
@@ -361,7 +370,8 @@ pub(super) fn build(input: &Value, types: &Types, of: &Use) -> Result<Fragment> 
             }
         }
     }
-    Ok(Fragment { doc, inputs: params.iter().map(|p| p.1).zip(letters).collect(), edges })
+    let inputs = params.iter().map(|p| p.1).zip(letters).collect();
+    Ok(Fragment { doc, inputs, edges, arguments: params, branches, variants })
 }
 
 /// One run: what it returned, and the gas that it used.
@@ -456,9 +466,26 @@ impl Fragment {
         out
     }
 
-    /// Run both programs on the same inputs.
-    pub(super) fn compare(&self, types: &Types, files: [&Path; 2]) -> Result<Vec<Sample>> {
-        self.samples(types).into_iter().map(|input| sample(files, input)).collect()
+    /// The branch of the last line that a run took. `None` if it took another way before.
+    pub(super) fn end(&self, run: &Run) -> Option<usize> {
+        let chosen = run.values.first()?;
+        // The runner gives the cell in which Cairo stores the variant.
+        (0..self.branches).find(|i| {
+            hc_compile::registry::variant_selector(self.variants, *i).to_string() == *chosen
+        })
+    }
+
+    /// Run both programs on the same inputs: samples, others that `aim` finds from these, and `more`.
+    pub(super) fn compare(
+        &self,
+        aim: &Aim<'_>,
+        files: [&Path; 2],
+        more: Option<Vec<BigInt>>,
+    ) -> Result<Vec<Sample>> {
+        let mut inputs = self.samples(aim.types);
+        inputs.extend(aim.inputs(&inputs, AIMED));
+        inputs.extend(more);
+        inputs.into_iter().map(|input| sample(files, input)).collect()
     }
 
     /// Make an input smaller while `bad` holds.

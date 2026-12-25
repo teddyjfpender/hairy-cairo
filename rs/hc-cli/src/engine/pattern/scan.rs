@@ -1,4 +1,4 @@
-//! Number the values of a function, and compute operations on constants.
+//! Number the values of a function.
 //!
 //! The lists here say which operations are functions of their operands, as the checker reads them
 //! (`Improve/Read.lean`). They are a search aid: a wrong entry gives a use that the checker refuses.
@@ -10,6 +10,7 @@ use hc_sierra::{GenericArg, SierraProgram, TypeId};
 use num_bigint::BigInt;
 
 use super::super::body::{Body, From, Info, Pass, Values, moves};
+use super::number::word;
 
 /// The types of a program.
 #[derive(Default)]
@@ -114,12 +115,6 @@ impl Types {
     }
 }
 
-/// The word operations are the same for each of these.
-fn word(name: &str) -> Option<(u32, &str)> {
-    let (bits, rest) = name.strip_prefix('u')?.split_once('_')?;
-    Some((bits.parse().ok().filter(|n| [8, 16, 32, 64, 128].contains(n))?, rest))
-}
-
 /// The branch and the results depend on the operands alone.
 pub(in crate::engine) fn settled(name: &str) -> bool {
     if let Some((_, rest)) = word(name) {
@@ -164,63 +159,14 @@ pub(in crate::engine) fn settled(name: &str) -> bool {
     )
 }
 
-/// The branch and results of an operation on constants. `fits` is the range of the first result.
-pub(in crate::engine) fn outcome(
-    name: &str,
-    args: &[BigInt],
-    fits: Option<&(BigInt, BigInt)>,
-) -> Option<(usize, Vec<BigInt>)> {
-    let zero = BigInt::ZERO;
-    let one = |n: BigInt| Some((0, vec![n]));
-    let field = |n: BigInt| {
-        let p = prime();
-        one(((n % &p) + &p) % &p)
-    };
-    if let (Some((bits, rest)), [a, more @ ..]) = (word(name), args) {
-        let limit = BigInt::from(1) << bits;
-        return match (rest, more) {
-            ("overflowing_add", [b]) => {
-                let sum = a + b;
-                Some((usize::from(sum >= limit), vec![sum % limit]))
-            }
-            ("overflowing_sub", [b]) => Some((usize::from(a < b), vec![(&limit + a - b) % &limit])),
-            ("safe_divmod", [b]) if *b > zero => Some((0, vec![a / b, a % b])),
-            ("eq", [b]) => Some((usize::from(a == b), vec![])),
-            ("wide_mul", [b]) => one(a * b),
-            ("is_zero", []) => Some(if *a == zero { (0, vec![]) } else { (1, vec![a.clone()]) }),
-            _ => None,
-        };
-    }
-    match (name, args) {
-        ("felt252_add", [a, b]) => field(a + b),
-        ("felt252_sub", [a, b]) => field(a - b),
-        ("felt252_mul", [a, b]) => field(a * b),
-        ("bounded_int_add", [a, b]) => one(a + b),
-        ("bounded_int_sub", [a, b]) => one(a - b),
-        ("bounded_int_mul", [a, b]) => one(a * b),
-        ("bounded_int_div_rem", [a, b]) if *a >= zero && *b > zero => Some((0, vec![a / b, a % b])),
-        ("felt252_is_zero" | "bounded_int_is_zero", [a]) => {
-            Some(if *a == zero { (0, vec![]) } else { (1, vec![a.clone()]) })
-        }
-        ("bitwise", [a, b]) => Some((0, vec![a & b, a ^ b, a | b])),
-        ("u128s_from_felt252", [a]) => {
-            let limit = BigInt::from(1) << 128;
-            Some(if *a < limit { (0, vec![a.clone()]) } else { (1, vec![a / &limit, a % &limit]) })
-        }
-        ("downcast", [a]) => {
-            let (lo, hi) = fits?;
-            Some(if lo <= a && a <= hi { (0, vec![a.clone()]) } else { (1, vec![]) })
-        }
-        _ => None,
-    }
-}
-
 /// What is known on every path to a line.
 #[derive(Clone, Default)]
 pub(in crate::engine) struct Facts {
     pub(in crate::engine) vars: BTreeMap<u64, u32>,
     /// Lines that ran, each with the branch that it took.
     pub(in crate::engine) ran: BTreeSet<(usize, usize)>,
+    /// Lines that ran, whichever branch each took.
+    pub(in crate::engine) passed: BTreeSet<usize>,
 }
 
 /// The values of a line that ran.
@@ -236,13 +182,17 @@ pub(in crate::engine) struct Scan {
     values: Values,
     pub(in crate::engine) constants: BTreeMap<u32, BigInt>,
     pub(in crate::engine) traces: BTreeMap<usize, Trace>,
+    /// For a value that a place gets where paths meet, the values that it can be.
+    merged: BTreeMap<u32, BTreeSet<u32>>,
     /// Values that the function returns.
     returned: BTreeSet<u32>,
 }
 
-/// The values that something in a function takes, with the lines that do. Lines that only move or
-/// drop a value do not count.
+/// The results that something in a function takes, with the lines that do. Lines that only move or
+/// drop a value do not count. A line that computes the same again does not need the first result.
 pub(in crate::engine) struct Readers {
+    /// The results of each line, by branch.
+    outs: BTreeMap<usize, Vec<Vec<u32>>>,
     lines: BTreeMap<u32, BTreeSet<usize>>,
     returned: BTreeSet<u32>,
 }
@@ -251,11 +201,12 @@ impl Readers {
     pub(super) fn new(pass: &Pass<'_>, types: &Types, body: &Body) -> Self {
         let mut lines: BTreeMap<u32, BTreeSet<usize>> = BTreeMap::new();
         let mut scan = Scan::default();
+        scan.values.apart = true;
         scan.walk(
             pass,
             types,
             body,
-            |_| false,
+            |_| true,
             |_, i, info, args, _| {
                 let name = info.name.as_str();
                 if moves(name) || matches!(name, "drop" | "dup" | "snapshot_take" | "store_local") {
@@ -266,11 +217,29 @@ impl Readers {
                 }
             },
         );
-        Self { lines, returned: scan.returned }
+        // What takes a value from several paths takes each of the values that it can be.
+        let mut returned = scan.returned;
+        for (x, all) in &scan.merged {
+            let takers = lines.get(x).cloned().unwrap_or_default();
+            for y in all {
+                lines.entry(*y).or_default().extend(&takers);
+            }
+            if returned.contains(x) {
+                returned.extend(all);
+            }
+        }
+        let outs = scan.traces.into_iter().map(|(mark, trace)| (mark, trace.outs)).collect();
+        Self { outs, lines, returned }
     }
 
-    /// Something other than these lines needs the value.
-    pub(in crate::engine) fn beyond(&self, value: u32, lines: &BTreeSet<usize>) -> bool {
+    /// Something other than these lines needs result `j` of branch `b` of a line.
+    pub(in crate::engine) fn beyond(
+        &self,
+        (line, b, j): (usize, usize, usize),
+        lines: &BTreeSet<usize>,
+    ) -> bool {
+        let value = self.outs.get(&line).and_then(|outs| outs.get(b)?.get(j)).copied();
+        let Some(value) = value else { return true };
         self.returned.contains(&value)
             || self.lines.get(&value).is_some_and(|all| !all.is_subset(lines))
     }
@@ -290,7 +259,7 @@ impl Scan {
         let place = body.places();
         let mut before: Vec<Option<Facts>> = vec![None; body.lines.len() + 1];
         let vars = body.params.iter().map(|&v| (v, self.values.fresh())).collect();
-        before[0] = Some(Facts { vars, ran: BTreeSet::new() });
+        before[0] = Some(Facts { vars, ..Facts::default() });
         for (i, line) in body.lines.iter().enumerate() {
             let Some(mut facts) = before[i].take() else { continue };
             if line.dead {
@@ -321,6 +290,7 @@ impl Scan {
                 let mut next = facts.clone();
                 if kept {
                     next.ran.insert((line.mark, b));
+                    next.passed.insert(line.mark);
                 }
                 next.vars.extend(vars.iter().copied().zip(results.iter().copied()));
                 let to = to.map_or(i + 1, |mark| place[&mark]);
@@ -396,11 +366,23 @@ impl Scan {
             return;
         };
         for (var, x) in &mut old.vars {
-            if new.vars.get(var) != Some(x) {
+            let other = new.vars.get(var);
+            if other != Some(x) {
+                let mut all = self.origins(*x);
+                all.extend(other.into_iter().flat_map(|y| self.origins(*y)));
                 *x = self.values.fresh();
+                if other.is_some() {
+                    self.merged.insert(*x, all);
+                }
             }
         }
         old.ran.retain(|line| new.ran.contains(line));
+        old.passed.retain(|line| new.passed.contains(line));
+    }
+
+    /// The values that a value can be, on the paths that lead here.
+    pub(super) fn origins(&self, x: u32) -> BTreeSet<u32> {
+        self.merged.get(&x).cloned().unwrap_or_else(|| BTreeSet::from([x]))
     }
 }
 
