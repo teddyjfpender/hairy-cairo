@@ -254,7 +254,7 @@ An assumption with a `count` belongs to single operations of the program. Each r
 | Field | Where it comes from |
 | --- | --- |
 | `count`, `statements` | **The checker.** It lists the Sierra statement of each assumption, and `hc` compares the list with the counts in the receipt. |
-| `closed` | **The checker proves it.** At so many of these places the program itself makes sure of the assumption, so nobody else has to. Theorem: `HairyCairoChecker.V1.Discharge.discharges_sound`. |
+| `closed` | **The checker proves it.** At so many of these places the program itself makes sure of the assumption, so nobody else has to. Only `deferred` can be closed. Theorem: `HairyCairoChecker.V1.Discharge.deferred_discharged`. |
 | `operation`, `function_index` | Read from the Sierra program that was checked |
 | `function`, `file`, `lines` | The debug data of the program or class. **Nothing checks them.** They are null or empty if the class has none. |
 
