@@ -15,6 +15,16 @@ Add `--json`. A report and an error then both come on the standard output. Read 
 | `next` | What to do now, or `null` if nothing is left to do |
 | `code` | For an error, a word that does not change. [The table](../errors.md) explains it. |
 
+The JSON has every detail, and with many source lines or calls it is long. If you have little room, let the command write it to a
+file and read the text. It has the next step after `next:`, if there is one, and the code of an error after `code:`:
+
+<!-- not run: it names a file of yours -->
+```sh
+hc gas path/to/package --lines 0 --report gas.json
+```
+
+`hc gas`, `hc gas diff`, `hc advise`, `hc bound`, `hc same` and `hc diff` have `--report`.
+
 Do not take silence or exit code 0 of another tool for an answer. If the field `format` is missing, there is no answer.
 
 ## After each edit
@@ -73,3 +83,6 @@ These sentences are easy to get wrong:
 Give the reader the reports as files, the commit of the source, the class files, and the output of `hc version`. The
 reader builds the class from the commit and runs the same commands. The checker, and not the program that wrote the
 code, then gives the answer.
+
+The reports of `hc certify`, `hc same`, `hc diff`, `hc bound`, `hc gas` and `hc advise` name the class hash. It has to be the same in all
+reports about one version, and it is the hash that the network shows. A measurement of one class says nothing about another.

@@ -5,11 +5,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::process::Output;
 
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 
 use super::prices::Prices;
+use crate::problem::{Code, Problem};
 
 /// Directory that Foundry writes traces to, and the name of the saved report in it.
 pub(super) const TRACES: &str = "snfoundry_trace";
@@ -325,6 +327,44 @@ pub(super) fn first_error(output: &str) -> String {
     lines.join("\n").trim_end().to_owned()
 }
 
+/// Why Foundry ran no test: the first error of the compiler, or else its own messages.
+pub(super) fn failure(done: &Output) -> Problem {
+    let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+    let (output, other) = (text(&done.stdout), text(&done.stderr));
+    let error = first_error(&output);
+    if !error.is_empty() {
+        return Problem::new(
+            Code::BuildFailed,
+            format!("the project does not build:\n{error}"),
+            "correct the source. `snforge test` prints all errors",
+        );
+    }
+    // Foundry prints the cause on the error output, and what it was doing on the other one.
+    let mut lines: Vec<String> = Vec::new();
+    for line in plain(&(output.clone() + &other)).lines().map(str::trim) {
+        if line.starts_with("[ERROR]") && !lines.iter().any(|other| other == line) {
+            lines.push(line.to_owned());
+        }
+    }
+    if lines.is_empty() {
+        let last = |text: &str| plain(text).trim().lines().last().map(str::to_owned);
+        lines.push(last(&other).or_else(|| last(&output)).unwrap_or_else(|| "no output".into()));
+    }
+    let lines = lines.join("\n");
+    let next =
+        if lines.contains(COMPILER) { NEWER } else { "correct this, and run the command again" };
+    Problem::new(
+        Code::FoundryFailed,
+        format!("snforge ran no test ({}):\n{lines}", done.status),
+        next,
+    )
+}
+
+/// The program that Foundry uses for the machine code of a class.
+const COMPILER: &str = "universal-sierra-compiler";
+const NEWER: &str = "install the newest universal-sierra-compiler, or set UNIVERSAL_SIERRA_COMPILER to the \
+    path of one that knows the Sierra version of your compiler";
+
 /// Did a test run, or did the project not build?
 pub(super) fn ran(output: &str) -> bool {
     let start =
@@ -523,6 +563,27 @@ Tests: 1 passed, 1 failed, 0 ignored, 12 filtered out
                     {max: ~0, min: ~0}, l2_gas: {max: ~9, min: ~7}))\nTests: 2 passed\n";
         assert_eq!(Report::parse(text)?.fuzzed, BTreeSet::from(["a::any".to_owned()]));
         Ok(())
+    }
+
+    #[test]
+    fn gives_the_reason_of_foundry_if_no_test_ran() {
+        let failure = |stdout: &str, stderr: &str| {
+            let (stdout, stderr) = (stdout.into(), stderr.into());
+            failure(&Output { status: std::process::ExitStatus::default(), stdout, stderr })
+        };
+        let build = failure("error: bad\n --> a\n[ERROR] Failed to build\n", "");
+        assert_eq!(build.code, Code::BuildFailed);
+        let why = "[ERROR] No matching class found for version 1.10.0\n";
+        let old = failure(
+            "warn: unused\n[ERROR] Command universal-sierra-compiler failed\n",
+            &format!("{why}{why}"),
+        );
+        assert_eq!(old.code, Code::FoundryFailed);
+        assert!(old.reason.ends_with(&format!("failed\n{}", why.trim())), "{}", old.reason);
+        assert!(old.next.is_some_and(|next| next.contains("UNIVERSAL_SIERRA_COMPILER")));
+        let other = failure("Compiling a\n", "thread main panicked\nnote: a backtrace\n");
+        assert!(other.reason.contains("note: a backtrace"), "{}", other.reason);
+        assert!(failure("", "").reason.contains("no output"));
     }
 
     #[test]

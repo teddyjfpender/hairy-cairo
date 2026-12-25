@@ -64,6 +64,7 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 - `hc advise` has one patch for all suggestions that go together, `together.patch`. The file of a patch that breaks stored
   data says so in its name.
 - `hc advise` names the entries of a map that several functions of one call read.
+- `hc gas`, `hc gas diff` and `hc advise` name the class hash of each class that the tests ran, and `hc bound` that of its class.
 - `hc same --expect FILE` reads which entry points a pull request changes on purpose. The exit code tells about the
   others. `hc gas diff --max-increase` can be given again for one entry point, as in `Token.transfer=20000`.
 - `hc same` and `hc gas` write their JSON report and a short Markdown table to files with `--report` and `--markdown`. See
@@ -155,6 +156,8 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
   In the JSON, `classes[].abi.result` is `changed` and was `not equal`.
 - `next` in the report of `hc same` is a command with the files and options of this run. An error about a missing
   `snforge` or `scarb` says how to install it.
+- Errors of `hc gas` and `hc advise` have more exact [codes](docs/errors.md): `missing-traces` if no test run is saved, which was
+  `unsupported`, `foundry-failed` with the messages of Starknet Foundry if it ran no test, and `unknown-test`.
 - `hc gas --run` and `hc advise --run` show the error of the compiler if the project does not build. Before, they
   replaced the last gas report and said that it names no test.
 - `hc verify` says why a bundle does not belong to the source: the front end, the mode, or another program. If a front

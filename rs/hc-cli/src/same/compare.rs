@@ -332,11 +332,15 @@ pub(super) fn entry_points(
     if options.ignore_reads {
         let open = |pair: &&Pair| answers.get(&pair.key).is_some_and(|row| !settled(row));
         let open: Vec<Pair> = pairs.iter().filter(open).cloned().collect();
-        // An answer says what stopped the proof of the stronger claim.
+        // With the weaker proof, `obstacle` is what stopped the stronger one. Without a proof it is what
+        // stopped the weaker one, because the user knows about the reads.
         for (key, row) in proofs(old, new, &open, true, options)? {
-            if let Some(answer) = answers.get_mut(&key).filter(|_| settled(&row)) {
+            let Some(answer) = answers.get_mut(&key) else { continue };
+            if settled(&row) {
                 answer["result"] = row["result"].clone();
                 answer["basis"] = row["basis"].clone();
+            } else {
+                *answer = row;
             }
         }
     }

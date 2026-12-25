@@ -23,14 +23,20 @@ pub(crate) enum Code {
     StaleClass,
     /// The source changed after the tests ran, so their traces belong to another program.
     StaleTraces,
+    /// No test run is saved, or the saved one is not whole.
+    MissingTraces,
     /// The class has no entry point with this name.
     UnknownEntryPoint,
+    /// No test has a name with this text in it.
+    UnknownTest,
     /// The report has no parameter with this name.
     UnknownParameter,
     /// A bundle was made from another source or with other options.
     OtherInput,
     /// The project of the user does not build.
     BuildFailed,
+    /// Starknet Foundry ran no test, or stopped before the last one, and the source is not to blame.
+    FoundryFailed,
     /// A check of `hc certify` crashed, ran out of time, or gave an answer that does not fit.
     CheckFailed,
     /// A program that this command starts is not there.
@@ -49,10 +55,13 @@ impl Code {
             Self::Usage => "usage",
             Self::StaleClass => "stale-class",
             Self::StaleTraces => "stale-traces",
+            Self::MissingTraces => "missing-traces",
             Self::UnknownEntryPoint => "unknown-entry-point",
+            Self::UnknownTest => "unknown-test",
             Self::UnknownParameter => "unknown-parameter",
             Self::OtherInput => "other-input",
             Self::BuildFailed => "build-failed",
+            Self::FoundryFailed => "foundry-failed",
             Self::CheckFailed => "check-failed",
             Self::MissingProgram => "missing-program",
             Self::Refused => "refused",

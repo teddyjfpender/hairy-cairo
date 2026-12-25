@@ -310,7 +310,10 @@ def check_command(t: Tests, root: Path) -> None:
     text = t.run(path, "--entry", "fixed_while", *prices, code=FINE)
     for part in ("proved", "estimated", "at most", "src/lib.cairo:", "storage slot"):
         require(part in text, f"no {part!r} in {text}")
-    row = t.json(path, "--entry", "fixed_while", *prices)["entries"][0]
+    report = t.json(path, "--entry", "fixed_while", *prices)
+    made = subprocess.run([t.oracle, "class-hash", str(path)], capture_output=True, text=True, check=True).stdout.strip()
+    require(len(made) == 66 and report["class"]["class_hash"] == made and f"class hash {made}" in text, f"class hash: {made}")
+    row = report["entries"][0]
     require(sum(part["gas"] for part in row["parts"]) == row["limit"], "the parts do not add up")
     lines = sum(line["gas"] for line in row["path"]) + row["path_not_run"]
     require(lines == row["estimated_limit"], "the path does not add up")

@@ -163,7 +163,8 @@ the execution info stays the same during the call. [Chapter 29](spec/29-same-beh
 
 The exit code is 0 then, because you asked for this answer. A read that moves over a storage write or a contract call is still
 `not decided`, and so is a version that no longer reads a value whose type was checked: with a value of another type in the slot, the old
-version panics and the new one does not.
+version panics and the new one does not. The place in the report is then the one where the weaker proof stopped, so it is not a
+read that you know about.
 
 ## Not decided
 

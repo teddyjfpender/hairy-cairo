@@ -1,6 +1,6 @@
 //! The report of `hc gas` as JSON, and the text for people, which is made only from the JSON.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
 use std::path::Path;
 
@@ -120,6 +120,20 @@ pub(super) fn failed_tests(project: &Project) -> Value {
     project.failed.iter().map(|test| json!({"test": test})).collect()
 }
 
+/// The classes that these calls ran, by contract. With the hash a reader can see that another report is about
+/// the same class.
+pub(super) fn classes<'a>(project: &Project, calls: impl IntoIterator<Item = &'a Call>) -> Value {
+    let class = |call: &'a Call| {
+        let hash = project.classes.get(call.class.as_ref()?)?.hash.as_deref();
+        Some((&call.key.contract, hash))
+    };
+    let found: BTreeSet<_> = calls.into_iter().filter_map(class).collect();
+    found
+        .into_iter()
+        .map(|(contract, hash)| json!({"contract": contract, "class_hash": hash}))
+        .collect()
+}
+
 /// The calls that the sums of an entry point have, and whether they failed. A call that ends early
 /// with a panic is no example of what a call costs, so it only counts if no call succeeds.
 fn summed<'a>(calls: &[&'a Call]) -> (Vec<&'a Gas>, bool) {
@@ -160,6 +174,7 @@ pub(super) fn run(path: &Path, filter: &Filter) -> Made {
     let report = json!({
         "format": FORMAT, "result": verdict.name(), "basis": basis(), "tests": project.tests,
         "prices": prices(table), "profiles": project.profiles(), "entries": rows,
+        "classes": classes(&project, &calls),
         "failed_tests": failed_tests(&project), "untraced": untraced(&project),
         "fuzz_tests": project.fuzzed, "warnings": project.warnings,
         "next": next(verdict, &project.failed),
@@ -364,6 +379,16 @@ pub(super) fn text(report: &Value, limit: usize) -> String {
     failures(list(report, "failed_tests"), &mut out);
     for row in list(report, "entries") {
         entry(row, limit, &mut out);
+    }
+    for (i, class) in list(report, "classes").iter().enumerate() {
+        out.push_str(if i == 0 { "\nclass hashes\n" } else { "" });
+        let [contract, hash] = ["contract", "class_hash"].map(|key| class[key].as_str());
+        let _ = writeln!(
+            out,
+            "  {}: {}",
+            contract.unwrap_or("?"),
+            hash.unwrap_or("not known without an ABI")
+        );
     }
     gaps(report, &mut out);
     out

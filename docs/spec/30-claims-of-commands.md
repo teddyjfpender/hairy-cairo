@@ -69,6 +69,7 @@ to compare the row with what it names.
 | `the new version has no call of the entry point …, and the old one has. It was removed or has another name, so there is nothing to compare` | compared | The calls of both versions. Exit code 2 | That the contract has no such entry point. Perhaps only no test calls it. |
 | `the tests of the two versions ran with different Scarb profiles, and that can change the gas of any line` | - | A warning. The profile is the directory of the class file. | How much of the change comes from it |
 | `class size (compared)`, `compared: the sizes were counted in both classes. The limit is reported: a constant of the Starknet version`, `sierra_felts`, `casm_felts`, `max_class_felts` | compared | `gas/class.rs`: felts of both classes. `gas/prices.rs` has the limit. | That Starknet accepts the class. It has other limits too. |
+| `class hashes`, `not known without an ABI`, `class hash … in both versions`, `class hash … -> …`, `classes`, `class_hash` | compared | `identity.rs hash`: the official library in `hc-oracle` computes the hash of the class file that Foundry's trace names. It is null for a class without an ABI | That a deployed contract has this class |
 | `above the limit` | compared | The new class has more CASM felts than the limit | - |
 | `OVER THE LIMIT`, `… over the limit`, `no call over a limit`, `Limit`, `limit`, `over_limit`, `calls_over_limit` | compared | The growth of the call is above `--max-increase`. A limit with a name comes before the limit for all. Exit code 1 | That the other calls did not grow. Without `--max-increase` there is no limit. |
 | `none` | - | A class that only one version has, or an entry point without a limit | - |
@@ -80,6 +81,7 @@ to compare the row with what it names.
 | `saved traces`, `use the gas of Starknet Foundry tests, or compare two versions` | - | What the command reads and does | - |
 | `Fail with exit code 1 if a call costs more than this above the old version: 1% or 5000. Give it again for an entry point with a limit of its own: Token.transfer=20%.` | - | An option | - |
 | `look at the edits in causes of each call over the limit, or accept them with a higher --max-increase`, `read the reasons after unknown. --test and --entry leave out what cannot be measured, and --run makes new traces` | - | The result and the exit code choose this text. It is advice and no result. `rs/hc-cli/src/report.rs` prints it as `next`. | That an edit is wrong, or that new traces make an unknown part known |
+| `no test run is saved: … is missing`, `run hc gas … --run. It runs the tests with Starknet Foundry and saves the run`, `correct this, and run the command again` | - | `gas/project.rs`, `gas/foundry.rs failure`: a file is not there, or Foundry stopped before a test ran. Exit code 2, and no gas was read | That the next run succeeds |
 
 ## `hc advise`
 
@@ -131,6 +133,7 @@ to compare the row with what it names.
 | `assumed:`, `assumptions` | - | The premises of the theorem, from the receipt | That they hold. [The trust base](02-trust-base.md) explains the two with a name. |
 | `theorem`, `proof` | proved | The name in the receipt of `hc-check`. `proof.status` is `proved`, `refused` or `not_run`. | That `limit` is proved |
 | `receipt`, `cap`, `counted`, `syscalls`, `costs_sha256`, `sierra_sha256`, `sha256` | - | The numbers that `hc-check` gets, and the file that they belong to. In the report, `counted` lists what repeats, with `count`, `gas_each` and `gas`. | That a `count` is proved. It is estimated. |
+| `class hash …`, `not known without an ABI`, `class_hash` | compared | `identity.rs hash`: the official library in `hc-oracle` computes the hash of the class file. It is null for a class without an ABI | That a deployed contract has this class |
 | `nothing is proved:`, `refused` | - | `hc-check` refused the numbers or did not run. The limit is then estimated. The exit code does not change. | That the limit is wrong |
 | `Do not run hc-check. Nothing in the report is then proved` | - | `--no-check` | - |
 | `calculated by hc bound for all inputs, and not proved: how often a counted loop runs, the lengths of events, and the prices of system calls`, `estimated: how often loops run, the lengths of events, the prices of system calls` | estimated | `gas/bound/count.rs` follows the program with what is known before the call | - |
