@@ -507,6 +507,23 @@ fn cause(row: &Value, out: &mut String) {
     out.push('\n');
 }
 
+/// The smallest and the largest change of an entry point, for a report without a line for each call.
+fn range(changed: &[&Value]) -> String {
+    let mut changes: Vec<(i64, String)> = Vec::new();
+    for call in changed {
+        let (old, new) = (int(&call["old"]), int(&call["new"]));
+        changes.push((new - old, format!("{} {}", signed(new - old), percent(old, new))));
+    }
+    changes.sort();
+    let over = changed.iter().filter(|call| call["over_limit"] == true).count();
+    let over = if over > 0 { format!("  {over} OVER THE LIMIT") } else { String::new() };
+    match changes.as_slice() {
+        [] => String::new(),
+        [(first, text), .., (last, other)] if first != last => format!(", {text} to {other}{over}"),
+        [(_, text), ..] => format!(", {text}{over}"),
+    }
+}
+
 fn entry(row: &Value, limit: usize, out: &mut String) {
     let calls = list(row, "calls");
     let changed: Vec<&Value> = calls.iter().filter(|call| int(&call["change"]) != 0).collect();
@@ -514,7 +531,9 @@ fn entry(row: &Value, limit: usize, out: &mut String) {
     if changed.is_empty() {
         let _ = writeln!(out, "\n{name}  no change in {}", count(calls.len(), "call"));
     } else {
-        let _ = writeln!(out, "\n{name}  {} of {} calls changed", changed.len(), calls.len());
+        let range = if limit == 0 { range(&changed) } else { String::new() };
+        let _ =
+            writeln!(out, "\n{name}  {} of {} calls changed{range}", changed.len(), calls.len());
     }
     // Many tests make the same call. One row stands for all with the same gas.
     let mut rows: Vec<(&Value, usize)> = Vec::new();
@@ -547,7 +566,7 @@ fn entry(row: &Value, limit: usize, out: &mut String) {
             if call["over_limit"] == true { "  OVER THE LIMIT" } else { "" }
         );
     }
-    if rows.len() > limit {
+    if rows.len() > limit && limit > 0 {
         let more: usize = rows[limit..].iter().map(|(_, calls)| calls).sum();
         let _ = writeln!(out, "  ... {} (--lines, --json)", count(more, "more call"));
     }
@@ -555,6 +574,9 @@ fn entry(row: &Value, limit: usize, out: &mut String) {
         calls.iter().filter_map(|call| call["unknown"].as_str()).collect();
     for why in unknown {
         let _ = writeln!(out, "  causes unknown for some calls: {why}");
+    }
+    if limit == 0 {
+        return;
     }
     let causes: Vec<&Value> =
         list(row, "causes").iter().filter(|cause| int(&cause["change"]) != 0).collect();
@@ -645,6 +667,28 @@ mod tests {
         ];
         let text = "A.f behaves differently: in test t, call 2 succeeds in the old version and fails in the new one";
         assert_eq!(turned(&[json!({"entry": "A.f", "calls": rows})]), [text]);
+    }
+
+    #[test]
+    fn a_report_without_lines_has_the_change_of_each_entry_point() {
+        let call = |old: i64, new: i64, over: bool| json!({ "test": "t", "number": 1, "old": old, "new": new, "change": new - old, "over_limit": over });
+        let text = |calls: Value| {
+            let mut out = String::new();
+            entry(
+                &json!({ "entry": "A.f", "calls": calls, "causes": [{ "change": 5 }] }),
+                0,
+                &mut out,
+            );
+            out
+        };
+        let (less, more) = (call(1000, 900, false), call(1000, 1500, true));
+        assert_eq!(
+            text(json!([less, call(5, 5, false)])),
+            "\nA.f  1 of 2 calls changed, -100 -10.00%\n"
+        );
+        let both = "\nA.f  2 of 2 calls changed, -100 -10.00% to +500 +50.00%  1 OVER THE LIMIT\n";
+        assert_eq!(text(json!([more, less])), both);
+        assert_eq!(text(json!([call(5, 5, false)])), "\nA.f  no change in 1 call\n");
     }
 
     #[test]
