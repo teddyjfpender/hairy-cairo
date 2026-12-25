@@ -610,6 +610,11 @@ def scarb_messages(t, env) -> None:
     reasons = " ".join(t.certify(bank(t, TEN), result="error", env=env | {"HC_CORELIB": library})["reasons"])
     require("unset HC_CORELIB" in reasons, f"a project with HC_CORELIB: {reasons}")
     t.certify(bank(t, TEN), *OFFICIAL, result="error", env=env | {"HC_CORELIB": library})
+    broken = bank(t, TEN)
+    with (broken / "Scarb.toml").open("a") as file:
+        file.write("broken = [\n")
+    reasons = " ".join(t.certify(broken, result="error", env=env)["reasons"])
+    require("Scarb metadata failed: error: failed to parse manifest" in reasons, f"a broken Scarb.toml: {reasons}")
 
 
 def honest_project(t, env, flags) -> None:

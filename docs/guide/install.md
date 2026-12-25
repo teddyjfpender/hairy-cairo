@@ -94,15 +94,16 @@ took 25 seconds.
 
 ## Build a Scarb project
 
-`hc build` and `hc certify` read a project through Scarb, the Cairo package manager. They accept only
-Scarb 2.22.0. If your `scarb` has another version, you can keep it. Download the
+`hc build` and `hc certify` read a project through Scarb, the Cairo package manager. `hc optimize` and `hc verify` do
+the same with `--frontend upstream`. They accept only Scarb 2.22.0. If your `scarb` has another version, you can keep it. Download the
 right one to the hairy-cairo cache and name it for `hc` only:
 
 ```sh
 export HC_SCARB="$(python3 -I tools/fetch_scarb.py --target-cairo 2.22.0)"
 ```
 
-The other commands do not use Scarb.
+Run this line from the root of the checkout or of the unpacked [download](download.md). The other commands do not use
+Scarb.
 
 ## When something fails
 

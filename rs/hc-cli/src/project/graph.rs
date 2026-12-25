@@ -164,10 +164,10 @@ impl Selection {
             crate::process::output(&mut command).context("running offline Scarb metadata")?;
         ensure!(
             output.status.success(),
-            "Scarb metadata failed. This command never downloads anything. If a dependency is missing, \
-             run `scarb fetch` in the directory of the project first. Scarb says: {}{}",
+            "Scarb metadata failed: {}{} (This command never downloads anything. If a dependency is \
+             missing, run `scarb fetch` in the directory of the project first.)",
             String::from_utf8_lossy(&output.stderr),
-            String::from_utf8_lossy(&output.stdout).trim_end()
+            String::from_utf8_lossy(&output.stdout)
         );
         let (warnings, doc) = document(std::str::from_utf8(&output.stdout)?)?;
         // With --locked, Scarb runs once more on a private copy, and would warn again.

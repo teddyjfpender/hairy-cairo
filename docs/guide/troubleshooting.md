@@ -29,7 +29,7 @@ Find your message in a table. For problems with the build, see
 | `changed during the run` | An editor or another program wrote to a file of your program. In a workspace it can be a file of any member. Run it again. |
 | `HC_CORELIB names another core library` | A Scarb project uses the core library of Scarb. Run `unset HC_CORELIB`. |
 | `Scarb printed no metadata` | The text after it comes from Scarb. Try `scarb metadata --format-version 1` in the directory of the project. |
-| `Scarb metadata failed` | The text after `Scarb says` is from Scarb. `hc` never downloads anything. If a dependency is missing, run `scarb fetch` in the directory of the project once. |
+| `Scarb metadata failed` | The text after it comes from Scarb, and often names a line of `Scarb.toml`. `hc` never downloads anything. If a dependency is missing, run `scarb fetch` in the directory of the project once. |
 | `expected Scarb and Cairo 2.22.0` | See [Build a Scarb project](install.md#build-a-scarb-project). |
 | `opening ...`, `reading ...` | The file is missing, or you may not read it. |
 | `destination already exists` | The directory after `-o` exists, for example because you ran the same command before. Nothing is overwritten. Remove the directory, or give another name. |

@@ -196,6 +196,7 @@ Hello, world!
 The report also names the assumption `external_debug`: the checker does not look at what a program prints.
 
 A new project from `scarb new` prints too, so it needs the same option: `hc certify . --frontend upstream` in its directory.
+For projects, `hc` needs [Scarb 2.22.0](install.md#build-a-scarb-project).
 
 ## Ask for a stronger claim
 
