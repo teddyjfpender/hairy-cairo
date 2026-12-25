@@ -205,7 +205,7 @@ fn search(out: &mut String, search: &Value) {
         let _ = writeln!(out, "        {} times: {}", panic["times"], felts(&panic["data"]));
     }
     for (why, times) in search["unknown"].as_object().into_iter().flatten() {
-        let _ = writeln!(out, "      {times} more showed nothing: {why}.");
+        let _ = writeln!(out, "      {times} more do not count: {why}.");
     }
     if let Some(made) = search["made"].as_u64() {
         let _ = writeln!(
@@ -527,7 +527,7 @@ mod tests {
         assert!(out.contains(
             "panicked on 9, most often with:\n        7 times: 0x656d707479 ('empty')\n"
         ));
-        assert!(out.contains("1 more showed nothing: out of gas."));
+        assert!(out.contains("1 more do not count: out of gas."));
         assert!(
             out.contains("WARNING: no input returned, so this search says nothing about calls")
         );
