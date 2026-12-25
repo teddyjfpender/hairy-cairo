@@ -42,7 +42,11 @@ SUGGESTED = sorted([
     ("repeated-read", "good_after_condition"), ("repeated-read", "trap_packed"),
     ("repeated-address", "wide_values"), ("repeated-address", "small_values"),
     ("unused-members", "good_order"), ("unused-members", "good_member"),
-    ("unused-members", "good_direct_member"),
+    ("unused-members", "good_direct_member"), ("unused-members", "good_two_names"),
+    ("repeated-address", "trap_changed"),
+    ("repeated-address", "trap_late_value"),
+    ("unused-members", "good_two_names"), ("unchanged-members", "good_changed"),
+    ("unchanged-members", "good_assigned"), ("unchanged-members", "good_rest"),
 ])
 
 # The text of the line that must be refused, and the reason.
@@ -57,6 +61,8 @@ REFUSED = [
     ("count(words.clone()) + words.len()", "used again after the clone"),
     ("self.closes_at.read() - self.opens_at.read()", "only for a new contract"),
     ("let first = self.price.read().value;", "the type Price has its own form in storage"),
+    # The write sets back what the call changed, so it must stay as it is.
+    ("self.pools.write(id, Pool { updated: 9, ..pool });", "a write to the same variable"),
     # The value was computed before, and no variable can bring it here.
     ("sum + self.total.read()", "has the value, but it may not run"),
     ("let first = self.total.read();", "has the value, but it may not run"),
@@ -162,9 +168,22 @@ def check_suggestions(t: Tests) -> None:
     require(ways.count("total_value") == 6 and "let total_value = self.total.read();" in ways,
             f"one read before all ways: {ways}")
     require(digests(root) == before, "the project changed")
+    check_members(found)
     text = t.run(root, *ALL, says="Nothing is proved, and no file was changed")
     require("estimated:" in text and "proved:" not in text, "wrong words")
     print(f"test_advise: {len(found)} patches are as measured, and no trap has a wrong one")
+
+
+def check_members(found: list[dict]) -> None:
+    """A member that the function sets has no read, and one that an early end does not need comes later."""
+    patches = {row["function"]: row["patch"] for row in found if row["kind"] == "unchanged-members"}
+    added = {name: [line[1:].strip() for line in patch.split("\n") if line.startswith("+")]
+             for name, patch in patches.items()}
+    require("let pool_updated = 7;" in added["good_assigned"], f"a new value needs no read: {added}")
+    require(added["good_rest"][-1] == "self.pools.entry(id).updated.write(5);", f"one member: {added}")
+    late = patches["good_changed"]
+    require(late.index("return 0") < late.index("let pool_debt = pool_entry.debt.read();"),
+            f"the read of `debt` is not after the early end: {late}")
 
 
 def check_width(t: Tests, root: Path, report: dict) -> None:

@@ -51,7 +51,8 @@ See `conformance/README.md` for the differential stages and PENDING semantics, a
 Upstream is depended on, never vendored. The crates.io packages do not ship `corelib/`;
 `make setup` extracts it from the v2.22.0 source archive (SHA-256 pinned in
 `hc-oracle/src/corelib.rs` and `tools/fetch_corelib.py`) into `~/.cache/hairy-cairo/`
-(override with `HC_CORELIB=<path>/corelib/src`).
+(override with `HC_CORELIB=<path>/corelib/src`). In the download of `make dist`, `hc-oracle` takes the copy in
+`lib/` next to its own directory.
 
 Version skew: the installed `scarb` is 2.18.0 (cairo 2.18.0, Sierra 1.8.0); the oracle is the
 2.22.0 crates. Scarb is not used by any target.

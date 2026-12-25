@@ -87,7 +87,23 @@ hc same old.contract_class.json target/dev/shop_Shop.contract_class.json --ignor
 It proves that an entry point is the same, or runs both versions with many inputs to find a difference. A patch that
 removes a read can end in `not decided`, which says nothing about the behaviour. With `--ignore-reads` the command
 can prove [a weaker claim](same.md#a-version-that-reads-less) for `repeated-read`, `read-in-loop` and `repeated-info`,
-and names it `same apart from reads`. A patch for `unused-members` stays `not decided`, because the old code also checks the members that it does not use.
+and names it `same apart from reads`. A patch for `unused-members` or
+`unchanged-members` stays `not decided`, because the old code also checks the members that it does not use.
+
+Foundry writes only the classes of the tests. If `target/dev` has no class of your contract, run `scarb build` first.
+
+## The inlining setting
+
+`hc advise` changes your source and never the settings of the compiler. Starknet Foundry 0.62.1 has a command for the
+setting `inlining-strategy`. It builds with several values, runs one test that you name, and can write the cheapest value
+to `Scarb.toml`:
+
+```sh
+snforge optimize-inlining --exact MODULE::TEST --contracts PATH::TO::CONTRACT --gas
+```
+
+Use it after the patches, because each edit can change the best value. Take the setting that `hc gas` needs for source
+lines out of `Scarb.toml` first. It makes the classes larger, and then every value can fail with `exceeds limit`.
 
 ## What it finds
 
@@ -96,6 +112,7 @@ and names it `same apart from reads`. A patch for `unused-members` stays `not de
 | `repeated-read` | Use the value that was read or written before | Nothing in between can change it | A write to a variable with the same name, a call of another contract, or code that is not known comes in between. The value cannot be copied. It was written, and its type has its own form in storage. |
 | `read-in-loop` | Read before the loop | Nothing in the loop can change it. A loop that runs zero times pays for one read more. | As above, for the whole loop |
 | `unused-members` | Read only the members of a stored struct that the function uses | The other members hold values of their types, as the code of the contract writes them. If one does not, only the old code panics. | The function uses the whole struct, for example as an argument, or the type has its own form in storage |
+| `unchanged-members` | Write only the members of a stored struct that the function changes, and read only those that it uses | As for `unused-members`. And nothing between the read and the write can change the struct. | As for `repeated-read` and `unused-members`. Or a new value reads the struct again. |
 | `repeated-call` | Keep the result of a function that only reads | As for `repeated-read`, for all that the function reads | The function can write, call another contract, emit an event or send a message |
 | `repeated-address` | Keep the storage path of a map entry | The key does not change | A variable in the key gets a new value |
 | `repeated-info` | Ask for the caller, the block or the time once | Always, within one call | |
@@ -119,6 +136,39 @@ measured call read. You can often read it once and pass it on. `hc advise` does 
 the value can change between the functions, so check that yourself. For a map, such as `self.schedules[..]`, the list
 has the key of each function as the source spells it. Whether the keys are equal is for you to check, too. The gas is
 what one read for all of them would save at most. The dearest place comes first.
+
+### Structs in storage
+
+`self.pools.read(id)` reads all slots of the struct, and `self.pools.write(id, pool)` writes all of them. This code
+changes two members:
+
+```cairo
+let pool = self.pools.read(id);
+if pool.updated == now {
+    return 0;
+}
+let interest = pool.debt * 3;
+self.pools.write(id, Pool { debt: pool.debt + interest, updated: now, ..pool });
+```
+
+The patch reads each member where the function needs it, so a call that returns early pays for one:
+
+```cairo
+let pool_entry = self.pools.entry(id);
+let pool_updated = pool_entry.updated.read();
+if pool_updated == now {
+    return 0;
+}
+let pool_debt = pool_entry.debt.read();
+let interest = pool_debt * 3;
+pool_entry.debt.write(pool_debt + interest);
+pool_entry.updated.write(now);
+```
+
+A read moves down only over a statement that can end the call early, and only if no statement before the new place can
+change the struct. A write is replaced only if the struct was not written since the read. If a function in
+between can change it, the old write sets all other members back to the values of the read. The place is then listed
+under `Not suggested`, because only you know whether that is wanted.
 
 ### Branches
 

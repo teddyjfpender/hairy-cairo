@@ -30,7 +30,7 @@ enum Command {
         /// Disable automatic gas withdrawals, as cairo-run without --available-gas.
         #[arg(long)]
         no_gas: bool,
-        /// Path to `corelib/src`; defaults to `$HC_CORELIB` or the setup cache.
+        /// Path to `corelib/src`; defaults to `$HC_CORELIB`, the copy in the download or the cache.
         #[arg(long)]
         corelib: Option<PathBuf>,
         /// Compile a program that has warnings, and print them.

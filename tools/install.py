@@ -225,7 +225,7 @@ def build_haskell(names, jobs, offline):
     return paths
 
 
-def build(jobs, offline):
+def build(jobs, offline, cargo_dirs=(REPO / "rs/target", REPO / "build/runners"), rust_env=None):
     """Build each program and return its path. The set of tools is the one that the preview package ships."""
     sys.path.insert(0, str(REPO / "tools"))
     from package_preview import BINARIES
@@ -233,21 +233,22 @@ def build(jobs, offline):
     run("Get and verify the Cairo 2.22.0 core library",
         [sys.executable, "-I", REPO / "tools/fetch_corelib.py"] + (["--verify-only"] if offline else []),
         hint="The first run needs network access to github.com.")
-    cargo_env = {"CARGO_BUILD_JOBS": str(jobs)} if jobs else {}
+    main_dir, runner_dir = cargo_dirs
+    cargo_env = dict(rust_env or {}, **({"CARGO_BUILD_JOBS": str(jobs)} if jobs else {}))
     cargo = ["cargo", "build", "--locked", "--release"] + (["--offline"] if offline else [])
     network = "The first build downloads crates from crates.io."
     cargo_env["HC_COMMIT"] = commit()
     run("Build the compiler driver and the reference compiler",
         cargo + ["-p", "hc-cli", "--bin", "hc", "-p", "hc-oracle", "--bin", "hc-oracle"],
-        REPO / "rs", dict(cargo_env, CARGO_TARGET_DIR=str(REPO / "rs/target")), network)
+        REPO / "rs", dict(cargo_env, CARGO_TARGET_DIR=str(main_dir)), network)
     # Start cargo in rs/, where rust-toolchain.toml selects the pinned compiler.
     run("Build the program runner", cargo + ["--manifest-path", "../bench/o2/runner/Cargo.toml"],
-        REPO / "rs", dict(cargo_env, CARGO_TARGET_DIR=str(REPO / "build/runners")), network)
+        REPO / "rs", dict(cargo_env, CARGO_TARGET_DIR=str(runner_dir)), network)
     paths = build_haskell(BINARIES - {"hc", "hc-check"}, jobs, offline)
     run("Build the Lean checker", ["lake", "build", "hc-check"], REPO / "checker",
         {"LEAN_NUM_THREADS": str(jobs)} if jobs else {})
-    paths.update({"hc": REPO / "rs/target/release/hc", "hc-oracle": REPO / "rs/target/release/hc-oracle",
-                  "o2-run": REPO / "build/runners/release/o2-run",
+    paths.update({"hc": main_dir / "release/hc", "hc-oracle": main_dir / "release/hc-oracle",
+                  "o2-run": runner_dir / "release/o2-run",
                   "hc-check": REPO / "checker/.lake/build/bin/hc-check"})
     return paths
 

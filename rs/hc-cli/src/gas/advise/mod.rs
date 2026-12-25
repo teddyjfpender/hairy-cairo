@@ -9,14 +9,14 @@ mod across;
 mod cost;
 mod effects;
 mod flow;
-mod measure;
+pub(super) mod measure;
 mod members;
 mod patch;
 mod report;
 mod rules;
 mod suggest;
 mod together;
-mod tree;
+pub(super) mod tree;
 mod types;
 mod what_if;
 mod wide;
@@ -129,7 +129,7 @@ fn is_test(name: &str) -> bool {
 }
 
 /// The directory that holds all files that can be edited, and the names of the files in it.
-fn base(project: &Project) -> (PathBuf, Vec<Option<PathBuf>>) {
+pub(super) fn base(project: &Project) -> (PathBuf, Vec<Option<PathBuf>>) {
     let mut base = project.root.clone();
     let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
     let paths: Vec<Option<PathBuf>> = project
@@ -178,7 +178,13 @@ fn find(
         good.extend(rules::branches(&here));
         good.extend(rules::divisions(&here));
         good.extend(rules::products(&here));
-        good.extend(members::unused(&here));
+        let (more, refused) = members::unused(&here, &found.rewrites);
+        // The new code for the members has the address only once.
+        good.retain(|one| {
+            one.file != function.file || !more.iter().any(|new| one.rule.covered(&new.rule))
+        });
+        good.extend(more);
+        skipped.extend(refused);
         skipped.extend(rules::neighbours(&here));
     }
     good.retain(|one| editable[one.file]);

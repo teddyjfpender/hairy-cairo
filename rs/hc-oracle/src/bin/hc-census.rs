@@ -15,7 +15,7 @@ struct Cli {
     /// Suffix of the entry function name.
     #[arg(long, default_value = "::main")]
     entry: String,
-    /// Path to `corelib/src`; defaults to `$HC_CORELIB` or the setup cache.
+    /// Path to `corelib/src`; defaults to `$HC_CORELIB`, the copy in the download or the cache.
     #[arg(long)]
     corelib: Option<PathBuf>,
     /// Compile without the automatic `withdraw_gas` in cycles (off-chain executables only).
