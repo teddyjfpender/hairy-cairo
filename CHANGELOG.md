@@ -62,6 +62,12 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
   [explanation without Lean](docs/how-it-works.md) and a draft list of [assumptions](docs/assumptions.md).
 - An [example workflow](docs/guide/examples/certify.yml) for GitHub Actions. We have not run it on GitHub.
 
+- `hc gas diff` marks calls that end with a panic, gives them a row of their own in the Markdown table and, with
+  `--max-increase panics=LIMIT`, a limit of their own.
+- `hc bound` names a loop by its number in the function, so an edit inside of the loop keeps the name in a script. It names
+  a loop of a library by its file and its callers, says which setting adds the names of functions, and with `--compare`
+  shows the gas of one repetition in both classes.
+- `hc same` does not call versions different because of a stored value that a `bool` cannot have.
 - `hc certify` separates proofs from the Cairo source that hold only for an honest placement of memory, as the new
   claim `source-to-casm-honest`. It names the assumptions `honest_placement` and `gas_headroom`, the variables
   such as `HC_CHECK` that replaced a program, and the versions that a contract class states.
