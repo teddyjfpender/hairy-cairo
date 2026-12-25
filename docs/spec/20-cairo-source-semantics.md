@@ -109,13 +109,14 @@ integers they show the `u8` or `i8` item; the tool finds the item of each width.
 | `bit` | unsigned | `&`, `\|`, `^` | none | `integer.cairo:273`, `910` |
 | `cmp` | integers | `bool` | none | `integer.cairo:330`, `traits.cairo:640` |
 | `feltAr`, `feltNeg` | `felt252` | in the field | none | `lib.cairo:156`, `172`, `188`, `202` |
+| `feltDiv` | `felt252` and `NonZero` | the felt whose product with the divisor is the dividend | none | `lib.cairo:226` |
 | `eq` | types without arrays | `bool` | none | `integer.cairo:323`, `lib.cairo:76`, `228`, `tuple.cairo:684`, `zeroable.cairo:129` |
 | `not`, `boolOp` | `bool` | eager | none | `lib.cairo:40`, `49`, `59`, `68` |
 | `into` | the 30 widening pairs | same number | none | `integer.cairo:1429`, `1589` |
 | `tryInto` | all other pairs | `Option` | none | `integer.cairo:1464`, `1595` |
 | `toFelt`, `ofFelt` | integers | residue; `Option` of the integer | none | `integer.cairo:1292`, `1286` |
 | `boolToFelt` | `bool` | 0 or 1 | none | `lib.cairo:102` |
-| `toNonZero`, `ofNonZero` | integers | `Option`; same number | none | `integer.cairo:417`, `zeroable.cairo:114` |
+| `toNonZero`, `ofNonZero` | integers, `felt252` | `Option`; same number | none | `integer.cairo:417`, `lib.cairo:240`, `zeroable.cairo:114` |
 | `expect` | `Option<T>`, message | payload | the message. `unwrap` passes `'Option::unwrap failed.'` | `option.cairo:650` |
 | `unwrapOr` | `Option<T>`, `T` | payload or default | none | `option.cairo:762` |
 | `assert` | `bool`, message | `()` | the message | `lib.cairo:371` |
@@ -484,7 +485,7 @@ took 5.5 minutes on a loaded machine and is meant for such a gate.
 
 - Any translation proof to Sierra or CASM, and any proof that a tariff is the one of an artifact.
 - Termination of loops and recursion without a gas counter, except in the examples.
-- `u256`, `NonZero<felt252>`, `felt252_div`, `~`, `Sqrt`, `checked_*` and `saturating_*`.
+- `u256`, `~`, `Sqrt`, `checked_*` and `saturating_*`.
 - In the reader: snapshots, `extern`, `const`, traits, explicit type arguments, arrays except in
   `panic`, literal patterns, and code that is never reached.
 - `Drop` and `Destruct` code, moves, generics, closures, dictionaries, `for`, fixed-size arrays,

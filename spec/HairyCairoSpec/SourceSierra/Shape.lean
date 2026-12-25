@@ -23,7 +23,8 @@ mutual
 /-- `Ty.cells` on terms. -/
 def cells : Ty → SV → List Term
   | .felt, .felt t => [t]
-  | .int _, .int _ z | .nonzero _, .int _ z => [z]
+  | .int _, .int _ z => [z]
+  | .nonzero t, v => cells t v
   | .tup ts, .tup vs => cellsAll ts vs
   | .enm ts, .enm k v =>
       let payload := cellsAt ts k v
@@ -46,8 +47,9 @@ theorem words_append {w : World} {a b : List Term} : words w (a ++ b) = words w 
 
 mutual
 theorem cells_den {w : World} : ∀ (t : Ty) (v : SV), words w (cells t v) = t.cells (v.den w)
-  | .felt, .felt _ | .int _, .int _ _ | .nonzero _, .int _ _ => by
+  | .felt, .felt _ | .int _, .int _ _ => by
     simp only [cells, den, Ty.cells, words, List.map_cons, List.map_nil]
+  | .nonzero t, v => by simp only [cells, Ty.cells, cells_den t v]
   | .tup ts, .tup vs => by simp only [cells, den, Ty.cells, cellsAll_den ts vs]
   | .enm ts, .enm k v => by
     have e := cellsAt_den (w := w) ts k v
@@ -60,7 +62,6 @@ theorem cells_den {w : World} : ∀ (t : Ty) (v : SV), words w (cells t v) = t.c
     simp only [Term.eval, Felt.ofInt_natCast]
   | .felt, .int .. | .felt, .tup _ | .felt, .enm .. | .felt, .arr _
   | .int _, .felt _ | .int _, .tup _ | .int _, .enm .. | .int _, .arr _
-  | .nonzero _, .felt _ | .nonzero _, .tup _ | .nonzero _, .enm .. | .nonzero _, .arr _
   | .tup _, .felt _ | .tup _, .int .. | .tup _, .enm .. | .tup _, .arr _
   | .enm _, .felt _ | .enm _, .int .. | .enm _, .tup _ | .enm _, .arr _
   | .arr _, .felt _ | .arr _, .int .. | .arr _, .tup _ | .arr _, .enm .. | .arr _, .arr _ => by
@@ -94,12 +95,19 @@ structure Shape where
 def rangeOf (t : IntTy) (z : Term) : List Fact :=
   [.nonneg (.sub z (.num t.lo)), .nonneg (.sub (.num t.hi) z)]
 
+/-- What `NonZero` says of the values. -/
+def notZeroFacts : List SV → List Fact
+  | [.felt t] | [.int _ t] => [.differ t]
+  | [.tup [.int s a, .int t b]] =>
+    if s.signed || t.signed then [] else [.nonneg (.sub (.add a b) (.num 1))]
+  | _ => []
+
 mutual
 /-- The shapes of one value, with variables from `n` on. An array has none. -/
 def shapes : Ty → Nat → List Shape
   | .felt, n => [⟨n + 1, [], [.felt (.var n)]⟩]
   | .int t, n => [⟨n + 1, rangeOf t (.var n), [.int t (.var n)]⟩]
-  | .nonzero t, n => [⟨n + 1, .differ (.var n) :: rangeOf t (.var n), [.int t (.var n)]⟩]
+  | .nonzero t, n => (shapes t n).map fun s => { s with facts := notZeroFacts s.vals ++ s.facts }
   | .tup ts, n => (shapesAll ts n).map fun s => { s with vals := [.tup s.vals] }
   | .enm ts, n => shapesAt ts 0 n
   | .arr _, _ => []
@@ -140,6 +148,63 @@ theorem residue_nonzero {t : IntTy} {z : Int} (h : t.has z = true) (no : z ≠ 0
     Felt.ofInt z ≠ 0 := fun e =>
   no (Felt.ofInt_inj h (IntTy.has_iff.mpr ⟨t.lo_le_zero, t.zero_le_hi⟩) (e.trans rfl))
 
+/-- An integer of a typed value is in the range of its type. -/
+theorem Ty.has_member : ∀ {t : Ty} {s : IntTy} {z : Int}, t.has (.int s z) = true → s.has z = true
+  | .int _, _, _, h => by
+    simp only [Ty.has, Bool.and_eq_true, decide_eq_true_eq] at h
+    exact h.1 ▸ h.2
+  | .nonzero t, _, _, h => Ty.has_member (t := t) (Ty.has_nonzero.mp h).1
+  | .felt, _, _, h | .tup _, _, _, h | .enm _, _, _, h | .arr _, _, _, h => by simp [Ty.has] at h
+
+/-- The same for a struct of two integers. -/
+theorem Ty.has_members : ∀ {t : Ty} {s r : IntTy} {x y : Int},
+    t.has (.tup [.int s x, .int r y]) = true → s.has x = true ∧ r.has y = true
+  | .tup [_, _], _, _, _, _, h => by
+    simp only [Ty.has, Ty.hasAll, Bool.and_eq_true] at h
+    exact ⟨Ty.has_member h.1, Ty.has_member h.2.1⟩
+  | .tup [], _, _, _, _, h | .tup [_], _, _, _, _, h | .tup (_ :: _ :: _ :: _), _, _, _, _, h => by
+    simp [Ty.has, Ty.hasAll] at h
+  | .nonzero t, _, _, _, _, h => Ty.has_members (t := t) (Ty.has_nonzero.mp h).1
+  | .felt, _, _, _, _, h | .int _, _, _, _, _, h | .enm _, _, _, _, _, h | .arr _, _, _, _, _, h => by
+    simp [Ty.has] at h
+
+theorem notZeroFacts_below {n : Nat} {vs : List SV} (h : SV.withins n vs = true) :
+    ((notZeroFacts vs).all fun f => f.term.below n) = true := by
+  unfold notZeroFacts; split
+  · simpa [SV.withins, SV.within, Fact.term] using h
+  · simpa [SV.withins, SV.within, Fact.term] using h
+  · split
+    · rfl
+    · simpa [SV.withins, SV.within, Fact.term, Term.below] using h
+  · rfl
+
+theorem notZeroFacts_holds {w : World} {t : Ty} {vs : List SV} {v : Val} (same : SV.dens w vs = [v])
+    (h : t.has v = true) (no : v.zero = false) : Holds w (notZeroFacts vs) := by
+  unfold notZeroFacts; split
+  · next t =>
+    cases same
+    exact fun f m => by cases List.mem_singleton.mp m; simpa [SV.den, Val.zero, Fact.holds] using no
+  · next t =>
+    cases same
+    exact fun f m => by
+      cases List.mem_singleton.mp m
+      exact residue_nonzero (Ty.has_member h) (by simpa [SV.den, Val.zero] using no)
+  · split
+    · exact nofun
+    · next s a r b plain =>
+      cases same
+      simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at plain
+      obtain ⟨x, y⟩ := Ty.has_members h
+      have x := (IntTy.has_iff.mp x).1
+      have y := (IntTy.has_iff.mp y).1
+      simp only [IntTy.lo, plain.1, plain.2, Bool.false_eq_true, ite_false] at x y
+      simp only [SV.den, SV.dens, Val.zero, Val.zeros, Bool.and_true, Bool.and_eq_false_iff,
+        decide_eq_false_iff_not] at no
+      intro f m
+      cases List.mem_singleton.mp m
+      simp only [Fact.holds, Term.eval]; omega
+  · exact nofun
+
 mutual
 theorem SV.within_mono {n m : Nat} (le : n ≤ m) : ∀ {v : SV}, v.within n = true → v.within m = true
   | .felt _, h | .int _ _, h => Term.below_mono le h
@@ -176,16 +241,14 @@ theorem shapes_cover : ∀ (t : Ty) (n : Nat) (w : World) (v : Val), t.flat = tr
     · simp [SV.withins, SV.within, Term.below]
     · simp [rangeOf, Fact.term, Term.below]
     · simp only [SV.dens, SV.den, Term.eval, World.put_new]
-  | .nonzero t, n, w, v, _, h => by
-    obtain ⟨z, rfl, hz, no⟩ := Ty.has_nonzero h
-    refine ⟨_, .head _, Nat.le_succ n, ?_, ?_, World.put w n z, World.put_old _ _ _, ?_, ?_⟩
-    · simp [SV.withins, SV.within, Term.below]
-    · simp [rangeOf, Fact.term, Term.below]
-    · intro f m
-      rcases List.mem_cons.mp m with rfl | m
-      · simpa only [Fact.holds, Term.eval, World.put_new] using residue_nonzero hz no
-      · exact range_holds (by simpa only [Term.eval, World.put_new] using hz) f m
-    · simp only [SV.dens, SV.den, Term.eval, World.put_new]
+  | .nonzero t, n, w, v, f, h => by
+    obtain ⟨h, no⟩ := Ty.has_nonzero.mp h
+    obtain ⟨s, m, le, a, b, w', old, holds, e⟩ := shapes_cover t n w v (by simpa [Ty.flat] using f) h
+    refine ⟨{ s with facts := notZeroFacts s.vals ++ s.facts },
+      by simp only [shapes]; exact List.mem_map.mpr ⟨s, m, rfl⟩, le, a, ?_, w', old, ?_, e⟩
+    · simp only [List.all_append, Bool.and_eq_true]
+      exact ⟨notZeroFacts_below a, b⟩
+    · exact fun x m => (List.mem_append.mp m).elim (notZeroFacts_holds e h no x) (holds x)
   | .tup ts, n, w, v, f, h => by
     cases v <;> simp only [Ty.has, Bool.false_eq_true] at h
     obtain ⟨s, m, le, a, b, w', old, holds, e⟩ := shapesAll_cover ts n w _ (by simpa [Ty.flat]
@@ -261,7 +324,11 @@ mutual
 def sample : Ty → Option Val
   | .felt => some (.felt 0)
   | .int t => some (.int t 0)
-  | .nonzero t => some (.int t 1)
+  | .nonzero t => match t with
+    | .felt => some (.felt 1)
+    | .int t => some (.int t 1)
+    | .tup [.int s, .int t] => some (.tup [.int s 1, .int t 0])
+    | _ => none
   | .tup ts => (samples ts).map .tup
   | .enm ts => sampleAt ts 0
   | .arr _ => some (.arr [])

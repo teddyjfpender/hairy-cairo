@@ -17,7 +17,7 @@ lower a transaction fee. [Contracts](#contracts-and-never-dearer) have their own
 
 ## A program without gas
 
-Run these commands from the root of the hairy-cairo checkout:
+Run these commands from the root of the hairy-cairo checkout or of the unpacked [download](download.md):
 
 ```sh
 export PATH="$PWD/build/bin:$PATH"
@@ -211,7 +211,7 @@ hc same target/dev/vault_Vault.contract_class.json cheaper.contract_class.json |
 
 ```text
 CERTIFIED: Sierra to CASM
-  Claims: sierra-to-casm
+  Claims: sierra-to-casm, contract-entry-points
   same           proved    external    deposit
   not decided    -         external    share
 ```
@@ -249,6 +249,11 @@ The class can come from an older Scarb, if that has Sierra 1.5 or newer (`scarb 
 refuses an older one, because the network compiles it with other settings. The new class keeps the version of the old
 one, so the network compiles both by the same rules. If the optimizer used an operation that the older version does not
 have, `class-repack` refuses, and you need a class from a newer Scarb.
+
+The old class has the claim `contract-class`, and the new one only
+[`contract-entry-points`](read-a-report.md#a-call-of-a-contract-was-refused). The optimizer replaced a division by an
+operation that the check of whole calls does not know yet, so one of the two entry points loses that claim. The rest of
+the report lists it.
 
 ### What to expect
 

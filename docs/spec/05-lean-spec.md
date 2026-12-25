@@ -51,6 +51,7 @@ typing and lowering are outside this theorem.
 | `Air/{Step,Bridge,Run,Code,Controls}.lean`, `EndToEnd/Field.lean` | [One step over field elements](19-end-to-end.md), a cited model of what a Cairo AIR allows, and its exact relation to `Casm.Step`. A check of bytecode under which every run of the model is a run of `Casm.Step`, and the end-to-end claim over the model. |
 | `Improve/{Relation,Values,Operations,Region,Lockstep,Reserve,Facts,Names,Shapes,Graph,GraphSound,Laws,Controls}.lean` | [Programs that never cost more gas](25-improvement.md): the refinement and its composition, the meaning of Sierra on values, the graph checker and its soundness, laws for wide products and controls. |
 | `Improve/Alike.lean` | [Programs that do the same](29-same-behaviour.md): equal behaviour in both directions without gas, and what an accepted graph proves about it. |
+| `Starknet/{Host,Laws,Exec,Run,Link,Reader,Controls,LinkControls}.lean` | [The Starknet host](26-starknet-host.md) of the 2.22.0 runner as a host of that statement. The receipt of `hc-check contract-class` uses its frames, calls and replies. |
 | `Source/{Closed,Reader,Policy}.lean` | [Versioned source interpretation](18-independent-assurance.md), Core evaluation, lowering, contextual folding and compatibility policies. |
 | `Math/Unsigned.lean`, `Math/Signed.lean`, `Refine/MathUnsigned.lean`, `Refine/MathSigned.lean` | [Independent arithmetic and two-way bridges](mathematical-operations.md) to Sierra. |
 | `Refine/Automatic*.lean` | Typed domains, total evaluation and proofs of preservation. |

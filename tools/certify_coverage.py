@@ -23,7 +23,7 @@ from _common import REPO, UPSTREAM_VERSION, sha256_file  # noqa: E402
 
 RECORD = REPO / "conformance/certify-coverage.json"
 CORPUS = REPO / "conformance/corpus"
-FORMAT = "hc-certify-coverage/v3"
+FORMAT = "hc-certify-coverage/v4"
 CODES = {"certified": 0, "not-certified": 1}
 
 
@@ -43,7 +43,11 @@ def certify(hc: str, env: dict[str, str], path: Path, *flags: str) -> dict:
     if unit["refusal"]:
         row["compiler"] = unit["refusal"]["reason"]
     if unit["entry_points"]:
-        row["entry_points"] = len(unit["entry_points"])
+        # Which entry points are covered in whole calls, and why the others are not.
+        row["entry_points"] = {f"{e['kind']} {e['name']}": "accepted" if e["accepted"] else e["reason"]
+                               for e in unit["entry_points"]}
+        if len(row["entry_points"]) != len(unit["entry_points"]) or any(v is None for v in row["entry_points"].values()):
+            raise ValueError(f"{path}: an entry point without a name or a verdict of its own")
     return row
 
 

@@ -92,22 +92,24 @@ Every certified program has `sierra-to-casm`. The other claims are extra.
 | `source-to-sierra` | The Sierra follows the Cairo source | Anything about the CASM |
 | `source-to-casm` | The CASM follows the Cairo source in every accepted run, at the strength that the report prints | More than that strength |
 | `source-to-casm-exact` | The same, with exact results | That the model of Cairo in the checker matches the official compiler |
-| `source-to-casm-honest` | The CASM follows the Cairo source in runs with an honest placement of memory (assumption `honest_placement`) | **Anything about other runs that a verifier accepts**, such as the packed runs of the official prover. It does not count as `source-to-casm`. |
-| `contract-class` | The checker accepts every entry point of a contract class against its model of a Starknet call | Anything about the Cairo source |
+| `source-to-casm-honest` | A weaker form of `source-to-casm`: only runs with an honest placement of memory. A report never has it alone. | **Anything about other runs that a verifier accepts**, such as the packed runs of the official prover. It does not count as `source-to-casm`. |
+| `contract-class` | Take any call of the class, with any entry point, calldata, caller and gas, and any run of its CASM that ends and meets the assumptions. The Sierra program has a run with the same system calls in the same order, the same gas and the same result or panic. | That a call ends or succeeds, or anything about the Cairo source |
+| `contract-entry-points` | The same, only for the entry points that the report lists | Anything about the other entry points |
 
-The claims about the source have these strengths:
+The claims about calls have the strength `whole call`. The claims about the source have these strengths:
 
 | Strength | Meaning |
 | --- | --- |
 | `exact` | The results are the same. For a claim down to CASM, a run exists for each input, and any other run that returns has the same result. |
 | `exact, one run` | The same, for a program without input, whose only run was replayed. |
 | `exact, stored file` | The same, but only because the file is a stored file. The meaning comes from its specification and not from a general reader. Any change of the file ends this proof. |
-| `exact, honest placement` | A run exists for each input and the results are the same, but only for an honest placement of memory. |
-| `exact-words, honest placement` | The same, for a program that can panic. The words of the panic are the same too. |
-| `panic-results, honest placement` | The same, but the data of a panic is not compared. |
-| `panic-results` | From source to Sierra: the results are the same, but the data of a panic is not compared. |
-| `sound-only-words` | For a program with a gas counter. A result without a panic is the result of the source. A panic has the words of the source, or `Out of gas` where the source can run out of gas. From there on the claim does not say if the gas was really too low. |
-| `sound-only` | The same, but any panic can stand there, with any words. |
+| `exact-words` | The same as `exact`, for a program that can panic. The words of the panic are the same too. |
+| `panic-results` | The results are the same, but the data of a panic is not compared. Down to CASM, a run exists for each input. |
+| `exact, no run shown` | Every accepted run has the result of the source, but the proof does not say that a run exists. |
+| `exact-words, no run shown` | The same, for a program that can panic. The words of the panic are the same too. |
+| `panic-results, no run shown` | The same, but the data of a panic is not compared. |
+| `sound-only-words` | For a program with a gas counter. A result without a panic is the result of the source. A panic has the words of the source, or `Out of gas` where the source can run out of gas. Then the run started with less gas than the report's `gas_per_site` for each gas site up to there: each turn of a loop and each recursive call is one. A run with more gas has the result of the source. |
+| `sound-only` | The same, but the words of a panic are not compared. |
 
 Under each claim about the source, the line `Functions` lists the functions that it covers, by their full names in
 the Sierra program. The check `source-names` found them: it reads the source and the Sierra, and each function of the
@@ -132,15 +134,26 @@ says if the check also proved that every run stops. If not, the claim is only ab
 | `source-check-metered` | one source file, with gas: a few simple forms, or a stored file | `source-to-casm-exact` |
 | `source-check-open`, `source-prove`, `source-check` | one source file, without gas | `source-to-casm-exact` |
 | `source-sierra` | one source file | `source-to-sierra` |
-| `source-casm` | one source file | `source-to-casm` with gas, `source-to-casm-honest` without |
-| `contract-class` | contract classes | `contract-class` |
+| `source-casm` | one source file | `source-to-casm-exact` for most programs that it accepts without a gas counter, and `source-to-casm` for the others |
+| `contract-class` | contract classes with a constructor or an external entry point | `contract-class`, or `contract-entry-points` if some entry points are refused |
 
 Each check has one of these states: `accepted`, `refused`, `not applicable`, `not available`,
 `not run`, `failed` or `untrusted answer`.
 
-`not available` means that this build has no such check. Today that holds only for `contract-class`. It is
-a separate program, which switches on when a program named `hc-class-check` is next to `hc`, or when
-`HC_CLASS_CHECK` names one.
+`not available` means that this build of `hc-check` has no such check.
+
+### Calls of a contract
+
+The check `contract-class` proves its claim entry point by entry point. The theorem is `Certified.within` in
+[the checker](../checker/HairyCairoChecker/Starknet/Sound.lean), and [chapter 26](spec/26-starknet-host.md#268-compiled-contract-classes)
+explains it. The model of a call has the external entry points and the constructor, eleven system calls, the gas, and
+the result or panic. It has no L1 handlers, so a class with one gets at most `contract-entry-points`.
+
+The status is `accepted` if at least one entry point is accepted. `reason` then names the refused ones, and each
+entry of `entry_points` has its own answer. With `--require contract-class` the run fails unless all are accepted.
+
+The claim is about every run that ends, and it needs no run as evidence. This command replays none.
+`make test-contract-class` replays finished runs of the official test runner for contracts of ours.
 
 The command does not run `sierra-casm-funded` or the optimizer. It also does not compare an optimized contract
 with the original: [`hc verify`](guide/optimize.md#contracts-and-never-dearer) does that. Give the new class to
@@ -224,15 +237,29 @@ Each entry of `units` has these fields:
 | `warnings` | The warnings of the front end, each with `text` and `place` |
 | `refusal` | `null`, or the `stage`, `reason`, `help` and `place` of a refusal by the compiler |
 | `functions`, `statements` | The size of the Sierra program |
-| `entry_points` | For a class: `kind`, `selector`, `name` and `false_name`. A `name` always has this selector, because the selector is a hash of the name. A `false_name` is one that the class gives the function although its hash is another selector. |
+| `entry_points` | For a class: `kind`, `selector`, `name`, `false_name`, the index of the Sierra `function`, the `offset` in the CASM, `accepted`, `reason` and `open_assumptions`. `accepted` is `null` if the check of calls gave no answer. A `name` always has this selector, because the selector is a hash of the name. A `false_name` is one that the class gives the function although its hash is another selector. `open_assumptions` counts, for each assumption, the places that are not closed in the functions that this entry point can reach by calls. |
 | `compiled_class_hash` | For a contract class: the hash that the network has for the certified code, as `blake2s` and `poseidon`. `basis` is `compared`, or `unknown` with a `reason`. Null for other inputs |
 | `sources`, `sha256` | SHA-256 digests of the source files and of the compiled files. The source files are all that the `mod` lines lead to, also a file that `#[cfg(test)]` leaves out. |
-| `proved` | For each accepted check: `claim`, `strength`, `checked_by`, `proved`, `limits`, `premises`, `functions`, `headroom`, `runs`, `theorem`. `premises` names the assumptions that only this claim needs. |
-| `assumptions` | For each assumption: `name`, `count`, `external`, `text` |
+| `proved` | For each accepted check: `claim`, `strength`, `checked_by`, `proved`, `limits`, `premises`, `functions`, `headroom`, `gas_per_site`, `runs`, `theorem`, `entry_points`. `premises` names the assumptions that only this claim needs. `entry_points` lists what a claim about calls covers. |
+| `assumptions` | For each assumption: `name`, `external`, `text`, and for one with places also `count`, `closed` and [`places`](#the-places-of-the-assumptions) |
 | `checks` | For each check: `id`, `status`, `reason`, `help`, `place`, `claims`, `offers`, `receipt` |
 
 A `place` has `file`, `line`, `column`, `function` and `inside`. Lines and columns start at 1.
 `inside` names a library function when the place is a call to it.
+
+### The places of the assumptions
+
+An assumption with a `count` belongs to single operations of the program. Each row of `places` has:
+
+| Field | Where it comes from |
+| --- | --- |
+| `count`, `statements` | **The checker.** It lists the Sierra statement of each assumption, and `hc` compares the list with the counts in the receipt. |
+| `closed` | **The checker proves it.** At so many of these places the program itself makes sure of the assumption, so nobody else has to. Theorem: `HairyCairoChecker.V1.Discharge.discharges_sound`. |
+| `operation`, `function_index` | Read from the Sierra program that was checked |
+| `function`, `file`, `lines` | The debug data of the program or class. **Nothing checks them.** They are null or empty if the class has none. |
+
+A row that is not closed is an assumption of the proof. It is not a fault in the program. `open_assumptions` of an
+entry point follows the calls in the Sierra program, whether or not a run can take them.
 
 A wrong option also ends with exit code 2, but it prints a usage message in place of a report. With `--json` that
 is an [error as JSON](errors.md#for-programs).
@@ -252,8 +279,8 @@ These limits remain:
   counts of the assumptions and the names of the theorems are examples.
 * For a contract class, you trust that `hc` reads the Sierra program and the entry points correctly.
   `hc-oracle` reads the class too, with the code of the official compiler. If the two differ, the run is an
-  error. The checker sees only the Sierra that `hc` read, so its receipt has the digest of that Sierra and not of
-  the class. The report has both digests, and names this assumption `class`.
+  error. The checker sees only the Sierra and the table of entry points that `hc` read, so its receipt has the
+  digests of these files and not of the class. The report has all digests, and names this assumption `class`.
 * The class hash comes from `hc-oracle`. It covers the text of the ABI, and a class file from Scarb has the ABI only as
   JSON. The hash is for the text that `sncast` writes. A tool that writes it in another way declares another hash.
 * The gas costs come from `hc-oracle`, which contains the official compiler. Nothing proves them.

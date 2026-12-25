@@ -93,7 +93,8 @@ impl Map {
         None
     }
 
-    fn direct(&self, program: &SierraProgram, n: usize) -> Option<Place> {
+    /// The place of a statement whose code the user wrote.
+    pub(super) fn direct(&self, program: &SierraProgram, n: usize) -> Option<Place> {
         let (function, offset) = self.origin(program, n)?;
         if library(function) {
             return None;

@@ -29,6 +29,7 @@ use serde_json::Value;
 
 use self::cost::{Costs, PerCall};
 use self::effects::Library;
+use self::measure::Tried;
 use self::suggest::{Here, Skipped, Suggestion};
 use self::together::Together;
 use self::tree::Tree;
@@ -276,21 +277,38 @@ fn advise(options: &Options) -> Result<(Value, u8)> {
     good.truncate(options.limit);
     compare(&mut good);
     let has = |file: usize, name: &str| trees[file].identifiers(0).any(|other| other == name);
-    let mut together = Together::new(&good, has);
+    let text = |file: usize, (from, to): cost::Range| &trees[file].text[from..to];
+    let source = together::Source { used: &has, text: &text };
     skipped.sort_by_key(|&(_, gas)| std::cmp::Reverse(gas));
     let (base, names) = base(&project);
+    let mut bench = None;
     if options.measure && !good.is_empty() {
         // The patches must be measured on the code that the traces are about.
         let profile = project.profiles().into_iter().next();
         let only = options.filter.test.as_deref();
-        let bench = measure::Bench::new(&base, &project.root, only, profile)?;
+        let bench = bench.insert(measure::Bench::new(&base, &project.root, only, profile)?);
         for one in &mut good {
             one.measured = Some(bench.run(&one.suggestion.edits, &names, &trees)?);
         }
-        if let Some(all) = &mut together {
-            all.measured = Some(bench.run(&all.edits, &names, &trees)?);
-        }
     }
+    let together = if let Some(bench) = &bench {
+        let attempt = |edits: &[suggest::Edit]| {
+            let outcome = bench.run(edits, &names, &trees)?;
+            Ok(outcome.fault().map_or_else(|| Tried::Good(Some(outcome)), Tried::Bad))
+        };
+        Together::new(&good, &source, Some(attempt))?
+    } else {
+        // Someone who lets this command run the tests also lets it start the compiler.
+        let checker = if options.filter.run && good.len() > 1 {
+            measure::Checker::new(&base, &project.root)?
+        } else {
+            None
+        };
+        let attempt = checker
+            .as_ref()
+            .map(|checker| |edits: &[suggest::Edit]| checker.run(edits, &names, &trees));
+        Together::new(&good, &source, attempt)?
+    };
     let advised = Advised {
         project: &project,
         trees: &trees,

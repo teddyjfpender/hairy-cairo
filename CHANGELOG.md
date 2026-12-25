@@ -16,6 +16,8 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
   reports what is proved, what is assumed and what is not covered. It has a JSON report and exit codes for CI.
   See [the reference](docs/certify.md). It reads a contract class itself and stops if the official code in
   `hc-oracle` reads another program.
+- `hc certify` says where each assumption of a proof comes from: the operations, and in JSON the functions and lines. It
+  says which ones the checker proves to be closed inside the program, and what each entry point can reach.
 - `hc certify` can prove some programs from the Cairo source to CASM, with the exact words of a panic. The checker reads
   the source. It does not have to know the file.
 - `hc optimize --contract` rewrites the Sierra of a contract so that it never costs more gas, up to the point
@@ -65,6 +67,9 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
   lead to the right one.
 - `make install` checks the toolchains, builds only the tools that a user needs, and tries them once.
   `make doctor` runs only the check. See [Install](docs/guide/install.md).
+- `make dist` builds an archive with all programs and the core library, for people who do not want to build. Nothing is
+  published yet. See [Download](docs/guide/download.md).
+- `hc-oracle` finds a core library in `lib/` next to the directory of the programs, before it looks in the cache.
 - A guide for users, with a page for [each task](docs/README.md), an
   [explanation without Lean](docs/how-it-works.md) and a draft list of [assumptions](docs/assumptions.md).
 - An [example workflow](docs/guide/examples/certify.yml) for GitHub Actions. We have not run it on GitHub.
@@ -75,12 +80,24 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
   a loop of a library by its file and its callers, says which setting adds the names of functions, and with `--compare`
   shows the gas of one repetition in both classes.
 - `hc same` does not call versions different because of a stored value that a `bool` cannot have.
-- `hc certify` separates proofs from the Cairo source that hold only for an honest placement of memory, as the new
-  claim `source-to-casm-honest`. It names the assumptions `honest_placement` and `gas_headroom`, the variables
-  such as `HC_CHECK` that replaced a program, and the versions that a contract class states.
+- `hc certify` proves more programs from the Cairo source to CASM: those that have no gas counter although they are compiled with
+  gas, which is the default. A program without loops usually has none. The proof covers every run that a verifier accepts, wherever it puts its memory.
+- The strengths `exact, no run shown`, `exact-words, no run shown` and `panic-results, no run shown` say that every accepted run follows the source,
+  but not that a run exists. Before, most of these programs had no claim from the source to CASM.
+- The claim `source-to-casm-honest` is a weaker form of `source-to-casm`, for runs with an honest placement of memory only.
+- `hc certify` names the assumption `gas_headroom`, the variables such as `HC_CHECK` that replaced a program, and the
+  versions that a contract class states.
 - `hc certify` checks that the compiled functions are the functions of the source with the same names, and lists them
   under each claim about the source. Before, a faulty front end could exchange or drop functions and still get such
   a claim. The check is `source-names`.
+- `hc certify` proves whole calls of contracts. The claim `contract-class` says that every call that ends is a call of
+  the Sierra program, with the same system calls, gas and result. If only some entry points can be proved, the claim is
+  `contract-entry-points`, and the report names them and the reasons for the others. The report lists what the proof
+  assumes about Starknet, such as `class_replies`. The checker has the new command `hc-check contract-class`.
+- For a program with a gas counter, `hc certify` prints how much gas is enough. A run that starts with
+  `gas_per_site` for each turn of a loop and each recursive call gives the result of the source. Before, the proof allowed such a run to
+  panic with `Out of gas`, whatever it started with.
+- `hc certify` can prove programs that divide felts with `felt252_div`.
 - The report of `hc optimize --contract` names the entry points that it did not compare, in `not_compared`.
 - `hc-hs` reads, moves and assigns the members of a tuple, as in `q.0`.
 - Errors have a [code and a next step](docs/errors.md), and with `--json` they are JSON on the standard output. The reports
@@ -111,7 +128,8 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 - `hc same --ignore-panic-data` proves on request a weaker claim, `same apart from panic data`, for a change of an error text. So you
   learn whether the text is the only change. See [A version with other error texts](docs/same.md#a-version-with-other-error-texts).
 - `hc same` goes on after the first difference and lists the kinds of differences that it met, for example `only the new version
-  fails` and `the storage`. Before, new panic data could hide a change of the money.
+  fails` and `the storage`. Before, new panic data could hide a change of the money. If both versions fail, it repeats the input with
+  calls that work, so a check that is gone shows as a call that now succeeds.
 - `hc bound` has a second name for each parameter that stays the same when lines move, and `conditional` in the JSON.
 - [What stands behind each claim](docs/spec/30-claims-of-commands.md) of `hc gas`, `advise`, `bound`, `op`, `rule`,
   `same`, `diff`, `optimize` and `verify`. A test fails if one of them prints a claim or writes a JSON field that the page does not explain.
@@ -155,9 +173,6 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
   no longer reads once around a write if a function reads storage by a system call. Both patches could change results.
 - A test call of an entry point that does not exist costs 0 gas in `hc gas`, and no longer makes the report `unknown`.
 - `hc gas diff` names the declaration that was edited. Before, it could name another one with the same name.
-- Most programs without a gas counter no longer get `source-to-casm` or `source-to-casm-exact`. **A script that uses
-  `--require` with one of them has to ask for `source-to-casm-honest`**, which is a weaker claim.
-
 - The strength `exact, if a run returns` is now `exact`, because the theorem also gives a run for each input. In the
   same way, `exact, stored file, if a run returns` is now `exact, stored file`.
 - `hc certify` finds the files of a program itself, from its `mod` lines and from Scarb. Before, a faulty front end could
@@ -228,8 +243,10 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 ### Known limits
 
 - For most programs, the proof starts at Sierra and does not cover the Cairo source.
-- With a gas counter, a proof from the source allows a run to panic with `Out of gas` wherever the source can run
-  out of gas, also if there was enough.
-- A contract gets only the claim `sierra-to-casm`. No check covers a whole Starknet call.
+- With a gas counter, a proof from the source says when a run has enough gas, but the bound is not tight: a run that
+  starts with less may still panic with `Out of gas` although it had enough.
+- The claims about calls of a contract do not say that a call ends or succeeds. They do not cover L1 handlers, and the
+  model of a call is ours. Many entry points of larger contracts are refused, for example because of a loop that uses
+  storage. A contract from `hc optimize --contract` can have fewer covered entry points than the original.
 - The promise "never dearer" of `hc optimize --contract` stops where the old program runs out of gas. It is about
   the meaning of the Sierra, and no theorem connects it with the CASM yet.

@@ -55,7 +55,7 @@ def panicPath : Program := [
 
 /-- `DivRem::div_rem(a, d.try_into().unwrap())`. -/
 abbrev divRemLit (t : IntTy) (a : Expr) (d : Int) : Expr :=
-  op (.divRem t) a (unwrap (.nonzero t) (prim (.toNonZero t) [n t d]))
+  op (.divRem t) a (unwrap (.nonzero (.int t)) (prim (.toNonZero (.int t)) [n t d]))
 /-- The type of a quotient and a remainder. -/
 abbrev pair (t : IntTy) : Ty := .tup [.int t, .int t]
 /-- `into::<u128>`. -/
