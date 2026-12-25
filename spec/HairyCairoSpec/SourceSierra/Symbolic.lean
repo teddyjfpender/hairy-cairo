@@ -150,14 +150,33 @@ theorem set_den {w : World} {x : SV} : ∀ {ks : List Nat} {v y : SV}, v.set ks 
 
 /-! ### Typing -/
 
+/-- The facts show that the value is not the zero of its type. Two limbs are not both zero if their
+sum is positive. -/
+def notZero (fs : List Fact) : SV → Bool
+  | .felt t | .int _ t => apart fs t
+  | .tup [.int _ a, .int _ b] => atLeast fs (.sub (.add a b) (.num 1))
+  | _ => false
+
+theorem notZero_sound {w : World} {fs : List Fact} (h : Holds w fs) {v : SV}
+    (ok : notZero fs v = true) : (v.den w).zero = false := by
+  unfold notZero at ok; split at ok
+  · simpa [den, Val.zero] using apart_sound h ok
+  · next t => simpa [den, Val.zero] using fun e : t.eval w = 0 => apart_sound h ok (by rw [e]; rfl)
+  · next a _ b =>
+    have := atLeast_sound h ok
+    simp only [Term.eval] at this
+    simp only [den, dens, Val.zero, Val.zeros, Bool.and_true, Bool.and_eq_false_iff,
+      decide_eq_false_iff_not]
+    omega
+  · cases ok
+
 mutual
 /-- The facts show that the value has the type. -/
 def has (fs : List Fact) : Ty → SV → Bool
   | .felt, .felt _ => true
   | .int t, .int s z => decide (t = s) && atLeast fs (.sub z (.num t.lo)) &&
       atLeast fs (.sub (.num t.hi) z)
-  | .nonzero t, .int s z => decide (t = s) && atLeast fs (.sub z (.num t.lo)) &&
-      atLeast fs (.sub (.num t.hi) z) && apart fs z
+  | .nonzero t, v => has fs t v && notZero fs v
   | .tup ts, .tup vs => hasAll fs ts vs
   | .enm ts, .enm k v => hasAt fs ts k v
   | .arr t, .arr vs => vs.all fun v => has fs t v
@@ -190,12 +209,9 @@ theorem has_sound {w : World} {fs : List Fact} (h : Holds w fs) : ∀ {t : Ty} {
     simp only [has, Bool.and_eq_true, decide_eq_true_eq] at a
     obtain ⟨⟨rfl, lo⟩, hi⟩ := a
     simp only [den, Ty.has, int_has h lo hi, decide_true, Bool.and_self]
-  | .nonzero t, .int s z, a => by
-    simp only [has, Bool.and_eq_true, decide_eq_true_eq] at a
-    obtain ⟨⟨⟨rfl, lo⟩, hi⟩, no⟩ := a
-    have : z.eval w ≠ 0 := fun e => apart_sound h no (by rw [e]; rfl)
-    simp only [den, Ty.has, int_has h lo hi, decide_true, Bool.and_self, ne_eq, this,
-      not_false_eq_true]
+  | .nonzero t, v, a => by
+    simp only [has, Bool.and_eq_true] at a
+    exact Ty.has_nonzero.mpr ⟨has_sound h a.1, notZero_sound h a.2⟩
   | .tup ts, .tup vs, a => by
     simp only [has] at a; simpa only [den, Ty.has] using hasAll_sound h a
   | .enm ts, .enm k v, a => by
@@ -206,8 +222,6 @@ theorem has_sound {w : World} {fs : List Fact} (h : Holds w fs) : ∀ {t : Ty} {
     exact fun v m => has_sound h (a v m)
   | .felt, .int .., a | .felt, .tup _, a | .felt, .enm .., a | .felt, .arr _, a
   | .int _, .felt _, a | .int _, .tup _, a | .int _, .enm .., a | .int _, .arr _, a
-  | .nonzero _, .felt _, a | .nonzero _, .tup _, a | .nonzero _, .enm .., a
-  | .nonzero _, .arr _, a
   | .tup _, .felt _, a | .tup _, .int .., a | .tup _, .enm .., a | .tup _, .arr _, a
   | .enm _, .felt _, a | .enm _, .int .., a | .enm _, .tup _, a | .enm _, .arr _, a
   | .arr _, .felt _, a | .arr _, .int .., a | .arr _, .tup _, a | .arr _, .enm .., a => by

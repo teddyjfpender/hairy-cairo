@@ -13,6 +13,18 @@ statement of docs/spec/19-end-to-end.md with the bytes of the Cairo file on the 
 | `Validated.exactWords` | equal, with the words of a panic in memory | `appendsPlaced` |
 | `Validated.upToPanicData` | equal up to the words of a panic | |
 
+These three hold at an honest placement of memory, and they say that a run exists. The next three hold at **every**
+placement that a verifier accepts. They need no advice for a prover, and they do not say that a run exists.
+
+| Theorem | Every accepted run | Needs |
+| --- | --- | --- |
+| `Validated.everyRun` | has the outcome of the source | Sierra types without panics |
+| `Validated.everyRunWords` | has the outcome of the source, with the words of a panic in memory | `appendsPlaced` |
+| `Validated.everyRunBlurred` | has the outcome of the source up to the words of a panic | |
+
+The program can be compiled with or without gas, but it has no gas counter. So the source has no limit on its gas, and
+a run cannot stop with `Out of gas` in place of a result. `Link.eq` joins the two groups: both speak about the same calls.
+
 `exactWords` uses `Follows True`, the claim about runs that have their appends in memory. That is no
 premise here: each accepted run of the machine gives such a run (`accepted_recorded`), because the
 code of `array_append` is proved to write its element. See docs/spec/24-source-to-sierra.md.
@@ -553,5 +565,114 @@ theorem Validated.upToPanicData (h : Passes p costs A mode ns)
   refine ⟨L, HairyCairoSpec.Target.endToEnd whole paced (fun j o run => ?_) H⟩
   obtain ⟨x, _, rfl⟩ := shape j o run
   cases x <;> trivial
+
+/-! ## Every placement -/
+
+/-- **There is at most one link** (`Link.only`). So two claims about links of one table speak about the same calls. -/
+theorem Link.eq (L M : Link p src table) :
+    L = M := by
+  have same : ∀ {i j : Input p}, i.f = j.f → i.args = j.args → i.rc = j.rc → i = j := by
+    rintro ⟨⟩ ⟨⟩ f a r
+    cases f; cases a; cases r; rfl
+  have place : L.place = M.place := funext fun j =>
+    same (L.only M j).1 (L.only M j).2 ((L.base j).trans (M.base j).symm)
+  cases L; cases M; cases place; rfl
+
+/-- A bound on the steps of the calls of `p` is one for the calls of the source. -/
+theorem paced_calls {price : Input p → Nat} (paced : Paced (abi p) A price) (L : Link p src table) :
+    Paced (calls p L) A fun j => price (L.place j) :=
+  fun total entry ⟨a1,a2,a3,a4,a5,a6,a7,a8,a9⟩ => paced total entry ⟨a1,a2,a3,a4,a5,a6,a7,a8,a9⟩
+
+/-- The source returns or panics for every call of a covered program, because the Sierra program has a run. -/
+theorem Follows.settled (h : Covered p costs A mode) {L : Link p src table}
+    (follows : Follows False p A.md mode src L) {j : Call src} {o : EndToEnd.Outcome}
+    (possible : (source src).possible src j o) : o.Settled := by
+  obtain ⟨_, run⟩ := (h.admitted.defined (blurredView p mode)).total (L.place j)
+  obtain ⟨G, vs, ran, _⟩ := (sierra _ _).honest_possible run
+  rw [h.admitted.priced.code] at ran
+  obtain ⟨_, x, shows, reads⟩ := follows j G vs (recorded_runs ran)
+  rw [source_unique j o x possible shows]
+  cases reads <;> trivial
+
+theorem blur_settled {o : EndToEnd.Outcome} (h : o.Settled) : (blur o).Settled := by
+  obtain ⟨e, g⟩ := o
+  cases e <;> first | exact trivial | exact ⟨h, rfl⟩
+
+/-- **Every accepted run at every placement of memory has the outcome of the source.** For programs whose Sierra
+types have no panic. It does not say that a run exists. -/
+theorem Validated.everyRun (h : Covered p costs A .deterministic)
+    (v : Validated p A.md .deterministic src table) {price : Input p → Nat}
+    (paced : Paced (abi p) A price) (H : Interface (Call src) Q R) :
+    ∃ L : Link p src table, SoundOnly H atMost EndToEnd.Outcome.Settled
+      (tariff (source src) fun j _ => price (L.place j))
+      (platform (calls p L) (fun j => exactView p (L.place j)) anywhere) (fun _ => True) src A := by
+  obtain ⟨L, follows, plain, _⟩ := v.follows
+  have d := source_defined v.inhabited
+  refine ⟨L, sound_everywhere (π := prover p) d.legal (checkComplete_ok h.admitted.gate.complete.1)
+    (v.inhabited.elim fun j => ⟨j, trivial⟩)
+    (fun j _ => (d.total j).imp fun _ run => (source src).honest_possible run) (fun j o _ run => ?_)
+    (paced_calls paced L) (fun _ _ _ run => (follows False).settled h run) H⟩
+  rw [← casm_comap (abi p) (exactView p) (prover p) L.place] at run
+  obtain ⟨G, vs, ran, rfl⟩ := h.reflect (exactView p) (prover p) (L.place j) o run
+  obtain ⟨o, possible, same⟩ := (follows False).simulates h plain j ran
+  obtain ⟨seen, ⟨us, _, rfl, _⟩, only⟩ := h.reads (fun _ s => s) (L.place j)
+  have saw : readout p .deterministic (L.place j) (some vs.flatten) = _ := (only _).mp ⟨G, vs, ran, rfl⟩
+  rw [show blurredView p .deterministic (L.place j) (some vs.flatten) =
+    Target.blurred p .deterministic (L.place j)
+      (readout p .deterministic (L.place j) (some vs.flatten)) from rfl, saw] at same
+  show (source src).possible src j
+    (exactly p (L.place j) (readout p .deterministic (L.place j) (some vs.flatten)))
+  have eq : o = exactly p (L.place j) (.outcome (.success us)) := blur_exactly same
+  rw [saw, ← eq]
+  exact possible
+
+/-- **Every accepted run at every placement of memory has the outcome of the source, with the words of a panic.** The
+words are read from the memory of the run. `placed` is a check on the artifact. It does not say that a run exists. -/
+theorem Validated.everyRunWords (h : Covered p costs A mode)
+    (placed : appendsPlaced p A.md A.report.envs = true)
+    (v : Validated p A.md mode src table) {price : Input p → Nat} (paced : Paced (abi p) A price)
+    (H : Interface (Call src) Q R) :
+    ∃ L : Link p src table, SoundOnly H atMost EndToEnd.Outcome.Settled
+      (tariff (source src) fun j _ => price (L.place j))
+      (platformWith (calls p L) (fun j => spoken p mode (L.place j)) anywhere) (fun _ => True) src A := by
+  obtain ⟨L, follows, plain, _⟩ := v.follows
+  have d := source_defined v.inhabited
+  refine ⟨L, sound_looking (s := source src) d.legal (checkComplete_ok h.admitted.gate.complete.1)
+    (v.inhabited.elim fun j => ⟨j, trivial⟩)
+    (fun j _ => (d.total j).imp fun _ run => (source src).honest_possible run)
+    (fun {j l e m n z} _ total entry acc => ?_)
+    (paced_calls paced L) (fun _ _ _ run => (follows False).settled h run) H⟩
+  obtain ⟨a1,a2,a3,a4,a5,a6,a7,a8,a9⟩ := acc
+  obtain ⟨seen, allowed, a⟩ := h.admitted.answers (L.place j)
+  obtain ⟨vs, run, ret, read⟩ := accepted_recorded h.contained placed a total entry
+    ⟨a1,a2,a3,a4,a5,a6,a7,a8,a9⟩
+  obtain ⟨sizes, o, possible, reads⟩ := follows True j _ vs run
+  obtain ⟨x, rfl⟩ := (a.exact _ _).mp ret
+  have same := reads.blurred (plain j) allowed sizes (readout_render allowed x (a.shape x))
+  show (source src).possible src j (spoken p mode (L.place j) m (result (abi p) (L.place j) m z))
+  rw [read, spoken_withWords (ws := wordsIn o) fun g saw => ?_, ← same, withWords_blur]
+  · exact possible
+  · cases reads with
+    | returned => rw [← same] at saw; cases saw
+    | panicked _ _ told => exact (told trivial).last
+
+/-- **The same up to the words of a panic**, for an artifact without the check of its appends. -/
+theorem Validated.everyRunBlurred (h : Covered p costs A mode) (v : Validated p A.md mode src table)
+    {price : Input p → Nat} (paced : Paced (abi p) A price) (H : Interface (Call src) Q R) :
+    ∃ L : Link p src table, SoundOnly H atMost Blurred.Settled
+      (tariff ((source src).map blur) fun j _ => price (L.place j))
+      (platform (calls p L) (fun j => blurredView p mode (L.place j)) anywhere) (fun _ => True) src A := by
+  obtain ⟨L, follows, plain, _⟩ := v.follows
+  have d := source_defined v.inhabited
+  refine ⟨L, sound_everywhere (π := prover p) (s := (source src).map blur) d.legal
+    (checkComplete_ok h.admitted.gate.complete.1) (v.inhabited.elim fun j => ⟨j, trivial⟩)
+    (fun j _ => (d.total j).elim fun o run => ⟨_, o, (source src).honest_possible run, rfl⟩)
+    (fun j o _ run => ?_) (paced_calls paced L) ?_ H⟩
+  · rw [← casm_comap (abi p) (blurredView p mode) (prover p) L.place] at run
+    obtain ⟨G, vs, ran, rfl⟩ := h.reflect (blurredView p mode) (prover p) (L.place j) o run
+    obtain ⟨o, possible, same⟩ := (follows False).simulates h plain j ran
+    exact ⟨o, possible, same⟩
+  · rintro j _ _ ⟨o, possible, rfl⟩
+    exact blur_settled ((follows False).settled h possible)
 
 end HairyCairoChecker.V1.SourceSierra

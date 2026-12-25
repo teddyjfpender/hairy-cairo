@@ -9,7 +9,7 @@ see [Errors with a code](../errors.md).
 
 | Message | What to do |
 | --- | --- |
-| `command not found: hc` | Put the tools on your `PATH`: `export PATH="$PWD/build/bin:$PATH"` in the checkout. Each new terminal needs it. |
+| `command not found: hc` | Put the tools on your `PATH`: `export PATH="$PWD/build/bin:$PATH"` in the checkout, or the line on the [download](download.md#get-it) page. Each new terminal needs it. |
 | `cannot run hc-hs`, `cannot run hc-check` | `hc` looks for the other programs in its own directory. Do not move `hc` alone. |
 | `error: unexpected argument` | The option does not exist in this build. `hc certify --help` lists the options. Run `make install` after `git pull`. |
 

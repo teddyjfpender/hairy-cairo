@@ -34,7 +34,7 @@ CLI, CHECKER, SPEC = "rs/hc-cli/src", "checker/HairyCairoChecker", "spec/HairyCa
 # Files, and the scripts that test them. `:` names the groups of a script (tools/_groups.py). `*` also matches `/`.
 RULES = [
     (f"{CLI}/certify/names.rs {CLI}/certify/adapters.rs", "test_certify.py:source"),
-    (f"{CLI}/certify/adapters.rs", "test_certify.py:class"),
+    (f"{CLI}/certify/calls.rs {CHECKER}/Starknet/*", "test_certify.py:class"),
     (f"{CLI}/certify/unit.rs {CLI}/certify/tree.rs {CLI}/certify/place.rs {CLI}/places.rs {CLI}/project/*",
      "test_certify.py:input"),
     (f"{CLI}/certify/claims.rs {CLI}/certify/report.rs {CLI}/certify/mod.rs {CLI}/problem.rs {CLI}/output.rs",

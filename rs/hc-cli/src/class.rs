@@ -22,6 +22,17 @@ pub(crate) fn is_class(value: &Value) -> bool {
     value["sierra_program"].is_array() && value["entry_points_by_type"].is_object()
 }
 
+/// The bytes of a class file, and the class in it.
+pub(crate) fn load(path: &Path) -> Result<(Vec<u8>, Value)> {
+    let bytes = std::fs::read(path).map_err(|error| {
+        let reason = format!("reading {}: {error}", path.display());
+        let next = "run `scarb build`, which writes *.contract_class.json into target/dev, and check the path";
+        Problem::new(Code::Other, reason, next)
+    })?;
+    let class = parse(path, &bytes)?;
+    Ok((bytes, class))
+}
+
 /// The class in the file `path` with these bytes. Every command that takes a class refuses another
 /// file with the same words.
 pub(crate) fn parse(path: &Path, bytes: &[u8]) -> Result<Value, Problem> {

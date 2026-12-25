@@ -53,8 +53,7 @@ pub(super) struct Class {
 impl Class {
     /// Reads a class file, and decodes its program into the new directory `scratch`.
     pub(super) fn read(path: &Path, scratch: &Path) -> Result<Self> {
-        let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
-        let class = crate::class::parse(path, &bytes)?;
+        let (bytes, class) = crate::class::load(path)?;
         let abi = crate::class::abi(&class);
         // The other program must read the same bytes, even if a build changes the file now.
         let copy = scratch.with_extension("class.json");

@@ -774,6 +774,8 @@ MUTANTS = [
     (SIERRA_CASM, "PanicWords.last", "words.length < PRIME ∧ ∃ front", "True ∧ ∃ front"),
     (SIERRA_CASM, "PanicWords.last", "heap ((a.val + k) % PRIME) = some x", "heap ((a.val + k + 1) % PRIME) = some x"),
     (SIERRA_CASM, "Validated.exactWords", "(full → PanicWords heap vs.flatten words)", "(False → PanicWords heap vs.flatten words)"),
+    (SIERRA_CASM, "Validated.everyRunWords", "(full → PanicWords heap vs.flatten words)", "(False → PanicWords heap vs.flatten words)"),
+    (SIERRA_CASM, "Link.eq", "base : ∀ j, (place j).rc = j.2.1", "base : ∀ j, (place j).rc = (place j).rc"),
     (SIERRA_CASM, "withWords_blur", "| .panicked g => ⟨.panicked ws, g⟩", "| .panicked g => ⟨.panicked [], g⟩"),
     (SIERRA_METERED, "panic_told", "w = Cairo.gasMessage ∧ ∃ k", "True ∧ ∃ k"),
     (ARRAY_FLOW, "Op.effect", "| .append, e => (e.ins.getD 1 []).length", "| .append, _ => 0"),
@@ -1856,7 +1858,8 @@ PROOFS = {
           "append_stored", "append_at", "Op.effect", "payload_valid", "Op.step", "Plan.contents",
           "demo_runs", "refuse_width",
           "append_placed", "annot_placed", "panicWord_told", "MakePayload.speaks", "payload_one", "spoken_told",
-          "wrapped_core", "placed_runs", "PanicWords.last", "Validated.exactWords", "withWords_blur", "panic_told",
+          "wrapped_core", "placed_runs", "PanicWords.last", "Validated.exactWords", "Validated.everyRunWords", "Link.eq", "withWords_blur",
+          "panic_told",
           "Pairing.unique"}
 
 

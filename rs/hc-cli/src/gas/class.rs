@@ -114,12 +114,13 @@ pub(super) struct Class {
 }
 
 impl Class {
-    pub(super) fn read(path: &Path, sources: &mut Sources) -> Result<Self> {
+    /// `bare` allows a class without source places. Then no gas has a line.
+    pub(super) fn read(path: &Path, sources: &mut Sources, bare: bool) -> Result<Self> {
         let bytes = std::fs::read(path)
             .map_err(|e| Unsupported(format!("cannot read class {}: {e}", path.display())))?;
         let class: Value = serde_json::from_slice(&bytes)
             .with_context(|| format!("class {} is not valid JSON", path.display()))?;
-        if !class.pointer(PLACES).is_some_and(Value::is_object) {
+        if !bare && !class.pointer(PLACES).is_some_and(Value::is_object) {
             return Err(Unsupported(format!(
                 "class {} has no source places. Add this to Scarb.toml and run the tests again:\n{}",
                 path.display(),

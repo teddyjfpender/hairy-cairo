@@ -10,11 +10,12 @@ use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 
 use super::adapters;
+use super::calls;
 use super::claims::{self, Claim, Grant};
 use super::names;
 use super::place::{Place, numbers};
 use super::premises::Premises;
-use super::unit::{CASM, CERT, COSTS, GAS, LIR, LIR_CERT, SIERRA, SOURCE, TARGET, Unit};
+use super::unit::{CASM, CERT, CLASS, COSTS, GAS, LIR, LIR_CERT, SIERRA, SOURCE, TARGET, Unit};
 use crate::{canonical, checked, lir, process, tool};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -250,8 +251,8 @@ impl Session<'_> {
             rows.push(self.lir_sierra());
         }
         rows.extend(self.values(&backend));
-        if !self.unit.entries.is_empty() {
-            rows.push(adapters::contract_class(self.unit));
+        if self.unit.bytes(CLASS).is_some() {
+            rows.push(calls::check(self));
             return rows;
         }
         let paired = names::check(self);

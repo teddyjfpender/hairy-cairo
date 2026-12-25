@@ -92,7 +92,7 @@ def absorb (cx : Context) (d : Point) (s : State) (args : List Cells) : List Poi
   | [] => [d]
   | c :: cs =>
     let types := ((cx.p.funcs.find? (·.entry == c.pc)).map (·.params.map (·.2))).getD []
-    match (if c.pc = d.pc && sameStart c.fn d.fn then widen cx.p types c s args else none) with
+    match (if c.pc = d.pc && c.purse == d.purse && sameStart c.fn d.fn then widen cx.p types c s args else none) with
     | some e => e :: cs
     | none => c :: absorb cx d s args cs
 
