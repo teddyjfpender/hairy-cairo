@@ -12,6 +12,19 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
   whose greatest value is the field prime minus one.
 - Fixed: `hc advise` could suggest leaving out the second of two equal calls that emit an event or send a message
   to L1.
+- Fixed: `hc advise` could change a result if a name means something else at the second place: a division whose operand
+  is declared again, a name of the contract state that is declared again, a closure with the name of a function, and two
+  suggestions with `let (quotient, remainder)` in `together.patch`. A struct with a member that is read through a
+  variable is no longer suggested for packing.
+- Fixed: `hc gas`, `hc gas diff` and `hc advise` accepted old traces after an edit in a path dependency that has only
+  constants or types. They now follow the path dependencies of the manifests. The check of old class files reads each
+  form of a path in a manifest.
+- Fixed: `hc rule` called a rule tested if each run left before the operation that the rule replaces. Such runs no longer
+  count, and the report says how many there are (`inputs_left_early`). If no run came there, the exit code is 3.
+- Fixed: `hc same` and `hc diff` ignored a wrong name in `--entry` next to a right one. `hc same` answered `same` for two
+  classes without entry points, and now says `not decided`.
+- `hc bound --compare` also lists the entry points that only the old class has.
+- `hc op` says that a Lean proof does not cover an output marked `owed(..)`.
 - `hc certify` compiles a Cairo file, a Scarb library or a contract class, runs every check of the build, and
   reports what is proved, what is assumed and what is not covered. It has a JSON report and exit codes for CI.
   See [the reference](docs/certify.md). It reads a contract class itself and stops if the official code in
