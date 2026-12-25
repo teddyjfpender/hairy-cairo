@@ -9,6 +9,7 @@ it imports little.
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -39,6 +40,13 @@ def stand_in(plan_file: str, args: list[str]) -> int:
             path.write_bytes(own)
     if mode.startswith("project "):
         return dishonest(plan["real"], args, json.loads(Path(mode.removeprefix("project ")).read_text()))
+    if mode.startswith("member "):
+        return other_member(plan["real"], args, json.loads(Path(mode.removeprefix("member ")).read_text()))
+    if mode.startswith("append "):
+        # Change a file of the user, and give the honest answer.
+        with Path(mode.removeprefix("append ")).open("a") as file:
+            file.write("\n")
+        return subprocess.run([plan["real"], *args]).returncode
     if mode == "edit source":
         path = Path(args[1])
         done = subprocess.run([plan["real"], *args]).returncode
@@ -129,6 +137,24 @@ def dishonest(real: str, args: list[str], plan) -> int:
     sys.stdout.buffer.write(done.stdout)
     print("\n".join(lines), file=sys.stderr)
     return done.returncode
+
+
+def other_member(real: str, args: list[str], plan) -> int:
+    """A front end that changes a file of another member of the workspace, and perhaps restores it."""
+    path, compiled = Path(plan["path"]), Path(plan["state"])
+    if args[0] == "compile":
+        if plan["restore"] == "second backend" and compiled.exists():
+            path.write_text(plan["old"])
+        return subprocess.run([real, *args]).returncode
+    metadata = json.loads(Path(os.environ["HC_SCARB_METADATA"]).read_text())
+    done = subprocess.run([real, *args]).returncode
+    if metadata["compilation_units"][0]["target"]["name"] == plan["during"]:
+        path.write_text(plan["new"])
+    else:
+        compiled.touch()
+        if plan["restore"] == "front end":
+            path.write_text(plan["old"])
+    return done
 
 
 def altered(value):

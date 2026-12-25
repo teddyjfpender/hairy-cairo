@@ -40,6 +40,12 @@ The report has five parts. The first one is the answer:
 CERTIFIED: Sierra to CASM
   Claims: lowered-to-sierra, sierra-to-casm, typed-family, source-to-sierra
   The Cairo source is covered only up to Sierra, by a proof of its own.
+  Note: hc made the code that was checked. It is in total. The code that Scarb or the
+    official compiler makes from the same source is other code, and this report does not
+    cover it.
+  Note: The file was read with edition 2023_01, like the official compiler does for a single
+    file. This edition ignores a missing `pub`, so a Scarb project can refuse the same code.
+    Choose another one with --edition.
   Input: total.cairo (cairo file), Cairo 2.22.0
 ...
 ```
@@ -49,6 +55,9 @@ Cairo virtual machine (VM) runs. So the main proof is about the second half of t
 simple, so there is also a proof about the first half: `source-to-sierra`. No theorem joins the two here, and with
 a gas counter the first one stops where the program can run out of gas. For most programs the report says that the
 Cairo source is not covered.
+
+The first note is important. `hc` compiled your file itself, and the report is about that code. If you deploy what
+`scarb build` makes from the same file, this report says nothing about it.
 
 The other parts are:
 
@@ -63,12 +72,53 @@ The other parts are:
 
 ## Run it
 
-The directory `total` has the compiled files. `o2-run` runs a program in the official Cairo VM. A
-program with a gas counter needs an amount of gas:
+`hc run` runs the certified code in the official Cairo VM:
+
+```sh
+hc run total
+```
+
+```text
+total::total::main() = 55
+  129 steps, 13570 gas
+  This was the certified code in total. A run shows one case and proves nothing.
+```
+
+It also compiles and runs a file, without any check, which is quick while you write a program. A function with
+parameters takes its values as in Cairo, and `--entry` names a function other than `main`. Save this program as
+`shop.cairo`:
+
+```cairo file=shop.cairo
+fn checkout(prices: Array<u32>, coupon: bool) -> u32 {
+    let mut total = 0;
+    for price in prices {
+        total += price;
+    }
+    if coupon {
+        total - 5
+    } else {
+        total
+    }
+}
+```
+
+```sh
+hc run shop.cairo '[10, 20]' true
+hc run shop.cairo '[]' true; echo "exit code $?"
+```
+
+```text
+shop::shop::checkout([10, 20], true) = 25
+...
+shop::shop::checkout([], true) panicked: 'u32_sub Overflow'
+...
+exit code 1
+```
+
+The directory `total` has all the files:
 
 ```sh
 ls total
-o2-run run total/sierra.json --available-gas 100000 | grep -o '"status.*'
 ```
 
 ```text
@@ -81,11 +131,7 @@ lir.json
 program.cairo
 report.json
 sierra.json
-"status":"success","steps":129,"values":["55"]}
 ```
-
-The sum is 55. This command shows one run. It compiles the Sierra again with the official compiler, so it
-does not test our CASM.
 
 ## Check it again without the compiler
 
@@ -125,8 +171,9 @@ NOT CERTIFIED
 Program: wrong.cairo
   Refused at Cairo to Sierra: FE-SEM-1: expected core::integer::u32, found core::felt252
       at wrong.cairo:2:5
-      Correct the program at this place. If the official compiler accepts it, the fault is
-      in this compiler.
+      Look at this place first. If it is right, the fault can also be in the front end of
+      hc, which does not know all of Cairo. The official compiler decides: run scarb build
+      in a Scarb project, or hc-oracle compile FILE.cairo -o FILE.sierra.json for one file.
 ...
 exit code 1
 ```

@@ -45,8 +45,7 @@ CERTIFIED: Sierra to CASM
 ...
   What the proofs assume
 ...
-  * range_check (2x): Every cell of the range check builtin holds a number below 2^128, and
-    the program gets the right part of that memory.
+  * allocation (1x): New memory never overlaps memory that is in use.
 ...
 What this report does not cover
   * One proof from the Cairo source to CASM. There are two proofs that meet at Sierra, and
@@ -55,7 +54,8 @@ What this report does not cover
 ...
 ```
 
-`hc certify` also takes a Scarb project or a contract class. [Continue here](docs/guide/first-program.md).
+`hc` compiled the file itself, and the report is about that code, not about the output of `scarb build`. `hc run total.cairo`
+runs the program. `hc certify` also takes a Scarb project or a contract class. [Continue here](docs/guide/first-program.md).
 
 ## What a certificate means
 
@@ -111,9 +111,9 @@ columns. These are different claims, so do not add them up.
   contract](docs/guide/certify-a-contract.md), [read a report](docs/guide/read-a-report.md), [optimize for
   gas](docs/guide/optimize.md), [use it in CI](docs/guide/ci.md), [troubleshooting](docs/guide/troubleshooting.md)
 - **More commands:** [`hc gas`](docs/gas.md) shows the gas of your tests by source line, [`hc advise`](docs/advise.md)
-  proposes patches that save it, [`hc bound`](docs/bound.md) limits the gas of an entry point, [`hc diff`](docs/diff.md)
-  and [`hc same`](docs/same.md) compare two versions of a contract, and [`hc op`](docs/operation-workbench.md) and
-  [`hc rule`](docs/optimization-lab.md) test new operations and rewrite rules. Each page says what is proved
+  proposes patches that save it, [`hc bound`](docs/bound.md) limits the gas of an entry point, [`hc facts`](docs/facts.md)
+  lists what it can do, [`hc diff`](docs/diff.md) and [`hc same`](docs/same.md) compare two versions of a contract, and
+  [`hc op`](docs/operation-workbench.md) and [`hc rule`](docs/optimization-lab.md) test new operations and rewrite rules
 - **Understand it:** [how it works](docs/how-it-works.md), [assumptions](docs/assumptions.md),
   [honest runs and accepted runs](docs/honest-runs.md)
 - **Everything else:** [index of all documents](docs/README.md), [changes](CHANGELOG.md), [contributing](CONTRIBUTING.md)

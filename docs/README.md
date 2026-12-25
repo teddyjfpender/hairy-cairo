@@ -15,6 +15,7 @@ user to a command.
 | [Find where gas goes](gas.md) | See the gas of your tests by source line, and why a version is dearer |
 | [Make a contract cheaper](advise.md) | Get patches that save gas in your tests |
 | [Limit the gas of an entry point](bound.md) | Know the most gas that a call takes, for all inputs |
+| [See what each entry point can do](facts.md) | List writes, calls, class replacements, checks of the caller and panics |
 | [See what changed between two versions](diff.md) | List changed entry points, ABI changes and the size before an upgrade |
 | [Compare two versions of a contract](same.md) | Know which entry points behave the same after a change |
 | [Use hc certify in CI](guide/ci.md) | Fail a build when a proof is lost |

@@ -6,6 +6,7 @@ module HairyCairo.Front.Resolve.Project
   , loadProjectWith
   , loadProjectFor
   , loadProjectWithMetadataFor
+  , withEdition
   , sourceRoots
   , projectSources
   ) where
@@ -16,13 +17,14 @@ import Data.List (nub)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (fromMaybe)
 import Data.Set qualified as Set
+import Data.Text (Text)
 import Data.Text qualified as T
 import HairyCairo.Front.Expand.Attributes (enabledWith)
-import HairyCairo.Front.Parser (SyntaxError)
+import HairyCairo.Front.Parser (SyntaxError (..))
 import HairyCairo.Front.Resolve.Manifest
 import HairyCairo.Front.Resolve.Metadata (loadMetadata)
 import HairyCairo.Front.Resolve.Scarb
-import HairyCairo.Front.Syntax (Span)
+import HairyCairo.Front.Syntax (Span (..))
 import HairyCairo.Front.Syntax.Crate
 import HairyCairo.Sierra.Target (CairoTarget, defaultCairoTarget)
 import System.Directory (canonicalizePath, doesDirectoryExist, doesFileExist)
@@ -58,7 +60,7 @@ loadProjectWithMetadataFor version metered metadata path = runExceptT (load Map.
             crate <- ExceptT (loadCrateFor version (either (const True) id . enabledWith metered cfg) file)
             pure crate {crateConfig = cfg}
           library name edition cfg file = do
-            unless (edition `elem` ["2023_01", "2023_10", "2023_11", "2024_07", "2025_12"])
+            unless (edition `elem` editions)
               (unavailable ("unsupported Cairo edition " <> edition))
             when (T.null name) (problem "empty package name")
             crate <- source cfg file
@@ -114,7 +116,7 @@ loadProjectWithMetadataFor version metered metadata path = runExceptT (load Map.
                      crateManifests = scarbInputs plan}
         "lib.cairo" -> do
           let stem = takeFileName (if isDirectory then target else base)
-          library (T.pack stem) "2023_01" compilerConfig root
+          library (T.pack stem) defaultEdition compilerConfig root
         _ | takeExtension root == ".cairo" -> source compilerConfig root
           | otherwise -> problem ("expected a Cairo source or package at " <> T.pack root)
 
@@ -128,6 +130,16 @@ loadProjectWithMetadataFor version metered metadata path = runExceptT (load Map.
             present <- fileIO (doesFileExist (base </> candidate))
             if present then pure (base </> candidate) else first rest
       first choices
+
+-- | Choose the edition of a file without a manifest. A manifest names its own.
+withEdition :: Text -> Crate a -> Either SyntaxError (Crate a)
+withEdition edition crate
+  | edition `notElem` editions = refuse ("unknown Cairo edition " <> edition)
+  | not (null (crateManifests crate)) = refuse "the manifest of the project names the edition"
+  | otherwise = pure crate {crateEdition = edition, cratePackage = change <$> cratePackage crate}
+  where
+    refuse = Left . SyntaxError "FE-SYN-6" (Span 0 0)
+    change package = package {packageEdition = edition}
 
 -- | A cfg_set may contain bare names or pairs of a key and a value.
 -- Even an explicit empty set overrides the compiler defaults.

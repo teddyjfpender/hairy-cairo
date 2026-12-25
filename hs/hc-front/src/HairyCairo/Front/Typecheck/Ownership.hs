@@ -11,10 +11,13 @@ import Data.Map.Strict qualified as Map
 import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Text (Text)
+import Data.Text qualified as Text
 import HairyCairo.Front.Core
 import HairyCairo.Front.Core.Traversal (descendants, written)
 import HairyCairo.Front.Diagnostic
-import HairyCairo.Front.Resolve (withdrawGas)
+import HairyCairo.Front.Resolve (Index (sourceRanges), withdrawGas)
+import HairyCairo.Front.Resolve.Source (sourceLocation, sourceName)
+import HairyCairo.Front.Syntax (Span)
 import HairyCairo.Front.Typecheck.Fields qualified as Fields
 import HairyCairo.Front.Typecheck.Infer
 import HairyCairo.Front.Typecheck.Nopanic (mayPanic)
@@ -33,8 +36,12 @@ data Resource = Resource
 data Need = Need
   { live :: Set VarId
   , panicOnly :: Bool
+  , nextUse :: Map VarId Span -- only for messages
   }
-  deriving stock (Eq)
+
+-- | Whether two demands ask for the same.
+agrees :: Need -> Need -> Bool
+agrees a b = live a == live b && panicOnly a == panicOnly b
 
 data Context = Context
   { resources :: Map VarId Resource
@@ -45,7 +52,7 @@ data Context = Context
   }
 
 empty :: Need
-empty = Need Set.empty False
+empty = Need Set.empty False Map.empty
 
 rigid :: Ty -> Bool
 rigid = \case
@@ -120,7 +127,7 @@ validate :: (Ty -> Bool) -> Env -> Program -> [Param] -> Expr -> TC ()
 validate tracked env abstract params body = do
   initialValues <- fmap Map.unions $ forM params $ \(Param v t _) -> binding v <$> walk t
   let returned = Set.fromList [v | Param v _ True <- params, Map.member v initialValues]
-      exit = Need returned False
+      exit = empty {live = returned}
       context = Context initialValues Map.empty exit Nothing True
   before <- visit context body exit
   finishBindings context (exprSpan body) initialValues Nothing before
@@ -133,7 +140,20 @@ validate tracked env abstract params body = do
     binding v t = if tracked t then Map.singleton v (resource t) else Map.empty
     origin ctx v = Map.findWithDefault v v (origins ctx)
     sameValue ctx v demand = any ((== origin ctx v) . origin ctx) (live demand)
-    failCopy sp r = semError sp ("E3001: use after move of " <> tyName (resourceType r) <> " (missing Copy)")
+    -- Report the later use, as the official compiler does. The move is correct
+    -- on its own.
+    failCopy sp v demand r =
+      let sources = sourceRanges (index env)
+          called at = maybe "a value" (\name -> "`" <> name <> "`") (sourceName sources (scope env) at)
+          line at = case reverse . Text.splitOn ":" <$> sourceLocation sources (scope env) at of
+            Just (column : row : _ : _) -> " at " <> row <> ":" <> column
+            _ -> ""
+          reason = tyName (resourceType r) <> " (missing Copy)"
+      in case Map.lookup v (nextUse demand) of
+        Just again | again /= sp ->
+          semError again ("E3001: use after move of " <> called again <> ", moved" <> line sp <> ": " <> reason)
+        Just _ -> semError sp ("E3001: use after move of " <> called sp <> " in the next round of the loop: " <> reason)
+        Nothing -> semError sp ("E3001: use after move of " <> called sp <> ": " <> reason)
     failDrop sp r = semError sp ("E3002: unused value of " <> tyName (resourceType r) <> " (missing Drop)")
     discardable ctx sp unwind r = when (verifying ctx) $
       unless (if unwind then mayUnwind r else mayDrop r) (failDrop sp r)
@@ -152,13 +172,14 @@ validate tracked env abstract params body = do
     consume ctx sp v demand = case Map.lookup v (resources ctx) of
       Nothing -> pure demand
       Just r -> do
-        when (verifying ctx && Set.member v (live demand) && not (mayCopy r)) (failCopy sp r)
-        pure demand {live = Set.insert v (live demand)}
+        when (verifying ctx && Set.member v (live demand) && not (mayCopy r)) (failCopy sp v demand r)
+        pure (using sp v demand)
     borrow ctx sp v demand = case Map.lookup v (resources ctx) of
       Nothing -> pure demand
       Just r -> do
         unless (Set.member v (live demand)) (discardable ctx sp (panicOnly demand) r)
-        pure demand {live = Set.insert v (live demand)}
+        pure (using sp v demand)
+    using sp v demand = demand {live = Set.insert v (live demand), nextUse = Map.insert v sp (nextUse demand)}
     define ctx sp v demand = do
       unless (Set.member v (live demand)) (dropAt ctx sp (panicOnly demand) v)
       pure demand {live = Set.delete v (live demand)}
@@ -168,7 +189,7 @@ validate tracked env abstract params body = do
               unless (sameValue ctx v other) (dropAt ctx sp (panicOnly other) v)
       missing left right
       missing right left
-      pure (Need (live left <> live right) (panicOnly left && panicOnly right))
+      pure (Need (live left <> live right) (panicOnly left && panicOnly right) (nextUse left <> nextUse right))
 
     bindings ctx sp ty alias pat = do
       t <- walk ty
@@ -237,8 +258,8 @@ validate tracked env abstract params body = do
           frame d = ctx {loopEdges = Just (exit,d)}
           solve old = do
             entering <- visit (frame old) {verifying = False} value old
-            let next = Need (live old <> live entering) False
-            if next == old then pure old else solve next
+            let next = Need (live old <> live entering) False (nextUse old <> nextUse entering)
+            if agrees next old then pure old else solve next
       edge <- solve empty
       before <- visit (frame edge) value edge
       forM_ (refs Set.\\ live after) (dropAt ctx sp (panicOnly after))
@@ -290,7 +311,7 @@ validate tracked env abstract params body = do
         EVar v -> borrow ctx sp v after
         _ -> dropUnused ctx sp (exprTy e) >> visit ctx e after
       EDesnap e -> visit ctx e after
-      EPanic e -> visit ctx e (Need Set.empty True)
+      EPanic e -> visit ctx e empty {panicOnly = True}
     isVariable = \case Expr _ _ EVar{} -> True; _ -> False
 
 -- Normal completion repeats only in tail position. An explicit continue

@@ -8,7 +8,7 @@ use hc_sierra::{SierraProgram, Statement};
 use serde_json::{Value, json};
 
 /// One source file of the user, with the module that it holds.
-#[derive(PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub(super) struct File {
     pub(super) name: String,
     pub(super) module: String,

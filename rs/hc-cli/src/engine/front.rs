@@ -65,7 +65,8 @@ pub(super) fn loops(facts: &[u8]) -> Result<Loops> {
     Ok(out)
 }
 
-fn run(store: &Store, source: &Path, settings: &[String]) -> Result<(Vec<u8>, Vec<u8>)> {
+/// The Sierra, the facts and the warnings of one version.
+fn run(store: &Store, source: &Path, settings: &[String]) -> Result<(Vec<u8>, Vec<u8>, String)> {
     let [out, facts] = ["front.next.json", "front.facts.json"].map(|f| store.path(f));
     let done = Command::new(tool("HC_HS", "hc-hs"))
         .arg("compile-cairo")
@@ -74,15 +75,19 @@ fn run(store: &Store, source: &Path, settings: &[String]) -> Result<(Vec<u8>, Ve
         .arg(&out)
         .arg("--facts")
         .arg(&facts)
+        .arg("--allow-warnings")
         .args(settings)
         .output()
         .context("cannot run hc-hs (set HC_HS)")?;
     ensure!(done.status.success(), "hc-hs: {}", String::from_utf8_lossy(&done.stderr).trim());
-    Ok((fs::read(out)?, fs::read(facts)?))
+    let warnings = String::from_utf8_lossy(&done.stderr).into_owned();
+    Ok((fs::read(out)?, fs::read(facts)?, warnings))
 }
 
 pub(super) fn origin<'a>(store: &Store, path: &'a Path) -> Result<Origin<'a>> {
-    let (sierra, facts) = run(store, path, &[])?;
+    let (sierra, facts, warnings) = run(store, path, &[])?;
+    // The other versions of the program have the same ones.
+    eprint!("{warnings}");
     Ok(Origin { path, sierra, facts })
 }
 
@@ -135,7 +140,7 @@ impl Search<'_> {
         }
         self.tried += 1;
         let bytes = match run(self.store, self.path, &args) {
-            Ok((bytes, _)) => bytes,
+            Ok((bytes, ..)) => bytes,
             Err(why) => {
                 eprintln!("{NAME}: skipped {}: {}", settings(below, passes), first_line(&why));
                 return Ok(());

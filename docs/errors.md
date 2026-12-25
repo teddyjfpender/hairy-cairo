@@ -19,7 +19,7 @@ code: stale-class
 | `unknown-test` | No test has a name with the text of `--test` in it, or the project has no test. | Leave out `--test`, or give a part of a name that `snforge test` prints. |
 | `unknown-parameter` | `hc bound` has no parameter with the name that `--set` gives. | Use one of the names in the message. |
 | `other-input` | `hc verify` got another source or other options than the ones that made the bundle. | The message says which. |
-| `build-failed` | `hc gas --run` or `hc advise --run` could not build your project. | The reason has the first error of the compiler. |
+| `build-failed` | `hc gas --run` or `hc advise --run` could not build your project, or `hc run` could not compile your program. | The reason has the first error of the compiler. |
 | `foundry-failed` | Starknet Foundry ran no test or stopped early, and the source is not to blame. | The reason has the messages of Foundry. An old `universal-sierra-compiler` is a common cause. |
 | `check-failed` | A check of `hc certify` crashed, ran out of time, or gave an answer that does not fit. | `next` says it for a time limit. [Troubleshooting](guide/troubleshooting.md#the-report-starts-with-error) has the other reasons. |
 | `missing-program` | A program that `hc` starts is not there. | `next` says which one and how to get it. For a program of hairy-cairo run `make install`, and do not move `hc` alone. |

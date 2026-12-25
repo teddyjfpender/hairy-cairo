@@ -18,6 +18,7 @@
 mod abi;
 mod draw;
 mod host;
+mod observe;
 mod parting;
 mod places;
 mod reach;
@@ -37,6 +38,7 @@ use serde_json::{Value, json};
 use self::abi::{Abi, Param};
 use self::draw::{Draw, Pool, Random, fit};
 use self::host::{Answer, Call, Input, Kind, fields};
+pub use self::observe::{OBSERVED, observe};
 use self::parting::{Parting, parting};
 use self::reach::Reach;
 use self::run::{

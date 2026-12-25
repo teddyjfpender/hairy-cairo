@@ -66,7 +66,7 @@ compile env sp result value arms = do
       (body, seen) <- decide env sp result [Expr ty sp (EVar root)] rows
       pure (bind sp (PBind root) value body, seen)
   forM_ numbered $ \(n, Arm location _) -> forM_ location $ \site ->
-    unless (Set.member n used) (semError site "unreachable pattern arm")
+    unless (Set.member n used) (warn env site "unreachable pattern arm")
   pure (tree, used)
 
 -- Ordinary one-level cases retain the existing Core shape. For finite
