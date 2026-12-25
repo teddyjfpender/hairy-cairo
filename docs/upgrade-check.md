@@ -11,8 +11,10 @@ hc upgrade-check deployed-version/ new-version/ --only Vault --markdown upgrade.
 Both arguments are directories with a `Scarb.toml`. It uses no network, so run `scarb fetch` in both if they have dependencies. It writes nothing into them, but Scarb writes a
 `Scarb.lock` if there is none. It needs the pinned Scarb (`HC_SCARB`) and `hc-oracle`.
 
-Cairo 2.22.0 has to compile both sources. If it refuses an old one, the answer is `unknown` until you have changed what it
-refuses, for example the body of a function.
+Cairo 2.22.0 has to compile both sources. If it refuses one, the answer is `unknown` until you have changed what it refuses.
+If all errors are in the bodies of functions, or in a `use` that names one item, the report still compares the variables,
+but not the classes. A `cairo-version` in the manifest that asks for another version is no obstacle,
+and the report names it.
 
 The layout does not come from a search in the text. The official compiler 2.22.0 reads the project with its dependencies,
 editions, `cfg` and macros, and `hc-oracle` asks it for the types and for the code that stores them. So a type
@@ -59,6 +61,8 @@ something is changed or removed, and otherwise `unknown`. The exit code is 0, 1 
 - **Packing.** For a type with a `StorePacking` or a `Store` of its own, the layout is what its code does. The command compares
   this code after compilation. If it is not equal, the answer is `unknown`, or `changed` if the cells cannot fit.
 
+If the two classes have the same class hash, a variable is `same` where the layout alone would leave it `unknown`.
+
 ## The new class
 
 The command also compiles both contracts and compares the classes. These lines are findings too:
@@ -71,10 +75,15 @@ The command also compiles both contracts and compares the classes. These lines a
 | `unset` | Only the constructor sets a new variable, and an upgrade does not run the constructor |
 | `address` | The code uses an address that is computed or that no variable has |
 | `code` | The code runs another class with a library call, which can use the storage in any way |
-| `source` | There is no answer from the compiler: the source has an error, or needs a build plugin that does not come with Scarb. The command does not run such plugins |
+| `source` | There is no answer from the compiler: the source has an error, or needs a build plugin that does not come with Scarb. The command does not run such plugins. If you know that a plugin adds no storage, for example `snforge_scarb_plugin`, which makes tests, say so with `--trust-plugin` |
 
 These rest on an analysis without a proof, as in `hc facts`. For `address` and `code`, an entry point that reaches the same
-Sierra in both versions is no finding: it uses this storage as before.
+Sierra in both versions is no finding, because it uses this storage as before. But if there are new variables, or longer
+ones, its old writes can already be at their addresses. Then it is a finding too.
+
+A contract that only one version has is `new` or removed. If the compiler refuses the other version, the answer is
+`unknown`, because the contract can be in the part that it cannot read. It is `unknown` too if the old version has no
+contract at all.
 
 ## Accept what you have reviewed
 
@@ -96,6 +105,7 @@ becomes `changed` later, it is open again. The report names lines that no findin
 | `--only NAME` | Only this contract, by name or path. `OLD=NEW` if the contract has another name now. Without it, contracts belong together if they have the same path, or a name that is there only once |
 | `--package NAME` | Only contracts of this package of the workspace |
 | `--profile NAME` | The Scarb profile, `release` if you do not say |
+| `--trust-plugin NAME` | You know that this build plugin adds no storage. Without this, a source that needs one is `unknown`. The command does not run it, and the report says that the answer rests on your word |
 | `--accept FILE` | Accepted findings |
 | `--json`, `--report FILE`, `--markdown FILE` | [As for all commands](reference/conventions.md) |
 

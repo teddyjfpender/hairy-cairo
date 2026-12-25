@@ -1,6 +1,6 @@
 //! One version of a project: its contracts, their storage and their classes.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
@@ -49,19 +49,32 @@ impl Contract {
 struct Answer {
     format: String,
     contracts: Vec<Contract>,
+    /// The first errors of the compiler. With an error, a contract can be missing in the list.
+    problem: Option<String>,
 }
 
 /// The contracts of one version, by their package and path.
 pub(super) struct Side {
     pub(super) root: PathBuf,
     pub(super) contracts: BTreeMap<String, Contract>,
+    /// What the compiler says about a package that it refuses.
+    pub(super) problem: Option<String>,
+    /// Build plugins that this side has, and that the user trusts to add no storage.
+    pub(super) trusted: BTreeSet<String>,
+    /// Another version of Cairo that the manifest asks for.
+    pub(super) asked: Option<String>,
     /// The classes are here as long as this lives.
     _scratch: Vec<Scratch>,
 }
 
 impl Side {
     /// Let the compiler read a project. Nothing is written into it.
-    pub(super) fn read(path: &Path, package: &[String], profile: &str) -> Result<Self> {
+    pub(super) fn read(
+        path: &Path,
+        package: &[String],
+        profile: &str,
+        trust: &[String],
+    ) -> Result<Self> {
         let manifest = if path.is_dir() { path.join("Scarb.toml") } else { path.to_path_buf() };
         if !manifest.is_file() || manifest.extension().is_none_or(|end| end != "toml") {
             return Err(Problem::new(
@@ -71,10 +84,13 @@ impl Side {
             )
             .into());
         }
-        let selection = Selection::contracts(manifest, package.to_vec(), profile.to_owned());
+        let selection =
+            Selection::contracts(manifest, package.to_vec(), profile.to_owned()).with_any_cairo();
         let workspace = selection.resolve()?;
         let mut kept = vec![];
         let mut contracts = BTreeMap::new();
+        let mut refused = None;
+        let mut trusted = BTreeSet::new();
         for (key, unit) in &workspace.units {
             let scratch = Scratch::new(&std::env::temp_dir())?;
             let project = scratch.path("project.json");
@@ -98,7 +114,10 @@ impl Side {
                     answer.format
                 );
             }
-            let plugins = workspace.foreign_plugins(unit)?;
+            refused = refused.or(answer.problem);
+            let (known, plugins): (Vec<String>, Vec<String>) =
+                workspace.foreign_plugins(unit)?.into_iter().partition(|name| trust.contains(name));
+            trusted.extend(known);
             for mut contract in answer.contracts {
                 contract.plugins.clone_from(&plugins);
                 contract.class = contract.class.map(|name| output.join(name));
@@ -107,7 +126,9 @@ impl Side {
             }
             kept.push(scratch);
         }
-        Ok(Self { root: workspace.root().to_path_buf(), contracts, _scratch: kept })
+        let root = workspace.root().to_path_buf();
+        let asked = workspace.asked().map(str::to_owned);
+        Ok(Self { root, asked, trusted, contracts, problem: refused, _scratch: kept })
     }
 
     /// A place in the source from the root of the project.

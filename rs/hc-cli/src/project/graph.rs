@@ -42,6 +42,9 @@ pub(crate) struct Selection {
     all_features: bool,
     #[arg(long)]
     no_default_features: bool,
+    /// Also read a package that asks for another version of Cairo.
+    #[arg(skip)]
+    any_cairo: bool,
     /// Require an up-to-date existing Scarb.lock.
     #[arg(long)]
     locked: bool,
@@ -100,6 +103,21 @@ fn once(warnings: &str) -> String {
     new.fold(first, |text, part| text + "warn: " + part.trim_end() + "\n")
 }
 
+/// The output without the lines that only warn or wait, if there are others.
+fn errors(output: &str) -> String {
+    let quiet = |line: &&str| {
+        let line = line.trim_start();
+        !line.starts_with("warn: ") && !line.starts_with("Blocking waiting for file lock")
+    };
+    let rest = output.lines().filter(quiet).collect::<Vec<_>>().join("\n");
+    if rest.trim().is_empty() { output.to_owned() } else { rest.trim_start().to_owned() + "\n" }
+}
+
+/// The other version of Cairo that a package asks for, from the warnings.
+fn asked(warnings: &str) -> Option<&str> {
+    warnings.lines().find_map(|line| line.trim().strip_prefix("Cairo version required: "))
+}
+
 /// Scarb prints warnings about the manifest on standard output, before the JSON.
 fn document(output: &str) -> Result<(&str, Value)> {
     let start = if output.starts_with('{') { Some(0) } else { output.find("\n{").map(|n| n + 1) };
@@ -123,6 +141,7 @@ impl Selection {
             features: Vec::new(),
             all_features: false,
             no_default_features: false,
+            any_cairo: false,
             locked: false,
         }
     }
@@ -131,6 +150,11 @@ impl Selection {
     pub(crate) fn contracts(manifest_path: PathBuf, package: Vec<String>, profile: String) -> Self {
         let target_kind = Some("starknet-contract".to_owned());
         Self { target_kind, ..Self::of(manifest_path, package, profile) }
+    }
+
+    /// The same with packages that ask for another version of Cairo. [`Workspace::asked`] has it.
+    pub(crate) fn with_any_cairo(self) -> Self {
+        Self { any_cairo: true, ..self }
     }
 
     fn metadata(&self, manifest: &Path, target: CairoTarget, local: bool) -> Result<Value> {
@@ -171,6 +195,10 @@ impl Selection {
         if local {
             command.arg("--no-deps");
         }
+        command.env_remove("SCARB_IGNORE_CAIRO_VERSION");
+        if self.any_cairo {
+            command.arg("--ignore-cairo-version");
+        }
         if !self.features.is_empty() {
             command.arg("--features").arg(self.features.join(","));
         }
@@ -186,10 +214,13 @@ impl Selection {
             output.status.success(),
             "Scarb metadata failed: {}{} (This command never downloads anything. If a dependency is \
              missing, run `scarb fetch` in the directory of the project first.)",
-            String::from_utf8_lossy(&output.stderr),
-            String::from_utf8_lossy(&output.stdout)
+            errors(&String::from_utf8_lossy(&output.stderr)),
+            errors(&String::from_utf8_lossy(&output.stdout))
         );
-        let (warnings, doc) = document(std::str::from_utf8(&output.stdout)?)?;
+        let (warnings, mut doc) = document(std::str::from_utf8(&output.stdout)?)?;
+        if self.any_cairo {
+            doc["asked_cairo"] = json!(asked(warnings));
+        }
         // With --locked, Scarb runs once more on a private copy, and would warn again.
         if local == self.locked {
             eprint!("{}", once(warnings));
@@ -431,6 +462,11 @@ impl Workspace {
         Ok(out)
     }
 
+    /// Another version of Cairo that a package asks for.
+    pub(crate) fn asked(&self) -> Option<&str> {
+        self.metadata["asked_cairo"].as_str()
+    }
+
     /// The edition that the manifest of a unit names.
     pub(crate) fn edition(&self, unit: &Value) -> Result<String> {
         let pkg = package(&self.metadata, string(unit, "package")?)?;
@@ -503,6 +539,16 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_error_has_no_warnings_in_front_of_it() {
+        let text = "    Blocking waiting for file lock on package cache\nwarn: a\nerror: b\n  c\n";
+        assert_eq!(errors(text), "error: b\n  c\n");
+        assert_eq!(errors("warn: only this\n"), "warn: only this\n");
+        assert_eq!(errors(""), "");
+        let text = "warn: x\n\nCairo version required: =2.6.3\nCairo version of Scarb: 2.22.0\n";
+        assert_eq!((asked(text), asked("warn: x\n")), (Some("=2.6.3"), None));
+    }
 
     #[test]
     fn warnings_come_before_the_metadata() {

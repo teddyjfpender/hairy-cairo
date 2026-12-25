@@ -148,6 +148,11 @@ impl Hashed<S, +core::hash::HashStateTrait<S>, +Drop<S>> of core::hash::Hash<K, 
 }
 """
 
+# The compiler makes two structs of it that can be stored: one with a contract, and one with a class.
+ONE = "#[starknet::interface] trait IOne<T> { fn f(self: @T); }"
+DROP = "#[derive(Drop, Serde, starknet::Store)]\n"
+KEY_ENUM = "#[derive(Copy, Drop, Hash)] enum K { VARIANTS }"
+
 NODE = "#[starknet::storage_node] struct N { NODE }"
 
 
@@ -427,4 +432,76 @@ CASES = [
          ("", "x: u8,"), ("", "x: u8, #[substorage(v0)] part: crate::SharedPart::Storage,"), {"x": None},
          put(x="1"), out("self.x.read()"), parts=("", part("SharedPart", "pub x: u8,")),
          items=("", "#[allow(starknet::colliding_storage_paths)]\n" + using("SharedPart"))),
+
+    # More than one thing at a time.
+    plain("DispatcherToAddress", "IOneDispatcher", "ContractAddress", SAME,
+          "IOneDispatcher { contract_address: 5.try_into().unwrap() }", types=(ONE, ""), agree=True),
+    plain("OtherDispatcher", "IOneDispatcher", "ITwoDispatcher", SAME,
+          "IOneDispatcher { contract_address: 5.try_into().unwrap() }", types=(ONE, ONE.replace("IOne", "ITwo")),
+          agree=True),
+    plain("DispatcherToLibrary", "IOneDispatcher", "IOneLibraryDispatcher", UNKNOWN,
+          "IOneDispatcher { contract_address: 5.try_into().unwrap() }", types=(ONE, ONE)),
+    plain("NamedHalves", "u256", "H", SAME, "0x500000000000000000000000000000006",
+          types=("", STORE + "struct H { low: u128, high: u128 }"), agree=True),
+    plain("ShortTextToFelt", "bytes31", "felt252", FITS, "'abc'.try_into().unwrap()", agree=True),
+    plain("NumberToShortText", "u64", "bytes31", UNKNOWN, "5"),
+    plain("OptionInOption", "Option<Option<u8>>", "Option<Option<u16>>", FITS, "Some(Some(5))", agree=True),
+    plain("OptionLosesOne", "Option<Option<u8>>", "Option<u8>", CHANGED, "Some(None)",
+          "show(ref out, self.x.read()); " + out("self.y.read()"), agree=False),
+    Case("TextThenMember", (DROP + "struct S { a: ByteArray, b: u8 }", "s: S,"),
+         (DROP + "struct S { a: ByteArray, b: u8, c: ByteArray }", "s: S,"), {"s": FITS},
+         put(s='S { a: "a text that is longer than thirty-one characters", b: 2 }'),
+         out("self.s.a.read()", "self.s.b.read()"), agree=True),
+    Case("TextToFelt", (DROP + "struct S { a: ByteArray, b: u8 }", "s: S,"),
+         (DROP + "struct S { a: felt252, b: u8 }", "s: S,"), {"s": CHANGED}, put(s='S { a: "hello", b: 2 }'),
+         out("self.s.a.read()", "self.s.b.read()"), agree=False),
+    # The payload of a variant is behind a member that did not change.
+    Case("EnumGrowsAtTheEnd", (STORE + "enum E { A: u8, B }\n" + STORE + "struct S { b: u8, e: E }", "s: S,"),
+         (STORE + "enum E { A: u8, B, C: u256 }\n" + STORE + "struct S { b: u8, e: E }", "s: S,"), {"s": FITS},
+         put(s="S { b: 5, e: E::A(6) }"),
+         "show(ref out, self.s.b.read()); if let E::A(v) = self.s.e.read() { show(ref out, v); }", agree=True),
+    Case("EnumGrowsInside", (STORE + "enum E { A: u8, B }\n" + STORE + "struct S { e: E, b: u8 }", "s: S,"),
+         (STORE + "enum E { A: u8, B, C: u256 }\n" + STORE + "struct S { e: E, b: u8 }", "s: S,"), {"s": CHANGED},
+         put(s="S { e: E::A(6), b: 5 }"), out("self.s.b.read()"), agree=False),
+    Case("EnumKeepsItsSize", (STORE + "enum E { A: u8, B: u256 }\n" + STORE + "struct S { e: E, b: u8 }", "s: S,"),
+         (STORE + "enum E { A: u8, B: u256, C: (u8, u8) }\n" + STORE + "struct S { e: E, b: u8 }", "s: S,"),
+         {"s": FITS}, put(s="S { e: E::A(6), b: 5 }"), out("self.s.b.read()"), agree=True),
+    # Elements that grow move the ones after them.
+    Case("ArrayOfStructs", (STORE + "struct I { a: u8 }", "x: [I; 2],"), (STORE + "struct I { a: u8, b: u8 }", "x: [I; 2],"),
+         {"x": CHANGED}, put(x="[I { a: 1 }, I { a: 2 }]"),
+         "let [p, q] = self.x.read(); " + out("p.a", "q.a"), agree=False),
+    Case("VecOfStructs", (STORE + "struct I { a: u8 }", "v: Vec<I>,"), (STORE + "struct I { a: u8, b: u8 }", "v: Vec<I>,"),
+         {"v.len()": SAME, "v[u64]": FITS}, "self.v.push(I { a: 1 }); self.v.push(I { a: 2 });",
+         out("self.v[0].a.read()", "self.v[1].a.read()"), agree=True),
+    Case("VecInAMap", ("", "m: Map<u8, Vec<u16>>,"), ("", "m: Map<u8, Vec<u8>>,"),
+         {"m[u8].len()": SAME, "m[u8][u64]": CHANGED}, "self.m.entry(1).push(500);", out("self.m.entry(1)[0].read()"),
+         agree=False),
+    Case("MapInAVec", ("", "v: Vec<Map<u8, u8>>,"), ("", "v: Vec<Map<ContractAddress, u8>>,"),
+         {"v.len()": SAME, "v[u64][ContractAddress]": UNKNOWN}, "self.v.allocate().write(1, 5);",
+         out("self.v[0].read(1)"), out("self.v[0].read(1.try_into().unwrap())")),
+    Case("KeyVariantsSwapped", (KEY_ENUM.replace("VARIANTS", "A, B"), "m: Map<K, u8>,"),
+         (KEY_ENUM.replace("VARIANTS", "B, A"), "m: Map<K, u8>,"), {"m[K]": UNKNOWN}, "self.m.write(K::A, 5);",
+         out("self.m.read(K::A)"), agree=False),
+    Case("KeyVariantAdded", (KEY_ENUM.replace("VARIANTS", "A, B"), "m: Map<K, u8>,"),
+         (KEY_ENUM.replace("VARIANTS", "A, B, C"), "m: Map<K, u8>,"), {"m[K]": UNKNOWN}, "self.m.write(K::A, 5);",
+         out("self.m.read(K::A)")),
+    Case("KeyOfBool", ("", "m: Map<bool, u8>,"), ("", "m: Map<u8, u8>,"), {"m[u8]": FITS}, "self.m.write(true, 5);",
+         out("self.m.read(true)"), out("self.m.read(1)"), agree=True),
+    Case("KeySigned", ("", "m: Map<i8, u8>,"), ("", "m: Map<u8, u8>,"), {"m[u8]": CHANGED}, "self.m.write(-1, 5);",
+         out("self.m.read(-1)"), out("self.m.read(255)"), agree=False),
+    Case("KeyMemberInside", ("#[derive(Copy, Drop, Hash)] struct I { x: u8 }\n"
+                             "#[derive(Copy, Drop, Hash)] struct K { a: I, b: u8 }", "m: Map<K, u8>,"),
+         ("#[derive(Copy, Drop, Hash)] struct I { x: u8, y: u8 }\n"
+          "#[derive(Copy, Drop, Hash)] struct K { a: I, b: u8 }", "m: Map<K, u8>,"), {"m[K]": CHANGED},
+         "self.m.write(K { a: I { x: 1 }, b: 2 }, 5);", out("self.m.read(K { a: I { x: 1 }, b: 2 })"),
+         out("self.m.read(K { a: I { x: 1, y: 0 }, b: 2 })"), agree=False),
+    node("NodeInANode", "a: u8, i: I", "a: u8, i: I", {"n.a": SAME, "n.i.x": CHANGED}, put(**{"n.a": "1", "n.i.x": "500"}),
+         out("self.n.a.read()", "self.n.i.x.read()"), agree=False,
+         more=("#[starknet::storage_node] struct I { x: u16 }\n", "#[starknet::storage_node] struct I { x: u8 }\n")),
+    node("NodeVariableRenamed", "a: u8", "a: u8", {"n.a": SAME}, put(**{"n.a": "1"}), out("self.n.a.read()"), agree=True),
+    # The packed value is part of a struct, so more than one type decides.
+    Case("PackedInside", (HELPER.replace("SHIFT", "0x100") + STORE.replace("PartialEq, ", "") + "struct S { a: u8, p: P }",
+         "m: Map<u8, S>,"), (HELPER.replace("SHIFT", "0x1000") + STORE.replace("PartialEq, ", "")
+         + "struct S { a: u8, p: P }", "m: Map<u8, S>,"), {"m[u8]": UNKNOWN},
+         "self.m.write(1, S { a: 1, p: P { a: 1, b: 2 } });", out("self.m.read(1)"), agree=False),
 ]

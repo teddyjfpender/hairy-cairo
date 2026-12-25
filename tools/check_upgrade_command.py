@@ -105,6 +105,8 @@ def cases(t: Test) -> str:
     sources = [HEAD + "".join(case.source(new) for case in CASES) for new in (False, True)]
     report = t.pair("cases", *sources)
     require([row["name"] for row in report["contracts"]] == sorted(names), "a contract is missing")
+    broken = findings(report["contracts"][0], "source") and report["contracts"][0]["findings"]
+    require(not broken, f"the compiler refuses the cases: {broken}")
     wrong = []
     for case in CASES:
         found = row(report, case.name)
@@ -209,6 +211,18 @@ def classes(t: Test) -> str:
     require([way["entry_point"] for way in row(report, "Vault")["classes"]["upgrade"]["new"]] == ["upgrade"],
             "the report must say who can start the next upgrade")
 
+    # A type of storage that has its own code to find its cells. Without a change in the class, nothing changed.
+    path = '''
+#[phantom] pub struct Chain<T> {}
+'''
+    chained = path + vault("chain: crate::Chain<u8>,")
+    report = t.pair("own-path", chained, chained)
+    rows = {v["name"]: v["result"] for v in row(report, "Vault")["variables"]}
+    require(report["result"] == "fits" and rows["chain"] == "same", f"equal classes: {rows}")
+    more = path + vault("chain: crate::Chain<u8>,", swap=[("self.total.read() + more", "self.total.read() + more + 1")])
+    report = t.check(t.scratch / "own-path/old", project(t.scratch / "own-path/more", more))
+    require(findings(row(report, "Vault"), "storage") == {"chain": "unknown"}, f"a type with own code: {report}")
+
     def one(name, new, kind, want, old=base):
         report = t.pair(name, old, new)
         found = findings(row(report, "Vault"), kind)
@@ -235,6 +249,23 @@ def classes(t: Test) -> str:
         starknet::syscalls::library_call_syscall(class, selector!("x"), array![].span()).unwrap_syscall();
     }"""
     one("library-call", vault(entries=library), "code", {"other": "unknown"})
+
+    # Code that did not change can have written where a variable is now.
+    write = """#[external(v0)] fn raw(ref self: ContractState, at: felt252) {
+        let _ = at;
+        starknet::syscalls::storage_write_syscall(0, ADDRESS.try_into().unwrap(), 7).unwrap_syscall()
+    }"""
+    known, computed = write.replace("ADDRESS", 'selector!("flag")'), write.replace("ADDRESS", "at")
+    for name, entries, kind, entry in (("known", known, "address", "raw"), ("computed", computed, "address", "raw"),
+                                       ("library", library, "code", "other")):
+        one(f"{name}-and-a-new-variable", vault("flag: u8,", entries=entries), kind, {entry: "unknown"},
+            vault(entries=entries))
+        more = "#[external(v0)] fn one(self: @ContractState) -> u8 { 1 }"
+        one(f"{name}-as-before", vault(entries=entries + more), kind, {}, vault(entries=entries))
+    # The old constructor did run.
+    first = 'starknet::syscalls::storage_write_syscall(0, selector!("flag").try_into().unwrap(), 7).unwrap_syscall();'
+    one("constructor-and-a-new-variable", vault("flag: u8,", first), "address", {"constructor": "unknown"},
+        vault(first=first))
     return "entry points, the next upgrade, hidden addresses and the constructor"
 
 
@@ -262,6 +293,12 @@ mod Old {
     report = t.check(old, project(root / "new", new, "2024_07"))
     got = {v["name"]: v["result"] for v in row(report, "Old")["variables"]}
     require(set(got.values()) == {"same"}, f"a legacy map and a map of today: {got}")
+    # A version of Cairo that the manifest asks for, as in many deployed projects.
+    manifest = old / "Scarb.toml"
+    manifest.write_text(manifest.read_text().replace("[dependencies]", 'cairo-version = "=2.6.3"\n\n[dependencies]'))
+    require(t.check(old, old)["asked_cairo"] == {"old": "=2.6.3", "new": "=2.6.3"}, "the report names the version")
+    done = t.hc_run(old, old)
+    require("asks for Cairo =2.6.3" in done.stdout and done.returncode == FINE, done.stdout + done.stderr)
     # Comments, conditions and constants that look like storage to a reader of text.
     tricky = """
 // #[storage] struct Storage { fake: u8 }
@@ -358,11 +395,52 @@ def errors(t: Test) -> str:
     broken = project(t.scratch / "broken", small("A") + "fn f() -> u8 { 1_u16 }")
     for pair, side in (((good, broken), "new"), ((broken, good), "old")):
         report = t.check(*pair)
+        # The error is in the body of a function, so the variables have an answer. The whole has none.
+        require(report["result"] == "unknown" and row(report, "A")["counts"]["same"] == 1, f"{report['contracts']}")
         require(findings(row(report, "A"), "source") == {side: "unknown"}, f"a broken source: {report['contracts']}")
-    pair = [project(t.scratch / name, small("A") + small("B") + "fn f() -> u8 { 1_u16 }") for name in ("one", "two")]
+    # A broken `use` of one item leaves the types alone, and an error in a type or a `use` with a star does not.
+    for at, (text, shown) in enumerate((("use core::gone::nothing;", True), ("use core::gone::*;", False),
+                                        ("struct S { x: Gone }", False), ("const N: u8 = gone();", False),
+                                        ("impl I of Gone {}", False), ("fn f(x: Gone) {}", False))):
+        report = t.check(good, project(t.scratch / f"error-{at}", small("A") + text))
+        require(report["result"] == "unknown", f"an error gives a safe answer: {text}")
+        require(bool(row(report, "A")["variables"]) == shown, f"{text}: {report['contracts']}")
+    # The type that the broken name stands for is not known.
+    needs = "use core::gone::Thing;\n" + small("A").replace("struct Storage", "use super::Thing; #[storage] struct Storage")
+    needs = needs.replace("#[storage] use super", "use super").replace("x: u8", "x: Thing")
+    report = t.check(good, project(t.scratch / "needs", needs))
+    got = [v["result"] for v in row(report, "A")["variables"]]
+    require("same" not in got and "compatible" not in got, f"a type without a name: {report['contracts']}")
+    pair = [project(t.scratch / name, small("A") + small("B") + "struct S { x: Gone }") for name in ("one", "two")]
     done = t.hc_run(*pair)
     require(done.returncode == UNKNOWN and "the same for: B" in done.stdout, f"one error is one row: {done.stdout}")
     require("app::A" in done.stdout and str(t.scratch) not in done.stdout and "Cairo 2.22.0" in done.stdout, done.stdout)
+    # The compiler does not list a contract that it cannot find. So nobody knows that it is new or gone.
+    lost = project(t.scratch / "lost-file", "mod gone;\n" + small("B"))
+    for pair, side in (((good, lost), "new"), ((lost, good), "old")):
+        report = t.check(*pair)
+        require(findings(row(report, "A"), "source") == {side: "unknown"}, f"a missing file: {report['contracts']}")
+        require(str(t.scratch) not in json.dumps(report["contracts"]), "a message has a private path")
+    nothing = project(t.scratch / "no-contract", "fn f() {}")
+    require(t.check(nothing, good)["result"] == "unknown", "an old version without a contract")
+    require(t.check(good, nothing)["result"] == "changed", "a new version without a contract")
+    # A build plugin can add storage, and the command does not run it. Only the user can say that it adds none.
+    plugin = t.scratch / "helper"
+    (plugin / "src").mkdir(parents=True)
+    (plugin / "Scarb.toml").write_text('[package]\nname = "helper"\nversion = "0.1.0"\nedition = "2024_07"\n[cairo-plugin]\n')
+    (plugin / "Cargo.toml").write_text('[package]\nname = "helper"\nversion = "0.1.0"\nedition = "2021"\n')
+    (plugin / "src/lib.rs").write_text("")
+    helped = project(t.scratch / "helped", small("A"))
+    with (helped / "Scarb.toml").open("a") as file:
+        file.write('\n[dependencies.helper]\npath = "../helper"\n')
+    report = t.check(good, helped)
+    require(findings(row(report, "A"), "source") == {"new": "unknown"}, f"a build plugin: {report['contracts']}")
+    require("helper" in row(report, "A")["findings"][0]["text"], "the finding must name the plugin")
+    require(t.check(good, helped, "--trust-plugin", "other")["result"] == "unknown", "another plugin is trusted")
+    report = t.check(good, helped, "--trust-plugin", "helper")
+    require(report["result"] == "fits" and report["trusted_plugins"] == ["helper"], f"a trusted plugin: {report}")
+    require("rests on your word" in t.hc_run(good, helped, "--trust-plugin", "helper").stdout, "the text must say it")
+    require(t.check(good, good, "--trust-plugin", "helper")["trusted_plugins"] == [], "no plugin, nothing to trust")
     text = project(t.scratch / "syntax", "#[starknet::contract] mod A { #[storage] struct Storage { x: } }")
     require(t.check(good, text)["result"] == "unknown", "a source with a syntax error")
     done = t.hc_run(good, t.scratch / "nothing")
