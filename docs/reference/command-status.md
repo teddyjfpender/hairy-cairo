@@ -39,7 +39,7 @@ production-ready (`production: false`). A state on this page is about the comman
 | Command | State | What the answer rests on | Test | Open |
 | --- | --- | --- | --- | --- |
 | [`hc op`](../operation-workbench.md) | `usable` | **Proved** by Lean, if the goal is closed. **Measured:** runs on cairo-vm. **Compared:** signature and price | `test_operation_workbench.py`, with planted mistakes | An operation is never part of the compiler, and a program that uses it has no certificate. The automatic proof closes small operations only. Prices do not cover builtins other than range checks. |
-| [`hc rule`](../optimization-lab.md) | `usable` | **Proved:** `hc-check` accepts each use, or Lean the law. **Measured:** runs before and after | `test_optimization_lab.py`, with forged uses | Whole programs take long: minutes for each large class. A use with arrays does not run. A program without recorded inputs has no exact prices for functions that others call. |
+| [`hc rule`](../optimization-lab.md) | `usable` | **Proved:** `hc-check` accepts each use, or Lean the law. **Measured:** runs before and after | `test_optimization_lab.py`, with forged uses | Whole programs take long: minutes for each large class. A use with arrays does not run. Prices are exact only for a program with its list of entry points. |
 
 ## Single steps
 
