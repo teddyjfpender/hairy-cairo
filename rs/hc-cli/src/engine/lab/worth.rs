@@ -217,8 +217,8 @@ struct Place {
     lines: Vec<BTreeSet<usize>>,
     /// The values that the operands of the new operation are here.
     takes: BTreeMap<String, u32>,
-    /// Values that the new operation does not give.
-    lost: BTreeSet<u32>,
+    /// Results that the new operation does not give: the statement, its branch and the number.
+    lost: BTreeSet<(usize, usize, usize)>,
     /// What an operand of the new operation is here, if that does not fit its type.
     odd: Option<String>,
 }
@@ -276,11 +276,11 @@ fn places(
                 let names = lines.named[k].as_ref();
                 let names = names.filter(|n| n.0.is_none_or(|of| of == b)).map(|n| &n.1);
                 let builtins = program.types.lead(&step.info.outs[b]);
-                for (j, x) in results.iter().skip(builtins).enumerate() {
-                    let name = names.and_then(|n| n.get(j));
+                for (j, x) in results.iter().enumerate().skip(builtins) {
+                    let name = names.and_then(|n| n.get(j - builtins));
                     // Some operations hand on an operand.
                     if !step.args.contains(x) && name.is_none_or(|n| !of.gives.contains(n)) {
-                        place.lost.insert(*x);
+                        place.lost.insert((found.call, b, j));
                     }
                 }
             }
