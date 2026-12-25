@@ -128,7 +128,26 @@ HASHED = {
     "another sum after many hashes": (False, "parts((x + y + z).into()) + 1"),
     "another hash after many hashes": (False, "part(part((x + y + z + 1).into()))"),
 }
-FAMILIES = [(SEARCH, "{ find(n, key) }", REBUILDS), (HASHES, "part(part((x + y + z).into()))", HASHED)]
+# The compiler gives the function of a loop the variables in the order of their use. After the first round
+# the sum is `x` in both versions, so equal values do not tell which variable is which.
+LOOP = """
+fn main(x: felt252, y: felt252, n: u32) -> felt252 {
+    let mut s = 0;
+    let mut t = 0;
+    let mut i: u32 = 0;
+    while i != n { s = s + x; t = t + s * y; i += 1; }
+    s + t
+}
+"""
+LOOPED = {
+    "a loop that uses a variable earlier": (True, "s = x + s; t = t + s * y;"),
+    "a loop that uses all variables in another order": (True, "s = x + s; t = y * s + t;"),
+    "a loop with another sum": (False, "s = x - s; t = t + s * y;"),
+    "a loop with two variables exchanged": (False, "s = y + s; t = t + s * x;"),
+    "a loop with two sums exchanged": (True, "t = x + t; s = t * y + s;"),
+}
+FAMILIES = [(SEARCH, "{ find(n, key) }", REBUILDS), (HASHES, "part(part((x + y + z).into()))", HASHED),
+            (LOOP, "s = s + x; t = t + s * y;", LOOPED)]
 
 
 def compile_(args, work, edits, source=BASE):
@@ -306,6 +325,16 @@ READ_EDITS = {
     "a read that is made twice": (True, [("    let second = load(key + 1);\n", "    load(key + 1);\n    let second = load(key + 1);\n")]),
     "a read of a slot that was written": (False, [("+ first + second", "+ load(key) + second")]),
     "a read of another slot": (False, [("load(key + 1)", "load(key + 2)")]),
+    # Each version alone would do. The refusal is about the domain, not about a difference.
+    "another address domain": (False, [("    let second = load(key + 1);\n",
+        "    let second = storage_read_syscall(1, (key + 1).try_into().unwrap()).unwrap_or(0);\n")]),
+    "an address domain that is not known": (False, [("    let second = load(key + 1);\n",
+        "    let domain: u32 = key.try_into().unwrap();\n"
+        "    let second = storage_read_syscall(domain, (key + 1).try_into().unwrap()).unwrap_syscall();\n")]),
+    "a domain that a helper gets": (True, [
+        ("fn main(", "#[inline(never)]\nfn at(domain: u32, key: felt252) -> felt252 {\n"
+         "    storage_read_syscall(domain, key.try_into().unwrap()).unwrap_syscall()\n}\nfn main("),
+        ("    let second = load(key + 1);\n", "    at(0, key + 1);\n    let second = at(0, key + 1);\n")]),
     "another field of the execution info": (False, [("get_execution_info_v2_syscall().unwrap_syscall().unbox().caller_address",
                                                      "get_execution_info_v2_syscall().unwrap_syscall().unbox().contract_address")]),
 }

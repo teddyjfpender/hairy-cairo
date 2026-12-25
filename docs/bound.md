@@ -147,7 +147,9 @@ The report lists what the theorem assumes:
 The theorem is not joined to a theorem about the CASM of the class, or to the Cairo source.
 
 If the composed ledger refuses a class, the report says `nothing is proved` with the reason, and
-marks each number as estimated. One known cause is a loop that carries a dictionary. It also happens
+marks each number as estimated. If the reason names a statement, the next line has its function, its place in the
+source and the entry points that can call it. The check is about the whole class, so one such function takes the
+proof from all entry points. One known cause is a loop that carries a dictionary. It also happens
 with `--no-check`, or without `hc-check`. `HC_CHECK` and `HC_ORACLE` can name the programs.
 
 `estimated_limit` is lower than `limit` when the program cannot take the dearest path, for example
@@ -232,7 +234,7 @@ fields and words that all commands share, also for an error.
 | `conditional`, `entries[].conditional` | True if a limit depends on a value of `--set`. It is then not a limit for all inputs. |
 | `class` | The `file` with its `sha256`, and the `class_hash` or null for a class without an ABI |
 | `class.source_check` | [Whether the class file still belongs to its source](errors.md#a-class-file-that-is-older-than-its-source) |
-| `proof` | `status` is `proved`, `refused` or `not_run`, with the `reason`, or with the `theorem`, the `assumptions` and the `receipt` |
+| `proof` | `status` is `proved`, `refused` or `not_run`, with the `reason` and `refused_at` (`statement`, `function`, `place`, `entries`), or with the `theorem`, the `assumptions` and the `receipt` |
 | `prices` | The Starknet version of the price table and its source |
 | `entries[].limit`, `.fixed` | The limit or null, and the part of it without parameters |
 | `entries[].limit_basis` | The weakest basis of the parts: `estimated`, or `reported` if only the constants of the Starknet version are not proved |

@@ -170,10 +170,11 @@ private theorem word_val {x : Int} (h : 0 ≤ x ∧ x < 340282366920938463463374
 private theorem results {r : Int} {low top : Felt} {n : Nat} (hl : low.val < 2 ^ 128)
     (h : r = ((n * 2 ^ 128 + low.val : Nat) : Int)) :
     (2 ^ 128 ≤ n → ¬r < 2 ^ 256) ∧
-    (top.val = n → n < 2 ^ 128 → r < 2 ^ 256 ∧ low = Felt.ofInt (r % 2 ^ 128) ∧
-      top = Felt.ofInt (r / 2 ^ 128)) := by
+    (top.val = n → n < 2 ^ 128 → (r < 2 ^ 256 ∧ low = Felt.ofInt (r % 2 ^ 128) ∧
+      top = Felt.ofInt (r / 2 ^ 128)) ∧
+      (low.val : Int) < 2 ^ 128 ∧ (top.val : Int) < 2 ^ 128) := by
   have prime := PRIME_eq
-  refine ⟨by omega, fun ht hn => ⟨by omega, Fin.ext ?_, Fin.ext ?_⟩⟩
+  refine ⟨by omega, fun ht hn => ⟨⟨by omega, Fin.ext ?_, Fin.ext ?_⟩, by omega, by omega⟩⟩
   · rw [Felt.val_ofInt_of_nonneg (by omega) (by omega)]; omega
   · rw [Felt.val_ofInt_of_nonneg (by omega) (by omega)]; omega
 

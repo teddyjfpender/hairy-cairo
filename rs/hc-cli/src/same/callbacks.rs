@@ -7,7 +7,6 @@
 use std::collections::BTreeSet;
 use std::fmt::Write;
 
-use hc_sierra::json::SierraProgram;
 use serde_json::{Value, json};
 
 use super::claim::{SAME, Scope};
@@ -22,12 +21,8 @@ const OUT: [&str; 4] =
 const SHOWN: usize = 12;
 
 /// The positions of the functions that can run code of another contract, by themselves or by a call.
-pub(super) fn outgoing(program: &SierraProgram) -> BTreeSet<usize> {
-    let calls = Calls::of(program);
-    let out = |at: &usize| OUT.contains(&calls.operation(&program.statements[*at]));
-    let own: BTreeSet<usize> =
-        (0..calls.bodies.len()).filter(|at| calls.bodies[*at].iter().any(out)).collect();
-    (0..calls.bodies.len()).filter(|at| !calls.reached(*at).is_disjoint(&own)).collect()
+pub(super) fn outgoing(calls: &Calls) -> BTreeSet<usize> {
+    calls.reaching(|_, at| calls.op(at).is_some_and(|op| OUT.contains(&op.generic.as_str())))
 }
 
 /// An entry point with a proof that takes the answers of other contracts as given.
@@ -231,6 +226,6 @@ mod tests {
              read() -> (); return();
              a@0() -> (); b@2() -> (); c@4() -> (); d@7() -> ();";
         let program = hc_sierra::parse_text(text).expect("a program");
-        assert_eq!(outgoing(&program), BTreeSet::from([0, 1, 2]));
+        assert_eq!(outgoing(&Calls::of(&program)), BTreeSet::from([0, 1, 2]));
     }
 }

@@ -441,6 +441,8 @@ fn label(row: &mut Value, new: &Class, old: &Class, key: &Key) {
     row["kind"] = json!(key.kind);
     row["selector"] = json!(key.selector);
     row["name"] = json!(name(new, old, key));
+    let other = old.identity["file_sha256"] != new.identity["file_sha256"];
+    row["low_gas"] = json!(other && settled(row) && (new.is_lenient(key) || old.is_lenient(key)));
     row["calls_out"] = json!(new.calls_out(key) || old.calls_out(key));
     // Somebody who reads the class file sees this name.
     row["false_name"] = json!(new.false_name(key).or_else(|| old.false_name(key)));

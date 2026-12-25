@@ -11,6 +11,7 @@ mod class;
 mod compare;
 mod conditions;
 mod expected;
+mod low_gas;
 mod markdown;
 mod next;
 mod report;

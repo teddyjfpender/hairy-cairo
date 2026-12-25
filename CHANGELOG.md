@@ -12,6 +12,15 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
   whose greatest value is the field prime minus one.
 - Fixed: `hc advise` could suggest leaving out the second of two equal calls that emit an event or send a message
   to L1.
+- Fixed: `hc advise` could suggest edits that change the result: a read whose key can panic moved out of a loop, a value
+  kept over a call of a stored dispatcher, and one division for two different variables with the same name. It also used
+  the traces of another copy of a project.
+- Fixed: `hc op` could say `proved` for a wrong operation, if an input had the name of an output cell or of a shipped
+  function, or if a proof file changed the goal. An output outside its declared type is wrong now.
+- Fixed: `hc rule` counted runs that never came to the rule as equal results.
+- Fixed: `hc same` compared classes that Starknet refuses, and `--ignore-reads` accepted reads in any address domain.
+- `hc same` warns if an entry point goes on with something else when little gas is left. It proves loops whose
+  variables have another order, and its search solves simple equations, such as a check for one caller.
 - `hc certify` compiles a Cairo file, a Scarb library or a contract class, runs every check of the build, and
   reports what is proved, what is assumed and what is not covered. It has a JSON report and exit codes for CI.
   See [the reference](docs/certify.md). It reads a contract class itself and stops if the official code in

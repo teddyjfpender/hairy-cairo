@@ -212,7 +212,7 @@ hc same target/dev/vault_Vault.contract_class.json cheaper.contract_class.json |
 
 ```text
 CERTIFIED: Sierra to CASM
-  Warning: nothing shows that cheaper.contract_class.json is your source as it is now: the
+  Claims: sierra-to-casm, contract-entry-points
   same           proved    external    deposit
   not decided    -         external    share
 ```

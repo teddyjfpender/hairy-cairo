@@ -93,7 +93,8 @@ branches that were taken say about these expressions. Three kinds of steps lead 
 - Both make the same operation with equal operands: a system call, a withdrawal of gas, a squash of a
   dictionary, or an operation whose result a prover can choose, such as `u128_guarantee_mul`.
 - Both call functions that the graph pairs. The pair has a list of ways to return, each with the results
-  of both functions and with what is known then. This works for recursive functions too.
+  of both functions and with what is known then. This works for recursive functions too. A loop is such a function,
+  and it can get its variables in another order, because the compiler takes them in the order of their use.
 
 Because pure operations happen alone, their order does not matter. Neither does the order of checks that
 fail in the same way. Two expressions are equal if they have the same form after these laws, which
@@ -139,12 +140,23 @@ These harmless changes are not proved today:
 - another set or order of builtins in the signature of the function. The parameters are compared by
   position, so both functions need the same number of them;
 - arithmetic identities other than those above, such as another way to bracket a product;
+- a conversion, `bounded_int_constrain` or an overflowing operation of a signed type, a square root or `array_get`, where one program does it
+  and the other has the result as a constant. The checker does not compute these. It compares their operands;
 - some pairs of functions where the search does not find how the results belong together.
 
 ## 29.5 Contract classes: `hc same`
 
 `hc same OLD NEW` compares all entry points of two contract classes. The [guide](../same.md) describes
 its use. It adds three things to `hc-check sierra-same`.
+
+**Valid classes.** The theorem is about the two programs as they were read. It does not say that they are well typed, and for a program that is not,
+the names of its operations mean nothing. So `hc same` first lets the official compiler (`hc-oracle class-casm`) translate each class, and ends with
+exit code 2 if it refuses one, or if two entry points of one kind have the same selector.
+
+**Little gas.** The theorem has an exception for runs that end because of the gas. It gives no exception to a program that asks whether
+gas is left and then goes on, so for such a program the claim is about equal answers of `withdraw_gas`. Two versions with other costs can get other answers
+at the same gas. `same/low_gas.rs` follows the failure branch of each `withdraw_gas`, and the report names the entry points where a way from there does not end in
+a panic.
 
 **Pairing.** The official library decodes both classes. Entry points belong together if kind and selector
 are equal. An entry point of one class only gets the answer `no counterpart`. A name is shown only if its hash is the
@@ -167,7 +179,12 @@ the inputs. The time limit can cut the list short. The inputs come from these pl
 - for about half of the inputs, a state that the old class made. Its constructor and up to 12 calls of its entry points run
   one after the other on the official runner, with inputs from the same places. Entry points that write come first, and
   among them those that share a constant with the one in question. This gives states that the search could not
-  choose, such as a hash in one slot of a value in another one.
+  choose, such as a hash in one slot of a value in another one;
+- values that a failed test for equality asks for. A test compares a difference with zero, and a hint that only reads
+  records it. For the last tests of a run that fails, the search runs the same version again with one place of the input
+  larger by one and by two. If the difference is a polynomial of degree one or two in this place, these three numbers fix it,
+  and its roots are the next values ([`differ/solve.rs`](../../rs/hc-oracle/src/differ/solve.rs)). A root is only a proposal:
+  the input runs like any other. The number of solved tests is limited, and a hash or two unknown values are out of reach.
 
 The answer has the counts that a reader needs to judge a search without a difference: how many inputs agreed, on how many
 both versions returned, the most frequent panics, how many inputs came to the statement of each version where the proof
@@ -235,7 +252,9 @@ pairs `hc-check sierra-same` proves a weaker claim, and its answer has another n
 gas and the system pointer as they were. All other system calls return a new system pointer that can depend on their
 data and their answer. In words: a read succeeds and changes nothing, two reads of one address without another system call between
 them give the same, and the execution info is the same during the whole call. This is a premise about the
-network and not a theorem. The report repeats it in the field `premise`.
+network and not a theorem. The report repeats it in the field `premise`. One part of it is checked: on the network a read
+succeeds in address domain 0 only. [`Same/Domain.lean`](../../checker/HairyCairoChecker/Same/Domain.lean) walks over the code that
+both functions can reach, and the answer is `not decided` if a read has an address domain that is not known to be the constant 0.
 
 **The claim.** `same_sound` is the same theorem, for the declarations with `Reads.steady` in
 [`Same/Meaning.lean`](../../checker/HairyCairoChecker/Same/Meaning.lean). So the claim is that of 29.1 without
@@ -245,8 +264,8 @@ for all contents of the storage, also for a contract that is called and calls ba
 returns a new system pointer.
 
 **What it leaves out.** One version may read places that the other does not read, and may read in another order. The
-proof does not tell how many reads there are. On the network a read fails if the gas is over, or if it names an address domain other
-than 0, which stops the transaction. Runs with such a read are left out, like all runs that end because of the gas.
+proof does not tell how many reads there are. On the network a read fails if the gas is over.
+Runs with such a read are left out, like all runs that end because of the gas.
 
 A read cannot move over a storage write or another call, even if the addresses differ, because the proof knows nothing about
 what a call changes. The kernel tests in `Same/Controls.lean` refuse this, and also a read of another address and

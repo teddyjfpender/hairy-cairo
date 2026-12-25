@@ -67,6 +67,10 @@ pub fn pack_class(
         let short = name.rsplit("::").next().unwrap_or(name);
         list.push(ContractEntryPoint { selector: starknet_keccak(short.as_bytes()), function_idx });
     }
+    // The official compiler refuses a class with another order.
+    for list in [&mut points.external, &mut points.constructor, &mut points.l1_handler] {
+        list.sort_by(|a, b| a.selector.cmp(&b.selector));
+    }
     // A class numbers its declarations in order.
     let program = CanonicalReplacer::from_program(program).apply(program);
     let class = ContractClass::new(&program, points, None, OrderedHashMap::default())?;

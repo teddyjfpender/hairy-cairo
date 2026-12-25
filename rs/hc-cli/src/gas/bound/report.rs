@@ -83,9 +83,20 @@ fn steady(program: &Program, item: Item) -> Option<String> {
     Some(format!("{kind}@{place}"))
 }
 
-/// Items with one name are one parameter, with the highest price of them.
+/// How `rows` puts items together.
+#[derive(Clone, Copy, PartialEq)]
+enum Group {
+    /// Items with one name are one parameter, with the highest price of them and of what is inside.
+    Parameter,
+    /// A row for each name and price, so that the count times the price is the gas.
+    Price,
+    /// A row for each name, for its count only.
+    Count,
+}
+
 #[derive(Default)]
 struct Row {
+    name: String,
     unit: &'static str,
     meaning: &'static str,
     each: i64,
@@ -104,17 +115,21 @@ fn rows<'a>(
     program: &Program,
     counter: &Counter<'_>,
     items: impl Iterator<Item = (&'a Item, i64)>,
-    open: bool,
-) -> Result<BTreeMap<String, Row>> {
-    let mut rows: BTreeMap<String, Row> = BTreeMap::new();
+    group: Group,
+) -> Result<Vec<Row>> {
+    let mut rows: BTreeMap<(String, i64), Row> = BTreeMap::new();
     for (&item, count) in items {
         let (name, unit, meaning) = describe(program, item);
-        let row = rows.entry(name).or_default();
-        row.steady.extend(steady(program, item));
         let mut each = counter.price(item)?;
+        let price = if group == Group::Price { each } else { 0 };
+        let row = rows.entry((name.clone(), price)).or_default();
+        row.name = name;
+        row.steady.extend(steady(program, item));
         if let Item::Loop(function) = item {
             row.functions.push(function);
-            if open && let Some(cost) = counter.each.get(&function) {
+            if group == Group::Parameter
+                && let Some(cost) = counter.each.get(&function)
+            {
                 each = each.saturating_add(cost.gas);
                 row.writes = row.writes.max(cost.writes);
                 for (&item, &count) in cost.items.iter() {
@@ -128,7 +143,7 @@ fn rows<'a>(
         row.count = row.count.saturating_add(count);
         row.gas = row.gas.saturating_add(count.saturating_mul(each));
     }
-    Ok(rows)
+    Ok(rows.into_values().collect())
 }
 
 /// The call statements that a row counts, for tools that read traces.
@@ -198,8 +213,9 @@ impl Job<'_> {
 
     fn entry(&mut self, entry: &Entry, cost: &Cost, counter: &Counter<'_>) -> Result<Value> {
         let program = self.program;
-        let known = rows(program, counter, cost.items.iter().map(|(k, v)| (k, *v)), false)?;
-        let open = rows(program, counter, cost.unknown.iter().map(|item| (item, 0)), true)?;
+        let known = rows(program, counter, cost.items.iter().map(|(k, v)| (k, *v)), Group::Price)?;
+        let open =
+            rows(program, counter, cost.unknown.iter().map(|item| (item, 0)), Group::Parameter)?;
         let cap = self.caps.cap[entry.statement];
         let fixed = program
             .class
@@ -212,7 +228,8 @@ impl Job<'_> {
         let mut limit = Some(fixed);
         let mut writes = Some(cost.writes);
         let mut parameters = Vec::new();
-        for (name, row) in &open {
+        for row in &open {
+            let name = &row.name;
             let others = self.steady(row);
             let value = self.value(name, &others);
             let gas = value
@@ -227,10 +244,11 @@ impl Job<'_> {
                     .zip(value)
                     .map(|(sum, value)| sum.saturating_add(value.saturating_mul(row.writes)));
             }
-            let inner = rows(program, counter, row.inner.iter().map(|(k, v)| (k, *v)), false)?;
+            let inner =
+                rows(program, counter, row.inner.iter().map(|(k, v)| (k, *v)), Group::Count)?;
             let inner: Vec<Value> = inner
                 .iter()
-                .map(|(name, row)| json!({"name": name, "unit": row.unit, "count": row.count}))
+                .map(|row| json!({"name": row.name, "unit": row.unit, "count": row.count}))
                 .collect();
             // A line of the project says enough. A function of a library does not.
             let mut from = BTreeSet::new();
@@ -246,7 +264,7 @@ impl Job<'_> {
             }));
         }
         let mut paths = Vec::new();
-        for row in open.values().chain(known.values()) {
+        for row in open.iter().chain(&known) {
             for &function in &row.functions {
                 let f = &program.functions[function];
                 let path = self.caps.path(program, f.entry, true)?;
@@ -261,8 +279,8 @@ impl Job<'_> {
         let on_path: i64 = path.iter().map(|&(_, _, gas)| gas).sum();
         let items: Vec<Value> = known
             .iter()
-            .map(|(name, row)| {
-                json!({"name": name, "unit": row.unit, "count": row.count, "gas_each": row.each,
+            .map(|row| {
+                json!({"name": row.name, "unit": row.unit, "count": row.count, "gas_each": row.each,
                        "gas": row.gas, "statements": calls(program, &self.caps, row)})
             })
             .collect();
@@ -847,6 +865,17 @@ pub(super) fn text(report: &Value, limit: usize) -> String {
         }
     } else {
         let _ = writeln!(out, "nothing is proved: {}", word(proof, "reason"));
+        if let Some(function) = proof["refused_at"]["function"].as_str() {
+            let entries = list(&proof["refused_at"], "entries");
+            let entries: Vec<_> = entries.iter().filter_map(Value::as_str).collect();
+            let _ = writeln!(
+                out,
+                "  the statement is in {function} ({}), which {} can call. The check is about the whole \
+                 class,\n  so this function takes the proof from every entry point",
+                word(&proof["refused_at"], "place"),
+                if entries.is_empty() { "no entry point".to_owned() } else { entries.join(", ") }
+            );
+        }
     }
     out += "estimated: how often loops run, the lengths of events, the prices of system calls\n";
     if report["compared"].is_null() {

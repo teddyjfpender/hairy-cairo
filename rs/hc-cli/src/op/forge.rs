@@ -40,6 +40,9 @@ pub(super) struct Search {
 /// The right values of the owed cells for the other cells.
 pub(super) type Owe<'a> = dyn Fn(&[Option<BigInt>]) -> Vec<(usize, BigInt)> + 'a;
 
+/// Whether the cells of a result in a branch have values of their types.
+pub(super) type Fits<'a> = dyn Fn(usize, &[BigInt]) -> bool + 'a;
+
 /// What the honest result is.
 pub(super) struct Truth<'a> {
     pub(super) branch: usize,
@@ -48,6 +51,8 @@ pub(super) struct Truth<'a> {
     pub(super) owed: &'a [usize],
     /// The right values of these cells for the other cells.
     pub(super) owe: &'a Owe<'a>,
+    /// An output that the meaning leaves open still has a type.
+    pub(super) fits: &'a Fits<'a>,
 }
 
 struct Hunt<'a> {
@@ -374,8 +379,8 @@ impl Hunt<'_> {
         let outputs = self.outputs(open);
         let free: BTreeSet<usize> = outputs.iter().flat_map(|l| l.terms.keys().copied()).collect();
         // An output that nothing fixes takes any value.
-        for value in if free.is_empty() { 0..1 } else { 0..3 } {
-            let value = Linear::known(&BigInt::from(value));
+        for value in if free.is_empty() { &[0][..] } else { &[0, 1, 2, -1][..] } {
+            let value = Linear::known(&BigInt::from(*value));
             let known = |l: &Linear| {
                 let mut l = settle(l, open);
                 for u in l.terms.keys().copied().collect::<Vec<_>>() {
@@ -393,7 +398,8 @@ impl Hunt<'_> {
                 && result
                     .iter()
                     .zip(self.truth.cells)
-                    .all(|(a, b)| b.as_ref().is_none_or(|b| a == b));
+                    .all(|(a, b)| b.as_ref().is_none_or(|b| a == b))
+                && (self.truth.fits)(self.path.branch, &result);
             if honest {
                 continue;
             }
@@ -440,7 +446,62 @@ fn settle(l: &Linear, open: &Open) -> Linear {
     l
 }
 
-/// A product that is zero, or a value equal to its square, leaves two cases.
+/// A square root in the field, if there is one, by Cipolla's method: for a number `t` for which
+/// `t^2 - n` has no root `w`, it is `(t + w)^((P + 1) / 2)`.
+fn root(n: &BigInt) -> Option<BigInt> {
+    if n.is_zero() {
+        return Some(BigInt::zero());
+    }
+    let half: BigInt = (&*P - 1i32) / 2i32;
+    let is_square = |v: &BigInt| v.is_zero() || v.modpow(&half, &P).is_one();
+    if !is_square(n) {
+        return None;
+    }
+    let (t, square) = (1i32..).map(BigInt::from).find_map(|t| {
+        let square = reduce(&(&t * &t - n));
+        (!is_square(&square)).then_some((t, square))
+    })?;
+    let times = |a: &[BigInt; 2], b: &[BigInt; 2]| {
+        [
+            reduce(&(&a[0] * &b[0] + &a[1] * &b[1] * &square)),
+            reduce(&(&a[0] * &b[1] + &a[1] * &b[0])),
+        ]
+    };
+    let (mut out, mut power) = ([BigInt::one(), BigInt::zero()], [t, BigInt::one()]);
+    let exponent: BigInt = half + 1i32;
+    for bit in 0..exponent.bits() {
+        if exponent.bit(bit) {
+            out = times(&out, &power);
+        }
+        power = times(&power, &power);
+    }
+    let [root, _] = out;
+    Some(root)
+}
+
+/// All values of the only unknown in `a * b = c`. A prover can take each of them.
+fn quadratic([a, b, c]: &[Linear; 3]) -> Option<Vec<Linear>> {
+    let mut unknowns = a.terms.keys().chain(b.terms.keys()).chain(c.terms.keys());
+    let u = *unknowns.next()?;
+    if a.is_known() || b.is_known() || !unknowns.all(|other| *other == u) {
+        return None;
+    }
+    let [left, right, sum] = [a, b, c].map(|l| l.terms.get(&u).cloned().unwrap_or_default());
+    let square = reduce(&(&left * &right));
+    let middle = reduce(&(&left * &b.constant + &right * &a.constant - sum));
+    let rest = &a.constant * &b.constant - &c.constant;
+    let Some(root) = root(&reduce(&(&middle * &middle - 4i32 * &square * rest))) else {
+        return Some(vec![]);
+    };
+    let line = |r: BigInt| Linear {
+        constant: reduce(&(&middle - r)),
+        terms: BTreeMap::from([(u, reduce(&(2i32 * &square)))]),
+    };
+    Some(vec![line(root.clone()), line(-root)])
+}
+
+/// A product that is zero, a value equal to its square, or any other equation of degree two for one
+/// unknown leaves two cases or none.
 fn split(open: &Open) -> Option<Vec<Linear>> {
     let zero = |l: &Linear| l.is_known() && l.constant.is_zero();
     open.products.iter().find_map(|[a, b, c]| {
@@ -449,7 +510,40 @@ fn split(open: &Open) -> Option<Vec<Linear>> {
         } else if a == b && a == c {
             Some(vec![a.clone(), a.minus(&Linear::known(&BigInt::one()))])
         } else {
-            None
+            quadratic(&[a.clone(), b.clone(), c.clone()])
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use num_bigint::BigInt;
+
+    use super::{Linear, quadratic, reduce, root};
+
+    #[test]
+    fn an_equation_of_degree_two_has_all_its_roots() {
+        for n in [0, 1, 2, 3, 5, 7, 49, 1000] {
+            let n = BigInt::from(n);
+            if let Some(r) = root(&n) {
+                assert_eq!(reduce(&(&r * &r)), n);
+            }
+        }
+        // `u * u = 30 - u` has the roots 5 and -6.
+        let line = |slope: i32, constant: i32| Linear {
+            constant: reduce(&constant.into()),
+            terms: BTreeMap::from([(4, reduce(&slope.into()))]),
+        };
+        let cases = quadratic(&[line(1, 0), line(1, 0), line(-1, 30)]).expect("one unknown");
+        let zero = BigInt::from(0);
+        let mut found: Vec<_> = cases.iter().filter_map(|l| l.preimage(&zero)).collect();
+        found.sort();
+        assert_eq!(found, [BigInt::from(5), reduce(&BigInt::from(-6))]);
+        // The other unknown is still open.
+        let mut other = line(1, 0);
+        other.terms.insert(5, BigInt::from(1));
+        assert_eq!(quadratic(&[line(1, 0), line(1, 0), other]), None);
+    }
 }

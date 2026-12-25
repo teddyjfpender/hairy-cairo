@@ -1,3 +1,4 @@
+import HairyCairoChecker.Same.Domain
 import HairyCairoChecker.Same.Renumber
 
 /-! # The verdict on two programs that should do the same
@@ -74,10 +75,15 @@ def panics (p : Sierra) (f : SFunc) : Bool :=
   | some (.decl "Enum" [.user, _, .decl "Struct" [.user, .decl "Struct" [.user], .decl "Array" [.decl "felt252" []]]]) => true
   | _ => false
 
+/-- If reads are steady, a storage read of `f` whose address domain is not known to be 0. -/
+def Ready.foreign (x : Ready p q) (l : Listing) (f : SFunc) : Option Nat :=
+  if x.scope.reads matches .steady then foreignRead x.decl l f.entry (f.params.map (·.1)) else none
+
 /-- The checker accepts the graph with this first node for the functions `f` and `f'`. Only a function that
-returns a panic result can have panic data that differ. -/
+returns a panic result can have panic data that differ. Steady reads are in address domain 0. -/
 def Ready.entryOk (x : Ready p q) (g : Graph) (f f' : SFunc) (first : Nat) : Bool :=
-  (!x.scope.quiet || (panics p f && panics q f')) &&
+  ((!x.scope.quiet || (panics p f && panics q f')) &&
+      (x.foreign x.old f).isNone && (x.foreign x.new f').isNone) &&
     HairyCairoSpec.Same.entryOk g.posts g.nodes first (f.entry, f.params.map (·.1)) (f'.entry, f'.params.map (·.1)) x.scope.quiet
 
 private theorem lts_eq {reads : Reads} {w : World} {r : Sierra} {f : SFunc} {number : Nat → Nat} {name : Nat → Option Term}

@@ -12,6 +12,8 @@
 //! A run that checks a signature gets one from the search (see `sign`), because nothing else would come
 //! behind the check.
 //!
+//! A value that has to be equal to another one is solved for (see `solve`), because nobody draws it.
+//!
 //! A difference that needs different answers to different calls of the two versions counts less (see
 //! `parting`), and the report says so.
 
@@ -24,6 +26,7 @@ mod places;
 mod reach;
 mod run;
 mod sign;
+mod solve;
 mod state;
 
 use std::cell::RefCell;
@@ -44,7 +47,8 @@ use self::reach::Reach;
 use self::run::{
     Entry, Misfit, Outcome, PANIC, Run, Side, difference, felts, hex, kind, outcome, part,
 };
-use self::sign::{Check, Signer};
+use self::sign::{Check, Place, Signer, put};
+use self::solve::Seen;
 use self::state::{Calls, Maker, follow, in_order, known, stored};
 
 /// Format of the report.
@@ -61,6 +65,12 @@ const KINDS: usize = 200;
 const SIMPLER: usize = 200;
 /// Runs that a new signature takes, more or less.
 const SIGNED: usize = 5;
+/// Places of an input at which one equation is solved.
+const PLACES: usize = 40;
+/// How often the search solves for each pair of tests at which the two versions ended, and in all.
+const SOLVED: [usize; 2] = [2, 40];
+/// Inputs with the smallest value that does not fit, for each place of the storage.
+const BORDERS: usize = 4;
 /// Inputs for which all places get the constants that only one class has.
 const SPECIAL: usize = 3;
 /// Inputs that return after calls of the old class, for which one caller becomes each of these constants.
@@ -124,6 +134,12 @@ struct Found {
     ready: VecDeque<Input>,
     /// Inputs that got another caller.
     renamed: usize,
+    /// Inputs with a value that a test wants, to try next.
+    solved: VecDeque<Input>,
+    /// How often each place of the storage got the smallest value that does not fit.
+    borders: BTreeMap<Felt252, usize>,
+    /// The last tests of the runs for which the search solved.
+    ends: BTreeMap<[Option<usize>; 2], usize>,
     /// Inputs on which both classes did the same.
     agreed: usize,
     /// Those that started from a state that calls make.
@@ -491,6 +507,72 @@ impl Search<'_, '_> {
         }
     }
 
+    /// Inputs that change the result of the last tests for equality in the runs of both classes.
+    fn solve(&self, input: &Input, found: &mut Found, old: &[Seen], new: &[Seen]) {
+        let end = |seen: &[Seen]| solve::last(seen).first().map(|&at| seen[at].0);
+        let [each, all] = SOLVED;
+        let sum: usize = found.ends.values().sum();
+        let times = found.ends.entry([end(old), end(new)]).or_default();
+        if *times >= each || sum >= all {
+            return;
+        }
+        *times += 1;
+        let mut input = input.clone();
+        let mut places = Vec::new();
+        let fields = free(&input).into_iter();
+        let single = fields.filter(|(_, kind)| !matches!(kind, Kind::List | Kind::Bounds));
+        for (name, _) in single {
+            let value = input.field(name);
+            input.info.entry(name).or_insert(value);
+            places.push(Place::Info(name, 0));
+        }
+        let felts: usize = input.args.iter().map(Vec::len).sum();
+        // The caller first, then what the caller chooses, and then the rest.
+        let rest = places.split_off(1);
+        places.extend((0..felts).map(Place::Argument));
+        if input.before.is_none() && self.kind != "constructor" {
+            places.extend(input.storage.keys().copied().map(Place::Storage));
+        }
+        for (call, answer) in input.answers.iter().filter(|(_, answer)| !answer.fails) {
+            places.extend((0..answer.data.len()).map(|at| Place::Answer(call.clone(), at)));
+        }
+        places.extend(rest);
+        for (entry, seen) in [(&self.old, old), (&self.new, new)] {
+            let wanted = solve::last(seen);
+            if wanted.is_empty() {
+                continue;
+            }
+            for place in places.iter().take(PLACES) {
+                let Some(value) = sign::get(&input, place) else { continue };
+                // The tests of the same run with another value at this place.
+                let tests = |step: u8| {
+                    let mut other = input.clone();
+                    put(&mut other, place, value + Felt252::from(step));
+                    let draw = self.draw(&other, 0, false);
+                    entry.run(&mut other, self.selector, &draw).tests
+                };
+                let one = tests(1);
+                let at = |tests: &[Seen], i: usize| {
+                    tests.get(i).filter(|test| test.0 == seen[i].0).map(|test| test.1)
+                };
+                let moved = |i: &usize| at(&one, *i).is_some_and(|value| value != seen[*i].1);
+                let wanted: Vec<usize> = wanted.iter().copied().filter(moved).collect();
+                if wanted.is_empty() {
+                    continue;
+                }
+                let two = tests(2);
+                for i in wanted {
+                    let (Some(one), Some(two)) = (at(&one, i), at(&two, i)) else { continue };
+                    for root in solve::roots([seen[i].1, one, two]) {
+                        let mut other = input.clone();
+                        put(&mut other, place, value + root);
+                        found.solved.push_back(other);
+                    }
+                }
+            }
+        }
+    }
+
     /// The input with a constant that only one class has at each place in turn. Code for one caller,
     /// amount or time needs exactly that value.
     fn special(&self, input: &Input) -> Vec<Input> {
@@ -667,6 +749,7 @@ impl Search<'_, '_> {
             _ => None,
         };
         if let Some(why) = nothing {
+            found.solved.extend(border(input, &old, &new, &mut found.borders));
             *found.unknown.entry(why).or_default() += 1;
             return None;
         }
@@ -674,6 +757,11 @@ impl Search<'_, '_> {
             found.ready.extend(self.sign(input, &old, &new, draw));
         }
         let checks: Vec<Check> = old.checks.iter().chain(&new.checks).copied().collect();
+        // A run that fails did not get what it wants.
+        let fails = |run: &Run| matches!(run.outcome, Outcome::Panicked(_));
+        if fails(&old) || fails(&new) {
+            self.solve(input, found, &old.tests, &new.tests);
+        }
         // The obstacle of the proof is where a difference is most likely.
         let near = (
             self.near.0.is_some_and(|at| old.ran.contains(&at)),
@@ -760,6 +848,7 @@ impl Search<'_, '_> {
         };
         let special = match found.ready.pop_front() {
             None if runs.is_multiple_of(2) => found.special.pop_front(),
+            None => found.solved.pop_front(),
             signed => signed,
         };
         let input = if let Some(input) = special {
@@ -975,6 +1064,26 @@ fn repair(input: &mut Input, run: &Run, accepted: &[Felt252]) -> bool {
     let Some(other) = misfit.repair(*value) else { return false };
     *value = other;
     true
+}
+
+/// The input with the smallest value that does not fit the type of the new version, at the place on which
+/// its run ended. If the old version accepts this value, the type became narrower.
+fn border(
+    input: &Input,
+    old: &Run,
+    new: &Run,
+    tried: &mut BTreeMap<Felt252, usize>,
+) -> Option<Input> {
+    let value = Misfit::of(&new.outcome)?.smallest()?;
+    let place = new.reads.last().filter(|place| old.reads.contains(place))?;
+    if input.before.is_some() || input.storage.get(place) == Some(&value) {
+        return None;
+    }
+    let times = tried.entry(*place).or_default();
+    *times += 1;
+    let mut other = input.clone();
+    other.storage.insert(*place, value);
+    (*times <= BORDERS).then_some(other)
 }
 
 /// Whether the search chose a stored value that does not fit its type.

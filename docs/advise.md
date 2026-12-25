@@ -110,16 +110,16 @@ lines out of `Scarb.toml` first. It makes the classes larger, and then every val
 | Kind | Edit | Safe if | No edit if |
 | --- | --- | --- | --- |
 | `repeated-read` | Use the value that was read or written before | Nothing in between can change it | A write to a variable with the same name, a call of another contract, or code that is not known comes in between. The value cannot be copied. It was written, and its type has its own form in storage. |
-| `read-in-loop` | Read before the loop | Nothing in the loop can change it. A loop that runs zero times pays for one read more. | As above, for the whole loop |
+| `read-in-loop` | Read before the loop | Nothing in the loop can change it. A call that never gets to the line pays for one read more. If the type can refuse the content of an empty slot, such a call can also panic. The report says when. | As above, for the whole loop. The key can panic, such as `n - 1` or `x / step`. |
 | `unused-members` | Read only the members of a stored struct that the function uses | The other members hold values of their types, as the code of the contract writes them. If one does not, only the old code panics. | The function uses the whole struct, for example as an argument, or the type has its own form in storage |
 | `unchanged-members` | Write only the members of a stored struct that the function changes, and read only those that it uses | As for `unused-members`. And nothing between the read and the write can change the struct. | As for `repeated-read` and `unused-members`. Or a new value reads the struct again. |
-| `repeated-call` | Keep the result of a function that only reads | As for `repeated-read`, for all that the function reads | The function can write, call another contract, emit an event or send a message |
+| `repeated-call` | Keep the result of a function that only reads | As for `repeated-read`, for all that the function reads | The function can write, call another contract, emit an event or send a message to L1 |
 | `repeated-address` | Keep the storage path of a map entry | The key does not change | A variable in the key gets a new value |
 | `repeated-info` | Ask for the caller, the block or the time once | Always, within one call | |
 | `paid-not-run` | Let a dear branch withdraw its own gas | The gas limit is high enough. With too little gas the call fails later than before. | The branch withdraws gas already |
-| `pack-struct` | Put small members of a stored struct in one slot | **New storage only.** Code with the new layout cannot read old data. | Some line reads or writes one member alone, or a member has a type of unknown size |
+| `pack-struct` | Put small members of a stored struct in one slot | **New storage only.** Code with the new layout cannot read old data. | Some line reads or writes one member alone, also through a variable that holds the path, or a member has a type of unknown size |
 | `wide-product` | Multiply two small numbers with `wide_mul`, not as `u256` | The declared types have at most 128 bits. The compiler checks that. | A type is not declared nearby |
-| `divide-twice` | Get quotient and remainder from one division | The value is an unsigned integer and does not change | The value can change |
+| `divide-twice` | Get quotient and remainder from one division | The value is an unsigned integer and does not change | The value can change, or another variable with the same name comes in between |
 | `needless-clone` | Give the value away | No later line uses it. The compiler checks that. | A later line uses it, or the clone is in a loop |
 
 A place that looks like one of these and gets no edit is listed under `Not suggested` with its gas
@@ -192,7 +192,11 @@ types. Two reads after each other still give the same value.
 
 Another contract can call yours again before it returns. A value that you read before such a call
 may be old after it. So every call through a dispatcher, every system call that runs other code,
-and every function that can reach one ends what `hc advise` knows about storage.
+and every function that can reach one ends what `hc advise` knows about storage. A dispatcher that comes straight from
+storage, as in `self.token.read().transfer(to, amount)`, counts too, although the line begins with `self`.
+
+An event or a message to L1 does not change storage. But two of them are not the same as one, so a function that can
+reach one is not a function that only reads.
 
 ### Limits of the rules
 
@@ -227,7 +231,7 @@ price of the estimated `new_slots_saving`. `next` is one step as text, or `null`
 | --- | --- |
 | 0 | The report is complete. It can have suggestions. |
 | 1 | A test does not pass. `failed_tests` names it. The report has suggestions from the other tests. |
-| 2 | An error, without a report. One is that the source changed after the tests ran: the patches would not fit |
+| 2 | An error, without a report. One is that the source changed after the tests ran: the patches would not fit. Another is that the saved traces came with a copy of the directory: they name the files of the original. Run with `--run`. |
 | 3 | Unknown: some calls or tests could not be measured. `--allow-unknown` turns this into 0. |
 
 [Conventions](reference/conventions.md) has the codes, fields and words that all commands share.

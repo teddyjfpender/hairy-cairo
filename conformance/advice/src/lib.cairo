@@ -63,6 +63,11 @@ pub trait IShop<T> {
     fn poke(ref self: T);
     fn trap_event(ref self: T, amount: u128) -> u128;
     fn trap_message(self: @T, amount: u128) -> u128;
+    fn trap_stored_dispatcher(ref self: T) -> u128;
+    fn trap_loop_key(self: @T, n: u32) -> u128;
+    fn trap_loop_branch(self: @T, n: u32, step: u32) -> u128;
+    fn trap_new_name(self: @T, amount: u128, more: u128) -> u128;
+    fn trap_box(ref self: T, id: u32) -> bool;
 }
 
 /// A price without its last digit. A value that is read can differ from the one that was written.
@@ -109,6 +114,9 @@ mod Shop {
         wide_shares: Map<ContractAddress, u256>,
         small_sum: u128,
         small_shares: Map<ContractAddress, u128>,
+        peer: IShopDispatcher,
+        prices: Map<u32, u128>,
+        boxes: Map<u32, Parcel>,
     }
 
     #[event]
@@ -122,6 +130,11 @@ mod Shop {
         amount: u128,
     }
 
+    #[constructor]
+    fn constructor(ref self: ContractState) {
+        self.peer.write(IShopDispatcher { contract_address: get_contract_address() });
+    }
+
     #[derive(Copy, Drop, starknet::Store)]
     struct Order {
         amount: u128,
@@ -129,6 +142,13 @@ mod Shop {
         kind: u8,
         open: bool,
         owner: ContractAddress,
+    }
+
+    /// One line writes a member alone, through a variable that holds the path.
+    #[derive(Copy, Drop, starknet::Store)]
+    struct Parcel {
+        weight: u64,
+        sealed: bool,
     }
 
     /// One line reads a member alone, so these members must keep their slots.
@@ -528,6 +548,47 @@ mod Shop {
         fn trap_message(self: @ContractState, amount: u128) -> u128 {
             let first = self.pay_on_l1(amount);
             first + self.pay_on_l1(amount)
+        }
+
+        // The call goes through the state, but not to a function of this contract.
+        fn trap_stored_dispatcher(ref self: ContractState) -> u128 {
+            let before = self.total.read();
+            self.peer.read().poke();
+            before + self.total.read()
+        }
+
+        // Before the loop, the key would panic for a loop that never runs.
+        fn trap_loop_key(self: @ContractState, n: u32) -> u128 {
+            let mut sum = 0;
+            for _ in 0..n {
+                sum += self.prices.entry(n - 1).read();
+            }
+            sum
+        }
+
+        fn trap_loop_branch(self: @ContractState, n: u32, step: u32) -> u128 {
+            let mut sum = 0;
+            for _ in 0..n {
+                if step != 0 {
+                    sum += self.prices.entry(n / step).read();
+                }
+            }
+            sum
+        }
+
+        // The second division is about another variable with the same name.
+        fn trap_new_name(self: @ContractState, amount: u128, more: u128) -> u128 {
+            let whole = amount / 1000;
+            let amount = amount + more;
+            let rest = amount % 1000;
+            whole + rest
+        }
+
+        fn trap_box(ref self: ContractState, id: u32) -> bool {
+            self.boxes.entry(id).write(Parcel { weight: 3, sealed: false });
+            let item = self.boxes.entry(id);
+            item.sealed.write(true);
+            self.boxes.entry(id).read().sealed
         }
     }
 

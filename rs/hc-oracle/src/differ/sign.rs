@@ -9,8 +9,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
 
-use anyhow::Result;
-use cairo_lang_runnable_utils::builder::{EntryCodeConfig, RunnableBuilder};
+use cairo_lang_runnable_utils::builder::RunnableBuilder;
 use cairo_lang_runner::casm_run::HintsDict;
 use cairo_lang_sierra::program::{Function, GenericArg, Program, Statement, StatementIdx};
 use cairo_vm::Felt252;
@@ -119,45 +118,32 @@ impl Watch {
 pub(super) struct Functions {
     /// First words of these functions in the code of the program.
     starts: Vec<usize>,
-    /// Words that the runner puts before that code, for each entry point.
-    before: HashMap<usize, usize>,
 }
 
 impl Functions {
-    /// `entries` are the positions of the functions behind the entry points.
-    pub(super) fn of(
-        program: &Program,
-        built: &RunnableBuilder,
-        entries: impl Iterator<Item = usize>,
-    ) -> Result<Self> {
+    pub(super) fn of(program: &Program, built: &RunnableBuilder) -> Self {
         let places = &built.casm_program().debug_info.sierra_statement_info;
         let found = checkers(program).into_iter().filter_map(|at| places.get(at.0));
-        let starts: Vec<usize> = found.map(|place| place.start_offset).collect();
-        let mut before = HashMap::new();
-        if !starts.is_empty() {
-            for entry in entries {
-                let config = EntryCodeConfig::testing();
-                let header = built.create_wrapper_info(&program.funcs[entry], config)?.header;
-                before.insert(entry, header.iter().map(|word| word.body.op_size()).sum());
-            }
-        }
-        Ok(Self { starts, before })
+        Self { starts: found.map(|place| place.start_offset).collect() }
     }
 
-    /// Adds the hint to a program that starts with this entry point.
-    pub(super) fn watch(&self, entry: usize, hints: &mut HintsDict) {
-        let Some(before) = self.before.get(&entry) else { return };
+    /// Adds the hint to a program whose code starts at the word `before`.
+    pub(super) fn watch(&self, before: usize, hints: &mut HintsDict) {
         for start in &self.starts {
-            hints.entry(before + start).or_default().push(HintParams {
-                code: Watch::NAME.into(),
-                accessible_scopes: vec![],
-                flow_tracking_data: FlowTrackingData {
-                    ap_tracking: ApTracking::new(),
-                    reference_ids: HashMap::new(),
-                },
-            });
+            add(hints, before + start, Watch::NAME.into());
         }
     }
+}
+
+/// Adds a hint that only reads.
+pub(super) fn add(hints: &mut HintsDict, at: usize, code: String) {
+    let flow_tracking_data =
+        FlowTrackingData { ap_tracking: ApTracking::new(), reference_ids: HashMap::new() };
+    hints.entry(at).or_default().push(HintParams {
+        code,
+        accessible_scopes: vec![],
+        flow_tracking_data,
+    });
 }
 
 /// The functions of a program that have the form of `check_ecdsa_signature`: they get a hash, a key and two
@@ -204,7 +190,7 @@ fn checkers(program: &Program) -> Vec<StatementIdx> {
 
 /// A place of an input that holds one value.
 #[derive(Clone, Debug, PartialEq, Eq)]
-enum Place {
+pub(super) enum Place {
     /// A felt of the arguments.
     Argument(usize),
     Storage(Felt252),
@@ -244,7 +230,22 @@ fn places(input: &Input, value: Felt252) -> Vec<Place> {
     out
 }
 
-fn put(input: &mut Input, place: &Place, value: Felt252) {
+/// The value at a place.
+pub(super) fn get(input: &Input, place: &Place) -> Option<Felt252> {
+    let felt = match place {
+        Place::Argument(at) => input.args.iter().flatten().nth(*at),
+        Place::Storage(key) => input.storage.get(key),
+        Place::Answer(call, at) => input.answers.get(call).and_then(|answer| answer.data.get(*at)),
+        Place::Info(name, at) => input.info.get(name).and_then(|felts| felts.get(*at)),
+        Place::Before(step, at) => {
+            let step = input.before.as_ref().and_then(|steps| steps.get(*step));
+            step.and_then(|step| step.input.args.iter().flatten().nth(*at))
+        }
+    };
+    felt.copied()
+}
+
+pub(super) fn put(input: &mut Input, place: &Place, value: Felt252) {
     let felt = match place {
         Place::Argument(at) => input.args.iter_mut().flatten().nth(*at),
         Place::Storage(key) => input.storage.get_mut(key),

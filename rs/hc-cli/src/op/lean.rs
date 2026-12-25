@@ -5,29 +5,43 @@ use std::process::Command as Process;
 
 use anyhow::{Context, Result, bail};
 
-const AXIOMS: [&str; 3] = ["propext", "Classical.choice", "Quot.sound"];
+/// Takes a compiled proof and gives a verdict that does not depend on what the proof prints.
+const JUDGE: &str = include_str!("judge.lean");
 
-/// A Lean project and a file for it.
+/// The module with the statement. A name that no other module has.
+pub(crate) const STATEMENT: &str = "HcStatement";
+
+/// A Lean project and a directory for modules that use it.
 pub(crate) struct Lean {
     spec: PathBuf,
-    /// The file that Lean reads.
-    pub(super) file: PathBuf,
+    dir: PathBuf,
 }
 
 impl Lean {
     pub(crate) fn new(spec: &Path, dir: &Path) -> Result<Self> {
-        let file = std::path::absolute(dir.join("Goal.lean"))?;
         let spec = std::fs::canonicalize(spec)
             .with_context(|| format!("no Lean project at {}", spec.display()))?;
-        Ok(Self { spec, file })
+        Ok(Self { spec, dir: std::path::absolute(dir)? })
     }
 
-    /// Whether Lean accepts the text, and what it says.
-    pub(super) fn check(&self, text: &str) -> Result<(bool, String)> {
-        std::fs::write(&self.file, text)?;
+    fn file(&self, module: &str, kind: &str) -> PathBuf {
+        self.dir.join(format!("{module}.{kind}"))
+    }
+
+    fn lean(&self) -> Process {
         let mut lake = Process::new("lake");
-        lake.current_dir(&self.spec).args(["env", "lean"]).arg(&self.file);
-        let done = lake.output().context("cannot run lake, the build tool of Lean")?;
+        lake.current_dir(&self.spec).env("LEAN_PATH", &self.dir).args(["env", "lean"]);
+        lake
+    }
+
+    /// Compiles a module. Returns whether Lean accepts it, and what it says.
+    pub(crate) fn compile(&self, module: &str, text: &str) -> Result<(bool, String)> {
+        std::fs::write(self.file(module, "lean"), text)?;
+        let mut root = std::ffi::OsString::from("--root=");
+        root.push(&self.dir);
+        let mut lean = self.lean();
+        lean.arg(root).arg("-o").arg(self.file(module, "olean")).arg(self.file(module, "lean"));
+        let done = lean.output().context("cannot run lake, the build tool of Lean")?;
         let out = String::from_utf8_lossy(&done.stdout).into_owned();
         if out.contains("object file") && out.contains("does not exist") {
             bail!(
@@ -38,40 +52,53 @@ impl Lean {
         Ok((done.status.success(), out))
     }
 
-    /// Whether `theorem` in this text is a proof of `goal` without other axioms, and what Lean says.
-    /// `sorry` is an axiom too.
-    pub(crate) fn proves(&self, text: &str, goal: &str, theorem: &str) -> Result<(bool, String)> {
-        let answer = unused(text);
-        let end = format!("\ntheorem {answer} : {goal} := {theorem}\n#print axioms {answer}\n");
-        let (holds, out) = self.check(&(text.to_owned() + &end))?;
-        Ok((holds && trusted(&out, &answer), out))
+    /// Compiles `text` as the module `module`. Returns why its `theorem` is no proof of `goal`, which the
+    /// compiled module `STATEMENT` defines, or nothing if it is one.
+    ///
+    /// Code in the proof runs while Lean reads it, so the verdict comes from a second program. That one reads
+    /// only the constants, and the statement gets its old contents back before.
+    pub(crate) fn refusal(
+        &self,
+        module: &str,
+        text: &str,
+        goal: &str,
+        theorem: &str,
+    ) -> Result<Option<String>> {
+        let statement = self.file(STATEMENT, "olean");
+        let kept = std::fs::read(&statement)?;
+        let (accepted, out) = self.compile(module, text)?;
+        if !accepted {
+            return Ok(Some(out));
+        }
+        std::fs::write(&statement, kept)?;
+        let judge = self.file("HcJudge", "lean");
+        std::fs::write(&judge, JUDGE)?;
+        let mut lean = self.lean();
+        lean.arg("--run").arg(judge).args([STATEMENT, goal]);
+        let done = lean.arg(self.file(module, "olean")).arg(theorem).output()?;
+        let said = String::from_utf8_lossy(&done.stdout).trim().to_owned();
+        match done.status.code() {
+            Some(0) if said == "proved" => Ok(None),
+            Some(1) if !said.is_empty() => Ok(Some(format!("{out}{said}"))),
+            _ => bail!(
+                "the check of the proof failed: {said}{}",
+                String::from_utf8_lossy(&done.stderr)
+            ),
+        }
     }
 
-    /// Gives the messages of Lean the places that the engineer knows: up to line `head` in the file
-    /// called `first`, and behind it in `rest`.
-    pub(crate) fn located(&self, messages: &str, head: usize, first: &str, rest: &str) -> String {
-        located(messages, &self.file.display().to_string(), head, first, rest)
+    /// Gives the messages of Lean about a module the places that the engineer knows: up to line `head`
+    /// in the file called `first`, and behind it in `rest`.
+    pub(crate) fn located(
+        &self,
+        messages: &str,
+        module: &str,
+        head: usize,
+        first: &str,
+        rest: &str,
+    ) -> String {
+        located(messages, &self.file(module, "lean").display().to_string(), head, first, rest)
     }
-}
-
-/// A name that is not in the text.
-fn unused(text: &str) -> String {
-    let mut name = "answer".to_owned();
-    while text.contains(&name) {
-        name.push('_');
-    }
-    name
-}
-
-/// Whether Lean says that this theorem needs no axiom but those of Lean. A proof can print the axioms
-/// of its lemmas too, and these say nothing about the theorem.
-fn trusted(said: &str, theorem: &str) -> bool {
-    let Some((_, says)) = said.split_once(&format!("'{theorem}' ")) else { return false };
-    if says.starts_with("does not depend on any axioms") {
-        return true;
-    }
-    let list = says.strip_prefix("depends on axioms: [").and_then(|list| list.split_once(']'));
-    list.is_some_and(|(axioms, _)| axioms.split(',').all(|a| AXIOMS.contains(&a.trim())))
 }
 
 fn located(messages: &str, file: &str, head: usize, first: &str, rest: &str) -> String {
@@ -92,7 +119,7 @@ fn located(messages: &str, file: &str, head: usize, first: &str, rest: &str) -> 
 
 #[cfg(test)]
 mod tests {
-    use super::{located, trusted, unused};
+    use super::located;
 
     #[test]
     fn messages_have_the_lines_of_the_proof() {
@@ -101,22 +128,5 @@ mod tests {
             located(out, "work/Goal.lean", 5, "Goal.lean", "proofs/x.lean"),
             "proofs/x.lean:4:2: error: unknown\n  more\nGoal.lean:3:0: here"
         );
-    }
-
-    #[test]
-    fn only_the_axioms_of_the_proof_count() {
-        let lemma = "'lemma' depends on axioms: [propext]\n'other' does not depend on any axioms\n";
-        assert!(trusted(
-            &format!("{lemma}'answer' depends on axioms: [propext,\n Quot.sound]"),
-            "answer"
-        ));
-        assert!(trusted("'answer' does not depend on any axioms", "answer"));
-        assert!(!trusted(
-            &format!("{lemma}'answer' depends on axioms: [propext, sorryAx]"),
-            "answer"
-        ));
-        // A file that ends early gets no answer.
-        assert!(!trusted(lemma, "answer"));
-        assert_eq!(unused("theorem answer : True"), "answer_");
     }
 }

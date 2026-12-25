@@ -3,7 +3,7 @@
 //! Two programs decode a class: this one and `hc-oracle`, which has the official library. They must
 //! agree, so a mistake in one of them cannot point a proof at another program.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -11,6 +11,7 @@ use anyhow::{Context, Result, ensure};
 use hc_sierra::SierraProgram;
 use serde_json::Value;
 
+use crate::names::normal;
 use crate::problem::{Code, Problem};
 use crate::{oracle, process};
 
@@ -41,7 +42,17 @@ pub(crate) fn parse(path: &Path, bytes: &[u8]) -> Result<Value, Problem> {
         Problem::new(Code::Usage, format!("{} {what}", path.display()), next)
     };
     match serde_json::from_slice::<Value>(bytes) {
-        Ok(class) if is_class(&class) => Ok(class),
+        Ok(class) if is_class(&class) => match twice(&class) {
+            Some(selector) => Err(Problem::new(
+                Code::Usage,
+                format!(
+                    "{}: two entry points have the selector {selector}, and Starknet refuses such a class",
+                    path.display()
+                ),
+                "build the class again",
+            )),
+            None => Ok(class),
+        },
         Ok(other) if other["bytecode"].is_array() => {
             Err(wrong("is a compiled class, without the Sierra program"))
         }
@@ -51,6 +62,17 @@ pub(crate) fn parse(path: &Path, bytes: &[u8]) -> Result<Value, Problem> {
         Ok(_) => Err(wrong("is not a contract class")),
         Err(error) => Err(wrong(&format!("is not a contract class: {error}"))),
     }
+}
+
+/// A selector that two entry points of one kind have. Which of them would run is not defined.
+fn twice(class: &Value) -> Option<String> {
+    let lists = class["entry_points_by_type"].as_object()?.values().filter_map(Value::as_array);
+    lists.into_iter().find_map(|points| {
+        let mut seen = BTreeSet::new();
+        let mut selectors =
+            points.iter().filter_map(|point| point["selector"].as_str()).map(normal);
+        selectors.find(|selector| !seen.insert(selector.clone()))
+    })
 }
 
 /// The ABI. A class file has it as JSON, and the network gives the text of that JSON.
@@ -126,6 +148,20 @@ pub(crate) fn decode(class: &Value, file: &Path, out: &Path) -> Result<Decoded> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_selector_belongs_to_one_entry_point() {
+        let class = |kind: &str, other: &str| {
+            let point =
+                |selector: &str| serde_json::json!({ "selector": selector, "function_idx": 0 });
+            let lists = serde_json::json!({ "EXTERNAL": [point("0x5"), point("0x7")], kind: [point("0x5"), point(other)] });
+            let class = serde_json::json!({ "sierra_program": [], "entry_points_by_type": lists });
+            parse(Path::new("a.json"), class.to_string().as_bytes())
+        };
+        // Another spelling is the same selector. Another kind of entry point can have it too.
+        assert!(class("EXTERNAL", "0x05").is_err_and(|e| e.reason.contains("the selector 0x5")));
+        assert!(class("L1_HANDLER", "0x8").is_ok());
+    }
 
     #[test]
     fn an_abi_is_json_or_the_text_of_it() {

@@ -28,6 +28,7 @@ use cairo_vm::vm::vm_core::VirtualMachine;
 use super::draw::Draw;
 use super::places::Hashes;
 use super::sign::{Check, Watch};
+use super::solve::{Seen, Test};
 use super::state::Step;
 
 /// The values that a field of the execution info can have.
@@ -44,6 +45,9 @@ pub(super) enum Kind {
     /// Resource, amount and price, any number of times.
     Bounds,
 }
+
+/// Tests of one run that are kept.
+const TESTS: usize = 4096;
 
 /// Fields of the block, in the order of the execution info.
 const BLOCK: [(&str, Kind); 3] = [
@@ -188,6 +192,8 @@ pub(super) struct Host<'a> {
     pub(super) hashes: Hashes,
     /// Signatures that it checked.
     pub(super) checks: Vec<Check>,
+    /// The differences that it compared with zero.
+    pub(super) tests: Vec<Seen>,
     /// Questions that it asked, in their order.
     pub(super) asked: Vec<Call>,
 }
@@ -373,6 +379,12 @@ impl HintProcessorLogic for Host<'_> {
         scopes: &mut ExecutionScopes,
         data: &Box<dyn Any>,
     ) -> Result<(), HintError> {
+        if let Some(test) = data.downcast_ref::<Test>() {
+            if self.tests.len() < TESTS {
+                self.tests.extend(test.read(vm));
+            }
+            return Ok(());
+        }
         if data.is::<Watch>() {
             self.checks.extend(Check::read(vm));
             return Ok(());
@@ -398,6 +410,9 @@ impl HintProcessorLogic for Host<'_> {
         scopes: &[String],
         constants: Arc<HashMap<String, Felt252>>,
     ) -> Result<Box<dyn Any>, VirtualMachineError> {
+        if let Some(test) = Test::parse(code) {
+            return Ok(Box::new(test));
+        }
         if code == Watch::NAME {
             return Ok(Box::new(Watch));
         }

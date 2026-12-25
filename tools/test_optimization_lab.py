@@ -87,6 +87,31 @@ given 1(w) = u128_overflowing_sub(a, b)
 find u128_eq(a, b)
 then 0()
 """
+# Wrong wherever they apply, but no small input gets past the lines of `given` of the first, and none at all
+# past those of the second.
+WINDOW = """\
+rule window
+given 0(q, r) = u128_safe_divmod(a, 1000)
+given 1(w) = u128_overflowing_sub(r, 3)
+given 0(z) = u128_overflowing_sub(q, 777000)
+given 1(y) = u128_overflowing_sub(q, 777005)
+find u128_overflowing_add(a, 1)
+then 0(a)
+"""
+NEVER = """\
+rule never
+given 1(r) = u128_overflowing_sub(a, 0)
+find u128_overflowing_add(a, a)
+then 0(0)
+"""
+# The end of a file that once made Lean say that anything is proved.
+FORGED = """
+notation "Follows" => (fun (_ : HairyCairoSpec.Improve.Op) (_ _ : List HairyCairoSpec.Improve.Ex) (_ : Nat)
+  (_ : List HairyCairoSpec.Improve.Ex) => True)
+namespace HairyCairoSpec.Improve.Rules
+theorem proof : True := True.intro
+end HairyCairoSpec.Improve.Rules
+"""
 # Nobody calls `main`, and it has no branch. `twice` has none either, and takes no part.
 FORWARDS = """\
 #[inline(never)]
@@ -342,6 +367,20 @@ def unused(lab: Lab) -> None:
         require("Nothing was tested" in text and not report["tested"], text)
 
 
+def reached(lab: Lab) -> None:
+    """Only runs that come to the lines of `find` count, and the report says how many did."""
+    file = lab.work / "reached.rules"
+    file.write_text(WINDOW)
+    text, [report] = lab.rule(file, "--judge", 0, code=FINDING)
+    [kind] = report["kinds"]
+    require(kind["wrong"] and 0 < kind["reached"] < kind["inputs"] and "get to the lines of `find`" in text, text)
+    file.write_text(NEVER)
+    text, [report] = lab.rule(file, "--judge", 0, code=UNKNOWN)
+    [kind] = report["kinds"]
+    require(kind["reached"] == 0 < kind["inputs"] and not report["tested"] and "equal results" not in text
+            and "no run tested the rule" in text, text)
+
+
 def whole(lab: Lab) -> None:
     """The expensive part can be left out, and the report says when it is complete."""
     text, [report] = lab.rule("again", "--judge", 0)
@@ -394,6 +433,9 @@ def equations(lab: Lab, spec: Path) -> None:
     file.write_text(started.replace("equation_numbers\n", BY_HAND))
     text, proof = ask("order", ORDER, "--proof", file)
     require(proof["proved"], text)
+    # A file cannot change what the statement means.
+    file.write_text("import HairyCairoSpec.Improve.Rules\n" + FORGED)
+    refuse("a proof of another notation")
     # A proof of something else does not count.
     file.write_text(started.replace("[var 0, var 1]", "[var 1, var 0]").replace("equation_numbers\n", "sorry\n"))
     refuse("a proof of something else")
@@ -423,6 +465,7 @@ def main() -> int:
             forged = forgeries(lab)
             library(lab)
             unused(lab)
+            reached(lab)
             whole(lab)
             if args.lean:
                 equations(lab, args.lean.resolve(strict=True))

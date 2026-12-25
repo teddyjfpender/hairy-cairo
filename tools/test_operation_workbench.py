@@ -192,7 +192,99 @@ meaning u64_eq
   take
 """
 
+def copies(ty: str, name: str = "my_copy", first: str = "a: u8") -> str:
+    """An operation that copies its first cell, or says that it does, into an output of a type."""
+    return f"""extension copies
+op {name}()
+  in {first}, b: u8
+  out z: {ty} tmp(0) ; ap 1 ; cost 1
+code
+  z = tmp
+  z == a + 0
+
+meaning {name}
+  take => a
+"""
+
+
+# The sum of two u8 can be above 255. The meaning says so, and the output is a u8.
+NARROW = copies("u8").replace("z == a + 0", "z == a + b").replace("take => a", "take => a + b")
+# Nothing binds the output. The meaning does not say what it is, and its type does.
+LOOSE = """extension loose
+op my_guess()
+  in a: u8
+  out z: u8 tmp(0) ; ap 2 ; cost 2
+code
+  next, z = tmp
+  hint TestLessThan(lhs=a, rhs=5) -> dst=z
+  next == a + 1
+  ap 1
+
+meaning my_guess
+  take => _
+"""
+# The second output is a product that nothing here checks.
+OWED = """extension owed
+op my_product()
+  in a: u64, b: u64
+  out sum: u128 tmp(0), product: felt252 tmp(1) ; ap 2 ; cost 2
+code
+  sum, product = tmp
+  sum == a + b
+  product == a - 7
+
+meaning my_product
+  take => a + b, owed(a * b)
+"""
+# `s` can be `-a - 1`. A wrong proof is easy to write only if the check of proofs is weak.
+OPEN = """extension open
+op my_open()
+  in a: NonZero(u8), c: u8
+  out s: felt252 tmp(0) ; ap 5 ; cost 5
+code
+  p, q, r, t, s = tmp
+  hint DivMod(lhs=a, rhs=1) -> quotient=s, remainder=r
+  t == a * a
+  p == t + a
+  q == s * s
+  p == q + s
+  a == r + s
+
+meaning my_open
+  take => a
+"""
+# Lean runs what is in a proof, and each of these once looked like a proof.
+FORGED = {
+    "a printed answer": """theorem proof : Goal := by sorry
+#eval IO.println ("'ans" ++ "wer' does not depend on any axioms")
+""",
+    "another notation": """notation "Operation.Goal" => True
+notation "Operation.proof" => True.intro
+""",
+    "no kernel": """import Lean
+set_option debug.skipKernelTC true
+open Lean Elab Tactic in
+theorem proof : Goal := by
+  run_tac do (← getMainGoal).assign (mkConst ``True.intro)
+""",
+    "an axiom": """axiom trust : Goal
+theorem proof : Goal := trust
+""",
+    "a compiled answer": """theorem helper : (List.range 300).length = 300 := by native_decide
+theorem proof : Goal := absurd helper (by sorry)
+""",
+}
+
 MISTAKES = [
+    Mistake("a value that its type does not have", NARROW, [], "out z: u8", "which is no valid u8"),
+    Mistake("zero as NonZero", copies("NonZero(u8)"), [], "out z: NonZero", "which is no valid NonZero"),
+    Mistake("a number as bool", copies("bool"), [], "out z: bool", "which is no valid "),
+    Mistake("an output `_` outside its type", LOOSE, [], "  ap 1", "a dishonest prover can end in main"),
+    Mistake("the other root of an equation", OPEN, [], "q == s * s", "a dishonest prover can end in main"),
+    Mistake("a condition that no input meets", copies("felt252"), [("  take =>", "  given a > 300\n  take =>")],
+            "given a > 300", "inputs has a > 300"),
+    Mistake("a parameter with the name of an output cell", copies("felt252"), [("b: u8", "out0: u8")],
+            "op my_copy", "rename a parameter: out0"),
     Mistake("dead end that only rare inputs reach", LESS, [], "  fail", "no honest run"),
     Mistake("missing range check, in a branch", FILE,
             [("  put rc wrapped\n", ""), (OVER, OVER.replace("add, wr", "same(0), wr").replace("cost 5 rc 1", "cost 4"))],
@@ -307,6 +399,62 @@ def unfinished(runs: Runs, scratch: Path) -> None:
         done = runs.op(SAMPLES / FILE, "--inputs", "20", "--search", "1", "--lean", str(runs.args.lean), "--proofs", str(folder))
         found = [line for line in done.stdout.splitlines() if "Lean refuses the supplied proof" in line]
         runs.expect(f"refuses a proof with {name}", done.returncode == 1 and len(found) == 1, done.stdout + done.stderr)
+
+
+def forged(runs: Runs, scratch: Path) -> None:
+    """The answer about a proof does not depend on what the file of the proof prints or redefines."""
+    if not runs.args.lean:
+        print("skip forged proofs: needs --lean")
+        return
+    file, folder = scratch / "open.sierra-ops", scratch / "forged"
+    file.write_text(OPEN)
+    folder.mkdir()
+    for name, text in FORGED.items():
+        (folder / "my_open.lean").write_text(text)
+        done = runs.op(file, "--inputs", "20", "--search", "1", "--lean", str(runs.args.lean), "--proofs", str(folder), "--json")
+        [row] = json.loads(done.stdout)["operations"]
+        refused = [f["why"] for f in row["failures"] if "Lean refuses the supplied proof" in f["why"]]
+        runs.expect(f"refuses a forged proof: {name}", done.returncode == 1 and not row["proved"] and len(refused) == 1,
+                    done.stdout + done.stderr)
+
+
+def names(runs: Runs, scratch: Path) -> None:
+    """A name means the same in a run and in the goal, and names of the goal are taken."""
+    file, out = scratch / "names.sierra-ops", scratch / "names"
+    more = ["-o", str(out), *(["--lean", str(runs.args.lean)] if runs.args.lean else [])]
+    # `P` is a function of the shipped descriptions, and `limit` one of the file.
+    for name in ("P", "limit"):
+        text = copies("felt252", first=f"a: u8, {name}: u8").replace("op my", "fn limit = 10\n\nop my")
+        file.write_text(text.replace("take => a", f"given {name} < 200\n  take => a + {name} - {name}"))
+        done = runs.op(file, *more)
+        goal = (out / "my_copy.lean").read_text() if done.returncode == 0 else ""
+        runs.expect(f"the input {name} hides a function in the goal", f"(«{name}» < 200)" in goal, done.stdout + done.stderr + goal)
+    file.write_text(copies("felt252").replace("take => a", "let small = a < 10\n  take if small => if(small, a, 0)\n  take => a"))
+    done = runs.op(file, *more)
+    goal = (out / "my_copy.lean").read_text() if done.returncode == 0 else ""
+    [row] = json.loads((out / "report.json").read_text())["operations"]
+    runs.expect("a condition can have a name", "«small» : Prop" in goal and (not runs.args.lean or row["proved"]),
+                done.stdout + done.stderr + goal)
+    file.write_text(copies("felt252").replace("take => a", "let out0 = a\n  take => out0"))
+    done = runs.op(file)
+    runs.expect("an output cell keeps its name", done.returncode == 2 and f"{file}:10: out0 is the name of an output cell" in done.stderr,
+                done.stdout + done.stderr)
+
+
+def limits(runs: Runs, scratch: Path) -> None:
+    """The report names what the meaning leaves open and what the price does not pay."""
+    file, out = scratch / "limits.sierra-ops", scratch / "limits"
+    file.write_text(OWED)
+    done = runs.op(file, "-o", str(out), *(["--lean", str(runs.args.lean)] if runs.args.lean else []))
+    [row] = json.loads((out / "report.json").read_text())["operations"]
+    says = "output cell 1 of main (owed(..): a later operation has to check it)"
+    runs.expect("an owed cell is named", row["left_open"] == [says] and (not runs.args.lean or says in (row["proof_says"] or "")),
+                done.stdout + done.stderr)
+    file.write_text(copies("u8").replace("ap 1", "ap 101").replace("code\n", "code\n  each i in range(100)\n    unused = tmp\n  end\n")
+                    .replace("cost 1", "cost 2").replace("  z == a", "  ap 100\n  z == a"))
+    done = runs.op(file)
+    runs.expect("holes that nobody pays for get a note", "a path leaves 100 memory holes, and the price pays for 0" in done.stdout,
+                done.stdout + done.stderr)
 
 
 def wording(runs: Runs, scratch: Path) -> None:
@@ -490,6 +638,9 @@ def main() -> int:
         samples(runs, Path(name))
         mistakes(runs, Path(name))
         unfinished(runs, Path(name))
+        forged(runs, Path(name))
+        names(runs, Path(name))
+        limits(runs, Path(name))
         wording(runs, Path(name))
         estimate(runs, Path(name))
         programs(runs, Path(name))

@@ -18,7 +18,8 @@ const FORMAT: &str = "hc-check/gas-limit/v1";
 pub(super) enum Proof {
     /// The receipt.
     Accepted(Value),
-    Refused(String),
+    /// The reason, and the place of the statement in it.
+    Refused(String, Value),
     /// The check did not run.
     Missing(String),
 }
@@ -35,10 +36,35 @@ impl Proof {
                 "statement": receipt["statement"], "assumptions": receipt["assumptions"],
                 "receipt": receipt, "reason": null,
             }),
-            Self::Refused(why) => json!({"status": "refused", "reason": why}),
+            Self::Refused(why, at) => {
+                json!({"status": "refused", "reason": why, "refused_at": at})
+            }
             Self::Missing(why) => json!({"status": "not_run", "reason": why}),
         }
     }
+}
+
+/// The statement that a refusal names, for a reader of the source.
+fn place(program: &Program, reason: &str) -> Result<Value> {
+    let number = reason.split_once("statement ").map(|(_, rest)| rest);
+    let digits = number.and_then(|rest| rest.split(|c: char| !c.is_ascii_digit()).next());
+    let Some(at) = digits.and_then(|digits| digits.parse::<usize>().ok()) else {
+        return Ok(Value::Null);
+    };
+    let Some(function) = program.functions.iter().position(|f| f.order.contains(&at)) else {
+        return Ok(Value::Null);
+    };
+    let mut entries = Vec::new();
+    for entry in &program.entries {
+        let start = program.by_entry.get(&entry.statement);
+        let start = *start.context("an entry point is not a function")?;
+        if program.reached(start).contains(&function) {
+            entries.push(entry.name.as_ref().unwrap_or(&entry.selector));
+        }
+    }
+    let f = &program.functions[function];
+    let name = f.name.clone().unwrap_or_else(|| format!("function-{}", f.entry));
+    Ok(json!({"statement": at, "function": name, "place": program.place(at), "entries": entries}))
 }
 
 pub(super) fn check(program: &Program, caps: &Caps) -> Result<Proof> {
@@ -57,7 +83,10 @@ pub(super) fn check(program: &Program, caps: &Caps) -> Result<Proof> {
     if !output.status.success() {
         let reason = error.split_once("rejected: ").map(|(_, reason)| reason.to_owned());
         return Ok(match (output.status.code(), reason) {
-            (Some(1), Some(reason)) => Proof::Refused(reason),
+            (Some(1), Some(reason)) => {
+                let at = place(program, &reason)?;
+                Proof::Refused(reason, at)
+            }
             _ => Proof::Missing(format!("hc-check gave no answer ({}): {error}", output.status)),
         });
     }

@@ -68,7 +68,7 @@ def Scope.word (s : Scope) : String :=
 /-- What the reader has to know about an answer that leaves something out. -/
 def Scope.premise (s : Scope) : Option String :=
   let steady := if s.reads matches .steady then
-    ["The proof takes it that a storage read succeeds and changes nothing, that its answer depends only on the \
+    ["All storage reads are in address domain 0. The proof takes it that such a read succeeds and changes nothing, that its answer depends only on the \
       address and on the other system calls before it, and that the execution info is the same during the whole \
       call. The two programs may read other places, and in another order."] else []
   let quiet := if s.quiet then
@@ -90,9 +90,14 @@ def report (scope : Scope) (p q : Sierra) (pairs : List (Nat × Nat)) (full : Bo
     fs := fs.push (f, f')
   let mut all := true
   let mut rows := #[]
-  for ((i, j), a) in pairs.zip (answers x x.guide fs.toList) do
+  for ((i, j), ⟨(f, f'), a⟩) in pairs.zip (answers x x.guide fs.toList) do
     let ids := [("old", Json.num i), ("new", Json.num j)]
-    match a.2 with
+    -- The search can find a graph that the checker refuses, so the reason comes first.
+    let (one, other) := (x.foreign x.old f, x.foreign x.new f')
+    let a := if one.isNone && other.isNone then a else
+      .undecided { old := one.getD f.entry, new := other.getD f'.entry, reason := "a storage read names an \
+        address domain that is not known to be 0, so the proof cannot take it that the read succeeds" }
+    match a with
     | .same .. =>
       rows := rows.push <| Json.mkObj <| ids ++ [("result", .str scope.word), ("evidence", .str "proved")]
     | .undecided why =>

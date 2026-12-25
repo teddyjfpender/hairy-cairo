@@ -75,7 +75,7 @@ in this run only. Three more blocks say what to test and what it is for. The bac
 | `meaning NAME` | What the operation computes, over exact integers. |
 | `like NAME` | A shipped operation with the same meaning. Its results and prices are compared. |
 | `given c` | Inputs without `c` are not tested, and the Lean goal assumes `c`. The report repeats `c` next to the runs and the proof, and `hc compile --operations` warns that nothing checks it. |
-| `let x = e` | Names a value. |
+| `let x = e` | Names a value or a condition. `out0`, `out1` and so on are the names of the output cells, and an input with such a name has to be renamed if a row uses it. A name of an input hides a function with the same name. |
 | `take @Label if c => a, b` | The branch and its output cells, without builtins. The first row that applies counts. The label is empty for the first branch. |
 | `try NAME(u8, 5)` | A specialisation to test. An operation without generic arguments needs none. |
 | `replaces NAME` | [The code that it could stand for](#is-it-worth-it), one operation of Cairo per line. |
@@ -83,9 +83,13 @@ in this run only. Three more blocks say what to test and what it is for. The bac
 The parameters have the names of the `in` line. `/` and `%` round down. `lo(T)` and `up(T)` are the
 limits of a type argument. There are also `min`, `max`, `abs`, `sqrt`, `bitand`, `bitor`, `bitxor`,
 `felt(x)` for `x` modulo the prime and `inverse`.
-An output `_` can have any value. An output `owed(e)` should be `e`, but this operation
+An output `_` can have any value of its type. An output `owed(e)` should be `e`, but this operation
 does not check it. A later one has to, as `u128_mul_guarantee_verify` does for
-`u128_guarantee_mul`.
+`u128_guarantee_mul`. The proof says nothing about the value of such an output, and the report names it.
+
+Every output also has to be a value of its declared type, in the runs, in the search and in the goal: a `u8` is below 256,
+a `NonZero` is not 0, a `bool` is 0 or 1. For a type whose values the tool does not know, the line `types` says
+`unknown`.
 
 ## What the lines say
 
@@ -94,7 +98,7 @@ does not check it. A later one has to, as `u128_mul_guarantee_verify` does for
 | `backends` | compared | Two independent compilers emit the same words and hints. |
 | `signature` | compared | The declared places of the outputs and the `ap` changes match the code. A number after `ap` is compared with the change on each path. The line counts those that it does not compare, such as an output that is a parameter. |
 | `price` | compared | The price of each branch has the steps and range checks of its dearest path. Too low and too high both fail. The line names what it does not compare, such as other builtins. |
-| `runs` | measured | Honest runs on cairo-vm give the results of `meaning`. Inputs are the limits of the types, values near the constants of the code, related values and random ones. `--seed` changes them. |
+| `runs` | measured | Honest runs on cairo-vm give the results of `meaning`, with outputs that their types allow. If no input meets `given`, that is a failure. Inputs are the limits of the types, values near the constants of the code, related values and random ones. `--seed` changes them. |
 | `dishonest` | measured | A search for memory that passes all assertions and range checks with a wrong result. The basis is `unknown` if the search could not run. The exit code is still 0. |
 | `checks` | measured | The same search with one line of range checks left out. |
 | `official` | compared | Results and prices of the operation after `like`. |
@@ -104,7 +108,7 @@ does not check it. A later one has to, as `u128_mul_guarantee_verify` does for
 | `proved` | proved | Lean accepted a proof of [the goal](#the-lean-goal): no run gives a wrong result. Whether every input has a run is only measured. |
 
 A failure starts with `FAIL`, has the line of the description, and makes the exit code 1. A `note`
-fails nothing. An error, such as a file that cannot be read, has the exit code 2. A jump that no input took on
+fails nothing. One kind of note counts the memory cells that a path skips and the price does not pay for. An error, such as a file that cannot be read, has the exit code 2. A jump that no input took on
 one side gets a note with its line, because the code behind it was not tested. The tool solves the conditions of
 each path for inputs that reach it, so this is rare. An input that leads to `fail`, or to an assertion that
 cannot hold, is a failure: the program has no proof there.
@@ -131,7 +135,7 @@ It covers code that uses range checks only. For other builtins the line says so.
 With `-o DIR`, the tool writes a page, a Lean file for each operation and the same JSON as `report.json`. The Lean
 file has the emitted code, `meaning` and `Goal`. The goal says that for every input, and for every
 memory that satisfies the assertions, the code leaves by one of its branches with the declared `ap`,
-at most the declared steps and range checks, and outputs that `meaning` allows if the range-checked cells are below
+at most the declared steps and range checks, and outputs that `meaning` and their types allow if the range-checked cells are below
 `2^128`. [Operation.lean](../spec/HairyCairoSpec/Refine/Operation.lean) defines this.
 
 `--lean spec` lets Lean check the goal and try a proof. It succeeds alone for most code without
@@ -148,7 +152,9 @@ For the rest the report says that nothing is proved. The file ends with a start 
 3. Take the start of the proof out of its comment and replace the open steps until Lean says nothing.
 4. Run `hc op` again with `--proofs DIR`. It checks the proof against the code of today and against the
    axioms that Lean itself has. It writes the code, the meaning and `Goal` itself, so a change of these in your copy
-   has no effect. If a proof is missing, a warning names the files in `DIR` that
+   has no effect. The goal is compiled apart from your file, and a small program in Lean gives every
+   definition and theorem of your file to Lean's kernel again. So notations, printed text or options in the file
+   cannot make a wrong proof count. The file can still run code, so read one that somebody else wrote. If a proof is missing, a warning names the files in `DIR` that
    belong to no operation.
 
 The limits of such a proof:
@@ -158,6 +164,7 @@ The limits of such a proof:
 - The arguments are in the parameter cells of a function. References to other cells or to
   immediates give other instructions, which the goal does not cover.
 - It covers the range-check builtin only.
+- It says nothing about the value of an output that `meaning` leaves open with `_` or `owed`.
 - It assumes that range-checked cells are below `2^128`, as everywhere in this project.
 - No certificate uses it.
 
@@ -220,5 +227,5 @@ The new operation multiplies two `u256` values and leaves by a second branch on 
 it. On [377 recorded contract calls](../bench/operations/README.md), it would save 8.36% of the gas of
 the official compiler's code, and 3.22% on top of `hc optimize --contract`.
 
-`make check-operations` runs the samples and 16 seeded mistakes, such as a dead end, a missing range check, a wrong
-`ap` change, a wrong price and swapped branches. Each must fail at the right line.
+`make check-operations` runs the samples, forged proofs and seeded mistakes, such as a dead end, a missing range check, a wrong
+`ap` change, a value outside its type, a wrong price and swapped branches. Each must fail at the right line.

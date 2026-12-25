@@ -432,7 +432,7 @@ private def step (x : Ready p q) (g : Guide) (fuel : Nat) (post : Nat) (top : Bo
     let (some (.call _ ps args xs), some (.call _ ps' args' xs')) := (row, row') | stop "unreachable"
     let some es := s.old.reads args | stop "a call that cannot be followed"
     let some es' := s.new.reads args' | stop "a call that cannot be followed"
-    let (as, as', sub) := relate es es'
+    let (as, as', sub) := relate es es' (call := true)
     let found : Except Obstacle Pair ← ExceptT.lift
       (compare x g fuel ⟨entry, entry', as, as', (← get).precise, (← get).inside⟩ ps ps' (xs.length, xs'.length) false).run
     -- If one program returns something that the other one does not, the call has to be entered.
