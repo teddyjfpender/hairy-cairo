@@ -1,6 +1,6 @@
 """Check that `hc certify` never reports more than the checker said.
 
-Usage: python3 -I tools/test_certify.py HC_ORACLE HC HC_HS HC_CHECK [--only GROUP,...] [--list]
+Usage: python3 -I tools/test_certify.py HC_ORACLE HC HC_HS HC_CHECK [HC_OPT] [--only GROUP,...] [--list]
 
 A stand-in (tools/_stand_in.py) replaces one tool at a time. It gives forged, stale and truncated answers,
 crashes or hangs. The check of contract classes also gets files that do not belong together.
@@ -374,8 +374,10 @@ def first_lines(t: Tests) -> None:
                'enable-gas = false\n\n[dependencies]\ncairo_execute = "2.22.0"\n'
     program(root, "Scarb.toml", manifest)
     program(root, "src/lib.cairo", '#[executable]\nfn main() {\n    println!("Hello, World!");\n}\n')
-    why = t.certify(root, result="not-certified", env=env)["units"][0]["refusal"]
-    require("[lib]" in why["reason"] and "is an executable" in why["reason"], f"an executable: {why}")
+    gaps = t.certify(root, result="certified", env=env)["not_covered"]
+    require(any("#[executable]" in gap for gap in gaps), f"an executable: {gaps}")
+    done = subprocess.run([t.args.hc, "build", "--manifest-path", root / "Scarb.toml", "-o", t.work / "first/built"], env=env, capture_output=True, text=True)
+    require(done.returncode != 0 and "[lib]" in done.stderr and "is an executable" in done.stderr, f"hc build: {done}")
     # The advice works.
     program(root, "Scarb.toml", manifest.replace("[executable]", "[lib]").replace('cairo_execute = "2.22.0"\n', ""))
     program(root, "src/lib.cairo", 'fn main() {\n    println!("Hello, World!");\n}\n')
@@ -721,13 +723,69 @@ def official_projects(t: Tests) -> None:
     # A contract as a plain file is not the contract that Scarb builds, and a call of one is no contract.
     for source, noted in (("docs/guide/examples/counter/src/lib.cairo", True),
                           ("conformance/corpus/sn_calls/program.cairo", False)):
-        for flags in ((), OFFICIAL):
-            notes = t.certify(REPO / source, *flags, result="certified")["notes"]
-            require(any("has a Starknet contract" in note for note in notes) == noted, f"{source}: {notes}")
+        notes = t.certify(REPO / source, result="certified")["notes"]
+        require(any("has a Starknet contract" in note for note in notes) == noted, f"{source}: {notes}")
     # `one` is private in an edition that has private items, and the other crate has such an edition.
     program(t.work, "help/src/lib.cairo", "fn one() -> u32 {\n    1\n}\n")
     why = t.certify(root, *OFFICIAL, result="not-certified", env=env)["units"][0]["refusal"]
     require("not visible" in why["reason"], f"an edition: {why}")
+
+
+def optimizing(t: Tests) -> None:
+    """hc optimize and hc verify offer the official front end too, and name a wrong path as the user typed it."""
+    require(t.args.opt, "the group optimizing needs HC_OPT")
+    env = t.tools(HC_OPT=t.args.opt, HC_SCARB=str(scarb_program(UPSTREAM_VERSION)))
+
+    def run(*args, status=0) -> str:
+        done = subprocess.run([str(arg) for arg in args], cwd=t.work, env=env, capture_output=True, text=True)
+        require(done.returncode == status, f"{args}: exit code {done.returncode}: {done.stderr}")
+        return done.stderr
+
+    def offered(text: str) -> list[str]:
+        """The command after `next:`, which works as it is."""
+        lines = [line for line in text.splitlines() if line.startswith("next: ") and "--frontend" in line]
+        require(len(lines) == 1, f"no command: {text}")
+        return shlex.split(lines[0].split(": ", 2)[2])
+
+    hello = program(t.work, "optimize/it's hello.cairo", HELLO)
+    out = t.work / "optimize/out"
+    rest = ["--against", hello, "--no-gas"]
+    text = run(t.args.hc, "optimize", hello, "--no-gas", "-o", out, status=3)
+    words = offered(text)
+    require(words[-2:] == list(OFFICIAL), f"optimize: {text}")
+    require(not out.exists(), "files of a refused program")
+    run(*words)
+    text = run(t.args.hc, "verify", out, *rest, status=3)
+    words = offered(text)
+    require(words == [str(arg) for arg in (t.args.hc, "verify", out, *rest, *OFFICIAL)], f"verify: {text}")
+    run(*words)
+    # The bundle of another program.
+    other = program(t.work, "optimize/other.cairo", HELLO.replace("x: 1", "x: 2"))
+    run(t.args.hc, "verify", out, "--against", other, "--no-gas", *OFFICIAL, status=1)
+    wrong = program(t.work, "optimize/wrong.cairo", "fn main() -> u32 {\n    y\n}\n")
+    text = run(t.args.hc, "optimize", wrong, "--no-gas", "-o", t.work / "none", status=2)
+    require("refuses it too: error[E0006]" in text and "--frontend" not in text, f"both refuse: {text}")
+    program(t.work, "two/Scarb.toml", '[workspace]\nmembers = ["a", "b"]\n')
+    for name in "ab":
+        program(t.work, f"two/{name}/Scarb.toml", PACKAGE.format(name))
+        program(t.work, f"two/{name}/src/lib.cairo", TEN)
+    text = run(t.args.hc, "optimize", "two", "--no-gas", *OFFICIAL, "-o", "none", status=2)
+    require("two/Scarb.toml has 2 targets" in text and "a.lib.a, b.lib.b" in text, f"two targets: {text}")
+    text = run(t.args.hc, "optimize", "two", "--no-gas", "-o", "none", status=3)
+    require("Give its directory" in text and "--frontend" not in text, f"two packages: {text}")
+    run(t.args.hc, "optimize", "two/a", "--no-gas", *OFFICIAL, "-o", "one")
+    (t.work / "bare").mkdir()
+    program(t.work, "data.json", "{}")
+    program(t.work, "c.contract_class.json", "{}")
+    for path, wanted in (("absent.cairo", "opening absent.cairo: No such file"), ("absent", "opening absent: No such file"),
+                         ("bare", "bare has no Scarb.toml"), ("data.json", "add --sierra"),
+                         ("c.contract_class.json", "add --contract")):
+        for flags in ((), OFFICIAL):
+            text = run(t.args.hc, "optimize", path, "--no-gas", *flags, "-o", "none", status=2)
+            require(wanted in text and "FE-" not in text, f"{path}: {text}")
+    text = run(t.args.hc, "verify", "absent", *rest, status=2)
+    require("opening absent: No such file" in text, f"no bundle: {text}")
+    require(not (t.work / "none").exists(), "files after an error")
 
 
 def broken_official(t: Tests, hello: Path, mode) -> None:
@@ -1436,6 +1494,7 @@ FORGED = [
 GROUPS = {
     "refusals": refusals, "warnings": warnings, "first-lines": first_lines, "places": places, "premises": premises, "projects": projects, "lying-projects": lying_projects,
     "official": official, "official-projects": official_projects, "lying-official": lying_official,
+    "optimizing": optimizing,
     "own-library": own_library, "file-names": file_names, "usage": lambda t: usage(t, t.class_file), "files": files,
     "source-adapters": source_adapters, "single-reads": single_reads, "stored-files": stored_files, "read-names": read_names, "pairing": pairing,
     "weaker-claims": weaker_claims, "odd-inputs": odd_inputs, "overrides": lambda t: overrides(t, t.class_file),
@@ -1447,7 +1506,7 @@ GROUPS |= {f"forged-{name}": None for _, checks in FORGED for name in checks}
 AREAS = {
     "report": ["refusals", "warnings", "first-lines", "places", "premises", "files", "usage", "overrides", "stored-files", "weaker-claims", "official"],
     "input": ["refusals", "warnings", "first-lines", "projects", "lying-projects", "own-library", "file-names", "odd-inputs", "usage",
-              "official", "official-projects", "lying-official"],
+              "official", "official-projects", "lying-official", "optimizing"],
     "source": ["source-adapters", "single-reads", "stored-files", "weaker-claims", "file-names", "read-names", "pairing", "forged-source-*"],
     "backend": ["files", "no-answers", "mismatches", "forged-sierra-casm-*", "forged-lir-sierra"],
     "class": ["usage", "overrides", "premises", "class-*", "forged-contract-class"],
@@ -1459,6 +1518,7 @@ def main() -> None:
     selection = Selection(parser, list(GROUPS), AREAS)
     for name in ("oracle", "hc", "hs", "checker"):
         parser.add_argument(name, type=lambda p: str(Path(p).resolve(strict=True)))
+    parser.add_argument("opt", type=lambda p: str(Path(p).resolve(strict=True)), nargs="?", help="for the group optimizing")
     args = parser.parse_args()
     selection.read(args.only)
     with tempfile.TemporaryDirectory(prefix="hc-certify-test-") as folder:

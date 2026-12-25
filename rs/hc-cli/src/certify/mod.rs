@@ -564,7 +564,15 @@ fn alone<T>(
     };
     let workspace = Selection::of(manifest.clone(), Vec::new(), "dev".into()).resolve()?;
     let [key] = workspace.units.keys().collect::<Vec<_>>()[..] else {
-        return Err(anyhow!("{} has more than one target", manifest.display()).into());
+        let names: Vec<&str> = workspace.units.keys().map(String::as_str).collect();
+        return Err(anyhow!(
+            "{} has {} targets, and this command takes one: {}. Give the directory of a package \
+             that has only one target",
+            manifest.display(),
+            names.len(),
+            names.join(", ")
+        )
+        .into());
     };
     ensure_gas(&workspace, key, gas)?;
     let typed = manifest.parent().unwrap_or(Path::new(""));

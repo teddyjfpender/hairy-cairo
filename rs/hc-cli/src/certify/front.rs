@@ -118,6 +118,10 @@ fn diagnostic(output: &str, typed: &Path) -> Option<Refusal> {
         let help = "This is only a warning, but Scarb.toml has allow-warnings = false.";
         return Some(refusal(text, false, help));
     }
+    if text.starts_with("select a workspace member") {
+        let help = "This command takes one package. Give its directory, and not the workspace.";
+        return Some(refusal(text, false, help));
+    }
     Some(if !unsupported(code) {
         refusal(
             text,

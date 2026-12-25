@@ -206,6 +206,7 @@ pub(crate) fn run(source: &Path, dir: &Path, options: &Options, mode: Mode<'_>) 
     };
     let make = || {
         options.validate().map_err(|error| usage(format!("{error:#}")))?;
+        readable(source, options)?;
         let store = Store::open(dir, matches!(mode, Mode::Verify(_)))?;
         let bundle = if options.contract {
             contract(store, source, dir, options, mode)
@@ -375,6 +376,34 @@ fn same_source(store: &Store, source: &Path, bytes: &[u8], options: &Options) ->
          bundle with hc optimize"
             .into(),
     )
+}
+
+/// Find a wrong path here. The messages of the front ends about it name their own files and codes.
+fn readable(source: &Path, options: &Options) -> Result<()> {
+    let name = source.display();
+    let meta = source.metadata().with_context(|| format!("opening {name}"))?;
+    let usage = |what: &str, next: &str| {
+        Err(Problem::new(Code::Usage, format!("{name} {what}"), next.to_owned()).into())
+    };
+    if options.sierra {
+        return Ok(());
+    }
+    if meta.is_dir() {
+        let project = ["Scarb.toml", "cairo_project.toml"];
+        if !project.iter().any(|file| source.join(file).is_file()) {
+            return usage("has no Scarb.toml", "give a .cairo file or a Scarb project");
+        }
+    }
+    if options.contract || source.extension().is_none_or(|x| x != "json") {
+        return Ok(());
+    }
+    if name.to_string().ends_with(".contract_class.json") {
+        return usage(
+            "is a contract class",
+            "add --contract, and no other option for the kind of program",
+        );
+    }
+    usage("is not Cairo source", "if it is a Sierra program, add --sierra")
 }
 
 /// Compile Cairo source to Sierra. If only the official front end can do it, the error says how to use it.
