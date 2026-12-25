@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
+import hashlib
 import itertools
 import json
 import os
@@ -1015,6 +1016,39 @@ def other_constant(value) -> None:
     raise ValueError("no two numbers of one type")
 
 
+def other_type(pair: Pair, name: str, of: Path) -> Path:
+    """One user type of the class becomes another type. The class still compiles."""
+    ids = [row["long_id"]["generic_args"][0]["UserType"]["id"] for row in
+           json.loads(pair.sierra.read_text())["type_declarations"] if row["long_id"]["generic_id"] in ("Struct", "Enum")]
+    value = json.loads(of.read_text())
+    words = [int(word, 16) for word in value["sierra_program"]]
+    number = next(n for n in (sum(part << 32 * k for k, part in enumerate(parts)) for parts in ids) if words.count(n) == 1)
+    value["sierra_program"][words.index(number)] = hex(number ^ 1)
+    return program(pair.folder, f"{name}.contract_class.json", json.dumps(value))
+
+
+def other_number_type(value) -> None:
+    """A constant of type u32 becomes one of type u64."""
+    ids = {row["long_id"]["generic_id"]: row["id"]["id"] for row in value["type_declarations"]
+           if not row["long_id"]["generic_args"]}
+    found = next(row["long_id"] for row in value["type_declarations"] if row["long_id"]["generic_id"] == "Const"
+                 and row["long_id"]["generic_args"][0].get("Type", {}).get("id") == ids["u32"])
+    found["generic_args"][0]["Type"]["id"] = ids["u64"]
+
+
+def other_operation_type(value) -> None:
+    """An operation is about another type."""
+    found = [row["long_id"]["generic_args"] for row in value["libfunc_declarations"]
+             if row["long_id"]["generic_id"] == "store_temp"]
+    found[0][0]["Type"]["id"] = found[1][0]["Type"]["id"]
+
+
+def other_result_type(value) -> None:
+    """An entry point has the type of its last argument as the type of its result."""
+    signature = value["funcs"][0]["signature"]
+    signature["ret_types"][-1] = signature["param_types"][-1]
+
+
 def against_original(t: Tests, class_file: Path) -> None:
     """The CASM of an optimized class against the Sierra of the original, and every way to mix them up."""
     pair = Pair(t, class_file.with_name("with_erc20__erc20_contract.contract_class.json"))
@@ -1027,6 +1061,8 @@ def against_original(t: Tests, class_file: Path) -> None:
     require(len(own) == 1 and own[0]["checked_by"] == "optimized-casm" and "until out of gas" in own[0]["strength"]
             and "ORIGINAL runs out of gas" in own[0]["limits"], f"the text of the claim: {own}")
     require({"same_network", "typed_caller", "operation_types"} <= set(own[0]["premises"]), "premises of the claim")
+    names, page = {a["name"] for a in unit["assumptions"]}, (REPO / "docs/assumptions.md").read_text()
+    require(set(own[0]["premises"]) < names and all(f"`{name}`" in page for name in names), f"unexplained: {names}")
     require(not any("same_network" in p["premises"] for p in unit["proved"] if p["claim"] != OWN), "mixed premises")
     digests = {"original_sierra_sha256": "original.sierra.json", "original_costs_sha256": "original.costs.json",
                "sierra_sha256": "sierra.json", "costs_sha256": "costs.json", "casm_sha256": "casm.json",
@@ -1058,8 +1094,12 @@ def against_original(t: Tests, class_file: Path) -> None:
     t.later(refused, "swapped selectors of the original", pair.new, exchanged, "entry points")
     for name, sierra in (("constant", constant), ("functions", swapped)):
         other = pair.packed(name, sierra)
-        t.later(refused, f"other {name} in the original", pair.new, other, "OBL-")
-        t.later(refused, f"other {name} in the new program", other, pair.old, "OBL-")
+        t.later(refused, f"other {name} in the original", pair.new, other, "OBL-IMPROVE")
+        t.later(refused, f"other {name} in the new program", other, pair.old, "OBL-IMPROVE")
+
+    for name, new, old in (("original", pair.new, other_type(pair, "old types", pair.old)),
+                           ("new program", other_type(pair, "new types", pair.new), pair.old)):
+        t.later(refused, f"another type in the {name}", new, old, "OBL-IMPROVE: a type declaration changed")
 
     # Honest answers about other files, and old receipts.
     def lies(name: str, mode: str) -> None:
@@ -1146,19 +1186,54 @@ def direct(t, pair, kept, receipt, dear, constant, swapped) -> None:
     shorter = json.loads((kept / "cert.json").read_text())
     shorter["statements"][0]["impl"] = "uncertified"
     hole = program(pair.folder, "hole.cert.json", json.dumps(shorter))
+
+    def types(name: str, change) -> dict:
+        table = json.loads((kept / "signatures.json").read_text())
+        change(table["signatures"])
+        return {"signatures.json": program(pair.folder, f"{name}.signatures.json", json.dumps(table))}
+
+    def typed(change) -> dict:
+        """An original with other types, and a table of prices that is bound to it."""
+        value = json.loads((kept / old).read_text())
+        change(value)
+        sierra = program(pair.folder, f"{change.__name__}.original.sierra.json", json.dumps(value))
+        digest = hashlib.sha256(sierra.read_bytes()).hexdigest()
+        table = json.loads((kept / old_costs).read_text()) | {"sierra_sha256": digest}
+        return {old: sierra, old_costs: program(pair.folder, f"{change.__name__}.original.costs.json", json.dumps(table))}
+
+    declared = json.loads((kept / new).read_text())
+    kinds = {row["id"]["id"]: row["long_id"]["generic_id"] for row in declared["type_declarations"]}
+    names = {row["id"]["id"]: row["long_id"]["generic_id"] for row in declared["libfunc_declarations"]}
+    felt = next(n for n, kind in kinds.items() if kind == "felt252")
+
+    def number_as_felt(rows) -> None:
+        found = next(row for row in rows if names[row["id"]] == "const_as_immediate"
+                     and kinds[row["branches"][0]["results"][0]["type"]] == "u32")
+        found["branches"][0]["results"][0]["type"] = felt
+
+    def without_one(rows) -> None:
+        rows.remove(next(row for row in rows if names[row["id"]] == "revoke_ap_tracking"))
     cases = [
-        ("the new program as the original", "", {old: kept / new}),
-        ("the original as the new program", "", {new: kept / old}),
-        ("the original on both sides, with new CASM", "", {new: kept / old, new_costs: kept / old_costs}),
-        ("another original", "OBL-", {old: constant, old_costs: priced(constant)}),
-        ("another new program", "OBL-", {new: constant, new_costs: priced(constant)}),
-        ("swapped functions in the original", "OBL-", {old: swapped, old_costs: priced(swapped)}),
-        ("swapped functions in the new program", "", {new: swapped, new_costs: priced(swapped)}),
-        ("a higher price in both tables", "", {old_costs: dear[0], new_costs: dear[1]}),
+        ("the new program as the original", "OBL-META-SOLVE: the gas cost table is for", {old: kept / new}),
+        ("the original as the new program", "OBL-META-SOLVE: the gas cost table is for", {new: kept / old}),
+        ("the original on both sides, with new CASM", "OBL-GLUE-INSTANCE", {new: kept / old, new_costs: kept / old_costs}),
+        ("another original", "OBL-IMPROVE: the programs differ", {old: constant, old_costs: priced(constant)}),
+        ("another new program", "OBL-IMPROVE: the programs differ", {new: constant, new_costs: priced(constant)}),
+        ("swapped functions in the original", "OBL-IMPROVE: the programs differ", {old: swapped, old_costs: priced(swapped)}),
+        ("swapped functions in the new program", "OBL-IMPROVE: the programs differ", {new: swapped, new_costs: priced(swapped)}),
+        ("a higher price in both tables", "OBL-GLUE-INSTANCE", {old_costs: dear[0], new_costs: dear[1]}),
         ("a higher price before", "OBL-JOIN: the two cost tables differ", {old_costs: dear[0]}),
         ("a higher price after", "OBL-JOIN: the two cost tables differ", {new_costs: dear[1]}),
         ("a higher price of an entry point", "OBL-IMPROVE: the entry points or their prices", {new_costs: paid}),
-        ("a statement without a proof", "", {"cert.json": hole}),
+        ("another type of a result", "OBL-JOIN: the declarations do not fit", types("felt", number_as_felt)),
+        ("an operation without types", "OBL-JOIN: the declarations do not fit", types("missing", without_one)),
+        ("two types of one operation", "OBL-JOIN: two signatures", types("twice", lambda rows: rows.append(rows[0]))),
+        ("an original with another type of a number", "OBL-IMPROVE: a type declaration changed", typed(other_number_type)),
+        ("an original with another type of an operation", "OBL-IMPROVE: a libfunc declaration changed",
+         typed(other_operation_type)),
+        ("an original with another type of a result", "OBL-IMPROVE: the signature of an entry point changed",
+         typed(other_result_type)),
+        ("a statement without a proof", "statement 0: impl `uncertified`", {"cert.json": hole}),
     ]
     for case in cases:
         t.later(no, *case)
