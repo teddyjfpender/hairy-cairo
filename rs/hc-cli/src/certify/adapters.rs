@@ -3,11 +3,12 @@
 use std::process::Command;
 
 use anyhow::{Context, Result, ensure};
+use hc_sierra::Statement;
 use serde_json::{Value, json};
 
 use super::checks::{Answer, Check, Session, Status, merge, read};
 use super::claims::{self, Grant};
-use super::unit::{CASM, CERT, COSTS, SIERRA, SOURCE, Unit};
+use super::unit::{CASM, CERT, COSTS, GAS, SIERRA, SOURCE, Unit};
 use crate::process;
 
 /// The last part of the claim name, the policy, whether the program has a gas counter, and what the claim gives.
@@ -119,6 +120,28 @@ fn refused(stdout: &[u8], stderr: &[u8], digests: &Value) -> Result<String> {
     verdict["reason"].as_str().map(str::to_owned).context("the refusal has no reason")
 }
 
+/// The most that one `withdraw_gas` takes, and at least 1: `priceOf` in the checker. The report prints this number,
+/// so an answer with another one does not count.
+fn dearest(unit: &Unit) -> Result<u64> {
+    let program = &unit.program;
+    let gas: Value =
+        serde_json::from_slice(unit.bytes(GAS).context("the program has no gas file")?)?;
+    let mut most = 1;
+    for row in gas["gas"].as_array().context("the gas file has no amounts")? {
+        let at = row["statement"]
+            .as_u64()
+            .and_then(|n| usize::try_from(n).ok())
+            .context("no statement")?;
+        let Some(Statement::Invoke(call)) = program.statements.get(at) else { continue };
+        let libfunc =
+            program.libfuncs.iter().find(|f| f.id == call.libfunc).context("an unknown libfunc")?;
+        if libfunc.long.generic == "withdraw_gas" {
+            most = most.max(row["amount"].as_u64().context("a negative amount")?);
+        }
+    }
+    Ok(most)
+}
+
 fn bind(unit: &Unit, verdict: &Value, digests: &Value, rows: &[Row]) -> Result<(Grant, Value)> {
     let grant = rows
         .iter()
@@ -143,12 +166,7 @@ fn bind(unit: &Unit, verdict: &Value, digests: &Value, rows: &[Row]) -> Result<(
         expected["runs"] = verdict["runs"].clone();
     }
     if unit.counter() {
-        // Zero would claim that no run is ever out of gas.
-        ensure!(
-            verdict["gas_per_site"].as_u64().is_some_and(|n| n > 0),
-            "the answer does not say how much gas one gas site takes"
-        );
-        expected["gas_per_site"] = verdict["gas_per_site"].clone();
+        expected["gas_per_site"] = json!(dearest(unit)?);
     }
     if digests.get("casm_sha256").is_none() {
         return Ok((grant, expected));

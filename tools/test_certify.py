@@ -638,12 +638,15 @@ def stand_ins(t: Tests, path: Path, plain: dict, counter: bool) -> None:
     sierra = {"result": "accepted", "claim": PREFIX + kind, "policy": policy,
               "runs": "only runs that end" if counter else "every run stops", "table": [[0, 0]],
               "source_sha256": digests["program.cairo"], "sierra_sha256": digests["sierra.json"]}
+    # hc finds this number in its own gas file, so only the right one counts.
+    price = next((p["gas_per_site"] for p in plain["units"][0]["proved"] if p["checked_by"] == "source-sierra"), None)
+    require((price is not None) == counter, f"{path}: gas for one gas site")
     if counter:
-        sierra["gas_per_site"] = 100
+        sierra["gas_per_site"] = price
     casm = {"result": "accepted", "table": [[0, 0]], "source_sha256": digests["program.cairo"],
             "sierra_sha256": digests["sierra.json"], "casm_sha256": digests["casm.json"]}
     # The end of the claim, the policy, the further fields, and the strength in the report.
-    limits = {"headroom": {"main": 7}, "gas_per_site": 100}
+    limits = {"headroom": {"main": 7}, "gas_per_site": price}
     metered = [("WholeMetered.soundOnly", "sound-only", limits, "sound-only"),
                ("WholeMetered.wordsSoundOnly", "sound-only-words", limits, "sound-only-words")]
     open_ = {"no_run": "OBL-TARGET: no advice"}
@@ -678,14 +681,13 @@ def stand_ins(t: Tests, path: Path, plain: dict, counter: bool) -> None:
         found = [p["claim"] for p in report["units"][0]["proved"] if p["checked_by"] == "source-casm"]
         require(found == ([] if name == "source_sierra" else ["source-to-casm-exact" if exact else "source-to-casm"]),
                 f"{good['claim']}: {found}")
-        # Another positive amount is a fact that only the checker knows, like the numbers of the headroom.
-        bad = [{**good, key: altered(value)} for key, value in good.items() if key != "gas_per_site"]
+        bad = [{**good, key: altered(value)} for key, value in good.items()]
         bad += [{**good, "table": table} for table in ([], [[0, 9]], [[0, 0], [1, 0]], [[0]], [["0", 0]])]
         bad += foreign + [{**good, "claim": x["claim"]} for x, _ in own + wrong_kind if x["claim"] != good["claim"]]
         bad += [{**good, "policy": x["policy"]} for x, _ in own + wrong_kind if (good["claim"], x["policy"]) not in real]
         bad += [{**good, "no_run": 1}, {**good, "extra": "x"}, "", "{", {}]
         bad += [{k: v for k, v in good.items() if k != key} for key in good if key in ("table", "no_run", "headroom", "gas_per_site", "runs")]
-        bad += [{**good, "gas_per_site": gas} for gas in (0, -1, "100")]
+        bad += [{**good, "gas_per_site": gas} for gas in (0, -1, 1, "100", str(price))]
         for value in bad:
             t.later(t.certify, path, result="error", env=played(value, name))
         refused = {k: v for k, v in good.items() if k.endswith("sha256")}
@@ -725,14 +727,14 @@ def stored_files(t: Tests) -> None:
     path = CORPUS / "felt_arith/program.cairo"
     general = "fn main(x: felt252) -> felt252 { x + 1 }\n"
     # The general program has the claim from the pass for simple programs and from the one for the whole language.
-    for file, strength, by in ((path, "exact, stored file", {"source-check-metered"}),
-                               (program(t.work, "general.cairo", general), "exact", {"source-check-metered", "source-casm"})):
+    for file, own in ((path, "exact, stored file"), (program(t.work, "general.cairo", general), "exact")):
         report = t.certify(file, "--require", "source-to-casm-exact", result="certified")
         found = {p["checked_by"]: p["strength"] for p in report["units"][0]["proved"] if p["claim"] == "source-to-casm-exact"}
-        require(found == dict.fromkeys(by, strength), f"{file}: {found}")
+        require(found == {"source-check-metered": own, "source-casm": "exact"}, f"{file}: {found}")
     copy = program(t.work, "comment.cairo", path.read_text() + "// a comment\n")
     report = t.certify(copy, result="certified")
-    require("source-to-casm-exact" not in report["claims"], "a changed stored file keeps its proof")
+    by = [p["checked_by"] for p in report["units"][0]["proved"] if p["claim"] == "source-to-casm-exact"]
+    require(by == ["source-casm"], f"a changed stored file has the proof of the stored one: {by}")
 
 
 TWO = "fn main(x: felt252) -> felt252 {\n    x + x\n}\nfn second(x: felt252) -> felt252 {\n    x + 7\n}\n"
