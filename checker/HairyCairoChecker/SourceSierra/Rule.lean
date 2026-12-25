@@ -806,7 +806,7 @@ of a product without an upper limb is written as that product, so that the searc
 and not a product of new variables. -/
 def productRule (hints : List Division) : Rule := fun fs n args => match args with
   | [[a], [b]] =>
-    let known := remainders fs hints
+    let known := remainders fs (among hints [a, b])
     let a := expand known a
     let b := expand known b
     if canonical fs a && canonical fs b && a.below n && b.below n then
@@ -827,11 +827,11 @@ theorem productRule_sound (hints : List Division) : (productRule hints).Sound gu
   intro full H fs n args es w b outs r h _ pre rel
   unfold productRule at r; split at r
   · next a₀ d₀ _ =>
-    have ea₀ := expand_eval (remainders_sound h hints) a₀
-    have ed₀ := expand_eval (remainders_sound h hints) d₀
+    have ea₀ := expand_eval (remainders_sound h (among hints [a₀, d₀])) a₀
+    have ed₀ := expand_eval (remainders_sound h (among hints [a₀, d₀])) d₀
     dsimp only at r
-    generalize expand (remainders fs hints) a₀ = a at *
-    generalize expand (remainders fs hints) d₀ = d at *
+    generalize expand (remainders fs (among hints [a₀, d₀])) a₀ = a at *
+    generalize expand (remainders fs (among hints [a₀, d₀])) d₀ = d at *
     split at r
     · next ok =>
       cases r

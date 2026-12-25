@@ -37,6 +37,8 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
   `gas_per_site` for each turn of a loop and each recursive call gives the result of the source. Before, the proof allowed such a run to
   panic with `Out of gas`, whatever it started with.
 - `hc certify` can prove programs that divide felts with `felt252_div`.
+- `hc certify` follows `u256` and `u512` from the source: arithmetic, comparisons, conversions, wide products, long division,
+  square roots, and the functions of `core::math` for inverses and products modulo a number. It still refuses `&`, `|` and `^` on integers.
 - The report of `hc optimize --contract` names the entry points that it did not compare, in `not_compared`.
 - `hc-hs` reads, moves and assigns the members of a tuple, as in `q.0`.
 

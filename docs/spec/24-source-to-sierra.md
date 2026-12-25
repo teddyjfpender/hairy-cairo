@@ -9,9 +9,10 @@ take and return (24.7). The claim is `Validated` in
 an accepted check.
 
 **Status.** The checker covers integers of every width with checked, wrapping and
-signed arithmetic, felts and conversions, booleans, tuples, structs, enums and options with `match` and
+signed arithmetic, `u256` and `u512` with long division, square roots and modular inverses, felts and conversions,
+booleans, tuples, structs, enums and options with `match` and
 `?`, calls, inlined helpers, loops, recursion, gas withdrawals, and panics with their exact words. Bitwise
-operations are missing. An accepted check composes with the CASM passes of [chapter 21](21-target-progress.md), so the statement reaches from the source bytes to
+operations are missing (24.7). An accepted check composes with the CASM passes of [chapter 21](21-target-progress.md), so the statement reaches from the source bytes to
 accepted runs of the machine. Read the following with it.
 
 - **Every claim down to CASM is about every accepted run at every placement of memory.** The reference runner packs its
@@ -46,10 +47,11 @@ accepted runs of the machine. Read the following with it.
 | [`SourceSierra/CutPoint`](../../spec/HairyCairoSpec/SourceSierra/CutPoint.lean) | Induction on the length of finished Sierra runs, for a table of claims |
 | [`Length`](../../spec/HairyCairoSpec/SourceSierra/Length.lean), [`Stops`](../../checker/HairyCairoChecker/SourceSierra/Stops.lean) | The beginning of any run, also one that never returns, and a checked bound on its length |
 | [`Term`](../../spec/HairyCairoSpec/SourceSierra/Term.lean), [`Search`](../../spec/HairyCairoSpec/SourceSierra/Search.lean), [`Operation`](../../spec/HairyCairoSpec/SourceSierra/Operation.lean) | Integer terms, facts about them, and the proved arithmetic check. The search for a proof is untrusted |
+| [`Reply`](../../spec/HairyCairoSpec/SourceSierra/Reply.lean), [`WideOperation`](../../spec/HairyCairoSpec/SourceSierra/WideOperation.lean) | What a source operation gives on terms: tests, ranges, divisions, and numbers with several limbs |
 | [`Machine`](../../spec/HairyCairoSpec/SourceSierra/Machine.lean) | The source evaluator as a machine with small steps |
 | [`Symbolic`](../../spec/HairyCairoSpec/SourceSierra/Symbolic.lean), [`Execute`](../../spec/HairyCairoSpec/SourceSierra/Execute.lean), [`Shape`](../../spec/HairyCairoSpec/SourceSierra/Shape.lean) | Source values with unknown numbers, the source steps on them, and all shapes of the arguments |
 | [`Recorded`](../../checker/HairyCairoChecker/SourceSierra/Recorded.lean) | The accepted Sierra meaning, where a run can also record its array appends, and the check that compiled code records them |
-| [`Rule`](../../checker/HairyCairoChecker/SourceSierra/Rule.lean) | For each library function, the list of all its endings, proved against the registry |
+| [`Rule`](../../checker/HairyCairoChecker/SourceSierra/Rule.lean), [`WideRule`](../../checker/HairyCairoChecker/SourceSierra/WideRule.lean), [`Table`](../../checker/HairyCairoChecker/SourceSierra/Table.lean) | For each library function, the list of all its endings, proved against the registry |
 | [`Explore`](../../checker/HairyCairoChecker/SourceSierra/Explore.lean), [`Complete`](../../checker/HairyCairoChecker/SourceSierra/Complete.lean) | The exploration of both programs together, and the proof that it omits no Sierra run |
 | [`Purse`](../../checker/HairyCairoChecker/SourceSierra/Purse.lean) | How much gas a run has used after a number of gas sites, and why a failed withdrawal had too little |
 | [`Fit`](../../checker/HairyCairoChecker/SourceSierra/Fit.lean), [`Widen`](../../checker/HairyCairoChecker/SourceSierra/Widen.lean) | Cut points that prove each other by induction, and the untrusted search for invariants |
@@ -154,9 +156,10 @@ segment of the pointer (`rcSegment`). No claim compares the pointer.
 An entry with both values and `ref` parameters is refused. The reader keeps the two lists apart and not
 their order in the file, so a claim about such an entry could exchange two arguments.
 
-**128-bit products.** The relation of `u128_guarantee_mul` says something only when the verifier of its
-token runs. The accepted meaning (`strictMeaning`) gives the arithmetic to the producer if
-`pairedAt` finds the verifier in the same function. The check asks for exactly that, and refuses a token
+**Products and wide divisions.** `u128_guarantee_mul`, `u256_safe_divmod`, `u512_safe_divmod_by_u256` and
+`u256_guarantee_inv_mod_n` return tokens. Their relations say something only when the verifiers of the tokens
+run. The accepted meaning (`strictMeaning`) gives the arithmetic to the producer if
+`pairedAt` finds the verifiers in the same function. The check asks for exactly that, and refuses a token
 without one (`unverified_refused`).
 
 **Words of a panic.** The accepted Sierra relation of `array_append` does not say that the element is in
@@ -186,13 +189,24 @@ For a called function the table gets a cut point: the function on general argume
 endings. It is explored first, and a call must show the facts of the point. A helper that the source
 does not have, such as a panic function of the corelib, gets a point without a source side.
 
-Three rules need a guess. All three are checked before use.
+Some rules need a guess. Each guess is checked before use.
 
 | Question | Guess | Check |
 | --- | --- | --- |
 | Quotient and remainder of a source division, or the turns of a wrapped result | The divisions that Sierra computed on the path, with every sign | `divides_sound`, `unwind_sound` |
 | The integer that a felt stands for | An integer that a fact of the path names | `stands_sound` |
 | A lower limb without an upper limb | The product itself, so that later terms are powers of the inputs | `remainders_sound` |
+| The limbs of a wide result | The limbs that Sierra has, with each carry decided from the lowest limb up | `split_sound`, `limbs_unique` |
+| Which products are the same | Zero quotients and their remainders, written as 0 and as the dividend on both sides | `resolved_sound`, `written_sound` |
+| A square root | A term that Sierra computed as a root, or the root of a constant | `findRoot_sound` |
+| An inverse modulo a number, or that there is none | The inverse or the common divisor that Sierra computed | `findInverse_sound` |
+
+**Numbers with several limbs.** The source speaks about one number and Sierra about its limbs. Limbs below `2^128` are
+unique, so one theorem (`split_sound`) says when Sierra's cells are the limbs of the source result, and the row of every
+operation on `u256` and `u512` follows from it (`wideRow_of`). On the side of Sierra each library function that returns limbs has
+one general rule, which is proved from its relation. Two facts keep both sides on the same case. Equal numbers
+have equal limbs (`limbsFacts_sound`), and a number with an inverse has no common divisor with the modulus above one
+(`clashFacts_sound`). No rule knows a program.
 
 **Loops and recursion.** Both front ends compile a loop to a Sierra function that calls itself. So a cut
 point can also start at a loop of the source, and a call can use a cut point that is not proved yet. A group
@@ -214,7 +228,9 @@ run. A wrong proposal makes the check refuse.
 **A refusal proves nothing about the program.** The reason `not proved that the Sierra result is the one of the
 source` is the one that a wrong compilation gets. A right compilation gets it too if the search loses a fact. Known
 cases, on both front ends with gas, are a loop with `panic(array!['boom'])` in its body, and a loop that
-negates a `bool` and counts in a `ref` parameter.
+negates a `bool` and counts in a `ref` parameter. On `u256`, `x * 997 * y / 1000` is accepted, but a function that
+returns `x * 997 * y` is refused with the upstream front end: Sierra has a product there and the source its lower limb, and
+the results are not compared in one form.
 
 The plan for this work had the compiler or a tool propose a script of matching steps. The exploration
 makes that unnecessary, also for the loops of the corpus.
@@ -457,10 +473,10 @@ claim is false for a wrong program, not only that the checker refuses it.
 | The class with a gas counter | Chapter 21 accepts a panic result type only from a closed list of hashes: for a single loop `felt252`, `u16` and `u256`, with the exact panic words of the corpus programs (`ChargedLayout.shapeAt`), and for a call graph `u32`, `u64`, `bool`, `felt252` and four tuples (`ChargedNetworkLayout.known`). Measured on small programs with the Rust backend: `loop_sum` still passes with `u32`, another operation, an assertion or an argument. It is refused with `felt252`, or if the loop only counts in `u64`. Five other loops, with `u8`, `felt252` or `bool` results, are refused too. The source-to-Sierra part accepts five of these seven |
 | Panics with several words | The source-to-Sierra part accepts `panic(array!['a', 'b'])`, and the words would be compared. The CASM class of chapter 21 does not type the array, so there is no claim down to CASM. With gas it refuses every `panic(array![..])` that was tried |
 | Array arguments | Refused |
-| Bitwise operations | Refused. The accepted Sierra meaning has no arithmetic for the builtin |
+| Bitwise operations | Refused, on every width. Four things are missing. The accepted relation of `bitwise` and `uN_bitwise` says that a record with the two inputs is in memory, and nothing about its outputs. That the outputs are `&`, `^` and `\|` is the contract `air.bitwise` of [chapter 2](02-trust-base.md), an assumption about the prover that is off by default. A rule of this check holds for every memory (`Rule.Sound`), so it cannot use a contract, and the claims have no place that would name one. And the typing gate of chapter 21 has no rule for these library functions. It would need the contract too: without it an output can be any felt, so it does not have the type `u8`. And the contract speaks only about the records of the builtin segment, counted from its base (`Chain`), while for the typing gate the pointer is any felt. So the claim must also know which record a pointer is at. `Provenance` of [chapter 2](02-trust-base.md) finds that, but no theorem connects it with the class of accepted runs |
 | Enum arguments | Accepted under any name: an enum with two variants, where the second holds nothing and the first holds nothing or a value that the typing gate reads (`bool`, `Option<u8>`, `enum { A: (u8, u16), B }`), and an enum with three variants that hold an unsigned word up to 128 bits, a pair of that word, and nothing. Its form is read from the declaration (`variantAt`), and it is the form of the enum in `match_enum`. Every other enum is refused as an argument, for example three variants without payloads, `enum { A, B: u8 }` and `Result<u8, u8>`. So `match_enum` says little about enums in general |
 | Values and `ref` parameters together | Refused, because the reader does not keep their order |
-| Division | The quotient must be one that Sierra computed on the path, up to signs, or a quotient of two constants |
+| Division, square roots and inverses | The result must be one that Sierra computed on the path, for a quotient up to signs, or a quotient of two constants |
 | Panic results | Read only for the result types of the typing gate. `Result<u8, u8>` and every other enum whose second variant has a payload are not among them (`Option<u8>` is), and the reason of the refusal says so. A user type with the form of a panic result is refused as a result, also if it never panics. A function that can panic and takes arguments must take a range check first |
 | The source fragment | Most corpus programs are refused by the reader. The reason is recorded for each |
 

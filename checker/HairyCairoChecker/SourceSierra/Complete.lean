@@ -563,7 +563,7 @@ theorem helper_owes {price v least : Nat} {most : Int} {c : Point} {s : State} {
     cases q : c.purse with
     | none => rfl
     | some i => simp [Point.takes, q, fn] at takes
-  simp only [State.back, State.purseBack, none_, fn, Option.isSome_none, Bool.false_eq_true, ite_false] at e
+  simp only [State.back, State.purseBack, none_, fn, Option.isSome_none] at e
   obtain ⟨u₀, some_, e⟩ := Option.bind_eq_some_iff.mp e
   split at e
   case isFalse => cases e
@@ -573,18 +573,54 @@ theorem helper_owes {price v least : Nat} {most : Int} {c : Point} {s : State} {
   simp only [State.back, resumeAt, fn]
   rwa [show u.value w' = u.value w by simp only [Purse.value, Term.eval_congr keep low]]
 
+/-- An ending passed no fewer gas sites than the start. -/
+theorem shows_later {v v' : Nat} {m : Run} {e : SEnd} (h : Shows v m (e.den w v'))
+    (on : spentFocus e.focus = false) : v ≤ v' := by
+  obtain ⟨f, env⟩ := e
+  cases f <;> first
+    | (obtain ⟨n, seen, le, _⟩ := h
+       simp only [SEnd.den, Cairo.Res.visits, Option.some.injEq, reduceCtorEq] at seen <;> omega)
+    | cases on
+
+/-- A function of the source without a counter leaves the counter alone. -/
+theorem still_owes {price v v' least : Nat} {most : Int} {w₁ : World} {m : Run} {c : Point} {s : State}
+    {values : List Term} {args xs : List Nat} {a : Alt} {fn : Start × List SV} (ow : s.Owes price w v least most)
+    (some_ : c.fn = some fn) (none_ : c.purse = none) (here : spentFocus s.src.focus = false)
+    (keep : ∀ i < s.ints, w i = w' i) (sh : Shows v m (a.ending.den w₁ v')) :
+    (s.back c values args xs a).Owes price w' v' least most := by
+  intro u e
+  simp only [State.back, State.purseBack, none_, some_, Option.isSome_some, Bool.true_and] at e
+  split at e
+  · cases e
+  next on =>
+  obtain ⟨u₀, paid, e⟩ := Option.bind_eq_some_iff.mp e
+  split at e
+  case isFalse => cases e
+  next low =>
+  cases e
+  have on := Bool.eq_false_iff.mpr on
+  have := (here ▸ ow u paid).later (shows_later sh on)
+  have after : spentFocus (s.back c values args xs a).src.focus = false := by
+    simp only [State.back, resumeAt, some_]
+    rw [← spent_subst (c.names' s values) a.ending.focus] at on
+    simp only [SEnd.subst]
+    revert on
+    cases a.ending.focus.subst (c.names' s values) <;> exact id
+  rw [after, show u.value w' = u.value w by simp only [Purse.value, Term.eval_congr keep low]]
+  exact this
+
 /-- The counter after a function of the source. -/
 theorem back_owes {price v least : Nat} {most : Int} {w₁ w₂ : World} {c : Point} {s : State}
     {values : List Term} {args xs : List Nat} {a : Alt} {fn : Start × List SV}
     (after : a.Owes price (a.outs.map (cellsDen w₁)) (a.ending.den w₁ v) v least
       (most + ((s.purse.map (·.rise)).getD 0)))
-    (some_ : c.fn = some fn)
+    (some_ : c.fn = some fn) (counts : c.purse.isSome = true)
     (seen : (fun i => (c.names' s values i).eval w₂) = w₁) :
     (s.back c values args xs a).Owes price w₂ v least most := by
   intro u e
   simp only [State.back, State.purseBack] at e
   split at e
-  · simp only [some_, Option.isSome_some, ite_true, reduceCtorEq] at e
+  next none_ => rw [none_] at counts; cases counts
   · split at e
     case h_2 => cases e
     next u₀ i rise has pays =>
@@ -706,11 +742,16 @@ theorem call_covered {gs : Guess} {T : List Point} {s : State} {f : SFunc} {args
       simpa only [SCfg.den_congr keep scope.2] using h
     | some x =>
       obtain ⟨g₀, env⟩ := x
-      refine ⟨v', keep, Nat.le_add_right _ _, facts', back_owes after fn seen, _, track, on,
-        fun r h => ?_⟩
-      simp only [State.back, resumeAt, fn] at h
       simp only [fn, sameSource, Bool.and_eq_true] at source
       obtain ⟨at_, same⟩ := source
+      have pays : (s.back c vals args xs a).Owes cx.price w₂ v' least most := by
+        cases q : c.purse with
+        | none =>
+          refine still_owes ow fn q ?_ keep sh
+          rw [Start.here_sound at_]; cases g₀ <;> rfl
+        | some _ => exact back_owes after fn (q ▸ rfl) seen
+      refine ⟨v', keep, Nat.le_add_right _ _, facts', pays, _, track, on, fun r h => ?_⟩
+      simp only [State.back, resumeAt, fn] at h
       have sc := scope.2
       simp only [SCfg.within, Bool.and_eq_true] at sc
       refine back_shows (x := a.ending.subst (c.names' s vals)) (w' := w₂) (w₀ := w₀) (env := env)
@@ -736,7 +777,7 @@ theorem results_den {s : State} (h : Holds w s.facts) (outs : List Cells) :
   refine List.map_congr_left fun x _ => ?_
   simp only [Function.comp, cellsDen, words, List.map_map]
   exact List.map_congr_left fun t _ => by
-    simp only [Function.comp, expand_eval (remainders_sound h s.hints) t]
+    simp only [Function.comp, expand_eval (remainders_sound h (among s.hints outs.flatten)) t]
 
 theorem gatherAll_ok {f : State → Except Stop (List Alt)} : ∀ {ss : List State} {as : List Alt},
     gatherAll f ss = .ok as → ∀ s ∈ ss, refuted s.facts = true ∨
