@@ -352,6 +352,12 @@ def check_reads(tools, base, pool):
         hidden = entry == "pay"
         _, rows = tools.report(*paths, "--ignore-reads", expect=UNKNOWN if hidden else FINDING)
         require(rows[entry]["result"] == ("not decided" if hidden else "different"), f"{name}: {rows[entry]}")
+    # The place is the one that stopped the weaker proof. A read in front of it is not to blame.
+    both, new = IMPOSSIBLE
+    paths = tools.pack("skipped", edited(both)), tools.pack("skipped2", edited(new, edited(both)))
+    for options, read in ((), True), (("--ignore-reads",), False):
+        obstacle = tools.report(*paths, *options, "--no-search", expect=UNKNOWN)[1]["sum"]["obstacle"]
+        require(("storage_read_syscall" in obstacle["reason"]) == read, f"{options}: {obstacle}")
     for name, (entry, _, edits, _) in CHANGED.items():
         new = tools.pack("new", edited(edits))
         _, rows = tools.report(base, new, "--entry", entry, "--ignore-reads", "--no-search", expect=UNKNOWN)
