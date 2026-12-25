@@ -85,7 +85,7 @@ limits of a type argument. There are also `min`, `max`, `abs`, `sqrt`, `bitand`,
 `felt(x)` for `x` modulo the prime and `inverse`.
 An output `_` can have any value. An output `owed(e)` should be `e`, but this operation
 does not check it. A later one has to, as `u128_mul_guarantee_verify` does for
-`u128_guarantee_mul`.
+`u128_guarantee_mul`. A Lean proof does not cover such an output, and the line `proved` says so.
 
 ## What the lines say
 

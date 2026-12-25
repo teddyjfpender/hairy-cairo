@@ -13,7 +13,7 @@ code: stale-class
 | --- | --- | --- |
 | `usage` | The command line is not valid, or a file is not of the kind that the command takes. | `next` names the kind. `hc COMMAND --help` lists the arguments. |
 | `stale-class` | A class file is older than its source, and a new build does not give the same class or needs another Scarb. | Run `scarb build`, or set `HC_SCARB`. See [below](#a-class-file-that-is-older-than-its-source). |
-| `stale-traces` | The source, `Scarb.toml` or `Scarb.lock` changed after the tests ran, so the saved traces belong to another program. | Run the command with `--run`. See [Run the tests again](gas.md#run-the-tests-again-after-an-edit). |
+| `stale-traces` | The source, `Scarb.toml` or `Scarb.lock` of the package, or of one that it uses by a path, changed after the tests ran, so the saved traces belong to another program. | Run the command with `--run`. See [Run the tests again](gas.md#run-the-tests-again-after-an-edit). |
 | `missing-traces` | `hc gas` or `hc advise` found no saved test run, or one that was stopped before its last test. | Run the command in `next`, which runs the tests with Starknet Foundry. |
 | `unknown-entry-point` | The class has no entry point with this name or selector, or no saved test call has it. | Use a name from the message or from the report without `--entry`. |
 | `unknown-test` | No test has a name with the text of `--test` in it, or the project has no test. | Leave out `--test`, or give a part of a name that `snforge test` prints. |

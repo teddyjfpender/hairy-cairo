@@ -93,13 +93,15 @@ An operation that does not exist, or a branch that it does not have, is an error
 `refused` gives the reason of the checker. It does not mean that the rule is wrong. `needs` says what
 is missing for a proof: a meaning for an operation, [an equation](#prove-a-rule), or another claim,
 because the theorem keeps every request to the system. `not run` says why a use could not run by itself,
-or why the rule does not rewrite it.
+or why the rule does not rewrite it. `not reached` counts the inputs whose runs left before the operation that the rule
+replaces, for example at a `given` that needs one exact number. They count neither as equal results nor as a saving.
+Only if such a run got dearer, it speaks against the rule. The JSON has their number as `inputs_left_early`.
 
 For each kind of use, the lab writes a program with just the lines of the rule. Their operands are its
 arguments. It runs the program before and after on the ends of each range, the constants of the use
 and their neighbours. Then it looks for inputs that get to each branch of `find` and to the values that
 decide there: for `u64_eq(q, 5)` behind a division by 1000 these are 4999, 5000 and 5999. It makes a
-counterexample smaller while it still fails. The report says how many inputs get to the line of `find`. If
+counterexample smaller while it still fails. The report says how many inputs do not get to the line of `find`. If
 no run took one of its branches, `open` names the branch, and the rule counts as unknown until a proof or
 [a solver](#ask-a-solver) covers it. If the checker ever
 accepted a use that a run refutes, the command would stop and say so.
@@ -124,10 +126,10 @@ time. Until the end its `result` is `null`. The field `complete` says whether pr
 
 | Exit code | Meaning |
 | --- | --- |
-| 0 | For each rule at least one kind of use ran, no run speaks against it, and no branch of `find` is left open |
+| 0 | For each rule at least one run came to the operation that it replaces, no run speaks against it, and no branch of `find` is left open |
 | 1 | A run gives another result or costs more, or Lean refuses the file of `--proof` |
 | 2 | An error, such as a file that cannot be read |
-| 3 | Nothing could be tested for one of the rules, or no run took a branch of `find` and no proof and no solver covers it. `--allow-unknown` makes it 0. |
+| 3 | Nothing could be tested for one of the rules, because no use ran or each run left before the operation. Or no run took a branch of `find` and no proof and no solver covers it. `--allow-unknown` makes it 0. |
 
 ## Ask a solver
 

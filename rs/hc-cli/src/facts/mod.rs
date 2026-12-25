@@ -24,7 +24,7 @@ use self::proof::Proofs;
 use self::rows::Entry;
 use crate::diff::class::{Class, Key};
 use crate::exit::{ERROR, UNKNOWN};
-use crate::problem::{self, Code, Problem};
+use crate::problem;
 use crate::report::{Basis, Sink};
 use crate::words::{self, Words};
 use crate::{fresh, names, same};
@@ -130,14 +130,7 @@ fn classes(options: &Options, view: View) -> Result<Value> {
     }
     if !options.entry.is_empty() {
         rows.retain(|row| row["entry_points"].as_array().is_some_and(|list| !list.is_empty()));
-        if rows.is_empty() {
-            return Err(Problem::new(
-                Code::UnknownEntryPoint,
-                format!("no class has an entry point {}", options.entry.join(", ")),
-                "leave out --entry to see all entry points",
-            )
-            .into());
-        }
+        same::require_entries(&options.entry, &rows)?;
     }
     let result = summary(&rows);
     let unknown = result == "unknown";

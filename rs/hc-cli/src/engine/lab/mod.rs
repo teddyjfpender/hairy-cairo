@@ -80,8 +80,8 @@ pub(crate) struct Options {
     solver: Option<PathBuf>,
     /// Exit with 0 and not with 3 if something is unknown. The report still names it.
     ///
-    /// A rule is unknown if no run tested it, or if no run took one of the branches of `find` and nothing
-    /// says that none can.
+    /// A rule is unknown if no run came to the operation that it replaces, or if no run took one of the
+    /// branches of `find` and nothing says that none can.
     #[arg(long)]
     allow_unknown: bool,
     /// Print the full report as JSON.
@@ -311,8 +311,11 @@ struct Shape {
 /// What a kind of use does by itself.
 struct Verdict {
     notes: Notes,
-    /// The least and the most gas that a run saves.
+    /// The least and the most gas that a run saves. Nothing if no run came to the operation that the
+    /// rule replaces.
     saves: Option<(i64, i64)>,
+    /// Runs that left before that operation. They say nothing for the rule.
+    left: usize,
     wrong: bool,
     dearer: bool,
     proved: bool,
@@ -496,6 +499,7 @@ fn judge(
     let mut v = Verdict {
         notes: Notes::default(),
         saves: None,
+        left: 0,
         wrong: false,
         dearer: false,
         proved: false,
@@ -635,37 +639,45 @@ fn report(
     alone: &Fragment,
     types: &Types,
     files: [&Path; 2],
-    samples: Vec<Sample>,
+    mut samples: Vec<Sample>,
 ) -> Result<()> {
-    let total = count(samples.len(), "input");
-    let ends: Vec<_> = samples.iter().filter_map(|s| alone.end(&s.old)).collect();
-    if ends.is_empty() {
-        let why = "after the lines before it, so nothing tested the rule";
-        v.notes.say("not run", format!("none of {total} gets to the line of `find` {why}"));
+    let wrong = |s: &Sample| s.old.values != s.new.values;
+    let dearer = |s: &Sample| s.new.gas > s.old.gas;
+    let all = samples.len();
+    // A run that leaves early can still speak against a rule, but not for it.
+    samples.retain(|s| dearer(s) || !alone.left(s));
+    v.left = all - samples.len();
+    if v.left > 0 {
+        let text = format!(
+            "{} of {} left before the operation that the rule replaces, and count for nothing",
+            v.left,
+            count(all, "input")
+        );
+        v.notes.say("not reached", text);
+    }
+    if samples.is_empty() {
         return Ok(());
     }
+    let total = count(samples.len(), "input");
+    let ends: Vec<_> = samples.iter().filter_map(|s| alone.end(&s.old)).collect();
     v.unseen = (0..alone.branches).filter(|b| !ends.contains(b)).collect();
     let saved = |s: &Sample| s.old.gas - s.new.gas;
     let all = samples.iter().map(saved);
     v.saves = all.clone().min().zip(all.max());
     let ways = paths(&samples);
-    let wrong = |s: &Sample| s.old.values != s.new.values;
-    let dearer = |s: &Sample| s.new.gas > s.old.gas;
     let bad = samples.iter().filter(|s| wrong(s)).count();
     v.wrong = bad > 0;
     v.dearer = !v.wrong && samples.iter().any(dearer);
     if !v.wrong {
-        let others = if ends.len() == samples.len() {
-            String::new()
-        } else {
-            format!(", and {} of them get to the line of `find`", ends.len())
-        };
-        v.notes.add(Basis::Measured, format!("equal results on {total}{others}"));
+        if !ends.is_empty() {
+            // The others are only here because they got dearer.
+            let equal = count(ends.len(), "input");
+            v.notes.add(Basis::Measured, format!("equal results on {equal}"));
+        }
         for way in ways {
             v.notes.add(Basis::Measured, way);
         }
     }
-    let mut samples = samples;
     if v.wrong {
         let at = samples.iter().position(wrong).context("no counterexample")?;
         let s = alone.shrink(types, files, samples.swap_remove(at), wrong)?;
@@ -878,14 +890,14 @@ fn chosen(options: &Options) -> Result<Vec<Rule>> {
 const BAD: &str =
     "correct the rule with the smallest input that is wrong or dearer, or exclude it with `when`";
 const REFUSED: &str = "finish the proof. `lake env lean` with the file of --proof, in the directory of --lean, shows what is left";
-const UNTESTED: &str = "read after `not run` and `open` what no run tested. A program with a use of the rule (--on), a \
-                        proof (--lean) or an SMT solver (--solver) can decide it";
+const UNTESTED: &str = "read after `not run`, `not reached` and `open` what no run tested. A program with a use of the rule \
+                        (--on), a proof (--lean) or an SMT solver (--solver) can decide it";
 
 /// Kinds of use with their verdicts.
 #[derive(Default)]
 struct Kinds {
     rows: Vec<Value>,
-    /// How many ran, before and after the rewrite.
+    /// How many ran up to the operation that the rule replaces, before and after the rewrite.
     ran: usize,
     bad: bool,
     /// No run took one of the branches, and neither the checker nor a solver excludes it.
@@ -896,7 +908,7 @@ struct Kinds {
 }
 
 impl Kinds {
-    /// The checker accepts each kind that ran.
+    /// The checker accepts each kind that was tested.
     fn accepted(&self) -> bool {
         let ran = |r: &&Value| !r["saves"].is_null();
         self.ran > 0 && self.rows.iter().filter(ran).all(|r| r["proved"] == true)
@@ -930,8 +942,8 @@ impl Kinds {
         v.notes.print("    ");
         self.rows.push(json!({
             "lines": shape.lines, "uses": shape.uses, "programs": shape.programs.len(),
-            "runs": shape.runs, "saves": v.saves, "proved": v.proved, "wrong": v.wrong,
-            "dearer": v.dearer, "branches_not_run": v.unseen, "solver": v.solver.json(),
+            "runs": shape.runs, "saves": v.saves, "inputs_left_early": v.left, "proved": v.proved,
+            "wrong": v.wrong, "dearer": v.dearer, "branches_not_run": v.unseen, "solver": v.solver.json(),
             "made_from_text": made, "notes": v.notes.json(),
         }));
         Ok(())
@@ -977,7 +989,10 @@ impl Kinds {
             notes.add(Basis::Estimated, text);
         }
         if self.open > 0 {
-            notes.say("not run", format!("{} runs are of kinds that did not run here", self.open));
+            notes.say(
+                "not run",
+                format!("{} runs are of kinds that were not tested here", self.open),
+            );
         }
         notes
     }
@@ -1154,7 +1169,7 @@ pub(crate) fn run(options: &Options) -> ExitCode {
 const FORMAT: &str = "hc-rule/v1";
 
 /// Try the rules. The answer is no if a run speaks against one, or if Lean refuses a proof. It is
-/// unknown if no run tested one. `save` gets the finished parts.
+/// unknown if no run came to the operation that one replaces. `save` gets the finished parts.
 fn test(options: &Options, save: impl Fn(&Value) -> Result<()>) -> Result<(Value, u8)> {
     let doc = |result, next: Option<&str>, reports: &[Value]| json!({"format": FORMAT, "result": result, "next": next, "reports": reports});
     let all = sources(&options.programs)?;

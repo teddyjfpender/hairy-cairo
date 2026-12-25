@@ -364,6 +364,9 @@ fn class(out: &mut String, class: &Value) {
             text_of(&class["only_in"])
         );
     }
+    if super::is_empty(class) {
+        out.push_str("  not decided: no version has an entry point, so nothing was compared.\n");
+    }
     // A class without a counterpart has no comparison.
     if !matches!(text_of(&class["abi"]["result"]), "" | "equal") {
         diff::abi_text(out, &class["abi"], usize::MAX);

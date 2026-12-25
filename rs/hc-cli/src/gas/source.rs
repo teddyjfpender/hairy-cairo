@@ -6,6 +6,10 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 
+use anyhow::Result;
+
+use crate::manifest::{self, Closure};
+
 /// A line of a file. The file is an index into [`Sources::files`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(super) struct Place {
@@ -54,7 +58,7 @@ pub(super) struct Sources {
     joined: HashMap<(Chain, Chain), Chain>,
     attributes: HashSet<Place>,
     /// See [`Self::packages`].
-    packages: BTreeSet<PathBuf>,
+    used: Closure,
 }
 
 impl Sources {
@@ -70,7 +74,7 @@ impl Sources {
             by_chain: HashMap::from([(Vec::new(), NOWHERE)]),
             joined: HashMap::new(),
             attributes: HashSet::new(),
-            packages: BTreeSet::new(),
+            used: Closure::default(),
         }
     }
 
@@ -166,21 +170,28 @@ impl Sources {
         name(&self.root, path).map_or_else(|| path.display().to_string(), |(name, _)| name)
     }
 
-    /// Directories of the packages whose code the calls used, and of the tested package.
+    /// Directories of the tested package, of the packages whose code the calls used, and of all that
+    /// these use by a path.
     pub(super) fn packages(&self) -> &BTreeSet<PathBuf> {
-        &self.packages
+        &self.used.packages
+    }
+
+    /// Directories of the workspaces of these packages.
+    pub(super) fn workspaces(&self) -> &BTreeSet<PathBuf> {
+        &self.used.workspaces
     }
 
     /// Add every source file of the packages that are in use. A file with only declarations has
-    /// no gas, and an edit in it can still be a cause.
-    pub(super) fn add_packages(&mut self) -> std::io::Result<()> {
-        self.packages.insert(self.root.clone());
+    /// no gas, and an edit in it can still be a cause. The same holds for a whole package.
+    pub(super) fn add_packages(&mut self) -> Result<()> {
+        let mut start = BTreeSet::from([self.root.clone()]);
         for file in self.files.iter().filter(|file| !file.dependency) {
             let package =
                 file.path.ancestors().skip(1).find(|dir| dir.join("Scarb.toml").is_file());
-            self.packages.extend(package.map(Path::to_path_buf));
+            start.extend(package.map(Path::to_path_buf));
         }
-        let mut todo: Vec<PathBuf> = self.packages.iter().cloned().collect();
+        self.used = manifest::closure(&self.root, start.into_iter())?;
+        let mut todo: Vec<PathBuf> = self.used.packages.iter().cloned().collect();
         while let Some(directory) = todo.pop() {
             let mut entries: Vec<_> =
                 std::fs::read_dir(&directory)?.collect::<std::io::Result<_>>()?;

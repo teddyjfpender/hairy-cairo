@@ -134,6 +134,8 @@ pub(super) struct Scope {
     pub(super) mutable: HashSet<String>,
     /// Generic parameters. A call through one runs code that the user of a component supplies.
     generic: HashSet<String>,
+    /// Variables that can hold a closure. A call of one is no call of a function with its name.
+    closures: HashSet<String>,
 }
 
 /// A place in storage, as the source text names it.
@@ -217,6 +219,9 @@ impl Scope {
         for name in tree.declared(body) {
             *seen.entry(name).or_default() += 1;
         }
+        // Another variable with this name need not hold the state.
+        scope.state.retain(|name| !seen.contains_key(name.as_str()));
+        scope.closures.extend(params.iter().map(|param| param.name.clone()));
         for pattern in tree.inside(body).filter(|&n| tree.child(n, "ModifierList").is_some()) {
             // `mut x` in a pattern. The other modifier is `ref` of an argument.
             if let Some(name) = tree.child(pattern, "TerminalIdentifier") {
@@ -225,6 +230,9 @@ impl Scope {
         }
         for statement in tree.inside(body).filter(|&n| tree.is(n, "StatementLet")) {
             let Some((name, value)) = simple_let(tree, statement) else { continue };
+            if tree.is(value, "ExprClosure") {
+                scope.closures.insert(name.to_owned());
+            }
             // With one declaration the name means the same in the whole function.
             if seen.get(name) != Some(&1) || params.iter().any(|param| param.name == name) {
                 continue;
@@ -499,6 +507,9 @@ impl Library {
         }
         if name.ends_with("_syscall") {
             return system(name);
+        }
+        if object.is_none() && before.is_empty() && scope.closures.contains(name) {
+            return Effect::anything(format!("{name} is a variable that holds a function"));
         }
         let owner = before.last().copied().unwrap_or_default();
         if scope.generic.contains(owner) {

@@ -328,7 +328,9 @@ pub(super) fn build(input: &Value, types: &Types, of: &Use) -> Result<Fragment> 
     }
     // The variant for runs that do not get to the last line.
     let divides = |s: &Step| s.info.params.iter().any(|t| types.positive.contains_key(t));
-    if of.steps.iter().any(|s| (s.branch.is_some() && s.info.outs.len() > 1) || divides(s)) {
+    let early =
+        of.steps.iter().any(|s| (s.branch.is_some() && s.info.outs.len() > 1) || divides(s));
+    if early {
         structs.push(sheet.unit(&[named(1)]));
     }
     let mut variants = vec![named(2)];
@@ -473,6 +475,11 @@ impl Fragment {
         (0..self.branches).find(|i| {
             hc_compile::registry::variant_selector(self.variants, *i).to_string() == *chosen
         })
+    }
+
+    /// Both runs left before the line that the rule replaces.
+    pub(super) fn left(&self, sample: &Sample) -> bool {
+        [&sample.old, &sample.new].iter().all(|run| self.end(run).is_none())
     }
 
     /// Run both programs on the same inputs: samples, others that `aim` finds from these, and `more`.

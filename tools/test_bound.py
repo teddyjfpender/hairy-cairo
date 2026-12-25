@@ -405,6 +405,14 @@ def check_compare(t: Tests, root: Path) -> None:
     for row in found["open_nested"]["repetitions"]:
         require(row["old"] == row["new"] > 0 == row["change"], f"open_nested: {row}")
     require(found["open_count"]["repetitions"] is None and not found["fixed_while"]["repetitions"], "repetitions")
+    # In the other direction, that entry point is gone.
+    gone = {row["entry"]: row for row in t.json(old, "--compare", path, "--allow-unknown")["compared"]["entries"]}
+    row = gone["open_count"]
+    require(set(gone) == set(points) and row["new"] is row["change"] is row["new_parameters"] is None
+            and row["old"] and row["old_parameters"], f"an entry point that is gone: {row}")
+    t.run(old, "--compare", path, "--allow-unknown", code=FINE, says="open_count, only in the old class")
+    require("open_count" not in t.run(old, "--compare", path, "--entry", "fixed_read", code=FINE), "--entry")
+    require(row["repetitions"] is None and gone["open_nested"]["repetitions"], f"repetitions: {gone}")
     text = t.run(path, "--compare", old, "--entry", "fixed_read", code=FINE, says="old           new")
     require("fixed_while" not in text and "dearest path" not in text, text)
     t.run(path, "--entry", "fixed_read", "--compare", old, "--max", "1", code=FINDING)

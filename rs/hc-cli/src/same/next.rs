@@ -6,7 +6,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use super::{Options, settled, signatures};
+use super::{Options, is_empty, settled, signatures};
 use crate::fresh;
 use crate::process::word;
 
@@ -100,7 +100,8 @@ pub(super) fn step(options: &Options, rows: &[&Value]) -> Option<String> {
             )
         });
     }
-    let open = of("not decided");
+    let (empty, open): (Vec<&Value>, Vec<&Value>) =
+        of("not decided").into_iter().partition(|row| is_empty(row));
     if !open.is_empty() {
         let read: Vec<&Value> = open.iter().copied().filter(|row| reads(row)).collect();
         if !options.ignore_reads && !read.is_empty() {
@@ -138,6 +139,13 @@ pub(super) fn step(options: &Options, rows: &[&Value]) -> Option<String> {
             "nothing is known about {}. Read the code at `obstacle` and test it, or compare after each \
              small edit",
             listed(&open)
+        ));
+    }
+    if !empty.is_empty() {
+        return Some(format!(
+            "{} has nothing to compare, because it has no entry point. Give the class that you deploy, or use \
+             `hc diff` for its ABI",
+            listed(&empty)
         ));
     }
     (!rows.iter().all(|row| settled(row)))
