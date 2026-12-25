@@ -125,7 +125,7 @@ It cannot judge whether a row is right. A reviewer has to compare the row with w
 | `Leave out suggestions that save less gas than this`, `on a copy of the project: build it, run all tests, compare the gas`, `and the one for all together`, `with the saved traces` | - | What an option or the command does | - |
 | `unknown: ……: …`, `unknown: test …:`, `unknown: …:`, `broken_files`, `untraced` | unknown | Calls, tests or files that could not be read. Calls with the same reason are in one line. Exit code 3 | - |
 | `failed_tests` | reported | As in `hc gas`. Exit code 1. The suggestions are from the other tests. | - |
-| `run the tests, compare with hc gas diff, and ask again` | - | The result and the exit code choose this text. It is advice and no result. `rs/hc-cli/src/report.rs` prints it as `next`. | That a patch is right for your program. The reader has to judge what it `assumes`. |
+| `keep a copy of the project`, `run the tests, compare the gas with hc gas diff and the behaviour of the class files with hc same --ignore-reads, and ask again` | - | The result and the exit code choose this text. It is advice and no result. `rs/hc-cli/src/report.rs` prints it as `next`. | That a patch is right for your program. The reader has to judge what it `assumes`. |
 | `a … times a … fits, and a product of two u256 costs several times more` | estimated | The bits of the declared types: a product of two numbers with 64 bits has 128. The gas of the edit is in `estimate`. | How much it saves |
 | `are read together and fit one slot as members of a packed struct` | estimated | `gas/advise/rules.rs HALVES`: the bits of the declared types fit into the low 128 and the 123 above them | That their values are read together in every call |
 

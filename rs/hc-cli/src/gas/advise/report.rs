@@ -136,14 +136,17 @@ impl Advised<'_> {
         if verdict == Verdict::Finding {
             return Some(crate::gas::report::FAILED.into());
         }
-        let apply = "run the tests, compare with `hc gas diff`, and ask again";
+        // A build with the patch replaces the class and the traces, so without a copy nothing is left to compare.
+        let keep = "keep a copy of the project";
+        let apply = "run the tests, compare the gas with `hc gas diff` and the behaviour of the class files \
+                     with `hc same --ignore-reads`, and ask again";
         if self.together.is_some() {
             Some(self.patches.as_ref().map_or_else(
-                || format!("write the patches with --patches DIR, apply DIR/{TOGETHER} with `git apply`, {apply}"),
-                |directory| format!("apply {} with `git apply`, {apply}", directory.join(TOGETHER).display()),
+                || format!("{keep}, write the patches with --patches DIR, apply DIR/{TOGETHER} with `git apply`, {apply}"),
+                |directory| format!("{keep}, apply {} with `git apply`, {apply}", directory.join(TOGETHER).display()),
             ))
         } else if self.good.iter().any(|one| one.suggestion.safety != Safety::Layout) {
-            Some(format!("apply the `patch` of the suggestion with `git apply`, {apply}"))
+            Some(format!("{keep}, apply the `patch` of the suggestion with `git apply`, {apply}"))
         } else if !self.good.is_empty() {
             Some("use the patch only if no deployed contract has data in the old layout".into())
         } else if !self.skipped.is_empty() {

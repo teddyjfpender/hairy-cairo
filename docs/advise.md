@@ -64,13 +64,13 @@ Tests can miss a change of behaviour. So keep the old class, build again, and co
 [`hc same`](same.md):
 
 ```sh
-hc same old.contract_class.json target/dev/shop_Shop.contract_class.json
+hc same old.contract_class.json target/dev/shop_Shop.contract_class.json --ignore-reads
 ```
 
 It proves that an entry point is the same, or runs both versions with many inputs to find a difference. A patch that
 removes a read can end in `not decided`, which says nothing about the behaviour. With `--ignore-reads` the command
-can prove [a weaker claim](same.md#a-version-that-reads-less) for `repeated-read`, `read-in-loop` and `repeated-info`. A
-patch for `unused-members` stays `not decided`, because the old code also checks the members that it does not use.
+can prove [a weaker claim](same.md#a-version-that-reads-less) for `repeated-read`, `read-in-loop` and `repeated-info`,
+and names it `same apart from reads`. A patch for `unused-members` stays `not decided`, because the old code also checks the members that it does not use.
 
 ## What it finds
 
