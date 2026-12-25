@@ -88,7 +88,7 @@ pub(super) fn step(options: &Options, rows: &[&Value]) -> Option<String> {
             ));
         }
         let unsigned: Vec<&Value> =
-            open.iter().copied().filter(|row| signatures::hopeless(row)).collect();
+            open.iter().copied().filter(|row| signatures::hopeless(&row["search"])).collect();
         if !unsigned.is_empty() {
             return Some(format!(
                 "write a test of {} with a valid signature. The search could not make one, and more inputs \

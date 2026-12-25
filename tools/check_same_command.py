@@ -18,6 +18,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import subprocess
 import sys
@@ -316,7 +317,19 @@ class Tools:
         return out
 
     def same(self, *args, env=()):
-        return self.command("same", *args, env=env)
+        code, out, err = self.command("same", *args, env=env)
+        if "--markdown" in args and code != ERROR:
+            # Other people read only the summary, so it has the files, the programs and each warning.
+            summary = Path(args[args.index("--markdown") + 1]).read_text()
+            flat = " ".join(re.sub(r"\\(.)", r"\1", summary).split())
+            digests = re.findall(r"sha256 +([0-9a-f]{64})|class hash +(0x[0-9a-f]{64})|commit (\w+)", out)
+            for wanted in {text for row in digests for text in row if text}:
+                require(wanted in summary, f"the summary has no {wanted}:\n{summary}")
+            for warning in re.findall(r"WARNING: (.*)", out):
+                require(" ".join(warning.split()) in flat, f"the summary has no warning `{warning}`:\n{summary}")
+            for place in re.findall(r"No input ran these lines of the new version:\n +(.*)", out):
+                require(f"No input ran {place}" in flat, f"the summary does not have the lines {place}:\n{summary}")
+        return code, out, err
 
     def command(self, *args, env=()):
         done = subprocess.run([self.hc, *map(str, args)], capture_output=True, text=True,
@@ -504,8 +517,9 @@ def check_hidden(tools, base, pool):
     require(search["agreed"] > 100 and search["reached"] == {"old": 0, "new": 0}, f"hidden: {search}")
     data = [row["data"] for row in search["panics"]]
     require([hex(int.from_bytes(b"too much"))] in data, f"the limit of the arguments is no frequent panic: {data}")
-    code, out, _ = tools.same(*paths)
+    code, out, _ = tools.same(*paths, "--markdown", tools.tmp / "hidden.md")
     flat = " ".join(out.split())
+    require("WARNING: " in out and "No input ran these lines of the new version" in out, f"nothing to pass on:\n{out}")
     for text in ("0 came to the old place above", "0 came to the new place above",
                  "WARNING: no input came to the change, so this search says nothing about the code there",
                  "No input ran these lines of the old version: /work/src/lib.cairo:",

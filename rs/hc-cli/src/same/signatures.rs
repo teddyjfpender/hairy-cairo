@@ -52,18 +52,17 @@ pub(super) fn search(out: &mut String, search: &Value) {
         out,
         "      {checked} came to the check of a signature, {valid} of them with a valid one from a key of the search."
     );
-    if valid == 0 {
-        let _ = writeln!(
-            out,
-            "      WARNING: the search could not sign, so it says nothing about the code after this check."
-        );
-    }
 }
 
 /// The search could not sign, so more inputs do not help.
-pub(super) fn hopeless(row: &Value) -> bool {
-    let signatures = &row["search"]["signatures"];
+pub(super) fn hopeless(search: &Value) -> bool {
+    let signatures = &search["signatures"];
     signatures["checked"].as_u64().unwrap_or(0) > 0 && signatures["valid"] == 0
+}
+
+pub(super) fn warning(search: &Value) -> Option<String> {
+    let text = "the search could not sign, so it says nothing about the code after the check of the signature";
+    hopeless(search).then(|| text.to_owned())
 }
 
 #[cfg(test)]
@@ -99,19 +98,15 @@ mod tests {
 
     #[test]
     fn a_search_that_cannot_sign_says_so() {
-        let mut row = json!({ "search": { "signatures": { "checked": 7, "valid": 0 } } });
-        let mut out = String::new();
-        search(&mut out, &row["search"]);
-        assert!(
-            out.contains("7 came to the check")
-                && out.contains("WARNING: the search could not sign")
-        );
-        assert!(hopeless(&row));
-        row["search"]["signatures"] = json!({ "checked": 7, "valid": 3 });
-        assert!(!hopeless(&row));
-        row["search"]["signatures"] = json!({ "checked": 0, "valid": 0 });
-        let mut out = String::new();
-        search(&mut out, &row["search"]);
-        assert!(!hopeless(&row) && out.is_empty());
+        let row = |checked: u64, valid: u64| {
+            let row = json!({ "signatures": { "checked": checked, "valid": valid } });
+            let mut out = String::new();
+            search(&mut out, &row);
+            (out, warning(&row).is_some())
+        };
+        let (out, warned) = row(7, 0);
+        assert!(out.contains("7 came to the check of a signature, 0 of them") && warned, "{out}");
+        assert!(!row(7, 3).1);
+        assert_eq!(row(0, 0), (String::new(), false));
     }
 }

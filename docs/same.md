@@ -274,7 +274,8 @@ hc same main/target/release pr/target/release --report same.json --markdown same
 ```
 
 Exit code 1 means a shown difference. Exit code 3 needs a reader. The Markdown file has a table with every entry
-point that is not `same`. If the command ends with an error, both files have the error.
+point that is not `same`, the lines that no input of the search ran, each warning of the report, and the class hashes, digests and programs
+that the answer is about. The inputs of the differences are only in the report. If the command ends with an error, both files have the error.
 
 **To get the same report from each run**, let the number of inputs end the search and not the time, for example with
 `--inputs 300 --timeout 600`. A busy computer tries fewer inputs in the same time. The report says when the time ended
