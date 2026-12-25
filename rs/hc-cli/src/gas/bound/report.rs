@@ -451,7 +451,7 @@ fn limits(options: &Options, file: &std::path::Path) -> Result<Limits> {
         .map(|(entry, cost)| job.entry(entry, cost, &counter))
         .collect::<Result<Vec<_>>>()?;
     let mut warnings = Vec::new();
-    warnings.extend(fresh::warning(&file.display().to_string(), &source));
+    warnings.extend(fresh::unproved(&file.display().to_string(), &source));
     warnings.extend(other_prices(options, &program.prices.starknet));
     if !program.has_places() && options.compare.is_none() {
         warnings.push(format!(

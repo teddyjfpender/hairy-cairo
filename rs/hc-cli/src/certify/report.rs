@@ -388,7 +388,7 @@ pub(super) fn text(report: &Value) -> String {
         paragraph(&mut out, "  Next: ", 4, next);
     }
     let input = &report["input"];
-    if let Some(warning) = fresh::warning(string(input, "path"), &input["source_check"]) {
+    if let Some(warning) = fresh::unproved(string(input, "path"), &input["source_check"]) {
         paragraph(&mut out, "  Warning: ", 4, &warning);
     }
     if report["result"] == "certified" {
