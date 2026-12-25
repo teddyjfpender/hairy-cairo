@@ -86,13 +86,17 @@ The part after "or" is the open case. Another check follows the types of the val
 report has the claim `typed` or `typed-family`, and the open case cannot happen for arguments that fit the
 parameter types.
 
+For contracts there is a second theorem, `Certified.within`. It is about whole calls: if the checker accepts an entry
+point, every call of it that ends is a call of the Sierra program, with the same system calls in the same order, the
+same gas and the same result or panic. It uses a model of Starknet that we wrote, and it takes the replies of
+Starknet as given. [Certify a contract](guide/certify-a-contract.md#what-the-result-covers) says what it leaves out.
+
 ## What the theorem does not say
 
 * **That a run exists or ends.** Few claims say so.
 * **That the Sierra matches your source**, unless the report has a claim about the source. Those claims use our own
-  model of Cairo, and only some kinds of programs have them. With a gas counter, some of them stop where the source
-  can run out of gas. Without one, most of them hold only for an [honest placement of
-  memory](guide/read-a-report.md#honest-placement), and not for every run that a prover could get accepted. For a few files that the checker knows by their
+  model of Cairo, and only some kinds of programs have them. With a gas counter, some of them need a run that
+  starts with enough gas. For a few files that the checker knows by their
   exact text, the meaning is a specification that we wrote for that one file.
 * **That the program is what you want.** A correct translation of a wrong program is a wrong program.
 * **Anything about the network.** The replies of Starknet are an assumption. The network also compiles the

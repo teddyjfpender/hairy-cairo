@@ -1,0 +1,28 @@
+# Observes the Starknet testing host of upstream cairo-lang-runner =2.22.0 (crates.io) for
+# tools/check_starknet_host.py. Standalone: not a member of rs/. It contains no model of the host.
+[package]
+name = "host-run"
+version = "0.0.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[workspace]
+
+[dependencies]
+anyhow = "1"
+serde_json = ">=1.0.140, <1.0.150"
+starknet-types-core = { version = "=0.2.4", features = ["hash"] }
+cairo-lang-casm = "=2.22.0"
+cairo-lang-compiler = "=2.22.0"
+cairo-lang-filesystem = "=2.22.0"
+cairo-lang-lowering = "=2.22.0"
+cairo-lang-runner = "=2.22.0"
+cairo-lang-runnable-utils = "=2.22.0"
+cairo-lang-sierra = "=2.22.0"
+cairo-lang-sierra-to-casm = "=2.22.0"
+cairo-lang-starknet = "=2.22.0"
+cairo-lang-starknet-classes = "=2.22.0"
+cairo-lang-utils = "=2.22.0"
+cairo-vm = "=3.2.0"
+num-bigint = "0.4"

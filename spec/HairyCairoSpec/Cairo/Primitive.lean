@@ -1,4 +1,5 @@
 import HairyCairoSpec.Cairo.Value
+import HairyCairoSpec.Refine.Quotient
 
 /-!
 # The corelib operations of the core
@@ -78,6 +79,8 @@ inductive Prim where
   | cmp (c : Cmp) (t : IntTy)
   /-- `+`, `-` and `*` on `felt252`. -/
   | feltAr (o : Ar)
+  /-- `felt252_div`, the quotient in the field. -/
+  | feltDiv
   /-- Unary `-` on `felt252`. -/
   | feltNeg
   /-- `==` from the corelib or from `derive(PartialEq)`. `!=` is `not` after it. -/
@@ -97,9 +100,9 @@ inductive Prim where
   /-- `try_into` from `felt252` to an integer. -/
   | ofFelt (t : IntTy)
   /-- `try_into` to `NonZero`. -/
-  | toNonZero (t : IntTy)
+  | toNonZero (t : Ty)
   /-- `into` from `NonZero`. -/
-  | ofNonZero (t : IntTy)
+  | ofNonZero (t : Ty)
   /-- `Option::expect` with the message as second operand. `unwrap` passes a fixed message. -/
   | expect (t : Ty)
   /-- `Option::unwrap_or`. The default is evaluated in every case. -/
@@ -128,10 +131,19 @@ def IntTy.double (t : IntTy) : Option IntTy :=
   | .w8 => some ⟨t.signed, .w16⟩ | .w16 => some ⟨t.signed, .w32⟩ | .w32 => some ⟨t.signed, .w64⟩
   | .w64 => some ⟨t.signed, .w128⟩ | .w128 => none
 
+/-- `u256`, a struct with `low` first. -/
+abbrev Ty.u256 : Ty := .tup [.int u128, .int u128]
+
+/-- The types whose `NonZero` the fragment has. -/
+def Ty.number (t : Ty) : Bool :=
+  match t with
+  | .felt | .int _ => true
+  | t => decide (t = .u256)
+
 /-- Operand types and result type. An operation that Cairo does not have gives `none`. -/
 def Prim.sig : Prim → Option (List Ty × Ty)
   | .ar _ t | .div t | .rem t => some ([.int t, .int t], .int t)
-  | .divRem t => some ([.int t, .nonzero t], .tup [.int t, .int t])
+  | .divRem t => some ([.int t, .nonzero (.int t)], .tup [.int t, .int t])
   | .neg t => if t.signed then some ([.int t], .int t) else none
   | .overflowing o t => if t.signed ∧ o = .mul then none
       else some ([.int t, .int t], .tup [.int t, .bool])
@@ -140,6 +152,7 @@ def Prim.sig : Prim → Option (List Ty × Ty)
   | .bit _ t => if t.signed then none else some ([.int t, .int t], .int t)
   | .cmp _ t => some ([.int t, .int t], .bool)
   | .feltAr _ => some ([.felt, .felt], .felt)
+  | .feltDiv => some ([.felt, .nonzero .felt], .felt)
   | .feltNeg => some ([.felt], .felt)
   | .eq t => if t.comparable then some ([t, t], .bool) else none
   | .not => some ([.bool], .bool)
@@ -149,8 +162,8 @@ def Prim.sig : Prim → Option (List Ty × Ty)
   | .toFelt t => some ([.int t], .felt)
   | .boolToFelt => some ([.bool], .felt)
   | .ofFelt t => some ([.felt], .option (.int t))
-  | .toNonZero t => some ([.int t], .option (.nonzero t))
-  | .ofNonZero t => some ([.nonzero t], .int t)
+  | .toNonZero t => if t.number then some ([t], .option (.nonzero t)) else none
+  | .ofNonZero t => if t.number then some ([.nonzero t], t) else none
   | .expect t => some ([.option t, .felt], t)
   | .unwrapOr t => some ([.option t, t], t)
   | .assert => some ([.bool, .felt], .unit)
@@ -227,6 +240,10 @@ def divided (t : IntTy) (a b : Int) (out : Int → Int → Val) : Reply :=
 def dividedChecked (t : IntTy) (a b : Int) (out : Int → Int → Val) : Reply :=
   if b = 0 then .panic [short "Division by 0"] else divided t a b out
 
+/-- `felt252_div`: the felt whose product with `b` is `a`. Every `b` that is not zero has one. -/
+def quotient (a b : Felt) : Reply :=
+  match Felt.div? a b with | some q => .value (.felt q) | none => .stuck
+
 /-- The integer that a felt stands for in a type: its residue, or its negative residue. -/
 def IntTy.ofFelt (t : IntTy) (x : Felt) : Option Int :=
   if t.has x.val then some x.val
@@ -253,6 +270,7 @@ def Prim.row : Prim → List Val → Reply
   | .bit o t, [.int _ a, .int _ b] => .value (.int t (o.evalNat a.toNat b.toNat))
   | .cmp c _, [.int _ a, .int _ b] => .value (.bool (c.eval a b))
   | .feltAr o, [.felt a, .felt b] => .value (.felt (o.evalFelt a b))
+  | .feltDiv, [.felt a, .felt b] => quotient a b
   | .feltNeg, [.felt a] => .value (.felt (0 - a))
   | .eq _, [a, b] => .value (.bool (decide (a = b)))
   | .not, [.enm k _] => .value (.bool (k == 0))
@@ -263,8 +281,7 @@ def Prim.row : Prim → List Val → Reply
   | .toFelt _, [.int _ x] => .value (.felt (Felt.ofInt x))
   | .boolToFelt, [.enm k _] => .value (.felt (if k = 0 then 0 else 1))
   | .ofFelt t, [.felt x] => .value (Val.option ((t.ofFelt x).map (.int t)))
-  | .toNonZero t, [.int _ x] =>
-      .value (Val.option (if x = 0 then none else some (.int t x)))
+  | .toNonZero _, [v] => .value (Val.option (if v.zero then none else some v))
   | .ofNonZero _, [v] => .value v
   | .expect _, [.enm 0 v, .felt _] => .value v
   | .expect _, [.enm _ _, .felt e] => .panic [e]
@@ -320,8 +337,7 @@ mutual
 def Ty.eqItems : Ty → List Item
   | .felt => [⟨"lib.cairo", "impl Felt252PartialEq of PartialEq<felt252>"⟩]
   | .int t => [intItem s!"impl {t.implName}PartialEq of PartialEq<{t.name}>"]
-  | .nonzero t => [⟨"zeroable.cairo", "impl NonZeroPartialEq<T"⟩,
-      intItem s!"impl {t.implName}PartialEq of PartialEq<{t.name}>"]
+  | .nonzero t => ⟨"zeroable.cairo", "impl NonZeroPartialEq<T"⟩ :: t.eqItems
   | .tup ts => ⟨"tuple.cairo", "pub impl TuplePartialEq<"⟩ :: Ty.allEqItems ts
   | .enm ts => ⟨"lib.cairo", "impl BoolPartialEq of PartialEq<bool>"⟩ :: Ty.allEqItems ts
   | .arr _ => []
@@ -359,6 +375,7 @@ def Prim.upstream : Prim → List Item
   | .cmp _ t => [intItem s!"impl {t.implName}PartialOrd of PartialOrd<{t.name}>",
       ⟨"traits.cairo", "pub trait PartialOrd<T>"⟩]
   | .feltAr o => [⟨"lib.cairo", s!"impl Felt252{o.traitName} of {o.traitName}<felt252>"⟩]
+  | .feltDiv => [⟨"lib.cairo", "fn felt252_div("⟩]
   | .feltNeg => [⟨"lib.cairo", "impl Felt252Neg of Neg<felt252>"⟩]
   | .eq t => t.eqItems
   | .not => [⟨"lib.cairo", "impl BoolNot of Not<bool>"⟩]
@@ -372,7 +389,9 @@ def Prim.upstream : Prim → List Item
   | .toFelt t => [intItem s!"pub(crate) impl {t.implName}IntoFelt252 of Into<{t.name}, felt252>"]
   | .boolToFelt => [⟨"lib.cairo", "impl BoolIntoFelt252 of Into<bool, felt252>"⟩]
   | .ofFelt t => [intItem s!"impl Felt252TryInto{t.implName} of TryInto<felt252, {t.name}>"]
-  | .toNonZero t => [intItem s!"impl {t.implName}TryIntoNonZero "]
+  | .toNonZero .felt => [⟨"lib.cairo", "impl Felt252TryIntoNonZero of TryInto<felt252, NonZero<felt252>>"⟩]
+  | .toNonZero (.int t) => [intItem s!"impl {t.implName}TryIntoNonZero "]
+  | .toNonZero _ => [intItem "impl U256TryIntoNonZero of TryInto<u256, NonZero<u256>>"]
   | .ofNonZero _ => [⟨"zeroable.cairo", "pub(crate) impl NonZeroIntoImpl<T>"⟩]
   | .expect _ => [⟨"option.cairo", "const fn expect(self: Option<T>, err: felt252) -> T {"⟩]
   | .unwrapOr _ =>
@@ -393,10 +412,16 @@ theorem Ty.has_int {t : IntTy} {v : Val} (h : (Ty.int t).has v = true) :
   case int s z => exact ⟨z, by rw [h.1], h.2⟩
 
 /-- The value of a `NonZero` operand. -/
-theorem Ty.has_nonzero {t : IntTy} {v : Val} (h : (Ty.nonzero t).has v = true) :
+theorem Ty.has_nonzero {t : Ty} {v : Val} :
+    (Ty.nonzero t).has v = true ↔ t.has v = true ∧ v.zero = false := by
+  simp only [Ty.has, Bool.and_eq_true, Bool.not_eq_true']
+
+/-- The value of a `NonZero` integer operand. -/
+theorem Ty.has_nonzero_int {t : IntTy} {v : Val} (h : (Ty.nonzero (.int t)).has v = true) :
     ∃ z, v = .int t z ∧ t.has z = true ∧ z ≠ 0 := by
+  obtain ⟨h, no⟩ := Ty.has_nonzero.mp h
   cases v <;> simp [Ty.has] at h
-  case int s z => exact ⟨z, by rw [h.1.1], h.1.2, h.2⟩
+  case int s z => exact ⟨s, by rw [h.1], h.2, by simpa [Val.zero] using no⟩
 
 /-- The value of a `felt252` operand. -/
 theorem Ty.has_felt {v : Val} (h : Ty.felt.has v = true) : ∃ x, v = .felt x := by
@@ -503,6 +528,10 @@ theorem dividedChecked_typed {t : IntTy} {a b : Int} (h : t.has a = true) {s : T
   · trivial
   · exact divided_typed h typed
 
+theorem quotient_value (a : Felt) {b : Felt} (no : b ≠ 0) : ∃ q, quotient a b = .value (.felt q) := by
+  obtain ⟨i, e⟩ := Refine.CairoPrime.inverse_complete no
+  exact ⟨a * i, by unfold quotient Felt.div?; rw [e]; rfl⟩
+
 theorem Val.option_typed {t : Ty} {o : Option Val} (h : ∀ v, o = some v → t.has v = true) :
     (Ty.option t).has (.option o) = true := by
   cases o with
@@ -600,7 +629,7 @@ theorem Prim.row_typed (p : Prim) {ts : List Ty} {out : Ty} (s : p.sig = some (t
     obtain ⟨rfl, rfl⟩ := s
     obtain ⟨_, _, rfl, x, y⟩ := Ty.hasAll_two h
     obtain ⟨a, rfl, ha⟩ := Ty.has_int x
-    obtain ⟨b, rfl, _⟩ := Ty.has_nonzero y
+    obtain ⟨b, rfl, _⟩ := Ty.has_nonzero_int y
     exact (Prim.row_typed_ints ha).2.2.2
   case neg t =>
     obtain ⟨_, rfl, rfl⟩ := s
@@ -645,6 +674,16 @@ theorem Prim.row_typed (p : Prim) {ts : List Ty} {out : Ty} (s : p.sig = some (t
     obtain ⟨a, rfl⟩ := Ty.has_felt x
     obtain ⟨b, rfl⟩ := Ty.has_felt y
     rfl
+  case feltDiv =>
+    obtain ⟨rfl, rfl⟩ := s
+    obtain ⟨_, _, rfl, x, y⟩ := Ty.hasAll_two h
+    obtain ⟨a, rfl⟩ := Ty.has_felt x
+    obtain ⟨y, no⟩ := Ty.has_nonzero.mp y
+    obtain ⟨b, rfl⟩ := Ty.has_felt y
+    have nz : b ≠ 0 := by simpa [Val.zero] using no
+    have ⟨q, e⟩ := quotient_value a nz
+    show (quotient a b).Typed .felt
+    rw [e]; rfl
   case feltNeg =>
     obtain ⟨rfl, rfl⟩ := s
     obtain ⟨_, rfl, x⟩ := Ty.hasAll_one h
@@ -699,17 +738,15 @@ theorem Prim.row_typed (p : Prim) {ts : List Ty} {out : Ty} (s : p.sig = some (t
       · next r => cases e; simpa [Ty.has] using r
       · cases e
   case toNonZero t =>
-    obtain ⟨rfl, rfl⟩ := s
+    obtain ⟨_, rfl, rfl⟩ := s
     obtain ⟨_, rfl, x⟩ := Ty.hasAll_one h
-    obtain ⟨z, rfl, hz⟩ := Ty.has_int x
     refine Val.option_typed fun v e => ?_
     split at e <;> simp only [Option.some.injEq, reduceCtorEq] at e
-    next r => subst e; simp [Ty.has, hz, r]
+    next r => subst e; exact Ty.has_nonzero.mpr ⟨x, by simpa using r⟩
   case ofNonZero t =>
-    obtain ⟨rfl, rfl⟩ := s
+    obtain ⟨_, rfl, rfl⟩ := s
     obtain ⟨_, rfl, x⟩ := Ty.hasAll_one h
-    obtain ⟨z, rfl, hz, _⟩ := Ty.has_nonzero x
-    simp [Prim.row, Reply.Typed, Ty.has, hz]
+    exact (Ty.has_nonzero.mp x).1
   case expect t =>
     obtain ⟨rfl, rfl⟩ := s
     obtain ⟨_, _, rfl, x, y⟩ := Ty.hasAll_two h

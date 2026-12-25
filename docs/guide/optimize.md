@@ -17,7 +17,7 @@ lower a transaction fee. [Contracts](#contracts-and-never-dearer) have their own
 
 ## A program without gas
 
-Run these commands from the root of the hairy-cairo checkout:
+Run these commands from the root of the hairy-cairo checkout or of the unpacked [download](download.md):
 
 ```sh
 export PATH="$PWD/build/bin:$PATH"
@@ -163,7 +163,7 @@ hc verify: cheaper passes, optimized
   compared   1381 -> 1366 words of CASM, 874 -> 938 Sierra statements
   unknown    no class file was compared. Give the one that you will declare with --class
   rules      divisions 1, narrow 1, refund 1, reuse 1
-next: measure your own calls with both programs, because the gas here is an estimate
+next: measure your own calls with `hc gas diff DIR --run --replace CONTRACT=FILE`, because the gas here is an estimate
 ```
 
 The line `proved` is the verdict of the checker for these entry points, and says where it stops. With `--json` it is
@@ -211,13 +211,24 @@ hc same target/dev/vault_Vault.contract_class.json cheaper.contract_class.json |
 
 ```text
 CERTIFIED: Sierra to CASM
-  Claims: sierra-to-casm
+  Claims: sierra-to-casm, contract-entry-points
   same           proved    external    deposit
   not decided    -         external    share
 ```
 
 `share` is not decided, because `hc same` cannot prove the change that the optimizer made to its arithmetic. For this entry
 point you have only the evidence that `hc verify` prints.
+
+If your package has tests with Starknet Foundry, run them with the new class. This is the only number here that is
+measured and not a limit or an estimate:
+
+<!-- needs: hc gas diff --replace -->
+```sh
+hc gas diff path/to/package --run --replace Vault=cheaper.contract_class.json
+```
+
+It prints the old and the new gas of [each call in your tests](../gas.md#another-class-of-the-same-source), and a test
+that fails with the new class.
 
 To see each entry point, compare the [upper limits](../bound.md) of the two classes:
 
@@ -239,11 +250,16 @@ refuses an older one, because the network compiles it with other settings. The n
 one, so the network compiles both by the same rules. If the optimizer used an operation that the older version does not
 have, `class-repack` refuses, and you need a class from a newer Scarb.
 
+The old class has the claim `contract-class`, and the new one only
+[`contract-entry-points`](read-a-report.md#a-call-of-a-contract-was-refused). The optimizer replaced a division by an
+operation that the check of whole calls does not know yet, so one of the two entry points loses that claim. The rest of
+the report lists it.
+
 ### What to expect
 
 On contracts that we did not use to tune the optimizer, the typical successful call saved **nothing or very little**.
 Large savings came from a few contracts with much wide arithmetic. The code usually gets longer, in the worst case that
-we saw by more than a tenth. So measure your own calls, and compare the size with the limit of the network.
+we saw by more than a tenth. So measure your own calls as above, and compare the size with the limit of the network.
 [The results](../spec/28-results.md) have the numbers.
 
 ### What the promise says

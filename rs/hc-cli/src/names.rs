@@ -52,6 +52,20 @@ pub(crate) fn false_name(function: &str, wanted: &str) -> Option<String> {
     Some(name.rsplit("__").find(|part| !part.is_empty()).unwrap_or(name).to_owned())
 }
 
+/// The name of a function without its generic arguments.
+pub(crate) fn plain(name: &str) -> String {
+    let (mut out, mut depth) = (String::new(), 0usize);
+    for c in name.chars() {
+        match c {
+            '<' => depth += 1,
+            '>' => depth = depth.saturating_sub(1),
+            c if depth == 0 => out.push(c),
+            _ => {}
+        }
+    }
+    out.replace("::::", "::").trim_end_matches("::").to_owned()
+}
+
 /// The names of entry points in an ABI, by selector.
 pub(crate) fn interface(abi: &Value) -> BTreeMap<String, String> {
     let mut names = BTreeMap::new();
@@ -74,6 +88,12 @@ fn collect(items: &Value, names: &mut BTreeMap<String, String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn function_names_lose_their_generic_arguments() {
+        assert_eq!(plain("a::b::<c::D, e::<f>>::g"), "a::b::g");
+        assert_eq!(plain("a::Vault::__wrapper__Impl__get::<x>"), "a::Vault::__wrapper__Impl__get");
+    }
 
     /// The selector of `transfer` that all token contracts share.
     const TRANSFER: &str = "0x83afd3f4caedc6eebf44246fe54e38c95e3179a5ec9ea81740eca5b482d12e";

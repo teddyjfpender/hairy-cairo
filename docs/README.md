@@ -8,6 +8,7 @@ user to a command.
 | Page | What you can do after it |
 | --- | --- |
 | [Install](guide/install.md) | Build the tools, and know the platforms, versions and disk space |
+| [Download](guide/download.md) | Use the tools without a build, once there is a release |
 | [Certify your first program](guide/first-program.md) | Check a program, run it, and read a refusal |
 | [Certify a contract](guide/certify-a-contract.md) | Build a contract class with Scarb and check it |
 | [Read a report](guide/read-a-report.md) | Understand every claim, strength, state and refusal |
@@ -37,6 +38,7 @@ user to a command.
 | Page | Content |
 | --- | --- |
 | [Check a program with `hc certify`](certify.md) | All options, checks, claims and JSON fields |
+| [What is ready, command by command](reference/command-status.md) | State, evidence, test and open points of every command |
 | [Conventions](reference/conventions.md) | Exit codes, options, JSON fields and words that all commands share |
 | [Compiler commands and policies](reference/commands.md) | The single steps, the choice of the front end, strict builds |
 | [Optimizer reference](reference/optimizer.md) | Each rewrite, its check and its limits |
@@ -56,6 +58,8 @@ user to a command.
 | [Requirements](../REQUIREMENTS.md) | Numbered requirements and how each is checked |
 | [Decisions](adr/README.md) | Why things are as they are |
 | [Release status](spec/release-status.md) | What the release gate still finds open |
+| [Release checklist](release-checklist.md) | What to do and to decide before a download is published |
+| [Release notes](release-notes.md) | Draft text for the first release |
 
 ## Reports and history
 

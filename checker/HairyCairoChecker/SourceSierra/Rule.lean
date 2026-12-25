@@ -76,6 +76,9 @@ theorem Exit.Of.plain {e : Exit} (br : e.branch = b) (facts : Holds w e.facts)
 
 theorem noFacts : Holds w [] := nofun
 
+theorem one_fact {f : Fact} (h : f.holds w) : Holds w [f] := fun g m => by
+  cases List.mem_singleton.mp m; exact h
+
 theorem cells_one {t : Term} : cellsDen w [t] = [Felt.ofInt (t.eval w)] := rfl
 
 /-- New values from `n` on. -/
@@ -289,6 +292,30 @@ theorem feltRule_sound (op : Refine.CellOp) :
       simp only [List.map_cons, List.map_nil, words, Term.eval, ofInt_add, ofInt_sub, ofInt_mul,
         Refine.CellOp.fn]
 
+/-- `felt252_div`. The new variable is the residue whose product with the divisor is the dividend. -/
+def fieldDivRule : Rule := fun _ n args => match args with
+  | [[a], [b]] =>
+    let q : Term := .var n
+    some [{ fresh := 1, facts := [.same (.sub (.mul q b) a)], hints := [⟨b, q, .num 0, a⟩],
+            outs := [[q]] }]
+  | _ => none
+
+theorem fieldDivRule_sound : fieldDivRule.Sound felt252Div := by
+  intro full H fs n args es w b outs r _ fits _ rel
+  unfold fieldDivRule at r; split at r
+  case h_2 => cases r
+  next a d =>
+  cases r
+  simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at fits
+  obtain ⟨rfl, x, y, q, e, rfl, prod⟩ := rel
+  cases e
+  have old := World.extend_old w n [(q.val : Int)]
+  have new : World.extend w n [(q.val : Int)] n = q.val := World.extend_new w n 0 _
+  refine ⟨_, .head _, rfl, World.extend w n [(q.val : Int)], old, one_fact ?_, nofun, ?_⟩
+  · simp only [Fact.holds, Term.eval, new, ← Term.eval_congr old fits.1, ← Term.eval_congr old fits.2,
+      ← ofInt_eq_iff, ofInt_mul, ofInt_val, prod]
+  · simp only [List.map_cons, List.map_nil, words, Term.eval, new, ofInt_val]
+
 /-- `felt252_is_zero`. -/
 def isZeroRule : Rule := fun fs _ args => match args with
   | [[a]] => some [{ facts := zeroFacts fs a, outs := [] },
@@ -342,9 +369,6 @@ def subRule (L : Nat) : Rule := fun fs _ args => match args with
           outs := [[.add p (.num 1)], [.add (.sub a b) (.num (L : Nat))]] }]
     else none
   | _ => none
-
-theorem one_fact {f : Fact} (h : f.holds w) : Holds w [f] := fun g m => by
-  cases List.mem_singleton.mp m; exact h
 
 theorem next_check {p : Term} (k : Int) : Felt.ofInt ((Term.eval w p) + k) =
     Felt.ofInt (p.eval w) + Felt.ofInt k := ofInt_add _ _
@@ -1197,6 +1221,7 @@ def ruleFor : (op : Impl) → Option { r : Rule // ∀ H, r.Sound (op.sem H) }
   | .revokeAp => some ⟨_, fun _ => passRule_sound⟩
   | .storeLocal => some ⟨_, fun _ => localRule_sound⟩
   | .allocLocal _ k => some ⟨_, fun _ => allocRule_sound k⟩
+  | .feltDiv => some ⟨_, fun _ => fieldDivRule_sound⟩
   | .feltIsZero => some ⟨_, fun _ => isZeroRule_sound⟩
   | .trim t => some ⟨_, fun _ => trimRule_sound t⟩
   | .u128Add => some ⟨_, fun _ => addRule_sound (2 ^ 128)⟩

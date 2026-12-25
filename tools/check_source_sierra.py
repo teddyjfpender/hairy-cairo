@@ -7,13 +7,21 @@ claim from the source bytes to each CASM, and `main` runs once, so that the clai
 That makes four routes. A result is `exact` (equal outcomes, for Sierra types without panics), `exact-words`
 (equal outcomes, with the words of a panic read from the memory of the run), `panic-results` (for CASM: equal
 outcomes up to the words of a panic) or a refusal with its reason. If the source has a loop or recursion, the claim about
-Sierra speaks only about runs that end, and the result says so (`ENDING`).
+Sierra speaks only about runs that end, and the result says so (`ENDING`). For CASM these three hold for every
+accepted run at every placement of memory, and each call has a run at an honest placement. With `every-run-`
+before the name the second part is not proved, because the reference prover has no advice for some operation.
 
-If the default compilation, with gas, gives a program with a gas counter, the same runs again on that
-program. Its result for Sierra is `sound-only`: every finished Sierra run ends as the source does without a
-gas limit, or out of gas at a gas site of the source. For CASM `sound-only-words` says the same about every
-accepted run, with the words of its panic. `sound-only` hides them, so there the second case is a panic with
-any words. It is under `metered`.
+The same runs again on the default compilation, with gas. A program without a gas counter gets the same claims,
+under `with-gas`. If its Sierra is the one from above, its mutants are not repeated.
+
+A program with a gas counter is under `metered`. Its result for Sierra is `sound-only`: every finished Sierra run ends as the source does without a
+gas limit, or out of gas at a gas site of the source after a start with too little gas for the sites up to there
+(`gas_per_site`). For CASM `sound-only-words` says the same about every accepted run, with the words of its panic.
+`sound-only` hides them, so there the second case is a panic with any words.
+
+`tools/check_source_runs.lean` takes the programs without a gas counter whose claim reaches CASM. The Cairo VM runs
+`main` of each different CASM, and Lean decides at three placements of that memory that it is an accepted run with
+the outcome of the source semantics. No such placement is honest, because the VM leaves no gaps.
 
 Wrong programs must be refused:
 
@@ -23,11 +31,12 @@ Wrong programs must be refused:
   goes on without gas. One of the pairs always ends with the words of a run out of gas. The pairs for loops and recursion are also compiled with gas.
 * `MISREAD` are pairs whose results have the same cells but types that `main` reads in different ways. The Sierra of
   the second text must be refused for the first one, because its result type cannot be read.
-  The same holds down to CASM, and with a gas counter (`looping`). `unnamed_loop` takes the names from a program
+  The same holds down to CASM, compiled with gas, and with a gas counter (`looping`). `unnamed_loop` takes the names from a program
   that has a claim with gas.
-* `MESSAGES` are pairs of texts that differ only in the words of their panics. Each text must have the claim with
-  words for its own compiled program, on both front ends and both backends. It must be refused with the program
-  of the other text, and with its own Sierra and the CASM of the other text, which differs in the message alone.
+* `MESSAGES` are pairs of texts that differ only in the words of their panics, or in one result. Each text must have
+  the recorded claim for its own compiled program, on both front ends and both backends, and without a gas counter
+  also compiled with gas. It must be refused with the program of the other text, with its own Sierra and the CASM of
+  the other text, which differs in the message alone, and with the costs of the other Sierra file.
 * `mute` changes the words of a run out of gas in the Sierra of a program with a gas counter.
 * `REFUSED` are texts whose own Sierra must be refused, because a rule of the check excludes them.
 * `endless` is a Sierra program that never returns. It must be refused for a source without loops and
@@ -151,17 +160,23 @@ def swapped(text):
     return text.replace("'low'", "'?'").replace("'high'", "'low'").replace("'?'", "'high'")
 
 
-# Two texts that differ in the words of a panic, those words, and whether the program has a gas counter. `None`
-# if the programs differ in more, here because the second one shares the function for the message.
+# Signed products and conversions need locals and casts, for which the reference prover has no advice.
+SIGNED_LIMIT = "fn f(x: i8, y: i8) -> i8 {\n    assert(x < y, 'low');\n    x * y\n}\n"
+NARROWED = ("fn f(x: felt252) -> felt252 {\n    let v: Option<i128> = x.try_into();\n    match v {\n        Some(v) => v.into(),\n"
+            "        None => 77,\n    }\n}\n")
+# Two texts, the words of a panic in which their CASM differs, and the claim of each text. The words are `None` if the
+# programs differ in more or in something else.
 MESSAGES = {
-    "wrong word": (WORD, WORD.replace("zero", "Zero"), ("zero", "Zero"), False),
-    "swapped messages": (LIMITS, swapped(LIMITS), ("low", "high"), False),
-    "message of the library": (LIMITS, LIMITS.replace("low", "u8_sub Overflow"), ("low", "u8_sub Overflow"), False),
-    "with gas: wrong word": (FIB, FIB.replace("forty", "Forty"), ("forty", "Forty"), True),
-    "with gas: swapped messages": (TOTAL, swapped(TOTAL), ("low", "high"), True),
-    "with gas: a user panic as `Out of gas`": (FIB, FIB.replace("forty", "Out of gas"), None, True),
+    "wrong word": (WORD, WORD.replace("zero", "Zero"), ("zero", "Zero"), "exact-words"),
+    "swapped messages": (LIMITS, swapped(LIMITS), ("low", "high"), "exact-words"),
+    "message of the library": (LIMITS, LIMITS.replace("low", "u8_sub Overflow"), ("low", "u8_sub Overflow"), "exact-words"),
+    "wrong result": (CALLS, CALLS.replace("x + 2", "x + 4"), None, "exact"),
+    "no run shown: wrong word": (SIGNED_LIMIT, SIGNED_LIMIT.replace("low", "Low"), ("low", "Low"), "every-run-exact-words"),
+    "no run shown: wrong result": (NARROWED, NARROWED.replace("77", "78"), None, "every-run-exact"),
+    "with gas: wrong word": (FIB, FIB.replace("forty", "Forty"), ("forty", "Forty"), "sound-only-words"),
+    "with gas: swapped messages": (TOTAL, swapped(TOTAL), ("low", "high"), "sound-only-words"),
+    "with gas: a user panic as `Out of gas`": (FIB, FIB.replace("forty", "Out of gas"), None, "sound-only-words"),
 }
-WORDS = {False: "exact-words", True: "sound-only-words"}
 NO_PRICE = "a call cycle without gas has no price for the CASM pass"
 # Texts that the check must refuse with their own Sierra, and a part of the reason.
 REFUSED = {
@@ -249,7 +264,7 @@ def run(*command):
 
 
 def plain(gas):
-    """Without a gas counter unless `gas`."""
+    """Compiled without gas unless `gas`."""
     return () if gas else ("--no-gas",)
 
 
@@ -276,7 +291,7 @@ def verdict(options, command, *files, more=("--no-gas",)):
 
 
 def against(options, source, program, gas=False, original=None):
-    """The verdict on a source file and a Sierra file. With a gas counter the pinned compiler prices the
+    """The verdict on a source file and a Sierra file. With gas the pinned compiler prices the
     Sierra first, and a file that it refuses to price raises an error. With `original` the costs are
     those of that program, under the digest of this one."""
     if not gas:
@@ -293,9 +308,13 @@ def against(options, source, program, gas=False, original=None):
 
 def short(answer):
     if answer["result"] == "accepted":
-        # Only a claim about Sierra has this key. A claim about CASM without gas gives a run for each call.
-        # `sound-only` gives none, and its bound on the steps is only the trace limit of accepted runs.
+        # Only a claim about Sierra has this key. A claim about CASM without a gas counter gives a run for each call, or
+        # says that it does not. `sound-only` gives none, and its bound on the steps is only the trace limit of
+        # accepted runs.
         require(answer.get("runs") in (None, "every run stops", "only runs that end"), f"unclear answer: {answer}")
+        # The reason why no run is proved to exist. It must be there exactly if the name of the claim says so.
+        require(answer["policy"].startswith("every-run-") == (answer.get("no_run") == "OBL-TARGET: no advice"),
+                f"unclear answer: {answer}")
         return answer["policy"] + (ENDING if answer.get("runs") == "only runs that end" else "")
     return "refused: " + answer["reason"].split(" (other policy")[0].replace("\n", " ")[:160]
 
@@ -373,16 +392,18 @@ def mutate(row, options, route, source, program, scratch, gas):
     return count
 
 
-def one(source, route, program, scratch, options, gas):
-    """The results for one compiled program, the seconds of its check and the number of mutants."""
+def one(source, route, program, scratch, options, gas, again=False):
+    """The results for one compiled program, the seconds of its check and the number of mutants. With `again` the
+    same Sierra has had its run and its mutants."""
     start = time.monotonic()
     answer = against(options, source, program, gas)
     seconds = time.monotonic() - start
     result, mutants = {"sierra": short(answer)}, 0
     if answer["result"] == "accepted":
         result["casm"] = {b: short(casm(b, source, program, scratch, options, gas)) for b in BACKENDS}
-        result["run"] = witness(program, options, gas)
-        mutants = mutate(result, options, route, source, program, scratch, gas)
+        if not again:
+            result["run"] = witness(program, options, gas)
+            mutants = mutate(result, options, route, source, program, scratch, gas)
     return result, seconds, mutants
 
 
@@ -401,10 +422,45 @@ def check(job):
         result, seconds, mutants = (one(source, route, program, scratch, options, False) if compiled else
                                     ({"sierra": "refused: the compiler refuses it without gas"}, 0.0, 0))
         sierra(route, source, metered, options, True)
-        if counted(metered):
-            result["metered"], more, tried = one(source, route, metered, scratch, options, True)
-            seconds, mutants = max(seconds, more), mutants + tried
+        key = "metered" if counted(metered) else "with-gas"
+        again = compiled and program.read_bytes() == metered.read_bytes()
+        result[key], more, tried = one(source, route, metered, scratch, options, True, again)
+        seconds, mutants = max(seconds, more), mutants + tried
+        if key == "with-gas":
+            for backend, found in result[key].get("casm", {}).items():
+                if not found.startswith("refused"):
+                    keep(name, route, backend, source, metered, scratch, options)
     return name, route, result, seconds, mutants
+
+
+def keep(name, route, backend, source, program, scratch, options):
+    """Records a run of the Cairo VM for `replayed`. Equal programs of other routes have one run."""
+    files = [source, program, *lowered(backend, program, scratch, options, True)]
+    key = hashlib.sha256(files[1].read_bytes() + files[2].read_bytes()).hexdigest()
+    folder = options.runs / key
+    try:
+        folder.mkdir()
+    except FileExistsError:
+        return
+    for i, file in enumerate(files):
+        (folder / str(i)).write_bytes(file.read_bytes())
+    run(options.oracle, "vm-run", program, "--casm", files[2], "-o", folder / "run")
+    # The row comes last, because a folder without it is not finished.
+    (folder / "row").write_text(json.dumps([f"{name} {route} {backend}", *(str(folder / str(i)) for i in range(5)),
+                                            str(folder / "run")]))
+
+
+def replayed(job):
+    """Compares runs of the Cairo VM with the source, in Lean. Returns the rows of the report."""
+    k, rows, options = job
+    manifest = options.runs / f"manifest{k}"
+    manifest.write_text(json.dumps(rows))
+    done = subprocess.run(["lake", "env", "lean", "-DwarningAsError=true", "--run", str(ROOT / "tools/check_source_runs.lean"),
+                           str(manifest)], cwd=ROOT / "checker", text=True, capture_output=True, timeout=1800)
+    require(done.returncode == 0, f"VM runs: {(done.stderr + done.stdout)[-600:]}")
+    found = [json.loads(line) for line in done.stdout.splitlines()]
+    require([x["name"] for x in found] == [x[0] for x in rows], "VM runs: other programs")
+    return found
 
 
 def spread(rows, most):
@@ -584,7 +640,7 @@ def control(job):
         if name not in CONTROLS:
             for change, program in edits(json.loads((folder / "0.json").read_bytes())):
                 (folder / "edited.json").write_text(json.dumps(program))
-                answer = verdict(options, "source-sierra", folder / "0/program.cairo", folder / "edited.json")
+                answer = against(options, folder / "0/program.cairo", folder / "edited.json", gas, folder / "0.json")
                 require(answer["result"] == "refused", f"{name} {route}: accepted: {change}")
                 count += 1
     return count
@@ -625,25 +681,25 @@ def refused_below(label, source, program, scratch, options, gas):
 
 
 def misread(job):
-    """One pair of `MISREAD`, without gas and with a call that can run out of gas. The first text must be accepted
-    with its own Sierra, and without gas also down to CASM."""
+    """One pair of `MISREAD`, compiled without gas, with gas, and with a call that can run out of gas. The first text
+    must be accepted with its own Sierra, and without a gas counter also down to CASM."""
     name, route, options = job
     text, other, why, _, unnamed = MISREAD[name]
     count = 0
     with tempfile.TemporaryDirectory(dir=options.scratch) as directory:
         scratch = Path(directory)
         source, program = scratch / "program.cairo", scratch / "program.json"
-        for gas in (False, True):
-            label = f"{name} {route}{' with gas' if gas else ''}"
-            own, wrong = (looping(text), looping(other)) if gas else (text, other)
+        for gas, counter in ((False, False), (True, False), (True, True)):
+            label = f"{name} {route}{' with gas' if gas else ''}{' and a counter' if counter else ''}"
+            own, wrong = (looping(text), looping(other)) if counter else (text, other)
             source.write_text(own)
             sierra(route, source, program, options, gas)
-            require(counted(program) == gas, f"{label}: gas counter")
+            require(counted(program) == counter, f"{label}: gas counter")
             answer = against(options, source, program, gas)
             require(answer["result"] == "accepted", f"{label}: {answer}")
-            if not gas:
+            if not counter:
                 for backend in BACKENDS:
-                    answer = casm(backend, source, program, scratch, options)
+                    answer = casm(backend, source, program, scratch, options, gas)
                     require(short(answer) in ("exact", "exact-words"), f"{label} {backend}: {answer}")
             source.write_text(wrong)
             sierra(route, source, program, options, gas)
@@ -651,8 +707,8 @@ def misread(job):
                 nameless(program)
             source.write_text(own)
             answer = against(options, source, program, gas)
-            # With gas the user type is the value of a real panic result.
-            reasons = (why, UNREAD) if gas else (why,)
+            # With a call that can run out of gas the user type is the value of a real panic result.
+            reasons = (why, UNREAD) if counter else (why,)
             require(answer["result"] == "refused" and any(x in answer["reason"] for x in reasons), f"{label}: {answer}")
             count += 1 + refused_below(label, source, program, scratch, options, gas)
     return count
@@ -680,8 +736,8 @@ def short_string(text):
 
 def message(job):
     """One pair of `MESSAGES` on one front end, with both backends."""
-    name, route, options = job
-    *texts, words, gas = MESSAGES[name]
+    name, route, options, gas = job
+    *texts, words, claim = MESSAGES[name]
     count = 0
     with tempfile.TemporaryDirectory(dir=options.scratch) as directory:
         scratch = Path(directory)
@@ -692,9 +748,9 @@ def message(job):
             programs.append(scratch / f"{i}.json")
             sources[i].write_text(text)
             sierra(route, sources[i], programs[i], options, gas)
-            require(counted(programs[i]) == gas, f"{name} {route}: gas counter")
+            require(counted(programs[i]) == claim.startswith("sound-only"), f"{name} {route}: gas counter")
         for backend in BACKENDS:
-            label = f"{name} {route} {backend}"
+            label = f"{name} {route} {backend}{' with gas' if gas else ''}"
             files = [lowered(backend, p, scratch, options, gas, f"{i}-") for i, p in enumerate(programs)]
             require(None not in files, f"{label}: no price")
             code = [[int(x, 0) for x in json.loads(f[0].read_bytes())["bytecode"]] for f in files]
@@ -703,15 +759,17 @@ def message(job):
                     f"{label}: the CASM differs in more than the message: {changed}")
             for i in range(2):
                 own = verdict(options, "source-casm", sources[i], programs[i], *files[i], more=plain(gas))
-                require(short(own) == WORDS[gas], f"{label}: text {i}: {own}")
+                require(short(own) == claim, f"{label}: text {i}: {own}")
                 (other, cert, costs), mine = files[1 - i], files[i]
                 for what, wrong in (("the program", (programs[1 - i], other, cert, costs)),
                                     ("the CASM", (programs[i], other, cert, mine[2])),
-                                    ("only the code", (programs[i], other, *mine[1:]))):
+                                    ("only the code", (programs[i], other, *mine[1:])),
+                                    ("only the costs", (programs[i], *mine[:2], costs))):
                     answer = verdict(options, "source-casm", sources[i], *wrong, more=plain(gas))
                     require(answer["result"] == "refused", f"{label}: text {i} with {what} of the other one: {answer}")
-                    if what == "the program":
-                        require("not proved that the Sierra result" in answer["reason"], f"{label}: {answer}")
+                    reasons = {"the program": ("not proved that the Sierra result",),
+                               "only the costs": ("another Sierra file", "OBL-META-SOLVE")}.get(what, ("",))
+                    require(any(x in answer["reason"] for x in reasons), f"{label}: {what}: {answer}")
                     count += 1
     return count
 
@@ -831,11 +889,12 @@ def summarize(results):
         out[route] = {"source to Sierra": Counter(cause(r["sierra"]) for r in rows)}
         for backend in BACKENDS:
             out[route][f"source to CASM, {backend}"] = Counter(cause(r["casm"][backend]) for r in rows if "casm" in r)
-        rows = [r["metered"] for r in rows if "metered" in r]
-        out[route]["with gas, source to Sierra"] = Counter(cause(r["sierra"]) for r in rows)
-        for backend in BACKENDS:
-            out[route][f"with gas, source to CASM, {backend}"] = Counter(
-                cause(r["casm"][backend]) for r in rows if "casm" in r)
+        for key, label in (("with-gas", "with gas and no counter"), ("metered", "with a gas counter")):
+            some = [r[key] for r in rows if key in r]
+            out[route][f"{label}, source to Sierra"] = Counter(cause(r["sierra"]) for r in some)
+            for backend in BACKENDS:
+                out[route][f"{label}, source to CASM, {backend}"] = Counter(
+                    cause(r["casm"][backend]) for r in some if "casm" in r)
     return out
 
 
@@ -856,15 +915,16 @@ def main():
     require(names, "no corpus")
     require(not options.update or not options.programs and options.mutants == parser.get_default("mutants"),
             "--update needs the whole corpus and the default mutants")
-    results, failures, refused, slowest, mutants = {}, [], 0, 0.0, 0
-    with ThreadPoolExecutor(options.jobs) as pool:
+    results, failures, refused, slowest, mutants, runs = {}, [], 0, 0.0, 0, []
+    with tempfile.TemporaryDirectory(dir=options.scratch) as directory, ThreadPoolExecutor(options.jobs) as pool:
+        options.runs = Path(directory)
         rows = [pool.submit(check, (n, r, options)) for n in names for r in ROUTES]
-        tests = [pool.submit(control, (n, r, options, False)) for n in (*CONTROLS, "edits") for r in ROUTES]
-        tests += [pool.submit(control, (n, r, options, True)) for n in CONTROLS
-                  if n.startswith(("loop", "recursion")) for r in ROUTES]
+        tests = [pool.submit(control, (n, r, options, gas)) for n in (*CONTROLS, "edits") for r in ROUTES
+                 for gas in (False, True)]
         tests += [pool.submit(starve, ("starved", r, options)) for r in ROUTES]
         tests += [pool.submit(misread, (n, r, options)) for n in MISREAD for r in MISREAD[n][3]]
-        tests += [pool.submit(message, (n, r, options)) for n in MESSAGES for r in ROUTES]
+        tests += [pool.submit(message, (n, r, options, gas)) for n in MESSAGES for r in ROUTES
+                  for gas in ((True,) if MESSAGES[n][3].startswith("sound-only") else (False, True))]
         tests += [pool.submit(f, ("", r, options)) for f in (unnamed_loop, mute) for r in ROUTES]
         tests += [pool.submit(endless, ("endless", r, options)) for r in ROUTES]
         tests += [pool.submit(stale, ("stale", r, options)) for r in ROUTES]
@@ -883,18 +943,29 @@ def main():
                 refused += future.result()
             except (ValueError, subprocess.SubprocessError, OSError, StopIteration) as error:
                 failures.append(f"control: {error}")
+        kept = sorted(json.loads(x.read_bytes()) for x in options.runs.glob("*/row"))
+        parts = [(k, kept[k::options.jobs], options) for k in range(options.jobs) if kept[k::options.jobs]]
+        for future in [pool.submit(replayed, x) for x in parts]:
+            try:
+                runs += future.result()
+            except (ValueError, subprocess.SubprocessError, OSError) as error:
+                failures.append(str(error))
     if options.update and not failures:
         EXPECTED.write_text(json.dumps(results, indent=1, sort_keys=True) + "\n")
     expected = json.loads(EXPECTED.read_bytes()) if EXPECTED.exists() else {}
     if not options.programs and set(expected) != set(results):
         failures.append("the programs differ from tools/source_sierra.json")
     survivors = {f"{n} {r}{label}": x["survivors"] for n in results for r, y in results[n].items()
-                 for label, x in (("", y), (" with gas", y.get("metered", {}))) if x.get("survivors")}
+                 for label, x in (("", y), (" with gas", y.get("metered", y.get("with-gas", {})))) if x.get("survivors")}
     if options.mutants == parser.get_default("mutants"):
         failures += [f"{n}: {results[n]}, recorded {expected.get(n)}"
                      for n in sorted(results) if results[n] != expected.get(n)]
     print(json.dumps(dict(summary=summarize(results), wrong_programs_refused=refused, mutants=mutants,
-                          accepted_mutants=survivors, slowest_seconds=round(slowest, 2),
+                          accepted_mutants=survivors, slowest_seconds=round(slowest, 2), vm_runs={
+                              "programs": len(runs), "placements": sum(x["placements"] for x in runs),
+                              "that panic": sum(x["panics"] for x in runs),
+                              "changed cells refused": sum(x["changes_refused"] for x in runs),
+                              "changed cells with the same outcome": sum(x["changes_accepted"] for x in runs)},
                           failures=len(failures)), indent=1, sort_keys=True))
     if failures:
         raise SystemExit("\n".join(["source-to-Sierra check failed", *failures]))

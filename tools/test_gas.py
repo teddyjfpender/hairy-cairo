@@ -70,13 +70,13 @@ class Tests:
         return done.stdout
 
     def changed_oracle(self, old: str, new: str) -> str:
-        """An hc-oracle whose output has another text."""
+        """An hc-oracle whose output has another text, but for syntax trees."""
         self.count += 1
         script = self.scratch / f"oracle-{self.count}.py"
         script.write_text(
             "import subprocess, sys\n"
             f"done = subprocess.run([{self.oracle!r}, *sys.argv[1:]]).returncode\n"
-            "if '-o' not in sys.argv:\n    sys.exit(done)\n"
+            "if '-o' not in sys.argv or 'syntax' in sys.argv:\n    sys.exit(done)\n"
             "path = sys.argv[sys.argv.index('-o') + 1]\n"
             "text = open(path).read()\n"
             f"assert {old!r} in text\n"
@@ -145,6 +145,32 @@ def check_lines(t: Tests) -> None:
     t.run(root, code=FINE, says=f"class hashes\n  Till: {made}\n")
     t.run("diff", root, other, code=FINE, says=f"class hash {made} in both versions")
     print("test_gas: lines add up to the totals of Foundry")
+
+
+def check_functions(t: Tests) -> None:
+    """A function has the gas of its lines, and a function that calls others has theirs, too."""
+    advice = REPO / "conformance/advice"
+    saved = json.loads(gzip.decompress((advice / "saved.json.gz").read_bytes()))
+    root = unpack(advice, saved, t.scratch / "functions")
+    entries = {row["entry"]: row for row in t.json(root)["entries"]}
+    for name, row in entries.items():
+        ran = {(at["file"], at["line"]): sum(at["gas"].values()) - at["gas"]["not_run"] for at in row["lines"]}
+        require(sum(one["own"] for one in row["functions"]) <= sum(ran.values()), f"{name}: too much gas")
+        require(all(0 <= one["own"] <= one["inclusive"] for one in row["functions"]), f"{name}: {row['functions']}")
+        order = [one["inclusive"] for one in row["functions"]]
+        require(order == sorted(order, reverse=True), f"{name}: the dearest is not first")
+    row = entries["Shop.good_call"]
+    outer, rate = row["functions"]
+    require((outer["function"], rate["function"]) == ("good_call", "rate"), f"good_call: {row['functions']}")
+    read = line(root, "self.fee.read() + 1")
+    gas = sum(sum(at["gas"].values()) - at["gas"]["not_run"] for at in row["lines"] if at["line"] == read)
+    require(rate["own"] == rate["inclusive"] == gas > 0, f"rate: {rate} and {gas}")
+    require(outer["own"] + rate["own"] == outer["inclusive"], f"good_call: {row['functions']}")
+    text = t.run(root, "--entry", "good_call", code=FINE, says="with calls  function")
+    require(f"rate  {SOURCE}:{line(root, 'fn rate(')}" in text, text)
+    # An entry point that calls no function of the project has only its lines.
+    require("with calls  function" not in t.run(root, "--entry", "good_read", code=FINE), "one function is no list")
+    print("test_gas: the gas of each function is that of its lines and of what it calls")
 
 
 def edit(path: Path, change) -> None:
@@ -489,6 +515,86 @@ cat {saved}/gas-report.txt
     print("test_gas: --run knows which source it ran")
 
 
+def check_class(t: Tests) -> None:
+    """`--replace` runs the tests with another class. Foundry and Scarb are programs that write saved files."""
+    old, new = t.saved["old"], t.saved["new"]
+    (name, made), = old["classes"].items()
+    (_, other), = new["classes"].items()
+    # `class-repack` writes no names, and the places are gone, too.
+    other = dict(other, sierra_program_debug_info=None)
+    replacement = t.scratch / "other.contract_class.json"
+    replacement.write_text(json.dumps(other))
+    scarb, snforge = t.scratch / "scarb.py", t.scratch / "snforge.py"
+    scarb.write_text(f"""#!{sys.executable} -I
+import os, sys
+from pathlib import Path
+if sys.argv[1:] != ["build", "--test"]:
+    sys.exit("arguments")
+path = Path({name!r})
+path.parent.mkdir(parents=True, exist_ok=True)
+path.write_text(Path(os.environ["MADE"]).read_text().replace("@ROOT@", os.getcwd()))
+""")
+    snforge.write_text(f"""#!{sys.executable} -I
+import json, os, subprocess
+from pathlib import Path
+for _ in range(2):
+    subprocess.run([os.environ["SCARB"], "build", "--test"], check=True)
+saved = json.loads(Path(os.environ["SAVED"]).read_text())
+traces = Path("snfoundry_trace")
+traces.mkdir()
+for name, value in saved["traces"].items():
+    (traces / name).write_text(json.dumps(value).replace("@ROOT@", os.getcwd()))
+if os.environ.get("KEEP"):
+    Path({name!r}).write_text(Path(os.environ["MADE"]).read_text())
+print(saved["report"])
+""")
+    for path, value in (("new.json", new), ("old.json", old), ("made.json", made), ("other-scarb.json", new["classes"][name])):
+        (t.scratch / path).write_text(json.dumps(value))
+    for path in (scarb, snforge):
+        path.chmod(0o755)
+    root = t.fresh()
+    before = {path: path.read_bytes() for path in root.rglob("*") if path.is_file()}
+
+    def run(*args: object, code: int, says: str = "", scarb_made: str = "made.json", keep: str = "",
+            saved: str = "new.json") -> str:
+        env = {"SNFORGE": str(snforge), "SCARB": str(scarb), "MADE": str(t.scratch / scarb_made), "KEEP": keep,
+               "SAVED": str(t.scratch / saved)}
+        os.environ.update(env)
+        try:
+            return t.run("diff", root, *args, code=code, says=says)
+        finally:
+            for key in env:
+                del os.environ[key]
+
+    option = "--replace", f"Till={replacement}"
+    text = run(*option, code=FINE, says="ran again with the class of --replace")
+    require(f"Till: {replacement}" in text and "causes" not in text.replace("no causes are known", ""), text)
+    report = json.loads(run(*option, "--json", code=FINE))
+    require([one["contract"] for one in report["replaced"]] == ["Till"], f"replaced: {report['replaced']}")
+    both = t.json("diff", root, t.fresh("new"))
+    totals = [[(row["entry"], [(call["old"], call["new"], call["failed"]) for call in row["calls"]])
+               for row in one["entries"]] for one in (report, both)]
+    require(totals[0] == totals[1], f"other totals than with two packages: {totals}")
+    require(not any(row["causes"] for row in report["entries"]), "a class has no edit")
+    run(*option, "--max-increase", "0", code=FINDING, says="OVER THE LIMIT")
+    run("--replace", f"Safe={replacement}", code=ERROR, says="no measured call runs a contract with the name Safe",
+        saved="old.json")
+    run("--replace", "Till", code=ERROR, says="CONTRACT=FILE")
+    run("--replace", f"Till={t.scratch / 'gone.json'}", code=ERROR, says="scarb build")
+    run(*option, t.fresh("new"), code=ERROR, says="cannot be used with")
+    # The change must come from the class alone, and the class must really have run.
+    run(*option, code=ERROR, says="the wrong class for the contract Till", keep="yes", saved="old.json")
+    after = {path: path.read_bytes() for path in root.rglob("*") if path.is_file()}
+    require(before == after, "the package changed")
+    # Both classes have a hash only with an ABI.
+    hashed = root / name
+    hashed.write_text(json.dumps(dict(json.loads(hashed.read_text()), abi=[])))
+    changed = json.loads(json.dumps(new["classes"][name]))
+    (t.scratch / "other-scarb.json").write_text(json.dumps(dict(changed, abi=[])))
+    run(*option, code=ERROR, says="Scarb made another class of Till this time", scarb_made="other-scarb.json")
+    print("test_gas: --replace runs the tests with another class, and the package stays as it is")
+
+
 def check_no_code(t: Tests) -> None:
     """A test may call an entry point that does not exist. Foundry reports 0 gas for it."""
     name = "0xcb72bbeb5c48380b31d0a74b0122e768f6fec5b74b992583dcaa9e4f7f07e2"
@@ -787,6 +893,7 @@ def main() -> None:
     with tempfile.TemporaryDirectory() as scratch:
         tests = Tests(oracle, hc, Path(scratch).resolve())
         check_lines(tests)
+        check_functions(tests)
         check_damage(tests)
         check_filters(tests)
         check_fuzz(tests)
@@ -794,6 +901,7 @@ def main() -> None:
         check_directory(tests)
         check_stale(tests)
         check_run(tests)
+        check_class(tests)
         check_no_code(tests)
         check_names(tests)
         check_gate(tests)

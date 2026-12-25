@@ -16,6 +16,7 @@ mod markdown;
 mod names;
 mod prices;
 mod project;
+mod replaced;
 mod report;
 mod saved;
 mod source;
@@ -107,7 +108,7 @@ pub(crate) fn largest_class() -> Result<(String, u64)> {
 
 pub(crate) fn run(options: &Options) -> ExitCode {
     let (output, inputs) = match &options.command {
-        Some(Sub::Diff(diff)) => (&diff.output, diff.packages().to_vec()),
+        Some(Sub::Diff(diff)) => (&diff.output, diff.packages()),
         None => (&options.output, vec![options.path.as_path()]),
     };
     let sink = Sink {
