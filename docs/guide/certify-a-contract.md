@@ -135,7 +135,6 @@ hc certify target/dev/counter_Counter.contract_class.json --casm compiled.json |
       and compiler version were not compared. No class hash covers them, and the claim holds
       for any hints. File sha256:
       26ae1552c51b81159e9509785dacf709899f677cf5c4e2fb401f9357aca9cd8b
-
 ```
 
 Here `hc-oracle` makes the file with the official library, because the example leaves out `casm = true`.

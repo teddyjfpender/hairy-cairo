@@ -91,7 +91,6 @@ OPERATIONS = [(piece, re.compile(rf"(?:{names})$")) for piece, names in (
     ("u512", r"u512_\w+"),
     ("u256", r"u256_\w+"),
     ("integers", r"u\d+_sqrt|felt252_(?:add|sub|mul|div)_const"),
-    ("felt-division", r"felt252_div"),
     ("bounded", r"bounded_int_(?:guarantee_verify|is_zero|constrain)|u128_to_u32_guarantees"),
     ("strings", r"enum_from_bounded_int|bytes31_\w+"),
     ("testing", r"cheatcode|print|trace"),

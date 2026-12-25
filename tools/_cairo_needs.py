@@ -947,8 +947,6 @@ class File:
             return ("()",)
         if both and both[0] in self.types:
             self.need("traits", f"`{op}` on a user type")
-        if both and both[0] == "felt252" and op == "/":
-            self.need("felt-division", "`/` on `felt252`")
         return both
 
     def member(self, left, right):
