@@ -42,6 +42,8 @@ RULES = [
     (f"{CLI}/certify/checks.rs {CLI}/checked.rs {CLI}/process.rs {CLI}/lir.rs", "test_certify.py:backend,source"),
     (f"{CLI}/same/* rs/hc-oracle/src/differ/*", "check_same_command.py"),
     (f"{CLI}/diff/* {CLI}/lines.rs", "check_diff_command.py"),
+    (f"{CLI}/facts/* {CLI}/words.rs rs/hc-oracle/src/differ/*", "check_facts_command.py"),
+    (f"{CHECKER}/Effects.lean {SPEC}/Improve/Reach.lean", "check_facts_command.py:effects,checker"),
     (f"{CLI}/fresh.rs", "check_same_command.py:stale"),
     (f"{CLI}/gas/*", "test_gas.py"),
     (f"{CLI}/gas/advise/*", "test_advise.py"),

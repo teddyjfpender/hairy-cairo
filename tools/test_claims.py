@@ -44,6 +44,7 @@ COMMANDS = {
     "hc rule": ["engine/lab/[!w]*.rs"],
     "hc same": ["same/*.rs"],
     "hc diff": ["diff/*.rs", "lines.rs"],
+    "hc facts and hc panics": ["facts/*.rs"],
     "hc optimize and hc verify": ["engine/*.rs"],
 }
 SHARED = ["report.rs", "exit.rs", "fresh.rs", "summary.rs"]

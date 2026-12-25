@@ -345,11 +345,20 @@ def check_panics(tools, contract):
     require("'no argument'" in out and "facts" not in report, out)
 
 
-def cells(row):
-    """The addresses of a row without keys, or None for a row that has more of them."""
-    if row["address"] is None or row["keys"] or row["cells"] is None:
+def fits(row, seen):
+    """Whether an address of a run belongs to a row: `exact`, `open` if the row does not say which address it is, or None.
+
+    The run says of which map and which keys it made the address. The report can show the members of one key together."""
+    if row["address"] is None:
+        return "open"
+    place = seen["place"] or {"root": seen["address"], "keys": [], "offset": "0x0"}
+    root, base = int(place["root"], 16), int(row["address"], 16)
+    if bool(place["keys"]) != bool(row["keys"]) or len(place["keys"]) < len(row["keys"]):
         return None
-    return {int(row["address"], 16) + cell for cell in row["cells"]}
+    cell = root + int(place["offset"], 16) - base
+    if (root != base and place["keys"]) or not 0 <= cell <= 255:
+        return None
+    return "exact" if row["cells"] is None or cell in row["cells"] else None
 
 
 def check_runs(tools, contract):
@@ -367,12 +376,10 @@ def check_runs(tools, contract):
             key = seen["kind"], int(seen["selector"], 16)
             row, name = rows[key], f"{path.name}: {rows[key]['name']}"
             for effect in ("reads", "writes"):
-                sets = [cells(item) for item in row[effect]]
-                plain = set().union(*(found for found in sets if found is not None))
-                for address in seen[effect]:
-                    exact = int(address, 16) in plain
-                    known, open_ = known + exact, open_ + (not exact)
-                    require(exact or None in sets, f"{name} {effect} {address}, and the report does not have it: {sets}")
+                for at in seen[effect]:
+                    found = {fits(item, at) for item in row[effect]}
+                    require(found - {None}, f"{name} {effect} {at}, and the report does not have it: {row[effect]}")
+                    known, open_ = known + ("exact" in found), open_ + ("exact" not in found)
             for call in seen["calls"]:
                 if call["kind"] == "class replacement":
                     require(row["replaces_class"], f"{name} replaces the class")
@@ -388,7 +395,7 @@ def check_runs(tools, contract):
                 require(text in texts or not all_known, f"{name} fails with {text!r}: {texts}")
         require(known > 0, f"{path.name}: no run read or wrote a variable")
         if path != contract:
-            print(f"{path.name}: {known} addresses of variables and {open_} others were in the report")
+            print(f"{path.name}: {known} addresses of runs are in rows with a name or a number, and {open_} in rows that say `computed`")
 
 
 def check_names(tools, contract):
