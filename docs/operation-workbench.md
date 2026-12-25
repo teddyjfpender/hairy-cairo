@@ -137,7 +137,7 @@ at most the declared steps and range checks, and outputs that `meaning` allows i
 `--lean spec` lets Lean check the goal and try a proof. It succeeds alone for most code without
 products of unknown cells, also if a path has many sums with a carry
 (`operation_linear` takes the reductions modulo the prime one by one). Of the 64 shipped specialisations in
-[official.sierra-ops](../conformance/operations/official.sierra-ops), it proves 43.
+[official.sierra-ops](../conformance/operations/official.sierra-ops), it proves 44.
 
 For the rest the report says that nothing is proved. The file ends with a start for a proof by hand, and
 `left_to_prove` in `report.json` has every goal that is left. To finish one:

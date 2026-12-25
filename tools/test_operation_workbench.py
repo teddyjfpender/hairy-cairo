@@ -46,7 +46,7 @@ DIV = "  out rc: RangeCheck add, q: u64 tmp(0), r: u64 tmp(1) ; ap 5 ; cost 7 rc
 ROOT = "  out rc: RangeCheck add, r: u32 tmp(0) ; ap 6 ; cost 8 rc 3"
 FILE = "recreated.sierra-ops"
 # The shipped operations in the samples whose meaning Lean proves without help.
-AUTOMATIC = 43
+AUTOMATIC = 44
 
 # A comparison whose branches have the same outputs, so that nothing but the meaning can tell them
 # apart.
