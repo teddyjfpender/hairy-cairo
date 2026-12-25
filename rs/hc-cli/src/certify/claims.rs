@@ -487,6 +487,11 @@ pub(super) fn explain(reason: &str) -> Option<&'static str> {
             "unsupported parameter or return type",
             "The checker has no rule for a type in the signature.",
         ),
+        (
+            "callee return type",
+            "A function that is called here returns a type that this check does not know. Often it is a \
+             function that can panic. It is not a fault in your program.",
+        ),
         ("unsupported result layout", "The checker has no rule for this result type."),
         ("incorrect inputs for", "The checker could not follow the types of these values."),
         ("incomplete instruction list", "This check does not read all instructions in this CASM."),
