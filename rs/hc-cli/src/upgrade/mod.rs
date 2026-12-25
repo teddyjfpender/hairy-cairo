@@ -46,6 +46,10 @@ pub(crate) struct Options {
     /// Scarb profile.
     #[arg(long, default_value = "release", value_name = "NAME")]
     profile: String,
+    /// You know that this foreign build plugin adds no storage, for example because it only makes tests. The command
+    /// does not run it. Can be given more than once.
+    #[arg(long, value_name = "NAME")]
+    trust_plugin: Vec<String>,
     /// A file with findings that somebody has reviewed, with a reason for each.
     #[arg(long, value_name = "FILE")]
     accept: Option<PathBuf>,
@@ -143,7 +147,9 @@ fn pairs<'a>(
 
 fn check(options: &Options) -> Result<Value> {
     let expected = options.accept.as_deref().map(Expected::read).transpose()?;
-    let read = |path: &PathBuf| Side::read(path, &options.package, &options.profile);
+    let read = |path: &PathBuf| {
+        Side::read(path, &options.package, &options.profile, &options.trust_plugin)
+    };
     let (old, new) = std::thread::scope(|scope| {
         let other = scope.spawn(|| read(&options.new));
         let old = read(&options.old);
@@ -151,16 +157,14 @@ fn check(options: &Options) -> Result<Value> {
     });
     let new = new.unwrap_or_else(|_| anyhow::bail!("a worker stopped"))?;
     let old = old?;
+    let trusted: BTreeSet<&String> = old.trusted.union(&new.trusted).collect();
     let mut rows = vec![];
     for pair in pairs(&old, &new, &options.only)? {
         rows.push(match pair {
             (Some(a), Some(b)) => contract(&old, &new, a, b)?,
             (a, b) => json!({
                 "name": a.or(b).map(Contract::name), "path": { "old": a.map(|c| &c.path), "new": b.map(|c| &c.path) },
-                "result": if a.is_some() { "removed" } else { "new" },
-                "findings": a.map(|_| finding("contract", "", "removed", "the new version has no such contract"))
-                    .into_iter().collect::<Vec<_>>(),
-                "variables": [],
+                "result": null, "findings": alone(&old, &new, a.is_some()), "variables": [],
             }),
         });
     }
@@ -183,6 +187,7 @@ fn check(options: &Options) -> Result<Value> {
     Ok(json!({
         "format": FORMAT, "result": result, "claim": CLAIM, "basis": Basis::Compared.word(),
         "old": options.old, "new": options.new, "profile": options.profile, "contracts": rows,
+        "trusted_plugins": trusted, "cairo": "2.22.0", "asked_cairo": { "old": old.asked, "new": new.asked },
         "expected": expected.map(|e| e.file), "unused_lines": unused, "next": next(result, broken),
     }))
 }
@@ -223,6 +228,27 @@ fn finding(kind: &str, name: &str, result: &str, text: &str) -> Value {
     json!({ "kind": kind, "name": name, "result": result, "text": text, "accepted": null })
 }
 
+/// What to say about a contract that only one version has.
+fn alone(old: &Side, new: &Side, gone: bool) -> Vec<Value> {
+    let (word, other) = if gone { ("new", new) } else { ("old", old) };
+    if let Some(problem) = &other.problem {
+        // The compiler does not list a contract that it cannot read.
+        return vec![finding("source", word, "unknown", &refused(word, problem, &other.root))];
+    }
+    if gone {
+        return vec![finding("contract", "", "removed", "the new version has no such contract")];
+    }
+    if old.contracts.is_empty() {
+        let why = "the old version has no contract at all, so there is nothing to compare";
+        return vec![finding("contract", "", "unknown", why)];
+    }
+    vec![]
+}
+
+fn refused(side: &str, problem: &str, root: &Path) -> String {
+    format!("the compiler refuses the {side} source: {}", first(problem, root))
+}
+
 fn contract(old: &Side, new: &Side, a: &Contract, b: &Contract) -> Result<Value> {
     let mut findings = vec![];
     let mut variables = vec![];
@@ -231,7 +257,9 @@ fn contract(old: &Side, new: &Side, a: &Contract, b: &Contract) -> Result<Value>
         if !contract.plugins.is_empty() {
             let names = contract.plugins.join(", ");
             let text = format!(
-                "the {side} source needs {names}, and this command does not run foreign build plugins"
+                "the {side} source needs {names}, and this command does not run foreign build plugins. \
+                 They can add storage. If you know that they do not, for example because they only make tests, \
+                 say so with --trust-plugin"
             );
             findings.push(finding("source", side, "unknown", &text));
         }
@@ -239,22 +267,35 @@ fn contract(old: &Side, new: &Side, a: &Contract, b: &Contract) -> Result<Value>
     match (&a.variables, &b.variables) {
         (Some(x), Some(y)) => {
             variables = slots::compare(x, y);
+            let mut others = vec![];
+            for (side, root, contract) in [("old", &old.root, a), ("new", &new.root, b)] {
+                if contract.class().is_none() {
+                    let why = refused(side, contract.class_problem.as_deref().unwrap_or(""), root);
+                    let why = format!(
+                        "{why}. The types of the storage have no error, so only the variables were compared"
+                    );
+                    others.push(finding("source", side, "unknown", &why));
+                }
+            }
+            classes = interface::compare((a, x), (b, y), &variables, &mut others)?;
             for row in &mut variables {
                 places(row, old, new);
+                if classes["equal"] == true {
+                    settled(row);
+                }
                 let result = row["result"].as_str().unwrap_or("unknown");
                 if !matches!(result, "same" | "compatible" | "new") {
                     let name = row["name"].as_str().unwrap_or_default();
                     findings.push(finding("storage", name, result, &report::reason(row)));
                 }
             }
-            classes = interface::compare((a, x), (b, y), &variables, &mut findings)?;
+            findings.extend(others);
         }
         _ => {
             for (side, contract) in [("old", a), ("new", b)] {
                 if let Some(problem) = &contract.problem {
                     let root = if side == "old" { &old.root } else { &new.root };
-                    let text =
-                        format!("the compiler refuses the {side} source: {}", first(problem, root));
+                    let text = refused(side, problem, root);
                     findings.push(finding("source", side, "unknown", &text));
                 }
             }
@@ -273,10 +314,20 @@ fn contract(old: &Side, new: &Side, a: &Contract, b: &Contract) -> Result<Value>
     }))
 }
 
+/// The same class does the same with a cell, also if nobody knows what that is.
+fn settled(row: &mut Value) {
+    if row["result"] == "unknown" {
+        row["result"] = json!("same");
+        let why = "the two classes are equal, so both versions use it in the same way";
+        row["reasons"] = json!([{ "result": "same", "text": why }]);
+    }
+}
+
 /// The first error of the compiler, with its place from the root of the project.
 fn first(problem: &str, root: &Path) -> String {
     let mut lines = problem.lines().map(str::trim).filter(|line| !line.is_empty());
-    let mut out = lines.next().unwrap_or("it gave no reason").to_owned();
+    let start = format!("{}/", root.display());
+    let mut out = lines.next().unwrap_or("it gave no reason").replace(&start, "");
     if let Some(place) = lines.next().and_then(|line| line.strip_prefix("--> ")) {
         let place = Path::new(place);
         out = format!("{out} ({})", place.strip_prefix(root).unwrap_or(place).display());

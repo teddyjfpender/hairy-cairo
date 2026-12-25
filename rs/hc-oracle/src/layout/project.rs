@@ -68,6 +68,11 @@ impl Project {
         CrateInput::Real { name: package.name.clone(), discriminator }
     }
 
+    /// All packages but the core library.
+    pub(super) fn inputs(&self) -> Vec<CrateInput> {
+        self.packages.iter().filter(|p| p.name != CORE).map(Self::input).collect()
+    }
+
     /// The database, and the crates that can have contracts of the project.
     pub(super) fn load(&self) -> Result<(RootDatabase, Vec<CrateInput>)> {
         ensure!(self.format == "hc-meta/project/v1", "unknown project format {}", self.format);

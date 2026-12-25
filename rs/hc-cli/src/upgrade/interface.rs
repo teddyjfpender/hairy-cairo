@@ -157,14 +157,72 @@ impl Class {
     }
 }
 
+/// Findings about cells that are new for the variables, and that the old class can have written without a variable. An
+/// entry point that did not change is no excuse here, because its old writes are still there.
+fn earlier(
+    old: &Class,
+    (x, y): (&Words, &Words),
+    rows: &[Value],
+    equal: &BTreeSet<(String, String)>,
+    findings: &mut Vec<Value>,
+) {
+    let grown: BTreeSet<&str> = rows
+        .iter()
+        .filter(|row| matches!(text(&row["result"]), "new" | "compatible"))
+        .map(|row| text(&row["name"]))
+        .collect();
+    if grown.is_empty() {
+        return;
+    }
+    let names = grown.iter().copied().collect::<Vec<_>>().join(", ");
+    for entry in old.entries() {
+        let name = text(&entry["name"]);
+        let mut hits = BTreeSet::new();
+        let mut computed = false;
+        for place in list(&entry["writes"]) {
+            let Some(address) = place["address"].as_str() else {
+                computed = true;
+                continue;
+            };
+            if x.find(address).is_none()
+                && let Some((variable, ..)) = y.find(address)
+            {
+                hits.insert(variable);
+            }
+        }
+        for variable in hits {
+            let why = format!(
+                "the old version writes at the address of {variable} without a variable, so it does not read as 0"
+            );
+            findings.push(finding("address", name, "unknown", &why));
+        }
+        // For another entry point there is a line already.
+        if !equal.contains(&(text(&entry["kind"]).to_owned(), text(&entry["selector"]).to_owned()))
+        {
+            continue;
+        }
+        let foreign = list(&entry["unknown"]).any(|row| row["computed_address"] != true);
+        let both = [
+            (computed, "address", "writes at an address that it computes"),
+            (foreign, "code", "runs code that this command does not know"),
+        ];
+        for (_, kind, what) in both.into_iter().filter(|(found, ..)| *found) {
+            let why = format!("the old version {what}. Did it write where {names} is now?");
+            findings.push(finding(kind, name, "unknown", &why));
+        }
+    }
+}
+
 /// Findings about storage that the variables do not show. An entry point that reaches the same code in both versions
 /// uses it in the same way as before.
 fn hidden(
     (one, x): (&Class, &Words),
     (two, y): (&Class, &Words),
     equal: &BTreeSet<(String, String)>,
+    rows: &[Value],
     findings: &mut Vec<Value>,
 ) {
+    earlier(one, (x, y), rows, equal, findings);
     let same = |key: &(&str, String, String)| equal.contains(&(key.1.clone(), key.2.clone()));
     let (mut before, after) = (one.hidden(x), two.hidden(y));
     // An upgrade runs no constructor, so only what the old one did counts.
@@ -300,13 +358,6 @@ pub(super) fn compare(
     findings: &mut Vec<Value>,
 ) -> Result<Value> {
     let (one, two) = (Class::read(a)?, Class::read(b)?);
-    for (side, class, contract) in [("old", &one, a), ("new", &two, b)] {
-        if class.is_none() {
-            let why = contract.class_problem.as_deref().unwrap_or("the compiler gave no reason");
-            let why = format!("there is no class of the {side} version: {why}");
-            findings.push(finding("source", side, "unknown", &why));
-        }
-    }
     let (Some(one), Some(two)) = (one, two) else { return Ok(Value::Null) };
     let (x, y) = (Words::new(x), Words::new(y));
     // The same class at both ends uses its storage in one way, whatever that is.
@@ -314,7 +365,7 @@ pub(super) fn compare(
     let equal = hash(&one).is_some() && hash(&one) == hash(&two);
     if !equal {
         if let (Some(a), Some(b)) = (a.class(), b.class()) {
-            hidden((&one, &x), (&two, &y), &diff::equal_entries(a, b)?, findings);
+            hidden((&one, &x), (&two, &y), &diff::equal_entries(a, b)?, rows, findings);
         }
         unset(&two, &y, rows, findings);
     }

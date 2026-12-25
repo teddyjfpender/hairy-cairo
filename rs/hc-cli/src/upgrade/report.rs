@@ -88,7 +88,8 @@ fn tally(contract: &Value) -> String {
 
 fn variable<'a>(contract: &'a Value, finding: &Value) -> Option<&'a Value> {
     list(&contract["variables"])
-        .find(|row| finding["kind"] == "storage" && row["name"] == finding["name"])
+        .filter(|_| finding["kind"] == "storage")
+        .find(|row| row["name"] == finding["name"] && row["result"] == finding["result"])
 }
 
 fn title(finding: &Value) -> String {
@@ -180,9 +181,11 @@ fn contract(out: &mut String, row: &Value, others: &[&str]) {
 
 pub(super) fn text(report: &Value) -> String {
     let mut out = String::new();
-    let added = |row: &&Value| row["path"]["old"].is_null();
+    let silent = |row: &Value| list(&row["findings"]).next().is_none();
+    let added = |row: &&Value| row["path"]["old"].is_null() && silent(row);
     let quiet = |row: &&Value| {
         !added(row)
+            && silent(row)
             && row["result"] == "fits"
             && list(&row["variables"]).all(|v| v["result"] == "same")
     };
@@ -225,6 +228,21 @@ pub(super) fn text(report: &Value) -> String {
             line["line"],
             text_of(&report["expected"])
         );
+    }
+    for name in list(&report["trusted_plugins"]).map(text_of) {
+        let note = format!(
+            "note: {name} did not run. The answer rests on your word that it adds no storage"
+        );
+        wrapped(&mut out, "", 0, &note);
+    }
+    for side in ["old", "new"] {
+        if let Some(asked) = report["asked_cairo"][side].as_str() {
+            let note = format!(
+                "note: the {side} source asks for Cairo {asked}, and the command read it with Cairo {}",
+                text_of(&report["cairo"])
+            );
+            wrapped(&mut out, "", 0, &note);
+        }
     }
     let _ = writeln!(out, "result: {}", text_of(&report["result"]));
     wrapped(&mut out, "", 0, text_of(&report["claim"]));

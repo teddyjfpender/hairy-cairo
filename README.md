@@ -113,9 +113,8 @@ columns. These are different claims, so do not add them up.
   [troubleshooting](docs/guide/troubleshooting.md)
 - **More commands:** [`hc gas`](docs/gas.md) shows the gas of your tests by source line, [`hc advise`](docs/advise.md)
   proposes patches that save it, [`hc bound`](docs/bound.md) limits the gas of an entry point, [`hc facts`](docs/facts.md)
-  lists what it can do, [`hc diff`](docs/diff.md), [`hc same`](docs/same.md) and [`hc
-  upgrade-check`](docs/upgrade-check.md) compare two versions of a contract, and
-  [`hc op`](docs/operation-workbench.md) and [`hc rule`](docs/optimization-lab.md) test new operations and rewrite rules
+  lists what it can do, [`hc diff`](docs/diff.md), [`hc same`](docs/same.md) and [`hc upgrade-check`](docs/upgrade-check.md) compare
+  two versions, and [`hc op`](docs/operation-workbench.md) and [`hc rule`](docs/optimization-lab.md) test new operations and rewrite rules
 - **Understand it:** [how it works](docs/how-it-works.md), [assumptions](docs/assumptions.md), [honest runs and accepted runs](docs/honest-runs.md)
 - **Everything else:** [index of all documents](docs/README.md), [changes](CHANGELOG.md), [contributing](CONTRIBUTING.md)
 - **Licence:** [MIT](LICENSE). A few definitions have [their own terms](THIRD_PARTY.md)

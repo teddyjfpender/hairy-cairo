@@ -4,6 +4,7 @@
 //! file. What this module does not understand is `unknown` and has a reason.
 
 mod code;
+mod errors;
 mod project;
 mod stored;
 mod variables;
@@ -39,17 +40,29 @@ pub fn layouts(project: &Path, output: &Path) -> Result<()> {
     let broken = reporter.check(&db);
     drop(reporter);
     std::fs::create_dir(output).with_context(|| format!("creating {}", output.display()))?;
+    let inputs = crates.clone();
     let ids = CrateInput::into_crate_ids(&db, crates);
     let all = find_contracts(&db, &ids);
     let path = |contract: &ContractDeclaration<'_>| contract.submodule_id.full_path(&db);
     let wanted = |contract: &&ContractDeclaration<'_>| project.wants(&path(contract));
     let chosen: Vec<&ContractDeclaration<'_>> = all.iter().filter(wanted).collect();
     let mut rows = vec![];
+    let problem = broken.then(|| messages.lines().take(MESSAGE).collect::<Vec<_>>().join("\n"));
+    let partial = broken && errors::harmless(&db, &inputs);
     for (at, contract) in chosen.iter().enumerate() {
-        let mut row = if broken {
+        let mut row = if partial {
+            // The compiler does not promise anything about a source with errors.
+            let read = || Reader::new(&db, contract)?.variables();
+            let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(read));
+            match found {
+                Ok(Ok(variables)) => {
+                    json!({ "variables": variables, "problem": null, "class_problem": problem })
+                }
+                _ => json!({ "variables": null, "problem": problem }),
+            }
+        } else if broken {
             // A type that has an error can look like another one.
-            let lines: Vec<&str> = messages.lines().take(MESSAGE).collect();
-            json!({ "variables": null, "problem": lines.join("\n") })
+            json!({ "variables": null, "problem": problem })
         } else {
             let variables = Reader::new(&db, contract)?.variables()?;
             json!({ "variables": variables, "problem": null })
@@ -72,7 +85,15 @@ pub fn layouts(project: &Path, output: &Path) -> Result<()> {
                     std::fs::write(output.join(&name), serde_json::to_vec(class)?)?;
                     row["class"] = json!(name);
                 }
-                Err(error) => row["class_problem"] = json!(format!("{error:#}")),
+                Err(error) => {
+                    // The error is in another package, because the ones of the contracts have none.
+                    let problem = format!("{error:#}");
+                    if !errors::harmless(&db, &project.inputs()) {
+                        row["variables"] = Value::Null;
+                        row["problem"] = json!(problem);
+                    }
+                    row["class_problem"] = json!(problem);
+                }
             }
         }
         rows.push(row);
@@ -80,7 +101,7 @@ pub fn layouts(project: &Path, output: &Path) -> Result<()> {
     let known: Vec<String> = all.iter().map(path).collect();
     let answer = json!({
         "format": STORAGE_FORMAT, "cairo": crate::UPSTREAM_VERSION, "contracts": rows, "known": known,
-        "problem": broken.then(|| messages.lines().take(MESSAGE).collect::<Vec<_>>().join("\n")),
+        "problem": problem,
     });
     std::fs::write(output.join("layout.json"), serde_json::to_vec(&answer)?)?;
     Ok(())
