@@ -617,7 +617,8 @@ entry points by kind and selector. Its answer `different` is a measurement and r
 ### System calls that a function never makes (`hc-check sierra-effects` and `hc facts`)
 
 [This check](29-same-behaviour.md#299-system-calls-that-a-function-never-makes) trusts the same files for the meaning of
-Sierra. Its premise is `Effects.Named`: a system call announces itself to the host with its own selector. A
+Sierra. It has two premises. `Effects.Named`: a system call announces itself to the host with its own selector. And no system call
+that the function can make shares its selector with the absent one, which holds for all kinds that `hc facts` prints. A
 user has to ask for it, and no receipt or release obligation counts it. In `hc facts` only the lines `never … (proved)`
 rest on it. That the entry point of the class is the function that was asked about rests on the decoder and the pairing in `hc`.
 

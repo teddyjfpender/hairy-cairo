@@ -62,6 +62,9 @@ without a cache, and leaves nothing in your project: `Scarb.lock` is put back as
 build plugins of the project, so a line on the error output says that it starts. A copy in another directory is not
 compared, so you can keep an old version next to the project.
 
+**Use these commands only on projects whose build you would run.** A build runs programs that the project chooses, and that [can start programs](reference/conventions.md#projects-from-somebody-else) that the project
+names.
+
 A class names the version of its compiler. If `scarb` in your project has another Cairo version than the class, a new
 build would give another class of any source. Then nothing is built, and the error names both versions:
 

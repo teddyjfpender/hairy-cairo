@@ -33,7 +33,7 @@ Nothing here is published yet.
 - `hc facts` lists what each entry point of a contract can do: storage, calls, class replacements, events, messages, and the
   checks of the caller before them. `hc-check` proves which kinds of system calls an entry point never makes. `hc panics` lists how it can fail. See
   [the guide](docs/facts.md).
-  It also aims inputs at each branch of the replaced operation, says which ones no run took, and asks an SMT solver
+- `hc rule` aims inputs at each branch of the replaced operation, says which ones no run took, and asks an SMT solver
   that you have with [`--solver`](docs/optimization-lab.md#ask-a-solver).
 - `make dist` builds an archive with all programs and the core library, for people who do not want to build. Nothing is
   published yet. See [Download](docs/guide/download.md).
@@ -159,6 +159,20 @@ Nothing here is published yet.
 - `hc same` compared classes that Starknet refuses, and `--ignore-reads` accepted reads in any address domain.
 - In edition `2025_12` a member that is read through a snapshot has its own type, as in the official compiler.
   Before, `hc` refused correct programs, and it could choose another trait implementation.
+- `hc op` and `hc rule` could accept a Lean proof that rests on an imported module with an unchecked proof. Now a proof can
+  import only modules of Lean and of `HairyCairoSpec`, and each operation has a directory of its own. A proof file is still a
+  program that runs with your rights, and [the page](docs/operation-workbench.md#the-lean-goal) says what the check cannot prevent.
+- `hc run` reads and shows texts with the escapes of Cairo, as the official compiler does. Before, `'a\n'` was another
+  number. It also reads `0o` and `0b` numbers, and refuses a zero for each type `NonZero`.
+- `hc run` compiles a Scarb project also if the project has a file `report.json`.
+- `hc same` could say `different` for a write that moved to the other side of a class replacement, although nobody can see it.
+- `hc diff --max-casm` judges all classes also with `--entry`. Before, a class without this entry point could be too large
+  without a word.
+- `hc certify` says at the top if the official compiler refuses a contract class, and has the field `official_refusal`. Before,
+  the report said that this is no fault of the class.
+- `--report` and `--markdown` of all commands refuse to replace an input, a saved test run, a file of a bundle or a Lean file.
+- The pages of the commands that read a Scarb project say that Scarb [can start programs](docs/reference/conventions.md#projects-from-somebody-else)
+  that the project names.
 
 ### Known limits
 

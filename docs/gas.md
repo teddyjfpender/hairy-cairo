@@ -14,6 +14,9 @@ test: it limits the gas of an entry point for all inputs.
 
 Both commands read what Foundry saves. They run no tests of their own and never send a transaction.
 
+**Use them only on projects whose build you would run.** With `--run` they build the project and run its tests, and that [can start programs](reference/conventions.md#projects-from-somebody-else) that the project
+names.
+
 ## Prepare a package
 
 1. [Install hairy-cairo](guide/install.md). You also need Starknet Foundry 0.53.0 or newer.
