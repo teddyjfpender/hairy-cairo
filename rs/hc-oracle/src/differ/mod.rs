@@ -9,9 +9,11 @@
 mod abi;
 mod draw;
 mod host;
+mod observe;
 mod reach;
 
-use std::collections::{BTreeMap, HashSet, VecDeque};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -32,6 +34,8 @@ use serde_json::{Value, json};
 use self::abi::{Abi, Param};
 use self::draw::{Draw, Pool, Random, fit};
 use self::host::{Answer, Call, Effect, Host, Input, Kind, fields};
+use self::observe::Log;
+pub use self::observe::{OBSERVED, observe};
 use self::reach::Reach;
 use crate::run::AVAILABLE_GAS;
 
@@ -106,6 +110,8 @@ struct Entry<'a> {
     reach: Reach,
     processor: CairoHintProcessor<'a>,
     context: PreparedStarknetContext,
+    /// What the runs do, if somebody wants to know.
+    log: Option<RefCell<Log>>,
 }
 
 impl Side {
@@ -154,7 +160,7 @@ impl Side {
             StarknetState::default(),
         )?;
         let reach = Reach::of(&self.program, *index, &self.code);
-        Ok(Entry { side: self, function, reach, processor, context })
+        Ok(Entry { side: self, function, reach, processor, context, log: None })
     }
 }
 
@@ -204,6 +210,7 @@ impl Entry<'_> {
             selector,
             draw: draw.clone(),
             written: BTreeMap::new(),
+            asked: BTreeSet::new(),
             effects: vec![],
         };
         let result = catch_unwind(AssertUnwindSafe(|| {
@@ -213,6 +220,9 @@ impl Entry<'_> {
                 context,
             )
         }));
+        if let Some(log) = &self.log {
+            log.borrow_mut().add(&host);
+        }
         let changed = host.changed();
         *input = host.input;
         let result = match result {
@@ -237,6 +247,9 @@ impl Entry<'_> {
                 None => Outcome::Unknown("a result of an unknown form".into()),
             },
         };
+        if let Some(log) = &self.log {
+            log.borrow_mut().end(&outcome);
+        }
         (outcome, ran)
     }
 }
@@ -656,7 +669,7 @@ impl Search<'_> {
         None
     }
 
-    fn run(mut self, limits: Limits) -> Value {
+    fn search(&mut self, limits: Limits) -> Value {
         let start = Instant::now();
         let mut found = Found::default();
         let mut runs = 0;
@@ -855,7 +868,7 @@ pub fn search(old: &[u8], new: &[u8], targets: &[Target], limits: Limits) -> Res
             }
         }
         forms.push(Form { from: "no ABI", params: None });
-        let search = Search {
+        let mut search = Search {
             old: old_entry,
             new: new_entry,
             kind,
@@ -865,7 +878,7 @@ pub fn search(old: &[u8], new: &[u8], targets: &[Target], limits: Limits) -> Res
             pool,
             random: Random(limits.seed),
         };
-        let mut row = search.run(limits);
+        let mut row = search.search(limits);
         row["kind"] = json!(kind);
         row["selector"] = json!(text);
         rows.push(row);

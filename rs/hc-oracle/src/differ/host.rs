@@ -7,7 +7,7 @@
 //! input.
 
 use std::any::Any;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 use cairo_lang_casm::hints::{Hint, StarknetHint};
@@ -158,6 +158,8 @@ pub(super) struct Host<'a> {
     pub(super) draw: Draw,
     /// Values written by the run.
     pub(super) written: BTreeMap<Felt252, Felt252>,
+    /// Addresses that the run read.
+    pub(super) asked: BTreeSet<Felt252>,
     pub(super) effects: Vec<Effect>,
 }
 
@@ -200,6 +202,7 @@ impl Host<'_> {
             "StorageRead" => {
                 let key = *buffer.next_felt252()?;
                 let value = self.read(key);
+                self.asked.insert(key);
                 buffer.write_data([gas, Felt252::ZERO, value].into_iter())?;
             }
             "StorageWrite" => {
