@@ -9,22 +9,23 @@ use serde_json::{Value, json};
 
 use super::fit::{Findings, Fit, keys, stored};
 use super::layout::{KeyPart, Kind, Layout, Number, Part, Variable, title};
+use super::space::clash;
 
 /// A value in storage, or one for each entry of a map.
 #[derive(Clone, Debug)]
-struct Slot {
+pub(super) struct Slot {
     /// How the address is made: the variable, then members and keys.
-    chain: Vec<String>,
-    title: String,
-    keys: Vec<KeyPart>,
+    pub(super) chain: Vec<String>,
+    pub(super) title: String,
+    pub(super) keys: Vec<KeyPart>,
     /// For each key, whether it is a place in a `Vec`.
     places: Vec<bool>,
-    value: Layout,
+    pub(super) value: Layout,
     line: Value,
 }
 
-const KEY: &str = "[]";
-const LENGTH: &str = "len";
+pub(super) const KEY: &str = "[]";
+pub(super) const LENGTH: &str = "len";
 
 fn count() -> Layout {
     let high = u64::MAX.to_string();
@@ -33,7 +34,7 @@ fn count() -> Layout {
 }
 
 impl Slot {
-    fn all(variable: &Variable) -> Vec<Self> {
+    pub(super) fn all(variable: &Variable) -> Vec<Self> {
         let start = Self {
             chain: vec![variable.address.clone()],
             title: variable.field.clone(),
@@ -111,6 +112,22 @@ impl Slot {
         out
     }
 
+    /// All that the comparison knows about it, apart from its place in the source.
+    pub(super) fn print(&self) -> String {
+        let Self { chain, title, keys, places, value, line: _ } = self;
+        format!("{chain:?} {title} {keys:?} {places:?} {value:?}")
+    }
+
+    /// Whether this says all about how the value is stored.
+    fn is_clear(&self) -> bool {
+        let clear = |key: &KeyPart| match &key.part {
+            Part::Value(_) => true,
+            Part::Custom(code) => code.digest.is_some(),
+            Part::Unknown { .. } => false,
+        };
+        self.keys.iter().all(clear) && self.value.is_clear()
+    }
+
     fn json(&self) -> Value {
         json!({
             "name": self.title, "type": self.value.title(), "full_type": self.value.ty,
@@ -146,20 +163,32 @@ fn by_chain(slots: &[Slot]) -> BTreeMap<&[String], Vec<&Slot>> {
     out
 }
 
-/// A row of the report.
-fn row(result: &str, old: &[&Slot], new: &[&Slot], why: &[(Fit, String)]) -> Value {
+/// A row of the report, and what its answer rests on.
+pub(super) struct Row {
+    pub(super) value: Value,
+    /// The storage of both versions here, apart from places in the source.
+    pub(super) about: String,
+    /// Whether `about` says all. If not, only the two classes do.
+    pub(super) clear: bool,
+}
+
+fn row(result: &str, old: &[&Slot], new: &[&Slot], why: &[(Fit, String)]) -> Row {
     let slots = |list: &[&Slot]| list.iter().map(|slot| slot.json()).collect::<Vec<_>>();
+    let print =
+        |list: &[&Slot]| list.iter().map(|slot| slot.print()).collect::<Vec<_>>().join(" and ");
     let first = new.first().or(old.first());
     let why = why.iter().map(|(fit, text)| json!({ "result": fit.word(), "text": text }));
-    json!({
+    let value = json!({
         "name": first.map(|slot| &slot.title), "result": result,
         "address": first.map(|slot| &slot.chain[0]),
         "old": slots(old), "new": slots(new), "reasons": why.collect::<Vec<_>>(),
-    })
+    });
+    let clear = old.iter().chain(new).all(|slot| slot.is_clear());
+    Row { value, about: print(old) + " is now " + &print(new), clear }
 }
 
 /// Several variables of one version at one address.
-fn shared(old: &[&Slot], new: &[&Slot]) -> Value {
+fn shared(old: &[&Slot], new: &[&Slot]) -> Row {
     let names =
         |list: &[&Slot]| -> BTreeSet<String> { list.iter().map(|s| s.title.clone()).collect() };
     let all = names(new).union(&names(old)).cloned().collect::<Vec<_>>().join(" and ");
@@ -173,8 +202,47 @@ fn shared(old: &[&Slot], new: &[&Slot]) -> Value {
     row("unknown", old, new, &[(Fit::Unknown, why)])
 }
 
+/// A value that no variable of the old version has. It is in cells that nobody has written, or so it seems.
+fn fresh(slot: &Slot, old: &[Slot]) -> Row {
+    let found = |fit: Fit, why: String| row(fit.word(), &[], &[slot], &[(fit, why)]);
+    let shared: BTreeSet<&str> =
+        old.iter().filter(|one| clash(slot, one)).map(|one| one.title.as_str()).collect();
+    if !shared.is_empty() {
+        let names = shared.into_iter().collect::<Vec<_>>().join(" and ");
+        let why = format!(
+            "the old version has {names} at its address, so it can read as something else than 0"
+        );
+        return found(Fit::Unknown, why);
+    }
+    let hidden = slot.keys.iter().find_map(|key| match &key.part {
+        Part::Unknown { reason } => Some(reason),
+        _ => None,
+    });
+    if let (Some(reason), _) | (None, Kind::Unknown { reason }) = (hidden, &slot.value.kind) {
+        return found(Fit::Unknown, reason.clone());
+    }
+    match (slot.keys.is_empty(), slot.value.reads_empty()) {
+        (true, Some(false)) => found(
+            Fit::Changed,
+            "it is new, and its type cannot be read from an empty cell. So a read fails until something writes it".into(),
+        ),
+        (true, None) => found(
+            Fit::Unknown,
+            "it is new, and it is not known how its type reads an empty cell".into(),
+        ),
+        // The contract has to write an entry first, also if somebody deploys it without an upgrade.
+        (false, Some(false)) => row(
+            "new",
+            &[],
+            &[slot],
+            &[(Fit::Same, "a read of an entry that nobody wrote fails, because its type cannot be read from an empty cell".into())],
+        ),
+        _ => row("new", &[], &[slot], &[]),
+    }
+}
+
 /// Compare the variables of one address.
-fn root(old: &Root, new: &Root, out: &mut Vec<Value>) {
+fn root(old: &Root, new: &Root, out: &mut Vec<Row>) {
     let (olds, news) = (by_chain(&old.slots), by_chain(&new.slots));
     let mut left: (Vec<&Slot>, Vec<&Slot>) = (vec![], vec![]);
     for chain in olds.keys().chain(news.keys()).collect::<BTreeSet<_>>() {
@@ -183,7 +251,7 @@ fn root(old: &Root, new: &Root, out: &mut Vec<Value>) {
                 let found = a.fit(b);
                 let mut value = row(found.fit().word(), &[a], &[b], &found.0);
                 if a.title != b.title {
-                    value["moved"] = json!({ "old": a.title, "new": b.title });
+                    value.value["moved"] = json!({ "old": a.title, "new": b.title });
                 }
                 out.push(value);
             }
@@ -202,7 +270,7 @@ fn root(old: &Root, new: &Root, out: &mut Vec<Value>) {
         }
         (a, b) => {
             out.extend(a.iter().map(|slot| row("removed", &[slot], &[], &[])));
-            out.extend(b.iter().map(|slot| row("new", &[], &[slot], &[])));
+            out.extend(b.iter().map(|slot| fresh(slot, &old.slots)));
         }
     }
 }
@@ -227,7 +295,7 @@ fn likeness(a: &str, b: &str) -> usize {
 }
 
 /// All rows, in the order of the names.
-pub(super) fn compare(old: &[Variable], new: &[Variable]) -> Vec<Value> {
+pub(super) fn compare(old: &[Variable], new: &[Variable]) -> Vec<Row> {
     let (olds, news) = (roots(old), roots(new));
     let mut rows = vec![];
     let nothing = Root::default();
@@ -250,13 +318,13 @@ pub(super) fn compare(old: &[Variable], new: &[Variable]) -> Vec<Value> {
         }
         let hints: Vec<&String> =
             hints.iter().take(3).filter_map(|(_, root)| root.fields.first()).collect();
-        for row in &mut rows[start..] {
+        for Row { value: row, .. } in &mut rows[start..] {
             row["variable"] = json!(names);
             if row["result"] == "removed" {
                 row["possible_new_names"] = json!(hints);
             }
         }
     }
-    rows.sort_by_key(|row| row["name"].as_str().unwrap_or_default().to_owned());
+    rows.sort_by_key(|row| row.value["name"].as_str().unwrap_or_default().to_owned());
     rows
 }

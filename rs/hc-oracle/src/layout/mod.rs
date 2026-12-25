@@ -40,7 +40,6 @@ pub fn layouts(project: &Path, output: &Path) -> Result<()> {
     let broken = reporter.check(&db);
     drop(reporter);
     std::fs::create_dir(output).with_context(|| format!("creating {}", output.display()))?;
-    let inputs = crates.clone();
     let ids = CrateInput::into_crate_ids(&db, crates);
     let all = find_contracts(&db, &ids);
     let path = |contract: &ContractDeclaration<'_>| contract.submodule_id.full_path(&db);
@@ -48,7 +47,7 @@ pub fn layouts(project: &Path, output: &Path) -> Result<()> {
     let chosen: Vec<&ContractDeclaration<'_>> = all.iter().filter(wanted).collect();
     let mut rows = vec![];
     let problem = broken.then(|| messages.lines().take(MESSAGE).collect::<Vec<_>>().join("\n"));
-    let partial = broken && errors::harmless(&db, &inputs);
+    let partial = broken && errors::harmless(&db, &project.inputs());
     for (at, contract) in chosen.iter().enumerate() {
         let mut row = if partial {
             // The compiler does not promise anything about a source with errors.

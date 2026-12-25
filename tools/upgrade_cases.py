@@ -433,6 +433,36 @@ CASES = [
          put(x="1"), out("self.x.read()"), parts=("", part("SharedPart", "pub x: u8,")),
          items=("", "#[allow(starknet::colliding_storage_paths)]\n" + using("SharedPart"))),
 
+    # A new variable reads an empty cell, and not every type can.
+    Case("NewEnum", ("", "x: u8,"), ("#[allow(starknet::store_no_default_variant)]\n" + STORE + "enum E { A, B }",
+         "x: u8, e: E,"), {"x": SAME, "e": CHANGED}, put(x="1"), out("0_u8"), out("self.e.read()"), agree=False),
+    Case("NewEnumWithADefault", ("", "x: u8,"), (STORE + "enum E { #[default] A, B }", "x: u8, e: E,"),
+         {"x": SAME, "e": NEW}, put(x="1"), out("0_u8"), out("self.e.read()"), agree=True),
+    Case("NewNonZero", ("", "x: u8,"), ("", "x: u8, n: NonZero<u64>,"), {"x": SAME, "n": CHANGED}, put(x="1"),
+         out("0_u8"), out("Into::<_, u64>::into(self.n.read())"), agree=False),
+    Case("NewNonZeroInAStruct", ("", "x: u8,"), ("#[derive(Drop, starknet::Store)] struct S { a: u8, b: NonZero<u64> }",
+         "x: u8, s: S,"), {"x": SAME, "s": CHANGED}, put(x="1"), out("0_u8"), out("self.s.read().a"), agree=False),
+    Case("NewPacked", ("", "x: u8,"), (PACK_AB, "x: u8, p: P,"), {"x": SAME, "p": UNKNOWN}, put(x="1"),
+         out("0_u8", "0_u8"), out("self.p.read()"), agree=True),
+    Case("NewEnumInAMap", ("", "x: u8,"), ("#[allow(starknet::store_no_default_variant)]\n" + STORE + "enum E { A, B }",
+         "x: u8, m: Map<u8, E>,"), {"x": SAME, "m[u8]": NEW}, put(x="1"), out("self.x.read()")),
+    # The length of a vector is in the cell where a plain variable with this name has its value.
+    Case("LengthAsAVariable", ("", "v: Vec<u8>,"), ("", '#[allow(starknet::colliding_storage_paths)] v: Vec<u8>,'
+         ' #[rename("v")] n: u64,'), {"v.len()": SAME, "v[u64]": SAME, "n": UNKNOWN}, "self.v.push(5); self.v.push(6);",
+         out("0_u8"), out("self.n.read()"), agree=False),
+    Case("LengthInAComponent", ("", "#[substorage(v0)] part: crate::VotesPart::Storage,"),
+         ("", "#[substorage(v0)] part: crate::VotesPart::Storage, votes: u64,"),
+         {"part.votes.len()": SAME, "part.votes[u64]": SAME, "votes": UNKNOWN}, "self.part.votes.push(5);",
+         out("0_u8"), out("self.votes.read()"), parts=(part("VotesPart", "pub votes: Vec<u8>,"),) * 2,
+         items=(using("VotesPart"), "#[allow(starknet::colliding_storage_paths)]\n" + using("VotesPart")), agree=False),
+    # A key of a map can be the hash of the name of a new member.
+    node("KeyIsAMember", "a: u8, #[flat] m: Map<felt252, u8>", "a: u8, #[flat] m: Map<felt252, u8>, c: u8",
+         {"n.a": SAME, "n.m[felt252]": SAME, "n.c": UNKNOWN}, 'self.n.m.entry(selector!("c")).write(5);', out("0_u8"),
+         out("self.n.c.read()"), agree=False),
+    node("KeyIsTooSmall", "a: u8, #[flat] m: Map<u128, u8>", "a: u8, #[flat] m: Map<u128, u8>, c: u8",
+         {"n.a": SAME, "n.m[u128]": SAME, "n.c": NEW}, "self.n.m.entry(1).write(5);", out("0_u8"),
+         out("self.n.c.read()"), agree=True),
+
     # More than one thing at a time.
     plain("DispatcherToAddress", "IOneDispatcher", "ContractAddress", SAME,
           "IOneDispatcher { contract_address: 5.try_into().unwrap() }", types=(ONE, ""), agree=True),

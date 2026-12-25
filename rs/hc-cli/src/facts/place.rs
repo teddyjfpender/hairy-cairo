@@ -33,6 +33,8 @@ pub(super) struct Place {
     pub(super) root: Option<BigUint>,
     pub(super) keys: Vec<Val>,
     pub(super) cells: Cells,
+    /// The same without the parts of a text, which are at other addresses.
+    pub(super) own: Cells,
     /// Whether this is about a text of any length. The core library puts its parts at addresses of their own, which
     /// are Poseidon hashes of the address of the variable.
     pub(super) text: bool,
@@ -75,6 +77,7 @@ impl Place {
             root: None,
             keys: vec![],
             cells: Cells::Any,
+            own: Cells::Any,
             text: false,
             at: at.clone(),
         })
@@ -87,7 +90,8 @@ impl Place {
                 let offset = words.variable(n).map_or(0, |(_, offset)| offset);
                 let root = Some(&**n - offset);
                 let cells = cell(offset);
-                place(Self { root, keys: vec![], cells, text: false, at: at.clone() })
+                let own = cells.clone();
+                place(Self { root, keys: vec![], cells, own, text: false, at: at.clone() })
             }
             Val::Term(term) => match &**term {
                 Term::Hash(map, key) => {
@@ -97,7 +101,7 @@ impl Place {
                         out.keys.push(map.clone());
                     }
                     out.keys.push(key.clone());
-                    place(Self { cells: cell(0), ..out })
+                    place(Self { cells: cell(0), own: cell(0), ..out })
                 }
                 Term::Offset(base, by) => {
                     let mut out = Self::known(base, words)?;
@@ -107,11 +111,15 @@ impl Place {
                         }
                         _ => Cells::Any,
                     };
+                    if !out.text {
+                        out.own = out.cells.clone();
+                    }
                     place(out)
                 }
                 Term::Sponge(0, [base, _, Val::Num(mark)]) if mark.to_bytes_be() == TEXT => {
                     let out = Self::known(base, words)?;
-                    place(Self { cells: Cells::Any, text: true, ..out })
+                    let own = Cells::These(BTreeSet::new());
+                    place(Self { cells: Cells::Any, own, text: true, ..out })
                 }
                 _ => None,
             },
@@ -149,9 +157,11 @@ impl Place {
     /// Makes this stand for the cells of another place of the same variable too.
     pub(super) fn add(&mut self, other: &Self) {
         self.text |= other.text;
-        match (&mut self.cells, &other.cells) {
-            (Cells::These(all), Cells::These(more)) => all.extend(more),
-            (cells, _) => *cells = Cells::Any,
+        for (cells, more) in [(&mut self.cells, &other.cells), (&mut self.own, &other.own)] {
+            match (cells, more) {
+                (Cells::These(all), Cells::These(more)) => all.extend(more),
+                (cells, _) => *cells = Cells::Any,
+            }
         }
     }
 }
@@ -401,15 +411,17 @@ fn cells(abi: &Value, name: &str, of: &str, depth: usize) -> Option<Vec<String>>
 
 /// A place for the report.
 pub(super) fn json(speech: &Speech<'_>, place: &Place) -> Value {
+    let cells = |cells: &Cells| match cells {
+        Cells::These(all) => json!(all),
+        Cells::Any => Value::Null,
+    };
     json!({
         "place": speech.place(place),
         "variable": place.root.as_ref().and_then(|root| speech.words.variable(root)).map(|v| v.0),
         "address": place.root.as_ref().map(|root| format!("{root:#x}")),
         "keys": place.keys.iter().map(|key| speech.value(key)).collect::<Vec<_>>(),
-        "cells": match &place.cells {
-            Cells::These(all) => json!(all),
-            Cells::Any => Value::Null,
-        },
+        "cells": cells(&place.cells),
+        "own_cells": cells(&place.own),
         "text": place.text,
     })
 }

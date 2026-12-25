@@ -42,6 +42,7 @@ pub(super) fn reason(row: &Value) -> String {
     };
     let mut parts = vec![];
     match text_of(&row["result"]) {
+        "new" => {}
         "removed" => {
             parts.push(format!(
                 "the new version has no variable at this address. It was {}",
@@ -56,13 +57,13 @@ pub(super) fn reason(row: &Value) -> String {
                 ));
             }
         }
-        _ if side("old") == side("new") => {}
+        _ if side("old").is_empty() || side("old") == side("new") => {}
         _ => parts.push(format!("{} is {} now", side("old"), side("new"))),
     }
     let worst = text_of(&row["result"]);
     parts.extend(
         list(&row["reasons"])
-            .filter(|why| why["result"] == worst)
+            .filter(|why| worst == "new" || why["result"] == worst)
             .map(|why| text_of(&why["text"]).to_owned()),
     );
     parts.join(". ")
@@ -123,6 +124,29 @@ fn grouped<'a>(findings: impl Iterator<Item = &'a Value>) -> Vec<(String, &'a Va
     groups.into_iter().map(line).collect()
 }
 
+/// Lines to print for the file of `--accept`.
+const LINES: usize = 12;
+
+/// The lines for the file of `--accept`. They have no reason, so the command takes them only after somebody wrote one.
+fn lines(out: &mut String, report: &Value) {
+    let findings = list(&report["contracts"]).flat_map(|row| list(&row["findings"]));
+    let open = findings.filter(|finding| finding["accepted"].is_null());
+    let lines: Vec<&str> = open.filter_map(|finding| finding["accept_line"].as_str()).collect();
+    if lines.is_empty() {
+        return;
+    }
+    let _ = writeln!(
+        out,
+        "If you have reviewed a finding, put its line with a reason into the file of --accept:"
+    );
+    for line in lines.iter().take(LINES) {
+        let _ = writeln!(out, "  {line} #");
+    }
+    if lines.len() > LINES {
+        let _ = writeln!(out, "  and {} more, in accept_line of --json", lines.len() - LINES);
+    }
+}
+
 /// Who can start the next upgrade.
 fn upgrades(contract: &Value) -> Option<String> {
     let rows: Vec<String> = list(&contract["classes"]["upgrade"]["new"])
@@ -165,7 +189,7 @@ fn contract(out: &mut String, row: &Value, others: &[&str]) {
     for word in ["compatible", "new"] {
         for row in list(&row["variables"]).filter(|row| row["result"] == word) {
             let _ = writeln!(out, "  {word:<10} {}{}", text_of(&row["name"]), place(row));
-            if word == "compatible" {
+            if !reason(row).is_empty() {
                 wrapped(out, &" ".repeat(13), 13, &reason(row));
             }
         }
@@ -222,13 +246,18 @@ pub(super) fn text(report: &Value) -> String {
         wrapped(&mut out, "New contracts, with nothing to compare: ", 2, &added.join(", "));
     }
     for line in list(&report["unused_lines"]) {
-        let _ = writeln!(
-            out,
-            "note: no finding needs line {} of {}",
-            line["line"],
-            text_of(&report["expected"])
-        );
+        let file = text_of(&report["expected"]);
+        let _ = if line["changed"] == true {
+            writeln!(
+                out,
+                "note: line {} of {file} is about another finding of this name. Review it again",
+                line["line"]
+            )
+        } else {
+            writeln!(out, "note: no finding needs line {} of {file}", line["line"])
+        };
     }
+    lines(&mut out, report);
     for name in list(&report["trusted_plugins"]).map(text_of) {
         let note = format!(
             "note: {name} did not run. The answer rests on your word that it adds no storage"
@@ -276,7 +305,7 @@ pub(super) fn markdown(report: &Value) -> String {
         for word in ["compatible", "new"] {
             let list = list(&contract["variables"]).filter(|row| row["result"] == word);
             rows.extend(list.map(|row| {
-                let why = if word == "new" { String::new() } else { reason(row) };
+                let why = reason(row);
                 let name = format!("storage {}{}", text_of(&row["name"]), place(row));
                 vec![plain(&name), word.to_owned(), plain(&why)]
             }));

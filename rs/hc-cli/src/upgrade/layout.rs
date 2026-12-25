@@ -199,6 +199,20 @@ impl Layout {
         }
     }
 
+    /// Whether this says all about how a value is stored. Code without a fingerprint can be any code.
+    pub(super) fn is_clear(&self) -> bool {
+        let known = |code: &Code| code.digest.is_some();
+        match &self.kind {
+            Kind::Value(_) | Kind::U256 | Kind::ByteArray => true,
+            Kind::NonZero { of } => of.is_clear(),
+            Kind::Struct { members, .. } => members.iter().all(|member| member.layout.is_clear()),
+            Kind::Enum { variants } => variants.iter().all(|variant| variant.layout.is_clear()),
+            Kind::Packed { packed, code } => known(code) && packed.is_clear(),
+            Kind::Custom(code) => known(code) && code.package.is_some(),
+            Kind::Map { .. } | Kind::Vec { .. } | Kind::Node { .. } | Kind::Unknown { .. } => false,
+        }
+    }
+
     /// The type without the paths of its parts.
     pub(super) fn title(&self) -> String {
         title(&self.ty)
