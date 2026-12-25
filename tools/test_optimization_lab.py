@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -80,6 +81,22 @@ find u128_safe_divmod(q2, e)
 then 0(m, t)
 """
 BY_HAND = "equation_numbers\n  constructor <;> simp only [Nat.div_div_eq_div_mul, Nat.mul_comm]\n"
+UNREACHED = """\
+rule unreached
+given 0(p) = felt252_mul(x, x)
+given 0(d) = felt252_sub(p, 1234321)
+given 0() = felt252_is_zero(d)
+find u128_overflowing_add(a, b)
+then 0(a)
+"""
+REACHED = """\
+rule reached
+given 0(d) = felt252_sub(x, y)
+given 0() = felt252_is_zero(d)
+given 0(c) = u128_overflowing_sub(a, b)
+find u128_overflowing_add(c, b)
+then 0(a)
+"""
 TWICE = """\
 rule twice
 given 0(x, y, z) = bitwise(a, b)
@@ -256,6 +273,21 @@ def unused(lab: Lab) -> None:
     for flags, code in ((), UNKNOWN), (("--allow-unknown",), FINE):
         text, [report] = lab.rule(file, *flags, code=code)
         require("Nothing was tested" in text and not report["tested"], text)
+    # The rule is wrong. No input has x * x = 1234321, so each run leaves before `find`.
+    file.write_text(UNREACHED)
+    for flags, code in ((), UNKNOWN), (("--allow-unknown",), FINE):
+        text, [report] = lab.rule(file, *flags, code=code)
+        [kind] = report["kinds"]
+        require("Nothing was tested" in text and not report["tested"] and "equal results on" not in text, text)
+        require(kind["saves"] is None and kind["inputs_left_early"] > 0 and "left before the operation" in text, text)
+    # Of these runs, only those with x = y come to the operation, and only they count.
+    file.write_text(REACHED)
+    text, [report] = lab.rule(file)
+    [kind] = report["kinds"]
+    left = kind["inputs_left_early"]
+    found = re.search(r"equal results on (\d+) input", text)
+    require(report["tested"] and left > 0 and found and int(found[1]) > 0, text)
+    require(f"{left} of {left + int(found[1])} inputs left before" in text, text)
 
 
 def whole(lab: Lab) -> None:

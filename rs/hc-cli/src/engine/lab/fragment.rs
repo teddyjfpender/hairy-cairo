@@ -29,7 +29,12 @@ pub(super) struct Fragment {
     inputs: Vec<(u64, String)>,
     /// Numbers that the use depends on.
     edges: BTreeSet<BigInt>,
+    /// The last variant of the result is for runs that leave before the last line.
+    early: bool,
 }
+
+/// The number of the last of several variants, as the compiler writes it.
+const LAST: &str = "1";
 
 struct Builder<'a> {
     types: &'a Types,
@@ -320,7 +325,9 @@ pub(super) fn build(input: &Value, types: &Types, of: &Use) -> Result<Fragment> 
     }
     // The variant for runs that do not get to the last line.
     let divides = |s: &Step| s.info.params.iter().any(|t| types.positive.contains_key(t));
-    if of.steps.iter().any(|s| (s.branch.is_some() && s.info.outs.len() > 1) || divides(s)) {
+    let early =
+        of.steps.iter().any(|s| (s.branch.is_some() && s.info.outs.len() > 1) || divides(s));
+    if early {
         structs.push(sheet.unit(&[named(1)]));
     }
     let mut variants = vec![named(2)];
@@ -361,7 +368,8 @@ pub(super) fn build(input: &Value, types: &Types, of: &Use) -> Result<Fragment> 
             }
         }
     }
-    Ok(Fragment { doc, inputs: params.iter().map(|p| p.1).zip(letters).collect(), edges })
+    let inputs = params.iter().map(|p| p.1).zip(letters).collect();
+    Ok(Fragment { doc, inputs, edges, early })
 }
 
 /// One run: what it returned, and the gas that it used.
@@ -454,6 +462,12 @@ impl Fragment {
         });
         out.dedup();
         out
+    }
+
+    /// Both runs left before the line that the rule replaces.
+    pub(super) fn left(&self, sample: &Sample) -> bool {
+        let last = |run: &Run| run.values.first().is_some_and(|value| value == LAST);
+        self.early && last(&sample.old) && last(&sample.new)
     }
 
     /// Run both programs on the same inputs.
