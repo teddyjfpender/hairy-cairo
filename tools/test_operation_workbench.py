@@ -150,6 +150,9 @@ ADDS = """use core::num::traits::OverflowingAdd;
 fn main(a: u256, b: u256) -> (u256, bool) { a.overflowing_add(b) }
 """
 
+# The subtraction computes again what the comparison did, so it does not need a result of the comparison.
+AGAIN = "fn main(a: u256, b: u256) -> u256 { if a < b { a } else { a - b } }\n"
+
 # Right only for small values, and its meaning says so.
 SMALL = """extension my_small_less
 op my_small_less()
@@ -577,6 +580,13 @@ def estimate(runs: Runs, scratch: Path) -> None:
         found = done.returncode == 0 and json.loads((out / "report.json").read_text())["operations"][0]["recorded_calls"]
         runs.expect(f"a value that both branches give is {'named' if uses else 'missed without a name'}",
                     found and found["uses"] == uses and (uses or found["not_counted"] > 0), done.stdout + done.stderr)
+    source.write_text(AGAIN)
+    subprocess.run([str(runs.args.hc_oracle), "compile", str(source), "-o", str(merged / "input.sierra.json")], check=True)
+    file.write_text(f"{SMALL}\nreplaces my_small_less\n  u128_overflowing_sub(ah, bh)\n  u128_eq(ah, bh)\n  u128_overflowing_sub(al, bl)\n")
+    done = runs.op(file, "--on", str(merged.parent), "--inputs", "20", "--search", "1", "-o", str(out))
+    found = done.returncode == 0 and json.loads((out / "report.json").read_text())["operations"][0]["recorded_calls"]
+    runs.expect("a result that is computed again is not needed",
+                found and [found["uses"], found["not_counted"]] == [1, 0], done.stdout + done.stderr)
     for name, lines, says in [("unknown operation", "  u64_equal(a, b)\n", "no operation u64_equal"),
                               ("missing operand", "  u64_is_zero(a)\n", "takes b")]:
         text, found = ask(lines)

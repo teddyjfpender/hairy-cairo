@@ -188,9 +188,11 @@ pub(in crate::engine) struct Scan {
     returned: BTreeSet<u32>,
 }
 
-/// The values that something in a function takes, with the lines that do. Lines that only move or
-/// drop a value do not count.
+/// The results that something in a function takes, with the lines that do. Lines that only move or
+/// drop a value do not count. A line that computes the same again does not need the first result.
 pub(in crate::engine) struct Readers {
+    /// The results of each line, by branch.
+    outs: BTreeMap<usize, Vec<Vec<u32>>>,
     lines: BTreeMap<u32, BTreeSet<usize>>,
     returned: BTreeSet<u32>,
 }
@@ -199,11 +201,12 @@ impl Readers {
     pub(super) fn new(pass: &Pass<'_>, types: &Types, body: &Body) -> Self {
         let mut lines: BTreeMap<u32, BTreeSet<usize>> = BTreeMap::new();
         let mut scan = Scan::default();
+        scan.values.apart = true;
         scan.walk(
             pass,
             types,
             body,
-            |_| false,
+            |_| true,
             |_, i, info, args, _| {
                 let name = info.name.as_str();
                 if moves(name) || matches!(name, "drop" | "dup" | "snapshot_take" | "store_local") {
@@ -225,11 +228,18 @@ impl Readers {
                 returned.extend(all);
             }
         }
-        Self { lines, returned }
+        let outs = scan.traces.into_iter().map(|(mark, trace)| (mark, trace.outs)).collect();
+        Self { outs, lines, returned }
     }
 
-    /// Something other than these lines needs the value.
-    pub(in crate::engine) fn beyond(&self, value: u32, lines: &BTreeSet<usize>) -> bool {
+    /// Something other than these lines needs result `j` of branch `b` of a line.
+    pub(in crate::engine) fn beyond(
+        &self,
+        (line, b, j): (usize, usize, usize),
+        lines: &BTreeSet<usize>,
+    ) -> bool {
+        let value = self.outs.get(&line).and_then(|outs| outs.get(b)?.get(j)).copied();
+        let Some(value) = value else { return true };
         self.returned.contains(&value)
             || self.lines.get(&value).is_some_and(|all| !all.is_subset(lines))
     }
