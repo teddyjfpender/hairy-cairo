@@ -40,6 +40,8 @@ RULES = [
     (f"{CLI}/certify/claims.rs {CLI}/certify/report.rs {CLI}/certify/mod.rs {CLI}/problem.rs {CLI}/output.rs",
      "test_certify.py:report"),
     (f"{CLI}/certify/checks.rs {CLI}/checked.rs {CLI}/process.rs {CLI}/lir.rs", "test_certify.py:backend,source"),
+    (f"{CLI}/certify/compiled.rs rs/hc-oracle/src/class_hash.rs rs/hc-oracle/src/compiled_hash.rs",
+     "check_class_files.py"),
     (f"{CLI}/same/* rs/hc-oracle/src/differ/*", "check_same_command.py"),
     (f"{CLI}/diff/* {CLI}/lines.rs", "check_diff_command.py"),
     (f"{CLI}/facts/* {CLI}/words.rs rs/hc-oracle/src/differ/*", "check_facts_command.py"),

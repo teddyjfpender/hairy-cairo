@@ -288,20 +288,24 @@ def Node.ok (n : Node) : Bool :=
         fits nodes x.2 n.src x.1.to n.old x.1.places n.held x.1.held (x.1.known ++ n.known)
     | none => false
 
+/-- Both results are the same. If the call is `quiet`, the data of a panic may differ. -/
+def Deal.same (quiet : Bool) (d : Deal) : Bool :=
+  if quiet then lastly Ex.hush d.old = lastly Ex.hush d.new else d.old = d.new
+
 /-- The node of a pair of entry points. Their arguments are the same and nothing is known about them, and they
 return the same. -/
-def entryOk (first : Nat) (f f' : Nat × List Nat) : Bool :=
+def entryOk (first : Nat) (f f' : Nat × List Nat) (quiet : Bool := false) : Bool :=
   let es := news 0 f.2.length
   f.2.length = f'.2.length ∧ f.2.Nodup ∧ f'.2.Nodup ∧
     fits nodes ⟨first, some es.toArray⟩ f.1 f'.1 (params f.2 es) (params f'.2 es) [] [] [] ∧
-    (deals posts nodes first).all fun d => d.old = d.new
+    (deals posts nodes first).all (Deal.same quiet)
 
 /-- All nodes. One graph serves many entry points. -/
 def nodesOk : Bool := nodes.all (Node.ok decl p q posts nodes)
 
 /-- **The checker** for a pair of entry points. -/
-def accepts (first : Nat) (f f' : Nat × List Nat) : Bool :=
-  entryOk posts nodes first f f' ∧ nodesOk decl p q posts nodes
+def accepts (first : Nat) (f f' : Nat × List Nat) (quiet : Bool := false) : Bool :=
+  entryOk posts nodes first f f' quiet ∧ nodesOk decl p q posts nodes
 
 end Check
 

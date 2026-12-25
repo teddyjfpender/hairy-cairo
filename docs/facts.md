@@ -66,8 +66,8 @@ operation that the entry point reaches. An operation that takes this pointer and
 
 The network knows a variable only by the hash of its name. The command takes words from the ABI, from the debug data, and from the
 source files if they are on this computer. A word is a name only if its hash is the address, so a class cannot give a
-variable a false name. A variable without a known name is `slot 0x…`. A path in a component or a struct can
-show the first felt with the name of the variable and later ones as `name + 1`.
+variable a false name. It also tries the names of variables and entry points in common libraries and tokens. A variable without
+a known name is `slot 0x…`.
 
 ### Checks of the caller
 
@@ -75,12 +75,14 @@ show the first felt with the name of the variable and later ones as `name + 1`.
 functions around it, and it had this result. If there are several ways past the checks, they are joined with `or`.
 
 - It does not say that the check is enough, or that `owner` has the right value.
+- `only if self.role_members[…][caller] passes a check` means that something computed from this value is tested, and that the
+  command does not know how.
 - `which this call can write first` means that the same call can change the storage that the check reads.
 - A signature check and a check in another contract are not in this list, because they do not compare the caller.
 
 ### What is proved
 
-[`hc-check sierra-effects`](spec/29-same-behaviour.md#298-system-calls-that-a-function-never-makes) proves for each
+[`hc-check sierra-effects`](spec/29-same-behaviour.md#299-system-calls-that-a-function-never-makes) proves for each
 entry point which system calls it never makes, for all inputs and for all answers of other contracts. The proof is about Sierra
 and not about CASM. Everything else in the report is `estimated`: the names, addresses, conditions, and the
 texts of the panics. No theorem is about them.
@@ -121,7 +123,7 @@ The formats are `hc-facts/v1` and `hc-panics/v1`. They have the [common fields](
 
 | Field | Meaning |
 | --- | --- |
-| `writes[]`, `reads[]` | `place` as text, `variable`, `address` in full, the `keys` of a map, and `cells`: the felts of the value, or `null` for any of them. `values` has what is written. |
+| `writes[]`, `reads[]` | `place` as text, `variable`, `address` in full, the `keys` of a map, and `cells`: the felts of the value, or `null` for any of them. `text` is true for a stored `ByteArray`, whose parts have addresses of their own. `values` has what is written. |
 | `calls[]` | `kind` (`call`, `library call`, `deployment` or `meta transaction`), `target` and `entry_point` |
 | `replaces_class[]`, `events[]`, `messages[]` | `class`, `event` and `to` |
 | `…[].conditions[]` | `text`, whether it compares the `caller`, and `own_write` if this call can change what it reads |

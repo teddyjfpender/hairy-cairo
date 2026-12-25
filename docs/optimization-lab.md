@@ -105,7 +105,8 @@ branches that the rule allows, and marks such a use with `made from the text of 
 the rule. It does not show that a contract has the pattern.
 
 `--on` takes Sierra files and directories. `input.entries.json` next to a program has the prices of its
-entry points. Without it, functions that nobody calls count as entry points with a high price.
+entry points. Without it, functions that nobody calls count as entry points with a high price. A function
+without a branch has exactly one price, so the functions that it calls take its place.
 `visits.json` says how often recorded calls run each statement, and
 [`visits.py`](../bench/contracts/visits.py) writes it for the recorded calls of this repository.
 `--json` prints the report as JSON, `hc-rule/v1`, and `--report FILE` writes it to a file.
@@ -211,6 +212,9 @@ two candidates name counts once. Where the language can say it, the report has a
 ## Limits
 
 - A rule replaces one operation. The operations before it stay, unless nothing else needs them.
+- The checker sees that an operation of `given` ran by a result of it that is still there. Cairo drops results
+  that nobody needs. So a use can be `proved` by itself and `refused` in a program where the result was
+  dropped before.
 - `then OP(..) {..}` puts one operation in place of another. Its branches have to give the results that
   the old ones gave, in the same order, and each old branch needs one. A result cannot be a constant or
   a value from before. The report gives the line and the reason if a rule asks for more.

@@ -9,6 +9,7 @@ use anyhow::{Context, Result, ensure};
 use hc_core::sha256_hex;
 use serde_json::{Value, json};
 
+use crate::summary::{code, plain, table};
 use crate::{oracle, process, tool};
 
 /// The commit of the sources, if the build knew it. `make install` sets this variable.
@@ -68,6 +69,42 @@ pub(crate) fn tools() -> JoinHandle<Value> {
         programs[0]["commit"] = json!(COMMIT);
         Value::Array(programs)
     })
+}
+
+/// The class files of a report about two versions, for a summary that other people read. The paths are only
+/// in the full report, because they belong to one computer.
+pub(crate) fn files(classes: &Value) -> String {
+    let mut rows = Vec::new();
+    for class in classes.as_array().into_iter().flatten() {
+        for side in ["old", "new"] {
+            let identity = &class["identity"][side];
+            if identity.is_null() {
+                continue;
+            }
+            let name = format!("{side} {}", code(class["name"].as_str().unwrap_or_default()));
+            let hash = identity["class_hash"].as_str().map_or_else(|| "not known".to_owned(), code);
+            let digest = code(identity["file_sha256"].as_str().unwrap_or("not known"));
+            rows.push(vec![name, hash, digest]);
+        }
+    }
+    if rows.is_empty() {
+        return String::new();
+    }
+    table(&["Compared", "Class hash", "SHA-256 of the file"], &rows) + "\n"
+}
+
+/// The programs behind a report in one line of such a summary.
+pub(crate) fn line(tools: &Value) -> String {
+    let programs = tools.as_array().into_iter().flatten().map(|row| {
+        let name = plain(row["name"].as_str().unwrap_or_default());
+        let digest = code(row["sha256"].as_str().unwrap_or("not known"));
+        let made = row["version"].as_str().map_or_else(String::new, |version| {
+            let commit = row["commit"].as_str().unwrap_or("unknown");
+            format!(" {} (commit {})", plain(version), plain(commit))
+        });
+        format!("{name}{made} with SHA-256 {digest}")
+    });
+    format!("Made by {}.\n", programs.collect::<Vec<_>>().join(", "))
 }
 
 /// The lines about the programs for a reader.

@@ -27,6 +27,7 @@ use cairo_vm::vm::vm_core::VirtualMachine;
 
 use super::draw::Draw;
 use super::places::Hashes;
+use super::sign::{Check, Watch};
 use super::state::Step;
 
 /// The values that a field of the execution info can have.
@@ -167,6 +168,10 @@ pub(super) struct Host<'a> {
     pub(super) effects: Vec<Effect>,
     /// Hashes that the run has made before it used the storage.
     pub(super) hashes: Hashes,
+    /// Signatures that it checked.
+    pub(super) checks: Vec<Check>,
+    /// Questions that it asked, in their order.
+    pub(super) asked: Vec<Call>,
 }
 
 impl Host<'_> {
@@ -195,6 +200,7 @@ impl Host<'_> {
         let draw = &self.draw;
         let answer = self.input.answers.entry(call.clone()).or_insert_with(|| draw.answer(&call));
         let answer = answer.clone();
+        self.asked.push(call.clone());
         if effect {
             self.effects.push(Effect::Call(call, self.changed()));
         }
@@ -349,6 +355,10 @@ impl HintProcessorLogic for Host<'_> {
         scopes: &mut ExecutionScopes,
         data: &Box<dyn Any>,
     ) -> Result<(), HintError> {
+        if data.is::<Watch>() {
+            self.checks.extend(Check::read(vm));
+            return Ok(());
+        }
         if let Some(Hint::Starknet(StarknetHint::SystemCall { system })) =
             data.downcast_ref::<Hint>()
         {
@@ -370,6 +380,9 @@ impl HintProcessorLogic for Host<'_> {
         scopes: &[String],
         constants: Arc<HashMap<String, Felt252>>,
     ) -> Result<Box<dyn Any>, VirtualMachineError> {
+        if code == Watch::NAME {
+            return Ok(Box::new(Watch));
+        }
         self.inner.compile_hint(code, tracking, ids, references, scopes, constants)
     }
 }

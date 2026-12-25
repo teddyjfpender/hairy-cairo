@@ -62,6 +62,17 @@ given 0(w) = u128_overflowing_sub(b, a)
 find u128_safe_divmod(a, b)
 then 0(0, a)
 """
+# Nobody calls `main`, and it has no branch. `twice` has none either, and takes no part.
+FORWARDS = """\
+#[inline(never)]
+fn undone(a: u128, b: u256) -> u256 {
+    let zero: u256 = 0_felt252.into();
+    if a == 3 { b } else { zero }
+}
+#[inline(never)]
+fn twice(a: felt252) -> felt252 { a * 2 }
+fn main(a: u128, b: u256, c: felt252) -> (u256, felt252) { (undone(a, b), twice(c)) }
+"""
 # Right, but another operation takes the place of the old one, which an equation cannot say.
 SUM = """\
 rule sum
@@ -221,6 +232,12 @@ def library(lab: Lab) -> None:
     rule.write_text(found[want]["rule"] + "\n")
     _, [report] = lab.rule(rule)
     require(report["uses"] == 1 and report["kinds"][0]["proved"], "the mined rule does not work")
+    # Without prices, a function without a branch cannot be an entry point. The ones that it calls can.
+    source = lab.work / "forwards.cairo"
+    source.write_text(FORWARDS)
+    lab.run([lab.oracle, "compile", source, "-o", lab.work / "forwards.sierra.json"])
+    done = lab.run([lab.hc, "rule", "known", "--on", lab.work / "forwards.sierra.json", "--judge", 1])
+    require("1 of 1 use accepted together" in done.stdout and "not run" not in done.stdout, done.stdout)
     # A run of an operation with a cheap and a dear branch. A total that is too large makes each share too small.
     folder = lab.work / "recorded" / "lab"
     folder.mkdir(parents=True)

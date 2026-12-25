@@ -108,6 +108,8 @@ pub fn observe(class: &[u8], limits: Limits) -> Result<Value> {
             random: Random(limits.seed),
             calls: &calls,
             maker,
+            signer: RefCell::default(),
+            quiet: limits.quiet,
         };
         let searched = search.run(limits);
         let mut row = log.borrow().report();

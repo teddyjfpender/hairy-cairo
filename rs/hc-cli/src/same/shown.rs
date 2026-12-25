@@ -24,6 +24,16 @@ pub(super) fn what(difference: &Value) -> String {
     name.map_or_else(|| what.to_owned(), |name| format!("{what} ({name})"))
 }
 
+/// The kinds of differences that the search met. The report shows only one of them.
+pub(super) fn kinds(difference: &Value) -> Option<String> {
+    let rows: Vec<String> = list(&difference["kinds"])
+        .map(|row| format!("{} ({}x)", text_of(&row["what"]), row["inputs"]))
+        .collect();
+    (!rows.is_empty()).then(|| {
+        format!("Differences that the search met, by kind: {}. Others can exist", rows.join(", "))
+    })
+}
+
 /// The search gave two different calls different answers, and there is no difference without that.
 pub(super) fn apart(difference: &Value) -> bool {
     difference["first"]["other_answers"] == true
