@@ -32,7 +32,7 @@ use serde_json::{Value, json};
 use self::abi::{Abi, Param};
 use self::draw::{Draw, Pool, Random, fit};
 use self::host::{Answer, Call, Input, Kind, fields};
-use self::parting::parting;
+use self::parting::{Parting, parting};
 use self::reach::Reach;
 use self::run::{Entry, Misfit, Outcome, PANIC, Run, Side, difference, felts, hex, outcome};
 use self::state::{Calls, Maker, follow, in_order, known, stored};
@@ -174,27 +174,37 @@ impl Search<'_, '_> {
         }
     }
 
-    /// The same difference or a larger one, with one answer for calls that differ. False if the difference
-    /// needs different answers.
-    fn join(&self, input: &mut Input) -> bool {
+    /// The same difference or a larger one, with one answer for calls that differ. If the difference needs
+    /// different answers, the result has these calls.
+    fn join(&self, input: &mut Input) -> Option<Parting> {
         let mut other = input.clone();
+        let mut last = None;
         for _ in 0..JOINED {
             let draw = self.draw(&other, 0, false);
             let (old, new) = self.both(&mut other, &draw);
-            let Some(place) = parting(&old, &new) else { return true };
-            if !place.apart(&other) {
-                return true;
-            }
+            let place = parting(&old, &new).filter(|place| place.apart(&other))?;
             let joined = [false, true].into_iter().find_map(|from_new| {
                 let mut next = other.clone();
                 place.join(&mut next, from_new);
                 self.again(&mut next).map(|_| next)
             });
-            let Some(next) = joined else { return false };
+            let Some(next) = joined else { return Some(place) };
+            last = Some(place);
             other = next;
             input.clone_from(&other);
         }
-        false
+        last
+    }
+
+    /// The input with one answer for both calls: each constant of the program in turn. The code after the calls
+    /// may want exactly that answer.
+    fn agreeing(&self, input: &Input, place: &Parting) -> impl Iterator<Item = Input> {
+        let constants = self.pool.changed.iter().chain(&self.pool.constants).take(CONSTANTS);
+        constants.map(|value| {
+            let mut other = input.clone();
+            place.both(&mut other, *value);
+            other
+        })
     }
 
     /// What differs for this input, which gets the answers that are missing.
@@ -612,7 +622,7 @@ impl Search<'_, '_> {
             if self.attempt(&mut input, &draw, &mut found).is_none() {
                 continue;
             }
-            let joined = self.join(&mut input);
+            let joined = self.join(&mut input).is_none();
             let Some(what) = self.again(&mut input) else {
                 *found.unknown.entry(LOST.into()).or_default() += 1;
                 continue;
@@ -623,7 +633,7 @@ impl Search<'_, '_> {
             let mut input = self.simplify(input, &what);
             let same = self.settle(&mut input);
             // A simpler input can have a simple answer for one of two calls only.
-            let joined = self.join(&mut input);
+            let apart = self.join(&mut input);
             self.again(&mut input);
             // Run it again without any answer that is not in the input.
             let mut again = input.clone();
@@ -634,7 +644,7 @@ impl Search<'_, '_> {
                 && again == input
                 && let Some(what) = differs(&input, &old, &new)
             {
-                let weight = weight(&what, joined, &input);
+                let weight = weight(&what, apart.is_none(), &input);
                 shown = (weight, self.shown(&what, &input, old, new));
                 // Go on for a while, because a larger or more certain difference tells more.
                 let most = CLEAR + usize::from(self.maker.works());
@@ -642,6 +652,9 @@ impl Search<'_, '_> {
                     break;
                 }
                 end = end.min(runs + LARGER);
+                if let Some(place) = apart {
+                    found.special.extend(self.agreeing(&input, &place));
+                }
                 found.near.push(input);
                 continue;
             }

@@ -6,6 +6,7 @@
 //! these two answers. So a difference is first tried with one answer for both calls, and the report
 //! has the two calls.
 
+use cairo_vm::Felt252;
 use serde_json::{Value, json};
 
 use super::host::{Answer, Call, Effect, Input};
@@ -48,6 +49,15 @@ impl Parting {
         let (from, to) = if from_new { (&self.new, &self.old) } else { (&self.old, &self.new) };
         if let Some(answer) = Self::answer(input, from).cloned() {
             input.answers.insert(to.clone(), answer);
+        }
+    }
+
+    /// Gives both calls one answer that starts with this value.
+    pub(super) fn both(&self, input: &mut Input, value: Felt252) {
+        let mut data = Self::answer(input, &self.old).map_or(vec![], |answer| answer.data.clone());
+        data.splice(..data.len().min(1), [value]);
+        for call in [&self.old, &self.new] {
+            input.answers.insert(call.clone(), Answer { fails: false, data: data.clone() });
         }
     }
 }
