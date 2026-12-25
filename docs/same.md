@@ -27,7 +27,8 @@ the same class. [Errors with a code](errors.md#a-class-file-that-is-older-than-i
 | `no counterpart` | compared | Only one version has the entry point, or the whole class |
 
 The exit code is 0 if all entry points are the same, 1 if a difference was shown, 2 on an error, and 3
-if something is not decided or has no counterpart.
+if something is not decided or has no counterpart. A class without an entry point in both versions is `not decided`,
+because nothing of it was compared.
 
 **Gas is not compared.** One version can run out of gas where the other does not, and it can give the contracts that
 it calls another amount. The proof is about the
@@ -128,7 +129,7 @@ unstable-add-statements-code-locations-debug-info = true
 
 | Option | Effect |
 | --- | --- |
-| `--entry NAME` | Compare only this entry point, by name or selector. Can be given more than once |
+| `--entry NAME` | Compare only this entry point, by name or selector. Can be given more than once. A name that no compared class has is an error |
 | `--json`, `--report FILE` | The report as JSON, on standard output or also in a file |
 | `--allow-unknown` | Exit code 0 instead of 3. The report still names what is not decided. |
 | `--no-search` | Only prove. Nothing is run, so no answer is `different` |

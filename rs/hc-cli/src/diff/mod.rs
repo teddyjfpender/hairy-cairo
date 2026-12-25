@@ -26,7 +26,7 @@ use self::pairs::{Answer, Pairs};
 use self::shape::Effect;
 use crate::exit::{ERROR, FINDING, UNKNOWN};
 use crate::names;
-use crate::problem::{self, Code, Problem};
+use crate::problem;
 use crate::report::{Basis, Sink};
 use crate::{fresh, gas, same};
 
@@ -134,14 +134,7 @@ fn report(options: &Options) -> Result<Value> {
     }
     if !options.entry.is_empty() {
         rows.retain(|row| row["entry_points"].as_array().is_some_and(|list| !list.is_empty()));
-        if rows.is_empty() {
-            return Err(Problem::new(
-                Code::UnknownEntryPoint,
-                format!("no class has an entry point {}", options.entry.join(", ")),
-                "leave out --entry to see all entry points",
-            )
-            .into());
-        }
+        same::require_entries(&options.entry, &rows)?;
     }
     let results = |row: &Value| row["result"].as_str().unwrap_or("unknown").to_owned();
     let mut counts = BTreeMap::from(

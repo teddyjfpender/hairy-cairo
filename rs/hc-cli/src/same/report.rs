@@ -287,6 +287,9 @@ fn class(out: &mut String, class: &Value) {
             text_of(&class["only_in"])
         );
     }
+    if super::is_empty(class) {
+        out.push_str("  not decided: no version has an entry point, so nothing was compared.\n");
+    }
     if class["abi"]["result"] == "not equal" {
         let _ = writeln!(out, "  The ABIs are not equal (compared).");
     }

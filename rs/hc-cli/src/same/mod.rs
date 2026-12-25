@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 use crate::exit::{ERROR, FINDING, UNKNOWN};
 use crate::problem::{self, Code, Problem};
 use crate::report::{Basis, Sink};
-use crate::{fresh, identity, scratch::Scratch};
+use crate::{fresh, identity, names, scratch::Scratch};
 
 /// Format of the JSON report.
 const FORMAT: &str = "hc-same/v1";
@@ -100,9 +100,11 @@ fn answer(options: &Options) -> Result<(Value, u8)> {
     let mut value = report(options)?;
     let classes = value["classes"].as_array().map_or(&[][..], Vec::as_slice);
     let mut open = overall(classes.iter());
+    // Nothing that is left over is as good as `same`, but only here.
+    let rest = |rows: &[Value]| if rows.is_empty() { "same" } else { overall(rows.iter()) };
     let judged = expected.map(|list| list.judge(classes, options.entry.is_empty())).transpose()?;
     if let Some(rows) = judged.as_ref().and_then(|judged| judged["unexpected"].as_array()) {
-        open = overall(rows.iter());
+        open = rest(rows);
         let unused = judged.as_ref().is_some_and(|judged| judged["unused"] != json!([]));
         let remove = unused.then_some(
             "remove or correct the lines of --expect that fit no answer, because they can hide a \
@@ -158,6 +160,27 @@ pub(crate) fn classes(directory: &Path) -> Result<BTreeMap<String, PathBuf>> {
     Ok(found)
 }
 
+/// Each name of `--entry` must fit an entry point of a compared class. A name with a mistake must not
+/// hide behind a right one.
+pub(crate) fn require_entries(wanted: &[String], classes: &[Value]) -> Result<()> {
+    let rows = || classes.iter().filter_map(|row| row["entry_points"].as_array()).flatten();
+    let known = |want: &String| {
+        rows().any(|row| {
+            let selector = row["selector"].as_str().unwrap_or_default();
+            row["name"] == **want
+                || names::fits(want, selector)
+                || (want.starts_with("0x") && names::normal(want) == selector)
+        })
+    };
+    let Some(name) = wanted.iter().find(|want| !known(want)) else { return Ok(()) };
+    Err(Problem::new(
+        Code::UnknownEntryPoint,
+        format!("no class has an entry point {name}"),
+        "correct the name, or leave out --entry to see all entry points",
+    )
+    .into())
+}
+
 /// A file cannot be compared with a directory.
 pub(crate) fn mixed() -> Problem {
     let reason = "one of the two is a directory, and the other is not";
@@ -189,14 +212,7 @@ fn report(options: &Options) -> Result<Value> {
     }
     if !options.entry.is_empty() {
         rows.retain(|row| row["entry_points"].as_array().is_some_and(|list| !list.is_empty()));
-        if rows.is_empty() {
-            return Err(Problem::new(
-                Code::UnknownEntryPoint,
-                format!("no class has an entry point {}", options.entry.join(", ")),
-                "leave out --entry to see all entry points",
-            )
-            .into());
-        }
+        require_entries(&options.entry, &rows)?;
     }
     let mut counts = BTreeMap::from(
         ["same", "different", "not decided", "no counterpart"].map(|result| (result, 0usize)),
@@ -207,7 +223,8 @@ fn report(options: &Options) -> Result<Value> {
         }
     }
     let points = rows.iter().filter_map(|row| row["entry_points"].as_array()).flatten();
-    let next = next(rows.iter().filter(|row| row["result"] == "no counterpart").chain(points));
+    let whole = |row: &&Value| row["result"] == "no counterpart" || is_empty(row);
+    let next = next(rows.iter().filter(whole).chain(points));
     let lonely = rows.iter().filter(|row| row["result"] == "no counterpart").count();
     let class_counts = json!({ "compared": rows.len() - lonely, "no counterpart": lonely });
     let tools = tools.join().map_err(|_| anyhow::anyhow!("reading the programs"))?;
@@ -226,11 +243,18 @@ fn gaps(class: &class::Class) -> Value {
     json!({ "no_entry_point": class.absent(), "not_in_abi": class.unlisted() })
 }
 
-/// The answer for several rows together.
+/// A class that is in both versions and has no entry point in either of them, in the report or in the list
+/// of `--expect`.
+fn is_empty(row: &Value) -> bool {
+    let entries = row["entry_points"].as_array();
+    row["result"] == "not decided" && entries.map_or(row["name"].is_null(), Vec::is_empty)
+}
+
+/// The answer for several rows together. No row is no answer: nothing was compared.
 fn overall<'a>(mut rows: impl Iterator<Item = &'a Value> + Clone) -> &'static str {
     if rows.clone().any(|row| row["result"] == "different") {
         "different"
-    } else if rows.all(|row| row["result"] == "same") {
+    } else if rows.clone().next().is_some() && rows.all(|row| row["result"] == "same") {
         "same"
     } else {
         "not decided"
@@ -266,11 +290,16 @@ fn next<'a>(mut rows: impl Iterator<Item = &'a Value> + Clone) -> Option<&'stati
             "look at `difference` of each different entry point. If the change is not meant, undo it. \
              If it is, add a test for it",
         )
-    } else if has("not decided") {
+    } else if rows.clone().any(|row| row["result"] == "not decided" && !is_empty(row)) {
         Some(
             "nothing is known about the entry points that are not decided. Read the code at \
              `obstacle` and the lines in `search` that no input ran, and test it, or compare after \
              each small edit",
+        )
+    } else if rows.clone().any(is_empty) {
+        Some(
+            "a class without an entry point has nothing to compare. Give the class that you deploy, or \
+             use `hc diff` for its ABI",
         )
     } else if rows.any(|row| row["result"] != "same") {
         Some("check that the classes and entry points of only one version are meant")
