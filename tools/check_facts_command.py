@@ -28,7 +28,7 @@ SOURCE = """
 #[feature("corelib-internal-use")]
 use core::starknet::{SyscallResultTrait, StorageAddress};
 #[feature("corelib-internal-use")]
-use core::starknet::storage_access::{storage_address_from_base, storage_base_address_from_felt252};
+use core::starknet::storage_access::{Store, storage_address_from_base, storage_base_address_from_felt252};
 #[feature("corelib-internal-use")]
 use core::starknet::syscalls::{
     call_contract_syscall, deploy_syscall, emit_event_syscall, get_block_hash_syscall, get_execution_info_syscall,
@@ -99,6 +99,19 @@ fn is_owner() -> bool { caller() == load(@owner) }
 fn checked_by_flag(mut data: Data) -> Data { assert(is_owner(), 'no'); store(@limit, next(ref data)); none() }
 fn checked_by_either(mut data: Data) -> Data {
     assert(is_owner() || caller() == load(@guard), 'neither');
+    store(@limit, next(ref data));
+    none()
+}
+// The second check says nothing more, and neither does a comparison of a value that was made of the owner.
+fn checked_twice(mut data: Data) -> Data {
+    only_owner();
+    assert(is_owner() || caller() == load(@guard), 'neither');
+    store(@limit, next(ref data));
+    none()
+}
+fn checked_by_role(mut data: Data) -> Data {
+    let role: u8 = storage_read_syscall(0, entry(@shares, caller())).unwrap_syscall().try_into().expect('no role');
+    assert(role / 2 == 1, 'another role');
     store(@limit, next(ref data));
     none()
 }
@@ -182,6 +195,14 @@ fn walk(mut data: Data, depth: u32) {
         Option::None => { store(@late, 9); },
     }
 }
+// The core library puts the parts of a long text at addresses that are hashes of the address of the variable.
+fn keeps_a_text(mut data: Data) -> Data {
+    let mut text: ByteArray = "a text that is longer than one word of thirty-one bytes";
+    let mut left: u32 = next(ref data).try_into().expect('no number');
+    while left != 0 { text.append_byte(65); left -= 1; }
+    Store::<ByteArray>::write(0, storage_base_address_from_felt252(@open), text).unwrap_syscall();
+    none()
+}
 fn nothing(mut data: Data) -> Data { array![next(ref data) + 1].span() }
 fn block(mut data: Data) -> Data { array![get_block_hash_syscall(5).unwrap_syscall()].span() }
 fn fails(mut data: Data) -> Data {
@@ -195,8 +216,10 @@ fn fails(mut data: Data) -> Data {
 }
 """
 ENTRIES = {name: "external" for name in (
-    "behind_calls in_a_loop generic_code checked checked_sometimes checked_by_flag checked_by_either not_checked "
-    "checked_by_itself first_come late_write by_enum foreign upgrade make anywhere recursive nothing block fails").split()}
+    "behind_calls in_a_loop generic_code checked checked_sometimes checked_by_flag checked_by_either checked_twice "
+    "checked_by_role not_checked "
+    "checked_by_itself first_come late_write by_enum foreign upgrade make anywhere recursive "
+    "keeps_a_text nothing block fails").split()}
 ENTRIES["by_message"] = "l1_handler"
 OWNER, EITHER = ["caller == self.owner"], ["caller == self.guard or caller == self.owner"]
 # For each entry point: writes with what is known about the caller, calls, events, and everything else.
@@ -208,6 +231,8 @@ EXPECTED = {
     "checked_sometimes": {"writes": {"limit": []}, "reads": ["owner"]},
     "checked_by_flag": {"writes": {"limit": OWNER}, "reads": ["owner"]},
     "checked_by_either": {"writes": {"limit": EITHER}, "reads": ["guard", "owner"]},
+    "checked_twice": {"writes": {"limit": OWNER}, "reads": ["guard", "owner"]},
+    "checked_by_role": {"writes": {"limit": ["self.shares[caller] passes a check"]}, "reads": ["shares[caller]"]},
     "not_checked": {"writes": {"limit": []}, "reads": ["owner"]},
     "checked_by_itself": {"writes": {"limit": OWNER, "owner": []}, "reads": ["owner"]},
     "by_message": {"writes": {"open": ["argument felt 0 == self.guard"]}, "reads": ["guard"]},
@@ -219,6 +244,7 @@ EXPECTED = {
     "make": {"calls": [("deployment", "argument felt 0", None)]},
     "anywhere": {"writes": {"argument felt 0": []}, "unknown": ["writes an address that it computes: argument felt 0"]},
     "recursive": {"writes": {"late": []}, "events": ["Moved", "Paid"]},
+    "keeps_a_text": {"writes": {"open": []}},
     "nothing": {},
     "block": {"questions": ["block hash"]},
     "fails": {},
@@ -316,6 +342,7 @@ def check_effects(tools, contract):
         require({effect for effect in KINDS if not found[effect]} == set(absent), f"{name}: never {absent}")
         require(set(absent.values()) <= {"proved"}, f"{name}: not proved: {absent}")
         require(row["own_code_only"] == (name == "foreign"), f"{name}: {row['own_code_only']}")
+    require([name for name, row in rows.items() for item in row["writes"] if item["text"]] == ["keeps_a_text"], "a text")
     require(rows["checked_by_itself"]["writes"][0]["conditions"][0]["own_write"], "the entry point wrote the owner itself")
     require(not rows["checked"]["writes"][0]["conditions"][0]["own_write"], "nobody wrote the owner")
     late = {item["place"]: item["after_call"] for item in rows["late_write"]["writes"]}
@@ -346,10 +373,11 @@ def check_panics(tools, contract):
 
 
 def fits(row, seen):
-    """Whether an address of a run belongs to a row: `exact`, `open` if the row does not say which address it is, or None.
+    """Whether an address of a run belongs to a row: `exact`, `open` if the row does not say which address it is, as for
+    the parts of a text, or None.
 
     The run says of which map and which keys it made the address. The report can show the members of one key together."""
-    if row["address"] is None:
+    if row["address"] is None or (row["text"] and seen["place"] is None):
         return "open"
     place = seen["place"] or {"root": seen["address"], "keys": [], "offset": "0x0"}
     root, base = int(place["root"], 16), int(row["address"], 16)

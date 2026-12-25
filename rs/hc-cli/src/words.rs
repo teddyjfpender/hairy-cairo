@@ -14,6 +14,30 @@ pub(crate) const WIDTH: u32 = 255;
 /// Longer words are data and no names.
 const LONGEST: usize = 256;
 
+/// Storage variables and entry points of common libraries and tokens. A class from the network has no source, and its
+/// ABI does not name the variables. A word here that is wrong or missing only leaves a hash without a name.
+const COMMON: &str = "\
+    ERC20_name ERC20_symbol ERC20_decimals ERC20_total_supply ERC20_balances ERC20_allowances name symbol decimals \
+    total_supply balances allowances initial_supply domain_hash permitted_minter \
+    Ownable_owner Ownable_pending_owner owner pending_owner Ownable_transfer_ownership_delay \
+    AccessControl_role_admin AccessControl_role_member AccessControl_role_grant role_admin role_members \
+    SRC5_supported_interfaces Initializable_initialized Pausable_paused paused ReentrancyGuard_entered Nonces_nonces \
+    ERC721_name ERC721_symbol ERC721_owners ERC721_balances ERC721_token_approvals ERC721_operator_approvals \
+    ERC721_base_uri ERC721_token_uri ERC1155_balances ERC1155_operator_approvals ERC1155_uri ERC4626_asset \
+    ERC2981_default_royalty_info ERC2981_token_royalty_info Votes_delegatee Votes_delegate_checkpoints \
+    Votes_total_checkpoints TimelockController_timestamps TimelockController_min_delay Governor_proposals \
+    Account_public_key EthAccount_public_key signer guardian implementation _implementation _owner admin \
+    upgrade_delay impl_activation_time impl_expiration_time finalized initialized reclaim_disabled \
+    legacy_role_reclaim_disabled ROLE_GOVERNANCE_ADMIN ROLE_UPGRADE_GOVERNOR ROLE_APP_GOVERNOR \
+    ROLE_APP_ROLE_ADMIN ROLE_OPERATOR ROLE_TOKEN_ADMIN ROLE_SECURITY_ADMIN ROLE_SECURITY_AGENT SECURITY_ADMIN SECURITY_AGENT GOVERNANCE_ADMIN UPGRADE_GOVERNOR OPERATOR \
+    TOKEN_ADMIN APP_GOVERNOR APP_ROLE_ADMIN DEFAULT_ADMIN_ROLE MINTER_ROLE PAUSER_ROLE UPGRADER_ROLE \
+    transfer transfer_from transferFrom approve allowance balance_of balanceOf totalSupply mint burn \
+    permissioned_mint permissioned_burn permissionedMint permissionedBurn safe_transfer_from safeTransferFrom \
+    safe_batch_transfer_from on_erc721_received onERC721Received on_erc1155_received supports_interface \
+    supportsInterface is_valid_signature isValidSignature owner_of ownerOf token_uri tokenURI deposit withdraw \
+    redeem upgrade eic_initialize on_receive on_flash_loan locked lock execute __execute__ __validate__ \
+    __validate_declare__ __validate_deploy__ get_price get_data_median";
+
 /// Words by their hash.
 #[derive(Debug, Default)]
 pub(crate) struct Words(BTreeMap<BigUint, String>);
@@ -54,7 +78,7 @@ impl Words {
         let labels: Vec<&str> = labels.collect();
         let texts: Vec<String> =
             files.iter().filter_map(|file| std::fs::read_to_string(file).ok()).collect();
-        let mut words = BTreeSet::new();
+        let mut words: BTreeSet<&str> = COMMON.split_whitespace().collect();
         for abi in abis {
             named(abi, &mut words);
         }

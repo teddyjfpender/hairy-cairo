@@ -15,6 +15,9 @@ use crate::words::Words;
 /// The number that the core library hashes into the addresses of a stored text: `ByteArray`.
 const TEXT: &[u8] = b"ByteArray";
 
+/// A longer key is shown by what it was made of. The field `keys` has all of it.
+const KEY: usize = 80;
+
 /// The felt cells of a value in storage.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Cells {
@@ -30,6 +33,9 @@ pub(super) struct Place {
     pub(super) root: Option<BigUint>,
     pub(super) keys: Vec<Val>,
     pub(super) cells: Cells,
+    /// Whether this is about a text of any length. The core library puts its parts at addresses of their own, which
+    /// are Poseidon hashes of the address of the variable.
+    pub(super) text: bool,
     /// The address as the analysis knows it.
     pub(super) at: Val,
 }
@@ -48,7 +54,20 @@ fn small(v: &Val) -> Option<u32> {
 impl Place {
     /// All places that an address can be.
     pub(super) fn all(at: &Val, words: &Words) -> Vec<Self> {
-        at.choices().iter().map(|at| Self::one(at, words)).collect()
+        let mut out: Vec<Val> = vec![];
+        for at in at.choices() {
+            match at {
+                Val::Term(term) => match &**term {
+                    Term::Offset(base, by) if matches!(base, Val::OneOf(_)) => {
+                        let one = |base: &Val| Val::term(Term::Offset(base.clone(), by.clone()));
+                        out.extend(base.choices().iter().map(one));
+                    }
+                    _ => out.push(at.clone()),
+                },
+                at => out.push(at.clone()),
+            }
+        }
+        out.iter().map(|at| Self::one(at, words)).collect()
     }
 
     fn one(at: &Val, words: &Words) -> Self {
@@ -56,6 +75,7 @@ impl Place {
             root: None,
             keys: vec![],
             cells: Cells::Any,
+            text: false,
             at: at.clone(),
         })
     }
@@ -66,12 +86,13 @@ impl Place {
             Val::Num(n) => {
                 let offset = words.variable(n).map_or(0, |(_, offset)| offset);
                 let root = Some(&**n - offset);
-                place(Self { root, keys: vec![], cells: cell(offset), at: at.clone() })
+                let cells = cell(offset);
+                place(Self { root, keys: vec![], cells, text: false, at: at.clone() })
             }
             Val::Term(term) => match &**term {
                 Term::Hash(map, key) => {
                     let mut out = Self::known(map, words)?;
-                    if out.cells != cell(0) {
+                    if out.cells != cell(0) || out.text {
                         // A hash of something inside of a value. No variable has such an address.
                         out.keys.push(map.clone());
                     }
@@ -88,10 +109,9 @@ impl Place {
                     };
                     place(out)
                 }
-                // A text is in cells of its own.
                 Term::Sponge(0, [base, _, Val::Num(mark)]) if mark.to_bytes_be() == TEXT => {
                     let out = Self::known(base, words)?;
-                    place(Self { cells: Cells::Any, ..out })
+                    place(Self { cells: Cells::Any, text: true, ..out })
                 }
                 _ => None,
             },
@@ -126,8 +146,10 @@ impl Place {
             && !self.keys.iter().zip(&other.keys).any(apart)
     }
 
-    pub(super) fn add_cells(&mut self, other: &Cells) {
-        match (&mut self.cells, other) {
+    /// Makes this stand for the cells of another place of the same variable too.
+    pub(super) fn add(&mut self, other: &Self) {
+        self.text |= other.text;
+        match (&mut self.cells, &other.cells) {
             (Cells::These(all), Cells::These(more)) => all.extend(more),
             (cells, _) => *cells = Cells::Any,
         }
@@ -176,10 +198,15 @@ impl Speech<'_> {
             match key {
                 // A member of a storage node. The compiler hashes its name like a key.
                 Val::Num(n) if self.words.word(n).is_some() => {
-                    let _ = write!(out, ".{}", self.words.word(n).unwrap_or_default());
+                    let word = self.words.word(n).unwrap_or_default();
+                    // The names of roles and other constants are keys.
+                    let constant = !word.contains(|c: char| c.is_ascii_lowercase());
+                    let _ = if constant { write!(out, "[{word}]") } else { write!(out, ".{word}") };
                 }
                 key => {
-                    let _ = write!(out, "[{}]", self.value(key));
+                    let text = self.value(key);
+                    let short = if text.len() > KEY { mixed(key.sources()) } else { text };
+                    let _ = write!(out, "[{short}]");
                 }
             }
             keys = rest;
@@ -279,6 +306,13 @@ impl Speech<'_> {
     }
 
     fn test(&self, test: &Test) -> String {
+        // How such a value was computed is not known, so neither is what the number says about it.
+        if let (Val::Term(term), Val::Num(_)) | (Val::Num(_), Val::Term(term)) =
+            (&test.left, &test.right)
+            && let Term::From(of) = &**term
+        {
+            return format!("{} passes a check", self.value(of));
+        }
         let relation = match test.relation {
             Relation::Equal => "==",
             Relation::Differ => "!=",
@@ -294,8 +328,9 @@ impl Speech<'_> {
         format!("{} {relation} {}", self.value(a), self.value(b))
     }
 
-    pub(super) fn fact(&self, fact: &Fact) -> String {
-        fact.iter().map(|test| self.test(test)).collect::<Vec<_>>().join(" or ")
+    /// The tests of a fact, of which at least one holds.
+    pub(super) fn fact(&self, fact: &Fact) -> BTreeSet<String> {
+        fact.iter().map(|test| self.test(test)).collect()
     }
 }
 
@@ -375,6 +410,7 @@ pub(super) fn json(speech: &Speech<'_>, place: &Place) -> Value {
             Cells::These(all) => json!(all),
             Cells::Any => Value::Null,
         },
+        "text": place.text,
     })
 }
 

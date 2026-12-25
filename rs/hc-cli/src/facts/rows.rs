@@ -200,9 +200,16 @@ impl Entry<'_> {
             let own = fact.iter().any(own);
             (!self.about_caller(fact), self.speech.fact(fact), own)
         };
-        let rows: BTreeSet<(bool, String, bool)> = facts.iter().map(row).collect();
-        let row = |(other, text, own): &(bool, String, bool)| json!({ "text": text, "caller": !other, "own_write": own });
-        rows.iter().map(row).collect()
+        let rows: BTreeSet<(bool, BTreeSet<String>, bool)> = facts.iter().map(row).collect();
+        // `a or b` says nothing more next to `a`.
+        let news = |(_, tests, _): &&(bool, BTreeSet<String>, bool)| {
+            !rows.iter().any(|(_, other, _)| other.len() < tests.len() && other.is_subset(tests))
+        };
+        let row = |(other, tests, own): &(bool, BTreeSet<String>, bool)| {
+            let text = tests.iter().map(String::as_str).collect::<Vec<_>>().join(" or ");
+            json!({ "text": text, "caller": !other, "own_write": own })
+        };
+        rows.iter().filter(news).map(row).collect()
     }
 
     /// The report on this entry point, as lists of rows.
@@ -295,13 +302,11 @@ fn merge(rows: &mut Vec<Row>, mut new: Row) {
         }
         let old = rows.remove(at);
         if let (What::Place(a), What::Place(b)) = (&old.what, &mut new.what) {
-            let cells = a.cells.clone();
             if !b.covers(a) {
-                let own = b.cells.clone();
-                *b = a.clone();
-                b.add_cells(&own);
+                let own = std::mem::replace(b, a.clone());
+                b.add(&own);
             }
-            b.add_cells(&cells);
+            b.add(a);
         }
         new.facts = new.facts.or(&old.facts);
         new.called |= old.called;

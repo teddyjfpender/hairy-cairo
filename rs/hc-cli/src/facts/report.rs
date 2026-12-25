@@ -62,23 +62,27 @@ fn wrapped(out: &mut String, head: &str, words: &str) {
     let _ = writeln!(out, "{}", line.trim_end());
 }
 
-/// Where it stands: lines if the class has them, and else statements.
+/// Where it stands: lines if the class has them, and else statements. A file is named once.
 fn places(row: &Value) -> String {
     let one = |place: &Value| match place["file"].as_str() {
-        Some(file) => format!("{file}:{}", place["line"]),
+        Some(file) => (format!("{file}:"), place["line"].as_u64()),
         None => match place["function"].as_str() {
-            Some(name) => format!("{name}, statement {}", place["statement"]),
-            None => format!("statement {}", place["statement"]),
+            Some(name) => (format!("{name}, statement "), place["statement"].as_u64()),
+            None => ("statement ".into(), place["statement"].as_u64()),
         },
     };
-    let all: BTreeSet<String> = list(&row["places"]).map(one).collect();
-    let shown: Vec<&str> = all.iter().take(PLACES).map(String::as_str).collect();
-    let more = if all.len() > PLACES {
-        format!(" and {} more", all.len() - PLACES)
-    } else {
-        String::new()
-    };
-    shown.join(", ") + &more
+    let all: BTreeSet<(String, Option<u64>)> = list(&row["places"]).map(one).collect();
+    let mut out = String::new();
+    let mut last = "";
+    for (at, (of, number)) in all.iter().take(PLACES).enumerate() {
+        let _ = write!(out, "{}", if at > 0 { ", " } else { "" });
+        let _ = write!(out, "{}{}", if of == last { "" } else { of }, number.unwrap_or_default());
+        last = of;
+    }
+    if all.len() > PLACES {
+        let _ = write!(out, " and {} more", all.len() - PLACES);
+    }
+    out
 }
 
 /// The conditions on the caller that hold on every path to a row.
