@@ -111,9 +111,16 @@ hc run shop.cairo '[]' true; echo "exit code $?"
 shop::shop::checkout([10, 20], true) = 25
 ...
 shop::shop::checkout([], true) panicked: 'u32_sub Overflow'
+  raised in shop::shop::checkout
 ...
 exit code 1
 ```
+
+Neither command can know what you *want* the program to do. Write tests for that, and run them with `scarb test` or
+Starknet Foundry (`snforge test`).
+
+`println!("{x:?}")` shows a value inside a function while you look for a fault. It works for numbers, texts, arrays,
+tuples, `Option`, `Result`, and your own types with `#[derive(Debug)]`.
 
 The directory `total` has all the files:
 
@@ -167,13 +174,14 @@ hc certify wrong.cairo; echo "exit code $?"
 NOT CERTIFIED
   wrong.cairo: refused at Cairo to Sierra
   Input: wrong.cairo (cairo file), Cairo 2.22.0
+  Help: docs/guide/read-a-report.md explains every part and every word.
 
-Program: wrong.cairo
+Program: wrong.cairo, edition 2023_01
   Refused at Cairo to Sierra: FE-SEM-1: expected core::integer::u32, found core::felt252
       at wrong.cairo:2:5
       Look at this place first. If it is right, the fault can also be in the front end of
-      hc, which does not know all of Cairo. The official compiler decides: run scarb build
-      in a Scarb project, or hc-oracle compile FILE.cairo -o FILE.sierra.json for one file.
+      hc, which does not know all of Cairo. The official compiler decides: hc-oracle
+      compile wrong.cairo --edition 2023_01 -o wrong.sierra.json
 ...
 exit code 1
 ```

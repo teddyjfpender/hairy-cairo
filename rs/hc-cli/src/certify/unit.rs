@@ -23,7 +23,7 @@ use crate::process::tool;
 use crate::project::{Snapshot, Workspace};
 use crate::run::Compiled;
 use crate::scratch::Scratch;
-use crate::{Failure, FrontInput, Frontend, Reading, Rejected, canonical, lir, oracle};
+use crate::{Failure, FrontInput, Frontend, NEWEST, Reading, Rejected, canonical, lir, oracle};
 
 /// The stage of the front end in a report.
 const FRONT: &str = "Cairo to Sierra";
@@ -46,6 +46,8 @@ pub(super) struct Refusal {
     pub(super) reason: String,
     pub(super) place: Option<Place>,
     pub(super) help: Option<Cow<'static, str>>,
+    /// The edition in which the front end read the source.
+    pub(super) edition: Option<String>,
 }
 
 impl Refusal {
@@ -56,6 +58,9 @@ impl Refusal {
         })
     }
 }
+
+/// The end of an advice that needs the command for the official compiler.
+const DECIDES: &str = "The official compiler decides:";
 
 /// What the front end says about a program without a function to start from.
 const NOTHING: &str = "no non-generic free function";
@@ -218,6 +223,7 @@ impl Unit {
                     stage: "Sierra to CASM",
                     reason,
                     place: None,
+                    edition: None,
                     help: Some(
                         "The compiler does not support an operation in this program.".into(),
                     ),
@@ -331,11 +337,10 @@ fn diagnostic(output: &str, typed: &Path) -> Option<Refusal> {
          right, and the official compiler may accept it."
     } else {
         "Look at this place first. If it is right, the fault can also be in the front end of hc, \
-         which does not know all of Cairo. The official compiler decides: run scarb build in a Scarb \
-         project, or hc-oracle compile FILE.cairo -o FILE.sierra.json for one file."
+         which does not know all of Cairo. The official compiler decides:"
     };
     let reason = format!("{code}: {text}");
-    Some(Refusal { stage: FRONT, reason, place, help: Some(help.into()) })
+    Some(Refusal { stage: FRONT, reason, place, help: Some(help.into()), edition: None })
 }
 
 /// Separate a refusal of the program from a failure of the tool.
@@ -470,6 +475,7 @@ fn agree(
                     display(&path, typed)
                 ),
                 place: None,
+                edition: None,
                 help: Some(
                     "A symbolic link or a `path` attribute leads to that file. Put the file itself \
                      into the directory of the program."
@@ -545,6 +551,7 @@ impl<'a> Program<'a> {
                 reason,
                 place: None,
                 help: Some(help.into()),
+                edition: None,
             })),
             Failure::Other(e) => Stop::Error(e),
         })?;
@@ -572,7 +579,47 @@ impl<'a> Program<'a> {
         Ok(())
     }
 
+    /// Say in which edition the program was refused, and how to ask the official compiler with the same one.
+    fn explain(&self, mut why: Refusal) -> Refusal {
+        let edition = &self.edition;
+        let asks = why.help.as_ref().is_some_and(|help| help.ends_with(DECIDES));
+        let mut more = String::new();
+        match self.origin {
+            Origin::File(path) => {
+                if asks {
+                    let (file, out) = (path.display(), path.with_extension("sierra.json"));
+                    let out = out.file_name().unwrap_or_default().to_string_lossy();
+                    more = format!(" hc-oracle compile {file} --edition {edition} -o {out}");
+                }
+                // Since 2025_12 a member behind a snapshot has another type, so correct code of one side is
+                // refused on the other.
+                let other = if *edition == NEWEST { "2024_07" } else { NEWEST };
+                let reading =
+                    Reading { edition: Some(other), ..Reading::lenient(self.metered, TARGET) };
+                if crate::frontend_bytes(path, Frontend::Native, &reading, None).is_ok() {
+                    why.help = None;
+                    more = format!(
+                        "This file compiles in edition {other}. This run read it with edition \
+                         {edition}. Give the edition of your Scarb.toml, for example --edition {other}."
+                    );
+                }
+            }
+            Origin::Target(..) if asks => more.push_str(" run scarb build in the project."),
+            Origin::Target(..) => {}
+        }
+        why.help = Some((why.help.unwrap_or_default().into_owned() + &more).into());
+        why.edition = Some(edition.clone());
+        why
+    }
+
     pub(super) fn compile(&self) -> Result<Unit, Stop> {
+        self.compiled().map_err(|stop| match stop {
+            Stop::Refused(why) if why.stage == FRONT => Stop::Refused(Box::new(self.explain(*why))),
+            other => other,
+        })
+    }
+
+    fn compiled(&self) -> Result<Unit, Stop> {
         let result = lowered(self.typed, |capture| match self.origin {
             Origin::File(path) => {
                 let edition = Some(self.edition.as_str());

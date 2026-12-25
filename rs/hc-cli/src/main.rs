@@ -315,6 +315,8 @@ impl FrontInput {
 /// The editions of Cairo 2.22.0. The first one is the default of the official compiler for a file
 /// without a manifest.
 const EDITIONS: [&str; 5] = ["2023_01", "2023_10", "2023_11", "2024_07", "2025_12"];
+/// The edition of a new project from `scarb new`.
+const NEWEST: &str = EDITIONS[EDITIONS.len() - 1];
 
 /// How a front end reads a program.
 #[derive(Clone, Copy)]

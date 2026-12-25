@@ -28,7 +28,14 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
   [Run it](docs/guide/first-program.md#run-it).
 - `hc certify --edition` chooses the edition of a single file, and the report names the edition. The fields `notes`,
   `edition` and `warnings` of the JSON report are new.
-- `print!`, `println!` and `x.print()` compile, so the usual first program works.
+- `print!`, `println!` and `x.print()` compile, so the usual first program works. `{:?}` shows arrays, tuples, `Option`,
+  `Result`, snapshots and types with `#[derive(Debug)]`, and `{}` shows a member of a snapshot.
+- Fixed: in edition `2025_12` a member that is read through a snapshot has its own type, as in the official compiler.
+  Before, `hc` refused correct programs, and it could choose another trait implementation.
+- A refusal of `hc certify` names the edition, gives the exact command for the official compiler, and says so if the
+  file compiles in another edition.
+- `hc run` names the function in which a panic began, and shows the text of an error value next to
+  its number, such as `'too poor'`.
 - `hc gas` gives the gas of Starknet Foundry tests to source lines, and `hc gas diff` names the edits behind a
   change. See [Find where gas goes](docs/gas.md). These are measurements and not proofs.
 - `hc advise` proposes patches that save gas in those tests. See [Make a contract cheaper](docs/advise.md).

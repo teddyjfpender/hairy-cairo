@@ -273,6 +273,17 @@ def refusals(t: Tests) -> None:
         found = why["place"] and (why["place"]["line"], why["place"]["column"])
         require(place is None or found == place, f"{name}: expected {place}, got {why}")
         require(place is None or why["place"]["file"] == str(path), f"{name}: wrong file")
+    # The advice names the edition of the run. Another edition may accept the same file.
+    path = program(t.work, "refused/type.cairo", cases[0][1])
+    why = t.certify(path, result="not-certified")["units"][0]["refusal"]
+    require(why["edition"] == "2023_01" and "--edition 2023_01 -o type.sierra.json" in why["help"], f"edition: {why}")
+    point = "#[derive(Copy, Drop)]\nstruct P { x: u32 }\nfn get(p: @P) -> u32 { STAR }\n" \
+            "fn main() -> u32 { get(@P { x: 3 }) }\n"
+    for body, wrong, right in (("p.x", "2023_01", "2025_12"), ("*p.x", "2025_12", "2024_07")):
+        path = program(t.work, f"refused/edition-{wrong}.cairo", point.replace("STAR", body))
+        why = t.certify(path, "--edition", wrong, result="not-certified")["units"][0]["refusal"]
+        require(why["edition"] == wrong and f"compiles in edition {right}" in why["help"], f"another edition: {why}")
+        t.certify(path, "--edition", right, result="certified")
     # The error is in the second file, and the front end names only the first one.
     text = "\npub fn f(x: u32) -> felt252 {\n  let a = array![x];\n  (*a.at(0)).into()\n}\n"
     other = program(t.work, "two/inner.cairo", text.replace("(*a.at(0))", "a.at(0)"))

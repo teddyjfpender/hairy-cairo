@@ -152,7 +152,9 @@ These stop the run. There is no CASM and no claim.
 | Text | Why | What to do |
 | --- | --- | --- |
 | `FE-SYN-*` | The text is not valid Cairo, or a module file is missing (`FE-SYN-6`) | Correct the place that the report names |
-| `FE-SEM-1` | A name, type or ownership rule is broken, or our front end does not know something that is right | Look at the place. If you see no mistake, ask the official compiler: `scarb build`, or `hc-oracle compile FILE.cairo -o FILE.sierra.json` for one file. If it accepts the program, please report a fault in ours. |
+| `FE-SEM-1` | A name, type or ownership rule is broken, or our front end does not know something that is right | Look at the place. If you see no mistake, ask the official compiler. The report has the command, with the edition that it used. If it accepts the program, please report a fault in ours. |
+| `This file compiles in edition ...` | `hc certify` read a single file with an edition in which it is wrong. The front end of `hc` accepts it in the edition that the text names. | Give the `edition` of your `Scarb.toml` with `--edition` |
+| `E3003: this member is behind a snapshot` | Since edition `2025_12`, `s.name` has the type of the member also if `s` is a snapshot, so reading it needs a copy | Write `@s.name` to look at it, or `s.name.clone()` |
 | `E3001: use after move` | A value without `Copy` is used again. The place is the second use, and the text names the first one, which moved the value. | Use `@value` or `value.clone()` at the first place |
 | `(a warning, accepted with --allow-warnings)` | `Scarb.toml` has `allow-warnings = false`, and the program has a warning | Correct it, or remove that line |
 | `FE-SEM-0: no non-generic free function` | There is nothing to compile: the program is empty, or it has only types, traits or generic functions. The compiler compiles a generic function only where another function calls it. | Add a function without generic parameters that calls your code with concrete types |
