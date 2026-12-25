@@ -227,7 +227,8 @@ theorem gas_step {d : Decl} {args : List Nat} {brs : List (Nat × List Nat)} {t 
     (row : J.pair.new.listing.rows[i]? = some (.op lib i args brs)) (covers : J.covers φ i = true)
     (target : brs[b]? = some (t, xs)) (decl : J.pair.decl lib = some d)
     (join : J.joinable lib i d k ss tss = true) (at_ : tss[b]? = some ts)
-    (rel : k ≠ .wordWitness → (strictSem k R).rel b ins outs) (fit : AllFit ss ins) (carry : Carries R g ss ins) (costs : Trust.BuiltinCosts R)
+    (rel : k ≠ .wordWitness → (strictSem k R).rel b ins outs) (fit : AllFit ss ins) (carry : Carries R g ss ins)
+    (costs : Trust.BuiltinCosts R)
     (reply : (J.call lib).isSome = true → gasIn ts outs ≤ gasIn ss ins) :
     ∃ g', (∀ {n : Nat} {w : Value}, ts[n]? = some .gas → outs[n]? = some w → ∃ c, w = [c] ∧ c.val = g') ∧
       (.gas ∈ ts → .gas ∈ ss) ∧ g' + Join.due R φ t ≤ g + Join.due R φ i ∧
@@ -318,7 +319,9 @@ theorem gas_step {d : Decl} {args : List Nat} {brs : List (Nat × List Nat)} {t 
       rw [cell] at less
       refine ⟨r.gas.val, fun {n w} h v => ?_, fun _ => by simp, by omega, fun no => (no (by simp)).elim⟩
       match n, h, v with
-      | 0, _, v => simp only [Sierra.SystemCall.results, List.getElem?_cons_zero, Option.some.injEq] at v; exact ⟨_, v.symm, rfl⟩
+      | 0, _, v =>
+        simp only [Sierra.SystemCall.results, List.getElem?_cons_zero, Option.some.injEq] at v
+        exact ⟨_, v.symm, rfl⟩
       | n + 2, h, _ => exact (plain_no_gas p (List.mem_of_getElem? (i := n) (by simpa using h))).elim
     · cases join
 

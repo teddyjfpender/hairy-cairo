@@ -1047,6 +1047,7 @@ def ready : Impl → List Ty → Bool
   | .enumMatchN n sizes _, [.enum ts] => ts.map Ty.size == sizes && n == Ty.widest ts && 2 < ts.length
   | .enumMatch n _ _, [.enum ts] => ts.length == 2 && n == Ty.widest ts
   | .enumMatchOne n, [.enum ts] => ts.length == 1 && n == Ty.widest ts
+  | .enumMatchZero, [.enum []] => true
   | .builtin op, p :: as => p.size == 1 && as.length == op.inputs && as.all (·.size == 1)
   | .syscallFrame op, g :: s :: as => g.size == 1 && s.size == 1 && as.map Ty.size == op.inputs
   | _, _ => false
@@ -1342,6 +1343,9 @@ theorem ready_sound {i : Impl} {ss : List Ty} {ins : List Value} (h : ready i ss
     rw [one] at lt ⊢
     cases (show k = 0 by omega)
     exact ⟨inner, rfl, len⟩
+  · obtain ⟨v, rfl, g⟩ := one good
+    obtain ⟨k, inner, rfl, lt, -⟩ := enum_view g
+    exact (Nat.not_lt_zero k lt).elim
   -- builtins and the host
   · match ins, good with
     | v :: vs, good =>

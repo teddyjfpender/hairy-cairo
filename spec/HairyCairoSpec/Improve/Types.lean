@@ -216,7 +216,8 @@ def frees : List Ty → Bool
 end
 
 /-- A number in a wide interval, for each field element. -/
-private theorem anyInt {lo hi : Int} (wide : lo + PRIME ≤ hi + 1) (c : Felt) : ∃ z : Int, lo ≤ z ∧ z ≤ hi ∧ c = Felt.ofInt z := by
+private theorem anyInt {lo hi : Int} (wide : lo + PRIME ≤ hi + 1) (c : Felt) :
+    ∃ z : Int, lo ≤ z ∧ z ≤ hi ∧ c = Felt.ofInt z := by
   have pos : (0 : Int) < PRIME := by decide
   refine ⟨lo + (c.val - lo) % PRIME, ?_, ?_, ?_⟩
   · have := Int.emod_nonneg ((c.val : Int) - lo) (Int.ne_of_gt pos); omega
@@ -360,6 +361,7 @@ def le : Ty → Ty → Bool
   | s, t => (t.free && s.size == t.size) || match s, t with
     | _, .any n => s.size == n
     | .int a b, .int c d => c ≤ a && b ≤ d
+    | .int a b, .nonzero (.int c d) => (0 < a && b < PRIME || b < 0 && -PRIME < a) && c ≤ a && b ≤ d
     | .nonzero (.int a b), .int c d => (c ≤ a || a == 0 && c == 1) && b ≤ d
     | .nonzero (.nullable s), .box t => le s t
     | .nonzero s, .nonzero t => le s t
@@ -405,6 +407,14 @@ theorem le_sound (total_ : ∀ a, (R.heap a).isSome) : ∀ {s t : Ty} {v : Value
     · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
       obtain ⟨z, a, b, rfl⟩ := good
       exact ⟨z, by omega, by omega, rfl⟩
+    · simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at h
+      obtain ⟨z, a, b, rfl⟩ := good
+      refine ⟨⟨z, by omega, by omega, rfl⟩, _, List.mem_singleton_self _, fun zero => ?_⟩
+      have := congrArg Fin.val zero
+      rw [Felt.val_ofInt] at this
+      simp only [PRIME_eq] at h this
+      have : ((0 : Felt).val : Nat) = 0 := rfl
+      omega
     · simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, beq_iff_eq] at h
       obtain ⟨⟨z, a, b, rfl⟩, c, mem, ne⟩ := good
       cases List.mem_singleton.mp mem

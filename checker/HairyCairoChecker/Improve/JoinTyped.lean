@@ -894,13 +894,15 @@ structure Join.Hosted (J : Join) (R : RunContext) (refund : Nat → List Val →
 /-- **`Joined` without the alternative of an ill-typed run and without a premise about all types.**
 
 The premises about the programs and the run are those of `Joined`, with these changes. The table `D` has the
-declared types that the program uses (`Join.typable`; `tyTable` computes one), and the arguments are values of their types with what their pointers lead to
-(`Ty.Good`, which `goods_of_fit` gives for an entry point whose arguments are numbers and arrays of field
-elements), and the caller gives less than `2^127` gas. For the operations that the rules of
-`Improve/Infer.lean` do not cover, the run has to supply the types (`Join.Supplied`). -/
+declared types that the program uses (`Join.typable`; `tyTable` computes one). The arguments are values of
+their types with what their pointers lead to (`Ty.Good`, which `goods_of_fit` gives for an entry point whose
+arguments are numbers and arrays of field elements), and the caller gives less than `2^127` gas. For the
+operations that the rules of `Improve/Infer.lean` do not cover, the run has to supply the types
+(`Join.Supplied`). -/
 def JoinedTyped : Prop :=
   ∀ (J : Join) (D : Std.HashMap Nat Ty) (r : Summary) (c : Casm) (cert : Cert) (k : V1.Report),
-    improves J.pair = .ok r → J.ok = true → J.shapes = shapeTable J.code → J.typable D = true → V1.check J.code c cert J.md = .ok k → cert.complete = true →
+    improves J.pair = .ok r → J.ok = true → J.shapes = shapeTable J.code → J.typable D = true →
+    V1.check J.code c cert J.md = .ok k → cert.complete = true →
   ∀ (f : SFunc) (entry j : Nat) (ss ts : List Shape) (us : List Ty) (args : List Value),
     (f, some entry) ∈ J.code.funcs.zip cert.entries →
     J.pair.new.listing.funcs[j]? = some (f.entry, f.params.map (·.1)) →
