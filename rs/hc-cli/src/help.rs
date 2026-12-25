@@ -9,9 +9,11 @@ use clap::Command;
 const SINGLE_STEPS: &str = "Single steps, for people who need more control";
 
 /// Every command is in one group, and a test names the ones that are missing.
-const GROUPS: [(&str, &[&str]); 5] = [
-    ("Try a program", &["run"]),
-    ("Know what is proved, and what a change does", &["certify", "diff", "same"]),
+const GROUPS: [(&str, &[&str]); 4] = [
+    (
+        "Run a program, know what is proved, and what a change does",
+        &["run", "certify", "diff", "same"],
+    ),
     ("Use less gas", &["gas", "advise", "bound", "optimize", "verify"]),
     ("Work on the compiler", &["op", "rule"]),
     (
