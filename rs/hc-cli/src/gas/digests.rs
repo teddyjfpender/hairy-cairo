@@ -39,7 +39,8 @@ fn files(sources: &Sources) -> BTreeMap<String, PathBuf> {
     let workspaces = packages.iter().filter_map(|package| {
         package.ancestors().find(|dir| dir.join("Scarb.lock").is_file()).map(Path::to_path_buf)
     });
-    for directory in packages.iter().cloned().chain(workspaces).collect::<BTreeSet<_>>() {
+    let named = sources.workspaces().iter().chain(packages).cloned();
+    for directory in named.chain(workspaces).collect::<BTreeSet<_>>() {
         for name in ["Scarb.toml", "Scarb.lock"] {
             let path = directory.join(name);
             if path.is_file() {

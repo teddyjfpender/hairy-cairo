@@ -279,8 +279,8 @@ impl Goal {
         let title = if proof.is_some() {
             "Lean checks the proof at the end. It says that no run which leaves the code has a wrong \
              result, for\nevery input that `meaning` allows and whatever the prover writes. It does \
-             not say that each input has\nsuch a run. The arguments are in the parameter cells of a \
-             function. No certificate uses it."
+             not say that each input has\nsuch a run, and nothing about an output marked `owed(..)`. \
+             The arguments\nare in the parameter cells of a function. No certificate uses it."
         } else {
             "Nothing here is proved. `Goal` says what must be proved. The comment at the end starts \
              a proof."

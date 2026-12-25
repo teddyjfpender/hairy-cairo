@@ -110,7 +110,7 @@ report. If the official compiler refuses a class, the report gives its reason.
 
 | Option | Meaning |
 | --- | --- |
-| `--entry NAME` | Only this entry point, by name or selector. You can repeat it. |
+| `--entry NAME` | Only this entry point, by name or selector. You can repeat it. A name that no compared class has is an error. |
 | `--limit COUNT` | Rows to print for each list, 20 if you say nothing. The JSON always has all of them. |
 | `--markdown FILE` | Also write a short summary for a pull request |
 | `--json`, `--report FILE`, `--allow-unknown`, `--allow-stale` | As in [all commands](reference/conventions.md#options) |

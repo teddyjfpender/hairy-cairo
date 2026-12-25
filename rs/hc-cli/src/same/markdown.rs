@@ -55,6 +55,7 @@ fn reason(row: &Value) -> String {
             format!("{} (on the input in the report)", text_of(&row["difference"]["what"]))
         }
         "no counterpart" => format!("only in the {} version", text_of(&row["only_in"])),
+        _ if super::is_empty(row) => "no version has an entry point".into(),
         _ => {
             let obstacle = &row["obstacle"];
             let new = &obstacle["new"];
@@ -86,7 +87,7 @@ pub(super) fn markdown(report: &Value) -> String {
             }
             rows.push((!missed, cells));
         };
-        if class["result"] == "no counterpart" {
+        if class["result"] == "no counterpart" || super::is_empty(class) {
             push(class, short);
             continue;
         }

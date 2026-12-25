@@ -20,6 +20,7 @@ mod help;
 mod identity;
 mod lines;
 mod lir;
+mod manifest;
 mod names;
 mod op;
 mod output;

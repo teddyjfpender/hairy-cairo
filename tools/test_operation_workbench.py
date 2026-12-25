@@ -264,6 +264,22 @@ def unfinished(runs: Runs, scratch: Path) -> None:
         runs.expect(f"refuses a proof with {name}", done.returncode == 1 and len(found) == 1, done.stdout + done.stderr)
 
 
+# Nothing in the code checks `one`. The proof is only about `next`.
+OWED = """extension my_owed
+op my_owed()
+  in rc: RangeCheck, a: u8
+  out rc: RangeCheck add, next: felt252 tmp(0), one: felt252 tmp(1) ; ap 2 ; cost 2 rc 1
+code
+  next, one = tmp
+  hint TestLessThanOrEqual(lhs=0, rhs=a) -> dst=one
+  next == a + 1
+  put rc next
+
+meaning my_owed
+  take => a + 1, owed(1)
+"""
+
+
 def wording(runs: Runs, scratch: Path) -> None:
     """The report says what the proof covers, what it assumes, and what is left."""
     file, out = scratch / "small.sierra-ops", scratch / "small"
@@ -275,7 +291,12 @@ def wording(runs: Runs, scratch: Path) -> None:
         [row] = json.loads((out / "report.json").read_text())["operations"]
         says = row["proof_says"] or ""
         holds = "with ah == 0 && bh == 0" in says and "Not proved: that each input has such a run" in says
-        runs.expect("the proof names its condition and its limit", holds and says in text, text)
+        runs.expect("the proof names its condition and its limit", holds and "owed(" not in says and says in text, text)
+        file.write_text(OWED)
+        done = runs.op(file, "-o", str(scratch / "owed"), "--lean", str(runs.args.lean))
+        text = done.stdout + done.stderr
+        runs.expect("the proof leaves out an owed output", "proved    no wrong result" in text
+                    and "Not proved: that an output marked `owed(..)` has the value" in text, text)
     # Lean's messages have the lines of the file that the report names, and are not cut.
     if runs.args.lean:
         out, proofs = scratch / "left", scratch / "proofs"

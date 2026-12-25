@@ -337,6 +337,7 @@ open HairyCairoSpec.Improve
 private def top : Nat := wordBound - 1
 #guard Op.addOver.run [.token, .word top, .word 1] == some (1, [.token, .word 0])
 #guard Op.subOver.run [.token, .word 0, .word 1] == some (1, [.token, .word top])
+#guard (Op.subWord 8).run [.token, .word 0, .word 1] == some (1, [.token, .word 255])
 #guard Op.isZero.run [.word 0] == some (0, [])
 #guard Op.not.run [.variant 0 .nil] == some (0, [.variant 1 .nil])
 #guard Op.mulClaim.run [.word top, .word 2] == some (0, [.word 1, .word (top - 1), .due top 2 1 (top - 1)])
@@ -645,7 +646,8 @@ MUTANTS = [
     (GAIN_OPS, "Op.run_accept", "      (q0 * d0 = hi * wordBound + lo ∧ lo < wordBound →\n        pack n0 n1 =", "      (q0 * d0 = hi * wordBound + lo ∧ lo < wordBound →\n        1 + pack n0 n1 ="),
     (GAIN_OPS, "squash_earns", "(o.earned lib))", "(fun _ => 0))"),
     (GAIN_OPS, "not", "  | .not, [.variant 0 x] => some (0, [.variant 1 x])", "  | .not, [.variant 0 x] => some (0, [.variant 0 x])"),
-    (GAIN_OPS, "subtract", "some (if a < b then 1 else 0, [rc, .word", "some (if a ≤ b then 0 else 1, [rc, .word"),
+    (GAIN_OPS, "subtract", "some (if a < b then 1 else 0, [rc, .word ((wordBound", "some (if a ≤ b then 0 else 1, [rc, .word ((wordBound"),
+    (GAIN_OPS, "subtract word", "some (if a < b then 1 else 0, [rc, .word ((2 ^ w", "some (if a ≤ b then 0 else 1, [rc, .word ((2 ^ w"),
     (GAIN_OPS, "zero divisor", "    if d = 0 then none else some (0, [rc, .word (a / d)", "    if d = 1 then none else some (0, [rc, .word (a / d)"),
     (GAIN_OPS, "product claim", "if a * b = hi * wordBound + lo ∧ lo < wordBound then some (0, [rc]) else none", "if lo < wordBound then some (0, [rc]) else none"),
     (GAIN_GRAPH, "withdraw-edge", "  | .known .withdraw => k'.le (k.add r) ∧ r'", "  | .known .withdraw => r'"),

@@ -21,9 +21,10 @@ pub(super) struct Together {
     names: Vec<(usize, String, String)>,
 }
 
-/// The variable that an edit declares.
-fn declared(edit: &Edit) -> Option<&str> {
-    edit.text.strip_prefix("let ")?.split(|c: char| !is_part(c)).next()
+/// The variables that an edit declares: `let x = ...`, `let x: T = ...` or `let (x, y) = ...`.
+fn declared(edit: &Edit) -> impl Iterator<Item = &str> {
+    let pattern = edit.text.strip_prefix("let ").and_then(|text| text.split(['=', ':']).next());
+    pattern.unwrap_or_default().split(|c| !is_part(c)).filter(|name| !name.is_empty())
 }
 
 fn is_part(c: char) -> bool {
@@ -86,8 +87,8 @@ impl Together {
     fn add(&mut self, one: &Suggestion, used: &impl Fn(usize, &str) -> bool) {
         let mut edits = one.edits.clone();
         let new: Vec<&Edit> = one.edits.iter().filter(|edit| !self.edits.contains(edit)).collect();
-        for edit in new {
-            let Some(name) = declared(edit) else { continue };
+        for (edit, name) in new.into_iter().flat_map(|edit| declared(edit).map(move |n| (edit, n)))
+        {
             let place = |name: &str| (edit.file, one.function.clone(), name.to_owned());
             let mut free = name.to_owned();
             let mut count = 1;
@@ -142,6 +143,23 @@ mod tests {
             found.left_out.iter().map(|(number, why)| (*number, why.as_str())).collect();
         assert_eq!(why, [(2, "breaks stored data"), (3, "changes the same text as 1")]);
         assert!(Together::new(&good[..2], |_, _| false).is_none());
+    }
+
+    #[test]
+    fn each_name_of_a_pattern_is_new() {
+        let text = "let (quotient, remainder) = f(a, 10);\n";
+        let mut good = [
+            advice("f", (0, 0), text, Safety::SameValue),
+            advice("f", (20, 20), text, Safety::SameValue),
+        ];
+        for (at, range) in [(0, (40, 45)), (1, (60, 65))] {
+            let text = "remainder".into();
+            good[at].suggestion.edits.push(Edit { file: 0, range, text });
+        }
+        let found = Together::new(&good, |_, _| false).expect("two suggestions");
+        let texts: Vec<&str> = found.edits.iter().map(|edit| edit.text.as_str()).collect();
+        let other = "let (quotient2, remainder2) = f(a, 10);\n";
+        assert_eq!(texts, [text, "remainder", other, "remainder2"]);
     }
 
     #[test]

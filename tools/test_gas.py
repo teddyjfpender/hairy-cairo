@@ -298,6 +298,52 @@ def check_stale(t: Tests) -> None:
     print("test_gas: traces of another source are refused")
 
 
+def check_path_packages(t: Tests) -> None:
+    """A package with only constants or types has no line in a trace. Its source still counts."""
+    root = t.fresh()
+    near = root.parent / f"{root.name}-packages"
+
+    def package(name: str, more: str = "") -> Path:
+        source = near / name / "src/lib.cairo"
+        source.parent.mkdir(parents=True)
+        source.write_text("pub const FEE: felt252 = 3;\n")
+        (near / name / "Scarb.toml").write_text(f'[package]\nname = "{name}"\nversion = "0.1.0"\n{more}')
+        return source
+
+    sources = {
+        "fees": package("fees", "[dependencies.deep]\npath = '../deep'\n[dev-dependencies]\napart = { path = '../apart' }\n"),
+        "deep": package("deep"), "tools": package("tools"), "shared": package("shared"),
+    }
+    apart = [package("apart"), package("unused")]
+    # The tested package is in a workspace, and takes one package from there.
+    outer = root.parent / "Scarb.toml"
+    outer.write_text(f"[workspace]\nmembers = ['{root.name}']\n[workspace.dependencies]\n"
+                     f"shared.path = '{near.name}/shared'\nunused.path = '{near.name}/unused'\n")
+    manifest = root / "Scarb.toml"
+    text = manifest.read_text()
+    text = text.replace("[dependencies]\n", f"[dependencies]\nfees = {{ path = '../{near.name}/fees' }}\nshared.workspace = true\n")
+    text = text.replace("[dev-dependencies]\n", f'[dev-dependencies]\ntools = {{ path = "../{near.name}/tools" }}\n')
+    manifest.write_text(text)
+    for path in [manifest, outer, *near.rglob("*.*")]:
+        later(path, -100)
+    t.run(root, code=FINE)
+    # The build of this package reads neither of them.
+    for path in apart:
+        later(path)
+    t.run(root, code=FINE)
+    for name, path in {**sources, "the workspace": outer}.items():
+        later(path)
+        for args in ([root], ["diff", t.fresh(), root, "--max-increase", "1%"]):
+            t.run(*args, "--allow-unknown", code=ERROR, says="code: stale-traces")
+        t.run(root, code=ERROR, says="src/lib.cairo" if name in sources else "../Scarb.toml")
+        later(path, -100)
+    t.run(root, code=FINE)
+    shutil.rmtree(near / "deep")
+    t.run(root, code=ERROR, says="which is not there")
+    outer.unlink()
+    print("test_gas: an edit in a package without a line in the traces is seen")
+
+
 def check_run(t: Tests) -> None:
     """`--run` with a program that does what Foundry does, without a compiler."""
     root = t.fresh()
@@ -644,6 +690,7 @@ def main() -> None:
         check_filters(tests)
         check_directory(tests)
         check_stale(tests)
+        check_path_packages(tests)
         check_run(tests)
         check_no_code(tests)
         check_names(tests)

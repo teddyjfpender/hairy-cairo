@@ -103,6 +103,9 @@ hc bound cheaper.contract_class.json --compare target/dev/shop_Shop.contract_cla
          55 990        55 590         -400  total_shares
 ```
 
+An entry point that only one of the classes has gets `-` on the other side, and `only in the old class` or `only in the
+new class`. With `--entry` the list has only the entry points that you name, and this class must have them.
+
 These are limits without the parameters, and not the gas of a call. A call that does not take the dearest path can
 change by another amount. [`hc gas diff`](gas.md) measures calls.
 
@@ -226,6 +229,6 @@ fields and words that all commands share, also for an error.
 | `entries[].counted[]` | Known repetitions and lengths: `name`, `unit`, `count`, `gas_each`, `gas` |
 | `entries[].parameters[]` | `name`, `steady_names` without lines, `unit`, `meaning`, `gas_each`, `value` or null, `gas`, `includes`: what each repetition contains, and for a loop `last_run`: gas of the run that does not repeat, which is a part of `fixed` |
 | `entries[].path[]`, `.path_not_run` | Gas on each line of the dearest path that was found, and gas on it that pays for other paths |
-| `compared` | Null, or with `--compare` the `class` and `proof` of the other class, and `entries[]` with `old`, `new` and `change` of the limit without parameters, and the parameters of both |
+| `compared` | Null, or with `--compare` the `class` and `proof` of the other class, and `entries[]` with `old`, `new` and `change` of the limit without parameters, and the parameters of both. The fields of one class are null if only the other one has the entry point. |
 | `entries[].loops[]` | `name`, `gas` and `lines` of the dearest repetition of each loop |
 | `entries[].new_slots` | `at_most` (or null), `gas_each`, `gas`, and the `basis`, which is always `estimated` |

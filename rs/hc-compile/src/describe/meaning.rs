@@ -489,6 +489,14 @@ impl Meaning {
         Err((self.line, "no `take` applies to this input".into()))
     }
 
+    /// Whether an output is written `owed(e)`. The Lean form says nothing about such an output.
+    pub fn owes(&self) -> bool {
+        let is_owed = |cell: &Expr| matches!(cell, Expr::Call("owed", _));
+        let owes =
+            |rule: &Rule| matches!(rule, Rule::Take(_, _, cells) if cells.iter().any(is_owed));
+        self.rules.iter().any(|(_, rule)| owes(rule))
+    }
+
     /// The owed cells of the `take` on a line, for results that a prover chose.
     pub fn owed(
         &self,

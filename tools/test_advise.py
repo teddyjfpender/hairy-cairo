@@ -34,6 +34,7 @@ SUGGESTED = sorted([
     ("repeated-read", "good_read"), ("repeated-read", "good_written"),
     ("repeated-call", "good_call"), ("wide-product", "good_product"),
     ("wide-product", "good_product"), ("needless-clone", "good_clone"),
+    ("divide-twice", "good_two_divisions"), ("divide-twice", "good_two_divisions"),
     ("divide-twice", "good_division"), ("repeated-address", "good_address"),
     ("repeated-address", "good_nested_address"), ("repeated-address", "trap_other_key"),
     ("repeated-address", "trap_member"), ("repeated-read", "good_both_ways"),
@@ -46,6 +47,8 @@ SUGGESTED = sorted([
 # The text of the line that must be refused, and the reason.
 REFUSED = [
     ("struct Flags", "may read or write one alone"),
+    ("struct Lock", "may read or write one alone"),
+    ("before + double(1) + self.total.read()", "double is a variable that holds a function"),
     ("before + self.total.read()", "poke is called on another contract"),
     ("before + self.total.read()", "a write to the same variable"),
     ("before + self.total.read()", "storage_write_syscall"),

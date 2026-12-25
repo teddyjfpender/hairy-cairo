@@ -58,6 +58,8 @@ pub(super) struct Report {
     pub(super) goal: Option<Goal>,
     /// What the meaning assumes about the inputs.
     pub(super) given: Option<String>,
+    /// The meaning has outputs that this operation does not check.
+    pub(super) owes: bool,
     /// The proof of the goal that Lean accepts.
     pub(super) proof: Option<String>,
     /// What Lean says about the automatic proof if it does not get through, and the file in which
@@ -135,10 +137,16 @@ impl Report {
             Some(condition) => format!("inputs of its types with {condition}"),
             None => "all inputs of its types".to_owned(),
         };
+        let owed = if self.owes {
+            " Not proved: that an output marked `owed(..)` has the value that the meaning says. A later \
+             operation has to check it."
+        } else {
+            ""
+        };
         format!(
             "no wrong result, by Lean: for {inputs}, every run that leaves the code gives what the \
-             meaning says, whatever the prover writes. Not proved: that each input has such a run. \
-             It is about arguments in a function's parameter cells, and no certificate uses it"
+             meaning says, whatever the prover writes. Not proved: that each input has such a run.\
+             {owed} It is about arguments in a function's parameter cells, and no certificate uses it"
         )
     }
 
@@ -263,6 +271,7 @@ impl Job<'_> {
             harness: None,
             goal: None,
             given: self.bench.given(id).map(|(_, condition)| condition),
+            owes: self.bench.extra.meanings.get(id).is_some_and(Meaning::owes),
             proof: None,
             left: None,
             forgery: None,
