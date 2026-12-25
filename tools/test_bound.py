@@ -310,7 +310,10 @@ def check_command(t: Tests, root: Path) -> None:
     text = t.run(path, "--entry", "fixed_while", *prices, code=FINE)
     for part in ("proved", "estimated", "at most", "src/lib.cairo:", "storage slot"):
         require(part in text, f"no {part!r} in {text}")
-    require(text.count("nothing shows that") == 1, f"no word about a class without a known source: {text}")
+    require("nothing shows that" not in text, f"a class in the directory of its project: {text}")
+    loose = t.path("loose.contract_class.json")
+    loose.write_bytes(path.read_bytes())
+    t.run(loose, "--entry", "fixed_while", *prices, code=FINE, says="nothing shows that")
     report = t.json(path, "--entry", "fixed_while", *prices)
     made = subprocess.run([t.oracle, "class-hash", str(path)], capture_output=True, text=True, check=True).stdout.strip()
     require(len(made) == 66 and report["class"]["class_hash"] == made and f"class hash {made}" in text, f"class hash: {made}")
@@ -423,7 +426,10 @@ def check_names(t: Tests, root: Path) -> None:
     def loops(rows: list, entry: str = "open_count") -> list[dict]:
         path.write_text(json.dumps(dict(whole, sierra_program_debug_info=dict(debug, user_func_names=rows))))
         found = t.json(path, "--entry", entry, "--no-check", code=UNKNOWN)
-        return found["entries"][0]["parameters"] + found["warnings"]
+        # The first one says that the class has no known source.
+        source, *warnings = found["warnings"]
+        require(source.startswith("nothing shows that"), f"{found['warnings']}")
+        return found["entries"][0]["parameters"] + warnings
 
     names = debug["user_func_names"]
     (at,) = (i for i, row in enumerate(names) if row[1].endswith("::open_count::{loop#0}"))

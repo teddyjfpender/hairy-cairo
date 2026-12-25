@@ -358,7 +358,9 @@ fn class(out: &mut String, class: &Value, limit: usize, last: &str) {
     // The old version is often a copy that was kept, so only the new one should be the source.
     let check = |side: &str| (text_of(&class[side]), &class["source_check"][side]);
     let ((old, old_check), (new, new_check)) = (check("old"), check("new"));
-    for warning in [fresh::warning(old, old_check), fresh::unproved(new, new_check)].iter().flatten() {
+    for warning in
+        [fresh::warning(old, old_check), fresh::unproved(new, new_check)].iter().flatten()
+    {
         wrapped(out, 2, &format!("warning: {warning}"));
     }
     if class["identical"] == true {
