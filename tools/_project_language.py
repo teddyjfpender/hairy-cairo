@@ -1151,11 +1151,12 @@ def printing() -> Iterator[Project]:
     # The type of these numbers is known only later, or never. No implementation for Array<T> or a tuple fits them.
     yield Project("print/untyped_numbers", """
         fn main()->u32 {
-            let w = 3; let h = 4; let area = w * h; let free = 7;
-            println!("{} {area} {:?} {:x} {free}", w + h, w, h);
+            let w = 3; let h = 4; let area = w * h; let free = 7; let low = 3;
+            println!("{} {area} {:?} {:x} {free} {low}", w + h, w, h);
+            let below: i32 = low - 5; assert(below < 0, 'sign');
             w + area
         }
-    """, (15,), printed="7 12 3 4 7")
+    """, (15,), printed="7 12 3 4 7 3")
     yield Project("print/collections", """
         fn main()->u32 {
             let xs = array![1_u32, 2]; let none:Option<ByteArray> = None; let bad:Result<u8, felt252> = Err(3);
