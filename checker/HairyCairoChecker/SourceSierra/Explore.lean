@@ -341,10 +341,11 @@ def resumeAt (src : SCfg) (e : SEnd) : Option (Start × List SV) → SCfg
     | .out => ⟨.out, [], []⟩
     | f => ⟨f, src.stack, e.env⟩
 
-/-- The counter after a call. A helper leaves it alone. -/
+/-- The counter after a call. A function without a counter leaves it alone. Its source must not run out of
+gas, because the counter does not show that. -/
 def State.purseBack (s : State) (c : Point) (g : Nat → Term) (a : Alt) : Option Purse :=
   match c.purse with
-  | none => if c.fn.isSome then none else s.purse.bind fun u => if u.cell.below s.ints then some u else none
+  | none => if c.fn.isSome && spentFocus a.ending.focus then none else s.purse.bind fun u => if u.cell.below s.ints then some u else none
   | some _ => match s.purse, a.purse with
     | some u, some (i, rise) => match a.outs[i]? with
       | some [x] => some ⟨x.subst g, u.rise + rise⟩
@@ -446,7 +447,7 @@ def State.paid (P : Cairo.Program) (paid : Option Nat) (s : State) : State :=
 /-- Results that are the lower limb of a product without an upper limb are written as the product.
 The caller then sees them in terms of its arguments. -/
 def State.results (s : State) (outs : List Cells) : List Cells :=
-  let known := remainders s.facts s.hints
+  let known := remainders s.facts (among s.hints outs.flatten)
   outs.map fun x => x.map (expand known)
 
 /-- The source is about to do what the role says. -/

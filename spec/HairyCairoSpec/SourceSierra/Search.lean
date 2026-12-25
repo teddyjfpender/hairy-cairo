@@ -31,6 +31,14 @@ def row : Poly → Row
 /-- A coefficient. -/
 def Row.at (r : Row) (m : Mon) : Int := (r.coeffs.find? (·.1 == m)).elim 0 (·.2)
 
+/-- Adds a monomial to a key. -/
+def mark (s : Nat) : Mon → Nat
+  | .unit => (s * 1000003 + 1) % 2 ^ 40
+  | .mult p m => mark ((s * 1000003 + 64 * p.x + p.k + 2) % 2 ^ 40) m
+
+/-- The same number for rows with the same monomials. Most comparisons of two rows end with it. -/
+def Row.key (r : Row) : Nat := r.coeffs.foldl (fun s c => mark s c.1) 0
+
 /-- The product of several variables. -/
 def nonlinear : Mon → Bool
   | .mult ⟨_, 1⟩ .unit => false
@@ -39,10 +47,15 @@ def nonlinear : Mon → Bool
 /-- A linear system in tableau form: rows with the right-hand side last. -/
 abbrev Tab := Array (Array Rat)
 
+/-- `x - c * y`, without a search for common divisors if the three are whole. -/
+def less (x c y : Rat) : Rat :=
+  if y.num = 0 then x else
+  if x.den = 1 && c.den = 1 && y.den = 1 then ((x.num - c.num * y.num : Int) : Rat) else x - c * y
+
 /-- `r - c * h`, where `c` is the entry of `r` in column `j`. -/
 def clear (h : Array Rat) (j : Nat) (r : Array Rat) : Array Rat :=
   let c := r.getD j 0
-  if c = 0 then r else Array.zipWith (fun x y => if y = 0 then x else x - c * y) r h
+  if c = 0 then r else Array.zipWith (fun x y => less x c y) r h
 
 /-- The row divided by its entry in column `j`. -/
 def unit (r : Array Rat) (j : Nat) : Array Rat :=
@@ -90,7 +103,9 @@ def simplex (n : Nat) (cols : List Nat) : Nat → Tab → Array Nat → Option (
   | fuel + 1, t, basis =>
     let open_ := (List.range t.size).filter fun i => decide (n ≤ basis.getD i 0)
     if open_.all fun i => (t.getD i #[]).getD n 0 = 0 then some (t, basis) else
-    let gain := fun j => open_.foldl (fun s i => s + (t.getD i #[]).getD j 0) (0 : Rat)
+    let gain := fun j => open_.foldl (init := (0 : Rat)) fun s i =>
+      let x := (t.getD i #[]).getD j 0
+      if x.num = 0 then s else s + x
     match cols.find? fun j => decide (0 < gain j) with
     | none => none
     | some j =>
@@ -114,11 +129,15 @@ def simplex (n : Nat) (cols : List Nat) : Nat → Tab → Array Nat → Option (
 same coefficients only the strongest counts. Two rows that are negatives of each other act as one row with
 any factor. -/
 def combine (all : Array Row) (goal : Row) : Option (List Rat × Rat) :=
+  let keys := all.map Row.key
   let kept := (List.range all.size).filter fun i => match all[i]? with
-    | some a => !(List.range all.size).any fun j => i != j && all[j]?.any fun b =>
+    | some a =>
+      let key := a.key
+      !(List.range all.size).any fun j => keys.getD j 0 == key && i != j && all[j]?.any fun b =>
         (decide (b.const < a.const) || b.const == a.const && decide (j < i)) && b.coeffs == a.coeffs
     | none => false
   let rows := (kept.filterMap (all[·]?)).toArray
+  let keys := rows.map Row.key
   let monos := (rows.foldl (fun ms r => ms ++ r.coeffs.map (·.1)) (goal.coeffs.map (·.1))).eraseDups
   let n := rows.size + 1
   let line := fun (g : Row → Int) (slack : Rat) =>
@@ -128,7 +147,8 @@ def combine (all : Array Row) (goal : Row) : Option (List Rat × Rat) :=
     (a.coeffs.zip b.coeffs).all fun (x, y) => x.2 == - y.2 && x.1 == y.1
   let pairs := (List.range rows.size).filterMap fun i => match rows[i]? with
     | some a => if a.coeffs.isEmpty then none else
-        ((List.range rows.size).find? fun j => rows[j]?.any (opposite a)).bind fun j =>
+        let key := keys.getD i 0
+        ((List.range rows.size).find? fun j => keys.getD j 0 == key && rows[j]?.any (opposite a)).bind fun j =>
           if i < j then some (i, j) else none
     | none => none
   let (solved, rest) := solveFree (pairs.map (·.1)) table []
@@ -144,7 +164,7 @@ def combine (all : Array Row) (goal : Row) : Option (List Rat × Rat) :=
         | some i => (t.getD i #[]).getD n 0
         | none => 0
       let free := solved.map fun (j, r) =>
-        (j, cols.foldl (fun s k => s - r.getD k 0 * base.getD k 0) (r.getD n 0))
+        (j, cols.foldl (fun s k => less s (r.getD k 0) (base.getD k 0)) (r.getD n 0))
       let value := fun j => match pairs.find? fun p => p.1 = j || p.2 = j with
         | some (a, _) => let x := (free.lookup a).getD 0
           if a = j then (if 0 < x then x else 0) else if x < 0 then -x else 0

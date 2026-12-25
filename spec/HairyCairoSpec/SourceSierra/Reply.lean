@@ -461,6 +461,19 @@ def expand (defs : List (Nat × Term)) : Term → Term
   | .neg a => .neg (expand defs a)
   | t => t
 
+/-- `expand` looks this variable up. -/
+def mentions (i : Nat) : Term → Bool
+  | .var j => i == j
+  | .add a b | .sub a b | .mul a b => mentions i a || mentions i b
+  | .neg a => mentions i a
+  | _ => false
+
+/-- The divisions whose remainder occurs in one of the terms. `expand` needs no others. -/
+def among (hints : List Division) (ts : List Term) : List Division :=
+  hints.filter fun d => match d.rem with
+    | .var i => ts.any (mentions i)
+    | _ => false
+
 theorem expand_eval {defs : List (Nat × Term)}
     (h : ∀ x ∈ defs, w x.1 = x.2.eval w) : ∀ t : Term, (expand defs t).eval w = t.eval w
   | .var i => by

@@ -102,6 +102,11 @@ INVERSE = ("use core::math::u256_inv_mod;\nfn f(x: u256, n: NonZero<u256>) -> u2
 LONG_DIVISION = ("use core::integer::u512_safe_div_rem_by_u256;\nuse core::num::traits::WideMul;\n"
                  "fn f(x: u256, y: u256, n: NonZero<u256>) -> u256 {\n"
                  "    let (_, r) = u512_safe_div_rem_by_u256(x.wide_mul(y), n);\n    r\n}\n")
+# A product of a product: its lower limb is the whole first product where the upper limb is zero.
+FEE = "fn f(x: u256, y: u256) -> u256 {\n    x * 997 * y / 1000\n}\n"
+# A function without a gas counter in a function with one: the caller keeps its counter over the call.
+TOLL = ("#[inline(never)]\nfn toll(x: u8) -> u8 {\n    if x < 9 {\n        x + 1\n    } else {\n        4\n    }\n}\n"
+        "fn f(n: u8, x: u8) -> u8 {\n    if n == 0 {\n        x\n    } else {\n        f(n - 1, toll(x))\n    }\n}\n")
 # Loops and recursion. A loop is a Sierra function that calls itself.
 SUM = ("fn f(n: u8) -> u8 {\n    let mut i: u8 = 0;\n    let mut s: u8 = 1;\n    while i != n {\n        s += i;\n"
        "        i += 1;\n    }\n    s\n}\n")
@@ -152,6 +157,8 @@ CONTROLS = {
     "wide: other root": (ROOT_OF, ROOT_OF.replace("x.sqrt() / 2", "x.sqrt() / 3")),
     "wide: no inverse": (INVERSE, INVERSE.replace("None => 7", "None => 0")),
     "wide: other factor": (LONG_DIVISION, LONG_DIVISION.replace("x.wide_mul(y)", "x.wide_mul(x)")),
+    "wide: other fee": (FEE, FEE.replace("997", "996")),
+    "recursion: call without a counter": (TOLL, TOLL.replace("        4\n", "        5\n")),
     "loop: other start value": (SUM, SUM.replace("s: u8 = 1", "s: u8 = 0")),
     "loop: other step": (SUM, SUM.replace("s += i;\n        i += 1", "i += 1;\n        s += i")),
     "loop: other bound": (SUM, SUM.replace("i != n", "i < n")),

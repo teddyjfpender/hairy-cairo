@@ -130,31 +130,110 @@ theorem settled_sound (h : Holds w fs) {c d : Cert} {a b : Term} (ok : settled f
 /-- Limbs as symbolic values. -/
 def parts (ts : List Term) : List SV := ts.map (.int u128)
 
+/-! ### One form for products
+
+If a quotient is zero, the remainder is the dividend. Sierra can know this earlier or later than the source, and
+then one side has a variable where the other one has a product or nothing. `resolved` writes both in one form. -/
+
+/-- The quotients that are zero, and the remainders that equal their dividend for this reason. The first test
+only saves time. -/
+def flat (fs : List Fact) (hints : List Division) : List (Nat × Term) :=
+  hints.flatMap fun d =>
+    if (Search.bound fs (.neg d.quot) (deep := false)).isSome && equals fs d.quot (.num 0) then
+      (match d.rem with
+        | .var i => if equals fs (.var i) d.whole then [(i, d.whole)] else []
+        | _ => []) ++
+      (match d.quot with | .var i => [(i, .num 0)] | _ => [])
+    else []
+
+theorem flat_sound (h : Holds w fs) (hints : List Division) :
+    ∀ x ∈ flat fs hints, w x.1 = x.2.eval w := by
+  intro x m
+  obtain ⟨d, _, m⟩ := List.mem_flatMap.mp m
+  split at m
+  case isFalse => cases m
+  next zero =>
+  rcases List.mem_append.mp m with m | m <;> split at m
+  · split at m
+    · next ok => cases List.mem_singleton.mp m; exact equals_sound h ok
+    · cases m
+  · cases m
+  · next e =>
+    cases List.mem_singleton.mp m
+    have := equals_sound h ((Bool.and_eq_true _ _).mp zero).2
+    rwa [e] at this
+  · cases m
+
+/-- These equations, each one without the variables of the older ones. -/
+def resolved (fs : List Fact) (hints : List Division) : List (Nat × Term) :=
+  (flat fs hints).foldr (fun x known => (x.1, expand known x.2) :: known) []
+
+theorem resolved_sound (h : Holds w fs) (hints : List Division) :
+    ∀ x ∈ resolved fs hints, w x.1 = x.2.eval w := by
+  have key : ∀ xs : List (Nat × Term), (∀ x ∈ xs, w x.1 = x.2.eval w) →
+      ∀ x ∈ xs.foldr (fun x known => (x.1, expand known x.2) :: known) [], w x.1 = x.2.eval w := by
+    intro xs
+    induction xs with
+    | nil => intro _ x m; cases m
+    | cons y ys ih =>
+      intro ok x m
+      have rest := ih fun x m => ok x (List.mem_cons_of_mem _ m)
+      rcases List.mem_cons.mp m with rfl | m
+      · rw [expand_eval rest]; exact ok y List.mem_cons_self
+      · exact rest x m
+  exact key _ (flat_sound h hints)
+
+/-- The fact about a term that is written in another way. -/
+def Fact.map (f : Term → Term) : Fact → Fact
+  | .nonneg t => .nonneg (f t)
+  | .same t => .same (f t)
+  | .differ t => .differ (f t)
+
+/-- The division with all its terms written in another way. -/
+def Division.map (f : Term → Term) (d : Division) : Division := ⟨f d.by_, f d.quot, f d.rem, f d.whole⟩
+
+/-- The facts in the form of these equations. -/
+def written (known : List (Nat × Term)) (fs : List Fact) : List Fact :=
+  if known.isEmpty then fs else fs.map (Fact.map (expand known))
+
+theorem written_sound {known : List (Nat × Term)} (eqs : ∀ x ∈ known, w x.1 = x.2.eval w)
+    (h : Holds w fs) : Holds w (written known fs) := by
+  unfold written; split
+  · exact h
+  · intro x m
+    obtain ⟨y, given, rfl⟩ := List.mem_map.mp m
+    have := h y given
+    cases y <;> simpa only [Fact.map, Fact.holds, expand_eval eqs] using this
+
 /-- The limbs of `r`, and a term for what is above them. `none` as the error means that no limbs were
-found. -/
-def split (fs : List Fact) (hints : List Division) (n : Nat) (r : Term) :
+found. The products are compared in the form of `known`, and the limbs keep the variables of Sierra. -/
+def splitIn (known : List (Nat × Term)) (fs : List Fact) (hints : List Division) (n : Nat) (r : Term) :
     Except (Option Fact) (List Term × Term) :=
+  let form := expand known
   let turns := hints.reverse.filterMap fun d =>
     if d.by_.toPoly == turnTerm.toPoly then
-      some (d, Search.row d.whole.toPoly, Search.row d.quot.toPoly, Search.row d.rem.toPoly)
+      some (d.map form, Search.row (form d.whole).toPoly, Search.row (form d.quot).toPoly,
+        Search.row d.rem.toPoly)
     else none
-  match Search.carve fs turns n 1 (Search.row r.toPoly) with
+  let facts := written known fs
+  match Search.carve fs turns n 1 (Search.row (form r).toPoly) with
   | .error f => .error f
   | .ok c =>
     let back : Term := .add (wholeTerm (parts c.parts)) (.mul (.num (limbSize ^ n)) c.top)
     if SV.hasAll fs (.replicate n (.int u128)) (parts c.parts) &&
-        settled fs (Search.turnCert fs c.used)
-          (Search.turnCert fs (c.used.map fun x => (-x.1, x.2))) r back then
+        settled facts (Search.turnCert facts c.used)
+          (Search.turnCert facts (c.used.map fun x => (-x.1, x.2))) (form r) (form back) then
       .ok (c.parts, c.top)
     else .error none
 
-/-- **The limbs are those of the number**, and the rest is above them. -/
-theorem split_sound (h : Holds w fs) {hints : List Division} {n : Nat} {r : Term}
-    {c : List Term × Term} (ok : split fs hints n r = .ok c) :
+private theorem splitIn_sound (h : Holds w fs) {known : List (Nat × Term)}
+    (eqs : ∀ x ∈ known, w x.1 = x.2.eval w) {hints : List Division} {n : Nat} {r : Term}
+    {c : List Term × Term} (ok : splitIn known fs hints n r = .ok c) :
     limbs n (r.eval w) = SV.dens w (parts c.1) ∧ 0 ≤ whole (SV.dens w (parts c.1)) ∧
       whole (SV.dens w (parts c.1)) < limbSize ^ n ∧
       r.eval w = whole (SV.dens w (parts c.1)) + limbSize ^ n * c.2.eval w := by
-  unfold split at ok
+  have same := expand_eval eqs
+  unfold splitIn at ok
   dsimp only at ok
   split at ok
   · cases ok
@@ -164,10 +243,32 @@ theorem split_sound (h : Holds w fs) {hints : List Division} {n : Nat} {r : Term
   cases ok
   simp only [Bool.and_eq_true] at q
   have typed := SV.hasAll_sound h q.1
-  have e := settled_sound h q.2
-  simp only [Term.eval, wholeTerm_eval] at e
+  have e := settled_sound (written_sound eqs h) q.2
+  simp only [same, Term.eval, wholeTerm_eval] at e
   obtain ⟨a, b, u⟩ := whole_typed typed
   exact ⟨by rw [e, limbs_shift, u], a, b, e⟩
+
+/-- `splitIn` as the terms are, and if that finds nothing, in one form. -/
+def split (fs : List Fact) (hints : List Division) (n : Nat) (r : Term) :
+    Except (Option Fact) (List Term × Term) :=
+  match splitIn [] fs hints n r with
+  | .ok c => .ok c
+  | .error f => match resolved fs hints with
+    | [] => .error f
+    | known => splitIn known fs hints n r
+
+/-- **The limbs are those of the number**, and the rest is above them. -/
+theorem split_sound (h : Holds w fs) {hints : List Division} {n : Nat} {r : Term}
+    {c : List Term × Term} (ok : split fs hints n r = .ok c) :
+    limbs n (r.eval w) = SV.dens w (parts c.1) ∧ 0 ≤ whole (SV.dens w (parts c.1)) ∧
+      whole (SV.dens w (parts c.1)) < limbSize ^ n ∧
+      r.eval w = whole (SV.dens w (parts c.1)) + limbSize ^ n * c.2.eval w := by
+  unfold split at ok
+  split at ok
+  · next e => cases ok; exact splitIn_sound h (fun _ m => (List.not_mem_nil m).elim) e
+  · split at ok
+    · cases ok
+    · exact splitIn_sound h (resolved_sound h hints) ok
 
 /-- An operation whose result is split. -/
 def cut (fs : List Fact) (hints : List Division) (n : Nat) (r : Term)
@@ -235,10 +336,53 @@ theorem cmpReply_of (h : Holds w fs) (c : Cmp) (a b : Term) :
   refine Test.pick_of (sign_sound h _) (fun e => ?_) fun e => ?_ <;>
     simp only [SReply.Of, e, decide_true, decide_false] <;> rfl
 
-/-- Quotient and remainder of numbers that are not negative, with the limbs of both. -/
+/-- `findDivision` with the equations written in. It takes the divisions by the same number, up to its sign,
+or the others. -/
+def findIn (fs : List Fact) (hints : List Division) (a b : Term) (known : List (Nat × Term))
+    (alike : Bool) : Option (Term × Term) :=
+  let form := expand known
+  let same := fun d : Division => Term.same d.by_ (form b) || Term.same d.by_ (.neg (form b))
+  findDivision (written known fs) ((hints.map (Division.map form)).filter (same · == alike)) (form a) (form b)
+
+theorem findIn_sound (h : Holds w fs) {hints : List Division} {a b : Term} {known : List (Nat × Term)}
+    (eqs : ∀ x ∈ known, w x.1 = x.2.eval w) {alike : Bool} {x : Term × Term}
+    (e : findIn fs hints a b known alike = some x) :
+    (a.eval w).tdiv (b.eval w) = x.1.eval w ∧ (a.eval w).tmod (b.eval w) = x.2.eval w := by
+  have := divides_sound (written_sound eqs h) (List.find?_some e)
+  rwa [expand_eval eqs, expand_eval eqs] at this
+
+/-- The quotient and the remainder of a source division: from a division by the same number, as the terms are
+and then in one form, and only then from the others. The order saves time. -/
+def findQuotient (fs : List Fact) (hints : List Division) (a b : Term) : Option (Term × Term) :=
+  match findIn fs hints a b [] true with
+  | some x => some x
+  | none =>
+    let known := resolved fs hints
+    match findIn fs hints a b known true with
+    | some x => some x
+    | none => match findIn fs hints a b [] false with
+      | some x => some x
+      | none => findIn fs hints a b known false
+
+theorem findQuotient_sound (h : Holds w fs) {hints : List Division} {a b : Term} {x : Term × Term}
+    (e : findQuotient fs hints a b = some x) :
+    (a.eval w).tdiv (b.eval w) = x.1.eval w ∧ (a.eval w).tmod (b.eval w) = x.2.eval w := by
+  have none_ : ∀ x ∈ ([] : List (Nat × Term)), w x.1 = x.2.eval w := nofun
+  have eqs := resolved_sound h hints
+  unfold findQuotient at e
+  split at e
+  · next q => cases e; exact findIn_sound h none_ q
+  · dsimp only at e
+    split at e
+    · next q => cases e; exact findIn_sound h eqs q
+    · split at e
+      · next q => cases e; exact findIn_sound h none_ q
+      · exact findIn_sound h eqs e
+
+/-- A division, with the limbs of quotient and remainder. -/
 def splitDivision (fs : List Fact) (hints : List Division) (n : Nat) (a b : Term)
     (use : SV → SV → SReply) : SReply :=
-  match findDivision fs hints a b with
+  match findQuotient fs hints a b with
   | some x => cut fs hints n x.1 fun q _ => cut fs hints 2 x.2 fun r _ => use q r
   | none => .refuse "no quotient is known"
 
@@ -249,7 +393,7 @@ theorem splitDivision_of (h : Holds w fs) {hints : List Division} {n : Nat} {a b
     (splitDivision fs hints n a b use).Of w x := by
   unfold splitDivision; split
   · next d e =>
-    obtain ⟨eq, er⟩ := divides_sound h (List.find?_some e)
+    obtain ⟨eq, er⟩ := findQuotient_sound h e
     exact cut_of h fun q _ _ hq _ _ _ => cut_of h fun r _ _ hr _ _ _ =>
       of q r (by rw [hq, eq]) (by rw [hr, er])
   · trivial
@@ -383,12 +527,35 @@ theorem lowReply_of (h : Holds w fs) {low : SReply} {x : Reply} : ∀ {high : Li
         · exact q s m) fun ⟨s, m, q⟩ => no ⟨s, List.mem_cons_of_mem _ m, q⟩
     · exact no ⟨t, List.mem_cons_self, e⟩
 
+/-- Is `t` zero? If the facts leave it open, they are tried again in one form. -/
+def nothing (fs : List Fact) (hints : List Division) (t : Term) : Test :=
+  match equal fs t (.num 0) with
+  | .ask f => match resolved fs hints with
+    | [] => .ask f
+    | known => match equal (written known fs) (expand known t) (.num 0) with
+      | .ask _ => .ask f
+      | r => r
+  | r => r
+
+theorem nothing_sound (h : Holds w fs) (hints : List Division) (t : Term) :
+    (nothing fs hints t).Holds (Term.eval w t = Term.eval w (.num 0)) := by
+  unfold nothing; split
+  · split
+    · trivial
+    · have eqs := resolved_sound h hints
+      have := equal_sound (written_sound eqs h) (expand (resolved fs hints) t) (.num 0)
+      rw [expand_eval eqs] at this
+      split
+      · trivial
+      · exact this
+  · exact equal_sound h _ _
+
 /-- An operation on wide numbers. -/
 def wideRow (fs : List Fact) (hints : List Division) : WideOp → List SV → SReply
   | .ar o, [.tup a, .tup b] => cut fs hints 2 (arTerm o (wholeTerm a) (wholeTerm b)) fun v top =>
-      (equal fs top (.num 0)).pick (.value v) (.panic [message ("u256_" ++ o.name ++ " Overflow")])
+      (nothing fs hints top).pick (.value v) (.panic [message ("u256_" ++ o.name ++ " Overflow")])
   | .overflowing o, [.tup a, .tup b] => cut fs hints 2 (arTerm o (wholeTerm a) (wholeTerm b))
-      fun v top => (equal fs top (.num 0)).pick (.value (.tup [v, .bool false]))
+      fun v top => (nothing fs hints top).pick (.value (.tup [v, .bool false]))
         (.value (.tup [v, .bool true]))
   | .wrapping o, [.tup a, .tup b] => limbReply fs hints 2 (arTerm o (wholeTerm a) (wholeTerm b))
   | .div, [.tup a, .tup b] => (equal fs (wholeTerm b) (.num 0)).pick
@@ -492,14 +659,14 @@ theorem wideRow_of (h : Holds w fs) (hints : List Division) (o : WideOp) (vs : L
   case h_1 o a b =>
     refine cut_of h fun v top z e z0 z1 eq => ?_
     rw [arTerm_eval, wholeTerm_eval, wholeTerm_eval] at e eq
-    refine Test.pick_of (equal_sound h _ _) (fun q => ?_) fun q => ?_ <;>
+    refine Test.pick_of (nothing_sound h hints _) (fun q => ?_) fun q => ?_ <;>
       simp only [Term.eval, top_zero z0 z1 eq] at q
     · simp only [SReply.Of, q, and_self, ite_true, e]
     · simp only [SReply.Of, q, ite_false, message_eval]
   case h_2 o a b =>
     refine cut_of h fun v top z e z0 z1 eq => ?_
     rw [arTerm_eval, wholeTerm_eval, wholeTerm_eval] at e eq
-    refine Test.pick_of (equal_sound h _ _) (fun q => ?_) fun q => ?_ <;>
+    refine Test.pick_of (nothing_sound h hints _) (fun q => ?_) fun q => ?_ <;>
       simp only [Term.eval, top_zero z0 z1 eq] at q <;>
       simp only [SReply.Of, q, and_self, decide_true, decide_false, SV.den, SV.dens, e] <;> rfl
   case h_3 o a b =>

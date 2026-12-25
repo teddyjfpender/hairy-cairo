@@ -83,6 +83,13 @@ theorem Owed.tick (h : Owed price least most rise value false v) :
     Int.add_mul, Int.one_mul] at h ⊢
   omega
 
+/-- The source passes more sites without a withdrawal. -/
+theorem Owed.later {v' : Nat} (h : Owed price least most rise value false v) (le : v ≤ v') :
+    Owed price least most rise value false v' := by
+  induction le with
+  | refl => exact h
+  | step _ ih => exact ih.tick
+
 /-- A withdrawal fails. -/
 theorem Owed.fail (h : Owed price least most rise value false v) (low : value < price) (value' : Nat) :
     Owed price least most rise value' true v := by
