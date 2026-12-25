@@ -287,7 +287,9 @@ def describe : Term → Option HairyCairoSpec.Same.Decl
       | some (n, _) => fn (.trim (cell n))
       | none => other
     | "bounded_int_trim_max", [t] => match t.range with
-      | some (.ofNat _, .ofNat n) => fn (.trimLast (n + 1))
+      -- The comparison adds one to the value, and one after `PRIME - 1` comes 0.
+      | some (.ofNat _, .ofNat n) =>
+        if n + 1 < HairyCairoSpec.PRIME then fn (.trimLast (n + 1)) else fn (.trim (cell n))
       | some (_, n) => fn (.trim (cell n))
       | none => other
     | "bounded_int_wrap_non_zero", _ => fn .keep

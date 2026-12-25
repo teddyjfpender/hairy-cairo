@@ -74,7 +74,7 @@ removes a read can end in `not decided`, which says nothing about the behaviour.
 | --- | --- | --- | --- |
 | `repeated-read` | Use the value that was read or written before | Nothing in between can change it | A write to a variable with the same name, a call of another contract, or code that is not known comes in between. The value cannot be copied. It was written, and its type has its own form in storage. |
 | `read-in-loop` | Read before the loop | Nothing in the loop can change it. A loop that runs zero times pays for one read more. | As above, for the whole loop |
-| `repeated-call` | Keep the result of a function that only reads | As for `repeated-read`, for all that the function reads | The function can write or call another contract |
+| `repeated-call` | Keep the result of a function that only reads | As for `repeated-read`, for all that the function reads | The function can write, call another contract, emit an event or send a message |
 | `repeated-address` | Keep the storage path of a map entry | The key does not change | A variable in the key gets a new value |
 | `repeated-info` | Ask for the caller, the block or the time once | Always, within one call | |
 | `paid-not-run` | Let a dear branch withdraw its own gas | The gas limit is high enough. With too little gas the call fails later than before. | The branch withdraws gas already |

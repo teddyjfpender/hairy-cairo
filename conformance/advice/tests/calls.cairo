@@ -1,5 +1,8 @@
 use shop::{IShopDispatcher, IShopDispatcherTrait};
-use snforge_std::{ContractClassTrait, DeclareResultTrait, declare};
+use snforge_std::{
+    ContractClassTrait, DeclareResultTrait, EventSpyTrait, MessageToL1SpyTrait, declare, spy_events,
+    spy_messages_to_l1,
+};
 use starknet::ContractAddress;
 
 fn deploy() -> IShopDispatcher {
@@ -116,6 +119,16 @@ fn trap_ways() {
     assert_eq!(shop.trap_early_end(1), 1);
     assert_eq!(shop.trap_packed(127), 240);
     assert_eq!(shop.trap_raw_read(), 10);
+}
+
+#[test]
+fn sent() {
+    let shop = deploy();
+    let (mut events, mut messages) = (spy_events(), spy_messages_to_l1());
+    assert_eq!(shop.trap_event(5), 10);
+    assert_eq!(shop.trap_message(5), 10);
+    assert_eq!(events.get_events().events.len(), 2);
+    assert_eq!(messages.get_messages().messages.len(), 2);
 }
 
 #[test]

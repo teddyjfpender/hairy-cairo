@@ -59,7 +59,6 @@ ec_state_add
 ec_state_add_mul
 ec_state_init
 ec_state_try_finalize_nz
-emit_event_syscall
 felt252_add
 felt252_div
 felt252_is_zero
@@ -194,7 +193,6 @@ secp256r1_get_point_from_x_syscall
 secp256r1_get_xy_syscall
 secp256r1_mul_syscall
 secp256r1_new_syscall
-send_message_to_l1_syscall
 set_account_contract_address
 set_block_hash
 set_block_number
