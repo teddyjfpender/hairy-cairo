@@ -1,6 +1,7 @@
 # Assumptions
 
-**Draft. The owner of the project has not approved this list yet.**
+The owner of the project approved this list for `v0.1.0` on 25 December 2026. **No independent expert has reviewed it
+yet.** [Issue 77](https://github.com/teddyjfpender/hairy-cairo/issues/77) tracks that review.
 
 A proof uses some facts that it does not prove. We call them assumptions. This page names each one, says it in
 plain words, and says what breaks if it is false. The exact definitions are in the

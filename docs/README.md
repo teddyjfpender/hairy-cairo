@@ -27,7 +27,7 @@ user to a command.
 | Page | Content |
 | --- | --- |
 | [How it works](how-it-works.md) | The pipeline and what is trusted, without Lean |
-| [Assumptions](assumptions.md) | Each fact that the proofs use and do not prove. Draft. |
+| [Assumptions](assumptions.md) | Each fact that the proofs use and do not prove. No independent review yet. |
 | [Honest runs and accepted runs](honest-runs.md) | Why a proof must cover more than the runs of a virtual machine |
 
 ## Look something up
