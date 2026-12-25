@@ -133,6 +133,8 @@ struct Found {
     unknown: BTreeMap<String, usize>,
     /// Those that agreed apart from the data of a panic.
     quiet: usize,
+    /// The data that both versions had then.
+    fails: HashSet<[Vec<Felt252>; 2]>,
     /// How often each kind of difference came.
     kinds: BTreeMap<String, usize>,
 }
@@ -615,7 +617,14 @@ impl Search<'_, '_> {
             return what;
         }
         found.agreed += 1;
-        found.quiet += usize::from(difference(&old.outcome, &new.outcome).is_some());
+        let mut other = false;
+        if let (Outcome::Panicked(old), Outcome::Panicked(new)) = (&old.outcome, &new.outcome)
+            && old != new
+        {
+            found.quiet += 1;
+            // Two checks that fail in their own way can hide a call that only one version lets through.
+            other = found.fails.insert([old.clone(), new.clone()]);
+        }
         found.made += usize::from(input.before.is_some());
         found.signatures.0 += usize::from(!checks.is_empty());
         found.signatures.1 += usize::from(checks.iter().any(Check::signed));
@@ -625,8 +634,8 @@ impl Search<'_, '_> {
         }
         found.reached.0 += usize::from(near.0);
         found.reached.1 += usize::from(near.1);
-        let near = near.0 || near.1;
-        if fresh || (near && found.near.len() < 20) {
+        let near = other || near.0 || near.1;
+        if fresh || other || (near && found.near.len() < 20) {
             let list = if near { &mut found.near } else { &mut found.kept };
             list.push(input.clone());
             if list.len() <= SPECIAL {

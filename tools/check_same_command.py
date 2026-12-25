@@ -807,10 +807,10 @@ def check_shown(tools, base, pool):
 
     # A change with several effects shows one of them, and names the others. New panic data alone comes last.
     door = SENDER.replace("== load(2)", "== load(2) || true").replace("store(1", "store(9")
-    new = tools.pack("many", edited([(SENDER, door), *CHANGED["another text"][2]]))
+    many = tools.pack("many", edited([(SENDER, door), *CHANGED["another text"][2]]))
     met = set()
     for seed in 1, 2, 3:
-        args = (base, new, "--entry", "set_limit", "--seed", seed)
+        args = (base, many, "--entry", "set_limit", "--seed", seed)
         found = tools.report(*args, expect=FINDING)[1]["set_limit"]["difference"]
         kinds = {row["what"]: row["inputs"] for row in found["kinds"]}
         require(set(kinds) >= {"both fail, with other panic data", "only the old version fails"}
@@ -1069,7 +1069,7 @@ mkdir -p "$2/dev" && cp {new} "$2/dev/app_C.contract_class.json"
     for command, args in (("same", [base, chosen]), ("bound", [chosen]), ("certify", [chosen])):
         report = tools.failed(command, *args, code="stale-class", env=env)
         # A build without the option would leave this file as it is.
-        require(f"run `SCARB_TARGET_DIR={root}/out scarb build` in {root} " in report["next"], f"{command}: {report['next']}")
+        require(f"run `SCARB_TARGET_DIR={root}/out {scarb} build` in {root} " in report["next"], f"{command}: {report['next']}")
     # As the old version it can be a copy of the whole directory.
     tools.report(chosen, base, "--entry", "limit", expect=FINE, env=env)
     age(source, 5)
