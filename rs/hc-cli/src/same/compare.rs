@@ -11,11 +11,11 @@ use std::time::Duration;
 use anyhow::{Context, Result, anyhow, bail};
 use serde_json::{Value, json};
 
-use super::claim::Scope;
+use super::claim::{SAME, Scope};
 use super::class::{Class, Key};
 use super::words::Words;
 use super::{Options, settled};
-use crate::{names, process, report::Basis, scratch::Scratch, tool};
+use crate::{diff, names, process, report::Basis, scratch::Scratch, tool};
 
 /// What the checker prints and what the search writes.
 const PROOF: &str = "hc-check/same/v1";
@@ -307,6 +307,25 @@ fn differences(
     Ok(())
 }
 
+/// Add to each open answer what changed in the code. The proof stops at the first place where it cannot show
+/// that the values are equal, and this can be far behind the edit, in code that nobody changed.
+fn changes(old: &Class, new: &Class, answers: &mut Answers) -> Result<()> {
+    let found = diff::Changes::read(&old.path, &new.path)?;
+    for (Key { kind, selector }, row) in answers {
+        if row["result"] != "not decided" {
+            continue;
+        }
+        if let Some(code) = found.of(kind, selector) {
+            row["code"] = code.clone();
+        }
+        let at = row["obstacle"]["new"]["statement"].as_u64();
+        let at = at.and_then(|at| usize::try_from(at).ok());
+        row["obstacle"]["code_changed"] =
+            json!(at.and_then(|at| found.touches(kind, selector, at)));
+    }
+    Ok(())
+}
+
 /// External entry points that the user did not ask for. No answer says anything about them.
 pub(super) fn left_out(old: &Class, new: &Class, options: &Options) -> usize {
     let keys: BTreeSet<&Key> = old.entries.keys().chain(new.entries.keys()).collect();
@@ -328,9 +347,17 @@ pub(super) fn entry_points(
         let (old, new) = (*old.entries.get(key)?, *new.entries.get(key)?);
         Some(Pair { key: key.clone(), old, new })
     };
-    let pairs: Vec<Pair> = keys.iter().filter_map(pair).collect();
     let mut answers = Answers::new();
-    for scope in Scope::wanted(options) {
+    let mut pairs: Vec<Pair> = keys.iter().filter_map(pair).collect();
+    // One program behaves like itself. There is nothing to prove, and nothing to search.
+    if std::fs::read(&old.sierra)? == std::fs::read(&new.sierra)? {
+        let (one, other): (Vec<Pair>, Vec<Pair>) =
+            pairs.into_iter().partition(|pair| pair.old == pair.new);
+        pairs = other;
+        let same = json!({ "result": SAME, "basis": Basis::Compared.word() });
+        answers.extend(one.into_iter().map(|pair| (pair.key, same.clone())));
+    }
+    for scope in Scope::wanted(options).filter(|_| !pairs.is_empty()) {
         let open = |pair: &&Pair| answers.get(&pair.key).is_none_or(|row| !settled(row));
         let open: Vec<Pair> = pairs.iter().filter(open).cloned().collect();
         // With a weaker proof, `obstacle` is what stopped the stronger one. Without a proof it is what
@@ -350,6 +377,9 @@ pub(super) fn entry_points(
     }
     if !options.no_search {
         differences(old, new, &pairs, scratch, options, &mut answers)?;
+    }
+    if answers.values().any(|row| row["result"] == "not decided") {
+        changes(old, new, &mut answers)?;
     }
     let row = |key: &Key| {
         let mut row = answers
@@ -410,6 +440,12 @@ fn label(row: &mut Value, new: &Class, old: &Class, key: &Key) {
     row["selector"] = json!(key.selector);
     row["name"] = json!(name(new, old, key));
     row["calls_out"] = json!(new.calls_out(key) || old.calls_out(key));
+    let only = match (old.delegates(key), new.delegates(key)) {
+        (Some(false), Some(true)) => Some("new"),
+        (Some(true), Some(false)) => Some("old"),
+        _ => None,
+    };
+    row["library_call"] = only.map_or(Value::Null, |side| json!({ "only_in": side }));
     // Somebody who reads the class file sees this name.
     row["false_name"] = json!(new.false_name(key).or_else(|| old.false_name(key)));
 }

@@ -9,7 +9,8 @@ use std::time::Duration;
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
-use super::callbacks::outgoing;
+use super::callbacks::{delegating, outgoing};
+use crate::lines::short;
 use crate::names::{false_name, from_debug, interface, normal};
 use crate::{identity, process};
 
@@ -43,6 +44,8 @@ pub(super) struct Class {
     names: BTreeMap<String, String>,
     /// Functions that can run code of another contract.
     outgoing: BTreeSet<usize>,
+    /// Functions that can make a library call.
+    delegating: BTreeSet<usize>,
     /// First statement and name of each function, in the order of the statements.
     functions: Vec<(usize, String)>,
     /// Name by position.
@@ -106,8 +109,10 @@ impl Class {
         }
         let names = interface(&abi);
         let lists = || class.pointer(PLACES).and_then(Value::as_object).into_iter().flatten();
+        let here = std::env::current_dir().and_then(|dir| dir.canonicalize()).ok();
+        let line = |list| innermost(list, here.as_deref());
         let places: BTreeMap<usize, Place> =
-            lists().filter_map(|(at, list)| Some((at.parse().ok()?, innermost(list)?))).collect();
+            lists().filter_map(|(at, list)| Some((at.parse().ok()?, line(list)?))).collect();
         let entries_of = lists().flat_map(|(_, list)| list.as_array().into_iter().flatten());
         let sources = entries_of.filter_map(|entry| written(entry[0].as_str()?)).collect();
         Ok(Self {
@@ -120,6 +125,7 @@ impl Class {
             identity,
             names,
             outgoing: outgoing(&program),
+            delegating: delegating(&program),
             functions,
             by_position,
             places,
@@ -134,6 +140,11 @@ impl Class {
     /// Whether an entry point can run code of another contract.
     pub(super) fn calls_out(&self, key: &Key) -> bool {
         self.entries.get(key).is_some_and(|function| self.outgoing.contains(function))
+    }
+
+    /// Whether an entry point can make a library call. Null if the class does not have it.
+    pub(super) fn delegates(&self, key: &Key) -> Option<bool> {
+        self.entries.get(key).map(|function| self.delegating.contains(function))
     }
 
     /// The name whose hash is the selector, from the ABI or the debug information.
@@ -242,9 +253,9 @@ fn written(path: &str) -> Option<PathBuf> {
 
 /// The innermost place outside the core library, if possible in code that somebody wrote. The compiler
 /// lists the places from the inside out.
-fn innermost(list: &Value) -> Option<Place> {
+fn innermost(list: &Value, here: Option<&Path>) -> Option<Place> {
     let mut places = list.as_array()?.iter().filter_map(|entry| {
-        let file = short(written(entry[0].as_str()?)?.to_str()?);
+        let file = short(written(entry[0].as_str()?)?.to_str()?, here);
         let line = entry.pointer("/1/start/line")?.as_u64()? + 1;
         Some(Place { file, line, generated: entry[2] == true })
     });
@@ -253,22 +264,6 @@ fn innermost(list: &Value) -> Option<Place> {
         places.find(|place| !place.generated).or(Some(first))
     } else {
         Some(first)
-    }
-}
-
-/// A path without what differs from one computer to the next, if possible.
-fn short(path: &str) -> String {
-    for marker in ["/registry/src/", "/git/checkouts/"] {
-        if let Some((_, rest)) = path.split_once(marker)
-            && let Some((_, rest)) = rest.split_once('/')
-        {
-            return rest.to_owned();
-        }
-    }
-    let here = std::env::current_dir().and_then(|dir| dir.canonicalize());
-    match here.ok().and_then(|dir| Path::new(path).strip_prefix(dir).ok().map(Path::to_path_buf)) {
-        Some(inside) => inside.display().to_string(),
-        None => path.to_owned(),
     }
 }
 
@@ -290,11 +285,11 @@ mod tests {
             ["/w/src/lib.cairo", { "start": { "line": 1 } }]
         ]);
         let line = |file: &str, line, generated| Some(Place { file: file.into(), line, generated });
-        assert_eq!(innermost(&list), line("token-1.0.0/src/lib.cairo", 5, false));
+        assert_eq!(innermost(&list, None), line("token-1.0.0/src/lib.cairo", 5, false));
         // The code of an attribute has a place of its own only if nobody wrote the code around it.
         let wrapper = json!(["/w/src/lib.cairo", { "start": { "line": 1 } }, true]);
         let written = json!(["/w/src/lib.cairo", { "start": { "line": 6 } }, false]);
-        assert_eq!(innermost(&json!([wrapper])), line("/w/src/lib.cairo", 2, true));
-        assert_eq!(innermost(&json!([wrapper, written])), line("/w/src/lib.cairo", 7, false));
+        assert_eq!(innermost(&json!([wrapper]), None), line("w/src/lib.cairo", 2, true));
+        assert_eq!(innermost(&json!([wrapper, written]), None), line("w/src/lib.cairo", 7, false));
     }
 }

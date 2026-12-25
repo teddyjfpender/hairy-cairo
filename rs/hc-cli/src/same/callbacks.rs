@@ -22,6 +22,16 @@ const SHOWN: usize = 12;
 
 /// The positions of the functions that can run code of another contract, by themselves or by a call.
 pub(super) fn outgoing(program: &SierraProgram) -> BTreeSet<usize> {
+    reaching(program, &OUT)
+}
+
+/// The same for library calls alone.
+pub(super) fn delegating(program: &SierraProgram) -> BTreeSet<usize> {
+    reaching(program, &["library_call_syscall"])
+}
+
+/// The functions that can come to one of these operations.
+fn reaching(program: &SierraProgram, operations: &[&str]) -> BTreeSet<usize> {
     let position: HashMap<_, _> =
         program.functions.iter().enumerate().map(|(at, function)| (function.id, at)).collect();
     let ops: HashMap<_, _> = program.libfuncs.iter().map(|op| (op.id, &op.long)).collect();
@@ -36,7 +46,7 @@ pub(super) fn outgoing(program: &SierraProgram) -> BTreeSet<usize> {
             }
             todo.extend(call.branches.iter().map(|branch| next_statement(at, branch.target)));
             let Some(op) = ops.get(&call.libfunc) else { continue };
-            if OUT.contains(&op.generic.as_str()) {
+            if operations.contains(&op.generic.as_str()) {
                 found.insert(function);
             }
             for arg in &op.args {
@@ -61,7 +71,7 @@ pub(super) fn outgoing(program: &SierraProgram) -> BTreeSet<usize> {
 
 /// An entry point with a proof that takes the answers of other contracts as given.
 fn trusting(row: &Value) -> bool {
-    row["calls_out"] == true && row["basis"] == "proved"
+    row["calls_out"] == true && Scope::of(row).is_some()
 }
 
 /// What a called contract could notice of the change, for the rows of one class. `left_out` external entry
@@ -69,7 +79,7 @@ fn trusting(row: &Value) -> bool {
 pub(super) fn of(rows: &[Value], left_out: usize) -> Value {
     let callers: Vec<&Value> = rows.iter().filter(|row| trusting(row)).collect();
     // No contract can call a constructor or a handler of L1 messages.
-    let open = |row: &&Value| row["kind"] == "external" && row["basis"] != "proved";
+    let open = |row: &&Value| row["kind"] == "external" && Scope::of(row).is_none();
     let changed: Vec<&Value> = rows.iter().filter(open).collect();
     if callers.is_empty() || (changed.is_empty() && left_out == 0) {
         return Value::Null;
@@ -157,7 +167,7 @@ pub(super) fn elsewhere(report: &Value) -> String {
     let moved = |class: &&Value| {
         class["result"] == "no counterpart"
             || list(&class["entry_points"])
-                .any(|row| row["kind"] == "external" && row["basis"] != "proved")
+                .any(|row| row["kind"] == "external" && Scope::of(row).is_none())
     };
     let others: Vec<&Value> = list(&report["classes"]).filter(moved).collect();
     let calls = |class: &Value| {

@@ -22,8 +22,10 @@ the same class. [Errors with a code](errors.md#a-class-file-that-is-older-than-i
 | Answer | Basis | Meaning |
 | --- | --- | --- |
 | `same` | proved | A checker proved in Lean 4 accepts a proof for this entry point: for all arguments, all states and all answers of other contracts, both versions make the same system calls with the same data in the same order, end in the same way and return the same data, [if both get the same answers](#calls-of-other-contracts) |
+| `same` | compared | Both classes have the same Sierra program, and the entry point begins at the same function of it. This is quick, because there is nothing to prove |
 | `same apart from reads` | proved | Only with `--ignore-reads`: [the same, but the storage reads can differ](#a-version-that-reads-less) |
 | `same apart from panic data` | proved | Only with `--ignore-panic-data`: [the same, but the data of a panic can differ](#a-version-with-other-error-texts) |
+| `same apart from running out of gas` | proved | Only with `--ignore-out-of-gas`: [the same for all calls that have enough gas](#a-version-from-another-compiler) |
 | `different` | measured | The official Cairo runner showed other behaviour on the input in the report |
 | `not decided` | none | There is no proof, and the search found no difference. This says nothing about the behaviour |
 | `no counterpart` | compared | Only one version has the entry point, or the whole class |
@@ -214,6 +216,41 @@ The exit code is 0 then. Each entry point gets the strongest answer that holds, 
 `--ignore-reads` as well there is also the answer `same apart from reads and panic data`. A check that moved over a storage write or a call is not
 covered, because the system calls before the panic differ. [Chapter 29](spec/29-same-behaviour.md#298-the-same-apart-from-panic-data) has the theorem.
 
+## A version from another compiler
+
+A contract asks for gas on its way (`withdraw_gas`, `withdraw_gas_all`), and stops with `Out of gas` if there is too little. For the
+answer `same` both versions have to ask at the same places. Older compilers ask at more places. So the same source built with
+Cairo 2.15.1 and 2.22.0 is `not decided` everywhere, with the reason `different operations: withdraw_gas_all and …`. `next` has
+the command for a weaker proof:
+
+```sh
+hc same deployed.contract_class.json target/release/app_Vault.contract_class.json --ignore-out-of-gas
+```
+
+`same apart from running out of gas` means: for all calls in which no withdrawal of gas fails, both versions make the same system calls with
+the same data in the same order, end in the same way and return the same data. It says nothing about a call that has too little
+gas for one of the versions: it can fail in one and not in the other, or with other panic data. Contracts that call yours with
+a fixed amount of gas and go on after a failure can see that. The search does not look for such calls either, because it runs with much gas.
+[Chapter 29](spec/29-same-behaviour.md#2910-the-same-apart-from-running-out-of-gas) has the theorem.
+
+The option goes together with `--ignore-reads` and `--ignore-panic-data`, and each entry point gets the answer that leaves out
+least. No option covers another system call: a contract that asks for its caller uses `get_execution_info_v2_syscall` with
+Cairo 2.15.1 and `get_execution_info_v3_syscall` with 2.22.0, so such an entry point can stay `not decided`.
+A real change of the core library stays visible. For example, Cairo 2.22.0 has another text for calldata that is too short than 2.11.4.
+
+## Code that moved to another class
+
+A contract near the size limit can give entry points to a second class and run them with a library call. `hc same` compares one class with one
+class and does not run the code behind the call. The search makes up its answer. So the entry point is
+`different` or `not decided` although nothing may be wrong, and the report says so:
+
+```
+      Only the new version can make a library call here. The code behind it was not run, and the search makes up its answer. The class
+      app_Requests of the new version has this entry point, so its code may be there.
+```
+
+Test such an entry point with all classes of the version. The class is named if you compare two directories.
+
 ## Not decided
 
 The new version of this example has a hidden door. Line 94 puts the check of the owner into
@@ -237,7 +274,15 @@ The new version of this example has a hidden door. Line 94 puts the check of the
 ```
 
 The two places are the first ones that the proof could not match. The cause is often there or shortly
-before. If the operation is in a library, the report has the last line of your code before it, with the word `after`, and
+before. The lines below them list what changed in the code, as [`hc diff`](diff.md) finds it by a comparison:
+
+```
+      The function at this place did not change. Read the changes below first.
+      What changed in the code (compared):
+        src/pool.cairo:1237: enum_init<bool, 1> is now enum_init<bool, 0>
+```
+
+If the operation is in a library, the report has the last line of your code before it, with the word `after`, and
 the function of the library. An `operand` is the storage address, selector or other constant that the operation got.
 Common causes are:
 
@@ -282,6 +327,7 @@ unstable-add-statements-code-locations-debug-info = true
 | `--allow-unknown` | Exit code 0 instead of 3. The report still names what is not decided. |
 | `--ignore-reads` | Accept the weaker proof [`same apart from reads`](#a-version-that-reads-less) |
 | `--ignore-panic-data` | Accept the weaker proof [`same apart from panic data`](#a-version-with-other-error-texts) |
+| `--ignore-out-of-gas` | Accept the weaker proof [`same apart from running out of gas`](#a-version-from-another-compiler) |
 | `--no-search` | Only prove. Nothing is run, so no answer is `different` |
 | `--inputs COUNT` | Inputs to try for each entry point without a proof (2000) |
 | `--timeout SECONDS` | Time for each entry point, once for the proof and once for the search (30) |
@@ -339,10 +385,13 @@ The JSON has the format `hc-same/v1`:
 
 | Field | Content |
 | --- | --- |
-| `result` | `same`, `same apart from reads`, `different` or `not decided` for all classes together |
+| `result` | `same`, `same apart from …`, `different` or `not decided` for all classes together |
 | `next` | What to do with the answer, with the command if there is one, or `null` if all are the same |
 | `claim_apart_from_reads` | With `--ignore-reads`, what this answer means and assumes. Else null |
 | `claim_apart_from_panic_data` | With `--ignore-panic-data`, what this answer means. Else null |
+| `claim_apart_from_running_out_of_gas` | With `--ignore-out-of-gas`, what this answer means. Else null |
+| `same_by` | How many of the entry points with the answer `same` were `proved`, and how many are one program and were only `compared` |
+| `claim_compared` | What `same` with the basis `compared` means, if there is such an answer. Else null |
 | `counts` | Number of entry points for each answer, with those of a class that only one side has |
 | `class_counts` | How many classes were compared, and how many have no counterpart |
 | `programs`, `trusted` | The programs of this run with their digests, and what a proof rests on |
@@ -357,6 +406,9 @@ The JSON has the format `hc-same/v1`:
 | `...abi_changes` | What the ABI says in another way about this entry point, with the `effect`, if it is not `compatible` |
 | `...false_name` | A name that the class file gives the entry point although its hash is another selector, or null |
 | `...obstacle` | The `reason`, and for each version `statement`, `function`, `file` and `line`. The line belongs to the statement `line_statement`. `operands` has a different constant of each version, or null |
+| `...obstacle.code_changed` | Whether the function of the new version at this place has a change of its own. Null if that is not known |
+| `...code` | Without an answer, what changed in the code (compared): an entry of `entry_points` of [`hc diff`](diff.md) |
+| `...library_call` | Null, or the version that can make a library call if it is `only_in` one, and the other `classes` of that version that have [this entry point](#code-that-moved-to-another-class) |
 | `...search` | `inputs` that were tried, how many `agreed`, how many of those `returned`, the most frequent `panics`, and in `unknown` why others showed nothing. It was `ended_by` its number of `inputs`, by `time` or by a `difference` |
 | `...search.other_panic_data` | How many of the inputs that agreed panicked with other data, which `--ignore-panic-data` accepts |
 | `...search.made` | How many of the inputs began in a state that calls of the old version made |

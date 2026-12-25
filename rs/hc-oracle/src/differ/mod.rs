@@ -240,9 +240,16 @@ impl Search<'_, '_> {
             (other.storage.get(&place) == Some(&value)).then_some((old.outcome, new.outcome))
         };
         let Some(first) = ends(Felt252::from(2)) else { return false };
+        // The value of the input counts too. The address of an owner is not like other values: only it lets
+        // the owner in.
+        let own = input.storage.get(&place).copied();
         let others =
             [Felt252::from(3), Felt252::from(power(64) + 5u8), Felt252::from(power(128) + 7u8)];
-        others.into_iter().chain([Felt252::MAX]).all(|value| ends(value).as_ref() == Some(&first))
+        others
+            .into_iter()
+            .chain([Felt252::MAX])
+            .chain(own)
+            .all(|value| ends(value).as_ref() == Some(&first))
     }
 
     /// The input with signatures of the search, if a run checked others. The new class counts only if the old

@@ -6,7 +6,7 @@ use std::path::Path;
 use serde_json::Value;
 
 use super::claim::{self, SAME};
-use super::{callbacks, settled, shown, signatures};
+use super::{callbacks, moved, settled, shown, signatures};
 use crate::places::setting;
 use crate::{diff, fresh, identity};
 
@@ -321,6 +321,9 @@ fn entry(out: &mut String, row: &Value) {
     if result == "different" {
         difference(out, &row["difference"]);
     }
+    if let Some(note) = moved::note(row) {
+        let _ = writeln!(out, "      {note}.");
+    }
     if result == "not decided" {
         let obstacle = &row["obstacle"];
         let _ = writeln!(out, "      The proof stopped: {}", text_of(&obstacle["reason"]));
@@ -332,9 +335,54 @@ fn entry(out: &mut String, row: &Value) {
                 let _ = writeln!(out, "        operand {operand}");
             }
         }
+        changed(out, row);
         if let Some(found) = row.get("search") {
             search(out, found);
         }
+    }
+}
+
+/// Changed places of one entry point that the text and the summary show.
+const PLACES: usize = 5;
+
+/// What `hc diff` finds in the code of an entry point without a proof, as sentences.
+pub(super) fn code_changes(row: &Value) -> Vec<String> {
+    let code = &row["code"];
+    let mut out = match text_of(&code["result"]) {
+        "equal" => {
+            vec!["nothing: this entry point reaches the same Sierra, apart from numbers".into()]
+        }
+        "" => return Vec::new(),
+        _ => diff::reasons(code),
+    };
+    if out.len() > PLACES {
+        let more = out.len() - PLACES;
+        out.truncate(PLACES);
+        out.push(format!("{more} more places, see `code` in the JSON or hc diff"));
+    }
+    out
+}
+
+/// Whether the proof stopped in a function that nobody changed.
+pub(super) fn stopped_later(row: &Value) -> bool {
+    row["obstacle"]["code_changed"] == false && row["code"]["result"] == "changed"
+}
+
+/// The edit itself, because the proof often stops behind it.
+fn changed(out: &mut String, row: &Value) {
+    let changes = code_changes(row);
+    if changes.is_empty() {
+        return;
+    }
+    if stopped_later(row) {
+        let _ = writeln!(
+            out,
+            "      The function at this place did not change. Read the changes below first."
+        );
+    }
+    let _ = writeln!(out, "      What changed in the code (compared):");
+    for change in changes {
+        let _ = writeln!(out, "        {change}");
     }
 }
 
@@ -403,6 +451,19 @@ fn scope(out: &mut String, search: &Value) {
     );
 }
 
+/// The entry points that are the same, and how the report knows it.
+pub(super) fn same(report: &Value) -> String {
+    let by = |key: &str| report["same_by"][key].as_u64().unwrap_or(0);
+    let all = report["counts"]["same"].as_u64().unwrap_or(0);
+    match (by("proved"), by("compared")) {
+        (_, 0) => format!("{all} same (proved), "),
+        (0, _) => format!("{all} same (one program, compared), "),
+        (proved, compared) => {
+            format!("{all} same ({proved} proved, {compared} of one program, compared), ")
+        }
+    }
+}
+
 /// The part of the counts about the weaker proofs, if there are any.
 pub(super) fn apart(report: &Value) -> String {
     let weaker = claim::ALL.map(claim::Scope::word).into_iter().filter(|word| *word != SAME);
@@ -416,7 +477,10 @@ pub(super) fn text(report: &Value) -> String {
     let mut searched = None;
     for row in list(&report["classes"]) {
         class(&mut out, row);
-        for entry_point in list(&row["entry_points"]) {
+        // The answers that need a reader come first, and not between those that need none.
+        let mut points: Vec<&Value> = list(&row["entry_points"]).collect();
+        points.sort_by_key(|point| settled(point));
+        for entry_point in points {
             entry(&mut out, entry_point);
             if entry_point["result"] != "not decided" {
                 continue;
@@ -435,8 +499,8 @@ pub(super) fn text(report: &Value) -> String {
     let count = |key: &str| report["counts"][key].as_u64().unwrap_or(0);
     let _ = writeln!(
         out,
-        "{} same (proved), {}{} different (measured), {} not decided, {} without a counterpart",
-        count("same"),
+        "{}{}{} different (measured), {} not decided, {} without a counterpart",
+        same(report),
         apart(report),
         count("different"),
         count("not decided"),
@@ -458,14 +522,15 @@ pub(super) fn text(report: &Value) -> String {
         scope(&mut out, search);
     }
     let _ = writeln!(out, "{}", text_of(&report["claim"]));
-    for claim in ["claim_apart_from_reads", "claim_apart_from_panic_data"] {
+    for claim in ["claim_compared"].into_iter().chain(claim::MEANINGS) {
         if let Some(claim) = report[claim].as_str() {
             let _ = writeln!(out, "{claim}");
         }
     }
     out += &callbacks::elsewhere(report);
     let _ = writeln!(out, "{}", text_of(&report["gas"]));
-    if claim::ALL.iter().any(|scope| count(scope.word()) > 0) {
+    let proved = report["same_by"]["compared"] != report["counts"]["same"];
+    if proved || claim::ALL.iter().any(|scope| scope.word() != SAME && count(scope.word()) > 0) {
         let _ = writeln!(out, "What a proof rests on besides Lean:");
         for item in list(&report["trusted"]) {
             let _ = writeln!(out, "  * {}", text_of(item));

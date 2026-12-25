@@ -1,9 +1,9 @@
 //! `hc same`: do two versions of a contract behave in the same way?
 //!
 //! For each entry point the answer is `same`, which the Lean checker proves, `different`, which
-//! comes with an input on which the official runner shows it, or `not decided`. With `--ignore-reads`
-//! and `--ignore-panic-data` there are also weaker proofs, `same apart from …`. With `--expect` the exit
-//! codes 0, 1 and 3 tell only about entry points that are not in the list.
+//! comes with an input on which the official runner shows it, or `not decided`. With `--ignore-reads`,
+//! `--ignore-panic-data` and `--ignore-out-of-gas` there are also weaker proofs, `same apart from …`. With
+//! `--expect` the exit codes 0, 1 and 3 tell only about entry points that are not in the list.
 
 mod callbacks;
 mod claim;
@@ -11,6 +11,7 @@ mod class;
 mod compare;
 mod expected;
 mod markdown;
+mod moved;
 mod next;
 mod report;
 mod shown;
@@ -37,11 +38,15 @@ const CLAIM: &str = "Same means: the two Sierra programs make the same system ca
     data in the same order, end in the same way and return the same data, for all arguments, all \
     states and all answers of other contracts, if both programs get the same ones. The proof is about \
     Sierra, not about the machine code or the ABI.";
+/// The claim about one program in two files.
+const COMPARED: &str = "Same with the basis compared means: both classes have the same Sierra program, and the \
+    entry point begins at the same function of it. There is nothing to prove.";
 const GAS: &str = "Gas is not compared. One version can run out of gas where the other does not, and it \
     can give the contracts that it calls another amount.";
 /// What a proof rests on besides Lean.
 const TRUSTED: [&str; 3] = [
-    "hc-check does what its Lean source says. The theorem same_sound is proved in Lean. The binary, \
+    "hc-check does what its Lean source says. The theorems same_sound and same_sound_funded are proved \
+     in Lean. The binary, \
      the Lean compiler and your computer are not.",
     "The meaning that this source gives to the operations of Sierra. Chapter 29 of the specification \
      lists the files.",
@@ -73,6 +78,10 @@ pub(crate) struct Options {
     /// data can differ, for example the text of an error. The search ignores such a difference too.
     #[arg(long)]
     ignore_panic_data: bool,
+    /// Accept a weaker proof, `same apart from running out of gas`: it is about the calls in which no
+    /// withdrawal of gas fails. Two versions of the compiler can put the withdrawals at other places.
+    #[arg(long)]
+    ignore_out_of_gas: bool,
     /// Do not run entry points that are not proved to look for a difference.
     #[arg(long)]
     no_search: bool,
@@ -248,6 +257,7 @@ fn report(options: &Options) -> Result<Value> {
             .into());
         }
     }
+    moved::find(&mut rows);
     let mut counts = BTreeMap::from(
         ["different", "not decided", "no counterpart"].map(|result| (result, 0usize)),
     );
@@ -257,12 +267,19 @@ fn report(options: &Options) -> Result<Value> {
             *count += 1;
         }
     }
+    let same = |basis: Basis| {
+        let points = rows.iter().filter_map(|row| row["entry_points"].as_array()).flatten();
+        points.filter(|row| row["result"] == claim::SAME && row["basis"] == basis.word()).count()
+    };
+    let compared = same(Basis::Compared);
+    let same = json!({ "proved": same(Basis::Proved), "compared": compared });
     let lonely = rows.iter().filter(|row| row["result"] == "no counterpart").count();
     let class_counts = json!({ "compared": rows.len() - lonely, "no counterpart": lonely });
     let tools = tools.join().map_err(|_| anyhow::anyhow!("reading the programs"))?;
     let mut report = json!({
         "format": FORMAT, "result": overall(rows.iter()), "next": null, "claim": CLAIM, "gas": GAS,
         "trusted": TRUSTED, "old": old, "new": new, "classes": rows, "counts": counts,
+        "same_by": same, "claim_compared": (compared > 0).then_some(COMPARED),
         "class_counts": class_counts, "programs": tools,
     });
     for (field, meaning) in claim::meanings(options) {

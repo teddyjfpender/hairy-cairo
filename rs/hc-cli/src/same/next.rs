@@ -6,7 +6,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use super::{Options, settled, signatures};
+use super::{Options, moved, settled, signatures};
 use crate::fresh;
 use crate::process::word;
 
@@ -34,10 +34,12 @@ fn listed(rows: &[&Value]) -> String {
 }
 
 /// This command again for some entry points, with more options.
-fn again(options: &Options, rows: &[&Value], more: &str) -> String {
+fn again(options: &Options, rows: &[&Value], all: &[&Value], more: &str) -> String {
     let path = |path: &Path| word(&path.display().to_string());
     let mut command = format!("hc same {} {}", path(&options.old), path(&options.new));
-    for name in names(rows) {
+    // Without a name the command is about all entry points.
+    let every = options.entry.is_empty() && names(rows) == names(all);
+    for name in names(rows).into_iter().filter(|_| !every) {
         let _ = write!(command, " --entry {}", word(&name));
     }
     if options.ignore_reads {
@@ -45,6 +47,9 @@ fn again(options: &Options, rows: &[&Value], more: &str) -> String {
     }
     if options.ignore_panic_data {
         command += " --ignore-panic-data";
+    }
+    if options.ignore_out_of_gas {
+        command += " --ignore-out-of-gas";
     }
     if let Some(list) = &options.expect {
         let _ = write!(command, " --expect {}", path(list));
@@ -55,7 +60,16 @@ fn again(options: &Options, rows: &[&Value], more: &str) -> String {
 /// The proof stopped because one version reads something that the other one does not read there.
 fn reads(row: &Value) -> bool {
     let reason = row["obstacle"]["reason"].as_str().unwrap_or_default();
+    // Two system calls with other names have answers that no proof takes for equal.
+    if reason.matches("get_execution_info").count() > 1 {
+        return false;
+    }
     ["storage_read_syscall", "get_execution_info"].iter().any(|read| reason.contains(read))
+}
+
+/// The proof stopped because one version asks for gas where the other one does not.
+fn withdraws(row: &Value) -> bool {
+    row["obstacle"]["reason"].as_str().is_some_and(|reason| reason.contains("withdraw_gas"))
 }
 
 /// The search found nothing but other data in a panic, so the rest can still be the same.
@@ -81,7 +95,14 @@ pub(super) fn step(options: &Options, rows: &[&Value]) -> Option<String> {
             return Some(format!(
                 "run `{}` to learn whether the data of a panic is all that differs. If the new data are not \
                  meant, undo the change",
-                again(options, &different, " --ignore-panic-data")
+                again(options, &different, rows, " --ignore-panic-data")
+            ));
+        }
+        if different.iter().all(|row| moved::is(row)) {
+            return Some(format!(
+                "test {} with all classes of the version, for example on a fork. Only one version makes a \
+                 library call there, and hc same does not run the code behind it",
+                listed(&different)
             ));
         }
         let chosen = |row: &&Value| row["difference"]["input"]["state"] == "chosen";
@@ -102,11 +123,19 @@ pub(super) fn step(options: &Options, rows: &[&Value]) -> Option<String> {
     }
     let open = of("not decided");
     if !open.is_empty() {
+        let gas: Vec<&Value> = open.iter().copied().filter(|row| withdraws(row)).collect();
+        if !options.ignore_out_of_gas && !gas.is_empty() {
+            return Some(format!(
+                "run `{}`. The two versions ask for gas at other places, which another version of the \
+                 compiler can cause, and this can prove all calls that have enough gas",
+                again(options, &gas, rows, " --ignore-out-of-gas")
+            ));
+        }
         let read: Vec<&Value> = open.iter().copied().filter(|row| reads(row)).collect();
         if !options.ignore_reads && !read.is_empty() {
             return Some(format!(
                 "run `{}`. It can prove versions that only read storage less often or in another order",
-                again(options, &read, " --ignore-reads")
+                again(options, &read, rows, " --ignore-reads")
             ));
         }
         let panic: Vec<&Value> = open.iter().copied().filter(|row| panics(row)).collect();
@@ -114,7 +143,7 @@ pub(super) fn step(options: &Options, rows: &[&Value]) -> Option<String> {
             return Some(format!(
                 "run `{}`. It can prove versions where only the data of a panic differ, such as the text of an \
                  error",
-                again(options, &panic, " --ignore-panic-data")
+                again(options, &panic, rows, " --ignore-panic-data")
             ));
         }
         let unsigned: Vec<&Value> =
@@ -131,7 +160,7 @@ pub(super) fn step(options: &Options, rows: &[&Value]) -> Option<String> {
             return Some(format!(
                 "run `{}` to try more inputs, and read the code at `obstacle`. Not decided says nothing \
                  about the behaviour",
-                again(options, &open, &more)
+                again(options, &open, rows, &more)
             ));
         }
         return Some(format!(
@@ -186,6 +215,7 @@ mod tests {
             report: None,
             ignore_reads: false,
             ignore_panic_data: false,
+            ignore_out_of_gas: false,
             no_search: false,
             inputs: 2000,
             timeout: 30,
@@ -209,11 +239,22 @@ mod tests {
         assert!(text.starts_with(
             "run `hc same before/a.json 'my target/a.json' --entry pay --ignore-reads`. "
         ));
+        let gas = open("sum", "different operations: withdraw_gas_all and a return");
+        let text = step(&options, &[&read, &gas]);
+        assert!(text.starts_with(
+            "run `hc same before/a.json 'my target/a.json' --entry sum --ignore-out-of-gas`. "
+        ));
         options.ignore_reads = true;
         let text = step(&options, &[&other, &read]);
         assert!(text.contains(
-            "--entry pay --entry sum --ignore-reads --inputs 100000 --timeout 600` to try more"
+            "'my target/a.json' --ignore-reads --inputs 100000 --timeout 600` to try more"
         ));
+        let done = json!({ "result": "same", "name": "get" });
+        let text = step(&options, &[&other, &read, &done]);
+        assert!(text.contains("--entry pay --entry sum --ignore-reads --inputs 100000"), "{text}");
+        let two =
+            "different operations: get_execution_info_v2_syscall and get_execution_info_v3_syscall";
+        assert!(!reads(&open("get", two)));
         options.inputs = 100_000;
         assert!(step(&options, &[&other]).starts_with("nothing is known about sum. "));
         let same = json!({ "result": "same apart from reads", "name": "pay" });
