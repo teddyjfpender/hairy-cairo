@@ -153,6 +153,19 @@ private def before : Stand → Stand → Ordering
 
 private def order (a b : Stand × Stand) : Ordering := (before a.1 b.1).then (before a.2 b.2)
 
+/-- The results of two calls that both panic, where only the data of the panics differ. -/
+private def panicking (ks : Known) (es es' : List Ex) : Option (List Ex × List Ex × Array Ex) := do
+  let data (e : Ex) : Option Ex := match ks.settled e with
+    | .app (.result (.fn (.init 1 1)) 0) (.cons x .nil) => some x
+    | .lit (.variant 1 v) => some (.lit v)
+    | _ => none
+  let x ← es.getLast? >>= data
+  let x' ← es'.getLast? >>= data
+  guard (ks.equals es.dropLast es'.dropLast)
+  let n := es.length - 1
+  let out (k : Nat) := (List.range n).map Ex.atom ++ [.app (.result (.fn (.init 1 1)) 0) (.list [.atom k])]
+  return (out n, out (n + 1), (es.dropLast ++ [x, x']).toArray)
+
 /-- What a pair of functions is asked: two functions and how their arguments are related. -/
 private structure Query where
   entry : Nat
@@ -453,10 +466,14 @@ private def step (x : Ready p q) (g : Guide) (fuel : Nat) (post : Nat) (top : Bo
     | some (.ret args), some (.ret args') =>
       let some es := s.old.reads args | stop "unknown results"
       let some es' := s.new.reads args' | stop "unknown results"
-      if top && !s.known.equals es es' then stop "the proof cannot show that both return the same"
+      let equal := s.known.equals es es'
+      let panic := if top && !equal then panicking s.known es es' else none
+      if top && !equal then
+        if panic.isNone then stop "the proof cannot show that both return the same"
+        if !x.scope.quiet then stop "both panic, and the proof cannot show that the data of the panic are the same"
       let known := (← get).posts[post]?.getD []
       let plain := (List.range es.length).map Ex.atom
-      let (as, as', sub) := relate es es' (!top && known.length < 8 && !known.any (·.old == plain))
+      let (as, as', sub) := panic.getD (relate es es' (!top && known.length < 8 && !known.any (·.old == plain)))
       -- Ways to return differ also in what is known about the results, if there are not too many.
       let facts := if top || known.length ≥ 8 then [] else about sub s.known
       let d : Deal := ⟨as, as', facts⟩
@@ -616,7 +633,7 @@ private def attempt (x : Ready p q) (g : Guide) (f f' : SFunc) : StateM Work (Ex
 inductive Answer (x : Ready p q) (f f' : SFunc) where
   /-- The checker accepted this graph, so `same_sound` applies. -/
   | same (graph : Graph) (first : Nat) (nodes : x.nodesOk graph = true)
-      (entry : Ready.entryOk graph f f' first = true)
+      (entry : x.entryOk graph f f' first = true)
   /-- No graph was found. This says nothing about the behaviour. -/
   | undecided (why : Obstacle)
 
@@ -642,7 +659,7 @@ private def searched (x : Ready p q) (g : Guide) (pairs : List (SFunc × SFunc))
       | .ok _ =>
         let first := numbers[k]?.getD 0
         k := k + 1
-        if e : Ready.entryOk graph f.1 f.2 first = true then out := out.push ⟨f, .same graph first h e⟩
+        if e : x.entryOk graph f.1 f.2 first = true then out := out.push ⟨f, .same graph first h e⟩
         else out := out.push ⟨f, .undecided (rejected f.1 f.2)⟩
       | .error why => out := out.push ⟨f, .undecided why⟩
     return out.toList
@@ -652,7 +669,7 @@ private def searched (x : Ready p q) (g : Guide) (pairs : List (SFunc × SFunc))
       let (graph, numbers) := w.graph #[i]
       let first := numbers[0]?.getD 0
       if h : x.nodesOk graph = true then
-        if e : Ready.entryOk graph f.1 f.2 first = true then .same graph first h e
+        if e : x.entryOk graph f.1 f.2 first = true then .same graph first h e
         else .undecided (rejected f.1 f.2)
       else
         let bad := graph.nodes.find? fun n =>
@@ -673,7 +690,7 @@ private def twins (x : Ready p q) (g : Guide) (pairs : List (SFunc × SFunc)) :
   let graph : Graph := ⟨t.nodes, t.posts⟩
   if h : x.nodesOk graph = true then
     return found.toList.map fun (f, first) => ⟨f, first.bind fun first =>
-      if e : Ready.entryOk graph f.1 f.2 first = true then some (.same graph first h e) else none⟩
+      if e : x.entryOk graph f.1 f.2 first = true then some (.same graph first h e) else none⟩
   return found.toList.map fun (f, _) => ⟨f, none⟩
 
 /-- Compare pairs of functions. Only functions whose code changed, or something that they call, need the

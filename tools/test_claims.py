@@ -2,8 +2,8 @@
 
 Usage: python3 -I tools/test_claims.py [--list COMMAND]
 
-The commands are `hc gas`, `advise`, `bound`, `op`, `rule`, `same`, `diff`, `optimize` and `verify`. This needs
-no build. It reads the text in their source code, and the words that the pages of a command share:
+The commands are `hc gas`, `advise`, `bound`, `op`, `rule`, `same`, `diff`, `optimize`, `verify` and `run`. This
+needs no build. It reads the text in their source code, and the words that the pages of a command share:
 
   * each word of CLAIM in a printed text is part of code in the first column of the command's table, or of
     the table for all commands. So a new claim, or a claim word more in an old sentence, fails here
@@ -44,6 +44,7 @@ COMMANDS = {
     "hc rule": ["engine/lab/[!w]*.rs"],
     "hc same": ["same/*.rs"],
     "hc diff": ["diff/*.rs", "lines.rs"],
+    "hc run": ["run.rs"],
     "hc optimize and hc verify": ["engine/*.rs"],
 }
 SHARED = ["report.rs", "exit.rs", "fresh.rs", "summary.rs"]
@@ -305,7 +306,7 @@ def exits(page: str) -> None:
     rows = {row[0].strip("`"): row[1:] for row in tables(page).get("Exit codes", []) if row[0].startswith("`")}
     for title, patterns in COMMANDS.items():
         code = "".join(tested(file.read_text()) for pattern in patterns for file in SOURCE.glob(pattern))
-        both = ("FINDING|Verdict::Finding|No::because", "UNKNOWN|Verdict::Unknown|Failure::error")
+        both = ("FINDING|Verdict::Finding|No::because", "UNKNOWN|Verdict::Unknown|Failure::error|Code::Unsupported")
         uses = [re.search(rf"\b(?:{name})\b", code) is not None for name in both]
         names = title.split(" and ")
         if missing := [name for name in names if len(rows.get(name, [])) != 3]:

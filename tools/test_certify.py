@@ -14,6 +14,7 @@ patterns such as `forged-*` and the areas that `--list` shows. The gate runs all
 from __future__ import annotations
 
 import argparse
+import hashlib
 import itertools
 import json
 import os
@@ -23,6 +24,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _common import REPO, UPSTREAM_VERSION  # noqa: E402
@@ -34,10 +36,10 @@ from fetch_scarb import executable as scarb_program  # noqa: E402
 CORPUS = REPO / "conformance/corpus"
 LOOP = CORPUS / "loop_sum/program.cairo"
 PREFIX = "HairyCairoChecker.V1.SourceSierra."
-TOP = {"format", "hc", "cairo", "input", "result", "exit_code", "reasons", "claims", "required", "code", "next",
+TOP = {"format", "hc", "cairo", "input", "result", "exit_code", "reasons", "notes", "claims", "required", "code", "next",
        "reject_external", "source_covered", "production", "units", "not_covered", "overrides", "programs"}
-UNIT = {"name", "metered", "refusal", "functions", "statements", "entry_points", "sources", "sha256",
-        "proved", "assumptions", "checks"}
+UNIT = {"name", "metered", "edition", "warnings", "refusal", "functions", "statements", "entry_points", "sources", "sha256",
+        "compiled_class_hash", "proved", "assumptions", "checks"}
 CHECK = {"id", "status", "reason", "help", "place", "receipt", "claims", "offers"}
 PROVED = {"claim", "strength", "checked_by", "proved", "limits", "functions", "parts", "headroom", "runs", "theorem",
           "premises"}
@@ -103,6 +105,10 @@ class Tests:
         require(result != "error" or report["next"] or report["code"] == "other", f"{where}no next step")
         for unit in report["units"]:
             require(set(unit) == UNIT, f"{where}unit fields")
+            # Only a class has this hash, and only a class whose certified code is known.
+            compiled = unit["compiled_class_hash"]
+            if not unit["entry_points"] or not unit["proved"]:
+                require(not (compiled or {}).get("blake2s"), f"{where}a hash of code that is not certified")
             places = [unit["refusal"]] if unit["refusal"] else []
             for check in unit["checks"]:
                 require(set(check) == CHECK, f"{where}check fields")
@@ -261,6 +267,91 @@ def refusals(t: Tests) -> None:
         require(row(report, name)["status"] == "not applicable", f"{name} with two source files")
 
 
+def printed(t: Tests, *args) -> str:
+    """The report for people, as one line."""
+    done = subprocess.run([t.args.hc, "certify", *map(str, args)], env=t.tools(), capture_output=True, text=True)
+    return " ".join(done.stdout.split())
+
+
+def warnings(t: Tests) -> None:
+    """A warning does not stop a program, as in Scarb. An error comes before the warning that it causes."""
+    path = program(t.work, "hints/unused.cairo", "fn main() -> u32 {\n    let count = 2;\n    1\n}\n")
+    place = {"file": str(path), "line": 2, "column": 9, "function": None, "inside": None}
+    unit = t.certify(path, result="certified")["units"][0]
+    require(unit["warnings"] == [{"text": "unused variable count", "place": place}], f"warnings: {unit['warnings']}")
+    require(f"unused variable count, at {path}:2:9" in printed(t, path), "the text hides a warning")
+    many = "".join(f"    let x{n} = {n}_u32;\n" for n in range(12))
+    path = program(t.work, "hints/many.cairo", f"fn main() -> u32 {{\n{many}    1\n}}\n")
+    require(len(t.certify(path, result="certified")["units"][0]["warnings"]) == 12, "all warnings in JSON")
+    shown = printed(t, path)
+    require("unused variable x9" in shown and "x10" not in shown and "and 2 more" in shown, f"many warnings: {shown}")
+    path = program(t.work, "hints/typo.cairo", "fn main() -> u32 {\n    let count = 2;\n    conut\n}\n")
+    why = t.certify(path, result="not-certified")["units"][0]["refusal"]
+    require("conut" in why["reason"] and why["place"]["line"] == 3, f"a warning hides the error: {why}")
+    require("Correct the program" not in why["help"] and "hc-oracle compile" in why["help"], f"blame: {why['help']}")
+    moved = "fn f(a: Array<u32>) -> u32 {\n    let b = a;\n    a.len() + b.len()\n}\nfn main() -> u32 { f(array![1]) }\n"
+    why = t.certify(program(t.work, "hints/moved.cairo", moved), result="not-certified")["units"][0]["refusal"]
+    require(why["place"]["line"] == 3 and "`a`, moved at 2:13" in why["reason"], f"place of a move: {why}")
+    # The other commands keep the strict default of the official compiler, and have an option.
+    for front in ("native", "upstream"):
+        source, sierra = t.work / "hints/unused.cairo", t.work / f"hints/{front}.json"
+        command = [t.args.hc, "compile-cairo", source, "-o", sierra, "--frontend", front]
+        done = subprocess.run(command, env=t.tools(), capture_output=True, text=True)
+        require(done.returncode == 1 and not sierra.exists(), f"{front}: a warning without the option: {done}")
+        done = subprocess.run([*command, "--allow-warnings"], env=t.tools(), capture_output=True, text=True)
+        require(done.returncode == 0 and sierra.exists(), f"{front}: an allowed warning: {done}")
+        require("warning" in done.stderr.lower() and "count" in done.stderr, f"{front} hides a warning: {done.stderr}")
+    env = t.tools(HC_SCARB=str(scarb_program(UPSTREAM_VERSION)))
+    root = t.work / "hints/project"
+    program(root, "src/lib.cairo", "fn main() -> u32 {\n    let count = 2;\n    1\n}\n")
+    program(root, "Scarb.toml", PACKAGE.format("p"))
+    unit = t.certify(root, result="certified", env=env)["units"][0]
+    require(len(unit["warnings"]) == 1 and unit["edition"] == "2024_07", f"a project: {unit}")
+    program(root, "Scarb.toml", PACKAGE.format("p") + "\n[cairo]\nallow-warnings = false\n")
+    why = t.certify(root, result="not-certified", env=env)["units"][0]["refusal"]
+    require("allow-warnings = false" in why["help"], f"a strict project: {why}")
+
+
+def first_lines(t: Tests) -> None:
+    """The report says at the top which code and which edition it is about, and what a new user can do."""
+    private = "mod bank {\n    fn secret() -> u32 { 7 }\n}\nfn main() -> u32 { bank::secret() }\n"
+    path = program(t.work, "first/private.cairo", private)
+    report = t.certify(path, result="certified")
+    notes = " ".join(report["notes"])
+    require(report["units"][0]["edition"] == "2023_01" and "--edition" in notes and "`pub`" in notes, f"edition: {notes}")
+    require("hc made the code that was checked" in notes and "Scarb" in notes, f"whose code: {notes}")
+    shown = printed(t, path)
+    require(shown.index("hc made the code") < shown.index("What is proved"), "the note comes too late")
+    why = t.certify(path, "--edition", "2025_12", result="not-certified")["units"][0]["refusal"]
+    require("private" in why["reason"] and why["place"]["line"] == 4, f"a later edition: {why}")
+    public = program(t.work, "first/public.cairo", private.replace("fn secret", "pub fn secret"))
+    report = t.certify(public, "--edition", "2025_12", "-o", t.work / "first/out", result="certified")
+    require(report["units"][0]["edition"] == "2025_12" and len(report["notes"]) == 1, f"notes: {report['notes']}")
+    require(str(t.work / "first/out") in report["notes"][0], f"the directory of the code: {report['notes']}")
+    contract = "#[starknet::contract]\nmod c {\n    #[storage]\n    struct Storage { x: u32 }\n" \
+               "    #[external(v0)]\n    fn f(self: @ContractState) -> u32 { 1 }\n}\n"
+    notes = " ".join(t.certify(program(t.work, "first/contract.cairo", contract), result="certified")["notes"])
+    require("NOT about the class" in notes and ".contract_class.json" in notes, f"a contract: {notes}")
+    printing = 'fn main() -> u32 {\n    let x = 5_u32;\n    println!("Hello, {x}!");\n    x\n}\n'
+    t.certify(program(t.work, "first/hello.cairo", printing), result="certified")
+    # `scarb new` makes an executable.
+    env = t.tools(HC_SCARB=str(scarb_program(UPSTREAM_VERSION)))
+    root = t.work / "first/executable"
+    manifest = '[package]\nname = "hello"\nversion = "0.1.0"\nedition = "2025_12"\n\n[executable]\n\n[cairo]\n' \
+               'enable-gas = false\n\n[dependencies]\ncairo_execute = "2.22.0"\n'
+    program(root, "Scarb.toml", manifest)
+    program(root, "src/lib.cairo", '#[executable]\nfn main() {\n    println!("Hello, World!");\n}\n')
+    why = t.certify(root, result="not-certified", env=env)["units"][0]["refusal"]
+    require("[lib]" in why["reason"] and "is an executable" in why["reason"], f"an executable: {why}")
+    # The advice works.
+    program(root, "Scarb.toml", manifest.replace("[executable]", "[lib]").replace('cairo_execute = "2.22.0"\n', ""))
+    program(root, "src/lib.cairo", 'fn main() {\n    println!("Hello, World!");\n}\n')
+    t.certify(root, result="certified", env=env)
+    for args in ((root, "--edition", "2024_07"),):
+        reasons = t.certify(*args, result="error", env=env)["reasons"]
+        require("Scarb.toml" in " ".join(reasons), f"the edition of a project: {reasons}")
+
+
 def places(t: Tests) -> None:
     """A refused statement leads to the user's line, also when library code holds it."""
     report = t.certify(CORPUS / "loop_sum/program.cairo", "--require", "typed", result="not-certified")
@@ -330,6 +421,8 @@ def lying_projects(t: Tests) -> None:
         ("stray file", (TEN, TWELVE, {}), {lib: "mod old;\n"}, [], [], stray),
         ("stray file in a comment", ("// mod old;\n" + TEN, TWELVE, {}), {lib: "mod old;\n"}, [], [], stray),
         ("stray file beside the right program", (TEN, TWELVE, {}), {}, [], [old], stray),
+        ("stray file in another corelib/src", (TEN, TWELVE, {"src/corelib/src/x.cairo": TWELVE}), {}, [],
+         ["src/corelib/src/x.cairo"], stray),
         ("hidden stray file", (TEN, TWELVE, {}), {lib: "mod old;\n"}, [old], [], None),
         ("another text", (TEN, TWELVE, {}), {lib: TWELVE}, [], [], None),
         ("declared module", ("mod old;\n" + TEN, TWELVE, {}), {}, [], [], None),
@@ -346,7 +439,12 @@ def lying_projects(t: Tests) -> None:
         for case in cases:
             t.later(lying_project, t, env, flags, *case)
         t.later(honest_project, t, env, flags)
+        for restore in ("front end", "second backend", None):
+            t.later(writing_front_end, t, env, flags, "one", "two", restore)
+        t.later(writing_front_end, t, env, flags, "two", "one", None)
+        t.later(late_change, t, env, flags)
     t.later(module_files, t, env)
+    t.later(scarb_messages, t, env)
 
 
 def lying_project(t, env, flags, label, given, texts, hide, show, error) -> None:
@@ -366,6 +464,60 @@ def lying_project(t, env, flags, label, given, texts, hide, show, error) -> None
     if not error:
         require(all(c["status"] in ("refused", "not applicable") for c in report["units"][0]["checks"]
                     if c["id"] in SOURCE_CHECKS), f"{where}: a check about the source accepts")
+
+
+def writing_front_end(t, env, flags, during, member, restore) -> None:
+    """hc reads all members before the front end runs, and compares them after the last program."""
+    root = own_folder(t)
+    program(root, "Scarb.toml", '[workspace]\nmembers = ["one", "two"]\n')
+    for name in ("one", "two"):
+        program(root, f"{name}/Scarb.toml", PACKAGE.format(name))
+        program(root, f"{name}/src/lib.cairo", TEN)
+    path = root / member / "src/lib.cairo"
+    plan = program(root, "plan.json", json.dumps({"path": str(path), "state": str(root / "compiled"), "during": during,
+                                                  "restore": restore, "old": TEN, "new": TWELVE}))
+    env = env | {"HC_HS": t.fake(t.args.hs, compile_cairo=f"member {plan}", compile=f"member {plan}")}
+    # Only this one leaves the right text at each comparison. hc then has the right text, and refuses the program.
+    hidden = restore == "front end"
+    for claim in ("source-to-casm-exact", None):
+        path.write_text(TEN)
+        (root / "compiled").unlink(missing_ok=True)
+        required = ["--require", claim] if claim else []
+        result = "error" if not hidden else "not-certified" if claim else "certified"
+        report = t.certify(root, *flags, *required, result=result, env=env)
+        where = f"{member} changed during {during}, restored by {restore}, {flags}"
+        require(not report["source_covered"], f"{where}: {report['claims']}")
+        require(hidden or "changed during the run" in " ".join(report["reasons"]), f"{where}: {report['reasons']}")
+        if hidden:
+            unit = next(u for u in report["units"] if u["name"] == f"{member}.lib.{member}")
+            require(path.read_text() == TEN and unit["sources"] == {str(path): hashlib.sha256(TEN.encode()).hexdigest()},
+                    f"{where}: the report names another text")
+            require(all(c["status"] in ("refused", "not applicable") for c in unit["checks"] if c["id"] in SOURCE_CHECKS),
+                    f"{where}: a check about the source accepts")
+
+
+def late_change(t, env, flags) -> None:
+    """The last programs change the input. Every kind of input is compared after them."""
+    root, alone = bank(t, TEN), program(own_folder(t), "p.cairo", TEN)
+    for given, path in ((root, root / "src/lib.cairo"), (root, root / "Scarb.toml"),
+                        (alone, alone)):
+        checker = t.fake(t.args.checker, source_casm=f"append {path}")
+        reasons = " ".join(t.certify(given, *flags, result="error", env=env | {"HC_CHECK": checker})["reasons"])
+        require("changed during the run" in reasons, f"{path}: {reasons}")
+
+
+def scarb_messages(t, env) -> None:
+    """Scarb prints warnings before its answer. HC_CORELIB cannot be used with a project."""
+    root = bank(t, TEN)
+    with (root / "Scarb.toml").open("a") as file:
+        file.write('path = "src/other.cairo"\n\n[experimental-features]\n')
+    done = subprocess.run([t.args.hc, "certify", root, "--require", "source-to-casm-exact", "--json"], env=env,
+                          capture_output=True, text=True)
+    require(done.returncode == 0 and json.loads(done.stdout)["result"] == "certified", f"warnings of Scarb: {done}")
+    require("unknown manifest field `lib.path`" in done.stderr, f"hc hides the warnings of Scarb: {done.stderr}")
+    library = str(corelib())
+    reasons = " ".join(t.certify(bank(t, TEN), result="error", env=env | {"HC_CORELIB": library})["reasons"])
+    require("unset HC_CORELIB" in reasons, f"a project with HC_CORELIB: {reasons}")
 
 
 def honest_project(t, env, flags) -> None:
@@ -494,6 +646,25 @@ def source_adapters(t: Tests) -> None:
         wrong = {**refused, "source_sha256": "0" * 64}
         t.later(adapter_refusal, t, path, name.replace("_", "-"), "failed", played(wrong, name, 1))
         t.later(adapter_refusal, t, path, name.replace("_", "-"), "failed", played(good, name, 1))
+
+
+def single_reads(t: Tests) -> None:
+    """The checker reads each file once. A pipe gives its text only once, so a second reading never ends."""
+    for path, flags, costs in ((CORPUS / "loop_sum/program.cairo", [], ["--costs", "costs.json"]),
+                               (program(t.work, "once.cairo", TEN), ["--no-gas"], ["--no-gas"])):
+        kept = own_folder(t) / "kept"
+        t.certify(path, *flags, "-o", kept, result="certified")
+        files = ["program.cairo", "sierra.json", "casm.json", "cert.json", "costs.json"]
+        for command in (["source-sierra", *files[:2], *costs], ["source-casm", *files, *flags]):
+            pipes = own_folder(t)
+            for name in {*files} & {*command}:
+                os.mkfifo(pipes / name)
+                threading.Thread(target=(pipes / name).write_bytes, args=[(kept / name).read_bytes()], daemon=True).start()
+            first, second = (subprocess.run(
+                [t.args.checker, *[place / word if word in files else word for word in command], "--json"],
+                capture_output=True, text=True, timeout=120) for place in (kept, pipes))
+            require(first.returncode == second.returncode == 0 and first.stdout == second.stdout,
+                    f"{command} from pipes: {first} {second}")
 
 
 def adapter_refusal(t, path, name, status, env) -> None:
@@ -704,12 +875,15 @@ def odd_inputs(t: Tests) -> None:
     require(row(report, "source-casm")["status"] == "not applicable", "a loop without a gas counter")
 
 
+def corelib() -> Path:
+    return Path(os.environ.get("HC_CORELIB", Path.home() / f".cache/hairy-cairo/cairo-{UPSTREAM_VERSION}/corelib/src"))
+
+
 def own_library(t: Tests) -> None:
     """A core library in another place, also below the program. Its files are not files of the program."""
-    cache = Path(os.environ.get("HC_CORELIB", Path.home() / f".cache/hairy-cairo/cairo-{UPSTREAM_VERSION}/corelib/src"))
     folder = own_folder(t)
     for name in ("library", "app/library"):
-        shutil.copytree(cache, folder / name)
+        shutil.copytree(corelib(), folder / name)
         path = program(folder, "app/p.cairo", TEN)
         report = t.certify(path, "--require", "source-to-casm-exact", result="certified",
                            env=t.tools(HC_CORELIB=str(folder / name)))
@@ -723,9 +897,12 @@ def file_names(t: Tests) -> None:
     require(row(report, "source-names")["receipt"]["module"] == "crate_dir", "the module of lib.cairo")
     check = row(t.certify(program(own_folder(t), "core.cairo", TEN), result="certified"), "source-check-metered")
     require(check["status"] == "refused" and "core.cairo" in check["help"], f"core.cairo: {check}")
-    for listed, reason in (([], "the list lacks it"), (["stray.cairo"], "no `mod` line leads to it")):
+    for listed, reason in (([], "the list lacks it"), (["stray.cairo"], "no `mod` line leads to it"),
+                           (["corelib/src/stray.cairo"], "no `mod` line leads to it")):
         folder = own_folder(t)
-        path, _ = program(folder, "p.cairo", TEN), program(folder, "stray.cairo", TEN)
+        path = program(folder, "p.cairo", TEN)
+        for name in listed:
+            program(folder, name, TEN)
         plan = program(folder, "plan.json", json.dumps({"texts": {}, "hide": [] if listed else [str(path)],
                                                         "show": [str(folder / name) for name in listed]}))
         env = t.tools(HC_HS=t.fake(t.args.hs, compile_cairo=f"project {plan}"))
@@ -759,6 +936,10 @@ def class_reader(t: Tests, class_file: Path) -> None:
     """hc reads the class itself. An hc-oracle that gives another program proves nothing."""
     unit = t.certify(class_file, result="certified")["units"][0]
     require("class" in {a["name"] for a in unit["assumptions"]}, "the report does not name the class reader")
+    copy = program(own_folder(t), "copy.contract_class.json", class_file.read_text())
+    checker = t.fake(t.args.checker, sierra_casm_complete=f"append {copy}")
+    reasons = " ".join(t.certify(copy, result="error", env=t.tools(HC_CHECK=checker))["reasons"])
+    require("changed during the run" in reasons, f"a class that changes: {reasons}")
     other = class_file.with_name("minimal_contract__minimal_contract.contract_class.json")
     modes = [f"other {other}", "crash", "exit 0", "inside input.sierra.json statements",
              "inside input.sierra.json type_declarations", "inside input.sierra.json limit",
@@ -766,6 +947,13 @@ def class_reader(t: Tests, class_file: Path) -> None:
     for mode in modes:
         oracle = t.fake(t.args.oracle, class_inputs=mode)
         t.later(lying_reader, t, class_file, mode, t.tools(HC_ORACLE=oracle))
+    # The compiled class hash is known only if the official compiler makes the certified code.
+    known = unit["compiled_class_hash"]
+    require(known["basis"] == "compared" and known["blake2s"].startswith("0x"), f"no compiled class hash: {known}")
+    modes = [("class_casm", mode) for mode in ("crash", "exit 0", f"other {other}", "file -o bytecode")]
+    modes += [("compiled_class_hash", mode) for mode in ("crash", "exit 0", "truncated")]
+    for command, mode in modes:
+        t.later(unknown_hash, t, class_file, t.tools(HC_ORACLE=t.fake(t.args.oracle, **{command: mode})))
     # A changed class is another program for both readers, or no program at all.
     value = json.loads(class_file.read_text())
     words = value["sierra_program"]
@@ -782,6 +970,13 @@ def class_reader(t: Tests, class_file: Path) -> None:
     for name, changed in (("cut", words[:-1]), ("longer", [*words, "0x0"]), ("word", ["0x1", *words])):
         bad = program(t.work, f"{name}.contract_class.json", json.dumps({**value, "sierra_program": changed}))
         t.later(t.certify, bad, result="error")
+
+
+def unknown_hash(t, class_file, env) -> None:
+    """The claims do not need this hash, so they stay."""
+    found = t.certify(class_file, result="certified", env=env)["units"][0]["compiled_class_hash"]
+    require(found["basis"] == "unknown" and found["reason"], f"a hash without a source: {found}")
+    require(found["blake2s"] is None and found["poseidon"] is None, f"a hash without a source: {found}")
 
 
 def lying_reader(t, class_file, mode, env) -> None:
@@ -855,9 +1050,9 @@ FORGED = [
     ((CORPUS / "div_rem/program.cairo", "--no-gas"), ["source-sierra", "source-casm"]),
 ]
 GROUPS = {
-    "refusals": refusals, "places": places, "projects": projects, "lying-projects": lying_projects,
+    "refusals": refusals, "warnings": warnings, "first-lines": first_lines, "places": places, "projects": projects, "lying-projects": lying_projects,
     "own-library": own_library, "file-names": file_names, "usage": lambda t: usage(t, t.class_file), "files": files,
-    "source-adapters": source_adapters, "stored-files": stored_files, "read-names": read_names, "pairing": pairing,
+    "source-adapters": source_adapters, "single-reads": single_reads, "stored-files": stored_files, "read-names": read_names, "pairing": pairing,
     "both-claims": both_claims, "odd-inputs": odd_inputs, "overrides": lambda t: overrides(t, t.class_file),
     "class-reader": lambda t: class_reader(t, t.class_file), "class-adapter": lambda t: class_adapter(t, t.class_file),
     "no-answers": lambda t: no_answers(t, LOOP), "mismatches": lambda t: mismatches(t, LOOP),
@@ -865,9 +1060,9 @@ GROUPS = {
 # The answers of one check. `forgeries` runs them, because several checks share an honest run.
 GROUPS |= {f"forged-{name}": None for _, checks in FORGED for name in checks}
 AREAS = {
-    "report": ["refusals", "places", "files", "usage", "overrides", "stored-files", "both-claims"],
-    "input": ["refusals", "projects", "lying-projects", "own-library", "file-names", "odd-inputs", "usage"],
-    "source": ["source-adapters", "stored-files", "both-claims", "file-names", "read-names", "pairing", "forged-source-*"],
+    "report": ["refusals", "warnings", "first-lines", "places", "files", "usage", "overrides", "stored-files", "both-claims"],
+    "input": ["refusals", "warnings", "first-lines", "projects", "lying-projects", "own-library", "file-names", "odd-inputs", "usage"],
+    "source": ["source-adapters", "single-reads", "stored-files", "both-claims", "file-names", "read-names", "pairing", "forged-source-*"],
     "backend": ["files", "no-answers", "mismatches", "forged-sierra-casm-*", "forged-lir-sierra"],
     "class": ["usage", "overrides", "class-*"],
 }

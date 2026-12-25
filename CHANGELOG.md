@@ -17,6 +17,12 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 - `hc optimize --contract` rewrites the Sierra of a contract so that it never costs more gas, up to the point
   where the old program runs out of gas. `hc verify` checks the result again. See
   [Optimize for gas](docs/guide/optimize.md#contracts-and-never-dearer).
+- `hc run` runs a function of a certified program, of a Cairo file or of a Scarb library in the official Cairo VM. It
+  takes arguments and shows results as you write them in Cairo, such as `[1, 2]`, and a panic with its words. See
+  [Run it](docs/guide/first-program.md#run-it).
+- `hc certify --edition` chooses the edition of a single file, and the report names the edition. The fields `notes`,
+  `edition` and `warnings` of the JSON report are new.
+- `print!`, `println!` and `x.print()` compile, so the usual first program works.
 - `hc gas` gives the gas of Starknet Foundry tests to source lines, and `hc gas diff` names the edits behind a
   change. See [Find where gas goes](docs/gas.md). These are measurements and not proofs.
 - `hc advise` proposes patches that save gas in those tests. See [Make a contract cheaper](docs/advise.md).
@@ -28,7 +34,8 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
   transaction, and tries constants that only one version has.
 - `hc verify --class` compares the class that you will declare with the verified program and with the original class.
   `hc optimize --contract` and `hc verify --contract` take a contract class directly, without `hc-oracle class-inputs`.
-- `hc certify --casm` compares a compiled class from Scarb or the network with the code that was certified.
+- `hc certify` prints the compiled class hash of the certified code, which you can compare with the network. `--casm`
+  compares a compiled class from Scarb or a node with this code, and refuses a class with another hash.
 - The reports of `hc certify` and `hc same` have the class hash and the digest of each class, and the digests of the
   programs that made the report. `hc version` prints the commit.
 - `hc diff` lists what changed between two versions of a contract: the entry points that reach other code, the ABI with
@@ -87,6 +94,12 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 - `hc same` names the storage variable, the keys of a map and the entry points in a difference, if the hash of the name fits.
   It shows the first call, event or message that differs. See
   [Names of storage and entry points](docs/same.md#names-of-storage-and-entry-points).
+- The search of `hc same` runs the code behind the check of a Stark signature. It signs with a key of its own, and the report
+  says so. See [Behind the check of a signature](docs/same.md#behind-the-check-of-a-signature).
+- `hc same --ignore-panic-data` proves on request a weaker claim, `same apart from panic data`, for a change of an error text. So you
+  learn whether the text is the only change. See [A version with other error texts](docs/same.md#a-version-with-other-error-texts).
+- `hc same` goes on after the first difference and lists the kinds of differences that it met, for example `only the new version
+  fails` and `the storage`. Before, new panic data could hide a change of the money.
 - `hc bound` has a second name for each parameter that stays the same when lines move, and `conditional` in the JSON.
 - [What stands behind each claim](docs/spec/30-claims-of-commands.md) of `hc gas`, `advise`, `bound`, `op`, `rule`,
   `same`, `diff`, `optimize` and `verify`. A test fails if one of them prints a claim or writes a JSON field that the page does not explain.
@@ -105,6 +118,15 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 
 ### Changed
 
+- A warning such as an unused variable no longer stops `hc certify`, `hc optimize` and `hc verify`. The report or the
+  standard error lists it. `hc compile-cairo` and `hc-oracle compile` still refuse it, and have the new option
+  `--allow-warnings`.
+- An error comes before a warning. Before, a misspelt name was reported as an unused variable at another place.
+- `use after move` is reported at the second use, with the name of the value and the place of the move. Before, the place
+  was the first use, which is correct on its own.
+- The report of `hc certify` says at the top that `hc` made the checked code, and that the code of `scarb build` is not
+  covered. For a file with a Starknet contract it says that the report is not about the class.
+- For the executable that `scarb new` makes, `hc certify` and `hc build` say how to make a library of it.
 - `hc-check` starts about four times faster and is a sixth of its size, because the Lean compiler is no longer in it.
   `hc certify` starts it eight times or more, so it takes about half of the time on a small program.
 - `hc certify` and `hc same` show a name for an entry point only if its hash is the selector. Before, a class file could show
@@ -129,6 +151,14 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 - `hc certify` finds the files of a program itself, from its `mod` lines and from Scarb. Before, a faulty front end could
   leave out the first file of a Scarb project and get a claim about another file. A list from the front end that does not
   fit is an error now, and a project with a dependency gets no claim about the source.
+- `hc certify` reads the files of all targets before it starts any program except Scarb, and compares them after the
+  last one. Before, a front end that wrote to the files of another workspace member could get a claim about a text that
+  it had removed again. A stray file is excused only below the directory in `HC_CORELIB`, no longer below every
+  directory `corelib/src`.
+- `hc-check source-sierra` and `hc-check source-casm` read each file once, so the digests in a receipt always belong to
+  the text that was checked.
+- Warnings of Scarb about a manifest no longer stop `hc certify` and `hc build`. They appear on standard error. The
+  error for a Scarb project with `HC_CORELIB` says what to do.
 - `hc certify` accepts a core library in any directory that `HC_CORELIB` names, and can prove a file named `lib.cairo`
   from its source. The report names the functions that are only parts of others.
 - `hc certify` refuses a program that reads a file outside its directory through a symbolic link.
@@ -136,7 +166,13 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
   [Contributing](CONTRIBUTING.md).
 - An error about a missing tool or core library names what is missing.
 - `hc same`, `hc bound` and `hc certify` refuse a class file if its source changed after the build. Before, they gave an
-  answer about the old code without a warning. `--allow-stale` accepts it.
+  answer about the old code without a warning. `--allow-stale` accepts it. If `scarb` has another Cairo version than the
+  class, the error names both and not a change of the source. The build for the comparison leaves `Scarb.lock` as it was.
+- The Markdown summary of `hc same` has the class hashes, the digests, the programs, every warning of the report and the lines that no
+  input ran. The summary of `hc diff` has the class hashes and digests. Before, a summary could look better than the report.
+- `hc same` proves a harmless change after several hashes, and names the changed line of a harmful one there. Before, it stopped at the
+  check of a signature in both cases.
+- The input of a difference in `hc same` lists only answers of other contracts that one of the versions asked for.
 - `hc bound` no longer says `for all inputs` about a limit that depends on a value of `--set`. A limit with loops, events
   or calls of other contracts is called `estimated`, and the limits say `if the call returns`.
 - `hc advise --measure` no longer adds estimated storage gas to the line `measured`, and gives `tests fail` if a fuzz test

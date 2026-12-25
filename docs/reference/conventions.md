@@ -1,21 +1,22 @@
 # Conventions of the `hc` commands
 
 These rules hold for the commands with a report: `certify`, `diff`, `same`, `gas`, `gas diff`, `advise`, `bound`,
-`optimize`, `verify`, `op` and `rule`. [Which command do I need?](../guide/README.md) leads to each of them.
+`optimize`, `verify`, `op`, `rule` and `run`. [Which command do I need?](../guide/README.md) leads to each of them.
 
 ## Exit codes
 
 | Code | Meaning | Examples |
 | --- | --- | --- |
 | 0 | Yes, or the report is complete | Certified, all entry points are the same, no limit is exceeded |
-| 1 | No: there is a finding | Not certified, a difference was shown, a call is over the limit, a check refused a bundle |
+| 1 | No: there is a finding | Not certified, a difference was shown, a call is over the limit, a check refused a bundle, a program panicked in `hc run` |
 | 2 | Error: the command gives no answer | A wrong option, a damaged file, a tool that is missing |
 | 3 | Unknown: a part could not be decided, measured or read | `hc same` has an entry point that is not decided |
 
 If there is a finding and also something unknown, the code is 1. `--allow-unknown` turns 3 into 0. The report
 still names what is unknown. `hc certify`, `hc optimize`, `hc verify` and `hc op` have no report with 3:
 what they cannot prove is not certified, and what the checker does not accept is not used. If our front end
-does not support the source, or a class is too old, `hc optimize` and `hc verify` end with 3 and an error that says so.
+does not support the source, or a class is too old, `hc optimize`, `hc verify` and `hc run` end with 3 and an
+error that says so. `hc run` takes no class.
 
 The [single steps](commands.md), such as `hc compile`, use 0, 1 for every error, and 3 for a program that they do
 not support. A wrong option is 2 there too.
@@ -49,6 +50,7 @@ The report goes to standard output. Messages go to standard error and start with
 | `refused:` | The answer is no, and there is no report. The exit code is 1. |
 | `unknown:` | The command does not support the input and stops, with exit code 3 |
 | `warning:` | The command goes on |
+| `note:` | What the command starts now, and why it takes longer |
 
 [Errors with a code](../errors.md) lists the codes and next steps that can follow. Do not read the text with a program.
 It can change at any time.

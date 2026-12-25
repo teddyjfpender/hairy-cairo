@@ -58,7 +58,8 @@ certificate chose its own semantics). Every v1 verdict names the metadata file i
   system calls, replies, ending and data, apart from gas. The exit code is 0 if all are the same, 2
   if one is not decided and 3 on an error. With the word `steady-reads` after the pairs, storage reads
   and questions for the execution info are no part of the comparison, under a premise that the answer
-  names. The answer is `same apart from reads` then.
+  names. The answer is `same apart from reads` then. With `any-panic-data` the data of a panic may differ, and the
+  answer is `same apart from panic data`.
 * `hc-check sierra-declarations <program.sierra.json> [steady-reads]`: what `sierra-same` takes each libfunc to do.
 * `hc-check type-sizes <program.sierra.json>`: the checker's size of every sized type, as a JSON
   object from type id to cells (compared with upstream's by `tools/check_type_sizes.py`).
@@ -452,15 +453,14 @@ private def checkNames (source sierra : String) (home : Option String) : IO UInt
 /-- Checks a Cairo file against a Sierra program. One with a gas counter needs its costs. -/
 private def checkSourceSierra (source sierra : String) (costs : Option String) : IO UInt32 := do
   let src ← IO.FS.readBinFile source
-  let bytes ← IO.FS.readBinFile sierra
-  let digests := [("source_sha256", Json.str (Sha256.hexDigest src)),
-    ("sierra_sha256", Json.str (Sha256.hexDigest bytes))]
+  let (bytes, sierra) ← captureJson sierra
+  let digest := Sha256.hexDigest bytes
+  let digests := [("source_sha256", Json.str (Sha256.hexDigest src)), ("sierra_sha256", Json.str digest)]
   let costs ← costs.mapM readJson
-  let sierra ← readJson sierra
   let result : Except String Json := match costs with
     | none => (V1.SourceSierra.accept src sierra).map (·.json)
     | some k => do
-      V1.SourceSierra.acceptMetered src sierra (← Gas.Costs.parse k .cairo222) (Sha256.hexDigest bytes)
+      V1.SourceSierra.acceptMetered src sierra (← Gas.Costs.parse k .cairo222) digest
   match result with
   | .ok j => IO.println (j.mergeObj (Json.mkObj digests)).compress; return 0
   | .error e =>
@@ -471,10 +471,12 @@ private def checkSourceSierra (source sierra : String) (costs : Option String) :
 private def checkSourceCasm (metered : Bool) (source sierra casm cert costs : String) :
     IO UInt32 := do
   let src ← IO.FS.readBinFile source
-  let digests ← [("source_sha256", source), ("sierra_sha256", sierra), ("casm_sha256", casm)].mapM
-    fun (name, path) => do return (name, Json.str (Sha256.hexDigest (← IO.FS.readBinFile path)))
-  let digest := Sha256.hexDigest (← IO.FS.readBinFile sierra)
-  let (s, c, t, k) := (← readJson sierra, ← readJson casm, ← readJson cert, ← readJson costs)
+  let (sb, s) ← captureJson sierra
+  let (cb, c) ← captureJson casm
+  let (t, k) := (← readJson cert, ← readJson costs)
+  let digest := Sha256.hexDigest sb
+  let digests := [("source_sha256", Json.str (Sha256.hexDigest src)), ("sierra_sha256", Json.str digest),
+    ("casm_sha256", Json.str (Sha256.hexDigest cb))]
   let result : Except String Json := do
     let p ← V1.Sierra.parse s
     let cert ← V1.Cert.parse t
@@ -1099,15 +1101,17 @@ private def checkImproves (old new costs costs' : String) : IO UInt32 := do
 private def checkSame (old new : String) (pairs : List String) : IO UInt32 := do
   try
     let full := pairs.contains "explain"
-    let reads : Same.Reads := if pairs.contains "steady-reads" then .steady else .calls
-    let some pairs := (pairs.filter fun s => s != "explain" && s != "steady-reads").mapM fun s => match (s.splitOn ":").map String.toNat? with
+    let scope : Same.Scope := { reads := if pairs.contains "steady-reads" then .steady else .calls
+                                quiet := pairs.contains "any-panic-data" }
+    let words := ["explain", "steady-reads", "any-panic-data"]
+    let some pairs := (pairs.filter fun s => !words.contains s).mapM fun s => match (s.splitOn ":").map String.toNat? with
         | [some i, some j] => some (i, j)
         | _ => none
       | throw (IO.userError "expected pairs of positions such as 3:4")
     let oj ← readJson old
     let nj ← readJson new
     let result : Except String (Bool × Json) := do
-      Same.report reads (← V1.Sierra.parse oj) (← V1.Sierra.parse nj) pairs full
+      Same.report scope (← V1.Sierra.parse oj) (← V1.Sierra.parse nj) pairs full
     match result with
     | .ok (all, j) => IO.println j.compress; return if all then 0 else 2
     | .error reason => IO.eprintln reason; return 3
@@ -1276,6 +1280,7 @@ def main (args : List String) : IO UInt32 := do
         | hc-check sierra-improves <source> <candidate> <costs> <candidate-costs> \
         | hc-check sierra-meanings <sierra> \
         | hc-check sierra-same <old sierra> <new sierra> <position>:<position>... [explain] [steady-reads] \
+          [any-panic-data] \
         | hc-check sierra-declarations <sierra> [steady-reads] \
         | hc-check sierra-casm-funded <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --meta <m> --costs <c> --json \
         | hc-check sierra-casm-safe <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --meta <m> --costs <c> --json \

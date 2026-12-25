@@ -6,6 +6,7 @@ module HairyCairo.Front.Typecheck.Lint
   ) where
 
 import Control.Monad (forM_, unless, void, when)
+import Control.Monad.State.Strict (StateT, execStateT, lift, modify')
 import Data.List (isPrefixOf)
 import Data.Map.Strict qualified as Map
 import Data.Set (Set)
@@ -21,7 +22,7 @@ import HairyCairo.Front.Syntax (Span)
 import HairyCairo.Front.Syntax qualified as S
 import HairyCairo.Front.Syntax.Render qualified as Render
 import HairyCairo.Front.Typecheck.Builtin.Signature (traitMethods)
-import HairyCairo.Front.Typecheck.Infer (Env (..), TC, genericArgs, walk)
+import HairyCairo.Front.Typecheck.Infer (Env (..), TC, genericArgs, walk, warn)
 import HairyCairo.Front.Typecheck.Nopanic qualified as Nopanic
 import HairyCairo.Front.Types (lastName, nameOf, tyName, typedArgs)
 import HairyCairo.Front.Types qualified as Types
@@ -52,7 +53,7 @@ checkLayout program sp = check
                       all (empty (Set.insert key seen)) fields
       _ -> False
 
--- The pinned driver rejects warnings. A discarded expression statement is
+-- The official compiler warns here. A discarded expression statement is
 -- different from an explicit `let _ = ...` acknowledgement. The type-level
 -- check applies to compound expressions as well as direct calls.
 checkIgnored :: Env -> S.Expr Span -> C.Expr -> TC ()
@@ -80,8 +81,8 @@ checkIgnored env raw expr = when (scope env /= ["core","native"]) $ do
         C.EIntrinsic name _ _ -> name `elem` ["array_len","is_empty","span","fixed_span","is_some","is_none","clone"]
         C.EMatch (C.Expr _ _ (C.EIntrinsic "match_nullable" _ _)) _ -> True
         _ -> False
-  when markedType (semError (S.exprAnn raw) ("E2064: unhandled #[must_use] type " <> tyName t))
-  when (directCall && markedCall) (semError (S.exprAnn raw) "E2069: unhandled #[must_use] function")
+  when markedType (warn env (S.exprAnn raw) ("E2064: unhandled #[must_use] type " <> tyName t))
+  when (directCall && markedCall) (warn env (S.exprAnn raw) "E2069: unhandled #[must_use] function")
 
 checkField :: Env -> Span -> Ty -> Text -> TC ()
 checkField env sp ty field = walk ty >>= inspect
@@ -113,7 +114,9 @@ checkField env sp ty field = walk ty >>= inspect
       _ -> pure ()
     inspect _ = pure ()
 
-type Uses = Either FrontError (Set Text)
+-- | An error ends the check. Warnings are collected.
+type Lint = StateT [FrontError] (Either FrontError)
+type Uses = Lint (Set Text)
 type Names = [(Text, Span)]
 
 union :: Uses -> Uses -> Uses
@@ -122,11 +125,15 @@ union = liftA2 (<>)
 gather :: Foldable f => (a -> Uses) -> f a -> Uses
 gather f = foldr (union . f) (pure Set.empty)
 
+unused :: Index -> [Text] -> Span -> Text -> Text -> Lint ()
+unused table ns sp kind name = modify' (located table ns (warning sp ("unused " <> kind <> " " <> name)) :)
+
 -- | Lexical free-name analysis. Walk a block backwards, removing each
 -- binding before adding uses from its initializer. Equal spellings in nested
 -- or consecutive scopes therefore cannot discharge the wrong obligation.
-validateUser :: Index -> Either FrontError ()
-validateUser table = do
+-- The result has the warnings.
+validateUser :: Index -> Either FrontError [FrontError]
+validateUser table = flip execStateT [] $ do
   validateImports table
   forM_ (Map.elems (items table)) $ \(Definition ns item _) -> withinSource table ns $ do
     let external sp attrs = unless (any permitsExtern (attrs <> inheritedAttributes table ns)) $
@@ -139,7 +146,7 @@ validateUser table = do
           void (block table ns fn (allows "unused_variables" attrs) body)
     case item of
       S.ItemFunction _ attrs _ fn body | ns /= ["core", "native"] -> check attrs fn body
-      S.ItemExternFunction sp attrs _ fn -> Nopanic.extern sp fn >> external sp attrs
+      S.ItemExternFunction sp attrs _ fn -> lift (Nopanic.extern sp fn) >> external sp attrs
       S.ItemExternType sp attrs _ _ _ -> external sp attrs
       S.ItemTrait _ attrs _ _ _ (Just members) -> forM_ members $ \case
         S.TraitFunction _ local fn (Just body) -> check (local <> attrs) fn body
@@ -168,7 +175,7 @@ block table ns fn permitted (S.Block _ body) = statements body
       uses <- following
       forM_ names $ \(name, sp) ->
         unless (suppressed || "_" `T.isPrefixOf` name || Set.member name uses)
-          (semError sp ("unused " <> kind <> " " <> name))
+          (unused table ns sp kind name)
       pure (uses Set.\\ Set.fromList (map fst names))
 
     variables attrs = bind "variable" (permitted || allows "unused_variables" attrs)
@@ -203,7 +210,7 @@ block table ns fn permitted (S.Block _ body) = statements body
         S.ItemUse _ _ _ _ path -> do
           let imports = importPaths path
           forM_ imports $ \(_, target) -> do
-            q <- resolve table ns sp target
+            q <- lift (resolve table ns sp target)
             case lookupSignature table q of
               Just (Definition _ S.ItemStruct {} _) -> pure ()
               Just (Definition _ S.ItemEnum {} _) -> pure ()
@@ -245,7 +252,7 @@ block table ns fn permitted (S.Block _ body) = statements body
     fallback (S.ElseIf _ next) = branch next
 
     expr syntax = do
-      when (S.fnNoPanic fn) (Nopanic.source table ns fn syntax)
+      when (S.fnNoPanic fn) (lift (Nopanic.source table ns fn syntax))
       references syntax
     references = \case
       S.EPath p -> pathUses p
@@ -277,7 +284,7 @@ block table ns fn permitted (S.Block _ body) = statements body
 -- Count implicit trait method selection and re-exports as uses. A wildcard
 -- has no single bound name. An erased macro use cannot be recovered from
 -- the expanded tree, so it is excluded from this post-expansion check.
-validateImports :: Index -> Either FrontError ()
+validateImports :: Index -> Lint ()
 validateImports table = forM_ (Map.toList (importSites table)) $ \(q, (sp, visibility)) -> do
   let ns = itemScope q
       name = lastName q
@@ -286,7 +293,7 @@ validateImports table = forM_ (Map.toList (importSites table)) $ \(q, (sp, visib
       wordsInScope = Set.unions [refs | (owner, refs) <- Map.toList uses, ns `isPrefixOf` owner]
       mentioned = Set.member name wordsInScope || any (refersTo q) (Map.toList (aliases table))
   unless (exempt || mentioned) $ withinSource table ns $ do
-    target <- resolve table ns sp [name]
+    target <- lift (resolve table ns sp [name])
     let implicit = case lookupSignature table target of
           _ | Just mode <- Function.mode target ->
               Set.member "call" wordsInScope &&
@@ -298,7 +305,7 @@ validateImports table = forM_ (Map.toList (importSites table)) $ \(q, (sp, visib
           Nothing | Just methods <- traitMethods target -> any (`Set.member` wordsInScope) methods
           Nothing -> Set.member "." wordsInScope
           _ -> False
-    unless implicit (semError sp ("unused import " <> name))
+    unless implicit (unused table ns sp "import" name)
   where
     refersTo q (other, target) = q /= other && lastName q `elem` target
     -- Reuse the syntax visitor for declaration headers, bodies, generic

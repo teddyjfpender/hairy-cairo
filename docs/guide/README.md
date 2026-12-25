@@ -9,6 +9,7 @@ proved, measured or only estimated. `hc --help` has the same groups.
 | --- | --- |
 | How do I install it? | [Install](install.md) |
 | What does it prove about my Cairo file? | `hc certify total.cairo`, in [Certify your first program](first-program.md) |
+| What does my program return? | `hc run total.cairo`, in [Run it](first-program.md#run-it). One run proves nothing. |
 | What does the report mean? | [Read a report](read-a-report.md) |
 | What does this message mean? | [Troubleshooting](troubleshooting.md) |
 
@@ -38,6 +39,8 @@ proved, measured or only estimated. `hc --help` has the same groups.
 | What do I have to trust? | [Assumptions](../assumptions.md), and the list in each report of [`hc certify`](read-a-report.md) |
 | Which entry points changed in this upgrade? | [`hc diff`](../diff.md) |
 | Is a difference between two versions intended? | [`hc same`](../same.md). It shows an input for a difference. |
+| Is the new text of an error the only change? | [`hc same --ignore-panic-data`](../same.md#a-version-with-other-error-texts) |
+| Is the certified code the code on the network? | The compiled class hash in the report of [`hc certify`](certify-a-contract.md#compare-the-compiled-class) |
 | Does the checker accept each change of an optimized program? | [`hc verify`](optimize.md), with a source that I choose |
 
 No command says that a contract is safe or does what you want.

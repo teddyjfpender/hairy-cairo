@@ -10,6 +10,7 @@
 //! - `cairo-lang-sierra-2.22.0/src/extensions/core.rs` `CoreLibfunc::supported_ids`
 
 pub mod backend;
+pub mod call;
 pub mod casm;
 pub mod census;
 pub mod certificate;
@@ -18,6 +19,7 @@ pub mod class_hash;
 pub mod class_run;
 pub mod code_run;
 pub mod compile;
+pub mod compiled_hash;
 pub mod corelib;
 pub mod declarations;
 pub mod differ;

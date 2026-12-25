@@ -5,7 +5,8 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use super::{APART, callbacks, settled, shown};
+use super::claim::{self, SAME};
+use super::{callbacks, settled, shown, signatures};
 use crate::places::setting;
 use crate::{diff, fresh, identity};
 
@@ -114,6 +115,10 @@ fn difference(out: &mut String, value: &Value) {
         let _ = writeln!(out, "      {side}: {}", ending(&value[side]));
     }
     shown::details(out, value);
+    signatures::difference(out, value);
+    if let Some(kinds) = shown::kinds(value) {
+        let _ = writeln!(out, "      {kinds}.");
+    }
     if made {
         before(out, value);
     } else if list(&input["storage"]).next().is_some() {
@@ -154,7 +159,7 @@ fn before(out: &mut String, difference: &Value) {
 }
 
 /// Lines of the source in a short form, such as `a.cairo:3, 7-9, b.cairo:1`. The JSON has all of them.
-fn ranges(lines: &Value) -> String {
+pub(super) fn ranges(lines: &Value) -> String {
     const SHOWN: usize = 12;
     let mut parts: Vec<(&str, u64, u64)> = Vec::new();
     for row in list(lines) {
@@ -208,6 +213,7 @@ fn search(out: &mut String, search: &Value) {
             "      {made} of these inputs began in a state that calls of the old version make."
         );
     }
+    signatures::search(out, search);
     let _ = writeln!(
         out,
         "      This is not evidence of equal behaviour: many inputs can end before the new code."
@@ -248,22 +254,44 @@ fn search(out: &mut String, search: &Value) {
             let _ = writeln!(out, "      {times} came to the {side} place above.");
         }
     }
-    if returned == 0 {
+    if let Some(count) = search["other_panic_data"].as_u64().filter(|count| *count > 0) {
         let _ = writeln!(
             out,
-            "      WARNING: no input returned, so this search says nothing about calls that succeed."
+            "      {count} of them panicked in both versions with other data, which --ignore-panic-data accepts."
         );
     }
+    for warning in search_warnings(search) {
+        let _ = writeln!(out, "      WARNING: {warning}.");
+    }
+}
+
+/// What a search without a difference does not say.
+fn search_warnings(search: &Value) -> Vec<String> {
+    let mut out = signatures::warning(search).into_iter().collect::<Vec<_>>();
+    if search["returned"].as_u64().unwrap_or(0) == 0 {
+        out.push("no input returned, so this search says nothing about calls that succeed".into());
+    }
+    let reached = ["old", "new"].map(|side| search["reached"][side].as_u64());
     let place = match reached {
         [Some(0), Some(0) | None] | [None, Some(0)] => "the change",
         [Some(0), Some(_)] => "the old place",
         [Some(_), Some(0)] => "the new place",
-        _ => return,
+        _ => return out,
     };
-    let _ = writeln!(
-        out,
-        "      WARNING: no input came to {place}, so this search says nothing about the code there."
-    );
+    out.push(format!("no input came to {place}, so this search says nothing about the code there"));
+    out
+}
+
+/// What a reader of this row has to know before he uses it.
+pub(super) fn entry_warnings(row: &Value) -> Vec<String> {
+    let mut out = Vec::new();
+    if let Some(name) = row["false_name"].as_str() {
+        out.push(format!("the class file calls it {name}, but that name has another selector"));
+    }
+    if row["result"] == "not decided" && row["search"].is_object() {
+        out.extend(search_warnings(&row["search"]));
+    }
+    out
 }
 
 fn entry(out: &mut String, row: &Value) {
@@ -273,11 +301,11 @@ fn entry(out: &mut String, row: &Value) {
     if !settled(row) && row["name"] != row["selector"] {
         let _ = writeln!(out, "      selector {}", text_of(&row["selector"]));
     }
-    if let Some(name) = row["false_name"].as_str() {
-        let _ = writeln!(
-            out,
-            "      WARNING: the class file calls it {name}, but that name has another selector."
-        );
+    let warnings = entry_warnings(row);
+    if row["false_name"].is_string()
+        && let Some(warning) = warnings.first()
+    {
+        let _ = writeln!(out, "      WARNING: {warning}.");
     }
     if result == "no counterpart" {
         let _ = writeln!(out, "      only in the {} class", text_of(&row["only_in"]));
@@ -326,12 +354,8 @@ fn class(out: &mut String, class: &Value) {
             text_of(&identity["file_sha256"])
         );
     }
-    // The old version is often a copy that was kept, so only the new one should be the source.
-    let check = |side: &str| (text_of(&class[side]).to_owned(), &class["source_check"][side]);
-    let ((old, old_check), (new, new_check)) = (check("old"), check("new"));
-    let warnings = [fresh::warning(&old, old_check), fresh::unproved(&new, new_check)];
-    for warning in warnings.iter().flatten() {
-        let _ = writeln!(out, "  WARNING: {warning}");
+    for warning in class_warnings(class) {
+        let _ = writeln!(out, "  WARNING: {warning}.");
     }
     if class["result"] == "no counterpart" {
         let _ = writeln!(
@@ -344,22 +368,28 @@ fn class(out: &mut String, class: &Value) {
     if !matches!(text_of(&class["abi"]["result"]), "" | "equal") {
         diff::abi_text(out, &class["abi"], usize::MAX);
     }
+}
+
+/// What does not fit together in the files of two classes.
+pub(super) fn class_warnings(class: &Value) -> Vec<String> {
+    // The old version is often a copy that was kept, so only the new one should be the source.
+    let check = |side: &str| (text_of(&class[side]).to_owned(), &class["source_check"][side]);
+    let ((old, old_check), (new, new_check)) = (check("old"), check("new"));
+    let files = [fresh::warning(&old, old_check), fresh::unproved(&new, new_check)];
+    let mut out: Vec<String> = files.into_iter().flatten().collect();
     for side in ["old", "new"] {
         let gaps = &class["abi_gaps"][side];
         let (absent, unlisted) = (words(&gaps["no_entry_point"]), words(&gaps["not_in_abi"]));
         if !absent.is_empty() {
-            let _ = writeln!(
-                out,
-                "  WARNING: the ABI of the {side} class names {absent}, but no entry point has this name."
-            );
+            out.push(format!(
+                "the ABI of the {side} class names {absent}, but no entry point has this name"
+            ));
         }
         if !unlisted.is_empty() {
-            let _ = writeln!(
-                out,
-                "  WARNING: the ABI of the {side} class leaves out the entry point {unlisted}."
-            );
+            out.push(format!("the ABI of the {side} class leaves out the entry point {unlisted}"));
         }
     }
+    out
 }
 
 /// What the searches could and could not find.
@@ -373,12 +403,11 @@ fn scope(out: &mut String, search: &Value) {
     );
 }
 
-/// The part of the counts about the weaker proof, if there is one.
+/// The part of the counts about the weaker proofs, if there are any.
 pub(super) fn apart(report: &Value) -> String {
-    match report["counts"][APART].as_u64() {
-        None | Some(0) => String::new(),
-        Some(count) => format!("{count} {APART} (proved), "),
-    }
+    let weaker = claim::ALL.map(claim::Scope::word).into_iter().filter(|word| *word != SAME);
+    let count = |word: &&str| report["counts"][*word].as_u64().filter(|count| *count > 0);
+    weaker.filter_map(|word| Some(format!("{} {word} (proved), ", count(&word)?))).collect()
 }
 
 pub(super) fn text(report: &Value) -> String {
@@ -429,12 +458,14 @@ pub(super) fn text(report: &Value) -> String {
         scope(&mut out, search);
     }
     let _ = writeln!(out, "{}", text_of(&report["claim"]));
-    if let Some(claim) = report["claim_apart_from_reads"].as_str() {
-        let _ = writeln!(out, "{claim}");
+    for claim in ["claim_apart_from_reads", "claim_apart_from_panic_data"] {
+        if let Some(claim) = report[claim].as_str() {
+            let _ = writeln!(out, "{claim}");
+        }
     }
     out += &callbacks::elsewhere(report);
     let _ = writeln!(out, "{}", text_of(&report["gas"]));
-    if count("same") + count(APART) > 0 {
+    if claim::ALL.iter().any(|scope| count(scope.word()) > 0) {
         let _ = writeln!(out, "What a proof rests on besides Lean:");
         for item in list(&report["trusted"]) {
             let _ = writeln!(out, "  * {}", text_of(item));

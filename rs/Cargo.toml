@@ -48,6 +48,8 @@ cairo-lang-syntax = "=2.22.0"
 cairo-lang-utils = "=2.22.0"
 # Upstream's VM, at the version cairo-lang-runner 2.22.0 uses: step limits for running forged CASM.
 cairo-vm = "=3.2.0"
+# Stark signatures for the inputs of `hc same`, at the version that `cairo-vm` has.
+starknet-crypto = "=0.8.1"
 # The field of `cairo-vm`, for its Poseidon hash.
 starknet-types-core = { version = "=0.2.4", default-features = false, features = ["hash"] }
 # The integer type of Sierra generic arguments (`GenericArg::Value`), at upstream's version.
@@ -64,7 +66,7 @@ serde = { version = "1", features = ["derive"] }
 # cairo-vm 3.2.0 (via cairo-lang-runner) calls `Number::from_string_unchecked`, which
 # serde_json 1.0.157 moved behind a trait. Keep below 1.0.150 until upstream catches up.
 serde_json = ">=1.0.140, <1.0.150"
-sha2 = "0.10"
+sha2 = "0.11"
 sha3 = "0.10"
 
 [workspace.lints.rust]

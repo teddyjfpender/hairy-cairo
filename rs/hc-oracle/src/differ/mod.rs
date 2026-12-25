@@ -9,6 +9,9 @@
 //! Half of the inputs start from a state that calls of the old class make (see `state`). For the
 //! others the search chooses the storage, and it replaces values that do not fit their type.
 //!
+//! A run that checks a signature gets one from the search (see `sign`), because nothing else would come
+//! behind the check.
+//!
 //! A difference that needs different answers to different calls of the two versions counts less (see
 //! `parting`), and the report says so.
 
@@ -19,8 +22,10 @@ mod parting;
 mod places;
 mod reach;
 mod run;
+mod sign;
 mod state;
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -34,7 +39,10 @@ use self::draw::{Draw, Pool, Random, fit, power};
 use self::host::{Answer, Call, Input, Kind, fields};
 use self::parting::{Parting, parting};
 use self::reach::Reach;
-use self::run::{Entry, Misfit, Outcome, PANIC, Run, Side, difference, felts, hex, outcome};
+use self::run::{
+    Entry, Misfit, Outcome, PANIC, Run, Side, difference, felts, hex, kind, outcome, part,
+};
+use self::sign::{Check, Signer};
 use self::state::{Calls, Maker, follow, in_order, known, stored};
 
 /// Format of the report.
@@ -45,8 +53,12 @@ const LOST: &str = "a difference that did not come back";
 const JOINED: usize = 16;
 /// Inputs that may be spent on a larger difference than that.
 const LARGER: usize = 500;
+/// Inputs after the largest difference, to see of which kinds the others are.
+const KINDS: usize = 200;
 /// Runs that may be spent on a simpler input.
 const SIMPLER: usize = 200;
+/// Runs that a new signature takes, more or less.
+const SIGNED: usize = 5;
 /// Inputs for which all places get the constants that only one class has.
 const SPECIAL: usize = 3;
 /// How many of these constants, and of the places of one sort, are used.
@@ -81,6 +93,8 @@ pub struct Limits {
     pub time: Duration,
     /// The same seed gives the same inputs.
     pub seed: u64,
+    /// Two calls that panic with other data are no difference.
+    pub quiet: bool,
 }
 
 /// How the arguments of an input are made.
@@ -102,17 +116,27 @@ struct Found {
     near: Vec<Input>,
     /// Inputs with a constant that only one class has, to try next.
     special: VecDeque<Input>,
+    /// Inputs with a new signature, to try next.
+    signed: VecDeque<Input>,
     /// Inputs on which both classes did the same.
     agreed: usize,
     /// Those that started from a state that calls make.
     made: usize,
     /// Those on which both returned.
     returned: usize,
+    /// Those that came to the check of a signature, and those that had one of the search there.
+    signatures: (usize, usize),
     /// How often both panicked with the same data.
     panics: BTreeMap<Vec<Felt252>, usize>,
     /// Those that came to the obstacle in the old and in the new class.
     reached: (usize, usize),
     unknown: BTreeMap<String, usize>,
+    /// Those that agreed apart from the data of a panic.
+    quiet: usize,
+    /// The data that both versions had then.
+    fails: HashSet<[Vec<Felt252>; 2]>,
+    /// How often each kind of difference came.
+    kinds: BTreeMap<String, usize>,
 }
 
 /// Why an input is not shown although the versions differ on it.
@@ -143,6 +167,9 @@ struct Search<'s, 'a> {
     random: Random,
     calls: &'s Calls<'a>,
     maker: Maker<'s, 'a>,
+    signer: RefCell<Signer>,
+    /// `Limits::quiet`.
+    quiet: bool,
 }
 
 impl Search<'_, '_> {
@@ -216,6 +243,22 @@ impl Search<'_, '_> {
         others.into_iter().chain([Felt252::MAX]).all(|value| ends(value).as_ref() == Some(&first))
     }
 
+    /// The input with signatures of the search, if a run checked others. The new class counts only if the old
+    /// one has nothing to sign, because a signature for the old one is what its users have.
+    fn sign(&self, input: &Input, old: &Run, new: &Run, draw: &Draw) -> Option<Input> {
+        if old.checks.iter().chain(&new.checks).any(Check::signed) {
+            return None;
+        }
+        let entry = match (&old.checks[..], &new.checks[..]) {
+            ([], []) => return None,
+            ([], _) => &self.new,
+            _ => &self.old,
+        };
+        self.signer.borrow_mut().sign(input, &mut |input| {
+            self.settle(input).then(|| entry.run(input, self.selector, draw).checks)
+        })
+    }
+
     /// The same difference or a larger one, with one answer for calls that differ. If the difference needs
     /// different answers, the result has these calls.
     fn join(&self, input: &mut Input) -> Option<Parting> {
@@ -253,7 +296,15 @@ impl Search<'_, '_> {
     fn again(&self, input: &mut Input) -> Option<String> {
         let draw = self.draw(input, 0, false);
         let (old, new) = self.both(input, &draw);
-        differs(input, &old, &new)
+        self.differs(input, &old, &new)
+    }
+
+    /// What differs, unless the search chose a stored value that no contract has. The old version reads
+    /// all that it wrote. If the new version rejects a value that the old one accepted, that counts.
+    fn differs(&self, input: &Input, old: &Run, new: &Run) -> Option<String> {
+        let what = difference(&old.outcome, &new.outcome)?;
+        let ignored = self.quiet && what == PANIC;
+        (!ignored && !impossible(input, old, new)).then_some(what)
     }
 
     /// Makes the storage of an input again by its calls. False if they do not work any more.
@@ -482,7 +533,7 @@ impl Search<'_, '_> {
 
     /// A simpler input with a difference of the same kind.
     fn simplify(&self, mut input: Input, what: &str) -> Input {
-        let kind = |what: &str| what.split(" at ").next().map(str::to_owned);
+        let kind = |what: &str| part(what).to_owned();
         let mut left = SIMPLER;
         let mut attempt = |input: &mut Input, change: &dyn Fn(&mut Input)| {
             let mut other = input.clone();
@@ -497,8 +548,16 @@ impl Search<'_, '_> {
             }
             let draw = self.draw(&other, 0, false);
             let (old, new) = self.both(&mut other, &draw);
-            if differs(&other, &old, &new).is_some_and(|other| kind(&other) == kind(what)) {
+            let stays =
+                |what_now: Option<String>| what_now.is_some_and(|now| kind(&now) == kind(what));
+            if stays(self.differs(&other, &old, &new)) {
                 *input = other;
+            } else if let Some(mut other) = self.sign(&other, &old, &new, &draw) {
+                // The change gave the call another hash.
+                left = left.saturating_sub(SIGNED);
+                if stays(self.again(&mut other)) {
+                    *input = other;
+                }
             }
         };
         if let Some(steps) = input.before.clone() {
@@ -568,7 +627,7 @@ impl Search<'_, '_> {
     /// Tries an input and says what differs. The input is kept if a class ran a new statement.
     fn attempt(&mut self, input: &mut Input, draw: &Draw, found: &mut Found) -> Option<String> {
         let (old, new) = self.both(input, draw);
-        let what = differs(input, &old, &new);
+        let what = self.differs(input, &old, &new);
         let nothing = match (&old.outcome, &new.outcome) {
             (Outcome::Unknown(why), _) | (_, Outcome::Unknown(why)) => Some(why.clone()),
             _ if impossible(input, &old, &new) => {
@@ -580,6 +639,10 @@ impl Search<'_, '_> {
             *found.unknown.entry(why).or_default() += 1;
             return None;
         }
+        if self.signer.borrow().hopes(found.agreed) {
+            found.signed.extend(self.sign(input, &old, &new, draw));
+        }
+        let checks: Vec<Check> = old.checks.iter().chain(&new.checks).copied().collect();
         // The obstacle of the proof is where a difference is most likely.
         let near = (
             self.near.0.is_some_and(|at| old.ran.contains(&at)),
@@ -596,15 +659,25 @@ impl Search<'_, '_> {
             return what;
         }
         found.agreed += 1;
+        let mut other = false;
+        if let (Outcome::Panicked(old), Outcome::Panicked(new)) = (&old.outcome, &new.outcome)
+            && old != new
+        {
+            found.quiet += 1;
+            // Two checks that fail in their own way can hide a call that only one version lets through.
+            other = found.fails.insert([old.clone(), new.clone()]);
+        }
         found.made += usize::from(input.before.is_some());
+        found.signatures.0 += usize::from(!checks.is_empty());
+        found.signatures.1 += usize::from(checks.iter().any(Check::signed));
         match old.outcome {
             Outcome::Panicked(data) => *found.panics.entry(data).or_default() += 1,
             _ => found.returned += 1,
         }
         found.reached.0 += usize::from(near.0);
         found.reached.1 += usize::from(near.1);
-        let near = near.0 || near.1;
-        if fresh || (near && found.near.len() < 20) {
+        let near = other || near.0 || near.1;
+        if fresh || other || (near && found.near.len() < 20) {
             let list = if near { &mut found.near } else { &mut found.kept };
             list.push(input.clone());
             if list.len() <= SPECIAL {
@@ -621,7 +694,10 @@ impl Search<'_, '_> {
             4..8 => &found.kept,
             _ => &vec![],
         };
-        let special = if runs.is_multiple_of(2) { found.special.pop_front() } else { None };
+        let special = match found.signed.pop_front() {
+            None if runs.is_multiple_of(2) => found.special.pop_front(),
+            signed => signed,
+        };
         let input = if let Some(input) = special {
             input
         } else if kept.is_empty() {
@@ -656,10 +732,12 @@ impl Search<'_, '_> {
         let mut runs = 0;
         let mut end = limits.inputs;
         let mut shown = (0, Value::Null);
+        let most = CLEAR + usize::from(self.maker.works());
         while runs < end && start.elapsed() < limits.time {
             // Only a clear difference is worth nothing but states that calls make. Few of these may get
             // past the checks of the entry point.
-            let (mut input, draw) = self.next(&mut found, runs, shown.0 >= CLEAR);
+            let made = (CLEAR..most).contains(&shown.0);
+            let (mut input, draw) = self.next(&mut found, runs, made);
             runs += 1;
             if self.attempt(&mut input, &draw, &mut found).is_none() {
                 continue;
@@ -669,10 +747,15 @@ impl Search<'_, '_> {
                 continue;
             }
             let joined = self.join(&mut input).is_none();
-            let Some(what) = self.again(&mut input) else {
+            let draw = self.draw(&input, 0, false);
+            let (old, new) = self.both(&mut input, &draw);
+            let Some(what) = self.differs(&input, &old, &new) else {
                 *found.unknown.entry(LOST.into()).or_default() += 1;
                 continue;
             };
+            if joined {
+                *found.kinds.entry(kind(&what, &old.outcome)).or_default() += 1;
+            }
             if !shown.1.is_null() && weight(&what, joined, &input) <= shown.0 {
                 continue;
             }
@@ -680,7 +763,10 @@ impl Search<'_, '_> {
             let same = self.settle(&mut input);
             // A simpler input can have a simple answer for one of two calls only.
             let apart = self.join(&mut input);
-            self.again(&mut input);
+            let draw = self.draw(&input, 0, false);
+            let (old, new) = self.both(&mut input, &draw);
+            // Only answers that a run asked for tell something.
+            input.answers.retain(|call, _| old.asked.contains(call) || new.asked.contains(call));
             // Run it again without any answer that is not in the input.
             let mut again = input.clone();
             let same = same && self.settle(&mut again);
@@ -688,16 +774,13 @@ impl Search<'_, '_> {
             let (old, new) = self.both(&mut again, &draw);
             if same
                 && again == input
-                && let Some(what) = differs(&input, &old, &new)
+                && let Some(what) = self.differs(&input, &old, &new)
             {
                 let weight = weight(&what, apart.is_none(), &input);
                 shown = (weight, self.shown(&what, &input, old, new));
-                // Go on for a while, because a larger or more certain difference tells more.
-                let most = CLEAR + usize::from(self.maker.works());
-                if weight >= most {
-                    break;
-                }
-                end = end.min(runs + LARGER);
+                // Go on for a while, because a larger or more certain difference tells more. One change can also
+                // have several effects.
+                end = end.min(runs + if weight >= most { KINDS } else { LARGER });
                 if let Some(place) = apart {
                     found.special.extend(self.agreeing(&input, &place));
                 }
@@ -706,7 +789,13 @@ impl Search<'_, '_> {
             }
             *found.unknown.entry(LOST.into()).or_default() += 1;
         }
-        let shown = shown.1;
+        let mut shown = shown.1;
+        if !shown.is_null() {
+            let mut kinds: Vec<_> = found.kinds.iter().collect();
+            kinds.sort_by_key(|(_, inputs)| std::cmp::Reverse(**inputs));
+            let row = |(what, inputs): (&String, &usize)| json!({ "what": what, "inputs": inputs });
+            shown["kinds"] = kinds.into_iter().map(row).collect();
+        }
         let ended_by = match () {
             () if !shown.is_null() => "difference",
             () if runs >= end => "inputs",
@@ -726,9 +815,10 @@ impl Search<'_, '_> {
         let addresses: Vec<_> = input.storage.keys().chain(changed.flatten()).copied().collect();
         let first = parting::first(&old, &new, input);
         let (a, b) = (outcome(&old.outcome), outcome(&new.outcome));
+        let checks = [&old, &new].map(|run| run.checks.iter().map(Check::show).collect::<Vec<_>>());
         let places = old.hashes.with(new.hashes).places(addresses.iter());
         json!({ "what": what, "input": self.show(input), "old": a, "new": b, "first": first,
-            "places": places })
+            "places": places, "signatures": { "old": checks[0], "new": checks[1] } })
     }
 
     fn report(&self, inputs: usize, found: &Found, difference: &Value) -> Value {
@@ -751,7 +841,7 @@ impl Search<'_, '_> {
             .map(|(data, times)| json!({ "data": felts(data), "times": times }))
             .collect();
         json!({ "inputs": inputs, "agreed": found.agreed, "returned": found.returned,
-            "made": found.made,
+            "other_panic_data": found.quiet, "made": found.made, "signatures": { "checked": found.signatures.0, "valid": found.signatures.1 },
             "panics": panics, "unknown": found.unknown,
             "reached": { "old": reached(self.near.0, found.reached.0),
                 "new": reached(self.near.1, found.reached.1) },
@@ -823,12 +913,6 @@ fn repair(input: &mut Input, run: &Run, accepted: &[Felt252]) -> bool {
     true
 }
 
-/// What differs, unless the search chose a stored value that no contract has. The old version reads
-/// all that it wrote. If the new version rejects a value that the old one accepted, that counts.
-fn differs(input: &Input, old: &Run, new: &Run) -> Option<String> {
-    (!impossible(input, old, new)).then(|| difference(&old.outcome, &new.outcome)).flatten()
-}
-
 /// Whether the search chose a stored value that does not fit its type.
 fn impossible(input: &Input, old: &Run, new: &Run) -> bool {
     let wrong = |run: &Run| Misfit::of(&run.outcome).is_some();
@@ -892,6 +976,8 @@ pub fn search(old: &[u8], new: &[u8], targets: &[Target], limits: Limits) -> Res
             random: Random(limits.seed),
             calls: &calls,
             maker,
+            signer: RefCell::default(),
+            quiet: limits.quiet,
         };
         let mut row = search.run(limits);
         row["kind"] = json!(kind);

@@ -59,6 +59,25 @@ strength of the proof. If two checks reached it, the line has both strengths, se
 
 Places in the source help you to read a refusal. They come from the compiler. Nothing proves them.
 
+A line that starts with `Note:` says which code the report is about. `hc` compiles your source itself, and the checks
+are about the code that it made. `scarb build` makes other code from the same source, and the report does not cover
+that code. The option `-o` writes the checked code to a directory, and [`hc run`](guide/first-program.md#run-it) runs
+it. For a [contract class](guide/certify-a-contract.md) this is different: the Sierra is the one in your file.
+
+A warning, such as an unused variable, does not stop a program. The report lists it. In a Scarb project with
+`allow-warnings = false`, a warning is a refusal, as it is for Scarb.
+
+### The edition of a file
+
+A Scarb project names its edition of Cairo in `Scarb.toml`. A single file has none, so `hc certify` uses `2023_01`, as
+the official compiler does. That edition ignores a missing `pub`. A program can therefore pass as a file, and Scarb can
+refuse it in a project with a later edition. Name the edition of your project to see what it would say:
+
+<!-- not run: it names a file of yours -->
+```sh
+hc certify program.cairo --edition 2025_12
+```
+
 ## The claims
 
 Every certified program has `sierra-to-casm`. The other claims are extra.
@@ -127,10 +146,16 @@ The command does not run `sierra-casm-funded` or the optimizer. It also does not
 with the original: [`hc verify`](guide/optimize.md#contracts-and-never-dearer) does that. Give the new class to
 `hc certify` to check its step from Sierra to CASM.
 
-A certificate is about the CASM that `hc` makes. To learn whether the compiled class of Scarb or of the network is the
-same code, give that file with `--casm`. The command compares the bytecode and, for each entry point, the selector,
-the first word and the builtins. This is a comparison and not a proof. Hints are not compared: the claims hold for any
-hints, but a class with other hints can fail to run.
+A certificate is about the CASM that `hc` makes. For a contract class the report also has the compiled class hash of this
+code, as Starknet computes it since version 0.14.1 (`blake2s`) and before (`poseidon`). The hash covers more than the checks
+do: the segments of the bytecode and the order of the entry points. So `hc-oracle` compiles the class with the official
+library too, and the hash is only in the report if the bytecode and the entry points are the certified ones. The
+[guide](guide/certify-a-contract.md#compare-the-compiled-class) says how to find this hash on the network.
+
+To compare the compiled class of Scarb or of a node, give the file with `--casm`. The command compares the prime, the
+bytecode, for each entry point the selector, the first word, the builtins and the order, and the segment lengths. This is a
+comparison and not a proof. Hints and the version of the compiler are not compared, and no hash covers them. The claims
+hold for any hints, but a class with other hints can fail to run.
 
 ## Use it in CI
 
@@ -147,8 +172,9 @@ hc certify . --require typed-family --report certify.json
 | --- | --- |
 | `--require CLAIM` | Fail when the claim is not reached. Repeat it, or separate names by commas. |
 | `--reject-external` | Fail when the proof uses an assumption named `external_*`, such as the replies of system calls. |
+| `--edition NAME` | The edition of a single file: `2023_01` (the default), `2023_10`, `2023_11`, `2024_07` or `2025_12`. |
 | `--no-gas` | Compile without a gas counter. This is another program. More checks can accept it. |
-| `--casm FILE` | For a contract class: also compare this compiled class (`*.compiled_contract_class.json`) with the code that was checked. Another bytecode or entry point gives exit code 1. |
+| `--casm FILE` | For a contract class: also compare this compiled class (`*.compiled_contract_class.json`) with the code that was checked. If anything but the hints and the compiler version differs, the exit code is 1. |
 | `--json` | Print the report as JSON. |
 | `--report FILE` | Also write the JSON report to a file. |
 | `-o DIR` | Write the compiled files, the certificates and the report to a new directory. Nothing is written if the program is not certified. |
@@ -157,8 +183,10 @@ hc certify . --require typed-family --report certify.json
 | `--allow-stale` | Accept a class file that is [older than its source](errors.md#a-class-file-that-is-older-than-its-source), with a warning. |
 
 A Scarb project can have several targets. All of them must be certified, and the claims of the report
-are the ones that every target has. Only library targets without compiler plugins are supported. To
-check a Starknet contract, build it with Scarb and give the class file to this command.
+are the ones that every target has. Only library targets without compiler plugins are supported. `scarb new`
+makes an executable target. To check its code, write `[lib]` in `Scarb.toml` in place of `[executable]`, and remove the
+dependency `cairo_execute` and the lines `#[executable]`. To check a Starknet contract, build it with Scarb and give the
+class file to this command.
 
 A failed extra check does not change the result unless you require its claim. The report still shows
 it as `failed`.
@@ -177,6 +205,7 @@ are `null`.
 | `overrides` | The variables such as `HC_CHECK` that replaced a program or the core library in this run, each with `name` and `value` |
 | `result`, `exit_code` | `certified` and 0, `not-certified` and 1, or `error` and 2 |
 | `reasons` | Why the program is not certified, as text |
+| `notes` | What to know before the result: which code was checked, and which edition the file was read with |
 | `code`, `next` | For an error, its [code](errors.md) and the next step as text. A refusal has a `next`, too, if there is advice for it. |
 | `claims` | The claims that every program in the input has |
 | `required` | Each required `claim`, and whether it was `reached` |
@@ -191,9 +220,12 @@ Each entry of `units` has these fields:
 | Field | Content |
 | --- | --- |
 | `name`, `metered` | The program, and whether it has a gas counter |
+| `edition` | The edition of the Cairo source. `null` for a class. |
+| `warnings` | The warnings of the front end, each with `text` and `place` |
 | `refusal` | `null`, or the `stage`, `reason`, `help` and `place` of a refusal by the compiler |
 | `functions`, `statements` | The size of the Sierra program |
 | `entry_points` | For a class: `kind`, `selector`, `name` and `false_name`. A `name` always has this selector, because the selector is a hash of the name. A `false_name` is one that the class gives the function although its hash is another selector. |
+| `compiled_class_hash` | For a contract class: the hash that the network has for the certified code, as `blake2s` and `poseidon`. `basis` is `compared`, or `unknown` with a `reason`. Null for other inputs |
 | `sources`, `sha256` | SHA-256 digests of the source files and of the compiled files. The source files are all that the `mod` lines lead to, also a file that `#[cfg(test)]` leaves out. |
 | `proved` | For each accepted check: `claim`, `strength`, `checked_by`, `proved`, `limits`, `premises`, `functions`, `headroom`, `runs`, `theorem`. `premises` names the assumptions that only this claim needs. |
 | `assumptions` | For each assumption: `name`, `count`, `external`, `text` |
