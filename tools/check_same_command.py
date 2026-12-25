@@ -190,6 +190,43 @@ MADE = ([(" == load(2), 'not owner');\n    store(1, value.into());",
          ("    array![load(1)].span()", "    if load(7) == core::pedersen::pedersen(load(1), 3) && small(1) > 50 "
                                         "{ return array![1].span(); }\n    array![0].span()")],
         [("small(1) > 50", "small(1) > 60")])
+# An enum in storage gets one variant more. The old version cannot have stored it, so no contract is in that state.
+VARIANT = ([("    array![load(1)].span()", "    let status = load(4);\n"
+             "    if status == 0 || status == 1 { return array![load(1)].span(); }\n"
+             "    core::panics::panic(array!['Unknown enum indicator:', status])")],
+           [("status == 1 {", "status == 1 || status == 2 {")])
+# The door opens only for one caller, and only if this caller paid in before.
+VAULT = """
+#[feature("corelib-internal-use")]
+use core::starknet::{SyscallResultTrait, StorageAddress};
+#[feature("corelib-internal-use")]
+use core::starknet::storage_access::{storage_address_from_base, storage_base_address_from_felt252};
+#[feature("corelib-internal-use")]
+use core::starknet::syscalls::{get_execution_info_syscall, storage_read_syscall, storage_write_syscall};
+
+fn who() -> felt252 { get_execution_info_syscall().unwrap_syscall().unbox().caller_address.into() }
+fn place(who: felt252) -> StorageAddress {
+    storage_address_from_base(storage_base_address_from_felt252(core::pedersen::pedersen(5, who)))
+}
+fn balance() -> u128 {
+    storage_read_syscall(0, place(who())).unwrap_syscall().try_into().expect('StoreU128 - non u128')
+}
+fn put(value: u128) { storage_write_syscall(0, place(who()), value.into()).unwrap_syscall(); }
+fn number(ref data: Span<felt252>) -> u128 { Serde::deserialize(ref data).expect('bad input') }
+fn deposit(mut data: Span<felt252>) -> Span<felt252> {
+    put(balance() + number(ref data));
+    array![].span()
+}
+fn withdraw(mut data: Span<felt252>) -> Span<felt252> {
+    let (amount, before) = (number(ref data), balance());
+    assert(amount != 0, 'zero');
+    assert(amount <= before, 'too much');
+    if DOOR { put(before - amount); }
+    array![amount.into()].span()
+}
+"""
+AMOUNT = [{"name": "amount", "type": "core::integer::u128"}]
+VAULT_ABI = [{"type": "function", "name": name, "inputs": AMOUNT} for name in ("deposit", "withdraw")]
 # Behind a check that no search passes. The first text goes into both versions.
 HIDDEN = ("    assert(value <= 100, 'too much');",
           "    assert(value <= 100, 'too much');\n"
@@ -478,7 +515,10 @@ def check_reads(tools, base, pool):
     both, new = IMPOSSIBLE
     paths = tools.pack("skipped", edited(both)), tools.pack("skipped2", edited(new, edited(both)))
     for options, read in ((), True), (("--ignore-reads",), False):
-        obstacle = tools.report(*paths, *options, "--no-search", expect=UNKNOWN)[1]["sum"]["obstacle"]
+        report, rows = tools.report(*paths, *options, "--no-search", expect=UNKNOWN)
+        obstacle = rows["sum"]["obstacle"]
+        # The option was tried and gives no proof, so the next step does not name it.
+        require("--ignore-reads" not in report["next"] or options, f"{options}: {report['next']}")
         require(("storage_read_syscall" in obstacle["reason"]) == read, f"{options}: {obstacle}")
     for name, (entry, _, edits, _) in CHANGED.items():
         new = tools.pack("new", edited(edits))
@@ -527,6 +567,18 @@ def check_states(tools, base, pool):
     paths = tools.pack("state", edited(both)), tools.pack("state2", edited(new, edited(both)))
     _, rows = tools.report(*paths, expect=UNKNOWN)
     equal_runs("a read with a check of its type", rows["sum"])
+    both, new = VARIANT
+    paths = tools.pack("state", edited(both)), tools.pack("state2", edited(new, edited(both)))
+    _, rows = tools.report(*paths, expect=UNKNOWN)
+    require(rows["limit"]["result"] == "not decided" and rows["limit"]["search"]["agreed"] > 1000,
+            f"a new variant of a stored enum: {rows['limit']}")
+    for seed in "1", "2", "3":
+        texts = VAULT.replace("DOOR", "who() != 0"), VAULT.replace("DOOR", "who() != 0x5afe1dea")
+        paths = [tools.pack(f"vault{at}", text, VAULT_ABI, ("deposit", "withdraw")) for at, text in enumerate(texts)]
+        _, rows = tools.report(*paths, "--entry", "withdraw", "--seed", seed, expect=FINDING)
+        shown = rows["withdraw"]["difference"]["input"]
+        require(shown["state"] == "made by calls" and {call["caller"] for call in shown["calls"]} == {"0x5afe1dea"},
+                f"a door behind a deposit, seed {seed}: {shown}")
     both, new = MADE
     paths = tools.pack("state", edited(both)), tools.pack("state2", edited(new, edited(both)))
     report, rows = tools.report(*paths, expect=FINDING)
@@ -566,12 +618,53 @@ def check_hidden(tools, base, pool):
     for text in ("0 came to the old place above", "0 came to the new place above",
                  "WARNING: no input came to the change, so this search says nothing about the code there",
                  "No input ran these lines of the old version: /work/src/lib.cairo:",
-                 "No input took one of the branches at these lines of the new version: /work/src/lib.cairo:",
+                 "No input took one of the branches, such as an overflow, at these lines of the new version: /work/src/lib.cairo:",
                  "The search chose: arguments,", "It kept fixed: ", "--entry set_limit --inputs 100000 --timeout 600"):
         require(code == UNKNOWN and text in flat, f"the text does not say `{text}`:\n{out}")
+    check_conditions(tools, old, old.replace(one, two))
     # With the search switched off nothing is said about inputs.
     _, out, _ = tools.same(*paths, "--no-search")
     require("came to" not in out and "--inputs" not in out, f"unexpected text:\n{out}")
+
+
+def check_conditions(tools, old, new):
+    """A condition of the source that no input fulfils has its text, and one that only the new version has comes first."""
+    sources, paths = [], []
+    for name, text in (("before", old), ("after", new)):
+        sources.append(tools.tmp / name / "src/lib.cairo")
+        sources[-1].parent.mkdir(parents=True)
+        # Every statement has a line of its own with a condition, and only the comparisons are conditions of the program.
+        places = {str(n): [[str(sources[-1]), {"start": {"line": n}}]] for n in range(5000)}
+        paths.append(tools.pack(f"{name}/c", text, places=places))
+    lines = [f"if a{n} {{" for n in range(5000)]
+
+    def rows(*texts):
+        for source, text in zip(sources, texts, strict=True):
+            source.write_text("\n".join(text))
+            os.utime(source, (1, 1))
+        report, found = tools.report(*paths, "--entry", "set_limit", expect=UNKNOWN)
+        return report, found["set_limit"]["search"]["statements"]["new"]
+    _, part = rows(lines, lines)
+    found = part["conditions_one_way"]
+    require(found and all(row["in_other_version"] is True and row["text"] == lines[row["line"] - 1] for row in found)
+            and len(found) < len(part["lines_one_way"]), f"conditions: {part}")
+    # The last one becomes a line that only the new version has.
+    door = found[-1]
+    report, part = rows([line for line in lines if line != door["text"]], lines)
+    first = part["conditions_one_way"][0]
+    require(first == {**door, "in_other_version": False}, f"the new condition is not the first: {part}")
+    place = f"{door['file']}:{door['line']} `{door['text']}`"
+    require(report["next"].startswith(f"read {place}. No input took one of the two ways there"), report["next"])
+    _, out, _ = tools.same(*paths, "--entry", "set_limit", "--markdown", tools.tmp / "door.md")
+    require(f"{place}  (only in this version)" in out
+            and f"WARNING: no input took one of the two ways at {place}" in " ".join(out.split()), f"no new condition:\n{out}")
+    # Without the old source nobody knows whether it is new. A source that changed after the build has another text.
+    sources[0].unlink()
+    part = tools.report(*paths, "--entry", "set_limit", expect=UNKNOWN)[1]["set_limit"]["search"]["statements"]["new"]
+    require({row["in_other_version"] for row in part["conditions_one_way"]} == {None}, f"no old source: {part}")
+    os.utime(sources[1], (2**32, 2**32))
+    part = tools.report(*paths, "--entry", "set_limit", expect=UNKNOWN)[1]["set_limit"]["search"]["statements"]["new"]
+    require(part["conditions_one_way"] is None, f"the text of a source that changed: {part}")
 
 
 def check_signed(tools, base, pool):
@@ -1065,6 +1158,11 @@ mkdir -p "$2/dev" && cp {new} "$2/dev/app_C.contract_class.json"
     require("scarb build" in report["next"], f"a file that nothing connects with the source: {report['next']}")
     _, out, _ = tools.same(base, chosen, "--entry", "limit", env=env)
     require("WARNING: nothing shows that" in out, f"no warning: {out}")
+    # The other commands that read one class say it in their text too, and not only in the JSON.
+    for command, args in (("bound", [chosen]), ("certify", [chosen]), ("diff", [base, chosen])):
+        _, out, err = tools.command(command, *args, env=env)
+        text = " ".join(out.split())
+        require(text.lower().count("warning: nothing shows that") == 1, f"{command}: no warning, or more than one: {out}{err}")
     (root / "out/CACHEDIR.TAG").write_text("# This file is a cache directory tag created by scarb.\n")
     for command, args in (("same", [base, chosen]), ("bound", [chosen]), ("certify", [chosen])):
         report = tools.failed(command, *args, code="stale-class", env=env)

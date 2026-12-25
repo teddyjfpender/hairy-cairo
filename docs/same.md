@@ -110,9 +110,12 @@ answer from the search too, so other contracts do not have to exist.
   ```
 
   The callers, times and answers of other contracts in these calls are still a choice of the search.
+  A change can be for one caller only, and that caller may need a deposit first. So the search also takes some of these inputs
+  and puts each constant that only one version has in the place of the caller, in all calls.
 - For the others it chooses the storage. If this state cannot occur in your contract, neither can the difference. A value
   that does not fit the type of its slot, such as a text in a `u128`, is changed into one that fits as soon as a version
-  refuses to read it.
+  refuses to read it. The same holds for a number that is no variant of a stored enum. So a new variant at the end of an enum is no
+  difference, because the old version cannot have stored it. A new variant before others changes what the old data mean, and that is one.
 
 These things count as a difference: the returned data, the panic data, the storage after the call, the events,
 the messages to L1 and the calls in their order, and the storage at the time of a call, which the called
@@ -177,7 +180,7 @@ two calls and not at what follows them: whether the real contract answers them d
 ## A version that reads less
 
 A saving of gas is often one storage read less. For the answer `same` the reads have to be the same too, so such a version is
-`not decided`, and `next` has the command for a weaker proof:
+`not decided`. The report says if a weaker proof exists, and then `next` has the command for it:
 
 ```sh
 hc same before.contract_class.json target/dev/app_Vault.contract_class.json --entry total --ignore-reads
@@ -228,7 +231,9 @@ The new version of this example has a hidden door. Line 94 puts the check of the
         ...
       This is not evidence of equal behaviour: many inputs can end before the new code.
       They ran 113 of 146 statements of the old version and 119 of 158 of the new one.
-      No input took one of the branches at these lines of the new version:
+      These conditions of the new version went the same way for all inputs:
+        new/src/lib.cairo:94 `if c * c != 0x1a3a3c8c663564bd7433549f9404 {`  (only in this version)
+      No input took one of the branches, such as an overflow, at these lines of the new version:
         new/src/lib.cairo:94
       1193 came to the old place above.
       60 came to the new place above.
@@ -255,12 +260,16 @@ caller or a hash, passes any number of inputs. So the report says what the input
   search did not find the state or the argument that this check asks for;
 - how many inputs started in a state that calls of the old version made;
 - how many came to the check of a signature, and how many of them had a [valid one](#behind-the-check-of-a-signature);
-- how much of the entry point ran, the lines of your code that no input ran, and the lines with a check that always went
-  the same way. **Read those lines yourself**;
+- which conditions in your source always went the same way, with their text. **Read these first.** Those that the old source
+  does not have come first, and `next` names one. A door for one caller looks like this. The command finds them with the names of the
+  operations and words such as `if` and `assert` in the line. It says nothing about them if the source is gone or newer than the class;
+- how much of the entry point ran, the lines of your code that no input ran, and the lines with any branch that no input took. Many
+  of these are checks that the compiler adds, such as the one for an overflow;
 - how many inputs came to the two places where the proof stopped.
 
-It prints `WARNING:` if no input returned, or if none came to one of the two places. The last lines of the report list
-what the search chose and what it kept fixed, and `next` has a command that tries more inputs. Statements without machine code
+It prints `WARNING:` if no input returned, if none came to one of the two places, or if a condition that may be new always went the
+same way. The last lines of the report list
+what the search chose and what it kept fixed, and `next` has a command that tries more inputs for one entry point, with the time that it can take. Statements without machine code
 are in no count. The number of inputs is fixed at 2000, so that two runs give the same report. A rare difference can come after them.
 
 To see source lines instead of function names, add this to `Scarb.toml` at the root of the workspace and build
@@ -360,7 +369,8 @@ The JSON has the format `hc-same/v1`:
 | `...search.made` | How many of the inputs began in a state that calls of the old version made |
 | `...search.signatures` | How many of the inputs that agreed were `checked` for a Stark signature, and how many of those had a `valid` one of the search |
 | `...search.reached` | For each version, how many of the inputs that agreed came to the obstacle. Null if a run cannot show it |
-| `...search.statements` | For each version, how many statements any input `ran`, of `all` that the entry point can reach, `lines_not_run`, and `lines_one_way` for the lines with a branch that no input took |
+| `...search.statements` | For each version, how many statements any input `ran`, of `all` that the entry point can reach, `lines_not_run`, `lines_one_way` for the lines with a branch that no input took, and `conditions_one_way` for the conditions in the source among them, with `file`, `line`, `text` and `in_other_version`: whether the other version has a line with this text. Null if a source is not known |
+| `...weaker` | If it is there, the `option` for a weaker proof that was tried, and the `result` that it gives. The answer of the report does not change |
 | `...search.chosen`, `fixed` | What the inputs varied, and what they did not |
 | `...difference` | `what` differs, the whole `input`, and what the `old` and the `new` version did |
 | `...difference.kinds` | How many inputs had each kind of difference |

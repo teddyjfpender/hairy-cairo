@@ -10,6 +10,7 @@ use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
 use super::callbacks::outgoing;
+use super::conditions::{self, Condition};
 use crate::names::{false_name, from_debug, interface, normal};
 use crate::{identity, process};
 
@@ -48,6 +49,8 @@ pub(super) struct Class {
     /// Name by position.
     by_position: Vec<String>,
     places: BTreeMap<usize, Place>,
+    /// Statements that compare values or match on one.
+    choices: BTreeSet<usize>,
 }
 
 impl Class {
@@ -123,6 +126,7 @@ impl Class {
             functions,
             by_position,
             places,
+            choices: conditions::choices(&program),
         })
     }
 
@@ -181,6 +185,43 @@ impl Class {
         some.difference(&without)
             .map(|(file, line)| json!({ "file": file, "line": line }))
             .collect()
+    }
+
+    /// A source file as it was when the class was built. `None` if it is not here or was changed after that.
+    fn source(&self, path: &Path) -> Option<String> {
+        let time = |path: &Path| path.metadata().and_then(|meta| meta.modified()).ok();
+        (time(path)? <= time(&self.path)?).then(|| std::fs::read_to_string(path).ok())?
+    }
+
+    /// The conditions in the source among these statements with a branch, each with its text. `None` if a
+    /// source is not known, because then a text could be a wrong one.
+    pub(super) fn conditions(&self, branches: &[usize]) -> Option<BTreeSet<Condition>> {
+        let mut texts: BTreeMap<&str, String> = BTreeMap::new();
+        let mut found = BTreeSet::new();
+        let places = branches.iter().filter(|at| self.choices.contains(at));
+        for place in places.filter_map(|at| self.places.get(at)).filter(|place| !place.generated) {
+            let file = place.file.as_str();
+            if !texts.contains_key(file) {
+                let named = |path: &&PathBuf| short(&path.to_string_lossy()) == file;
+                texts.insert(file, self.source(self.sources.iter().find(named)?)?);
+            }
+            let at = usize::try_from(place.line).ok()?.checked_sub(1)?;
+            let text = texts.get(file)?.lines().nth(at)?.trim().to_owned();
+            if conditions::written(&text) {
+                found.insert(Condition { file: file.to_owned(), line: place.line, text });
+            }
+        }
+        Some(found)
+    }
+
+    /// Whether a source file of this class has a line with this text. `None` if one is not known.
+    pub(super) fn has_line(&self, text: &str) -> Option<bool> {
+        if self.sources.is_empty() {
+            return None;
+        }
+        self.sources.iter().try_fold(false, |found, path| {
+            Some(self.source(path)?.lines().any(|line| line.trim() == text) || found)
+        })
     }
 
     /// The end of a path for the report: its function, and the closest line of the user. `path` has the

@@ -6,7 +6,7 @@ use std::path::Path;
 use serde_json::Value;
 
 use super::claim::{self, SAME};
-use super::{callbacks, settled, shown, signatures};
+use super::{callbacks, conditions, settled, shown, signatures};
 use crate::places::setting;
 use crate::{diff, fresh, identity};
 
@@ -235,10 +235,16 @@ fn search(out: &mut String, search: &Value) {
         ran("old"),
         ran("new")
     );
+    for side in ["new", "old"] {
+        conditions::text(out, side, search);
+    }
     for side in ["old", "new"] {
         for (field, what) in [
             ("lines_not_run", "No input ran these lines"),
-            ("lines_one_way", "No input took one of the branches at these lines"),
+            (
+                "lines_one_way",
+                "No input took one of the branches, such as an overflow, at these lines",
+            ),
         ] {
             let lines = &search["statements"][side][field];
             if list(lines).next().is_some() {
@@ -268,6 +274,11 @@ fn search(out: &mut String, search: &Value) {
 /// What a search without a difference does not say.
 fn search_warnings(search: &Value) -> Vec<String> {
     let mut out = signatures::warning(search).into_iter().collect::<Vec<_>>();
+    out.extend(
+        conditions::added(search)
+            .take(3)
+            .map(|row| format!("no input took one of the two ways at {}", conditions::place(row))),
+    );
     if search["returned"].as_u64().unwrap_or(0) == 0 {
         out.push("no input returned, so this search says nothing about calls that succeed".into());
     }
@@ -334,6 +345,11 @@ fn entry(out: &mut String, row: &Value) {
         }
         if let Some(found) = row.get("search") {
             search(out, found);
+        }
+        if let (Some(option), true) = (row["weaker"]["option"].as_str(), settled(&row["weaker"])) {
+            let result = text_of(&row["weaker"]["result"]);
+            let _ =
+                writeln!(out, "      A weaker proof exists: {option} gives the answer `{result}`.");
         }
     }
 }

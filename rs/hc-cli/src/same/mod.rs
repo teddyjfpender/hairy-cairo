@@ -9,6 +9,7 @@ mod callbacks;
 mod claim;
 mod class;
 mod compare;
+mod conditions;
 mod expected;
 mod markdown;
 mod next;

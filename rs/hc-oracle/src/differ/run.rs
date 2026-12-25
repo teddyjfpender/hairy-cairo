@@ -275,7 +275,7 @@ impl Misfit {
                 "Non ContractAddress" | "Non ClassHash" | "Non StorageAddress" => {
                     Some(Self::Bits(251))
                 }
-                "Incorrect index:" => Some(Self::Variant),
+                "Unknown enum indicator:" | "Incorrect index:" => Some(Self::Variant),
                 _ => None,
             }
         })
@@ -410,7 +410,10 @@ mod tests {
         assert_eq!(ended("Store is closed"), None);
         // Any number of variants is found in a few steps.
         let mut index = wide;
-        while let Some(next) = ended("Incorrect index:").and_then(|misfit| misfit.repair(index)) {
+        assert_eq!(ended("Incorrect index:"), ended("Unknown enum indicator:"));
+        while let Some(next) =
+            ended("Unknown enum indicator:").and_then(|misfit| misfit.repair(index))
+        {
             assert!(next < Felt252::from(5) && next != index);
             index = next;
         }

@@ -61,6 +61,8 @@ const SIMPLER: usize = 200;
 const SIGNED: usize = 5;
 /// Inputs for which all places get the constants that only one class has.
 const SPECIAL: usize = 3;
+/// Inputs that return after calls of the old class, for which one caller becomes each of these constants.
+const RENAMED: usize = 3;
 /// How many of these constants, and of the places of one sort, are used.
 const CONSTANTS: usize = 24;
 
@@ -116,8 +118,10 @@ struct Found {
     near: Vec<Input>,
     /// Inputs with a constant that only one class has, to try next.
     special: VecDeque<Input>,
-    /// Inputs with a new signature, to try next.
-    signed: VecDeque<Input>,
+    /// Inputs with a new signature or another caller, to try next.
+    ready: VecDeque<Input>,
+    /// Inputs that got another caller.
+    renamed: usize,
     /// Inputs on which both classes did the same.
     agreed: usize,
     /// Those that started from a state that calls make.
@@ -489,6 +493,25 @@ impl Search<'_, '_> {
         out
     }
 
+    /// The input with a constant that only one class has in the place of the caller, also in the calls before it.
+    /// Code for one caller can need what this caller did before, such as a deposit.
+    fn renamed(&self, input: &Input) -> Vec<Input> {
+        let Some(&old) = input.field("caller").first() else { return vec![] };
+        let address = |value: &&Felt252| {
+            **value != old && **value != Felt252::ZERO && fit(Kind::Address, **value) == **value
+        };
+        let constants = self.pool.changed.iter().take(CONSTANTS).filter(address);
+        let renamed = constants.filter_map(|&new| {
+            let mut other = input.clone();
+            edit(&mut other, |steps| {
+                steps.iter_mut().for_each(|step| step.input.rename(old, new));
+            });
+            other.rename(old, new);
+            self.settle(&mut other).then_some(other)
+        });
+        renamed.collect()
+    }
+
     /// A simpler input with a difference of the same kind.
     fn simplify(&self, mut input: Input, what: &str) -> Input {
         let kind = |what: &str| part(what).to_owned();
@@ -598,7 +621,7 @@ impl Search<'_, '_> {
             return None;
         }
         if self.signer.borrow().hopes(found.agreed) {
-            found.signed.extend(self.sign(input, &old, &new, draw));
+            found.ready.extend(self.sign(input, &old, &new, draw));
         }
         let checks: Vec<Check> = old.checks.iter().chain(&new.checks).copied().collect();
         // The obstacle of the proof is where a difference is most likely.
@@ -630,7 +653,13 @@ impl Search<'_, '_> {
         found.signatures.1 += usize::from(checks.iter().any(Check::signed));
         match old.outcome {
             Outcome::Panicked(data) => *found.panics.entry(data).or_default() += 1,
-            _ => found.returned += 1,
+            _ => {
+                found.returned += 1;
+                if input.before.is_some() && found.renamed < RENAMED {
+                    found.renamed += 1;
+                    found.ready.extend(self.renamed(input));
+                }
+            }
         }
         found.reached.0 += usize::from(near.0);
         found.reached.1 += usize::from(near.1);
@@ -652,7 +681,7 @@ impl Search<'_, '_> {
             4..8 => &found.kept,
             _ => &vec![],
         };
-        let special = match found.signed.pop_front() {
+        let special = match found.ready.pop_front() {
             None if runs.is_multiple_of(2) => found.special.pop_front(),
             signed => signed,
         };

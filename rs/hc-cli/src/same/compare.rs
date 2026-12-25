@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 
 use super::claim::Scope;
 use super::class::{Class, Key};
+use super::conditions;
 use super::words::Words;
 use super::{Options, settled};
 use crate::{names, process, report::Basis, scratch::Scratch, tool};
@@ -292,8 +293,8 @@ fn differences(
             "inputs": row["inputs"], "agreed": row["agreed"], "returned": row["returned"],
             "other_panic_data": row["other_panic_data"], "made": row["made"], "signatures": row["signatures"],
             "panics": row["panics"], "unknown": row["unknown"], "reached": row["reached"],
-            "statements": { "old": coverage(old, &row["statements"]["old"]),
-                "new": coverage(new, &row["statements"]["new"]) },
+            "statements": { "old": coverage(old, new, &row["statements"]["old"]),
+                "new": coverage(new, old, &row["statements"]["new"]) },
             "chosen": row["facts"]["chosen"], "fixed": row["facts"]["fixed"],
             "ended_by": row["ended_by"],
         });
@@ -302,6 +303,35 @@ fn differences(
             answer["basis"] = json!(Basis::Measured.word());
             answer["difference"] = difference;
             answer["difference"]["names"] = words.names(&answer["difference"]);
+        }
+    }
+    Ok(())
+}
+
+/// Learn whether a weaker proof exists that the user did not ask for. The answer stays as it is, and the next
+/// step names the option only if it helps.
+fn offer(
+    old: &Class,
+    new: &Class,
+    pairs: &[Pair],
+    options: &Options,
+    answers: &mut Answers,
+) -> Result<()> {
+    let mut wanted: BTreeMap<&str, (Scope, Vec<Pair>)> = BTreeMap::new();
+    for pair in pairs {
+        let Some(row) = answers.get(&pair.key).filter(|row| row["result"] == "not decided") else {
+            continue;
+        };
+        let reason = row["obstacle"]["reason"].as_str().unwrap_or_default();
+        if let Some((option, scope)) = Scope::weaker(options, reason) {
+            wanted.entry(option).or_insert((scope, vec![])).1.push(pair.clone());
+        }
+    }
+    for (option, (scope, pairs)) in wanted {
+        for (key, row) in proofs(old, new, &pairs, scope, options)? {
+            if let Some(answer) = answers.get_mut(&key) {
+                answer["weaker"] = json!({ "option": option, "result": row["result"] });
+            }
         }
     }
     Ok(())
@@ -351,6 +381,7 @@ pub(super) fn entry_points(
     if !options.no_search {
         differences(old, new, &pairs, scratch, options, &mut answers)?;
     }
+    offer(old, new, &pairs, options, &mut answers)?;
     let row = |key: &Key| {
         let mut row = answers
             .remove(key)
@@ -375,7 +406,7 @@ pub(super) fn alone(class: &Class, side: &str, options: &Options) -> Vec<Value> 
 
 /// How much of an entry point the inputs ran, the lines of the source that none of them ran, and
 /// the lines with a branch that none of them took.
-fn coverage(class: &Class, statements: &Value) -> Value {
+fn coverage(class: &Class, other: &Class, statements: &Value) -> Value {
     let list = |name: &str| -> Vec<usize> {
         let rows = statements[name].as_array().into_iter().flatten();
         rows.filter_map(|n| usize::try_from(n.as_u64()?).ok()).collect()
@@ -384,7 +415,8 @@ fn coverage(class: &Class, statements: &Value) -> Value {
     let lines =
         |some: &[usize], without: &[usize]| class.has_places.then(|| class.lines(some, without));
     json!({ "ran": ran.len(), "all": ran.len() + missed.len(), "lines_not_run": lines(&missed, &ran),
-        "lines_one_way": lines(&list("open"), &[]) })
+        "lines_one_way": lines(&list("open"), &[]),
+        "conditions_one_way": conditions::one_way(class, other, &list("open")) })
 }
 
 fn lonely(side: &str) -> Value {

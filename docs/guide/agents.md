@@ -69,7 +69,10 @@ These sentences are easy to get wrong:
 * `hc same` does not compare gas, and its proof ends at Sierra.
 * `changed` in `hc diff` does not say that the behaviour changed, and `equal` there compares Sierra and not gas.
 * `no difference` on many inputs is not a proof. A wrong branch that no input reached looks the same.
+* An entry in `conditions_one_way` of `hc same` with `in_other_version: false` is a new condition that no input fulfilled. A line
+  `= not decided` in a file for `--expect` accepts the entry point with it, so check that this list is empty, or read each line.
 * A limit with `conditional: true` holds only below the values of `--set`.
+* `hc same` needs an old version that is right. For a new contract, write its properties as fuzz tests in Starknet Foundry first.
 * A certificate says that the compiled code does what its Sierra does. It does not find a fault in your logic. Write tests for that.
 * A patch of `hc advise` with `breaks-stored-data` is not for a deployed contract.
 * A removed storage read is a visible change for `hc same`, so a patch of `hc advise` that removes one is `not decided`. `next` then

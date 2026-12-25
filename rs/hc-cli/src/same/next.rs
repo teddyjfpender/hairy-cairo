@@ -1,12 +1,13 @@
 //! The next step after a comparison. A program reads it and nothing else, so it has the command to run
 //! if there is one.
 
+use std::collections::BTreeSet;
 use std::fmt::Write;
 use std::path::Path;
 
 use serde_json::Value;
 
-use super::{Options, settled, signatures};
+use super::{Options, conditions, settled, signatures};
 use crate::fresh;
 use crate::process::word;
 
@@ -52,22 +53,11 @@ fn again(options: &Options, rows: &[&Value], more: &str) -> String {
     command + more
 }
 
-/// The proof stopped because one version reads something that the other one does not read there.
-fn reads(row: &Value) -> bool {
-    let reason = row["obstacle"]["reason"].as_str().unwrap_or_default();
-    ["storage_read_syscall", "get_execution_info"].iter().any(|read| reason.contains(read))
-}
-
 /// The search found nothing but other data in a panic, so the rest can still be the same.
 fn only_panics(row: &Value) -> bool {
     let difference = &row["difference"];
     difference["what"] == "the panic data"
         && difference["kinds"].as_array().is_none_or(|k| k.len() < 2)
-}
-
-/// The proof stopped because both versions panic with other data.
-fn panics(row: &Value) -> bool {
-    row["obstacle"]["reason"].as_str().is_some_and(|reason| reason.starts_with("both panic"))
 }
 
 /// What to do with the answers for these entry points and classes, or nothing if all are the same.
@@ -102,20 +92,18 @@ pub(super) fn step(options: &Options, rows: &[&Value]) -> Option<String> {
     }
     let open = of("not decided");
     if !open.is_empty() {
-        let read: Vec<&Value> = open.iter().copied().filter(|row| reads(row)).collect();
-        if !options.ignore_reads && !read.is_empty() {
-            return Some(format!(
-                "run `{}`. It can prove versions that only read storage less often or in another order",
-                again(options, &read, " --ignore-reads")
-            ));
-        }
-        let panic: Vec<&Value> = open.iter().copied().filter(|row| panics(row)).collect();
-        if !options.ignore_panic_data && !panic.is_empty() {
-            return Some(format!(
-                "run `{}`. It can prove versions where only the data of a panic differ, such as the text of an \
-                 error",
-                again(options, &panic, " --ignore-panic-data")
-            ));
+        // The command was tried, so it gives a proof for these.
+        for option in ["--ignore-reads", "--ignore-panic-data"] {
+            let helps = |row: &&Value| row["weaker"]["option"] == option && settled(&row["weaker"]);
+            let rows: Vec<&Value> = open.iter().copied().filter(helps).collect();
+            if let Some(row) = rows.first() {
+                return Some(format!(
+                    "run `{}`. It gives the weaker answer `{}`, which is proved. The report then says what it assumes \
+                     and leaves out",
+                    again(options, &rows, &format!(" {option}")),
+                    row["weaker"]["result"].as_str().unwrap_or_default()
+                ));
+            }
         }
         let unsigned: Vec<&Value> =
             open.iter().copied().filter(|row| signatures::hopeless(&row["search"])).collect();
@@ -126,12 +114,38 @@ pub(super) fn step(options: &Options, rows: &[&Value]) -> Option<String> {
                 listed(&unsigned)
             ));
         }
-        if !options.no_search && options.inputs < MORE.0 {
-            let more = format!(" --inputs {} --timeout {}", MORE.0, MORE.1);
+        // More inputs seldom find a value that only a condition in the source names.
+        let doors: Vec<String> = open
+            .iter()
+            .flat_map(|row| conditions::added(&row["search"]))
+            .map(conditions::place)
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        if let [first, rest @ ..] = &doors[..] {
+            let more = if rest.is_empty() {
+                String::new()
+            } else {
+                format!(", and {} more that the report names", rest.len())
+            };
             return Some(format!(
-                "run `{}` to try more inputs, and read the code at `obstacle`. Not decided says nothing \
-                 about the behaviour",
-                again(options, &open, &more)
+                "read {first}{more}. No input took one of the two ways there. Find out who or what does, and write a \
+                 test of {} that goes this way in both versions",
+                listed(&open)
+            ));
+        }
+        if !options.no_search && options.inputs < MORE.0 {
+            // One entry point at a time, so that the reader can judge after each one whether it is worth it.
+            let more = format!(" --inputs {} --timeout {}", MORE.0, MORE.1);
+            let others =
+                if open.len() > 1 { ", and then the same for the other entry points" } else { "" };
+            return Some(format!(
+                "read the code at `obstacle` of {}, and test it. `{}` tries more inputs{others}. It can take {} \
+                 minutes for one entry point and end without an answer. Not decided says nothing about the behaviour",
+                listed(&open),
+                again(options, &open[..1], &more),
+                // Once for the proof and once for the search.
+                2 * MORE.1 / 60,
             ));
         }
         return Some(format!(
@@ -201,7 +215,11 @@ mod tests {
     #[test]
     fn the_next_step_can_be_run() {
         let open = |name: &str, reason: &str| json!({ "result": "not decided", "name": name, "obstacle": { "reason": reason } });
-        let read = open("pay", "different operations: storage_read_syscall and return");
+        let mut read = open("pay", "different operations: storage_read_syscall and return");
+        // Without a weaker proof the option would not help.
+        read["weaker"] = json!({ "option": "--ignore-reads", "result": "not decided" });
+        assert!(!step(&options(), &[&read]).unwrap_or_default().contains("--ignore-reads"));
+        read["weaker"]["result"] = json!("same apart from reads");
         let other = open("sum", "other operands of emit_event_syscall");
         let step = |options: &Options, rows: &[&Value]| step(options, rows).unwrap_or_default();
         let mut options = options();
@@ -210,10 +228,20 @@ mod tests {
             "run `hc same before/a.json 'my target/a.json' --entry pay --ignore-reads`. "
         ));
         options.ignore_reads = true;
+        read["weaker"].take();
         let text = step(&options, &[&other, &read]);
-        assert!(text.contains(
-            "--entry pay --entry sum --ignore-reads --inputs 100000 --timeout 600` to try more"
-        ));
+        assert!(text.starts_with("read the code at `obstacle` of pay, sum"), "{text}");
+        assert!(
+            text.contains("--entry sum --ignore-reads --inputs 100000 --timeout 600` tries more")
+        );
+        assert!(text.contains("It can take 20 minutes for one entry point"), "{text}");
+        // A condition in the source that no input fulfils comes first.
+        let mut door = open("pay", "different operations");
+        let row =
+            json!({ "file": "a.cairo", "line": 7, "text": "if a {", "in_other_version": false });
+        door["search"] = json!({ "statements": { "new": { "conditions_one_way": [row] } } });
+        let text = step(&options, &[&other, &door]);
+        assert!(text.starts_with("read a.cairo:7 `if a {`. No input took"), "{text}");
         options.inputs = 100_000;
         assert!(step(&options, &[&other]).starts_with("nothing is known about sum. "));
         let same = json!({ "result": "same apart from reads", "name": "pay" });

@@ -116,6 +116,24 @@ pub struct Input {
 }
 
 impl Input {
+    /// Puts another caller in the place of one, also where its address is an argument.
+    pub(super) fn rename(&mut self, old: Felt252, new: Felt252) {
+        if self.field("caller") == [old] {
+            self.info.insert("caller", vec![new]);
+        }
+        let change = |felts: &mut Vec<Felt252>| {
+            felts.iter_mut().filter(|felt| **felt == old).for_each(|felt| *felt = new);
+        };
+        self.args.iter_mut().for_each(change);
+        let answers =
+            std::mem::take(&mut self.answers).into_iter().map(|(mut call, mut answer)| {
+                change(&mut call.calldata);
+                change(&mut answer.data);
+                (call, answer)
+            });
+        self.answers = answers.collect();
+    }
+
     /// A field of the execution info.
     pub(super) fn field(&self, name: &str) -> Vec<Felt252> {
         if let Some(value) = self.info.get(name) {
