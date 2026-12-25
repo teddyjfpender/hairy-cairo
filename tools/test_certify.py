@@ -173,8 +173,9 @@ def forgeries(tests: dict[str, Tests], path: Path, flags: list[str]) -> None:
         modes += [f"field {key}" for key in receipt if key not in FREE]
         if name == "sierra-casm-complete":
             # The list of premises comes with the receipt, and must have as many as the receipt counts.
-            modes += ["field proof_scopes", "field premises", "field closed", "premise outside", "premise renamed",
-                      "premise closed"]
+            modes += ["field proof_scopes", "field premises", "field closed", "premise closed"]
+            # Only a program with premises has one to change.
+            modes += ["premise outside", "premise renamed"] if receipt["proof_scopes"] else []
         for mode in modes:
             checker = t.fake(t.args.checker, **{name: mode})
             t.later(untrusted, t, path, flags, name, mode, checker)
@@ -1264,7 +1265,7 @@ TEXTS = {FIELD: "fn main(x: felt252, y: felt252) -> felt252 {\n    if x == 0 { y
 # Programs with their flags, and the checks whose answers are changed. A program without a directory is one of TEXTS.
 FORGED = [
     ((FIELD,), ["sierra-casm-complete", "lir-sierra", "sierra-casm-semantic", "source-check-metered"]),
-    ((LOOP,), ["sierra-casm-semantic", "source-names", "source-sierra", "source-casm"]),
+    ((LOOP,), ["sierra-casm-complete", "sierra-casm-semantic", "source-names", "source-sierra", "source-casm"]),
     ((CORPUS / "felt_compare/program.cairo",), ["sierra-casm-safe"]),
     ((CLASS_FILE,), [CALLS]),
     ((FIELD, "--no-gas"), ["sierra-casm-typed", "source-names", "source-prove"]),
