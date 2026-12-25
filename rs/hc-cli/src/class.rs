@@ -45,6 +45,9 @@ pub(crate) fn parse(path: &Path, bytes: &[u8]) -> Result<Value, Problem> {
         Ok(other) if other["bytecode"].is_array() => {
             Err(wrong("is a compiled class, without the Sierra program"))
         }
+        Ok(other) if other["funcs"].is_array() && other["statements"].is_array() => {
+            Err(wrong("is a Sierra program and not a contract class"))
+        }
         Ok(_) => Err(wrong("is not a contract class")),
         Err(error) => Err(wrong(&format!("is not a contract class: {error}"))),
     }

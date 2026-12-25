@@ -1,6 +1,7 @@
 # Certify your first program
 
-In this page you compile a small program, read what is proved about it, run it, and see a refusal.
+In this page you compile a small program, read what is proved about it, run it, see a refusal, and use the
+official front end.
 It takes about five minutes after [the installation](install.md) or [the download](download.md).
 
 Run the commands from the root of the hairy-cairo checkout or of the unpacked download:
@@ -171,12 +172,72 @@ NOT CERTIFIED
 Program: wrong.cairo
   Refused at Cairo to Sierra: FE-SEM-1: expected core::integer::u32, found core::felt252
       at wrong.cairo:2:5
-      Look at this place first. If it is right, the fault can also be in the front end of
-      hc, which does not know all of Cairo. The official compiler decides: run scarb build
-      in a Scarb project, or hc-oracle compile FILE.cairo -o FILE.sierra.json for one file.
+      Correct the program. The official Cairo 2.22.0 compiler refuses it too: error[E2042]:
+      Unexpected return type. Expected: "u32", found: "felt252". (at wrong.cairo:2:5)
 ...
 exit code 1
 ```
+
+The report names the place, the reason, and what the official compiler says about the same program.
+
+## The official front end
+
+`hc certify` uses a front end of our own to turn Cairo into Sierra. It does not support all of Cairo yet. For example, it
+cannot print a struct of yours. Save this program as `point.cairo`:
+
+```cairo file=point.cairo
+#[derive(Drop, Debug)]
+struct Point {
+    x: u32,
+    y: u32,
+}
+
+fn main() {
+    println!("{:?}", Point { x: 1, y: 2 });
+}
+```
+
+```sh
+hc certify point.cairo; echo "exit code $?"
+```
+
+```text
+NOT CERTIFIED
+...
+exit code 1
+```
+
+The official Cairo compiler accepts the program, and the indented line is the command to use. `hc` never does this
+without the option, because you get less with it:
+
+```sh
+hc certify point.cairo --frontend upstream -o point
+```
+
+```text
+CERTIFIED: Sierra to CASM
+  Claims: sierra-to-casm
+  The Cairo source is NOT covered.
+  Input: point.cairo (cairo file), Cairo 2.22.0
+...
+```
+
+The official compiler made the Sierra, and everything after that is compiled and checked as before. So **nothing is proved
+about your Cairo source**, and no option can change that for this command. The Sierra is the one that you trust with
+Scarb too. Run it:
+
+```sh
+hc run point 2>&1 | head -n 1
+```
+
+```text
+Point { x: 1, y: 2 }
+```
+
+The report also names the assumption `external_debug`: the checker does not look at what a program prints.
+
+For a Scarb project, give the same option: `hc certify . --frontend upstream` in its directory. `hc` needs
+[Scarb 2.22.0](install.md#build-a-scarb-project) for it.
 
 ## Ask for a stronger claim
 

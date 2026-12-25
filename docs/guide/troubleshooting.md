@@ -24,11 +24,14 @@ see [Errors with a code](../errors.md).
 | `gave an untrusted answer` | The answer of a tool does not fit the files. Run `unset` for each variable that starts with `HC_`, because it can name another version of a tool. Then run `make install` again. If it stays, report it. |
 | `the list of files from the front end hc-hs does not fit the program` | `hc-hs` read other files than the ones that belong to your program. Nothing was proved. Do the same as for an untrusted answer. |
 | `hc-oracle gave another Sierra program` | The two programs that read a contract class do not agree. Nothing was proved. Do the same as for an untrusted answer. |
+| `the official front end in hc-oracle failed` | `hc-oracle` crashed on your program, or it comes from another version. Run `unset HC_ORACLE`. If it stays, please report it, with the program. |
+| `the official front end allows no claim about the source` | `--require` names a claim that `--frontend upstream` can never reach. Leave out one of the two. |
 | `second-backend failed` | Our two compilers made different CASM. Nothing was proved. This is a fault in one of them. Please report it, with the program. |
 | `changed during the run` | An editor or another program wrote to a file of your program. In a workspace it can be a file of any member. Run it again. |
 | `HC_CORELIB names another core library` | A Scarb project uses the core library of Scarb. Run `unset HC_CORELIB`. |
 | `Scarb printed no metadata` | The text after it comes from Scarb. Try `scarb metadata --format-version 1` in the directory of the project. |
-| `expected Scarb and Cairo 2.22.0` | See [Build a Scarb project](install.md#build-a-scarb-project). |
+| `Scarb metadata failed` | The text after it comes from Scarb, and often names a line of `Scarb.toml`. `hc` never downloads anything. If a dependency is missing, run `scarb fetch` in the directory of the project once. |
+| `A project needs Scarb 2.22.0`, `expected Scarb and Cairo 2.22.0` | See [Build a Scarb project](install.md#build-a-scarb-project). |
 | `opening ...`, `reading ...` | The file is missing, or you may not read it. |
 | `destination already exists` | The directory after `-o` exists, for example because you ran the same command before. Nothing is overwritten. Remove the directory, or give another name. |
 
@@ -57,6 +60,9 @@ no variable starts with HC_
 
 **The report has fewer claims than yesterday.** Compare the `Checks` part of both reports. A new operation or a
 new type in a signature is the usual reason. `--require` makes such a loss visible in [CI](ci.md).
+
+**My program is not supported.** If the report prints a command with `--frontend upstream`, the official front end can
+compile your program. [Use the official front end](first-program.md#the-official-front-end) shows what you then get.
 
 **`typed` is missing.** Look for `typed-family`. Programs that can panic get that claim instead.
 

@@ -31,6 +31,8 @@ CERTIFIED: Sierra to CASM
 ```
 
 Do not require more than you have. Start without `--require`, look at the line `Claims:`, and copy it.
+If your project needs the [official front end](first-program.md#the-official-front-end), add
+`--frontend upstream`. Then only claims that start at Sierra are possible.
 
 `certify.json` is the report for programs. Read the result and the claims from it, and not from the text:
 

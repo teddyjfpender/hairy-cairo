@@ -350,7 +350,1129 @@
    "result": "certified"
   }
  },
- "format": "hc-certify-coverage/v4",
+ "format": "hc-certify-coverage/v5",
+ "official-front-end": {
+  "account_multisig": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 1: no typing rule for get_builtin_costs or its arguments"
+   },
+   "result": "certified"
+  },
+  "amm_swap": {
+   "claims": [
+    "sierra-to-casm",
+    "typed-family"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 73: callee return type"
+   },
+   "result": "certified"
+  },
+  "ap_revocation": {
+   "claims": [
+    "sierra-to-casm",
+    "typed",
+    "typed-family"
+   ],
+   "refused": {},
+   "result": "certified"
+  },
+  "array_ops": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: no typing rule for alloc_local or its arguments"
+   },
+   "result": "certified"
+  },
+  "bitwise_ops": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 2: no typing rule for bitwise or its arguments"
+   },
+   "result": "certified"
+  },
+  "bitwise_u256": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 43: no typing rule for withdraw_gas or its arguments",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 43: no typing rule for withdraw_gas or its arguments"
+   },
+   "result": "certified"
+  },
+  "blake_blocks": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 13: no typing rule for local_into_box or its arguments"
+   },
+   "result": "certified"
+  },
+  "blake_guarantees": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
+   },
+   "result": "certified"
+  },
+  "boolean_ops": {
+   "claims": [
+    "sierra-to-casm",
+    "typed",
+    "typed-family"
+   ],
+   "refused": {},
+   "result": "certified"
+  },
+  "bounded_guarantees": {
+   "claims": [
+    "sierra-to-casm",
+    "typed",
+    "typed-family"
+   ],
+   "refused": {},
+   "result": "certified"
+  },
+  "bounded_nonzero": {
+   "claims": [
+    "sierra-to-casm",
+    "typed",
+    "typed-family"
+   ],
+   "refused": {},
+   "result": "certified"
+  },
+  "boxed_enum_gas": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
+   },
+   "result": "certified"
+  },
+  "boxes_spans": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 8: no typing rule for local_into_box or its arguments"
+   },
+   "result": "certified"
+  },
+  "byte_array": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
+   },
+   "result": "certified"
+  },
+  "bytes31_ops": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 214: no typing rule for enum_from_bounded_int or its arguments"
+   },
+   "result": "certified"
+  },
+  "circuit_failure": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 6: no typing rule for try_into_circuit_modulus or its arguments"
+   },
+   "result": "certified"
+  },
+  "circuit_inverse": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 6: no typing rule for try_into_circuit_modulus or its arguments"
+   },
+   "result": "certified"
+  },
+  "circuit_modmul": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 6: no typing rule for try_into_circuit_modulus or its arguments"
+   },
+   "result": "certified"
+  },
+  "circuit_shared": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 6: no typing rule for try_into_circuit_modulus or its arguments"
+   },
+   "result": "certified"
+  },
+  "closures": {
+   "claims": [
+    "sierra-to-casm",
+    "typed-family"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 53: no typing rule for redeposit_gas or its arguments"
+   },
+   "result": "certified"
+  },
+  "conversions": {
+   "claims": [
+    "sierra-to-casm",
+    "typed",
+    "typed-family"
+   ],
+   "refused": {},
+   "result": "certified"
+  },
+  "debug_branch": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 3: no typing rule for trace or its arguments"
+   },
+   "result": "certified"
+  },
+  "dict_entries": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 1: no typing rule for felt252_dict_new or its arguments"
+   },
+   "result": "certified"
+  },
+  "dict_entry": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: no typing rule for alloc_local or its arguments"
+   },
+   "result": "certified"
+  },
+  "dict_felt": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 5: no typing rule for felt252_dict_new or its arguments"
+   },
+   "result": "certified"
+  },
+  "div_rem": {
+   "claims": [
+    "sierra-to-casm",
+    "typed-family"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 57: callee return type"
+   },
+   "result": "certified"
+  },
+  "ec_ops": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 4: no typing rule for ec_point_try_new_nz or its arguments"
+   },
+   "result": "certified"
+  },
+  "ec_points": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: no typing rule for ec_point_from_x_nz or its arguments"
+   },
+   "result": "certified"
+  },
+  "enum_payloads": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
+   },
+   "result": "certified"
+  },
+  "erc20_allowance": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 2: no typing rule for hades_permutation or its arguments"
+   },
+   "result": "certified"
+  },
+  "erc20_event_serde": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
+   },
+   "result": "certified"
+  },
+  "erc20_supply_u256": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 228: no typing rule for array_new or its arguments"
+   },
+   "result": "certified"
+  },
+  "erc20_transfer": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
+   },
+   "result": "certified"
+  },
+  "felt_arith": {
+   "claims": [
+    "sierra-to-casm",
+    "typed",
+    "typed-family"
+   ],
+   "refused": {},
+   "result": "certified"
+  },
+  "felt_compare": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
+   },
+   "result": "certified"
+  },
+  "felt_div": {
+   "claims": [
+    "sierra-to-casm",
+    "typed-family"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 47: no typing rule for redeposit_gas or its arguments"
+   },
+   "result": "certified"
+  },
+  "forward_snapshots": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
+   },
+   "result": "certified"
+  },
+  "gas_balance": {
+   "claims": [
+    "sierra-to-casm",
+    "typed",
+    "typed-family"
+   ],
+   "refused": {},
+   "result": "certified"
+  },
+  "gas_with_builtins": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 1: no typing rule for get_unspent_gas or its arguments"
+   },
+   "result": "certified"
+  },
+  "generics_traits": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 3: no typing rule for array_new or its arguments"
+   },
+   "result": "certified"
+  },
+  "hash_mix": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 1: no typing rule for get_builtin_costs or its arguments"
+   },
+   "result": "certified"
+  },
+  "i128_math": {
+   "claims": [
+    "sierra-to-casm",
+    "typed-family"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 199: callee return type"
+   },
+   "result": "certified"
+  },
+  "i128_ops": {
+   "claims": [
+    "sierra-to-casm",
+    "typed",
+    "typed-family"
+   ],
+   "refused": {},
+   "result": "certified"
+  },
+  "i8_math": {
+   "claims": [
+    "sierra-to-casm",
+    "typed-family"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 19: callee return type"
+   },
+   "result": "certified"
+  },
+  "insertion_sort": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
+   },
+   "result": "certified"
+  },
+  "int_consts": {
+   "claims": [
+    "sierra-to-casm",
+    "typed",
+    "typed-family"
+   ],
+   "refused": {},
+   "result": "certified"
+  },
+  "integer_sqrt": {
+   "claims": [
+    "sierra-to-casm",
+    "typed-family"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 22: callee return type"
+   },
+   "result": "certified"
+  },
+  "keccak_u256": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 1: no typing rule for array_new or its arguments"
+   },
+   "result": "certified"
+  },
+  "legacy_constants": {
+   "claims": [
+    "sierra-to-casm",
+    "typed",
+    "typed-family"
+   ],
+   "refused": {},
+   "result": "certified"
+  },
+  "loop_break": {
+   "claims": [
+    "sierra-to-casm",
+    "typed-family"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 290: callee return type"
+   },
+   "result": "certified"
+  },
+  "loop_sum": {
+   "claims": [
+    "sierra-to-casm",
+    "typed-family"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 55: callee return type"
+   },
+   "result": "certified"
+  },
+  "match_enum": {
+   "claims": [
+    "sierra-to-casm",
+    "typed-family"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 28: callee return type"
+   },
+   "result": "certified"
+  },
+  "merkle_claim": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 60: no typing rule for pedersen or its arguments"
+   },
+   "result": "certified"
+  },
+  "multicall_calldata": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
+   },
+   "result": "certified"
+  },
+  "mutual_recursion": {
+   "claims": [
+    "sierra-to-casm",
+    "typed-family"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 7: no typing rule for redeposit_gas or its arguments"
+   },
+   "result": "certified"
+  },
+  "nested_arrays": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
+   },
+   "result": "certified"
+  },
+  "nullable_box": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
+   },
+   "result": "certified"
+  },
+  "option_result": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
+   },
+   "result": "certified"
+  },
+  "panic_message": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 8: no typing rule for redeposit_gas or its arguments"
+   },
+   "result": "certified"
+  },
+  "panic_path": {
+   "claims": [
+    "sierra-to-casm",
+    "typed-family"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 5: callee return type"
+   },
+   "result": "certified"
+  },
+  "pedersen_hash": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 8: recursive call: needs gas measure",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 30: no typing rule for withdraw_gas or its arguments"
+   },
+   "result": "certified"
+  },
+  "poseidon_hash": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 1: no typing rule for get_builtin_costs or its arguments"
+   },
+   "result": "certified"
+  },
+  "qm31_ops": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
+   },
+   "result": "certified"
+  },
+  "range_iterator": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported signature",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 2: no typing rule for int_range_try_new or its arguments"
+   },
+   "result": "certified"
+  },
+  "range_signed": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported signature",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 2: no typing rule for int_range_try_new or its arguments"
+   },
+   "result": "certified"
+  },
+  "recursion_fib": {
+   "claims": [
+    "sierra-to-casm",
+    "typed-family"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 10: no typing rule for redeposit_gas or its arguments"
+   },
+   "result": "certified"
+  },
+  "serde_roundtrip": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
+   },
+   "result": "certified"
+  },
+  "sha256_words": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 6: callee return type"
+   },
+   "result": "certified"
+  },
+  "sha512_block": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 102: no typing rule for array_new or its arguments"
+   },
+   "result": "certified"
+  },
+  "shifts_pow2": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 33: no typing rule for u64_bitwise or its arguments",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 98: no typing rule for redeposit_gas or its arguments"
+   },
+   "result": "certified"
+  },
+  "sint_ops": {
+   "claims": [
+    "sierra-to-casm",
+    "typed",
+    "typed-family"
+   ],
+   "refused": {},
+   "result": "certified"
+  },
+  "small_checks": {
+   "claims": [
+    "sierra-to-casm",
+    "typed-family"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 44: callee return type"
+   },
+   "result": "certified"
+  },
+  "sn_addresses": {
+   "claims": [
+    "sierra-to-casm",
+    "typed",
+    "typed-family"
+   ],
+   "refused": {},
+   "result": "certified"
+  },
+  "sn_calls": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
+   },
+   "result": "certified"
+  },
+  "sn_cheatcode": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 5: no typing rule for into_box or its arguments"
+   },
+   "result": "certified"
+  },
+  "sn_events": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: no typing rule for array_new or its arguments"
+   },
+   "result": "certified"
+  },
+  "sn_exec_info": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: no typing rule for get_execution_info_syscall or its arguments"
+   },
+   "result": "certified"
+  },
+  "sn_secp256k1": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 4: no typing rule for secp256k1_new_syscall or its arguments"
+   },
+   "result": "certified"
+  },
+  "sn_secp256r1": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 4: no typing rule for secp256r1_new_syscall or its arguments"
+   },
+   "result": "certified"
+  },
+  "sn_storage": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: no typing rule for storage_base_address_from_felt252 or its arguments"
+   },
+   "result": "certified"
+  },
+  "snapshots_bytes31": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
+   },
+   "result": "certified"
+  },
+  "span_slice": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
+   },
+   "result": "certified"
+  },
+  "storage_roundtrip": {
+   "claims": [
+    "sierra-to-casm",
+    "typed-family"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 9: callee return type"
+   },
+   "result": "certified"
+  },
+  "struct_option": {
+   "claims": [
+    "sierra-to-casm",
+    "typed-family"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 79: callee return type"
+   },
+   "result": "certified"
+  },
+  "tuple_struct": {
+   "claims": [
+    "sierra-to-casm",
+    "typed-family"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 119: callee return type"
+   },
+   "result": "certified"
+  },
+  "tx_nonce_hash": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 4: no typing rule for get_builtin_costs or its arguments"
+   },
+   "result": "certified"
+  },
+  "u128_math": {
+   "claims": [
+    "sierra-to-casm",
+    "typed-family"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 71: callee return type"
+   },
+   "result": "certified"
+  },
+  "u16_math": {
+   "claims": [
+    "sierra-to-casm",
+    "typed-family"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 85: callee return type"
+   },
+   "result": "certified"
+  },
+  "u256_checked_math": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 174: callee return type"
+   },
+   "result": "certified"
+  },
+  "u256_divmod": {
+   "claims": [
+    "sierra-to-casm",
+    "typed-family"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 50: no typing rule for redeposit_gas or its arguments"
+   },
+   "result": "certified"
+  },
+  "u256_inv_mod": {
+   "claims": [
+    "sierra-to-casm",
+    "typed-family"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 3: callee return type"
+   },
+   "result": "certified"
+  },
+  "u256_math": {
+   "claims": [
+    "sierra-to-casm",
+    "typed-family"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 117: callee return type"
+   },
+   "result": "certified"
+  },
+  "u256_muldiv": {
+   "claims": [
+    "sierra-to-casm",
+    "typed-family"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 88: callee return type"
+   },
+   "result": "certified"
+  },
+  "u32_math": {
+   "claims": [
+    "sierra-to-casm",
+    "typed-family"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 25: callee return type"
+   },
+   "result": "certified"
+  },
+  "u512_divmod": {
+   "claims": [
+    "sierra-to-casm",
+    "typed",
+    "typed-family"
+   ],
+   "refused": {},
+   "result": "certified"
+  },
+  "u64_math": {
+   "claims": [
+    "sierra-to-casm",
+    "typed-family"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 43: callee return type"
+   },
+   "result": "certified"
+  },
+  "u8_math": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 60: unsupported signature",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 55: callee return type"
+   },
+   "result": "certified"
+  },
+  "uint_narrow": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 112: no typing rule for u16_bitwise or its arguments"
+   },
+   "result": "certified"
+  },
+  "unreachable_branch": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 3: no typing rule for unsafe_panic or its arguments"
+   },
+   "result": "certified"
+  },
+  "wide_mul": {
+   "claims": [
+    "sierra-to-casm",
+    "typed-family"
+   ],
+   "refused": {
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 16: callee return type"
+   },
+   "result": "certified"
+  }
+ },
+ "official-only": {
+  "closures": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "native": "FE-SEM-0: unresolved call core::debug::print_byte_array_as_string on (@core::byte_array::ByteArray)",
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 6: no typing rule for array_new or its arguments"
+   },
+   "result": "certified"
+  },
+  "countdown": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "native": "FE-SEM-0: unresolved call core::debug::print_byte_array_as_string on (@core::byte_array::ByteArray)",
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 80: callee return type"
+   },
+   "result": "certified"
+  },
+  "debug": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "native": "FE-SEM-0: unresolved call core::fmt::Debug::fmt on (@@debug::debug::Car, core::fmt::Formatter)",
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 1: no typing rule for const_as_box or its arguments"
+   },
+   "result": "certified"
+  },
+  "dictionary": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "native": "FE-SEM-0: unresolved call core::debug::print_byte_array_as_string on (@core::byte_array::ByteArray)",
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 7: no typing rule for felt252_dict_new or its arguments"
+   },
+   "result": "certified"
+  },
+  "display": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "native": "FE-SEM-0: unresolved call core::debug::print_byte_array_as_string on (@core::byte_array::ByteArray)",
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 1: no typing rule for array_new or its arguments"
+   },
+   "result": "certified"
+  },
+  "hello": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "native": "FE-SEM-0: unresolved call core::debug::print_byte_array_as_string on (@core::byte_array::ByteArray)",
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 4: callee return type"
+   },
+   "result": "certified"
+  },
+  "large": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "native": "FE-SEM-0: unresolved call core::debug::print_byte_array_as_string on (@core::byte_array::ByteArray)",
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 4: callee return type"
+   },
+   "result": "certified"
+  },
+  "message": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "native": "FE-SEM-0: unresolved call core::debug::print_byte_array_as_string on (@core::byte_array::ByteArray)",
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 9: no typing rule for redeposit_gas or its arguments"
+   },
+   "result": "certified"
+  },
+  "results": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "native": "FE-SEM-0: unresolved call core::fmt::Debug::fmt on (@core::result::Result::<core::integer::u32, results::results::OrderError>, core::fmt::Formatter)",
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
+   },
+   "result": "certified"
+  },
+  "shapes": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "native": "FE-SEM-0: unresolved call core::debug::print_byte_array_as_string on (@core::byte_array::ByteArray)",
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 8: callee return type"
+   },
+   "result": "certified"
+  },
+  "text": {
+   "claims": [
+    "sierra-to-casm"
+   ],
+   "native": "FE-SEM-0: unresolved call core::debug::print_byte_array_as_string on (@core::byte_array::ByteArray)",
+   "refused": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
+   },
+   "result": "certified"
+  },
+  "warning": {
+   "claims": [
+    "sierra-to-casm",
+    "typed",
+    "typed-family"
+   ],
+   "native": "FE-SEM-1: unused variable area",
+   "refused": {},
+   "result": "certified"
+  }
+ },
  "with-gas": {
   "account_multisig": {
    "claims": [

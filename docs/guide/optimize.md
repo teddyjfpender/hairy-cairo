@@ -116,7 +116,8 @@ numbers.
 | Your input | What to do |
 | --- | --- |
 | A contract | Build it with Scarb, and optimize the Sierra of its class, as [below](#contracts-and-never-dearer). Scarb uses the official front end. |
-| A Cairo file with `--no-gas` | Add `--frontend upstream` to `hc optimize` and to `hc verify` |
+| A Cairo file or a Scarb project with one target, with `--no-gas` or `--preserve-gas` | Add `--frontend upstream` to `hc optimize` and to `hc verify` |
+| A program that our front end refuses | The same. Without the option, `hc optimize` stops and prints the command to use. |
 | A Cairo file with `--contract` | This always starts from our front end, and "never dearer" compares with the output of *that*. The option `--frontend` is refused. |
 | A Sierra file from `hc-oracle compile` | This is already from the official front end |
 

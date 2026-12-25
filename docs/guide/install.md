@@ -63,7 +63,7 @@ library is compared with a pinned SHA-256 digest.
 | `hc-check` | The checker written in Lean. It decides whether a certificate is accepted. |
 | `hc-hs` | The Haskell compiler. `hc` starts it to read Cairo source and to compile a second time. |
 | `hc-opt` | The rules of the optimizer for off-chain programs. `hc` starts it. |
-| `hc-oracle` | The official Cairo 2.22.0 compiler in a small wrapper. It also computes gas costs and runs programs for `hc run`. |
+| `hc-oracle` | The official Cairo 2.22.0 compiler in a small wrapper. It computes gas costs, runs programs for `hc run`, and compiles Cairo source when you ask for it. |
 | `o2-run` | Runs a compiled off-chain program in the Cairo VM and prints the steps. |
 
 `hc` looks for the other programs in its own directory, so keep them together.
@@ -94,13 +94,15 @@ took 25 seconds.
 
 ## Build a Scarb project
 
-`hc build` and `hc certify` read a project through Scarb, the Cairo package manager. They accept only
-Scarb 2.22.0. If your `scarb` has another version, you can keep it. Download the
+`hc build` and `hc certify` read a project through Scarb, the Cairo package manager. `hc optimize` and `hc verify` do
+the same with `--frontend upstream`. They accept only Scarb 2.22.0. If your `scarb` has another version, you can keep it. Download the
 right one to the hairy-cairo cache and name it for `hc` only:
 
 ```sh
 export HC_SCARB="$(python3 -I tools/fetch_scarb.py --target-cairo 2.22.0)"
 ```
+
+Run this line from the root of the checkout or of the unpacked [download](download.md).
 
 `hc same` and `hc bound` start Scarb only if a class file is older than its source, to see whether
 [a new build gives the same class](../errors.md#a-class-file-that-is-older-than-its-source).
@@ -123,7 +125,7 @@ If the programs are not on your `PATH`, set `SNFORGE` and `UNIVERSAL_SIERRA_COMP
 | `corelib verification failed` | A cached file is damaged. Move `~/.cache/hairy-cairo` aside and try again. |
 | `this step failed with exit code ...` | The real error is above this line. The message names the command and directory, so you can run it alone. |
 | `cannot run hc-hs ...`, `cannot run hc-check ...` | The programs were separated. Use the directory that `make install` printed. |
-| `expected Scarb and Cairo 2.22.0 ...` | `hc build` or `hc certify` found another Scarb. See [Build a Scarb project](#build-a-scarb-project). |
+| `expected Scarb and Cairo 2.22.0 ...` | `hc build` or `hc certify` found another Scarb. The message names it. See [Build a Scarb project](#build-a-scarb-project). |
 | `HC_... are set in your shell` | These variables replace the installed programs. Remove them with `unset`. |
 
 ## Remove it

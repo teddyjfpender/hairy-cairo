@@ -255,6 +255,10 @@ impl Session<'_> {
             rows.push(calls::check(self));
             return rows;
         }
+        // The checks about the source need the names and the lowered form from our own front end.
+        if self.unit.official {
+            return rows;
+        }
         let paired = names::check(self);
         let mut sources = self.sources(&backend);
         sources.push(adapters::source_sierra(self));

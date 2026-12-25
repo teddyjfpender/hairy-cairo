@@ -56,6 +56,12 @@ as a premise of the theorem, so none of them is hidden, and none of them is prov
 The model of a call is our text too, like the other definitions above. The tests compare it with the official test
 runner on examples. Nobody has compared it with a sequencer or with the Starknet operating system.
 
+### The official front end
+
+This is off by default. With `--frontend upstream`, the official Cairo 2.22.0 front end in `hc-oracle` makes the Sierra.
+Then no claim is about the Cairo source, so the proofs need no assumption about that front end. **If you conclude something
+about your source from such a report, you trust that the front end translated it correctly.** Nothing here checks that.
+
 ### Names and files
 
 For a claim about the source, one more small part of `hc` counts. The theorems number the functions of a file and do

@@ -157,7 +157,9 @@ def table() -> str:
     for title, group in rows:
         has = Counter(claim for row in group.values() for claim in row["claims"])
         proofs = Counter(kind(row) for row in group.values() if any(c.startswith("source-to-casm") for c in row["claims"]))
-        source = " | ".join("-" * len(SOURCE)) if group is record["classes"] else " | ".join(str(proofs[k]) for k in SOURCE)
+        # A class has no source, and nothing compares the official front end with the source.
+        own = group in (record["with-gas"], record["without-gas"])
+        source = " | ".join(str(proofs[k]) for k in SOURCE) if own else " | ".join("-" * len(SOURCE))
         out.append(f"| {title} | {len(group)} | {has['sierra-to-casm']} | {has['typed-family']} | {source} |")
     refused = [text for _, group in rows for row in group.values() if (text := row.get("compiler"))]
     if not all("is unavailable with gas disabled" in text for text in refused):
@@ -169,6 +171,11 @@ def table() -> str:
     covered = [sum(answer == "accepted" for answer in answers) for answers in calls]
     note += (f" In the example contracts, whole calls are covered for {sum(covered)} of {sum(map(len, calls))} entry points:"
              f" all of them in {sum(n == len(c) for n, c in zip(covered, calls))} contracts, and none in {covered.count(0)}.")
+    big, small = (list(record[group].values()) for group in ("official-front-end", "official-small"))
+    good = [sum("sierra-to-casm" in row["claims"] for row in rows) for rows in (big, small)]
+    note += (" With `--frontend upstream`, the official Cairo compiler makes the Sierra, and nothing is claimed about the"
+             f" source: {good[0]} of {len(big)} test programs with gas are certified, and {good[1]} of {len(small)} small"
+             f" programs, of which our own front end compiles {sum(row['native'] is None for row in small)}.")
     out += ["", note]
     return "\n".join(out)
 
@@ -250,10 +257,11 @@ def words() -> None:
     if len(reasons) < 10:
         fail("tools/test_docs.py", "cannot read the known refusals from claims.rs")
     record = json.loads(RECORD.read_text())
-    for group in ("with-gas", "without-gas", "classes"):
-        for row in record[group].values():
+    for group in (value for value in record.values() if isinstance(value, dict)):
+        for row in group.values():
             calls = [answer for answer in row.get("entry_points", {}).values() if answer != "accepted"]
-            for text in [*row["refused"].values(), *calls, *([row["compiler"]] if "compiler" in row else [])]:
+            compiler = [row[key] for key in ("compiler", "native") if key in row]
+            for text in [*row["refused"].values(), *calls, *compiler]:
                 reasons.update(text.removeprefix("OBL-SEMANTIC: ").split(" / "))
     listed = subprocess.run(["git", "ls-files", "checker", "rs/hc-cli/src", "hs"], cwd=REPO, capture_output=True,
                             text=True, check=True).stdout.splitlines()

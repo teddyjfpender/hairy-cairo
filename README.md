@@ -55,7 +55,8 @@ What this report does not cover
 ```
 
 `hc` compiled the file itself, and the report is about that code, not about the output of `scarb build`. `hc run total.cairo`
-runs the program. `hc certify` also takes a Scarb project or a contract class. [Continue here](docs/guide/first-program.md).
+runs the program. `hc certify` also takes a Scarb project or a contract class. If our front end does not know a part of Cairo,
+[the official one](docs/guide/first-program.md#the-official-front-end) can take its place. [Continue here](docs/guide/first-program.md).
 
 ## What a certificate means
 
@@ -94,12 +95,13 @@ not only [the runs of an honest virtual machine](docs/honest-runs.md).
 | Test programs, compiled with gas (the default) | 100 | 100 | 39 | 13 | 3 | 6 | 7 |
 | The same programs, compiled without gas | 100 | 99 | 34 | 11 | 5 | 0 | 0 |
 | Starknet example contracts | 17 | 17 | 0 | - | - | - | - |
+| The test programs with a gas counter and `--frontend upstream` | 100 | 100 | 39 | - | - | - | - |
+| Small programs that need `--frontend upstream` | 12 | 12 | 1 | - | - | - | - |
 
-All inputs are for Cairo 2.22.0. The compiler refuses 1 of them without gas, because the program asks for its gas. In the example contracts, whole calls are covered for 99 of 116 entry points: all of them in 11 contracts, and none in 4.
+All inputs are for Cairo 2.22.0. The compiler refuses 1 of them without a gas counter, because the program needs one. In the example contracts, whole calls are covered for 99 of 116 entry points: all of them in 11 contracts, and none in 4. With `--frontend upstream`, the official Cairo compiler makes the Sierra, and nothing is claimed about the source.
 <!-- end of coverage -->
 
-We chose these programs, so they say little about yours. Each program counts in at most one of the last four
-columns. These are different claims, so do not add them up.
+We chose these programs, so they say little about yours. The last four columns are different claims, so do not add them up.
 - **A run exists:** shown only for [memory with much room between its parts](docs/assumptions.md#honest-runs-only).
 - **Enough gas:** the report prints a bound for each turn of a loop and each recursive call. A run that starts with less may
   panic with `Out of gas`, and the proof does not say if it really needed more. It also does not show that a run exists.

@@ -147,6 +147,18 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
   refuses an older class at once.
 - The JSON of `hc advise --measure` has the measured L2 gas alone, as `l2_gas_saving`, and the tests that passed without
   gas to compare, as `passed_without_gas`.
+- `hc certify --frontend upstream` compiles with the official Cairo 2.22.0 front end, for programs that ours does not support,
+  such as one that prints a struct with `{:?}`. The claims then start at Sierra, and none is about the source. Our front end stays the
+  default. If it refuses a program that the official one accepts, `hc certify` and `hc optimize` print the command to use.
+  The JSON report has the new fields `frontend` and `suggestion`. See
+  [the reference](docs/certify.md#the-official-front-end).
+- `hc certify` accepts executables of Scarb, such as a new project from `scarb new`. The function that Scarb adds around an
+  executable is not covered, and the report says so.
+- If a plain Cairo file has a contract, the report of `hc certify` says that it does not cover the contract class.
+- `hc certify -o` stops at once if the directory exists, and not after the checks.
+- `hc optimize --frontend upstream` accepts a Scarb project, a file with modules, and a program with warnings.
+- After a refusal, the report says what the official compiler thinks of the same program. It has clearer texts for a missing
+  module file, a contract given as source, a project without a function and a missing dependency.
 
 ### Changed
 

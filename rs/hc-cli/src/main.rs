@@ -35,6 +35,7 @@ mod same;
 mod scratch;
 mod smt;
 mod summary;
+mod upstream;
 mod words;
 
 use std::collections::BTreeMap;
@@ -297,6 +298,15 @@ impl std::fmt::Display for Rejected {
 
 impl std::error::Error for Rejected {}
 
+/// What a front end says when it stops.
+fn refused(command: &'static str, output: &std::process::Output) -> Failure {
+    let message = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+    if output.status.code() == Some(i32::from(EXIT_UNSUPPORTED)) {
+        return Failure::Unsupported(message);
+    }
+    Failure::Other(Rejected { command, status: output.status, message }.into())
+}
+
 struct FrontInput {
     bytes: Vec<u8>,
     sources: Vec<PathBuf>,
@@ -421,12 +431,7 @@ fn frontend_bytes(
     let output =
         process::output(&mut proc).with_context(|| format!("cannot run {command} (set {var})"))?;
     if !output.status.success() {
-        let message = String::from_utf8_lossy(&output.stderr).trim().to_owned();
-        if output.status.code() == Some(i32::from(EXIT_UNSUPPORTED)) {
-            return Err(Failure::Unsupported(message));
-        }
-        let rejected = Rejected { command, status: output.status, message };
-        return Err(anyhow::Error::new(rejected).into());
+        return Err(refused(command, &output));
     }
     let mut sources = vec![source.to_path_buf()];
     let messages = String::from_utf8_lossy(&output.stderr);
