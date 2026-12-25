@@ -56,6 +56,7 @@ CLAIM = re.compile(
     r"|equal|same|identical|differs?|different|difference|agree[ds]?|unchanged"
     r"|limits?|most|least|never|always|every|all|nothing|none|cannot"
     r"|sav(?:e|es|ed|ing|ings)|less|fewer|cheaper|cheapest|dearer|dearest|smallest|largest"
+    r"|no (?:changes?|path|input|honest|class|program|entry point|gas|shipped|counterpart)|fits?|costs? (?:no|several)|harmless|as before"
     r"|safe|safety|unsafe|wrong|dishonest|accept(?:s|ed)?|refused|complete|finding|decided", re.I)
 WORD = re.compile(rf"(?<![A-Za-z])(?:{CLAIM.pattern})(?![A-Za-z])", re.I)
 # Formats, and names of programs, files, options and operations.

@@ -81,6 +81,9 @@ It cannot judge whether a row is right. A reviewer has to compare the row with w
 | `saved traces`, `use the gas of Starknet Foundry tests, or compare two versions` | - | What the command reads and does | - |
 | `Fail with exit code 1 if a call costs more than this above the old version: 1% or 5000. Give it again for an entry point with a limit of its own: Token.transfer=20%.` | - | An option | - |
 | `look at the edits in causes of each call over the limit, or accept them with a higher --max-increase`, `read the reasons after unknown. --test and --entry leave out what cannot be measured, and --run makes new traces` | - | The result and the exit code choose this text. It is advice and no result. `rs/hc-cli/src/report.rs` prints it as `next`. | That an edit is wrong, or that new traces make an unknown part known |
+| `no change`, `… no change in … calls` | measured | Every pair of measured calls has the same total | Anything about calls that were not measured. They are named. |
+| `… ran no code and cost no gas, for example because this entry point does not exist` | measured | The trace has the call, without a class and without gas | - |
+| `failed: test … does not pass…, so it has no gas here`, `no gas need`, `statement … has no gas need`, `this trace has no gas data` | unknown | Why a call or a test has no number | That it costs nothing |
 
 ## `hc advise`
 
@@ -119,6 +122,8 @@ It cannot judge whether a row is right. A reviewer has to compare the row with w
 | `unknown: ……: …`, `unknown: test …:`, `unknown: …:`, `broken_files`, `untraced` | unknown | Calls, tests or files that could not be read. Calls with the same reason are in one line. Exit code 3 | - |
 | `failed_tests` | reported | As in `hc gas`. Exit code 1. The suggestions are from the other tests. | - |
 | `run the tests, compare with hc gas diff, and ask again` | - | The result and the exit code choose this text. It is advice and no result. `rs/hc-cli/src/report.rs` prints it as `next`. | That a patch is right for your program. The reader has to judge what it `assumes`. |
+| `a … times a … fits, and a product of two u256 costs several times more` | estimated | The bits of the declared types: a product of two numbers with 64 bits has 128. The gas of the edit is in `estimate`. | How much it saves |
+| `are read together and fit one slot as members of a packed struct` | estimated | `gas/advise/rules.rs HALVES`: the bits of the declared types fit into the low 128 and the 123 above them | That their values are read together in every call |
 
 ## `hc bound`
 
@@ -184,6 +189,10 @@ It cannot judge whether a row is right. A reviewer has to compare the row with w
 | `failures` | The basis of the check | A check that found a mistake, with `line` and `why`. Exit code 1 | That there is no other mistake |
 | `notes` | - | Advice with a line. It fails no check. | That the operation is wrong |
 | `correct the line that each failure names, and run this again` | - | The result and the exit code choose this text. It is advice and no result. `rs/hc-cli/src/report.rs` prints it as `next`. | That the named line is the cause |
+| `no honest run for …: …` | measured | The runner stopped with this input. It is a failure. | - |
+| `no input ends in …` | measured | No chosen or random input came to this branch. It is a failure. | That none exists |
+| `no path of the code reaches this branch` | compared | `op/path.rs`: the paths through the emitted code. It is a failure. | - |
+| `no shipped operation … with these arguments: …` | - | The operation after `like` cannot be built. It is a failure. | - |
 
 `"proved": true` in the JSON is the first row of this table, with its limits.
 
@@ -215,6 +224,9 @@ It cannot judge whether a row is right. A reviewer has to compare the row with w
 | `unknown` | unknown | The checker has no meaning for the operation | - |
 | `Look for operations that a rule could save`, `Try all uses together`, `those with the most recorded runs first`, `The built spec directory of this repository, with which Lean checks proofs`, `The rule becomes an equation, and Lean tries to prove it`, `A Lean file with a proof of the equation by hand, as theorem proof` | - | What an option does | - |
 | `correct the rule with the smallest input that is wrong or dearer, or exclude it with when`, `finish the proof. lake env lean with the file of --proof, in the directory of --lean, shows what is left`, `read after not run why nothing was tested, or name a program with a use of the rule with --on` | - | The result and the exit code choose this text. It is advice and no result. `rs/hc-cli/src/report.rs` prints it as `next`. | That the rule is right for the other inputs. The input is the smallest one that was found. |
+| `no program has it. It is made from the text of the rule`, `open: no shipped rule names it` | compared | The programs that you gave, and the rules in this build | That no program has it |
+| `no input` | - | The piece of code has no arguments | - |
+| `rule fits-` | - | The name of a rule that `--mine` proposes. The rule is then tested like any other. | - |
 
 `complete` as the result and exit code 0 say that each rule had at least one kind of use that ran, and that no run
 speaks against it. They do not say that a program has such a use, that each program could be read, or that anything is
@@ -247,6 +259,9 @@ proved. The report has a line for each of these.
 | `nothing` | - | An empty list of felts | - |
 | `Compare the behaviour of two versions of a contract`, `Do not run entry points that are not proved to look for a difference`, `New version, of the same kind`, `Inputs to try for each entry point that is not proved`, `Programs that run at the same time`, `Time limit for each entry point, once for the proof and once for the search` | - | What the command or an option does | - |
 | `look at difference of each different entry point. If the change is not meant, undo it. If it is, add a test for it`, `nothing is known about the entry points that are not decided. Read the code at obstacle and the lines in search that no input ran, and test it, or compare after each small edit` | - | The result and the exit code choose this text. It is advice and no result. `rs/hc-cli/src/report.rs` prints it as `next`. | That a test decides what the proof did not |
+| `No input ran these lines`, `No input took one of the branches at these lines` | measured | `lines_not_run` and `lines_one_way`, above | That no input can |
+| `Line … of … is not used, because no answer fits it: …` | - | As `not used: line …`, in the Markdown file | - |
+| `the ABI of the … class names …, but no entry point has this name` | compared | As `not_in_abi` | - |
 
 ## `hc diff`
 
@@ -273,6 +288,9 @@ proved. The report has a line for each of these.
 | `No class was compared` | - | Two directories without a class in common, or `--entry` | - |
 | `Rows to print for each list. The JSON has all of them`, `and … more, see --limit and --json`, `New version, of the same kind` | - | What an option or an argument does | - |
 | `test the behaviour of the changed entry points: hc same … …`, `hc same … …`, `compare classes with a readable ABI, as scarb build writes them`, `compare two files from the same profile, and with the same inlining-strategy in Scarb.toml`, `use the same enable-gas in Scarb.toml` | - | The next step. The result and the likely cause choose it. | That the changes are intended |
+| `no change for callers` | compared | `diff/report.rs effects`: the ABIs differ, but not in the form of a function, event or type | That the behaviour is the same |
+| `The debug data names it in storage. Data that the old class wrote may not fit.` | compared | `stored`, above | That a deployed contract has such data |
+| `no class has an` | unknown | Neither ABI can be read | - |
 
 ## `hc optimize` and `hc verify`
 
