@@ -546,11 +546,14 @@ def check_stale(tools, base, pool):
     scarb, new = tools.tmp / "scarb", tools.tmp / "new.contract_class.json"
     scarb.write_text(f"""#!/bin/sh
 echo "$@" >> {tools.tmp}/scarb.log
+test "$1" = --version && {{ cat {tools.tmp}/version; exit; }}
+echo "written by a build" > Scarb.lock
 test -f {new} || {{ echo "error: no such trait"; exit 1; }}
 while [ "$1" != --target-dir ]; do shift; done
 mkdir -p "$2/dev" && cp {new} "$2/dev/app_C.contract_class.json"
 """)
     scarb.chmod(0o755)
+    (tools.tmp / "version").write_text("scarb 2.22.0 (abc)\ncairo: 2.22.0 (https://example.org)\n")
     env = {"HC_SCARB": str(scarb)}.items()
     built = tools.pack("project/target/dev/app_C", BASE)
     (root / "Scarb.toml").write_text("[package]\n")
@@ -575,6 +578,25 @@ mkdir -p "$2/dev" && cp {new} "$2/dev/app_C.contract_class.json"
     del data["sierra_program_debug_info"]
     new.write_text(json.dumps(data))
     checks(("current", ["src/lib.cairo"]), env=env)
+    lock = root / "Scarb.lock"
+    require(not lock.exists(), "the build made a lock file in the project")
+    # The build leaves the project as it was, and one line says that it ran.
+    lock.write_text("version = 1\n")
+    age(lock, -5)
+    _, _, err = tools.same(base, built, "--entry", "limit", env=env)
+    require("note: " in err and "Scarb builds" in " ".join(err.split()), f"no word about the build: {err}")
+    require(lock.read_text() == "version = 1\n" and lock.stat().st_mtime < source.stat().st_mtime - 5,
+            "the build changed the lock file")
+    # Another compiler makes another class of any source, so its build says nothing about this one.
+    (tools.tmp / "version").write_text("scarb 2.18.0 (abc)\ncairo: 2.18.0 (https://example.org)\n")
+    log = (tools.tmp / "scarb.log").read_text()
+    for command, args in (("same", [base, built]), ("bound", [built]), ("certify", [built])):
+        report = tools.failed(command, *args, code="stale-class", exit_code=ERROR, env=env)
+        text = report["reason"] if command != "certify" else report["reasons"][0]
+        require("the class names Cairo 2.22.0" in text and "has Cairo 2.18.0" in text, f"{command}: {text}")
+        require("would not be about" not in text and "HC_SCARB" in report["next"], f"{command}: {report}")
+    require("build" not in (tools.tmp / "scarb.log").read_text()[len(log):], "a useless build")
+    (tools.tmp / "version").write_text("unknown\n")
     # Another program, a source with an error, and no Scarb.
     commands = {"same": ([base, built], ERROR), "bound": ([built], ERROR), "certify": ([built], ERROR)}
     tools.pack("new", edited(CHANGED["a border"][2]))

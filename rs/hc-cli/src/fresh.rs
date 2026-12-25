@@ -18,8 +18,10 @@ use anyhow::{Context, Result};
 use serde_json::{Value, json};
 
 use crate::problem::{Code, Problem};
+use crate::process;
 use crate::scratch::Scratch;
-use crate::{process, tool};
+
+mod scarb;
 
 /// A build that takes longer is a fault.
 const PATIENCE: Duration = Duration::from_secs(1800);
@@ -63,6 +65,13 @@ impl Place {
             name: file.file_name().map(PathBuf::from).unwrap_or_default(),
             test: file.file_name().is_some_and(|name| name.to_string_lossy().contains(".test.")),
         })
+    }
+
+    /// The command that makes this file again. It has the Scarb that the comparison used, because another
+    /// one can have another compiler.
+    fn build(&self) -> String {
+        let scarb = scarb::program();
+        format!("{} build{}", scarb.display(), if self.test { " --test" } else { "" })
     }
 }
 
@@ -138,7 +147,8 @@ enum Build {
 impl Build {
     fn new(place: &Place) -> Result<Self> {
         let scratch = Scratch::new(&std::env::temp_dir())?;
-        let mut command = Command::new(tool("HC_SCARB", "scarb"));
+        let _locks = scarb::Locks::keep(&place.root);
+        let mut command = Command::new(scarb::program());
         command.current_dir(&place.root).args(["--offline", "--profile", &place.profile]);
         command.arg("--target-dir").arg(scratch.path("target")).args(["build", "--workspace"]);
         if place.test {
@@ -188,11 +198,17 @@ fn listed(files: &[String]) -> String {
 pub(crate) struct Check {
     allow_stale: bool,
     builds: BTreeMap<(PathBuf, String, bool), Build>,
+    /// The Cairo version that Scarb has in a project, if it says one.
+    compilers: BTreeMap<PathBuf, Option<String>>,
 }
 
 impl Check {
     pub(crate) const fn new(options: &Stale) -> Self {
-        Self { allow_stale: options.allow_stale, builds: BTreeMap::new() }
+        Self {
+            allow_stale: options.allow_stale,
+            builds: BTreeMap::new(),
+            compilers: BTreeMap::new(),
+        }
     }
 
     /// Refuse a file that no longer belongs to its source. The answer is for the report: whether the
@@ -221,10 +237,19 @@ impl Check {
             }));
         }
         let bytes = fs::read(file).with_context(|| format!("reading {}", file.display()))?;
+        self.comparable(file, &place, &bytes, &newer)?;
         let made = match self.builds.entry((place.root.clone(), place.profile.clone(), place.test))
         {
             Entry::Occupied(made) => made.into_mut(),
-            Entry::Vacant(free) => free.insert(Build::new(&place)?),
+            Entry::Vacant(free) => {
+                eprintln!(
+                    "note: {} is older than {}. To compare them, Scarb builds the project once more in a \
+                     private directory, with its build plugins",
+                    file.display(),
+                    listed(&newer)
+                );
+                free.insert(Build::new(&place)?)
+            }
         };
         let Some(why) = made.differs(&place, &bytes) else {
             return Ok(json!({
@@ -241,7 +266,40 @@ impl Check {
         let next = format!(
             "run `{}` in {} and then this command again. To use the old file on purpose, \
              add --allow-stale",
-            if place.test { "scarb build --test" } else { "scarb build" },
+            place.build(),
+            place.root.display()
+        );
+        Err(Problem::new(Code::StaleClass, reason, next).into())
+    }
+
+    /// Refuse to compare the file with the build of another compiler. A class names its compiler, so that
+    /// would make another class of any source.
+    fn comparable(
+        &mut self,
+        file: &Path,
+        place: &Place,
+        bytes: &[u8],
+        newer: &[String],
+    ) -> Result<()> {
+        let mut found = || scarb::compiler(&place.root);
+        let compiler = self.compilers.entry(place.root.clone()).or_insert_with(&mut found);
+        let (Some(now), Some(then)) = (compiler, scarb::made_with(bytes)) else { return Ok(()) };
+        if *now == then {
+            return Ok(());
+        }
+        let program = scarb::program();
+        let program = program.display();
+        let reason = format!(
+            "{} is older than {}, and a new build cannot show whether it is still the class of your \
+             source: the class names Cairo {then}, and `{program}` has Cairo {now}",
+            file.display(),
+            listed(newer)
+        );
+        let next = format!(
+            "set HC_SCARB to the program of a Scarb with Cairo {then} and run this command again. If your \
+             source is for Cairo {now} now, run `{}` in {} first. To use the old file on purpose, add \
+             --allow-stale",
+            place.build(),
             place.root.display()
         );
         Err(Problem::new(Code::StaleClass, reason, next).into())
