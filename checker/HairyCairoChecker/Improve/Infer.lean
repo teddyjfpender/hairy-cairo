@@ -1,4 +1,5 @@
 import HairyCairoSpec.Improve.Types
+import HairyCairoSpec.Refine.Curve
 import HairyCairoChecker.Gas.Pointers
 import HairyCairoChecker.Improve.JoinCases
 
@@ -99,7 +100,12 @@ def variants (t : Ty) (sizes : List Nat) : Option (List (List Ty)) := match t wi
   | _ => none
 
 /-- A point of the curve, which is never the pair of zeros. -/
-def finite : Ty := .nonzero (.any 2)
+abbrev finite : Ty := .nonzero .point
+
+/-- What a test says about a value that stays the same. It is still not zero if it was not. -/
+def kept : Ty → Ty → Ty
+  | .nonzero _, t => .nonzero t
+  | _, t => t
 
 /-- Each type fits the elements of an array of the first one. -/
 def uniform (t : Ty) (ts : List Ty) : Bool := ts.all fun s => s.size == t.size && s.le t
@@ -159,7 +165,7 @@ def infer (stored : Bool) : Impl → List Ty → Option (List (List Ty))
   | .positiveCast lo _ n, [_, _] => some [[cell, .int lo (n - 1)], [cell]]
   | .downcastNonnegative n, [_, _] => some [[cell, .int 0 (n - 1)], [cell]]
   | .constrainInt c, [_, a] => (signed a).map fun (lo, hi) =>
-    [[cell, .int lo (min hi (c - 1))], [cell, .int (max lo c) hi]]
+    [[cell, kept a (.int lo (min hi (c - 1)))], [cell, kept a (.int (max lo c) hi)]]
   | .signedOverflow _ h _, [_, _, _] =>
     some [[cell, .int (-h) (h - 1)], [cell, .int (-h) (h - 1)], [cell, .int (-h) (h - 1)]]
   | .intDiff n, [_, _, _] => some [[cell, below n], [cell, below n]]
@@ -175,12 +181,17 @@ def infer (stored : Bool) : Impl → List Ty → Option (List (List Ty))
       product, product, product, product, product]]
   | .ecFromX, [_, _] => some [[cell, finite], [cell]]
   | .ecFinalize, [_] => some [[finite], []]
-  | .ecNeg, [.nonzero _] => some [[finite]]
-  | .ecNeg, [_] => some [[.any 2]]
-  | .ecInit, [] | .ecAdd, [_, _] => some [[.any 3]]
-  | .ecAddMul, [_, _, _, _] => some [[cell, .any 3]]
-  | .intRangeTryNew, [_, _, _] => some [[cell, .any 2], [cell, .any 2]]
-  | .intRangePop, [_] => some [[], [.any 2, cell]]
+  | .ecTryNew, [_, _] => some [[finite], []]
+  | .ecNeg, [.nonzero .point] => some [[finite]]
+  | .ecNeg, [.point] => some [[.point]]
+  | .ecInit, [] => some [[.curve]]
+  | .ecAdd, [.curve, _] => some [[.curve]]
+  | .ecAddMul, [_, .curve, _, .nonzero .point] => some [[cell, .curve]]
+  | .intRangeTryNew, [_, a, b] => do
+    let x ← signed a
+    let y ← signed b
+    some [[cell, .span x.1 y.2], [cell, .span y.1 y.2]]
+  | .intRangePop, [.span lo hi] => some [[], [.span lo hi, .int lo hi]]
   | .spanFromTuple n, [.box (.struct (t :: ts))] =>
     if n = (ts.length + 1) * t.size ∧ uniform t (t :: ts) = true then some [[.array t]] else none
   | .boolNot, [_] | .boolBinary _, [_, _] => some [[truth]]
@@ -197,6 +208,11 @@ def infer (stored : Bool) : Impl → List Ty → Option (List (List Ty))
   | .builtin .poseidon, [_, _, _, _] => some [[cell, cell, cell, cell]]
   | .syscallFrame op, _ => some [cell :: cell :: op.outputs.map .any, [cell, cell, .any 2]]
   | _, _ => none
+
+/-- **The builtin for the curve gives points of the curve**, if it gets two of them. The builtin fails where
+a sum has no such point, so a function that says what its records hold can have this property. -/
+def Curved (F : AirFns) : Prop := ∀ u v x y k : Felt, Sierra.Curve.On u v → Sierra.Curve.On x y →
+  ∃ a b, F.ecOp [u, v, x, y, k] = [a, b] ∧ Sierra.Curve.On a b
 
 /-! ## Numbers -/
 
@@ -549,12 +565,23 @@ theorem pair_sound {a b : Felt} (la : a.val < 2 ^ 128) (lb : b.val < 2 ^ 128) :
   ⟨[a], _, rfl, good_nat la, [b], _, rfl, good_nat lb, rfl⟩
 
 theorem finite_sound {x y : Felt} (on : Sierra.Curve.On x y) : finite.Good R [x, y] := by
-  refine ⟨rfl, ?_⟩
+  refine ⟨.inr ⟨x, y, rfl, on⟩, ?_⟩
   by_cases zero : x = 0
   · refine ⟨y, by simp, fun h => ?_⟩
     subst zero h
     exact absurd on (by unfold Sierra.Curve.On Sierra.Curve.rhs; decide)
   · exact ⟨x, by simp, zero⟩
+
+theorem point_on {v : Value} (good : finite.Good R v) : ∃ x y, v = [x, y] ∧ Sierra.Curve.On x y := by
+  obtain ⟨rfl | on, c, mem, ne⟩ := good
+  · simp at mem; exact absurd mem ne
+  · exact on
+
+theorem kept_sound {a t : Ty} {v : Value} (good : a.Good R v) (h : t.Good R v) : (kept a t).Good R v := by
+  unfold kept
+  split
+  · exact ⟨h, good.2⟩
+  · exact h
 
 /-- The members of a tuple in memory are the elements of an array. -/
 theorem members_sound (total : ∀ a, (R.heap a).isSome) {t : Ty} : ∀ {ts : List Ty} {a : Felt} {v : Value},
@@ -629,7 +656,8 @@ set_option maxHeartbeats 1000000 in
 theorem infer_sound {stored : Bool} {i : Impl} {ss : List Ty} {tss : List (List Ty)} {F : AirFns} {b : Nat}
     {ins outs : List Value} (whole : Whole R) (h : infer stored i ss = some tss) (good : Ty.Goods R ss ins)
     (pre : ((strictSem i) R).pre ins) (rel : ((strictSem i) R).rel b ins outs)
-    (append : stored = true → AppendStored R.heap ins) (post : V1.Provenance.Post i F R.heap b ins outs) :
+    (append : stored = true → AppendStored R.heap ins) (post : V1.Provenance.Post i F R.heap b ins outs)
+    (curved : Curved F) :
     ∃ ts, tss[b]? = some ts ∧ Ty.Goods R ts outs := by
   unfold infer at h
   split at h
@@ -881,8 +909,8 @@ theorem infer_sound {stored : Bool} {i : Impl} {ss : List Ty} {tss : List (List 
     have := signed_sound sg good.2.1
     dsimp only at this ⊢
     rcases side with ⟨rfl, lt⟩ | ⟨rfl, le⟩
-    · exact at_zero ⟨rfl, ⟨asInt x, by omega, by omega, by rw [Sierra.ofInt_asInt]⟩, trivial⟩
-    · exact at_one ⟨rfl, ⟨asInt x, by omega, by omega, by rw [Sierra.ofInt_asInt]⟩, trivial⟩
+    · exact at_zero ⟨rfl, kept_sound good.2.1 ⟨asInt x, by omega, by omega, by rw [Sierra.ofInt_asInt]⟩, trivial⟩
+    · exact at_one ⟨rfl, kept_sound good.2.1 ⟨asInt x, by omega, by omega, by rw [Sierra.ofInt_asInt]⟩, trivial⟩
   -- signed numbers
   · cases h
     obtain ⟨_, x, y, e, a₁, a₂, b₁, b₂⟩ := pre
@@ -940,31 +968,54 @@ theorem infer_sound {stored : Bool} {i : Impl} {ss : List Ty} {tss : List (List 
     · exact at_zero ⟨finite_sound on, trivial⟩
     · exact at_one trivial
   · cases h
+    obtain ⟨_, _, rfl, ⟨rfl, rfl, on⟩ | ⟨rfl, rfl, -⟩⟩ := rel
+    · exact at_zero ⟨finite_sound on, trivial⟩
+    · exact at_one trivial
+  · cases h
     obtain ⟨rfl, x, y, rfl, rfl⟩ := rel
-    obtain ⟨c, mem, ne⟩ := good.1.2
-    refine at_zero ⟨⟨rfl, ?_⟩, trivial⟩
-    rcases List.mem_cons.mp mem with rfl | mem
-    · exact ⟨c, by simp, ne⟩
-    · cases List.mem_singleton.mp mem
-      refine ⟨0 - y, by simp, fun zero => ne ?_⟩
-      have := congrArg Fin.val zero
-      apply Fin.ext
-      have small := y.isLt
-      have none : (0 : Felt).val = 0 := rfl
-      simp only [Felt.val_sub, none, PRIME_eq] at this small ⊢
-      omega
-  · cases h; obtain ⟨rfl, x, y, rfl, rfl⟩ := rel; exact at_zero ⟨rfl, trivial⟩
-  · cases h; obtain ⟨rfl, -, _, _, _, rfl, -⟩ := rel; exact at_zero ⟨rfl, trivial⟩
-  · cases h; obtain ⟨rfl, _, _, _, _, _, _, _, rfl, rfl, -⟩ := rel; exact at_zero ⟨rfl, trivial⟩
-  · cases h; obtain ⟨rfl, _, _, _, _, _, _, _, _, _, rfl, rfl, -⟩ := rel; exact at_zero ⟨rfl, rfl, trivial⟩
+    obtain ⟨_, _, e, on⟩ := point_on good.1
+    cases e
+    exact at_zero ⟨finite_sound (CurveProof.neg_on on), trivial⟩
   · cases h
-    obtain ⟨_, _, _, rfl, ⟨rfl, -, rfl⟩ | ⟨rfl, -, rfl⟩⟩ := rel
-    · exact at_zero ⟨rfl, rfl, trivial⟩
-    · exact at_one ⟨rfl, rfl, trivial⟩
+    obtain ⟨rfl, x, y, rfl, rfl⟩ := rel
+    rcases good.1 with e | ⟨_, _, e, on⟩ <;> cases e
+    · exact at_zero ⟨.inl (by decide), trivial⟩
+    · exact at_zero ⟨.inr ⟨_, _, rfl, CurveProof.neg_on on⟩, trivial⟩
   · cases h
-    obtain ⟨_, _, rfl, ⟨rfl, -, rfl⟩ | ⟨rfl, -, rfl⟩⟩ := rel
+    obtain ⟨rfl, -, x, y, p, rfl, on, cells⟩ := rel
+    exact at_zero ⟨⟨x, y, p, x, y, rfl, on, cells, on⟩, trivial⟩
+  · cases h
+    obtain ⟨rfl, _, _, _, _, _, _, _, rfl, rfl, -, -, on⟩ := rel
+    obtain ⟨_, _, _, _, _, e, -, cells, start⟩ := good.1
+    cases e
+    exact at_zero ⟨⟨_, _, _, _, _, rfl, on, cells, start⟩, trivial⟩
+  · cases h
+    obtain ⟨rfl, r, u, v, p, k, x, y, a, b, rfl, rfl, record⟩ := rel
+    obtain ⟨_, _, _, _, _, e, on, cells, start⟩ := good.2.1
+    obtain ⟨_, _, e', on'⟩ := point_on good.2.2.2.1
+    cases e; cases e'
+    have contract := post .ecOp 0 (by simp [V1.Provenance.needs]) r rfl 0 (by simp [V1.Provenance.step])
+    rw [V1.Provenance.add_zero_mul] at contract
+    obtain ⟨_, _, same, fine⟩ := curved _ _ _ _ k on on'
+    cases (contract _ _ record).trans same
+    exact at_zero ⟨rfl, ⟨_, _, _, _, _, rfl, fine, cells, start⟩, trivial⟩
+  · simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
+    obtain ⟨p, sp, q, sq, rfl⟩ := h
+    obtain ⟨_, x, y, rfl, side⟩ := rel
+    have a := signed_sound sp good.2.1
+    have b := signed_sound sq good.2.2.1
+    rcases side with ⟨rfl, le, rfl⟩ | ⟨rfl, -, rfl⟩
+    · exact at_zero ⟨rfl, ⟨asInt x, asInt y, a.1, le, b.2, by simp only [Sierra.ofInt_asInt]⟩, trivial⟩
+    · exact at_one ⟨rfl, ⟨asInt y, asInt y, b.1, Int.le_refl _, b.2, by simp only [Sierra.ofInt_asInt]⟩, trivial⟩
+  · cases h
+    obtain ⟨_, _, rfl, side⟩ := rel
+    obtain ⟨a, b, la, le, lb, e⟩ := good.1
+    rcases side with ⟨rfl, -, rfl⟩ | ⟨rfl, ne, rfl⟩
     · exact at_zero trivial
-    · exact at_one ⟨rfl, rfl, trivial⟩
+    · cases e
+      have : a ≠ b := fun same => ne (by rw [same])
+      refine at_one ⟨⟨a + 1, b, by omega, by omega, lb, ?_⟩, ⟨a, la, by omega, rfl⟩, trivial⟩
+      rw [TypedFlow.ofInt_add]; rfl
   · split at h
     · rename_i c
       cases h
@@ -1138,9 +1189,10 @@ def ready : Impl → List Ty → Bool
   | .enumMatchOne n, [.enum ts] => ts.length == 1 && n == Ty.widest ts
   | .enumMatchZero, [.enum []] => true
   | .quadDiv, [p, a, .nonzero b] => p.size == 1 && quads a && limbs b
-  | .ecFromX, [a, b] => a.size == 1 && b.size == 1
+  | .ecFromX, [a, b] | .ecTryNew, [a, b] => a.size == 1 && b.size == 1
   | .ecNeg, [a] | .intRangePop, [a] => a.size == 2
   | .ecInit, [] => true
+  | .ecIsZero, [.point] | .ecFinalize, [.curve] | .ecAdd, [.curve, .nonzero .point] => true
   | .ecAddMul, [r, s, k, a] => r.size == 1 && s.size == 3 && k.size == 1 && a.size == 2
   | .intRangeTryNew, [p, a, b] => p.size == 1 && match signed a, signed b with
     | some x, some y => x.2 - y.1 < 2 ^ 128 && y.2 - x.1 < 2 ^ 128
@@ -1300,6 +1352,7 @@ private theorem sizes_of : ∀ {as : List Ty} {vs : List Value}, Ty.Goods R as v
   | a :: as, v :: vs, h => by simp [h.1.length, sizes_of h.2]
 
 open HairyCairoChecker.Gas.Pointers in
+attribute [local irreducible] Sierra.Curve.On in
 set_option maxHeartbeats 1000000 in
 /-- **Operands of these types satisfy the precondition.** -/
 theorem ready_sound {i : Impl} {ss : List Ty} {ins : List Value} (h : ready i ss = true) (good : Ty.Goods R ss ins)
@@ -1471,6 +1524,15 @@ theorem ready_sound {i : Impl} {ss : List Ty} {ins : List Value} (h : ready i ss
     obtain ⟨p, rfl⟩ := single g h.1.1; obtain ⟨x, y, z, w, rfl, lx, ly, lz, lw⟩ := quads_sound g' h.1.2
     obtain ⟨d, e, rfl, ld, le⟩ := limbs_sound g''.1 h.2
     exact ⟨p, x, y, z, w, d, e, rfl, lx, ly, lz, lw, ld, le, wide_positive g''.2⟩
+  · obtain ⟨v, rfl, g⟩ := one good
+    rcases g with rfl | ⟨x, y, rfl, on⟩
+    · exact ⟨0, 0, rfl, fun _ => rfl⟩
+    · exact ⟨x, y, rfl, fun zero => absurd zero (CurveProof.ordinate_nonzero on)⟩
+  · obtain ⟨v, rfl, x, y, p, a, b, rfl, on, cells, start⟩ := one good
+    exact ⟨x, y, p, a, b, rfl, on, cells, start⟩
+  · obtain ⟨v, w, rfl, ⟨x, y, p, a, b, rfl, on, -⟩, g⟩ := two good
+    obtain ⟨c, d, rfl, on'⟩ := point_on g
+    exact ⟨x, y, p, c, d, rfl, on, on'⟩
   · obtain ⟨r, s, k, a, rfl, g, g', g'', g'''⟩ := four good
     obtain ⟨r, rfl⟩ := single g h.1.1.1; obtain ⟨k, rfl⟩ := single g'' h.1.2; obtain ⟨x, y, rfl⟩ := double g''' h.2
     match s, g'.length.trans h.1.1.2 with

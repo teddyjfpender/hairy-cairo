@@ -20,6 +20,7 @@ import HairyCairoChecker.Improve.Infer
 import HairyCairoChecker.Improve.Account
 import HairyCairoChecker.Improve.JoinRun
 import HairyCairoChecker.Improve.JoinTyped
+import HairyCairoChecker.Improve.Optimized
 import HairyCairoChecker.EndToEnd.AdditionControls
 import HairyCairoChecker.EndToEnd.FieldControls
 import HairyCairoChecker.TokenMachine

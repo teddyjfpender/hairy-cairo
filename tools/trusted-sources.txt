@@ -232,13 +232,15 @@ checker/HairyCairoChecker/LirSierra Blocks Builtins Data Format Motion Numeric P
 # Improve/Read gives Sierra names their meaning. Improve/Build proposes graphs and is not trusted.
 # Improve/Cover refuses changes in code that the compared entry points do not reach. No theorem says
 # that it finds all of them.
-# Improve/Join states how the CASM of the new program relates to the old one (Joined). No
-# receipt uses it yet. To review: Honest, others and Joined. Improve/JoinCases and JoinRun are proof.
+# Improve/Join states how the CASM of the new program relates to the old one (Joined).
+# To review: Honest, others and Joined. Improve/JoinCases and JoinRun are proof.
 # Improve/Infer types the results of raw operations and Improve/Account bounds the gas counter. Both are proof.
 # Improve/JoinTyped states JoinedTyped, which is Joined with fewer premises. To review: tyOf, Supplied,
-# Hosted and JoinedTyped, and Ty.Good in the specification. Arrived and Performed in SierraCasm/Performed say
-# what the machine run does.
-checker/HairyCairoChecker/Improve Account Build Cover Infer Join JoinCases JoinRun JoinTyped Read Run Verdict
+# Hosted, Replaces and JoinedTyped, and Ty.Good in the specification. Arrived and Performed in SierraCasm/Performed
+# say what the machine run does.
+# Improve/Optimized runs the checks of JoinedTyped on two programs for the receipt of hc-check optimized-casm.
+# To review: Optimized.Valid, and toJson, whose list of open types no theorem covers.
+checker/HairyCairoChecker/Improve Account Build Cover Infer Join JoinCases JoinRun JoinTyped Optimized Read Run Verdict
 # Optimization chains the checkers of the rewrites and hands the end points to Improve/Verdict. Its
 # tables name the checker of each rule, and check_improves ties a comparison of gas to Improve.improves.
 checker/HairyCairoChecker Optimization

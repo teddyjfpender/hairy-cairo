@@ -50,6 +50,9 @@ certificate chose its own semantics). Every v1 verdict names the metadata file i
 * `hc-check source-sierra <program.cairo> <program.sierra.json> --costs <costs.json> --json` and
   `source-casm` without `--no-gas`: the claims for a program with a gas counter. They are weaker, and they hold
   at every placement of memory (`HairyCairoChecker/SourceSierra/ClaimMetered.lean`, `WholeMetered.lean`).
+* `hc-check optimized-casm <original> <sierra> <casm> <cert> <original-costs> <costs> <signatures> --json`: the
+  CASM of an optimized program does what the original Sierra does and never costs more, up to where the original
+  runs out of gas (`HairyCairoChecker/Improve/Optimized.lean`).
 * `hc-check cyclic-convolution [--full] TARGET N ARTIFACT CERT` checks a benchmark NTT.
 * `hc-check type-sizes <program.sierra.json>`: the checker's size of every sized type, as a JSON
   object from type id to cells (compared with upstream's by `tools/check_type_sizes.py`).
@@ -1085,6 +1088,33 @@ private def checkImproves (old new costs costs' : String) : IO UInt32 := do
     return 0
   | .error reason => IO.eprintln s!"{new}: rejected: {reason}"; return 1
 
+-- The CASM of a new program against the original Sierra, by `Improve.Optimized.Valid.sound`. The receipt names every
+-- input with its digest: both Sierra programs, both cost tables, the CASM, its certificate and the types of the libfuncs.
+private def checkOptimizedCasm (old new casm cert costs costs' sigs : String) : IO UInt32 := do
+  let (ob, oj) ← captureJson old
+  let (nb, nj) ← captureJson new
+  let (cb, cj) ← captureJson casm
+  let (tb, tj) ← captureJson cert
+  let (kb, kj) ← captureJson costs
+  let (kb', kj') ← captureJson costs'
+  let (gb, gj) ← captureJson sigs
+  let digest (bytes : ByteArray) := Sha256.hexDigest bytes
+  let result : Except String Json := do
+    V1.certFields cj "CASM" ["bytecode","instructions"] ["producer"]
+    let c ← V1.Casm.parse cj
+    let t ← V1.Cert.parse tj
+    unless t.upstream == .cairo222 && c.upstream.all (· == .cairo222) do throw "OBL-JOIN: expected Cairo 2.22.0"
+    let ⟨x, _⟩ ← Improve.accept (← V1.Sierra.parse oj) (← V1.Sierra.parse nj) (← Gas.Costs.parse kj .cairo222)
+      (← Gas.Costs.parse kj' .cairo222) (digest ob) (digest nb) (← Improve.Signature.table gj) c t
+    return x.toJson.mergeObj (Json.mkObj ([("format", .str "hc-check/optimized-casm/v1"),
+      ("upstream", .str t.upstream.marker), ("production", .bool false)] ++
+      [("original_sierra_sha256", ob), ("original_costs_sha256", kb), ("sierra_sha256", nb), ("costs_sha256", kb'),
+        ("casm_sha256", cb), ("certificate_sha256", tb), ("signatures_sha256", gb)].map fun (k, bytes) =>
+          (k, .str (digest bytes))))
+  match result with
+  | .ok j => IO.println j.compress; return 0
+  | .error reason => IO.eprintln s!"{casm}: rejected: {reason}"; return 1
+
 -- One certificate for all the rewrites of `hc optimize`. The files are in the folder of the
 -- certificate. The prices are the verifier's input.
 private def checkOptimization (cert : String) (costs : Option (String × String)) : IO UInt32 := do
@@ -1224,6 +1254,7 @@ def main (args : List String) : IO UInt32 := do
         | hc-check sierra-values <sierra> <function index> <word>... \
         | hc-check optimization <cert> [--costs <source-costs> <result-costs>] \
         | hc-check sierra-improves <source> <candidate> <costs> <candidate-costs> \
+        | hc-check optimized-casm <original> <sierra> <casm> <cert> <original-costs> <costs> <signatures> --json \
         | hc-check sierra-casm-funded <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --meta <m> --costs <c> --json \
         | hc-check sierra-casm-safe <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --meta <m> --costs <c> --json \
         | hc-check sierra-casm-semantic <sierra> <casm> <cert> [--lir <lir> <lir-cert>] [--runs <batch>] --meta <m> --costs <c> --json \
@@ -1320,6 +1351,8 @@ def main (args : List String) : IO UInt32 := do
     | ["optimization", cert] => checkOptimization cert none
     | ["optimization", cert, "--costs", old, new] => checkOptimization cert (some (old, new))
     | ["sierra-improves", old, new, costs, costs'] => checkImproves old new costs costs'
+    | ["optimized-casm", old, new, casm, cert, costs, costs', sigs, "--json"] =>
+      checkOptimizedCasm old new casm cert costs costs' sigs
     | ["casm-o2", old, new, cert] =>
       match ← checkCasmO2 old new cert with
       | .ok summary => IO.println s!"{cert}: {summary}"; return 0

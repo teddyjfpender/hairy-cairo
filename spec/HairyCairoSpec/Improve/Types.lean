@@ -1,6 +1,7 @@
 import HairyCairoSpec.Improve.Cells
 import HairyCairoSpec.Refine.Recorded
 import HairyCairoSpec.Refine.AutomaticInterval
+import HairyCairoSpec.Sierra.Libfuncs.Curve
 import HairyCairoSpec.Sierra.Libfuncs.Runner
 
 /-!
@@ -86,7 +87,7 @@ theorem At.of_stored {H : Heap} (field : FieldMemory H) {b : Felt} {v : Value} (
 /-! ## Types -/
 
 /-- A type of cells. The declared types of a program are built from `int`, `any`, `nonzero`, `prices`,
-`nullable`, `array`, `box`, `struct` and `enum`. The others are what a check knows about a single value. -/
+`nullable`, `array`, `box`, `struct`, `enum`, `point`, `curve` and `span`. The others are what a check knows about a single value. -/
 inductive Ty where
   /-- One cell with a number from `lo` to `hi`. -/
   | int (lo hi : Int)
@@ -112,6 +113,12 @@ inductive Ty where
   | empty
   /-- A selector, padding of zeros and a payload. -/
   | variant (selector : Felt) (padding : Nat) (t : Ty)
+  /-- A point of the curve, or two zeros. -/
+  | point
+  /-- A sum of points: a point of the curve and a pointer to another one. -/
+  | curve
+  /-- The two ends of a range, in order and from `lo` to `hi`. -/
+  | span (lo hi : Int)
 deriving Repr, Inhabited
 
 namespace Ty
@@ -122,7 +129,8 @@ def size : Ty → Nat
   | .int _ _ | .prices | .nullable _ | .box _ => 1
   | .any n => n
   | .nonzero t => t.size
-  | .array _ | .empty => 2
+  | .array _ | .empty | .point | .span _ _ => 2
+  | .curve => 3
   | .struct ts => total ts
   | .enum ts => 1 + widest ts
   | .exact v => v.length
@@ -154,6 +162,9 @@ def Good (R : RunContext) : Ty → Value → Prop
   | .exact w, v => v = w
   | .empty, v => ∃ p, v = [p, p]
   | .variant s n t, v => ∃ w, v = s :: (List.replicate n 0 ++ w) ∧ Good R t w
+  | .point, v => v = [0, 0] ∨ ∃ x y, v = [x, y] ∧ Sierra.Curve.On x y
+  | .curve, v => ∃ x y p a b, v = [x, y, p] ∧ Sierra.Curve.On x y ∧ R.heap.Cells p.val [a, b] ∧ Sierra.Curve.On a b
+  | .span lo hi, v => ∃ a b : Int, lo ≤ a ∧ a ≤ b ∧ b ≤ hi ∧ v = [Felt.ofInt a, Felt.ofInt b]
 /-- Every member is good. -/
 def GoodAll (R : RunContext) : List Ty → Value → Prop
   | [], v => v = []
@@ -193,6 +204,9 @@ theorem Good.length : ∀ {t : Ty} {v : Value}, t.Good R v → v.length = t.size
   | .exact _, _, h => by rw [show _ = _ from h, size]
   | .empty, _, ⟨_, h⟩ => by simp [h, size]
   | .variant _ _ t, _, ⟨w, h, good⟩ => by simp [h, size, Good.length good]; omega
+  | .point, _, h => by rcases h with rfl | ⟨_, _, rfl, _⟩ <;> simp [size]
+  | .curve, _, ⟨_, _, _, _, _, h, _⟩ => by simp [h, size]
+  | .span _ _, _, ⟨_, _, _, _, _, h⟩ => by simp [h, size]
 theorem GoodAll.length : ∀ {ts : List Ty} {v : Value}, GoodAll R ts v → v.length = total ts
   | [], _, h => by rw [show _ = _ from h]; simp [total]
   | t :: ts, _, ⟨a, b, h, x, y⟩ => by simp [h, total, Good.length x, GoodAll.length y]
@@ -255,7 +269,8 @@ theorem free_sound (total_ : ∀ a, (R.heap a).isSome) : ∀ {t : Ty} {v : Value
       exact ⟨p, w, rfl, cells, free_sound total_ (by simpa [free] using h) len⟩
   | .struct ts, v, h, len => frees_sound total_ (by simpa [free] using h) len
   | .nonzero _, _, h, _ | .prices, _, h, _ | .nullable _, _, h, _ | .enum _, _, h, _ | .exact _, _, h, _
-  | .empty, _, h, _ | .variant .., _, h, _ => by simp [free] at h
+  | .empty, _, h, _ | .variant .., _, h, _ | .point, _, h, _ | .curve, _, h, _ | .span .., _, h, _ => by
+    simp [free] at h
 theorem frees_sound (total_ : ∀ a, (R.heap a).isSome) : ∀ {ts : List Ty} {v : Value}, frees ts = true →
     v.length = total ts → GoodAll R ts v
   | [], v, _, len => List.length_eq_zero_iff.mp (by simpa [total] using len)
@@ -291,6 +306,9 @@ def holds : Ty → Value → Bool
       | some k => holdsAt ts k inner
       | none => false
   | .exact w, v => v == w
+  | .point, v => match v with
+    | [x, y] => (x == 0 && y == 0) || y * y == Sierra.Curve.rhs x
+    | _ => false
   | _, _ => false
 /-- The same for members in order. -/
 def holdsAll : List Ty → Value → Bool
@@ -338,7 +356,16 @@ theorem holds_sound : ∀ {t : Ty} {v : Value}, t.holds v = true → t.Good R v
         exact ⟨k, pad, w, by rw [← chosen_sound eq], by rw [← h.1, List.length_append], good⟩
       · cases h.2
   | .exact _, _, h => by simpa [holds, Good] using h
-  | .prices, _, h | .array _, _, h | .box _, _, h | .empty, _, h | .variant .., _, h => by simp [holds] at h
+  | .point, v, h => by
+    unfold holds at h
+    split at h
+    · simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq] at h
+      rcases h with ⟨rfl, rfl⟩ | on
+      · exact .inl rfl
+      · exact .inr ⟨_, _, rfl, on⟩
+    · cases h
+  | .prices, _, h | .array _, _, h | .box _, _, h | .empty, _, h | .variant .., _, h | .curve, _, h
+  | .span .., _, h => by simp [holds] at h
 theorem holdsAll_sound : ∀ {ts : List Ty} {v : Value}, holdsAll ts v = true → GoodAll R ts v
   | [], _, h => by simpa [holdsAll, GoodAll] using h
   | t :: ts, v, h => by
@@ -380,6 +407,8 @@ def le : Ty → Ty → Bool
         | none => false
       | none => false
     | .exact v, t => t.holds v
+    | .point, .point | .curve, .curve => true
+    | .span a b, .span c d => c ≤ a && b ≤ d
     | _, _ => false
 /-- The same for several types. -/
 def les : List Ty → List Ty → Bool
@@ -455,6 +484,11 @@ theorem le_sound (total_ : ∀ a, (R.heap a).isSome) : ∀ {s t : Ty} {v : Value
         · cases h.2
       · cases h.2
     · cases good; exact holds_sound h
+    · exact good
+    · exact good
+    · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+      obtain ⟨x, y, a, b, c, rfl⟩ := good
+      exact ⟨x, y, by omega, b, by omega, rfl⟩
     · cases h
 theorem les_sound (total_ : ∀ a, (R.heap a).isSome) : ∀ {ss ts : List Ty} {v : Value}, les ss ts = true →
     GoodAll R ss v → GoodAll R ts v

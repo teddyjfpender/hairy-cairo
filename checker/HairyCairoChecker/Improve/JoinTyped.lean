@@ -51,6 +51,11 @@ def tyOf (p : Sierra) (known : Std.HashMap Nat Ty) (t : Nat) (d : V1.Decl) : Opt
   | "Box" => return .box (← inner)
   | "Struct" => return .struct (← parts)
   | "Enum" => return .enum (← parts)
+  | "EcPoint" => return .point
+  | "EcState" => return .curve
+  | "IntRange" => match ← inner with
+    | .int lo hi => return .span lo hi
+    | _ => return .any size
   | _ => return .any size
 
 /-- The declared types whose parts are known, added to `known`, for as long as there are more. An array or a
@@ -157,6 +162,9 @@ structure Supplied (R : RunContext) (F : AirFns) (arrived : Nat → List Value �
   `air.bitwise`, `air.ec_op` and the others). -/
   builtins : ∀ i b ins outs lib op, performed i b ins outs → J.libAt i = some lib → J.impl lib i = some op →
     V1.Provenance.Post op F R.heap b ins outs
+  /-- The builtin for the curve gives points of the curve (`air.ec_op`). It says nothing about a program
+  without that builtin: then `F` can be chosen so. -/
+  curve : Infer.Curved F
   /-- The runner gave a table of small prices (`runtime.builtin_costs`). -/
   costs : HairyCairoSpec.Trust.BuiltinCosts R
 
@@ -178,7 +186,7 @@ theorem supplied_of_closed {J : Join} {D : Std.HashMap Nat Ty} {R : RunContext} 
       J.takes lib = some ss → J.gives lib b = some ts → gasIn ts outs ≤ gasIn ss ins)
     (builtins : ∀ i b ins outs lib op, performed i b ins outs → J.libAt i = some lib → J.impl lib i = some op →
       V1.Provenance.Post op F R.heap b ins outs)
-    (costs : HairyCairoSpec.Trust.BuiltinCosts R) : J.Supplied D R F arrived performed := by
+    (curve : Infer.Curved F) (costs : HairyCairoSpec.Trust.BuiltinCosts R) : J.Supplied D R F arrived performed := by
   simp only [Join.closed, Bool.and_eq_true] at closed
   have here {i lib : Nat} (named : J.libAt i = some lib) := by
     have lt : i < J.pair.new.listing.rows.size := by
@@ -190,7 +198,7 @@ theorem supplied_of_closed {J : Join} {D : Std.HashMap Nat Ty} {R : RunContext} 
     simp only [named, Bool.and_eq_true] at this
     exact this
   refine ⟨fun i b ins outs lib us ts k t w _ named branch known at_ _ settled counted => ?_, replies,
-    fun i ins lib sem _ named _ no => ?_, builtins, costs⟩
+    fun i ins lib sem _ named _ no => ?_, builtins, curve, costs⟩
   · obtain ⟨g, sig, branch⟩ := Option.bind_eq_some_iff.mp branch
     have all := (here named).2
     simp only [sig, Option.map_some, Option.all_some, List.all_eq_true] at all
@@ -510,7 +518,7 @@ private theorem results_ok (whole : Infer.Whole R) (left : J.Supplied D R F arri
       have split : op ≠ .wordWitness := by rintro rfl; simp [Infer.infer] at answer
       have strict := raw_strict (R := R) (b := b) (ins := ins) (outs := outs) raw impl split
       obtain ⟨vs, at_, fine⟩ := Infer.infer_sound (F := F) whole answer good (strict.1.mp pre) (strict.2 rel)
-        (raw_stored raw rel) (left.builtins i b ins outs lib op did named impl)
+        (raw_stored raw rel) (left.builtins i b ins outs lib op did named impl) left.curve
       rw [at_] at settled
       dsimp only at settled
       split at settled
@@ -891,18 +899,9 @@ structure Join.Hosted (J : Join) (R : RunContext) (refund : Nat → List Val →
   (`starknet_os.syscall_io`, `starknet_os.syscall_gas`). -/
   host : Follows e [] (asks (J.marks R.heap L))
 
-/-- **`Joined` without the alternative of an ill-typed run and without a premise about all types.**
-
-The premises about the programs and the run are those of `Joined`, with these changes. The table `D` has the
-declared types that the program uses (`Join.typable`; `tyTable` computes one). The arguments are values of
-their types with what their pointers lead to (`Ty.Good`, which `goods_of_fit` gives for an entry point whose
-arguments are numbers and arrays of field elements), and the caller gives less than `2^127` gas. For the
-operations that the rules of `Improve/Infer.lean` do not cover, the run has to supply the types
-(`Join.Supplied`). -/
-def JoinedTyped : Prop :=
-  ∀ (J : Join) (D : Std.HashMap Nat Ty) (r : Summary) (c : Casm) (cert : Cert) (k : V1.Report),
-    improves J.pair = .ok r → J.ok = true → J.shapes = shapeTable J.code → J.typable D = true →
-    V1.check J.code c cert J.md = .ok k → cert.complete = true →
+/-- **The CASM `c` does what the old Sierra program does, for no more gas**, in every accepted run from an entry
+point, up to where the old program lacks gas. This is the conclusion of `JoinedTyped` for one pair of programs. -/
+def Join.Replaces (J : Join) (D : Std.HashMap Nat Ty) (c : Casm) (cert : Cert) (k : V1.Report) : Prop :=
   ∀ (f : SFunc) (entry j : Nat) (ss ts : List Shape) (us : List Ty) (args : List Value),
     (f, some entry) ∈ J.code.funcs.zip cert.entries →
     J.pair.new.listing.funcs[j]? = some (f.entry, f.params.map (·.1)) →
@@ -932,6 +931,20 @@ def JoinedTyped : Prop :=
             (J.pair.old.tariff.price (Join.pricesOf R))).runs J.pair.old.listing
               ⟨Join.input ss j args e, trivial⟩ x ∧
           Upto σ x (J.marks R.heap L, some ⟨decode (readings ts vs), gasIn ts vs⟩)
+
+/-- **`Joined` without the alternative of an ill-typed run and without a premise about all types.**
+
+The premises about the programs and the run are those of `Joined`, with these changes. The table `D` has the
+declared types that the program uses (`Join.typable`; `tyTable` computes one). The arguments are values of
+their types with what their pointers lead to (`Ty.Good`, which `goods_of_fit` gives for an entry point whose
+arguments are numbers and arrays of field elements), and the caller gives less than `2^127` gas. For the
+operations that the rules of `Improve/Infer.lean` do not cover, the run has to supply the types
+(`Join.Supplied`). -/
+def JoinedTyped : Prop :=
+  ∀ (J : Join) (D : Std.HashMap Nat Ty) (r : Summary) (c : Casm) (cert : Cert) (k : V1.Report),
+    improves J.pair = .ok r → J.ok = true → J.shapes = shapeTable J.code → J.typable D = true →
+    V1.check J.code c cert J.md = .ok k → cert.complete = true →
+    J.Replaces D c cert k
 
 /-- **The CASM of an accepted new program does what the old Sierra program does, for no more gas**, and it
 never applies an operation to operands outside its precondition. -/

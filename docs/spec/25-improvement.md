@@ -307,6 +307,7 @@ These premises take the place of `Honest.typed`, `Honest.builtins` and `Honest.c
 | `Supplied.results` | a result that no rule covers is a value of its type | new, for the operations listed under Measurement |
 | `Supplied.operands` | an operation whose types do not imply its precondition gets operands that satisfy it | new, for the same operations |
 | `Supplied.replies` | a system call gives back at most the gas that it got | `starknet_os.syscall_gas` |
+| `Supplied.curve` | the EC builtin returns points of the curve | `air.ec_op` |
 | `Supplied.builtins`, `Supplied.costs` | as in `Honest` | `air.*`, `runtime.builtin_costs` |
 
 `Join.settled`, `Join.counted` and `Join.prepared` compute for which statements the two new premises are empty.
@@ -341,15 +342,33 @@ of the Sierra program that the CASM checker accepted.
 
 Still open:
 
-- types of the operations without a rule: circuits, dictionaries, Blake and some others, and that a point is on
-  the curve, where the EC builtin computed it.
+- types of the operations without a rule: circuits, dictionaries, Blake and some others.
   The length of an array stays a premise, because only the size of memory bounds it, and so does the data that a
   system call returns behind a box;
 - the gas counter of programs that squash dictionaries;
 - the use of builtins, about which the theorem says nothing;
 - runs that the reference prover can make: `Joined` starts from an accepted run and does not give one;
-- the check of the range-check segment, which refuses some `enum_match` (see the measurement);
-- receipts. No command prints this claim yet.
+- the check of the range-check segment, which refuses some `enum_match` (see the measurement).
+
+### The receipt
+
+`hc-check optimized-casm ORIGINAL SIERRA CASM CERT ORIGINAL-COSTS COSTS SIGNATURES --json` runs every check that
+`joined_typed` asks for on one pair of programs (`Improve/Optimized.lean`). `Optimized.Valid` says what an accepted pair
+has passed, and `Optimized.Valid.sound` derives the conclusion of `JoinedTyped` for it (`Join.Replaces`). Three
+checks tie the pair to the files: the compared rows are those of the original program, an entry point is the same
+function on both sides, and the two cost tables give every operation of the original the same price. The last one
+is not part of the theorem. It refuses a table that makes only one side dearer.
+
+The receipt has the digest of each of the seven files. Its field `until` says that the claim ends where the original
+runs out of gas. `types` counts the statements for which `Supplied.results` or `Supplied.operands` says something, by
+operation. No theorem covers this count, which is a guide to the premises. `range_segment` says which form of `Ranged`
+is needed, `curve` and `squashes` whether `Supplied.curve` and `Hosted.refunds` are about this program, and `builtin_use` that
+the use of builtins is not compared.
+
+`hc certify NEW --original OLD` makes the claim `optimized-to-original` from it. The receipt knows functions and no
+selectors, so `hc` compares the entry points of the two classes itself, and it builds the expected receipt from the files.
+`tools/test_certify.py` tries another original, another new program, exchanged entry points, changed prices, and
+receipts of other pairs.
 
 ### Tests
 

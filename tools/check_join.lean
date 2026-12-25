@@ -1,4 +1,4 @@
-import HairyCairoChecker.Improve.JoinTyped
+import HairyCairoChecker.Improve.Optimized
 import HairyCairoChecker.SierraCasm.VmRecording
 import HairyCairoChecker.Sha256
 
@@ -16,7 +16,7 @@ compares the results and the gas.
 have none. `measure` reports for a pair of programs which premises of `Joined` hold.
 
 `typed` tests the premises of `JoinedTyped` (`Join.Supplied`) on the same runs: every result is a value of its
-declared type, with what its pointers lead to, and no system call gives back more gas than it got. `left`
+declared type, with what its pointers lead to, and no system call gives back more gas than it got. `Join.left`
 counts the statements for which these premises are needed. -/
 
 open Lean (Json toJson)
@@ -30,15 +30,6 @@ private abbrev Cells := List Felt
 /-! ## Inputs -/
 
 private def load (path : String) : IO Json := do IO.ofExcept (Json.parse (← IO.FS.readFile path))
-
-private def signatures (j : Json) : Except String (Std.HashMap Nat Signature) := do
-  let mut out := {}
-  for row in ← j.getObjValAs? (List Json) "signatures" do
-    let types (key : String) (j : Json) : Except String (List Nat) := do
-      (← j.getObjValAs? (List Json) key).mapM (·.getObjValAs? Nat "type")
-    out := out.insert (← row.getObjValAs? Nat "id")
-      ⟨← types "params" row, ← (← row.getObjValAs? (List Json) "branches").mapM (types "results")⟩
-  return out
 
 private def amounts (p : V1.Sierra) (costs : Json) (digest : String) : Except String V1.Meta := do
   let table ← Gas.Costs.parse costs .cairo222
@@ -272,6 +263,11 @@ private partial def good (R : RunContext) : Ty → Cells → Bool
   | .exact w, v => v == w
   | .empty, [a, b] => a == b
   | .variant sel n t, c :: v => c == sel && (v.take n).all (· == 0) && good R t (v.drop n)
+  | .point, [x, y] => (x == 0 && y == 0) || y * y == Sierra.Curve.rhs x
+  | .curve, [x, y, p] => y * y == Sierra.Curve.rhs x && match cells p 2 with
+    | [a, b] => b * b == Sierra.Curve.rhs a
+    | _ => false
+  | .span lo hi, [x, y] => lo ≤ Sierra.asInt x && Sierra.asInt x ≤ Sierra.asInt y && Sierra.asInt y ≤ hi
   | _, _ => false
 where
   cells (p : Felt) (n : Nat) : Cells := (List.range n).filterMap fun k => R.heap (p + Felt.ofNat' k)
@@ -280,10 +276,6 @@ where
     | t :: ts, v => good R t (v.take t.size) && all ts (v.drop t.size)
 
 private abbrev Types := Std.HashMap Nat Ty
-
-/-- A result that `Supplied.results` is about. -/
-private def isLeft (J : Join) (D : Types) (banked : Bool) (lib site b k : Nat) : Bool :=
-  !J.settled D lib site b k && !(banked && J.counted D lib b k)
 
 /-- Test the premises of `JoinedTyped` on a run: the number of results that no rule covers, and what is wrong. -/
 private def typed (J : Join) (D : Types) (R : RunContext) (f : SFunc) (run : Run) : Except String Nat := do
@@ -304,7 +296,7 @@ private def typed (J : Join) (D : Types) (R : RunContext) (f : SFunc) (run : Run
       let some t := J.ty D u | throw s!"{at_}: a result has no type"
       let mine := match settled[(i, b, k)]? with
         | some x => x
-        | none => isLeft J D banked lib i b k
+        | none => J.unsettled D banked lib i b k
       settled := settled.insert (i, b, k) mine
       if mine then open_ := open_ + 1
       unless known.contains (u, v) do
@@ -315,33 +307,6 @@ private def typed (J : Join) (D : Types) (R : RunContext) (f : SFunc) (run : Run
       let some ts := J.gives lib b | throw s!"{at_}: no signature"
       unless gasIn ts outs ≤ gasIn ss ins do throw s!"{at_}: more gas than before"
   return open_
-
-/-- The statements for which `Supplied` is needed, by operation: results that no rule covers, with their types,
-and operands whose types do not imply the precondition. The last entry counts the statements without either. -/
-private def left (J : Join) (D : Types) (T : Array (Option Join.Typing)) : List (String × Nat) := Id.run do
-  let banked := J.banked
-  let rows := J.pair.new.listing.rows
-  let name (table : List (Nat × V1.Decl)) (x : Nat) := ((table.lookup x).map (·.generic)).getD "?"
-  let mut out : Std.HashMap String Nat := {}
-  let mut seen : Std.HashMap (Nat × String) (List String) := {}
-  for i in [0:rows.size] do
-    if let (some (some _), some (.op lib site _ _)) := (T[i]?, rows[i]?) then
-      -- Many statements share a libfunc and its implementation.
-      let key := (lib, reprStr (J.impl lib site))
-      let found := match seen[key]? with
-        | some x => x
-        | none => Id.run do
-          let generic := name J.code.libfuncs lib
-          let mut found : List String := []
-          for (us, b) in ((J.signature[lib]?).map (·.results)).getD [] |>.zipIdx do
-            for (u, k) in us.zipIdx do
-              if isLeft J D banked lib site b k then
-                let what := s!"{generic}: {name J.code.types u}"
-                unless found.contains what do found := what :: found
-          if J.prepared D lib site then found else s!"{generic}: operands" :: found
-      seen := seen.insert key found
-      for what in if found.isEmpty then ["none"] else found do out := out.insert what (out.getD what 0 + 1)
-  return out.toList
 
 /-! ## Forgeries -/
 
@@ -486,7 +451,7 @@ private def testRun (name : String) (entry : Array String) : IO Unit := do
     let r ← readRaw raw
     let k ← V1.check p c t md
     let some f := p.funcs.find? (some ·.id == function.toNat?) | throw "no entry function"
-    let J := Join.ofPair (alone p md f.entry) md (← signatures gj)
+    let J := Join.ofPair (alone p md f.entry) md (← Signature.table gj)
     let some image := relocate r (places r) | throw "the relocation is inconsistent"
     let bases := places r
     let base := bases[0]! + r.header
@@ -524,7 +489,7 @@ private def testCalls (sierra sigs : String) : IO Unit := do
   let (sj, gj) := (← load sierra, ← load sigs)
   let rows : Except String (List (String × String)) := do
     let p ← V1.Sierra.parse sj
-    let J := Join.ofPair (alone p {}) {} (← signatures gj)
+    let J := Join.ofPair (alone p {}) {} (← Signature.table gj)
     let calls := p.libfuncs.filterMap fun (lib, d) => (J.call lib).map (lib, d.generic, ·)
     return calls.map fun (lib, name, op) =>
       let tried := [0, 1].flatMap fun b => [0, 3].map (exchange J lib op b)
@@ -561,7 +526,7 @@ private def premises (files : List String) : IO Unit := do
     let (p, q) := (← V1.Sierra.parse oj, ← V1.Sierra.parse nj)
     let (k, k') := (← Gas.Costs.parse kj .cairo222, ← Gas.Costs.parse kj' .cairo222)
     let x ← Improve.Pair.read p q k k' d d'
-    return (Join.ofPair x (← amounts q kj' d') (← signatures gj), Improve.improves x)
+    return (Join.ofPair x (← amounts q kj' d') (← Signature.table gj), Improve.improves x)
   let (J, improved) ← IO.ofExcept program
   let mut out : List (String × Json) := [("improves", match improved with
     | .ok r => toJson r.entries.length
@@ -580,7 +545,7 @@ private def premises (files : List String) : IO Unit := do
     | _, _ => false
   out := out ++ [("typable", .bool (J.typable D)), ("banked", .bool J.banked),
     ("plain entries", .bool (entries.all plain)),
-    ("left", .mkObj ((left J D T).map fun (k, n) => (k, toJson n)))]
+    ("left", .mkObj ((J.left D).map fun (k, n) => (k, toJson n)))]
   let typed ← IO.monoMsNow
   let (cj, tj) := (← load casm, ← load cert)
   let casmed : Except String (List (String × Json)) := do
