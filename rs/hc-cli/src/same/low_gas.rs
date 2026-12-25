@@ -7,13 +7,11 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use hc_sierra::json::{
-    GenericArg, LongId, SierraProgram, Statement, TypeId, VarId, next_statement,
-};
+use hc_sierra::json::{GenericArg, LongId, Statement, TypeId, VarId, next_statement};
 use serde_json::Value;
 
-use super::calls::Calls;
 use super::report::{list, text_of};
+use crate::calls::Calls;
 
 /// Operations that tell a program that its gas is too low. The second branch is for that.
 const WITHDRAW: [&str; 2] = ["withdraw_gas", "withdraw_gas_all"];
@@ -95,11 +93,6 @@ fn panics(calls: &Calls, from: usize) -> bool {
     })
 }
 
-/// The set for a program on its own.
-pub(super) fn of(program: &SierraProgram) -> BTreeSet<usize> {
-    lenient(&Calls::of(program))
-}
-
 /// The entry points of a class that are the same without gas and can do this.
 pub(super) fn warning(class: &Value) -> Option<String> {
     let rows = list(&class["entry_points"]).filter(|row| row["low_gas"] == true);
@@ -137,7 +130,7 @@ mod tests {
              a@0([0]: RC, [1]: GB) -> ({returns});
              b@11([0]: RC, [1]: GB) -> ({returns});"
         );
-        of(&hc_sierra::parse_text(&text).expect("a program"))
+        lenient(&Calls::of(&hc_sierra::parse_text(&text).expect("a program")))
     }
 
     #[test]

@@ -49,11 +49,20 @@ pub trait IShop<T> {
     fn good_member(ref self: T) -> bool;
     fn good_direct_member(self: @T, id: u32) -> u64;
     fn trap_whole(self: @T) -> u64;
+    fn new_pool(ref self: T, id: u32, debt: felt252);
+    fn whole_pool(self: @T, id: u32) -> (felt252, felt252, u64);
+    fn good_changed(ref self: T, id: u32, now: u64) -> felt252;
+    fn good_assigned(ref self: T, id: u32, amount: felt252) -> felt252;
+    fn good_rest(ref self: T, id: u32);
+    fn good_two_names(self: @T, id: u32, now: u64) -> felt252;
+    fn trap_changed(ref self: T, id: u32);
+    fn trap_moved(ref self: T, id: u32);
+    fn trap_late_value(ref self: T, id: u32);
     fn wide_values(ref self: T, amount: u256) -> u256;
     fn small_values(ref self: T, amount: u128) -> u128;
     fn poke(ref self: T);
-    fn trap_event(ref self: T, id: u32) -> u32;
-    fn trap_message(ref self: T, id: u32) -> u32;
+    fn trap_event(ref self: T, amount: u128) -> u128;
+    fn trap_message(self: @T, amount: u128) -> u128;
     fn trap_stored_dispatcher(ref self: T) -> u128;
     fn trap_loop_key(self: @T, n: u32) -> u128;
     fn trap_loop_branch(self: @T, n: u32, step: u32) -> u128;
@@ -84,7 +93,6 @@ mod Shop {
         StoragePointerReadAccess, StoragePointerWriteAccess,
     };
     use starknet::{ContractAddress, get_block_timestamp, get_caller_address, get_contract_address};
-    use starknet::syscalls::send_message_to_l1_syscall;
     use core::num::traits::WideMul;
     use super::{IShopDispatcher, IShopDispatcherTrait, Price};
 
@@ -98,6 +106,7 @@ mod Shop {
         orders: Map<u32, Order>,
         flags: Map<u32, Flags>,
         state: Flags,
+        pools: Map<u32, Pool>,
         opens_at: u64,
         closes_at: u64,
         price: Price,
@@ -112,13 +121,13 @@ mod Shop {
 
     #[event]
     #[derive(Drop, starknet::Event)]
-    pub enum Event {
-        Seen: Seen,
+    enum Event {
+        Paid: Paid,
     }
 
     #[derive(Drop, starknet::Event)]
-    pub struct Seen {
-        pub id: u32,
+    struct Paid {
+        amount: u128,
     }
 
     #[constructor]
@@ -147,6 +156,15 @@ mod Shop {
     struct Flags {
         level: u64,
         frozen: bool,
+    }
+
+    #[derive(Copy, Drop, starknet::Store)]
+    struct Pool {
+        cash: felt252,
+        debt: felt252,
+        owner: ContractAddress,
+        guard: ContractAddress,
+        updated: u64,
     }
 
     #[abi(embed_v0)]
@@ -436,6 +454,73 @@ mod Shop {
             }
         }
 
+        fn new_pool(ref self: ContractState, id: u32, debt: felt252) {
+            let owner = get_caller_address();
+            self.pools.write(id, Pool { cash: 100, debt, owner, guard: owner, updated: 1 });
+        }
+
+        fn whole_pool(self: @ContractState, id: u32) -> (felt252, felt252, u64) {
+            parts(self.pools.read(id))
+        }
+
+        // Only two members change, and a call that ends early needs one.
+        fn good_changed(ref self: ContractState, id: u32, now: u64) -> felt252 {
+            let pool = self.pools.read(id);
+            if pool.updated == now {
+                return 0;
+            }
+            let interest = pool.debt * 3;
+            self.pools.write(id, Pool { debt: pool.debt + interest, updated: now, ..pool });
+            interest
+        }
+
+        fn good_assigned(ref self: ContractState, id: u32, amount: felt252) -> felt252 {
+            let mut pool = self.pools.read(id);
+            pool.cash += amount;
+            pool.updated = 7;
+            self.pools.write(id, pool);
+            pool.cash
+        }
+
+        fn good_rest(ref self: ContractState, id: u32) {
+            self.pools.write(id, Pool { updated: 5, ..self.pools.read(id) });
+        }
+
+        // Two variables have one name, each in its block.
+        fn good_two_names(self: @ContractState, id: u32, now: u64) -> felt252 {
+            let mut sum = 0;
+            if now > 0 {
+                let pool = self.pools.read(id);
+                sum += pool.cash;
+            }
+            if now > 1 {
+                let pool = self.pools.read(id + 1);
+                sum += pool.debt;
+            }
+            sum
+        }
+
+        // The call changes a member that the write then sets back.
+        fn trap_changed(ref self: ContractState, id: u32) {
+            let pool = self.pools.read(id);
+            self.drain(id);
+            self.pools.write(id, Pool { updated: 9, ..pool });
+        }
+
+        // The write goes to another key than the read.
+        fn trap_moved(ref self: ContractState, id: u32) {
+            let mut at = id;
+            let pool = self.pools.read(at);
+            at += 1;
+            self.pools.write(at, Pool { updated: 9, ..pool });
+        }
+
+        // The second value must be the one from before the first write.
+        fn trap_late_value(ref self: ContractState, id: u32) {
+            let pool = self.pools.read(id);
+            self.pools.write(id, Pool { debt: 1, cash: self.debt_of(id), ..pool });
+        }
+
         // The next two differ only in the types, so the gas between them is what a `u128` saves.
         fn wide_values(ref self: ContractState, amount: u256) -> u256 {
             let user = get_caller_address();
@@ -455,17 +540,14 @@ mod Shop {
             self.bump();
         }
 
-        // The function changes no storage, but the receipt of the transaction has two events.
-        fn trap_event(ref self: ContractState, id: u32) -> u32 {
-            self.log(id);
-            self.log(id);
-            id
+        fn trap_event(ref self: ContractState, amount: u128) -> u128 {
+            let first = self.pay(amount);
+            first + self.pay(amount)
         }
 
-        fn trap_message(ref self: ContractState, id: u32) -> u32 {
-            let one = self.notify(id);
-            let two = self.notify(id);
-            one + two
+        fn trap_message(self: @ContractState, amount: u128) -> u128 {
+            let first = self.pay_on_l1(amount);
+            first + self.pay_on_l1(amount)
         }
 
         // The call goes through the state, but not to a function of this contract.
@@ -526,17 +608,28 @@ mod Shop {
             entry.read() / 2
         }
 
-        fn log(ref self: ContractState, id: u32) {
-            self.emit(Seen { id });
+        fn drain(ref self: ContractState, id: u32) {
+            self.pools.entry(id).cash.write(1);
         }
 
-        fn notify(ref self: ContractState, id: u32) -> u32 {
-            send_message_to_l1_syscall(5, [id.into()].span()).unwrap();
-            id + 1
+        fn debt_of(self: @ContractState, id: u32) -> felt252 {
+            self.pools.entry(id).debt.read()
         }
 
         fn outer_bump(ref self: ContractState) {
             self.bump();
+        }
+
+        // Two payments of one amount are two events, or two messages.
+        fn pay(ref self: ContractState, amount: u128) -> u128 {
+            self.emit(Paid { amount });
+            self.fee.read() + amount
+        }
+
+        fn pay_on_l1(self: @ContractState, amount: u128) -> u128 {
+            let words = array![amount.into()];
+            starknet::syscalls::send_message_to_l1_syscall(1, words.span()).unwrap();
+            self.fee.read() + amount
         }
     }
 
@@ -548,6 +641,11 @@ mod Shop {
             }
         }
         count
+    }
+
+    fn parts(pool: Pool) -> (felt252, felt252, u64) {
+        assert(pool.owner == pool.guard, 'another owner');
+        (pool.cash, pool.debt, pool.updated)
     }
 
     fn level(flags: Flags) -> u64 {

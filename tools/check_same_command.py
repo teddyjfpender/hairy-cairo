@@ -239,6 +239,25 @@ fn quote(mut data: Span<felt252>) -> Span<felt252> {
 }
 """
 
+# Eight calls have to work before this one does. An answer that the search draws is the right one only now and then.
+PAYOUT = BASE + """
+fn payout(mut data: Span<felt252>) -> Span<felt252> {
+    let amount = number(ref data);
+    let (_, rest) = DivRem::div_rem(amount, 32);
+    assert(rest == 9, 'odd amount');
+    CHECK
+    let mut to = 8;
+    while to != 0 {
+        let words = array![to, amount.into()].span();
+        let mut answer = call_contract_syscall(0x70.try_into().unwrap(), 'pay', words).unwrap_syscall();
+        assert(number(ref answer) == 1, 'not paid');
+        to -= 1;
+    }
+    store(1, amount.into());
+    array![].span()
+}
+"""
+
 
 # Orders with the signature of their owner. The key of an owner is in a map, or in the program, or it is the key of
 # an account that checks the signature of the transaction.
@@ -644,6 +663,11 @@ def check_states(tools, base, pool):
         paths = tools.pack("state", common), tools.pack("state2", edited(new, edited(more, text)))
         _, rows = tools.report(*paths, expect=FINDING)
         require(rows["sum"]["result"] == "different", f"not found: {more}")
+    # A slot that has to hold one number, as an owner or a key does, is not a flag. All other values end alike.
+    door = ("    let second = small(5);", "    if load(8) == 'a door' {\n        store(9, 1);\n    }\n    let second = small(5);")
+    paths = tools.pack("state", edited([door])), tools.pack("state2", edited([]))
+    _, rows = tools.report(*paths, expect=FINDING)
+    require(rows["sum"]["result"] == "different", "a slot with one number is taken for a flag")
     both, new = MADE
     paths = tools.pack("state", edited(both)), tools.pack("state2", edited(new, edited(both)))
     report, rows = tools.report(*paths, expect=FINDING)
@@ -940,6 +964,17 @@ def check_shown(tools, base, pool):
         require(f"only the old version fails ({kinds['only the old version fails']}x)" in text
                 and "Others can exist" in text, f"no kinds:\n{text}")
 
+    # Both versions fail at first, one of them only because of an answer that the search drew.
+    limited, free = (tools.pack(side, PAYOUT.replace("CHECK", check), None, ["payout"])
+                for side, check in (("limited", "assert(amount <= 100, 'too much');"), ("free", "")))
+    for seed in range(1, 6):
+        for option in [], ["--ignore-panic-data"]:
+            (row,) = tools.report(limited, free, "--seed", seed, *option, expect=FINDING)[1].values()
+            found = row["difference"]
+            kinds = [kind["what"] for kind in found["kinds"]]
+            require(found["what"] == "whether the call panics" and "only the old version fails" in kinds,
+                    f"seed {seed} {option}: {found}")
+
     # Without the word nobody claims a name, but the map and the key are known.
     source.write_text("struct Storage { funds: u8 }")
     found = tools.report(old, new, "--entry", "deposit", expect=FINDING)[1]["deposit"]["difference"]
@@ -1069,6 +1104,10 @@ def check_errors(tools, base, pool):
         for args in (("same", base, tools.tmp / name), ("bound", tools.tmp / name), ("certify", tools.tmp / name)):
             report = tools.failed(*args, code="usage")
             require(says in str(report) and "*.contract_class.json" in report["next"], f"{args}: {report}")
+    # A class that is not built yet.
+    for args in (("same", base, tools.tmp / "absent"), ("bound", tools.tmp / "absent")):
+        report = tools.failed(*args, code="other")
+        require("absent" in report["reason"] and "scarb build" in report["next"], f"{args}: {report}")
     for args in ([base], [base, base, "--timeout", "0"], [base, tools.tmp / "absent"], [base, empty], [empty, empty],
                  [base, base, "--entry", "absent"]):
         code, out, err = tools.same(*args)

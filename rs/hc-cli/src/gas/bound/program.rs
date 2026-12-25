@@ -76,8 +76,7 @@ fn tool(command: &mut Command) -> Result<()> {
 
 impl Program {
     pub(super) fn read(path: &Path, prices: Prices) -> Result<Self> {
-        let bytes = fs::read(path).with_context(|| format!("reading {}", path.display()))?;
-        let json = class::parse(path, &bytes)?;
+        let (bytes, json) = class::load(path)?;
         // The checks must read the same bytes, even if a build changes the file now.
         let work = Scratch::new(&std::env::temp_dir())?;
         let copy = work.path("input.contract_class.json");

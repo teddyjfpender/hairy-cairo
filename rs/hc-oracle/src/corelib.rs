@@ -1,7 +1,8 @@
 //! Locating the Cairo core library that matches the pinned compiler.
 //!
 //! `make setup` extracts `corelib/` from the matching upstream source archive into
-//! a cache outside the repository (see `tools/fetch_corelib.py`).
+//! a cache outside the repository (see `tools/fetch_corelib.py`). The download that
+//! `make dist` builds has its own copy next to the programs.
 
 use std::path::PathBuf;
 
@@ -34,10 +35,22 @@ pub fn default_corelib() -> Option<PathBuf> {
     )
 }
 
-/// Resolves the corelib `src/` directory: explicit argument, then `HC_CORELIB`, then the cache.
+/// The copy in the download: `lib/` is next to the directory of this program.
+fn shipped_corelib() -> Option<PathBuf> {
+    let program = std::env::current_exe().ok()?.canonicalize().ok()?;
+    let path = program
+        .parent()?
+        .parent()?
+        .join(format!("lib/cairo-{}/corelib/src", crate::UPSTREAM_VERSION));
+    path.is_dir().then_some(path)
+}
+
+/// Resolves the corelib `src/` directory: explicit argument, then `HC_CORELIB`, then the copy in the
+/// download, then the cache.
 pub fn resolve(explicit: Option<PathBuf>) -> Result<PathBuf> {
     let candidate = explicit
         .or_else(|| std::env::var_os(CORELIB_ENV).map(PathBuf::from))
+        .or_else(shipped_corelib)
         .or_else(default_corelib);
     match candidate {
         Some(path) if path.join("lib.cairo").is_file() => Ok(path),

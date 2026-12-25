@@ -20,7 +20,8 @@ namespace HairyCairoSpec.Cairo
 mutual
 /-- The number of cells of each value of the type. -/
 def Ty.width : Ty → Nat
-  | .felt | .int _ | .nonzero _ => 1
+  | .felt | .int _ => 1
+  | .nonzero t => t.width
   | .tup ts => Ty.widthSum ts
   | .enm ts => 1 + Ty.widthMax ts
   | .arr _ => 2
@@ -42,7 +43,8 @@ mutual
 and `Ty.flat` excludes it. -/
 def Ty.cells : Ty → Val → List Felt
   | .felt, .felt x => [x]
-  | .int _, .int _ z | .nonzero _, .int _ z => [Felt.ofInt z]
+  | .int _, .int _ z => [Felt.ofInt z]
+  | .nonzero t, v => t.cells v
   | .tup ts, .tup vs => Ty.cellsAll ts vs
   | .enm ts, .enm k v =>
       let payload := Ty.cellsAt ts k v
@@ -63,7 +65,8 @@ end
 mutual
 /-- The type has no array, and its tags are below the prime. -/
 def Ty.flat : Ty → Bool
-  | .felt | .int _ | .nonzero _ => true
+  | .felt | .int _ => true
+  | .nonzero t => t.flat
   | .tup ts => Ty.allFlat ts
   | .enm ts => decide (ts.length < 2 ^ 64) && Ty.allFlat ts
   | .arr _ => false
@@ -78,9 +81,12 @@ end
 mutual
 theorem Ty.cells_length : ∀ {t : Ty} {v : Val}, t.flat = true → t.has v = true →
     (t.cells v).length = t.width
-  | .felt, v, _, h | .int _, v, _, h | .nonzero _, v, _, h => by
+  | .felt, v, _, h | .int _, v, _, h => by
     cases v <;> simp [Ty.has] at h
     simp [Ty.cells, Ty.width]
+  | .nonzero t, v, f, h => by
+    simp only [Ty.has, Bool.and_eq_true] at h
+    simpa only [Ty.cells, Ty.width] using Ty.cells_length (by simpa only [Ty.flat] using f) h.1
   | .tup ts, v, f, h => by
     cases v <;> simp only [Ty.has, Bool.false_eq_true] at h
     simpa [Ty.cells, Ty.width] using Ty.cellsAll_length (by simpa [Ty.flat] using f) h
@@ -147,10 +153,9 @@ theorem Ty.cells_inj : ∀ {t : Ty} {v w : Val}, t.flat = true → t.has v = tru
     obtain ⟨x, rfl, hx⟩ := Ty.has_int hv
     obtain ⟨y, rfl, hy⟩ := Ty.has_int hw
     rw [Felt.ofInt_inj hx hy (by simpa [Ty.cells] using e)]
-  | .nonzero t, v, w, _, hv, hw, e => by
-    obtain ⟨x, rfl, hx, _⟩ := Ty.has_nonzero hv
-    obtain ⟨y, rfl, hy, _⟩ := Ty.has_nonzero hw
-    rw [Felt.ofInt_inj hx hy (by simpa [Ty.cells] using e)]
+  | .nonzero t, v, w, f, hv, hw, e => by
+    simp only [Ty.has, Bool.and_eq_true] at hv hw
+    exact Ty.cells_inj (by simpa only [Ty.flat] using f) hv.1 hw.1 (by simpa only [Ty.cells] using e)
   | .tup ts, v, w, f, hv, hw, e => by
     cases v <;> simp only [Ty.has, Bool.false_eq_true] at hv
     cases w <;> simp only [Ty.has, Bool.false_eq_true] at hw

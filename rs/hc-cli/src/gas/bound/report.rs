@@ -592,7 +592,7 @@ pub(super) fn run(options: &Options) -> Made {
     let conditional = rows.iter().any(|row| row["conditional"] == true);
     let next = match (&old, verdict) {
         (Some(_), Verdict::Complete | Verdict::Unknown) => Some(
-            "measure your own calls with both classes, because a limit is not the gas of a call"
+            "measure your own calls with `hc gas diff DIR --run --replace CONTRACT=FILE`, because a limit is not the gas of a call"
                 .into(),
         ),
         _ => next(verdict, conditional, &rows),

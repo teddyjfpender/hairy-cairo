@@ -11,7 +11,8 @@ use serde_json::{Value, json};
 
 use super::callbacks::outgoing;
 use super::low_gas;
-use crate::names::{false_name, from_debug, interface, normal};
+use crate::calls::Calls;
+use crate::names::{false_name, from_debug, interface, normal, plain};
 use crate::problem::{Code, Problem};
 use crate::{identity, process};
 
@@ -57,8 +58,7 @@ pub(super) struct Class {
 impl Class {
     /// Reads a class file, and decodes its program into the new directory `scratch`.
     pub(super) fn read(path: &Path, scratch: &Path) -> Result<Self> {
-        let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
-        let class = crate::class::parse(path, &bytes)?;
+        let (bytes, class) = crate::class::load(path)?;
         let abi = crate::class::abi(&class);
         // The other program must read the same bytes, even if a build changes the file now.
         let copy = scratch.with_extension("class.json");
@@ -110,6 +110,7 @@ impl Class {
             }
         }
         let names = interface(&abi);
+        let calls = Calls::of(&program);
         let lists = || class.pointer(PLACES).and_then(Value::as_object).into_iter().flatten();
         let places: BTreeMap<usize, Place> =
             lists().filter_map(|(at, list)| Some((at.parse().ok()?, innermost(list)?))).collect();
@@ -124,8 +125,8 @@ impl Class {
             sources,
             identity,
             names,
-            outgoing: outgoing(&program),
-            lenient: low_gas::of(&program),
+            outgoing: outgoing(&calls),
+            lenient: low_gas::lenient(&calls),
             functions,
             by_position,
             places,
@@ -237,20 +238,6 @@ fn nameless(position: usize) -> String {
     format!("function {position}")
 }
 
-/// The name of a function without its generic arguments.
-fn plain(name: &str) -> String {
-    let (mut out, mut depth) = (String::new(), 0usize);
-    for c in name.chars() {
-        match c {
-            '<' => depth += 1,
-            '>' => depth = depth.saturating_sub(1),
-            c if depth == 0 => out.push(c),
-            _ => {}
-        }
-    }
-    out.replace("::::", "::").trim_end_matches("::").to_owned()
-}
-
 /// A line of the source.
 #[derive(Debug, PartialEq, Eq)]
 struct Place {
@@ -303,12 +290,6 @@ fn short(path: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn function_names_lose_their_generic_arguments() {
-        assert_eq!(plain("a::b::<c::D, e::<f>>::g"), "a::b::g");
-        assert_eq!(plain("a::Vault::__wrapper__Impl__get::<x>"), "a::Vault::__wrapper__Impl__get");
-    }
 
     #[test]
     fn places_skip_the_core_library() {

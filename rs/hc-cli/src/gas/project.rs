@@ -1,6 +1,7 @@
 //! Measure every call in the saved tests of one project, and compare it with Foundry's totals.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::ffi::OsString;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -38,6 +39,12 @@ pub(super) struct Filter {
     /// Keep the columns of source places.
     #[arg(skip)]
     pub(super) exact: bool,
+    /// More variables for the run of the tests.
+    #[arg(skip)]
+    pub(super) env: Vec<(String, OsString)>,
+    /// Contracts whose class can be without source places.
+    #[arg(skip)]
+    pub(super) replaced: Vec<String>,
 }
 
 /// `name` is a function, or a contract with a function.
@@ -144,14 +151,16 @@ fn reason(error: anyhow::Error) -> Result<String> {
 }
 
 /// `only` is the text that the names of the tests must contain.
-fn run_tests(root: &Path, only: Option<&str>, release: bool) -> Result<()> {
+fn run_tests(root: &Path, filter: &Filter) -> Result<()> {
+    let only = filter.test.as_deref();
     let program = std::env::var_os("SNFORGE").unwrap_or_else(|| "snforge".into());
     let mut command = Command::new(program);
     command
         .current_dir(root)
         .args(["test", "--save-trace-data", "--gas-report", "--tracked-resource", "sierra-gas"])
         .args(only)
-        .args(release.then_some("--release"));
+        .args(filter.release.then_some("--release"))
+        .envs(filter.env.iter().map(|(name, value)| (name, value)));
     let output = process::watched(&mut command).context("cannot run snforge (set SNFORGE)")?;
     let text = String::from_utf8_lossy(&output.stdout);
     // The traces and the report of an earlier run stay as they are.
@@ -240,7 +249,7 @@ impl Project {
         }
         let start = SystemTime::now();
         if filter.run {
-            run_tests(&root, filter.test.as_deref(), filter.release)?;
+            run_tests(&root, filter)?;
         }
         let traces = root.join(TRACES);
         let path = traces.join(REPORT);
@@ -387,7 +396,7 @@ impl Project {
             }
             let key = Key { test: test.to_owned(), contract, function, number: *number };
             let walked = self
-                .walk(call, walkers)
+                .walk(call, walkers, filter)
                 .with_context(|| format!("test {test}, {}, call {}", key.entry(), key.number))?;
             self.raw.push(Raw {
                 key,
@@ -410,7 +419,12 @@ impl Project {
     }
 
     /// The outer error is a fault. The inner one says what is not supported.
-    fn walk(&mut self, call: &Trace, walkers: &mut Walkers) -> Result<Result<Walked, String>> {
+    fn walk(
+        &mut self,
+        call: &Trace,
+        walkers: &mut Walkers,
+        filter: &Filter,
+    ) -> Result<Result<Walked, String>> {
         if call.ran_nothing() {
             return Ok(Ok(Walked::default()));
         }
@@ -432,7 +446,8 @@ impl Project {
                 );
                 return Err(Problem::new(Code::StaleTraces, reason, run_first(&self.root)).into());
             }
-            let walker = match Class::read(path, &mut self.sources) {
+            let bare = filter.replaced.contains(&call.contract());
+            let walker = match Class::read(path, &mut self.sources, bare) {
                 Ok(class) => {
                     let class = Rc::new(class);
                     self.classes.insert(path.clone(), Rc::clone(&class));
@@ -484,6 +499,13 @@ impl Project {
         } else {
             Verdict::Complete
         }
+    }
+
+    /// The contract and the class file of each measured call.
+    pub(super) fn used(&self) -> BTreeSet<(&str, &Path)> {
+        let calls =
+            self.raw.iter().filter_map(|raw| Some((&raw.key.contract, raw.class.as_ref()?)));
+        calls.map(|(contract, path)| (contract.as_str(), path.as_path())).collect()
     }
 
     /// The walks of the measured calls, in the order of [`Self::calls`].

@@ -38,7 +38,7 @@ that reads and then writes a whole struct in a map, 8 500 gas were estimated and
 you repeat a number.
 
 `--measure` builds the project and runs all its tests once for each suggestion shown, and once for all
-together. Use `--test` and `--limit` for a large project. With `--run` or `--measure`, `--test` also says which tests
+together, and a few times more if the common patch has to be made smaller. Use `--test` and `--limit` for a large project. With `--run` or `--measure`, `--test` also says which tests
 Foundry runs.
 
 ## Apply the patches
@@ -55,10 +55,27 @@ With `--patches`, the text report names the files and does not repeat their cont
 `Together`, with the estimated saving, the measured one, and the suggestions that are not in it:
 
 * one that changes the same text as a dearer one. Both name each other. Ask again after the patch.
+* one that removes a variable that a dearer one uses, or the other way round.
 * one that breaks stored data. That is your decision. The name of its patch file ends with `BREAKS-STORED-DATA`, and the
   file starts with a warning.
 
 If two suggestions declare a variable with one name, the second gets another name in the common patch.
+
+The rules look at each place alone, so edits that are right alone can be wrong together. For that reason the common patch is
+tried where that is possible:
+
+| You gave | What is done | What the report says |
+| --- | --- | --- |
+| `--measure` | The copy with the patch is built, and all your tests run. | `measured:` |
+| `--run` | The compiler (`scarb check`) reads the copy with the patch. No test runs. | `compared: the compiler accepts` |
+| neither | Nothing | `not tried` |
+
+If the patch does not build, or breaks a test, the command looks for the suggestions that cause it, takes them out and names them.
+So with `--run` or `--measure`, a common patch in the report has passed. A suggestion that was measured alone and failed is
+not in it, and `next` never tells you to apply such a patch. The compiler is the Scarb in `HC_SCARB` or in the search path.
+
+**If the contract is not deployed yet, decide about `pack-struct` first.** The common patch can read one member of a struct alone,
+and then the struct cannot be packed any more. `next` says so if there is such a suggestion.
 
 Tests can miss a change of behaviour. So keep the old class, build again, and compare the two with
 [`hc same`](same.md):
@@ -70,7 +87,23 @@ hc same old.contract_class.json target/dev/shop_Shop.contract_class.json --ignor
 It proves that an entry point is the same, or runs both versions with many inputs to find a difference. A patch that
 removes a read can end in `not decided`, which says nothing about the behaviour. With `--ignore-reads` the command
 can prove [a weaker claim](same.md#a-version-that-reads-less) for `repeated-read`, `read-in-loop` and `repeated-info`,
-and names it `same apart from reads`. A patch for `unused-members` stays `not decided`, because the old code also checks the members that it does not use.
+and names it `same apart from reads`. A patch for `unused-members` or
+`unchanged-members` stays `not decided`, because the old code also checks the members that it does not use.
+
+Foundry writes only the classes of the tests. If `target/dev` has no class of your contract, run `scarb build` first.
+
+## The inlining setting
+
+`hc advise` changes your source and never the settings of the compiler. Starknet Foundry 0.62.1 has a command for the
+setting `inlining-strategy`. It builds with several values, runs one test that you name, and can write the cheapest value
+to `Scarb.toml`:
+
+```sh
+snforge optimize-inlining --exact MODULE::TEST --contracts PATH::TO::CONTRACT --gas
+```
+
+Use it after the patches, because each edit can change the best value. Take the setting that `hc gas` needs for source
+lines out of `Scarb.toml` first. It makes the classes larger, and then every value can fail with `exceeds limit`.
 
 ## What it finds
 
@@ -79,6 +112,7 @@ and names it `same apart from reads`. A patch for `unused-members` stays `not de
 | `repeated-read` | Use the value that was read or written before | Nothing in between can change it | A write to a variable with the same name, a call of another contract, or code that is not known comes in between. The value cannot be copied. It was written, and its type has its own form in storage. |
 | `read-in-loop` | Read before the loop | Nothing in the loop can change it. A call that never gets to the line pays for one read more. If the type can refuse the content of an empty slot, such a call can also panic. The report says when. | As above, for the whole loop. The key can panic, such as `n - 1` or `x / step`. |
 | `unused-members` | Read only the members of a stored struct that the function uses | The other members hold values of their types, as the code of the contract writes them. If one does not, only the old code panics. | The function uses the whole struct, for example as an argument, or the type has its own form in storage |
+| `unchanged-members` | Write only the members of a stored struct that the function changes, and read only those that it uses | As for `unused-members`. And nothing between the read and the write can change the struct. | As for `repeated-read` and `unused-members`. Or a new value reads the struct again. |
 | `repeated-call` | Keep the result of a function that only reads | As for `repeated-read`, for all that the function reads | The function can write, call another contract, emit an event or send a message to L1 |
 | `repeated-address` | Keep the storage path of a map entry | The key does not change | A variable in the key gets a new value |
 | `repeated-info` | Ask for the caller, the block or the time once | Always, within one call | |
@@ -102,6 +136,39 @@ measured call read. You can often read it once and pass it on. `hc advise` does 
 the value can change between the functions, so check that yourself. For a map, such as `self.schedules[..]`, the list
 has the key of each function as the source spells it. Whether the keys are equal is for you to check, too. The gas is
 what one read for all of them would save at most. The dearest place comes first.
+
+### Structs in storage
+
+`self.pools.read(id)` reads all slots of the struct, and `self.pools.write(id, pool)` writes all of them. This code
+changes two members:
+
+```cairo
+let pool = self.pools.read(id);
+if pool.updated == now {
+    return 0;
+}
+let interest = pool.debt * 3;
+self.pools.write(id, Pool { debt: pool.debt + interest, updated: now, ..pool });
+```
+
+The patch reads each member where the function needs it, so a call that returns early pays for one:
+
+```cairo
+let pool_entry = self.pools.entry(id);
+let pool_updated = pool_entry.updated.read();
+if pool_updated == now {
+    return 0;
+}
+let pool_debt = pool_entry.debt.read();
+let interest = pool_debt * 3;
+pool_entry.debt.write(pool_debt + interest);
+pool_entry.updated.write(now);
+```
+
+A read moves down only over a statement that can end the call early, and only if no statement before the new place can
+change the struct. A write is replaced only if the struct was not written since the read. If a function in
+between can change it, the old write sets all other members back to the values of the read. The place is then listed
+under `Not suggested`, because only you know whether that is wanted.
 
 ### Branches
 
@@ -156,7 +223,7 @@ that price and rounds.
 `--json` prints `hc-advise/v1`, and `--report FILE` writes it to a file. `result` is `complete` or `unknown`. Each suggestion has `kind`, `file`, `line`, `title`, `reason`,
 `assumes`, `safety`, `saving`, `patch`, `overlaps` and `measured`. `safety` is `same-value`,
 `gas-only` or `breaks-stored-data`. `together` has the common patch: the `numbers` of its suggestions, `left_out` with a
-`reason` for each other one, `saving`, `measured` and `patch`. With `--patches`, `patch_file` is the path of the file. `together` is `null` if fewer than two suggestions go together.
+`reason` for each other one, `saving`, `builds`, `measured` and `patch`. `builds` is `true` if the compiler accepted the patch, and `null` if nobody tried it. With `--patches`, `patch_file` is the path of the file. `together` is `null` if fewer than two suggestions go together.
 In `measured`, `l2_gas_saving` and `l1_data_saving` are what the tests showed, and `saving` is the first one without the
 price of the estimated `new_slots_saving`. `next` is one step as text, or `null`.
 

@@ -3,9 +3,16 @@
  "classes": {
   "account__account": {
    "claims": [
-    "sierra-to-casm"
+    "sierra-to-casm",
+    "contract-entry-points"
    ],
-   "entry_points": 5,
+   "entry_points": {
+    "constructor constructor": "accepted",
+    "external __execute__": "HOST-TYPE: statement 809: withdraw_gas on a counter that has no known bound",
+    "external __validate__": "HOST-TYPE: OBL-AUTO-SAFE: statement 612: incorrect inputs for u32_eq (operands: raw 1; typed 1)",
+    "external __validate_declare__": "HOST-TYPE: OBL-AUTO-SAFE: statement 612: incorrect inputs for u32_eq (operands: raw 1; typed 1)",
+    "external __validate_deploy__": "HOST-TYPE: OBL-AUTO-SAFE: statement 612: incorrect inputs for u32_eq (operands: raw 1; typed 1)"
+   },
    "refused": {
     "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
     "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
@@ -16,8 +23,11 @@
    "claims": [
     "sierra-to-casm"
    ],
-   "entry_points": 1,
+   "entry_points": {
+    "external circuit_builtins": "HOST-CLASS: control flow"
+   },
    "refused": {
+    "contract-class": "HOST-CLASS: control flow",
     "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
     "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
    },
@@ -25,9 +35,24 @@
   },
   "erc20__erc_20": {
    "claims": [
-    "sierra-to-casm"
+    "sierra-to-casm",
+    "contract-class",
+    "contract-entry-points"
    ],
-   "entry_points": 12,
+   "entry_points": {
+    "constructor constructor": "accepted",
+    "external allowance": "accepted",
+    "external approve": "accepted",
+    "external balance_of": "accepted",
+    "external decrease_allowance": "accepted",
+    "external get_decimals": "accepted",
+    "external get_name": "accepted",
+    "external get_symbol": "accepted",
+    "external get_total_supply": "accepted",
+    "external increase_allowance": "accepted",
+    "external transfer": "accepted",
+    "external transfer_from": "accepted"
+   },
    "refused": {
     "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
     "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
@@ -36,9 +61,14 @@
   },
   "hello_starknet__hello_starknet": {
    "claims": [
-    "sierra-to-casm"
+    "sierra-to-casm",
+    "contract-class",
+    "contract-entry-points"
    ],
-   "entry_points": 2,
+   "entry_points": {
+    "external get_balance": "accepted",
+    "external increase_balance": "accepted"
+   },
    "refused": {
     "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
     "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
@@ -49,8 +79,11 @@
    "claims": [
     "sierra-to-casm"
    ],
-   "entry_points": 1,
+   "entry_points": {
+    "external entry_point": "HOST-CLASS: control flow"
+   },
    "refused": {
+    "contract-class": "HOST-CLASS: control flow",
     "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
     "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
    },
@@ -60,8 +93,11 @@
    "claims": [
     "sierra-to-casm"
    ],
-   "entry_points": 1,
+   "entry_points": {
+    "external maximal": "HOST-CLASS: control flow"
+   },
    "refused": {
+    "contract-class": "HOST-CLASS: control flow",
     "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
     "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
    },
@@ -69,9 +105,13 @@
   },
   "minimal_contract__minimal_contract": {
    "claims": [
-    "sierra-to-casm"
+    "sierra-to-casm",
+    "contract-class",
+    "contract-entry-points"
    ],
-   "entry_points": 1,
+   "entry_points": {
+    "external empty": "accepted"
+   },
    "refused": {
     "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
     "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
@@ -80,9 +120,28 @@
   },
   "mintable__mintable_erc20_ownable": {
    "claims": [
-    "sierra-to-casm"
+    "sierra-to-casm",
+    "contract-class",
+    "contract-entry-points"
    ],
-   "entry_points": 16,
+   "entry_points": {
+    "constructor constructor": "accepted",
+    "external allowance": "accepted",
+    "external approve": "accepted",
+    "external balance_of": "accepted",
+    "external decrease_allowance": "accepted",
+    "external get_decimals": "accepted",
+    "external get_name": "accepted",
+    "external get_symbol": "accepted",
+    "external get_total_supply": "accepted",
+    "external get_total_supply_plus_1": "accepted",
+    "external increase_allowance": "accepted",
+    "external mint": "accepted",
+    "external owner": "accepted",
+    "external transfer": "accepted",
+    "external transfer_from": "accepted",
+    "external transfer_ownership": "accepted"
+   },
    "refused": {
     "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
     "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
@@ -91,9 +150,29 @@
   },
   "multi_component__contract_with_4_components": {
    "claims": [
-    "sierra-to-casm"
+    "sierra-to-casm",
+    "contract-class",
+    "contract-entry-points"
    ],
-   "entry_points": 17,
+   "entry_points": {
+    "constructor constructor": "accepted",
+    "external allowance": "accepted",
+    "external approve": "accepted",
+    "external balance_of": "accepted",
+    "external decrease_allowance": "accepted",
+    "external get_decimals": "accepted",
+    "external get_name": "accepted",
+    "external get_symbol": "accepted",
+    "external get_total_supply": "accepted",
+    "external get_total_supply_plus_1": "accepted",
+    "external increase_allowance": "accepted",
+    "external mint": "accepted",
+    "external owner": "accepted",
+    "external transfer": "accepted",
+    "external transfer_from": "accepted",
+    "external transfer_ownership": "accepted",
+    "external upgrade": "accepted"
+   },
    "refused": {
     "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
     "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
@@ -102,9 +181,16 @@
   },
   "new_syntax_test_contract__counter_contract": {
    "claims": [
-    "sierra-to-casm"
+    "sierra-to-casm",
+    "contract-class",
+    "contract-entry-points"
    ],
-   "entry_points": 4,
+   "entry_points": {
+    "constructor constructor": "accepted",
+    "external decrease_counter": "accepted",
+    "external get_counter": "accepted",
+    "external increase_counter": "accepted"
+   },
    "refused": {
     "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
     "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
@@ -113,9 +199,26 @@
   },
   "ownable_erc20__ownable_erc20_contract": {
    "claims": [
-    "sierra-to-casm"
+    "sierra-to-casm",
+    "contract-class",
+    "contract-entry-points"
    ],
-   "entry_points": 14,
+   "entry_points": {
+    "constructor constructor": "accepted",
+    "external allowance": "accepted",
+    "external approve": "accepted",
+    "external balance_of": "accepted",
+    "external decrease_allowance": "accepted",
+    "external get_decimals": "accepted",
+    "external get_name": "accepted",
+    "external get_symbol": "accepted",
+    "external get_total_supply": "accepted",
+    "external increase_allowance": "accepted",
+    "external owner": "accepted",
+    "external transfer": "accepted",
+    "external transfer_from": "accepted",
+    "external transfer_ownership": "accepted"
+   },
    "refused": {
     "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
     "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
@@ -124,9 +227,16 @@
   },
   "proxy__proxy": {
    "claims": [
-    "sierra-to-casm"
+    "sierra-to-casm",
+    "contract-class",
+    "contract-entry-points"
    ],
-   "entry_points": 4,
+   "entry_points": {
+    "constructor constructor": "accepted",
+    "external decrease_counter": "accepted",
+    "external get_counter": "accepted",
+    "external increase_counter": "accepted"
+   },
    "refused": {
     "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
     "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
@@ -137,8 +247,19 @@
    "claims": [
     "sierra-to-casm"
    ],
-   "entry_points": 9,
+   "entry_points": {
+    "constructor constructor": "HOST-CLASS: control flow",
+    "external another_function": "HOST-CLASS: control flow",
+    "external call_foo": "HOST-CLASS: control flow",
+    "external fixed_sized_array_usage": "HOST-CLASS: control flow",
+    "external libcall_foo": "HOST-CLASS: control flow",
+    "external ret_3": "HOST-CLASS: control flow",
+    "external segment_arena_builtin": "HOST-CLASS: control flow",
+    "external test": "HOST-CLASS: control flow",
+    "l1-handler l1_handle": "the model of a call has no messages from L1"
+   },
    "refused": {
+    "contract-class": "HOST-CLASS: control flow",
     "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
     "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
    },
@@ -146,9 +267,18 @@
   },
   "token_bridge__token_bridge": {
    "claims": [
-    "sierra-to-casm"
+    "sierra-to-casm",
+    "contract-entry-points"
    ],
-   "entry_points": 7,
+   "entry_points": {
+    "constructor constructor": "accepted",
+    "external get_identity": "accepted",
+    "external get_version": "accepted",
+    "external initiate_withdraw": "accepted",
+    "external set_l1_bridge": "accepted",
+    "external set_l2_token": "accepted",
+    "l1-handler handle_deposit": "the model of a call has no messages from L1"
+   },
    "refused": {
     "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
     "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
@@ -157,9 +287,17 @@
   },
   "upgradable_counter__counter_contract": {
    "claims": [
-    "sierra-to-casm"
+    "sierra-to-casm",
+    "contract-class",
+    "contract-entry-points"
    ],
-   "entry_points": 5,
+   "entry_points": {
+    "constructor constructor": "accepted",
+    "external decrease_counter": "accepted",
+    "external get_counter": "accepted",
+    "external increase_counter": "accepted",
+    "external upgrade": "accepted"
+   },
    "refused": {
     "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
     "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
@@ -168,9 +306,24 @@
   },
   "with_erc20__erc20_contract": {
    "claims": [
-    "sierra-to-casm"
+    "sierra-to-casm",
+    "contract-class",
+    "contract-entry-points"
    ],
-   "entry_points": 12,
+   "entry_points": {
+    "constructor constructor": "accepted",
+    "external allowance": "accepted",
+    "external approve": "accepted",
+    "external balance_of": "accepted",
+    "external decrease_allowance": "accepted",
+    "external get_decimals": "accepted",
+    "external get_name": "accepted",
+    "external get_symbol": "accepted",
+    "external get_total_supply": "accepted",
+    "external increase_allowance": "accepted",
+    "external transfer": "accepted",
+    "external transfer_from": "accepted"
+   },
    "refused": {
     "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
     "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
@@ -179,9 +332,17 @@
   },
   "with_ownable__ownable_balance": {
    "claims": [
-    "sierra-to-casm"
+    "sierra-to-casm",
+    "contract-class",
+    "contract-entry-points"
    ],
-   "entry_points": 5,
+   "entry_points": {
+    "constructor constructor": "accepted",
+    "external get_balance": "accepted",
+    "external owner": "accepted",
+    "external set_balance": "accepted",
+    "external transfer_ownership": "accepted"
+   },
    "refused": {
     "sierra-casm-outcomes": "OBL-SIERRA-FORMAT: String expected",
     "sierra-casm-typed": "OBL-SIERRA-FORMAT: String expected"
@@ -189,7 +350,7 @@
    "result": "certified"
   }
  },
- "format": "hc-certify-coverage/v3",
+ "format": "hc-certify-coverage/v4",
  "with-gas": {
   "account_multisig": {
    "claims": [
@@ -258,9 +419,9 @@
    "refused": {
     "sierra-casm-safe": "OBL-AUTO-SAFE: statement 21: incorrect return types: raw 1; raw 1",
     "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 2: no typing rule for bitwise or its arguments / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
-    "source-casm": "OBL-CHARGED: entry at 0: unsupported charged program / OBL-NETWORK: entry at 0: unsupported charged program",
+    "source-casm": "OBL-TARGET-TYPE: OBL-AUTO-TYPE: statement 2: no typing rule for bitwise or its arguments / OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
     "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
-    "source-sierra": "function 0: the parameters do not match the source arguments"
+    "source-sierra": "function 0: the parameters do not match the source arguments (other policy: function 0: the parameters do not match the source arguments)"
    },
    "result": "certified"
   },
@@ -313,14 +474,14 @@
     "typed",
     "typed-family",
     "source-to-sierra",
+    "source-to-casm-honest",
     "source-to-casm",
     "source-to-casm-exact"
    ],
-   "refused": {
-    "source-casm": "OBL-CHARGED: entry at 0: unsupported charged program / OBL-NETWORK: entry at 0: unsupported charged program"
-   },
+   "refused": {},
    "result": "certified",
    "source": [
+    "exact",
     "exact, stored file"
    ]
   },
@@ -492,14 +653,14 @@
     "typed",
     "typed-family",
     "source-to-sierra",
+    "source-to-casm-honest",
     "source-to-casm",
     "source-to-casm-exact"
    ],
-   "refused": {
-    "source-casm": "OBL-CHARGED: entry at 0: unsupported charged program / OBL-NETWORK: entry at 0: unsupported charged program"
-   },
+   "refused": {},
    "result": "certified",
    "source": [
+    "exact",
     "exact, stored file"
    ]
   },
@@ -564,13 +725,18 @@
     "lowered-to-sierra",
     "sierra-to-casm",
     "typed-family",
-    "source-to-sierra"
+    "source-to-sierra",
+    "source-to-casm-honest",
+    "source-to-casm",
+    "source-to-casm-exact"
    ],
    "refused": {
-    "source-casm": "OBL-CHARGED: entry at 0: unsupported charged program / OBL-NETWORK: entry at 0: unsupported charged program",
     "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release"
    },
-   "result": "certified"
+   "result": "certified",
+   "source": [
+    "exact-words"
+   ]
   },
   "ec_ops": {
    "claims": [
@@ -676,15 +842,15 @@
     "sierra-to-casm",
     "typed",
     "typed-family",
+    "source-to-sierra",
+    "source-to-casm-honest",
     "source-to-casm",
     "source-to-casm-exact"
    ],
-   "refused": {
-    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"function `felt252_div`\"",
-    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"function `felt252_div`\""
-   },
+   "refused": {},
    "result": "certified",
    "source": [
+    "exact",
     "exact, stored file"
    ]
   },
@@ -706,14 +872,17 @@
    "claims": [
     "lowered-to-sierra",
     "sierra-to-casm",
-    "typed-family"
+    "typed-family",
+    "source-to-sierra",
+    "source-to-casm"
    ],
    "refused": {
-    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"function `core::felt252_div`\"",
-    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
-    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"function `core::felt252_div`\""
+    "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release"
    },
-   "result": "certified"
+   "result": "certified",
+   "source": [
+    "sound-only-words"
+   ]
   },
   "forward_snapshots": {
    "claims": [
@@ -794,13 +963,16 @@
     "lowered-to-sierra",
     "sierra-to-casm",
     "typed-family",
-    "source-to-sierra"
+    "source-to-sierra",
+    "source-to-casm"
    ],
    "refused": {
-    "source-casm": "OBL-CHARGED: entry at 0: unsupported charged program / OBL-NETWORK: entry at 0: unsupported charged program",
     "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release"
    },
-   "result": "certified"
+   "result": "certified",
+   "source": [
+    "exact-words, no run shown"
+   ]
   },
   "i128_ops": {
    "claims": [
@@ -812,12 +984,11 @@
     "source-to-casm",
     "source-to-casm-exact"
    ],
-   "refused": {
-    "source-casm": "OBL-CHARGED: entry at 0: unsupported charged program / OBL-NETWORK: entry at 0: unsupported charged program"
-   },
+   "refused": {},
    "result": "certified",
    "source": [
-    "exact"
+    "exact",
+    "exact, no run shown"
    ]
   },
   "i8_math": {
@@ -825,13 +996,16 @@
     "lowered-to-sierra",
     "sierra-to-casm",
     "typed-family",
-    "source-to-sierra"
+    "source-to-sierra",
+    "source-to-casm"
    ],
    "refused": {
-    "source-casm": "OBL-CHARGED: entry at 0: unsupported charged program / OBL-NETWORK: entry at 0: unsupported charged program",
     "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release"
    },
-   "result": "certified"
+   "result": "certified",
+   "source": [
+    "exact-words, no run shown"
+   ]
   },
   "insertion_sort": {
    "claims": [
@@ -947,13 +1121,18 @@
     "lowered-to-sierra",
     "sierra-to-casm",
     "typed-family",
-    "source-to-sierra"
+    "source-to-sierra",
+    "source-to-casm-honest",
+    "source-to-casm",
+    "source-to-casm-exact"
    ],
    "refused": {
-    "source-casm": "OBL-CHARGED: entry at 0: unsupported charged program / OBL-NETWORK: entry at 0: unsupported charged program",
     "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release"
    },
-   "result": "certified"
+   "result": "certified",
+   "source": [
+    "exact-words"
+   ]
   },
   "merkle_claim": {
    "claims": [
@@ -1060,13 +1239,18 @@
     "lowered-to-sierra",
     "sierra-to-casm",
     "typed-family",
-    "source-to-sierra"
+    "source-to-sierra",
+    "source-to-casm-honest",
+    "source-to-casm",
+    "source-to-casm-exact"
    ],
    "refused": {
-    "source-casm": "OBL-CHARGED: entry at 0: unsupported charged program / OBL-NETWORK: entry at 0: unsupported charged program",
     "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release"
    },
-   "result": "certified"
+   "result": "certified",
+   "source": [
+    "exact-words"
+   ]
   },
   "pedersen_hash": {
    "claims": [
@@ -1220,12 +1404,11 @@
     "source-to-casm",
     "source-to-casm-exact"
    ],
-   "refused": {
-    "source-casm": "OBL-CHARGED: entry at 0: unsupported charged program / OBL-NETWORK: entry at 0: unsupported charged program"
-   },
+   "refused": {},
    "result": "certified",
    "source": [
-    "exact"
+    "exact",
+    "exact, no run shown"
    ]
   },
   "small_checks": {
@@ -1233,13 +1416,18 @@
     "lowered-to-sierra",
     "sierra-to-casm",
     "typed-family",
-    "source-to-sierra"
+    "source-to-sierra",
+    "source-to-casm-honest",
+    "source-to-casm",
+    "source-to-casm-exact"
    ],
    "refused": {
-    "source-casm": "OBL-CHARGED: entry at 0: unsupported charged program / OBL-NETWORK: entry at 0: unsupported charged program",
     "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release"
    },
-   "result": "certified"
+   "result": "certified",
+   "source": [
+    "exact-words"
+   ]
   },
   "sn_addresses": {
    "claims": [
@@ -1403,26 +1591,34 @@
     "lowered-to-sierra",
     "sierra-to-casm",
     "typed-family",
-    "source-to-sierra"
+    "source-to-sierra",
+    "source-to-casm"
    ],
    "refused": {
-    "source-casm": "OBL-CHARGED: entry at 0: unsupported charged program / OBL-NETWORK: entry at 0: unsupported charged program",
     "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release"
    },
-   "result": "certified"
+   "result": "certified",
+   "source": [
+    "exact-words, no run shown"
+   ]
   },
   "tuple_struct": {
    "claims": [
     "lowered-to-sierra",
     "sierra-to-casm",
     "typed-family",
-    "source-to-sierra"
+    "source-to-sierra",
+    "source-to-casm-honest",
+    "source-to-casm",
+    "source-to-casm-exact"
    ],
    "refused": {
-    "source-casm": "OBL-CHARGED: entry at 0: unsupported charged program / OBL-NETWORK: entry at 0: unsupported charged program",
     "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release"
    },
-   "result": "certified"
+   "result": "certified",
+   "source": [
+    "exact-words"
+   ]
   },
   "tx_nonce_hash": {
    "claims": [
@@ -1443,13 +1639,18 @@
     "lowered-to-sierra",
     "sierra-to-casm",
     "typed-family",
-    "source-to-sierra"
+    "source-to-sierra",
+    "source-to-casm-honest",
+    "source-to-casm",
+    "source-to-casm-exact"
    ],
    "refused": {
-    "source-casm": "OBL-CHARGED: entry at 0: unsupported charged program / OBL-NETWORK: entry at 0: unsupported charged program",
     "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release"
    },
-   "result": "certified"
+   "result": "certified",
+   "source": [
+    "exact-words"
+   ]
   },
   "u16_math": {
    "claims": [
@@ -1538,13 +1739,18 @@
     "lowered-to-sierra",
     "sierra-to-casm",
     "typed-family",
-    "source-to-sierra"
+    "source-to-sierra",
+    "source-to-casm-honest",
+    "source-to-casm",
+    "source-to-casm-exact"
    ],
    "refused": {
-    "source-casm": "OBL-CHARGED: entry at 0: unsupported charged program / OBL-NETWORK: entry at 0: unsupported charged program",
     "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release"
    },
-   "result": "certified"
+   "result": "certified",
+   "source": [
+    "exact-words"
+   ]
   },
   "u512_divmod": {
    "claims": [
@@ -1564,13 +1770,18 @@
     "lowered-to-sierra",
     "sierra-to-casm",
     "typed-family",
-    "source-to-sierra"
+    "source-to-sierra",
+    "source-to-casm-honest",
+    "source-to-casm",
+    "source-to-casm-exact"
    ],
    "refused": {
-    "source-casm": "OBL-CHARGED: entry at 0: unsupported charged program / OBL-NETWORK: entry at 0: unsupported charged program",
     "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release"
    },
-   "result": "certified"
+   "result": "certified",
+   "source": [
+    "exact-words"
+   ]
   },
   "u8_math": {
    "claims": [
@@ -1580,9 +1791,9 @@
    "refused": {
     "sierra-casm-safe": "OBL-AUTO-SAFE: statement 76: incorrect inputs for struct_construct (operands: raw 1)",
     "sierra-casm-semantic": "OBL-SEMANTIC: OBL-AUTO-TYPE: statement 50: callee return type / OBL-AUTO-OUTCOME: statement 55: unsupported signature",
-    "source-casm": "OBL-CHARGED: entry at 0: unsupported charged program / OBL-NETWORK: entry at 0: unsupported charged program",
+    "source-casm": "OBL-TARGET-TYPE: OBL-AUTO-TYPE: statement 50: callee return type / OBL-AUTO-OUTCOME: statement 55: unsupported signature",
     "source-check-metered": "OBL-SRC-SCOPE: no exact metered source specification for this release",
-    "source-sierra": "function 1: the parameters do not match the source arguments"
+    "source-sierra": "function 1: the parameters do not match the source arguments (other policy: function 1: the parameters do not match the source arguments)"
    },
    "result": "certified"
   },
@@ -1760,7 +1971,9 @@
     "typed",
     "typed-family",
     "source-to-sierra",
-    "source-to-casm-honest"
+    "source-to-casm-honest",
+    "source-to-casm",
+    "source-to-casm-exact"
    ],
    "refused": {
     "source-check": "OBL-AUTO-RUN: unable to construct a closed execution witness",
@@ -1769,7 +1982,7 @@
    },
    "result": "certified",
    "source": [
-    "exact, honest placement"
+    "exact"
    ]
   },
   "bounded_guarantees": {
@@ -1941,7 +2154,9 @@
     "typed",
     "typed-family",
     "source-to-sierra",
-    "source-to-casm-honest"
+    "source-to-casm-honest",
+    "source-to-casm",
+    "source-to-casm-exact"
    ],
    "refused": {
     "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
@@ -1950,7 +2165,7 @@
    },
    "result": "certified",
    "source": [
-    "exact, honest placement"
+    "exact"
    ]
   },
   "debug_branch": {
@@ -2021,7 +2236,9 @@
     "sierra-to-casm",
     "typed-family",
     "source-to-sierra",
-    "source-to-casm-honest"
+    "source-to-casm-honest",
+    "source-to-casm",
+    "source-to-casm-exact"
    ],
    "refused": {
     "sierra-casm-typed": "OBL-AUTO-TYPE: statement 57: callee return type",
@@ -2031,7 +2248,7 @@
    },
    "result": "certified",
    "source": [
-    "exact-words, honest placement"
+    "exact-words"
    ]
   },
   "ec_ops": {
@@ -2146,16 +2363,21 @@
     "lowered-to-sierra",
     "sierra-to-casm",
     "typed",
-    "typed-family"
+    "typed-family",
+    "source-to-sierra",
+    "source-to-casm-honest",
+    "source-to-casm",
+    "source-to-casm-exact"
    ],
    "refused": {
-    "source-casm": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"function `felt252_div`\"",
     "source-check": "OBL-AUTO-RUN: unable to construct a closed execution witness",
     "source-check-open": "OBL-AUTO-CASM: noncanonical word",
-    "source-prove": "statement 0: unsupported character .",
-    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"function `felt252_div`\""
+    "source-prove": "statement 0: unsupported character ."
    },
-   "result": "certified"
+   "result": "certified",
+   "source": [
+    "exact"
+   ]
   },
   "felt_compare": {
    "claims": [
@@ -2175,15 +2397,15 @@
   "felt_div": {
    "claims": [
     "lowered-to-sierra",
-    "sierra-to-casm"
+    "sierra-to-casm",
+    "source-to-sierra"
    ],
    "refused": {
     "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
     "sierra-casm-typed": "OBL-AUTO-TYPE: statement 72: callee return type",
     "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
     "source-check-open": "OBL-AUTO-CASM: noncanonical word",
-    "source-prove": "OBL-AUTO-TYPE: statement 72: callee return type",
-    "source-sierra": "the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"function `core::felt252_div`\""
+    "source-prove": "OBL-AUTO-TYPE: statement 72: callee return type"
    },
    "result": "certified"
   },
@@ -2270,16 +2492,19 @@
     "lowered-to-sierra",
     "sierra-to-casm",
     "typed-family",
-    "source-to-sierra"
+    "source-to-sierra",
+    "source-to-casm"
    ],
    "refused": {
     "sierra-casm-typed": "OBL-AUTO-TYPE: statement 372: callee return type",
-    "source-casm": "OBL-TARGET: no advice",
     "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
     "source-check-open": "OBL-AUTO-CASM: noncanonical word",
     "source-prove": "OBL-AUTO-TYPE: statement 372: callee return type"
    },
-   "result": "certified"
+   "result": "certified",
+   "source": [
+    "exact-words, no run shown"
+   ]
   },
   "i128_ops": {
    "claims": [
@@ -2287,31 +2512,37 @@
     "sierra-to-casm",
     "typed",
     "typed-family",
-    "source-to-sierra"
+    "source-to-sierra",
+    "source-to-casm"
    ],
    "refused": {
-    "source-casm": "OBL-TARGET: no advice",
     "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
     "source-check-open": "OBL-AUTO-CASM: noncanonical word",
     "source-prove": "statement 0: unsupported character <"
    },
-   "result": "certified"
+   "result": "certified",
+   "source": [
+    "exact, no run shown"
+   ]
   },
   "i8_math": {
    "claims": [
     "lowered-to-sierra",
     "sierra-to-casm",
     "typed-family",
-    "source-to-sierra"
+    "source-to-sierra",
+    "source-to-casm"
    ],
    "refused": {
     "sierra-casm-typed": "OBL-AUTO-TYPE: statement 21: callee return type",
-    "source-casm": "OBL-TARGET: no advice",
     "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
     "source-check-open": "OBL-AUTO-CASM: noncanonical word",
     "source-prove": "OBL-AUTO-TYPE: statement 21: callee return type"
    },
-   "result": "certified"
+   "result": "certified",
+   "source": [
+    "exact-words, no run shown"
+   ]
   },
   "insertion_sort": {
    "claims": [
@@ -2427,7 +2658,9 @@
     "sierra-to-casm",
     "typed-family",
     "source-to-sierra",
-    "source-to-casm-honest"
+    "source-to-casm-honest",
+    "source-to-casm",
+    "source-to-casm-exact"
    ],
    "refused": {
     "sierra-casm-typed": "OBL-AUTO-TYPE: statement 28: callee return type",
@@ -2437,7 +2670,7 @@
    },
    "result": "certified",
    "source": [
-    "exact-words, honest placement"
+    "exact-words"
    ]
   },
   "merkle_claim": {
@@ -2551,7 +2784,9 @@
     "sierra-to-casm",
     "typed-family",
     "source-to-sierra",
-    "source-to-casm-honest"
+    "source-to-casm-honest",
+    "source-to-casm",
+    "source-to-casm-exact"
    ],
    "refused": {
     "sierra-casm-typed": "OBL-AUTO-TYPE: statement 5: callee return type",
@@ -2561,7 +2796,7 @@
    },
    "result": "certified",
    "source": [
-    "exact-words, honest placement"
+    "exact-words"
    ]
   },
   "pedersen_hash": {
@@ -2721,15 +2956,18 @@
     "sierra-to-casm",
     "typed",
     "typed-family",
-    "source-to-sierra"
+    "source-to-sierra",
+    "source-to-casm"
    ],
    "refused": {
-    "source-casm": "OBL-TARGET: no advice",
     "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
     "source-check-open": "OBL-AUTO-CASM: noncanonical word",
     "source-prove": "statement 0: unsupported character ."
    },
-   "result": "certified"
+   "result": "certified",
+   "source": [
+    "exact, no run shown"
+   ]
   },
   "small_checks": {
    "claims": [
@@ -2737,7 +2975,9 @@
     "sierra-to-casm",
     "typed-family",
     "source-to-sierra",
-    "source-to-casm-honest"
+    "source-to-casm-honest",
+    "source-to-casm",
+    "source-to-casm-exact"
    ],
    "refused": {
     "sierra-casm-typed": "OBL-AUTO-TYPE: statement 44: callee return type",
@@ -2747,7 +2987,7 @@
    },
    "result": "certified",
    "source": [
-    "exact-words, honest placement"
+    "exact-words"
    ]
   },
   "sn_addresses": {
@@ -2929,16 +3169,19 @@
     "lowered-to-sierra",
     "sierra-to-casm",
     "typed-family",
-    "source-to-sierra"
+    "source-to-sierra",
+    "source-to-casm"
    ],
    "refused": {
     "sierra-casm-typed": "OBL-AUTO-TYPE: statement 67: callee return type",
-    "source-casm": "OBL-TARGET: no advice",
     "source-check": "OBL-AUTO-RUN: hints are outside the closed fragment",
     "source-check-open": "OBL-AUTO-CASM: noncanonical word",
     "source-prove": "OBL-AUTO-TYPE: statement 67: callee return type"
    },
-   "result": "certified"
+   "result": "certified",
+   "source": [
+    "exact-words, no run shown"
+   ]
   },
   "tuple_struct": {
    "claims": [
@@ -2946,7 +3189,9 @@
     "sierra-to-casm",
     "typed-family",
     "source-to-sierra",
-    "source-to-casm-honest"
+    "source-to-casm-honest",
+    "source-to-casm",
+    "source-to-casm-exact"
    ],
    "refused": {
     "sierra-casm-typed": "OBL-AUTO-TYPE: statement 116: callee return type",
@@ -2956,7 +3201,7 @@
    },
    "result": "certified",
    "source": [
-    "exact-words, honest placement"
+    "exact-words"
    ]
   },
   "tx_nonce_hash": {
@@ -2980,7 +3225,9 @@
     "sierra-to-casm",
     "typed-family",
     "source-to-sierra",
-    "source-to-casm-honest"
+    "source-to-casm-honest",
+    "source-to-casm",
+    "source-to-casm-exact"
    ],
    "refused": {
     "sierra-casm-typed": "OBL-AUTO-TYPE: statement 71: callee return type",
@@ -2990,7 +3237,7 @@
    },
    "result": "certified",
    "source": [
-    "exact-words, honest placement"
+    "exact-words"
    ]
   },
   "u16_math": {
@@ -3092,7 +3339,9 @@
     "sierra-to-casm",
     "typed-family",
     "source-to-sierra",
-    "source-to-casm-honest"
+    "source-to-casm-honest",
+    "source-to-casm",
+    "source-to-casm-exact"
    ],
    "refused": {
     "sierra-casm-typed": "OBL-AUTO-TYPE: statement 25: callee return type",
@@ -3102,7 +3351,7 @@
    },
    "result": "certified",
    "source": [
-    "exact-words, honest placement"
+    "exact-words"
    ]
   },
   "u512_divmod": {
@@ -3127,7 +3376,9 @@
     "sierra-to-casm",
     "typed-family",
     "source-to-sierra",
-    "source-to-casm-honest"
+    "source-to-casm-honest",
+    "source-to-casm",
+    "source-to-casm-exact"
    ],
    "refused": {
     "sierra-casm-typed": "OBL-AUTO-TYPE: statement 43: callee return type",
@@ -3137,7 +3388,7 @@
    },
    "result": "certified",
    "source": [
-    "exact-words, honest placement"
+    "exact-words"
    ]
   },
   "u8_math": {

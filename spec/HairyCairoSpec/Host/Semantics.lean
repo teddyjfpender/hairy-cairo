@@ -52,13 +52,19 @@ def Request.price : Request → Nat
 /-- Local call-contract charge, including entry, before the guest body runs. -/
 def callPrice : Nat := 61000
 
+/-- Revert data of a system call that costs more than the caller has left, `Syscall out of gas` in
+ASCII. Cairo 2.22.0 hands it to the guest as an ordinary failed reply. -/
+def outOfGas : Felt := Felt.ofNat' 0x53797363616c6c206f7574206f6620676173
+
 /-- Receipt of a completed or attempted entry. Invalid input is a harness rejection. -/
 inductive Exit where
   /-- Successful ABI return. -/
   | returned (data : List Felt)
   /-- Contract panic with exact payload. -/
   | panic (data : List Felt)
-  /-- Insufficient funds for the next request or reservation. -/
+  /-- The script asks for a reservation that it cannot pay. This is a fault of the script and not a
+  Cairo panic: a guest that sees too little gas ends in `Code.revert`. A system call without enough
+  gas is a `panic` with `outOfGas`. -/
   | exhausted
   /-- Invalid deployment identity or an unbacked gas credit. -/
   | invalid
@@ -218,7 +224,10 @@ def State.enter (s : State) (f : Frame) : State :=
 def Exit.resume (status : Exit) (handle : Bool) : Bool :=
   match status with | .returned _ => true | .panic _ => handle | _ => false
 
-/-- The tree is finite. Out-of-gas and malformed evidence cannot be caught as contract panics. -/
+/-- The tree is finite. A system call that cannot be paid changes nothing and costs nothing. The
+scripts describe success paths, so a guest unwraps the failed reply and panics with its data. The
+caller of that guest may catch the panic. An unpaid call may be caught by the frame that makes it.
+Malformed evidence and an unpaid reservation cannot be caught. -/
 def execute (deployed : Registry) (p : Code) (f : Frame) (s : State) : Result :=
   match p with
   | .ret data => ⟨.returned data, s⟩
@@ -229,7 +238,7 @@ def execute (deployed : Registry) (p : Code) (f : Frame) (s : State) : Result :=
     | some m => execute deployed next f {s with gas := m}
   | .perform op next =>
     match s.gas.adjust (.burn op.price) with
-    | none => ⟨.exhausted, s⟩
+    | none => ⟨.panic [outOfGas], s⟩
     | some m =>
       let (w, data) := s.world.service f op
       let obs := Record.effect f op data s.gas.available m.available
@@ -237,12 +246,25 @@ def execute (deployed : Registry) (p : Code) (f : Frame) (s : State) : Result :=
   | .call target handle child next =>
     if deployed target.address ≠ some target.classTag then ⟨.invalid, s⟩ else
     match s.gas.adjust (.burn callPrice) with
-    | none => ⟨.exhausted, s⟩
+    | none => if handle then execute deployed next f s else ⟨.panic [outOfGas], s⟩
     | some m =>
       let inner : Frame := ⟨f.target.address, target⟩
       let body := execute deployed child inner ({s with gas := m}.enter inner)
       let done := body.close inner s.world
       if done.status.resume handle then execute deployed next f done.state else done
+
+/-- An unpaid system call is an ordinary panic with the reason the 2.22.0 runner gives. No gas is
+spent and no state changes. -/
+theorem execute_unpaid (d : Registry) (op : Request) (next : Code) (f : Frame) (s : State)
+    (short : s.gas.available < op.price) :
+    execute d (.perform op next) f s = ⟨.panic [outOfGas], s⟩ := by
+  simp [execute, Meter.adjust, Nat.not_le.mpr short]
+
+/-- An unpaid call that the frame catches: it goes on with its state and gas unchanged. -/
+theorem execute_unpaid_call (d : Registry) (t : Target) (child next : Code) (f : Frame) (s : State)
+    (known : d t.address = some t.classTag) (short : s.gas.available < callPrice) :
+    execute d (.call t true child next) f s = execute d next f s := by
+  simp [execute, known, Meter.adjust, Nat.not_le.mpr short]
 
 /-- Execute a complete transaction with a caller-supplied initial world and budget. -/
 def run (deployed : Registry) (p : Code) (f : Frame) (w : World) (budget : Nat) : Result :=
@@ -294,7 +316,11 @@ theorem execute_accounted (d : Registry) (p : Code) (f : Frame) (s : State) :
     split
     · exact ⟨rfl, Nat.le_refl _⟩
     · cases h : s.gas.adjust (.burn callPrice) with
-      | none => exact ⟨rfl, Nat.le_refl _⟩
+      | none =>
+        dsimp only
+        split
+        · exact rest f s
+        · exact ⟨rfl, Nat.le_refl _⟩
       | some m =>
         let inner : Frame := ⟨f.target.address, target⟩
         let paid := {s with gas := m}.enter inner
@@ -358,7 +384,11 @@ theorem execute_preserves (d : Registry) (p : Code) (f : Frame) (s : State) :
     split
     · exact List.prefix_refl _
     · cases s.gas.adjust (.burn callPrice) with
-      | none => exact List.prefix_refl _
+      | none =>
+        dsimp only
+        split
+        · exact rest f s
+        · exact List.prefix_refl _
       | some m =>
         let inner : Frame := ⟨f.target.address, target⟩
         let paid := {s with gas := m}.enter inner

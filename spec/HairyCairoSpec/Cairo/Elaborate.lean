@@ -255,9 +255,10 @@ def core (c : Ctx) : Nat → T → M Ty
       | .never => return .never
       | .int t => return .int t
       | .nonzero t => match ← head t with
-          | .int t => return .nonzero t
+          | .int t => return .nonzero (.int t)
+          | .felt => return .nonzero .felt
           | .var _ => if c.final then unsupported "a type annotation is needed" else return .felt
-          | _ => unsupported "`NonZero` of another type than an integer"
+          | _ => unsupported "`NonZero` of another type than a number"
       | .tup ts => return .tup (← ts.mapM (core c n))
       | .option t => return .option (← core c n t)
       | .result t e => return .result (← core c n t) (← core c n e)
@@ -354,7 +355,11 @@ def into (c : Ctx) (e : Expr) (s t : T) : M Expr := do
   | .bool, .felt => return .prim .boolToFelt [e]
   | .felt, .felt => return .prim (.desnap .felt) [e]
   | .nonzero n, .int b => match ← head n with
-      | .int a => if a = b then return .prim (.ofNonZero a) [e] else invalid "`into` from `NonZero`"
+      | .int a =>
+          if a = b then return .prim (.ofNonZero (.int a)) [e] else invalid "`into` from `NonZero`"
+      | _ => invalid "`into` from `NonZero`"
+  | .nonzero n, .felt => match ← head n with
+      | .felt => return .prim (.ofNonZero .felt) [e]
       | _ => invalid "`into` from `NonZero`"
   | .felt, .int _ | .bool, .int _ => invalid "`into` where a conversion can fail"
   | .var _, _ | _, .var _ =>
@@ -374,8 +379,12 @@ def tryInto (c : Ctx) (e : Expr) (s t : T) : M Expr := do
   | .felt, .int b => return .prim (.ofFelt b) [e]
   | .int a, .nonzero n => match ← head n with
       | .int b =>
-          if a = b then return .prim (.toNonZero a) [e]
+          if a = b then return .prim (.toNonZero (.int a)) [e]
           else invalid "`try_into` to `NonZero` of another integer"
+      | .var _ => if c.final then unsupported "a type annotation is needed" else return e
+      | _ => invalid "`try_into` to `NonZero` of another type"
+  | .felt, .nonzero n => match ← head n with
+      | .felt => return .prim (.toNonZero .felt) [e]
       | .var _ => if c.final then unsupported "a type annotation is needed" else return e
       | _ => invalid "`try_into` to `NonZero` of another type"
   | .var _, _ | _, .var _ =>
@@ -798,6 +807,12 @@ def call (n : Nat) (c : Ctx) (f : List String) (args : List Arg) : M (Expr × T)
           same t (.nonzero s)
           let p ← pick c "`div_rem`" s fun | .int i => some (.divRem i) | _ => none
           return (.prim p [a, b], .tup [s, s])
+      | ["felt252_div"], [a, b] | ["core", "felt252_div"], [a, b] =>
+          let (a, s) ← expr n c a
+          same s .felt
+          let (b, t) ← expr n c b
+          same t (.nonzero .felt)
+          return (.prim .feltDiv [a, b], .felt)
       | _, _ => match ← enumOf c.globals f with
           | none => unsupported s!"function `{"::".intercalate f}`"
           | some t =>
@@ -992,8 +1007,8 @@ def typeDecl (types : List TypeDecl) (name : String) (attrs : List Attr) (isEnum
 /-- Names that the elaborator or the text of a macro resolves itself. A file cannot declare them
 again. Cairo allows some of these declarations, and then the name means something else. -/
 def taken : List String :=
-  ["core", "assert", "panic", "Option", "Result", "NonZero", "DivRem", "felt252", "bool", "usize", "OverflowingAdd",
-    "OverflowingSub", "OverflowingMul", "WrappingAdd", "WrappingSub", "WrappingMul", "WideMul"] ++
+  ["core", "assert", "panic", "Option", "Result", "NonZero", "DivRem", "felt252", "bool", "usize", "felt252_div",
+    "OverflowingAdd", "OverflowingSub", "OverflowingMul", "WrappingAdd", "WrappingSub", "WrappingMul", "WideMul"] ++
     IntTy.all.map IntTy.name
 
 /-- The traits that a file imports. Every other import is refused. -/
