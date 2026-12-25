@@ -14,7 +14,7 @@ use serde_json::Value;
 
 use crate::exit::{ERROR, FINDING};
 use crate::problem::{self, Code, Problem};
-use crate::report::Sink;
+use crate::report::{self, Sink};
 use crate::scratch::Scratch;
 use crate::{EDITIONS, certify, oracle, process};
 
@@ -255,11 +255,16 @@ fn text(answer: &Value, options: &Options) -> String {
     format!("{first}\n{place}{cost}  {note}\n")
 }
 
+/// Whether this is a directory of `hc certify -o`. `hc certify --report` can write its report into a project, too.
+fn keeps(path: &Path) -> bool {
+    path.join("report.json").is_file() && !path.join("Scarb.toml").exists()
+}
+
 fn execute(options: &Options) -> Result<(Value, u8)> {
     if !options.path.is_dir() && options.path.extension().is_some_and(|x| x == "json") {
         return Err(no_contracts().into());
     }
-    let certified = options.path.join("report.json").is_file();
+    let certified = keeps(&options.path);
     let codes = if certified {
         if options.no_gas || options.edition.is_some() {
             let reason = format!("{} has compiled code", options.path.display());
@@ -286,12 +291,15 @@ fn execute(options: &Options) -> Result<(Value, u8)> {
 }
 
 pub(crate) fn run(options: &Options) -> ExitCode {
+    let kept = if keeps(&options.path) { report::files(&options.path) } else { Vec::new() };
+    let mut inputs = vec![options.path.as_path()];
+    inputs.extend(kept.iter().map(PathBuf::as_path));
     let sink = Sink {
         command: "run",
         json: options.json,
         report: options.report.as_ref(),
         markdown: None,
-        inputs: vec![&options.path],
+        inputs,
     };
     sink.run(|| execute(options), |answer| text(answer, options), |_| String::new())
         .unwrap_or_else(|error| problem::print("run", options.json, ERROR, &error))

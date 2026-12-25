@@ -1444,6 +1444,7 @@ dependencies = [
  "serde_json",
  "starknet-crypto",
  "starknet-types-core",
+ "unescaper",
 ]
 
 [[package]]
