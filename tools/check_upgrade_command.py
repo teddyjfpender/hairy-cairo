@@ -530,6 +530,20 @@ def expected(t: Test) -> str:
     other = vault(entries=slot.replace("ADDRESS", "0x1234").replace("MORE", ""), swap=[("+ more", "+ more + 1")])
     known = "".join(lines(t.check(base, first), "a private slot"))
     require(result(known, base, project(t.scratch / "accept/elsewhere", other))["result"] == "fits", "code elsewhere")
+    # An event whose struct changes once more, inside of a type that has the same name.
+    told = """#[derive(Drop, Serde, starknet::Store)] pub struct Inner { pub a: u8MORE }
+#[starknet::contract] mod V {
+    #[storage] struct Storage { x: u8 }
+    #[event] #[derive(Drop, starknet::Event)] pub enum Event { Told: Told }
+    #[derive(Drop, starknet::Event)] pub struct Told { pub inner: super::Inner }
+}"""
+    three = [project(t.scratch / "accept" / f"event-{at}", told.replace("MORE", more)) for at, more in
+             enumerate(("", ", pub b: u8", ", pub b: u8, pub c: u8"))]
+    report = t.check(*three[:2])
+    require(set(findings(row(report, "V"), "event")) == {"Told"}, f"an event: {report['contracts']}")
+    known = "".join(lines(report, "read"))
+    require(result(known, *three[:2])["result"] == "fits", "the event that somebody read")
+    require(result(known, three[0], three[2])["result"] == "changed", "an old line covers another form of an event")
     # Two contracts with one name have two marks.
     same = "mod a { " + small("V") + " }\nmod b { " + small("V") + " }\n"
     pair = [project(t.scratch / "accept" / side, text) for side, text in

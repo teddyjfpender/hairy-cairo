@@ -155,11 +155,14 @@ impl Class {
         let items = || list(&self.abi);
         let mut rest: Vec<&Value> =
             items().chain(items().flat_map(|item| list(&item["items"]))).collect();
-        let mut out = format!("\"{name}\"");
+        let quoted = format!("\"{name}\"");
+        let mut out = quoted.clone();
         loop {
             let named = |item: &&Value| {
                 out.contains(&format!("\"{}\"", text(&item["name"])))
                     || item["type"] != "function" && out.contains(text(&item["name"]))
+                    // The name of an event is that of a variant in another event.
+                    || item["type"] == "event" && item.to_string().contains(&quoted)
             };
             let (found, others): (Vec<&Value>, Vec<&Value>) = rest.into_iter().partition(named);
             if found.is_empty() {
