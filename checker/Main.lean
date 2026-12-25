@@ -452,15 +452,14 @@ private def checkNames (source sierra : String) (home : Option String) : IO UInt
 /-- Checks a Cairo file against a Sierra program. One with a gas counter needs its costs. -/
 private def checkSourceSierra (source sierra : String) (costs : Option String) : IO UInt32 := do
   let src ← IO.FS.readBinFile source
-  let bytes ← IO.FS.readBinFile sierra
-  let digests := [("source_sha256", Json.str (Sha256.hexDigest src)),
-    ("sierra_sha256", Json.str (Sha256.hexDigest bytes))]
+  let (bytes, sierra) ← captureJson sierra
+  let digest := Sha256.hexDigest bytes
+  let digests := [("source_sha256", Json.str (Sha256.hexDigest src)), ("sierra_sha256", Json.str digest)]
   let costs ← costs.mapM readJson
-  let sierra ← readJson sierra
   let result : Except String Json := match costs with
     | none => (V1.SourceSierra.accept src sierra).map (·.json)
     | some k => do
-      V1.SourceSierra.acceptMetered src sierra (← Gas.Costs.parse k .cairo222) (Sha256.hexDigest bytes)
+      V1.SourceSierra.acceptMetered src sierra (← Gas.Costs.parse k .cairo222) digest
   match result with
   | .ok j => IO.println (j.mergeObj (Json.mkObj digests)).compress; return 0
   | .error e =>
@@ -471,10 +470,12 @@ private def checkSourceSierra (source sierra : String) (costs : Option String) :
 private def checkSourceCasm (metered : Bool) (source sierra casm cert costs : String) :
     IO UInt32 := do
   let src ← IO.FS.readBinFile source
-  let digests ← [("source_sha256", source), ("sierra_sha256", sierra), ("casm_sha256", casm)].mapM
-    fun (name, path) => do return (name, Json.str (Sha256.hexDigest (← IO.FS.readBinFile path)))
-  let digest := Sha256.hexDigest (← IO.FS.readBinFile sierra)
-  let (s, c, t, k) := (← readJson sierra, ← readJson casm, ← readJson cert, ← readJson costs)
+  let (sb, s) ← captureJson sierra
+  let (cb, c) ← captureJson casm
+  let (t, k) := (← readJson cert, ← readJson costs)
+  let digest := Sha256.hexDigest sb
+  let digests := [("source_sha256", Json.str (Sha256.hexDigest src)), ("sierra_sha256", Json.str digest),
+    ("casm_sha256", Json.str (Sha256.hexDigest cb))]
   let result : Except String Json := do
     let p ← V1.Sierra.parse s
     let cert ← V1.Cert.parse t

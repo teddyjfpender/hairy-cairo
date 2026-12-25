@@ -43,6 +43,7 @@ RULES = [
     (f"{CLI}/same/* rs/hc-oracle/src/differ/*", "check_same_command.py"),
     (f"{CLI}/diff/* {CLI}/lines.rs", "check_diff_command.py"),
     (f"{CLI}/fresh.rs", "check_same_command.py:stale"),
+    (f"{CLI}/run.rs rs/hc-oracle/src/call.rs", "test_run.py"),
     (f"{CLI}/gas/*", "test_gas.py"),
     (f"{CLI}/gas/advise/*", "test_advise.py"),
     (f"{CLI}/gas/bound/* {CLI}/gas/class.rs {CLI}/gas/prices.* conformance/bound/*", "test_bound.py"),

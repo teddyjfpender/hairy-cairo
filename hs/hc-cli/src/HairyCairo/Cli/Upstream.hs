@@ -3,6 +3,7 @@
 module HairyCairo.Cli.Upstream (compileUpstream) where
 
 import Control.Exception (IOException, displayException, try)
+import Control.Monad (when)
 import qualified Data.ByteString as BS
 import qualified Data.Text as Text
 import qualified Data.Text.Encoding as Text
@@ -10,6 +11,7 @@ import HairyCairo.Sierra.Target (CairoTarget, targetVersion)
 import System.Directory (doesFileExist, findExecutable, makeAbsolute)
 import System.Environment (lookupEnv)
 import System.Exit (ExitCode (..))
+import System.IO (hPutStr, stderr)
 import System.Process (readProcessWithExitCode)
 
 findOracle :: IO FilePath
@@ -23,8 +25,9 @@ findOracle = lookupEnv "HC_ORACLE" >>= \case
 
 -- | Compile one file or a cairo_project.toml directory. An explicit source
 -- argument following -- is data even if the path begins with a hyphen.
-compileUpstream :: CairoTarget -> FilePath -> Bool -> IO (Either String BS.ByteString)
-compileUpstream target path gas = do
+-- Warnings go to the standard error stream if they are allowed.
+compileUpstream :: CairoTarget -> FilePath -> Bool -> Bool -> IO (Either String BS.ByteString)
+compileUpstream target path gas lenient = do
   result <- try invoke
   pure $ case result of
     Left (e :: IOException) -> Left ("cannot run hc-oracle (set HC_ORACLE): " <> displayException e)
@@ -40,8 +43,9 @@ compileUpstream target path gas = do
         ExitSuccess | lines version /= [expected] ->
           pure (Left ("expected " <> expected <> " from hc-oracle, got " <> take 100 version))
         ExitSuccess -> do
-          let args = ["compile", "-o", "-"] <> ["--no-gas" | not gas] <> ["--", source]
+          let args = ["compile", "-o", "-"] <> ["--no-gas" | not gas] <> ["--allow-warnings" | lenient] <> ["--", source]
           (code, out, diag) <- readProcessWithExitCode exe args ""
+          when (code == ExitSuccess) (hPutStr stderr diag)
           pure $ case code of
             ExitSuccess -> Right (Text.encodeUtf8 (Text.pack out))
             ExitFailure _ -> Left ("upstream compilation failed: " <> diag)

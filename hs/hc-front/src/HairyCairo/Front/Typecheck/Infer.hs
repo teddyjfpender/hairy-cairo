@@ -3,7 +3,7 @@
 -- later statements, have constrained the corresponding binding.
 module HairyCairo.Front.Typecheck.Infer
   ( TC, Env (..), Binding (..), Closure (..), Obligation (..)
-  , initial, runTC, freshType, newVar, walk, unify, close, defaultNumbers
+  , initial, runTC, runTCWarned, warn, freshType, newVar, walk, unify, close, defaultNumbers
   , collectionType, deferredReason, resolveDeferred, stringLiteral, stringHole
   , number, numericHole, require, obligations, withSpan, parseType, genericArgs, argExpr
   , nonConstant, requireConstEquality
@@ -15,7 +15,7 @@ module HairyCairo.Front.Typecheck.Infer
 
 import Control.Monad (forM, forM_, unless, when, zipWithM_)
 import Control.Monad.Except (liftEither)
-import Control.Monad.State.Strict (StateT, evalStateT, gets, modify')
+import Control.Monad.State.Strict (StateT, evalStateT, gets, modify', runStateT)
 import Data.Bifunctor (first)
 import Data.ByteString qualified as BS
 import Data.Map.Strict (Map)
@@ -87,12 +87,27 @@ data Infer = Infer
   , deferred :: ![(Span,Ty,Deferred)]
   , ownerName :: !QualName
   , lifted :: ![Closure]
+  , warned :: ![FrontError]
   }
 
 type TC = StateT Infer (Either FrontError)
 
+start :: Infer
+start = Infer 0 mempty [] [] [] (QualName []) [] []
+
 runTC :: TC a -> Either FrontError a
-runTC m = evalStateT m (Infer 0 mempty [] [] [] (QualName []) [])
+runTC m = evalStateT m start
+
+-- | Also return the warnings in source order.
+runTCWarned :: TC a -> Either FrontError (a, [FrontError])
+runTCWarned m = fmap (reverse . warned) <$> runStateT m start
+
+-- | A finding that the official compiler reports as a warning. The caller has
+-- to leave the program in a state that the later stages accept. The core library
+-- is not the user's code.
+warn :: Env -> Span -> Text -> TC ()
+warn env sp message = unless (take 1 (scope env) == ["core"]) $
+  modify' (\s -> s {warned = located (index env) (scope env) (warning sp message) : warned s})
 
 setClosureOwner :: QualName -> TC ()
 setClosureOwner q = modify' (\s -> s {ownerName = q})

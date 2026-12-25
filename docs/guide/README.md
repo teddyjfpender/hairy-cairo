@@ -9,6 +9,7 @@ proved, measured or only estimated. `hc --help` has the same groups.
 | --- | --- |
 | How do I install it? | [Install](install.md) |
 | What does it prove about my Cairo file? | `hc certify total.cairo`, in [Certify your first program](first-program.md) |
+| What does my program return? | `hc run total.cairo`, in [Run it](first-program.md#run-it). One run proves nothing. |
 | What does the report mean? | [Read a report](read-a-report.md) |
 | What does this message mean? | [Troubleshooting](troubleshooting.md) |
 

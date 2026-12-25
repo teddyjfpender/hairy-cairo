@@ -1,8 +1,8 @@
 # 30. What each command claims
 
 This chapter lists each text, word and JSON field of `hc gas`, `hc advise`, `hc bound`, `hc op`, `hc rule`,
-`hc same`, `hc diff`, `hc optimize` and `hc verify` that states a proof, a limit, a measurement or a saving. It says what
-is behind it, and what it does not say. `hc certify` has the same in [Read a report](../guide/read-a-report.md).
+`hc same`, `hc diff`, `hc optimize`, `hc verify` and `hc run` that states a proof, a limit, a measurement or a saving. It
+says what is behind it, and what it does not say. `hc certify` has the same in [Read a report](../guide/read-a-report.md).
 
 The list comes from the source code. `tools/test_claims.py` is a part of `make lint`. It reads the texts in the code
 again, and fails
@@ -310,6 +310,16 @@ proved. The report has a line for each of these.
 | `The debug data names it in storage. Data that the old class wrote may not fit.` | compared | `stored`, above | That a deployed contract has such data |
 | `no class has an` | unknown | Neither ABI can be read | - |
 
+## `hc run`
+
+The result, the steps and the gas are measured: they come from one run in the official Cairo VM, for exactly these arguments.
+
+| Text | Basis | What is behind it | What it does not say |
+| --- | --- | --- | --- |
+| `This was the certified code in …. A run shows one case and proves nothing`, `certified` | compared | `run.rs kept`: `report.json` in the directory says `certified`, and the Sierra and the CASM have the digests of that report | That nobody changed the report and the files together. Run `hc certify` again if you do not trust the directory. |
+| `Nothing checked the code: hc certify does that` | - | `certify/mod.rs compile_only`: `hc` compiled the source, and `hc-check` did not run | That the code is wrong |
+| `Compile without a gas counter. This is another program, and more checks can accept it`, `A directory from hc certify -o, a .cairo file or a Scarb project` | - | What an option or an argument does | - |
+
 ## `hc optimize` and `hc verify`
 
 | Text | Basis | What is behind it | What it does not say |
@@ -384,3 +394,4 @@ files for the checker. `hc same` keeps the answers of the runner in `facts`:
 | `hc optimize` | A bundle was written, with or without a change | `hc-check` refuses the CASM of the original, or `--require-rewrite`, `--require-complete` or `--reject-external` is not met | Our front end does not support the source, or the class is from before Sierra 1.5 |
 | `hc verify` | Every check passed again, and the bundle has the same files | A check refuses the bundle, or `--class` or an option such as `--require-rewrite` is not met | As above |
 | `hc same` | Every entry point is the same, by proof, or `--expect` accepts its answer | A difference was measured that `--expect` does not accept | Another answer that `--expect` does not accept |
+| `hc run` | The function returned | It panicked, or the VM stopped it | Our front end does not support the source |

@@ -4,6 +4,7 @@ module Main (main) where
 
 import Control.Exception (bracket)
 import Data.List (isInfixOf)
+import Data.String (fromString)
 import System.Directory (createDirectory, getTemporaryDirectory, listDirectory, removeFile, removePathForcibly)
 import System.FilePath ((</>))
 import System.IO (hClose, openTempFile, readFile')
@@ -26,7 +27,7 @@ main =
     , unit "selects explicit compiler releases across frontend and backend" $
         let check version target =
               let flags = ["--target-cairo",version]
-                  opts = CairoOptions Native True Nothing Nothing Nothing Nothing Nothing False (Just target) Nothing Nothing [] Nothing Nothing
+                  opts = CairoOptions Native True Nothing Nothing Nothing Nothing Nothing False (Just target) Nothing Nothing [] Nothing Nothing False Nothing
               in parseCommand (["compile-cairo","p","-o","-"] <> flags) == Just (CompileCairo "p" "-" opts)
               && parseCommand (["cert-casm","p","c","-o","v"] <> flags) == Just (CertCasm "p" "c" "v" (Just target))
               && all (\cmd -> parseCommand ([cmd,"p","-o","out"] <> flags) == Just (Compile "p" "out" none {coTarget = Just target}))
@@ -102,26 +103,26 @@ main =
     , unit "rejects a repeated certificate flag" (parseCommand ["compile", "p", "-o", "o", "--cert", "a", "--cert", "b"] == Nothing)
     , unit "native Cairo is the default" $
         parseCommand ["compile-cairo", "p", "-o", "o"] ==
-          Just (CompileCairo "p" "o" (CairoOptions Native True Nothing Nothing Nothing Nothing Nothing False Nothing Nothing Nothing [] Nothing Nothing))
+          Just (CompileCairo "p" "o" (CairoOptions Native True Nothing Nothing Nothing Nothing Nothing False Nothing Nothing Nothing [] Nothing Nothing False Nothing))
     , unit "Sierra JSON to stdout" $
         parseCommand ["compile-cairo", "p", "-o", "-", "--no-gas"] ==
-          Just (CompileCairo "p" "-" (CairoOptions Native False Nothing Nothing Nothing Nothing Nothing False Nothing Nothing Nothing [] Nothing Nothing))
+          Just (CompileCairo "p" "-" (CairoOptions Native False Nothing Nothing Nothing Nothing Nothing False Nothing Nothing Nothing [] Nothing Nothing False Nothing))
     , unit "source list accompanies only native Sierra stdout" $
         parseCommand ["compile-cairo", "p", "-o", "-", "--with-sources"] ==
-          Just (CompileCairo "p" "-" (CairoOptions Native True Nothing Nothing Nothing Nothing Nothing True Nothing Nothing Nothing [] Nothing Nothing))
+          Just (CompileCairo "p" "-" (CairoOptions Native True Nothing Nothing Nothing Nothing Nothing True Nothing Nothing Nothing [] Nothing Nothing False Nothing))
         && all (\args -> parseCommand (["compile-cairo","p","-o"] <> args) == Nothing)
             [["out","--with-sources"],["-","--frontend","upstream","--with-sources"],["-","--with-sources","--with-sources"]]
     , unit "explicit upstream with outputs" $
         parseCommand ["compile-cairo", "p", "-o", "o", "--frontend", "upstream", "--casm", "c", "--text", "t", "--cert-v1", "v", "--gas-meta", "g"] ==
-          Just (CompileCairo "p" "o" (CairoOptions Upstream True (Just "t") (Just "c") (Just "v") (Just "g") Nothing False Nothing Nothing Nothing [] Nothing Nothing))
+          Just (CompileCairo "p" "o" (CairoOptions Upstream True (Just "t") (Just "c") (Just "v") (Just "g") Nothing False Nothing Nothing Nothing [] Nothing Nothing False Nothing))
     , unit "unmetered Sierra" $
         parseCommand ["compile-sierra", "p", "-o", "o", "--no-gas"] == Just (Compile "p" "o" none {coMetered = False})
     , unit "unmetered Cairo" $
         parseCommand ["compile-cairo", "p", "-o", "o", "--no-gas"] ==
-          Just (CompileCairo "p" "o" (CairoOptions Native False Nothing Nothing Nothing Nothing Nothing False Nothing Nothing Nothing [] Nothing Nothing))
+          Just (CompileCairo "p" "o" (CairoOptions Native False Nothing Nothing Nothing Nothing Nothing False Nothing Nothing Nothing [] Nothing Nothing False Nothing))
     , unit "native LIR and certificate are a paired output" $
         parseCommand ["compile-cairo","p","-o","-","--with-sources","--lir-cert","c","--lir","l"] ==
-          Just (CompileCairo "p" "-" (CairoOptions Native True Nothing Nothing Nothing Nothing Nothing True Nothing (Just "l") (Just "c") [] Nothing Nothing))
+          Just (CompileCairo "p" "-" (CairoOptions Native True Nothing Nothing Nothing Nothing Nothing True Nothing (Just "l") (Just "c") [] Nothing Nothing False Nothing))
         && all (\args -> parseCommand (["compile-cairo","p","-o","o"] <> args) == Nothing)
           [ ["--lir","l"], ["--lir-cert","c"], ["--lir","l","--lir-cert","l"]
           , ["--lir","l","--lir-cert","c","--frontend","upstream"], ["--lir","o","--lir-cert","c"]
@@ -130,13 +131,20 @@ main =
     , unit "optional passes and facts need the native frontend, passes also gas" $
         parseCommand ["compile-cairo","p","-o","o","--passes","params,cse","--facts","f"] ==
           Just (CompileCairo "p" "o" (CairoOptions Native True Nothing Nothing Nothing Nothing Nothing False Nothing Nothing Nothing
-            [pass | name <- ["params","cse"], Just pass <- [lookup name passNames]] (Just "f") Nothing))
+            [pass | name <- ["params","cse"], Just pass <- [lookup name passNames]] (Just "f") Nothing False Nothing))
         && all (\args -> parseCommand (["compile-cairo","p","-o","o"] <> args) == Nothing)
           [ ["--passes",""], ["--passes","cse,cse"], ["--passes","fold"], ["--passes","cse","--passes","dedup"]
           , ["--passes","cse","--no-gas"], ["--passes","cse","--frontend","upstream"]
           , ["--facts","f","--frontend","upstream"], ["--facts","o"], ["--facts","p"], ["--facts","-"]
           , ["--inline-below","9","--frontend","upstream"], ["--inline-below","-1"], ["--inline-below","x"]
           , ["--inline-below","9","--inline-below","9"] ]
+    , unit "warnings are refused by default, and only the native frontend takes an edition" $
+        parseCommand ["compile-cairo","p","-o","o","--allow-warnings","--edition","2025_12"] ==
+          Just (CompileCairo "p" "o" (CairoOptions Native True Nothing Nothing Nothing Nothing Nothing False Nothing Nothing Nothing [] Nothing Nothing True (Just (fromString "2025_12"))))
+        && parseCommand ["compile-cairo","p","-o","o","--allow-warnings","--frontend","upstream"] /= Nothing
+        && all (\args -> parseCommand (["compile-cairo","p","-o","o"] <> args) == Nothing)
+          [ ["--edition"], ["--edition","2025_12","--edition","2025_12"], ["--allow-warnings","--allow-warnings"]
+          , ["--edition","2025_12","--frontend","upstream"] ]
     , unit "passes shrink a program, facts bind to its exact bytes" $ ioProperty $ sandbox $ \dir -> do
         let src = dir </> "main.cairo"
             file = (dir </>)
