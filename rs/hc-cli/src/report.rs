@@ -96,8 +96,7 @@ impl Sink<'_> {
         }
         let read = self.inputs.iter().filter(|path| path.is_file());
         let read: Vec<PathBuf> = read.map(|path| path.to_path_buf()).collect();
-        let roots: Vec<&Path> = self.inputs.iter().filter(|path| path.is_dir()).copied().collect();
-        crate::output::write(&read, files, &roots).context("writing the report")
+        crate::output::reports(&read, files).context("writing the report")
     }
 }
 

@@ -8,6 +8,8 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 
 ### Added
 
+- Fixed: `--report` and `--markdown` could replace a source file of your program, for example a module that the input
+  names. They now refuse every existing Cairo file, manifest and input.
 - Fixed: `hc same` could prove two functions the same that differ, if one uses `bounded_int::trim_max` on a type
   whose greatest value is the field prime minus one.
 - Fixed: `hc advise` could suggest leaving out the second of two equal calls that emit an event or send a message
