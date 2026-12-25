@@ -90,6 +90,18 @@ NEGATE = "fn f(x: i8, y: i8) -> i8 {\n    -x + y\n}\n"
 SIGNS = "fn f(x: i32, y: i32) -> i32 {\n    x / y\n}\n"
 WIDE = "fn f(x: u128, y: u128) -> u128 {\n    x * y + x\n}\n"
 NARROW = "fn f(x: felt252) -> Option<i16> {\n    x.try_into()\n}\n"
+# Numbers with several limbs.
+LONG = "fn f(x: u256, y: u256) -> u256 {\n    x * y + x\n}\n"
+LIMBS = "fn f(x: u256) -> u256 {\n    u256 { low: x.high, high: x.low }\n}\n"
+SPLIT = "fn f(x: u256, y: u256) -> u256 {\n    x / y\n}\n"
+UPPER = ("use core::num::traits::WideMul;\nfn f(x: u256, y: u256) -> u256 {\n    let p = x.wide_mul(y);\n"
+         "    u256 { low: p.limb2, high: p.limb3 }\n}\n")
+ROOT_OF = "use core::num::traits::Sqrt;\nfn f(x: u256, y: u128) -> u128 {\n    x.sqrt() / 2 + y.sqrt().into()\n}\n"
+INVERSE = ("use core::math::u256_inv_mod;\nfn f(x: u256, n: NonZero<u256>) -> u256 {\n    match u256_inv_mod(x, n) {\n"
+           "        Some(v) => v.into(),\n        None => 7,\n    }\n}\n")
+LONG_DIVISION = ("use core::integer::u512_safe_div_rem_by_u256;\nuse core::num::traits::WideMul;\n"
+                 "fn f(x: u256, y: u256, n: NonZero<u256>) -> u256 {\n"
+                 "    let (_, r) = u512_safe_div_rem_by_u256(x.wide_mul(y), n);\n    r\n}\n")
 # Loops and recursion. A loop is a Sierra function that calls itself.
 SUM = ("fn f(n: u8) -> u8 {\n    let mut i: u8 = 0;\n    let mut s: u8 = 1;\n    while i != n {\n        s += i;\n"
        "        i += 1;\n    }\n    s\n}\n")
@@ -131,6 +143,15 @@ CONTROLS = {
     "swapped signed division": (SIGNS, SIGNS.replace("x / y", "y / x")),
     "other product": (WIDE, WIDE.replace("x * y + x", "x * x + y")),
     "other target type": (NARROW, NARROW.replace("i16", "i8")),
+    "wide: other product": (LONG, LONG.replace("x * y + x", "x * x + y")),
+    "wide: exchanged limbs": (LIMBS, LIMBS.replace("low: x.high, high: x.low", "low: x.low, high: x.high")),
+    "wide: weaker comparison": ("fn f(x: u256, y: u256) -> bool {\n    x < y\n}\n",
+                                "fn f(x: u256, y: u256) -> bool {\n    x <= y\n}\n"),
+    "wide: remainder for quotient": (SPLIT, SPLIT.replace("x / y", "x % y")),
+    "wide: other limb of a product": (UPPER, UPPER.replace("p.limb3", "p.limb1")),
+    "wide: other root": (ROOT_OF, ROOT_OF.replace("x.sqrt() / 2", "x.sqrt() / 3")),
+    "wide: no inverse": (INVERSE, INVERSE.replace("None => 7", "None => 0")),
+    "wide: other factor": (LONG_DIVISION, LONG_DIVISION.replace("x.wide_mul(y)", "x.wide_mul(x)")),
     "loop: other start value": (SUM, SUM.replace("s: u8 = 1", "s: u8 = 0")),
     "loop: other step": (SUM, SUM.replace("s += i;\n        i += 1", "i += 1;\n        s += i")),
     "loop: other bound": (SUM, SUM.replace("i != n", "i < n")),

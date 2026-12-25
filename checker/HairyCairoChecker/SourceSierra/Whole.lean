@@ -144,7 +144,7 @@ def acceptEvery (src : ByteArray) (p : V1.Sierra) (costs : Gas.Costs) (casm : V1
   let ⟨(mode, A), same, covered⟩ ← enroll p casm cert costs
   let ns := paces p A
   if paced : Target.paced p A ns = true then
-    let ⟨valid⟩ ← check p A.md mode src table roles
+    let ⟨_, valid⟩ ← check p A.md mode src table roles
     return ⟨A, same, mode, ns, table, covered, paced, valid⟩
   else throw "OBL-TARGET: no bound on the steps"
 
