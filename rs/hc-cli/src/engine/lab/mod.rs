@@ -168,21 +168,61 @@ fn sources(paths: &[PathBuf]) -> Result<Vec<Source>> {
     Ok(once)
 }
 
-/// A generous price for each function that no other one calls, for a program without prices. A
-/// function without branches has exactly one price, so then the solver finds all of them.
+/// Generous prices for the functions that no other one calls, for a program without prices.
+///
+/// A function without branches has exactly one price, and a cheaper version has another one. The
+/// checker compares programs at equal prices, so the functions that it calls take its place. The
+/// solver then finds its price. No function gets a price if another one with a price can call it.
 fn guessed(p: &hc_sierra::SierraProgram) -> Costs {
-    let open = price::uncalled(p);
-    let forks = |f: &&hc_sierra::Function| {
+    let by_id = |f| p.functions.iter().position(|g| g.id == f);
+    let callee: BTreeMap<_, _> = p
+        .libfuncs
+        .iter()
+        .filter_map(|d| {
+            let user = d.long.args.iter().find_map(|a| match a {
+                hc_sierra::GenericArg::UserFunc(f) => Some(*f),
+                _ => None,
+            });
+            Some((d.id, by_id(user?)?))
+        })
+        .collect();
+    let calls_of = |f: &hc_sierra::Function| {
         let next = p.functions.iter().map(|g| g.entry).filter(|e| *e > f.entry).min();
-        p.statements[f.entry..next.unwrap_or(p.statements.len())]
-            .iter()
-            .any(|s| matches!(s, hc_sierra::Statement::Invoke(call) if call.branches.len() > 1))
+        let body = &p.statements[f.entry..next.unwrap_or(p.statements.len())];
+        let calls = body.iter().filter_map(|s| match s {
+            hc_sierra::Statement::Invoke(call) => Some(call),
+            hc_sierra::Statement::Return(_) => None,
+        });
+        let forks = calls.clone().any(|call| call.branches.len() > 1);
+        (forks, calls.filter_map(|call| callee.get(&call.libfunc).copied()).collect())
     };
-    if open.iter().all(forks) {
-        open.iter().map(|f| (f.entry, 10_000_000)).collect()
-    } else {
-        Costs::new()
+    let bodies: Vec<(bool, BTreeSet<usize>)> = p.functions.iter().map(calls_of).collect();
+    let open: Vec<_> = price::uncalled(p).into_iter().filter_map(|f| by_id(f.id)).collect();
+    priced(&bodies, open).into_iter().map(|f| (p.functions[f].entry, 10_000_000)).collect()
+}
+
+/// Which functions get a price: from `open`, down through functions without a branch. Each function
+/// has whether it has one, and what it calls.
+fn priced(bodies: &[(bool, BTreeSet<usize>)], open: Vec<usize>) -> BTreeSet<usize> {
+    let reach = |from: Vec<usize>, through: &dyn Fn(usize) -> bool| {
+        let (mut seen, mut next) = (BTreeSet::new(), from);
+        while let Some(f) = next.pop() {
+            if seen.insert(f) && through(f) {
+                next.extend(&bodies[f].1);
+            }
+        }
+        seen
+    };
+    let mut found = reach(open, &|f| !bodies[f].0);
+    found.retain(|f| bodies[*f].0);
+    for f in found.clone() {
+        // Of functions that call each other, the first one stays.
+        if found.contains(&f) {
+            let below = reach(bodies[f].1.iter().copied().collect(), &|_| true);
+            found.retain(|g| *g == f || !below.contains(g));
+        }
     }
+    found
 }
 
 impl Source {
@@ -564,6 +604,14 @@ fn gas(report: &Value) -> Result<[i64; 2]> {
 /// Try all uses in one program together, alone and with the other rules.
 fn whole(text: &Rule, rule: &Contract, program: &Program) -> Result<Notes> {
     let mut notes = Notes::default();
+    if program.entries.is_empty() {
+        notes.say(
+            "not run",
+            "no function of this program has a branch. Then each has one price, a cheaper version has \
+             another one, and the checker compares programs at equal prices",
+        );
+        return Ok(notes);
+    }
     let dir = std::env::temp_dir().join(format!("hc-rule-{}", std::process::id()));
     let mut store = Store::open(&dir, false)?;
     let trial = contract::trial(&mut store, rule, &program.bytes, &program.entries, program.open)?;
@@ -591,6 +639,12 @@ fn whole(text: &Rule, rule: &Contract, program: &Program) -> Result<Notes> {
         );
     }
     for (row, why) in trial.refused.iter().take(3) {
+        let why = if why.contains("cannot enforce cost at statement") {
+            "an entry point has no branch after this, so it has one price and not the given one. A caller \
+             with a branch would do"
+        } else {
+            why
+        };
         notes.say("refused", format!("the use at statement {row}: {why}"));
     }
     if trial.refused.len() > 3 {
@@ -872,8 +926,8 @@ fn attempt(
     save(&report)?;
     if !order.is_empty() {
         say(format!(
-            "\nThe answers above are complete. {} follow, each with several runs of the whole \
-             optimizer. --judge 0 leaves them out.",
+            "\nThe answers above are complete. What follows tries {}, with several runs of the \
+             optimizer for each. --judge 0 leaves it out.",
             count(order.len(), "whole program")
         ));
     }
@@ -954,4 +1008,32 @@ fn test(options: &Options, save: impl Fn(&Value) -> Result<()>) -> Result<(Value
         Trial::Bad => ("finding", FINDING, Some(BAD)),
     };
     Ok((doc(Some(result), next, &reports), code))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::priced;
+
+    /// The functions with a price. Each row has whether it has a branch, and what it calls.
+    fn of(rows: &[(bool, &[usize])], open: &[usize]) -> Vec<usize> {
+        let bodies: Vec<_> =
+            rows.iter().map(|(forks, calls)| (*forks, calls.iter().copied().collect())).collect();
+        priced(&bodies, open.to_vec()).into_iter().collect()
+    }
+
+    #[test]
+    fn a_function_without_a_branch_hands_its_price_down() {
+        assert_eq!(of(&[(true, &[]), (true, &[0])], &[1]), [1]);
+        assert_eq!(of(&[(true, &[]), (false, &[0]), (false, &[1])], &[2]), [0]);
+        assert_eq!(of(&[(false, &[])], &[0]), [0_usize; 0]);
+    }
+
+    #[test]
+    fn no_price_is_inside_another_one() {
+        // 0 is called by 1, which has a price, and by 2, which cannot have one.
+        assert_eq!(of(&[(true, &[]), (true, &[0]), (false, &[0])], &[1, 2]), [1]);
+        // 0 and 1 call each other.
+        assert_eq!(of(&[(true, &[1]), (true, &[0]), (false, &[0, 1])], &[2]), [0]);
+        assert_eq!(of(&[(true, &[0])], &[0]), [0]);
+    }
 }
