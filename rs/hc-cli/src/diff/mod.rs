@@ -62,7 +62,7 @@ pub(crate) struct Options {
     limit: usize,
     /// The largest CASM that you accept, as a part of the limit of Starknet (`98%`) or in felts. The exit
     /// code is then about the size and not about the changes.
-    #[arg(long, value_name = "SIZE", value_parser = room::most)]
+    #[arg(long, value_name = "LIMIT", value_parser = room::most)]
     max_casm: Option<room::Most>,
     /// Exit with 0 and not with 3 if something is unknown. The report still names it.
     #[arg(long)]

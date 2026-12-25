@@ -122,7 +122,7 @@ if a size is unknown. It also counts a class that only the new version has. `--m
 | --- | --- |
 | `--entry NAME` | Only this entry point, by name or selector. You can repeat it. |
 | `--limit COUNT` | Rows to print for each list, 20 if you say nothing. The JSON always has all of them. |
-| `--max-casm SIZE` | The largest CASM that you accept: `98%` of the limit, or felts. The exit code is then [about the size](#size) |
+| `--max-casm LIMIT` | The largest CASM that you accept: `98%` of the limit, or felts. The exit code is then [about the size](#size) |
 | `--markdown FILE` | Also write a short summary for a pull request |
 | `--json`, `--report FILE`, `--allow-unknown`, `--allow-stale` | As in [all commands](reference/conventions.md#options) |
 
