@@ -260,7 +260,7 @@ def words() -> None:
     for group in (value for value in record.values() if isinstance(value, dict)):
         for row in group.values():
             calls = [answer for answer in row.get("entry_points", {}).values() if answer != "accepted"]
-            compiler = [row[key] for key in ("compiler", "native") if key in row]
+            compiler = [row[key] for key in ("compiler", "native") if row.get(key)]
             for text in [*row["refused"].values(), *calls, *compiler]:
                 reasons.update(text.removeprefix("OBL-SEMANTIC: ").split(" / "))
     listed = subprocess.run(["git", "ls-files", "checker", "rs/hc-cli/src", "hs"], cwd=REPO, capture_output=True,

@@ -92,13 +92,11 @@ not only [the runs of an honest virtual machine](docs/honest-runs.md).
 <!-- coverage: made from conformance/certify-coverage.json by tools/test_docs.py --write -->
 | Input | Total | Certified (Sierra to CASM) | Also a proof about the possible results | Source to CASM: same results in every accepted run that returns | Source to CASM: the same, but the proof does not show that a run exists | Source to CASM: the same if the run starts with enough gas | Source to CASM: only for this exact file |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Test programs, compiled with gas (the default) | 100 | 100 | 39 | 13 | 3 | 6 | 7 |
-| The same programs, compiled without gas | 100 | 99 | 34 | 11 | 5 | 0 | 0 |
+| Test programs, compiled with gas (the default) | 100 | 100 | 39 | 14 | 8 | 7 | 7 |
+| The same programs, compiled without gas | 100 | 99 | 34 | 11 | 9 | 0 | 0 |
 | Starknet example contracts | 17 | 17 | 0 | - | - | - | - |
-| The test programs with a gas counter and `--frontend upstream` | 100 | 100 | 39 | - | - | - | - |
-| Small programs that need `--frontend upstream` | 12 | 12 | 1 | - | - | - | - |
 
-All inputs are for Cairo 2.22.0. The compiler refuses 1 of them without a gas counter, because the program needs one. In the example contracts, whole calls are covered for 99 of 116 entry points: all of them in 11 contracts, and none in 4. With `--frontend upstream`, the official Cairo compiler makes the Sierra, and nothing is claimed about the source.
+All inputs are for Cairo 2.22.0. The compiler refuses 1 of them without gas, because the program asks for its gas. In the example contracts, whole calls are covered for 99 of 116 entry points: all of them in 11 contracts, and none in 4. With `--frontend upstream`, the official Cairo compiler makes the Sierra, and nothing is claimed about the source: 100 of 100 test programs with gas are certified, and 12 of 12 small programs, of which our own front end compiles 9.
 <!-- end of coverage -->
 
 We chose these programs, so they say little about yours. The last four columns are different claims, so do not add them up.

@@ -64,7 +64,7 @@ MODE = {"with-gas": "with-gas", "without-gas": "without-gas", "without-gas-run":
 
 # The order of work that we chose. docs/spec/source-frontier.md gives the reasons. A last step takes the rest.
 ORDER = [
-    ("Operations on values", "u256 u512 bitwise integers"),
+    ("Operations on values", "u256 bitwise integers"),
     ("The gas gate", "charged token-costs loop-prices"),
     ("Arrays and loops over them", "arrays array-arguments for snapshots ref-and-values"),
     ("Hashes and dictionaries", "hashes dictionaries"),
@@ -478,7 +478,7 @@ def checked(record, claims):
             for goal in GOALS for p in needs(row, goal)}
     planned = [x for _, words in ORDER for x in words.split()]
     if len(planned) != len(set(planned)) or set(planned) - used:
-        raise ValueError("the order of work names a piece twice, or one that nothing needs")
+        raise ValueError(f"the order of work names a piece twice, or one that nothing needs: {sorted(set(planned) - used)}")
     if used - set(PIECES):
         raise ValueError(f"no text for {sorted(used - set(PIECES))}")
 

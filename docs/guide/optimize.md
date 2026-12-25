@@ -206,13 +206,13 @@ Three commands look at three different things, and none replaces another:
 | [`hc same OLD NEW`](../same.md) | Does each entry point behave as before? It needs nothing from the optimizer. | Gas, and entry points that it cannot decide |
 
 ```sh
-hc certify cheaper.contract_class.json | head -n 2
+hc certify cheaper.contract_class.json | grep -e CERTIFIED -e Claims
 hc same target/dev/vault_Vault.contract_class.json cheaper.contract_class.json | grep external
 ```
 
 ```text
 CERTIFIED: Sierra to CASM
-  Claims: sierra-to-casm, contract-entry-points
+  Warning: nothing shows that cheaper.contract_class.json is your source as it is now: the
   same           proved    external    deposit
   not decided    -         external    share
 ```
@@ -223,7 +223,7 @@ point you have only the evidence that `hc verify` prints.
 If your package has tests with Starknet Foundry, run them with the new class. This is the only number here that is
 measured and not a limit or an estimate:
 
-<!-- needs: hc gas diff --replace -->
+<!-- not run: it names a file of yours -->
 ```sh
 hc gas diff path/to/package --run --replace Vault=cheaper.contract_class.json
 ```

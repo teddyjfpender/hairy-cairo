@@ -82,7 +82,7 @@ FIRST = [
     (r"`trait`", "traits"), (r"`const`", "consts"), (r"bytes31", "strings"), (r"Felt252Dict", "dictionaries"),
     (r"core::ec::", "curves"), (r"traits::Sqrt", "integers"), (r"u512", "u512"),
     (r"u256_inv_mod", "u256"), (r"get_available_gas", "gas"), (r"testing::set", "testing"), (r"StorageAddress", "syscalls"),
-    (r"pedersen|poseidon|HashState", "hashes"),
+    (r"pedersen|poseidon|HashState|core::keccak", "hashes"),
 ]
 
 
@@ -178,15 +178,16 @@ class Record(unittest.TestCase):
         self.assertEqual(frontier.RECORD.read_text(), frontier.encoded(RECORD))
 
     def test_no_counter(self):
-        """If the program has no gas counter and the checker accepts both halves, it has the claim in both gas modes."""
-        done, seen = frontier.general_claims(CLAIMS), 0
+        """If a program has no gas counter and the checker accepts both halves, it has the claim. The two gas modes
+        can give different Sierra, also for a program without a counter, so each mode has its own answer."""
+        done, seen = frontier.general_claims(CLAIMS), {"with-gas": 0, "without-gas": 0}
         for name, found in RECORD["programs"].items():
-            step = found["with-gas"]
-            if not step["counter"] and step.get("follows", "why") is None and step["gates"]["typed"] is None:
-                seen += 1
-                for goal in ("with-gas", "without-gas"):
+            for goal in seen:
+                step = found["with-gas"] if found[goal] == "same" else found[goal]
+                if not step.get("counter", True) and step.get("follows", "why") is None and step.get("gates", {}).get("typed", "why") is None:
+                    seen[goal] += 1
                     self.assertIn(name, done[goal], goal)
-        self.assertTrue(seen)
+        self.assertTrue(all(seen.values()), seen)
 
     def test_page(self):
         text = frontier.PAGE.read_text(encoding="utf-8")
@@ -207,8 +208,8 @@ class Record(unittest.TestCase):
     def test_missing_reason(self):
         """A record with a reason taken away is wrong."""
         for name, change, message in (
-            ("amm_swap", lambda x: x["source"].clear(), "the reader and the walk differ"),
-            ("u256_divmod", lambda x: x.update(source={}, reader=None) or x["with-gas"].update(rule={}), "no claim and no reason"),
+            ("keccak_u256", lambda x: x["source"].clear(), "the reader and the walk differ"),
+            ("storage_roundtrip", lambda x: x.update(source={}, reader=None), "no claim and no reason"),
             ("loop_sum", lambda x: x["with-gas"].update(typing={"arrays": ["drop"]}), "the typing gate accepts"),
             ("u32_math", lambda x: x["with-gas"].update(advice={"advice": ["drop"]}), "the advice is complete"),
             ("bitwise_ops", lambda x: x["with-gas"].update(rule={}), "the step to Sierra says"),

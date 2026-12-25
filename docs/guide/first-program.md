@@ -218,6 +218,7 @@ hc certify point.cairo --frontend upstream -o point
 CERTIFIED: Sierra to CASM
   Claims: sierra-to-casm
   The Cairo source is NOT covered.
+...
   Input: point.cairo (cairo file), Cairo 2.22.0
 ...
 ```

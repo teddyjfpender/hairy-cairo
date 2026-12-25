@@ -31,7 +31,7 @@ The last three columns count the programs and contracts that have no known reaso
 <!-- frontier: order -->
 | Step | Work | Pieces | With gas | Without gas | Contracts (of 17) |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Operations on values | `u256`, `u512`, `bitwise`, `integers` | 32 | 23 | 0 |
+| 1 | Operations on values | `u256`, `bitwise`, `integers` | 32 | 23 | 0 |
 | 2 | The gas gate | `charged`, `token-costs`, `loop-prices` | 35 | 33 | 0 |
 | 3 | Arrays and loops over them | `arrays`, `array-arguments`, `for`, `snapshots`, `ref-and-values` | 44 | 42 | 0 |
 | 4 | Hashes and dictionaries | `hashes`, `dictionaries` | 55 | 53 | 0 |
@@ -43,8 +43,8 @@ The last three columns count the programs and contracts that have no known reaso
 
 Why this order:
 
-1. **Operations on values.** These pieces need no arrays and no loops, and each one finishes some programs. Seven of the
-   contracts need `u256` too.
+1. **Operations on values.** These pieces need no arrays and no loops. Most of this step is done. `bitwise` alone
+   finishes three more programs, and the rest are single functions of the corelib.
 2. **The gas gate.** With gas it finishes only three more programs, but 47 of the 68 programs that are left after step 1 need
    it. Without gas, 45 of 77 need it, and it finishes ten of them. The gas gate accepts only a few shapes of programs.
    Without gas, a program with a call cycle has no costs at all, so no step to CASM can speak about it.
@@ -78,7 +78,6 @@ is missing: in the reader of the source (`source`), in the rules from the source
 | `loop-prices` | costs for loops and recursion without gas |  | 45 | gas 45 |  |
 | `for` | `for` over a range, an array or a span, and iterators | 21 | 21 | source 21, rule 2, typing 2 | 1 |
 | `generics` | generic functions and types, and explicit type arguments | 20 | 20 | source 20 | 15 |
-| `u256` | `u256`: values, literals, arithmetic and comparison | 20 | 20 | source 20, rule 8 | 7 |
 | `charged` | more shapes of programs with a gas counter in the gas gate | 33 |  | gas 33 |  |
 | `attributes` | attributes other than `derive` and one `inline` | 13 | 13 | source 13 | 12 |
 | `hashes` | Pedersen, Poseidon, Keccak, SHA-2 and BLAKE functions and hash states | 13 | 13 | source 12, rule 13, typing 13 | 7 |
@@ -91,8 +90,8 @@ is missing: in the reader of the source (`source`), in the rules from the source
 | `token-costs` | withdrawals that also pay for builtins | 14 |  | rule 13, typing 4, gas 14 | 9 |
 | `dictionaries` | `Felt252Dict` | 7 | 7 | source 7, rule 7, typing 7 | 2 |
 | `strings` | double-quoted strings, `ByteArray`, `bytes31` and formatting macros | 7 | 7 | source 7, rule 4, typing 4 | 2 |
-| `integers` | more integer functions of the corelib | 7 | 7 | source 6, rule 3 | 1 |
 | `moves` | types that do not derive both `Copy` and `Drop` | 5 | 5 | source 5 | 17 |
+| `integers` | more integer functions of the corelib | 5 | 5 | source 4, rule 1 | 1 |
 | `circuits` | circuits and `u96` | 4 | 4 | source 4, rule 4, typing 4 | 3 |
 | `curves` | elliptic curve points and signatures | 4 | 4 | source 4, rule 4, typing 4 | 3 |
 | `options` | more methods of `Option` and `Result` | 4 | 4 | source 4 | 2 |
@@ -100,10 +99,10 @@ is missing: in the reader of the source (`source`), in the rules from the source
 | `ref-and-values` | value and `ref` parameters in one function, which only the step to Sierra refuses | 3 | 3 | rule 3 | 14 |
 | `bounded` | `BoundedInt` and its helper traits | 3 | 3 | source 2, rule 2, typing 1 | 1 |
 | `serde` | `Serde` | 3 | 3 | source 3 | 1 |
-| `u512` | `u512` and wide division | 3 | 3 | source 2, rule 3 | 1 |
 | `aliases` | type and impl aliases | 2 | 2 | source 2 | 8 |
 | `consts` | `const` declarations | 2 | 2 | source 2 | 1 |
 | `testing` | functions that exist only in tests | 2 | 2 | source 1, rule 2, typing 2 |  |
+| `u256` | `u256`: values, literals, arithmetic and comparison | 2 | 2 | source 2 |  |
 | `traits` | `trait` and `impl` declarations, methods and operators of user types | 1 | 1 | source 1 | 15 |
 | `defaults` | `Default`, `Clone`, `Zero`, `One` and similar traits of the corelib | 1 | 1 | source 1 | 9 |
 | `closures` | closures | 1 | 1 | source 1 |  |
@@ -112,6 +111,7 @@ is missing: in the reader of the source (`source`), in the rules from the source
 | `modules` | `mod`, `pub`, paths and imports of the program's own items |  |  |  | 17 |
 | `patterns` | literal, nested, `\|` and `..` patterns, `let`-`else`, `match` on numbers |  |  |  | 2 |
 | `advice` | advice of the reference prover for locals, casts and division |  |  |  |  |
+| `u512` | `u512` and wide division |  |  |  |  |
 <!-- end of frontier -->
 
 ## The greedy ranking
@@ -123,88 +123,86 @@ finishes a program alone, that is the plain greedy step. "Finishes alone" counts
 ### With gas
 
 <!-- frontier: rank with-gas -->
-22 of 100 programs have this claim today.
+29 of 100 programs have this claim today.
 
 | Order | Piece | Needed by | Finishes alone | Finished with all above | New programs |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `u256` | 20 | 3 | 25 | `u256_divmod`, `u256_math`, `wide_mul` |
-| 2 | `u512` | 3 | 0 | 28 | `u256_inv_mod`, `u256_muldiv`, `u512_divmod` |
-| 3 | `bitwise` | 12 | 2 | 30 | `bitwise_ops`, `u8_math` |
-| 4 | `integers` | 7 | 0 | 32 | `integer_sqrt`, `uint_narrow` |
-| 5 | `token-costs` | 14 | 0 | 34 | `bitwise_u256`, `shifts_pow2` |
-| 6 | `charged` | 33 | 0 | 35 | `amm_swap` |
-| 7 | `for` | 21 | 0 | 37 | `range_iterator`, `range_signed` |
-| 8 | `arrays` | 35 | 0 | 37 |  |
-| 9 | `array-arguments` | 30 | 0 | 39 | `erc20_supply_u256`, `u256_checked_math` |
-| 10 | `snapshots` | 23 | 0 | 44 | `array_ops`, `felt_compare`, `insertion_sort`, `nested_arrays`, `span_slice` |
-| 11 | `hashes` | 13 | 0 | 49 | `hash_mix`, `keccak_u256`, `merkle_claim`, `pedersen_hash`, `poseidon_hash` |
-| 12 | `dictionaries` | 7 | 0 | 54 | `account_multisig`, `dict_entries`, `dict_entry`, `dict_felt`, `tx_nonce_hash` |
-| 13 | `fixed-arrays` | 11 | 0 | 55 | `sha256_words` |
-| 14 | `layouts` | 9 | 0 | 56 | `enum_payloads` |
-| 15 | `strings` | 7 | 0 | 60 | `byte_array`, `bytes31_ops`, `panic_message`, `sha512_block` |
-| 16 | `boxes` | 9 | 0 | 62 | `blake_blocks`, `forward_snapshots` |
-| 17 | `syscalls` | 9 | 1 | 64 | `sn_exec_info`, `storage_roundtrip` |
-| 18 | `gas` | 4 | 0 | 66 | `gas_balance`, `gas_with_builtins` |
-| 19 | `generics` | 20 | 0 | 67 | `sn_storage` |
-| 20 | `attributes` | 13 | 0 | 68 | `sn_addresses` |
-| 21 | `extern` | 11 | 0 | 73 | `ap_revocation`, `boxes_spans`, `int_consts`, `legacy_constants`, `unreachable_branch` |
-| 22 | `curves` | 4 | 1 | 77 | `ec_ops`, `ec_points`, `sn_secp256k1`, `sn_secp256r1` |
-| 23 | `circuits` | 4 | 0 | 78 | `circuit_failure` |
-| 24 | `options` | 4 | 0 | 82 | `circuit_inverse`, `circuit_modmul`, `circuit_shared`, `option_result` |
-| 25 | `moves` | 5 | 0 | 84 | `boxed_enum_gas`, `snapshots_bytes31` |
-| 26 | `serde` | 3 | 0 | 86 | `multicall_calldata`, `serde_roundtrip` |
-| 27 | `ref-and-values` | 3 | 0 | 89 | `erc20_allowance`, `erc20_event_serde`, `erc20_transfer` |
-| 28 | `consts` | 2 | 0 | 91 | `sn_calls`, `sn_events` |
-| 29 | `testing` | 2 | 0 | 93 | `debug_branch`, `sn_cheatcode` |
-| 30 | `bounded` | 3 | 0 | 94 | `bounded_nonzero` |
-| 31 | `aliases` | 2 | 0 | 96 | `blake_guarantees`, `bounded_guarantees` |
-| 32 | `closures` | 1 | 1 | 97 | `closures` |
-| 33 | `defaults` | 1 | 0 | 98 | `nullable_box` |
-| 34 | `qm31` | 1 | 0 | 99 | `qm31_ops` |
-| 35 | `traits` | 1 | 0 | 100 | `generics_traits` |
+| 1 | `bitwise` | 12 | 3 | 32 | `bitwise_ops`, `u8_math`, `uint_narrow` |
+| 2 | `token-costs` | 14 | 0 | 34 | `bitwise_u256`, `shifts_pow2` |
+| 3 | `charged` | 33 | 1 | 35 | `amm_swap` |
+| 4 | `for` | 21 | 0 | 37 | `range_iterator`, `range_signed` |
+| 5 | `arrays` | 35 | 0 | 37 |  |
+| 6 | `array-arguments` | 30 | 0 | 37 |  |
+| 7 | `snapshots` | 23 | 0 | 42 | `array_ops`, `felt_compare`, `insertion_sort`, `nested_arrays`, `span_slice` |
+| 8 | `hashes` | 13 | 0 | 47 | `hash_mix`, `keccak_u256`, `merkle_claim`, `pedersen_hash`, `poseidon_hash` |
+| 9 | `dictionaries` | 7 | 0 | 52 | `account_multisig`, `dict_entries`, `dict_entry`, `dict_felt`, `tx_nonce_hash` |
+| 10 | `fixed-arrays` | 11 | 0 | 53 | `sha256_words` |
+| 11 | `layouts` | 9 | 0 | 54 | `enum_payloads` |
+| 12 | `strings` | 7 | 0 | 58 | `byte_array`, `bytes31_ops`, `panic_message`, `sha512_block` |
+| 13 | `boxes` | 9 | 0 | 60 | `blake_blocks`, `forward_snapshots` |
+| 14 | `syscalls` | 9 | 1 | 62 | `sn_exec_info`, `storage_roundtrip` |
+| 15 | `gas` | 4 | 0 | 64 | `gas_balance`, `gas_with_builtins` |
+| 16 | `generics` | 20 | 0 | 65 | `sn_storage` |
+| 17 | `attributes` | 13 | 0 | 66 | `sn_addresses` |
+| 18 | `extern` | 11 | 0 | 70 | `ap_revocation`, `boxes_spans`, `legacy_constants`, `unreachable_branch` |
+| 19 | `moves` | 5 | 0 | 72 | `boxed_enum_gas`, `snapshots_bytes31` |
+| 20 | `curves` | 4 | 1 | 76 | `ec_ops`, `ec_points`, `sn_secp256k1`, `sn_secp256r1` |
+| 21 | `circuits` | 4 | 0 | 77 | `circuit_failure` |
+| 22 | `options` | 4 | 0 | 81 | `circuit_inverse`, `circuit_modmul`, `circuit_shared`, `option_result` |
+| 23 | `ref-and-values` | 3 | 0 | 83 | `erc20_allowance`, `erc20_transfer` |
+| 24 | `serde` | 3 | 0 | 86 | `erc20_event_serde`, `multicall_calldata`, `serde_roundtrip` |
+| 25 | `consts` | 2 | 0 | 88 | `sn_calls`, `sn_events` |
+| 26 | `testing` | 2 | 0 | 90 | `debug_branch`, `sn_cheatcode` |
+| 27 | `integers` | 5 | 0 | 91 | `int_consts` |
+| 28 | `u256` | 2 | 0 | 93 | `erc20_supply_u256`, `u256_checked_math` |
+| 29 | `bounded` | 3 | 0 | 94 | `bounded_nonzero` |
+| 30 | `aliases` | 2 | 0 | 96 | `blake_guarantees`, `bounded_guarantees` |
+| 31 | `closures` | 1 | 1 | 97 | `closures` |
+| 32 | `defaults` | 1 | 0 | 98 | `nullable_box` |
+| 33 | `qm31` | 1 | 0 | 99 | `qm31_ops` |
+| 34 | `traits` | 1 | 0 | 100 | `generics_traits` |
 <!-- end of frontier -->
 
 ### Without gas, every placement
 
 <!-- frontier: rank without-gas -->
-16 of 100 programs have this claim today.
+20 of 100 programs have this claim today.
 
 | Order | Piece | Needed by | Finishes alone | Finished with all above | New programs |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `loop-prices` | 45 | 6 | 22 | `felt_div`, `loop_break`, `loop_sum`, `mutual_recursion`, `recursion_fib`, `u16_math` |
-| 2 | `bitwise` | 12 | 2 | 25 | `bitwise_ops`, `shifts_pow2`, `u8_math` |
-| 3 | `u256` | 20 | 0 | 28 | `amm_swap`, `bitwise_u256`, `u256_divmod` |
-| 4 | `u512` | 3 | 0 | 31 | `u256_inv_mod`, `u256_muldiv`, `u512_divmod` |
-| 5 | `for` | 21 | 0 | 33 | `range_iterator`, `range_signed` |
-| 6 | `dictionaries` | 7 | 0 | 35 | `dict_entry`, `dict_felt` |
-| 7 | `arrays` | 35 | 0 | 36 | `dict_entries` |
-| 8 | `hashes` | 13 | 0 | 37 | `pedersen_hash` |
-| 9 | `array-arguments` | 30 | 0 | 40 | `hash_mix`, `keccak_u256`, `poseidon_hash` |
-| 10 | `snapshots` | 23 | 0 | 48 | `account_multisig`, `array_ops`, `felt_compare`, `insertion_sort`, `merkle_claim`, `nested_arrays` and 2 more |
-| 11 | `integers` | 7 | 0 | 52 | `erc20_supply_u256`, `integer_sqrt`, `u256_checked_math`, `uint_narrow` |
-| 12 | `layouts` | 11 | 0 | 55 | `enum_payloads`, `u256_math`, `wide_mul` |
-| 13 | `strings` | 7 | 0 | 58 | `byte_array`, `bytes31_ops`, `panic_message` |
-| 14 | `fixed-arrays` | 11 | 0 | 60 | `sha256_words`, `sha512_block` |
-| 15 | `boxes` | 9 | 0 | 62 | `blake_blocks`, `forward_snapshots` |
-| 16 | `syscalls` | 9 | 1 | 64 | `sn_exec_info`, `storage_roundtrip` |
-| 17 | `generics` | 20 | 0 | 65 | `sn_storage` |
-| 18 | `curves` | 4 | 1 | 68 | `ec_ops`, `sn_secp256k1`, `sn_secp256r1` |
-| 19 | `gas` | 4 | 1 | 70 | `gas_balance`, `gas_with_builtins` |
-| 20 | `attributes` | 13 | 0 | 71 | `sn_addresses` |
-| 21 | `extern` | 11 | 0 | 77 | `ap_revocation`, `boxes_spans`, `ec_points`, `int_consts`, `legacy_constants`, `unreachable_branch` |
-| 22 | `circuits` | 4 | 0 | 78 | `circuit_failure` |
-| 23 | `options` | 4 | 0 | 82 | `circuit_inverse`, `circuit_modmul`, `circuit_shared`, `option_result` |
-| 24 | `moves` | 5 | 0 | 84 | `boxed_enum_gas`, `snapshots_bytes31` |
-| 25 | `serde` | 3 | 0 | 86 | `multicall_calldata`, `serde_roundtrip` |
-| 26 | `ref-and-values` | 3 | 0 | 89 | `erc20_allowance`, `erc20_event_serde`, `erc20_transfer` |
-| 27 | `consts` | 2 | 0 | 91 | `sn_calls`, `sn_events` |
-| 28 | `testing` | 2 | 0 | 93 | `debug_branch`, `sn_cheatcode` |
-| 29 | `bounded` | 3 | 0 | 94 | `bounded_nonzero` |
-| 30 | `aliases` | 2 | 0 | 96 | `blake_guarantees`, `bounded_guarantees` |
-| 31 | `closures` | 1 | 0 | 97 | `closures` |
-| 32 | `defaults` | 1 | 0 | 98 | `nullable_box` |
-| 33 | `qm31` | 1 | 0 | 99 | `qm31_ops` |
-| 34 | `traits` | 1 | 0 | 100 | `generics_traits` |
+| 1 | `loop-prices` | 45 | 8 | 28 | `amm_swap`, `felt_div`, `loop_break`, `loop_sum`, `mutual_recursion`, `recursion_fib` and 2 more |
+| 2 | `bitwise` | 12 | 3 | 33 | `bitwise_ops`, `bitwise_u256`, `shifts_pow2`, `u8_math`, `uint_narrow` |
+| 3 | `for` | 21 | 0 | 35 | `range_iterator`, `range_signed` |
+| 4 | `dictionaries` | 7 | 0 | 37 | `dict_entry`, `dict_felt` |
+| 5 | `arrays` | 35 | 0 | 38 | `dict_entries` |
+| 6 | `hashes` | 13 | 0 | 39 | `pedersen_hash` |
+| 7 | `array-arguments` | 30 | 0 | 42 | `hash_mix`, `keccak_u256`, `poseidon_hash` |
+| 8 | `snapshots` | 23 | 0 | 50 | `account_multisig`, `array_ops`, `felt_compare`, `insertion_sort`, `merkle_claim`, `nested_arrays` and 2 more |
+| 9 | `layouts` | 11 | 2 | 53 | `enum_payloads`, `u256_math`, `wide_mul` |
+| 10 | `strings` | 7 | 0 | 56 | `byte_array`, `bytes31_ops`, `panic_message` |
+| 11 | `fixed-arrays` | 11 | 0 | 58 | `sha256_words`, `sha512_block` |
+| 12 | `boxes` | 9 | 0 | 60 | `blake_blocks`, `forward_snapshots` |
+| 13 | `syscalls` | 9 | 1 | 62 | `sn_exec_info`, `storage_roundtrip` |
+| 14 | `generics` | 20 | 0 | 63 | `sn_storage` |
+| 15 | `curves` | 4 | 1 | 66 | `ec_ops`, `sn_secp256k1`, `sn_secp256r1` |
+| 16 | `gas` | 4 | 1 | 68 | `gas_balance`, `gas_with_builtins` |
+| 17 | `attributes` | 13 | 0 | 69 | `sn_addresses` |
+| 18 | `extern` | 11 | 0 | 74 | `ap_revocation`, `boxes_spans`, `ec_points`, `legacy_constants`, `unreachable_branch` |
+| 19 | `circuits` | 4 | 0 | 75 | `circuit_failure` |
+| 20 | `options` | 4 | 0 | 79 | `circuit_inverse`, `circuit_modmul`, `circuit_shared`, `option_result` |
+| 21 | `moves` | 5 | 0 | 81 | `boxed_enum_gas`, `snapshots_bytes31` |
+| 22 | `serde` | 3 | 0 | 83 | `multicall_calldata`, `serde_roundtrip` |
+| 23 | `ref-and-values` | 3 | 0 | 86 | `erc20_allowance`, `erc20_event_serde`, `erc20_transfer` |
+| 24 | `consts` | 2 | 0 | 88 | `sn_calls`, `sn_events` |
+| 25 | `testing` | 2 | 0 | 90 | `debug_branch`, `sn_cheatcode` |
+| 26 | `integers` | 5 | 0 | 91 | `int_consts` |
+| 27 | `u256` | 2 | 0 | 93 | `erc20_supply_u256`, `u256_checked_math` |
+| 28 | `bounded` | 3 | 0 | 94 | `bounded_nonzero` |
+| 29 | `aliases` | 2 | 0 | 96 | `blake_guarantees`, `bounded_guarantees` |
+| 30 | `closures` | 1 | 0 | 97 | `closures` |
+| 31 | `defaults` | 1 | 0 | 98 | `nullable_box` |
+| 32 | `qm31` | 1 | 0 | 99 | `qm31_ops` |
+| 33 | `traits` | 1 | 0 | 100 | `generics_traits` |
 <!-- end of frontier -->
 
 ### Without gas, with a run for each call
@@ -214,41 +212,40 @@ finishes a program alone, that is the plain greedy step. "Finishes alone" counts
 
 | Order | Piece | Needed by | Finishes alone | Finished with all above | New programs |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `loop-prices` | 45 | 5 | 16 | `felt_div`, `loop_break`, `loop_sum`, `mutual_recursion`, `u16_math` |
-| 2 | `advice` | 35 | 5 | 22 | `i128_math`, `i128_ops`, `i8_math`, `recursion_fib`, `sint_ops`, `struct_option` |
-| 3 | `bitwise` | 12 | 1 | 25 | `bitwise_ops`, `shifts_pow2`, `u8_math` |
-| 4 | `u256` | 20 | 0 | 28 | `amm_swap`, `bitwise_u256`, `u256_divmod` |
-| 5 | `u512` | 3 | 0 | 31 | `u256_inv_mod`, `u256_muldiv`, `u512_divmod` |
-| 6 | `for` | 21 | 0 | 33 | `range_iterator`, `range_signed` |
-| 7 | `dictionaries` | 7 | 0 | 35 | `dict_entry`, `dict_felt` |
-| 8 | `arrays` | 35 | 0 | 36 | `dict_entries` |
-| 9 | `hashes` | 13 | 0 | 37 | `pedersen_hash` |
-| 10 | `array-arguments` | 30 | 0 | 40 | `hash_mix`, `keccak_u256`, `poseidon_hash` |
-| 11 | `snapshots` | 23 | 0 | 48 | `account_multisig`, `array_ops`, `felt_compare`, `insertion_sort`, `merkle_claim`, `nested_arrays` and 2 more |
-| 12 | `integers` | 7 | 0 | 52 | `erc20_supply_u256`, `integer_sqrt`, `u256_checked_math`, `uint_narrow` |
-| 13 | `layouts` | 11 | 0 | 55 | `enum_payloads`, `u256_math`, `wide_mul` |
-| 14 | `strings` | 7 | 0 | 58 | `byte_array`, `bytes31_ops`, `panic_message` |
-| 15 | `fixed-arrays` | 11 | 0 | 60 | `sha256_words`, `sha512_block` |
-| 16 | `boxes` | 9 | 0 | 62 | `blake_blocks`, `forward_snapshots` |
-| 17 | `syscalls` | 9 | 1 | 64 | `sn_exec_info`, `storage_roundtrip` |
-| 18 | `generics` | 20 | 0 | 65 | `sn_storage` |
-| 19 | `curves` | 4 | 1 | 68 | `ec_ops`, `sn_secp256k1`, `sn_secp256r1` |
-| 20 | `gas` | 4 | 1 | 70 | `gas_balance`, `gas_with_builtins` |
-| 21 | `attributes` | 13 | 0 | 71 | `sn_addresses` |
-| 22 | `extern` | 11 | 0 | 77 | `ap_revocation`, `boxes_spans`, `ec_points`, `int_consts`, `legacy_constants`, `unreachable_branch` |
-| 23 | `circuits` | 4 | 0 | 78 | `circuit_failure` |
-| 24 | `options` | 4 | 0 | 82 | `circuit_inverse`, `circuit_modmul`, `circuit_shared`, `option_result` |
-| 25 | `moves` | 5 | 0 | 84 | `boxed_enum_gas`, `snapshots_bytes31` |
-| 26 | `serde` | 3 | 0 | 86 | `multicall_calldata`, `serde_roundtrip` |
-| 27 | `ref-and-values` | 3 | 0 | 89 | `erc20_allowance`, `erc20_event_serde`, `erc20_transfer` |
-| 28 | `consts` | 2 | 0 | 91 | `sn_calls`, `sn_events` |
-| 29 | `testing` | 2 | 0 | 93 | `debug_branch`, `sn_cheatcode` |
-| 30 | `bounded` | 3 | 0 | 94 | `bounded_nonzero` |
-| 31 | `aliases` | 2 | 0 | 96 | `blake_guarantees`, `bounded_guarantees` |
-| 32 | `closures` | 1 | 0 | 97 | `closures` |
-| 33 | `defaults` | 1 | 0 | 98 | `nullable_box` |
-| 34 | `qm31` | 1 | 0 | 99 | `qm31_ops` |
-| 35 | `traits` | 1 | 0 | 100 | `generics_traits` |
+| 1 | `advice` | 43 | 9 | 20 | `i128_math`, `i128_ops`, `i8_math`, `integer_sqrt`, `sint_ops`, `struct_option` and 3 more |
+| 2 | `loop-prices` | 45 | 5 | 28 | `amm_swap`, `felt_div`, `loop_break`, `loop_sum`, `mutual_recursion`, `recursion_fib` and 2 more |
+| 3 | `bitwise` | 12 | 1 | 33 | `bitwise_ops`, `bitwise_u256`, `shifts_pow2`, `u8_math`, `uint_narrow` |
+| 4 | `for` | 21 | 0 | 35 | `range_iterator`, `range_signed` |
+| 5 | `dictionaries` | 7 | 0 | 37 | `dict_entry`, `dict_felt` |
+| 6 | `arrays` | 35 | 0 | 38 | `dict_entries` |
+| 7 | `hashes` | 13 | 0 | 39 | `pedersen_hash` |
+| 8 | `array-arguments` | 30 | 0 | 42 | `hash_mix`, `keccak_u256`, `poseidon_hash` |
+| 9 | `snapshots` | 23 | 0 | 50 | `account_multisig`, `array_ops`, `felt_compare`, `insertion_sort`, `merkle_claim`, `nested_arrays` and 2 more |
+| 10 | `layouts` | 11 | 1 | 53 | `enum_payloads`, `u256_math`, `wide_mul` |
+| 11 | `strings` | 7 | 0 | 56 | `byte_array`, `bytes31_ops`, `panic_message` |
+| 12 | `fixed-arrays` | 11 | 0 | 58 | `sha256_words`, `sha512_block` |
+| 13 | `boxes` | 9 | 0 | 60 | `blake_blocks`, `forward_snapshots` |
+| 14 | `syscalls` | 9 | 1 | 62 | `sn_exec_info`, `storage_roundtrip` |
+| 15 | `generics` | 20 | 0 | 63 | `sn_storage` |
+| 16 | `curves` | 4 | 1 | 66 | `ec_ops`, `sn_secp256k1`, `sn_secp256r1` |
+| 17 | `gas` | 4 | 1 | 68 | `gas_balance`, `gas_with_builtins` |
+| 18 | `attributes` | 13 | 0 | 69 | `sn_addresses` |
+| 19 | `extern` | 11 | 0 | 74 | `ap_revocation`, `boxes_spans`, `ec_points`, `legacy_constants`, `unreachable_branch` |
+| 20 | `circuits` | 4 | 0 | 75 | `circuit_failure` |
+| 21 | `options` | 4 | 0 | 79 | `circuit_inverse`, `circuit_modmul`, `circuit_shared`, `option_result` |
+| 22 | `moves` | 5 | 0 | 81 | `boxed_enum_gas`, `snapshots_bytes31` |
+| 23 | `serde` | 3 | 0 | 83 | `multicall_calldata`, `serde_roundtrip` |
+| 24 | `ref-and-values` | 3 | 0 | 86 | `erc20_allowance`, `erc20_event_serde`, `erc20_transfer` |
+| 25 | `consts` | 2 | 0 | 88 | `sn_calls`, `sn_events` |
+| 26 | `testing` | 2 | 0 | 90 | `debug_branch`, `sn_cheatcode` |
+| 27 | `integers` | 5 | 0 | 91 | `int_consts` |
+| 28 | `u256` | 2 | 0 | 93 | `erc20_supply_u256`, `u256_checked_math` |
+| 29 | `bounded` | 3 | 0 | 94 | `bounded_nonzero` |
+| 30 | `aliases` | 2 | 0 | 96 | `blake_guarantees`, `bounded_guarantees` |
+| 31 | `closures` | 1 | 0 | 97 | `closures` |
+| 32 | `defaults` | 1 | 0 | 98 | `nullable_box` |
+| 33 | `qm31` | 1 | 0 | 99 | `qm31_ops` |
+| 34 | `traits` | 1 | 0 | 100 | `generics_traits` |
 <!-- end of frontier -->
 
 ## Real code
@@ -263,23 +260,23 @@ contract examples, `counter` and `vault`, so only their source counts.
 | --- | --- |
 | `counter` | `contracts`, `generics`, `modules`, `moves`, `ref-and-values`, `snapshots`, `traits` |
 | `library` | `charged` |
-| `vault` | `contracts`, `generics`, `modules`, `moves`, `ref-and-values`, `snapshots`, `syscalls`, `traits`, `u256` |
+| `vault` | `contracts`, `generics`, `modules`, `moves`, `ref-and-values`, `snapshots`, `syscalls`, `traits` |
 | `account` | `array-arguments`, `arrays`, `boxes`, `contracts`, `curves`, `defaults`, `modules`, `moves`, `patterns`, `ref-and-values`, `snapshots`, `syscalls`, `token-costs`, `traits` |
 | `circuit_contract` | `array-arguments`, `arrays`, `circuits`, `contracts`, `fixed-arrays`, `generics`, `modules`, `moves`, `strings`, `token-costs` |
-| `erc20` | `array-arguments`, `arrays`, `attributes`, `contracts`, `defaults`, `generics`, `hashes`, `modules`, `moves`, `ref-and-values`, `snapshots`, `syscalls`, `token-costs`, `traits`, `u256` |
+| `erc20` | `array-arguments`, `arrays`, `attributes`, `contracts`, `defaults`, `generics`, `hashes`, `modules`, `moves`, `ref-and-values`, `snapshots`, `syscalls`, `token-costs`, `traits` |
 | `hello_starknet` | `array-arguments`, `arrays`, `contracts`, `generics`, `modules`, `moves`, `ref-and-values`, `snapshots`, `syscalls`, `traits` |
-| `libfuncs_coverage` | `array-arguments`, `arrays`, `attributes`, `bitwise`, `bounded`, `boxes`, `circuits`, `contracts`, `curves`, `defaults`, `dictionaries`, `fixed-arrays`, `for`, `gas`, `generics`, `hashes`, `integers`, `layouts`, `modules`, `moves`, `options`, `snapshots`, `strings`, `syscalls`, `token-costs`, `traits`, `u256`, `u512` |
+| `libfuncs_coverage` | `array-arguments`, `arrays`, `attributes`, `bitwise`, `bounded`, `boxes`, `circuits`, `contracts`, `curves`, `defaults`, `dictionaries`, `fixed-arrays`, `for`, `gas`, `generics`, `hashes`, `integers`, `layouts`, `modules`, `moves`, `options`, `snapshots`, `strings`, `syscalls`, `token-costs`, `traits` |
 | `max_entrypoint` | `array-arguments`, `arrays`, `attributes`, `bitwise`, `boxes`, `circuits`, `contracts`, `curves`, `fixed-arrays`, `generics`, `hashes`, `layouts`, `modules`, `moves`, `options`, `ref-and-values`, `token-costs`, `traits` |
 | `minimal_contract` | `array-arguments`, `arrays`, `contracts`, `modules`, `moves` |
-| `mintable` | `aliases`, `array-arguments`, `arrays`, `attributes`, `contracts`, `defaults`, `generics`, `hashes`, `layouts`, `modules`, `moves`, `ref-and-values`, `snapshots`, `syscalls`, `token-costs`, `traits`, `u256` |
-| `multi_component` | `aliases`, `array-arguments`, `arrays`, `attributes`, `contracts`, `defaults`, `generics`, `hashes`, `layouts`, `modules`, `moves`, `ref-and-values`, `snapshots`, `syscalls`, `token-costs`, `traits`, `u256` |
+| `mintable` | `aliases`, `array-arguments`, `arrays`, `attributes`, `contracts`, `defaults`, `generics`, `hashes`, `layouts`, `modules`, `moves`, `ref-and-values`, `snapshots`, `syscalls`, `token-costs`, `traits` |
+| `multi_component` | `aliases`, `array-arguments`, `arrays`, `attributes`, `contracts`, `defaults`, `generics`, `hashes`, `layouts`, `modules`, `moves`, `ref-and-values`, `snapshots`, `syscalls`, `token-costs`, `traits` |
 | `new_syntax_test_contract` | `array-arguments`, `arrays`, `contracts`, `generics`, `layouts`, `modules`, `moves`, `ref-and-values`, `snapshots`, `syscalls`, `traits` |
-| `ownable_erc20` | `aliases`, `array-arguments`, `arrays`, `attributes`, `contracts`, `defaults`, `generics`, `hashes`, `layouts`, `modules`, `moves`, `ref-and-values`, `snapshots`, `syscalls`, `token-costs`, `traits`, `u256` |
+| `ownable_erc20` | `aliases`, `array-arguments`, `arrays`, `attributes`, `contracts`, `defaults`, `generics`, `hashes`, `layouts`, `modules`, `moves`, `ref-and-values`, `snapshots`, `syscalls`, `token-costs`, `traits` |
 | `proxy` | `aliases`, `array-arguments`, `arrays`, `attributes`, `contracts`, `generics`, `modules`, `moves`, `ref-and-values`, `snapshots`, `syscalls`, `traits` |
 | `test_contract` | `aliases`, `array-arguments`, `arrays`, `attributes`, `contracts`, `defaults`, `dictionaries`, `fixed-arrays`, `generics`, `modules`, `moves`, `ref-and-values`, `serde`, `snapshots`, `syscalls`, `traits` |
-| `token_bridge` | `array-arguments`, `arrays`, `attributes`, `consts`, `contracts`, `defaults`, `generics`, `modules`, `moves`, `patterns`, `ref-and-values`, `snapshots`, `syscalls`, `traits`, `u256` |
+| `token_bridge` | `array-arguments`, `arrays`, `attributes`, `consts`, `contracts`, `defaults`, `generics`, `modules`, `moves`, `patterns`, `ref-and-values`, `snapshots`, `syscalls`, `traits` |
 | `upgradable_counter` | `aliases`, `array-arguments`, `arrays`, `attributes`, `contracts`, `generics`, `layouts`, `modules`, `moves`, `ref-and-values`, `snapshots`, `syscalls`, `traits` |
-| `with_erc20` | `aliases`, `array-arguments`, `arrays`, `attributes`, `contracts`, `defaults`, `generics`, `hashes`, `modules`, `moves`, `ref-and-values`, `snapshots`, `syscalls`, `token-costs`, `traits`, `u256` |
+| `with_erc20` | `aliases`, `array-arguments`, `arrays`, `attributes`, `contracts`, `defaults`, `generics`, `hashes`, `modules`, `moves`, `ref-and-values`, `snapshots`, `syscalls`, `token-costs`, `traits` |
 | `with_ownable` | `aliases`, `array-arguments`, `arrays`, `attributes`, `contracts`, `generics`, `modules`, `moves`, `ref-and-values`, `snapshots`, `syscalls`, `traits` |
 <!-- end of frontier -->
 
