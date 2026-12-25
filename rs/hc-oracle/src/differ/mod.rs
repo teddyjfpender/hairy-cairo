@@ -657,8 +657,15 @@ impl Search<'_, '_> {
         for statement in new.ran {
             fresh |= found.seen.1.insert(statement);
         }
-        if what.is_some() {
-            return what;
+        if let Some(what) = what {
+            if what == PANIC
+                && let Some((better, larger)) = self.kinder(input)
+            {
+                *found.kinds.entry(kind(&what, &old.outcome)).or_default() += 1;
+                *input = better;
+                return Some(larger);
+            }
+            return Some(what);
         }
         found.agreed += 1;
         let mut other = false;
@@ -686,7 +693,28 @@ impl Search<'_, '_> {
                 found.special.extend(self.special(input));
             }
         }
-        None
+        if !other {
+            return None;
+        }
+        let (better, larger) = self.kinder(input)?;
+        *input = better;
+        Some(larger)
+    }
+
+    /// Both versions panic, but one of them may do so only because of a call or a stored value that the
+    /// search drew. The same input with calls that work, or also with an empty storage, if only one of them
+    /// panics then.
+    fn kinder(&self, input: &Input) -> Option<(Input, String)> {
+        let mut works = input.clone();
+        works.answers.clear();
+        let mut empty = works.clone();
+        if empty.before.is_none() {
+            empty.storage.clear();
+        }
+        [works, empty].into_iter().find_map(|mut other| {
+            let what = self.again(&mut other)?;
+            (what != PANIC).then_some((other, what))
+        })
     }
 
     /// The next input to try, with the answers for it.
