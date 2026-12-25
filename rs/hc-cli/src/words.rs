@@ -1,0 +1,101 @@
+//! Names for hashes. The network knows a storage variable, an entry point and an event only by the hash of its
+//! name. A word from the ABI, the debug data or the source counts as the name only if it has this hash.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
+
+use num_bigint::BigUint;
+use serde_json::Value;
+
+use crate::names;
+
+/// The largest distance between the first felt of a value in storage and another one.
+const WIDTH: u32 = 255;
+/// Longer words are data and no names.
+const LONGEST: usize = 256;
+
+/// Words by their hash.
+#[derive(Debug, Default)]
+pub(crate) struct Words(BTreeMap<BigUint, String>);
+
+/// The identifiers in a text.
+fn identifiers(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+        .filter(|word| word.starts_with(|c: char| !c.is_ascii_digit()) && word.len() < LONGEST)
+}
+
+/// The identifiers in all names of an ABI.
+fn named<'a>(value: &'a Value, out: &mut BTreeSet<&'a str>) {
+    match value {
+        Value::Array(rows) => rows.iter().for_each(|row| named(row, out)),
+        Value::Object(row) => {
+            out.extend(row.get("name").and_then(Value::as_str).into_iter().flat_map(identifiers));
+            row.values().for_each(|part| named(part, out));
+        }
+        _ => {}
+    }
+}
+
+impl Words {
+    fn new<'a>(words: impl IntoIterator<Item = &'a str>) -> Self {
+        let hash = |word: &str| {
+            let hash = names::selector(word);
+            BigUint::parse_bytes(hash.trim_start_matches("0x").as_bytes(), 16)
+        };
+        Self(words.into_iter().filter_map(|word| Some((hash(word)?, word.to_owned()))).collect())
+    }
+
+    /// The words of an ABI, of names in the debug data, and of source files on this computer.
+    pub(crate) fn of<'a>(
+        abi: &Value,
+        labels: impl Iterator<Item = &'a str>,
+        files: &[PathBuf],
+    ) -> Self {
+        let labels: Vec<&str> = labels.collect();
+        let texts: Vec<String> =
+            files.iter().filter_map(|file| std::fs::read_to_string(file).ok()).collect();
+        let mut words = BTreeSet::new();
+        named(abi, &mut words);
+        words.extend(labels.iter().flat_map(|label| identifiers(label)));
+        words.extend(texts.iter().flat_map(|text| identifiers(text)));
+        Self::new(words)
+    }
+
+    /// The word with this hash.
+    pub(crate) fn word(&self, hash: &BigUint) -> Option<&str> {
+        self.0.get(hash).map(String::as_str)
+    }
+
+    /// The storage variable at an address, and the position in its value.
+    pub(crate) fn variable(&self, at: &BigUint) -> Option<(&str, u32)> {
+        let (base, name) = self.0.range(..=at).next_back()?;
+        let offset = u32::try_from(at - base).ok().filter(|offset| *offset <= WIDTH)?;
+        Some((name, offset))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn only_a_word_with_the_right_hash_is_a_name() {
+        let abi =
+            json!([{ "type": "struct", "name": "a::Entry", "members": [{ "name": "owner" }] }]);
+        let words = Words::of(&abi, ["a::b::<c>::total_2"].into_iter(), &[]);
+        let hash = |name: &str| {
+            let hash = names::selector(name);
+            BigUint::parse_bytes(&hash.as_bytes()[2..], 16).expect("a hash")
+        };
+        assert_eq!(words.word(&hash("owner")), Some("owner"));
+        assert_eq!(words.word(&hash("Entry")), Some("Entry"));
+        assert_eq!(words.variable(&(hash("total_2") + 3u8)), Some(("total_2", 3)));
+        assert_eq!(words.variable(&(hash("owner") + 256u32)), None);
+        assert_eq!(
+            (words.word(&hash("supply")), words.variable(&BigUint::from(5u8))),
+            (None, None)
+        );
+    }
+}
