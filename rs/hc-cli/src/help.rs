@@ -41,8 +41,8 @@ Exit codes: 0 yes or complete, 1 no, 2 error, 3 unknown. The single steps use 1 
 
 fn overview(command: &Command) -> String {
     let mut out = String::from(
-        "hc checks, compares and improves programs for Cairo 2.22.0, and says what is proved.\n\
-         It is experimental, and nobody has audited it.\n\nUsage: hc COMMAND [OPTIONS]\n",
+        "hc checks, compares and improves programs for Cairo 2.22.0. It is experimental, and not audited.\n\n\
+         Usage: hc COMMAND [OPTIONS]\n",
     );
     for (title, names) in GROUPS {
         let _ = writeln!(out, "\n{title}:");
@@ -55,7 +55,7 @@ fn overview(command: &Command) -> String {
         for name in names {
             let about = command.find_subcommand(name).and_then(Command::get_about);
             let about = about.map(ToString::to_string).unwrap_or_default();
-            let _ = writeln!(out, "  {name:<9} {about}");
+            let _ = writeln!(out, "  {name:<13} {about}");
         }
     }
     out + "\n" + END

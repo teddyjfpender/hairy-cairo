@@ -305,13 +305,13 @@ def choice(t: Test) -> str:
     old, new = t.scratch / "lost/old", t.scratch / "lost/new"
     done = t.hc_run(old, new)
     require("are the same: A\n" in done.stdout and "nothing to compare: C\n" in done.stdout, done.stdout)
-    report = t.check(old, new, "--contract", "A")
-    require(report["result"] == "fits" and len(report["contracts"]) == 1, "--contract")
-    report = t.check(old, new, "--contract", "B=C")
+    report = t.check(old, new, "--only", "A")
+    require(report["result"] == "fits" and len(report["contracts"]) == 1, "--only")
+    report = t.check(old, new, "--only", "B=C")
     require(report["result"] == "fits" and row(report, "C")["path"] == {"old": "app::B", "new": "app::C"}, "B=C")
     report = t.pair("moved", small("A"), "mod inner { " + small("A", "bool") + " }")
     require(row(report, "A")["path"]["new"] == "app::inner::A" and report["result"] == "changed", "a moved contract")
-    done = t.hc_run(old, new, "--contract", "Nobody")
+    done = t.hc_run(old, new, "--only", "Nobody")
     require(done.returncode == ERROR and "app::A" in done.stderr, f"a wrong name must list the names: {done.stderr}")
     return "lost, moved and renamed contracts"
 
@@ -328,7 +328,7 @@ def expected(t: Test) -> str:
 
     def result(text):
         listed.write_text(text)
-        return t.check(old, new, "--expect", listed)
+        return t.check(old, new, "--accept", listed)
 
     require(result("A storage y = removed # nobody read it\n")["result"] == "changed", "z is still open")
     both = "A storage y = removed # nobody read it\nA storage z = changed # all are below 256\n"
@@ -340,14 +340,14 @@ def expected(t: Test) -> str:
     require(result(both.replace("z = changed", "z = unknown"))["result"] == "changed", "another result is not reviewed")
     for text in ("A storage y = removed", "A storage y # x", "A storage y = same # x"):
         listed.write_text(text)
-        done = t.hc_run(old, new, "--expect", listed)
+        done = t.hc_run(old, new, "--accept", listed)
         require(done.returncode == ERROR and "expected.txt:1" in done.stderr, f"{text}: {done.stderr}")
     page, full = t.scratch / "page.md", t.scratch / "full.json"
     done = t.hc_run(old, new, "--markdown", page, "--report", full)
     require(done.returncode == FINDING and "changed" in done.stdout and "is not a proof" in done.stdout, done.stdout)
     require("storage z" in page.read_text() and str(t.scratch) not in page.read_text(), page.read_text())
     require(json.loads(full.read_text())["result"] == "changed", "--report")
-    return "files of --expect, Markdown and reports"
+    return "files of --accept, Markdown and reports"
 
 
 # Errors

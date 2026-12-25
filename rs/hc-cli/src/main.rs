@@ -62,7 +62,7 @@ enum Command {
     Certify(certify::Options),
     /// Run a function in the official Cairo VM, and show its result or its panic.
     Run(run::Options),
-    /// Show which source lines use the gas of Starknet Foundry tests, or compare two versions.
+    /// Show which source lines use the gas of Starknet Foundry tests, or compare versions.
     Gas(gas::Options),
     /// Propose patches that save gas in Starknet Foundry tests.
     Advise(gas::advise::Options),

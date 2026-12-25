@@ -39,16 +39,16 @@ pub(crate) struct Options {
     /// Only this contract, by name or path. Write OLD=NEW if it has another name now. Can be given more than
     /// once.
     #[arg(long, value_name = "NAME")]
-    contract: Vec<String>,
-    /// Only contracts of this package. Can be given more than once.
+    only: Vec<String>,
+    /// Only this package of a Scarb workspace.
     #[arg(long, short = 'p', value_name = "NAME")]
     package: Vec<String>,
-    /// The Scarb profile.
+    /// Scarb profile.
     #[arg(long, default_value = "release", value_name = "NAME")]
     profile: String,
     /// A file with findings that somebody has reviewed, with a reason for each.
     #[arg(long, value_name = "FILE")]
-    expect: Option<PathBuf>,
+    accept: Option<PathBuf>,
     /// Print the full report as JSON.
     #[arg(long)]
     json: bool,
@@ -62,7 +62,7 @@ pub(crate) struct Options {
 
 pub(crate) fn run(options: &Options) -> ExitCode {
     let mut inputs = vec![options.old.as_path(), &options.new];
-    inputs.extend(options.expect.as_deref());
+    inputs.extend(options.accept.as_deref());
     let sink = Sink {
         command: "upgrade-check",
         json: options.json,
@@ -142,7 +142,7 @@ fn pairs<'a>(
 }
 
 fn check(options: &Options) -> Result<Value> {
-    let expected = options.expect.as_deref().map(Expected::read).transpose()?;
+    let expected = options.accept.as_deref().map(Expected::read).transpose()?;
     let read = |path: &PathBuf| Side::read(path, &options.package, &options.profile);
     let (old, new) = std::thread::scope(|scope| {
         let other = scope.spawn(|| read(&options.new));
@@ -152,7 +152,7 @@ fn check(options: &Options) -> Result<Value> {
     let new = new.unwrap_or_else(|_| anyhow::bail!("a worker stopped"))?;
     let old = old?;
     let mut rows = vec![];
-    for pair in pairs(&old, &new, &options.contract)? {
+    for pair in pairs(&old, &new, &options.only)? {
         rows.push(match pair {
             (Some(a), Some(b)) => contract(&old, &new, a, b)?,
             (a, b) => json!({
@@ -204,15 +204,15 @@ fn next(result: &str, broken: bool) -> Option<&'static str> {
     match result {
         "unknown" if broken => Some(
             "change both sources so that Cairo 2.22.0 compiles them without foreign build plugins, and leave the \
-             storage as it is. Choose other contracts with --contract or --package",
+             storage as it is. Choose other contracts with --only or --package",
         ),
         "changed" => Some(
             "correct the new version, or write a migration. Then accept each reviewed finding with a reason in the \
-             file of --expect",
+             file of --accept",
         ),
         "unknown" => Some(
             "read the source at each unknown line. Then accept each reviewed finding with a reason in the file of \
-             --expect",
+             --accept",
         ),
         _ => None,
     }

@@ -5,7 +5,7 @@ versions of the source declare, and tells for each variable whether the new vers
 
 ```sh
 hc upgrade-check deployed-version/ new-version/
-hc upgrade-check deployed-version/ new-version/ --contract Vault --markdown upgrade.md
+hc upgrade-check deployed-version/ new-version/ --only Vault --markdown upgrade.md
 ```
 
 Both arguments are directories with a `Scarb.toml`. It uses no network, so run `scarb fetch` in both if they have dependencies. It writes nothing into them, but Scarb writes a
@@ -86,17 +86,17 @@ Vault storage balances[ContractAddress] = removed # migrate() copies them to sha
 Vault entry old_fee = removed # no caller since version 2
 ```
 
-With `--expect FILE` these findings are accepted, and the report still shows them. A line accepts one result: if `removed`
+With `--accept FILE` these findings are accepted, and the report still shows them. A line accepts one result: if `removed`
 becomes `changed` later, it is open again. The report names lines that no finding needs.
 
 ## Options
 
 | Option | Meaning |
 | --- | --- |
-| `--contract NAME` | Only this contract, by name or path. `OLD=NEW` if the contract has another name now. Without it, contracts belong together if they have the same path, or a name that is there only once |
+| `--only NAME` | Only this contract, by name or path. `OLD=NEW` if the contract has another name now. Without it, contracts belong together if they have the same path, or a name that is there only once |
 | `--package NAME` | Only contracts of this package of the workspace |
 | `--profile NAME` | The Scarb profile, `release` if you do not say |
-| `--expect FILE` | Accepted findings |
+| `--accept FILE` | Accepted findings |
 | `--json`, `--report FILE`, `--markdown FILE` | [As for all commands](reference/conventions.md) |
 
 `tools/check_upgrade_command.py` tests the command with pairs of contracts. For each pair the old class writes and the
