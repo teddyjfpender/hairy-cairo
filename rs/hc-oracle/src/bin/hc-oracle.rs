@@ -487,6 +487,18 @@ fn write_gas_meta(input: &Path, output: &Path, costs: Option<&Path>) -> Result<(
     write(output, &(hc_core::to_canonical(&meta)? + "\n"))
 }
 
+fn print_class_hash(source: &Path) -> Result<()> {
+    let hash = hc_oracle::class_hash::class_hash(&std::fs::read(source)?)?;
+    println!("{}", hash.map_or_else(|| "none".to_owned(), |hash| format!("{hash:#066x}")));
+    Ok(())
+}
+
+fn print_compiled_class_hash(source: &Path) -> Result<()> {
+    let hash = hc_oracle::compiled_hash::compiled_class_hash(&std::fs::read(source)?)?;
+    println!("{}", serde_json::to_string(&hash)?);
+    Ok(())
+}
+
 fn main() -> Result<()> {
     match Cli::parse().command {
         Command::Compile { source, output, text, corelib, no_gas } => {
@@ -505,14 +517,8 @@ fn main() -> Result<()> {
         Command::ClassCasm { source, output } => {
             write(&output, &hc_oracle::backend::recompile_class(&std::fs::read(source)?)?)?;
         }
-        Command::ClassHash { source } => {
-            let hash = hc_oracle::class_hash::class_hash(&std::fs::read(source)?)?;
-            println!("{}", hash.map_or_else(|| "none".to_owned(), |hash| format!("{hash:#066x}")));
-        }
-        Command::CompiledClassHash { source } => {
-            let hash = hc_oracle::compiled_hash::compiled_class_hash(&std::fs::read(source)?)?;
-            println!("{}", serde_json::to_string(&hash)?);
-        }
+        Command::ClassHash { source } => print_class_hash(&source)?,
+        Command::CompiledClassHash { source } => print_compiled_class_hash(&source)?,
         Command::ClassPack(args) => class_pack(&args)?,
         Command::ClassDiffer(args) => class_differ(&args)?,
         Command::ClassRepack(args) => repack(&args)?,

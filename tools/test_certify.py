@@ -37,7 +37,7 @@ PREFIX = "HairyCairoChecker.V1.SourceSierra."
 TOP = {"format", "hc", "cairo", "input", "result", "exit_code", "reasons", "claims", "required", "code", "next",
        "reject_external", "source_covered", "production", "units", "not_covered", "overrides", "programs"}
 UNIT = {"name", "metered", "refusal", "functions", "statements", "entry_points", "sources", "sha256",
-        "proved", "assumptions", "checks"}
+        "compiled_class_hash", "proved", "assumptions", "checks"}
 CHECK = {"id", "status", "reason", "help", "place", "receipt", "claims", "offers"}
 PROVED = {"claim", "strength", "checked_by", "proved", "limits", "functions", "parts", "headroom", "runs", "theorem",
           "premises"}
@@ -103,6 +103,10 @@ class Tests:
         require(result != "error" or report["next"] or report["code"] == "other", f"{where}no next step")
         for unit in report["units"]:
             require(set(unit) == UNIT, f"{where}unit fields")
+            # Only a class has this hash, and only a class whose certified code is known.
+            compiled = unit["compiled_class_hash"]
+            if not unit["entry_points"] or not unit["proved"]:
+                require(not (compiled or {}).get("blake2s"), f"{where}a hash of code that is not certified")
             places = [unit["refusal"]] if unit["refusal"] else []
             for check in unit["checks"]:
                 require(set(check) == CHECK, f"{where}check fields")
@@ -764,6 +768,13 @@ def class_reader(t: Tests, class_file: Path) -> None:
     for mode in modes:
         oracle = t.fake(t.args.oracle, class_inputs=mode)
         t.later(lying_reader, t, class_file, mode, t.tools(HC_ORACLE=oracle))
+    # The compiled class hash is known only if the official compiler makes the certified code.
+    known = unit["compiled_class_hash"]
+    require(known["basis"] == "compared" and known["blake2s"].startswith("0x"), f"no compiled class hash: {known}")
+    modes = [("class_casm", mode) for mode in ("crash", "exit 0", f"other {other}", "file -o bytecode")]
+    modes += [("compiled_class_hash", mode) for mode in ("crash", "exit 0", "truncated")]
+    for command, mode in modes:
+        t.later(unknown_hash, t, class_file, t.tools(HC_ORACLE=t.fake(t.args.oracle, **{command: mode})))
     # A changed class is another program for both readers, or no program at all.
     value = json.loads(class_file.read_text())
     words = value["sierra_program"]
@@ -780,6 +791,13 @@ def class_reader(t: Tests, class_file: Path) -> None:
     for name, changed in (("cut", words[:-1]), ("longer", [*words, "0x0"]), ("word", ["0x1", *words])):
         bad = program(t.work, f"{name}.contract_class.json", json.dumps({**value, "sierra_program": changed}))
         t.later(t.certify, bad, result="error")
+
+
+def unknown_hash(t, class_file, env) -> None:
+    """The claims do not need this hash, so they stay."""
+    found = t.certify(class_file, result="certified", env=env)["units"][0]["compiled_class_hash"]
+    require(found["basis"] == "unknown" and found["reason"], f"a hash without a source: {found}")
+    require(found["blake2s"] is None and found["poseidon"] is None, f"a hash without a source: {found}")
 
 
 def lying_reader(t, class_file, mode, env) -> None:

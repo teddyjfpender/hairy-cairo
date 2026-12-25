@@ -136,7 +136,8 @@ fn hashes(path: &Path) -> Result<Value> {
         .context("cannot run hc-oracle (set HC_ORACLE)")?;
     let text = String::from_utf8_lossy(&run.stderr);
     let message = text.trim().trim_start_matches("Error: ");
-    ensure!(run.status.success(), "{message}");
+    ensure!(run.status.success() || message.is_empty(), "{message}");
+    ensure!(run.status.success(), "hc-oracle failed ({})", run.status);
     let found: Value = serde_json::from_slice(&run.stdout).context("hc-oracle wrote no hash")?;
     let known = |key: &str| found[key].as_str().is_some_and(|hash| hash.starts_with("0x"));
     ensure!(known("blake2s") && known("poseidon"), "hc-oracle wrote no hash");
