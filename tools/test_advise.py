@@ -41,6 +41,8 @@ SUGGESTED = sorted([
     ("repeated-read", "good_two_reads"), ("repeated-read", "good_core"),
     ("repeated-read", "good_after_condition"), ("repeated-read", "trap_packed"),
     ("repeated-address", "wide_values"), ("repeated-address", "small_values"),
+    ("unused-members", "good_order"), ("unused-members", "good_member"),
+    ("unused-members", "good_direct_member"),
 ])
 
 # The text of the line that must be refused, and the reason.
@@ -184,6 +186,9 @@ def check_together(t: Tests, report: dict) -> None:
     parts = [row["saving"]["all_calls"] for row in rows if row["number"] in together["numbers"]]
     require(together["saving"]["all_calls"] == sum(parts), "the parts do not add up")
     require("together.patch" in report["next"], f"next step: {report['next']}")
+    # A build with the patch replaces the class, so the reader needs a copy to compare the behaviour.
+    for step in "keep a copy", "`scarb build`", "`hc gas diff`", "`hc same --ignore-reads`":
+        require(step in report["next"], f"no {step} in the next step: {report['next']}")
     recorded = t.saved["together"]
     require(together["patch"] == recorded["patch"], "this patch for all was not measured")
     measured = recorded["measured"]
@@ -195,7 +200,7 @@ def check_together(t: Tests, report: dict) -> None:
 def check_patches(t: Tests) -> None:
     root = t.fresh()
     out = t.scratch / "patches"
-    text = t.run(root, *ALL, "--patches", str(out), says=f"next: apply {out}/together.patch")
+    text = t.run(root, *ALL, "--patches", str(out), says=f"next: keep a copy of the project, apply {out}/together.patch")
     patches = sorted(out.iterdir())
     # The text names each file and does not repeat it.
     require("   | " not in text and all(str(patch) in text for patch in patches), f"files: {text}")

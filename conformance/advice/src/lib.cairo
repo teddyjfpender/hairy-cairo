@@ -46,6 +46,9 @@ pub trait IShop<T> {
     fn trap_early_end(ref self: T, amount: u128) -> u128;
     fn trap_packed(ref self: T, value: u128) -> u128;
     fn trap_raw_read(ref self: T) -> u128;
+    fn good_member(ref self: T) -> bool;
+    fn good_direct_member(self: @T, id: u32) -> u64;
+    fn trap_whole(self: @T) -> u64;
     fn wide_values(ref self: T, amount: u256) -> u256;
     fn small_values(ref self: T, amount: u128) -> u128;
     fn poke(ref self: T);
@@ -86,6 +89,7 @@ mod Shop {
         limits: Map<ContractAddress, Map<u8, u128>>,
         orders: Map<u32, Order>,
         flags: Map<u32, Flags>,
+        state: Flags,
         opens_at: u64,
         closes_at: u64,
         price: Price,
@@ -377,6 +381,27 @@ mod Shop {
             before + raw_total()
         }
 
+        // The answer is the value from before the write.
+        fn good_member(ref self: ContractState) -> bool {
+            let flags = self.state.read();
+            self.state.write(Flags { level: 6, frozen: true });
+            flags.frozen
+        }
+
+        fn good_direct_member(self: @ContractState, id: u32) -> u64 {
+            self.flags.read(id).level
+        }
+
+        // The function gives the whole struct away, so it needs all members.
+        fn trap_whole(self: @ContractState) -> u64 {
+            let flags = self.state.read();
+            if flags.frozen {
+                level(flags)
+            } else {
+                0
+            }
+        }
+
         // The next two differ only in the types, so the gas between them is what a `u128` saves.
         fn wide_values(ref self: ContractState, amount: u256) -> u256 {
             let user = get_caller_address();
@@ -426,6 +451,10 @@ mod Shop {
             }
         }
         count
+    }
+
+    fn level(flags: Flags) -> u64 {
+        flags.level
     }
 
     fn raw_total() -> u128 {

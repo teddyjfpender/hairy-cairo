@@ -85,6 +85,7 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 - `hc advise` has one patch for all suggestions that go together, `together.patch`. The file of a patch that breaks stored
   data says so in its name.
 - `hc advise` names the entries of a map that several functions of one call read.
+- `hc advise` finds a function that reads a whole stored struct and uses only some of its members, as `unused-members`.
 - `hc gas`, `hc gas diff` and `hc advise` name the class hash of each class that the tests ran, and `hc bound` that of its class.
 - `hc same --expect FILE` reads which entry points a pull request changes on purpose. The exit code tells about the
   others. `hc gas diff --max-increase` can be given again for one entry point, as in `Token.transfer=20000`.

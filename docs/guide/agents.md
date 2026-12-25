@@ -85,4 +85,5 @@ reader builds the class from the commit and runs the same commands. The checker,
 code, then gives the answer.
 
 The reports of `hc certify`, `hc same`, `hc diff`, `hc bound`, `hc gas` and `hc advise` name the class hash. It has to be the same in all
-reports about one version, and it is the hash that the network shows. A measurement of one class says nothing about another.
+reports about one version, and it is the hash that the network shows. If the hash of `hc gas` is another one, the tests ran
+another class than the one that you want to declare, and the measured gas is not the gas of that class.
