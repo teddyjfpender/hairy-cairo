@@ -35,7 +35,10 @@ pub(crate) struct Store {
 impl Store {
     pub(crate) fn open(bundle: &Path, verify: bool) -> Result<Self> {
         let (parent, supplied) = if verify {
-            ensure!(bundle.symlink_metadata()?.is_dir(), "expected a bundle directory");
+            let meta = bundle
+                .symlink_metadata()
+                .with_context(|| format!("opening {}", bundle.display()))?;
+            ensure!(meta.is_dir(), "expected a bundle directory");
             let mut files = BTreeMap::new();
             for item in bundle.read_dir()? {
                 let item = item?;

@@ -48,6 +48,8 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 - If a plain Cairo file has a contract, the report of `hc certify` says that it does not cover the contract class.
 - `hc certify -o` stops at once if the directory exists, and not after the checks.
 - `hc optimize --frontend upstream` accepts a Scarb project, a file with modules, and a program with warnings.
+- `hc optimize` and `hc verify` say what to give in place of a missing file, a contract class, a Sierra file without `--sierra`,
+  a directory without a project, or a workspace with several packages.
 - After a refusal, the report says what the official compiler thinks of the same program. It has clearer texts for a missing
   module file, an unused variable, a contract given as source, a project without a function and a missing dependency.
 

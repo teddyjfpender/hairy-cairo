@@ -346,7 +346,7 @@ conform: rs hs lean runners check-corelib corpus
 	$(PYTHON) tools/test_readiness.py
 	$(PYTHON) tools/check_gas.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK) --check-driver --report $(SCRATCH)/proof-gaps.json
 	$(PYTHON) tools/check_strict.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK)
-	$(PYTHON) tools/test_certify.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK)
+	$(PYTHON) tools/test_certify.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK) $(HC_OPT)
 	$(PYTHON) tools/certify_coverage.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK)
 	$(PYTHON) tools/test_docs.py --run $(USER_TOOLS)
 	$(PYTHON) tools/check_lir.py --hs $(HC_HS) --checker $(HC_CHECK) --oracle $(HC_ORACLE) --target-cairo 2.22.0 --suite corpus

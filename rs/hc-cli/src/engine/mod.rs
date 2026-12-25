@@ -150,6 +150,7 @@ pub(crate) fn run(
     verify: bool,
 ) -> Result<(), Failure> {
     options.validate()?;
+    readable(source, options)?;
     let mut store = Store::open(dir, verify)?;
     if options.contract {
         // Any other file is Sierra.
@@ -184,6 +185,32 @@ pub(crate) fn run(
     let report = pipeline(&mut store, &bytes, options)?;
     store.finish(dir)?;
     println!("{report}");
+    Ok(())
+}
+
+/// Find a wrong path here. The messages of the front ends about it name their own files and codes.
+fn readable(source: &Path, options: &Options) -> Result<()> {
+    let name = source.display();
+    let meta = source.metadata().with_context(|| format!("opening {name}"))?;
+    ensure!(
+        !name.to_string().ends_with(".contract_class.json"),
+        "{name} is a contract class. Get its Sierra and its prices with `hc-oracle class-inputs`, and \
+         give inputs/input.sierra.json with --contract --entry-costs inputs/input.entries.json"
+    );
+    if options.sierra {
+        return Ok(());
+    }
+    if meta.is_dir() {
+        let project = ["Scarb.toml", "cairo_project.toml"];
+        ensure!(
+            project.iter().any(|file| source.join(file).is_file()),
+            "{name} has no Scarb.toml. Give a .cairo file or a Scarb project"
+        );
+    }
+    ensure!(
+        options.contract || source.extension().is_none_or(|x| x != "json"),
+        "{name} is not Cairo source. If it is a Sierra program, add --sierra"
+    );
     Ok(())
 }
 

@@ -1,6 +1,6 @@
 """Check that `hc certify` never reports more than the checker said.
 
-Usage: python3 -I tools/test_certify.py HC_ORACLE HC HC_HS HC_CHECK
+Usage: python3 -I tools/test_certify.py HC_ORACLE HC HC_HS HC_CHECK HC_OPT
 
 A stand-in replaces one tool at a time. It gives forged, stale and truncated answers, crashes or
 hangs. The check of contract classes also gets files that do not belong together.
@@ -736,6 +736,56 @@ def official_projects(t: Tests) -> None:
     require("not visible" in why["reason"], f"an edition: {why}")
 
 
+def optimizing(t: Tests) -> None:
+    """hc optimize and hc verify offer the official front end too, and name a wrong path as the user typed it."""
+    env = t.tools(HC_OPT=t.args.opt, HC_SCARB=str(scarb_program(UPSTREAM_VERSION)))
+
+    def run(*args, status=0) -> str:
+        done = subprocess.run([str(arg) for arg in args], cwd=t.work, env=env, capture_output=True, text=True)
+        require(done.returncode == status, f"{args}: exit code {done.returncode}: {done.stderr}")
+        return done.stderr
+
+    hello = program(t.work, "optimize/it's hello.cairo", HELLO)
+    out = t.work / "optimize/out"
+    rest = ["--against", hello, "--no-gas"]
+    text = run(t.args.hc, "optimize", hello, "--no-gas", "-o", out, status=3)
+    words = shlex.split(text.splitlines()[-1])
+    require("none about the source" in text and words[-2:] == list(OFFICIAL), f"optimize: {text}")
+    require(not out.exists(), "files of a refused program")
+    run(*words)
+    text = run(t.args.hc, "verify", out, *rest, status=3)
+    words = shlex.split(text.splitlines()[-1])
+    require(words == [str(arg) for arg in (t.args.hc, "verify", out, *rest, *OFFICIAL)], f"verify: {text}")
+    run(*words)
+    # The bundle of another program.
+    other = program(t.work, "optimize/other.cairo", HELLO.replace("Hello", "Other"))
+    run(t.args.hc, "verify", out, "--against", other, "--no-gas", *OFFICIAL, status=1)
+    wrong = program(t.work, "optimize/wrong.cairo", "fn main() -> u32 {\n    y\n}\n")
+    text = run(t.args.hc, "optimize", wrong, "--no-gas", "-o", t.work / "none", status=1)
+    require("refuses it too: error[E0006]" in text and "--frontend" not in text, f"both refuse: {text}")
+    program(t.work, "two/Scarb.toml", '[workspace]\nmembers = ["a", "b"]\n')
+    for name in "ab":
+        program(t.work, f"two/{name}/Scarb.toml", PACKAGE.format(name))
+        program(t.work, f"two/{name}/src/lib.cairo", TEN)
+    text = run(t.args.hc, "optimize", "two", "--no-gas", *OFFICIAL, "-o", "none", status=1)
+    require("two/Scarb.toml has 2 targets" in text and "a.lib.a, b.lib.b" in text, f"two targets: {text}")
+    text = run(t.args.hc, "optimize", "two", "--no-gas", "-o", "none", status=3)
+    require("Give its directory" in text and "--frontend" not in text, f"two packages: {text}")
+    run(t.args.hc, "optimize", "two/a", "--no-gas", *OFFICIAL, "-o", "one")
+    (t.work / "bare").mkdir()
+    program(t.work, "data.json", "{}")
+    program(t.work, "c.contract_class.json", "{}")
+    for path, wanted in (("absent.cairo", "opening absent.cairo: No such file"), ("absent", "opening absent: No such file"),
+                         ("bare", "bare has no Scarb.toml"), ("data.json", "add --sierra"),
+                         ("c.contract_class.json", "hc-oracle class-inputs")):
+        for flags in ((), OFFICIAL):
+            text = run(t.args.hc, "optimize", path, "--no-gas", *flags, "-o", "none", status=1)
+            require(wanted in text and "FE-" not in text, f"{path}: {text}")
+    text = run(t.args.hc, "verify", "absent", *rest, status=1)
+    require("opening absent: No such file" in text, f"no bundle: {text}")
+    require(not (t.work / "none").exists(), "files after an error")
+
+
 def broken_official(t: Tests, hello: Path, mode) -> None:
     """Without an answer from hc-oracle there is no offer, and the run with the option proves nothing."""
     env = t.tools(HC_ORACLE=t.fake(t.args.oracle, **mode))
@@ -1358,7 +1408,7 @@ def main() -> None:
     if sys.argv[1:2] == ["--stand-in"]:
         sys.exit(stand_in(sys.argv[2], sys.argv[3:]))
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("oracle", "hc", "hs", "checker"):
+    for name in ("oracle", "hc", "hs", "checker", "opt"):
         parser.add_argument(name, type=lambda p: str(Path(p).resolve(strict=True)))
     args = parser.parse_args()
     class_file = fixture_root(UPSTREAM_VERSION) / "hello_starknet__hello_starknet.contract_class.json"
@@ -1376,6 +1426,7 @@ def main() -> None:
         projects(t)
         official(t)
         official_projects(t)
+        optimizing(t)
         lying_official(t)
         lying_projects(t)
         own_library(t)

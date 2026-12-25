@@ -44,6 +44,17 @@ env | grep '^HC_' || echo "no variable starts with HC_"
 no variable starts with HC_
 ```
 
+## `hc optimize`, `hc verify` or `o2-run` stops
+
+| Message | What to do |
+| --- | --- |
+| `say what the program is for` | Add `--no-gas`, `--preserve-gas` or `--contract`. [Optimize for gas](optimize.md) says which one fits. |
+| `the official Cairo 2.22.0 front end can` | Our front end does not support the program. Use the command in the last line. |
+| `is not Cairo source` | You gave a Sierra file. Add `--sierra`. |
+| `is a contract class` | The optimizer reads the Sierra of the class. [Contracts](optimize.md#contracts-and-never-dearer) shows how to get it. |
+| `has 2 targets, and this command takes one` | Give the directory of one package, and not the workspace. |
+| `expected ident at line 1 column 2`, from `o2-run` | `o2-run` runs Sierra and not Cairo. [Compile the program first](first-program.md#run-it), and give it the file `sierra.json`. |
+
 ## The result is not what I expected
 
 **The report has fewer claims than yesterday.** Compare the `Checks` part of both reports. A new operation or a

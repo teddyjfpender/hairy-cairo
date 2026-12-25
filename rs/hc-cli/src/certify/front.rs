@@ -104,6 +104,10 @@ fn diagnostic(message: &str, typed: &Path) -> Option<Refusal> {
     if text.starts_with("no non-generic free function") {
         return Some(refusal(text, false, NOTHING));
     }
+    if text.starts_with("select a workspace member") {
+        let help = "This command takes one package. Give its directory, and not the workspace.";
+        return Some(refusal(text, false, help));
+    }
     Some(if !unsupported(code) {
         refusal(text, true, "Correct the program at this place.")
     } else if text.contains("core::debug::print") {
