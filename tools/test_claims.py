@@ -44,6 +44,7 @@ COMMANDS = {
     "hc rule": ["engine/lab/[!w]*.rs", "smt.rs"],
     "hc same": ["same/*.rs"],
     "hc diff": ["diff/*.rs", "lines.rs"],
+    "hc upgrade-check": ["upgrade/*.rs"],
     "hc facts and hc panics": ["facts/*.rs"],
     "hc run": ["run.rs"],
     "hc optimize and hc verify": ["engine/*.rs"],
@@ -187,7 +188,7 @@ def printed() -> dict[str, set[str]]:
     found = {}
     # Between the help and the name of a command there can be an attribute.
     helps = dict(re.findall(r"((?:^ *///[^\n]*\n)+)(?:^ *#\[command\([^\]]*\)\]\n)? *(\w+) ?[({]", (SOURCE / "main.rs").read_text(), re.M))
-    helps = {name.lower(): " ".join(re.sub(r"^ *///", "", text, flags=re.M).split()) for text, name in helps.items()}
+    helps = {re.sub(r"\B(?=[A-Z])", "-", name).lower(): " ".join(re.sub(r"^ *///", "", text, flags=re.M).split()) for text, name in helps.items()}
     for title, patterns in COMMANDS.items():
         files = [file for pattern in patterns for file in sorted(SOURCE.glob(pattern))]
         found[title] = set().union(texts(inline(title)), *(texts(file.read_text()) for file in files))

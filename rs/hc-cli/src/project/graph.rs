@@ -91,6 +91,15 @@ fn filename_part(name: &str) -> Result<()> {
     Ok(())
 }
 
+/// Each warning only one time. For a workspace, Scarb repeats some of them for every package.
+fn once(warnings: &str) -> String {
+    let mut seen = BTreeSet::new();
+    let mut parts = warnings.split("warn: ");
+    let first = parts.next().unwrap_or_default().to_owned();
+    let new = parts.filter(|part| seen.insert(part.trim()));
+    new.fold(first, |text, part| text + "warn: " + part.trim_end() + "\n")
+}
+
 /// Scarb prints warnings about the manifest on standard output, before the JSON.
 fn document(output: &str) -> Result<(&str, Value)> {
     let start = if output.starts_with('{') { Some(0) } else { output.find("\n{").map(|n| n + 1) };
@@ -116,6 +125,12 @@ impl Selection {
             no_default_features: false,
             locked: false,
         }
+    }
+
+    /// The targets with contracts.
+    pub(crate) fn contracts(manifest_path: PathBuf, package: Vec<String>, profile: String) -> Self {
+        let target_kind = Some("starknet-contract".to_owned());
+        Self { target_kind, ..Self::of(manifest_path, package, profile) }
     }
 
     fn metadata(&self, manifest: &Path, target: CairoTarget, local: bool) -> Result<Value> {
@@ -177,7 +192,7 @@ impl Selection {
         let (warnings, doc) = document(std::str::from_utf8(&output.stdout)?)?;
         // With --locked, Scarb runs once more on a private copy, and would warn again.
         if local == self.locked {
-            eprint!("{warnings}");
+            eprint!("{}", once(warnings));
         }
         ensure!(
             doc["version"] == 1
@@ -373,6 +388,49 @@ impl Workspace {
         Ok(target)
     }
 
+    /// The directory of the workspace.
+    pub(crate) fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// A unit for `hc-oracle storage-layout` (`hc-meta/project/v1`).
+    pub(crate) fn description(&self, unit: &Value) -> Result<Value> {
+        let components = array(unit, "components_data")?;
+        let known: BTreeSet<&str> = components.iter().filter_map(|c| c["id"].as_str()).collect();
+        let packages = components.iter().map(|item| {
+            let package = package(&self.metadata, string(item, "package")?)?;
+            // What is not a component is a plugin.
+            let dependencies: Vec<&str> = array(item, "dependencies")?
+                .iter()
+                .filter_map(|dependency| dependency["id"].as_str())
+                .filter(|id| known.contains(id))
+                .collect();
+            Ok(json!({
+                "id": item["id"], "name": item["name"], "file": item["source_path"],
+                "edition": package["edition"], "cfg": item["cfg"],
+                "features": package["experimental_features"], "dependencies": dependencies,
+            }))
+        });
+        let packages = packages.collect::<Result<Vec<_>>>()?;
+        let external = &unit["target"]["params"]["build-external-contracts"];
+        Ok(json!({
+            "format": "hc-meta/project/v1", "cfg": unit["cfg"], "main": unit["package"],
+            "external": external.as_array().cloned().unwrap_or_default(), "packages": packages,
+        }))
+    }
+
+    /// The build plugins of a unit that do not come with Scarb.
+    pub(crate) fn foreign_plugins(&self, unit: &Value) -> Result<Vec<String>> {
+        let mut out = vec![];
+        for plugin in array(unit, "cairo_plugins")? {
+            let package = package(&self.metadata, string(plugin, "package")?)?;
+            if package["source"] != "std" {
+                out.push(string(package, "name")?.to_owned());
+            }
+        }
+        Ok(out)
+    }
+
     /// The edition that the manifest of a unit names.
     pub(crate) fn edition(&self, unit: &Value) -> Result<String> {
         let pkg = package(&self.metadata, string(unit, "package")?)?;
@@ -456,6 +514,8 @@ mod tests {
         for bad in ["", "warn: x\n", "warn: x\n{", "{} {}"] {
             assert!(document(bad).is_err(), "{bad:?}");
         }
+        assert_eq!(once("warn: a\n\nwarn: b\nc\n\nwarn: a\n"), "warn: a\nwarn: b\nc\n");
+        assert_eq!(once(""), "");
         assert!(format!("{:#}", document("warn: x\n").expect_err("no JSON")).contains("warn: x"));
     }
 }

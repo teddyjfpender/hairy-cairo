@@ -247,6 +247,16 @@ fn entry_points(
     Ok(rows)
 }
 
+/// The entry points, as kind and selector, that reach the same Sierra in both classes, apart from numbers.
+pub(crate) fn equal_entries(old: &Path, new: &Path) -> Result<BTreeSet<(String, String)>> {
+    let (old, new) = (Class::read(old)?, Class::read(new)?);
+    let mut pairs = Pairs::new(&old.program, &new.program);
+    let rows = entry_points(&old, &new, &mut pairs, &[])?;
+    let word = |row: &Value, key: &str| row[key].as_str().unwrap_or_default().to_owned();
+    let equal = rows.iter().filter(|row| row["result"] == "equal");
+    Ok(equal.map(|row| (word(row, "kind"), word(row, "selector"))).collect())
+}
+
 /// Compare the ABIs. With `only`, look at the functions with these names and at nothing else.
 fn interface(old: &Class, new: &Class, only: Option<&[Value]>) -> Value {
     let (a, b) = (&old.seen["abi"], &new.seen["abi"]);

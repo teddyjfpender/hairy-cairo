@@ -25,6 +25,7 @@ pub mod crates;
 pub mod declarations;
 pub mod differ;
 pub mod gas_costs;
+pub mod layout;
 pub mod libfuncs;
 pub mod lowered;
 pub mod operations;

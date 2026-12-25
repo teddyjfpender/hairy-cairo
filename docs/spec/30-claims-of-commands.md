@@ -86,7 +86,7 @@ It cannot judge whether a row is right. A reviewer has to compare the row with w
 | `Dearest line`, `Largest change`, `Largest cause` | measured | `gas/markdown.rs`: the first line, call and cause of each entry point. A call over its limit comes before a larger change. | That the cause explains the whole change. Its basis stands in the cell. |
 | `ran` | reported | False if the trace has no class and no gas, for example because the entry point does not exist | - |
 | `is not a limit. Write 5000 for gas` | - | The value of `--max-increase` cannot be read. Exit code 2 | - |
-| `saved traces`, `use the gas of Starknet Foundry tests, or compare two versions` | - | What the command reads and does | - |
+| `saved traces`, `use the gas of Starknet Foundry tests, or compare versions` | - | What the command reads and does | - |
 | `Fail with exit code 1 if a call costs more than this above the old version: 1% or 5000. Give it again for an entry point with a limit of its own: Token.transfer=20%, or for the calls that end with a panic in both versions: panics=20%.`, `limit`, `limit_of_panics` | - | An option | - |
 | `look at the edits in causes of each call over the limit, or accept them with a higher --max-increase`, `read the reasons after unknown. --test and --entry leave out what cannot be measured, and --run makes new traces` | - | The result and the exit code choose this text. It is advice and no result. `rs/hc-cli/src/report.rs` prints it as `next`. | That an edit is wrong, or that new traces make an unknown part known |
 | `no test run is saved: … is missing`, `run hc gas … --run. It runs the tests with Starknet Foundry and saves the run`, `correct this, and run the command again` | - | `gas/project.rs`, `gas/foundry.rs failure`: a file is not there, or Foundry stopped before a test ran. Exit code 2, and no gas was read | That the next run succeeds |
@@ -335,6 +335,27 @@ proved. The report has a line for each of these.
 | `The debug data names it in storage. Data that the old class wrote may not fit.` | compared | `stored`, above | That a deployed contract has such data |
 | `no class has an` | unknown | Neither ABI can be read | - |
 
+## `hc upgrade-check`
+
+| Text | Basis | What is behind it | What it does not say |
+| --- | --- | --- | --- |
+| `Check that the storage of a new version fits what the deployed one has written.`, `This compares the declared storage of two sources and is not a proof. It does not show that the old source is the deployed class, and it does not test the code of the new version or of a migration.`, `claim` | compared | `rs/hc-oracle/src/layout/mod.rs layouts`: the types and the code that stores them, from the official compiler library. `upgrade/slots.rs compare` puts the variables with the same address together, and `upgrade/fit.rs stored` compares their cells. `tools/check_upgrade_command.py` writes with the old class and reads with the new one. | That the comparison is right for every type. No theorem is about it. |
+| `fits` | compared | `upgrade/mod.rs total`: no variable is changed, removed or unknown, and no other finding is open | That the upgrade is right. A value can have another meaning with the same type. |
+| `same`, `All variables are the same:` | compared | The same address and the same cells with the same meaning, as far as the types say it | That both versions use the values in the same way |
+| `compatible`, `…: the new type has all old numbers` | compared | Each old value reads as the same value, `upgrade/fit.rs` | That the new version writes values that the old one can read. The way back can be closed. |
+| `changed`, `…: the new type does not have all numbers of the old one`, `the new type does not have all numbers of the old one`, `…: the new type does not have all old keys`, `it was an enum, and the number has not all of it`, `the new type cannot be zero, and an old value can`, `… is new, and its type cannot be read from an empty cell. So old values fail` | compared | For some value of the old type, the new version reads something else or fails | That a contract on the network has such a value |
+| `the code that packs it is not the same`, `the packed type is not the same`, `… have one address. The command cannot tell whose value it is`, `…: this was …, and is … now` | unknown | The types do not decide it. Exit code 3 | That the new version is wrong |
+| `variables`, `variable`, `address`, `type`, `full_type`, `path`, `place`, `moved`, `possible_new_names`, `reasons`, `counts`, `contracts`, `profile` | compared | What the compiler says about each variable, and the reason for each answer. `possible_new_names` are new variables with a type that fits. | That a possible new name is the new name |
+| `abi`, `added`, `. … has the same form, and another selector` | compared | The entry points of both classes, and the comparison of `hc diff` | That a function with the same form does the same |
+| `upgrade`, `open`, `no entry point of the new version can replace the class, so this upgrade is the last one`, `it replaces the class, and no check of the caller is known for it` | estimated | The analysis of `hc facts`, `facts/mod.rs effects`. `open` is true if a replacement has no known check of the caller. | That a listed check is enough |
+| `equal`, `The two classes are equal.`, `identity` | compared | The class hashes. `identity.rs class` | That one of them is the deployed class |
+| `there is no class of the … version: …`, `the compiler refuses the … source: …`, `the compiler gave no reason` | unknown | The official compiler has an error for this source. Exit code 3 | - |
+| `accepted`, `accepted …:`, `accepted: …`, `expected`, `note: no finding needs line … of …`, `unused_lines`, `findings` | - | A line in the file of `--accept` names the finding and its result, `upgrade/expected.rs accept`. The finding stays in the report. | That the reason in the file is true |
+| `correct the new version, or write a migration. Then accept each reviewed finding with a reason in the file of --accept`, `read the source at each unknown line. Then accept each reviewed finding with a reason in the file of --accept` | - | The result chooses this text. It is advice and no result. | That a migration is possible |
+| `the same for:` | unknown | Contracts with the same findings and without an answer about their storage | - |
+| `change both sources so that Cairo 2.22.0 compiles them without foreign build plugins, and leave the storage as it is. Choose other contracts with --only or --package` | - | The next step if a source has no answer. It is advice and no result. | That the changed source is still the deployed one |
+| `New contracts, with nothing to compare:` | - | Only the new version has the contract | - |
+
 ## `hc facts` and `hc panics`
 
 | Text | Basis | What is behind it | What it does not say |
@@ -435,6 +456,7 @@ files for the checker. `hc same` keeps the answers of the runner in `facts`:
 | `hc op` | No check failed. A check that did not run says `unknown`, and an open goal does not count. | A check failed, or Lean refuses a proof by hand | - |
 | `hc rule` | For each rule a use ran, and no run speaks against it | A run has another result or more gas, or Lean refuses a proof by hand | No use of a rule ran, or no run took a branch of `find` and nothing covers it |
 | `hc diff` | Every entry point and the ABI are equal, or only names changed | An entry point or the ABI changed | An ABI cannot be read, and there is no other change |
+| `hc upgrade-check` | Every old value is read as before, as far as the types say it, and no other finding is open | A variable is changed or removed, an entry point is gone, or no later upgrade is possible | The types do not decide it, or a source has no answer from the compiler |
 | `hc facts` | Every address and every operation is known. It is no judgement about the effects. | - | An address is computed, the code of another class runs, or an operation is not known |
 | `hc panics` | The panics of every entry point are listed | - | The result of an entry point has another form than the compiler gives it |
 | `hc optimize` | A bundle was written, with or without a change | `hc-check` refuses the CASM of the original, or `--require-rewrite`, `--require-complete` or `--reject-external` is not met | Our front end does not support the source, or the class is from before Sierra 1.5 |

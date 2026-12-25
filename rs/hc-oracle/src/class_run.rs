@@ -1,5 +1,6 @@
 //! Runs entry points of a contract class on the official runner (`hc-test/class-run/v1`), to test
-//! the limits of `hc bound` with `tools/test_bound.py`.
+//! the limits of `hc bound` with `tools/test_bound.py`. [`class_chain`] runs several classes on one state, for
+//! `tools/check_upgrade_command.py`.
 //!
 //! The input is a list of sequences, and the state goes from one call of a sequence to the next.
 //! The class can deploy and call itself with the class hash [`CLASS_HASH`]. The runner has its own prices for
@@ -7,6 +8,7 @@
 //! function ran, by its statement, without the functions of called contracts.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 
 use anyhow::{Context, Result, anyhow, ensure};
 use cairo_lang_runnable_utils::builder::RunnableBuilder;
@@ -60,37 +62,120 @@ fn name_results(program: &mut Program) {
     }
 }
 
+/// A step of [`class_chain`]: an entry point of the class in a file.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Step {
+    class: PathBuf,
+    selector: String,
+    calldata: Vec<String>,
+}
+
+/// Format tag of [`class_chain`].
+pub const CLASS_CHAIN_FORMAT: &str = "hc-test/class-chain/v1";
+
+/// Gas for each step of a chain, which nothing in a test needs.
+const CHAIN_GAS: usize = 10_000_000_000;
+
+/// Run chains of calls, where each call can use another class on the state that the ones before it left. So a
+/// test can write with one version of a contract and read with the next one, as after an upgrade.
+pub fn class_chain(chains: &[Vec<Step>]) -> Result<Value> {
+    let mut classes: BTreeMap<&PathBuf, Loaded> = BTreeMap::new();
+    let mut out = Vec::new();
+    for chain in chains {
+        let mut state = StarknetState::default();
+        let mut rows = Vec::new();
+        for step in chain {
+            let path = &step.class;
+            if !classes.contains_key(path) {
+                let source =
+                    std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
+                classes.insert(path, Loaded::new(&source)?);
+            }
+            let class = &classes[path];
+            let function = class.function(&step.selector)?;
+            let data = step.calldata.iter().map(|x| Ok(Arg::Value(felt(x)?)));
+            let args = vec![Arg::Array(data.collect::<Result<_>>()?)];
+            let result = class
+                .runner
+                .run_function_with_starknet_context(function, args, Some(CHAIN_GAS), state)
+                .map_err(|err| anyhow!("run of {} failed: {err}", step.selector))?;
+            // The entry point returns a span: the first cell and the end in the memory of the run.
+            let (status, values) = match &result.value {
+                RunResultValue::Success(span) => ("success", returned(span, &result.memory)?),
+                RunResultValue::Panic(data) => ("panic", data.clone()),
+            };
+            let values: Vec<String> = values.iter().map(ToString::to_string).collect();
+            rows.push(json!({ "status": status, "values": values }));
+            state = result.starknet_state;
+        }
+        out.push(rows);
+    }
+    Ok(json!({ "format": CLASS_CHAIN_FORMAT, "chains": out }))
+}
+
+/// The cells of a returned span.
+fn returned(span: &[Felt252], memory: &[Option<Felt252>]) -> Result<Vec<Felt252>> {
+    let [start, end] = span else { return Err(anyhow!("an entry point returns a span")) };
+    let at = |felt: &Felt252| usize::try_from(felt.to_biguint()).context("a large address");
+    let cells = memory.get(at(start)?..at(end)?).context("a span outside of the memory")?;
+    cells.iter().map(|cell| cell.context("an empty cell in a span")).collect()
+}
+
+/// A class that is ready to run.
+struct Loaded {
+    program: Program,
+    entries: BTreeMap<Felt252, FunctionId>,
+    runner: SierraCasmRunner,
+    /// The start of the code of each statement.
+    starts: Vec<usize>,
+}
+
+impl Loaded {
+    fn new(source: &[u8]) -> Result<Self> {
+        let class = crate::backend::read_class(source)?;
+        let mut program = class.extract_sierra_program(false)?.program;
+        name_results(&mut program);
+        let trial = crate::backend::Trial::extract_class(source)?;
+        let config = crate::casm::entry_config(&program, &trial.entries)?;
+        let points = &class.entry_points_by_type;
+        let id = |index: usize| -> Result<FunctionId> {
+            Ok(program.funcs.get(index).context("invalid entry index")?.id.clone())
+        };
+        let table =
+            |points: &[cairo_lang_starknet_classes::contract_class::ContractEntryPoint]| {
+                points
+                    .iter()
+                    .map(|point| Ok((Felt252::from(&point.selector), id(point.function_idx)?)))
+                    .collect::<Result<OrderedHashMap<Felt252, FunctionId>>>()
+            };
+        let info = ContractInfo {
+            constructor: points.constructor.first().map(|p| id(p.function_idx)).transpose()?,
+            externals: table(&points.external)?,
+            l1_handlers: table(&points.l1_handler)?,
+        };
+        let mut entries: BTreeMap<Felt252, FunctionId> = BTreeMap::new();
+        for point in points.external.iter().chain(&points.l1_handler).chain(&points.constructor) {
+            entries.insert(Felt252::from(&point.selector), id(point.function_idx)?);
+        }
+        let contracts = std::iter::once((felt(CLASS_HASH)?, info)).collect();
+        let builder = RunnableBuilder::new(program.clone(), Some(config.clone()))?;
+        let rows = &builder.casm_program().debug_info.sierra_statement_info;
+        let starts = rows.iter().map(|row| row.start_offset).collect();
+        let runner = SierraCasmRunner::new(program.clone(), Some(config), contracts, None)?;
+        Ok(Self { program, entries, runner, starts })
+    }
+
+    fn function(&self, selector: &str) -> Result<&cairo_lang_sierra::program::Function> {
+        let entry = self.entries.get(&felt(selector)?).context("unknown selector")?;
+        self.program.funcs.iter().find(|f| f.id == *entry).context("unknown function")
+    }
+}
+
 /// Run every sequence with a new state.
 pub fn class_run(source: &[u8], sequences: &[Vec<Call>]) -> Result<Value> {
-    let class = crate::backend::read_class(source)?;
-    let mut program = class.extract_sierra_program(false)?.program;
-    name_results(&mut program);
-    let program = program;
-    let trial = crate::backend::Trial::extract_class(source)?;
-    let config = crate::casm::entry_config(&program, &trial.entries)?;
-    let points = &class.entry_points_by_type;
-    let id = |index: usize| -> Result<FunctionId> {
-        Ok(program.funcs.get(index).context("invalid entry index")?.id.clone())
-    };
-    let table = |points: &[cairo_lang_starknet_classes::contract_class::ContractEntryPoint]| {
-        points
-            .iter()
-            .map(|point| Ok((Felt252::from(&point.selector), id(point.function_idx)?)))
-            .collect::<Result<OrderedHashMap<Felt252, FunctionId>>>()
-    };
-    let info = ContractInfo {
-        constructor: points.constructor.first().map(|p| id(p.function_idx)).transpose()?,
-        externals: table(&points.external)?,
-        l1_handlers: table(&points.l1_handler)?,
-    };
-    let mut entries: BTreeMap<Felt252, FunctionId> = BTreeMap::new();
-    for point in points.external.iter().chain(&points.l1_handler).chain(&points.constructor) {
-        entries.insert(Felt252::from(&point.selector), id(point.function_idx)?);
-    }
-    let contracts = std::iter::once((felt(CLASS_HASH)?, info)).collect();
-    let builder = RunnableBuilder::new(program.clone(), Some(config.clone()))?;
-    let runner = SierraCasmRunner::new(program.clone(), Some(config), contracts, None)?;
-    let rows = &builder.casm_program().debug_info.sierra_statement_info;
+    let loaded = Loaded::new(source)?;
+    let Loaded { program, runner, starts, .. } = &loaded;
     let direct: BTreeSet<_> = program
         .libfunc_declarations
         .iter()
@@ -104,19 +189,17 @@ pub fn class_run(source: &[u8], sequences: &[Vec<Call>]) -> Result<Value> {
         .filter(|(_, statement)| {
             matches!(statement, Statement::Invocation(call) if direct.contains(&call.libfunc_id.id))
         })
-        .map(|(at, _)| (rows[at].start_offset, at))
+        .map(|(at, _)| (starts[at], at))
         .collect();
     let mut out = Vec::new();
     for sequence in sequences {
         let mut state = StarknetState::default();
         let mut rows = Vec::new();
         for call in sequence {
-            let entry = entries.get(&felt(&call.selector)?).context("unknown selector")?;
-            let function =
-                program.funcs.iter().find(|f| f.id == *entry).context("unknown function")?;
+            let function = loaded.function(&call.selector)?;
             let data = call.calldata.iter().map(|x| Ok(Arg::Value(felt(x)?)));
             let args = vec![Arg::Array(data.collect::<Result<_>>()?)];
-            let count = trace(&runner, function, args.clone(), call.gas, state.clone(), &calls)?;
+            let count = trace(runner, function, args.clone(), call.gas, state.clone(), &calls)?;
             let result = runner
                 .run_function_with_starknet_context(function, args, Some(call.gas), state)
                 .map_err(|err| anyhow!("run of {} failed: {err}", call.selector))?;
