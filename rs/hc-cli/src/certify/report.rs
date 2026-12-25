@@ -451,7 +451,7 @@ fn located(out: &mut String, row: &Value) -> bool {
     let shown = rows.iter().take(OPERATIONS).map(|(name, n)| format!("{} {n}x", clean(name)));
     let mut text = shown.collect::<Vec<_>>().join(", ");
     if let more @ 1.. = rows.len().saturating_sub(OPERATIONS) {
-        let _ = write!(text, " and {more} other operations");
+        let _ = write!(text, " and {more} other operation{}", if more == 1 { "" } else { "s" });
     }
     paragraph(out, "    In: ", 6, &text);
     true
@@ -577,6 +577,35 @@ pub(super) fn text(report: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_assumption_says_what_is_closed_and_where_the_rest_is() {
+        let place = |operation: &str, count: u64, closed: u64| {
+            json!({"operation": operation, "function": "a::f", "file": "a.cairo", "lines": [3, 5],
+                   "count": count, "closed": closed})
+        };
+        let text = |places: &[Value]| {
+            let sum = |key: &str| places.iter().filter_map(|p| p[key].as_u64()).sum::<u64>();
+            let mut out = String::new();
+            let row = json!({"count": sum("count"), "closed": sum("closed"), "places": places});
+            let short = located(&mut out, &row);
+            (out, short)
+        };
+        let (out, short) = text(&[place("mul", 2, 2)]);
+        assert!(out.contains("Closed: the checker proves it for all") && !short, "{out}");
+        assert!(!out.contains("In: "), "{out}");
+        let (out, short) = text(&[place("mul", 2, 2), place("split", 3, 1)]);
+        assert!(out.contains("for 3 of these places. 2 stay open."), "{out}");
+        assert!(out.contains("In: split 2x, a::f, a.cairo:3, 5\n") && !short, "{out}");
+        let names = ["a", "b", "c", "d", "e", "f", "g"];
+        let (out, short) = text(&names.map(|name| place(name, 1, 0)));
+        assert!(
+            out.contains("In: a 1x, b 1x, c 1x, d 1x, e 1x, f 1x and 1 other operation\n"),
+            "{out}"
+        );
+        assert!(short);
+        assert_eq!(text(&[]), (String::new(), false));
+    }
 
     #[test]
     fn text_has_no_control_characters_from_a_tool() {

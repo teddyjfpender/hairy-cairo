@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use anyhow::{Context, Result, ensure};
 use hc_sierra::SierraProgram;
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
 use super::unit::{CLASS, Unit};
 use crate::calls::Calls;
@@ -51,12 +51,13 @@ impl Premises {
         let expected = json!({"format": FORMAT, "backend": answer["backend"],
             "premises": all, "closed": closed});
         ensure!(*answer == expected, "the list of premises has another form");
-        let closed: BTreeSet<Site> = closed.into_iter().collect();
+        let set: BTreeSet<Site> = closed.iter().cloned().collect();
+        // A closed site is closed for each of its uses.
         ensure!(
-            closed.iter().all(|site| all.contains(site)),
-            "a closed premise is not in the list"
+            all.iter().filter(|site| set.contains(site)).eq(&closed),
+            "the closed premises are not a part of the list"
         );
-        Ok(Self { all, closed })
+        Ok(Self { all, closed: set })
     }
 
     /// Add the places to the assumptions, and to each entry point what it can reach.
@@ -140,21 +141,12 @@ impl Book<'_> {
             row.lines.extend(line);
             row.statements.insert(site.0);
         }
-        let show = |((function, file, operation), row): (_, Row)| -> Value {
-            let function: Option<usize> = function;
-            let (file, operation): (Option<String>, &str) = (file, operation);
-            Map::from_iter([
-                ("function".to_owned(), json!(function.and_then(|at| self.name(at)))),
-                ("function_index".to_owned(), json!(function)),
-                ("operation".to_owned(), json!(operation)),
-                ("file".to_owned(), json!(file)),
-                ("lines".to_owned(), json!(row.lines)),
-                ("statements".to_owned(), json!(row.statements)),
-                ("count".to_owned(), json!(row.count)),
-                ("closed".to_owned(), json!(row.closed)),
-            ])
-            .into()
-        };
-        rows.into_iter().map(show).collect()
+        let rows = rows.into_iter().map(|((function, file, operation), row)| {
+            let name = function.and_then(|at| self.name(at));
+            json!({"function": name, "function_index": function, "operation": operation,
+                   "file": file, "lines": row.lines, "statements": row.statements,
+                   "count": row.count, "closed": row.closed})
+        });
+        rows.collect()
     }
 }
