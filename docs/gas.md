@@ -152,7 +152,25 @@ A test that fails has no gas, so its calls cannot be compared. If a test fails i
 it, and the exit code is 1 with or without a limit. `--allow-unknown` does not change that. Less gas is no success if
 the tests do not pass. A test that fails only in the old version is unknown.
 
-Tests can miss a change of behaviour. [`hc same`](same.md) compares the two contract classes for all inputs.
+Tests can miss a change of behaviour. [`hc same`](same.md) compares the two contract classes. It proves
+for all inputs that an entry point is the same, or it says that it cannot decide.
+
+### Without the old version
+
+The old version can be a saved report. Then its tests do not run again:
+
+<!-- not run: the two commands need two versions of a package -->
+```sh
+hc gas . --run --report base.json                    # on the main branch
+hc gas diff base.json . --run --max-increase 1%      # on the branch of the change
+```
+
+All totals, limits and exit codes are the same as with two directories. A saved report has no source, so the
+command does not say why a total changed, and there are no class sizes. Compare two directories for that. Save the
+report again after an update of Starknet Foundry or of the compiler: if the prices are of another Starknet version,
+the result is `unknown`, and a change of the compiler is not visible in the report.
+
+### Causes
 
 Each change has a cause:
 
@@ -198,8 +216,9 @@ The report also has the size of each class before and after, next to the limit o
 | `--json` | All data as JSON |
 | `--report FILE`, `--markdown FILE` | Also write the JSON report, or a short summary for a pull request, to a file |
 
-Foundry saves no trace for fuzz tests. They are unknown, so a package with fuzz tests needs `--test`
-or `--allow-unknown`.
+Starknet Foundry saves no trace of a fuzz test. Such tests are counted in a line `not measured`, and listed in `fuzz_tests`.
+They do not change the result, so a gate works in a package that has some. An entry point that only fuzz
+tests call is not in the report. If there are no other tests, the result is `unknown`.
 
 In a large project, `--run --test TEXT` takes seconds where all tests take minutes. The saved run then has only these
 tests. A later command without `--test` says how many are missing.
@@ -216,10 +235,12 @@ commands share.
 | `basis` | What each number rests on |
 | `prices` | The Starknet version of the price table and its source |
 | `profiles` | The Scarb profiles of the test classes |
+| `classes[]` | `contract` and `class_hash` of each class that ran. [`hc same`](same.md#which-files) and `hc bound` name a class by the same hash, so you can see that two reports are about the same code. Null for a class without an ABI |
 | `entries[].calls[]` | `test`, `number` (which call of this entry point in the test), `total`, `ran` (false if no code ran), `failed` (it ended with a panic, or null if that is not known), `gas` by kind, `unknown` (the reason) |
 | `entries[].gas`, `entries[].lines[]` | Sums over `measured_calls` calls. These are the calls that succeed or, if `of_failed_calls` is true, those that end with a panic. A line has `file`, `line`, `text`, `gas` by kind with `not_run`, `inclusive`. |
 | `failed_tests[]` | Each `test` that does not pass |
 | `untraced[]` | Tests without a usable trace, with the `reason` |
+| `fuzz_tests[]` | Names of the fuzz tests, which are not measured |
 | `warnings[]` | For example that a filter left out tests of the saved run |
 
 | Field of `hc-gas-diff/v1` | Meaning |
@@ -228,7 +249,8 @@ commands share.
 | `entries[].calls[]` | `test`, `number`, `old`, `new`, `change`, `over_limit`, `unknown`, `failed` (`old` and `new`: it ended with a panic) |
 | `entries[].causes[]` | `basis`, `estimated`, `known`, `change`, `gas` by kind, `calls`, `edit` (`old` and `new` lines), `name` (the edited declaration or the called entry points), `uses` (what the line names, if that only depends on the edited declaration), `line` (the line that did not change), `through` (the largest cause in the called contract) |
 | `profiles` | The Scarb profiles of the `old` and the `new` test classes |
-| `classes[]` | `contract` with the `old` and `new` size in felts |
+| `saved_report` | True if the old version is a saved report. `causes` and `classes` are then empty. |
+| `classes[]` | `contract` with the `class_hash` and the size in felts of the `old` and the `new` class |
 | `failed_tests[]` | Each `test` that does not pass, with the `version`: `new` or `old` |
 | `new_calls[]`, `removed_calls[]` | Calls that exist in only one version. `test_failed` is true if the test does not pass in the other one. |
 

@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 use super::checks::{Check, Status};
 use super::unit::{CASM, Unit};
 use crate::names::normal;
+use crate::problem::{Code, Problem};
 
 pub(super) const ID: &str = "compiled-class";
 
@@ -110,11 +111,13 @@ fn difference(unit: &Unit, class: &Value) -> Result<Option<String>> {
 /// The answer has no claim of its own. It says whether the claims also fit this file.
 pub(super) fn check(unit: &Unit, path: &Path) -> Result<Check> {
     let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
-    let class: Value = serde_json::from_slice(&bytes)
-        .with_context(|| format!("{} is not valid JSON", path.display()))?;
     let check = Check::new(ID, &[]);
-    let found = difference(unit, &class).with_context(|| {
-        format!("{} is not a compiled class (*.compiled_contract_class.json)", path.display())
+    let found = serde_json::from_slice(&bytes)
+        .map_err(anyhow::Error::from)
+        .and_then(|class: Value| difference(unit, &class));
+    let found = found.map_err(|error| {
+        let reason = format!("{} is not a compiled class: {error:#}", path.display());
+        Problem::new(Code::Usage, reason, "give a *.compiled_contract_class.json to --casm")
     })?;
     if let Some(why) = found {
         let why = format!("{} is not the certified code: {why}", path.display());

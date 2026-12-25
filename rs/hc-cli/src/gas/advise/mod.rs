@@ -10,6 +10,7 @@ mod cost;
 mod effects;
 mod flow;
 mod measure;
+mod members;
 mod patch;
 mod report;
 mod rules;
@@ -176,6 +177,7 @@ fn find(
         good.extend(rules::branches(&here));
         good.extend(rules::divisions(&here));
         good.extend(rules::products(&here));
+        good.extend(members::unused(&here));
         skipped.extend(rules::neighbours(&here));
     }
     good.retain(|one| editable[one.file]);

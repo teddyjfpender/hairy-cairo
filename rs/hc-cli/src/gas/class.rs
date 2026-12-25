@@ -11,7 +11,7 @@ use serde_json::Value;
 
 use super::source::{Chain, NOWHERE, Place, Sources, Span};
 use crate::places::setting;
-use crate::{process, scratch::Scratch};
+use crate::{identity, process, scratch::Scratch};
 
 const FORMAT: &str = "hc-meta/class-gas/v1";
 /// Annotation that Scarb writes with the setting in [`setting`].
@@ -92,6 +92,8 @@ pub(super) struct Statement {
 #[derive(Debug)]
 pub(super) struct Class {
     pub(super) compiler: String,
+    /// The class hash, by which a reader finds the class in another report.
+    pub(super) hash: Option<String>,
     pub(super) sierra_felts: u64,
     pub(super) casm_felts: u64,
     pub(super) tokens: Vec<String>,
@@ -125,7 +127,9 @@ impl Class {
             ))
             .into());
         }
-        Ok(Self::load(path, &class, sources)?.0)
+        let (mut class, _) = Self::load(path, &class, sources)?;
+        class.hash = identity::hash(path, &bytes)?;
+        Ok(class)
     }
 
     /// Read a class that can be without source places, with its list of entry points.
@@ -201,6 +205,7 @@ impl Class {
         }
         Ok(Self {
             compiler: facts.compiler_version,
+            hash: None,
             sierra_felts: facts.sierra_felts,
             casm_felts: facts.casm_felts,
             tokens: facts.tokens,

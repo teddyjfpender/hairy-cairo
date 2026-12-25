@@ -10,8 +10,9 @@ no build. It reads the text in their source code, and the words that the pages o
   * a field or a word of the JSON report that has a claim word in its name stands there as it is, and each
     other field stands there or in the list of the fields without a claim
   * code in the first column that no command prints any more fails too
-  * the files, functions and theorems in the third column exist
+  * the files, functions and theorems in the third column exist, and a row with `proved` names a theorem
   * the table of the exit codes has a code exactly if the source of the command uses it
+  * each command that writes a report in the common form has a table
   * an option in a printed text is one of `hc` or of FOREIGN, and one in a row is one of the command
 
 `…` stands for a value in a sentence. The text of an error is not checked: it comes in place of a report.
@@ -32,6 +33,8 @@ PAGE = "docs/spec/30-claims-of-commands.md"
 SOURCE = REPO / "rs/hc-cli/src"
 ALL = "All commands"
 PLAIN = "Fields without a claim"
+# The words of docs/reference/conventions.md, and `-` for a text that is no result.
+BASIS = {"proved", "measured", "compared", "estimated", "reported", "unknown", "-"}
 # The heading of a table, and the code that prints what it explains.
 COMMANDS = {
     "hc gas and hc gas diff": ["gas/*.rs"],
@@ -41,7 +44,7 @@ COMMANDS = {
     "hc rule": ["engine/lab/[!w]*.rs"],
     "hc same": ["same/*.rs"],
     "hc diff": ["diff/*.rs", "lines.rs"],
-    "hc optimize and hc verify": [f"engine/{name}.rs" for name in ("mod", "summary", "contract", "front", "deploy")],
+    "hc optimize and hc verify": ["engine/*.rs"],
 }
 SHARED = ["report.rs", "exit.rs", "fresh.rs", "summary.rs"]
 # Options of clap, Starknet Foundry and Scarb in the texts.
@@ -55,6 +58,7 @@ CLAIM = re.compile(
     r"|equal|same|identical|differs?|different|difference|agree[ds]?|unchanged"
     r"|limits?|most|least|never|always|every|all|nothing|none|cannot"
     r"|sav(?:e|es|ed|ing|ings)|less|fewer|cheaper|cheapest|dearer|dearest|smallest|largest"
+    r"|no (?:changes?|path|input|honest|class|program|entry point|gas|shipped|counterpart)|fits?|costs? (?:no|several)|harmless|as before"
     r"|safe|safety|unsafe|wrong|dishonest|accept(?:s|ed)?|refused|complete|finding|decided", re.I)
 WORD = re.compile(rf"(?<![A-Za-z])(?:{CLAIM.pattern})(?![A-Za-z])", re.I)
 # Formats, and names of programs, files, options and operations.
@@ -124,7 +128,8 @@ def texts(source: str) -> set[str]:
 
 def fields(source: str) -> set[str]:
     """The names of JSON fields that Rust code writes."""
-    return set(re.findall(r'"([a-z]\w*)": ', tested(source)))
+    code = tested(source)
+    return {*re.findall(r'"([a-z]\w*)":', code), *re.findall(r'\["([a-z]\w*)"\] = ', code)}
 
 
 def named(text: str) -> bool:
@@ -240,6 +245,10 @@ def check(page: str, found: dict[str, set[str]]) -> int:
                 fail(PAGE, f"a row of \"{title}\" has {len(row)} columns: {row[0]}")
             elif title in found:
                 evidence(row[2])
+                if row[1] not in BASIS:
+                    fail(PAGE, f"no basis has the name {row[1]}: {row[0]}")
+                if title != ALL and row[1] == "proved" and not any(code.startswith("HairyCairo") for code in codes(row[2])):
+                    fail(PAGE, f"a proved row of \"{title}\" names no theorem: {row[0]}")
     return sum(map(len, known.values()))
 
 
@@ -307,6 +316,14 @@ def exits(page: str) -> None:
                 fail(PAGE, f"{title} {'uses' if used else 'does not use'} the exit code {number}, and the table says otherwise")
 
 
+def every_command() -> None:
+    """A new command with a report needs a table. The report type of all these commands is `Sink`."""
+    known = {file for patterns in COMMANDS.values() for pattern in patterns for file in SOURCE.glob(pattern)}
+    for file in sorted(SOURCE.rglob("*.rs")):
+        if file not in known and re.search(r"= Sink \{", tested(file.read_text())):
+            fail("tools/test_claims.py", f"COMMANDS lacks the command of {file.relative_to(REPO)}")
+
+
 def own_test() -> None:
     """The check must see a new claim."""
     source = """
@@ -315,7 +332,7 @@ def own_test() -> None:
             ensure!(ok, "an error is not checked, although it says never");
             let _ = writeln!(out, "  at most {} gas \\
                  for all inputs", number);
-            json!({"gas_limit": 1, "name": "x"})
+            row["later"] = json!({"gas_limit":1, "name": "x"})
         }
         #[derive(clap::Args)]
         struct Options {
@@ -332,7 +349,9 @@ def own_test() -> None:
         mod tests { fn t() { let x = "always safe"; } }
     """
     source = "\n".join(line.removeprefix("        ") for line in source.splitlines())
-    want = {"at most … gas for all inputs", "gas_limit", "name", "x", "Nothing is then proved."}
+    if fields(source) != {"later", "gas_limit", "name"}:
+        fail("tools/test_claims.py", f"reads the fields {fields(source)}")
+    want = {"at most … gas for all inputs", "later", "gas_limit", "name", "x", "Nothing is then proved."}
     if (got := texts(source)) != want:
         fail("tools/test_claims.py", f"reads {got} and not {want}")
     known = {"at most … gas", "gas_limit"}
@@ -358,6 +377,7 @@ def main() -> int:
                 print("  " if not rest(text, known) else "? ", text, sep="")
         return 0
     own_test()
+    every_command()
     count = check(page, found)
     exits(page)
     named_options(page, found)

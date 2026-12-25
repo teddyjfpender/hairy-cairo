@@ -81,7 +81,7 @@ parameter:
                             besides these, the part above has one run without a repetition, 2 003 740 gas at most. ...
 ```
 
-A loop can always go through its body once more and then stop with a panic, for example when `i += 1` overflows. So the
+The limit allows for one more run of the body that ends with a panic, for example when `i += 1` overflows. So the
 limit of a loop that repeats n times is about n + 1 bodies, and a call that returns a value often costs one body less.
 `hc bound` does not give a separate limit for calls without a panic.
 
@@ -216,6 +216,7 @@ fields and words that all commands share, also for an error.
 | `result` | `complete`, `finding` or `unknown` |
 | `next` | What to do with the report, with the names of the parameters that it is about, or `null` |
 | `conditional`, `entries[].conditional` | True if a limit depends on a value of `--set`. It is then not a limit for all inputs. |
+| `class` | The `file` with its `sha256`, and the `class_hash` or null for a class without an ABI |
 | `class.source_check` | [Whether the class file still belongs to its source](errors.md#a-class-file-that-is-older-than-its-source) |
 | `proof` | `status` is `proved`, `refused` or `not_run`, with the `reason`, or with the `theorem`, the `assumptions` and the `receipt` |
 | `prices` | The Starknet version of the price table and its source |

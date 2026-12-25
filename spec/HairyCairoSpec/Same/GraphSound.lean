@@ -95,26 +95,26 @@ theorem params_sound {ps : List Nat} {es : List Ex} {vs : List Val} (d : ps.Nodu
 
 /-! ## A move of one program alone -/
 
-private theorem branched_sound {k : Nat} {f : Fn} {es : List Ex} {args : List Nat} {ps : Places}
+private theorem branched_sound {k h : Nat} {f : Fn} {es : List Ex} {args : List Nat} {ps : Places}
     {ks : Known} {held : Opened} {e : Refine.Env Val} {t : List (Refine.Env Val)}
     {brs : List (Nat × List Nat)} (hk : ks.Hold o φ) (v : Valued o φ ps (e :: t))
     (shape : brs.map (·.2.length) = f.widths.map (k + ·)) (full : f.widths ≠ []) (le : k ≤ es.length)
     (nd : ∀ x ∈ brs, x.2.Nodup) :
-    ∃ to xs outs, f.call o k (es.map (·.val o φ)) = ((f.run o ((es.drop k).map (·.val o φ))).1, outs) ∧
-      brs[(f.run o ((es.drop k).map (·.val o φ))).1]? = some (to, xs) ∧ outs.length = xs.length ∧
-      let a := branched ks k f es args ps held (f.run o ((es.drop k).map (·.val o φ))).1 (to, xs)
+    ∃ to xs outs, f.call o k h (es.map (·.val o φ)) = ((f.run o ((es.drop h).map (·.val o φ))).1, outs) ∧
+      brs[(f.run o ((es.drop h).map (·.val o φ))).1]? = some (to, xs) ∧ outs.length = xs.length ∧
+      let a := branched ks k h f es args ps held (f.run o ((es.drop h).map (·.val o φ))).1 (to, xs)
       Valued o φ a.places ((e.drop args).setAll xs outs :: t) ∧ a.known.Hold o φ := by
-  have fits := Fn.run_fits o full ((es.drop k).map (·.val o φ))
-  generalize hr : f.run o ((es.drop k).map (·.val o φ)) = r at fits
+  have fits := Fn.run_fits o full ((es.drop h).map (·.val o φ))
+  generalize hr : f.run o ((es.drop h).map (·.val o φ)) = r at fits
   have := congrArg (·[r.1]?) shape
   simp only [List.getElem?_map, fits, Option.map_some] at this
   obtain ⟨⟨to, xs⟩, br, len⟩ := Option.map_eq_some_iff.mp this
   have outsLen : ((es.map (·.val o φ)).take k ++ r.2).length = xs.length := by
     simp only [List.length_append, List.length_take, List.length_map, Nat.min_eq_left le]; exact len.symm
-  have knows : (learned (.make (.index f) (es.drop k)) r.1).1.val o φ =
-      .word (learned (.make (.index f) (es.drop k)) r.1).2 :=
+  have knows : (learned (.make (.index f) (es.drop h)) r.1).1.val o φ =
+      .word (learned (.make (.index f) (es.drop h)) r.1).2 :=
     learned_sound (by rw [Ex.make_val]; simp only [Head.run, hr])
-  have more : Known.Hold o φ (learned (.make (.index f) (es.drop k)) r.1 :: ks) := fun x m => by
+  have more : Known.Hold o φ (learned (.make (.index f) (es.drop h)) r.1 :: ks) := fun x m => by
     rcases List.mem_cons.mp m with rfl | m
     · exact knows
     · exact hk x m
@@ -151,7 +151,7 @@ theorem alone_sound {i : Nat} {held : Opened} {ps : Places} {ks : Known} {as : L
     obtain ⟨get, _⟩ := reads_sound v hr
     have width := get_length get
     split at h
-    · rename_i k f hd
+    · rename_i k f hidden hd
       split at h
       · rename_i c
         obtain ⟨shape, le, full, nd⟩ := c
@@ -163,8 +163,8 @@ theorem alone_sound {i : Nat} {held : Opened} {ps : Places} {ks : Known} {as : L
           (fun x m => by simpa using List.all_eq_true.mp nd x m)
         rw [settled] at call
         have glide : Glide (model o decl) p i e (fs ++ r) to ((e.drop args).setAll xs outs) (fs ++ r) :=
-          Glide.pass (act := .pure (fun vs b outs => f.call o k vs = (b, outs))
-              (fun vs => some (f.call o k vs)) Option.some.inj) row (by simp only [model, hd]) get
+          Glide.pass (act := .pure (fun vs b outs => f.call o k hidden vs = (b, outs))
+              (fun vs => some (f.call o k hidden vs)) Option.some.inj) row (by simp only [model, hd]) get
             ⟨congrArg some call, fun b' outs' x => by cases call.symm.trans x; exact ⟨rfl, rfl⟩⟩ br len
         split at h
         · rename_i b db
@@ -370,7 +370,7 @@ theorem binds_sound {d : Decl} {lib : Nat} (hd : decl lib = some d) {act : Act V
     List.map_congr_left fun x m => Ex.val_congr (small x (sub x m)) fun c lt => extend_old lt
   obtain ⟨m, host, price, site, w, ev, w', does⟩ := may
   cases d with
-  | sure k f => cases h
+  | sure k f _ => cases h
   | syscall ws => cases h; exact news_sound len
   | squash => cases h; exact news_sound len
   | withdraw =>

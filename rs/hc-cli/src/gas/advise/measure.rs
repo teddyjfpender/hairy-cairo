@@ -10,6 +10,7 @@ use super::patch;
 use super::suggest::Edit;
 use super::tree::Tree;
 use crate::gas::foundry;
+use crate::problem::Problem;
 use crate::scratch::Scratch;
 
 /// Directories that the tests do not need.
@@ -95,7 +96,8 @@ fn read(output: &str) -> Run {
     run
 }
 
-fn test(package: &Path, arguments: &[String]) -> Result<Result<Run, String>> {
+/// The run of all tests, or the reason why none ran.
+fn test(package: &Path, arguments: &[String]) -> Result<Result<Run, Problem>> {
     let program = std::env::var_os("SNFORGE").unwrap_or_else(|| "snforge".into());
     let output = Command::new(program)
         .current_dir(package)
@@ -106,7 +108,7 @@ fn test(package: &Path, arguments: &[String]) -> Result<Result<Run, String>> {
     let text = String::from_utf8_lossy(&output.stdout).into_owned();
     let run = read(&text);
     if run.passed.is_empty() && run.failed.is_empty() {
-        return Ok(Err(foundry::first_error(&(text + &String::from_utf8_lossy(&output.stderr)))));
+        return Ok(Err(foundry::failure(&output)));
     }
     Ok(Ok(run))
 }
@@ -126,8 +128,7 @@ impl Bench {
         let package = copied.join(root.strip_prefix(base)?);
         let mut arguments: Vec<String> = only.map(str::to_owned).into_iter().collect();
         arguments.extend(profile.into_iter().flat_map(|name| ["--profile".to_owned(), name]));
-        let before = test(&package, &arguments)?
-            .map_err(|error| anyhow::anyhow!("a copy of the project does not build:\n{error}"))?;
+        let before = test(&package, &arguments)?.context("in a copy of the project")?;
         ensure!(!before.passed.is_empty(), "no test passes in a copy of the project");
         Ok(Self { _scratch: scratch, base: copied, package, arguments, before })
     }
@@ -152,7 +153,7 @@ impl Bench {
         }
         let run = match run? {
             Ok(run) => run,
-            Err(error) => return Ok(Outcome::NoBuild(error)),
+            Err(error) => return Ok(Outcome::NoBuild(error.reason)),
         };
         let failed: Vec<String> = run
             .failed

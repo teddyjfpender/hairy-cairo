@@ -14,6 +14,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -40,6 +41,8 @@ SUGGESTED = sorted([
     ("repeated-read", "good_two_reads"), ("repeated-read", "good_core"),
     ("repeated-read", "good_after_condition"), ("repeated-read", "trap_packed"),
     ("repeated-address", "wide_values"), ("repeated-address", "small_values"),
+    ("unused-members", "good_order"), ("unused-members", "good_member"),
+    ("unused-members", "good_direct_member"),
 ])
 
 # The text of the line that must be refused, and the reason.
@@ -159,6 +162,8 @@ def check_width(t: Tests, root: Path, report: dict) -> None:
     """The gas of the second slots is close to what a contract with `u128` costs less."""
     notes = [one for one in report["skipped"] if "a `u256` takes two storage slots" in one["reason"]]
     require([one["what"] for one in notes] == ["`wide_shares`, `wide_sum`"], f"wide variables: {notes}")
+    parts = [int(part.replace(" ", "")) for part in re.findall(r"(\d{1,3}(?: \d{3})*) for `wide_", notes[0]["reason"])]
+    require(len(parts) == 2 and sum(parts) == notes[0]["gas"], f"the parts do not add up: {notes}")
     done = subprocess.run([t.hc, "gas", str(root), "--json"], capture_output=True, text=True,
                           env=dict(os.environ, HC_ORACLE=t.oracle))
     require(done.returncode == FINE, f"hc gas: {done}")
@@ -181,6 +186,9 @@ def check_together(t: Tests, report: dict) -> None:
     parts = [row["saving"]["all_calls"] for row in rows if row["number"] in together["numbers"]]
     require(together["saving"]["all_calls"] == sum(parts), "the parts do not add up")
     require("together.patch" in report["next"], f"next step: {report['next']}")
+    # A build with the patch replaces the class, so the reader needs a copy to compare the behaviour.
+    for step in "keep a copy", "`scarb build`", "`hc gas diff`", "`hc same --ignore-reads`":
+        require(step in report["next"], f"no {step} in the next step: {report['next']}")
     recorded = t.saved["together"]
     require(together["patch"] == recorded["patch"], "this patch for all was not measured")
     measured = recorded["measured"]
@@ -192,7 +200,7 @@ def check_together(t: Tests, report: dict) -> None:
 def check_patches(t: Tests) -> None:
     root = t.fresh()
     out = t.scratch / "patches"
-    text = t.run(root, *ALL, "--patches", str(out), says=f"next: apply {out}/together.patch")
+    text = t.run(root, *ALL, "--patches", str(out), says=f"next: keep a copy of the project, apply {out}/together.patch")
     patches = sorted(out.iterdir())
     # The text names each file and does not repeat it.
     require("   | " not in text and all(str(patch) in text for patch in patches), f"files: {text}")
@@ -243,6 +251,7 @@ def check_measure(t: Tests) -> None:
 
 def check_damage(t: Tests) -> None:
     root = t.fresh()
+    t.run(root / "Scarb.toml", code=ERROR, says="is not a directory")
     next((root / "snfoundry_trace").glob("*values.json")).unlink()
     t.run(root, code=UNKNOWN)
     t.run(root, "--allow-unknown")
